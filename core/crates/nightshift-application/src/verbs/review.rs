@@ -7,6 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::draft::Draft;
+use nightshift_domain::fits;
 use nightshift_domain::person::Actor;
 use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::review::{self, Comment, Kind, Reply, Verdict};
@@ -19,8 +20,21 @@ use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{check_writable, workspace_root};
 use nightshift_infra::{ids, person, reviews, write};
 
+use super::review_findings;
+
 const USAGE: &str = include_str!("../../usage/review.txt");
 const LOCK_TRIES: u32 = 20;
+/// What can be done with an item's review.
+const ACTIONS: [&str; 8] = [
+    "comment",
+    "reply",
+    "accept",
+    "send-back",
+    "show",
+    review_findings::FINDING,
+    review_findings::FINISH,
+    review_findings::SET_ASIDE,
+];
 
 /// Why a call did nothing: a usage error, or a refusal with what to do about it.
 enum Stop {
@@ -144,7 +158,7 @@ fn item(a: &Args) -> Result<Item, Stop> {
         .find(|i| i.id == a.item)
         .ok_or_else(|| {
             refuse(
-                format!("item no item {} in shift {run}", a.item),
+                format!("item {}", punch::no_item(&punch, &a.item)),
                 "name the item by the id on its line",
             )
         })?;
@@ -223,6 +237,7 @@ fn destination(a: &Args, it: &Item) -> Result<(PathBuf, String), Stop> {
             if a.plan.trim().is_empty() {
                 return Err(usage("--to plan needs --plan"));
             }
+            super::note_new_plan(&it.site, &a.plan);
             let started =
                 nightshift_infra::plans::start_named(&it.site, &a.plan).map_err(|why| {
                     refuse(
@@ -249,6 +264,15 @@ fn destination(a: &Args, it: &Item) -> Result<(PathBuf, String), Stop> {
         }
         other => Err(usage(format!("--to is next, plan or now, not {other}"))),
     }
+}
+
+/// The refusal of a comment nobody made, with the ones there are.
+fn no_comment(said: &str, made: &[Comment]) -> Stop {
+    let made = made.iter().map(|c| fits::titled(&c.id, &c.text));
+    refuse(
+        format!("comment {}", fits::COMMENT.refusal(said, made)),
+        "name the comment by its id with --comment",
+    )
 }
 
 /// The finished item a revision came from, linked from a file of the folder `from`.
@@ -381,17 +405,12 @@ fn work(a: &Args) -> Result<String, Stop> {
             if a.text.trim().is_empty() {
                 return Err(usage("--text is required"));
             }
-            let comment = record
+            let answered = record
                 .comments
-                .iter_mut()
-                .find(|c| c.id == a.comment)
-                .ok_or_else(|| {
-                    refuse(
-                        format!("comment no comment {} on item {}", a.comment, a.item),
-                        "run ns review show to list them",
-                    )
-                })?;
-            comment.replies.push(Reply {
+                .iter()
+                .position(|c| c.id == a.comment)
+                .ok_or_else(|| no_comment(&a.comment, &record.comments))?;
+            record.comments[answered].replies.push(Reply {
                 at: now,
                 commit: a.commit.clone(),
                 text: a.text.clone(),
@@ -427,11 +446,12 @@ fn work(a: &Args) -> Result<String, Stop> {
             format!("ok sent-back {} {revision} {to}\n", a.item)
         }
         "" => {
-            return Err(usage(
-                "name what to do: comment, reply, accept, send-back or show",
-            ))
+            return Err(usage(format!(
+                "name what to do: {}",
+                ACTIONS.join(", ")
+            )))
         }
-        other => return Err(usage(format!("unknown action: {other}"))),
+        other => return Err(usage(super::no_action(other, &ACTIONS))),
     };
     reviews::save(&it.record, &it.label, &record).map_err(|e| {
         refuse(
@@ -445,8 +465,8 @@ fn work(a: &Args) -> Result<String, Stop> {
 
 /// `ns review`.
 pub fn run(args: &[String]) -> u8 {
-    if super::review_findings::is_one(args) {
-        return super::review_findings::run(args);
+    if review_findings::is_one(args) {
+        return review_findings::run(args);
     }
     match parse(args).and_then(|a| work(&a)) {
         Ok(out) => {

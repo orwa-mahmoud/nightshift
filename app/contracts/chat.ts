@@ -88,7 +88,8 @@ export interface PendingAsk {
   readonly requestId: string;
   readonly tool: string;
   readonly input: unknown;
-  readonly questions: readonly { readonly question: string; readonly options: readonly string[] }[] | null;
+  /** Each question with the answers its agent offers; `other` when it also takes words of the person's own. */
+  readonly questions: readonly { readonly question: string; readonly options: readonly string[]; readonly other: boolean }[] | null;
 }
 
 /** One event of a conversation as it is kept: its number in the conversation, the turn it belongs to and when it happened. */
@@ -197,7 +198,7 @@ export type PermissionDecision = (typeof PERMISSION_DECISIONS)[keyof typeof PERM
 export interface AnswerRequest {
   readonly requestId: string;
   readonly decision: PermissionDecision;
-  /** For a question: the chosen answer to each question, keyed by the question's text. */
+  /** For a question: the answer to each, an option or the person's own words, keyed by the question's text. */
   readonly answers?: Readonly<Record<string, string>>;
   readonly message?: string;
 }

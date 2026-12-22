@@ -34,11 +34,24 @@ const OWN_SWATCH = "conic-gradient(from 90deg, #fa5252, #fab005, #40c057, #15aab
 export const AccentPicker = ({ value, onChange, labelId }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.settings);
   const [mixing, setMixing] = useState(hexOf(value));
-  useEffect(() => { setMixing(hexOf(value)); }, [value]);
+  /** The code in the field is no colour, and the person has left it so. */
+  const [refused, setRefused] = useState(false);
+  useEffect(() => { setMixing(hexOf(value)); setRefused(false); }, [value]);
   const own = HEX_COLOR.test(value);
+  const mix = (colour: string) => {
+    setMixing(colour);
+    setRefused(false);
+  };
   const saveOwn = (colour: string) => {
     const hex = colour.toLowerCase();
-    if (HEX_COLOR.test(hex) && isAccentColor(hex) && hex !== hexOf(value)) onChange(hex);
+    const isColour = HEX_COLOR.test(hex) && isAccentColor(hex);
+    setRefused(!isColour);
+    if (isColour && hex !== hexOf(value)) onChange(hex);
+  };
+  /** A picker closed on a code that is no colour opens again on the colour in use. */
+  const leave = () => {
+    if (HEX_COLOR.test(mixing.toLowerCase())) saveOwn(mixing);
+    else mix(hexOf(value));
   };
   const markOf = (colour: string) => <CheckIcon size={11} color={isLightColor(colour) ? "var(--mantine-color-black)" : "var(--mantine-color-white)"} />;
   return (
@@ -63,7 +76,7 @@ export const AccentPicker = ({ value, onChange, labelId }: Readonly<Props>) => {
           </Tooltip>
         );
       })}
-      <Popover position="bottom-end" shadow="md" withArrow trapFocus onClose={() => { saveOwn(mixing); }}>
+      <Popover position="bottom-end" shadow="md" withArrow trapFocus onClose={leave}>
         <Popover.Target>
           <Tooltip label={t("colors.custom")}>
             <ColorSwatch
@@ -84,12 +97,14 @@ export const AccentPicker = ({ value, onChange, labelId }: Readonly<Props>) => {
         </Popover.Target>
         <Popover.Dropdown>
           <Stack gap="sm" w={232}>
-            <ColorPicker format="hex" fullWidth value={mixing} onChange={setMixing} onChangeEnd={saveOwn} aria-label={t("colors.custom")} />
+            <ColorPicker format="hex" fullWidth value={mixing} onChange={mix} onChangeEnd={saveOwn} aria-label={t("colors.custom")} />
             <TextInput
               aria-label={t("colors.hex")}
+              dir="ltr"
               leftSection={<ColorSwatch color={HEX_COLOR.test(mixing.toLowerCase()) ? mixing : "transparent"} size={16} />}
               value={mixing}
-              onChange={(event) => { setMixing(event.currentTarget.value.trim()); }}
+              error={refused ? t("colors.hexNeeded") : undefined}
+              onChange={(event) => { mix(event.currentTarget.value.trim()); }}
               onBlur={() => { saveOwn(mixing); }}
               onKeyDown={(event) => { if (event.key === "Enter") saveOwn(mixing); }}
             />

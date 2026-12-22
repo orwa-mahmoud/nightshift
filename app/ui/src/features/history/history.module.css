@@ -1,4 +1,16 @@
-/* A ranked usage board: a bar for each row's share, then its figures. */
+/* A ranked usage board: a bar for each row against the longest, then its figures. A table whose rows are grids. */
+.table,
+.table > thead,
+.table > tbody { display: block; }
+
+.table th,
+.table td {
+  min-width: 0;
+  padding: 0;
+  font-weight: inherit;
+  text-align: start;
+}
+
 .row {
   display: grid;
   grid-template-columns: minmax(180px, 1.3fr) minmax(120px, 2fr) repeat(4, minmax(90px, 0.8fr));
@@ -8,7 +20,7 @@
   border-block-end: 1px solid var(--mantine-color-default-border);
 }
 
-.row:last-child { border-block-end: 0; }
+.table > tbody > .row:last-child { border-block-end: 0; }
 
 .head {
   composes: row;
@@ -19,10 +31,13 @@
   color: var(--mantine-color-dimmed);
 }
 
-.figure {
+.table .figure {
   text-align: end;
   font-variant-numeric: tabular-nums;
 }
+
+/* What a figure is, said beside it only where the columns' heads are not shown. */
+.label { display: none; }
 
 .track {
   height: 10px;
@@ -46,5 +61,29 @@
 
 @media (max-width: 760px) {
   .row { grid-template-columns: 1fr 1fr; }
+
+  .name,
   .track { grid-column: 1 / -1; }
+
+  /* Read out with each figure still, but not drawn. */
+  .head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .table .figure {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--mantine-spacing-xs);
+  }
+
+  .label {
+    display: inline;
+    color: var(--mantine-color-dimmed);
+  }
 }

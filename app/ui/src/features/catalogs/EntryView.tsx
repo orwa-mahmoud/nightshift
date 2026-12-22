@@ -3,7 +3,7 @@ import { CATALOG_ACTIONS } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Alert, Anchor, Badge, Button, Group, Menu, Stack, Text, ThemeIcon } from "@mantine/core";
 import { useCatalogChange, useCatalogEntry } from "@shared/catalogs/api";
-import { EntryForm } from "@shared/catalogs/EntryForm";
+import { type EntryDraft, EntryForm } from "@shared/catalogs/EntryForm";
 import { EntryProblems } from "@shared/catalogs/Problems";
 import { hidingKey } from "@shared/catalogs/hiding";
 import { Refusal } from "@shared/catalogs/Refusal";
@@ -18,7 +18,7 @@ import { PROJECT_SETTINGS, useRuleSettings, useSetRuleSetting } from "@shared/se
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { IconClipboardPlus, IconCopy, IconDots, IconEye, IconEyeOff, IconFolderSymlink, IconPencil, IconSparkles, IconTrash } from "@tabler/icons-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import type { Ask } from "./ChangeDialog";
@@ -82,13 +82,12 @@ const ReceiptUse = ({ location }: Readonly<{ location: string }>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
   const chosen = useChosenProject(null);
   const { projectId } = chosen;
-  if (projectId === null) return null;
   return (
     <Alert variant="light" color="indigo" data-testid="entry-receipt-use">
       <Stack gap="xs">
         <Text size="sm">{t("entry.receiptUse")}</Text>
         <ProjectSelect label={t("entry.receiptProject")} chosen={chosen} />
-        <ReceiptUseIn key={projectId} projectId={projectId} location={location} />
+        {projectId !== null && <ReceiptUseIn key={projectId} projectId={projectId} location={location} />}
       </Stack>
     </Alert>
   );
@@ -135,18 +134,23 @@ interface Props {
   readonly fresh: boolean;
   /** Asks the page for a change that needs a question first: a move, a copy, a plan, a delete. */
   readonly onAsk: (ask: Ask) => void;
+  /** What just became of the entry, such as the plan that took its item. */
+  readonly notice: ReactNode;
+  /** What was typed into its form and not saved, which the form opens with again. */
+  readonly kept: EntryDraft | null;
+  readonly onTyped: (draft: EntryDraft | null) => void;
 }
 
 /**
  * One catalog entry, open: where it comes from, what Nightshift reads from it, its text laid out,
  * and everything the person can do with it. Edit turns the same view into a form.
  */
-export const EntryView = ({ place, catalog, entryKey, fresh, onAsk }: Readonly<Props>) => {
+export const EntryView = ({ place, catalog, entryKey, fresh, onAsk, notice, kept, onTyped }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
   const words = useFactWords();
   const detail = useCatalogEntry(place, catalog.name, entryKey);
   const send = useCatalogChange(place, catalog.name);
-  const [editing, setEditing] = useState(fresh);
+  const [editing, setEditing] = useState(fresh || kept !== null);
   const [hunting, setHunting] = useState(false);
   const [huntStarted, setHuntStarted] = useState(false);
   const entry = detail.data?.entry;
@@ -179,7 +183,7 @@ export const EntryView = ({ place, catalog, entryKey, fresh, onAsk }: Readonly<P
                 ))}
                 {!editing && entry.facts.map((fact) => (
                   <Text key={fact.name} size="sm" c="dimmed" data-testid="entry-fact" data-fact={fact.name}>
-                    {isFactChoice(fact.value) ? words.value(fact.value) : `${words.name(fact.name)}: ${fact.value}`}
+                    {isFactChoice(fact.value) ? words.value(fact.value) : <>{words.name(fact.name)}: <bdi>{fact.value}</bdi></>}
                   </Text>
                 ))}
               </Group>
@@ -240,6 +244,7 @@ export const EntryView = ({ place, catalog, entryKey, fresh, onAsk }: Readonly<P
             </Group>
           )}
           <Refusal error={send.error} />
+          {notice}
           {hunting && <HuntDialog place={place} entry={entry} onClose={() => { setHunting(false); }} onStarted={() => { setHunting(false); setHuntStarted(true); }} />}
           {huntStarted && (
             <Alert color="teal" variant="light" role="status">
@@ -247,7 +252,7 @@ export const EntryView = ({ place, catalog, entryKey, fresh, onAsk }: Readonly<P
             </Alert>
           )}
           {editing ? (
-            <EntryForm place={place} catalog={catalog} entry={entry} text={detail.data.text} onDone={() => { setEditing(false); void detail.refetch(); }} />
+            <EntryForm place={place} catalog={catalog} entry={entry} text={detail.data.text} kept={kept} onTyped={onTyped} onDone={() => { setEditing(false); void detail.refetch(); }} />
           ) : (
             <>
               <EntrySections catalog={catalog} text={splitHeading(detail.data.text).after} location={entry.location} />

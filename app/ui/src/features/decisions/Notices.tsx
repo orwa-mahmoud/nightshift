@@ -2,8 +2,14 @@ import { NAMESPACES } from "@core/constants";
 import { Badge, Button, Collapse, Group, Paper, Stack, Text, UnstyledButton } from "@mantine/core";
 import { decisionKey, type ProjectDecision } from "@shared/decisions/answer";
 import { NoticeLine } from "@shared/decisions/NoticeLine";
+import { RECEIPT_STATUSES } from "@contracts/catalog";
+import { useFailureText } from "@shared/api/failure";
+import { reportError } from "@shared/api/report-error";
+import { clickCall, useCatalog } from "@shared/catalog/context";
+import { useReceiptProblem } from "@shared/catalog/receipt-problem";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { IconChevronDown, IconInfoCircle } from "@tabler/icons-react";
+import { useMutation } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NOTICE_DISMISS } from "./DecisionActions";
@@ -19,6 +25,23 @@ const byProject = (notices: readonly ProjectDecision[]): ReadonlyMap<string, rea
   return ids;
 };
 
+/** Dismisses notices of any number of projects with one press: whether it is under way, and the first reason one of them stayed. */
+const useDismissAll = () => {
+  const catalog = useCatalog();
+  const problemOf = useReceiptProblem();
+  const failureText = useFailureText();
+  const dismissing = useMutation({
+    mutationFn: (notices: readonly ProjectDecision[]) => Promise.all([...byProject(notices)].map(([projectId, noticeIds]) => catalog.execute(clickCall(NOTICE_DISMISS, { projectId, noticeIds })))),
+    onError: (error) => { reportError(error, NOTICE_DISMISS); },
+  });
+  const stayed = dismissing.data?.find((receipt) => receipt.status !== RECEIPT_STATUSES.executed);
+  const problem = (): string | null => {
+    if (dismissing.error !== null) return failureText(dismissing.error);
+    return stayed === undefined ? null : problemOf(stayed);
+  };
+  return { send: dismissing.mutate, pending: dismissing.isPending, problem: problem() };
+};
+
 /**
  * The watchman's notices, apart from the decisions: folded away under their count, newest first
  * once opened, each with when it was written and where. Nothing waits on them, and each can be
@@ -29,6 +52,11 @@ export const Notices = ({ notices, showProject }: Readonly<{ notices: readonly P
   const [opened, setOpened] = useState(false);
   const [all, setAll] = useState(false);
   const dismissing = useActionClick(NOTICE_DISMISS);
+  const dismissingAll = useDismissAll();
+  const busy = dismissing.pending || dismissingAll.pending;
+  /** The notice on its way out, whose button shows it. */
+  const going = dismissing.pending ? dismissing.sent?.noticeIds : undefined;
+  const problem = dismissing.problem ?? dismissingAll.problem;
   const newest = useMemo(() => [...notices].sort((left, right) => right.created.localeCompare(left.created)), [notices]);
   const shown = all ? newest : newest.slice(0, FIRST_SHOWN);
   return (
@@ -56,14 +84,14 @@ export const Notices = ({ notices, showProject }: Readonly<{ notices: readonly P
                 notice={notice}
                 where={[showProject ? notice.projectName : "", notice.shift]}
                 action={
-                  <Button variant="subtle" size="compact-xs" style={{ flex: "none" }} disabled={dismissing.pending} onClick={() => { dismissing.send({ projectId: notice.projectId, noticeIds: [notice.id] }); }}>
+                  <Button variant="subtle" size="compact-xs" style={{ flex: "none" }} loading={Array.isArray(going) && going.includes(notice.id)} disabled={busy} onClick={() => { dismissing.send({ projectId: notice.projectId, noticeIds: [notice.id] }); }}>
                     {t("noticeDismiss")}
                   </Button>
                 }
               />
             </div>
           ))}
-          {dismissing.problem !== null && <Text size="xs" c="red" role="alert" px="md">{dismissing.problem}</Text>}
+          {problem !== null && <Text size="xs" c="red" role="alert" px="md">{problem}</Text>}
           <Group justify="center" p="xs">
             {newest.length > FIRST_SHOWN && (
               <Button variant="subtle" size="xs" onClick={() => { setAll(!all); }}>
@@ -71,7 +99,7 @@ export const Notices = ({ notices, showProject }: Readonly<{ notices: readonly P
               </Button>
             )}
             {newest.length > 1 && (
-              <Button variant="subtle" size="xs" loading={dismissing.pending} onClick={() => { for (const [projectId, noticeIds] of byProject(newest)) dismissing.send({ projectId, noticeIds }); }}>
+              <Button variant="subtle" size="xs" loading={dismissingAll.pending} disabled={busy} onClick={() => { dismissingAll.send(newest); }}>
                 {t("noticesDismissAll")}
               </Button>
             )}

@@ -144,10 +144,11 @@ With no shift armed, write through the existing commands, and nothing else:
   with `--for me` in the user folder for every project. The key is the entry's path below that
   folder, each name lowercase words joined by hyphens: put the entry in the folder of its group
   (`ns catalog-index --catalog <catalog> --groups` lists them) to replace or join the shipped ones
-  there. An existing file is never overwritten. To change a shipped entry, `ns catalog copy --key
-  <key>` copies the one in force; to stop one being offered, `ns catalog hide --key <key>` hides it
-  for the team, or with `--for me` for the owner alone, and `ns catalog show` brings it back. Show the
-  file, fill it with the owner, and check it with
+  there. An existing file is never overwritten. To change a shipped entry,
+  `ns catalog copy --catalog <catalog> --key <key>` copies the one in force; to stop one being offered,
+  `ns catalog hide --catalog <catalog> --key <key>` hides it for the team, or with `--for me` for the
+  owner alone, and `ns catalog show` with the same two brings it back. Without `--catalog` the command
+  means the shifts catalog. Show the file, fill it with the owner, and check it with
   `ns catalog-index --catalog <catalog> --check-draft <file>`. An owner
   template is a file the owner keeps anywhere in the workspace; set its path in
   `catalogs.<catalog>.template`, `receipts.templatePath`, `handoff.templatePath`,
@@ -165,7 +166,8 @@ With no shift armed, write through the existing commands, and nothing else:
   changes the copy in use. `ns history-rules reset` goes back to the built-in rules; ask first, since it
   removes the copy a save made. The extra rules stay.
 - **Who works by default** — `ns agents --role coordinator|builder|reviewer` with `--host`, `--model` and
-  `--effort`; a fallback list is edited in the rules file.
+  `--effort`; a fallback list is edited in the rules file. The host is one `ns hosts` lists. A Builder or a
+  Reviewer can also be one of the owner's own agents, which takes no model or effort.
 - **Their name** — `ns person --name "<name>"`, `--computer "<name>"` for the computer, and an empty value to
   take either off. In the app it is in Settings, under The app.
 - **Any other setting** — one rule with `ns set-rule <rule> <value> --scope project`, checked against the

@@ -11,6 +11,7 @@ import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import { IconCopy, IconDots, IconEye, IconEyeOff, IconPencil, IconTrash } from "@tabler/icons-react";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { NoProjects } from "../NoProjects";
 import { changeProfiles, chooseFor, deleteProfile, saveProfile, useProfileChange, usesProfile } from "./api";
 import classes from "./profiles.module.css";
 
@@ -206,9 +207,7 @@ export const ProfileCard = ({ entry, catalog, catalogs, projects, asked, onEdit,
           {t("profiles.projects")}
         </Text>
         {projects.length === 0 ? (
-          <Text size="sm" c="dimmed">
-            {t("profiles.noProjects")}
-          </Text>
+          <NoProjects />
         ) : (
           <Group gap="md" align="flex-start">
             {projects.map((project) => (

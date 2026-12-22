@@ -12,11 +12,12 @@ use std::path::{Component, Path, PathBuf};
 use serde_json::{json, Value};
 
 use nightshift_domain::agent_line;
-use nightshift_domain::assignment::Assignment;
+use nightshift_domain::assignment::{Assignment, Unreadable};
 use nightshift_domain::assignment_pick::character_id;
 use nightshift_domain::assignment_places::{self, Misread, Place, Placed};
 use nightshift_domain::assignment_resolve::{Available, Effective, Offer, Origin, Unusable};
 use nightshift_domain::character::{shift_brief, Book, Character};
+use nightshift_domain::fits;
 use nightshift_domain::layout::AGENT_RECORD;
 use nightshift_domain::plan_records::{self, HostSeat, RoleSeat};
 use nightshift_domain::rules::AGENTS_BLOCK;
@@ -292,6 +293,60 @@ pub fn effective(
 #[must_use]
 pub fn known(site: &Site, name: &str) -> bool {
     hosts::known(name) || worker::custom_load(site, name).is_ok()
+}
+
+/// Every agent the project can name: the hosts, then the custom agents its rules define.
+#[must_use]
+pub fn agents(site: &Site) -> Vec<String> {
+    let custom = worker::custom_rules(site)
+        .map(|rules| worker::custom_names(&rules))
+        .unwrap_or_default();
+    hosts::names()
+        .into_iter()
+        .map(str::to_owned)
+        .chain(custom)
+        .collect()
+}
+
+/// Why `name` is no agent the project can use: what keeps the custom agent of that name from
+/// running, else that there is none and the agents there are. `None` for an agent it can use.
+#[must_use]
+pub fn no_agent(site: &Site, name: &str) -> Option<String> {
+    if known(site, name) {
+        return None;
+    }
+    let agents = agents(site);
+    if agents.iter().any(|agent| agent == name) {
+        return worker::custom_load(site, name).err();
+    }
+    Some(fits::AGENT.refusal(name, agents))
+}
+
+/// Why `name` cannot be the project's agent for `role`, a role as the rules call it: as [`no_agent`]
+/// says, and for the Coordinator also that the project added it, since a shift is watched and brought
+/// back only on a host. `None` for an agent that can.
+#[must_use]
+pub fn cannot_be(site: &Site, role: &str, name: &str) -> Option<String> {
+    if role != rules_role(Place::Coordinator) || hosts::known(name) {
+        return no_agent(site, name);
+    }
+    if !agents(site).iter().any(|agent| agent == name) {
+        return Some(hosts::no_host(name));
+    }
+    Some(format!(
+        "{name} is an agent of your own, which works items and cannot coordinate a shift; agents that can: {}",
+        hosts::names().join(", ")
+    ))
+}
+
+/// Why words that name an agent cannot be read in the project: for an agent it does not have, the
+/// ones it has.
+#[must_use]
+pub fn misnamed(site: &Site, why: &Unreadable) -> String {
+    match why {
+        Unreadable::UnknownAgent(name) => no_agent(site, name).unwrap_or_else(|| why.to_string()),
+        _ => why.to_string(),
+    }
 }
 
 /// The character and skills the agent of `site` works with: an agent's from its record, the

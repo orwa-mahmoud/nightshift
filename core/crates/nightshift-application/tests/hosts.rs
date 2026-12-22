@@ -479,6 +479,14 @@ fn flag_value(args: &[String], flag: &str) -> Option<String> {
         .and_then(|at| args.get(at + 1).cloned())
 }
 
+/// What starts a schedule's prompt over `computer`, with the person's skills kept there.
+fn prompts(chat: &Arc<Chat>, computer: &Computer) -> ChatPrompts {
+    ChatPrompts {
+        chat: Arc::clone(chat),
+        skills: Skills::new(computer.root.join("app")),
+    }
+}
+
 /// A schedule as the app reads its record back.
 fn schedule(kind: &str, extra: &str) -> nightshift_domain::scheduled::Schedule {
     let body = if kind == "plan" {
@@ -860,7 +868,7 @@ fn a_scheduled_prompt_refuses_what_its_agent_asks_instead_of_waiting() {
     computer.install_all();
     let (spawner, _started) = recording_spawner();
     let chat = chat_with(spawner, &computer);
-    let shift = ChatPrompts(Arc::clone(&chat))
+    let shift = prompts(&chat, &computer)
         .start_prompt(&schedule("prompt", "host: claude\n"))
         .expect("the prompt starts");
     // No one is there to answer: the ask comes back refused at once, with what to do instead.
@@ -902,7 +910,7 @@ fn a_scheduled_prompt_works_in_its_project_as_a_conversation_of_its_own() {
     let chat = chat_with(spawner, &computer);
     let mut record = schedule("prompt", "host: claude\n");
     record.project_path = Some(path.clone());
-    let session = ChatPrompts(Arc::clone(&chat))
+    let session = prompts(&chat, &computer)
         .start_prompt(&record)
         .expect("the prompt starts");
     let kept = chat.session(&session.session_id).expect("it is kept");
@@ -913,10 +921,43 @@ fn a_scheduled_prompt_works_in_its_project_as_a_conversation_of_its_own() {
     // With no shift at all it starts the same.
     std::fs::remove_dir_all(std::path::Path::new(&path).join(".nightshift/shifts"))
         .expect("the shift is gone");
-    let session = ChatPrompts(Arc::clone(&chat))
+    let session = prompts(&chat, &computer)
         .start_prompt(&record)
         .expect("the prompt starts without a shift");
     (session.stop)();
+}
+
+#[test]
+fn a_scheduled_prompt_is_told_where_a_skill_of_the_persons_library_is() {
+    let computer = Computer::new("schedule-skill");
+    computer.install_all();
+    let (chat, _councils, _characters, skills) = skills_on(&computer);
+    skills
+        .create(&json!({
+            "key": "weekly-report",
+            "description": "Write the report.",
+            "instructions": "Start with the numbers.",
+        }))
+        .expect("the skill is made");
+    let asked = |skill: &str| {
+        let session = prompts(&chat, &computer)
+            .start_prompt(&schedule(
+                "prompt",
+                &format!("host: {PROBE}\nskill: {skill}\n"),
+            ))
+            .expect("the prompt starts");
+        let (_, message) = received(&session.session_id)
+            .into_iter()
+            .next()
+            .expect("the agent is sent the prompt");
+        (session.stop)();
+        message
+    };
+    let library = asked("weekly-report");
+    assert!(library.contains("weekly-report/SKILL.md"), "{library}");
+    // One the library does not hold may be the agent's own: it is named, with no file.
+    let own = asked("organize-history");
+    assert!(own.contains("Follow the organize-history skill."), "{own}");
 }
 
 #[test]
@@ -926,7 +967,7 @@ fn a_schedule_keeps_the_effort_it_was_saved_with_through_a_prompt_and_a_plan() {
     let launched = |record: &nightshift_domain::scheduled::Schedule| {
         let (spawner, started) = recording_spawner();
         let chat = chat_with(spawner, &computer);
-        let shift = ChatPrompts(Arc::clone(&chat))
+        let shift = prompts(&chat, &computer)
             .start_prompt(record)
             .expect("the prompt starts");
         (shift.stop)();
@@ -1064,6 +1105,9 @@ fn a_schedule_that_names_no_agent_runs_on_the_configured_default_or_the_agent_in
     let seat = schedules::seat_of(&unnamed(true, Some("high"))).expect("the default");
     assert_eq!(seat.text(), "codex/api-key model gpt-listed effort high");
     assert!(agents::set_schedule_default(Some("nobody")).is_err());
+    let refused = agents::set_schedule_default(Some("codex/elsewhere")).expect_err("no such one");
+    let why = format!("{refused:?}");
+    assert!(why.contains("sign-in") && why.contains("api-key"), "{why}");
 
     // With nothing configured and no agent installed, the shift says what to do.
     agents::set_schedule_default(None).expect("cleared");
@@ -3230,7 +3274,7 @@ impl nightshift_application::app::council::PlanFiles for MemoryPlans {
 const COUNCIL_PLAN: &str = "# Punch List — night\n\n## Shift contract\n\n- Work.\n\n## Items\n\n- [ ] **1. Keep the heading.** <!-- id: aa11 -->\n";
 
 /// Each participant's agent answers what it is sent with `reply`, reporting `tokens` used after
-/// each turn, until the test ends.
+/// each turn, until the test ends. An empty reply is a turn that failed.
 fn answering(
     sessions: Vec<(String, String)>,
     tokens: u64,
@@ -3252,10 +3296,14 @@ fn answering(
                     let Some(hooks) = hooks_of(session).last().cloned() else {
                         continue;
                     };
-                    (hooks.event)(Event::Message {
-                        assistant: true,
-                        text: reply(label, &prompt),
-                    });
+                    let text = reply(label, &prompt);
+                    let is_error = text.is_empty();
+                    if !is_error {
+                        (hooks.event)(Event::Message {
+                            assistant: true,
+                            text,
+                        });
+                    }
                     (hooks.event)(Event::Context {
                         report: ContextReport {
                             used: Some(tokens),
@@ -3266,7 +3314,7 @@ fn answering(
                         settled: true,
                     });
                     (hooks.event)(Event::TurnEnd {
-                        is_error: false,
+                        is_error,
                         text: String::new(),
                     });
                 }
@@ -3697,6 +3745,85 @@ fn a_verifier_reads_the_edited_plan_back_and_its_report_names_what_was_missed() 
 }
 
 #[test]
+fn a_participant_whose_turn_fails_is_said_to_give_no_answer_and_nobody_waits_for_it() {
+    let computer = Computer::new("council-unanswered");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let (_chat, councils) = councils_on(&computer, MemoryPlans::new(COUNCIL_PLAN));
+    let id = councils
+        .start(
+            &project,
+            "night",
+            &[
+                seated("probe-host model alpha", Some("Ada")),
+                seated("probe-two model gamma", Some("Bo")),
+            ],
+            None,
+        )
+        .expect("the council starts");
+    let done = answering(members(&councils, &id), 10, |label, _| {
+        if label == "Bo" {
+            String::new()
+        } else {
+            "Use one file.".to_owned()
+        }
+    });
+    councils
+        .say(&id, &owner("Which store?"))
+        .expect("it is asked");
+    let detail = settled(&councils, &id);
+    done.store(true, std::sync::atomic::Ordering::SeqCst);
+    let bo = detail["participants"][1]["id"].clone();
+    let missed: Vec<&Value> = detail["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["kind"] == "unanswered")
+        .collect();
+    assert_eq!(missed.len(), 1, "{missed:?}");
+    assert_eq!(missed[0]["participant"], bo);
+    assert_eq!(answers(&detail, true).len(), 1);
+    assert!(
+        answers(&detail, false).is_empty(),
+        "one answer alone leaves nothing to exchange"
+    );
+}
+
+#[test]
+fn a_council_whose_second_seat_is_refused_leaves_no_conversation_behind() {
+    let computer = Computer::new("council-refused");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let (chat, councils) = councils_on(&computer, MemoryPlans::new(COUNCIL_PLAN));
+    let start = |second: Joining, settings: Value| {
+        councils.start(
+            &project,
+            "night",
+            &[
+                seated("probe-host model alpha", Some("Ada")),
+                second,
+            ],
+            Some(&settings),
+        )
+    };
+    let no_agent = start(seated("no-such-host", Some("Bo")), json!({})).unwrap_err();
+    assert!(
+        format!("{no_agent:?}").contains("participant 2: "),
+        "{no_agent:?}"
+    );
+    let nobody = start(
+        seated("probe-two model gamma", Some("Bo")),
+        json!({ "editing": { "mode": "named", "editors": ["Zoe"] } }),
+    )
+    .unwrap_err();
+    assert!(
+        format!("{nobody:?}").contains("no participant is called Zoe: the participants are Ada, Bo"),
+        "{nobody:?}"
+    );
+    assert!(chat.list().is_empty());
+}
+
+#[test]
 fn a_warning_and_a_budget_apply_only_when_the_owner_sets_them_and_each_without_the_other() {
     let computer = Computer::new("council-usage");
     computer.install_all();
@@ -3715,7 +3842,12 @@ fn a_warning_and_a_budget_apply_only_when_the_owner_sets_them_and_each_without_t
         });
         councils.say(&id, &owner("One?")).expect("asked");
         settled(&councils, &id);
-        councils.say(&id, &owner("Two?")).expect("asked");
+        let asked = councils.say(&id, &owner("Two?"));
+        assert_eq!(
+            asked.is_err(),
+            settings["budgetTokens"].is_u64(),
+            "nobody is left to ask once everyone is past the budget: {asked:?}"
+        );
         let detail = settled(&councils, &id);
         done.store(true, std::sync::atomic::Ordering::SeqCst);
         let usage = detail["entries"]
@@ -3736,16 +3868,30 @@ fn a_warning_and_a_budget_apply_only_when_the_owner_sets_them_and_each_without_t
     assert_eq!(answers(&detail, true).len(), 4, "a warning stops nothing");
     let (spent, detail) = usage_after(json!({ "budgetTokens": 400 }));
     assert!(spent.iter().all(|u| u["budget"] == true) && spent.len() == 2);
+    let id = detail["council"]["id"].as_str().unwrap();
     assert_eq!(
         answers(&detail, true).len(),
         2,
         "past its budget a participant is asked no more"
     );
-    assert!(detail["participants"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .all(|p| p["state"] == "stopped"));
+    let states = || -> Vec<Value> {
+        councils.detail(id).unwrap()["participants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["state"].clone())
+            .collect()
+    };
+    assert_eq!(states(), ["stopped", "stopped"]);
+    // A larger budget lets them take turns again, and a smaller one stops them at once.
+    councils
+        .change(id, &json!({ "budgetTokens": 40_000 }))
+        .expect("raised");
+    assert_eq!(states(), ["idle", "idle"]);
+    councils
+        .change(id, &json!({ "budgetTokens": 400 }))
+        .expect("lowered");
+    assert_eq!(states(), ["stopped", "stopped"]);
 }
 
 #[test]
@@ -3787,9 +3933,8 @@ fn the_owners_decision_goes_on_the_plans_record_with_every_position() {
     );
     assert!(matches!(
         councils.decide(&id, 9, "owner", "x"),
-        Err(nightshift_application::app::council::CouncilError::Unknown(
-            _
-        ))
+        Err(nightshift_application::app::council::CouncilError::Invalid(why))
+            if why.contains("from 1 to 1")
     ));
 }
 
@@ -4182,6 +4327,41 @@ fn a_library_that_holds_the_persons_own_skills_is_refused() {
 }
 
 #[test]
+fn a_character_given_an_agent_or_a_skill_there_is_none_of_is_refused_with_those_there_are() {
+    let computer = Computer::new("characters-unknown");
+    computer.install_all();
+    let (_chat, _councils, characters, skills) = skills_on(&computer);
+    skills
+        .create(&json!({ "key": "review", "description": "Review a diff.", "instructions": "" }))
+        .expect("the skill is made");
+    let refused = |change: &Value| match characters.create(change) {
+        Err(CharacterError::Invalid(why)) => why,
+        other => panic!("{change} was not refused: {other:?}"),
+    };
+    let agent = refused(&json!({
+        "name": "Ada",
+        "preferredSeats": [{ "host": "probe-hots", "connection": null, "model": null, "effort": null }],
+    }));
+    assert!(
+        agent.contains("probe-hots") && agent.contains(PROBE_TWO),
+        "{agent}"
+    );
+    let skill = refused(&json!({
+        "name": "Ada",
+        "skills": [{ "source": "personal", "key": "reveiw", "enabled": true }],
+    }));
+    assert!(skill.contains("personal/review"), "{skill}");
+    let copied = skills
+        .customize(&json!({ "source": "personal", "key": "reveiw", "as": "mine" }))
+        .expect_err("there is no such skill");
+    assert!(
+        matches!(&copied, SkillError::Invalid(why) if why.contains("personal/review")),
+        "{copied:?}"
+    );
+    assert_eq!(characters.book().unwrap().characters.len(), 0);
+}
+
+#[test]
 fn a_missing_library_keeps_the_characters_skill_unoffered_until_its_folder_is_added_again() {
     let computer = Computer::new("skills-missing");
     computer.install_all();
@@ -4489,7 +4669,7 @@ fn the_narrowest_choice_applies_and_clearing_it_restores_the_wider_one() {
             council: None,
             character: Some(mine.clone()),
         }),
-        Err(CharacterError::Unknown(_))
+        Err(CharacterError::Invalid(why)) if why.contains(&project)
     ));
     assert!(matches!(
         characters.choose(&Choice {
@@ -5632,7 +5812,89 @@ fn a_conversations_agent_reads_what_runs_and_what_waits_with_the_apps_links() {
     // A name no project has is told, with the ones there are, rather than answered as nothing.
     let unknown = ask("shifts", json!({ "project": "pier" })).expect_err("no such project");
     assert!(unknown.contains("harbor"), "{unknown}");
+    // So is a state no decision can be in.
+    let unknown = ask("decisions", json!({ "state": "waiting" })).expect_err("no such state");
+    assert!(unknown.contains("open, answered, all"), "{unknown}");
     assert!(ask("take_there", json!({ "link": link })).is_err());
+}
+
+#[test]
+fn an_agent_tells_two_projects_of_the_same_name_apart() {
+    use nightshift_application::app::chat::SessionTools;
+    use nightshift_application::app::look_up::LookUp;
+    let computer = Computer::new("same-name");
+    computer.install_all();
+    for folder in ["ann", "ben"] {
+        let project = computer.root.join(folder).join("harbor");
+        std::fs::create_dir_all(project.join(".nightshift")).unwrap();
+        std::fs::write(project.join(".nightshift/state-version"), "4\n").unwrap();
+        std::fs::write(project.join("Makefile"), format!("{folder}:\n\ttrue\n")).unwrap();
+        nightshift_application::app::projects::add(&project.display().to_string())
+            .expect("the project is listed");
+    }
+    let (chat, councils) = councils_on(&computer, MemoryPlans::new(COUNCIL_PLAN));
+    let tools = LookUp::new(&chat, &councils);
+    let session = probe_session(&chat);
+    let ask = |name: &str, args: Value| {
+        tools
+            .call(&session, name, args.as_object().expect("arguments"))
+            .expect("a look-up tool")
+    };
+
+    let found = ask("find", json!({ "request": "harbor" })).expect("it answers");
+    let mut titles: Vec<&str> = found["best"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|place| place["title"].as_str().unwrap())
+        .collect();
+    titles.sort_unstable();
+    assert_eq!(titles, ["harbor \u{b7} ann", "harbor \u{b7} ben"]);
+
+    // The name both have asks which one is meant; the fuller one names it.
+    let both = ask("project_commands", json!({ "project": "harbor" })).expect_err("two have it");
+    assert!(both.contains(&titles.join(", ")), "{both}");
+    let one = ask("project_commands", json!({ "project": "harbor \u{b7} ben" })).expect("one");
+    assert_eq!(one["makeTargets"], json!(["ben"]));
+}
+
+#[test]
+fn the_overview_of_every_project_lists_the_processes_once() {
+    let computer = Computer::new("one-listing");
+    let asked = computer.root.join("asked");
+    let ps = computer.root.join("bin/ps");
+    let script = format!(
+        "#!/bin/sh\necho \"$*\" >> '{}'\nPATH=/usr/bin:/bin\nexec ps \"$@\"\n",
+        asked.display()
+    );
+    std::fs::write(&ps, script).unwrap();
+    std::fs::set_permissions(&ps, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let worker = format!("s1\nclaude\n1\n\n{}\n\n", std::process::id());
+    for name in ["harbor", "pier", "cove"] {
+        let state = computer.root.join(name).join(".nightshift");
+        std::fs::create_dir_all(state.join("shifts/night/runtime")).unwrap();
+        for (file, text) in [
+            ("state-version", "4\n"),
+            (
+                "shifts/night/punch-list.md",
+                "# Punch List — night\n\n## Items\n\n- [ ] **1. Keep the heading.** <!-- id: aa11 -->\n",
+            ),
+            ("shifts/night/runtime/.shift-armed", ""),
+            ("shifts/night/runtime/.shift-lease", worker.as_str()),
+        ] {
+            std::fs::write(state.join(file), text).unwrap();
+        }
+        let path = computer.root.join(name).display().to_string();
+        nightshift_application::app::projects::add(&path).expect("the project is listed");
+    }
+    let page = nightshift_application::app::overview::every_project().expect("the list reads");
+    assert_eq!(page["running"].as_array().unwrap().len(), 3, "{page:#}");
+    let listings = std::fs::read_to_string(&asked)
+        .unwrap()
+        .lines()
+        .filter(|line| line.starts_with("-ax -o pid= -o uid="))
+        .count();
+    assert_eq!(listings, 1);
 }
 
 /// Six projects: one running, one with decisions, one with drafts and findings, one stopped with a
@@ -5766,6 +6028,12 @@ fn an_overview_counts_every_project_says_what_matters_most_and_names_the_one_it_
     );
     assert_eq!(ask("decisions", json!({ "priority": "none" }))["total"], 1);
     assert_eq!(ask("decisions", json!({ "tag": "bug" }))["total"], 0);
+    let misspelled = json!({ "tag": "bgu" });
+    let unknown = tools
+        .call(&session, "decisions", misspelled.as_object().unwrap())
+        .expect("a look-up tool")
+        .expect_err("no such tag");
+    assert!(unknown.contains("bug"), "{unknown}");
     let found = ask("findings", json!({ "words": "bell" }));
     assert_eq!(
         (&found["total"], &found["couldNotBeRead"][0]["project"]),
@@ -5883,6 +6151,15 @@ fn a_decision_is_answered_with_no_screen_open_only_when_the_person_allowed_it() 
             &json!({ "actions": ["decision.answer"], "decisions": true, "projects": [pier.id], "level": "execute" }),
         )
         .expect("the person allows it");
+    // A plan nobody has is never started by a misspelled name, and nothing else of the call is done.
+    let refused = chat
+        .door(&session)
+        .call(json!({ "key": "decision.answer", "idempotencyKey": "plan",
+            "args": { "projectId": pier.id, "decisionId": "ab12", "answer": "follow-up", "plan": "Nite", "priority": "Low" } }))
+        .expect("it is heard");
+    assert_eq!(refused["status"], "failed", "{refused:#}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+    assert!(!computer.root.join("pier/.nightshift/plans/nite").exists());
     let receipt = answer("two", "Yes, with a salt.").expect("it runs");
     assert_eq!(receipt["status"], "executed", "{receipt:#}");
     assert_eq!(receipt["result"]["priority"], "low");
@@ -5891,7 +6168,7 @@ fn a_decision_is_answered_with_no_screen_open_only_when_the_person_allowed_it() 
     let again = answer("three", "No.").expect("it is heard");
     assert_eq!(again["status"], "failed");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), after);
-    assert_eq!(delegations.receipts().expect("the receipts read").len(), 2);
+    assert_eq!(delegations.receipts().expect("the receipts read").len(), 3);
     std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
 }
 
@@ -6166,19 +6443,31 @@ fn a_conversation_asks_as_its_own_mode_says_and_an_open_ask_it_no_longer_makes_g
     );
 }
 
+/// A project where the plan "Evening work" waits, and the file that plan is written in.
+fn evening_work(computer: &Computer) -> (PathBuf, PathBuf) {
+    let plugin =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
+    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin);
+    let project = computer.root.join("harbor");
+    std::fs::create_dir_all(project.join(".nightshift")).unwrap();
+    std::fs::write(project.join(".nightshift/state-version"), "4\n").unwrap();
+    nightshift_application::app::plans::create(&project, &json!({ "name": "Evening work" }))
+        .expect("the plan starts");
+    let file = project.join(".nightshift/plans/evening-work/punch-list.md");
+    (project, file)
+}
+
 #[test]
 fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere() {
     use nightshift_application::app::plan_edits::{edit, extras, revision};
     use nightshift_application::app::plans::{self, PlansError};
     let computer = Computer::new("plan-edits");
-    let plugin =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
-    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin);
-    let project = computer.root.join("harbor");
-    let file = project.join(".nightshift/plans/evening-work/punch-list.md");
-    std::fs::create_dir_all(project.join(".nightshift")).unwrap();
-    std::fs::write(project.join(".nightshift/state-version"), "4\n").unwrap();
-    plans::create(&project, &json!({ "name": "Evening work" })).expect("the plan starts");
+    let (project, file) = evening_work(&computer);
+    // A second plan of that name is refused, never answered with the first one.
+    match plans::create(&project, &json!({ "name": "evening  Work" })) {
+        Err(PlansError::Refused(Some(why))) => assert!(why.contains("another name"), "{why}"),
+        other => panic!("it was taken for a new plan: {other:?}"),
+    }
     let made = |body: Value| edit(&project, "evening-work", &body).expect("the edit is made");
 
     let lamp = made(json!({ "op": "add", "title": "Light the lamp", "what": "Make it shine." }));
@@ -6262,5 +6551,47 @@ fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere()
     ] {
         assert!(edit(&project, "evening-work", &wrong).is_err(), "{wrong}");
     }
+    std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
+}
+
+#[test]
+fn a_plan_without_a_section_for_its_gates_takes_the_first_one() {
+    use nightshift_application::app::plan_edits::edit;
+    use nightshift_application::app::plans::PlansError;
+    let computer = Computer::new("first-gate");
+    let (project, file) = evening_work(&computer);
+    let no_section = json!({ "op": "section", "heading": "Gates", "text": "" });
+    edit(&project, "evening-work", &no_section).expect("the section goes");
+    let first = json!({ "op": "gates", "commands": ["npm test"], "revision": "" });
+    edit(&project, "evening-work", &first).expect("the first gate is written");
+    let whole = std::fs::read_to_string(&file).unwrap();
+    assert!(whole.contains("## Gates\n\n- `npm test`\n"), "{whole}");
+    // A page that read the plan before the section was there writes nothing over it.
+    match edit(&project, "evening-work", &first) {
+        Err(PlansError::Changed(now)) => assert!(now.contains("npm test"), "{now}"),
+        other => panic!("it was written over: {other:?}"),
+    }
+    std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
+}
+
+#[test]
+fn an_item_its_writer_gave_no_id_goes_to_another_plan_by_its_place() {
+    use nightshift_application::app::plan_edits::edit;
+    use nightshift_application::app::plans;
+    let computer = Computer::new("item-by-place");
+    let (project, file) = evening_work(&computer);
+    let bell = json!({ "op": "add", "title": "Ring the bell" });
+    let id = edit(&project, "evening-work", &bell)
+        .expect("the item is added")
+        .item
+        .expect("it has an id");
+    let mark = format!(" <!-- id: {id} -->");
+    let listed = std::fs::read_to_string(&file).unwrap();
+    assert!(listed.contains(&mark), "{listed}");
+    std::fs::write(&file, listed.replace(&mark, "")).unwrap();
+    let to_harbour = json!({ "op": "item", "item": 1, "to": "Harbour" });
+    let moved = plans::manage(&project, "evening-work", &to_harbour).expect("it moves");
+    assert_eq!(moved, plans::Managed::Item("harbour".into()));
+    assert_eq!(plans::plan(&project, "harbour").unwrap().items.len(), 1);
     std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
 }

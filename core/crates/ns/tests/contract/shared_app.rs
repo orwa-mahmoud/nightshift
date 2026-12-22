@@ -206,7 +206,10 @@ fn a_second_start_opens_the_running_app_at_its_own_project_or_plan() {
     );
     let (code, _, said) = p.opens("keel", &["--plan", "Nothing Here"]);
     assert_eq!(code, 1);
-    assert!(said.contains("no waiting plan Nothing Here"), "{said}");
+    assert!(
+        said.contains("there is no waiting plan named Nothing Here; plans: night-work"),
+        "{said}"
+    );
     let elsewhere = p.opens("home", &[]).1.expect("a link");
     assert_eq!(elsewhere.page, "/");
 

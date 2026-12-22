@@ -221,6 +221,13 @@ pub fn model_lines(text: &str) -> String {
         .fold(String::new(), |out, line| out + line + "\n")
 }
 
+/// Whether somebody wrote in the receipt: it holds more than what the runtime writes into it.
+#[must_use]
+pub fn is_written(text: &str) -> bool {
+    let mut scan = ModelScan::default();
+    lines(text).any(|line| !scan.skips(line))
+}
+
 /// The text without the blocks the runtime writes into it and its line that names the item, and
 /// with each run of blank lines as one: what a person or an agent wrote. A block that never closes
 /// is text like any other.

@@ -6,13 +6,14 @@ use std::fs;
 use std::path::Path;
 
 use nightshift_domain::archive::{has_scheme, links, resolve};
+use nightshift_domain::fits::SHIFT;
 use nightshift_domain::inbox;
 use nightshift_domain::path_text::is_absolute;
 use nightshift_domain::punch::shift_name;
 
 use super::join::joined;
 use super::shifts::record_in;
-use super::{everything, named, read, records, shifts, text_at, Older, Owner, ShiftAt};
+use super::{everything, find, named, read, records, shifts, text_at, Older, Owner, ShiftAt};
 use crate::archive_files::leave_pointer;
 use crate::filing_links::link_on_the_way;
 use crate::revise::{revise, Attempt, Revised};
@@ -66,11 +67,7 @@ pub fn settle(site: &Site, only: Option<&str>) -> Result<Settled, String> {
 pub fn choose(site: &Site, name: &str, shift: &str) -> Result<String, String> {
     let _held = drafts::hold(site)?;
     let all = everything(site)?;
-    let older = all.iter().find(|o| o.name() == name).ok_or_else(|| {
-        format!(
-            "{name} is no older planning record; it may be filed, or edited since it was listed"
-        )
-    })?;
+    let older = find(&all, name)?;
     match &older.owner {
         Owner::Plan(plan) => return Err(format!("{name} belongs to the waiting plan {plan}")),
         Owner::Team => return Err(format!("{name} stays: {}", super::team_holds().text)),
@@ -79,7 +76,7 @@ pub fn choose(site: &Site, name: &str, shift: &str) -> Result<String, String> {
     let known = shifts(site);
     match named(&known, shift).as_slice() {
         [one] => file(site, older, one),
-        [] => Err(format!("no shift called {shift} is in this project")),
+        [] => Err(SHIFT.refusal(shift, known.iter().map(ShiftAt::name))),
         several => {
             let dirs: Vec<&str> = several.iter().map(|s| s.dir.as_str()).collect();
             Err(format!(

@@ -5,6 +5,7 @@
 /// `said!("key", "English with {name}", name = value)`. The English names each value it holds, so
 /// a value the sentence leaves out does not compile. A value is text that stays as it is, such as
 /// a path or a command, or a phrase of its own (a `Said`), or a list of them (a `Listed`).
+#[macro_export]
 macro_rules! said {
     ($key:literal, $text:literal $(, $name:ident = $value:expr)* $(,)?) => {{
         $(let $name = $crate::said::Phrase::phrase(&$value);)*

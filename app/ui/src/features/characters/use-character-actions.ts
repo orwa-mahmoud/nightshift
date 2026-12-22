@@ -93,7 +93,7 @@ export const useCharacterActions = (response: CharactersResponse | undefined, ch
           type: "object",
           properties: {
             scope: { type: "string", enum: Object.values(CHARACTER_SCOPES) },
-            target: { type: "string", description: "The project, conversation or participant id; left out for the person's default." },
+            target: { type: "string", description: "The project, conversation or participant, by the id its own list gives it; left out for the person's default." },
             council: { type: "string", description: "For a participant: its council's id." },
             character: { type: ["string", "null"], enum: [...active, null], description: "The character's id, or null to clear." },
           },

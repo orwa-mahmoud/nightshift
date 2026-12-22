@@ -27,7 +27,11 @@ const LOST_READ = { times: 3, waitMs: 1000 } as const;
 
 const queryClient = new QueryClient({
   defaultOptions: {
+    // The app's own server answers, whether or not the browser has the internet: nothing waits for it to come back.
+    mutations: { networkMode: "always" },
     queries: {
+      networkMode: "always",
+      refetchOnReconnect: true,
       retry: (failures, error) => failures < LOST_READ.times && error instanceof ApiError && error.code === NETWORK_ERROR,
       retryDelay: LOST_READ.waitMs,
       refetchOnWindowFocus: false,

@@ -831,8 +831,11 @@ fn a_plans_item_keeps_the_strategy_it_is_given_beside_its_judges() {
         code == 2 && out.contains("majority vote needs Judges"),
         "{out}"
     );
-    let (out, code) = run("bb22", &["set", "--judge", "nobody at all; codex"]);
-    assert!(code == 2 && out.contains("nobody at all"), "{out}");
+    let (out, code) = run("bb22", &["set", "--judge", "nobody; codex"]);
+    assert!(
+        code == 2 && out.contains("there is no agent named nobody; agents: "),
+        "{out}"
+    );
     let (out, code) = run("bb22", &["set", "--judging", "coin toss"]);
     assert!(code == 1 && out.contains("coin toss"), "{out}");
     let (out, code) = run(

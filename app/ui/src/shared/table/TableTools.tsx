@@ -14,7 +14,7 @@ const SORT_DESCENDING: SortDirection = "desc";
 /** A tool's look: quiet while it changes nothing, lit in the primary colour while it shapes the list. */
 const toolLook = (on: boolean) => (on ? { variant: "light" as const } : { variant: "subtle" as const, color: "gray" });
 
-/** The mark beside a menu choice: a tick on the chosen one, the same room on the rest. */
+/** The mark beside a menu choice: a tick on the chosen one, the same room on the rest. The choice itself says which is current, for a reader who sees no tick. */
 const Tick = ({ on }: Readonly<{ on: boolean }>) => (on ? <IconCheck size={16} /> : <span style={{ display: "inline-block", width: 16 }} />);
 
 /** A search in the page's bar: an icon that opens into a field, and stays open while it holds a term; a `standing` one is always the field. */
@@ -91,7 +91,7 @@ export const SortMenu = ({ options, value, direction, onChange, group }: Readonl
       <Menu.Dropdown>
         <Menu.Label>{t("tableTools.sortBy")}</Menu.Label>
         {options.map((option) => (
-          <Menu.Item key={option.value} leftSection={<Tick on={option.value === value} />} onClick={() => { onChange(option.value, direction ?? SORT_ASCENDING); }}>
+          <Menu.Item key={option.value} aria-current={option.value === value} leftSection={<Tick on={option.value === value} />} onClick={() => { onChange(option.value, direction ?? SORT_ASCENDING); }}>
             {option.label}
           </Menu.Item>
         ))}
@@ -103,7 +103,7 @@ export const SortMenu = ({ options, value, direction, onChange, group }: Readonl
               { key: SORT_ASCENDING, label: t("tableTools.ascending"), icon: <IconSortAscending size={16} /> },
               { key: SORT_DESCENDING, label: t("tableTools.descending"), icon: <IconSortDescending size={16} /> },
             ].map((order) => (
-              <Menu.Item key={order.key} disabled={value === undefined} leftSection={<Tick on={value !== undefined && direction === order.key} />} rightSection={order.icon} onClick={() => { if (value !== undefined) onChange(value, order.key); }}>
+              <Menu.Item key={order.key} disabled={value === undefined} aria-current={value !== undefined && direction === order.key} leftSection={<Tick on={value !== undefined && direction === order.key} />} rightSection={order.icon} onClick={() => { if (value !== undefined) onChange(value, order.key); }}>
                 {order.label}
               </Menu.Item>
             ))}
@@ -114,7 +114,7 @@ export const SortMenu = ({ options, value, direction, onChange, group }: Readonl
             <Menu.Divider />
             <Menu.Label>{t("tableTools.group")}</Menu.Label>
             {group.options.map((option) => (
-              <Menu.Item key={option.value} leftSection={<Tick on={option.value === group.value} />} onClick={() => { group.onChange(option.value); }}>
+              <Menu.Item key={option.value} aria-current={option.value === group.value} leftSection={<Tick on={option.value === group.value} />} onClick={() => { group.onChange(option.value); }}>
                 {option.label}
               </Menu.Item>
             ))}
@@ -167,11 +167,11 @@ const FilterGroup = <TRow,>({ link, filterKey, onActive }: Readonly<{ link: Tabl
   return (
     <>
       <Menu.Label>{filter.label}</Menu.Label>
-      <Menu.Item leftSection={<Tick on={!active} />} onClick={() => { filter.clear(); }}>
+      <Menu.Item aria-current={!active} leftSection={<Tick on={!active} />} onClick={() => { filter.clear(); }}>
         {t("tableTools.all")}
       </Menu.Item>
       {filter.options.map((option) => (
-        <Menu.Item key={option.value} leftSection={<Tick on={isChosen(filter.value, option.value)} />} onClick={() => { filter.set(option.value); }}>
+        <Menu.Item key={option.value} aria-current={isChosen(filter.value, option.value)} leftSection={<Tick on={isChosen(filter.value, option.value)} />} onClick={() => { filter.set(option.value); }}>
           {option.label}
         </Menu.Item>
       ))}

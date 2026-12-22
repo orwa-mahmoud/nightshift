@@ -88,6 +88,7 @@ export const WhoWorks = ({ projectId, plan, work }: Readonly<{ projectId: string
   const ignoring = useActionClick(PLAN_ACTIONS.ignore);
   const named = { projectId, planKey: plan.key };
   const waiting = work.suggestions.length > 0;
+  const isEmpty = plan.items.length === 0;
   const problem = failure ?? taking.problem ?? ignoring.problem;
   return (
     <Stack gap="lg" data-testid="who-works">
@@ -95,22 +96,22 @@ export const WhoWorks = ({ projectId, plan, work }: Readonly<{ projectId: string
       <Order order={work.order} />
       <History projectId={projectId} history={work.history} />
       <Group gap="xs">
-        <Button size="xs" variant="light" leftSection={<IconSparkles size={14} />} loading={start.isPending} disabled={plan.items.length === 0} onClick={() => { start.mutate(t("suggest.message", { name: plan.name, key: plan.key })); }}>
+        <Button size="xs" variant="light" leftSection={<IconSparkles size={14} />} loading={start.isPending} disabled={isEmpty} onClick={() => { start.mutate(t("suggest.message", { name: plan.name, key: plan.key })); }}>
           {t(waiting ? "suggest.again" : "suggest.ask")}
         </Button>
         {waiting && (
           <>
-            <Button size="xs" loading={taking.pending} onClick={() => { taking.send(named); }}>
+            <Button size="xs" loading={taking.pending} disabled={ignoring.pending} onClick={() => { taking.send(named); }}>
               {t("suggest.acceptAll", { count: work.suggestions.length })}
             </Button>
-            <Button size="xs" variant="subtle" loading={ignoring.pending} onClick={() => { ignoring.send(named); }}>
+            <Button size="xs" variant="subtle" loading={ignoring.pending} disabled={taking.pending} onClick={() => { ignoring.send(named); }}>
               {t("suggest.ignoreAll")}
             </Button>
           </>
         )}
       </Group>
       <Text size="xs" c="dimmed">
-        {t("suggest.note")}
+        {t(isEmpty ? "start.noItems" : "suggest.note")}
       </Text>
       {problem !== null && <StateView state={{ kind: "failed", message: problem }} />}
     </Stack>

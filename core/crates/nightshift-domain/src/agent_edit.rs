@@ -5,6 +5,7 @@ use regex::Regex;
 
 use crate::competition::in_body;
 use crate::competition_edit::{self, said_as, INDENT};
+use crate::fits::{BUILDER_ENTRY, FALLBACK};
 use crate::plan_edit::{
     change_shift_lines, section_at, section_text, with_body, Lines, Refused, ShiftLine, ITEMS,
 };
@@ -241,7 +242,9 @@ fn any_builder(
     let had = counts(&now);
     let place = match entry {
         Some(n) if n == 0 || n > had.len() => {
-            return Err(refused(format!("the plan has no Builder entry {n}")))
+            return Err(refused(
+                BUILDER_ENTRY.refusal(&n.to_string(), 1..=had.len()),
+            ))
         }
         Some(n) => n - 1,
         None => had.len(),
@@ -322,7 +325,7 @@ pub(crate) fn set(text: &str, line: &Line, words: &str) -> Result<String, Refuse
             let had = list.said().len();
             match entry {
                 Some(n) if *n == 0 || *n > had => {
-                    return Err(refused(format!("there is no fallback {n}")))
+                    return Err(refused(FALLBACK.refusal(&n.to_string(), 1..=had)))
                 }
                 Some(n) if words.is_empty() => list.remove(n - 1),
                 Some(n) => list.set(n - 1, words),

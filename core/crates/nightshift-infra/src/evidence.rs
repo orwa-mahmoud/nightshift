@@ -262,21 +262,47 @@ fn ticked(punch_text: &str) -> Vec<String> {
         .collect()
 }
 
+/// A ticked item whose blocking evidence is not there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Lacking {
+    pub label: String,
+    /// What is missing or wrong, as [`problems`] says it.
+    pub problems: Vec<String>,
+}
+
+/// Each ticked item of `punch_text` whose blocking evidence is not there, in list order, looked for
+/// only as far as it is asked.
+fn lacking_in<'a>(site: &'a Site, punch_text: &'a str) -> impl Iterator<Item = Lacking> + 'a {
+    ticked(punch_text).into_iter().filter_map(move |label| {
+        let line = punch::item_evidence(punch_text, &label);
+        if effective(site, &line, "check") != "block" {
+            return None;
+        }
+        let problems = problems(site, punch_text, &label)
+            .ok()
+            .filter(|p| !p.is_empty())?;
+        Some(Lacking { label, problems })
+    })
+}
+
+/// The ticked items whose blocking evidence is not there, in list order.
+#[must_use]
+pub fn lacking(site: &Site) -> Vec<Lacking> {
+    let Some(punch_text) = punch_text(site) else {
+        return Vec::new();
+    };
+    lacking_in(site, &punch_text).collect()
+}
+
 /// The clock-out hold: the first ticked item whose blocking evidence is not there.
 #[must_use]
 pub fn hold(site: &Site) -> Option<String> {
     let punch_text = punch_text(site)?;
-    ticked(&punch_text).into_iter().find_map(|label| {
-        let line = punch::item_evidence(&punch_text, &label);
-        if effective(site, &line, "check") != "block" {
-            return None;
-        }
-        let problems = problems(site, &punch_text, &label).ok().filter(|p| !p.is_empty())?;
-        Some(format!(
-            "DO NOT STOP — {label} is ticked and its evidence is not present: {}. A present file is a regular, non-empty file of the type it claims. The tick stands once those files are there.\n",
-            problems.join(", ")
-        ))
-    })
+    let Lacking { label, problems } = lacking_in(site, &punch_text).next()?;
+    Some(format!(
+        "DO NOT STOP — {label} is ticked and its evidence is not present: {}. A present file is a regular, non-empty file of the type it claims. The tick stands once those files are there.\n",
+        problems.join(", ")
+    ))
 }
 
 fn park(site: &Site, title: &str, default: &str, reason: &str) -> bool {

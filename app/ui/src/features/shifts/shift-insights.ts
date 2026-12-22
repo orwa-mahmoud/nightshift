@@ -5,6 +5,7 @@ import { TIMELINE_KINDS } from "@contracts/timeline";
 import { parseRecordTime } from "@core/format";
 import { modelColourOf, modelNameOf } from "@shared/models/models";
 import { SECOND_MS } from "@core/time";
+import { placeInList } from "@shared/shifts/standing";
 
 
 /** How a shift's night went, read from its timeline. */
@@ -239,9 +240,6 @@ export const withAgents = (shift: ShiftSummary, all: readonly ShiftSummary[]): S
   return { ...shift, tokens: agents.reduce((sum, agent) => addTokens(sum, agent.tokens), shift.tokens), models: [...models.values()] };
 };
 
-/** What asks for a person's eye first: the shifts at work, then the paused ones, those that wait to start, and the finished. */
-const PLACES_IN_LIST: Readonly<Record<ShiftSummary["state"], number>> = { [SHIFT_STATES.armed]: 0, [SHIFT_STATES.stopped]: 1, [SHIFT_STATES.notArmed]: 2, [SHIFT_STATES.ended]: 3 };
-
 /** The shifts that are not filed, as a person looks for them: by how they stand, then the newest name first. */
 export const byStanding = (shifts: readonly ShiftSummary[]): ShiftSummary[] =>
-  [...shifts].sort((left, right) => PLACES_IN_LIST[left.state] - PLACES_IN_LIST[right.state] || right.id.localeCompare(left.id));
+  [...shifts].sort((left, right) => placeInList(left) - placeInList(right) || right.id.localeCompare(left.id));

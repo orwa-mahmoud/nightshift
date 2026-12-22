@@ -14,7 +14,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "refuse plan-item no plan named gone in .nightshift/plans\nplan-item: choose one of the folders there\n"
+    "text": "refuse plan-item there is no waiting plan named gone; plans: later, other\n"
   },
   "code": 2,
   "changes": [

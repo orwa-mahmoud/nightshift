@@ -148,6 +148,42 @@ pub fn turned_off(site: &Site) -> bool {
     crate::shift_end::rule(site, "watchMinutes", "NIGHTSHIFT_WATCH").parse::<u64>() == Ok(0)
 }
 
+/// Why the app starts no watchman for a shift.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NothingToWatch {
+    /// The shift is paused, over or was never started.
+    NotRunning,
+    /// The project's records cannot be read, for this reason.
+    Unreadable(String),
+    /// The owner turned the watchman off.
+    TurnedOff,
+    /// No conversation and no worker has held the shift yet.
+    NobodyWorks,
+}
+
+impl NothingToWatch {
+    /// The reason in words.
+    #[must_use]
+    pub fn said(&self) -> Said {
+        match self {
+            Self::NotRunning => said!(
+                "watchNotRunning",
+                "only a running shift has a watchman, and this one is not running"
+            ),
+            Self::Unreadable(error) => said!(
+                "watchUnreadable",
+                "the project's records cannot be read: {error}",
+                error = error
+            ),
+            Self::TurnedOff => said!(
+                "watchTurnedOff",
+                "watchMinutes is 0 in the project's rules, so its shifts run without a watchman"
+            ),
+            Self::NobodyWorks => said!("watchNobodyWorks", "no agent works this shift yet"),
+        }
+    }
+}
+
 /// Whether the site's shift goes on and is to be watched: armed with open items, not stopped,
 /// ended, past its deadline or closed by its owner, and the watchman is not turned off.
 #[must_use]

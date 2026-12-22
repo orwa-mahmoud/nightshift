@@ -1,9 +1,10 @@
-import type { CouncilSettingsChange, ParticipantRequest } from "@contracts/council";
+import type { CouncilSettingsChange, CouncilSummary, ParticipantRequest } from "@contracts/council";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { toggled } from "@core/lists";
 import { ActionIcon, Anchor, Badge, Button, Checkbox, Group, Stack, Text } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
+import { noted, useSeatAsked } from "@shared/agents/use-seat-asked";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
@@ -20,7 +21,7 @@ import { Fold } from "../Fold";
 import { councilPagePath } from "../paths";
 import { deleteCouncil, refreshCouncil, startCouncil, useCouncils } from "./api";
 import { CouncilSettingsForm } from "./CouncilSettingsForm";
-import { EMPTY_SEAT, participantRequestOf, participantsArgument, type SeatDraft, settingsArgument } from "./requests";
+import { EMPTY_SEAT, participantRequestOf, participantsArgument, type SeatDraft, seatedAs, settingsArgument } from "./requests";
 import { PARTICIPANT_SCHEMA, SETTINGS_SCHEMA } from "./schemas";
 import { SeatFields } from "./SeatFields";
 import { CouncilProblem } from "./CouncilProblem";
@@ -59,6 +60,7 @@ const StartCouncilDialog = ({ projectId, opened, onClose, onStart }: Readonly<{
     const request = participantRequestOf(seat);
     return request === null ? [] : [request];
   });
+  const isPicked = requests.length === seats.length;
   const groups = [...new Set(seats.flatMap(({ seat }) => seat.groups))];
   return (
     <Dialog opened={opened} onClose={onClose} title={t("council.start.title")} radius="lg" size="xl">
@@ -73,19 +75,16 @@ const StartCouncilDialog = ({ projectId, opened, onClose, onStart }: Readonly<{
                 projectId={projectId}
                 seat={seat}
                 groups={groups}
+                isFirst={index === 0}
                 name={t("council.start.seatName", { index: index + 1 })}
                 onChange={(next) => { setSeats(seats.map((current) => (current.key === key ? { key, seat: next } : current))); }}
               />
             </div>
-            <ActionIcon
-              variant="subtle"
-              color="gray"
-              aria-label={t("council.start.removeSeat", { index: index + 1 })}
-              disabled={seats.length === 1}
-              onClick={() => { setSeats(seats.filter((current) => current.key !== key)); }}
-            >
-              <IconTrash size={16} />
-            </ActionIcon>
+            {seats.length > 1 && (
+              <ActionIcon variant="subtle" color="gray" aria-label={t("council.start.removeSeat", { index: index + 1 })} onClick={() => { setSeats(seats.filter((current) => current.key !== key)); }}>
+                <IconTrash size={16} />
+              </ActionIcon>
+            )}
           </Group>
         ))}
         <Button variant="light" leftSection={<IconPlus size={16} />} onClick={() => { setSeats([...seats, { key: nextKey, seat: EMPTY_SEAT }]); setNextKey(nextKey + 1); }} style={{ alignSelf: "flex-start" }}>
@@ -94,10 +93,15 @@ const StartCouncilDialog = ({ projectId, opened, onClose, onStart }: Readonly<{
         <Fold label={t("council.settings.label")} says={changed === 0 ? t("council.settings.councilDefault") : t("council.settings.changed", { number: changed })}>
           <CouncilSettingsForm value={settings} participants={[]} onChange={(change) => { setSettings({ ...settings, ...change }); }} />
         </Fold>
+        {!isPicked && (
+          <Text size="xs" c="dimmed">
+            {t("council.start.pickEach")}
+          </Text>
+        )}
         <Button
           fullWidth
           loading={call.pending}
-          disabled={requests.length === 0 || requests.length !== seats.length}
+          disabled={!isPicked}
           onClick={() => { void call.run(() => onStart(requests, settings)); }}
         >
           {t("council.start.go")}
@@ -108,14 +112,53 @@ const StartCouncilDialog = ({ projectId, opened, onClose, onStart }: Readonly<{
   );
 };
 
+/** One council of the plan: its page, when it was started, and choosing or deleting it, which waits while a round goes on in it. */
+const CouncilRow = ({ projectId, planKey, council, isChosen, onChoose, onRemove }: Readonly<{
+  projectId: string;
+  planKey: string;
+  council: CouncilSummary;
+  isChosen: boolean;
+  onChoose: (on: boolean) => void;
+  onRemove: () => void;
+}>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const format = useFormat();
+  return (
+    <Stack gap={0}>
+      <Group justify="space-between" wrap="nowrap">
+        <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
+          <Checkbox size="xs" aria-label={t("council.delete.pick", { title: council.title })} disabled={council.busy} checked={isChosen} onChange={(event) => { onChoose(event.currentTarget.checked); }} />
+          <Anchor component={Link} to={councilPagePath(projectId, planKey, council.id)} size="sm">
+            {council.title}
+          </Anchor>
+        </Group>
+        <Group gap="xs" wrap="nowrap">
+          {council.busy && <Badge variant="light" color="blue">{t("council.busy")}</Badge>}
+          <Text size="xs" c="dimmed">
+            {format.dateTime(council.createdAt)}
+          </Text>
+          <ActionIcon variant="subtle" color="red" size="sm" aria-label={t("council.delete.one", { title: council.title })} disabled={council.busy} onClick={onRemove}>
+            <IconTrash size={14} />
+          </ActionIcon>
+        </Group>
+      </Group>
+      {council.busy && (
+        <Text size="xs" c="dimmed" ta="end">
+          {t("council.delete.stopFirst")}
+        </Text>
+      )}
+    </Stack>
+  );
+};
+
 /** A plan's councils, newest first, each opened on its own page, and starting another. */
 export const CouncilsSection = ({ projectId, planKey }: Readonly<{ projectId: string; planKey: string }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const format = useFormat();
   const councils = useCouncils(projectId);
   const navigate = useNavigate();
   const [starting, setStarting] = useState(false);
   const start = useStartCouncil(projectId, planKey);
+  const askedSeat = useSeatAsked("chat");
   const ours = (councils.data?.councils ?? []).filter((council) => council.planKey === planKey).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const ids = ours.map((council) => council.id);
 
@@ -124,6 +167,7 @@ export const CouncilsSection = ({ projectId, planKey }: Readonly<{ projectId: st
       descriptor: {
         key: "council.start",
         kind: ACTION_KINDS.write,
+        on: { projectId, planKey },
         description: "Start a planning council on the open plan and open it: any number of participants, each on its own agent, connection and model, with any settings changed from the council's defaults.",
         arguments: NO_ARGUMENTS,
         jsonSchema: {
@@ -133,9 +177,13 @@ export const CouncilsSection = ({ projectId, planKey }: Readonly<{ projectId: st
           additionalProperties: false,
         },
       },
-      run: (args) => start(participantsArgument(args.participants), args.settings === undefined ? {} : settingsArgument(args.settings, "settings")),
+      run: async (args) => {
+        const seats = participantsArgument(args.participants).map((participant) => seatedAs(participant, askedSeat));
+        const detail = await start(seats.map((seat) => seat.participant), args.settings === undefined ? {} : settingsArgument(args.settings, "settings"));
+        return { ...detail, ...noted(seats.map((seat) => seat.note)) };
+      },
     }),
-    [projectId, planKey],
+    [projectId, planKey, askedSeat],
   );
 
   useAction(
@@ -163,7 +211,8 @@ export const CouncilsSection = ({ projectId, planKey }: Readonly<{ projectId: st
       descriptor: {
         key: DELETE_KEY,
         kind: ACTION_KINDS.destructive,
-        description: "Delete councils of the open plan, one or several, with their participants' conversations. The plan and what was decided on it stay. One with a round going on is stopped first.",
+        on: { projectId },
+        description: "Delete councils of the open plan, one or several, with their participants' conversations. The plan and what was decided on it stay. One with a round going on is refused: stop the round first.",
         arguments: NO_ARGUMENTS,
         jsonSchema: {
           type: "object",
@@ -205,23 +254,15 @@ export const CouncilsSection = ({ projectId, planKey }: Readonly<{ projectId: st
           ) : (
             <Stack gap={6} data-testid="council-list">
               {ours.map((council) => (
-                <Group key={council.id} justify="space-between" wrap="nowrap">
-                  <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
-                    <Checkbox size="xs" aria-label={t("council.delete.pick", { title: council.title })} disabled={council.busy} checked={chosen.includes(council.id)} onChange={(event) => { const on = event.currentTarget.checked; setChosen((now) => toggled(now, council.id, on)); }} />
-                    <Anchor component={Link} to={councilPagePath(projectId, planKey, council.id)} size="sm">
-                      {council.title}
-                    </Anchor>
-                  </Group>
-                  <Group gap="xs" wrap="nowrap">
-                    {council.busy && <Badge variant="light" color="blue">{t("council.busy")}</Badge>}
-                    <Text size="xs" c="dimmed">
-                      {format.dateTime(council.createdAt)}
-                    </Text>
-                    <ActionIcon variant="subtle" color="red" size="sm" aria-label={t("council.delete.one", { title: council.title })} disabled={council.busy} onClick={() => { setRemoving([council.id]); }}>
-                      <IconTrash size={14} />
-                    </ActionIcon>
-                  </Group>
-                </Group>
+                <CouncilRow
+                  key={council.id}
+                  projectId={projectId}
+                  planKey={planKey}
+                  council={council}
+                  isChosen={chosen.includes(council.id)}
+                  onChoose={(on) => { setChosen((now) => toggled(now, council.id, on)); }}
+                  onRemove={() => { setRemoving([council.id]); }}
+                />
               ))}
             </Stack>
           )}
@@ -241,7 +282,8 @@ export const CouncilsSection = ({ projectId, planKey }: Readonly<{ projectId: st
         onClose={() => { setRemoving([]); }}
         onConfirm={() => { deleting.call(DELETE_KEY, { councilIds: removed.map((council) => council.id) }); }}
       />
-      {starting && <StartCouncilDialog projectId={projectId} opened={starting} onClose={() => { setStarting(false); }} onStart={start} />}
+      {/* Kept while it is closed, so opening it again shows the seats as they were filled in. */}
+      <StartCouncilDialog projectId={projectId} opened={starting} onClose={() => { setStarting(false); }} onStart={start} />
     </Section>
   );
 };

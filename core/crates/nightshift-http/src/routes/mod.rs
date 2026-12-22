@@ -19,6 +19,7 @@ mod drafts;
 mod findings;
 mod health;
 mod history;
+mod missing;
 mod plans;
 mod removal;
 mod retention;
@@ -31,6 +32,7 @@ pub mod timeline;
 mod updates;
 use nightshift_application::app::contract::{error, status, value};
 use nightshift_application::app::person::{self, PersonError};
+use nightshift_application::app::settings::ChangeError;
 use nightshift_application::app::{folders, overview, plugin, projects, settings};
 use nightshift_domain::punch::ItemState;
 
@@ -104,7 +106,9 @@ fn plugin_status() -> Value {
             "root": p.root.display().to_string(),
             "version": p.version,
         }),
-        plugin::Runtime::Unusable { why, .. } => json!({ "installed": false, "detail": why }),
+        plugin::Runtime::Unusable { why, .. } => {
+            json!({ "installed": false, "detail": why.text })
+        }
         plugin::Runtime::Missing => json!({ "installed": false, "detail": null }),
     }
 }
@@ -137,10 +141,19 @@ fn projects_overview() -> Answer {
     }
 }
 
+/// The answer when no copy of the plugin can do what was asked: that none is installed, or what is
+/// wrong with the one there.
+fn no_copy(why: &plugin::NoCopy) -> Answer {
+    match why {
+        plugin::NoCopy::Missing => Answer::error(status("conflict"), error("pluginMissing"), None),
+        plugin::NoCopy::Unfit(what) => {
+            Answer::refusal(status("conflict"), error("nsRefused"), what)
+        }
+    }
+}
+
 fn needs_plugin() -> Option<Answer> {
-    plugin::locate()
-        .is_none()
-        .then(|| Answer::error(status("conflict"), error("pluginMissing"), None))
+    plugin::found().err().map(|why| no_copy(&why))
 }
 
 fn add_project(body: &[u8]) -> Answer {
@@ -329,7 +342,13 @@ fn update_settings(body: &[u8]) -> Answer {
         return Answer::error(status("badRequest"), error("invalidSettings"), None);
     };
     match settings::parse_patch(&parsed) {
-        Ok(patch) => settings_answer("saving settings", settings::update(&patch)),
+        Ok(patch) => match settings::update(&patch) {
+            Err(ChangeError::Conflict(why)) => {
+                Answer::error(status("badRequest"), error("invalidSettings"), Some(&why))
+            }
+            Err(ChangeError::Failed(why)) => internal("saving settings", &why),
+            Ok(kept) => Answer::json(status("ok"), &settings_json(&kept)),
+        },
         Err(e) => {
             eprintln!(
                 "ns ui: refused an invalid settings change: field {}",
@@ -405,9 +424,13 @@ fn client_error(body: &[u8]) -> Answer {
     Answer::no_content()
 }
 
-/// The answer to one call.
+/// The answer to one call; one that names what is not there says what is.
 #[must_use]
 pub fn route(shared: &Shared, call: &Call) -> Answer {
+    missing::named(shared, crate::path_of(call.url), answered(shared, call))
+}
+
+fn answered(shared: &Shared, call: &Call) -> Answer {
     if let Some(answer) = shifts::route(call)
         .or_else(|| plans::manage_route(call))
         .or_else(|| plans::route(call))

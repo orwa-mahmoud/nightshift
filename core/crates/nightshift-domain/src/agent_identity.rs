@@ -321,7 +321,7 @@ fn short_text(v: Option<&Value>, what: &str) -> Result<Option<String>, String> {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) => {
             let s = s.trim();
-            if s.len() > TEXT_MAX || s.chars().any(char::is_control) {
+            if s.chars().count() > TEXT_MAX || s.chars().any(char::is_control) {
                 return Err(format!(
                     "{what} is one line of at most {TEXT_MAX} characters"
                 ));
@@ -375,6 +375,38 @@ impl ModelNote {
             context_window,
             capabilities: words(o.get("capabilities"), "a model's capabilities")?,
             efforts: words(o.get("efforts"), "a model's effort levels")?,
+        })
+    }
+
+    /// This note once a person changed it: a field `change` leaves out stays as it is, and a null
+    /// one is forgotten, so what the host says stands again.
+    ///
+    /// # Errors
+    /// A field is not what it should be, in words a person reads.
+    pub fn changed(self, change: &Value) -> Result<Self, String> {
+        let told = Self::from_json(change)?;
+        let names = |field: &str| change.get(field).is_some();
+        Ok(Self {
+            alias: if names("alias") {
+                told.alias
+            } else {
+                self.alias
+            },
+            context_window: if names("contextWindow") {
+                told.context_window
+            } else {
+                self.context_window
+            },
+            capabilities: if names("capabilities") {
+                told.capabilities
+            } else {
+                self.capabilities
+            },
+            efforts: if names("efforts") {
+                told.efforts
+            } else {
+                self.efforts
+            },
         })
     }
 
@@ -866,6 +898,34 @@ mod tests {
             Config::from_json(Some(&config.to_json())).expect("round trip"),
             config
         );
+    }
+
+    #[test]
+    fn a_change_to_a_model_keeps_what_it_does_not_name_and_forgets_what_it_empties() {
+        let written =
+            ModelNote::from_json(&json!({ "alias": "Big", "efforts": ["low"] })).expect("a note");
+        let renamed = written
+            .changed(&json!({ "alias": "Bigger" }))
+            .expect("a new alias");
+        assert_eq!(
+            (renamed.alias.as_deref(), renamed.efforts.as_deref()),
+            (Some("Bigger"), Some(["low".to_owned()].as_slice()))
+        );
+        let emptied = renamed
+            .changed(&json!({ "efforts": null }))
+            .expect("no efforts");
+        assert_eq!(
+            (emptied.alias.as_deref(), emptied.efforts),
+            (Some("Bigger"), None)
+        );
+    }
+
+    #[test]
+    fn a_name_is_measured_in_characters_whatever_the_language() {
+        let name = "ن".repeat(TEXT_MAX);
+        let note = ModelNote::from_json(&json!({ "alias": name })).expect("a name of 120 letters");
+        assert_eq!(note.alias, Some(name.clone()));
+        assert!(ModelNote::from_json(&json!({ "alias": format!("{name}ن") })).is_err());
     }
 
     #[test]

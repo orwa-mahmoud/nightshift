@@ -1,5 +1,6 @@
 import type { ErrorBody, ErrorCode } from "@contracts/api";
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
+import type { HealthWords } from "@contracts/health";
 import { checkConnection } from "./connection";
 import { sessionHeaders } from "./session";
 
@@ -50,11 +51,20 @@ const send = async (path: string, init: RequestInit): Promise<Response> => {
   }
 };
 
+/** What a refused call is thrown as: the server's code and reason, with its whole answer. */
+const refusalOf = (response: Response, path: string, answer: unknown): ApiError => {
+  const said = isErrorBody(answer) ? answer : undefined;
+  return new ApiError(said?.error ?? ERROR_CODES.internal, response.status, path, undefined, said?.detail, answer);
+};
+
+/** What a page words the refusal's reason from, when the server sent it. */
+export const reasonWords = (error: ApiError): HealthWords | undefined => (isErrorBody(error.body) ? error.body.words : undefined);
+
 /** Reads a JSON answer. A browser keeps six connections to one server, so a read nobody waits for any more is let go through `signal`. */
 export const getJson = async <T>(path: string, signal?: AbortSignal): Promise<T> => {
   const response = await send(path, signal === undefined ? {} : { signal });
   const body = await readBody(response, path);
-  if (!response.ok) throw new ApiError(isErrorBody(body) ? body.error : ERROR_CODES.internal, response.status, path);
+  if (!response.ok) throw refusalOf(response, path, body);
   return body as T;
 };
 
@@ -84,7 +94,7 @@ export const sendJson = async <T>(
   }
   const response = await send(path, init);
   const answer = await readBody(response, path);
-  if (!response.ok) throw new ApiError(isErrorBody(answer) ? answer.error : ERROR_CODES.internal, response.status, path, undefined, isErrorBody(answer) ? answer.detail : undefined, answer);
+  if (!response.ok) throw refusalOf(response, path, answer);
   return answer as T;
 };
 

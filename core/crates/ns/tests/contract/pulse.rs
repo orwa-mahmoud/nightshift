@@ -5,9 +5,12 @@
 
 use std::path::Path;
 
+use nightshift_infra::site::Site;
 use regex::Regex;
 
-use crate::support::{compare_hook, native_hook, profile_of_missing_entries, Fixture, HookCall};
+use crate::support::{
+    agent_at_work, compare_hook, native_hook, profile_of_missing_entries, Fixture, HookCall,
+};
 
 fn normal(t: &str) -> String {
     let t = Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{5,8}( \(UTC[+-][0-9:]+\))?")
@@ -305,4 +308,37 @@ fn an_item_is_told_when_the_profile_names_a_receipt_template_no_catalog_holds() 
         both.contains("the item names the receipt template gone-too and the profile names the receipt template gone-receipt, which the receipts catalog does not hold, so sections: "),
         "{both}"
     );
+}
+
+#[test]
+fn an_item_is_logged_as_started_only_once_it_is_taken_up() {
+    let f = Fixture::new("pulse-taken-up");
+    armed(&f);
+    // An agent holds item 2, so the first one its Coordinator may take is item 3.
+    let mut sleeper = agent_at_work(&f);
+    let started = || {
+        let (out, err, code) = native_hook(
+            &f,
+            &HookCall {
+                host: "claude",
+                hook: "pulse",
+                payload: &payload("s1"),
+                env: &claude,
+            },
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        std::fs::read_to_string(f.project.join(".nightshift/shifts/night/runtime/shift-log.md"))
+            .unwrap_or_default()
+            .matches("item 3 started")
+            .count()
+    };
+    assert_eq!((started(), started()), (0, 0), "nobody took it up");
+    let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
+    let receipt = nightshift_infra::receipts::path(&site, "3. Open three.", None);
+    std::fs::create_dir_all(receipt.parent().expect("a folder")).expect("the receipts folder");
+    std::fs::write(&receipt, "# 3. Open three.\n\nThe page is read first.\n")
+        .expect("the receipt is written");
+    assert_eq!((started(), started()), (1, 1), "told once");
+    sleeper.kill().expect("the sleeper is stopped");
+    sleeper.wait().expect("the sleeper is reaped");
 }

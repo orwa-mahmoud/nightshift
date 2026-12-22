@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
@@ -93,6 +93,15 @@ describe("drafts over HTTP", () => {
     expect(planned.drafts.find((draft) => draft.id === lamp.id)).toMatchObject({ state: "planned" });
     expect(await readFile(join(project, ".nightshift/plans/lights/punch-list.md"), "utf8")).toContain("- [ ] **Fix the lamp.**");
     expect((await post("/drafts-to-plan", { drafts: [lamp.id], plan: "Lights" })).status).toBe(409);
+    // A draft named by its title is refused with the drafts there are, each by its id.
+    const byTitle = await post("/drafts-to-plan", { drafts: ["Make it glow"], plan: "Lights" });
+    expect(byTitle.status).toBe(409);
+    expect(((await byTitle.json()) as { detail: string }).detail).toContain(`${glow.id} (Make it glow)`);
+    // One that waits for a draft whose file is gone can still be changed.
+    const orphan = await made({ title: "Dim the hall" });
+    const waiting = await made({ title: "Close the hall", after: [orphan.id] });
+    await rm(join(project, orphan.path));
+    expect((await post(`/drafts/${waiting.id}`, { title: "Close the big hall", after: [orphan.id] })).status).toBe(200);
 
     // The item keeps the draft's priority, and the plan shows it apart from its lines.
     const { plan } = (await (await fetch(`${base}/plans/lights`, { headers })).json()) as PlanResponse;
@@ -110,6 +119,10 @@ describe("drafts over HTTP", () => {
     expect((await post("/catalogs/priorities/changes", { action: "order", scope: "team", keys: ["low", "high"] })).status).toBe(200);
     expect(await order()).toEqual(["Keep", "Drop"]);
     expect((await post("/decisions/ab12/labels", {})).status).toBe(400);
+    // One named by its title is refused with the decisions that wait, each by its id.
+    const titled = await post(`/decisions/${encodeURIComponent("Keep the name?")}`, { answer: "approve" });
+    expect(titled.status).toBe(409);
+    expect(((await titled.json()) as { detail: string }).detail).toContain("ab12 (Keep the name?)");
 
     // A finding the project's log leaves open is closed there, or kept once as a draft.
     await writeFile(join(project, ".nightshift/inbox/snag-log.md"), "# Snag Log\n\n---\n\n- A door sticks · at night\n- The bell rings · twice\n- Old · fixed in abc1234\n");
@@ -117,6 +130,10 @@ describe("drafts over HTTP", () => {
     const [door, bell] = await findings();
     expect([door?.title, bell?.title]).toEqual(["A door sticks", "The bell rings"]);
     expect((await post(`/findings/${door?.id ?? ""}/close`, { as: "gone" })).status).toBe(400);
+    // One named by its title is refused with the open ones, each by its id.
+    const named = await post(`/findings/${encodeURIComponent("A door sticks")}/close`, { as: "ignored" });
+    expect(named.status).toBe(409);
+    expect(((await named.json()) as { detail: string }).detail).toContain(`${door?.id ?? ""} (A door sticks)`);
     expect((await post(`/findings/${door?.id ?? ""}/close`, { as: "ignored" })).status).toBe(200);
     const kept = async () => ((await (await post(`/findings/${bell?.id ?? ""}/draft`, {})).json()) as FindingDraftResponse).draftId;
     const first = await kept();

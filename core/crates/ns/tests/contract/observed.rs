@@ -4,10 +4,11 @@
 
 use std::path::Path;
 use std::process::Command;
+use std::time::{Duration, SystemTime};
 
 use nightshift_infra::site::Site;
 
-use crate::support::{execute, Fixture};
+use crate::support::{execute, set_modified, Fixture};
 
 const PUNCH: &str = "# Punch List — night\n\n## Items\n\n- [x] **1. Done one.** <!-- id: aa11 -->\n- [ ] **2. Open two.** <!-- id: bb22 -->\n";
 const LABEL: &str = "2. Open two.";
@@ -216,7 +217,15 @@ fn the_receipts_foot_reads_the_attempts_and_flags_a_contradicted_claim() {
     std::fs::create_dir_all(receipt.parent().expect("a folder")).expect("the receipts folder");
     let body = format!("# {LABEL}\n\n## Verification\n\n- `cargo test a::one` passes.\n- `API_TOKEN=… cargo test` failed on the last run.\n\n<!-- item: {LABEL} -->\n");
     std::fs::write(&receipt, &body).expect("the receipt is written");
+    let written = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_120);
+    set_modified(&receipt, written);
     nightshift_infra::observed::redraw(&site, &receipt, LABEL).expect("it is drawn");
+    let modified = std::fs::metadata(&receipt).and_then(|m| m.modified());
+    assert_eq!(
+        modified.expect("its time"),
+        written,
+        "the time still says when somebody wrote in it"
+    );
     let drawn = std::fs::read_to_string(&receipt).expect("it reads");
     // The suite leads with how it stands and its attempts; the narrower rerun is its own line and
     // clears nothing.

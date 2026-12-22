@@ -10,6 +10,7 @@ use nightshift_domain::layout::{
 use nightshift_domain::path_text::is_absolute;
 use nightshift_domain::{inbox, punch};
 
+use crate::process::Processes;
 use crate::state_dir::StateDir;
 use crate::workspace::{name_from, records_folder};
 
@@ -22,6 +23,8 @@ pub struct Site {
     named_shift: Option<String>,
     /// The personal keys the person's room moves out of the shared tree.
     moved: Vec<(String, PathBuf)>,
+    /// What says whether the processes its records name still run.
+    processes: Processes,
 }
 
 impl Site {
@@ -37,6 +40,7 @@ impl Site {
             moved: crate::room::moved(workspace, &table),
             table,
             named_shift,
+            processes: Processes::default(),
         })
     }
 
@@ -58,6 +62,7 @@ impl Site {
             table: self.table.clone(),
             named_shift: None,
             moved: Vec::new(),
+            processes: self.processes.clone(),
         }
     }
 
@@ -139,6 +144,20 @@ impl Site {
         }
     }
 
+    /// Checks that `name` is one of the shifts the project keeps.
+    ///
+    /// # Errors
+    /// There is no shift of that name, and the shifts there are.
+    pub fn known_shift(&self, name: &str) -> Result<(), String> {
+        let known = nightshift_domain::layout::shift_name_ok(name)
+            && nightshift_domain::layout::shift_dir(&self.state, name)
+                .is_some_and(|dir| self.state.root().join(dir).is_dir());
+        if known {
+            return Ok(());
+        }
+        Err(nightshift_domain::fits::SHIFT.refusal(name, self.planned_shifts()))
+    }
+
     /// Whether the shift `name` holds no work: no item in its punch list, no start and no ending, and
     /// nothing in its inbox or its receipts. A folder made for a shift that never came is one.
     fn holds_no_work(&self, name: &str) -> bool {
@@ -194,19 +213,7 @@ impl Site {
         let own = site.planned_shifts();
         let list = own.join(" ");
         match name {
-            Some(n) => {
-                let ok = nightshift_domain::layout::shift_name_ok(&n)
-                    && nightshift_domain::layout::shift_dir(site.state(), &n)
-                        .is_some_and(|r| site.state().root().join(r).is_dir());
-                if ok {
-                    Ok(site.for_shift(&n))
-                } else {
-                    Err(format!(
-                        "there is no shift named {n}; shifts: {}",
-                        if list.is_empty() { "none" } else { &list }
-                    ))
-                }
-            }
+            Some(n) => site.known_shift(&n).map(|()| site.for_shift(&n)),
             None if own.len() == 1 => Ok(site.for_shift(&own[0])),
             None if own.is_empty() => {
                 Err("there are no shifts yet; start a plan with ns start-shift".into())
@@ -232,7 +239,33 @@ impl Site {
             table: self.table.clone(),
             named_shift: Some(run.to_owned()),
             moved: self.moved.clone(),
+            processes: self.processes.clone(),
         }
+    }
+
+    /// The same site, for one answer that asks about many of the processes its records name: they
+    /// are listed once, here and in every shift of it.
+    #[must_use]
+    pub fn listing_processes_once(&self) -> Self {
+        let mut site = self.clone();
+        if !site.processes.are_listed() {
+            site.processes = Processes::listed_once();
+        }
+        site
+    }
+
+    /// The same site, whose recorded processes `processes` answers for: one listing serves every
+    /// project of an answer that reads several.
+    #[must_use]
+    pub fn asking(mut self, processes: &Processes) -> Self {
+        self.processes = processes.clone();
+        self
+    }
+
+    /// What says whether the processes its records name still run.
+    #[must_use]
+    pub fn processes(&self) -> &Processes {
+        &self.processes
     }
 
     /// Whether a shift is armed and has not ended: in the shift named or the only shift, or, with

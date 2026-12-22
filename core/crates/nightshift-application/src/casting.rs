@@ -230,6 +230,28 @@ impl<'a> Casting<'a> {
         Ok(cast::effective(lines, project, &book, &offered, &offer))
     }
 
+    /// Refuses a character or a skill `said` names that neither the shift nor the person has, with
+    /// the ones there are, and a character that takes no new work.
+    ///
+    /// # Errors
+    /// Why not, or the person's own cannot be read.
+    pub(crate) fn check_named(&self, said: &Assignment) -> Result<(), String> {
+        let id = said.character_id();
+        if let Some(id) = id.filter(|id| self.kept.character(id).is_none()) {
+            self.own()?.book.usable(id)?;
+        }
+        for skill in said.skills_on() {
+            if self.kept.skill(skill).is_some() {
+                continue;
+            }
+            let skills = &self.own()?.skills;
+            if skills.find(skill).is_none() {
+                return Err(skills.no_skill(skill));
+            }
+        }
+        Ok(())
+    }
+
     /// Take what `who` works with into the shift. Returns what the owner should know: what differs
     /// now from what the shift goes on with, and what a skill's copy leaves out.
     ///

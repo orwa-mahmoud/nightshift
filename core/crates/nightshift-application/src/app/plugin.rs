@@ -5,6 +5,8 @@
 use std::path::PathBuf;
 
 use nightshift_domain::agent_facts::version_at_least;
+use nightshift_infra::said;
+use nightshift_infra::said::Said;
 
 use super::contract::{text, value};
 
@@ -30,6 +32,24 @@ impl Source {
     }
 }
 
+/// Why no copy of the plugin can do what the app asks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NoCopy {
+    /// No copy is installed anywhere.
+    Missing,
+    /// The copy that would do it cannot: why, and what to do about it.
+    Unfit(Said),
+}
+
+impl std::fmt::Display for NoCopy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Missing => "no Nightshift runtime is installed for the app",
+            Self::Unfit(why) => &why.text,
+        })
+    }
+}
+
 /// A runtime the app can run verbs through.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Installed {
@@ -45,18 +65,32 @@ impl Installed {
     /// Why this runtime cannot do what the app asks of it; `None` when it can. The app's own
     /// packaged core is the app's version by construction.
     #[must_use]
-    pub fn unsupported(&self) -> Option<String> {
+    pub fn unsupported(&self) -> Option<Said> {
         if self.source == Source::Packaged {
             return None;
         }
         let version = self.version.as_deref()?;
         let needed = text("PLUGIN_COMPATIBLE_FROM");
         (!version_at_least(version, needed)).then(|| {
-            format!(
-                "the Nightshift runtime at {} is version {version} and this app needs {needed} or later: update Nightshift there, or start the app with its own packaged core",
-                self.root.display()
+            said!(
+                "copyOutdated",
+                "The Nightshift runtime at {path} is version {version} and this app needs {needed} or later: update Nightshift there, or start the app with its own packaged core.",
+                path = self.root.display(),
+                version = version,
+                needed = needed
             )
         })
+    }
+
+    /// This runtime, when it can do what the app asks of it.
+    ///
+    /// # Errors
+    /// It is older than the app needs.
+    pub fn fit(self) -> Result<Self, NoCopy> {
+        match self.unsupported() {
+            None => Ok(self),
+            Some(why) => Err(NoCopy::Unfit(why)),
+        }
     }
 }
 
@@ -81,7 +115,7 @@ pub enum Runtime {
     Unusable {
         source: Source,
         root: PathBuf,
-        why: String,
+        why: Said,
     },
     /// No copy anywhere.
     Missing,
@@ -96,20 +130,26 @@ fn version_of(root: &std::path::Path, host: Option<&str>) -> Option<String> {
 fn at(source: Source, root: PathBuf, own_core: Option<PathBuf>) -> Runtime {
     if !root.join("runtime/ns").is_file() {
         let why = if root.join("skills").is_dir() {
-            format!(
-                "{} holds Nightshift's skills and no runtime, so it can read no record and steer no shift: install the full plugin",
-                root.display()
+            said!(
+                "copySkillsOnly",
+                "{path} holds Nightshift's skills and no runtime, so it can read no record and steer no shift: install the full plugin.",
+                path = root.display()
             )
         } else {
-            format!("{} holds no Nightshift runtime", root.display())
+            said!(
+                "copyNoRuntime",
+                "{path} holds no Nightshift runtime: install or update Nightshift there, then try again.",
+                path = root.display()
+            )
         };
         return Runtime::Unusable { source, root, why };
     }
     let Some(core) = own_core.or_else(|| nightshift_infra::plugin::core_exe(&root)) else {
-        let why = format!(
-            "the runtime at {} has no core for this computer: install it with {}",
-            root.display(),
-            nightshift_infra::core_release::INSTALL_COMMAND
+        let why = said!(
+            "copyNoCore",
+            "The Nightshift runtime at {path} has no core for this computer: install it with {command}",
+            path = root.display(),
+            command = nightshift_infra::core_release::INSTALL_COMMAND
         );
         return Runtime::Unusable { source, root, why };
     };
@@ -206,13 +246,46 @@ pub fn runtime_for(host: &str) -> Runtime {
         .unwrap_or(own)
 }
 
+/// The usable runtime the app works with.
+///
+/// # Errors
+/// None is installed, or the one that is cannot run.
+pub fn found() -> Result<Installed, NoCopy> {
+    match runtime() {
+        Runtime::Usable(copy) => Ok(copy),
+        Runtime::Unusable { why, .. } => Err(NoCopy::Unfit(why)),
+        Runtime::Missing => Err(NoCopy::Missing),
+    }
+}
+
 /// The usable runtime the app works with; `None` when there is none.
 #[must_use]
 pub fn locate() -> Option<Installed> {
-    match runtime() {
-        Runtime::Usable(found) => Some(found),
-        Runtime::Unusable { .. } | Runtime::Missing => None,
+    found().ok()
+}
+
+/// The runtime that does what the app asks for `host`.
+///
+/// # Errors
+/// None is installed, or the one that serves the host cannot do it.
+pub fn found_for(host: &str) -> Result<Installed, NoCopy> {
+    match runtime_for(host) {
+        Runtime::Usable(copy) => copy.fit(),
+        Runtime::Unusable { why, .. } => Err(NoCopy::Unfit(why)),
+        Runtime::Missing => Err(NoCopy::Unfit(serves_another(&found()?, host))),
     }
+}
+
+/// That `copy` was installed for another agent than `host`, which has none.
+fn serves_another(copy: &Installed, host: &str) -> Said {
+    let owner = copy.owner().unwrap_or_default();
+    said!(
+        "copyOfAnother",
+        "Nightshift is not installed in {agent}, and the copy at {path} answers only {owner}: install Nightshift in {agent}, then try again.",
+        agent = crate::host_registry::title(host),
+        path = copy.root.display(),
+        owner = crate::host_registry::title(&owner)
+    )
 }
 
 /// The hosts that have a Nightshift copy of their own installed, whose hooks run in their

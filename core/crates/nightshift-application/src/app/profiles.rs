@@ -53,7 +53,7 @@ fn own(plugin: &Path, site: &Site) -> Vec<String> {
 /// # Errors
 /// No plugin copy is installed, or the project list cannot be read.
 pub fn uses() -> Result<Value, CatalogsError> {
-    let installed = plugin::locate().ok_or(CatalogsError::PluginMissing)?;
+    let installed = plugin::found().map_err(CatalogsError::NoCopy)?;
     let (_, all) = projects::list().map_err(CatalogsError::Unreadable)?;
     let mut out = Vec::new();
     for p in all

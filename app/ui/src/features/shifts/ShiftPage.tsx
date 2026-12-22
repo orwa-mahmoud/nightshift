@@ -36,6 +36,7 @@ import { BroughtBack } from "./BroughtBack";
 import { Deadline } from "./Deadline";
 import { DamagedShift } from "./DamagedShift";
 import { DesertedShift } from "./DesertedShift";
+import { EvidenceMissing } from "./EvidenceMissing";
 import type { FindingGroup } from "./findings";
 import { FloorButton } from "./FloorButton";
 import { ArchiveShift } from "./ArchiveShift";
@@ -43,7 +44,7 @@ import { PausedShift } from "./PausedShift";
 import { PauseHistory } from "./PauseHistory";
 import { AgentLine } from "./AgentLine";
 import { StandingBadge } from "./shift-list";
-import { isOver } from "./standing";
+import { isOver } from "@shared/shifts/standing";
 import { WaitingChanges } from "./WaitingChanges";
 import { ItemCards, Moments, ShiftHero, ShiftMeta } from "./shift-overview";
 import { ShiftActions } from "./shift-panels";
@@ -336,6 +337,7 @@ export const ShiftPage = () => {
               <DesertedShift shift={data} />
               {data.watch === SHIFT_WATCH.unwatched && data.gone === undefined && <Unwatched projectId={projectId} shiftId={data.id} />}
               <PausedShift projectId={projectId} shift={data} />
+              <EvidenceMissing shift={data} />
               <WaitingChanges shift={data} projectId={projectId} />
             </div>
             <Stack gap="lg" className={layout.main}>
@@ -345,7 +347,9 @@ export const ShiftPage = () => {
               {section === SECTIONS.timeline && (
                 <Stack gap="md">
                   <EvidenceImage src={receiptImageUrl(projectId, shiftId, TIMELINE_IMAGE)} label={t("tabs.timeline")} optional />
-                  <Moments shift={data} events={own} decisions={decisions} empty={t("noMoments")} onOpenDecision={openCard} />
+                  <QueryState isPending={timeline.isPending} error={timeline.error} hasData={timeline.data !== undefined} onRetry={() => void timeline.refetch()}>
+                    <Moments shift={data} events={own} decisions={decisions} empty={t("noMoments")} onOpenDecision={openCard} />
+                  </QueryState>
                 </Stack>
               )}
               {section === SECTIONS.decisions && (
@@ -410,7 +414,7 @@ export const ShiftPage = () => {
               {(data.review.findings.length > 0 || data.review.first.length > 0 || listedHere !== null) && <ShiftReviewCard projectId={projectId} shift={data} onOpenReceipt={setReceiptId} onList={(kind) => { setListed({ shiftId, kind }); }} />}
               {over && <ShiftActions shift={data} projectId={projectId} work={work} />}
               <CarriedWork projectId={projectId} carried={data.carried} />
-              <ArchiveShift projectId={projectId} shift={data} />
+              <ArchiveShift projectId={projectId} shift={data} work={work} />
               <PauseHistory history={data.history} />
             </aside>
           </div>

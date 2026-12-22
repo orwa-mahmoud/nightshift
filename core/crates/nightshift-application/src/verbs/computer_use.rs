@@ -12,6 +12,7 @@ use nightshift_infra::workspace::workspace_root;
 
 use crate::app::computer_use::{self, ComputerUse, ProjectUse, ShiftUse};
 use crate::app::records::RecordError;
+use crate::app::shifts;
 
 const NAME: &str = "computer-use";
 const USAGE: &str = include_str!("../../usage/computer-use.txt");
@@ -87,7 +88,10 @@ fn read(asked: &Asked) -> Result<ComputerUse, String> {
     };
     computer_use::named(&workspace, &name).map_err(|e| match e {
         RecordError::NotFound if name.is_empty() => "there is no shift".to_owned(),
-        RecordError::NotFound => format!("there is no shift named {name}, live or filed"),
+        RecordError::NotFound => shifts::all(&workspace).map_or_else(
+            |e| format!("the shifts cannot be read: {e:?}"),
+            |all| shifts::no_shift(&all, &name),
+        ),
         RecordError::Unreadable(why) => why,
     })
 }

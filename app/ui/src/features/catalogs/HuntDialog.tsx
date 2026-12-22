@@ -20,7 +20,7 @@ export const HuntDialog = ({ place, entry, onClose, onStarted }: Readonly<{ plac
         <ProjectSelect label={t("dialog.project")} chosen={chosen} />
         {failure !== null && <StateView state={{ kind: "failed", message: failure }} />}
         <Group justify="flex-end" gap="xs">
-          <Button variant="default" onClick={onClose}>
+          <Button variant="default" onClick={onClose} disabled={start.isPending}>
             {t("dialog.cancel")}
           </Button>
           <Button disabled={chosen.projectId === null} loading={start.isPending || looking} onClick={() => { start.mutate(t("hunt.message", { key: entry.key }), { onSuccess: onStarted }); }}>

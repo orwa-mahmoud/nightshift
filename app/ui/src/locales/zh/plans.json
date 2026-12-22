@@ -20,8 +20,7 @@
     "label": "项目默认",
     "coordinator": "协调者",
     "builder": "构建者",
-    "reviewer": "审阅者",
-    "notSet": "未设置"
+    "reviewer": "审阅者"
   },
   "start": {
     "label": "开始这个计划",
@@ -41,9 +40,17 @@
       "agentSays": "它会根据计划和项目的命名习惯，为新分支命名。",
       "instruction": "如何命名（可选）",
       "instructionExample": "以主要功能命名",
-      "name": "使用此名称",
-      "nameSays": "新名称，或项目已有的分支。",
-      "field": "分支名称",
+      "there": "使用项目已有的分支",
+      "thereSays": "请选择没有在其他文件夹中打开的分支。",
+      "thereField": "分支",
+      "therePick": "选择一个分支",
+      "noneFound": "没有叫这个名称的可用分支。",
+      "noneFree": "项目中没有可用的分支。",
+      "noneChosen": "请选择一个分支，或由智能体决定。",
+      "name": "新建分支",
+      "nameSays": "使用你指定的名称。",
+      "field": "新分支的名称",
+      "known": "项目已有这个分支，因此班次会在该分支上工作。",
       "empty": "请输入名称，或由智能体决定。",
       "problems": {
         "spaces": "分支名称不能包含空格，请改用连字符。",
@@ -95,11 +102,12 @@
     "start": {
       "label": "召开评议会",
       "title": "召开规划评议会",
-      "hint": "为每位参与者选择智能体、连接和模型。同一个智能体可以担任任意多位参与者。标签和分组可选，参与者以后可以加入或离开。",
+      "hint": "为每位参与者选择智能体、连接和模型。同一个智能体可以担任任意多位参与者。标签和分组可选：发给某个分组的消息会送达其中每一位。参与者以后可以加入或离开。",
       "addSeat": "添加参与者",
       "removeSeat": "移除参与者 {{index}}",
       "go": "召开评议会",
-      "seatName": "参与者 {{index}}"
+      "seatName": "参与者 {{index}}",
+      "pickEach": "请先为每位参与者选择智能体。"
     },
     "seat": {
       "model": "智能体和模型",
@@ -118,7 +126,12 @@
       "contextOf": "{{name}}获知的内容",
       "character": "角色",
       "characterOf": "{{name}} 的角色",
-      "characterPlaceholder": "项目或你的默认角色"
+      "characterPlaceholder": "项目或你的默认角色",
+      "groupsPlaceholder": "输入名称",
+      "groupsNone": "还没有分组。输入名称即可新建。",
+      "newGroup": "新分组：{{name}}",
+      "groupLeft": "“{{name}}”没有添加。请重新输入，然后从列表中选择分组，或选择新建分组的那一行。",
+      "noCharacters": "还没有角色。可在“角色”页面新建。"
     },
     "settings": {
       "label": "评议会设置",
@@ -178,7 +191,10 @@
       "ownOrder": "使用评议会的默认顺序",
       "earlier": "将{{label}}提前",
       "later": "将{{label}}推后",
-      "changed": "已更改：{{number}}"
+      "changed": "已更改：{{number}}",
+      "namedLater": "评议会召开后，可以在这里指定参与者。",
+      "atLeastOne": "请至少选择一位。在此之前，设置保持原样。",
+      "whoLeft": "{{label}}（已离开）"
     },
     "actions": {
       "ask": "提问",
@@ -195,7 +211,9 @@
       "participants": "参与者",
       "groups": "分组",
       "stop": "停止本轮",
-      "busy": "本轮尚未结束。请等它结束后再发送，或停止本轮。"
+      "busy": "本轮尚未结束。请等它结束后再发送，或停止本轮。",
+      "writeFirst": "请先写一条消息。",
+      "nobody": "这个评议会里没有人。请先添加参与者。"
     },
     "participants": {
       "label": "参与者",
@@ -203,7 +221,7 @@
       "states": {
         "idle": "等待发言",
         "answering": "正在回答",
-        "stopped": "已停止",
+        "stopped": "已用完预算",
         "left": "已离开"
       },
       "noUsage": "尚未报告用量",
@@ -218,7 +236,10 @@
       "newSeat": "新的参与者",
       "characterOf": "{{label}} 的角色",
       "inGroups": "分组：{{groups}}",
-      "told": "获知内容：{{what}}"
+      "told": "获知内容：{{what}}",
+      "leaveTitle": "将{{label}}移出评议会？",
+      "leaveBody": "它不再发言，也无法重新加入。它说过的内容会留在讨论中。",
+      "labelNeeded": "参与者需要有名称。"
     },
     "entries": {
       "none": "还没有人发言。请在下方向评议会提问。",
@@ -237,7 +258,9 @@
       "joined": "{{participant}}加入了评议会",
       "left": "{{participant}}离开了评议会",
       "warning": "{{participant}}已使用 {{tokens}} 个词元，超过了警告值",
-      "budget": "{{participant}}已用完预算（{{tokens}} 个词元），不再发言"
+      "budget": "{{participant}}已用完预算（{{tokens}} 个词元），不再发言",
+      "unanswered": "{{participant}}没有给出回答",
+      "unansweredHint": "它这次发言结束时没有回答。打开它的对话可以看到发生了什么。"
     },
     "decide": {
       "label": "决定",
@@ -257,8 +280,10 @@
       "chosen": "删除所选（{{number}}）",
       "title": "删除“{{title}}”？",
       "titleMany": "删除 {{number}} 个评议会？",
-      "body": "评议会及其参与者的对话将被删除。计划以及在其上作出的决定都会保留。此操作无法撤销。"
-    }
+      "body": "评议会及其参与者的对话将被删除。计划以及在其上作出的决定都会保留。此操作无法撤销。",
+      "stopFirst": "删除前请先停止其中正在进行的一轮。"
+    },
+    "planGone": "计划“{{title}}”已不在等待中：它已启动、被移动或被删除。讨论会保留，但无法再把决定写入计划的记录。"
   },
   "board": {
     "label": "提案板",
@@ -304,11 +329,13 @@
       "add": "阶段",
       "addTo": "要添加到{{name}}的阶段",
       "addStage": "添加阶段",
-      "followBoard": "使用提案板的阶段"
+      "followBoard": "使用提案板的阶段",
+      "pick": "选择阶段"
     },
     "proposal": {
       "by": "由 {{by}} 提出",
       "target": "关于{{target}}",
+      "targetGone": "关于{{target}}（计划中已没有它）",
       "disagreement": "有分歧",
       "earlier": "将“{{title}}”提前",
       "later": "将“{{title}}”推后",
@@ -350,7 +377,8 @@
       },
       "to": "参与者",
       "orderedHint": "参与者按你选择的顺序回答。",
-      "send": "发送最新修订版"
+      "send": "发送最新修订版",
+      "pick": "选择发给谁"
     },
     "compare": {
       "revision": "修订版 {{number}}",
@@ -373,13 +401,17 @@
       "hint_other": "已选择 {{count}} 个提案。合并后，原提案会被搁置。",
       "title": "合并后提案的标题",
       "text": "合并后提案的内容",
-      "go": "合并"
+      "go": "合并",
+      "another": "再选择一个提案，与它合并。",
+      "mixed": "只能合并同一类提案：想法与想法、部分与部分、整个计划与整个计划。请取消选择其他类的提案。"
     },
     "add": {
       "title": "标题",
       "scope": "关于",
       "target": "标题或条目",
       "targetHint": "要更改的计划标题或条目。",
+      "targetPick": "选择标题或条目",
+      "noTarget": "计划中没有这样的标题或条目。",
       "text": "提案",
       "textHints": {
         "idea": "新条目在计划中的写法。",
@@ -429,7 +461,8 @@
         "removed": "移除了条目上方的文本",
         "edited": "编辑了条目上方的文本"
       }
-    }
+    },
+    "councilUnread": "无法读取这个提案板的评议会，因此不能选择参与者。"
   },
   "new": {
     "label": "新建计划",
@@ -440,7 +473,8 @@
       "profile": "配置方案",
       "contract": "计划约定",
       "items": "计划条目模板",
-      "missing": "这个配置方案指定的模板不在目录中，因此计划会使用另一个模板。"
+      "missing": "这个配置方案指定的模板不在目录中，因此计划会使用另一个模板。",
+      "unread": "无法读取计划约定和计划条目模板，因此新计划会使用当前启用的那些。"
     },
     "picks": "请用计划约定 {{contract}} 和计划条目模板 {{itemTemplate}} 开始：把它们作为 --contract 和 --item-template 传给 ns plan-new。",
     "pickedProfile": "并使用配置方案 {{profile}}：把它作为 --profile 传给 ns plan-new。",
@@ -471,8 +505,11 @@
     }
   },
   "pick": {
-    "placeholder": "选择一个计划，或输入新计划的名称",
-    "starts": "将开始新计划：{{name}}"
+    "placeholder": "选择一个计划",
+    "name": "新计划的名称",
+    "first": "没有可选的计划，因此会新建一个。请为它命名。",
+    "there": "已有同名的计划在等待，因此会加入该计划。",
+    "taken": "已有同名的计划在等待。请给这个计划换一个名称。"
   },
   "edit": {
     "item": "编辑条目",
@@ -496,14 +533,18 @@
       "verify": "满足什么条件才算完成：一条命令，或在屏幕上查看一下。",
       "evidence": "读者可以查看的东西，例如截图。可选。",
       "commit": "可选。",
-      "commands": "每行一条命令，按你平时输入的写法。"
+      "commands": "每行一条命令，按你平时输入的写法。",
+      "emptied": "如果保存时没有文字，这一部分会从约定中移除。"
     },
     "changed": {
       "title": "在你编写时它已更改",
       "body": "有人在编辑器或另一个窗口中更改了它。现在的内容是：",
       "theirs": "采用当前内容",
       "mine": "保留我的内容"
-    }
+    },
+    "headingTaken": "计划中已有名为“{{heading}}”的部分。请修改那一部分，或换一个标题。",
+    "ownHeading": "任何一行都不能以“# ”或“## ”开头，因为那会开始另一个部分。此部分内的标题请以“### ”开头。",
+    "commandMark": "命令中不能包含符号 {{mark}}。请去掉它。"
   },
   "lacks": {
     "label": "计划建议",
@@ -583,7 +624,9 @@
         "on": "代理会推送它提交的内容，绝不强制推送。",
         "off": "不推送任何内容，除非某个事项要求推送。"
       }
-    }
+    },
+    "countNeeded": "请输入一个整数，不小于 {{min}}。",
+    "countWithin": "请输入 {{min}} 到 {{max}} 之间的整数。"
   },
   "team": {
     "label": "谁负责什么",
@@ -688,7 +731,8 @@
       "effort": "推理强度",
       "effortOf": "{{name}}的推理强度",
       "character": "角色",
-      "characterOf": "{{name}}的角色"
+      "characterOf": "{{name}}的角色",
+      "effortNeeds": "请先选择智能体及其模型。"
     },
     "from": {
       "character": "角色偏好：{{agent}}",
@@ -744,7 +788,9 @@
     "notWritten": "{{name}} 没有更改。",
     "asCoordinator": "与协调者相同",
     "troubled": "开始之前有问题需要解决",
-    "fallbackWhen": "构建者卡住、失败或用完用量时，按此顺序接手。"
+    "fallbackWhen": "构建者卡住、失败或用完用量时，按此顺序接手。",
+    "noCharacters": "你还没有角色。可以在角色页面创建。",
+    "charactersUnread": "无法读取你的角色。请稍后再试。"
   },
   "competition": {
     "label": "构建方式",
@@ -1597,6 +1643,7 @@
     "limits": "这些规则只决定历史保留什么。它们从不批准删除，说明删除了什么的那一行始终保留。",
     "edit": "编辑",
     "copyNote": "保存时会为此项目写入一份副本，此后就用这份副本。",
+    "nothing": "还没有可保存的内容。请写下规则，或取消以保留正在使用的规则。",
     "reset": "恢复为内置规则",
     "resetAsk": {
       "gone": "重新使用内置规则，并删除你的副本。",
@@ -1613,5 +1660,14 @@
     "seen": "我已比较过",
     "seenHint": "你的规则保持不变；内置规则再次变化时，会重新显示此提示。"
   },
-  "itemCount_other": "{{count}} 个条目"
+  "itemCount_other": "{{count}} 个条目",
+  "gone": {
+    "body": "这个项目里没有以此命名的待启动计划。它可能已作为班次启动、改了名或被删除。",
+    "openPlans": "打开计划"
+  },
+  "takeOut": {
+    "title": "从计划中移出已指定的智能体？",
+    "body": "改动之后，计划中不再有这些：{{who}}。",
+    "go": "移出"
+  }
 }

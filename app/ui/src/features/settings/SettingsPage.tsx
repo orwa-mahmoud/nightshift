@@ -19,7 +19,7 @@ import { Button, FileButton, Group, Radio, SegmentedControl, Select, Stack, Text
 import { errorCodeOf } from "@shared/api/client";
 import { useClick } from "@shared/catalog/use-click";
 import { useRemoveBackground, useAskBefore, useSetBackground, useSettings } from "@shared/settings/use-settings";
-import { memo, type ReactNode, Suspense, useCallback, useDeferredValue, useState } from "react";
+import { memo, type ReactNode, Suspense, useCallback, useDeferredValue, useRef, useState } from "react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { InPageBar, PageHeading } from "@shared/ui/PageActions";
@@ -156,6 +156,11 @@ export const SettingsPage = () => {
   const call = (key: string, args: Record<string, unknown>): void => { void run(key, args); };
   const setBackground = useSetBackground();
   const removeBackground = useRemoveBackground();
+  /** Clears the picked file, so the same one can be picked again after it could not be kept. */
+  const chooseAgain = useRef<() => void>(null);
+  const sendBackground = (file: File | null) => {
+    if (file !== null) setBackground.mutate(file, { onSettled: () => { chooseAgain.current?.(); } });
+  };
   const current = settings.data?.settings;
   const bodyPixels = useFontPixels();
 
@@ -219,12 +224,12 @@ export const SettingsPage = () => {
                 <Radio.Group aria-labelledby={labelId} value={current.background} onChange={(value) => { call("background.set", { background: value }); }}>
                   <Stack gap="sm">
                     <Radio value={BACKGROUND_CHOICES.shipped} label={t("background.shipped")} />
-                    <Radio value={BACKGROUND_CHOICES.own} label={t("background.own")} disabled={!settings.data.hasOwnBackground} />
+                    <Radio value={BACKGROUND_CHOICES.own} label={t("background.own")} description={settings.data.hasOwnBackground ? undefined : t("background.ownFirst")} disabled={!settings.data.hasOwnBackground} />
                     <Radio value={BACKGROUND_CHOICES.none} label={t("background.none")} />
                   </Stack>
                 </Radio.Group>
                 <Group gap="sm">
-                  <FileButton onChange={(file) => { if (file !== null) setBackground.mutate(file); }} accept={BACKGROUND_IMAGE_TYPES.join(",")}>
+                  <FileButton resetRef={chooseAgain} onChange={sendBackground} accept={BACKGROUND_IMAGE_TYPES.join(",")}>
                     {(props) => (
                       <Button {...props} variant="default" size="sm" leftSection={<IconPhotoUp size={16} />} loading={setBackground.isPending}>
                         {t("background.upload")}

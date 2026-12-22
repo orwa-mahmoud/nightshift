@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::fits::INSTRUCTION;
 use nightshift_domain::layout::{layout_version, RowKind};
 use nightshift_domain::lifecycle::FileClass;
 use nightshift_domain::sharing::{self, Category, Choice, Choices, Sensitive, Target};
@@ -604,7 +605,7 @@ pub(super) fn accept(p: &Project, named: &[String]) -> Result<Value, String> {
     for rel in wanted {
         let rev = now
             .get(&rel)
-            .ok_or_else(|| format!("{rel} is not a shared rule, plan or catalog Git tracks"))?;
+            .ok_or_else(|| INSTRUCTION.refusal(&rel, now.keys()))?;
         accepted.insert(rel, rev.clone());
     }
     nightshift_infra::room::record_accepted(&room, &accepted)?;
@@ -977,6 +978,23 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
     wrong.map_or(Ok(asked), |why| Err(fail(why, 2)))
 }
 
+/// Says of each path `set` names that the records folder holds nothing there: the choice waits for
+/// it, and a category written wrong reads as such a path.
+fn note_absent(p: &Project, set: &[(String, String)]) {
+    for (target, _) in set.iter().filter(|(t, _)| Category::parse(t).is_none()) {
+        let Ok(rel) = p.typed(target) else {
+            continue;
+        };
+        if !p.tree.files.contains(&rel) && !p.is_dir(&rel) {
+            super::note(&format!(
+                "{}/ has no {rel} yet, so the choice waits for it; categories: {}",
+                p.site.records_name(),
+                Category::ALL.map(Category::word).join(", ")
+            ));
+        }
+    }
+}
+
 /// `ns share [--project DIR] [--json] [--set <target>=<choice>]... [--apply] | --accept [PATH]... |
 /// --clean PATH... [--apply]`.
 /// Exit: 0 done · 1 refused · 2 usage.
@@ -994,7 +1012,10 @@ pub fn run(args: &[String]) -> u8 {
         Some((PathsVerb::Accept, named)) => accept(&p, named),
         Some((PathsVerb::Clean, named)) => clean(&p, named, asked.apply),
         None if asked.set.is_empty() => state(&p),
-        None => change(&p, &asked.set, asked.apply),
+        None => {
+            note_absent(&p, &asked.set);
+            change(&p, &asked.set, asked.apply)
+        }
     };
     let v = match answer {
         Ok(v) => v,

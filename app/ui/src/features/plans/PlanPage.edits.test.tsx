@@ -147,6 +147,48 @@ describe("writing a plan on its page", () => {
     await waitFor(() => { expect(edits[1]).toEqual({ op: "shift", hours: 8 }); });
   });
 
+  it("says what a number takes when it cannot be saved, and never puts the old one back on its own", async () => {
+    plan = { ...plan, shift: { checks: { value: null, source: "built-in" }, questions: { value: { ask: false, minutes: null, onTimeout: "default" }, source: "built-in" }, hours: { value: 5, source: "plan" }, commit: { value: true, source: "built-in" }, push: { value: false, source: "built-in" } } };
+    start();
+    await userEvent.click(await screen.findByRole("radio", { name: "Checks and settings" }));
+    const settings = await screen.findByTestId("shift-settings");
+    const hours = within(settings).getByRole("textbox", { name: "Hours" });
+    await userEvent.clear(hours);
+    await userEvent.tab();
+    expect(await within(settings).findByText("Enter a whole number, 1 or more.")).toBeInTheDocument();
+    expect(hours).toHaveValue("");
+    expect(edits).toEqual([]);
+    await userEvent.type(hours, "8{Enter}");
+    await waitFor(() => { expect(edits).toEqual([{ op: "shift", hours: 8 }]); });
+  });
+
+  it("adds a section only under a heading the plan does not have yet, and with something under it", async () => {
+    start();
+    await userEvent.click(await screen.findByRole("radio", { name: "Contract" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add a section" }));
+    const editor = within(screen.getByTestId("plan-text-editor"));
+    await userEvent.type(await field("Heading"), "gates");
+    expect(editor.getByText(/^The plan already has a section called Gates\./)).toBeInTheDocument();
+    await userEvent.type(await field("Heading"), " and checks");
+    expect(editor.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.type(await field("Text"), "Run them all.");
+    await userEvent.click(editor.getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(edits).toEqual([{ op: "section", heading: "gates and checks", text: "Run them all." }]); });
+  });
+
+  it("asks before it lets an item go that is typed and not saved", async () => {
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Add an item" }));
+    await userEvent.type(await field("Title"), "Sweep the pier");
+    await userEvent.click(within(screen.getByTestId("plan-item-editor")).getByRole("button", { name: "Cancel" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect(await field("Title")).toHaveValue("Sweep the pier");
+    await userEvent.click(within(screen.getByTestId("plan-item-editor")).getByRole("button", { name: "Cancel" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Close without saving" }));
+    await waitFor(() => { expect(screen.queryByTestId("plan-item-editor")).toBeNull(); });
+    expect(edits).toEqual([]);
+  });
+
   it("adds, moves and removes items, and writes the gates one command a line", async () => {
     const { catalog } = start();
     await userEvent.click(await screen.findByRole("button", { name: "Add an item" }));

@@ -4,8 +4,10 @@
 //! so the platform split lives here alone: `ps`, `kill`, `lsof` and `sh` on Unix, the system's own
 //! process list, CIM (`Win32_Process`) for command lines, `taskkill` and PowerShell on Windows.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, LazyLock};
 
 /// What a liveness check found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,11 +89,64 @@ pub fn recorded(pid: &str, start: &str) -> Alive {
     if alive != Alive::Yes || start.is_empty() {
         return alive;
     }
-    let now = start_time(pid);
+    still(pid, start, &start_time(pid))
+}
+
+/// Whether the running `pid`, which began at `now`, is the process recorded as begun at `start`.
+fn still(pid: &str, start: &str, now: &str) -> Alive {
     if now.is_empty() || now == start || sys::start_time_here(pid) == start {
         Alive::Yes
     } else {
         Alive::No
+    }
+}
+
+/// What one listing says of a process: what [`pid_alive`] answers of it, and its [`start_time`].
+type Listed = (Alive, String);
+/// Every process by its id; `None` where the system gives no such listing.
+type Listing = Option<HashMap<u32, Listed>>;
+
+/// Whether recorded processes still run, for an answer that asks about many: each asked of the
+/// system as the question comes up, or all of them answered from one listing.
+#[derive(Clone, Default)]
+pub struct Processes(Option<Arc<LazyLock<Listing>>>);
+
+impl Processes {
+    /// The processes as one listing has them, read at the first question. Where the system gives
+    /// none, or answers without a program being started, each is still asked about on its own.
+    #[must_use]
+    pub fn listed_once() -> Self {
+        Self(Some(Arc::new(LazyLock::new(sys::listing))))
+    }
+
+    /// Whether the answers come from one listing.
+    #[must_use]
+    pub fn are_listed(&self) -> bool {
+        self.0.is_some()
+    }
+
+    /// What the listing says of `pid`. One it does not name may have started since, so the system is
+    /// asked about it on its own.
+    fn found(&self, pid: &str) -> Option<&Listed> {
+        let pid: u32 = pid.parse().ok()?;
+        LazyLock::force(self.0.as_deref()?).as_ref()?.get(&pid)
+    }
+
+    /// As [`pid_alive`].
+    #[must_use]
+    pub fn alive(&self, pid: &str) -> Alive {
+        self.found(pid)
+            .map_or_else(|| pid_alive(pid), |(alive, _)| *alive)
+    }
+
+    /// As [`recorded`].
+    #[must_use]
+    pub fn recorded(&self, pid: &str, start: &str) -> Alive {
+        match self.found(pid) {
+            None => recorded(pid, start),
+            Some((Alive::Yes, now)) if !start.is_empty() => still(pid, start, now),
+            Some((alive, _)) => *alive,
+        }
     }
 }
 
@@ -703,7 +758,7 @@ pub fn centiseconds(raw: &str) -> Option<i64> {
 
 #[cfg(unix)]
 mod sys {
-    use super::{program, Alive, Inside, Row, Signal};
+    use super::{program, Alive, Inside, Listed, Listing, Row, Signal};
     use std::fmt::Write as _;
     use std::path::Path;
     use std::process::{Command, Stdio};
@@ -756,6 +811,49 @@ mod sys {
             .env("LC_ALL", "C")
             .env("TZ", "UTC0");
         said(cmd)
+    }
+
+    /// Every process, as [`alive`] and [`start_time`] tell each: one that ended and was not
+    /// collected runs nothing, and another user's may not be asked about.
+    pub fn listing() -> Listing {
+        let mut cmd = Command::new("ps");
+        cmd.args([
+            "-ax", "-o", "pid=", "-o", "uid=", "-o", "stat=", "-o", "lstart=",
+        ])
+        .env("LC_ALL", "C")
+        .env("TZ", "UTC0");
+        let out = quiet(cmd).filter(|out| out.status.success())?;
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        let rows: Vec<(u32, &str, &str, &str)> = text.lines().filter_map(listed).collect();
+        let (_, me, _, _) = *rows.iter().find(|(pid, ..)| *pid == std::process::id())?;
+        let told = |(pid, user, state, start): (u32, &str, &str, &str)| -> (u32, Listed) {
+            let alive = if state.starts_with('Z') {
+                Alive::No
+            } else if user == me || me == ROOT {
+                Alive::Yes
+            } else {
+                Alive::Unknown
+            };
+            (pid, (alive, start.to_owned()))
+        };
+        Some(rows.into_iter().map(told).collect())
+    }
+
+    /// The id of the user who may ask about every process.
+    const ROOT: &str = "0";
+
+    /// The id, the user, the state and the start in one line of [`listing`]. The start holds
+    /// spaces, and keeps them as [`start_time`] does.
+    fn listed(line: &str) -> Option<(u32, &str, &str, &str)> {
+        let (pid, rest) = first_word(line)?;
+        let (user, rest) = first_word(rest)?;
+        let (state, start) = first_word(rest)?;
+        Some((pid.parse().ok()?, user, state, start.trim()))
+    }
+
+    /// The first word of `text`, and what comes after it.
+    fn first_word(text: &str) -> Option<(&str, &str)> {
+        text.trim_start().split_once(char::is_whitespace)
     }
 
     /// The start time as this process's own language and time zone write it, which is how an
@@ -1137,6 +1235,11 @@ mod sys {
             .ok()
             .and_then(native::start_time)
             .unwrap_or_default()
+    }
+
+    /// None: Windows tells about each without starting a program.
+    pub fn listing() -> super::Listing {
+        None
     }
 
     /// The same: Windows gives the time itself, in no language.
@@ -1635,6 +1738,43 @@ mod tests {
         assert_eq!(ids(&[10]), [10, 11, 12]);
         assert_eq!(ids(&[11, 10, 77]), [10, 11, 12]);
         assert!(ids(&[77]).is_empty());
+    }
+
+    #[test]
+    fn one_listing_answers_for_a_process_as_the_system_does_when_asked_of_it_alone() {
+        use super::{pid_alive, recorded, start_time, Alive, Processes};
+
+        let program = if cfg!(windows) { "ping" } else { "sleep" };
+        let args: &[&str] = if cfg!(windows) {
+            &["-n", "60", "127.0.0.1"]
+        } else {
+            &["60"]
+        };
+        let started = || {
+            std::process::Command::new(program)
+                .args(args)
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .expect("it starts")
+        };
+        let (mut runs, mut ended) = (started(), started());
+        let start = start_time(&runs.id().to_string());
+        ended.kill().expect("it is ended");
+        ended.wait().expect("it is gone");
+        let listed = Processes::listed_once();
+        for (pid, start, alive) in [
+            (runs.id().to_string(), start.as_str(), Alive::Yes),
+            (runs.id().to_string(), "", Alive::Yes),
+            (runs.id().to_string(), "Thu Jan  1 00:00:00 1970", Alive::No),
+            (ended.id().to_string(), "", Alive::No),
+            ("no id".to_owned(), "", Alive::Invalid),
+        ] {
+            assert_eq!(listed.recorded(&pid, start), alive, "{pid} {start}");
+            assert_eq!(recorded(&pid, start), alive, "{pid} {start}, asked alone");
+            assert!(!start.is_empty() || listed.alive(&pid) == pid_alive(&pid));
+        }
+        runs.kill().expect("it is ended");
+        runs.wait().expect("it is gone");
     }
 
     #[test]

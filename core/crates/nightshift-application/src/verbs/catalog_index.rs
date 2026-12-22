@@ -79,7 +79,7 @@ pub fn run(args: &[String]) -> u8 {
         root
     };
     let Some(row) = catalog::row(&name) else {
-        return fail(&format!("unknown catalog: {name}"), 1);
+        return fail(&catalog::no_catalog(&name), 1);
     };
     let site = (!project.is_empty())
         .then(|| Site::open(Path::new(&project), super::named_shift()).ok())
@@ -127,7 +127,7 @@ fn find(root: &Path, site: Option<&Site>, row: &Catalog, key: &str, reach: Reach
             println!("{}", e.file.display());
             0
         }
-        Err(shared) if shared.is_empty() => fail(&format!("{name} holds no entry {key}"), 2),
+        Err(shared) if shared.is_empty() => fail(&catalog::no_entry(root, site, name, key), 2),
         Err(shared) => fail(
             &format!(
                 "{name} holds several entries named {key}: {} - name one by its whole key",

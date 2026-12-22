@@ -7,6 +7,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use super::plugin::NoCopy;
 use super::projects::{self, State, Summary};
 use super::verbs::{self, VerbError};
 use crate::attestation::{self as ops, AttestError, Context, GrantRequest, Presence};
@@ -24,6 +25,8 @@ pub enum AttestationError {
     NotFound,
     /// The request cannot be done as asked, in words a person reads.
     Invalid(String),
+    /// No copy of the plugin can read it.
+    NoCopy(NoCopy),
     /// A record, the keychain or a verb failed.
     Failed(String),
 }
@@ -44,9 +47,7 @@ fn verb_json(
     let mut all: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
     all.extend(["--project".to_owned(), p.path.clone()]);
     let out = verbs::run_accepted(Path::new(&p.path), &all, &[], accept).map_err(|e| match e {
-        VerbError::PluginMissing => {
-            AttestationError::Failed("no Nightshift runtime is installed for the app".into())
-        }
+        VerbError::NoCopy(why) => AttestationError::NoCopy(why),
         VerbError::Refused { stderr, .. } => AttestationError::Failed(stderr),
     })?;
     let printed = out.lines().find(|l| l.starts_with('{')).unwrap_or_default();

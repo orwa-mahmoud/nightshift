@@ -229,9 +229,10 @@ fn a_reply_resolves_a_question_with_its_commit_and_a_note_gets_none() {
         shown.contains("- state: resolved") && shown.contains("- state: kept"),
         "{shown}"
     );
-    assert_eq!(
-        ns(&f, &with("reply", &["--comment", "zzzz", "--text", "x"])).2,
-        1
+    let (out, _, code) = ns(&f, &with("reply", &["--comment", "zzzz", "--text", "x"]));
+    assert!(
+        code == 1 && out.contains(&id) && out.contains("(Nice picture.)"),
+        "the comments there are, each with its words: {out}"
     );
     assert_eq!(
         ns(&f, &with("comment", &["--kind", "shout", "--text", "x"])).2,

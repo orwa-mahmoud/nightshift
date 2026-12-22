@@ -305,6 +305,8 @@ export interface RetentionCandidate {
   /** Each limit that expires it, as `archiveDays=30` or `policies[0].maxCount=3`. */
   readonly rule: string;
   readonly reason: string;
+  /** What a page words each sentence of `reason` from. */
+  readonly reasonWords: readonly HealthWords[];
   readonly bytes: number;
   readonly files: number;
   /** The absolute path of every file that goes with it. */
@@ -321,6 +323,8 @@ export interface RetentionCandidate {
   readonly trackedIn: readonly string[];
   /** What removing it means for other clones, in words a person reads. */
   readonly collaborators: string;
+  /** What a page words each sentence of `collaborators` from. */
+  readonly collaboratorWords: readonly HealthWords[];
   /** Whether a verified export holds it as it is now. */
   readonly exported: boolean;
   /** The export that holds it, when one does. */
@@ -332,7 +336,10 @@ export interface RetentionProtected {
   readonly path: string;
   readonly category: RetentionCategory;
   readonly why: RetentionProtection;
+  /** What keeps it, in the core's English. */
   readonly detail: string;
+  /** What a page words `detail` from. */
+  readonly words: HealthWords;
 }
 
 /** An item an exclusion keeps out of every policy. */
@@ -342,10 +349,13 @@ export interface RetentionExcluded {
   readonly pattern: string;
 }
 
-/** A path under the archive root retention does not read as history, and why. */
+/** A path retention left as it was, and why. */
 export interface RetentionSkipped {
   readonly path: string;
+  /** Why, in the core's English. */
   readonly reason: string;
+  /** What a page words `reason` from. */
+  readonly words: HealthWords;
 }
 
 /** A link in a kept record whose target is gone: expired by retention on a date, or missing. */
@@ -362,10 +372,13 @@ export interface RetentionPreview {
   readonly settings: RetentionSettings;
   /** Settings that cannot be read or are not applied, each saying what retention does instead. */
   readonly problems: readonly string[];
+  /** What a page words each of `problems` from, in the same order. */
+  readonly problemWords: readonly HealthWords[];
   readonly storage: readonly RetentionStorage[];
   readonly candidates: readonly RetentionCandidate[];
   readonly protected: readonly RetentionProtected[];
   readonly excluded: readonly RetentionExcluded[];
+  /** Paths under the archive root retention does not read as history. */
   readonly skipped: readonly RetentionSkipped[];
   readonly missing: readonly RetentionMissing[];
 }
@@ -381,8 +394,8 @@ export interface RetentionApplied {
   /** Each approved candidate removed; `missing` when it was already gone, recorded as missing, not expired. */
   readonly removed: readonly { readonly path: string; readonly bytes: number; readonly missing: boolean }[];
   /** Each approved candidate left: it changed, became unsafe or gained a reference since the preview. */
-  readonly skipped: readonly { readonly path: string; readonly reason: string }[];
-  readonly failed: readonly { readonly path: string; readonly error: string }[];
+  readonly skipped: readonly RetentionSkipped[];
+  readonly failed: readonly { readonly path: string; readonly error: string; readonly words: HealthWords }[];
 }
 
 export interface RetentionExportRequest {
@@ -398,7 +411,7 @@ export interface RetentionExported {
   readonly files: number;
   readonly verified: boolean;
   readonly items: readonly string[];
-  readonly skipped: readonly { readonly path: string; readonly reason: string }[];
+  readonly skipped: readonly RetentionSkipped[];
 }
 
 export interface RetentionRestoreRequest {
@@ -411,5 +424,5 @@ export interface RetentionRestored {
   readonly verified: boolean;
   readonly restored: readonly string[];
   /** Files left as they were: already there unchanged, or a different file is there and restore never overwrites. */
-  readonly skipped: readonly { readonly path: string; readonly reason: string }[];
+  readonly skipped: readonly RetentionSkipped[];
 }

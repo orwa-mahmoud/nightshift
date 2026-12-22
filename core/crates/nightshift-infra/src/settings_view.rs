@@ -82,7 +82,7 @@ impl Row {
 
 /// The plan's own rules file.
 fn plan_file(site: &Site, key: &str) -> Result<PathBuf, String> {
-    let plan = plans::find(site, key).ok_or_else(|| format!("there is no waiting plan {key}"))?;
+    let plan = plans::named(site, key)?;
     plan_choice::rules_file(site, &plan.key)
         .ok_or_else(|| "this project's layout keeps no rules beside a plan".to_owned())
 }
@@ -227,6 +227,9 @@ fn plan_change(site: &Site, key: &str, name: &str, text: Option<&str>) -> Result
     let rule = rule_schema::find(&schema, name)
         .ok_or_else(|| format!("{name} is not a setting of rules.json"))?;
     let value = text.map(|t| rule.read(t)).transpose()?;
+    if let Some(value) = &value {
+        rule_change::named(site, &rule, value)?;
+    }
     let file = plan_file(site, key)?;
     let mut rules = plan_choice::read_rules(&file)?;
     rule.put(&mut rules, value.as_ref())?;

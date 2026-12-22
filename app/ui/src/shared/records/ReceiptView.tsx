@@ -1,5 +1,5 @@
 import type { ItemState, ReceiptDocument, ShiftDetail, TokenCount } from "@contracts/shifts";
-import { EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS } from "@contracts/shifts";
+import { EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS, SHIFT_STATES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Group, Paper, Stack, Text, Tooltip } from "@mantine/core";
 import { RecordSignatures } from "@shared/attestation/RecordSignatures";
@@ -282,7 +282,7 @@ export const ReceiptView = ({ projectId, shiftId, receipt, shift, onOpenReceipt 
           <Blocks blocks={parts.lead} context={context} />
         </RecordPart>
       )}
-      {reviewable && item.state === ITEM_STATES.ticked && <ReviewBar target={target} review={review} canWrite={canWrite} />}
+      {reviewable && item.state === ITEM_STATES.ticked && <ReviewBar target={target} review={review} canWrite={canWrite} running={shift?.state === SHIFT_STATES.armed} />}
       {!hasChecksSection && gates}
       {sections.filter((section) => !isEmpty(section)).flatMap((section, index) => {
         const kind = kindOf(section);

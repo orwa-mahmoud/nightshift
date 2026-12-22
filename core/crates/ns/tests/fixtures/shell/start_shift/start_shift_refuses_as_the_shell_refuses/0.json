@@ -10,7 +10,7 @@
     "Nothing Here"
   ],
   "stdout": {
-    "text": "refuse plan no plan named Nothing Here in .nightshift/plans\nrepair choose one of the folders there, or write one in the plan room\n"
+    "text": "refuse plan there is no waiting plan named Nothing Here; plans: night-work\nrepair name one of them, or write one in the plan room\n"
   },
   "stderr": {
     "text": ""

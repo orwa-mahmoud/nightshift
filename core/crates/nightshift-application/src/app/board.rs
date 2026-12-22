@@ -443,8 +443,12 @@ impl Boards {
                 Some(now_plan)
             }
             other => {
+                let change = match &plan {
+                    Some(now) => other.on_plan(&now.text).map_err(BoardError::Invalid)?,
+                    None => other.clone(),
+                };
                 board
-                    .apply(other, &made)
+                    .apply(&change, &made)
                     .map_err(|r| refused(&board, plan.as_ref(), r))?;
                 self.keep(&key, &board)?;
                 plan

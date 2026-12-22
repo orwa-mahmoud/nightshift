@@ -6,7 +6,7 @@ import { useFailureText } from "@shared/api/failure";
 import { reportError } from "@shared/api/report-error";
 import { refreshDelegations, revokeDelegation, useDelegations } from "@shared/delegation/api";
 import { kindOf, useChangeWords } from "@shared/delegation/change-words";
-import { projectById, useProjects } from "@shared/projects/use-projects";
+import { useProjectNames } from "@shared/project-names";
 import { IconBolt, IconHandStop, IconShieldHalf } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef } from "react";
@@ -27,13 +27,13 @@ const Sign = ({ mode }: Readonly<{ mode: ApprovalPolicy }>) => {
 const Allowed = ({ delegation, onTaken }: Readonly<{ delegation: Delegation; onTaken: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.approval);
   const client = useQueryClient();
-  const projects = useProjects();
+  const projectNames = useProjectNames();
   const says = useChangeWords();
   const failureText = useFailureText();
   const taking = useMutation({ mutationFn: () => revokeDelegation(delegation.id), onSuccess: () => { refreshDelegations(client); onTaken(); }, onError: (error) => { reportError(error, "delegation.revoke"); } });
   const [action = ""] = delegation.actions;
   const kind = kindOf(action);
-  const what = [kind === null ? says(action, action) : t(`kinds.${kind}`), projectById(projects.data, delegation.projects[0] ?? "")?.name].filter((part) => part !== undefined).join(" · ");
+  const what = [kind === null ? says(action, action) : t(`kinds.${kind}`), projectNames.get(delegation.projects[0] ?? "")].filter((part) => part !== undefined).join(" · ");
   return (
     <li data-testid="allowed-here">
       <Group gap="xs" wrap="nowrap" justify="space-between">

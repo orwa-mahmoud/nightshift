@@ -27,7 +27,9 @@
     "do": "关闭发现项",
     "titleMany": "关闭 {{number}} 个发现项",
     "doMany": "全部关闭（{{number}}）",
-    "commitHint": "一个提交，或几句话。"
+    "commitHint": "一个提交，或几句话。",
+    "commitNeeded": "请说明是用什么修复的。",
+    "whyNeeded": "请说明原因，日志会保留它。"
   },
   "disposition": {
     "fixed": "已修复",

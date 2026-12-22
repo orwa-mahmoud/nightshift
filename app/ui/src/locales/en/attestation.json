@@ -69,9 +69,10 @@
     "hide": "Hide details",
     "payload": "What the signature covers",
     "dispute": "Dispute",
-    "disputeOf": "Dispute action {{actionId}}",
     "required": "The rules require this action signed, and it does not verify.",
-    "authorityNotHeld": "Signed, but the signer did not hold the authority: {{reason}}"
+    "authorityNotHeld": "Signed, but the signer did not hold the authority: {{reason}}",
+    "disputeOf": "Dispute “{{name}}”",
+    "delegationTo": "Under the delegation to {{name}}"
   },
   "actionNames": {
     "planProposed": "Propose a plan",
@@ -97,7 +98,8 @@
     "title": "Dispute this action",
     "body": "Say why. The dispute is recorded as a new signed action; the original record is kept as it is.",
     "reason": "Reason",
-    "send": "Record the dispute"
+    "send": "Record the dispute",
+    "reasonNeeded": "Say why you dispute it."
   },
   "keys": {
     "label": "Keys",
@@ -110,8 +112,6 @@
     "fingerprint": "Fingerprint",
     "addedAt": "Added {{at}}",
     "revokedAt": "Revoked {{at}}",
-    "replacedBy": "Replaced by {{keyId}}",
-    "authorizedBy": "Authorized by key {{keyId}}",
     "recovery": "Added through recovery",
     "unauthorized": "No trusted key authorized it",
     "here": "Made on this device",
@@ -122,13 +122,17 @@
     "grantUntilRevoked": "until revoked",
     "register": "Register this device's key",
     "rotate": "Rotate",
-    "rotateOf": "Rotate key {{keyId}}",
     "revoke": "Revoke",
-    "revokeOf": "Revoke key {{keyId}}",
     "trust": "Compare and trust",
-    "trustOf": "Compare and trust key {{keyId}}",
     "grantNew": "Grant an agent a key",
-    "trustedThrough": "Trusted through a key you trust"
+    "trustedThrough": "Trusted through a key you trust",
+    "replacedBy": "Replaced by “{{name}}”",
+    "authorizedBy": "Authorized by the key “{{name}}”",
+    "rotateOf": "Rotate the key “{{name}}”",
+    "revokeOf": "Revoke the key “{{name}}”",
+    "trustOf": "Compare and trust the key “{{name}}”",
+    "rotateThere": "This key is kept on another device. Rotate it on that one.",
+    "grantNeedsKey": "To grant an agent a key, this device needs a trusted key of its own. Register one first."
   },
   "forms": {
     "person": "Your name",
@@ -137,9 +141,7 @@
     "label": "Name for this device",
     "labelHint": "Such as the laptop's name. The key is made and kept on this device; it never enters the project.",
     "registerSend": "Register",
-    "rotateBody": "A new key replaces {{keyId}} from now on. The old key stays in the history and still verifies what it signed before; the new key cannot sign for the past.",
     "rotateSend": "Rotate",
-    "revokeBody": "Anything {{keyId}} signs from now on is invalid. If the device was lost or exposed earlier, say since when: signatures from that time on are reported as uncertain.",
     "uncertainSince": "Uncertain since",
     "uncertainHint": "Leave empty when you know the key was safe until now.",
     "revokeSend": "Revoke",
@@ -149,14 +151,28 @@
     "matches": "The fingerprints match.",
     "differs": "These do not match. Do not trust this key.",
     "trustSend": "Trust this key",
-    "agentSession": "Agent session",
     "actions": "Actions it may sign",
-    "actionsHint": "Another name your rules or your agent uses can be typed here.",
-    "actionTyped": "Use the name {{name}}",
     "until": "Until",
     "untilHint": "Leave empty to keep it until you revoke it.",
-    "grantSend": "Grant"
+    "grantSend": "Grant",
+    "personNeeded": "Write your name.",
+    "labelNeeded": "Give this device a name.",
+    "rotateBody": "A new key replaces “{{name}}” from now on. The old key stays in the history and still verifies what it signed before; the new key cannot sign for the past.",
+    "revokeBody": "Anything the key “{{name}}” signs from now on is invalid. If the device was lost or exposed earlier, say since when: signatures from that time on are reported as uncertain.",
+    "uncertainAhead": "That time has not come yet. Choose an earlier one, or leave it empty.",
+    "typedHint": "The key can be trusted once both are the same.",
+    "agentSession": "Agent's conversation",
+    "sessionNeeded": "Choose the conversation the key is for.",
+    "actionsNeeded": "Choose at least one action.",
+    "actionsNone": "No action by that name. For one of your own rules, choose “Another name…”.",
+    "actionOther": "Another name…",
+    "actionName": "The other name",
+    "actionNameHint": "As your own rules or your agent write it. Put a comma between several.",
+    "actionNameNeeded": "Write the name, or take “Another name…” off the list above.",
+    "untilPast": "That time has passed. Choose a later one, or leave it empty.",
+    "noSessions": "No conversation in this project. Start one in Conversations first."
   },
   "start": "Nothing is signed in this project. When several people work on the same records, a signature shows who gave an answer or an approval, and that nobody changed it afterwards. If you work alone, you do not need it.",
-  "startKey": "To sign, first register a key for this device. Then sign a plan or an item in a terminal with {{command}}, and it shows here."
+  "startKey": "To sign, first register a key for this device. Then sign a plan or an item in a terminal with {{command}}, and it shows here.",
+  "openProjects": "Add one in Projects"
 }

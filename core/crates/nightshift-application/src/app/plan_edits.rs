@@ -12,6 +12,7 @@ use nightshift_domain::assignment_places::written_json;
 use nightshift_domain::commit_policy::Commits;
 use nightshift_domain::competition::{Candidates, Pace, Plan as Competition};
 use nightshift_domain::competition_edit::Change as CompetitionChange;
+use nightshift_domain::fits::ITEM;
 use nightshift_domain::judging::Strategy;
 use nightshift_domain::plan_edit::{self, Edit, Lack, Parts, Refused};
 use nightshift_domain::plan_records::Plan;
@@ -29,9 +30,8 @@ use super::plans::{self, PlansError};
 
 /// How many times an edit is made again on a plan that moved on while it was written.
 const TRIES: usize = 4;
-/// The candidates of a competition that is asked for without a number, and the most one can have.
+/// The candidates of a competition that is asked for without a number.
 const FIRST_CANDIDATES: usize = 2;
-const MOST_CANDIDATES: usize = 99;
 
 /// An edit's outcome: the plan as it stands, and the item it wrote.
 #[derive(Debug, Clone)]
@@ -87,18 +87,20 @@ fn parts(f: &Map<String, Value>) -> Result<Parts, PlansError> {
 }
 
 /// The id of the item the request names, by its id or by its place in the list.
-fn item(f: &Map<String, Value>, plan: &Plan) -> Result<String, PlansError> {
-    let id = match f.get("item") {
-        Some(Value::String(id)) => Some(id.clone()),
-        Some(Value::Number(n)) => plan
-            .items
-            .iter()
-            .find(|i| Some(i.number) == n.as_u64().and_then(|n| usize::try_from(n).ok()))
-            .and_then(|i| i.id.clone()),
+pub(super) fn item(f: &Map<String, Value>, plan: &Plan) -> Result<String, PlansError> {
+    let (said, id) = match f.get("item") {
+        Some(Value::String(id)) => (id.clone(), Some(id.clone())),
+        Some(Value::Number(n)) => (
+            n.to_string(),
+            plan.items
+                .iter()
+                .find(|i| Some(i.number) == n.as_u64().and_then(|n| usize::try_from(n).ok()))
+                .and_then(|i| i.id.clone()),
+        ),
         _ => return Err(PlansError::Invalid),
     };
     id.filter(|id| plan.items.iter().any(|i| i.id.as_ref() == Some(id)))
-        .ok_or_else(|| PlansError::Refused(Some("the plan has no such item".to_owned())))
+        .ok_or_else(|| PlansError::Refused(Some(ITEM.refusal(&said, &plan.items))))
 }
 
 /// How the shift works, as the request says it: a choice left out or null stays as it is.
@@ -180,8 +182,8 @@ fn competition_edit(
         None => None,
         Some(v) => Some(
             v.as_u64()
+                .filter(|n| (1..=super::contract::number("CANDIDATES_MAX")).contains(n))
                 .and_then(|n| usize::try_from(n).ok())
-                .filter(|n| (1..=MOST_CANDIDATES).contains(n))
                 .ok_or(PlansError::Invalid)?,
         ),
     };
@@ -611,11 +613,13 @@ fn switch_json(mine: Option<bool>, project: Option<&str>, built_in: bool) -> Val
     }
 }
 
-/// Refuses an edit made from words that have changed since: `part` is how they read now, and
-/// `read_at` the revision the edit was made from, when it names one.
-fn unchanged(read_at: Option<String>, part: String) -> Result<(), PlansError> {
+/// Refuses an edit made from words that have changed since: `part` is how they read now, `None`
+/// while the plan has none, and `read_at` the revision the edit was made from, when it names one. An
+/// empty revision is that of a part the plan did not have.
+fn unchanged(read_at: Option<String>, part: Option<String>) -> Result<(), PlansError> {
+    let now = part.as_deref().map(revision).unwrap_or_default();
     match read_at {
-        Some(read_at) if revision(&part) != read_at => Err(PlansError::Changed(part)),
+        Some(read_at) if read_at != now => Err(PlansError::Changed(part.unwrap_or_default())),
         _ => Ok(()),
     }
 }
@@ -712,7 +716,7 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
         let plan = plans::assign_ids(project, key)?;
         let now = read(project, key)?;
         let (edit, part) = asked(project, f, &plan, &now.text)?;
-        unchanged(text(f, "revision")?, part.unwrap_or_default())?;
+        unchanged(text(f, "revision")?, part)?;
         only_words_there(body, &now.text)?;
         let next = plan_edit::apply(&now.text, &edit).map_err(refusal)?;
         let item = item_of(edit);

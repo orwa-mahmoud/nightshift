@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 
 use nightshift_domain::character::{self as domain, Book, Character, Scope, Work, WorkKind};
 use nightshift_infra::app_store::{AppStore, CharacterChoice, Lazy};
+use nightshift_infra::hosts;
 
 use super::chat::{CharacterSource, Chat, ChatError};
 use super::contract::values;
@@ -186,12 +187,36 @@ fn check_added_skills(
     }
     let listing = skills.listing().map_err(from_skills)?;
     match added.iter().find(|s| listing.find(&s.skill).is_none()) {
-        Some(s) => Err(CharacterError::Invalid(format!(
-            "{} cannot be added: its source does not offer a skill of that key now",
-            s.skill.key
-        ))),
+        Some(s) => Err(CharacterError::Invalid(listing.no_skill(&s.skill))),
         None => Ok(()),
     }
+}
+
+/// The most letters and digits a character's mark holds; an emoji holds none.
+const MARK_LETTERS: usize = 2;
+
+/// A mark `now` has that `was` did not fits the round sign beside its name.
+fn check_new_mark(was: Option<&Character>, now: &Character) -> Result<(), CharacterError> {
+    let is_kept = was.is_some_and(|w| w.avatar == now.avatar);
+    if is_kept || now.avatar.chars().filter(|c| c.is_alphanumeric()).count() <= MARK_LETTERS {
+        return Ok(());
+    }
+    Err(CharacterError::Invalid(format!(
+        "{:?} is too long for a character's mark: give one emoji, or one or two letters",
+        now.avatar
+    )))
+}
+
+/// Every agent `now` prefers that `was` did not is one Nightshift knows. One it already preferred
+/// is kept as it is, so the person sees it and decides.
+fn check_added_seats(was: Option<&Character>, now: &Character) -> Result<(), CharacterError> {
+    let had = |host: &str| was.is_some_and(|w| w.preferred_seats.iter().any(|s| s.host == host));
+    now.preferred_seats
+        .iter()
+        .find(|s| !had(&s.host) && !hosts::known(&s.host))
+        .map_or(Ok(()), |s| {
+            Err(CharacterError::Invalid(hosts::no_host(&s.host)))
+        })
 }
 
 fn put(store: &AppStore, c: &Character) -> Result<(), CharacterError> {
@@ -204,14 +229,16 @@ fn put(store: &AppStore, c: &Character) -> Result<(), CharacterError> {
 /// `skills` offers.
 ///
 /// # Errors
-/// A field that cannot take its value, an example that is not one, a skill no source offers, no
-/// name, or a store that cannot be read or written.
+/// A field that cannot take its value, an example that is not one, an agent there is none of, a
+/// skill no source offers, no name, or a store that cannot be read or written.
 pub fn create_in(
     store: &AppStore,
     skills: &Skills,
     change: &Value,
 ) -> Result<Character, CharacterError> {
     let made = made(&book_in(store).map_err(CharacterError::Store)?, change)?;
+    check_new_mark(None, &made)?;
+    check_added_seats(None, &made)?;
     check_added_skills(skills, None, &made)?;
     put(store, &made)?;
     Ok(made)
@@ -222,8 +249,8 @@ pub fn create_in(
 /// A retired character is kept and takes no new work.
 ///
 /// # Errors
-/// No such character, a field that cannot take its value, an added skill no source offers, or a
-/// store that cannot be read or written.
+/// No such character, a field that cannot take its value, an added agent there is none of, an
+/// added skill no source offers, or a store that cannot be read or written.
 pub fn change_in(
     store: &AppStore,
     skills: &Skills,
@@ -236,6 +263,8 @@ pub fn change_in(
         .find(id)
         .ok_or_else(|| CharacterError::Unknown(id.to_owned()))?;
     let changed = was.changed(change).map_err(CharacterError::Invalid)?;
+    check_new_mark(Some(was), &changed)?;
+    check_added_seats(Some(was), &changed)?;
     check_added_skills(skills, Some(was), &changed)?;
     put(store, &changed)?;
     Ok(changed)
@@ -383,7 +412,7 @@ impl Characters {
                 let named = target()?;
                 let project = super::projects::by_id(&named)
                     .map_err(CharacterError::Store)?
-                    .ok_or(CharacterError::Unknown(named))?;
+                    .ok_or_else(|| CharacterError::Invalid(super::find::no_project(&named)))?;
                 kept(project.id, &project.other_ids)
             }
             Scope::Session => self

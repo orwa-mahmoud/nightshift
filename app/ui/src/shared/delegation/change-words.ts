@@ -1,5 +1,5 @@
 import type { ActionCall, ActionDescriptor } from "@contracts/catalog";
-import { isLasting } from "@contracts/catalog";
+import { isLasting, projectNamedBy } from "@contracts/catalog";
 import type { ChangeKind } from "@contracts/delegation";
 import { CHANGE_KINDS, DECISION_ACTIONS } from "@contracts/delegation";
 import { NAMESPACES } from "@core/constants";
@@ -12,11 +12,16 @@ const DOES = {
   "decision.label": "labelDecision",
   "decision.rest-later": "restLater",
   "decision.answer-shown": "answerShown",
+  "notice.dismiss": "dismissNotices",
   "draft.save": "saveDraft",
   "draft.move": "moveDraft",
   "draft.to-plan": "draftsToPlan",
+  "drafts.drop": "dropDrafts",
+  "drafts.issues.bring-in": "importIssues",
   "finding.close": "closeFinding",
+  "findings.close": "closeFinding",
   "finding.keep": "keepFinding",
+  "findings.keep": "keepFinding",
   "plan.assign": "assignItem",
   "plan.create": "createPlan",
   "plan.add-item": "addItem",
@@ -30,33 +35,65 @@ const DOES = {
   "plan.set-roles": "setRoles",
   "plan.set-competition": "setCompetition",
   "plan.set-repositories": "setRepositories",
+  "plan.set-agent": "setAgent",
+  "plan.set-builders-at-once": "setAtOnce",
+  "plan.set-commits": "setCommits",
+  "plan.rename": "renamePlan",
+  "plan.duplicate": "duplicatePlan",
+  "plan.delete": "deletePlan",
+  "plan.item-to-plan": "itemToPlan",
   "plan.accept-suggestions": "acceptSuggestions",
   "agents.set": "setAgents",
   "plan.start": "startShift",
   "assistant.shift.start": "startShift",
   "board.dispatch": "startShift",
+  "board.add": "addProposal",
+  "board.revise": "reviseProposal",
+  "board.route": "routeProposal",
+  "board.state": "proposalState",
+  "board.move": "moveProposal",
+  "board.workflow": "setStages",
+  "board.moveItem": "moveItem",
+  "board.accept": "acceptProposal",
+  "board.combine": "combineProposals",
+  "board.approve": "approvePlan",
   "shift.stop": "stopShift",
   "assistant.shift.stop": "stopShift",
   "shift.resume": "resumeShift",
   "shift.message": "messageShift",
+  "shift.watch": "watchShift",
+  "shift.archive": "archiveShifts",
+  "shifts.archive": "archiveShifts",
   "assistant.relay": "relay",
   "assistant.council.convene": "convene",
   "council.start": "convene",
   "assistant.council.join": "joinCouncil",
   "council.join": "joinCouncil",
   "council.decide": "decideCouncil",
+  "council.message": "messageCouncil",
+  "council.leave": "leaveCouncil",
+  "council.participant": "changeParticipant",
+  "council.character": "changeParticipant",
+  "council.settings": "councilSettings",
+  "council.stop": "stopCouncil",
+  "council.delete": "deleteCouncils",
   "assistant.shift.prepare": "prepareShift",
   "chat.rewind": "rewindChat",
   "chat.compact": "compactChat",
-  "chat.queue.add": "changeLine",
-  "chat.queue.edit": "changeLine",
-  "chat.queue.remove": "changeLine",
-  "chat.queue.reorder": "changeLine",
-  "chat.queue.sendNow": "changeLine",
-  "chat.queue.clear": "changeLine",
+  "chat.queue.add": "addWaiting",
+  "chat.queue.edit": "editWaiting",
+  "chat.queue.remove": "removeWaiting",
+  "chat.queue.reorder": "moveWaiting",
+  "chat.queue.sendNow": "sendWaiting",
+  "chat.queue.mode": "waitingMode",
+  "chat.queue.clear": "clearWaiting",
+  "chat.stop": "stopChat",
+  "chat.seat": "chatSeat",
   "chat.attachRecord": "attachRecord",
   "chat.character": "chatCharacter",
   "chat.character.seat": "chatCharacter",
+  "session.rename": "renameChat",
+  "session.delete": "deleteChats",
   "project.add": "addProject",
   "project.setup": "setupProject",
   "project.setupWithChoices": "setupProject",
@@ -67,6 +104,9 @@ const DOES = {
   "retention.export": "exportHistory",
   "retention.restore": "restoreHistory",
   "history.organize": "organizeHistory",
+  "history.delete-originals": "deleteOriginals",
+  "health.support-file": "saveSupportFile",
+  "health.remove-worktree": "removeWorktree",
   "history-rules.save": "changeHistoryRules",
   "history-rules.reset": "resetHistoryRules",
   "history-rules.seen": "compareHistoryRules",
@@ -75,30 +115,47 @@ const DOES = {
   "agent.key.remove": "removeKey",
   "agent.plugin.install": "installPlugin",
   "agent.try": "tryAgent",
+  "agent.model.add": "addModel",
+  "agent.model.change": "changeModel",
+  "agent.model.remove": "removeModel",
+  "agent.connection.setDefault": "setDefaultConnection",
   "updates.plugin": "installPlugin",
   "updates.screens": "updateScreens",
   "schedule.add": "addSchedule",
+  "schedule.change": "changeSchedule",
   "schedule.run": "runSchedule",
   "schedule.pause": "pauseSchedule",
   "schedule.resume": "resumeSchedule",
   "schedule.remove": "removeSchedule",
+  "scheduleAgent.set": "setScheduleAgent",
+  "scheduleAgent.reset": "resetScheduleAgent",
   "catalogs.change": "changeCatalog",
   "catalogs.delete": "deleteCatalog",
-  "character.create": "changeCharacter",
+  "character.create": "createCharacter",
   "character.change": "changeCharacter",
-  "character.retire": "changeCharacter",
-  "character.restore": "changeCharacter",
-  "character.choose": "changeCharacter",
-  "skill.create": "changeSkills",
-  "skill.change": "changeSkills",
-  "skill.customize": "changeSkills",
-  "skill.library.add": "changeSkills",
-  "skill.library.remove": "changeSkills",
+  "character.retire": "retireCharacter",
+  "character.restore": "restoreCharacter",
+  "character.choose": "chooseCharacter",
+  "skill.create": "createSkill",
+  "skill.change": "changeSkill",
+  "skill.customize": "customizeSkill",
+  "skill.library.add": "addSkillLibrary",
+  "skill.library.remove": "removeSkillLibrary",
   "person.set": "setPerson",
+  "attestation.dispute": "dispute",
   "tour.open": "showTour",
 } as const;
 
-const saidAs = (key: string): (typeof DOES)[keyof typeof DOES] | null => (Object.hasOwn(DOES, key) ? DOES[key as keyof typeof DOES] : null);
+/** Every change the app has words for, so one can be delegated from any page, whichever page makes it. */
+export const CHANGES: readonly string[] = Object.keys(DOES);
+
+/** How the key of a shift's reset begins, before the shift's own name. */
+const RESETS = "shift.reset.";
+
+const saidAs = (key: string): (typeof DOES)[keyof typeof DOES] | "resetShift" | null => {
+  if (key.startsWith(RESETS)) return "resetShift";
+  return Object.hasOwn(DOES, key) ? DOES[key as keyof typeof DOES] : null;
+};
 
 /** The actions that write a record or change one, in words for each. */
 const NEW_OR_NOT = { "draft.save": { new: "writeDraft", kept: "changeDraft" } } as const;
@@ -128,8 +185,7 @@ export interface Allowable {
 }
 
 export const allowableOf = (call: ActionCall, descriptor: ActionDescriptor, sessionProject: string | null): Allowable | null => {
-  const named = call.args[descriptor.projectArgument ?? "projectId"];
-  const projectId = typeof named === "string" && named !== "" ? named : sessionProject;
+  const projectId = projectNamedBy(call, descriptor) ?? sessionProject;
   if (isLasting(descriptor) || projectId === null) return null;
   const kind = kindOf(call.key);
   const actions: readonly string[] = kind === null ? [call.key] : CHANGE_KINDS[kind];

@@ -7,8 +7,9 @@ import { useWho } from "@shared/who";
 import { IconAlertTriangle, IconFlag, IconSearch } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useActionName } from "@shared/attestation/action-names";
 import { VERIFICATION_COLOURS } from "@shared/attestation/verification";
-import { useActionName } from "./action-names";
+import { useSignerNames } from "./key-names";
 
 /** What verification found, by name and colour, with what it means on hover. */
 export const VerificationBadge = ({ verification }: Readonly<{ verification: Verification }>) => {
@@ -26,6 +27,7 @@ export const VerificationBadge = ({ verification }: Readonly<{ verification: Ver
 const SignedBy = ({ action }: Readonly<{ action: VerifiedAction }>) => {
   const { t } = useTranslation(NAMESPACES.attestation);
   const who = useWho();
+  const names = useSignerNames();
   const { payload } = action;
   return (
     <Stack gap={2} data-testid="signed-by">
@@ -34,17 +36,11 @@ const SignedBy = ({ action }: Readonly<{ action: VerifiedAction }>) => {
       </Text>
       <Text size="xs">{t("action.actor", { actor: who({ by: payload.actor, computer: action.computer }), role: t(`roles.${payload.role}`) })}</Text>
       <Text size="xs" c="dimmed">
-        {payload.keyId === null ? t("action.noKey") : t("action.key", { keyId: payload.keyId })}
+        {payload.keyId === null ? t("action.noKey") : <bdi>{t("action.key", { keyId: payload.keyId })}</bdi>}
       </Text>
       {payload.character !== null && <Text size="xs">{t("action.character", { name: payload.character.name, controlledBy: payload.character.controlledBy })}</Text>}
-      {payload.agent !== null && (
-        <Text size="xs">
-          {payload.agent.model === null
-            ? t("action.agentNoModel", { host: payload.agent.host, sessionId: payload.agent.sessionId })
-            : t("action.agent", { host: payload.agent.host, model: payload.agent.model, sessionId: payload.agent.sessionId })}
-        </Text>
-      )}
-      {payload.delegation !== null && <Text size="xs">{t("action.delegation", { id: payload.delegation })}</Text>}
+      {payload.agent !== null && <Text size="xs">{names.agent(payload.agent)}</Text>}
+      {payload.delegation !== null && <Text size="xs">{names.delegation(payload.delegation)}</Text>}
     </Stack>
   );
 };
@@ -77,21 +73,29 @@ const IntroducedBy = ({ action }: Readonly<{ action: VerifiedAction }>) => {
 
 /**
  * One action as verification sees it: its classification and why, who signed it, where Git says it
- * came from, any approval it conflicts with, and on inspection the exact payload the signature covers.
+ * came from, any approval among `others` it conflicts with, and on inspection the exact payload the
+ * signature covers.
  */
-export const ActionCard = ({ action, onDispute }: Readonly<{ action: VerifiedAction; onDispute?: (action: VerifiedAction) => void }>) => {
+export const ActionCard = ({ action, others, onDispute }: Readonly<{ action: VerifiedAction; others: readonly VerifiedAction[]; onDispute?: (action: VerifiedAction) => void }>) => {
   const { t } = useTranslation(NAMESPACES.attestation);
   const format = useFormat();
   const nameOf = useActionName();
+  const who = useWho();
   const [inspecting, setInspecting] = useState(false);
   const { payload } = action;
+  const outcome = t("action.outcome", { action: nameOf(payload.action), outcome: payload.outcome });
+  /** Another approval by who gave it and what it says; one this copy does not list by its id. */
+  const approval = (actionId: string): string => {
+    const other = others.find((each) => each.payload.actionId === actionId);
+    return other === undefined ? actionId : t("action.outcome", { action: who({ by: other.payload.actor, computer: other.computer }), outcome: other.payload.outcome });
+  };
   return (
     <Paper p="sm" radius="md" className={surfaces.solid} data-testid="attested-action" data-action={payload.actionId} data-verification={action.verification}>
       <Stack gap={6}>
         <Group gap="xs" wrap="wrap">
           <VerificationBadge verification={action.verification} />
           <Text size="sm" fw={600}>
-            {t("action.outcome", { action: nameOf(payload.action), outcome: payload.outcome })}
+            {outcome}
           </Text>
           {payload.at !== "" && (
             <Text size="xs" c="dimmed">
@@ -117,7 +121,7 @@ export const ActionCard = ({ action, onDispute }: Readonly<{ action: VerifiedAct
         )}
         {action.conflicts.length > 0 && (
           <Alert variant="light" color="red" icon={<IconAlertTriangle size={16} />} p="xs" data-testid="conflicts">
-            <Text size="xs">{t("action.conflicts", { list: action.conflicts.join(", ") })}</Text>
+            <Text size="xs">{t("action.conflicts", { list: action.conflicts.map(approval).join(", ") })}</Text>
           </Alert>
         )}
         <Group gap="xl" align="flex-start" wrap="wrap">
@@ -129,19 +133,19 @@ export const ActionCard = ({ action, onDispute }: Readonly<{ action: VerifiedAct
             {inspecting ? t("action.hide") : t("action.inspect")}
           </Button>
           {onDispute !== undefined && (
-            <Button size="compact-xs" variant="subtle" color="red" leftSection={<IconFlag size={14} />} aria-label={t("action.disputeOf", { actionId: payload.actionId })} onClick={() => { onDispute(action); }}>
+            <Button size="compact-xs" variant="subtle" color="red" leftSection={<IconFlag size={14} />} aria-label={t("action.disputeOf", { name: outcome })} onClick={() => { onDispute(action); }}>
               {t("action.dispute")}
             </Button>
           )}
         </Group>
         {inspecting && (
           <Stack gap={4} data-testid="inspection">
-            <Text size="xs">{t("action.targets", { list: payload.targets.join(", ") })}</Text>
-            <Text size="xs">{t("action.revision", { revision: payload.revision })}</Text>
+            <Text size="xs" style={{ overflowWrap: "anywhere" }}>{t("action.targets", { list: payload.targets.join(", ") })}</Text>
+            <Text size="xs" style={{ overflowWrap: "anywhere" }}>{t("action.revision", { revision: payload.revision })}</Text>
             <Text size="xs" fw={600}>
               {t("action.payload")}
             </Text>
-            <Code block data-testid="payload">
+            <Code block dir="ltr" data-testid="payload">
               {JSON.stringify(payload, null, 2)}
             </Code>
           </Stack>

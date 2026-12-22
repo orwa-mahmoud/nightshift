@@ -25,7 +25,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
 import { IconArrowLeft, IconArrowsMaximize, IconArrowsMinimize, IconPlayerPauseFilled, IconPlayerPlayFilled } from "@tabler/icons-react";
 import { useShift, useTimeline } from "../api";
-import { GONE, STANDING_COLOURS } from "../standing";
+import { GONE, STANDING_COLOURS, standingOf } from "@shared/shifts/standing";
 import { atWork } from "../at-work";
 import { ShiftActions } from "../shift-panels";
 import { ReceiptReader } from "../shift-records";
@@ -44,7 +44,7 @@ import { useAgentName } from "./agent-name";
 import { glanceOf } from "./glance";
 import { paceOf, playbackTimes, playOn, type Speed, SPEEDS } from "./playback";
 import classes from "./floor.module.css";
-import { breaksOf, COORDINATOR, type FloorState, type FloorWorker, floorAt, spanOf, withLive, withoutCoordinator, roleKey } from "./replay";
+import { breaksOf, COORDINATOR, type FloorState, type FloorWorker, floorAt, spanOf, withLive, finishedFloor, withoutCoordinator, roleKey } from "./replay";
 import { countBy, TICK_MS, type Timing, untilNext } from "./scene/timing";
 import { stageAt } from "./stage";
 import { storyOf } from "./story";
@@ -111,8 +111,15 @@ const shownReceiptOf = (pickedReceipt: string | null, stepped: { readonly from: 
   return stepped?.from === pickedReceipt ? stepped.to : pickedReceipt;
 };
 
+interface FloorStatusProps extends Pick<FloorState, "paused" | "pause" | "ended"> {
+  /** The shift runs and its own agent is gone. */
+  readonly deserted: boolean;
+  /** The shift is over and nobody clocked it out. */
+  readonly finished: boolean;
+}
+
 /** Whether the shift stands paused or ended at the moment shown; nothing while it is under way. */
-const FloorStatus = ({ paused, pause, ended, deserted }: Readonly<Pick<FloorState, "paused" | "pause" | "ended"> & { /** The shift runs and its own agent is gone. */ deserted: boolean }>) => {
+const FloorStatus = ({ paused, pause, ended, deserted, finished }: Readonly<FloorStatusProps>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   if (!paused && pause === null && !ended && !deserted) return null;
   return (
@@ -120,7 +127,7 @@ const FloorStatus = ({ paused, pause, ended, deserted }: Readonly<Pick<FloorStat
       {deserted && <Badge color={STANDING_COLOURS[GONE]}>{t(`state.${GONE}`)}</Badge>}
       {paused && <Badge color="gray">{t("floor.paused")}</Badge>}
       {pause !== null && <Badge color="gray">{t("floor.steps.paused")}</Badge>}
-      {ended && pause === null && <Badge color="teal">{t("floor.ended")}</Badge>}
+      {ended && pause === null && <Badge color="teal">{t(finished ? `state.${SHIFT_STATES.ended}` : "floor.ended")}</Badge>}
     </Group>
   );
 };
@@ -173,11 +180,12 @@ const within = (span: ReturnType<typeof spanOf>, time: number): number => (span 
 /** Every time something is recorded, once each and in order. */
 const timesOf = (events: readonly Pick<TimelineEvent, "at">[]): readonly number[] => [...new Set(events.map((event) => Date.parse(event.at)).filter((time) => !Number.isNaN(time)))].sort((left, right) => left - right);
 
-/** What the scene shows: the moments up to an instant, and whether the shift's own agent was gone by then. */
+/** What the scene shows: the moments up to an instant, and what no moment says of the shift by then: that its own agent was gone, or that it was over. */
 interface ShownStory {
   readonly events: readonly TimelineEvent[];
   readonly at: number;
   readonly deserted: boolean;
+  readonly finished: boolean;
 }
 
 /** A shift on the 3D floor: replayed from its timeline at any moment, or followed live while it runs. */
@@ -235,13 +243,17 @@ export const FloorPage = () => {
   const seats = useCastSeats(timeline.data?.seats ?? NO_SEATS);
   const activity = useMemo(() => activityOf(events, records, seats), [events, records, seats]);
   const beside = useMemo(() => ({ pauses, reviews: activity.reviews }), [pauses, activity]);
+  const newest = at >= (span?.to ?? 0);
   // Nobody writes down that the shift's own agent died: the app finds it gone, so the newest moment shows its desk empty.
-  const deserted = live && shift.data?.gone !== undefined && at >= (span?.to ?? 0);
+  const deserted = live && shift.data?.gone !== undefined && newest;
+  // Nor that a shift is over when its last items were closed with no session to clock it out.
+  const finished = newest && shift.data !== undefined && shift.data.state !== SHIFT_STATES.ended && standingOf(shift.data) === SHIFT_STATES.ended;
   const floorOf = (story: ShownStory): FloorState => {
     const told = floorAt(items, story.events, story.at, order, beside);
+    if (story.finished) return finishedFloor(told, items);
     return story.deserted ? withoutCoordinator(told) : told;
   };
-  const state = useMemo(() => floorOf({ events, at, deserted }), [items, events, at, order, beside, deserted]);
+  const state = useMemo(() => floorOf({ events, at, deserted, finished }), [items, events, at, order, beside, deserted, finished]);
   const ownModel = shift.data?.models[0];
   const cast = useMemo(() => castOf(events, seats, ownModel), [events, seats, ownModel?.host, ownModel?.model]);
   const stage = useMemo(() => stageAt(state, cast, at), [state, cast, at]);
@@ -326,7 +338,7 @@ export const FloorPage = () => {
     scene.current.show(before === null ? stageRef.current : stageAt(floorOf(before), cast, before.at), before !== null);
     if (before === null) {
       shownMoments.current = countBy(times, at);
-      shownStory.current = { events, at, deserted };
+      shownStory.current = { events, at, deserted, finished };
     }
     scene.current.setTime(at);
   }, [holder, ready, reducedMotion, palette.labels?.plan, palette.labels?.parking, items.map((item) => item.id).join("|"), cast.figures.map((figure) => `${figure.id}${String(figure.twin)}`).join("|"), JSON.stringify([cast.seating.places, allowanceSizes(activity)])]);
@@ -340,7 +352,7 @@ export const FloorPage = () => {
     const moments = countBy(times, at);
     const forward = moments - shownMoments.current;
     shownMoments.current = moments;
-    shownStory.current = { events, at, deserted };
+    shownStory.current = { events, at, deserted, finished };
     // The same moment is shown again once more is known of who they are.
     if (forward === 0 && !following && shownCast.current === cast) return;
     shownCast.current = cast;
@@ -459,7 +471,7 @@ export const FloorPage = () => {
     [floorDecisions],
   );
   const agentName = useAgentName(cast);
-  const decisionTitle = (decisionId: string) => floorDecisions.find((decision) => decision.id === decisionId)?.title ?? t("floor.decision", { id: decisionId });
+  const decisionTitle = (decisionId: string) => floorDecisions.find((decision) => decision.id === decisionId)?.title ?? t("floor.decision");
   const pickedWorker = picked?.kind === "worker" ? state.workers.find((worker) => worker.id === picked.workerId) : undefined;
   const agentPage = agentPageOf(shift.data?.agents ?? [], pickedWorker);
   const numberOf = (itemId: string | null) => items.find((item) => item.id === itemId)?.number ?? 0;
@@ -471,7 +483,7 @@ export const FloorPage = () => {
           <PageHeading
             name={shift.data.title}
             trail={trail}
-            status={<FloorStatus paused={state.paused} pause={state.pause} ended={state.ended} deserted={deserted} />}
+            status={<FloorStatus paused={state.paused} pause={state.pause} ended={state.ended} deserted={deserted} finished={finished} />}
           />
           <PageAction label={t("floor.back")} icon={<IconArrowLeft size={16} />} onClick={() => void navigate(projectShiftPath(projectId, shiftId))} />
           {span === null ? (
@@ -488,7 +500,7 @@ export const FloorPage = () => {
                   <ScrollArea.Autosize mah="50%">
                     <Stack gap="xs">
                       <PauseNote pause={state.pause} />
-                      <FloorGlance state={state} seatedAt={seatedAt} agentOf={(worker) => agentName(worker, at)} decisionTitle={decisionTitle} onPick={setPicked} />
+                      <FloorGlance state={state} seatedAt={seatedAt} subagents={liveNow ? (shift.data?.subagents ?? 0) : 0} agentOf={(worker) => agentName(worker, at)} decisionTitle={decisionTitle} onPick={setPicked} />
                       <FloorScenes activity={activity} stage={stage} timing={timing} words={words} />
                     </Stack>
                   </ScrollArea.Autosize>
@@ -508,7 +520,7 @@ export const FloorPage = () => {
                     </Button>
                   )}
                   {live && (
-                    <Button size="xs" variant={following ? "filled" : "light"} onClick={toggleFollowing}>
+                    <Button size="xs" variant={following ? "filled" : "light"} aria-pressed={following} onClick={toggleFollowing}>
                       {t("floor.live")}
                     </Button>
                   )}

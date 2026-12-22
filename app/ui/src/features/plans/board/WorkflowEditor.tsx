@@ -69,6 +69,8 @@ export const WorkflowEditor = ({ stages, name, follows, onChange, onFollow }: Re
           data={STAGES.map((stage) => ({ value: stage, label: t(`board.stages.${stage}`) }))}
           value={adding}
           onChange={(value) => { setAdding(oneOf(STAGES, value)); }}
+          placeholder={t("board.workflow.pick")}
+          allowDeselect={false}
           style={{ minInlineSize: 140 }}
         />
         <Button size="xs" variant="light" disabled={adding === null} onClick={() => { if (adding !== null) { onChange([...stages, adding]); setAdding(null); } }}>

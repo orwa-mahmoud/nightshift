@@ -2,11 +2,12 @@ import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import type { RetentionApplied, RetentionCandidate, RetentionPreview } from "@contracts/health";
 import type { DeliverySummary } from "@contracts/history";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { leftToRight } from "@core/direction";
 import { Alert, Button, Checkbox, Group, List, ScrollArea, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
+import { useProjectShifts } from "@shared/decisions/ask-owner";
 import { InlineText } from "@shared/markdown/InlineText";
+import { useLeftReason } from "@shared/records/left-reason";
 import { Dialog } from "@shared/ui/Dialog";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
@@ -29,6 +30,7 @@ const below = (candidate: RetentionCandidate, file: string): string => `${folder
 const Original = ({ summary, preview, chosen, onChoose }: Readonly<{ summary: DeliverySummary; preview: RetentionPreview; chosen: readonly string[]; onChoose: (path: string, on: boolean) => void }>) => {
   const { t } = useTranslation(NAMESPACES.history);
   const { t: tHealth } = useTranslation(NAMESPACES.health);
+  const reasonOf = useLeftReason();
   const ofFolder = ({ path }: { readonly path: string }) => folderOf(path) === summary.folder;
   const candidate = preview.candidates.find(ofFolder);
   const title = <InlineText text={summary.title === "" ? summary.folder : summary.title} />;
@@ -55,8 +57,8 @@ const Original = ({ summary, preview, chosen, onChoose }: Readonly<{ summary: De
         </Text>
       )}
       {summary.missing.length === 0 && kept !== undefined && kept.detail !== "" && (
-        <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
-          {kept.detail}
+        <Text size="xs" c="dimmed" dir="auto" style={{ overflowWrap: "anywhere" }}>
+          {reasonOf(kept.words, kept.detail)}
         </Text>
       )}
     </Stack>
@@ -81,16 +83,37 @@ const Files = ({ going }: Readonly<{ going: readonly RetentionCandidate[] }>) =>
   );
 };
 
+/** Why nothing can be deleted now: the shift that runs, by its title where the project still lists it. */
+const RunningShift = ({ projectId, shiftId }: Readonly<{ projectId: string; shiftId: string }>) => {
+  const { t } = useTranslation(NAMESPACES.history);
+  const title = useProjectShifts(projectId).data?.shifts.find((shift) => shift.id === shiftId)?.title;
+  return (
+    <Alert color="orange" variant="light">
+      {title === undefined ? t("originals.armedUnnamed") : t("originals.armed", { shift: title })}
+    </Alert>
+  );
+};
+
 /** What a deletion did: each folder that went, and each left with why. */
 const Outcome = ({ applied }: Readonly<{ applied: RetentionApplied }>) => {
   const { t } = useTranslation(NAMESPACES.history);
-  const left = [...applied.skipped, ...applied.failed.map(({ path, error }) => ({ path, reason: error }))];
+  const reasonOf = useLeftReason();
+  const left = [...applied.skipped, ...applied.failed.map(({ path, error, words }) => ({ path, reason: error, words }))];
   return (
     <Alert color={left.length === 0 ? "teal" : "orange"} variant="light" role="status" data-testid="originals-outcome">
       {applied.removed.length > 0 && <Text size="sm">{t("originals.removed")}</Text>}
       <List size="sm">{applied.removed.map(({ path }) => <List.Item key={path}><bdi>{folderOf(path)}</bdi></List.Item>)}</List>
       {left.length > 0 && <Text size="sm">{t("originals.skipped")}</Text>}
-      <List size="sm">{left.map(({ path, reason }) => <List.Item key={path}><bdi>{folderOf(path)}</bdi>: {reason}</List.Item>)}</List>
+      <List size="sm">
+        {left.map(({ path, reason, words }) => (
+          <List.Item key={path}>
+            <bdi>{folderOf(path)}</bdi>
+            <Text size="xs" c="dimmed" dir="auto" style={{ overflowWrap: "anywhere" }}>
+              {reasonOf(words, reason)}
+            </Text>
+          </List.Item>
+        ))}
+      </List>
     </Alert>
   );
 };
@@ -162,7 +185,7 @@ export const DeleteOriginals = ({ projectId, summaries }: Readonly<{ projectId: 
           <QueryState isPending={originals.isPending} error={originals.error} hasData={originals.data !== undefined} onRetry={() => void originals.refetch()}>
             {originals.data !== undefined && (
               <>
-                {armed !== null && <Alert color="orange" variant="light">{t("originals.armed", { shift: leftToRight(armed) })}</Alert>}
+                {armed !== null && <RunningShift projectId={projectId} shiftId={armed} />}
                 {there.length === 0 && <Text size="sm" c="dimmed">{t("originals.nothing")}</Text>}
                 {reviewing ? (
                   <Files going={going} />
@@ -175,15 +198,20 @@ export const DeleteOriginals = ({ projectId, summaries }: Readonly<{ projectId: 
             )}
           </QueryState>
           <Group justify="flex-end" gap="xs">
+            {!reviewing && armed === null && paths.length > 0 && going.length === 0 && (
+              <Text size="xs" c="dimmed">
+                {t("originals.chooseFirst")}
+              </Text>
+            )}
             <Button variant="default" onClick={reviewing ? () => { setReviewing(false); } : close}>
-              {reviewing ? t("originals.back") : tCommon("actions.cancel")}
+              {reviewing ? t("originals.back") : tCommon(applied === null ? "actions.cancel" : "actions.close")}
             </Button>
             {reviewing ? (
-              <Button color="red" loading={busy !== null} disabled={going.length === 0} onClick={() => { call(DELETE_KEY, { paths: going.map(({ path }) => path) }); }}>
+              <Button color="red" loading={busy !== null} disabled={going.length === 0 || armed !== null} onClick={() => { call(DELETE_KEY, { paths: going.map(({ path }) => path) }); }}>
                 {t("originals.confirm")}
               </Button>
             ) : (
-              <Button disabled={going.length === 0} onClick={() => { setReviewing(true); }}>
+              <Button disabled={going.length === 0 || armed !== null} onClick={() => { setReviewing(true); }}>
                 {t("originals.review")}
               </Button>
             )}

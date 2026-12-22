@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use crate::character::Person;
 use crate::support::{compare_writes, Fixture};
 
 fn rules() -> String {
@@ -142,10 +143,54 @@ fn ns(f: &Fixture, verb: &str, rest: &[&str]) -> (String, Option<i32>) {
     (text(&out.stdout) + &text(&out.stderr), out.status.code())
 }
 
+/// An agent the project adds takes the place of a Builder and a Reviewer as a host does. It cannot
+/// coordinate, and it takes no model.
+#[test]
+fn an_agent_the_project_adds_is_a_default_for_the_roles_it_can_take() {
+    let f = Fixture::new("agents-added");
+    site(&f);
+    f.file(
+        "rules.json",
+        "{\"agents\": {\"custom\": {\"echoer\": {\"command\": \"echo {prompt} {workdir}\"}}}}\n",
+    );
+    let set = |role: &str, rest: [&str; 2]| {
+        let [flag, value] = rest;
+        ns(&f, "agents", &["--role", role, flag, value])
+    };
+    for role in ["builder", "reviewer"] {
+        let (said, code) = set(role, ["--host", "echoer"]);
+        assert_eq!(code, Some(0), "{said}");
+        assert!(said.contains(&format!("role {role} host echoer")), "{said}");
+    }
+    let (read, _) = ns(&f, "agents", &[]);
+    for (role, rest, why) in [
+        (
+            "coordinator",
+            ["--host", "echoer"],
+            "echoer is an agent of your own",
+        ),
+        (
+            "builder",
+            ["--host", "echo"],
+            "there is no agent named echo; agents: antigravity, claude, codex, cursor, echoer",
+        ),
+        ("builder", ["--model", "opus"], "takes no model or effort"),
+    ] {
+        let (said, code) = set(role, rest);
+        assert_eq!(code, Some(2), "{said}");
+        assert!(said.contains(why), "{said}");
+    }
+    assert_eq!(ns(&f, "agents", &[]).0, read);
+    let (said, code) = ns(&f, "start-shift", &["--plan", "later", "--host", "echoer"]);
+    assert_eq!(code, Some(2), "{said}");
+    assert!(said.contains("echoer is an agent of your own"), "{said}");
+}
+
 #[test]
 fn a_plans_agents_characters_and_competition_are_set_read_back_and_cleared() {
     let f = Fixture::new("agents-characters");
     site(&f);
+    Person::at(&f.project);
     let run = |verb: &str, rest: &[&str]| ns(&f, verb, rest);
     let file = f.project.join(".nightshift/plans/later/punch-list.md");
     let before = std::fs::read_to_string(&file).expect("the plan");
@@ -196,6 +241,7 @@ fn a_plans_agents_characters_and_competition_are_set_read_back_and_cleared() {
     for rest in [
         &["--plan", "later", "--coordinator", "claude as Ada"][..],
         &["--plan", "later", "--builder", "vim"],
+        &["--plan", "later", "--builder", "codex with personal/xls"],
         &["--plan", "later", "--builders", "2 × claude modle opus"],
     ] {
         let (said, code) = run("agents", rest);
@@ -203,7 +249,14 @@ fn a_plans_agents_characters_and_competition_are_set_read_back_and_cleared() {
     }
     assert!(run("agents", &["--plan", "later", "--builder", "vim"])
         .0
-        .contains("\"vim\""));
+        .contains("there is no agent named vim; agents: antigravity, claude, codex, cursor"));
+    let zed = ["--plan", "later", "--builder", "codex as \"Zed\" (z9z9)"];
+    let (said, code) = run("agents", &zed);
+    assert!(
+        code == Some(2) && said.contains("there is no character named z9z9; characters: "),
+        "{said}"
+    );
+    assert!(said.contains("k3x9 (Ada)"), "{said}");
     assert_eq!(std::fs::read_to_string(&file).expect("the plan"), held);
     run(
         "competition",

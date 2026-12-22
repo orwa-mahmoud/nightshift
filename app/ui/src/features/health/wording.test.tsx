@@ -17,9 +17,11 @@ const HOSTS = join(REPOSITORY, "plugins/nightshift/hosts");
 const LEFT_TO_RIGHT = "\u2066";
 const END_ISOLATE = "\u2069";
 const englishOf = (file: string): unknown => JSON.parse(readFileSync(join(import.meta.dirname, "../../locales/en", file), "utf8"));
-const { doctor } = englishOf("health.json") as { doctor: Record<string, unknown> };
+const { doctor, retention } = englishOf("health.json") as { doctor: Record<string, unknown>; retention: Record<string, unknown> };
 /** The reasons against a records folder, which the Projects page words. */
 const { refused } = (englishOf("projects.json") as { records: { refused: Record<string, unknown> } }).records;
+/** Why the core did not do something, worded for every screen. */
+const { reason } = englishOf("common.json") as { reason: Record<string, unknown> };
 
 const rustFiles = (folder: string): string[] =>
   readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
@@ -28,13 +30,14 @@ const rustFiles = (folder: string): string[] =>
     return entry.name.endsWith(".rs") ? [path] : [];
   });
 
-/** Every key the core words a Health sentence by: each `said!`, and the families it keys by a host, a code or a state. */
+/** Every key the core words a sentence by: each `said!`, why a watchman did not arm, and the families it keys by a host, a code or a state. */
 const coreKeys = (): readonly string[] => {
   const keys = new Set<string>();
   // The macro's own file shows how to call it, with a key of its example.
-  for (const file of rustFiles(join(CORE, "nightshift-infra/src")).filter((path) => !path.endsWith("said.rs"))) {
+  for (const file of ["nightshift-infra/src", "nightshift-application/src"].flatMap((folder) => rustFiles(join(CORE, folder))).filter((path) => !path.endsWith("said.rs"))) {
     for (const [, key] of readFileSync(file, "utf8").matchAll(/said!\(\s*"(\w+)"/g)) if (key !== undefined) keys.add(key);
   }
+  for (const [, key] of readFileSync(join(CORE, "nightshift-application/src/verbs/start_watchman.rs"), "utf8").matchAll(/key: "(\w+)"/g)) if (key !== undefined) keys.add(key);
   for (const [, code] of readFileSync(join(CORE, "nightshift-domain/src/watch_reason.rs"), "utf8").matchAll(/\(\s*"([\w-]+)",\s*"/g)) keys.add(`watchReason.${code ?? ""}`);
   keys.add("watchReason.unknown");
   for (const state of ["fresh", "stale", "absent"]) keys.add(`liveness.${state}`);
@@ -51,7 +54,7 @@ const coreKeys = (): readonly string[] => {
 };
 
 const has = (path: string): boolean =>
-  [doctor.found, doctor.advice, doctor.phrase, refused].some((place) => {
+  [doctor.found, doctor.advice, doctor.phrase, refused, retention.reason, reason].some((place) => {
     const value = path.split(".").reduce<unknown>((node, part) => (typeof node === "object" && node !== null ? (node as Record<string, unknown>)[part] : undefined), place);
     return typeof value === "string";
   });

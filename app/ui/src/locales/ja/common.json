@@ -65,13 +65,15 @@
     "save": "保存",
     "remove": "削除",
     "cancel": "キャンセル",
-    "back": "戻る"
+    "back": "戻る",
+    "clearOf": "{{name}}をクリア"
   },
   "states": {
     "loading": "読み込み中…",
     "empty": "ここにはまだ何もありません。",
     "noAccess": "表示する権限がありません。",
-    "slow": "通常より時間がかかっています。"
+    "slow": "通常より時間がかかっています。",
+    "noMatch": "一覧に一致するものがありません。"
   },
   "dock": {
     "label": "メイン",
@@ -199,7 +201,8 @@
     "set": "優先度を設定",
     "change": "優先度: {{name}}。変更する",
     "none": "優先度なし",
-    "noPriority": "優先度なし"
+    "noPriority": "優先度なし",
+    "noneYet": "まだありません。カタログで追加してください。"
   },
   "personAt": "{{name}} ({{computer}})",
   "connection": {
@@ -233,5 +236,44 @@
     "has": "コンピューター全体で {{amount}}",
     "unread": "読み取れませんでした",
     "openSetting": "設定を開く"
+  },
+  "unsaved": {
+    "title": "保存せずに閉じますか？",
+    "body": "ここでの変更は保存されておらず、失われます。",
+    "action": "保存せずに閉じる"
+  },
+  "reason": {
+    "watchNotRunning": "監視役が付くのは進行中のシフトだけで、このシフトは進行していません。",
+    "watchUnreadable": "プロジェクトの記録を読み取れません: {{error}}",
+    "watchTurnedOff": "プロジェクトの設定で監視役が無効になっています。見回りの間隔が 0 分に設定されています。別の数値にすると、シフトは再び監視されます。",
+    "watchNobodyWorks": "このシフトで作業しているエージェントがまだいないため、監視する相手がいません。",
+    "watchNotCreated": "監視役が書き込むフォルダー {{path}} を作成できませんでした: {{error}}",
+    "watchNotWritten": "監視役のログ {{path}} に書き込めませんでした: {{error}}",
+    "watchNotStarted": "監視役を起動できませんでした: {{error}}",
+    "watchExited": "監視役は監視を始める前に終了しました (終了ステータス {{status}})。",
+    "watchLate": "監視役が 15 秒以内に監視を始めなかったため、停止しました。",
+    "watchCoreMissing": "{{folder}} に Nightshift のプログラムがありません。Nightshift をインストールまたは更新してから、もう一度お試しください。",
+    "watchLastLine": "{{why}}最後に書き込まれた内容:「{{said}}」",
+    "watchQuoted": "起動できませんでした。表示された内容:「{{said}}」",
+    "copyOutdated": "{{path}} の Nightshift はバージョン {{version}} ですが、このアプリには {{needed}} 以降が必要です。そこで Nightshift を更新するか、アプリに同梱のコアで起動してください。",
+    "copySkillsOnly": "{{path}} には Nightshift のスキルだけがあり、それを動かすプログラムがないため、記録の読み取りもシフトの操作もできません。完全なプラグインをインストールしてください。",
+    "copyNoRuntime": "{{path}} に Nightshift がありません。そこにインストールするか更新してから、もう一度試してください。",
+    "copyNoCore": "{{path}} の Nightshift には、このコンピューター用のプログラムがありません。次のコマンドでインストールしてください: {{command}}",
+    "copyOfAnother": "{{agent}} に Nightshift がインストールされておらず、{{path}} のものは {{owner}} でしか動きません。{{agent}} に Nightshift をインストールしてから、もう一度試してください。",
+    "historyBusy": "このプロジェクトの記録はほかの処理が変更中のため、何も変更していません。少ししてからもう一度試してください。",
+    "historyArmed": "プロジェクトのシフトが実行中のため、何も削除していません。停止するか、終わるのを待ってから、もう一度試してください。",
+    "historyArmedShift": "シフト {{shift}} が実行中のため、何も削除していません。停止するか、終わるのを待ってから、もう一度試してください。",
+    "historyRulesUnread": "プロジェクトの設定ファイルを読み取れないため、何も削除していません。問題点はこのページのルールに書かれています。",
+    "historyNoArchive": "プロジェクトのアーカイブフォルダーが見つからず、削除を記録できません。何も削除していません。",
+    "historyNotLogged": "削除のログに書き込めませんでした。何も削除していません: {{why}}",
+    "historyRemovedNotLogged": "次のものは削除しましたが、削除のログに書き込めませんでした: {{paths}}。理由: {{why}}",
+    "historyNotExported": "{{why}} 何も削除していません。",
+    "exportFolder": "フォルダー {{folder}} にはエクスポートを保存できません。別のフォルダーを選んでください。理由: {{why}}",
+    "exportInside": "そのフォルダーは {{records}}/ の中にあり、エクスポートが保存内容と一緒に削除されるおそれがあります。その外のフォルダーを選んでください。",
+    "exportNoArchive": "プロジェクトのアーカイブフォルダーが見つからず、エクスポートを記録できません。何もエクスポートしていません。",
+    "exportFailed": "エクスポートが完了しなかったため、エクスポート済みとみなされるものはありません: {{why}}",
+    "restoreNotAFile": "{{archive}} はエクスポートで作成されたファイルではありません。末尾が .tar.gz のファイルのフルパスを指定してください。",
+    "restoreMismatch": "{{archive}} の内容が同梱の一覧と一致しないため、何も復元していません。別のコピーを使ってください。問題: {{why}}",
+    "restoreFailed": "復元は完了しませんでした。戻したファイルはそのまま残ります。理由: {{why}}"
   }
 }

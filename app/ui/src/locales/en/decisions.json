@@ -49,7 +49,9 @@
       "follow-up": "Add the follow-up",
       "ignore": "Close as ignored",
       "answer": "Answer"
-    }
+    },
+    "planNeeded": "Pick a plan, or name a new one.",
+    "wordsNeeded": "Write your answer."
   },
   "card": {
     "question": "The question",
@@ -95,7 +97,11 @@
     "sort": "Sort by",
     "group": "Group by",
     "view": "Layout",
-    "clear": "Clear"
+    "clear": "Clear",
+    "none": "No decision here names one.",
+    "daysReversed": "This is before the first day.",
+    "clearAll": "Clear the filters",
+    "gone": "Not in the list any more"
   },
   "sort": {
     "parked": "When parked",
@@ -104,10 +110,6 @@
     "title": "Title",
     "state": "State",
     "priority": "Priority"
-  },
-  "order": {
-    "asc": "Earliest first. Switch to latest first",
-    "desc": "Latest first. Switch to earliest first"
   },
   "group": {
     "none": "One list",

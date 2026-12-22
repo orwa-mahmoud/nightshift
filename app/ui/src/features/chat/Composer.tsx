@@ -9,7 +9,7 @@ import { withKeys } from "@shared/ui/keys";
 import { DictationButton, DictationStatus, withWords } from "./voice/Dictation";
 import classes from "./chat.module.css";
 import { ReadingBar } from "./voice/ReadAloud";
-import { useUnsent } from "./use-unsent";
+import { useUnsent } from "@shared/chat/use-unsent";
 import { useDictation } from "./voice/use-dictation";
 
 /** Whether a drag carries files, as opposed to text or a link. */
@@ -40,7 +40,8 @@ interface ComposerProps {
   readonly conversation: string;
   readonly onSend: (text: string, attachments: readonly string[]) => Promise<boolean>;
   readonly busy: boolean;
-  readonly blocked?: boolean;
+  /** Why nothing can be sent yet, in words; null when it can. */
+  readonly blocked?: ReactNode;
   readonly aside?: ReactNode;
   /** What the conversation runs on, and the way to change it. */
   readonly seat?: ReactNode;
@@ -65,37 +66,45 @@ interface ComposerProps {
  * a way to take it off, and goes out as the opening of the message. Files dropped on it, pasted
  * into it or picked join the message as they are attached, each shown with how it goes.
  */
-export const Composer = ({ conversation, onSend, busy, blocked = false, aside, seat, mode, onStop, attached, onAttached, files, sessionId, onFiles, records }: Readonly<ComposerProps>) => {
+export const Composer = ({ conversation, onSend, busy, blocked = null, aside, seat, mode, onStop, attached, onAttached, files, sessionId, onFiles, records }: Readonly<ComposerProps>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const [text, setText] = useUnsent(conversation);
   const [dragging, setDragging] = useState(false);
+  /** A message on its way: pressing again sends nothing twice. */
+  const [sending, setSending] = useState(false);
   const dictation = useDictation((words) => { setText((current) => withWords(current, words)); });
   const carries = files.items.length > 0;
-  const sendable = (text.trim() !== "" || carries) && files.ready && !blocked;
+  const isBlocked = blocked !== null;
+  const sendable = (text.trim() !== "" || carries) && files.ready && !isBlocked;
   const send = () => {
-    if (!sendable) return;
-    void onSend(composeMessage({ ...attached, body: text.trim() }), files.ids).then((sent) => {
-      if (!sent) return;
-      setText("");
-      onAttached(NOTHING_ATTACHED);
-      files.clear();
-    });
+    if (!sendable || sending) return;
+    const { ids } = files;
+    setSending(true);
+    void onSend(composeMessage({ ...attached, body: text.trim() }), ids)
+      .then((sent) => {
+        if (!sent) return;
+        // What was typed or attached while it went stays for the next message.
+        setText((current) => (current.startsWith(text) ? current.slice(text.length).trimStart() : current));
+        onAttached(NOTHING_ATTACHED);
+        files.sent(ids);
+      })
+      .finally(() => { setSending(false); });
   };
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
     const pasted = [...event.clipboardData.files];
-    if (pasted.length === 0 || blocked) return;
+    if (pasted.length === 0 || isBlocked) return;
     // A screenshot comes as a file alone; words pasted with it still go into the text.
     if (event.clipboardData.getData("text/plain") === "") event.preventDefault();
     onFiles(pasted);
   };
   const onDragOver = (event: DragEvent<HTMLDivElement>) => {
-    if (!carriesFiles(event) || blocked) return;
+    if (!carriesFiles(event) || isBlocked) return;
     event.preventDefault();
     setDragging(true);
   };
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
     setDragging(false);
-    if (!carriesFiles(event) || blocked) return;
+    if (!carriesFiles(event) || isBlocked) return;
     event.preventDefault();
     onFiles([...event.dataTransfer.files]);
   };
@@ -138,12 +147,14 @@ export const Composer = ({ conversation, onSend, busy, blocked = false, aside, s
         </Stack>
       )}
       <DraftAttachmentList files={files} sessionId={sessionId} />
-      <Textarea variant="unstyled" placeholder={t("placeholder")} aria-label={t("placeholder")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} onKeyDown={onKeyDown} onPaste={onPaste} autosize minRows={1} maxRows={10} />
+      {isBlocked && <Text component="div" size="xs" c="dimmed" role="status" data-testid="chat-blocked">{blocked}</Text>}
+      {files.stuck && <Text size="xs" c="dimmed" role="status">{t("compose.takeOffFirst")}</Text>}
+      <Textarea variant="unstyled" dir={text === "" ? undefined : "auto"} placeholder={t("placeholder")} aria-label={t("placeholder")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} onKeyDown={onKeyDown} onPaste={onPaste} autosize minRows={1} maxRows={10} />
       <Group gap={4} wrap="nowrap">
         <FileButton multiple onChange={(picked) => { onFiles(picked); }}>
           {(props) => (
             <Tooltip label={t("attachments.attachFiles")}>
-              <ActionIcon {...props} variant="subtle" color="gray" size="lg" aria-label={t("attachments.attachFiles")} disabled={blocked}>
+              <ActionIcon {...props} variant="subtle" color="gray" size="lg" aria-label={t("attachments.attachFiles")} disabled={isBlocked}>
                 <IconPaperclip size={18} />
               </ActionIcon>
             </Tooltip>

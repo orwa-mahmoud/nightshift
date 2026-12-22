@@ -5,7 +5,6 @@
     "requester": "Asked by",
     "representative": "Representative",
     "agent": "Carried out by",
-    "delegation": "Under delegation",
     "you": "You",
     "noCharacter": "The assistant, with no character",
     "byHand": "You, by hand"
@@ -28,7 +27,12 @@
     "decisions": "May answer decisions for you",
     "until": "Until",
     "untilHint": "Leave empty to keep it until you revoke it.",
-    "decisionsHint": "While this is off, your decisions stay yours, whatever else it may change."
+    "decisionsHint": "While this is off, your decisions stay yours, whatever else it may change.",
+    "otherChange": "Another change ({{name}})",
+    "sessionsHint": "Pick conversations and it only writes in those. Every other change it wants, such as one to a plan, then waits for you.",
+    "noSessions": "No conversation in these projects.",
+    "noProjects": "No projects yet. Add one on the Projects page.",
+    "untilPast": "That time has passed. Choose a later one, or leave it empty."
   },
   "levels": {
     "read": {
@@ -45,7 +49,7 @@
     },
     "execute": {
       "name": "Acts without asking",
-      "hint": "Makes the chosen changes for you; you can take any of them over."
+      "hint": "Makes the chosen changes for you, and still asks before one that cannot be undone. You can take any of them over."
     }
   },
   "actions": {
@@ -54,14 +58,13 @@
     "change": "Change",
     "changeOf": "Change the delegation for {{name}}",
     "revoke": "Revoke",
-    "revokeOf": "Revoke the delegation for {{name}}"
+    "revokeOf": "Revoke the delegation for {{name}}",
+    "revokeBody": "It stops at once, also for a change that already waits. To allow it again, you make a new one."
   },
   "list": {
     "label": "What you delegated",
     "empty": "No agent acts on its own. Every change one asks for waits for you.",
-    "kept": "Revoked and ended",
     "revokedAt": "Revoked {{at}}",
-    "ended": "Ended",
     "projects": "Projects: {{list}}",
     "actions": "Changes: {{list}}",
     "sessions": "Conversations: {{list}}",
@@ -100,7 +103,9 @@
       "refused": "Refused",
       "stale": "Out of date",
       "failed": "Failed"
-    }
+    },
+    "other": "Another request ({{name}})",
+    "stopBody": "The shift pauses with its unfinished items kept. You can resume it from its page."
   },
   "kinds": {
     "project": "Project",
@@ -114,5 +119,11 @@
     "plan": "Plan",
     "session": "Conversation",
     "council": "Council"
+  },
+  "gone": {
+    "character": "A character that is gone",
+    "project": "A project no longer on your list",
+    "session": "A conversation that is gone",
+    "unread": "A name that could not be read"
   }
 }

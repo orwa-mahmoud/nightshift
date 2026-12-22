@@ -35,7 +35,7 @@ export const Orders = ({ projectId, orders, path }: Readonly<{ projectId: string
                   <InlineText text={order.title} />
                 </Text>
                 <Badge variant="light" style={{ flex: "none" }}>
-                  {order.hours === "" ? t("orders.finite") : t("orders.hours", { hours: order.hours })}
+                  {order.hours === "" ? t("orders.finite") : t("orders.hours", { hours: order.hours, count: Number.parseFloat(order.hours) })}
                 </Badge>
               </Group>
             </Accordion.Control>

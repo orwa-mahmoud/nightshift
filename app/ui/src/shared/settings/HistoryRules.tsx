@@ -12,7 +12,8 @@ import { Difference } from "@shared/templates/Difference";
 import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
-import { useState } from "react";
+import { useUnsaved } from "@shared/ui/use-unsaved";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ExtraHistoryRules } from "./ExtraHistoryRules";
 import { useHistoryRules, useHistoryRulesChange } from "./history-rules";
@@ -67,11 +68,17 @@ const CopyStanding = ({ copy, busy, onSeen }: Readonly<CopyProps>) => {
   );
 };
 
-/** The rules open for editing, from the ones in use. */
+/** The rules open for editing, from the ones in use. Words that are not saved are asked about before they are let go. */
 const RulesForm = ({ rules, busy, onSave, onCancel }: Readonly<{ rules: Rules; busy: boolean; onSave: (text: string) => void; onCancel: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tCommon } = useTranslation();
   const edited = useSections(rules.text);
+  /** The rules as the form opened with them. */
+  const [opened] = useState(edited.text);
+  const { setTyped, close, question } = useUnsaved(onCancel);
+  const isTyped = edited.text !== opened;
+  useEffect(() => { setTyped(isTyped); }, [setTyped, isTyped]);
+  const isEmpty = edited.text.trim() === "";
   return (
     <Stack gap="sm">
       {rules.source === HISTORY_RULES_SOURCES.builtIn && (
@@ -80,14 +87,20 @@ const RulesForm = ({ rules, busy, onSave, onCancel }: Readonly<{ rules: Rules; b
         </Text>
       )}
       <SectionsEditor edited={edited} />
+      {isEmpty && (
+        <Text size="xs" c="dimmed" ta="end" role="status">
+          {t("historyRules.nothing")}
+        </Text>
+      )}
       <Group justify="flex-end" gap="xs">
-        <Button size="compact-sm" variant="default" onClick={onCancel}>
+        <Button size="compact-sm" variant="default" disabled={busy} onClick={close}>
           {tCommon("actions.cancel")}
         </Button>
-        <Button size="compact-sm" loading={busy} disabled={edited.text.trim() === ""} onClick={() => { onSave(edited.text); }}>
+        <Button size="compact-sm" loading={busy} disabled={isEmpty} onClick={() => { onSave(edited.text); }}>
           {tCommon("actions.save")}
         </Button>
       </Group>
+      {question}
     </Stack>
   );
 };

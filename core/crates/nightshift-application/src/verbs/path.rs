@@ -11,6 +11,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::fits::{alike, STATE_KEY};
 use nightshift_domain::layout::{
     is_per_shift, layout_version, shift_name_ok, Layout, UNNAMED_SHIFT,
 };
@@ -82,7 +83,7 @@ pub fn run(args: &[String]) -> u8 {
     }
     for key in keys {
         let Some(rel) = layout.relative(key, "") else {
-            eprintln!("path: layout {} has no {key}", layout_version(&view));
+            eprintln!("path: {}", no_key(&layout, key));
             return 1;
         };
         if let Some(why) = no_shift.as_ref().filter(|_| of_a_shift(key)) {
@@ -161,6 +162,21 @@ fn parse(args: &[String]) -> Result<(PathBuf, bool, Vec<&str>), u8> {
         }
     }
     Ok((project, list, keys))
+}
+
+/// That the layout keeps no file under `key`, and the keys like it.
+fn no_key(layout: &Layout<'_>, key: &str) -> String {
+    let have: Vec<&str> = layout
+        .table
+        .rows()
+        .iter()
+        .filter(|row| row.kind.resolves() && layout.relative(&row.key, "").is_some())
+        .map(|row| row.key.as_str())
+        .collect();
+    let mut like = alike(key, &have, '-');
+    like.sort_unstable();
+    like.dedup();
+    STATE_KEY.refusal(key, like)
 }
 
 /// Prints every key the layout resolves, once each, with where `at` places it.

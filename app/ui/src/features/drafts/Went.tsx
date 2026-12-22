@@ -4,27 +4,30 @@ import { Alert, Anchor, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { TakenBy } from "./TakenBy";
 
-/** Drafts that just left the list of waiting ones: into a plan, or dropped. */
+/** Drafts that just moved: into a plan, out of the list, back on it, or in from GitHub. */
 export interface Leaving {
-  readonly to: "planned" | "dropped";
+  readonly to: "planned" | "dropped" | "open" | "imported";
+  /** The drafts, by id; by title for those from GitHub. */
   readonly drafts: readonly string[];
 }
 
-/** Where the drafts that just left the list went, with the way to them. */
-export const Went = ({ projectId, leaving, drafts, onSeeDropped, onClose }: Readonly<{ projectId: string; leaving: Leaving; drafts: readonly Draft[]; onSeeDropped: () => void; onClose: () => void }>) => {
+/** Where the drafts that just moved went, with the way to them. */
+export const Went = ({ projectId, leaving, drafts, onSee, onClose }: Readonly<{ projectId: string; leaving: Leaving; drafts: readonly Draft[]; /** Shows the list that holds them; null while it is the one shown. */ onSee: (() => void) | null; onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.drafts);
   const taken = drafts.find((draft) => draft.id === leaving.drafts[0]);
-  const many = leaving.drafts.length > 1;
+  const number = leaving.drafts.length;
+  const said = (): string => {
+    if (leaving.to === "open") return t("went.open");
+    return leaving.to === "imported" ? t("went.imported", { number }) : t(`went.${leaving.to}${number > 1 ? "Many" : ""}`, { number });
+  };
   return (
     <Alert color="teal" variant="light" role="status" withCloseButton onClose={onClose}>
       <Text size="sm">
-        {t(`went.${leaving.to}${many ? "Many" : ""}`, { number: leaving.drafts.length })}{" "}
-        {leaving.to === "dropped" ? (
-          <Anchor component="button" type="button" size="sm" onClick={onSeeDropped}>
-            {t("went.see")}
+        {said()} {leaving.to === "planned" && taken !== undefined && <TakenBy projectId={projectId} draft={taken} />}
+        {leaving.to !== "planned" && onSee !== null && (
+          <Anchor component="button" type="button" size="sm" onClick={onSee}>
+            {t(leaving.to === "dropped" ? "went.see" : "went.seeOpen")}
           </Anchor>
-        ) : (
-          taken !== undefined && <TakenBy projectId={projectId} draft={taken} />
         )}
       </Text>
     </Alert>

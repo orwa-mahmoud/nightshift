@@ -46,7 +46,9 @@
     "sources": "Show",
     "hidden": "Show hidden",
     "none": "Nothing in this catalog matches.",
-    "empty": "This folder holds nothing yet."
+    "empty": "This folder holds nothing yet.",
+    "nothingYet": "This catalog holds nothing yet.",
+    "allHidden": "Everything in this catalog is hidden."
   },
   "topLevel": "Top level",
   "count_one": "{{count}} entry",
@@ -100,7 +102,28 @@
     "line": "Line {{line}}",
     "whole": "The entry",
     "open": "Open it to fix it",
-    "inEntry": "This entry is not in the catalog until this is fixed:"
+    "inEntry": "This entry is not in the catalog until this is fixed:",
+    "known": {
+      "ending": "The heading does not say how the shift ends. Choose its ending.",
+      "item": "It has no ready item. Add a text block that holds a line starting with - [ ].",
+      "verify": "Its ready item does not say how to check the work. Add a Verify: line below its box.",
+      "match": "Its Match line must say stack, plugin or fallback. Choose what it is matched as.",
+      "matchMissing": "It does not say what it is matched as. Choose that.",
+      "matchTwice": "It has more than one Match line. Keep one.",
+      "color": "Its colour is not one the app knows. Pick one, or write it as # and six digits.",
+      "colorTwice": "It has more than one Color line. Keep one.",
+      "checkMissing": "Its check is not whole. Fill in the files, how many at least, and their kind.",
+      "checkUnknown": "Its check holds a line that is not files, min or type with a value.",
+      "checkTwice": "Its check says the same thing twice. Keep one line for each of files, min and type.",
+      "min": "At least takes a whole number, 1 or more.",
+      "type": "The kind of file must be image, text, json or any. Choose one.",
+      "fence": "A block that opens with ``` is never closed. Add ``` on a line of its own below it.",
+      "body": "It holds only its title and settings. Write what it is about in a section.",
+      "lineMissing": "{{fact}} is not chosen. Choose one.",
+      "lineEmpty": "{{fact}} is empty. Choose one.",
+      "lineTwice": "{{fact}} is there more than once. Keep one line.",
+      "permission": "{{fact}} must be allowed, denied or the project's own. Choose one."
+    }
   },
   "add": {
     "menu": "Add",
@@ -145,7 +168,10 @@
     "copyNote": "This entry is not yours to change where it is. Saving writes a copy that takes its place.",
     "save": "Save",
     "cancel": "Cancel",
-    "keep": "Leave as it is"
+    "choose": "Choose one",
+    "notOffered": "{{value}} (no longer offered)",
+    "titleNeeded": "Give it a title.",
+    "halfCheck": "Fill this in too. The files, how many and their kind go together; empty all three to ask for no file."
   },
   "dialog": {
     "where": "Where",
@@ -155,7 +181,6 @@
     "nameHelp": "Its file is called this: lowercase English words joined by hyphens.",
     "groupDescription": "What the folder is for",
     "plan": "Plan",
-    "planHelp": "A plan's name. One that does not exist is started.",
     "cancel": "Cancel",
     "newFolder": "New folder",
     "newEntry": "New entry",
@@ -181,7 +206,14 @@
       "use": "Put into the plan",
       "deleteEntry": "Delete",
       "deleteFolder": "Delete"
-    }
+    },
+    "nameNeeded": "It needs a short name.",
+    "nameWrong": "Use lowercase English words or digits, joined by hyphens. General and readme are taken.",
+    "unmoved": "It is there now. Choose another folder, or another short name.",
+    "folderHolds_one": "It still holds {{count}} entry, so it cannot be deleted. Move or delete that first.",
+    "folderHolds_other": "It still holds {{count}} entries, so it cannot be deleted. Move or delete them first.",
+    "noProject": "No project is set up yet, so there is nowhere to put it.",
+    "setUpProject": "Set one up in Projects"
   },
   "refused": {
     "key": "That name cannot be used. Use lowercase words joined by hyphens, with / between folders.",
@@ -191,7 +223,8 @@
     "refused": "Nightshift did not make the change: {{detail}}"
   },
   "done": {
-    "used": "Added to the plan {{plan}}."
+    "used": "Added to the plan {{plan}}.",
+    "openPlan": "Open the plan"
   },
   "hunt": {
     "title": "Hunt from {{title}}",
@@ -223,6 +256,19 @@
     "heading": "Heading",
     "body": "Text of {{heading}}",
     "removeSection": "Remove the section {{heading}}",
-    "addSection": "Add a section"
+    "addSection": "Add a section",
+    "headingNeeded": "Give the section a heading.",
+    "removeBody": "Everything written in it goes too. The entry keeps it until you save.",
+    "remove": "Remove"
+  },
+  "factHelp": {
+    "files": "The file's name, or a pattern: *.png is every PNG file.",
+    "min": "How many of these files there must be, 1 or more.",
+    "color": "Leave it empty for no colour."
+  },
+  "leave": {
+    "title": "Leave without saving?",
+    "body": "What you typed into {{title}} is not saved, and will be lost.",
+    "go": "Leave"
   }
 }

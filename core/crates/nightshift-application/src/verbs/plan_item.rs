@@ -14,9 +14,9 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::naming::{same_title, slug};
 use nightshift_domain::plan::{insert_items, split_items, Split};
-use nightshift_domain::punch::{item_ids, shift_name};
+use nightshift_domain::punch::{item_ids, no_item, shift_name};
 use nightshift_infra::lock::PidLock;
-use nightshift_infra::plans::{find, start, taking, was, Source};
+use nightshift_infra::plans::{find, no_plan, start, taking, was, Source};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
@@ -190,11 +190,7 @@ fn resolve(a: &Args) -> Result<Plans, Die> {
         if let Some(live) = live_run(&site, &a.from) {
             return Err(refuse_live(&a.from, &live));
         }
-        return Err(hint(
-            2,
-            format!("no plan named {} in {plans}", a.from),
-            "choose one of the folders there",
-        ));
+        return Err(die(2, no_plan(&site, &a.from)));
     };
     let to = taking(&site, &a.to);
     if to.as_ref() == Some(&from) {
@@ -218,7 +214,7 @@ fn source(p: &Plans, a: &Args) -> Result<(String, String), Die> {
     let text = fs::read_to_string(&p.src).map_err(|_| die(1, format!("could not read {shown}")))?;
     let block = split_items(&text, Split::One(&a.id));
     if block.is_empty() {
-        return Err(die(2, format!("no item {} in {shown}", a.id)));
+        return Err(die(2, no_item(&text, &a.id)));
     }
     let first = block.lines().next().unwrap_or("").trim_end_matches('\r');
     if first.starts_with("- [x]") || first.starts_with("- [X]") {
@@ -239,6 +235,7 @@ fn target(p: &Plans, a: &Args) -> Result<(PathBuf, String), Die> {
         if let Some(live) = live_run(&p.site, &a.to) {
             return Err(refuse_live(&a.to, &live));
         }
+        super::note_new_plan(&p.site, &a.to);
         start(&p.site, &Source::Name(&a.to))
             .map_err(|(code, message)| Die(code, message, None))?
             .file()

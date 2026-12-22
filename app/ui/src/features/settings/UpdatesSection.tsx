@@ -3,6 +3,7 @@ import { NAMESPACES } from "@core/constants";
 import { Button, Group, Stack, Switch, Text } from "@mantine/core";
 import { useClick } from "@shared/catalog/use-click";
 import { useSettings } from "@shared/settings/use-settings";
+import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import { UpdateList } from "@shared/updates/UpdateList";
@@ -20,7 +21,8 @@ const standing = (report: UpdatesReport): "failed" | "never" | "current" | null 
 /** What can be updated, looking now, and whether the app looks by itself. */
 export const UpdatesSection = () => {
   const { t } = useTranslation(NAMESPACES.settings);
-  const report = useUpdates().data;
+  const updates = useUpdates();
+  const report = updates.data;
   const looks = useSettings().data?.settings.updateChecks ?? true;
   const { call, busy, error } = useClick();
   const seen = report?.screens.version ?? null;
@@ -30,7 +32,9 @@ export const UpdatesSection = () => {
       <SettingRow label={t("updates.look")} hint={t("updates.lookHint")} alignTop>
         {(labelId) => (
           <Stack gap="md">
-            {report !== undefined && <UpdateList report={report} />}
+            <QueryState isPending={updates.isPending} error={updates.error} hasData={report !== undefined} onRetry={() => void updates.refetch()}>
+              {report !== undefined && <UpdateList report={report} />}
+            </QueryState>
             {state !== null && <Text size="sm">{t(`updates.${state}`)}</Text>}
             {seen !== null && (
               <Text size="xs" c="dimmed">

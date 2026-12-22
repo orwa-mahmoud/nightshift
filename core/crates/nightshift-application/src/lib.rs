@@ -50,3 +50,9 @@ pub fn run(verb: &str, args: &[String]) -> Option<u8> {
     }
     verbs::find(verb).map(|operation| operation(args))
 }
+
+/// That `ns` has no command named `said`, and the ones like it.
+#[must_use]
+pub fn no_command(said: &str) -> String {
+    verbs::no_command(said)
+}

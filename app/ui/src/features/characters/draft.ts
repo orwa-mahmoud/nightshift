@@ -1,12 +1,12 @@
+import { seatText } from "@contracts/agents";
 import type { Character, CharacterChange, CharacterSeat, CharacterSkill } from "@contracts/characters";
-import { characterSeatOf, seatChoiceOf } from "@shared/characters/characters";
+import { type SeatParts, seatOfParts } from "@shared/agents/use-seat-offer";
 
-/** One preferred seat as the form holds it: a model picker's value and an effort. */
+/** One preferred seat as the form holds it. */
 export interface SeatRow {
   /** Keeps a row's fields in place while rows above it are removed. */
   readonly key: number;
-  readonly choice: string | null;
-  readonly effort: string | null;
+  readonly seat: SeatParts;
 }
 
 /** A character as the form holds it while the person writes it. */
@@ -22,12 +22,14 @@ export interface CharacterDraft {
 
 export const EMPTY_DRAFT: CharacterDraft = { name: "", avatar: "", instructions: "", seats: [], skills: [], example: null };
 
+const partsOf = ({ host, connection, model, effort }: CharacterSeat): SeatParts => ({ host: seatText({ host, ...(connection === null ? {} : { connection }) }), model: model ?? "", effort: effort ?? "" });
+
 /** A character's fields, as the form starts with them for a change. */
 export const draftOf = (character: Character): CharacterDraft => ({
   name: character.name,
   avatar: character.avatar,
   instructions: character.instructions,
-  seats: character.preferredSeats.map((seat, index) => ({ key: index, choice: seatChoiceOf(seat), effort: seat.effort })),
+  seats: character.preferredSeats.map((seat, index) => ({ key: index, seat: partsOf(seat) })),
   skills: [...character.skills],
   example: character.example,
 });
@@ -35,8 +37,8 @@ export const draftOf = (character: Character): CharacterDraft => ({
 /** The preferred seats the form holds, without a row where no agent is picked. */
 export const seatsOf = (rows: readonly SeatRow[]): CharacterSeat[] =>
   rows.flatMap((row) => {
-    const seat = row.choice === null ? null : characterSeatOf(row.choice, row.effort);
-    return seat === null ? [] : [seat];
+    const seat = seatOfParts(row.seat);
+    return seat === null ? [] : [{ host: seat.host, connection: seat.connection ?? null, model: seat.model ?? null, effort: seat.effort ?? null }];
   });
 
 const same = (left: unknown, right: unknown): boolean => JSON.stringify(left) === JSON.stringify(right);

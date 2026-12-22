@@ -49,7 +49,9 @@
       "follow-up": "添加后续事项",
       "ignore": "忽略并关闭",
       "answer": "回答"
-    }
+    },
+    "planNeeded": "请选择计划，或为新计划命名。",
+    "wordsNeeded": "请写下你的回答。"
   },
   "card": {
     "question": "问题",
@@ -95,7 +97,11 @@
     "sort": "排序方式",
     "group": "分组方式",
     "view": "布局",
-    "clear": "清除"
+    "clear": "清除",
+    "none": "这里没有决定提到这一项。",
+    "daysReversed": "这一天早于起始日期。",
+    "clearAll": "清除所有筛选",
+    "gone": "已不在列表中"
   },
   "sort": {
     "parked": "搁置时间",
@@ -104,10 +110,6 @@
     "title": "标题",
     "state": "状态",
     "priority": "优先级"
-  },
-  "order": {
-    "asc": "最早在前。切换为最新在前",
-    "desc": "最新在前。切换为最早在前"
   },
   "group": {
     "none": "一个列表",

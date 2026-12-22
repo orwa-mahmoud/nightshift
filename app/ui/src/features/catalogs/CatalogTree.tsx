@@ -4,7 +4,7 @@ import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Badge, Button, Group, Menu, Paper, Stack, Text, ThemeIcon, Title, UnstyledButton } from "@mantine/core";
 import { hidingKey } from "@shared/catalogs/hiding";
 import { SourceBadge } from "@shared/catalogs/SourceBadge";
-import { COLOUR_FACT, useFactWords } from "@shared/catalogs/words";
+import { COLOUR_FACT, isFactChoice, useFactWords } from "@shared/catalogs/words";
 import { InlineText } from "@shared/markdown/InlineText";
 import { IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconClipboardPlus, IconDots, IconFolder } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -73,7 +73,7 @@ const EntryCard = ({ catalog, entry, place, onOpen, onAsk, onMove }: Readonly<{ 
         {/* The card wears its colour, so it does not name it too. */}
         {entry.facts.filter((fact) => fact.name !== COLOUR_FACT).map((fact) => (
           <Badge key={fact.name} size="sm" variant="light" color="gray" tt="none">
-            {words.value(fact.value)}
+            {isFactChoice(fact.value) ? words.value(fact.value) : <>{words.name(fact.name)}: <bdi>{fact.value}</bdi></>}
           </Badge>
         ))}
         {hours !== null && (

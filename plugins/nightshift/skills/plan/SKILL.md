@@ -70,8 +70,9 @@ through them, one at a time, in this order:
 - `review parked` — each open decision (`ns path parking-lot` lists them). Show the default
   the shift chose and why, and ask whether it stands. Record the answer with
   `ns decide <id> approve|reject|answer|follow-up|later|ignore [--note TEXT] [--plan PLAN]`, which puts
-  the owner's own name on it (`--by NAME` when somebody else answered). `follow-up` puts it into a plan
-  and `later` into a draft; both keep the link.
+  the owner's own name on it (`--by NAME` when somebody else answered). `follow-up` puts it into a plan,
+  named as `plan-enter` prints it since any other name starts a new one, and `later` into a draft; both
+  keep the link.
   `ns decide <id> label --priority <name>` ranks one the owner wants first or last.
 - `review snag` — each snag with no disposition in the snag log (`ns path snag-log`). Ask what to do:
   the owner's decision becomes its disposition (` · rejected-because: <why>` or

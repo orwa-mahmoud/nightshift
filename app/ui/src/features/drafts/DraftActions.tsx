@@ -5,6 +5,7 @@ import { QUERY_KEYS } from "@core/constants";
 import { projectIdField, requiredTextArgument, textArgument, textListArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { labelKeyOf, labelsQuery } from "@shared/labels/use-labels";
+import { NEW_PLAN_ARGUMENT, planMeant } from "@shared/plans/plan-argument";
 import { useQueryClient } from "@tanstack/react-query";
 import { bringIssuesIn, draftsQuery, draftsToPlan, moveDraft, readIssues, saveDraft } from "./api";
 
@@ -81,7 +82,7 @@ export const DraftActions = () => {
       descriptor: {
         key: DRAFT_ACTIONS.toPlan,
         kind: ACTION_KINDS.write,
-        description: "Put one or several drafts into a plan as its items, in the order named. A plan that is not there is started. Starts no shift.",
+        description: "Put one or several drafts into a plan that waits, or with newPlan into a new one, as its items, in the order named. Starts no shift.",
         projectArgument: "projectId",
         arguments: NO_ARGUMENTS,
         jsonSchema: {
@@ -89,7 +90,8 @@ export const DraftActions = () => {
           properties: {
             projectId: PROJECT,
             drafts: { type: "array", items: { type: "string" }, description: "The drafts' ids, in order." },
-            plan: { type: "string", description: "The plan's name, or a new one." },
+            plan: { type: "string", description: "The plan's name." },
+            newPlan: NEW_PLAN_ARGUMENT,
           },
           required: ["projectId", "drafts", "plan"],
           additionalProperties: false,
@@ -97,8 +99,8 @@ export const DraftActions = () => {
       },
       run: async (args) => {
         const projectId = requiredTextArgument(args, "projectId");
-        const plan = requiredTextArgument(args, "plan");
         const taken = textListArgument(args.drafts, "drafts");
+        const plan = await planMeant(queryClient, projectId, requiredTextArgument(args, "plan"), args.newPlan);
         await draftsToPlan(projectId, taken, plan);
         await Promise.all([changed(projectId), queryClient.invalidateQueries({ queryKey: QUERY_KEYS.plans(projectId) })]);
         return { plan, drafts: taken };

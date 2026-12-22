@@ -100,7 +100,7 @@ fn used(plugin: &Path, rules: &InUse) -> String {
 fn show(plugin: &Path, site: &Site, shift: Option<&str>, json: bool) -> Result<String, String> {
     let rules = match shift {
         Some(name) => {
-            super::known_shift(site, name)?;
+            site.known_shift(name)?;
             history_rules::in_use_by_shift(plugin, &site.for_shift(name))?
         }
         None => history_rules::in_use(plugin, site)?,

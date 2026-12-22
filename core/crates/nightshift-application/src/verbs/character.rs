@@ -126,8 +126,7 @@ fn skill(site: &Site, named: &str, file: Option<&str>) -> Result<Vec<u8>, String
 /// Every agent the punch list of `site`, or of the waiting plan `plan`, names.
 fn list(site: &Site, plan: Option<&str>) -> Result<String, String> {
     let file = match plan {
-        Some(plan) => plans::list_of(site, plan)
-            .ok_or_else(|| format!("no plan called {plan} waits in this project"))?,
+        Some(plan) => plans::named(site, plan)?.list(site),
         None => site
             .path("punch-list")
             .ok_or("this layout keeps no punch list")?,

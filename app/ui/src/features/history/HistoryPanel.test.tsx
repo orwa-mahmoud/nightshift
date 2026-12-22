@@ -15,6 +15,13 @@ const HISTORY: ProjectHistory = {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("says that nothing was recorded in a view that has no figures, instead of an empty table", async () => {
+  stubFetch(() => Response.json(HISTORY));
+  renderWithProviders(<MemoryRouter initialEntries={["/projects/p1?tab=history&by=models"]}><HistoryPanel projectId="p1" /></MemoryRouter>);
+  expect(await screen.findByText("No working time or tokens are recorded for this project yet.")).toBeInTheDocument();
+  expect(screen.queryByRole("table")).toBeNull();
+});
+
 it("names a shift by its title and leads to its page, also once it is filed", async () => {
   stubFetch(() => Response.json(HISTORY));
   renderWithProviders(<MemoryRouter initialEntries={["/projects/p1?tab=history&by=time"]}><HistoryPanel projectId="p1" /></MemoryRouter>);

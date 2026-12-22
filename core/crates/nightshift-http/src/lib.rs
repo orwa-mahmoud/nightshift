@@ -25,6 +25,7 @@ use nightshift_application::app::look_up::LookUp;
 use nightshift_application::app::schedules::Scheduler;
 use nightshift_application::app::skills::Skills;
 use nightshift_application::app::{catalog, connectors, contract, find, plans, projects, settings};
+use nightshift_domain::fits::{titled, PLAN};
 use nightshift_infra::migrate;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{self, WorkspaceError};
@@ -262,7 +263,10 @@ fn page_to_open(options: &Options) -> Result<String, String> {
         .iter()
         .find(|p| p.key == wanted)
         .or_else(|| waiting.iter().find(|p| p.name == wanted))
-        .ok_or_else(|| format!("{} has no waiting plan {wanted}", project.name))?;
+        .ok_or_else(|| {
+            let there = waiting.iter().map(|p| titled(&p.key, &p.name));
+            format!("in {}, {}", project.name, PLAN.refusal(&wanted, there))
+        })?;
     Ok(find::plan_path(&project.id, &plan.key))
 }
 
@@ -363,7 +367,10 @@ fn start(options: &Options) -> Result<(), u8> {
     let turn = app_folder.join(SCHEDULES_TURN);
     let kept = conversations(&hub, app_folder, port).map_err(not_started)?;
     let start_lines = ui::start_lines(&screens.lines);
-    let scheduler = Scheduler::new(Box::new(ChatPrompts(Arc::clone(&kept.chat))));
+    let scheduler = Scheduler::new(Box::new(ChatPrompts {
+        chat: Arc::clone(&kept.chat),
+        skills: Arc::clone(&kept.skills),
+    }));
     if options.server == Own::Isolated {
         // Its screens list them; the person's own app runs them.
         scheduler.reload();

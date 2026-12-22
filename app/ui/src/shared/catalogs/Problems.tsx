@@ -3,15 +3,17 @@ import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Group, List, Stack, Text } from "@mantine/core";
 import { withKeys } from "@shared/ui/keys";
 import { useTranslation } from "react-i18next";
+import { useProblemWords } from "./problem-words";
 
 /** What an entry's text gets wrong, each with its line. */
 export const ProblemList = ({ problems }: Readonly<{ problems: readonly CatalogProblem[] }>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
+  const wordsOf = useProblemWords();
   return (
     <List size="sm" mt="xs">
       {withKeys(problems, (problem) => `${String(problem.line)} ${problem.text}`).map(({ key, item: problem }) => (
         <List.Item key={key} data-testid="catalog-problem">
-          {problem.line === null ? t("problems.whole") : t("problems.line", { line: problem.line })}: {problem.text}
+          {problem.line === null ? t("problems.whole") : t("problems.line", { line: problem.line })}: {wordsOf(problem.text)}
         </List.Item>
       ))}
     </List>
@@ -33,6 +35,7 @@ export const EntryProblems = ({ problems }: Readonly<{ problems: readonly Catalo
 /** The entries the plugin could not read, each with what is wrong and where. */
 export const Problems = ({ problems, onOpen }: Readonly<{ problems: readonly CatalogProblem[]; onOpen: (key: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
+  const wordsOf = useProblemWords();
   const brokenKeys = [...new Set(problems.flatMap((problem) => (problem.key === null ? [] : [problem.key])))];
   if (problems.length === 0) return null;
   return (
@@ -42,7 +45,7 @@ export const Problems = ({ problems, onOpen }: Readonly<{ problems: readonly Cat
           <Group key={key} gap="xs" wrap="wrap" data-testid="catalog-problem-row">
             <Text size="sm" style={{ overflowWrap: "anywhere" }}>
               <span dir="ltr">{problem.location ?? problem.key ?? ""}</span>
-              {problem.line === null ? "" : ` · ${t("problems.line", { line: problem.line })}`}: {problem.text}
+              {problem.line === null ? "" : ` · ${t("problems.line", { line: problem.line })}`}: {wordsOf(problem.text)}
             </Text>
             {problem.key !== null && (
               <Button size="compact-xs" variant="subtle" onClick={() => { if (problem.key !== null) onOpen(problem.key); }}>

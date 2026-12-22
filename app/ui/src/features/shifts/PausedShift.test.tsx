@@ -2,6 +2,8 @@ import { HTTP_STATUS } from "@contracts/api";
 import { PAUSE_REASONS, SHIFT_ERROR_CODES, SHIFT_PLACES, SHIFT_STATES, type ShiftDetail } from "@contracts/shifts";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
+import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { overviewOf } from "../../../test/agents";
 import { stubFetch } from "../../../test/fetch-stub";
@@ -9,6 +11,8 @@ import { renderWithProviders } from "../../../test/render";
 import { emptyShift } from "../../../test/shift";
 import { PausedShift } from "./PausedShift";
 import { PauseHistory } from "./PauseHistory";
+
+const renderPaused = (ui: ReactNode) => renderWithProviders(<MemoryRouter>{ui}</MemoryRouter>);
 
 const paused = emptyShift("night", { state: SHIFT_STATES.stopped, open: 1, pause: { from: "2026-12-19T21:40:00Z", to: null, why: PAUSE_REASONS.owner, said: "back after breakfast" } });
 
@@ -29,7 +33,7 @@ describe("a paused shift", () => {
 
   it("says why it is paused in the owner's words, and Resume goes on with that shift", async () => {
     const sent = open(() => Response.json({ outcome: "started", shiftId: "night" }));
-    renderWithProviders(<PausedShift projectId="p1" shift={paused} />);
+    renderPaused(<PausedShift projectId="p1" shift={paused} />);
     const card = await screen.findByTestId("paused-shift");
     expect(card).toHaveTextContent("You stopped it.");
     expect(card).toHaveTextContent("back after breakfast");
@@ -41,7 +45,7 @@ describe("a paused shift", () => {
   it("asks for trust when the agent does, and resumes once the person gives it; another refusal is shown", async () => {
     const refused = (error: string, message?: string) => Response.json({ error, ...(message === undefined ? {} : { message }) }, { status: HTTP_STATUS.conflict });
     const sent = open((trusted) => (trusted ? refused(SHIFT_ERROR_CODES.actionFailed) : refused(SHIFT_ERROR_CODES.folderUntrusted)));
-    renderWithProviders(<PausedShift projectId="p1" shift={paused} />);
+    renderPaused(<PausedShift projectId="p1" shift={paused} />);
     await userEvent.click(await screen.findByRole("button", { name: "Resume" }));
     await userEvent.click(await screen.findByRole("button", { name: "Trust the folder and resume" }));
     await vi.waitFor(() => { expect(sent).toEqual([{}, { trustFolder: true }]); });
@@ -50,14 +54,14 @@ describe("a paused shift", () => {
 
   it("starts a shift whose agent never came up", async () => {
     const sent = open(() => Response.json({ shiftId: "day" }));
-    renderWithProviders(<PausedShift projectId="p1" shift={{ ...paused, state: SHIFT_STATES.notArmed, pause: null, open: 2, ticked: 0 }} />);
+    renderPaused(<PausedShift projectId="p1" shift={{ ...paused, state: SHIFT_STATES.notArmed, pause: null, open: 2, ticked: 0 }} />);
     await userEvent.click(await screen.findByRole("button", { name: "Start the shift" }));
     await vi.waitFor(() => { expect(sent).toEqual([{}]); });
   });
 
   it("goes on with a shift that was reset after some of its items were done", async () => {
     const sent = open(() => Response.json({ shiftId: "day" }));
-    renderWithProviders(<PausedShift projectId="p1" shift={{ ...paused, state: SHIFT_STATES.notArmed, pause: null, open: 1, ticked: 1 }} />);
+    renderPaused(<PausedShift projectId="p1" shift={{ ...paused, state: SHIFT_STATES.notArmed, pause: null, open: 1, ticked: 1 }} />);
     await userEvent.click(await screen.findByRole("button", { name: "Resume" }));
     await vi.waitFor(() => { expect(sent).toEqual([{}]); });
   });
@@ -68,7 +72,7 @@ describe("a paused shift", () => {
     ["one agent that was stopped", { role: "reviewer", parentId: "day", pause: null }],
   ])("offers no Resume on %s", (_, over) => {
     open(() => new Response(null, { status: HTTP_STATUS.notFound }));
-    renderWithProviders(<PausedShift projectId="p1" shift={{ ...paused, ...over }} />);
+    renderPaused(<PausedShift projectId="p1" shift={{ ...paused, ...over }} />);
     expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
   });
 

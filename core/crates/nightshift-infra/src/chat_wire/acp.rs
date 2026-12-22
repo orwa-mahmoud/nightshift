@@ -479,7 +479,8 @@ pub fn cursor_questions(params: &Value) -> Option<Vec<CursorQuestion>> {
     (!qs.is_empty()).then_some(qs)
 }
 
-/// Cursor's questions as the one ask a session records.
+/// Cursor's questions as the one ask a session records. An answer names options by id and has no
+/// place for other words.
 #[must_use]
 pub fn cursor_ask(questions: &[CursorQuestion]) -> (String, Value) {
     question_ask(
@@ -488,6 +489,7 @@ pub fn cursor_ask(questions: &[CursorQuestion]) -> (String, Value) {
             .map(|q| Question {
                 question: q.prompt.clone(),
                 options: q.options.iter().map(|(_, l)| l.clone()).collect(),
+                other: false,
             })
             .collect::<Vec<_>>(),
     )
@@ -564,7 +566,8 @@ pub fn form_questions(params: &Value) -> Vec<FormQuestion> {
         .collect()
 }
 
-/// A form's questions as the one ask a session records.
+/// A form's questions as the one ask a session records. A question takes other words when the form
+/// has a free-text field beside it.
 #[must_use]
 pub fn form_ask(params: &Value) -> (String, Value) {
     question_ask(
@@ -573,6 +576,7 @@ pub fn form_ask(params: &Value) -> (String, Value) {
             .map(|q| Question {
                 question: q.question,
                 options: q.choices.into_iter().map(|(l, _)| l).collect(),
+                other: q.other_key.is_some(),
             })
             .collect::<Vec<_>>(),
     )
@@ -630,10 +634,10 @@ mod tests {
     use serde_json::{json, Value};
 
     use super::{
-        form_questions, form_reply, permission, permission_reply, session_model, update_events,
-        Host,
+        cursor_answers, cursor_ask, cursor_questions, form_ask, form_questions, form_reply,
+        permission, permission_reply, session_model, update_events, Host,
     };
-    use nightshift_domain::chat::{Answer, Event};
+    use nightshift_domain::chat::{questions_in, Answer, Event};
 
     #[test]
     fn a_chosen_model_is_sent_as_the_entry_the_session_lists_for_it() {
@@ -736,6 +740,32 @@ mod tests {
         assert_eq!(
             form_reply(form, &Answer::Deny("no".into())),
             json!({ "action": "decline" })
+        );
+    }
+
+    #[test]
+    fn other_words_are_offered_only_where_the_agent_takes_them() {
+        let takes_other = |(_, input): (String, Value)| questions_in(&input).unwrap()[0].other;
+        let recording = lines(include_str!(
+            "../../../../../app/fixtures/chat/antigravity-question.jsonl"
+        ));
+        let mut form = recording[0]["params"].clone();
+        assert!(takes_other(form_ask(&form)));
+        form["requestedSchema"]["properties"]
+            .as_object_mut()
+            .unwrap()
+            .remove("q1_other");
+        assert!(!takes_other(form_ask(&form)));
+
+        let params = json!({ "questions": [
+            { "id": "q1", "prompt": "Which one?", "options": [{ "id": "a", "label": "First" }] },
+        ] });
+        let asked = cursor_questions(&params).unwrap();
+        assert!(!takes_other(cursor_ask(&asked)));
+        let picked = Answer::Allow(Some(json!({ "answers": { "Which one?": "First" } })));
+        assert_eq!(
+            cursor_answers(&asked, &picked)["outcome"]["answers"],
+            json!([{ "questionId": "q1", "selectedOptionIds": ["a"] }])
         );
     }
 

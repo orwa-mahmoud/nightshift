@@ -39,15 +39,7 @@ thread_local! {
 /// cannot be read.
 pub fn read(site: &Site, key: &str) -> Result<(PathBuf, Profile), String> {
     let Some(file) = catalog::entry_in_force(site, PROFILES, key) else {
-        let held: Vec<String> = keys(site);
-        return Err(if held.is_empty() {
-            format!("the profiles catalog holds no profile {key}")
-        } else {
-            format!(
-                "the profiles catalog has no profile {key}; it holds {}",
-                held.join(", ")
-            )
-        });
+        return Err(catalog::none_named(PROFILES, key, keys(site)));
     };
     let text = fs::read_to_string(&file).map_err(|e| {
         format!(

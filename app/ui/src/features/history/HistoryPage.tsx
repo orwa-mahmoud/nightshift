@@ -2,6 +2,7 @@ import type { UsageOverview } from "@contracts/history";
 import { NAMESPACES } from "@core/constants";
 import { Group, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
+import { useProjectNames } from "@shared/project-names";
 import { projectTabPath } from "@shared/project-tabs";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { InPageBar, PageHeading } from "@shared/ui/PageActions";
@@ -23,12 +24,12 @@ type View = (typeof VIEWS)[keyof typeof VIEWS];
 /** Teammates only tell something apart once more than one person has started a shift. */
 const TEAMMATES_FROM = 2;
 
-const entriesOf = (view: View, data: UsageOverview): readonly UsageEntry[] => {
+const entriesOf = (view: View, data: UsageOverview, projectNames: ReadonlyMap<string, string>): readonly UsageEntry[] => {
   if (view === VIEWS.models) return modelEntries(data.byModel);
   if (view === VIEWS.teammates) {
     return byWorkingTime(data.byTeammate.map((teammate) => ({ key: teammate.teammate ?? "", name: teammate.teammate, colour: null, hosts: [], totals: teammate.totals })));
   }
-  return byWorkingTime(data.byProject.map((project) => ({ key: project.projectId, name: project.name, colour: null, hosts: [], totals: project.totals, to: projectTabPath(project.projectId, "history") })));
+  return byWorkingTime(data.byProject.map((project) => ({ key: project.projectId, name: projectNames.get(project.projectId) ?? project.name, colour: null, hosts: [], totals: project.totals, to: projectTabPath(project.projectId, "history") })));
 };
 
 /**
@@ -61,18 +62,19 @@ export const HistoryPage = () => {
   const { t } = useTranslation(NAMESPACES.history);
   const format = useFormat();
   const { filter, choices, projects, teammates: people, unfiltered, noDays, reversed, usage } = useFilteredUsage();
+  const projectNames = useProjectNames();
   const data = usage.data;
   const teammates = people.length > 0;
   const views: View[] = teammates ? [VIEWS.projects, VIEWS.models, VIEWS.teammates] : [VIEWS.projects, VIEWS.models];
   const [view, show] = useViewParam("by", views);
   const icons = { [VIEWS.projects]: <IconStack2 size={16} />, [VIEWS.models]: <IconSparkles size={16} />, [VIEWS.teammates]: <IconUsers size={16} /> };
   const names = { [VIEWS.projects]: t("board.project"), [VIEWS.models]: t("board.model"), [VIEWS.teammates]: t("board.teammate") };
-  const entries = data === undefined ? [] : entriesOf(view, data);
+  const entries = data === undefined ? [] : entriesOf(view, data, projectNames);
   return (
     <>
       <PageHeading name={t("title")} />
       <InPageBar slot="tools">
-        <UsageFilters filter={filter} choices={choices} projects={projects} teammates={people} reversed={reversed} />
+        <UsageFilters filter={filter} choices={choices} projects={projects.map((project) => ({ ...project, name: projectNames.get(project.projectId) ?? project.name }))} teammates={people} reversed={reversed} />
       </InPageBar>
       <InPageBar slot="sections">
         <ViewSwitch inBar label={t("title")} value={view} onChange={show} options={views.map((value) => ({ value, label: t(`views.${value}`), icon: icons[value] }))} />

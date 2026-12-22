@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::carry::{self, Kind as Carry, Reference};
+use nightshift_domain::fits::SHIFT;
 use nightshift_domain::layout::{LayoutTable, FINDINGS_FILE, SEGMENTS_FILE};
 use nightshift_domain::leaving::Why;
 use nightshift_domain::punch::ItemState;
@@ -14,10 +15,12 @@ use nightshift_domain::shift_records::{
 };
 use nightshift_domain::shift_review as review;
 use nightshift_infra::checkouts;
+use nightshift_infra::process::Processes;
 use nightshift_infra::shift_branch::{self, NamedBy};
+use nightshift_infra::site::Site;
 use nightshift_infra::work_target::Worktree;
 use nightshift_infra::workspace::records_folder;
-use nightshift_infra::{agents, record_files, shift_history};
+use nightshift_infra::{active, agents, computer_use, record_files, shift_history};
 use serde_json::{json, Value};
 
 pub use super::records::RecordError;
@@ -136,8 +139,15 @@ pub struct Shift {
     pub parent_id: Option<String>,
     pub item_id: Option<String>,
     pub state: ShiftState,
+    /// The items of a finished live shift whose evidence its owner asked for and is not there, as
+    /// its list names them.
+    pub evidence_missing: Vec<String>,
     /// Why nobody works it although it is armed: whoever did is gone.
     pub gone: Option<Why>,
+    /// The ids of the items somebody works on now, in list order.
+    pub in_hand: Vec<String>,
+    /// How many subagents work inside its sessions now that no record names.
+    pub subagents: usize,
     pub title: String,
     pub items: Vec<ShiftItem>,
     pub receipts: Vec<ReceiptLink>,
@@ -161,6 +171,25 @@ impl Shift {
     #[must_use]
     pub fn count(&self, state: ItemState) -> usize {
         self.items.iter().filter(|i| i.state == state).count()
+    }
+
+    /// How it stands, as a person reads it, where its markers alone say less: a shift nobody ended
+    /// whose items are all closed has ended, and so has one stopped with every item ticked; one
+    /// that was worked, has items open and is armed no more, as after a reset, has stopped.
+    #[must_use]
+    pub fn standing(&self) -> ShiftState {
+        let worked = self.role == Role::Shift && self.count(ItemState::Ticked) > 0;
+        match self.state {
+            ShiftState::NotArmed if worked && self.count(ItemState::Open) == 0 => ShiftState::Ended,
+            ShiftState::NotArmed if worked => ShiftState::Stopped,
+            ShiftState::Stopped if worked && self.is_ticked_off() => ShiftState::Ended,
+            state => state,
+        }
+    }
+
+    /// Whether every item it has is ticked.
+    fn is_ticked_off(&self) -> bool {
+        records::unfinished(self.items.iter().map(|i| i.state)) == Some(false)
     }
 
     /// A live shift that never started and holds no item, with nothing to show.
@@ -375,7 +404,7 @@ fn load(
     Ok(Shift {
         title: records::punch_title(punch.as_deref())
             .or_else(|| who.item_id.clone())
-            .unwrap_or_else(|| who.id.clone()),
+            .unwrap_or_else(|| who.live_name.clone()),
         id: who.id,
         archive: who.archive,
         filed_on: who.filed_on,
@@ -383,7 +412,10 @@ fn load(
         parent_id: who.parent_id,
         item_id: who.item_id,
         state,
+        evidence_missing: Vec::new(),
         gone: None,
+        in_hand: Vec::new(),
+        subagents: 0,
         items,
         receipts: receipt_links,
         evidence,
@@ -454,6 +486,15 @@ fn shift_and_agents(
 /// # Errors
 /// The records are there but cannot be read.
 pub fn all(project: &Path) -> Result<Vec<Shift>, RecordError> {
+    all_asking(project, &Processes::listed_once())
+}
+
+/// [`all`], with `processes` to say which of those who work them still run, for an answer that reads
+/// several projects.
+///
+/// # Errors
+/// As [`all`].
+pub fn all_asking(project: &Path, processes: &Processes) -> Result<Vec<Shift>, RecordError> {
     let table = layout()?;
     let root = records_folder(project);
     let mut out = Vec::new();
@@ -495,22 +536,49 @@ pub fn all(project: &Path) -> Result<Vec<Shift>, RecordError> {
             shift.title = title;
         }
     }
-    tell_gone(project, &mut out);
+    tell_now(project, &mut out, processes);
     out.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(out)
 }
 
-/// Says of each armed shift and agent whether the one that works it is gone, as `ns status` tells it.
-fn tell_gone(project: &Path, shifts: &mut [Shift]) {
-    let mut armed = shifts
+/// The shifts of `all` that `name` names: by id, or by the name each has while live.
+///
+/// # Errors
+/// None is named so, and the shifts there are.
+pub fn named<'a>(all: &'a [Shift], name: &str) -> Result<Vec<&'a Shift>, String> {
+    let found: Vec<&Shift> = all
+        .iter()
+        .filter(|shift| shift.live_name == name || shift.id == name)
+        .collect();
+    if found.is_empty() {
+        return Err(no_shift(all, name));
+    }
+    Ok(found)
+}
+
+/// Why `name` names none of the shifts `all`, and the ones there are, live and filed.
+#[must_use]
+pub fn no_shift(all: &[Shift], name: &str) -> String {
+    let planned = all.iter().filter(|shift| shift.role == Role::Shift);
+    SHIFT.refusal(name, planned.map(|shift| &shift.id))
+}
+
+/// Says of each armed shift and agent whether the one that works it is gone, and of a shift what is
+/// in hand and which subagents work besides its agents, as `ns status` tells it; and of a finished
+/// shift which items lack their evidence.
+fn tell_now(project: &Path, shifts: &mut [Shift], processes: &Processes) {
+    let mut asked = shifts
         .iter_mut()
-        .filter(|s| s.archive.is_none() && s.state == ShiftState::Armed)
+        .filter(|s| s.archive.is_none())
+        .filter(|s| {
+            s.state == ShiftState::Armed || (s.role == Role::Shift && s.is_ticked_off())
+        })
         .peekable();
-    if armed.peek().is_none() {
+    if asked.peek().is_none() {
         return;
     }
-    let site = match nightshift_infra::site::Site::open(project, None) {
-        Ok(site) => site,
+    let site = match Site::open(project, None) {
+        Ok(site) => site.asking(processes),
         Err(e) => {
             eprintln!(
                 "ns ui: who works the shifts of {} could not be read: {e}",
@@ -519,13 +587,20 @@ fn tell_gone(project: &Path, shifts: &mut [Shift]) {
             return;
         }
     };
-    for shift in armed {
-        shift.gone = match shift.role {
-            Role::Shift => {
-                agents::coordinator_gone(&site.for_shift(&shift.live_name)).then_some(Why::Crashed)
-            }
-            Role::Agent(_) => agents::gone_why(&site, &shift.live_name),
-        };
+    for shift in asked {
+        if let Role::Agent(_) = shift.role {
+            shift.gone = agents::gone_why(&site, &shift.live_name);
+            continue;
+        }
+        let own = site.for_shift(&shift.live_name);
+        if shift.state != ShiftState::Armed {
+            let lacking = shift_history::lacking_evidence(&own);
+            shift.evidence_missing = lacking.into_iter().map(|item| item.label).collect();
+            continue;
+        }
+        shift.gone = agents::coordinator_gone(&own).then_some(Why::Crashed);
+        shift.in_hand = active::at_work(&own);
+        shift.subagents = computer_use::untold_now(&own);
     }
 }
 
@@ -593,9 +668,7 @@ pub fn checking(project: &Path, shift: &Shift) -> Result<Option<Value>, RecordEr
     let table = layout()?;
     let punch = text(&in_folder(&table, &shift.dir, "punch-list")?)?.unwrap_or_default();
     let gates = nightshift_domain::morning_read::gate_commands(&punch);
-    let site = nightshift_infra::site::Site::open(project, None)
-        .map_err(|e| RecordError::Unreadable(format!("the layout table: {e:?}")))?
-        .for_shift(&shift.live_name);
+    let site = site_of(project, shift)?;
     let Some(checks) = nightshift_infra::pulse::checks::checks_of(&site, &punch) else {
         return Ok(None);
     };
@@ -681,12 +754,23 @@ pub fn history(shift: &Shift) -> Result<Option<History>, RecordError> {
     })))
 }
 
-/// The pause a live shift stands in; `None` for one that is not paused, and for an agent.
+/// The live `shift` where its own records are.
+fn site_of(project: &Path, shift: &Shift) -> Result<Site, RecordError> {
+    Site::open(project, None)
+        .map(|site| site.for_shift(&shift.live_name))
+        .map_err(|e| RecordError::Unreadable(format!("the layout table: {e:?}")))
+}
+
+/// The pause a live shift stands in; `None` for one that is not paused, for one stopped with every
+/// item ticked, and for an agent.
 ///
 /// # Errors
 /// The layout names no place for the records.
 pub fn standing_pause(shift: &Shift) -> Result<Option<Pause>, RecordError> {
-    if shift.archive.is_some() || shift.state != ShiftState::Stopped {
+    if shift.archive.is_some()
+        || shift.state != ShiftState::Stopped
+        || shift.standing() == ShiftState::Ended
+    {
         return Ok(None);
     }
     Ok(history(shift)?

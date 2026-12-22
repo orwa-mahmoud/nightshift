@@ -23,7 +23,7 @@ export const Fold = ({ label, says, problem = false, children }: Readonly<{ labe
             </Text>
           )}
         </Stack>
-        <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} aria-expanded={shown} aria-label={`${press}: ${label}`} onClick={() => { setOpened(!shown); }}>
+        <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} aria-expanded={shown} disabled={problem} aria-label={`${press}: ${label}`} onClick={() => { setOpened(!shown); }}>
           {press}
         </Button>
       </Group>

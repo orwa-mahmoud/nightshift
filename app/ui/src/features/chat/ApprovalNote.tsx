@@ -3,7 +3,7 @@ import { NAMESPACES } from "@core/constants";
 import { inOwnOrder } from "@core/direction";
 import { Group, Text } from "@mantine/core";
 import { useChangeWords } from "@shared/delegation/change-words";
-import { projectById, useProjects } from "@shared/projects/use-projects";
+import { useProjectNames } from "@shared/project-names";
 import { IconCheck, IconX } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import type { ThreadItem } from "./chat-thread";
@@ -18,8 +18,8 @@ const REFUSALS: ReadonlySet<string> = new Set([ASK_ANSWERS.declined, ASK_ANSWERS
 export const ApprovalNote = ({ item }: Readonly<{ item: Answered }>) => {
   const { t } = useTranslation(NAMESPACES.approval);
   const says = useChangeWords();
-  const projects = useProjects();
-  const project = item.about.projectId === null ? undefined : projectById(projects.data, item.about.projectId)?.name;
+  const projectNames = useProjectNames();
+  const project = item.about.projectId === null ? undefined : projectNames.get(item.about.projectId);
   const what = [says(item.action, item.description, item.about.records.length > 0), item.about.subject, project].filter((part) => part !== undefined && part !== null).map(inOwnOrder).join(" · ");
   const refused = REFUSALS.has(item.answer);
   const Icon = refused ? IconX : IconCheck;

@@ -79,7 +79,7 @@ describe("the catalogs page", () => {
       source: CATALOG_SOURCES.team,
       location: ".nightshift/catalogs/gates/house/broken.md",
       line: 5,
-      text: "invalid match",
+      text: "invalid match: it is stack, plugin or fallback",
     });
     const broken = (await (await entryOf("gates", "house/broken")).json()) as CatalogEntryDetail;
     expect(broken.text).toContain("Match: sometimes");
@@ -155,7 +155,7 @@ describe("the catalogs page", () => {
     expect(refused.status).toBe(400);
     const body = (await refused.json()) as CatalogRefusedBody;
     expect(body.error).toBe(ERROR_CODES.catalogBroken);
-    expect(body.problems).toEqual([{ key: null, source: null, location: null, line: 3, text: "invalid match" }]);
+    expect(body.problems).toEqual([{ key: null, source: null, location: null, line: 3, text: "invalid match: it is stack, plugin or fallback" }]);
     expect(await readFile(file, "utf8")).toBe(before);
   });
 

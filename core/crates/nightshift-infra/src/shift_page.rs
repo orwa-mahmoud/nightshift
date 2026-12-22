@@ -147,13 +147,23 @@ pub fn parking_entries(site: &Site) -> Option<PathBuf> {
     Some(cache)
 }
 
-/// The shift's state as its markers and its items say it.
+/// How a finished shift that lacks evidence its owner asked for stands.
+pub const EVIDENCE_MISSING: &str = "finished, evidence missing";
+
+/// The shift's state as its markers and its items say it: one whose items are all done says so,
+/// also when nobody ended it, and that evidence is missing when it is.
 #[must_use]
 pub fn shift_state(site: &Site) -> &'static str {
+    if !shift_history::lacking_evidence(site).is_empty() {
+        return EVIDENCE_MISSING;
+    }
+    let finished = shift_history::finished(site);
     match shift_history::state(site) {
-        ShiftState::Stopped => "stopped",
         ShiftState::Ended => "ended",
         ShiftState::Armed => "armed",
+        ShiftState::Stopped if finished => "finished (stopped)",
+        ShiftState::Stopped => "stopped",
+        ShiftState::NotArmed if finished => "finished (nobody ended it)",
         ShiftState::NotArmed => "not armed",
     }
 }

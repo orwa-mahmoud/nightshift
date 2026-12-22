@@ -1,4 +1,5 @@
 import type { Seat } from "./agents.js";
+import type { HealthWords } from "./health.js";
 import type { ShiftChecks } from "./plans.js";
 import type { ItemState } from "./punch-list.js";
 import type { Ballot, Decider, LeaveReason, Outcome, Revisions, Strategy } from "./timeline.js";
@@ -448,6 +449,8 @@ export interface ShiftSummary {
   readonly state: ShiftState;
   /** Why nobody works it although its state is armed: the agent that did is gone. Only then is it there; a shift's own is about its Coordinator. */
   readonly gone?: LeaveReason;
+  /** How many subagents work inside its sessions now that none of its records names, counted as its computer use counts them. Only there while there are some. */
+  readonly subagents?: number;
   readonly title: string;
   readonly open: number;
   readonly ticked: number;
@@ -458,6 +461,8 @@ export interface ShiftSummary {
   readonly time: ShiftTime;
   /** Its items by title, in list order, so a list can be searched by them. */
   readonly itemTitles: readonly string[];
+  /** The items of a finished shift whose evidence its owner asked for and is not there, as its list names them. Only there while some is missing. */
+  readonly evidenceMissing?: readonly string[];
   /** The pause a live shift stands in; null while it works, once it is done, and for an agent. */
   readonly pause: ShiftPause | null;
   /** What archiving it carries to the project first, read the way archiving reads it; null for a shift that cannot be archived where it stands, and for one whose records cannot be read. */
@@ -672,11 +677,17 @@ export interface ShiftDiffResponse {
   readonly problem: { readonly kind: DiffProblem; readonly branch: string | null; readonly folder: string | null } | null;
 }
 
+/** Why the watchman of a shift that started did not arm: in English, and what a page words it from. */
+export interface NotArmed {
+  readonly reason: string;
+  readonly words: HealthWords;
+}
+
 export interface ShiftActionReceipt {
   readonly outcome: ShiftOutcome;
   readonly shiftId: string;
   /** On a shift that started and whose watchman did not arm, so nothing revives its agent if it dies: why. */
-  readonly unwatched?: { readonly reason: string };
+  readonly unwatched?: NotArmed;
   /** With `waiting`: the change the person is asked about. */
   readonly change?: WaitingChange;
 }

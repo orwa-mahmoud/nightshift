@@ -11,7 +11,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "refuse plan-new there is no shift named nosuch; shifts: busy night\n"
+    "text": "refuse plan-new there is no shift named nosuch; shifts: busy, night\n"
   },
   "code": 2,
   "changes": []

@@ -9,7 +9,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "punch-list: no item 9 in <root0.c>/.nightshift/shifts/night/punch-list.md\n"
+    "text": "punch-list: there is no item named 9; items: 1. Done.\n"
   },
   "code": 2,
   "changes": []

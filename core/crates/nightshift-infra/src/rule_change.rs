@@ -9,6 +9,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::fits::{alike, RULE};
 use nightshift_domain::layout;
 use nightshift_domain::owner_request::BUILT_IN;
 use nightshift_domain::resolve;
@@ -17,9 +18,10 @@ use serde_json::{Map, Value};
 
 use crate::decisions::ParkNotice;
 use crate::lock::PidLock;
+use crate::offered_models::{self, Standing};
 use crate::rules_loader::{self, load, Strictness};
 use crate::site::Site;
-use crate::{elevation, policy_write, shift_log, write};
+use crate::{cast, catalog, elevation, policy_write, profile, shift_log, write};
 
 /// How often the site lock is tried, a fifth of a second apart.
 const LOCK_TRIES: u32 = 50;
@@ -175,6 +177,50 @@ fn usable(rule: &Rule, value: Option<&Value>) -> Result<(), String> {
     }
 }
 
+/// Whether what `value` names for `rule` is there: the agents of a role, or the project's profile.
+///
+/// # Errors
+/// It is not, and the ones there are.
+pub(crate) fn named(site: &Site, rule: &Rule, value: &Value) -> Result<(), String> {
+    match keys(rule).as_slice() {
+        ["agents", "coordinator" | "builder" | "reviewer", "host"] => agent(site, value),
+        ["agents", "coordinator" | "builder" | "reviewer", "fallback"] => value
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|one| one.get("host"))
+            .try_for_each(|host| agent(site, host)),
+        ["plan", "profile"] => a_profile(site, value.as_str().unwrap_or_default().trim()),
+        _ => Ok(()),
+    }
+}
+
+fn keys<'r>(rule: &'r Rule) -> Vec<&'r str> {
+    rule.path.iter().map(String::as_str).collect()
+}
+
+/// Whether `said`, an agent as `host` or `host/connection`, is one of the project; no agent is
+/// none to check.
+fn agent(site: &Site, said: &Value) -> Result<(), String> {
+    let host = said.as_str().and_then(|said| said.split('/').next());
+    host.filter(|host| !host.is_empty())
+        .and_then(|host| cast::no_agent(site, host))
+        .map_or(Ok(()), Err)
+}
+
+/// Whether the profiles catalog holds `key`; without a catalog to read there is nothing to check it
+/// against.
+fn a_profile(site: &Site, key: &str) -> Result<(), String> {
+    if key.is_empty() || catalog::entry_in_force(site, profile::PROFILES, key).is_some() {
+        return Ok(());
+    }
+    let held = profile::keys(site);
+    if held.is_empty() {
+        return Ok(());
+    }
+    Err(catalog::none_named(profile::PROFILES, key, held))
+}
+
 /// The rules file a change of `scope` is written to.
 fn target(site: &Site, scope: Scope) -> Result<PathBuf, String> {
     match scope {
@@ -198,19 +244,25 @@ pub fn schema() -> Result<Value, String> {
 
 /// The rule `name` and the value `text` gives it, checked for a change of `scope`.
 fn wanted<'a>(
+    site: &Site,
     schema: &'a Value,
     name: &str,
     text: Option<&str>,
     scope: Scope,
 ) -> Result<(Rule<'a>, Option<Value>), String> {
     let rule = rule_schema::find(schema, name).ok_or_else(|| {
-        format!("{name} is not a rule of rules.json; write its full name, such as elevation.daemons.policy or forbiddenCommands")
+        let all = rule_schema::leaves(schema, &[]);
+        let names: Vec<&str> = all.iter().map(|leaf| leaf.name.as_str()).collect();
+        RULE.refusal(name, alike(name, &names, '.'))
     })?;
     if scope == Scope::Shift && name == "shift.hours" {
         return Err("shift.hours is the length new shifts start with; move this shift's deadline with ns extend".to_owned());
     }
     let new = text.map(|text| rule.read(text)).transpose()?;
     usable(&rule, new.as_ref())?;
+    if let Some(value) = &new {
+        named(site, &rule, value)?;
+    }
     Ok((rule, new))
 }
 
@@ -239,7 +291,7 @@ pub fn preview(
 ) -> Result<Preview, String> {
     let site = &of_shift(site);
     let schema = schema()?;
-    let (rule, new) = wanted(&schema, name, value, scope)?;
+    let (rule, new) = wanted(site, &schema, name, value, scope)?;
     let file = target(site, scope)?;
     let was = if file.is_file() {
         rule.of(&document(&file)?).cloned()
@@ -298,7 +350,7 @@ pub fn change(
 ) -> Result<Changed, String> {
     let site = &of_shift(site);
     let schema = schema()?;
-    let (rule, new) = wanted(&schema, name, value, scope)?;
+    let (rule, new) = wanted(site, &schema, name, value, scope)?;
     let file = target(site, scope)?;
     let _held = site
         .path("lock")
@@ -331,6 +383,8 @@ pub fn change(
     }
     let now = stated(site, &rule)?;
     let same = was == new;
+    let mut notes = notes(&rule, new.as_ref(), scope, &reached);
+    notes.extend(unlisted_model(site, &schema, &rule, new.as_ref())?);
     if !same {
         let held = match scope {
             Scope::Shift => "this shift",
@@ -351,7 +405,7 @@ pub fn change(
         }
     }
     Ok(Changed {
-        notes: notes(&rule, new.as_ref(), scope, &reached),
+        notes,
         rule: rule.name(),
         old,
         new: now,
@@ -381,6 +435,32 @@ fn undo(file: &Path, before: Option<&str>, reached: &[Site], rule: &Rule, why: &
         // The policy that failed still holds what it did before the change.
         Err(_) => format!("{why}; {} is as it was", file.display()),
     }
+}
+
+/// That the agent of a role did not list the model `rule` gives it when it was last asked: the
+/// model is kept, and the agent decides whether it runs.
+fn unlisted_model(
+    site: &Site,
+    schema: &Value,
+    rule: &Rule,
+    new: Option<&Value>,
+) -> Result<Option<String>, String> {
+    let ["agents", role, "model"] = keys(rule)[..] else {
+        return Ok(None);
+    };
+    let Some(host) = rule_schema::find(schema, &format!("agents.{role}.host")) else {
+        return Ok(None);
+    };
+    let host = stated(site, &host)?;
+    let text = |value: Option<&Value>| value.and_then(Value::as_str).map_or_default(str::to_owned);
+    let (host, model) = (text(host.as_ref()), text(new));
+    if host.is_empty() || model.is_empty() {
+        return Ok(None);
+    }
+    Ok(match offered_models::standing(&host, &model, "") {
+        Ok(Standing::Unlisted(why)) | Err(why) => Some(why),
+        Ok(Standing::Listed | Standing::NoEffort(_)) => None,
+    })
 }
 
 /// What still answers before the value just written: a shift's own rule under a project's, and a

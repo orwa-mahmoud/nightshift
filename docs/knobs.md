@@ -651,7 +651,7 @@ is a filled example.
 
 | Key | Default | What it records |
 |---|---|---|
-| `host` | `""` | One of `claude`, `codex`, `cursor`, `antigravity` |
+| `host` | `""` | One of `claude`, `codex`, `cursor`, `antigravity`; for a Builder and a Reviewer also a name under `agents.custom`, with `model` and `effort` left empty |
 | `model` | `""` | A model id from `ns hosts` for that host |
 | `effort` | `""` | An effort, in that host's own spelling |
 | `fallback` | `[]` | Later choices, in order. Each entry has its own `host`, `model` and `effort` |
@@ -734,7 +734,7 @@ template is a starting point; an entry may use any headings.
 `ns catalog` makes each change to the two folders that are yours to write: the team's, in the
 project, and your own, in your user folder. It makes and moves folders, moves an entry, copies
 the entry in force so you can change it, starts one from the template, and saves a text only
-after the check passes. `ns catalog hide --key <key>` takes an entry, or everything under a
+after the check passes. `ns catalog hide --catalog <catalog> --key <key>` takes an entry, or everything under a
 folder, out of what `ns catalog-index` lists: for the team, or with `--for me` for you alone. The
 keys are kept in a `.hidden` file in that folder, one a line; the entry stays where it is and
 `ns catalog show` brings it back, by the key that was hidden: the entry, or its folder. A shipped entry cannot be deleted, only hidden. The app does all

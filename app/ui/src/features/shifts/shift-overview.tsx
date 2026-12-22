@@ -23,7 +23,7 @@ import type { Cast } from "./floor/cast";
 import { useWorkerName } from "./floor/FloorGlance";
 import type { FloorWorker } from "./floor/replay";
 import { crewOf, neverWorked, type ShiftPace, workersOf } from "./shift-insights";
-import { isDoneUnrecorded } from "./standing";
+import { isDoneUnrecorded } from "@shared/shifts/standing";
 import { departuresOf, useDepartureWords } from "./floor/departures";
 import { byDay, markOfMoment } from "./moments";
 import type { ShiftDecisions } from "./shift-decisions";
@@ -108,7 +108,7 @@ const WorkingNow = ({ shift, work, cast }: Readonly<{ shift: ShiftDetail; work: 
   };
   const [only, ...others] = work.agents;
   // One agent is counted by its own line, and its model by the line under it.
-  if (only !== undefined && others.length === 0) {
+  if (only !== undefined && others.length === 0 && work.subagents === 0) {
     return (
       <Text size="sm" data-testid="agent-at-work">
         {placeOf(only)}
@@ -145,6 +145,7 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
   // Two times that read the same have nothing to compare, whatever the seconds behind them say.
   const saving = took !== null && sequential !== null && sequential > took && format.duration(sequential) !== format.duration(took) ? 1 - took / sequential : null;
   const roleSaid = shift.role === AGENT_ROLES.coordinator ? t("hero.coordinator") : workerName(shift);
+  const leftSaid = shift.open === 0 && shift.stopped === 0 ? t("hero.allDone") : t("hero.toGo", { count: shift.open });
   return (
     <div className={classes.hero}>
       {shift.parentId === null && (
@@ -163,7 +164,7 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
             />
             <Stack gap={2}>
               <Text fz={scaledText(TYPE_SCALE.figure)} fw={600}>
-                {shift.open === 0 && shift.stopped === 0 ? t("hero.allDone") : t("hero.toGo", { count: shift.open })}
+                {total === 0 ? t("hero.noItems") : leftSaid}
               </Text>
               {/* The figure above already says how many are open; a stopped one needs its own word. */}
               {shift.stopped > 0 && (
@@ -302,7 +303,8 @@ const ItemCard = ({ item, work, chips, seconds, since, handovers, onOpen }: Read
           {working ? t("item.working") : t(`item.${item.state}`)}
         </Text>
       </Group>
-      <Text size="sm" fw={500} lineClamp={2} dir="auto" className={surfaces.ownWords}>
+      {/* The receipt a card opens says the whole title; a card that opens nothing says it itself. */}
+      <Text size="sm" fw={500} {...(receiptId === null ? {} : { lineClamp: 2 })} dir="auto" className={surfaces.ownWords}>
         <InlineText text={item.title} />
       </Text>
       <Group gap={6} wrap="wrap">
@@ -340,11 +342,15 @@ const ItemCard = ({ item, work, chips, seconds, since, handovers, onOpen }: Read
   );
 };
 
+/** A shift's items in the order of its list, each as a card. */
 export const ItemCards = ({ shift, work, cast, timeline, pace, onOpen }: Readonly<{ shift: ShiftDetail; work: AtWork; cast: Cast; timeline: TimelineResponse | undefined; pace: ShiftPace; onOpen: (receiptId: string) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
   const words = useDepartureWords();
   const changes = useMemo(() => (timeline === undefined ? null : departuresOf(shift, timeline)), [shift, timeline]);
   const chipsOf = useChips(shift, cast);
-  const workOn = (item: ShiftItem): AtWork => ({ ...work, agents: work.agents.filter((worker) => worker.itemId === item.id) });
+  // No record says which item a subagent it does not name is for.
+  const workOn = (item: ShiftItem): AtWork => ({ ...work, agents: work.agents.filter((worker) => worker.itemId === item.id), subagents: 0 });
+  if (shift.items.length === 0) return <StateView state={{ kind: "empty", message: t("noItems") }} />;
   return (
     <div className={classes.cards}>
       {shift.items.map((item) => (

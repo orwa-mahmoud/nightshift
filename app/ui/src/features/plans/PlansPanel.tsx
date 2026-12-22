@@ -105,6 +105,8 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const navigate = useNavigate();
   const keys = (plans.data?.plans ?? []).map((plan) => plan.key);
   const openPlan = useCallback((planKey: string) => void navigate(planPagePath(projectId, planKey)), [navigate, projectId]);
+  /** The window closes with the plan it made: its name is that plan's from then on. */
+  const openMade = useCallback((planKey: string) => { setChoosing(false); openPlan(planKey); }, [openPlan]);
   const [reading, setReading] = useState<string | null>(null);
   const readPlan = useCallback((plan: Plan) => { setReading(plan.key); }, []);
   const planCard = useCallback((plan: Plan) => <PlanCard plan={plan} onRead={readPlan} />, [readPlan]);
@@ -148,7 +150,7 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   return (
     <Stack gap="md">
       <PagePrimary label={t("new.label")} loading={start.isPending || templates.isPending} onClick={newPlan} />
-      {choosing && <NewPlanDialog projectId={projectId} onClose={() => { setChoosing(false); }} contracts={contracts} items={itemTemplates} profiles={profiles} onStart={startWith} onFind={find} onCreated={openPlan} busy={start.isPending} failure={failure} />}
+      {choosing && <NewPlanDialog projectId={projectId} onClose={() => { setChoosing(false); }} contracts={contracts} items={itemTemplates} profiles={profiles} onReadAgain={templates.isError ? () => void templates.refetch() : undefined} onStart={startWith} onFind={find} onCreated={openMade} busy={start.isPending} failure={failure} />}
       <QueryState isPending={plans.isPending} error={plans.error} hasData={plans.data !== undefined} onRetry={() => void plans.refetch()}>
         {plans.data?.plans.length === 0 ? (
           <StateView state={{ kind: "empty", message: t("empty"), action: { label: t("new.label"), onClick: newPlan } }} />

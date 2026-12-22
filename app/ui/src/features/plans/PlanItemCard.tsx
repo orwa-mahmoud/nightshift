@@ -26,7 +26,7 @@ import { ItemAgents } from "./assignments/ItemAgents";
 import { ItemRepositories, unknownRepositories } from "./assignments/ItemRepositories";
 import classes from "./plan-item.module.css";
 import { PLAN_ACTIONS } from "./action-keys";
-import { numberedTitle } from "./item-title";
+import { numberedTitle, titleText } from "./item-title";
 import { useFresh } from "./use-fresh";
 
 /** A long item folds to its first lines, so the plan can be read down. */
@@ -77,28 +77,28 @@ export const PlanItemCard = ({ item, picked, suggestion }: Readonly<{ item: Plan
               </Badge>
             )}
             <Tooltip label={t("edit.item")}>
-              <ActionIcon variant="subtle" size="sm" aria-label={`${t("edit.item")}: ${item.title}`} onClick={() => { setEditing("title"); }}>
+              <ActionIcon variant="subtle" size="sm" aria-label={`${t("edit.item")}: ${titleText(item.title)}`} onClick={() => { setEditing("title"); }}>
                 <IconPencil size={14} />
               </ActionIcon>
             </Tooltip>
             <Menu position="bottom-end" withinPortal>
               <Menu.Target>
-                <ActionIcon variant="subtle" size="sm" aria-label={t("edit.more", { title: item.title })}>
+                <ActionIcon variant="subtle" size="sm" aria-label={t("edit.more", { title: titleText(item.title) })}>
                   <IconDots size={14} />
                 </ActionIcon>
               </Menu.Target>
               <Menu.Dropdown>
                 <Menu.Item leftSection={<IconArrowUp size={14} />} disabled={item.number === 1} onClick={() => { move(item.number - 1); }}>{t("edit.up")}</Menu.Item>
                 <Menu.Item leftSection={<IconArrowDown size={14} />} disabled={item.number === count} onClick={() => { move(item.number + 1); }}>{t("edit.down")}</Menu.Item>
-                <Menu.Item leftSection={<IconArrowRight size={14} />} disabled={item.id === null} onClick={() => { setSending("move"); }}>{t("manage.item.move")}</Menu.Item>
-                <Menu.Item leftSection={<IconCopy size={14} />} disabled={item.id === null} onClick={() => { setSending("copy"); }}>{t("manage.item.copy")}</Menu.Item>
+                <Menu.Item leftSection={<IconArrowRight size={14} />} onClick={() => { setSending("move"); }}>{t("manage.item.move")}</Menu.Item>
+                <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => { setSending("copy"); }}>{t("manage.item.copy")}</Menu.Item>
                 <Menu.Item leftSection={<IconTrash size={14} />} color="red" onClick={() => { setRemoving(true); }}>{t("edit.remove")}</Menu.Item>
               </Menu.Dropdown>
             </Menu>
           </Group>
         </Group>
-        <ConfirmDialog opened={removing} title={t("edit.removeTitle")} body={item.title} action={t("edit.remove")} onClose={() => { setRemoving(false); }} onConfirm={() => { taking.send({ ...named, revision: item.revision }); }} />
-        {sending !== null && item.id !== null && <ItemToPlan projectId={projectId} planKey={planKey} item={{ ...item, id: item.id }} copy={sending === "copy"} onClose={() => { setSending(null); }} />}
+        <ConfirmDialog opened={removing} title={t("edit.removeTitle")} body={titleText(item.title)} action={t("edit.remove")} onClose={() => { setRemoving(false); }} onConfirm={() => { taking.send({ ...named, revision: item.revision }); }} />
+        {sending !== null && <ItemToPlan projectId={projectId} planKey={planKey} item={item} copy={sending === "copy"} onClose={() => { setSending(null); }} />}
         {moveProblem !== null && <StateView state={{ kind: "failed", message: moveProblem }} />}
         {editing !== null && <ItemEditor projectId={projectId} planKey={planKey} item={item} fields={plan.itemFields} focus={editing} onClose={() => { setEditing(null); }} />}
         <LabelBadges labels={labels} priority={item.priority} tags={[]} />

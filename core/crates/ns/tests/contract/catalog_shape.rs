@@ -189,7 +189,7 @@ fn an_edit_is_checked_before_it_is_saved() {
     let from = draft.display().to_string();
     let (out, err, code) = shape(&t, &["save", "--key", "languages/go", "--from", &from]);
     assert_eq!(code, 3, "{out}{err}");
-    assert_eq!(out.trim(), "problem\t5\tinvalid match");
+    assert_eq!(out.trim(), "problem\t5\tinvalid match: it is stack, plugin or fallback");
     assert_eq!(
         fs::read_to_string(&file).expect("the entry"),
         format!("# Go — the team's{GATE}"),
@@ -267,6 +267,17 @@ fn deleting_removes_the_teams_entry_and_never_a_shipped_one() {
     assert_eq!(code, 0);
     assert!(shipped.is_file());
     assert!(!keys(&t).contains(&pair("languages/php", "plugin")));
+}
+
+#[test]
+fn hiding_a_key_no_entry_has_says_so_with_the_entries_there_are() {
+    let t = stock("shape-hide-nothing");
+    let (out, err, code) = shape(&t, &["hide", "--key", "langauges/go"]);
+    assert_eq!((out.trim(), code), ("hidden langauges/go team", 0));
+    assert!(err.contains("no entry named langauges/go"), "{err}");
+    assert!(err.contains("languages/go"), "{err}");
+    let (_, err, _) = shape(&t, &["hide", "--key", "languages"]);
+    assert_eq!(err, "", "a folder's key hides its entries");
 }
 
 #[test]

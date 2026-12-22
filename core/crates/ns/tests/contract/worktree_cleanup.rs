@@ -456,6 +456,7 @@ fn a_review_to_come_and_a_check_that_failed_keep_it() {
             session: "s1".into(),
             failed_tests: None,
             bytes: 0,
+            looks: false,
         };
         let mut note = events::note(Kind::Command, "s1", "1. One.", "check all");
         note.data = seen.data();

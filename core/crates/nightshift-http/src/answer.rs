@@ -5,6 +5,7 @@ use std::io::Write as _;
 
 use nightshift_application::app::contract;
 use nightshift_domain::put;
+use nightshift_infra::said::Said;
 use serde_json::{json, Value};
 use tiny_http::{Method, Request, StatusCode};
 
@@ -38,6 +39,22 @@ impl Answer {
             body["detail"] = Value::String(d.to_owned());
         }
         Self::json(status, &body)
+    }
+
+    /// The contract's error answer for a refusal a page words in the reader's language: its
+    /// English, and what the page words it from.
+    #[must_use]
+    pub fn refusal(status: u16, code: &str, why: &Said) -> Self {
+        Self::explained(status, code, &why.text, &why.words.json())
+    }
+
+    /// [`Answer::refusal`] for a command's own answer, which holds the words as it printed them.
+    #[must_use]
+    pub fn explained(status: u16, code: &str, why: &str, words: &Value) -> Self {
+        Self::json(
+            status,
+            &json!({ "error": code, "detail": why, "words": words }),
+        )
     }
 
     /// The contract's answer for a route or a record that is not there.

@@ -50,7 +50,7 @@ pub fn run(args: &[String]) -> u8 {
         named
     };
     if !named.is_empty() {
-        if let Err(e) = super::known_shift(&site, &named) {
+        if let Err(e) = site.known_shift(&named) {
             return fail(&e);
         }
         print!("{}", status::report(&site.for_shift(&named)));

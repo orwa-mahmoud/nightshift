@@ -129,6 +129,46 @@ fn names(v: Option<&Value>) -> Option<Vec<String>> {
         .collect()
 }
 
+/// Every setting of a council, as a change names it.
+const SETTINGS: [&str; 10] = [
+    "context",
+    "independentFirst",
+    "turns",
+    "pace",
+    "autonomy",
+    "ownerDecides",
+    "editing",
+    "verifying",
+    "warnAtTokens",
+    "budgetTokens",
+];
+
+/// What the setting `field` takes, said when it is given something else.
+fn takes(field: &str) -> String {
+    let what = match field {
+        "context" => "changes or transcript",
+        "independentFirst" => "true or false",
+        "turns" => "a list of participants",
+        "pace" => "together, groups or sequential",
+        "autonomy" => "manual, collaborative or autonomous",
+        "ownerDecides" => "a list of decisions in the owner's words",
+        "editing.mode" => "one, named, owner or all",
+        "verifying.mode" => "off, others or named",
+        "editing.editors" | "verifying.verifiers" => {
+            "a list of participants, with at least one when the mode is named"
+        }
+        "verifying.count" => "a whole number from 1 when the mode is others",
+        "warnAtTokens" | "budgetTokens" => "a whole number of tokens from 1, or null for none",
+        _ => {
+            return format!(
+                "a council has no setting called {field}: its settings are {}",
+                SETTINGS.join(", ")
+            )
+        }
+    };
+    format!("the setting {field} is {what}")
+}
+
 fn tokens(v: Option<&Value>) -> Result<Option<u64>, ()> {
     match v {
         None | Some(Value::Null) => Ok(None),
@@ -166,15 +206,17 @@ impl Settings {
     }
 
     /// These settings with `change` laid over them: each field it names is checked and set, the
-    /// rest stay. A field it names wrongly is refused by its name.
+    /// rest stay.
     ///
     /// # Errors
-    /// The first field that cannot take its value, by its name.
+    /// The first field that cannot take its value, by its name, with what it takes.
     pub fn with(&self, change: &Value) -> Result<Self, String> {
-        let fields = change.as_object().ok_or_else(|| "settings".to_owned())?;
+        let fields = change
+            .as_object()
+            .ok_or_else(|| format!("the settings are named fields: {}", SETTINGS.join(", ")))?;
         let mut next = self.clone();
         for (key, v) in fields {
-            let wrong = || key.clone();
+            let wrong = || takes(key);
             match key.as_str() {
                 "context" => next.context = v.as_str().and_then(context_of).ok_or_else(wrong)?,
                 "independentFirst" => next.independent_first = v.as_bool().ok_or_else(wrong)?,
@@ -197,13 +239,17 @@ impl Settings {
                 }
                 "ownerDecides" => next.owner_decides = names(Some(v)).ok_or_else(wrong)?,
                 "editing" => {
-                    let editors = names(v.get("editors")).unwrap_or_default();
+                    let editors = match v.get("editors") {
+                        None | Some(Value::Null) => Vec::new(),
+                        some => names(some).ok_or_else(|| takes("editing.editors"))?,
+                    };
                     next.editing = match v.get("mode").and_then(Value::as_str) {
                         Some("one") => Editing::One(editors.into_iter().next()),
-                        Some("named") if !editors.is_empty() => Editing::Named(editors),
+                        Some("named") if editors.is_empty() => return Err(takes("editing.editors")),
+                        Some("named") => Editing::Named(editors),
                         Some("owner") => Editing::Owner,
                         Some("all") => Editing::All,
-                        _ => return Err(format!("{key}.mode")),
+                        _ => return Err(takes("editing.mode")),
                     }
                 }
                 "verifying" => {
@@ -214,14 +260,14 @@ impl Settings {
                                 .and_then(Value::as_u64)
                                 .filter(|n| *n > 0)
                                 .and_then(|n| usize::try_from(n).ok())
-                                .ok_or_else(|| format!("{key}.count"))?,
+                                .ok_or_else(|| takes("verifying.count"))?,
                         ),
                         Some("named") => Verifying::Named(
                             names(v.get("verifiers"))
                                 .filter(|n| !n.is_empty())
-                                .ok_or_else(|| format!("{key}.verifiers"))?,
+                                .ok_or_else(|| takes("verifying.verifiers"))?,
                         ),
-                        _ => return Err(format!("{key}.mode")),
+                        _ => return Err(takes("verifying.mode")),
                     }
                 }
                 "warnAtTokens" => next.warn_at_tokens = tokens(Some(v)).map_err(|()| wrong())?,
@@ -230,6 +276,42 @@ impl Settings {
             }
         }
         Ok(next)
+    }
+
+    /// These settings with every participant they name by its id, so that a new label changes
+    /// nobody's part. One that `saved` named already stays as it was kept.
+    ///
+    /// # Errors
+    /// A name that is no participant's, with the ones there are.
+    pub fn naming(mut self, participants: &[Participant], saved: &Self) -> Result<Self, String> {
+        let kept: Vec<String> = saved
+            .clone()
+            .named()
+            .into_iter()
+            .map(std::mem::take)
+            .collect();
+        for name in self.named() {
+            if let Some(p) = called(participants, name) {
+                name.clone_from(&p.id);
+            } else if !kept.contains(name) {
+                return Err(nobody(participants, name, false));
+            }
+        }
+        Ok(self)
+    }
+
+    /// Every place these settings name a participant.
+    fn named(&mut self) -> Vec<&mut String> {
+        let mut all: Vec<&mut String> = self.turns.iter_mut().collect();
+        match &mut self.editing {
+            Editing::One(who) => all.extend(who.iter_mut()),
+            Editing::Named(who) => all.extend(who.iter_mut()),
+            Editing::Owner | Editing::All => {}
+        }
+        if let Verifying::Named(who) = &mut self.verifying {
+            all.extend(who.iter_mut());
+        }
+        all
     }
 }
 
@@ -253,6 +335,58 @@ impl Participant {
     fn answers_to(&self, name: &str) -> bool {
         self.id == name || self.label.eq_ignore_ascii_case(name)
     }
+
+    fn is_in(&self, group: &str) -> bool {
+        self.groups.iter().any(|g| g.eq_ignore_ascii_case(group))
+    }
+}
+
+/// The participant `name` names, by id or label; one still in the council before one that left.
+fn called<'a>(participants: &'a [Participant], name: &str) -> Option<&'a Participant> {
+    let mut named = participants.iter().filter(|p| p.answers_to(name));
+    named.clone().find(|p| !p.left).or_else(|| named.next())
+}
+
+/// Every group the participants still in the council are in, once each.
+fn groups_of(participants: &[Participant]) -> Vec<&str> {
+    let mut all: Vec<&str> = Vec::new();
+    for g in participants
+        .iter()
+        .filter(|p| !p.left)
+        .flat_map(|p| &p.groups)
+    {
+        if !all.iter().any(|known| known.eq_ignore_ascii_case(g)) {
+            all.push(g);
+        }
+    }
+    all
+}
+
+/// Says that `name` is nobody in the council, with the names that are: its participants', and its
+/// groups' where a group fits too.
+fn nobody(participants: &[Participant], name: &str, or_group: bool) -> String {
+    let labels: Vec<&str> = participants
+        .iter()
+        .filter(|p| !p.left)
+        .map(|p| p.label.as_str())
+        .collect();
+    let what = if or_group {
+        "participant or group"
+    } else {
+        "participant"
+    };
+    if labels.is_empty() {
+        return format!("no {what} is called {name}: nobody is in the council");
+    }
+    let mut said = format!(
+        "no {what} is called {name}: the participants are {}",
+        labels.join(", ")
+    );
+    let groups = groups_of(participants);
+    if or_group && !groups.is_empty() {
+        put!(said, ", and the groups are {}", groups.join(", "));
+    }
+    said
 }
 
 /// Who a message is for.
@@ -263,19 +397,63 @@ pub enum Target {
     Named(Vec<String>),
 }
 
+/// What may follow a name in a sentence without being part of it.
+const AFTER_A_NAME: [char; 6] = [',', '.', ':', ';', '!', '?'];
+
+/// Whether `text` opens with the whole of `name`, whatever its case. A space or the end follows
+/// it, after any mark of `AFTER_A_NAME`, or a mark of a script that leaves no space, as `，` does.
+fn opens_with(text: &str, name: &str) -> bool {
+    let Some(after) = text
+        .get(..name.len())
+        .filter(|start| start.eq_ignore_ascii_case(name))
+        .and_then(|_| text.get(name.len()..))
+    else {
+        return false;
+    };
+    after.starts_with(|c: char| !c.is_ascii() && !c.is_alphanumeric())
+        || after
+            .trim_start_matches(AFTER_A_NAME)
+            .chars()
+            .next()
+            .is_none_or(char::is_whitespace)
+}
+
 /// Who `text` addresses: each `@name` at the start of a word, or everyone when it names none
-/// or names `@all`. The text itself goes as written.
+/// or names `@all`. A name of one of `participants` or of its group is read whole, however many
+/// words it has, the longest that fits first; any other is the one word after the `@`. The text
+/// itself goes as written.
 #[must_use]
-pub fn target_of(text: &str) -> Target {
-    let named: Vec<String> = text
-        .split_whitespace()
-        .filter_map(|w| w.strip_prefix('@'))
-        .map(|w| {
-            w.trim_end_matches([',', '.', ':', ';', '!', '?'])
-                .to_owned()
-        })
-        .filter(|w| !w.is_empty())
+pub fn target_of(text: &str, participants: &[Participant]) -> Target {
+    let mut known: Vec<&str> = participants
+        .iter()
+        .filter(|p| !p.left)
+        .flat_map(|p| [p.label.as_str(), p.id.as_str()])
+        .chain(groups_of(participants))
+        .filter(|name| !name.is_empty())
         .collect();
+    known.sort_by_key(|name| std::cmp::Reverse(name.len()));
+    let mut named: Vec<String> = Vec::new();
+    let mut starts_a_word = true;
+    for (at, c) in text.char_indices() {
+        if c == '@' && starts_a_word {
+            let rest = &text[at + c.len_utf8()..];
+            let word = rest
+                .split_whitespace()
+                .next()
+                .filter(|_| !rest.starts_with(char::is_whitespace))
+                .unwrap_or_default()
+                .trim_end_matches(AFTER_A_NAME);
+            let name = known
+                .iter()
+                .copied()
+                .find(|name| opens_with(rest, name))
+                .unwrap_or(word);
+            if !name.is_empty() {
+                named.push(name.to_owned());
+            }
+        }
+        starts_a_word = c.is_whitespace();
+    }
     if named.is_empty() || named.iter().any(|n| n.eq_ignore_ascii_case("all")) {
         Target::All
     } else {
@@ -287,7 +465,7 @@ pub fn target_of(text: &str) -> Target {
 /// turns. A name that is a group reaches everyone in it.
 ///
 /// # Errors
-/// A name that is no participant and no group of one, so the owner hears it was nobody.
+/// A name that is no participant and no group of one, with the ones there are.
 pub fn reached<'a>(
     participants: &'a [Participant],
     target: &Target,
@@ -298,20 +476,13 @@ pub fn reached<'a>(
         Target::All => present,
         Target::Named(names) => {
             for n in names {
-                let known = present
-                    .iter()
-                    .any(|p| p.answers_to(n) || p.groups.iter().any(|g| g.eq_ignore_ascii_case(n)));
-                if !known {
-                    return Err(n.clone());
+                if !present.iter().any(|p| p.answers_to(n) || p.is_in(n)) {
+                    return Err(nobody(participants, n, true));
                 }
             }
             present
                 .into_iter()
-                .filter(|p| {
-                    names.iter().any(|n| {
-                        p.answers_to(n) || p.groups.iter().any(|g| g.eq_ignore_ascii_case(n))
-                    })
-                })
+                .filter(|p| names.iter().any(|n| p.answers_to(n) || p.is_in(n)))
                 .collect()
         }
     };
@@ -404,6 +575,12 @@ pub enum Entry {
         changed: Option<bool>,
         text: String,
     },
+    /// A participant was asked and gave no answer: its turn failed, or it could not be asked, and
+    /// why when the app was told.
+    Unanswered {
+        participant: String,
+        why: Option<String>,
+    },
     /// The plan was edited, or an edit was refused as made on an older revision.
     Edited {
         participant: String,
@@ -451,6 +628,7 @@ fn told(entry: &Entry, label: &dyn Fn(&str) -> String) -> Option<String> {
         Entry::Answered {
             participant, text, ..
         } => format!("{}: {}", label(participant), excerpt(text)),
+        Entry::Unanswered { participant, .. } => format!("{} gave no answer.", label(participant)),
         Entry::Edited {
             participant,
             from,
@@ -746,7 +924,7 @@ mod tests {
     }
 
     #[test]
-    fn every_default_changes_once_and_a_wrong_field_is_refused_by_its_name() {
+    fn every_default_changes_once_and_a_wrong_field_is_refused_with_what_fits() {
         let changed = Settings::default()
             .with(&json!({
                 "context": "transcript", "independentFirst": false, "turns": ["b", "a"],
@@ -774,9 +952,10 @@ mod tests {
         );
         for (wrong, name) in [
             (json!({ "pace": "fast" }), "pace"),
+            (json!({ "editing": { "mode": "some" } }), "editing.mode"),
             (
                 json!({ "editing": { "mode": "named", "editors": [] } }),
-                "editing.mode",
+                "editing.editors",
             ),
             (
                 json!({ "verifying": { "mode": "others", "count": 0 } }),
@@ -785,8 +964,14 @@ mod tests {
             (json!({ "budgetTokens": -1 }), "budgetTokens"),
             (json!({ "rounds": 3 }), "rounds"),
         ] {
-            assert_eq!(Settings::default().with(&wrong), Err(name.to_owned()));
+            let why = Settings::default().with(&wrong).unwrap_err();
+            assert!(why.contains(name), "{why}");
         }
+        let pace = Settings::default().with(&json!({ "pace": "fast" }));
+        assert_eq!(
+            pace,
+            Err("the setting pace is together, groups or sequential".to_owned())
+        );
     }
 
     #[test]
@@ -801,7 +986,7 @@ mod tests {
             ..Settings::default()
         };
         let ids = |t: &str| -> Vec<String> {
-            reached(&all, &target_of(t), &settings)
+            reached(&all, &target_of(t, &all), &settings)
                 .unwrap()
                 .iter()
                 .map(|p| p.id.clone())
@@ -812,9 +997,56 @@ mod tests {
         assert_eq!(ids("@red, look"), ["c", "a"]);
         assert_eq!(ids("@B: look"), ["b"]);
         assert_eq!(
-            reached(&all, &target_of("@nobody look"), &settings),
-            Err("nobody".to_owned())
+            reached(&all, &target_of("@nobody look", &all), &settings),
+            Err("no participant or group is called nobody: the participants are A, B, C, and the groups are red, blue".to_owned())
         );
+    }
+
+    #[test]
+    fn a_name_of_several_words_is_addressed_whole() {
+        let called = |id: &str, label: &str, groups: &[&str]| Participant {
+            label: label.into(),
+            ..member(id, groups)
+        };
+        let all = [
+            called("a", "Claude opus", &[]),
+            called("b", "Claude opus 2", &["the reviewers"]),
+            called("c", "Claude", &["the reviewers"]),
+        ];
+        let named = |t: &str| target_of(t, &all);
+        let one = |n: &str| Target::Named(vec![n.to_owned()]);
+        assert_eq!(named("@Claude opus, which store?"), one("Claude opus"));
+        assert_eq!(named("What now, @claude opus 2?"), one("Claude opus 2"));
+        assert_eq!(named("@Claude what now?"), one("Claude"));
+        assert_eq!(named("@the reviewers look"), one("the reviewers"));
+        assert_eq!(named("@Claudia look"), one("Claudia"));
+        assert_eq!(named("@Claude opus，用哪个？"), one("Claude opus"));
+        assert_eq!(named("Write to me@example.com or @ noon"), Target::All);
+    }
+
+    #[test]
+    fn settings_name_participants_by_id_and_refuse_a_name_that_is_nobodys() {
+        let mut all = [member("a", &[]), member("b", &[])];
+        let before = Settings::default();
+        let named = |editors: &[&str]| {
+            before
+                .with(&json!({ "editing": { "mode": "named", "editors": editors } }))
+                .unwrap()
+        };
+        assert_eq!(
+            named(&["B"]).naming(&all, &before).unwrap().editing,
+            Editing::Named(vec!["b".into()])
+        );
+        assert_eq!(
+            named(&["Zoe"]).naming(&all, &before),
+            Err("no participant is called Zoe: the participants are A, B".to_owned())
+        );
+        // One who left keeps its place, and a name kept before is never in the way of a change.
+        all[1].left = true;
+        assert!(named(&["b"]).naming(&all, &before).is_ok());
+        let kept = named(&["Zoe"]);
+        let slower = kept.with(&json!({ "pace": "sequential" })).unwrap();
+        assert!(slower.naming(&all, &kept).is_ok());
     }
 
     #[test]

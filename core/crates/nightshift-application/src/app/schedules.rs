@@ -25,6 +25,7 @@ use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::scheduled::{self, Schedule, Start};
 
 use super::contract::{list, value, values};
+use super::plugin::NoCopy;
 use super::projects::{self, State};
 use super::records::{file_names, has_extension, text, RecordError};
 use super::verbs::{self, VerbError};
@@ -42,8 +43,8 @@ const NEEDS_WORKER: &str = "work a plan unattended";
 pub enum ScheduleError {
     /// The request cannot be done as asked, in words a person reads.
     Invalid(String),
-    /// No plugin copy is installed.
-    PluginMissing,
+    /// No copy of the plugin can do it.
+    NoCopy(NoCopy),
     /// `ns schedule` refused, in its own words.
     Refused(String),
     /// A record cannot be read.
@@ -53,7 +54,7 @@ pub enum ScheduleError {
 impl From<VerbError> for ScheduleError {
     fn from(e: VerbError) -> Self {
         match e {
-            VerbError::PluginMissing => Self::PluginMissing,
+            VerbError::NoCopy(why) => Self::NoCopy(why),
             VerbError::Refused { stderr, .. } => Self::Refused(stderr.trim().to_owned()),
         }
     }

@@ -270,11 +270,7 @@ fn dispatched(args: &[String]) -> u8 {
         "help" => {
             println!("ns <verb> [args…] — host {host}\n");
             let mut plain = Vec::new();
-            for name in verbs::names().chain([
-                crate::UI_VERB,
-                crate::INSTALL_CORE_VERB,
-                crate::INSTALL_UI_VERB,
-            ]) {
+            for name in verbs::commands() {
                 let about = verbs::about(name);
                 if about.is_empty() {
                     plain.push(name);
@@ -307,7 +303,7 @@ fn dispatched(args: &[String]) -> u8 {
     }
     select_shift(&ws);
     let Some(target) = verbs::find(verb) else {
-        eprintln!("ns: no verb {verb} on {host} — run ns help for this host's verbs");
+        eprintln!("ns: {}", verbs::no_command(verb));
         return 1;
     };
     let args = with_defaults(verb, rest, &ws, &host);

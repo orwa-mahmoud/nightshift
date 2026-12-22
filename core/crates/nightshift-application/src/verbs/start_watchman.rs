@@ -2,11 +2,14 @@
 //! Exit 0 armed, a live watchman already watches the site or the owner turned it off, 1 usage or
 //! resolve, 2 did not arm.
 
+use std::fmt::{Display, Write as _};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
+use nightshift_domain::put;
+use nightshift_infra::said::{Said, Value, Words};
 use nightshift_infra::site::Site;
 use nightshift_infra::watchman_start::{holder, live_for_project, penned, turned_off, unseen};
 use nightshift_infra::worker::{connection, CONNECTION_ENV};
@@ -18,6 +21,106 @@ const USAGE: &str = include_str!("../../usage/start-watchman.txt");
 const SAYS: &str = "start-watchman: ";
 /// How often a watchman on its way out is looked at again, a tenth of a second apart.
 const STANDS_DOWN_TRIES: u32 = 20;
+/// What comes between this verb's reason and the last line the watchman wrote.
+const LAST: &str = ": ";
+
+/// Why a watchman did not arm, in a sentence printed for a person and read back by the app: the key
+/// a page words it from, and its English around the values it names.
+struct Sentence {
+    key: &'static str,
+    values: &'static [&'static str],
+    /// What comes before each value, and what comes after the last one.
+    around: &'static [&'static str],
+}
+
+const NOT_CREATED: Sentence = Sentence {
+    key: "watchNotCreated",
+    values: &["path", "error"],
+    around: &["", " was not created: ", ""],
+};
+const NOT_WRITTEN: Sentence = Sentence {
+    key: "watchNotWritten",
+    values: &["path", "error"],
+    around: &["", " was not written: ", ""],
+};
+const NOT_STARTED: Sentence = Sentence {
+    key: "watchNotStarted",
+    values: &["error"],
+    around: &["the watchman could not be started: ", ""],
+};
+const EXITED: Sentence = Sentence {
+    key: "watchExited",
+    values: &["status"],
+    around: &["the watchman exited before it armed (status ", ")"],
+};
+const LATE: Sentence = Sentence {
+    key: "watchLate",
+    values: &[],
+    around: &["the watchman did not arm within 15 seconds and was stopped"],
+};
+const CORE_MISSING: Sentence = Sentence {
+    key: "watchCoreMissing",
+    values: &["folder"],
+    around: &["the Nightshift core is not installed in ", ""],
+};
+
+/// The ones that open with words of their own come first: the others open with a path, and would
+/// read any sentence that holds their words.
+const SENTENCES: [&Sentence; 6] = [
+    &EXITED,
+    &LATE,
+    &NOT_STARTED,
+    &CORE_MISSING,
+    &NOT_CREATED,
+    &NOT_WRITTEN,
+];
+
+impl Sentence {
+    fn says(&self, values: &[&dyn Display]) -> String {
+        let mut text = self.around[0].to_owned();
+        for (value, after) in values.iter().zip(&self.around[1..]) {
+            put!(text, "{value}{after}");
+        }
+        text
+    }
+
+    /// What a page words `text` from when it opens with this sentence, and what comes after it.
+    fn read<'a>(&self, text: &'a str) -> Option<(Words, &'a str)> {
+        let mut rest = text.strip_prefix(self.around[0])?;
+        let mut values = Vec::new();
+        for (name, after) in self.values.iter().zip(&self.around[1..]) {
+            let (value, next) = match *after {
+                "" => (rest, ""),
+                after => rest.split_once(after)?,
+            };
+            values.push((*name, Value::Text(value.to_owned())));
+            rest = next;
+        }
+        let key = self.key.to_owned();
+        Some((Words { key, values }, rest))
+    }
+}
+
+/// `why` a watchman did not arm, as [`why_not_armed`] gives it, with what a page words it from: one
+/// of the sentences with the last line the watchman wrote, or everything as it was said.
+pub(crate) fn not_armed(why: String) -> Said {
+    let quoted = |said: &str| ("said", Value::Text(said.to_owned()));
+    let words = match SENTENCES.iter().find_map(|sentence| sentence.read(&why)) {
+        Some((words, "")) => words,
+        Some((words, rest)) => Words {
+            key: "watchLastLine".to_owned(),
+            values: vec![
+                ("why", Value::Words(words)),
+                quoted(rest.strip_prefix(LAST).unwrap_or(rest)),
+            ],
+        },
+        None => Words {
+            key: "watchQuoted".to_owned(),
+            values: vec![quoted(&why)],
+        },
+    };
+    Said { text: why, words }
+}
 
 fn fail(message: &str, code: u8) -> u8 {
     eprintln!("start-watchman: {message}");
@@ -63,7 +166,7 @@ pub(crate) fn why_not_armed(said: &str) -> String {
         .lines()
         .rfind(|line| !own(line) && !line.trim().is_empty())
     {
-        Some(last) => format!("{why}: {}", last.trim()),
+        Some(last) => format!("{why}{LAST}{}", last.trim()),
         None => why.to_owned(),
     }
 }
@@ -156,7 +259,7 @@ pub fn run(args: &[String]) -> u8 {
         return fail("--project is required", 1);
     }
     if !hosts::known(&host) {
-        return fail(&super::unknown_host(), 1);
+        return fail(&super::unknown_host(&host), 1);
     }
     let root = plugin_root();
     let owner = hosts::installing_host(&root);
@@ -178,10 +281,7 @@ pub fn run(args: &[String]) -> u8 {
         return no_records();
     }
     let Some(core) = nightshift_infra::plugin::core_exe(&root) else {
-        return fail(
-            &format!("the Nightshift core is not installed in {}", root.display()),
-            1,
-        );
+        return fail(&CORE_MISSING.says(&[&root.display()]), 1);
     };
     let Ok(site) = Site::open(&ws, named) else {
         return no_records();
@@ -259,11 +359,7 @@ fn wait_until_armed(
             let code = status
                 .code()
                 .map_or_else(|| "signal".to_owned(), |c| c.to_string());
-            return Err(did_not_arm(
-                &format!("the watchman exited before it armed (status {code})"),
-                output,
-                output_from,
-            ));
+            return Err(did_not_arm(&EXITED.says(&[&code]), output, output_from));
         }
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -273,11 +369,7 @@ fn wait_until_armed(
     {
         eprintln!("start-watchman: the watchman {id} was not stopped");
     }
-    Err(did_not_arm(
-        "the watchman did not arm within 15 seconds and was stopped",
-        output,
-        output_from,
-    ))
+    Err(did_not_arm(&LATE.says(&[]), output, output_from))
 }
 
 fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) -> u8 {
@@ -305,7 +397,7 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
     }
     for dir in [output.parent(), log.parent()].into_iter().flatten() {
         if let Err(e) = fs::create_dir_all(dir) {
-            return fail(&format!("{} was not created: {e}", dir.display()), 2);
+            return fail(&NOT_CREATED.says(&[&dir.display(), &e]), 2);
         }
     }
     let env = match connection_env(site, host) {
@@ -326,7 +418,7 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
         ws.display()
     );
     if let Err(e) = nightshift_infra::write::append(&output, &line) {
-        return fail(&format!("{} was not written: {e}", output.display()), 2);
+        return fail(&NOT_WRITTEN.says(&[&output.display(), &e]), 2);
     }
     let output_from = fs::read_to_string(&output).map_or(0, |t| t.lines().count());
     let mut argv = vec![
@@ -346,13 +438,7 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
     let dir = std::env::current_dir().unwrap_or_else(|_| ws.to_path_buf());
     let mut child = match process::detach(&dir, Some(&output), &argv, &env) {
         Ok(c) => c,
-        Err(e) => {
-            return did_not_arm(
-                &format!("the watchman could not be started: {e}"),
-                &output,
-                output_from,
-            )
-        }
+        Err(e) => return did_not_arm(&NOT_STARTED.says(&[&e]), &output, output_from),
     };
     let id = child.id().to_string();
     match wait_until_armed(
@@ -374,5 +460,45 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
             0
         }
         Err(code) => code,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// The key and values of the reason an answer of `ns start-watchman` comes down to.
+    fn told(answer: &str) -> serde_json::Value {
+        not_armed(why_not_armed(answer)).words.json()
+    }
+
+    #[test]
+    fn a_reason_is_read_back_with_the_values_it_was_printed_with() {
+        let printed = |why: &str| format!("{SAYS}{why}\n");
+        let blocked = NOT_WRITTEN.says(&[&"/work/watchman.log", &"Is a directory"]);
+        assert_eq!(
+            told(&printed(&blocked)),
+            json!({ "key": "watchNotWritten", "values": {
+                "path": "/work/watchman.log", "error": "Is a directory"
+            } })
+        );
+        assert_eq!(
+            told(&printed(&LATE.says(&[]))),
+            json!({ "key": "watchLate", "values": {} })
+        );
+        let with_last_line = format!("{}the lock is held\n", printed(&EXITED.says(&[&3])));
+        assert_eq!(
+            told(&with_last_line),
+            json!({ "key": "watchLastLine", "values": {
+                "why": { "key": "watchExited", "values": { "status": "3" } },
+                "said": "the lock is held"
+            } })
+        );
+        assert_eq!(
+            told(&printed("--project is required")),
+            json!({ "key": "watchQuoted", "values": { "said": "--project is required" } })
+        );
     }
 }

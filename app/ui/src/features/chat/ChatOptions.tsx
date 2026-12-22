@@ -1,6 +1,7 @@
 import { DEFAULT_SHOW_TOOL_CALLS } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Popover, Stack, Switch, Tooltip } from "@mantine/core";
+import { useFailureText } from "@shared/api/failure";
 import { useSettings, useUpdateSettings } from "@shared/settings/use-settings";
 import { IconDots } from "@tabler/icons-react";
 import { type ReactNode, useState } from "react";
@@ -12,6 +13,7 @@ const WIDTH = 320;
 /** What a person sets now and then for a conversation, out of the way until asked for. */
 export const ChatOptions = ({ children }: Readonly<{ children?: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
+  const failure = useFailureText();
   const settings = useSettings();
   const update = useUpdateSettings();
   const [opened, setOpened] = useState(false);
@@ -32,6 +34,7 @@ export const ChatOptions = ({ children }: Readonly<{ children?: ReactNode }>) =>
             label={t("tools.show")}
             checked={settings.data?.settings.showToolCalls ?? DEFAULT_SHOW_TOOL_CALLS}
             onChange={(event) => { update.mutate({ showToolCalls: event.currentTarget.checked }); }}
+            error={update.isError ? failure(update.error) : undefined}
           />
           {children}
         </Stack>

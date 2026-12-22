@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 use std::slice;
 
 use nightshift_domain::catalog as cat;
+use nightshift_domain::fits;
 
-use crate::catalog::{blocked, hidden_in, hides, order_in, HIDDEN_FILE, ORDER_FILE};
+use crate::catalog::{blocked, hidden_in, hides, keys_held, order_in, HIDDEN_FILE, ORDER_FILE};
 use crate::state_dir::{is_plain_file, is_plain_folder};
 
 /// Why a change was not made.
@@ -44,6 +45,21 @@ fn checked(key: &str) -> Result<(), Stop> {
             "{key} is not a key: lowercase words joined by hyphens, folders joined by /"
         )))
     }
+}
+
+/// That `dir` holds no entry `key` of its own, or with `folder` no folder of that key, and the ones
+/// it holds.
+fn missing(dir: &Path, key: &str, folder: bool) -> Stop {
+    let kind = if folder {
+        fits::FOLDER
+    } else {
+        fits::FOLDER_ENTRY
+    };
+    Stop::Missing(format!(
+        "in {} {}",
+        dir.display(),
+        kind.refusal(key, keys_held(dir, folder))
+    ))
 }
 
 fn inside(dir: &Path, key: &str) -> PathBuf {
@@ -131,18 +147,14 @@ pub fn move_key(
         }
         let (was, now) = (inside(dir, from), inside(dir, to));
         if !is_plain_folder(&was) {
-            return Err(Stop::Missing(format!(
-                "no folder {from} in {}",
-                dir.display()
-            )));
+            return Err(missing(dir, from, true));
         }
         free(&now)?;
         open_way(dir, &now)?;
         fs::rename(&was, &now).map_err(|e| io("moving", &was, &e))?;
         return Ok((was, now));
     }
-    let was = entry_file(dir, from)
-        .ok_or_else(|| Stop::Missing(format!("no entry {from} in {}", dir.display())))?;
+    let was = entry_file(dir, from).ok_or_else(|| missing(dir, from, false))?;
     if to == from {
         return Err(Stop::Taken(format!("{from} is already there")));
     }
@@ -196,17 +208,13 @@ pub fn save(dir: &Path, key: &str, text: &str, rule: &str) -> Result<PathBuf, St
 pub fn delete(dir: &Path, key: &str, folder: bool) -> Result<PathBuf, Stop> {
     checked(key)?;
     if !folder {
-        let file = entry_file(dir, key)
-            .ok_or_else(|| Stop::Missing(format!("no entry {key} in {}", dir.display())))?;
+        let file = entry_file(dir, key).ok_or_else(|| missing(dir, key, false))?;
         fs::remove_file(&file).map_err(|e| io("removing", &file, &e))?;
         return Ok(file);
     }
     let at = inside(dir, key);
     if !is_plain_folder(&at) {
-        return Err(Stop::Missing(format!(
-            "no folder {key} in {}",
-            dir.display()
-        )));
+        return Err(missing(dir, key, true));
     }
     let readme = format!("{}.md", cat::GROUP);
     let held: Vec<PathBuf> = fs::read_dir(&at)

@@ -89,6 +89,7 @@ describe("asking before an agent's change", () => {
       if (url.endsWith("/shifts/night")) return Response.json(NIGHT);
       if (url.endsWith("/shifts/night-review-cc33")) return Response.json(REVIEWER);
       if (url.endsWith("/shifts/night/timeline")) return Response.json(AT_WORK);
+      if (url === "/api/projects/p1/drafts") return Response.json({ drafts: [{ id: "d2", title: "Export first" }], unreadable: [] });
       if (url === "/api/agents") return Response.json(overviewOf(["claude"]));
       if (url === "/api/agents/claude") return Response.json(agentOf("claude"));
       return Response.json({});
@@ -154,6 +155,26 @@ describe("asking before an agent's change", () => {
     expect(card).toHaveTextContent("It starts nothing new after 3 hours");
   });
 
+  it("names the council and who a message to it goes to, never their ids", async () => {
+    open(held("council.message", { text: "Which one is safer?", action: "compare", to: ["seat-ana"] }, { about: { projectId: "p1", records: ["Export plan"], subject: "Export plan", names: { "seat-ana": "Ana" } } }));
+    const card = await screen.findByTestId("approval");
+    expect(card).toHaveTextContent("Export plan");
+    expect(card).toHaveTextContent("Ana");
+    expect(card).not.toHaveTextContent("seat-ana");
+  });
+
+  it("says a disputed action by what it did, never by its id", async () => {
+    open(held("attestation.dispute", { actionId: "act-7f3", reason: "Nobody approved this" }, { about: { projectId: "p1", records: [], subject: null, names: { "act-7f3": "plan.approved" } } }));
+    const card = await screen.findByTestId("approval");
+    expect(card).toHaveTextContent("Approve a plan");
+    expect(card).not.toHaveTextContent("act-7f3");
+  });
+
+  it("says what a change touches when the record's name could not be read", async () => {
+    open(held("session.delete", { sessionIds: ["s7"] }, { about: { projectId: null, records: [], subject: null } }));
+    expect(await screen.findByTestId("approval")).toHaveTextContent("s7");
+  });
+
   it("asks over the app for what no conversation holds, and takes Escape as a no to it alone", async () => {
     asks = [{ ...DECISION, sessionId: null }];
     renderWithProviders(<ShiftTargetProvider value={ShiftTarget}><FormBehind /><ApprovalPrompt /><Cards /></ShiftTargetProvider>);
@@ -179,6 +200,16 @@ describe("asking before an agent's change", () => {
     await waitFor(() => { expect(run).toHaveBeenCalledTimes(1); });
     catalog.setPolicy("destructive");
     expect(await execute("two")).toBe(RECEIPT_STATUSES.executed);
+  });
+
+  it("tells a new draft that waits for another apart from a change to that other one", async () => {
+    const catalog = open();
+    catalog.register({ descriptor: held("draft.save", {}).descriptor, run: vi.fn() });
+    await act(async () => { await catalog.execute({ key: "draft.save", args: { projectId: "p1", title: "Night mode", after: ["d2"] }, idempotencyKey: "new" }); });
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Write a new draft");
+    expect(dialog).toHaveTextContent("Export first");
+    expect(screen.queryByTestId("approval-record")).toBeNull();
   });
 
   it("lists what a conversation may change without asking in its mode's menu, until it is taken back", async () => {

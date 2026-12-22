@@ -117,6 +117,24 @@ pub(crate) fn with_at_once(words: &str, to: u64) -> String {
     }
 }
 
+/// Why the words a person wrote for a plan's Builders cannot be taken.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Misworded {
+    /// They do not say how many may work at once, and then the agents.
+    Form,
+    /// An entry cannot be read.
+    Entry(Unreadable),
+}
+
+impl fmt::Display for Misworded {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Form => f.write_str("write how many may work at once, or none, then the agents: at most 3 at once: 2 × claude"),
+            Self::Entry(why) => why.fmt(f),
+        }
+    }
+}
+
 /// How many agents may work at once, and each entry after the colon, read on its own.
 pub(crate) type Named = (u64, Vec<Result<(u64, Assignment), Unreadable>>);
 
@@ -139,20 +157,19 @@ impl Builders {
         words: &str,
         known: &dyn Fn(&str) -> bool,
         name_ok: &dyn Fn(&str) -> bool,
-    ) -> Result<Self, String> {
-        let form = "write how many may work at once, or none, then the agents: at most 3 at once: 2 × claude";
-        let (at_once, named) = Self::read(words, known, name_ok).ok_or(form)?;
+    ) -> Result<Self, Misworded> {
+        let (at_once, named) = Self::read(words, known, name_ok).ok_or(Misworded::Form)?;
         let head = words.split(':').next().unwrap_or_default().trim();
         let says_only_a_number = head.parse::<u64>().is_ok()
             || head == format!("at most {at_once} at once")
             || at_once == 0;
         if !says_only_a_number {
-            return Err(form.to_owned());
+            return Err(Misworded::Form);
         }
         let seats = named
             .into_iter()
             .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| e.to_string())?;
+            .map_err(Misworded::Entry)?;
         Ok(Self { at_once, seats })
     }
 

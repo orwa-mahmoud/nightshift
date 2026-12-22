@@ -10,7 +10,7 @@
     "nobody"
   ],
   "stdout": {
-    "text": "refuse worker custom agent nobody is not defined in rules.json\nrepair define it under agents.custom in rules.json, or work the item in the shift itself\n"
+    "text": "refuse worker there is no agent named nobody; agents: antigravity, claude, codex, cursor, echoer\nrepair name one of them, define it under agents.custom in rules.json, or work the item in the shift itself\n"
   },
   "stderr": {
     "text": ""

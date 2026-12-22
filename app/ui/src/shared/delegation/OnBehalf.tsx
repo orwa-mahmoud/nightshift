@@ -4,14 +4,16 @@ import { REQUESTER } from "@contracts/delegation";
 import { NAMESPACES } from "@core/constants";
 import { Group, Stack, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
-import { useCharacterLookup } from "../characters/characters";
+import { spokenId } from "../agents/model-families";
+import { useAgentTitle } from "../agents/use-agents";
 import { useDelegations } from "./api";
+import { useCharacterName } from "./use-names";
 
 /** A representative's name: its character's, or the assistant with none. */
 export const useRepresentativeName = (): ((representative: string | null) => string) => {
   const { t } = useTranslation(NAMESPACES.delegation);
-  const lookup = useCharacterLookup();
-  return (representative) => (representative === null ? t("who.noCharacter") : (lookup(representative)?.name ?? representative));
+  const characterName = useCharacterName();
+  return (representative) => (representative === null ? t("who.noCharacter") : characterName(representative));
 };
 
 const Line = ({ label, value, part }: Readonly<{ label: string; value: string; part: string }>) => (
@@ -19,7 +21,7 @@ const Line = ({ label, value, part }: Readonly<{ label: string; value: string; p
     <Text size="xs" c="dimmed">
       {label}
     </Text>
-    <Text size="xs" fw={500} truncate>
+    <Text size="xs" fw={500} truncate dir="auto">
       {value}
     </Text>
   </Group>
@@ -37,6 +39,7 @@ export const OnBehalfLines = ({ onBehalf, allowedBy }: Readonly<{ onBehalf: OnBe
   };
   const allowed = allower();
   const nameOf = useRepresentativeName();
+  const titleOf = useAgentTitle();
   const requester = onBehalf.requester === REQUESTER ? t("who.you") : onBehalf.requester;
   if (onBehalf.agent === null) {
     return (
@@ -46,7 +49,7 @@ export const OnBehalfLines = ({ onBehalf, allowedBy }: Readonly<{ onBehalf: OnBe
       </Stack>
     );
   }
-  const agent = onBehalf.agent.model === null ? onBehalf.agent.host : `${onBehalf.agent.host} · ${onBehalf.agent.model}`;
+  const agent = [titleOf(onBehalf.agent.host), ...(onBehalf.agent.model === null ? [] : [spokenId(onBehalf.agent.model)])].join(" · ");
   return (
     <Stack gap={0} data-testid="on-behalf">
       <Line part="requester" label={t("who.requester")} value={requester} />

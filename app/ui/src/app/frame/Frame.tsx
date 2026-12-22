@@ -17,11 +17,13 @@ import { ApprovalPrompt } from "../ApprovalPrompt";
 import { FrameActions } from "../FrameActions";
 import { useBeside } from "../use-beside";
 import { AgentActions } from "@features/agents/AgentActions";
+import { ManageAgentActions } from "@features/agents/ManageAgentActions";
 import { DecisionActions } from "@features/decisions/DecisionActions";
 import { DraftActions } from "@features/drafts/DraftActions";
 import { FindingActions } from "@features/findings/FindingActions";
 import { ManagePlanActions } from "@features/plans/ManagePlanActions";
 import { PlanActions } from "@features/plans/PlanActions";
+import { SettingsActions } from "@features/settings/SettingsActions";
 import { RepresentativeActions } from "../RepresentativeActions";
 import { UpdateActions } from "@shared/updates/UpdateActions";
 import { GuidedHighlight } from "./GuidedHighlight";
@@ -96,8 +98,10 @@ export const Frame = () => {
       <PlanActions />
       <ManagePlanActions />
       <AgentActions />
+      <ManageAgentActions />
       <DraftActions />
       <FindingActions />
+      <SettingsActions />
       <HistoryRulesActions />
       <UpdateActions />
       <GuidedHighlight />

@@ -10,8 +10,9 @@ use std::process::{Command, Stdio};
 use nightshift_domain::retention::{self as rules, LogLine, Logged, MANIFEST_FILE};
 
 use super::apply::{append_log, line};
-use super::{inside, rel_of, walk, Unit, ITEMS_FILE};
+use super::{inside, rel_of, walk, Left, Unit, ITEMS_FILE};
 use crate::lock::PidLock;
+use crate::said::{said, Said};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 
@@ -22,7 +23,7 @@ pub struct Exported {
     pub files: usize,
     /// The items it holds, by path under the state folder.
     pub items: Vec<String>,
-    pub skipped: Vec<(String, String)>,
+    pub skipped: Vec<Left>,
 }
 
 fn tar(args: &[&std::ffi::OsStr]) -> Result<(), String> {
@@ -155,20 +156,51 @@ pub fn export(
     _held: &PidLock,
     units: &[&Unit],
     dir: &Path,
-) -> Result<Exported, String> {
+) -> Result<Exported, Said> {
     let ns = site.state().root();
-    fs::create_dir_all(dir).map_err(|e| format!("{} was not created: {e}", dir.display()))?;
-    let dir = crate::paths::resolved(dir)
-        .map_err(|e| format!("{} does not resolve: {e}", dir.display()))?;
+    let dir = fs::create_dir_all(dir)
+        .and_then(|()| crate::paths::resolved(dir))
+        .map_err(|e| {
+            said!(
+                "exportFolder",
+                "the folder {folder} cannot hold an export: {why}",
+                folder = dir.display(),
+                why = e
+            )
+        })?;
     if crate::paths::resolved(ns).is_ok_and(|n| dir.starts_with(n)) {
-        return Err(format!(
-            "an export inside {}/ could be removed with what it keeps",
-            site.records_name()
+        return Err(said!(
+            "exportInside",
+            "an export inside {records}/ could be removed with what it keeps",
+            records = site.records_name()
         ));
     }
     let archive_rel = crate::archive::root(site)
         .and_then(|r| rel_of(ns, &r))
-        .ok_or("the archive root does not resolve, so the export could not be recorded")?;
+        .ok_or_else(|| {
+            said!(
+                "exportNoArchive",
+                "the archive root does not resolve, so the export could not be recorded"
+            )
+        })?;
+    written(site, units, &dir, &archive_rel).map_err(|why| {
+        said!(
+            "exportFailed",
+            "the export did not finish, so nothing counts as exported: {why}",
+            why = why
+        )
+    })
+}
+
+/// The archive of `units` written in `dir`, checked, named, and recorded in the log under the
+/// archive root `archive_rel`.
+fn written(
+    site: &Site,
+    units: &[&Unit],
+    dir: &Path,
+    archive_rel: &str,
+) -> Result<Exported, String> {
+    let ns = site.state().root();
     let mut done = Exported::default();
     let mut entries: Vec<(String, String)> = Vec::new();
     let mut items_text = String::new();
@@ -176,7 +208,11 @@ pub fn export(
         if let Some(l) = u.links.first() {
             done.skipped.push((
                 u.rel.clone(),
-                format!("it holds the link {l}, which an export never carries"),
+                said!(
+                    "leftHoldsLink",
+                    "it holds the link {link}, which an export never carries",
+                    link = l
+                ),
             ));
             continue;
         }
@@ -204,15 +240,13 @@ pub fn export(
         name = format!("nightshift-retention-{}-{n}", crate::clock::utc_stamp());
         n += 1;
     }
-    let staging = fresh_dir(&dir, &format!(".{name}.staging"))?;
+    let staging = fresh_dir(dir, &format!(".{name}.staging"))?;
     let partial = dir.join(format!("{name}.tar.gz.partial"));
     let finished = pack(&staging, &partial, ns, &entries, &items_text);
     cleanup(&staging);
     if let Err(e) = finished {
         cleanup(&partial);
-        return Err(format!(
-            "the export did not verify, so nothing counts as exported: {e}"
-        ));
+        return Err(e);
     }
     let archive = dir.join(format!("{name}.tar.gz"));
     fs::rename(&partial, &archive)
@@ -233,7 +267,7 @@ pub fn export(
             )
         })
         .collect();
-    append_log(site, &archive_rel, &log)?;
+    append_log(site, archive_rel, &log)?;
     Ok(done)
 }
 
@@ -243,7 +277,7 @@ pub struct Restored {
     pub archive: String,
     pub files: usize,
     pub restored: Vec<String>,
-    pub skipped: Vec<(String, String)>,
+    pub skipped: Vec<Left>,
 }
 
 /// Put an export back into this workspace's state folder: the whole archive is read and checked
@@ -253,11 +287,22 @@ pub struct Restored {
 ///
 /// # Errors
 /// The archive cannot be read or does not match its manifest, or a file could not be written.
-pub fn restore(site: &Site, _held: &PidLock, archive: &Path) -> Result<Restored, String> {
+pub fn restore(site: &Site, _held: &PidLock, archive: &Path) -> Result<Restored, Said> {
     let ns = site.state().root();
     if !is_plain_file(archive) {
-        return Err(format!("{} is not an export file", archive.display()));
+        return Err(said!(
+            "restoreNotAFile",
+            "{archive} is not an export file",
+            archive = archive.display()
+        ));
     }
+    let failed = |why: String| {
+        said!(
+            "restoreFailed",
+            "the restore did not finish: {why}",
+            why = why
+        )
+    };
     let base = std::env::temp_dir();
     let work = fresh_dir(
         &base,
@@ -266,7 +311,8 @@ pub fn restore(site: &Site, _held: &PidLock, archive: &Path) -> Result<Restored,
             std::process::id(),
             crate::clock::utc_stamp()
         ),
-    )?;
+    )
+    .map_err(failed)?;
     let listed = tar(&[
         "-xzf".as_ref(),
         archive.as_os_str(),
@@ -275,9 +321,11 @@ pub fn restore(site: &Site, _held: &PidLock, archive: &Path) -> Result<Restored,
     ])
     .and_then(|()| check_extracted(&work))
     .map_err(|e| {
-        format!(
-            "{} does not match its manifest, so nothing was restored: {e}",
-            archive.display()
+        said!(
+            "restoreMismatch",
+            "{archive} does not match its manifest, so nothing was restored: {why}",
+            archive = archive.display(),
+            why = e
         )
     });
     let listed = match listed {
@@ -302,17 +350,19 @@ pub fn restore(site: &Site, _held: &PidLock, archive: &Path) -> Result<Restored,
         .iter()
         .try_for_each(|(digest, rel)| restore_file(site, &work, (digest, rel), &mut done));
     cleanup(&work);
-    result?;
+    result.map_err(failed)?;
     let archive_rel = crate::archive::root(site)
         .and_then(|r| rel_of(ns, &r))
-        .ok_or("the archive root does not resolve, so the restore could not be recorded")?;
+        .ok_or_else(|| {
+            failed("the archive root does not resolve, so the restore could not be recorded".into())
+        })?;
     let log: Vec<LogLine> = items
         .iter()
         .filter(|i| done.restored.iter().any(|r| inside(i, r)))
         .map(|i| line(Logged::Restored, i, format!("from {}", done.archive)))
         .collect();
     if !log.is_empty() {
-        append_log(site, &archive_rel, &log)?;
+        append_log(site, &archive_rel, &log).map_err(failed)?;
     }
     Ok(done)
 }
@@ -333,17 +383,20 @@ fn restore_file(
     let dest = ns.join(rel);
     if let Ok(have) = fs::read(&dest) {
         let why = if rules::sha256_hex(&have) == digest {
-            "already there, unchanged"
+            said!("leftSame", "already there, unchanged")
         } else {
-            "a different file is there; restore never overwrites one"
+            said!(
+                "leftDifferent",
+                "a different file is there; restore never overwrites one"
+            )
         };
-        done.skipped.push((rel.to_owned(), why.into()));
+        done.skipped.push((rel.to_owned(), why));
         return Ok(());
     }
     if fs::symlink_metadata(&dest).is_ok() {
         done.skipped.push((
             rel.to_owned(),
-            "something other than a file is there".into(),
+            said!("leftNotFile", "something other than a file is there"),
         ));
         return Ok(());
     }

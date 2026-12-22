@@ -21,6 +21,8 @@ use nightshift_infra::state_dir::{is_plain_file, is_plain_folder};
 use nightshift_infra::workspace::workspace_root;
 use nightshift_infra::{clock, drafts, lease, unfinished, write};
 
+use crate::app::shifts;
+
 const USAGE: &str = include_str!("../../usage/repair.txt");
 /// The exit status of a repair the arguments do not describe.
 const USAGE_EXIT: u8 = 1;
@@ -29,6 +31,7 @@ pub(crate) const REFUSED: u8 = 2;
 /// The exit status of a repair the owner has to choose for: what to choose between was printed.
 pub(crate) const CHOOSE: u8 = 3;
 const PREFIX: &str = "repair";
+const ACTIONS: [&str; 3] = ["archive", "record", "hooks"];
 
 pub(super) enum Stop {
     Usage(String),
@@ -465,20 +468,28 @@ fn after_cut_writes(cut: String, check: bool, rest: Result<String, Stop>) -> Res
     }
 }
 
-/// What is said when no filing was cut short: the older records, when there are any.
+/// What is said when no filing was cut short: the older records, when there are any. A shift the
+/// project never had is refused.
 fn nothing_cut_short(a: &Args, site: &Site) -> Result<String, Stop> {
     let older = repair_older::file(site, &a.run, a.check)?;
     if !older.said.is_empty() {
         return older.ended(true);
     }
-    Ok(if a.run.is_empty() {
-        "ok archive nothing was interrupted; nothing changed\n".to_owned()
-    } else {
-        format!(
-            "ok archive nothing was interrupted for {}; nothing changed\n",
-            a.run
+    if a.run.is_empty() {
+        return Ok("ok archive nothing was interrupted; nothing changed\n".to_owned());
+    }
+    let all = shifts::all(site.workspace()).map_err(|e| {
+        refuse(
+            format!("archive the shifts cannot be read: {e:?}"),
+            "run ns doctor",
         )
-    })
+    })?;
+    shifts::named(&all, &a.run)
+        .map_err(|why| refuse(format!("archive {why}"), "name one of them with --shift"))?;
+    Ok(format!(
+        "ok archive nothing was interrupted for {}; nothing changed\n",
+        a.run
+    ))
 }
 
 /// The filings cut short, the folders left over and the older records, settled or said.
@@ -863,10 +874,7 @@ pub fn run(args: &[String]) -> u8 {
         "archive" => archive(&a),
         "record" => record(&a),
         "hooks" => hooks(&a),
-        "" => Err(Stop::Usage(
-            "an action is required: archive, record or hooks".into(),
-        )),
-        other => Err(Stop::Usage(format!("unknown action: {other}"))),
+        said => Err(Stop::Usage(super::no_action(said, &ACTIONS))),
     });
     match done {
         Ok(text) => {

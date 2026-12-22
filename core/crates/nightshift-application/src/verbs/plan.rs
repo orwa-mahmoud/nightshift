@@ -17,6 +17,9 @@ use nightshift_infra::{drafts, ids, plan_choice, trail, write};
 const USAGE: &str = include_str!("../../usage/plan.txt");
 const LOCK_TRIES: u32 = 20;
 
+/// What can be done with a waiting plan.
+const ACTIONS: [&str; 3] = ["rename", "duplicate", "delete"];
+
 /// A refusal: its exit status and what stood in the way.
 type Refusal = (u8, String);
 
@@ -55,8 +58,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
             Err(format!("name the plan to {}", a.action))
         }
         "rename" | "duplicate" | "delete" => Ok(a),
-        "" => Err("name what to do: rename, duplicate or delete".to_owned()),
-        other => Err(format!("unknown action: {other}")),
+        "" => Err(format!("name what to do: {}", ACTIONS.join(", "))),
+        other => Err(super::no_action(other, &ACTIONS)),
     }
 }
 
@@ -96,8 +99,7 @@ fn act(a: &Args) -> Result<String, Refusal> {
     } else {
         plans::find
     };
-    let plan = named(&site, &a.plan)
-        .ok_or_else(|| (2, format!("no waiting plan is called {}", a.plan)))?;
+    let plan = named(&site, &a.plan).ok_or_else(|| (2, plans::no_plan(&site, &a.plan)))?;
     match a.action.as_str() {
         "rename" => rename(&site, &plan, &a.to),
         "duplicate" => duplicate(&site, &plan, &a.to),

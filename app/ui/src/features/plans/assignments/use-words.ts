@@ -25,7 +25,7 @@ export const useAgentWords = (projectId: string) => {
     /** What an agent runs on when its own line does not say, and who says so. */
     inherited: (agent: PlanAgent | undefined): string => {
       const seat = agent === undefined ? null : seatOfAgent(agent);
-      if (agent === undefined || seat === null) return t("agents.coordinatorsChoice");
+      if (agent === undefined || seat === null) return t(agent?.place === PLAN_PLACES.coordinator ? "agents.startersChoice" : "agents.coordinatorsChoice");
       const from = agent.model?.from === ASSIGNMENT_ORIGINS.character ? ASSIGNMENT_ORIGINS.character : agent.host?.from;
       if (from === ASSIGNMENT_ORIGINS.coordinator) return t("agents.from.coordinator", { agent: nameOf(seat) });
       if (from === ASSIGNMENT_ORIGINS.character) return t("agents.from.character", { agent: nameOf(seat) });

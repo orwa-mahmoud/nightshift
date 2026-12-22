@@ -13,9 +13,13 @@ With no role and no item, prints the three project defaults, one line each:
   role <name> host <host> model <model> effort <effort>
 A flag that is present replaces that field. A flag that is absent leaves the
 field, and a role's fallback list and wait are left as they are. An empty
---host, --model or --effort clears that field. A host must be one this plugin
-knows. An effort with no model is refused. Changing a default is refused
-while any shift is armed: stop it, then set the default again.
+--host, --model or --effort clears that field. A host is one `ns hosts` lists.
+A Builder and a Reviewer can also be an agent the project adds under
+agents.custom, which takes no model or effort. An effort with no model is
+refused. Changing a default is refused while any shift is armed: stop it, then
+set the default again.
+A model its host did not list when `ns hosts` or the app last asked is taken, and
+said to be unlisted. An effort the listed model does not take is refused.
 
 With --item, prints that item's Builder, Review and Fallback lines:
   builder <text>

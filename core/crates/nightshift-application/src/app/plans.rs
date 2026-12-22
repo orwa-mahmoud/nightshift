@@ -8,6 +8,7 @@ use std::path::Path;
 use serde_json::{Map, Value};
 
 use nightshift_domain::assignment_places;
+use nightshift_domain::fits;
 use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::old_list::shift_folder;
 use nightshift_domain::plan_records::{self as records, Decision, Plan};
@@ -24,6 +25,7 @@ use nightshift_infra::work_target;
 use nightshift_infra::workspace::{records_folder, workspace_root};
 use nightshift_infra::worktree_cleanup;
 
+use super::plugin::NoCopy;
 use super::records::{
     archive_folder, folder_names, has_extension, in_folder, layout, text, RecordError,
 };
@@ -37,16 +39,19 @@ const SKIPPED: [&str; 4] = [
     nightshift_domain::layout::AGENTS_FOLDER,
     ".git",
 ];
-/// The answers `ns decide` takes; `dismiss` is for a notice alone.
-const ANSWERS: [&str; 7] = [
+/// The answers `ns decide` takes for a decision.
+pub(super) const ANSWERS: [&str; 6] = [
     "approve",
     "reject",
     "answer",
-    "follow-up",
+    FOLLOW_UP,
     "later",
     "ignore",
-    "dismiss",
 ];
+/// The answer that names a plan for the decision's item.
+pub(super) const FOLLOW_UP: &str = "follow-up";
+/// What `ns decide` takes for a notice alone.
+const DISMISS: &str = "dismiss";
 /// The exit status `ns decide` gives an answer that lost to an earlier one.
 const DECIDE_ANSWERED: i32 = 3;
 const ROLES: [&str; 3] = ["coordinator", "builder", "reviewer"];
@@ -62,8 +67,8 @@ pub enum PlansError {
     NotFound,
     /// The request cannot be done as asked.
     Invalid,
-    /// No plugin copy is installed.
-    PluginMissing,
+    /// No copy of the plugin can do it.
+    NoCopy(NoCopy),
     /// The plugin's verb refused, with its reason when it gave one a person can read.
     Refused(Option<String>),
     /// The decision already has an answer from someone else; it is carried, as it now stands.
@@ -88,7 +93,7 @@ impl From<RecordError> for PlansError {
 impl From<VerbError> for PlansError {
     fn from(e: VerbError) -> Self {
         match e {
-            VerbError::PluginMissing => Self::PluginMissing,
+            VerbError::NoCopy(why) => Self::NoCopy(why),
             VerbError::Refused { stderr, .. } => Self::Refused(verbs::reason(&stderr)),
         }
     }
@@ -536,7 +541,7 @@ fn in_catalog(site: &nightshift_infra::site::Site, field: &str, key: &str) -> Re
 /// request names by their keys, each left out the one in use.
 ///
 /// # Errors
-/// The request is not one, no plugin, or the verb refused.
+/// The request is not one, a waiting plan has that name, no plugin, or the verb refused.
 pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
     let f = object(body, &["name", "contract", "itemTemplate", "profile"])?;
     let name = line(f.get("name").ok_or(PlansError::Invalid)?)?
@@ -546,6 +551,11 @@ pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
         return Err(PlansError::Invalid);
     }
     let site = site(project)?;
+    if nightshift_infra::plans::titled(&site, &name).is_some() {
+        return Err(PlansError::Refused(Some(format!(
+            "a plan called {name} is waiting already; open that one, or give the new one another name"
+        ))));
+    }
     let mut args = base("plan-new", project);
     args.extend(["--name".to_owned(), name.clone()]);
     for (field, flag) in [
@@ -638,9 +648,10 @@ pub fn manage(project: &Path, key: &str, body: &Value) -> Result<Managed, PlansE
             Ok(Managed::Deleted(kept))
         }
         "item" => {
+            let item = plan_edits::item(f, &assign_ids(project, key)?)?;
             let to = destination(project, &word("to")?)?;
             let mut args = base("plan-item", project);
-            args.extend([word("item")?, "--from".to_owned(), key.to_owned()]);
+            args.extend([item, "--from".to_owned(), key.to_owned()]);
             args.extend(["--to".to_owned(), to.clone()]);
             if flag("copy") {
                 args.push("--copy".to_owned());
@@ -838,19 +849,35 @@ pub fn start_options(project: &Path, key: &str) -> Result<StartOptions, PlansErr
     })
 }
 
+/// Refuse an `id` no decision or notice can have, in words that name the open ones.
+fn check_open_id(project: &Path, id: &str, notices: bool) -> Result<(), PlansError> {
+    if is_item_id(id) {
+        return Ok(());
+    }
+    let open: Vec<String> = all_decisions(project)?
+        .iter()
+        .filter(|d| d.notice == notices && !d.archived && d.state.is_open())
+        .map(|d| fits::titled(&d.id, &d.title))
+        .collect();
+    let kind = if notices {
+        fits::NOTICE
+    } else {
+        fits::DECISION
+    };
+    Err(PlansError::Refused(Some(kind.refusal(id, open))))
+}
+
 /// Answer the decision `id`.
 ///
 /// # Errors
 /// The request is not one, no plugin, or the verb refused.
 pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansError> {
-    if !is_item_id(id) {
-        return Err(PlansError::Invalid);
-    }
     let f = object(body, &["answer", "by", "note", "plan", "submission"])?;
     let answer = line(f.get("answer").ok_or(PlansError::Invalid)?)?;
-    if !ANSWERS.contains(&answer.as_str()) {
+    if answer != DISMISS && !ANSWERS.contains(&answer.as_str()) {
         return Err(PlansError::Invalid);
     }
+    check_open_id(project, id, answer == DISMISS)?;
     let by = f
         .get("by")
         .map(line)
@@ -866,7 +893,7 @@ pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansE
     let submission = f.get("submission").map(line).transpose()?;
     if by.as_deref() == Some("")
         || plan_name.as_deref() == Some("")
-        || (answer == "follow-up" && plan_name.is_none())
+        || (answer == FOLLOW_UP && plan_name.is_none())
         || (answer == "answer" && note.as_deref().is_none_or(|n| n.trim().is_empty()))
         || submission.as_deref().is_some_and(|s| {
             s.is_empty() || !s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
@@ -914,9 +941,10 @@ pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansE
 /// The request is not one, no plugin, or the verb refused.
 pub fn label(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansError> {
     let f = object(body, &["priority", "tags"])?;
-    if !is_item_id(id) || f.is_empty() {
+    if f.is_empty() {
         return Err(PlansError::Invalid);
     }
+    check_open_id(project, id, false)?;
     let mut args = base("decide", project);
     args.extend([id.to_owned(), "label".to_owned()]);
     if let Some(priority) = f.get("priority") {

@@ -6,10 +6,11 @@ use nightshift_domain::delivery;
 
 use super::{
     condensed_expiry, condensed_folder, expiries, filed_paths, index_names, inside, live_folders,
-    matching, raw_expiry, records, rel_of, rules, shift_open_work, summary_of, target_records,
-    Action, BTreeSet, Basis, Category, Judged, Records, Settings, Site, Standing, Unit, Why,
+    matching, raw_expiry, records, rel_of, shift_open_work, summary_of, target_records, Action,
+    BTreeSet, Basis, Category, Expiry, Judged, Records, Settings, Site, Standing, Unit, Why,
     ACTION_TARGET, DISPUTE,
 };
+use crate::said::{said, Said};
 
 /// The completed items the delivery summary of the filed shift `u` leaves out, by number and title.
 /// None for a shift that was never condensed, so has no summary.
@@ -41,44 +42,60 @@ fn fixed(
         &[(String, String)],
         Option<&str>,
     ),
-) -> Option<(Why, String)> {
+) -> Option<(Why, Said)> {
     if u.category == Category::FiledShifts && shift_open_work(site, &u.path) {
-        return Some((Why::Active, "it holds open work".into()));
+        return Some((Why::Active, said!("keptOpenWork", "it holds open work")));
     }
     if let Some((_, run)) = live.iter().find(|(f, _)| *f == u.rel) {
         return Some((
             Why::Active,
-            format!("the shift {run} is still live and files into it"),
+            said!(
+                "keptLiveShift",
+                "the shift {shift} is still live and files into it",
+                shift = run
+            ),
         ));
     }
     if let Some(j) = journals
         .iter()
         .find(|j| !j.dest.is_empty() && (u.holds(&j.dest) || inside(&j.dest, &u.rel)))
     {
-        return Some((
-            Why::RecoveryCritical,
-            format!(
-                "an archive of {} into it was started and did not finish; ns repair archive needs it",
-                if j.run.is_empty() { "the shift" } else { &j.run }
-            ),
-        ));
+        let unfinished = if j.run.is_empty() {
+            said!(
+                "keptUnfinishedArchive",
+                "an archive of the shift into it was started and did not finish; ns repair archive needs it"
+            )
+        } else {
+            said!(
+                "keptUnfinishedArchiveOf",
+                "an archive of {shift} into it was started and did not finish; ns repair archive needs it",
+                shift = j.run
+            )
+        };
+        return Some((Why::RecoveryCritical, unfinished));
     }
     if roster.is_some_and(|r| u.holds(r) || inside(&u.rel, r)) {
-        return Some((Why::Signed, "it holds the key roster".into()));
+        return Some((Why::Signed, said!("keptRoster", "it holds the key roster")));
     }
     if u.category == Category::FiledShifts {
         let missing = left_out(site, u);
         if !missing.is_empty() {
             return Some((
                 Why::NotCovered,
-                format!(
-                    "its delivery summary leaves out completed items: {}",
-                    missing.join("; ")
+                said!(
+                    "keptNotCovered",
+                    "its delivery summary leaves out completed items: {items}",
+                    items = missing.join("; ")
                 ),
             ));
         }
     }
-    matching(pins, u).map(|p| (Why::Pinned, format!("the pin {p} keeps it")))
+    matching(pins, u).map(|p| {
+        (
+            Why::Pinned,
+            said!("keptPinned", "the pin {pin} keeps it", pin = p),
+        )
+    })
 }
 
 /// What keeps each item whatever the policies say: open work, a live shift, an interrupted
@@ -88,13 +105,13 @@ fn fixed_protections(
     site: &Site,
     settings: &Settings,
     units: &[Unit],
-) -> Vec<Option<(Why, String)>> {
+) -> Vec<Option<(Why, Said)>> {
     let journals = crate::archive_journal::all(site);
     let live = live_folders(site);
     let roster = site
         .path("roster")
         .and_then(|p| rel_of(site.state().root(), &p));
-    let mut protected: Vec<Option<(Why, String)>> = units
+    let mut protected: Vec<Option<(Why, Said)>> = units
         .iter()
         .map(|u| {
             fixed(
@@ -115,7 +132,15 @@ fn fixed_protections(
             .and_then(|s| protected[s].clone())
             .filter(|(w, _)| matches!(w, Why::Active | Why::RecoveryCritical | Why::NotCovered));
         if let Some((why, detail)) = held {
-            protected[i].get_or_insert((why, format!("its filed shift {shift}: {detail}")));
+            protected[i].get_or_insert((
+                why,
+                said!(
+                    "keptWithShift",
+                    "its filed shift {shift}: {why}",
+                    shift = shift,
+                    why = detail
+                ),
+            ));
         }
     }
     protected
@@ -128,7 +153,7 @@ fn needed(
     recs: &Records,
     disputed: &BTreeSet<String>,
     gone: &dyn Fn(&str) -> bool,
-) -> Option<(Why, String)> {
+) -> Option<(Why, Said)> {
     if let Some((from, _, _)) = recs
         .links
         .iter()
@@ -136,7 +161,11 @@ fn needed(
     {
         return Some((
             Why::Referenced,
-            format!("the kept record {from} links to it"),
+            said!(
+                "keptLinked",
+                "the kept record {record} links to it",
+                record = from
+            ),
         ));
     }
     recs.actions.iter().find_map(|a| {
@@ -158,10 +187,17 @@ fn dispute_need(
     (recs, disputed): (&Records, &BTreeSet<String>),
     records: &[String],
     gone: &dyn Fn(&str) -> bool,
-) -> Option<(Why, String)> {
+) -> Option<(Why, Said)> {
     let in_here = u.holds(&a.stream);
     if in_here && disputed.contains(&a.id) {
-        return Some((Why::Disputed, format!("its action {} is disputed", a.id)));
+        return Some((
+            Why::Disputed,
+            said!(
+                "keptDisputed",
+                "its action {action} is disputed",
+                action = a.id
+            ),
+        ));
     }
     let disputes_kept = a.verb == DISPUTE
         && a.targets
@@ -171,14 +207,22 @@ fn dispute_need(
     if in_here && disputes_kept {
         return Some((
             Why::Disputed,
-            format!("it holds the dispute {} of a kept action", a.id),
+            said!(
+                "keptDispute",
+                "it holds the dispute {action} of a kept action",
+                action = a.id
+            ),
         ));
     }
     let names_here = records.iter().any(|r| u.holds(r));
     (!gone(&a.stream) && names_here && disputed.contains(&a.id)).then(|| {
         (
             Why::Disputed,
-            format!("the disputed action {} names a record in it", a.id),
+            said!(
+                "keptDisputeNames",
+                "the disputed action {action} names a record in it",
+                action = a.id
+            ),
         )
     })
 }
@@ -190,25 +234,29 @@ fn signed_need(
     a: &Action,
     records: &[String],
     gone: &dyn Fn(&str) -> bool,
-) -> Option<(Why, String)> {
+) -> Option<(Why, Said)> {
     if !a.signed {
         return None;
     }
     if u.holds(&a.stream) && records.iter().any(|r| !gone(r)) {
         return Some((
             Why::Signed,
-            format!(
-                "it holds the signed {} {} on a kept record, which needs it to verify",
-                a.verb, a.id
+            said!(
+                "keptSigned",
+                "it holds the signed {verb} {action} on a kept record, which needs it to verify",
+                verb = a.verb,
+                action = a.id
             ),
         ));
     }
     (!gone(&a.stream) && records.iter().any(|r| u.holds(r))).then(|| {
         (
             Why::Signed,
-            format!(
-                "the kept signed {} {} acted on a record in it",
-                a.verb, a.id
+            said!(
+                "keptSignedBy",
+                "the kept signed {verb} {action} acted on a record in it",
+                verb = a.verb,
+                action = a.id
             ),
         )
     })
@@ -285,7 +333,7 @@ fn protect_needed(
     units: &[Unit],
     eligible: &[bool],
     recs: &Records,
-    protected: &mut [Option<(Why, String)>],
+    protected: &mut [Option<(Why, Said)>],
 ) {
     let disputed: BTreeSet<String> = recs
         .actions
@@ -304,7 +352,7 @@ fn protect_needed(
             .map(|i| &units[i])
             .collect();
         let gone = |rel: &str| going.iter().any(|g| g.holds(rel));
-        let moved: Vec<(usize, (Why, String))> = (0..units.len())
+        let moved: Vec<(usize, (Why, Said))> = (0..units.len())
             .filter(|&i| eligible[i] && protected[i].is_none())
             .filter_map(|i| needed(&units[i], recs, &disputed, &gone).map(|w| (i, w)))
             .collect();
@@ -318,7 +366,7 @@ fn protect_needed(
 }
 
 /// An eligible unit's standing: protected for the reason it is kept, else a candidate.
-fn judged_standing(e: rules::Expiry, protected: Option<(Why, String)>) -> Standing {
+fn judged_standing(e: Expiry, protected: Option<(Why, Said)>) -> Standing {
     match protected {
         Some((why, detail)) => Standing::Protected {
             why,

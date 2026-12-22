@@ -9,6 +9,7 @@ use serde_json::Value;
 use super::folders;
 use super::health::HealthError;
 use super::projects::{self, State};
+use crate::verbs::retain_history::REFUSED;
 
 fn project_path(id: &str) -> Result<String, HealthError> {
     projects::by_id(id)
@@ -63,7 +64,7 @@ fn typed_path(body: &Value, field: &str) -> Result<String, HealthError> {
     let home = nightshift_infra::paths::home().unwrap_or_default();
     folders::resolve(&text(body, field)?, &home)
         .map(|path| path.display().to_string())
-        .map_err(HealthError::Refused)
+        .map_err(|why| HealthError::Refused { why, words: None })
 }
 
 fn retain(id: &str, rest: Vec<String>) -> Result<Value, HealthError> {
@@ -75,20 +76,31 @@ fn retain(id: &str, rest: Vec<String>) -> Result<Value, HealthError> {
         "--json".to_owned(),
     ];
     args.extend(rest);
-    let ran = super::verbs::run(Path::new(&path), &args, &[])
-        .map_err(|e| HealthError::Unreadable(format!("{e:?}")))?;
+    let ran = super::verbs::run(Path::new(&path), &args, &[])?;
     // The dispatcher names the workspace a writing verb changes on a line of its own first.
     let printed = ran.stdout.lines().find(|l| l.starts_with('{'));
-    match (ran.code, printed) {
-        (Some(0 | 3), Some(line)) => serde_json::from_str(line).map_err(|e| {
-            HealthError::Unreadable(format!("ns retain-history printed no JSON: {e}: {line}"))
-        }),
-        (Some(1..=3), _) => Err(HealthError::Refused(
-            ran.stderr
+    let told: Option<Value> = printed
+        .map(serde_json::from_str)
+        .transpose()
+        .map_err(|e| {
+            HealthError::Unreadable(format!("ns retain-history printed no JSON: {e}: {printed:?}"))
+        })?;
+    match (ran.code, told) {
+        (Some(1..=3), Some(refusal)) if refusal.get(REFUSED).is_some() => {
+            Err(HealthError::Refused {
+                why: refusal[REFUSED].as_str().unwrap_or_default().to_owned(),
+                words: refusal.get("words").cloned(),
+            })
+        }
+        (Some(0 | 3), Some(done)) => Ok(done),
+        (Some(1..=3), _) => Err(HealthError::Refused {
+            why: ran
+                .stderr
                 .trim()
                 .trim_start_matches("retain-history: ")
                 .to_owned(),
-        )),
+            words: None,
+        }),
         _ => Err(HealthError::Unreadable(format!(
             "ns retain-history answered {:?}: {}",
             ran.code,
@@ -119,7 +131,7 @@ fn basis(condensed: bool) -> Vec<String> {
 ///
 /// # Errors
 /// No such project, no approved candidate, or the verb refused: a shift is armed, the rules do not
-/// read.
+/// read, or another program changes the records.
 pub fn apply(id: &str, body: &Value) -> Result<Value, HealthError> {
     let mut rest = basis(body.get("condensed").and_then(Value::as_bool) == Some(true));
     rest.push("--apply".to_owned());

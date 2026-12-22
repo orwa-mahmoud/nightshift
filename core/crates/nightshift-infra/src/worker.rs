@@ -13,6 +13,7 @@ use nightshift_domain::assignment_resolve::Unready;
 use nightshift_domain::worker_choice::{extra_value, launch_choice, Choice, Kind};
 
 use crate::prompt::{self, Prompt};
+use crate::rules_loader::Rules;
 use crate::site::Site;
 use crate::{clock, ids, lease, process, recovery, rules_check};
 
@@ -772,6 +773,39 @@ pub fn custom_name_ok(name: &str) -> bool {
         && name
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// The project's rules as a custom agent is read from them; `None` without a rules file, or while
+/// it cannot be read.
+#[must_use]
+pub fn custom_rules(site: &Site) -> Option<Rules> {
+    site.path("rules")
+        .filter(|r| crate::state_dir::is_plain_file(r))?;
+    crate::rules_loader::load(
+        site,
+        crate::rules_loader::Strictness::Lenient,
+        &crate::decisions::ParkNotice,
+    )
+    .ok()
+}
+
+/// The custom agents `rules` define a command for, in name order.
+#[must_use]
+pub fn custom_names(rules: &Rules) -> Vec<String> {
+    let mut names: Vec<String> = rules
+        .rows
+        .iter()
+        .filter(|r| {
+            r.p1 == nightshift_domain::rules::AGENTS_BLOCK
+                && r.kind == nightshift_domain::rules::Kind::String
+        })
+        .filter_map(|r| r.p2.strip_prefix("custom.")?.strip_suffix(".command"))
+        .filter(|name| custom_name_ok(name))
+        .map(str::to_owned)
+        .collect();
+    names.sort();
+    names.dedup();
+    names
 }
 
 /// Read the custom agent `name` from the rules.

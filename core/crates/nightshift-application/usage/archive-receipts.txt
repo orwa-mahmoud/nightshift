@@ -39,8 +39,10 @@ the timeline or the database, are one record. No link is followed. Missing or em
 folder.
 Archive-only. Hooks, start, status, Doctor, and recovery must never invoke this.
 
-  ns archive-receipts [--project DIR] [--date YYYY-MM-DD] [--retire NAME]... [--carry-forward]
+  ns archive-receipts [--project DIR] [--shift NAME] [--date YYYY-MM-DD] [--retire NAME]...
+                      [--carry-forward]
 
+  --shift NAME    the shift to file, when the project has several.
   --retire NAME   a record established as closed, by file name. Repeatable. A name the shift does
                   not hold is told back.
   --carry-forward file a paused shift for good, carrying its open work to the project. Not asked

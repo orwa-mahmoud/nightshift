@@ -1,6 +1,7 @@
 import type { CouncilParticipant } from "@contracts/council";
 import { NAMESPACES } from "@core/constants";
 import { MultiSelect } from "@mantine/core";
+import { useClearButton } from "@shared/ui/use-clear-button";
 import { useTranslation } from "react-i18next";
 import { groupRecipient, groupsOf, isPresent, participantRecipient } from "./requests";
 
@@ -19,6 +20,8 @@ export const RecipientPicker = ({ participants, groups, label, description, plac
   onChange: (picked: string[]) => void;
 }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
+  const { t: tCommon } = useTranslation();
+  const clearButtonProps = useClearButton({ label });
   const data = [
     { group: t("council.composer.participants"), items: participants.filter(isPresent).map((participant) => ({ value: participantRecipient(participant.id), label: participant.label })) },
     { group: t("council.composer.groups"), items: groups ? groupsOf(participants).map((name) => ({ value: groupRecipient(name), label: name })) : [] },
@@ -32,7 +35,9 @@ export const RecipientPicker = ({ participants, groups, label, description, plac
       value={[...value]}
       onChange={onChange}
       clearable
+      clearButtonProps={clearButtonProps}
       searchable
+      nothingFoundMessage={tCommon("states.noMatch")}
     />
   );
 };

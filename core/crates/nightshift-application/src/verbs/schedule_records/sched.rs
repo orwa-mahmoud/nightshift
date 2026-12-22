@@ -2,10 +2,12 @@
 
 use std::fmt::Write as _;
 
+use nightshift_infra::{hosts, zones};
+
 use super::start::start_lines;
 use super::{
     body, date_ok, fs, given, header, opt_line, plain, print_line, rules, whole, write_atomic,
-    BTreeMap, Check, Flags, Out, Path, PathBuf,
+    BTreeMap, Check, Flags, Out, Path, PathBuf, ONE_SCOPE,
 };
 
 /// One schedule record's fields, as its header and body hold them.
@@ -22,6 +24,9 @@ pub(super) const SCHED_KEYS: [&str; 25] = [
     "limit", "until", "projects", "created", "clean",
 ];
 
+/// The fields that name the agent of a schedule.
+const AGENT_KEYS: [&str; 3] = ["host", "model", "effort"];
+
 impl Sched {
     pub(super) fn get(&self, k: &str) -> &str {
         self.f.get(k).map_or("", String::as_str)
@@ -29,6 +34,13 @@ impl Sched {
 
     pub(super) fn set(&mut self, k: &'static str, v: impl Into<String>) {
         self.f.insert(k, v.into());
+    }
+
+    /// Sets a field, and says whether that is another value than it had.
+    fn put(&mut self, k: &'static str, v: String) -> bool {
+        let differs = self.get(k) != v;
+        self.set(k, v);
+        differs
     }
 
     pub(super) fn blank() -> Self {
@@ -134,7 +146,7 @@ impl Sched {
             return die("--name needs one line, at most 200 characters");
         }
         if !matches!(self.get("scope"), "project" | "person") {
-            return die("--scope must be project or person");
+            return die(ONE_SCOPE);
         }
         if !matches!(self.get("status"), "active" | "paused") {
             return die("status must be active or paused");
@@ -327,26 +339,50 @@ impl Sched {
                 .ok_or("--monthday needs a day from 1 to 31")?;
             self.set("monthday", d);
         }
-        for k in ["date", "timezone"] {
-            if f.seen(k) {
-                self.set(k, f.trimmed(k));
+        if f.seen("date") {
+            self.set("date", f.trimmed("date"));
+        }
+        if f.seen("timezone") && self.put("timezone", f.trimmed("timezone")) {
+            let zone = self.get("timezone");
+            if rules::zone_ok(zone) {
+                zones::check(zone)?;
             }
         }
         Ok(())
     }
 
-    /// The host, model and effort the flags name, each one line of at most 200 characters.
+    /// The host, model and effort the flags name, each one line of at most 200 characters, and
+    /// checked together once one of them is another than the schedule had: what it had stays,
+    /// whether or not it still fits.
     fn apply_agent(&mut self, f: &Flags) -> Out<()> {
-        for k in ["host", "model", "effort"] {
+        let mut differs = false;
+        for k in AGENT_KEYS {
             if f.seen(k) {
                 let v = f.trimmed(k);
                 if !v.is_empty() && !plain(&v, 200) {
                     return Err(format!("--{k} needs one line, at most 200 characters"));
                 }
-                self.set(k, v);
+                differs |= self.put(k, v);
             }
         }
+        if differs {
+            return self.check_agent();
+        }
         Ok(())
+    }
+
+    /// Checks the agent the schedule names, `host` or `host/connection`, and the model and effort
+    /// it gives it; one that names no agent runs on the default one.
+    fn check_agent(&self) -> Out<()> {
+        let named = self.get("host");
+        if named.is_empty() {
+            return Ok(());
+        }
+        let host = named.split('/').next().unwrap_or_default();
+        if !hosts::known(host) {
+            return Err(hosts::no_host(host));
+        }
+        crate::verbs::check_model(host, self.get("model"), self.get("effort"))
     }
 
     pub(super) fn apply_work(&mut self, f: &Flags) -> Out<()> {

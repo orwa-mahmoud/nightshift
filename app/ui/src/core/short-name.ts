@@ -6,3 +6,8 @@ export const shortNameOf = (title: string): string =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
+
+const SHORT_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/** Whether `name` is written as a short name is: lowercase English letters and digits, in words joined by single hyphens. */
+export const isShortName = (name: string): boolean => SHORT_NAME.test(name);

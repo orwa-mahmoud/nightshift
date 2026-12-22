@@ -6,6 +6,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use super::plugin::NoCopy;
 use super::projects::{self, State, Summary};
 use super::verbs::{self, VerbError};
 
@@ -16,7 +17,9 @@ pub enum SharingError {
     NotFound,
     /// The request does not read, or the verb refused it; the words say why.
     Invalid(String),
-    /// The project list, the runtime or the verb's answer cannot be read.
+    /// No copy of the plugin can do it.
+    NoCopy(NoCopy),
+    /// The project list or the verb's answer cannot be read.
     Unreadable(String),
 }
 
@@ -39,9 +42,7 @@ fn ask(id: &str, verb: &str, rest: &[String]) -> Result<Value, SharingError> {
     args.extend(rest.iter().cloned());
     let out =
         verbs::run_accepted(Path::new(&p.path), &args, &[], |c| c == 0).map_err(|e| match e {
-            VerbError::PluginMissing => {
-                SharingError::Unreadable("no Nightshift runtime is installed for the app".into())
-            }
+            VerbError::NoCopy(why) => SharingError::NoCopy(why),
             VerbError::Refused { stderr, .. } => SharingError::Invalid(
                 stderr
                     .trim()

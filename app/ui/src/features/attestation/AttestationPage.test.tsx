@@ -1,4 +1,5 @@
 import type { ActionPayload, KeyChange, RosterKey, Verification, VerifiedAction } from "@contracts/attestation";
+import { AGENT_PATHS } from "@contracts/agents";
 import { ATTESTATION_PATHS, VERIFICATIONS } from "@contracts/attestation";
 import { PERSON_CLICK_HEADER, REQUESTER } from "@contracts/delegation";
 import { PLAN_PATHS } from "@contracts/plans";
@@ -124,6 +125,7 @@ describe("the signatures page", () => {
       if (url === path(ATTESTATION_PATHS.alerts)) return json({ actions: alerts });
       if (url === path(ATTESTATION_PATHS.keys)) return json({ person: keys.find((key) => key.mine)?.person ?? null, keys });
       if (url === path(PLAN_PATHS.settings)) return json({ settings: [{ name: "signing.require", value: required }] });
+      if (url === AGENT_PATHS.agents) return json({ hosts: [], titles: { codex: "Codex" } });
       if (url === "/api/chat/sessions") return json({ hosts: ["claude"], sessions: [{ id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "chat", projectId: null, shiftId: null, title: "Release helper", state: "idle", createdAt: "2026-12-13T08:00:00Z" }] });
       return json({ settings: {}, hasOwnBackground: false });
     });
@@ -166,14 +168,14 @@ describe("the signatures page", () => {
     expect(signed).toHaveTextContent("ana (laptop)");
     expect(signed).toHaveTextContent("k-ana");
     expect(signed).toHaveTextContent("As Rex, controlled by bo");
-    expect(signed).toHaveTextContent("codex · gpt · session s9");
+    expect(signed).toHaveTextContent("Codex · gpt · session s9");
     expect(signed).toHaveTextContent("d1");
     expect(signed).not.toHaveTextContent("Sam Committer");
     expect(introduced).toHaveTextContent("c0ffee1");
     expect(introduced).toHaveTextContent("Sam Committer");
     expect(introduced).toHaveTextContent("#42");
     expect(introduced).not.toHaveTextContent("k-ana");
-    expect(within(card).getByTestId("conflicts")).toHaveTextContent("a2");
+    expect(within(card).getByTestId("conflicts")).toHaveTextContent("bo: rejected");
     expect(within(card).getByTestId("uncertain-timing")).toBeInTheDocument();
     expect(within(await cardOf("a2")).queryByTestId("uncertain-timing")).toBeNull();
     expect(screen.getByTestId("missing-history")).toHaveTextContent("streams/carla.jsonl");
@@ -192,10 +194,12 @@ describe("the signatures page", () => {
     await userEvent.click(within(card).getByRole("button", { name: "Inspect" }));
     expect(JSON.parse(within(card).getByTestId("payload").textContent)).toEqual(claim.payload);
 
-    await userEvent.click(within(card).getByRole("button", { name: "Dispute action a1" }));
+    await userEvent.click(within(card).getByRole("button", { name: "Dispute “item.approve: approved”" }));
     const form = await screen.findByTestId("dispute-form");
     const send = within(form).getByRole("button", { name: "Record the dispute" });
-    expect(send).toBeDisabled();
+    await userEvent.click(send);
+    expect(await within(form).findByText("Say why you dispute it.")).toBeInTheDocument();
+    expect(sent).toEqual([]);
     await userEvent.type(within(form).getByRole("textbox", { name: /Reason/ }), "  I did not approve this  ");
     await userEvent.click(send);
     await waitFor(() => { expect(sent).toHaveLength(1); });
@@ -207,7 +211,7 @@ describe("the signatures page", () => {
   });
 
   it("registers, rotates and revokes keys only from the person's click, each with their header", async () => {
-    keys = [keyOf("k1", { trustedByMe: true })];
+    keys = [keyOf("k1", { trustedByMe: true, here: true })];
     open();
     await userEvent.click(await screen.findByRole("button", { name: "Register this device's key" }));
     let form = await screen.findByTestId("key-form");
@@ -215,19 +219,24 @@ describe("the signatures page", () => {
     await userEvent.click(within(form).getByRole("button", { name: "Register" }));
     await waitFor(() => { expect(keyChanges()).toHaveLength(1); });
 
-    await userEvent.click(within(await keyCardOf("k1")).getByRole("button", { name: "Rotate key k1" }));
+    await userEvent.click(within(await keyCardOf("k1")).getByRole("button", { name: "Rotate the key “laptop”" }));
     form = await screen.findByTestId("key-form");
     await userEvent.click(within(form).getByRole("button", { name: "Rotate" }));
     await waitFor(() => { expect(keyChanges()).toHaveLength(2); });
 
-    await userEvent.click(within(await keyCardOf("k1")).getByRole("button", { name: "Revoke key k1" }));
+    await userEvent.click(within(await keyCardOf("k1")).getByRole("button", { name: "Revoke the key “laptop”" }));
     form = await screen.findByTestId("key-form");
     await userEvent.click(within(form).getByRole("button", { name: "Revoke" }));
     await waitFor(() => { expect(keyChanges()).toHaveLength(3); });
 
-    await userEvent.click(within(await keyCardOf("k1")).getByRole("button", { name: "Revoke key k1" }));
+    await userEvent.click(within(await keyCardOf("k1")).getByRole("button", { name: "Revoke the key “laptop”" }));
     form = await screen.findByTestId("key-form");
     const since = within(form).getByLabelText(/Uncertain since/);
+    await userEvent.type(since, "2100-01-01T08:30");
+    await userEvent.click(within(form).getByRole("button", { name: "Revoke" }));
+    expect(await within(form).findByText(/That time has not come yet/)).toBeInTheDocument();
+    expect(keyChanges()).toHaveLength(3);
+    await userEvent.clear(since);
     await userEvent.type(since, "2026-12-10T08:30");
     await userEvent.click(within(form).getByRole("button", { name: "Revoke" }));
     await waitFor(() => { expect(keyChanges()).toHaveLength(4); });
@@ -250,21 +259,23 @@ describe("the signatures page", () => {
     expect(screen.queryByRole("button", { name: "Grant an agent a key" })).toBeNull();
     // Nobody is named yet, so the first key needs the person's name.
     await userEvent.type(within(form).getByRole("textbox", { name: /Name for this device/ }), "laptop");
-    expect(within(form).getByRole("button", { name: "Register" })).toBeDisabled();
+    await userEvent.click(within(form).getByRole("button", { name: "Register" }));
+    expect(await within(form).findByText("Write your name.")).toBeInTheDocument();
+    expect(sent).toEqual([]);
     await userEvent.type(within(form).getByRole("textbox", { name: /Your name/ }), "Sam");
     await userEvent.click(within(form).getByRole("button", { name: "Register" }));
     await waitFor(() => { expect(keyChanges()).toEqual([{ op: "register", label: "laptop", person: "Sam" }]); });
   });
 
   it("offers rotate and revoke only on the person's own keys, and says when trust reaches a key through another", async () => {
-    keys = [keyOf("k1", { trustedByMe: true, trusted: true }), keyOf("k2", { person: "bo", mine: false, trusted: true })];
+    keys = [keyOf("k1", { trustedByMe: true, trusted: true, here: true }), keyOf("k2", { person: "bo", mine: false, trusted: true })];
     open();
     const own = within(await keyCardOf("k1"));
-    expect(own.getByRole("button", { name: "Rotate key k1" })).toBeInTheDocument();
-    expect(own.getByRole("button", { name: "Revoke key k1" })).toBeInTheDocument();
+    expect(own.getByRole("button", { name: "Rotate the key “laptop”" })).toBeInTheDocument();
+    expect(own.getByRole("button", { name: "Revoke the key “laptop”" })).toBeInTheDocument();
     const theirs = within(await keyCardOf("k2"));
-    expect(theirs.queryByRole("button", { name: "Rotate key k2" })).toBeNull();
-    expect(theirs.queryByRole("button", { name: "Revoke key k2" })).toBeNull();
+    expect(theirs.queryByRole("button", { name: "Rotate the key “laptop”" })).toBeNull();
+    expect(theirs.queryByRole("button", { name: "Revoke the key “laptop”" })).toBeNull();
     expect(theirs.getByText("Trusted through a key you trust")).toBeInTheDocument();
   });
 
@@ -293,7 +304,7 @@ describe("the signatures page", () => {
   it("trusts a fingerprint only once the one read on the device matches, case and all", async () => {
     keys = [keyOf("k1", { fingerprint: "SHA256:AbCd1234", trustedByMe: false })];
     open();
-    await userEvent.click(within(await keyCardOf("k1")).getByRole("button", { name: "Compare and trust key k1" }));
+    await userEvent.click(within(await keyCardOf("k1")).getByRole("button", { name: "Compare and trust the key “laptop”" }));
     const form = await screen.findByTestId("key-form");
     const typed = within(form).getByRole("textbox", { name: /As read on the device/ });
     const trust = within(form).getByRole("button", { name: "Trust this key" });
@@ -308,23 +319,41 @@ describe("the signatures page", () => {
     expect(sent[0]?.headers.get(PERSON_CLICK_HEADER)).toBe("1");
   });
 
-  it("grants an agent session a key for the names it signs under: Nightshift's, the rules' and one the person types", async () => {
+  it("offers rotating a key only on the device that holds it, and granting one only from a device with a trusted key", async () => {
+    keys = [keyOf("k1", { trustedByMe: true, trusted: true })];
+    open();
+    const card = within(await keyCardOf("k1"));
+    expect(card.queryByRole("button", { name: /Rotate/ })).toBeNull();
+    expect(card.getByText(/Rotate it on that one/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Grant an agent a key" })).toBeDisabled();
+    expect(screen.getByText(/this device needs a trusted key of its own/)).toBeInTheDocument();
+  });
+
+  it("grants an agent's conversation a key for the names it signs under: Nightshift's, the rules' and one the person writes", async () => {
     actions = [actionOf("a1", "verified")];
+    keys = [keyOf("k1", { trustedByMe: true, trusted: true, here: true })];
     required = ["release.cut"];
     open();
     await cardOf("a1");
     await userEvent.click(await screen.findByRole("button", { name: "Grant an agent a key" }));
     const form = await screen.findByTestId("key-form");
     const grant = within(form).getByRole("button", { name: "Grant" });
-    await userEvent.click(within(form).getByLabelText(/Agent session/, { selector: "input" }));
+    await userEvent.click(within(form).getByLabelText(/Agent's conversation/, { selector: "input" }));
     await userEvent.click(await within(form).findByRole("option", { name: "Release helper" }));
-    expect(grant).toBeDisabled();
+    await userEvent.click(grant);
+    expect(await within(form).findByText("Choose at least one action.")).toBeInTheDocument();
     await userEvent.click(within(form).getByLabelText(/Actions it may sign/, { selector: "input" }));
     await userEvent.click(await within(form).findByRole("option", { name: "Approve a plan" }));
-    expect(grant).toBeEnabled();
     await userEvent.click(await within(form).findByRole("option", { name: "release.cut" }));
+    // A name nobody signs under is not taken for a new one: that is a choice of its own.
     await userEvent.type(within(form).getByLabelText(/Actions it may sign/, { selector: "input" }), "docs.publish");
-    await userEvent.click(await within(form).findByRole("option", { name: /docs\.publish/ }));
+    expect(within(form).queryByRole("option", { name: /docs\.publish/ })).toBeNull();
+    await userEvent.clear(within(form).getByLabelText(/Actions it may sign/, { selector: "input" }));
+    await userEvent.click(await within(form).findByRole("option", { name: "Another name…" }));
+    await userEvent.click(grant);
+    expect(await within(form).findByText(/^Write the name/)).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    await userEvent.type(within(form).getByRole("textbox", { name: /The other name/ }), "docs.publish");
     await userEvent.click(grant);
     await waitFor(() => { expect(keyChanges()).toEqual([{ op: "grant", agentSession: "s1", actions: ["plan.approved", "release.cut", "docs.publish"], until: null }]); });
     expect(sent[0]?.headers.get(PERSON_CLICK_HEADER)).toBe("1");

@@ -28,6 +28,7 @@
   },
   "itemCount": "{{ticked}} of {{total}} done",
   "notFiled": "Not archived yet",
+  "notEnded": "Nobody has ended it yet",
   "timeAndTokens": "{{time}} working · {{tokens}} tokens",
   "timeNoTokens": "{{time}} working · tokens not recorded",
   "empty": "No shift in this project yet. Start a plan and its shift shows here.",
@@ -76,6 +77,7 @@
     "send": "Send",
     "openReceipt": "Open the receipt",
     "stopBody": "Each agent finishes the step it is on and stops. Open items stay open, and you can resume the shift from here.",
+    "stopClosedBody": "No item is open any more. Once the shift is stopped, you can archive it.",
     "stopAgent": "Stop this agent",
     "stopAgentTitle": "Stop the {{who}}?",
     "stopAgentBody": "Only this agent stops. The shift and its other agents go on, and the Coordinator decides who takes the item up.",
@@ -109,8 +111,8 @@
     "camera": "Follow action",
     "fullScreen": "Full screen",
     "exitFullScreen": "Exit full screen",
-    "planBoard": "Punch list",
-    "parkingBoard": "Parking lot",
+    "planBoard": "Items",
+    "parkingBoard": "Decisions",
     "noAgentPage": "The records hold no page for this agent yet.",
     "kinds": {
       "start": "Shift started",
@@ -157,7 +159,7 @@
     "lastRecord": "last record {{time}}",
     "noRecord": "nothing recorded yet",
     "failedExit": "exited with a failure",
-    "decision": "Decision {{id}}",
+    "decision": "A decision whose record is gone",
     "left": {
       "out-of-usage": "Out of usage",
       "signed-out": "Signed out",
@@ -297,6 +299,7 @@
   "hero": {
     "items": "Items",
     "allDone": "All done",
+    "noItems": "No items",
     "toGo": "{{count}} to go",
     "ticked": "{{ticked}} of {{total}} done",
     "rest": "{{stopped}} stopped · {{open}} open",
@@ -329,6 +332,7 @@
   "noDecisions": "No decision was parked in this shift.",
   "decisionMissing": "The record of this decision cannot be found. It may have been moved or deleted.",
   "noMoments": "No moments recorded yet.",
+  "noItems": "This shift's list has no items.",
   "modelNotRecorded": "Model not recorded",
   "receipt": {
     "when": "When",
@@ -359,7 +363,7 @@
       "missing": "Missing"
     },
     "ran": {
-      "note": "Recorded from the commands the agent's host reported. A command that ended well does not prove every test passed.",
+      "note": "These are the commands the agent itself reported running. A command that ended well does not prove every test passed.",
       "outcomes": {
         "passed": "Passed",
         "failed": "Failed",
@@ -380,7 +384,8 @@
       "hideOutput": "Hide output",
       "loading": "Reading the output…",
       "unavailable": "The output is not available: the session it ran in is not on this computer, or no longer keeps it.",
-      "cutByHost": "The agent's host kept only part of this output.",
+      "unread": "The output could not be read. Try again in a moment.",
+      "cutByHost": "The agent kept only part of this output.",
       "more": "Show more",
       "shown": "{{shown}} of {{total}} characters",
       "discrepancy": "The receipt disagrees with what was observed: {{command}} last ended as {{outcome}}."
@@ -476,12 +481,12 @@
     "sendBackConfirm": "Send it back",
     "cancel": "Cancel",
     "acceptedBy": "Accepted by {{who}}, {{when}}.",
-    "sentBackBy": "Sent back by {{who}}, {{when}}: {{reason}} Revision {{revision}} went to {{to}}.",
+    "sentBackBy": "Sent back by {{who}}, {{when}}: {{reason}} The revision went to {{to}}.",
     "reason": "Why it goes back",
     "reasonHint": "The revision carries this as one more thing that must be true when it is done. The finished receipt stays as it is.",
     "where": "Where the revision goes",
     "places": {
-      "next": "First for the next shift",
+      "next": "The project's drafts, for a later shift",
       "plan": "Into a plan",
       "now": "Into the shift that is running"
     },
@@ -517,10 +522,20 @@
       "reviewed": "{{count}} reviewed",
       "sentBack": "{{count}} sent back",
       "waiting": "{{count}} waiting for review"
+    },
+    "went": {
+      "next": "the project's drafts, for a later shift",
+      "plan": "the plan {{plan}}",
+      "now": "the shift that was running"
+    },
+    "lacks": {
+      "reason": "Say why it goes back first.",
+      "plan": "Pick a plan first, or name a new one."
     }
   },
   "competition": {
     "title": "Competitions",
+    "itemGone": "An item that is no longer in the list",
     "asked": "{{count}} candidates, {{pace}}. {{strategy}}, judged by {{judge}}.",
     "askedPlain": "{{count}} candidates, {{pace}}. Judged by {{judge}}.",
     "pace": {
@@ -531,7 +546,8 @@
     "judge": {
       "person": "you",
       "coordinator": "the Coordinator",
-      "personAfter": "you, after {{others}}"
+      "personAfter": "you, after {{others}}",
+      "vote": "the vote"
     },
     "candidate": "Candidate {{number}}",
     "judgeNumber": "Judge {{number}}",
@@ -575,19 +591,23 @@
       "ranked": "Ranked voting"
     },
     "votes": "Votes and rounds",
-    "advice": "What the Judges recommend"
+    "advice": "What the Judges recommend",
+    "lacks": {
+      "take": "Pick the candidate to take first.",
+      "why": "Say why first."
+    }
   },
   "waitingChanges": {
     "title": "An agent asks for a change",
     "extend": "End this shift {{length}} later",
     "until": "Let this shift run until {{when}}",
     "set": {
-      "shift": "Set the rule {{rule}} to {{value}} for this shift only",
-      "project": "Set the rule {{rule}} to {{value}} for the whole project"
+      "shift": "Set \"{{rule}}\" to \"{{value}}\" for this shift only",
+      "project": "Set \"{{rule}}\" to \"{{value}}\" for the whole project"
     },
     "unset": {
-      "shift": "Take the value out of the rule {{rule}} for this shift only",
-      "project": "Take the value out of the rule {{rule}} for the whole project"
+      "shift": "Take back the value of \"{{rule}}\" for this shift only",
+      "project": "Take back the value of \"{{rule}}\" for the whole project"
     },
     "accept": "Accept",
     "decline": "Decline",
@@ -615,7 +635,9 @@
       "judge_other": "{{count}} Judges"
     },
     "title": "Working now",
-    "nobody": "Nobody is working at this moment."
+    "nobody": "Nobody is working at this moment.",
+    "subagents_one": "{{count}} other subagent",
+    "subagents_other": "{{count}} other subagents"
   },
   "pause": {
     "why": {
@@ -635,14 +657,23 @@
     "start": "Start the shift",
     "agent": "Agent that goes on with it",
     "startAgent": "Agent that works it",
-    "sameAgent": "The one that worked it",
+    "sameAgent": "Its own Coordinator",
+    "sameAgentHint": "Its own Coordinator is the one the shift's list names, else the agent that worked it.",
     "chosenAgent": "The one chosen at its start",
     "trustAndResume": "Trust the folder and resume"
+  },
+  "evidenceMissing": {
+    "title": "Evidence is missing",
+    "items": "These items are done, but the evidence the plan asks for is not there:",
+    "resume": "Resume the shift and its agent adds it, or archive the shift as it is.",
+    "archive": "The shift has ended, so nothing adds it any more. You can archive the shift as it is.",
+    "count": "Items without evidence: {{number}}"
   },
   "goneCard": {
     "why": "The shift should be running, but its Coordinator is gone: it crashed, or its session was closed. Finished items and receipts are safe.",
     "next": "Its watchman brings it back by itself. To go on yourself, stop the shift and then resume it.",
-    "unwatched": "Nothing watches this shift, so nothing brings it back by itself. To go on, stop the shift and then resume it."
+    "unwatched": "Nothing watches this shift, so nothing brings it back by itself. To go on, stop the shift and then resume it.",
+    "closed": "No item is open any more, so there is nothing to go on with. Stop the shift under Archive, and then you can archive it."
   },
   "pauses": {
     "title": "Pauses",
@@ -685,6 +716,8 @@
     "titleMany": "Archive the chosen shifts ({{number}})?",
     "aboutPaused": "Instead of resuming it, you can archive this shift. Nothing in it is lost.",
     "aboutFinished": "This shift is finished. Archiving moves it to the Archive with everything it recorded.",
+    "unended": "No item is open any more, but nobody has ended this shift yet. Stop it, and you can archive it here.",
+    "stillAtWork": "Still at work on it: {{agents}}.",
     "before": "Before it moves to the Archive, what is still open goes to the project:",
     "beforeMany": "Before they move to the Archive, what is still open goes to the project:",
     "items": "Unfinished items ({{number}}) become drafts, one each.",
@@ -721,7 +754,10 @@
     },
     "hours": "Hours to add",
     "time": "New deadline",
-    "later": "Pick a time after the current deadline."
+    "later": "Pick a time after the current deadline.",
+    "ends": "The shift then ends {{when}}.",
+    "wholeHours": "Enter how many whole hours to add, 1 or more.",
+    "gone": "{{when}} has already passed. Choose a time that is still to come."
   },
   "broughtBack": {
     "title": "At work in the background",
@@ -730,10 +766,10 @@
   },
   "reset": {
     "label": "Reset",
-    "damaged": "Its runtime state is damaged",
+    "damaged": "Its record of who is working is damaged",
     "about": "Nightshift cannot tell who works on it, or cannot finish stopping it, so it can neither go on nor end.",
     "title": "Reset this shift?",
-    "body": "It stops, and its deadline and temporary markers are removed. Its items, receipts, decisions and work stay, and starting it again goes on where it was."
+    "body": "It stops and loses its deadline. Its items, receipts, decisions and work stay, and starting it again goes on where it was."
   },
   "openPlans": "Open the plans"
 }

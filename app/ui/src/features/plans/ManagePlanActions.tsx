@@ -3,16 +3,18 @@ import type { PlanManaged, PlanManageRequest } from "@contracts/plans";
 import { QUERY_KEYS } from "@core/constants";
 import { projectIdField, requiredTextArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
+import { NEW_PLAN_ARGUMENT, planMeant } from "@shared/plans/plan-argument";
 import { projectTabPath } from "@shared/project-tabs";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
 import { PLAN_ACTIONS } from "./action-keys";
 import { managePlan } from "./api";
+import { ITEM, refOf } from "./item-ref";
 import { planPagePath } from "./paths";
 
 const PROJECT = projectIdField();
 const PLAN = { type: "string", description: "The plan's key, as its link and the look-ups give it." } as const;
-const NAME = { type: "string", description: "The name." } as const;
+const NAME = { type: "string", description: "Its name, which no other waiting plan has." } as const;
 
 /** What a click and a conversation do with a whole waiting plan, on any page. A page open on the plan follows it. */
 export const ManagePlanActions = () => {
@@ -80,17 +82,20 @@ export const ManagePlanActions = () => {
       descriptor: {
         key: PLAN_ACTIONS.itemToPlan,
         kind: ACTION_KINDS.write,
-        description: "Move an item of a waiting plan into another plan, or copy it there. A plan that is not there is started.",
+        description: "Move an item of a waiting plan into another plan that waits, or copy it there; with newPlan, into a new plan.",
         projectArgument: "projectId",
         arguments: NO_ARGUMENTS,
         jsonSchema: {
           type: "object",
-          properties: { projectId: PROJECT, planKey: PLAN, item: { type: "string", description: "The item's id." }, to: { type: "string", description: "The other plan's name." }, copy: { type: "boolean", description: "Whether it stays in this plan too." } },
+          properties: { projectId: PROJECT, planKey: PLAN, item: ITEM, to: { type: "string", description: "The other plan's name." }, newPlan: NEW_PLAN_ARGUMENT, copy: { type: "boolean", description: "Whether it stays in this plan too." } },
           required: ["projectId", "planKey", "item", "to"],
           additionalProperties: false,
         },
       },
-      run: (args) => send(args, { op: "item", item: requiredTextArgument(args, "item"), to: requiredTextArgument(args, "to"), copy: args.copy === true }, false),
+      run: async (args) => {
+        const to = await planMeant(queryClient, requiredTextArgument(args, "projectId"), requiredTextArgument(args, "to"), args.newPlan);
+        return send(args, { op: "item", item: refOf(args.item), to, copy: args.copy === true }, false);
+      },
     }),
     [pathname],
   );

@@ -32,6 +32,9 @@ pub(super) fn entry_json(e: &Entry, at: &str) -> Value {
             "kind": "answered", "question": question, "participant": participant,
             "independent": independent, "changed": changed, "text": text,
         }),
+        Entry::Unanswered { participant, why } => {
+            json!({ "kind": "unanswered", "participant": participant, "why": why })
+        }
         Entry::Edited {
             participant,
             from,
@@ -89,6 +92,10 @@ pub(super) fn entry_of(v: &Value) -> Option<(Entry, String)> {
             independent: v.get("independent")?.as_bool()?,
             changed: v.get("changed").and_then(Value::as_bool),
             text: s("text")?,
+        },
+        "unanswered" => Entry::Unanswered {
+            participant: s("participant")?,
+            why: s("why"),
         },
         "edited" => Entry::Edited {
             participant: s("participant")?,

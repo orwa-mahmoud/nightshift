@@ -8,6 +8,7 @@ use std::path::Path;
 
 use nightshift_domain::inbox;
 use nightshift_domain::punch::{count_boxes, open_boxes_anywhere};
+use nightshift_domain::shift_records::ShiftState;
 use nightshift_domain::status::{
     building, deadline_remaining, entry_titles, open_title, opportunity_counts, parked_line,
     transitions,
@@ -15,10 +16,11 @@ use nightshift_domain::status::{
 use nightshift_domain::watch_reason;
 
 use crate::clock::epoch_now;
+use crate::evidence::Lacking;
 use crate::policy_view::{settings, table_line};
 use crate::records::first_line;
 use crate::said::{said, Said};
-use crate::shift_page::{parking_entries, REVIEW_DISPOSITIONS};
+use crate::shift_page::{parking_entries, EVIDENCE_MISSING, REVIEW_DISPOSITIONS};
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder, version_text};
 use crate::watchman_start::{self, Watching};
@@ -26,7 +28,7 @@ use crate::work_mode::WorkMode;
 use crate::workspace::{choice, explained, in_use, Explained, WorkspaceError};
 use crate::{
     agents, closing, computer_use, evidence_compare, installs, lease, plugin, prefs, process,
-    receipts, recovery, rules_check, shift_records, work_target, worker,
+    receipts, recovery, rules_check, shift_history, shift_records, work_target, worker,
 };
 
 /// The text of a plain file.
@@ -428,11 +430,17 @@ pub fn report(site: &Site) -> String {
         "Nightshift Status\nWorkspace:   {}\n",
         site.workspace().display()
     );
-    put!(
-        out,
-        "Shift:       {}\n",
-        if armed { "armed" } else { "not armed" }
-    );
+    let lacking = shift_history::lacking_evidence(site);
+    let stands = if armed {
+        "armed"
+    } else if !lacking.is_empty() {
+        EVIDENCE_MISSING
+    } else if shift_history::finished(site) {
+        "finished"
+    } else {
+        "not armed"
+    };
+    put!(out, "Shift:       {stands}\n");
     if stopped > 0 {
         put!(
             out,
@@ -463,15 +471,32 @@ pub fn report(site: &Site) -> String {
     let checkpoint = worker::checkpoint_token(site);
     put!(out, "last checkpoint: {checkpoint}\n");
     put!(out, "stall attempts: {}\n\nfacts\n", stall_attempts(site));
-    facts(&mut out, site, &all, armed, open, &punch_text);
+    facts(&mut out, site, &all, (armed, &lacking), open, &punch_text);
     out
+}
+
+/// Whether the shift is armed, and for one that is not, what its list and its evidence say it waits
+/// for.
+fn armed_fact(site: &Site, (armed, lacking): (bool, &[Lacking]), open: usize) -> &'static str {
+    if armed {
+        return "yes";
+    }
+    if open > 0 {
+        return "no (the punch list is a to-do file, not a shift; Start begins one)";
+    }
+    match shift_history::state(site) {
+        ShiftState::NotArmed if !lacking.is_empty() => "no (every item is done and evidence is missing; Start goes on with the shift to add it, or Stop ends it, then Archive files it as it is)",
+        ShiftState::Stopped if !lacking.is_empty() => "no (every item is done and evidence is missing; Start goes on with the shift to add it, or Archive files it as it is)",
+        ShiftState::NotArmed if shift_history::finished(site) => "no (every item is done and nobody ended the shift; Stop ends it, then Archive files it)",
+        _ => "no",
+    }
 }
 
 fn facts(
     out: &mut String,
     site: &Site,
     all: &[String],
-    armed: bool,
+    (armed, lacking): (bool, &[Lacking]),
     open: usize,
     punch_text: &str,
 ) {
@@ -481,14 +506,13 @@ fn facts(
     if all.len() > 1 {
         fact(out, "shift", &site.selected_shift().unwrap_or_default());
     }
-    if !armed && open > 0 {
+    fact(out, "armed", armed_fact(site, (armed, lacking), open));
+    for item in lacking {
         fact(
             out,
-            "armed",
-            "no (the punch list is a to-do file, not a shift; Start begins one)",
+            "evidence missing",
+            &format!("{} ({})", item.label, item.problems.join(", ")),
         );
-    } else {
-        fact(out, "armed", if armed { "yes" } else { "no" });
     }
     fact(out, "open item", &open_title(punch_text));
     parked(out, site);
@@ -649,6 +673,14 @@ fn work(out: &mut String, site: &Site) {
         for line in crate::worktree_cleanup::lines(site, &agent) {
             fact(out, "worktree of", &line);
         }
+    }
+    let untold = if computer_use::at_work(site) {
+        computer_use::untold_now(site)
+    } else {
+        0
+    };
+    if untold > 0 {
+        fact(out, "subagents", &format!("{untold} more at work inside the shift's sessions"));
     }
 }
 

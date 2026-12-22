@@ -19,14 +19,14 @@ use nightshift_infra::record_index::{Query, Sort};
 use nightshift_infra::rule_change::StatedBy;
 use nightshift_infra::settings_view::Place;
 
-use super::{internal, item_state, Call};
+use super::{internal, item_state, no_copy, Call};
 use crate::Answer;
 
 pub(super) fn failed(what: &str, e: PlansError) -> Answer {
     let (code, key) = match e {
         PlansError::NotFound => ("notFound", "notFound"),
         PlansError::Invalid => ("badRequest", "invalidRequest"),
-        PlansError::PluginMissing => ("conflict", "pluginMissing"),
+        PlansError::NoCopy(why) => return no_copy(&why),
         PlansError::Refused(why) => {
             return Answer::error(status("conflict"), error("nsRefused"), why.as_deref())
         }

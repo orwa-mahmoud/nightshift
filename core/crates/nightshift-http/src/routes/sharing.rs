@@ -7,7 +7,7 @@ use serde_json::Value;
 use nightshift_application::app::contract::{error, path_match, status, value};
 use nightshift_application::app::sharing::{self, SharingError};
 
-use super::{internal, Call};
+use super::{internal, no_copy, Call};
 use crate::Answer;
 
 /// Why a sharing change that did not come from the person's own click is refused.
@@ -23,6 +23,7 @@ fn answer(what: &str, done: Result<Value, SharingError>) -> Answer {
         Err(SharingError::Invalid(why)) => {
             Answer::error(status("badRequest"), error("invalidRequest"), Some(&why))
         }
+        Err(SharingError::NoCopy(why)) => no_copy(&why),
         Err(SharingError::Unreadable(why)) => internal(what, &why),
     }
 }

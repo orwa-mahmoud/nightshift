@@ -13,8 +13,10 @@ use nightshift_domain::retention::Category;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::retention::{
-    self, Applied, Basis, Exported, Judged, Missing, Preview, Refused, Restored, Standing,
+    self, Applied, Basis, Exported, Judged, Left, Missing, Preview, Restored, Standing,
 };
+use nightshift_infra::said;
+use nightshift_infra::said::Said;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::kind;
 use nightshift_infra::workspace::{no_records, workspace_root};
@@ -23,10 +25,22 @@ use serde_json::{json, Value};
 const USAGE: &str = include_str!("../../usage/retain-history.txt");
 /// How many times a change tries the site lock.
 const LOCK_TRIES: u32 = 20;
+/// The field of a `--json` answer that says in English why nothing was done; `words` holds what a
+/// page words it from.
+pub(crate) const REFUSED: &str = "refused";
 
 fn fail(message: &str, code: u8) -> u8 {
     eprintln!("retain-history: {message}");
     code
+}
+
+/// Says why nothing, or not all, of what was asked was done: on stderr, and as the JSON answer when
+/// one is wanted.
+fn refuse(as_json: bool, why: &Said, code: u8) -> u8 {
+    if as_json {
+        println!("{}", json!({ REFUSED: why.text, "words": why.words.json() }));
+    }
+    fail(&why.text, code)
 }
 
 /// What `ns retain-history` was asked.
@@ -138,7 +152,11 @@ pub fn run(args: &[String]) -> u8 {
         return fail("this workspace keeps no site lock", 2);
     };
     let Some(held) = PidLock::acquire(&lock, LOCK_TRIES) else {
-        return fail("another writer holds the site lock; nothing was changed", 2);
+        let why = said!(
+            "historyBusy",
+            "another writer holds the site lock; nothing was changed"
+        );
+        return refuse(asked.json, &why, 2);
     };
     if let Some(archive) = &asked.restore {
         return restore(&site, &held, archive, asked.json);
@@ -166,18 +184,31 @@ fn category_of(j: &Judged) -> &'static str {
     j.unit.category.word()
 }
 
+/// Several sentences as one line of English.
+fn line_of(said: &[Said]) -> String {
+    let all: Vec<&str> = said.iter().map(|one| one.text.as_str()).collect();
+    all.join("; ")
+}
+
+/// What a page words each of several sentences from.
+fn words_of(said: &[Said]) -> Vec<Value> {
+    said.iter().map(|one| one.words.json()).collect()
+}
+
 fn candidate_json(site: &Site, p: &Preview, j: &Judged) -> Value {
-    let (rules, reasons) = match &j.standing {
-        Standing::Candidate { rules, reasons } => (rules.join(", "), reasons.join("; ")),
-        _ => (String::new(), String::new()),
+    let (rules, reasons): (&[String], &[Said]) = match &j.standing {
+        Standing::Candidate { rules, reasons } => (rules, reasons),
+        _ => (&[], &[]),
     };
     let repos = p.tracked_in(&j.unit);
+    let collaborators = p.collaborators(&j.unit);
     let held = p.export_of(&j.unit);
     json!({
         "path": abs(site, &j.unit.rel),
         "category": category_of(j),
-        "rule": rules,
-        "reason": reasons,
+        "rule": rules.join(", "),
+        "reason": line_of(reasons),
+        "reasonWords": words_of(reasons),
         "bytes": j.unit.bytes,
         "files": j.unit.files.len(),
         "contents": j.unit.files.iter().map(|(rel, _, _)| abs(site, rel)).collect::<Vec<_>>(),
@@ -186,8 +217,9 @@ fn candidate_json(site: &Site, p: &Preview, j: &Judged) -> Value {
         "fingerprint": j.unit.fingerprint,
         "dependencies": j.dependencies.iter().map(|d| abs(site, d)).collect::<Vec<_>>(),
         "tracked": !repos.is_empty(),
-        "trackedIn": repos.iter().map(|r| r.name).collect::<Vec<_>>(),
-        "collaborators": p.collaborators(&j.unit),
+        "trackedIn": repos.iter().map(|r| r.name.text.as_str()).collect::<Vec<_>>(),
+        "collaborators": line_of(&collaborators),
+        "collaboratorWords": words_of(&collaborators),
         "recoverable": p.recoverable(&j.unit),
         "exported": held.is_some(),
         "exportedTo": held.map(|h| h.archive.clone()),
@@ -227,7 +259,8 @@ fn preview_json(site: &Site, p: &Preview, basis: Basis) -> Value {
     for j in &p.judged {
         if let Standing::Protected { why, detail, .. } = &j.standing {
             protected.push(json!({
-                "path": abs(site, &j.unit.rel), "category": category_of(j), "why": why.word(), "detail": detail,
+                "path": abs(site, &j.unit.rel), "category": category_of(j), "why": why.word(),
+                "detail": detail.text, "words": detail.words.json(),
             }));
         }
     }
@@ -243,15 +276,23 @@ fn preview_json(site: &Site, p: &Preview, basis: Basis) -> Value {
             "exclude": s.exclude,
             "pin": s.pin,
         },
-        "problems": s.problems,
+        "problems": s.problems.iter().map(|problem| problem.text.as_str()).collect::<Vec<_>>(),
+        "problemWords": words_of(&s.problems),
         "storage": storage,
         "room": p.room(site).iter().map(|(what, files, bytes)| json!({ "what": what, "files": files, "bytes": bytes })).collect::<Vec<_>>(),
         "candidates": offered(p, basis).into_iter().map(|j| candidate_json(site, p, j)).collect::<Vec<_>>(),
         "protected": protected,
         "excluded": excluded,
-        "skipped": p.skipped.iter().map(|(rel, reason)| json!({ "path": abs(site, rel), "reason": reason })).collect::<Vec<_>>(),
+        "skipped": left_json(site, &p.skipped),
         "missing": p.missing.iter().map(|m| json!({ "from": abs(site, &m.from), "to": abs(site, &m.to), "expiredOn": m.expired_on })).collect::<Vec<_>>(),
     })
+}
+
+/// Each path left, why in English, and what a page words that from.
+fn left_json(site: &Site, left: &[Left]) -> Vec<Value> {
+    left.iter()
+        .map(|(rel, why)| json!({ "path": abs(site, rel), "reason": why.text, "words": why.words.json() }))
+        .collect()
 }
 
 /// The limits the preview was judged by, and what is wrong with them.
@@ -285,7 +326,7 @@ fn print_settings(site: &Site, p: &Preview) {
     }
     println!("Precedence:     pins and protections, then exclusions, then the strictest policy; 0 or none keeps everything");
     for problem in &s.problems {
-        println!("Problem:        {problem}");
+        println!("Problem:        {}", problem.text);
     }
 }
 
@@ -366,11 +407,11 @@ fn print_candidate(p: &Preview, j: &Judged) {
         rules.join(","),
         j.unit.bytes
     );
-    println!("    why:        {}", reasons.join("; "));
+    println!("    why:        {}", line_of(reasons));
     if !j.dependencies.is_empty() {
         println!("    linked from: {}", j.dependencies.join(" "));
     }
-    println!("    git:        {}", p.collaborators(&j.unit));
+    println!("    git:        {}", line_of(&p.collaborators(&j.unit)));
     println!("    can come back: {}", p.recoverable(&j.unit));
 }
 
@@ -385,10 +426,11 @@ fn print_kept(p: &Preview) {
         for j in protected {
             if let Standing::Protected { why, detail, rules } = &j.standing {
                 println!(
-                    "  {}  {}  {}: {detail} (would expire by {})",
+                    "  {}  {}  {}: {} (would expire by {})",
                     j.unit.rel,
                     j.unit.category.word(),
                     why.word(),
+                    detail.text,
                     rules.join(",")
                 );
             }
@@ -397,8 +439,8 @@ fn print_kept(p: &Preview) {
     for (j, pattern) in p.excluded() {
         println!("Excluded  {}  by {pattern}", j.unit.rel);
     }
-    for (rel, reason) in &p.skipped {
-        println!("Skipped   {rel}: {reason}");
+    for (rel, why) in &p.skipped {
+        println!("Skipped   {rel}: {}", why.text);
     }
 }
 
@@ -430,8 +472,8 @@ fn print_gone(missing: &[Missing], asked: bool) {
 fn applied_json(site: &Site, done: &Applied) -> Value {
     json!({
         "removed": done.removed.iter().map(|(rel, bytes, _, missing)| json!({ "path": abs(site, rel), "bytes": bytes, "missing": missing })).collect::<Vec<_>>(),
-        "skipped": done.skipped.iter().map(|(rel, reason)| json!({ "path": abs(site, rel), "reason": reason })).collect::<Vec<_>>(),
-        "failed": done.failed.iter().map(|(rel, error)| json!({ "path": abs(site, rel), "error": error })).collect::<Vec<_>>(),
+        "skipped": left_json(site, &done.skipped),
+        "failed": done.failed.iter().map(|(rel, why)| json!({ "path": abs(site, rel), "error": why.text, "words": why.words.json() })).collect::<Vec<_>>(),
         "export": done.exported.as_ref().map(|e| exported_json(site, e)),
     })
 }
@@ -442,7 +484,7 @@ fn exported_json(site: &Site, e: &Exported) -> Value {
         "files": e.files,
         "verified": !e.archive.is_empty(),
         "items": e.items.iter().map(|r| abs(site, r)).collect::<Vec<_>>(),
-        "skipped": e.skipped.iter().map(|(rel, reason)| json!({ "path": abs(site, rel), "reason": reason })).collect::<Vec<_>>(),
+        "skipped": left_json(site, &e.skipped),
     })
 }
 
@@ -452,13 +494,13 @@ fn restored_json(site: &Site, r: &Restored) -> Value {
         "files": r.files,
         "verified": true,
         "restored": r.restored.iter().map(|rel| abs(site, rel)).collect::<Vec<_>>(),
-        "skipped": r.skipped.iter().map(|(rel, reason)| json!({ "path": abs(site, rel), "reason": reason })).collect::<Vec<_>>(),
+        "skipped": left_json(site, &r.skipped),
     })
 }
 
 fn print_exported(e: &Exported) {
-    for (rel, reason) in &e.skipped {
-        println!("not exported\t{rel}\t{reason}");
+    for (rel, why) in &e.skipped {
+        println!("not exported\t{rel}\t{}", why.text);
     }
     if e.archive.is_empty() {
         println!("exported nothing: no item could be exported");
@@ -486,11 +528,11 @@ fn print_applied(done: &Applied, approved: usize) {
             println!("expired\t{rel}\t{bytes}");
         }
     }
-    for (rel, reason) in &done.skipped {
-        println!("skipped\t{rel}\t{reason}");
+    for (rel, why) in &done.skipped {
+        println!("skipped\t{rel}\t{}", why.text);
     }
-    for (rel, error) in &done.failed {
-        println!("failed\t{rel}\t{error}");
+    for (rel, why) in &done.failed {
+        println!("failed\t{rel}\t{}", why.text);
     }
     println!(
         "removed {} of {approved} approved; skipped {}, failed {}; each is recorded in the retention log. {}",
@@ -520,14 +562,7 @@ fn apply(site: &Site, held: &PidLock, asked: &Asked) -> u8 {
             }
             u8::from(!done.failed.is_empty()) * 3
         }
-        Err(Refused::Armed(run)) if run == "workspace" => {
-            fail("refuse to delete while the shift is armed", 2)
-        }
-        Err(Refused::Armed(run)) => fail(
-            &format!("refuse to delete while the shift {run} is armed"),
-            2,
-        ),
-        Err(Refused::Unsafe(why)) => fail(&format!("{why}; nothing was removed"), 2),
+        Err(why) => refuse(asked.json, &why, 2),
     }
 }
 
@@ -556,7 +591,7 @@ fn export_only(site: &Site, held: &PidLock, asked: &Asked) -> u8 {
             }
             0
         }
-        Err(why) => fail(&why, 3),
+        Err(why) => refuse(asked.json, &why, 3),
     }
 }
 
@@ -569,8 +604,8 @@ fn restore(site: &Site, held: &PidLock, archive: &Path, as_json: bool) -> u8 {
                 for rel in &r.restored {
                     println!("restored\t{rel}");
                 }
-                for (rel, reason) in &r.skipped {
-                    println!("skipped\t{rel}\t{reason}");
+                for (rel, why) in &r.skipped {
+                    println!("skipped\t{rel}\t{}", why.text);
                 }
                 println!(
                     "restored {} of {} file(s) from {}, each verified against its manifest",
@@ -581,6 +616,6 @@ fn restore(site: &Site, held: &PidLock, archive: &Path, as_json: bool) -> u8 {
             }
             0
         }
-        Err(why) => fail(&why, 3),
+        Err(why) => refuse(as_json, &why, 3),
     }
 }

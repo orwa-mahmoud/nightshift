@@ -170,7 +170,8 @@ pub fn validate(rec: &Value, prev: Option<&Value>, schema: &Schema) -> Vec<Strin
         ("ladder", &schema.ladder),
     ] {
         if !list.contains(field(rec, key)) {
-            errors.push(format!("invalid {key}"));
+            let words: Vec<String> = list.iter().map(pystr).collect();
+            errors.push(format!("invalid {key}: it is one of {}", words.join(", ")));
         }
     }
     if let Some(id) = field(rec, "id").as_str() {

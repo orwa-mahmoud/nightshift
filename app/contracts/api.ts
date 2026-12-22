@@ -1,3 +1,5 @@
+import type { HealthWords } from "./health.js";
+
 /** Paths the local server serves; the UI and the server read them from here only. */
 export const API_PATHS = {
   projects: "/api/projects",
@@ -100,4 +102,6 @@ export interface ErrorBody {
   readonly error: ErrorCode;
   /** For a refused request, what was wrong with it, in English for logs and agents. */
   readonly detail?: string;
+  /** What a page words `detail` from, when the core sends it. */
+  readonly words?: HealthWords;
 }

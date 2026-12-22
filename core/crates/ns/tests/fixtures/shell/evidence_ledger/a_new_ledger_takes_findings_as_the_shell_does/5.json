@@ -12,7 +12,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "evidence: missing domain\nevidence: missing scope\nevidence: missing severity\nevidence: missing confidence\nevidence: missing impact\nevidence: missing status\nevidence: missing ladder\nevidence: missing locator\nevidence: missing host\nevidence: missing workTarget\nevidence: invalid severity\nevidence: invalid confidence\nevidence: invalid impact\nevidence: invalid status\nevidence: invalid ladder\n"
+    "text": "evidence: missing domain\nevidence: missing scope\nevidence: missing severity\nevidence: missing confidence\nevidence: missing impact\nevidence: missing status\nevidence: missing ladder\nevidence: missing locator\nevidence: missing host\nevidence: missing workTarget\nevidence: invalid severity: it is one of info, low, medium, high, critical\nevidence: invalid confidence: it is one of low, medium, high\nevidence: invalid impact: it is one of none, developer, user, production\nevidence: invalid status: it is one of open, in-progress, fixed, rejected, unavailable, human-only, unsupported, unmeasured\nevidence: invalid ladder: it is one of declared, observed, reproduced, measured, verified-after-change, human-accepted\n"
   },
   "code": 2,
   "changes": [

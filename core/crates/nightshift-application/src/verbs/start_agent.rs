@@ -15,7 +15,7 @@ use nightshift_domain::agent_line;
 use nightshift_domain::commit_policy::Commits;
 use nightshift_domain::layout::AGENT_RECORD;
 use nightshift_domain::leaving::Why;
-use nightshift_domain::punch::{items, ItemState};
+use nightshift_domain::punch::{items, no_open_item, ItemState};
 use nightshift_domain::reading::Read;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_domain::team::Team;
@@ -175,7 +175,7 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
             "--follow-up is for a Builder; start a new review instead",
         ));
     }
-    check_worker(&o)?;
+    check_custom(&o)?;
     if !o.subagent.is_empty() {
         let followed: Vec<&str> = hosts::names()
             .into_iter()
@@ -257,15 +257,23 @@ fn parse_flags(args: &[String]) -> Result<Opts, u8> {
     Ok(o)
 }
 
-/// Checks who runs the agent: a host Nightshift knows, or a custom agent, which takes no host,
-/// model, effort or extra arguments.
-fn check_worker(o: &Opts) -> Result<(), u8> {
+/// Takes the agent `--host` names in the project of `site`: a host as it is, and an agent the
+/// project added as `--custom` names it. With neither, the plan says who it is.
+fn take_named(site: &Site, o: &mut Opts) -> Result<(), u8> {
+    if o.host.is_empty() || hosts::known(&o.host) {
+        return Ok(());
+    }
+    if let Some(why) = cast::no_agent(site, &o.host) {
+        return Err(usage_error(&why));
+    }
+    o.custom = std::mem::take(&mut o.host);
+    check_custom(o)
+}
+
+/// Checks what goes with a custom agent, which takes no host, model, effort or extra arguments.
+fn check_custom(o: &Opts) -> Result<(), u8> {
     if o.custom.is_empty() {
-        // With neither, the plan says who it is.
-        if o.host.is_empty() || hosts::known(&o.host) {
-            return Ok(());
-        }
-        return Err(usage_error(&super::unknown_host()));
+        return Ok(());
     }
     if !o.host.is_empty() {
         return Err(usage_error("--custom and --host cannot both be set"));
@@ -700,6 +708,9 @@ fn parent_site(o: &Opts) -> Result<Site, u8> {
     Ok(site)
 }
 
+/// What to do about a model or an effort the host does not take.
+pub(super) const CHOICE_REPAIR: &str = "change the model or the effort, then run this again";
+
 /// Refuses a model and an effort the agent's host cannot take together.
 fn check_choice(o: &Opts) -> Result<(), u8> {
     if !o.custom.is_empty() || o.model.is_empty() && o.effort.is_empty() {
@@ -710,7 +721,7 @@ fn check_choice(o: &Opts) -> Result<(), u8> {
         .map_err(|e| {
             super::refuse(
                 &format!("worker {e}"),
-                Some("change the model or the effort, then run this again"),
+                Some(CHOICE_REPAIR),
             )
         })
 }
@@ -1518,6 +1529,7 @@ fn hand_out<'a>(
 
 fn start(mut o: Opts) -> Result<(), u8> {
     let parent = parent_site(&o)?;
+    take_named(&parent, &mut o)?;
     let list = parent
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
@@ -1528,28 +1540,30 @@ fn start(mut o: Opts) -> Result<(), u8> {
         .map(|i| i.label)
     else {
         return Err(super::refuse(
-            &format!(
-                "item no open item with id {} in {}",
-                o.item,
-                parent.name("punch-list")
-            ),
-            Some("pass the id of an open item, from its <!-- id: --> comment"),
+            &format!("item {}", no_open_item(&list, &o.item)),
+            Some("pass the id of an open item"),
         ));
     };
+    let names_model = !o.model.is_empty() || !o.effort.is_empty();
     let settled = seat::settle(&parent, &mut o)?;
     if o.custom.is_empty() && !hosts::known(&o.host) {
         return Err(usage_error(&format!(
             "the plan names nobody for this agent. {}",
-            super::unknown_host()
+            super::hosts_to_pass()
         )));
     }
     check_choice(&o)?;
+    if names_model {
+        super::check_model(&o.host, &o.model, &o.effort)
+            .map_err(|why| super::refuse(&format!("worker {why}"), Some(CHOICE_REPAIR)))?;
+    }
     let o = &o;
     let custom = if o.custom.is_empty() {
         None
     } else {
         Some(worker::custom_load(&parent, &o.custom).map_err(|e| {
-            super::refuse(&format!("worker {e}"), Some("define it under agents.custom in rules.json, or work the item in the shift itself"))
+            let why = cast::no_agent(&parent, &o.custom).unwrap_or(e);
+            super::refuse(&format!("worker {why}"), Some("name one of them, define it under agents.custom in rules.json, or work the item in the shift itself"))
         })?)
     };
     let given = hand_out(o, parent, label, &settled, custom.as_ref(), &list)?;

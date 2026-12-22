@@ -1,25 +1,32 @@
 import type { Catalog, CatalogEntry, CatalogScope } from "@contracts/catalogs";
 import { CATALOG_ACTIONS } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
-import { Button, ColorInput, Group, Select, SimpleGrid, Stack, Text, TextInput, useMantineTheme } from "@mantine/core";
-import { useState } from "react";
+import { Button, convertHsvaTo, Group, isColorValid, parseColor, SimpleGrid, Stack, Text, TextInput } from "@mantine/core";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { Choice } from "../ui/choices";
 import { useCatalogChange } from "./api";
+import { FactField } from "./FactField";
 import { Refusal } from "./Refusal";
 import { type CatalogPlace, DEFAULT_SCOPE, scopeOf, scopesFor } from "./scopes";
 import { ScopeSelect } from "./ScopeSelect";
 import { joinHeading, splitHeading } from "./sections";
 import { SectionsEditor } from "./SectionsEditor";
 import { useSections } from "./use-sections";
-import { choicesOf, COLOUR_FACT, useFactWords } from "./words";
-
-/** The colours offered for a label; any other can be picked. */
-const COLOURS = ["#fa5252", "#fd7e14", "#fab005", "#40c057", "#12b886", "#15aabf", "#228be6", "#4c6ef5", "#7950f2", "#be4bdb", "#e64980", "#868e96"];
+import { CHECK_FACT_NAMES, COLOUR_FACT } from "./words";
 
 /** One value of a fact as a person picks it. */
-export interface FactOption {
-  readonly value: string;
-  readonly label: string;
+export type FactOption = Choice;
+
+type Facts = Readonly<Record<string, string>>;
+
+/** What a person typed into an entry's form and has not saved. */
+export interface EntryDraft {
+  readonly title: string;
+  readonly description: string;
+  readonly facts: Facts;
+  /** The text below the heading. */
+  readonly below: string;
 }
 
 interface Props {
@@ -34,32 +41,69 @@ interface Props {
   readonly options?: (fact: string) => readonly FactOption[] | null;
   /** Whether the lines before the first section are asked for. A profile keeps its choices there, which have fields of their own. */
   readonly intro?: boolean;
+  /** What was typed when the form was last open, which it opens with again. */
+  readonly kept?: EntryDraft | null;
+  /** Told what is typed and not saved, or null when there is nothing to lose. */
+  readonly onTyped?: (draft: EntryDraft | null) => void;
 }
 
+/** A colour as an entry holds one, in six digits; anything that is not a colour stays as typed, for the check to name. */
+const sixDigits = (colour: string): string => (isColorValid(colour) ? convertHsvaTo("hex", parseColor(colour)) : colour);
+
+/** The facts a save sends: a colour in six digits, and all of a check's facts when none of them is left, so the check is taken out. */
+const sentFacts = (changed: Facts, checkLeft: number): Facts => {
+  const colour = changed[COLOUR_FACT];
+  const emptied = CHECK_FACT_NAMES.some((name) => changed[name] !== undefined) && checkLeft === 0;
+  return {
+    ...changed,
+    ...(colour === undefined ? {} : { [COLOUR_FACT]: sixDigits(colour) }),
+    ...(emptied ? Object.fromEntries(CHECK_FACT_NAMES.map((name) => [name, ""])) : {}),
+  };
+};
+
 /** An entry open for editing in place: its fields as a form, its text beside them. Saving checks it first. */
-export const EntryForm = ({ place, catalog, entry, text, onDone, facts: asked = catalog.factNames, options, intro = true }: Readonly<Props>) => {
+export const EntryForm = ({ place, catalog, entry, text, onDone, facts: asked = catalog.factNames, options, intro = true, kept = null, onTyped }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
-  const words = useFactWords();
-  const theme = useMantineTheme();
   const send = useCatalogChange(place, catalog.name);
   const own = scopeOf(entry.source);
   const [split] = useState(() => splitHeading(text));
-  const [title, setTitle] = useState(entry.title);
-  const [description, setDescription] = useState(entry.description);
-  const sections = useSections(split.after);
+  const [title, setTitle] = useState(kept?.title ?? entry.title);
+  const [description, setDescription] = useState(kept?.description ?? entry.description);
+  const sections = useSections(kept?.below ?? split.after);
   const scopes = scopesFor(place);
   const [scope, setScope] = useState<CatalogScope>(own ?? DEFAULT_SCOPE);
   /** The facts the person changed in their fields. The text holds every other one, and may be edited there. */
-  const [facts, setFacts] = useState<Readonly<Record<string, string>>>({});
+  const [facts, setFacts] = useState<Facts>(kept?.facts ?? {});
+  /** Whether Save was pressed while something was missing, so the fields say what. */
+  const [pressed, setPressed] = useState(false);
+  const savedFact = (name: string): string => entry.facts.find((fact) => fact.name === name)?.value ?? "";
+  const factValue = (name: string): string => facts[name] ?? savedFact(name);
+
+  const checkMissing = CHECK_FACT_NAMES.filter((name) => factValue(name).trim() === "");
+  const checkLeft = CHECK_FACT_NAMES.length - checkMissing.length;
+  const halfCheck = CHECK_FACT_NAMES.some((name) => facts[name] !== undefined) && checkLeft > 0 && checkMissing.length > 0;
+  const untitled = title.trim() === "";
+
+  const isTyped = title !== entry.title || description !== entry.description || Object.keys(facts).length > 0 || sections.text !== split.after;
+  useEffect(() => {
+    onTyped?.(isTyped ? { title, description, facts, below: sections.text } : null);
+  }, [isTyped, title, description, facts, sections.text]);
+  const done = () => {
+    onTyped?.(null);
+    onDone();
+  };
   const save = () => {
+    setPressed(true);
+    if (untitled || halfCheck || sections.unnamed) return;
     send.mutate(
-      { action: CATALOG_ACTIONS.save, scope, key: entry.key, title: title.trim(), description: description.trim(), facts, text: joinHeading({ ...split, after: sections.text }) },
-      { onSuccess: onDone },
+      { action: CATALOG_ACTIONS.save, scope, key: entry.key, title: title.trim(), description: description.trim(), facts: sentFacts(facts, checkLeft), text: joinHeading({ ...split, after: sections.text }) },
+      { onSuccess: done },
     );
   };
   return (
     <form
       data-testid="entry-form"
+      noValidate
       onSubmit={(event) => {
         event.preventDefault();
         save();
@@ -68,19 +112,19 @@ export const EntryForm = ({ place, catalog, entry, text, onDone, facts: asked = 
       <Stack gap="md">
         <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
           <Stack gap="sm">
-            <TextInput label={t("form.title")} value={title} onChange={(event) => { setTitle(event.currentTarget.value); }} required />
-            <TextInput label={t("form.description")} value={description} onChange={(event) => { setDescription(event.currentTarget.value); }} />
-            {asked.map((name) => {
-              const choices = options?.(name) ?? choicesOf(name)?.map((choice) => ({ value: choice, label: words.value(choice) })) ?? null;
-              const value = facts[name] ?? entry.facts.find((fact) => fact.name === name)?.value ?? "";
-              const set = (next: string) => { setFacts({ ...facts, [name]: next }); };
-              if (name === COLOUR_FACT) return <ColorInput key={name} label={words.name(name)} value={theme.colors[value]?.[6] ?? value} onChange={set} format="hex" swatches={COLOURS} swatchesPerRow={6} />;
-              return choices === null ? (
-                <TextInput key={name} label={words.name(name)} value={value} onChange={(event) => { set(event.currentTarget.value); }} dir="ltr" />
-              ) : (
-                <Select key={name} label={words.name(name)} value={value === "" ? null : value} onChange={(next) => { set(next ?? ""); }} data={choices} placeholder={t("form.keep")} clearable />
-              );
-            })}
+            <TextInput label={t("form.title")} value={title} onChange={(event) => { setTitle(event.currentTarget.value); }} required error={untitled ? t("form.titleNeeded") : undefined} dir="auto" />
+            <TextInput label={t("form.description")} value={description} onChange={(event) => { setDescription(event.currentTarget.value); }} dir="auto" />
+            {asked.map((name) => (
+              <FactField
+                key={name}
+                name={name}
+                value={factValue(name)}
+                saved={savedFact(name)}
+                options={options?.(name) ?? null}
+                error={pressed && halfCheck && checkMissing.includes(name) ? t("form.halfCheck") : undefined}
+                onChange={(next) => { setFacts((current) => ({ ...current, [name]: next })); }}
+              />
+            ))}
             {own === null ? (
               <>
                 <ScopeSelect label={t("form.saveTo")} scopes={scopes} value={scope} onChange={setScope} />
@@ -90,14 +134,14 @@ export const EntryForm = ({ place, catalog, entry, text, onDone, facts: asked = 
               </>
             ) : null}
           </Stack>
-          <SectionsEditor edited={sections} intro={intro} />
+          <SectionsEditor edited={sections} intro={intro} checked={pressed} />
         </SimpleGrid>
         <Refusal error={send.error} />
         <Group justify="flex-end" gap="xs">
-          <Button variant="default" onClick={onDone}>
+          <Button variant="default" onClick={done} disabled={send.isPending}>
             {t("form.cancel")}
           </Button>
-          <Button type="submit" loading={send.isPending} disabled={title.trim() === ""}>
+          <Button type="submit" loading={send.isPending}>
             {t("form.save")}
           </Button>
         </Group>

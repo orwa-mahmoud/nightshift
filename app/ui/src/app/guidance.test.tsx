@@ -160,6 +160,14 @@ describe("finding a place and going there", () => {
     expect(window.router.state.location.pathname).toBe("/projects/p1/shifts/r-new");
   });
 
+  it("refuses a model with no agent to run it, rather than starting on another one", async () => {
+    const window = openWindow();
+    await settled(window);
+    const receipt = await window.catalog.execute(clickCall(REPRESENTATIVE_KEYS.startShift, { projectId: "p1", planKey: "inspection", model: "opus" }));
+    expect(receipt).toMatchObject({ status: "failed", detail: expect.stringContaining("model needs host") as unknown });
+    expect(sent).toEqual([]);
+  });
+
   it("goes between a live shift's list and its Floor from any page, and moves nothing when several are live", async () => {
     const window = openWindow();
     await settled(window);
@@ -173,6 +181,8 @@ describe("finding a place and going there", () => {
     await show({ view: "floor" });
     expect(window.router.state.location.pathname).toBe("/projects/p1/shifts/r-a/floor");
     live = ["r-a", "r-b"];
+    // A project nobody has is never read as one where nothing runs.
+    expect(await show({ view: "list", projectId: "p9" })).toMatchObject({ status: "failed", detail: expect.stringContaining("p1 (harbor)") as unknown });
     // The shift on the page is the one meant, however many are live.
     await show({ view: "list" });
     expect(window.router.state.location.pathname).toBe("/projects/p1/shifts/r-a");

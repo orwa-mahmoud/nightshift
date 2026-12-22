@@ -12,7 +12,7 @@ use std::fmt::Write as _;
 use std::fs;
 
 use nightshift_domain::punch::{self, Item, ItemState};
-use nightshift_domain::receipt_sessions::model_lines;
+use nightshift_domain::receipt_sessions::is_written;
 
 use crate::site::Site;
 use crate::{architecture, evidence, punch_file, receipts, shift_records};
@@ -169,9 +169,7 @@ fn receipt_missing(site: &Site, item: &Item) -> Option<Missing> {
         return Some(Missing::Receipt { label, file });
     }
     let bytes = fs::read(&path).ok()?;
-    let written = String::from_utf8_lossy(&bytes);
-    let worker_wrote = model_lines(&written).lines().any(|l| !l.is_empty());
-    (!worker_wrote).then_some(Missing::ReceiptText { label, file })
+    (!is_written(&String::from_utf8_lossy(&bytes))).then_some(Missing::ReceiptText { label, file })
 }
 
 fn diagram_missing(site: &Site) -> Option<Missing> {

@@ -1,17 +1,20 @@
-import { type AgentModel, EFFORT_SUPPORT } from "@contracts/agents";
+import { type AgentModel, EFFORT_SUPPORT, seatText } from "@contracts/agents";
 import type { ChangeSessionRequest } from "@contracts/chat";
-import { MODEL_ROLES, modelConnectionKey } from "@contracts/settings";
+import { MODEL_ROLES } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { Group, Select, Stack, Text } from "@mantine/core";
-import { connectionOf, modelChoiceLabel, useAgentTitle, useAgents } from "@shared/agents/use-agents";
+import { connectionOf, useAgentTitle, useAgents } from "@shared/agents/use-agents";
 import { HostMark } from "@shared/agents/HostMark";
 import { ModelFlag } from "@shared/agents/ModelFlag";
-import { pickable } from "@shared/agents/model-choices";
-import { familiesOf, startingMember } from "@shared/agents/model-families";
-import { useModelPreferences } from "@shared/settings/use-settings";
+import { familiesOf, spokenId, startingMember } from "@shared/agents/model-families";
+import { EffortGapWords, ModelGapWords, NoAgentWords } from "@shared/agents/SeatFields";
+import { seatFrom } from "@shared/agents/seat-from";
+import { AGENT_FLAGS, type SeatOffer, useSeatOffer } from "@shared/agents/use-seat-offer";
 import { useTranslation } from "react-i18next";
 import { useSessions } from "@shared/chat/api";
+import { type Choice, withSaved } from "@shared/ui/choices";
 import { IN_POPOVER } from "@shared/ui/in-popover";
+import { useClearButtons } from "@shared/ui/use-clear-button";
 import { ChoiceMenu } from "./ChoiceMenu";
 
 const WIDTH = 280;
@@ -24,77 +27,81 @@ export interface ChatSeat {
   readonly effort: string | null;
 }
 
-/** What the model and effort pickers offer, and what picking in each changes. */
+/** What the model and effort pickers offer, and the change picking in each makes; null for one that changes nothing. */
 interface Choices {
-  readonly models: { value: string; label: string }[];
+  readonly models: readonly Choice[];
   readonly model: string | null;
-  readonly modelFor: (value: string | null) => string | null;
-  readonly efforts: string[];
+  readonly withModel: (value: string | null) => ChangeSessionRequest | null;
+  readonly efforts: readonly Choice[];
   readonly effort: string | null;
-  readonly pickEffort: (value: string | null, onChange: (change: ChangeSessionRequest) => void) => void;
+  readonly withEffort: (value: string | null) => ChangeSessionRequest | null;
 }
 
-/** An agent that takes the effort on its own: each model as listed, and the efforts the chosen one takes. */
-const nativeChoices = (models: readonly AgentModel[], seat: ChatSeat): Choices => {
-  const takes = models.find((model) => model.id === seat.model)?.efforts ?? [];
-  const efforts = [...new Set([...(takes.length > 0 ? takes : models.flatMap((model) => model.efforts)), ...(seat.effort === null ? [] : [seat.effort])])];
-  return {
-    models: models.map((model) => ({ value: model.id, label: modelChoiceLabel(model) })),
-    model: seat.model,
-    modelFor: (value) => value,
-    efforts,
-    effort: seat.effort,
-    pickEffort: (value, onChange) => { if (value !== seat.effort) onChange({ effort: value }); },
-  };
-};
+/** An agent that takes the effort on its own: each model as listed, and the efforts the chosen one takes. An effort the next model does not take goes with the model it was chosen for. */
+const nativeChoices = (offer: SeatOffer, seat: ChatSeat): Choices => ({
+  models: offer.models,
+  model: seat.model,
+  withModel: (value) => {
+    if (value === seat.model) return null;
+    const isKept = seat.effort === null || offer.withModel(value ?? "").effort === seat.effort;
+    return { model: value, ...(isKept ? {} : { effort: null }) };
+  },
+  efforts: offer.efforts,
+  effort: seat.effort,
+  withEffort: (value) => (value === seat.effort ? null : { effort: value }),
+});
 
 /**
  * An agent whose ids carry the effort, such as Cursor: one entry per model, and its efforts in the
  * effort picker. Picking either chooses the exact id the agent listed.
  */
-const carriedChoices = (models: readonly AgentModel[], seat: ChatSeat): Choices => {
-  const families = familiesOf(models);
+const carriedChoices = (offer: SeatOffer, seat: ChatSeat): Choices => {
+  const listed = offer.agent === undefined ? [] : (connectionOf(offer.agent, seat.connection)?.models ?? []);
+  const families = familiesOf(offer.models.flatMap((choice) => listed.filter((model) => model.id === choice.value)));
   const family = families.find((each) => each.members.some((member) => member.id === seat.model));
-  const chosen = family?.members.find((member) => member.id === seat.model);
+  const model = family?.id ?? seat.model;
+  const moveTo = (member: AgentModel | undefined) => (member === undefined || member.id === seat.model ? null : { model: member.id });
   return {
-    models: families.map((each) => ({ value: each.id, label: each.label })),
-    model: family?.id ?? null,
-    modelFor: (value) => {
+    models: withSaved(families.map((each) => ({ value: each.id, label: each.label })), [model], spokenId),
+    model,
+    withModel: (value) => {
+      if (value === null) return seat.model === null ? null : { model: null };
       const picked = families.find((each) => each.id === value);
-      return picked === undefined ? null : (startingMember(picked)?.id ?? null);
+      return picked === undefined ? null : moveTo(startingMember(picked));
     },
-    efforts: (family?.members ?? []).flatMap((member) => (member.carriedEffort === null ? [] : [member.carriedEffort])),
-    effort: chosen?.carriedEffort ?? null,
-    pickEffort: (value, onChange) => {
-      if (family === undefined) return;
-      const member = family.members.find((each) => each.carriedEffort === value) ?? startingMember(family);
-      if (member !== undefined && member.id !== seat.model) onChange({ model: member.id });
-    },
+    efforts: (family?.members ?? []).flatMap((member) => (member.carriedEffort === null ? [] : [{ value: member.carriedEffort, label: member.carriedEffort }])),
+    effort: family?.members.find((member) => member.id === seat.model)?.carriedEffort ?? null,
+    withEffort: (value) => (family === undefined ? null : moveTo(family.members.find((member) => member.carriedEffort === value) ?? startingMember(family))),
   };
 };
 
 /**
  * The agent, model and effort a conversation runs on; changing one moves the conversation, keeping
  * it. The connection is the one Settings names for the agent, and a model left empty is its
- * default. The effort is offered as the model takes it, and where an agent has no way to apply
- * one the picker says so instead. It is the agent's sign, which opens all three.
+ * default. The effort is offered as the model takes it, and where there is none to pick the picker
+ * says why. It is the agent's sign, which opens all three.
  */
 export const SeatPicker = ({ seat, projectId, onChange }: Readonly<{ seat: ChatSeat; projectId: string | null; onChange: (change: ChangeSessionRequest) => void }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
+  const { t: tCommon } = useTranslation();
+  const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const sessions = useSessions();
   const { agents } = useAgents();
   const title = useAgentTitle();
-  const hosts = sessions.data?.hosts ?? [];
-  const usable = hosts.filter((candidate) => agents.find((agent) => agent.host === candidate)?.installed ?? true);
-  const agent = agents.find((candidate) => candidate.host === seat.host);
-  const connection = agent === undefined ? undefined : connectionOf(agent, seat.connection);
-  const preferences = useModelPreferences();
+  const clearButton = useClearButtons();
   // The models in the person's order for conversations, without the ones hidden or turned off, save the one in use.
-  const models = agent === undefined || connection === undefined ? [] : pickable(connection.models, preferences, modelConnectionKey(agent.host, connection.id), { role: MODEL_ROLES.chat, projectId }, [seat.model]);
-  const effortSupport = agent?.capabilities.chatEffort ?? EFFORT_SUPPORT.native;
-  const choices = effortSupport === EFFORT_SUPPORT.native ? nativeChoices(models, seat) : carriedChoices(models, seat);
-  const modelName = choices.models.find((each) => each.value === choices.model)?.label ?? null;
-  const runsOn = [title(seat.host), modelName, choices.effort].filter((part): part is string => part !== null && part !== "").join(" · ");
+  const offer = useSeatOffer({ host: seatText(seatFrom({ ...seat, model: null, effort: null })), model: seat.model ?? "", effort: seat.effort ?? "" }, { use: "chat", role: MODEL_ROLES.chat, projectId });
+  const canChat = (host: string): boolean => {
+    const agent = agents.find((candidate) => candidate.host === host);
+    return agent === undefined || (agent.installed && agent.capabilities.chat);
+  };
+  const usable = (sessions.data?.hosts ?? []).filter(canChat).map((value) => ({ value, label: title(value) }));
+  const takesOwnEffort = (offer.agent?.capabilities.chatEffort ?? EFFORT_SUPPORT.native) === EFFORT_SUPPORT.native;
+  const choices = takesOwnEffort ? nativeChoices(offer, seat) : carriedChoices(offer, seat);
+  const effortGap = choices.efforts.length === 0 ? offer.effortGap : null;
+  const modelName = choices.models.find((each) => each.value === choices.model)?.label;
+  const runsOn = [offer.title, modelName, choices.effort].filter((part): part is string => part !== undefined && part !== null && part !== "").join(" · ");
+  const move = (next: ChangeSessionRequest | null) => { if (next !== null) onChange(next); };
   return (
     <Group gap={4} wrap="nowrap">
       <ChoiceMenu sign={<HostMark host={seat.host} />} says={t("runsOn", { seat: runsOn })} width={WIDTH} testId="chat-seat">
@@ -103,7 +110,8 @@ export const SeatPicker = ({ seat, projectId, onChange }: Readonly<{ seat: ChatS
             size="xs"
             comboboxProps={IN_POPOVER}
             label={t("host")}
-            data={usable.map((value) => ({ value, label: title(value) }))}
+            description={usable.length === 0 ? <NoAgentWords reading={sessions.isPending} unread={sessions.isError} /> : undefined}
+            data={withSaved(usable, [seat.host], title)}
             value={seat.host}
             leftSection={<HostMark host={seat.host} size={16} />}
             renderOption={({ option }) => <Group gap="xs" wrap="nowrap"><HostMark host={option.value} size={16} />{option.label}</Group>}
@@ -115,27 +123,34 @@ export const SeatPicker = ({ seat, projectId, onChange }: Readonly<{ seat: ChatS
             comboboxProps={IN_POPOVER}
             label={t("model")}
             placeholder={t("defaultModel")}
+            description={offer.modelGap === null ? undefined : <ModelGapWords gap={offer.modelGap} host={seat.host} agent={offer.title} />}
             data={choices.models}
             value={choices.model}
-            onChange={(value) => { const model = choices.modelFor(value); if (model !== seat.model) onChange({ model }); }}
+            onChange={(value) => { move(choices.withModel(value)); }}
             searchable
+            nothingFoundMessage={choices.models.length === 0 ? undefined : tCommon("states.noMatch")}
             clearable
+            clearButtonProps={clearButton(t("model"))}
           />
           <Select
             size="xs"
             comboboxProps={IN_POPOVER}
             label={t("effort")}
-            placeholder={effortSupport === EFFORT_SUPPORT.none ? t("effortInModel") : t("defaultEffort")}
+            placeholder={effortGap === null ? t("defaultEffort") : undefined}
+            description={effortGap === null ? undefined : <EffortGapWords gap={effortGap} host={seat.host} agent={offer.title} />}
             data={choices.efforts}
             value={choices.effort}
-            onChange={(value) => { choices.pickEffort(value, onChange); }}
-            disabled={effortSupport === EFFORT_SUPPORT.none}
+            onChange={(value) => { move(choices.withEffort(value)); }}
+            disabled={choices.efforts.length === 0}
             clearable
+            clearButtonProps={clearButton(t("effort"))}
           />
+          {takesOwnEffort && offer.effortGone && <Text size="xs" c="orange" role="status">{tAgents("seat.effort.gone", { effort: offer.seat.effort })}</Text>}
           <Text size="xs" c="dimmed">{t("seatApart", { agent: title(seat.host) })}</Text>
         </Stack>
       </ChoiceMenu>
-      <ModelFlag seat={seat.model === null ? null : { host: seat.host, ...(seat.connection === null ? {} : { connection: seat.connection }), model: seat.model }} />
+      {offer.agentFlag === AGENT_FLAGS.gone && <Text size="xs" c="orange" role="status">{tAgents("seat.gone", { agent: offer.title })}</Text>}
+      <ModelFlag seat={seatFrom(seat)} />
     </Group>
   );
 };

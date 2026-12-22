@@ -5,8 +5,6 @@
   "list": {
     "label": "Your characters",
     "empty": "No characters yet. Make one from nothing, or start from an example.",
-    "retired": "Retired",
-    "retiredHint": "Retired characters are not offered for new work. Everything they did keeps their name.",
     "columns": {
       "name": "Character",
       "instructions": "How it works",
@@ -77,13 +75,19 @@
     "skillsHint": "The agent is told each skill that is on, and where to read its instructions. A copy you make of a library's skill stays one of your skills even if you cancel.",
     "seats": "Preferred seats",
     "seatsHint": "Suggestions only. Choosing this character never moves a conversation; you apply a seat yourself.",
-    "seat": "Agent and model",
     "seatOf": "Preferred seat {{number}}",
     "effort": "Effort",
     "effortOf": "Effort of preferred seat {{number}}",
-    "defaultEffort": "The model's own",
     "addSeat": "Add a seat",
-    "removeSeat": "Remove preferred seat {{number}}"
+    "removeSeat": "Remove preferred seat {{number}}",
+    "agent": "Agent",
+    "agentOf": "Agent of preferred seat {{number}}",
+    "agentHint": "Pick the agent it works best on.",
+    "agentCannot": "{{agent}} cannot hold a conversation in the app. Pick another agent.",
+    "model": "Model",
+    "modelOf": "Model of preferred seat {{number}}",
+    "seatNeeded": "Pick an agent for this seat, or remove it.",
+    "avatarLong": "Use one emoji, or one or two letters."
   },
   "form": {
     "save": "Save",
@@ -124,14 +128,17 @@
     "followsDefault": "Your default applies: {{name}}",
     "noProjects": "No projects yet.",
     "none": "Once you have a character, choose here where it applies: by default, or for a project.",
-    "projectOf": "Character for {{project}}"
+    "projectOf": "Character for {{project}}",
+    "addProject": "Add one in Projects"
   },
   "pick": {
     "none": "No character",
     "placeholder": "Choose a character",
     "reset": "Reset",
     "resetOf": "Reset the character for {{place}}",
-    "retiredName": "{{name}} (retired)"
+    "retiredName": "{{name}} (retired)",
+    "noneYet": "No characters yet. Make one in Settings, under Characters.",
+    "gone": "A character that is gone"
   },
   "from": {
     "person": "your default",
@@ -171,11 +178,11 @@
     "read": "Read",
     "readOf": "Read the skill {{key}}",
     "key": "Short name",
-    "keyHint": "Lowercase letters and digits, words joined by hyphens. It cannot change later.",
+    "keyHint": "Lowercase letters and digits, words joined by hyphens, up to {{max}} characters. It cannot change later.",
     "keyFixed": "A skill's short name never changes.",
-    "keyNeeded": "Give the skill a short name of lowercase letters and digits, words joined by hyphens.",
+    "keyNeeded": "Give the skill a short name of lowercase letters and digits, words joined by hyphens, up to {{max}} characters.",
     "description": "What it is for",
-    "descriptionHint": "One line. The agent reads it to decide when to use the skill.",
+    "descriptionHint": "One line, up to {{max}} characters. The agent reads it to decide when to use the skill.",
     "descriptionNeeded": "Say in one line what the skill is for.",
     "instructions": "Instructions",
     "instructionsHint": "What the agent reads before it uses the skill. A file kept in the skill's folder can be named by its path.",
@@ -195,6 +202,16 @@
     "removeOf": "Remove the skill {{key}}",
     "add": "Add a skill",
     "noneToAdd": "Every skill is already added",
-    "unreadable": "The skills could not be read."
+    "unreadable": "The skills could not be read.",
+    "keyTaken": "You already have a skill of that short name. Choose another.",
+    "search": "Find a skill",
+    "stateHints": {
+      "missing": "The folder is not there. Put it back, or forget the library.",
+      "unreadable": "The folder could not be read. Check that you can open it."
+    },
+    "forgetBody": "Its folder is left as it is. A character that has one of its skills keeps it, marked as missing, until you add the library again.",
+    "libraryNameNeeded": "Give the library a name.",
+    "libraryNameTaken": "A library has that name already. Choose another.",
+    "libraryPathNeeded": "Give the folder's full path, such as /Users/me/skills."
   }
 }

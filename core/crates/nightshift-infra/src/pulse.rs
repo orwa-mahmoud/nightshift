@@ -35,6 +35,9 @@ use crate::state_dir::is_plain_file;
 use crate::{active, agents, architecture, gate_usage, receipt_files, receipt_ledger};
 use crate::{receipts as receipt_paths, shift_history, shift_log, usage};
 
+/// Where a pulse keeps the label of the item that comes first and that nobody took up yet.
+const WAITS: &str = "waits";
+
 /// The heading an owner's message opens with in the messages file.
 pub const MESSAGE_OWNER: &str = "## Owner · ";
 /// The heading an agent's reply opens with.
@@ -589,8 +592,15 @@ fn receipts_notice(site: &Site) -> Option<String> {
     if ticked > prev_ticked {
         lines.extend(new_tick_lines(site, &labels_file, &now_labels));
     }
-    if !active.is_empty() && active != prev_active {
-        lines.push(started_line(site, &active));
+    let comes = !active.is_empty() && active != prev_active;
+    if comes {
+        lines.push(comes_line(site, &active));
+    }
+    // An item can come first in the list long before anybody takes it up.
+    let waits = previous_get(&dir, WAITS).is_some_and(|label| label == active);
+    let taken_up = active.is_empty() || active::is_taken_up(site, &active);
+    if taken_up && (comes || waits) {
+        log_start(site, &active);
     }
     // A Builder and a Judge in a competition keep no receipt of their own to report progress in.
     let competing =
@@ -598,7 +608,8 @@ fn receipts_notice(site: &Site) -> Option<String> {
     if let Some(due) = report_due(site).filter(|_| !competing) {
         lines.push(due);
     }
-    remember_pulse(&dir, (&active, ticked), &now_file, &labels_file);
+    let waiting = if taken_up { "" } else { active.as_str() };
+    remember_pulse(&dir, (&active, ticked, waiting), &now_file, &labels_file);
     (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
@@ -616,16 +627,20 @@ fn new_tick_lines(site: &Site, labels_file: &Path, now_labels: &[String]) -> Vec
         .collect()
 }
 
-/// The start line for the item now `active`, its receipt label tracked first: an item carried
-/// from an earlier shift may have been renumbered or retitled since.
-fn started_line(site: &Site, active: &str) -> String {
+/// What the agent is told of the item now `active`, its receipt label tracked first: an item
+/// carried from an earlier shift may have been renumbered or retitled since.
+fn comes_line(site: &Site, active: &str) -> String {
     if let Err(e) =
         receipt_files::track_label(&receipt_paths::path(site, active, None), active, &today())
     {
         eprintln!("nightshift: the receipt label was not tracked: {e}");
     }
-    // The shift log records the start, so the shift's timeline shows the item in hand while it is
-    // worked, not only once its session is counted.
+    start_line(site, active)
+}
+
+/// The shift log records that the item `active` was taken up, so the shift's timeline shows the item
+/// in hand while it is worked, not only once its session is counted.
+fn log_start(site: &Site, active: &str) {
     if let Some(number) = active
         .split_once('.')
         .map(|(n, _)| n)
@@ -635,14 +650,14 @@ fn started_line(site: &Site, active: &str) -> String {
             eprintln!("nightshift: the shift log did not take item {number}'s start: {e}");
         }
     }
-    start_line(site, active)
 }
 
-/// What this pulse saw, kept in `dir` for the next one: the active item and ticked count, and
-/// the ticked labels at `now_file` moved to `labels_file`.
+/// What this pulse saw, kept in `dir` for the next one: the active item, the ticked count and the
+/// active item's label again in `waiting` while nobody took it up, and the ticked labels at
+/// `now_file` moved to `labels_file`.
 fn remember_pulse(
     dir: &Path,
-    (active, ticked): (&str, usize),
+    (active, ticked, waiting): (&str, usize, &str),
     now_file: &Path,
     labels_file: &Path,
 ) {
@@ -651,10 +666,11 @@ fn remember_pulse(
         if previous.is_symlink() {
             best(fs::remove_file(&previous), &previous);
         }
-        best(
-            fs::write(&previous, format!("active\t{active}\nticked\t{ticked}\n")),
-            &previous,
-        );
+        let mut seen = format!("active\t{active}\nticked\t{ticked}\n");
+        if !waiting.is_empty() {
+            nightshift_domain::put!(seen, "{WAITS}\t{waiting}\n");
+        }
+        best(fs::write(&previous, seen), &previous);
     }
     if labels_file.is_symlink() {
         best(fs::remove_file(labels_file), labels_file);

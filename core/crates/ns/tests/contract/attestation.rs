@@ -670,6 +670,13 @@ fn lost_device(s: &Scene, original: &Signed, by_agent: &str, late: &str) {
     });
     let doubt = w.clock.tick();
     with(w, alice_desk, a, "attest-desk", |ctx| {
+        assert!(
+            matches!(
+                ops::revoke(ctx, present, &laptop.key_id, Some("2100-01-01T00:00:00Z"), None),
+                Err(AttestError::Invalid(_))
+            ),
+            "in doubt since a time that has not come"
+        );
         ops::revoke(ctx, present, &laptop.key_id, Some(&doubt), None)
             .expect("the desktop revokes the laptop");
     });
@@ -878,6 +885,30 @@ fn enforced(s: &Scene, fresh: &Path) {
     );
     assert_eq!(code, 0, "{out}{err}");
     assert!(err.contains("warn"), "{err}");
+}
+
+/// A record keeps the names it was given for good, and a shift's stream is a folder of that name.
+#[test]
+fn an_action_names_a_shift_and_an_agent_the_project_has() {
+    let w = World::new("named-wrong");
+    let alice = Person::new(&w.root, "alice");
+    let clone = w.clone("clone-a");
+    let sign = |more: &[&str]| {
+        let noted = ["--action", "item.note", "--target", "item:aa01"];
+        let args = [&["sign"][..], &noted, &["--outcome", "noted"], more].concat();
+        ns(&alice, &clone, &args)
+    };
+    let (_, err, code) = sign(&["--unsigned", "--shift", "nihgt"]);
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("nihgt"), "{err}");
+    assert!(!clone.join(".nightshift/shifts/nihgt").exists());
+    let (_, err, code) = sign(&["--agent-session", "s9", "--host", "claud"]);
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("codex"), "it names the agents: {err}");
+    // A change of a key that is misspelled asks nobody to confirm it.
+    let (_, err, code) = ns(&alice, &clone, &["keys", "endrose", "k1"]);
+    assert_eq!(code, 1, "{err}");
+    assert!(err.contains("endorse"), "{err}");
 }
 
 #[test]

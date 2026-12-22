@@ -360,13 +360,10 @@ pub fn find(workspace: &Path, named: Option<&str>) -> Result<Pass, String> {
     let table = crate::ports::ShippedLifecycle.classes()?;
     let shared_site = Site::open(workspace, None).map_err(|e| e.to_string())?;
     let all = shifts::all(workspace).map_err(|e| format!("the shifts cannot be read: {e:?}"))?;
-    let chosen: Vec<&Shift> = all
-        .iter()
-        .filter(|r| named.is_none_or(|n| r.live_name == n || r.id == n))
-        .collect();
-    if let Some(n) = named.filter(|_| chosen.is_empty()) {
-        return Err(format!("no shift {n} in {}", workspace.display()));
-    }
+    let chosen: Vec<&Shift> = match named {
+        Some(name) => shifts::named(&all, name)?,
+        None => all.iter().collect(),
+    };
     let mut scan = Scan {
         settings: Settings::of(&shared_site),
         watchman: false,

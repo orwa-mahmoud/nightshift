@@ -1,4 +1,5 @@
 import type { OnBehalf } from "./delegation.js";
+import type { HealthWords } from "./health.js";
 
 /**
  * The action catalog: everything a person can do in the app, as actions an agent can list,
@@ -75,6 +76,10 @@ export interface ActionCall {
   readonly byPerson?: boolean;
 }
 
+/** The project a call acts on: the one of the open record its action is on, whatever the arguments say, or the one they name; null when it says neither. */
+export const projectNamedBy = (call: Pick<ActionCall, "args">, descriptor: Pick<ActionDescriptor, "projectArgument" | "on">): string | null =>
+  [descriptor.on?.projectId, call.args[descriptor.projectArgument ?? "projectId"]].find((id): id is string => typeof id === "string" && id !== "") ?? null;
+
 export const RECEIPT_STATUSES = {
   executed: "executed",
   awaitingApproval: "awaiting-approval",
@@ -115,6 +120,8 @@ export interface Receipt {
   readonly code?: string;
   /** The server's own reason for that refusal, in words a person reads. */
   readonly said?: string;
+  /** What a page words `said` from, when the server sent it. */
+  readonly words?: HealthWords;
   readonly state: AppState;
   readonly result?: unknown;
   /** For a change an agent made, who let it run. */
@@ -149,10 +156,12 @@ export type GivenAnswer = Exclude<AskAnswer, "covered" | "withdrawn">;
 /** What a held call acts on, by the names a person knows. */
 export interface AskAbout {
   readonly projectId: string | null;
-  /** The titles of the records its arguments name. */
+  /** The titles of the records it acts on: the ones its arguments name, and the open ones it belongs to. */
   readonly records: readonly string[];
   /** The one name that says what it is about in a line; null when nothing in it has one. */
   readonly subject: string | null;
+  /** The names of what its other arguments mention by id, by that id, such as the participants a message goes to. */
+  readonly names?: Readonly<Record<string, string>>;
 }
 
 /** How the screen that ran a call holds it for the person. */

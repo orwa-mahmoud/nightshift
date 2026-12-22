@@ -278,16 +278,22 @@ fn a_start_whose_watchman_did_not_arm_says_why_and_can_try_again() {
     let app = App::opened_from(&person, CLAUDE_COPY);
     let (status, answer) = app.start("claude");
     assert_eq!(status, 200, "{answer}");
-    let names_the_log = |why: &Value| {
-        why.as_str()
-            .is_some_and(|why| why.contains("watchman.log was not written"))
+    let names_the_log = |why: &Value, words: &Value| {
+        let holds = |said: &Value, part: &str| said.as_str().is_some_and(|s| s.contains(part));
+        holds(why, "watchman.log was not written")
+            && words["key"] == "watchNotWritten"
+            && holds(&words["values"]["path"], "watchman.log")
     };
-    assert!(names_the_log(&answer["unwatched"]["reason"]), "{answer}");
+    let why = &answer["unwatched"];
+    assert!(names_the_log(&why["reason"], &why["words"]), "{answer}");
 
     let watch = format!("{}/night-work/watchman", app.shifts());
     let (status, answer) = app.call("POST", &watch, &json!({}));
     assert_eq!(status, 409, "{answer}");
-    assert!(names_the_log(&answer["detail"]), "{answer}");
+    assert!(
+        names_the_log(&answer["detail"], &answer["words"]),
+        "{answer}"
+    );
 
     std::fs::remove_dir(person.state(&format!("{SHIFT}/runtime/watchman.log")))
         .expect("the log's place is free");
@@ -307,6 +313,22 @@ fn a_start_whose_watchman_did_not_arm_says_why_and_can_try_again() {
     let (status, answer) = app.call("POST", &watch, &json!({}));
     assert_eq!(status, 409, "a stopped shift is never watched: {answer}");
     assert!(person.watchman().is_none());
+}
+
+#[test]
+fn a_name_that_nothing_has_is_answered_with_the_names_there_are() {
+    let person = Person::new("app-misspelled", &[CLAUDE_COPY]);
+    let app = App::opened_from(&person, CLAUDE_COPY);
+    let project = app.shifts().trim_end_matches("/shifts").to_owned();
+    for (path, there) in [
+        (format!("{project}/plans/nite-work"), "night-work"),
+        (format!("{project}x/plans/night-work"), &project["/api/projects/".len()..]),
+    ] {
+        let (status, answer) = app.call("GET", &path, &Value::Null);
+        assert_eq!(status, 404, "{answer}");
+        let why = answer["detail"].as_str().unwrap_or_default();
+        assert!(why.contains(there), "{path}: {answer}");
+    }
 }
 
 #[test]

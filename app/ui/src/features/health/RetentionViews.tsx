@@ -1,31 +1,28 @@
-import type { RetentionApplied, RetentionCandidate, RetentionExported, RetentionPolicy, RetentionPreview, RetentionRestored } from "@contracts/health";
+import type { RetentionApplied, RetentionCandidate, RetentionExported, RetentionPolicy, RetentionPreview, RetentionRestored, RetentionSkipped } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
 import { leftToRight } from "@core/direction";
 import { isWholePath } from "@core/home";
 import { Alert, Badge, Button, Checkbox, Code, Group, Stack, Table, Text, TextInput } from "@mantine/core";
 import { useFormat } from "@shared/format";
+import { useLeftReason, useLeftReasons } from "@shared/records/left-reason";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { bytesOf } from "./clean";
 import { Folded, Part, PathText, Row, type Where } from "./parts";
 import { rulePartsOf, useRetentionWords } from "./retention-words";
 
-/** A path and the reason given for it, as an apply, export or restore answers. */
-interface Reasoned {
-  readonly path: string;
-  readonly reason: string;
-}
-
 /** Paths with the reason each was left, or nothing when none was. */
-const ReasonList = ({ items, where, testId }: Readonly<{ items: readonly Reasoned[]; where: Where; testId: string }>) =>
-  items.map((one) => (
+const ReasonList = ({ items, where, testId }: Readonly<{ items: readonly RetentionSkipped[]; where: Where; testId: string }>) => {
+  const reasonOf = useLeftReason();
+  return items.map((one) => (
     <Stack key={one.path} gap={2} data-testid={testId}>
       <PathText path={where(one.path)} />
       <Text size="xs" c="orange" style={{ overflowWrap: "anywhere" }}>
-        {one.reason}
+        {reasonOf(one.words, one.reason)}
       </Text>
     </Stack>
   ));
+};
 
 /** Path patterns from the rules file, as written. */
 const PatternList = ({ title, patterns, testId }: Readonly<{ title: string; patterns: readonly string[]; testId: string }>) => {
@@ -116,7 +113,12 @@ const PolicyView = ({ policy }: Readonly<{ policy: RetentionPolicy }>) => {
 /** The policies in force, the order they apply in, and the settings that could not be applied. */
 export const PoliciesView = ({ preview }: Readonly<{ preview: RetentionPreview }>) => {
   const { t } = useTranslation(NAMESPACES.health);
+  const reasonOf = useLeftReason();
   const { settings } = preview;
+  const problems = preview.problems.map((problem, at) => {
+    const words = preview.problemWords[at];
+    return words === undefined ? problem : reasonOf(words, problem);
+  });
   return (
     <Part title={t("retention.policies")}>
       <Text size="sm" data-testid="retention-precedence">
@@ -127,7 +129,7 @@ export const PoliciesView = ({ preview }: Readonly<{ preview: RetentionPreview }
       ))}
       <PatternList title={t("retention.pins")} patterns={settings.pin} testId="retention-pin" />
       <PatternList title={t("retention.exclusions")} patterns={settings.exclude} testId="retention-exclude" />
-      {preview.problems.map((problem) => (
+      {problems.map((problem) => (
         <Alert key={problem} color="orange" variant="light" data-testid="retention-problem">
           {problem}
         </Alert>
@@ -136,17 +138,13 @@ export const PoliciesView = ({ preview }: Readonly<{ preview: RetentionPreview }
   );
 };
 
-/** The repositories that keep history, by the names the preview gives them. */
-const REPOSITORIES = { "the receipts repository": "receipts", "the project repository": "project" } as const;
-const isKnownRepository = (name: string): name is keyof typeof REPOSITORIES => name in REPOSITORIES;
-
 /** One candidate with everything the person weighs before approving it. */
 export const CandidateView = ({ candidate, where, approved, onApprove }: Readonly<{ candidate: RetentionCandidate; where: Where; approved: boolean; onApprove: (on: boolean) => void }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const format = useFormat();
   const { ruleText } = useRetentionWords();
+  const reasonsOf = useLeftReasons();
   const rules = rulePartsOf(candidate.rule);
-  const repositories = candidate.trackedIn.map((name) => (isKnownRepository(name) ? t(`retention.repositories.${REPOSITORIES[name]}`) : name));
   return (
     <Row testId="retention-candidate">
       <Checkbox label={t("retention.approve", { path: leftToRight(where(candidate.path)) })} checked={approved} onChange={(event) => { onApprove(event.currentTarget.checked); }} />
@@ -164,9 +162,16 @@ export const CandidateView = ({ candidate, where, approved, onApprove }: Readonl
         )}
       </Group>
       {rules === null ? (
-        <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-          {t("retention.rule")} <Code dir="ltr">{candidate.rule}</Code> {candidate.reason}
-        </Text>
+        <>
+          <Text size="sm">
+            {t("retention.rule")} <Code dir="ltr">{candidate.rule}</Code>
+          </Text>
+          {reasonsOf(candidate.reasonWords, candidate.reason).map((reason) => (
+            <Text key={reason} size="sm" style={{ overflowWrap: "anywhere" }} data-testid="retention-reason">
+              {reason}
+            </Text>
+          ))}
+        </>
       ) : (
         rules.map((part) => (
           <Text key={`${part.policy} ${part.limit}`} size="sm" data-testid="retention-rule">
@@ -177,9 +182,13 @@ export const CandidateView = ({ candidate, where, approved, onApprove }: Readonl
       <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }} data-testid="retention-dependencies">
         {candidate.dependencies.length === 0 ? t("retention.noDependencies") : t("retention.dependencies", { paths: format.list(candidate.dependencies.map((path) => leftToRight(where(path)))) })}
       </Text>
-      <Text size="xs" c={candidate.tracked ? "orange" : "dimmed"} data-testid="retention-tracked">
-        {candidate.tracked ? t("retention.tracked", { repositories: format.list(repositories) }) : t("retention.untracked")}
-      </Text>
+      <Stack gap={2} data-testid="retention-tracked">
+        {reasonsOf(candidate.collaboratorWords, candidate.collaborators).map((held) => (
+          <Text key={held} size="xs" c={candidate.tracked ? "orange" : "dimmed"} style={{ overflowWrap: "anywhere" }}>
+            {held}
+          </Text>
+        ))}
+      </Stack>
       <Group gap="xs" wrap="wrap">
         <Badge size="sm" variant="light" color={candidate.exported ? "teal" : "red"} tt="none" data-testid="retention-recoverable">
           {candidate.exported ? t("retention.recoverable") : t("retention.notRecoverable")}
@@ -194,6 +203,7 @@ export const CandidateView = ({ candidate, where, approved, onApprove }: Readonl
 export const KeptView = ({ preview, where }: Readonly<{ preview: RetentionPreview; where: Where }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const format = useFormat();
+  const reasonOf = useLeftReason();
   return (
     <>
       <Part title={t("retention.protected")}>
@@ -213,7 +223,7 @@ export const KeptView = ({ preview, where }: Readonly<{ preview: RetentionPrevie
               <Text size="sm">{t(`retention.why.${one.why}`)}</Text>
               {one.detail !== "" && (
                 <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
-                  {one.detail}
+                  {reasonOf(one.words, one.detail)}
                 </Text>
               )}
             </Row>
@@ -283,7 +293,7 @@ export const AppliedView = ({ applied, where }: Readonly<{ applied: RetentionApp
         ))}
         {partial && <Text size="sm">{t("retention.partial", { count: applied.skipped.length + applied.failed.length })}</Text>}
         <ReasonList items={applied.skipped} where={where} testId="retention-skipped" />
-        <ReasonList items={applied.failed.map((one) => ({ path: one.path, reason: one.error }))} where={where} testId="retention-failed" />
+        <ReasonList items={applied.failed.map((one) => ({ path: one.path, reason: one.error, words: one.words }))} where={where} testId="retention-failed" />
       </Stack>
     </Alert>
   );
@@ -316,7 +326,7 @@ export const PathAction = ({ label, hint, button, busy, onRun }: Readonly<{ labe
 };
 
 /** What an export or restore answered: verified or not, what it holds, and what it left with why. */
-const ArchiveResult = ({ verified, text, archive, skipped, where, testId }: Readonly<{ verified: boolean; text: string; archive: string; skipped: readonly Reasoned[]; where: Where; testId: string }>) => (
+const ArchiveResult = ({ verified, text, archive, skipped, where, testId }: Readonly<{ verified: boolean; text: string; archive: string; skipped: readonly RetentionSkipped[]; where: Where; testId: string }>) => (
   <Alert color={verified ? "teal" : "red"} variant="light" role="status" data-testid={testId}>
     <Stack gap={4}>
       <Text size="sm">{text}</Text>

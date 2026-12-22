@@ -152,7 +152,7 @@ fn parked_decisions_are_listed_by_priority_and_a_label_can_be_changed_later() {
     let (code, said) = place.ns(&["decide", &id, "label", "--priority", "soonish"]);
     assert_eq!(code, 1);
     assert!(
-        said.contains("use one of: critical, high, medium, low"),
+        said.contains("priorities: critical, high, medium, low"),
         "{said}"
     );
     assert_eq!(

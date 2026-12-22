@@ -39,19 +39,23 @@ pub enum Format {
 }
 
 impl Format {
+    pub const ALL: [Self; 7] = [
+        Self::EslintJson,
+        Self::Tsc,
+        Self::CoverageSummary,
+        Self::Sarif,
+        Self::NpmAudit,
+        Self::Junit,
+        Self::Lcov,
+    ];
+
     /// The format a name selects; `pytest-junit` reads as `junit`.
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
-        Some(match name {
-            "eslint-json" => Self::EslintJson,
-            "tsc" => Self::Tsc,
-            "coverage-summary" => Self::CoverageSummary,
-            "sarif" => Self::Sarif,
-            "npm-audit" => Self::NpmAudit,
-            "junit" | "pytest-junit" => Self::Junit,
-            "lcov" => Self::Lcov,
-            _ => return None,
-        })
+        if name == "pytest-junit" {
+            return Some(Self::Junit);
+        }
+        Self::ALL.into_iter().find(|format| format.name() == name)
     }
 
     /// The name a summary reports the format by.

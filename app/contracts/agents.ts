@@ -1,3 +1,5 @@
+import type { HealthWords } from "./health.js";
+
 export const SIGN_IN_STATES = { yes: "yes", no: "no", unknown: "unknown" } as const;
 export type SignInState = (typeof SIGN_IN_STATES)[keyof typeof SIGN_IN_STATES];
 
@@ -169,6 +171,8 @@ export interface AppRuntime {
   readonly version: string | null;
   /** Why the runtime cannot be used, and what to do. */
   readonly detail: string | null;
+  /** What a page words `detail` from, when the core sends it. */
+  readonly words?: HealthWords | null;
 }
 
 /** Which agents there are, answered at once; each agent's own facts come from its own request. */
@@ -193,13 +197,19 @@ export interface ConnectionSettings {
   readonly environment?: Readonly<Record<string, string>>;
 }
 
-/** What a person writes about a model. */
+/** What a person writes about a model. A field left out stays as it is; null goes back to what the agent says. */
 export interface ModelSettings {
   readonly alias?: string | null;
   readonly contextWindow?: number | null;
-  readonly capabilities?: readonly string[];
-  readonly efforts?: readonly string[];
+  readonly capabilities?: readonly string[] | null;
+  readonly efforts?: readonly string[] | null;
 }
+
+/** One word as an agent's command takes it: a model's id, an effort level or a capability. */
+export const AGENT_WORD = /^[A-Za-z0-9._:+\x5B\x5D=,][A-Za-z0-9._:+\x5B\x5D=,-]{0,119}$/;
+
+/** The most characters of a name, an alias or a provider a person writes. */
+export const AGENT_TEXT_MAX = 120;
 
 /** Why a change to an agent was refused, by name; the answer's `reason` carries one, with the same in English as `detail`. */
 export const AGENT_REFUSALS = {
@@ -214,6 +224,12 @@ export const AGENT_REFUSALS = {
   keyShape: "key-shape",
   connectionId: "connection-id",
   modelId: "model-id",
+  /** The name of the variable a connection's key travels in is no variable name. */
+  keyVariable: "key-variable",
+  /** A connection's setting is not named as a variable is. */
+  settingName: "setting-name",
+  /** A connection's setting carries a credential. */
+  settingSecret: "setting-secret",
   /** A field of the form holds something it cannot take. */
   fields: "fields",
   seatText: "seat-text",

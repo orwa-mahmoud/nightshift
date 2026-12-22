@@ -95,8 +95,8 @@ or the next one, once; the agent's reply shows under the comment with the commit
 
 Accept marks the item reviewed. Send back needs a reason and never changes the finished receipt
 or its criteria: it opens a revision, a new open item that links to the finished one and carries
-its done criteria with your reason added as one more. You choose where the revision goes: first
-for the next shift (the drafting table), a place in a plan, or the shift that is running. The item
+its done criteria with your reason added as one more. You choose where the revision goes: the
+project's drafts, for a later shift, a place in a plan, or the shift that is running. The item
 keeps every time it was sent back, in order, and the shift's page counts comments still open and
 items reviewed, sent back and waiting.
 
@@ -111,7 +111,8 @@ Each command appears once, with where it ran, how it stands, how many times it r
 what it last said. A command that ran more than once also lists each attempt in order, and when two
 attempts both end in a whole test report, the tests that started failing, stopped failing and kept
 failing between them. A narrower rerun is a command of its own and never clears the suite it came
-from.
+from. Commands that only read, such as `cat` or `git log`, are counted and not listed, unless one is a
+check of the plan or the receipt names it. The app lists every command.
 
 | It shows | It never shows |
 | --- | --- |

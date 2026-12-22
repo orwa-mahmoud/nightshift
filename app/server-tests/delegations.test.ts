@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH, ERROR_CODES, HTTP_STATUS } from "../contracts/api.js";
 import { ACTION_KINDS, NO_ARGUMENTS } from "../contracts/catalog.js";
+import { CHARACTER_PATHS, type CharacterResponse } from "../contracts/characters.js";
 import { CHAT_PATHS } from "../contracts/chat.js";
 import type { AuthorityAnswer, AuthorityRequest, Delegation, FindResponse } from "../contracts/delegation.js";
 import { AUTHORITY, DELEGATION_LEVELS, DELEGATION_PATHS, PERSON_CLICK_HEADER } from "../contracts/delegation.js";
@@ -65,6 +66,17 @@ describe("delegations over HTTP", () => {
     // The same call, checked again when its turn comes after the revocation, goes to the person.
     expect(await authority(stopRun)).toMatchObject({ authority: AUTHORITY.ask, delegation: null });
     expect((await send(DELEGATION_PATHS.delegation(delegation.id), "PATCH", { level: "draft" }, byPerson)).status).toBe(HTTP_STATUS.badRequest);
+  });
+
+  it("still changes a delegation whose character was retired since, and takes no new name that is not there", async () => {
+    const { character } = (await (await send(CHARACTER_PATHS.characters, "POST", { name: "Ada" }, byPerson)).json()) as CharacterResponse;
+    const { delegation } = (await (await send(DELEGATION_PATHS.delegations, "POST", { representative: character.id, level: DELEGATION_LEVELS.execute }, byPerson)).json()) as { delegation: Delegation };
+    expect((await send(CHARACTER_PATHS.character(character.id), "PATCH", { retired: true }, byPerson)).ok).toBe(true);
+    const change = (body: unknown) => send(DELEGATION_PATHS.delegation(delegation.id), "PATCH", body, byPerson);
+    expect((await change({ level: DELEGATION_LEVELS.draft })).status).toBe(HTTP_STATUS.ok);
+    expect(await listed()).toMatchObject([{ id: delegation.id, representative: character.id, level: DELEGATION_LEVELS.draft }]);
+    expect((await change({ projects: ["gone"] })).status).toBe(HTTP_STATUS.badRequest);
+    expect((await send(DELEGATION_PATHS.delegations, "POST", { representative: character.id, level: DELEGATION_LEVELS.draft }, byPerson)).status).toBe(HTTP_STATUS.badRequest);
   });
 
   it("answers no place for a request the records do not hold", async () => {

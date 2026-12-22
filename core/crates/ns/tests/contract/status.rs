@@ -1,10 +1,16 @@
 //! `ns status` reports as the shell does: a workspace without state, an older single-shift layout,
 //! a run with every record filled in, agents, a live watchman from a removed install, an idle
-//! worker, an artifact workspace, several runs named and unnamed, and the usage errors.
+//! worker, an artifact workspace, several runs named and unnamed, and the usage errors. A shift
+//! whose items are all done reads finished, in the report and in the app, whether or not anybody
+//! ended it.
 
+use std::process::Command;
+
+use nightshift_application::app::{computer_use, shifts};
+use nightshift_domain::shift_records::ShiftState;
 use regex::Regex;
 
-use crate::support::{compare_writes_as, compare_writes_named, project_args, Fixture};
+use crate::support::{compare_writes_as, compare_writes_named, project_args, run, Fixture};
 
 const TEMPLATE: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
@@ -262,6 +268,118 @@ fn status_reads_other_layouts_as_the_shell_does() {
         std::fs::create_dir_all(f.project.join(".nightshift/shifts")).expect("runs");
     };
     compare_writes_as("status", "st-no-runs", none, project_args(&[]), &normal);
+}
+
+/// A list titled by nothing but what it is, with every item done.
+const ALL_DONE: &str = "# Punch List\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n- [x] **2. Two.** <!-- id: bb22 -->\n";
+
+fn told(f: &Fixture) -> String {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command.arg("status");
+    let (out, err, code) = run(command, f, None);
+    assert_eq!(code, 0, "{out}{err}");
+    out
+}
+
+#[test]
+fn a_shift_with_every_item_done_reads_finished_though_nobody_ended_it() {
+    let f = Fixture::new("st-unended");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", ALL_DONE);
+    let standing = || {
+        let all = shifts::all(&f.project).expect("the shifts read");
+        let night = all.iter().find(|s| s.id == "night").expect("it is listed");
+        night.standing()
+    };
+    for (stop, what) in [(None, "never stopped"), (Some("owner"), "stopped")] {
+        if let Some(why) = stop {
+            f.file("shifts/night/STOP", &format!("{why}\n"));
+        }
+        let out = told(&f);
+        assert!(out.contains("Shift:       finished\n"), "{what}: {out}");
+        assert_eq!(standing(), ShiftState::Ended, "{what}");
+    }
+
+    f.file(
+        "shifts/night/punch-list.md",
+        &ALL_DONE.replace("- [x] **2.", "- [ ] **2."),
+    );
+    std::fs::remove_file(f.project.join(".nightshift/shifts/night/STOP")).expect("removed");
+    assert!(told(&f).contains("Shift:       not armed\n"));
+    assert_eq!(standing(), ShiftState::Stopped, "worked, and set back since");
+}
+
+#[test]
+fn a_finished_shift_names_the_evidence_it_lacks_in_its_status_and_on_its_page() {
+    let f = Fixture::new("st-no-evidence");
+    f.file("state-version", "4\n");
+    f.file(
+        "shifts/night/punch-list.md",
+        &ALL_DONE.replace(
+            "aa11 -->\n",
+            "aa11 -->\n  - Evidence: `seen.txt` check: block\n",
+        ),
+    );
+    let read = || {
+        let all = shifts::all(&f.project).expect("the shifts read");
+        all.into_iter()
+            .find(|s| s.id == "night")
+            .expect("it is listed")
+    };
+    for (mark, what) in [
+        (None, "never stopped"),
+        (Some(("STOP", "owner\n")), "stopped"),
+        (Some(("runtime/.ended", "shiftId=x\n")), "ended"),
+    ] {
+        if let Some((file, text)) = mark {
+            f.file(&format!("shifts/night/{file}"), text);
+        }
+        let out = told(&f);
+        for line in [
+            "Shift:       finished, evidence missing\n",
+            "evidence missing 1. One. (missing seen.txt)\n",
+        ] {
+            assert!(out.contains(line), "{what}: {out}");
+        }
+        let night = read();
+        assert_eq!(night.standing(), ShiftState::Ended, "{what}");
+        assert_eq!(night.evidence_missing, ["1. One."], "{what}");
+    }
+
+    f.file("shifts/night/receipts/01-one-aa11/seen.txt", "it ran\n");
+    assert!(told(&f).contains("Shift:       finished\n"));
+    assert!(read().evidence_missing.is_empty());
+}
+
+#[test]
+fn a_shift_whose_list_has_no_title_is_called_by_its_own_name_live_and_filed() {
+    let f = Fixture::new("st-untitled");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", ALL_DONE);
+    f.file("archive/dawn/punch-list.md", ALL_DONE);
+    for folder in ["shifts/night", "archive/dawn"] {
+        f.file(
+            &format!("{folder}/runtime/computer-use/samples.tsv"),
+            "1000\t9000\t50\t800\t1\t0\n",
+        );
+    }
+    let mut called: Vec<(String, String)> = shifts::all(&f.project)
+        .expect("the shifts read")
+        .into_iter()
+        .map(|s| (s.id, s.title))
+        .collect();
+    let mut used: Vec<(String, String)> = computer_use::of_project(&f.project)
+        .expect("what they used reads")
+        .shifts
+        .into_iter()
+        .map(|s| (s.id, s.title))
+        .collect();
+    let names = [("dawn~dawn", "dawn"), ("night", "night")]
+        .map(|(id, title)| (id.to_owned(), title.to_owned()));
+    called.sort();
+    used.sort();
+    assert_eq!(called, names);
+    assert_eq!(used, names);
 }
 
 #[test]

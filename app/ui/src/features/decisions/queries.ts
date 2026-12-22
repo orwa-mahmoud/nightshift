@@ -4,7 +4,9 @@ import type { ProjectSummary } from "@contracts/projects";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
+import { noneNamed, titled } from "@shared/catalog/arguments";
 import type { ProjectDecision } from "@shared/decisions/answer";
+import { projectNames, useProjectNames } from "@shared/project-names";
 import { projectsQuery, readyProjects, useProjects } from "@shared/projects/use-projects";
 import { type QueryClient, queryOptions, useQueries } from "@tanstack/react-query";
 import { type DecisionFilters, decisionQuery } from "./filters";
@@ -16,16 +18,19 @@ const OPEN_QUERY = new URLSearchParams({ [DECISION_QUERY.kind]: "decision", [DEC
 const projectDecisionsQuery = (projectId: string, query: string) =>
   queryOptions({ queryKey: [...QUERY_KEYS.decisions(projectId), query], queryFn: ({ signal }) => getJson<DecisionsResponse>(`${fillPath(PLAN_PATHS.decisions, { projectId })}?${query}`, signal) });
 
-const ofProject = (project: ProjectSummary, response: DecisionsResponse): ProjectDecision[] => response.decisions.map((decision) => ({ ...decision, projectId: project.id, projectName: project.name }));
+/** A project's decisions, each with the project it belongs to, by what `names` calls it. */
+const ofProject = (project: ProjectSummary, names: ReadonlyMap<string, string>, response: DecisionsResponse): ProjectDecision[] =>
+  response.decisions.map((decision) => ({ ...decision, projectId: project.id, projectName: names.get(project.id) ?? project.name }));
 
 /** One request per project for `query`, each answer's decisions given the project they belong to. */
 export const useDecisionsOf = (projectId: string | undefined, query: string) => {
   const list = useProjects();
+  const names = useProjectNames();
   const projects = projectId === undefined ? readyProjects(list.data) : (list.data?.projects ?? []).filter((project) => project.id === projectId);
   const results = useQueries({ queries: projects.map((project) => projectDecisionsQuery(project.id, query)) });
   const decisions: ProjectDecision[] = results.flatMap((result, index) => {
     const project = projects[index];
-    return project === undefined || result.data === undefined ? [] : ofProject(project, result.data);
+    return project === undefined || result.data === undefined ? [] : ofProject(project, names, result.data);
   });
   return {
     decisions,
@@ -50,9 +55,12 @@ export const useProjectDecisions = (projectId: string | undefined, filters: Deci
 
 /** Every decision as its record stands now, in one project or, with none named, in all of them: what an action works from on any page. */
 export const readDecisions = async (client: QueryClient, projectId: string): Promise<ProjectDecision[]> => {
-  const projects = readyProjects(await client.query(projectsQuery)).filter((project) => projectId === "" || project.id === projectId);
-  if (projectId !== "" && projects.length === 0) throw new Error(`no project has the id ${projectId}`);
-  const lists = await Promise.all(projects.map(async (project) => ofProject(project, await client.query({ ...projectDecisionsQuery(project.id, EVERY_DECISION_QUERY), staleTime: 0 }))));
+  const listed = await client.query(projectsQuery);
+  const names = projectNames(listed.projects);
+  const ready = readyProjects(listed);
+  const projects = ready.filter((project) => projectId === "" || project.id === projectId);
+  if (projectId !== "" && projects.length === 0) throw noneNamed("project", projectId, ready.map((project) => titled(project.id, names.get(project.id) ?? project.name)));
+  const lists = await Promise.all(projects.map(async (project) => ofProject(project, names, await client.query({ ...projectDecisionsQuery(project.id, EVERY_DECISION_QUERY), staleTime: 0 }))));
   return lists.flat();
 };
 

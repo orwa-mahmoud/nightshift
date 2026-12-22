@@ -1,17 +1,18 @@
 import type { PendingAsk, PermissionDecision, TranscriptEntry } from "@contracts/chat";
 import { PERMISSION_DECISIONS } from "@contracts/chat";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Button, Code, Group, Paper, Radio, Stack, Text } from "@mantine/core";
+import { Button, Code, Group, Paper, Radio, Stack, Text, Textarea } from "@mantine/core";
 import { useAgentTitle } from "@shared/agents/use-agents";
 import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { useFormat } from "@shared/format";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IconMessageQuestion, IconTerminal2 } from "@tabler/icons-react";
 import { AskFrame } from "@shared/approval/AskFrame";
 import { answerAsk } from "@shared/chat/api";
+import { toolName } from "./chat-thread";
 import { ReadAloudButton } from "./voice/ReadAloud";
 
 const ICON = 16;
@@ -37,7 +38,7 @@ export const Entry = ({ entry, host, readKey }: Readonly<{ entry: TranscriptEntr
         </Text>
         {!person && readKey !== undefined && <ReadAloudButton readKey={readKey} text={entry.text} />}
       </Group>
-      <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
+      <Text size="sm" dir="auto" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
         {entry.text}
       </Text>
     </Paper>
@@ -66,6 +67,56 @@ const Asked = ({ input }: Readonly<{ input: PendingAsk["input"] }>) => {
   );
 };
 
+type Question = NonNullable<PendingAsk["questions"]>[number];
+
+/** The choice that stands for the person's own words; an option the agent offers is named by its place. */
+const OWN_WORDS = "own-words";
+
+/**
+ * One question: the answers its agent offers, with a choice of the person's own words where the
+ * agent takes them, or a field alone when it offers none. Words once written stay while another
+ * answer is looked at.
+ */
+const QuestionField = ({ question: { question, options, other }, onAnswer }: Readonly<{ question: Question; onAnswer: (answer: string) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  const [picked, setPicked] = useState("");
+  const [words, setWords] = useState("");
+  const asked = <span dir="auto">{question}</span>;
+  const field = (label: Readonly<{ label: ReactNode } | { "aria-label": string }>) => (
+    <Textarea
+      {...label}
+      placeholder={t("ask.write")}
+      value={words}
+      onChange={(event) => {
+        setWords(event.currentTarget.value);
+        onAnswer(event.currentTarget.value);
+      }}
+      dir={words === "" ? undefined : "auto"}
+      autosize
+      minRows={1}
+      maxRows={6}
+    />
+  );
+  if (options.length === 0) return field({ label: asked });
+  const pick = (choice: string) => {
+    setPicked(choice);
+    onAnswer(choice === OWN_WORDS ? words : (options[Number(choice)] ?? ""));
+  };
+  return (
+    <Stack gap="xs">
+      <Radio.Group label={asked} value={picked} onChange={pick}>
+        <Stack gap={4} mt={4}>
+          {options.map((option, index) => (
+            <Radio key={option} value={String(index)} label={<span dir="auto">{option}</span>} />
+          ))}
+          {other && <Radio value={OWN_WORDS} label={t("ask.other")} />}
+        </Stack>
+      </Radio.Group>
+      {picked === OWN_WORDS && field({ "aria-label": t("ask.write") })}
+    </Stack>
+  );
+};
+
 /** A permission or a question the agent waits on, answered in place. */
 export const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string; ask: PendingAsk; agent: string }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
@@ -89,6 +140,7 @@ export const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string;
   };
   const answer = (decision: PermissionDecision) => ({ loading: sent === decision, disabled: sent !== null, onClick: () => { send(decision); } });
   const questions = ask.questions;
+  const isUnanswered = questions?.some(({ question }) => (chosen[question] ?? "").trim() === "") === true;
   return (
     <AskFrame
       testId="chat-ask"
@@ -99,7 +151,7 @@ export const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string;
           <Button size="sm" variant="default" {...answer(PERMISSION_DECISIONS.deny)}>
             {questions === null ? t("ask.deny") : t("ask.skip")}
           </Button>
-          <Button size="sm" {...answer(PERMISSION_DECISIONS.allow)} disabled={sent !== null || questions?.some((question) => chosen[question.question] === undefined) === true}>
+          <Button size="sm" {...answer(PERMISSION_DECISIONS.allow)} disabled={sent !== null || isUnanswered}>
             {questions === null ? t("ask.allow") : t("ask.answer")}
           </Button>
         </>
@@ -107,19 +159,18 @@ export const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string;
       foot={error !== null && <StateView state={{ kind: "failed", message: error }} />}
     >
       <Stack gap="xs">
-        {questions === null && <Text fw={600}>{t("ask.permission", { tool: ask.tool })}</Text>}
+        {questions === null && <Text fw={600}>{t("ask.permission", { tool: toolName(ask.tool) ?? t("tools.unnamed") })}</Text>}
         {questions === null ? (
           <Asked input={ask.input} />
         ) : (
           questions.map((question) => (
-            <Radio.Group key={question.question} label={question.question} value={chosen[question.question] ?? null} onChange={(value) => { setChosen({ ...chosen, [question.question]: value }); }}>
-              <Stack gap={4} mt={4}>
-                {question.options.map((option) => (
-                  <Radio key={option} value={option} label={option} />
-                ))}
-              </Stack>
-            </Radio.Group>
+            <QuestionField key={question.question} question={question} onAnswer={(answer) => { setChosen((now) => ({ ...now, [question.question]: answer })); }} />
           ))
+        )}
+        {isUnanswered && (
+          <Text size="xs" c="dimmed">
+            {t("ask.answerEach")}
+          </Text>
         )}
       </Stack>
     </AskFrame>

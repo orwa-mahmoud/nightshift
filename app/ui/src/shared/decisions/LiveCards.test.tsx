@@ -104,6 +104,9 @@ describe("a decision a shift asks about, live", () => {
     const server = serve([ASKED]);
     renderWithProviders(<LiveCards />);
     const card = await screen.findByTestId("live-card");
+    fireEvent.click(within(card).getByRole("button", { name: "Send answer" }));
+    expect(within(card).getByText("Write your answer.")).toBeInTheDocument();
+    expect(server.answers).toEqual([]);
     fireEvent.change(within(card).getByRole("textbox", { name: "Your answer, or a note" }), { target: { value: "Use the second one." } });
     fireEvent.click(within(card).getByRole("button", { name: "Send answer" }));
     await waitFor(() => { expect(within(card).getByTestId("card-answered")).toHaveTextContent("Answered by Ana · Use the second one."); });

@@ -13,10 +13,12 @@ import { UPDATE_ACTIONS, useUpdates } from "@shared/updates/use-updates";
 import { useFormat } from "@shared/format";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
+import { useUnsaved } from "@shared/ui/use-unsaved";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type AgentsT, installedText, PluginState, Section, shiftsWaitOnCopy } from "./parts";
 import { ConnectionsSection } from "./ConnectionsSection";
+import { TypedForms, useTypedForms } from "./typed-forms";
 
 /** Whether this agent has Nightshift, whether that copy can run, and whether it is new enough. */
 const pluginLine = (t: AgentsT, plugin: AgentInfo["plugin"], agent: string): string => {
@@ -80,7 +82,7 @@ const PluginSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
         </Group>
       )}
       {behind !== undefined && !behind.updatable && <FixSteps fix={FIXES.update} host={agent.host} />}
-      {plugin.verify !== null && <Text size="sm" c="dimmed">{plugin.verify}</Text>}
+      {plugin.verify !== null && <Text size="sm" c="dimmed" dir="ltr">{plugin.verify}</Text>}
       {!current && agent.installed && (plugin.installable ? (
         <Group>
           <Button size="xs" onClick={() => { setAsking(true); }} loading={busy !== null}>
@@ -188,7 +190,16 @@ const OffersSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
   );
 };
 
-const AgentDetails = ({ agent, keychainAvailable, focusKey }: Readonly<{ agent: AgentInfo; keychainAvailable: boolean; focusKey: boolean }>) => {
+/** What the page asks of the dialog as it opens: the key's field, or the form of a connection, empty for a new one. */
+interface Asked {
+  readonly keychainAvailable: boolean;
+  readonly focusKey: boolean;
+  readonly askedConnection: string | null;
+  /** The form asked for is open. */
+  readonly onConnectionOpen: () => void;
+}
+
+const AgentDetails = ({ agent, ...asked }: Readonly<{ agent: AgentInfo } & Asked>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const name = agent.title;
   return (
@@ -211,22 +222,32 @@ const AgentDetails = ({ agent, keychainAvailable, focusKey }: Readonly<{ agent: 
         <OffersSection agent={agent} />
       </Section>
       <Section title={t("connections.title")}>
-        <ConnectionsSection agent={agent} keychainAvailable={keychainAvailable} focusKey={focusKey} />
+        <ConnectionsSection agent={agent} {...asked} />
       </Section>
     </Stack>
   );
 };
 
-/** One agent: what it needs next, Nightshift in it, what it can do, then its connections with their keys and models. */
-export const AgentDialog = ({ entry, keychainAvailable, focusKey, onClose }: Readonly<{ entry: AgentEntry | null; keychainAvailable: boolean; focusKey: boolean; onClose: () => void }>) => {
+/**
+ * One agent: what it needs next, Nightshift in it, what it can do, then its connections with their
+ * keys and models. It asks before it closes over a form that holds something unsaved.
+ */
+export const AgentDialog = ({ entry, onClose, ...asked }: Readonly<{ entry: AgentEntry | null; onClose: () => void } & Asked>) => {
   const title = useAgentTitle();
+  const { setTyped, close, question } = useUnsaved(onClose);
+  const tell = useTypedForms(setTyped);
   if (entry === null) return <Dialog opened={false} onClose={onClose} />;
   const { query } = entry;
   return (
-    <Dialog opened onClose={onClose} size="lg" title={title(entry.host)}>
-      <QueryState isPending={query.isPending} error={query.error} hasData={query.data !== undefined} onRetry={() => void query.refetch()}>
-        {query.data !== undefined && <AgentDetails key={entry.host} agent={query.data} keychainAvailable={keychainAvailable} focusKey={focusKey} />}
-      </QueryState>
-    </Dialog>
+    <>
+      <Dialog opened onClose={close} size="lg" title={title(entry.host)}>
+        <TypedForms.Provider value={tell}>
+          <QueryState isPending={query.isPending} error={query.error} hasData={query.data !== undefined} onRetry={() => void query.refetch()}>
+            {query.data !== undefined && <AgentDetails key={entry.host} agent={query.data} {...asked} />}
+          </QueryState>
+        </TypedForms.Provider>
+      </Dialog>
+      {question}
+    </>
   );
 };

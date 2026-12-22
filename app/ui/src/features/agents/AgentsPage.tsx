@@ -5,7 +5,8 @@ import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Group, Skeleton, Stack, Text } from "@mantine/core";
 import { type AgentEntry, useAgentTitle, useAgents } from "@shared/agents/use-agents";
 import { useFailureText } from "@shared/api/failure";
-import { AGENT_PARAM } from "@shared/agents/paths";
+import { useReason } from "@shared/api/reason";
+import { AGENT_PARAM, CONNECTION_PARAM } from "@shared/agents/paths";
 import { useAction } from "@shared/catalog/context";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
@@ -30,7 +31,19 @@ const CONNECTION_COLORS: Readonly<Record<AgentInfo["connection"], string>> = {
 };
 
 /** The agent's CLI did not say whether it is signed in, and no key is saved: the app cannot tell how it connects. */
-const connectionUnknown = (agent: AgentInfo) => agent.connection === CONNECTIONS.none && agent.signedIn === SIGN_IN_STATES.unknown;
+const UNKNOWN_CONNECTION = SIGN_IN_STATES.unknown;
+
+/** How the agent is connected, as its badge and the table's filter say it. */
+const connectionSaid = (agent: AgentInfo) => (agent.connection === CONNECTIONS.none && agent.signedIn === SIGN_IN_STATES.unknown ? UNKNOWN_CONNECTION : agent.connection);
+
+const ConnectionBadge = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
+  const { t } = useTranslation(NAMESPACES.agents);
+  return (
+    <Badge variant="light" color={CONNECTION_COLORS[agent.connection]} data-testid="agent-connection">
+      {t(`connection.${connectionSaid(agent)}`)}
+    </Badge>
+  );
+};
 
 /** A cell of an agent's row: its own loading mark until that agent answers, and nothing once it failed. */
 const AgentCell = ({ entry, children }: Readonly<{ entry: AgentEntry; children: (agent: AgentInfo) => ReactNode }>) => {
@@ -81,13 +94,7 @@ const AgentCard = ({ entry }: Readonly<{ entry: AgentEntry }>) => {
         </Text>
       )}
       <Group gap="xs">
-        <AgentCell entry={entry}>
-          {(agent) => (
-            <Badge variant="light" color={CONNECTION_COLORS[agent.connection]} data-testid="agent-connection">
-              {connectionUnknown(agent) ? t("connection.unknown") : t(`connection.${agent.connection}`)}
-            </Badge>
-          )}
-        </AgentCell>
+        <AgentCell entry={entry}>{(agent) => <ConnectionBadge agent={agent} />}</AgentCell>
         {/* An agent that is not on the computer has no Nightshift to speak of. */}
         {entry.query.data?.installed === true && <PluginState agent={entry.query.data} />}
       </Group>
@@ -114,22 +121,14 @@ const agentColumns = (t: AgentsT, title: (host: string) => string): ColumnInput<
     key: "connection",
     header: t("columns.connection"),
     sortable: true,
-    sortValue: (entry) => entry.query.data?.connection ?? "",
+    sortValue: (entry) => (entry.query.data === undefined ? "" : connectionSaid(entry.query.data)),
     filter: {
       type: "select",
       external: true,
-      options: Object.values(CONNECTIONS).map((connection) => ({ value: connection, label: t(`connection.${connection}`) })),
-      getValue: (entry) => entry.query.data?.connection,
+      options: [...Object.values(CONNECTIONS), UNKNOWN_CONNECTION].map((connection) => ({ value: connection, label: t(`connection.${connection}`) })),
+      getValue: (entry) => (entry.query.data === undefined ? undefined : connectionSaid(entry.query.data)),
     },
-    accessor: (entry) => (
-      <AgentCell entry={entry}>
-        {(agent) => (
-          <Badge variant="light" color={CONNECTION_COLORS[agent.connection]} data-testid="agent-connection">
-            {connectionUnknown(agent) ? t("connection.unknown") : t(`connection.${agent.connection}`)}
-          </Badge>
-        )}
-      </AgentCell>
-    ),
+    accessor: (entry) => <AgentCell entry={entry}>{(agent) => <ConnectionBadge agent={agent} />}</AgentCell>,
   },
   { key: "models", header: t("columns.models"), sortable: true, sortValue: (entry) => entry.query.data?.models.length ?? 0, accessor: (entry) => <AgentCell entry={entry}>{(agent) => modelsText(t, agent)}</AgentCell> },
   { key: "plugin", header: t("columns.plugin"), accessor: (entry) => <AgentCell entry={entry}>{(agent) => <PluginState agent={agent} />}</AgentCell> },
@@ -138,13 +137,14 @@ const agentColumns = (t: AgentsT, title: (host: string) => string): ColumnInput<
 /** What the app's own runtime cannot do, said once above the agents; each agent's own facts stand whatever it says. */
 const RuntimeNotice = ({ overview }: Readonly<{ overview: AgentsOverview }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
+  const reason = useReason();
   const { runtime, configProblem } = overview;
   return (
     <>
       {runtime.state !== RUNTIME_STATES.usable && (
         <Alert color={runtime.state === RUNTIME_STATES.missing ? "gray" : "orange"} data-testid="runtime-notice">
           <Text size="sm">{t(`runtime.${runtime.state}`)}</Text>
-          {runtime.detail !== null && <Text size="xs" c="dimmed" dir="ltr">{runtime.detail}</Text>}
+          {runtime.detail !== null && <Text size="xs" c="dimmed" dir="auto">{reason(runtime.detail, runtime.words ?? undefined)}</Text>}
         </Alert>
       )}
       {configProblem !== null && (
@@ -174,6 +174,9 @@ export const AgentsPage = () => {
   const open = (host: string, withKey: boolean) => {
     setFocusKey(withKey);
     setParams((current) => { const next = new URLSearchParams(current); next.set(AGENT_PARAM, host); return next; });
+  };
+  const forget = (...names: readonly string[]) => {
+    setParams((current) => { const next = new URLSearchParams(current); for (const name of names) next.delete(name); return next; }, { replace: true });
   };
 
   useAction(
@@ -278,7 +281,14 @@ export const AgentsPage = () => {
           card={agentCard}
         />
       </QueryState>
-      <AgentDialog entry={opened} keychainAvailable={overview.data?.keychainAvailable ?? false} focusKey={focusKey} onClose={() => { setParams((current) => { const next = new URLSearchParams(current); next.delete(AGENT_PARAM); return next; }, { replace: true }); }} />
+      <AgentDialog
+        entry={opened}
+        keychainAvailable={overview.data?.keychainAvailable ?? false}
+        focusKey={focusKey}
+        askedConnection={params.get(CONNECTION_PARAM)}
+        onConnectionOpen={() => { forget(CONNECTION_PARAM); }}
+        onClose={() => { forget(AGENT_PARAM, CONNECTION_PARAM); }}
+      />
     </Stack>
   );
 };

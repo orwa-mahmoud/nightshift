@@ -3,8 +3,10 @@
 
 use std::path::Path;
 
-use nightshift_infra::evidence;
+use nightshift_domain::fits::ITEM;
+use nightshift_domain::punch::items;
 use nightshift_infra::site::Site;
+use nightshift_infra::{evidence, punch_file};
 
 const USAGE: &str = include_str!("../../usage/evidence-unavailable.txt");
 
@@ -45,14 +47,22 @@ pub fn run(args: &[String]) -> u8 {
         return fail("--item is required");
     }
     let project = project.strip_suffix('/').unwrap_or(&project);
-    let applied = Site::open(Path::new(project), super::named_shift())
-        .ok()
-        .and_then(|site| evidence::unavailable(&site, &item, &reason));
-    match applied {
+    let site = match Site::open(Path::new(project), super::named_shift()) {
+        Ok(site) => site,
+        Err(why) => return fail(&why.to_string()),
+    };
+    let labels: Vec<String> = items(&punch_file::text(&site))
+        .into_iter()
+        .map(|i| i.label)
+        .collect();
+    if !labels.contains(&item) {
+        return fail(&ITEM.refusal(&item, labels));
+    }
+    match evidence::unavailable(&site, &item, &reason) {
         Some(mode) => {
             println!("{mode}");
             0
         }
-        None => fail(&format!("no such item: {item}")),
+        None => fail("the item was not changed: its receipt, the snag log or the punch list could not be written"),
     }
 }

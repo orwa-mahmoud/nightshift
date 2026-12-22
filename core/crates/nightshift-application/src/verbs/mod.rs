@@ -53,7 +53,7 @@ pub(crate) mod repair;
 mod repair_leftovers;
 mod repair_older;
 pub(crate) mod replaced;
-mod retain_history;
+pub(crate) mod retain_history;
 mod review;
 mod review_findings;
 mod room;
@@ -276,6 +276,21 @@ pub fn names() -> impl Iterator<Item = &'static str> {
     VERBS.iter().map(|(n, _, _)| *n)
 }
 
+/// Every command a person can give `ns`: the verbs, and the three answered outside the table.
+pub fn commands() -> impl Iterator<Item = &'static str> {
+    names().chain([
+        crate::UI_VERB,
+        crate::INSTALL_CORE_VERB,
+        crate::INSTALL_UI_VERB,
+    ])
+}
+
+/// That no command is named `said`, and the ones like it.
+pub fn no_command(said: &str) -> String {
+    use nightshift_domain::fits::{alike, VERB};
+    VERB.refusal(said, alike(said, &commands().collect::<Vec<_>>(), '-'))
+}
+
 /// What the verb called `name` is for: the first sentence of its help text, empty for a verb that
 /// has none.
 pub fn about(name: &str) -> String {
@@ -348,22 +363,15 @@ pub fn named_shift() -> Option<String> {
     std::env::var("NIGHTSHIFT_SHIFT").ok()
 }
 
-/// Checks that `named` is one of the shifts `site` keeps; the error names it and lists the shifts
-/// there are.
-pub fn known_shift(site: &nightshift_infra::site::Site, named: &str) -> Result<(), String> {
-    let known = nightshift_domain::layout::shift_name_ok(named)
-        && nightshift_domain::layout::shift_dir(site.state(), named)
-            .is_some_and(|d| site.state().root().join(d).is_dir());
-    if known {
-        return Ok(());
+/// Checks the shift a command that reads one was given, in a workspace that keeps shifts.
+///
+/// # Errors
+/// There is no shift of that name, and the shifts there are.
+fn check_shift(site: &nightshift_infra::site::Site) -> Result<(), String> {
+    match site.layout().named_shift {
+        Some(name) if !name.is_empty() && site.keeps_shifts() => site.known_shift(name),
+        _ => Ok(()),
     }
-    let all = site.planned_shifts();
-    let list = if all.is_empty() {
-        "none".to_owned()
-    } else {
-        all.join(" ")
-    };
-    Err(format!("there is no shift named {named}; shifts: {list}"))
 }
 
 /// The launch scope and the program of the agent of `host` that coordinates the shift of `site`, once
@@ -428,10 +436,84 @@ fn once_it_ended(shift: &str, then: &str) -> String {
     )
 }
 
+/// The hosts `--host` takes.
+fn hosts_to_pass() -> String {
+    format!(
+        "--host takes one of {}",
+        nightshift_infra::hosts::names().join(", ")
+    )
+}
+
 /// What a `--host` that names no registered host is told, with the hosts there are.
-fn unknown_host() -> String {
-    let names = nightshift_infra::hosts::names()
-        .iter()
-        .fold(String::new(), |s, n| s + n + " ");
-    format!("--host must name a host in hosts/: {names}")
+fn unknown_host(said: &str) -> String {
+    if said.is_empty() {
+        return format!("--host is required: {}", hosts_to_pass());
+    }
+    nightshift_infra::hosts::no_host(said)
+}
+
+/// Checks the model and the effort a command gives an agent of `host` by what the host listed when
+/// it was last asked. A model the host did not list is taken, and said to be unlisted.
+///
+/// # Errors
+/// The host lists the model and it does not take the effort.
+fn check_model(host: &str, model: &str, effort: &str) -> Result<(), String> {
+    use nightshift_infra::offered_models::{standing, Standing};
+    match standing(host, model, effort) {
+        Ok(Standing::Listed) => {}
+        Ok(Standing::NoEffort(why)) => return Err(why),
+        // Without a list the model is taken as it is.
+        Ok(Standing::Unlisted(unlisted)) | Err(unlisted) => note(&unlisted),
+    }
+    Ok(())
+}
+
+/// Checks each agent `said` names for the project of `site`: its model and effort as
+/// [`check_model`] does, its character and its skills by the ones there are.
+///
+/// # Errors
+/// What one of them cannot be given, with the ones that fit.
+fn check_seats<'a>(
+    site: &nightshift_infra::site::Site,
+    said: impl IntoIterator<Item = &'a nightshift_domain::assignment::Assignment>,
+) -> Result<(), String> {
+    let said: Vec<_> = said.into_iter().collect();
+    for seat in said.iter().filter_map(|one| one.seat.as_ref()) {
+        check_model(
+            &seat.host,
+            seat.model.as_deref().unwrap_or_default(),
+            seat.effort.as_deref().unwrap_or_default(),
+        )?;
+    }
+    let mut shaped = said.iter().filter(|one| one.shapes_its_agent()).peekable();
+    if shaped.peek().is_none() {
+        return Ok(());
+    }
+    let casting = crate::casting::Casting::of(site)?;
+    shaped.try_for_each(|one| casting.check_named(one))
+}
+
+/// What opens a line that tells the caller something and refuses nothing.
+pub(crate) const NOTE: &str = "note: ";
+
+/// Tells the caller `words` beside what the verb does.
+fn note(words: &str) {
+    eprintln!("{NOTE}{words}");
+}
+
+/// Says that `said` names none of the plans that wait, so what is added goes into a new plan of
+/// that name; nothing while no plan waits, when the name can be no other plan's misspelled.
+fn note_new_plan(site: &nightshift_infra::site::Site, said: &str) {
+    use nightshift_infra::plans;
+    if plans::taking(site, said).is_none() && !plans::waiting(site).is_empty() {
+        note(&format!(
+            "{}. It goes into a new plan of that name",
+            plans::no_plan(site, said)
+        ));
+    }
+}
+
+/// That `said` is none of the actions a verb takes, and the ones it does.
+fn no_action(said: &str, actions: &[&str]) -> String {
+    nightshift_domain::fits::ACTION.refusal(said, actions)
 }

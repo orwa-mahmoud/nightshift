@@ -11,7 +11,8 @@ beside it when that has one. An id that matches no decision is refused with the
 ids still open. Answering again appends another answer, leaves the earlier one in
 the file, and tells a shift at work. answer gives an answer in words and needs
 --note. follow-up adds one open item to the plan named with
---plan, creating that plan when it is missing; the item carries the question and
+--plan, creating that plan when it is missing, with a note on stderr that names the
+plans there are; the item carries the question and
 its default and links to the decision, and the answer links to the plan. later
 puts the question, its options and its default into a draft (see ns draft) and
 leaves the default in force; answered twice, there is still one draft. The pages

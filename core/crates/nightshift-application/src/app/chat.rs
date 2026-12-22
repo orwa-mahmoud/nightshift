@@ -669,18 +669,17 @@ impl Chat {
             ChatError::Invalid(format!("the project's shifts could not be read: {e:?}"))
         })?;
         if let Some(id) = named {
-            return shifts
-                .iter()
-                .any(|r| r.id == id)
-                .then_some(id.clone())
-                .ok_or_else(|| ChatError::Invalid(format!("the project has no shift {id}")));
+            if shifts.iter().any(|r| r.id == id) {
+                return Ok(id);
+            }
+            return Err(ChatError::Invalid(super::shifts::no_shift(&shifts, &id)));
         }
         let going: Vec<&str> = shifts
             .iter()
             .filter(|r| {
                 r.role == super::shifts::Role::Shift
                     && r.archive.is_none()
-                    && r.state != nightshift_domain::shift_records::ShiftState::Ended
+                    && r.standing() != nightshift_domain::shift_records::ShiftState::Ended
             })
             .map(|r| r.id.as_str())
             .collect();
@@ -750,9 +749,8 @@ impl Chat {
         let project = project.map(|id| projects::Ids::read().replaced(&id).unwrap_or(id));
         let (cwd, name) = match project.as_deref() {
             None => (self.own_folder()?, None),
-            Some(id) => folder_for(Some(id)).ok_or_else(|| {
-                ChatError::Invalid(format!("no project {id} in the person's project list"))
-            })?,
+            Some(id) => folder_for(Some(id))
+                .ok_or_else(|| ChatError::Invalid(super::find::no_project(id)))?,
         };
         let shift_id = if purpose == Purpose::Shift {
             Some(Self::shift_for(&cwd, shift)?)
@@ -1036,7 +1034,7 @@ impl Chat {
             let s = self.lock();
             let l = s.get(id).ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
             let pending: Vec<Value> = l.pending.iter().map(|(rid, p)| {
-                let questions = domain::questions_in(&p.input).filter(|_| p.tool == QUESTION_TOOL).map(|qs| json!(qs.iter().map(|q| json!({ "question": q.question, "options": q.options })).collect::<Vec<_>>()));
+                let questions = domain::questions_in(&p.input).filter(|_| p.tool == QUESTION_TOOL).map(|qs| json!(qs.iter().map(|q| json!({ "question": q.question, "options": q.options, "other": q.other })).collect::<Vec<_>>()));
                 json!({ "requestId": rid, "tool": p.tool, "input": p.input, "questions": questions })
             }).collect();
             (l.stored.summary.clone(), pending, l.thread.clone())

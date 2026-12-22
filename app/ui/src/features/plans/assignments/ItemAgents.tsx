@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AssignedAgents, assignedInAll } from "./AssignedAgents";
 import { AssignmentRow, AssignmentSummary } from "./AssignmentRow";
+import { titleText } from "../item-title";
 import { Competition } from "./Competition";
 import { usePlanInHand } from "./context";
 import { Fallbacks, numbered } from "./Fallbacks";
@@ -72,7 +73,7 @@ export const ItemAgents = ({ item, openAsk }: Readonly<{ item: PlanItem; /** Gro
           {item.state === ITEM_STATES.open && assignedInAll(item.assigned) > 1 && <AssignedAgents assigned={item.assigned} />}
           {atAGlance}
         </Stack>
-        <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} aria-expanded={changing} aria-label={`${changing ? tCommon("actions.close") : t("changeRoles")}: ${t("agents.of", { title: item.title })}`} onClick={() => { setChanging(!changing); }}>
+        <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} aria-expanded={changing} aria-label={`${changing ? tCommon("actions.close") : t("changeRoles")}: ${t("agents.of", { title: titleText(item.title) })}`} onClick={() => { setChanging(!changing); }}>
           {changing ? tCommon("actions.close") : t("changeRoles")}
         </Button>
       </Group>

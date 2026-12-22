@@ -174,7 +174,7 @@ pub fn run_enter(args: &[String]) -> u8 {
         })
         .unwrap_or_else(|| hosts::legacy_default().to_owned());
     if !hosts::known(&host) {
-        return fail("plan-enter", &format!("unknown host: {host}"), 1);
+        return fail("plan-enter", &hosts::no_host(&host), 1);
     }
     let site = match site_of("plan-enter", Path::new(&project), " — run Setup first") {
         Ok(site) => site,
@@ -287,20 +287,16 @@ fn open_plan(pairs: &[(String, String)], plan: &str) -> Result<Opened, u8> {
             Some("preview the move to the current layout with ns migrate-state, make it with --apply"),
         ));
     };
-    let opened = nightshift_infra::plans::find(&site, plan).and_then(|w| {
-        let file = w.list(&site);
-        let text = fs::read_to_string(&file).ok()?;
-        Some((w.key, file, text))
-    });
-    let Some((key, plan_file, text)) = opened else {
-        return Err(refuse(
-            &format!("plan no plan named {plan} in {}", site.name("plans")),
-            Some("choose one of the folders there"),
-        ));
-    };
+    let waiting = nightshift_infra::plans::named(&site, plan)
+        .map_err(|why| refuse(&format!("plan {why}"), None))?;
+    let plan_file = waiting.list(&site);
+    let text = fs::read_to_string(&plan_file).map_err(|e| {
+        let shown = super::shown(&site, &plan_file);
+        refuse(&format!("plan {shown} could not be read: {e}"), None)
+    })?;
     Ok(Opened {
         site,
-        key,
+        key: waiting.key,
         file: plan_file,
         record: record_file,
         text,

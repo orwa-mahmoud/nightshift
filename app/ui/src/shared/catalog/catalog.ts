@@ -12,10 +12,10 @@ import type {
   ReceiptReason,
   ReceiptStatus,
 } from "@contracts/catalog";
-import { ACTION_KINDS, ALLOWED_BY, APPROVAL_MODES, APPROVAL_POLICIES, needsApproval, RECEIPT_REASONS, RECEIPT_STATUSES } from "@contracts/catalog";
+import { ACTION_KINDS, ALLOWED_BY, APPROVAL_MODES, APPROVAL_POLICIES, needsApproval, projectNamedBy, RECEIPT_REASONS, RECEIPT_STATUSES } from "@contracts/catalog";
 import type { AuthorityAnswer, AuthorityRequest, OnBehalf } from "@contracts/delegation";
 import { AUTHORITY, REQUESTER } from "@contracts/delegation";
-import { ApiError } from "../api/client";
+import { ApiError, reasonWords } from "../api/client";
 
 export interface ActionDefinition {
   readonly descriptor: ActionDescriptor;
@@ -28,6 +28,12 @@ export interface ActionDefinition {
   /** The signal aborts when the person takes the call over while it runs; `onBehalf` says who stands behind the call, the person for their own click. */
   readonly run: (args: Readonly<Record<string, unknown>>, signal: AbortSignal, onBehalf: OnBehalf) => unknown;
 }
+
+/** What a receipt says of a refusal by the server: its code, its reason, and what a page words the reason from. */
+const refusalOf = (error: ApiError): Pick<Receipt, "code" | "said" | "words"> => {
+  const words = reasonWords(error);
+  return { code: error.code, ...(error.detail === undefined ? {} : { said: error.detail }), ...(words === undefined ? {} : { words }) };
+};
 
 /** A call the person made themselves: nobody acted for them. */
 export const BY_PERSON: OnBehalf = { requester: REQUESTER, representative: null, delegation: null, agent: null };
@@ -315,7 +321,7 @@ export class ActionCatalog {
     return this.#authority({
       representative: origin.onBehalf.representative,
       action: call.key,
-      projectId: textOf(call.args, action.descriptor.projectArgument ?? "projectId") ?? origin.projectId,
+      projectId: projectNamedBy(call, action.descriptor) ?? origin.projectId,
       sessionId: textOf(call.args, "sessionId"),
       conversation: origin.onBehalf.agent?.sessionId ?? null,
     });
@@ -422,11 +428,11 @@ export class ActionCatalog {
     }
   }
 
-  #failure(error: unknown): { reason: ReceiptReason; detail: string; code?: string; said?: string } {
+  #failure(error: unknown): Pick<Receipt, "code" | "said" | "words"> & { reason: ReceiptReason; detail: string } {
     return {
       reason: RECEIPT_REASONS.error,
       detail: error instanceof Error ? error.message : String(error),
-      ...(error instanceof ApiError ? { code: error.code, ...(error.detail === undefined ? {} : { said: error.detail }) } : {}),
+      ...(error instanceof ApiError ? refusalOf(error) : {}),
     };
   }
 

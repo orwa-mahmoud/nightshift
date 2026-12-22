@@ -320,16 +320,18 @@ fn a_shift_is_filed_whole_and_each_open_record_is_carried_once() {
     assert_eq!(all(&f), before);
 }
 
-#[test]
-fn a_finished_shift_that_never_clocked_out_says_what_files_it() {
-    let f = Fixture::new("whole-armed-done");
+/// Archives a shift with every item done that nobody ended, as what the first try says to run.
+fn files_as_told(name: &str, armed: bool) {
+    let f = Fixture::new(name);
     f.file("state-version", "4\n");
     f.file("rules.json", "{}\n");
     f.file(
         "shifts/night/punch-list.md",
         "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n",
     );
-    f.file("shifts/night/runtime/.shift-armed", "");
+    if armed {
+        f.file("shifts/night/runtime/.shift-armed", "");
+    }
     f.file(
         "shifts/night/runtime/shift-policy.json",
         r#"{"schemaVersion":1,"shiftId":"abcdef0123456789","createdAt":"2026-12-12T08:00:00Z","source":"start-defaults","verificationLevel":"none","toolingPolicy":"auto-add"}"#,
@@ -354,6 +356,12 @@ fn a_finished_shift_that_never_clocked_out_says_what_files_it() {
         assert_eq!(code, 0, "ns {command}: {out}");
     }
     assert!(there(&f, "archive/night/punch-list.md") && !there(&f, "shifts/night"));
+}
+
+#[test]
+fn a_finished_shift_that_never_clocked_out_says_what_files_it() {
+    files_as_told("whole-armed-done", true);
+    files_as_told("whole-unarmed-done", false);
 }
 
 #[test]

@@ -9,7 +9,7 @@
     "text": "## Gates\r\n\nItem gate: `make test`\n- `npm run lint`\n\n"
   },
   "stderr": {
-    "text": "punch-list: no item 9 in <root0.c>/.nightshift/shifts/night/punch-list.md\n"
+    "text": "punch-list: there is no item named 9; items: aa11 (1. Done.), bb22 (2. Next one), P03, dd44 (4. Stopped.)\n"
   },
   "code": 2,
   "changes": []

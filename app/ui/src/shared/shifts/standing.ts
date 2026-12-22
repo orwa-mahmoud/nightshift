@@ -14,7 +14,7 @@ export type Standing = ShiftState | typeof UNFINISHED | typeof GONE;
 /** What says how a shift stands: where it is, its state and its role. */
 type Stood = Pick<ShiftSummary, "place" | "state" | "role">;
 /** The same, with how much of its list is done. */
-type Counted = Stood & Pick<ShiftSummary, "open" | "ticked">;
+type Counted = Stood & Pick<ShiftSummary, "open" | "ticked" | "stopped">;
 
 const isIdle = (shift: Counted): boolean =>
   shift.role === AGENT_ROLES.coordinator && shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.notArmed && shift.open > 0;
@@ -26,9 +26,21 @@ export const isSetBack = (shift: Counted): boolean => isIdle(shift) && shift.tic
 export const isDoneUnrecorded = (shift: Counted): boolean =>
   shift.role === AGENT_ROLES.coordinator && shift.state === SHIFT_STATES.notArmed && shift.open === 0 && shift.ticked > 0;
 
+/** Whether a shift was stopped with every item of it done. */
+const isStoppedDone = (shift: Counted): boolean =>
+  shift.role === AGENT_ROLES.coordinator && shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.stopped && shift.open === 0 && shift.stopped === 0 && shift.ticked > 0;
+
+/** Whether no item of a shift is open any more while nobody ended it: its session never clocked out, or its items were closed without one. It is archived once it is stopped. */
+export const isUnended = (shift: Counted): boolean =>
+  shift.role === AGENT_ROLES.coordinator &&
+  shift.place === SHIFT_PLACES.live &&
+  (shift.state === SHIFT_STATES.armed || shift.state === SHIFT_STATES.notArmed) &&
+  shift.open === 0 &&
+  shift.ticked + shift.stopped > 0;
+
 export const standingOf = (shift: Counted & Pick<ShiftSummary, "gone">): Standing => {
   if (shift.gone !== undefined) return GONE;
-  if (isDoneUnrecorded(shift)) return SHIFT_STATES.ended;
+  if (isDoneUnrecorded(shift) || isStoppedDone(shift)) return SHIFT_STATES.ended;
   if (isSetBack(shift)) return SHIFT_STATES.stopped;
   return shift.place === SHIFT_PLACES.filed && shift.state === SHIFT_STATES.stopped ? UNFINISHED : shift.state;
 };
@@ -48,15 +60,26 @@ export const STANDING_COLOURS: Readonly<Record<Standing, string>> = {
   [GONE]: "red",
 };
 
+/** What asks for a person's eye first: the shifts at work and those whose agent is gone, then the paused ones, those that wait to start, and the finished. */
+const PLACES_IN_LIST: Readonly<Record<Standing, number>> = { [SHIFT_STATES.armed]: 0, [GONE]: 0, [SHIFT_STATES.stopped]: 1, [SHIFT_STATES.notArmed]: 2, [SHIFT_STATES.ended]: 3, [UNFINISHED]: 3 };
+
+export const placeInList = (shift: Parameters<typeof standingOf>[0]): number => PLACES_IN_LIST[standingOf(shift)];
+
+/** Every way a shift that is not filed can stand, in the order a list shows them. */
+export const LIVE_STANDINGS: readonly Standing[] = [SHIFT_STATES.armed, GONE, SHIFT_STATES.stopped, SHIFT_STATES.notArmed, SHIFT_STATES.ended];
+
 /** Whether a shift never started and has items to do, as after a start whose agent did not come up. */
 export const isUnstarted = (shift: Counted): boolean => isIdle(shift) && shift.ticked === 0;
 
-/** Whether a shift is paused: it left its work with items to do, and Resume goes on with it. */
-export const isPaused = (shift: Stood): boolean =>
-  shift.role === AGENT_ROLES.coordinator && shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.stopped;
+/** Whether every item of a shift is done and evidence it owes can still be added: nobody ended it for good, and Resume goes on with it. */
+export const owesEvidence = (shift: Pick<ShiftSummary, "state" | "evidenceMissing">): boolean => shift.evidenceMissing !== undefined && shift.state !== SHIFT_STATES.ended;
 
-/** Whether a shift is over: it ended, or it is archived. */
-export const isOver = (shift: Pick<ShiftSummary, "archive" | "state">): boolean => shift.archive !== null || shift.state === SHIFT_STATES.ended;
+/** Whether a shift is paused: it left its work with items to do, and Resume goes on with it. */
+export const isPaused = (shift: Counted): boolean =>
+  shift.role === AGENT_ROLES.coordinator && shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.stopped && !isStoppedDone(shift);
+
+/** Whether a shift is over: it is finished, or it is archived. */
+export const isOver = (shift: Counted & Pick<ShiftSummary, "archive" | "gone">): boolean => shift.archive !== null || standingOf(shift) === SHIFT_STATES.ended;
 
 /** Whether a shift can be archived where it stands: a live shift that finished, or one that is paused. */
 export const isArchivable = (shift: Stood): boolean =>

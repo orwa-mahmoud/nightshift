@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::naming::{number, receipt_basename, receipt_basenames, slug, title};
 use nightshift_domain::punch::{item_title_for, items};
+use nightshift_domain::receipt_sessions;
 
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
@@ -25,6 +26,14 @@ fn names_in(dir: &Path) -> Vec<String> {
     });
     names.sort();
     names
+}
+
+/// Whether somebody wrote in the receipt at `file`; one that is absent, or holds only what the
+/// runtime writes, has nobody's words.
+#[must_use]
+pub fn is_written(file: &Path) -> bool {
+    fs::read(file)
+        .is_ok_and(|text| receipt_sessions::is_written(&String::from_utf8_lossy(&text)))
 }
 
 /// The receipt an id already names: `*-<id>.md`, `<id>.md`, then `<id>-*.md`.

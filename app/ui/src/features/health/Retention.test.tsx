@@ -22,7 +22,8 @@ const OLD_SHIFT: RetentionCandidate = {
   category: "filedShifts",
   rule: "archiveDays=90",
   dependencies: [],
-  reason: "filed 103 days ago",
+  reason: "103 days old; archiveDays keeps 90 days",
+  reasonWords: [{ key: "pastAge", values: { days: "103", policy: "archiveDays", keeps: "90" } }],
   bytes: 40 * KB,
   files: 9, contents: [],
   ageDays: 103,
@@ -30,7 +31,8 @@ const OLD_SHIFT: RetentionCandidate = {
   fingerprint: "f-shift",
   tracked: true,
   trackedIn: ["the receipts repository"],
-  collaborators: "Anyone who pulled the receipts repository keeps their copy.",
+  collaborators: "tracked in the receipts repository, which has a remote: other clones keep it",
+  collaboratorWords: [{ key: "gitTrackedShared", values: { repository: { key: "repositoryReceipts", values: {} } } }],
   exported: false,
   exportedTo: null,
 };
@@ -40,7 +42,8 @@ const OLD_LOG: RetentionCandidate = {
   category: "runtimeLogs",
   rule: "runtimeLogDays=14, policies[0].maxCount=3",
   dependencies: [`${ROOT}/.nightshift/history/index.md`],
-  reason: "last written 30 days ago",
+  reason: "a reason this app has no wording for",
+  reasonWords: [{ key: "fromALaterCore", values: {} }],
   bytes: 2 * KB,
   files: 1, contents: [],
   ageDays: 30,
@@ -48,7 +51,8 @@ const OLD_LOG: RetentionCandidate = {
   fingerprint: "f-log",
   tracked: false,
   trackedIn: [],
-  collaborators: "No other clone has it.",
+  collaborators: "not tracked in Git: no other clone has it",
+  collaboratorWords: [{ key: "gitUntracked", values: {} }],
   exported: false,
   exportedTo: null,
 };
@@ -69,14 +73,15 @@ const PREVIEW: RetentionPreview = {
     exclude: ["archive/keep*"],
     pin: ["archive/2026-08-01"],
   },
-  problems: [],
+  problems: ["retention.archiveDays is soon, not a whole number of days; it keeps everything"],
+  problemWords: [{ key: "rulesDays", values: { setting: "retention.archiveDays", value: "soon" } }],
   candidates: [OLD_SHIFT, OLD_LOG],
   protected: [
-    { path: `${ROOT}/.nightshift/archive/2026-08-01`, category: "filedShifts", why: "signed", detail: "approval of item 37 by its signer" },
-    { path: `${ROOT}/.nightshift/shifts/night`, category: "receipts", why: "active", detail: "" },
+    { path: `${ROOT}/.nightshift/archive/2026-08-01`, category: "filedShifts", why: "signed", detail: "a sentence this app has no wording for", words: { key: "fromALaterCore", values: {} } },
+    { path: `${ROOT}/.nightshift/shifts/night`, category: "receipts", why: "active", detail: "it holds open work", words: { key: "keptOpenWork", values: {} } },
   ],
   excluded: [],
-  skipped: [{ path: `${ROOT}/.nightshift/archive/not-a-shift`, reason: "it holds no filed shift" }],
+  skipped: [{ path: `${ROOT}/.nightshift/archive/not-a-shift`, reason: "a link: retention never follows one", words: { key: "unreadLink", values: {} } }],
   missing: [
     { from: `${ROOT}/.nightshift/history/index.md`, to: `${ROOT}/.nightshift/archive/2026-06-01`, expiredOn: "2026-11-02" },
     { from: `${ROOT}/.nightshift/history/index.md`, to: `${ROOT}/.nightshift/archive/2026-06-09/evidence.png`, expiredOn: null },
@@ -88,7 +93,7 @@ const APPLIED: RetentionApplied = {
     { path: OLD_SHIFT.path, bytes: OLD_SHIFT.bytes, missing: false },
     { path: `${ROOT}/.nightshift/archive/2026-09-02/evidence.png`, bytes: 0, missing: true },
   ],
-  skipped: [{ path: OLD_LOG.path, reason: "it changed after the preview" }],
+  skipped: [{ path: OLD_LOG.path, reason: "it changed since the preview", words: { key: "leftChanged", values: {} } }],
   failed: [],
 };
 
@@ -138,10 +143,11 @@ describe("Retention", () => {
       "Your setting for archived shiftsArchived shiftsAge: no limit · Size: no limit · Count: no limit",
       "Rule 1 in your listEvidenceshifts/*Age: 30 days · Size: no limit · Count: no limit",
     ]);
+    expect(screen.getByTestId("retention-problem")).toHaveTextContent(`${leftToRight("retention.archiveDays")} is ${leftToRight("soon")}, not a whole number of days, so it keeps everything.`);
     const shift = within(candidates[0] ?? document.body);
     expect(shift.getByText("Your setting for archived shifts: kept for 90 days, and it is older.")).toBeInTheDocument();
     expect(shift.getByTestId("retention-age")).toHaveTextContent("103 days since its shift ended");
-    expect(shift.getByTestId("retention-tracked")).toHaveTextContent("Tracked in Git (the receipts repository): removing it here does not remove it from Git history or from other clones.");
+    expect(shift.getByTestId("retention-tracked")).toHaveTextContent("Tracked in Git (the receipts repository): removing it here does not remove it from Git history or from other clones. It leaves the clones only when somebody commits the removal and they pull it. Nightshift never commits it.");
     expect(shift.getByTestId("retention-recoverable")).toHaveTextContent("Not exported");
     const log = within(candidates[1] ?? document.body);
     expect(log.getByTestId("retention-dependencies")).toHaveTextContent(`Linked from: ${leftToRight(".nightshift/history/index.md")}`);
@@ -156,6 +162,18 @@ describe("Retention", () => {
     const apply = await catalog.execute({ key: "retention.apply", args: { projectId: "p1", paths: [OLD_SHIFT.path] }, idempotencyKey: "agent-apply" });
     expect(apply.status).toBe("awaiting-approval");
     expect(posts).toEqual([]);
+  });
+
+  it("says why a candidate can go when its rule is one this app does not know", async () => {
+    const byLaterRule: RetentionCandidate = { ...OLD_SHIFT, rule: "seasonDays=90" };
+    const unworded: RetentionCandidate = { ...OLD_LOG, rule: "seasonDays=90" };
+    stubFetch(({ url }) => (url === BASE ? Response.json({ ...PREVIEW, candidates: [byLaterRule, unworded] }) : new Response(null, { status: 404 })));
+    start();
+    await screen.findAllByTestId("retention-candidate");
+    expect(screen.getAllByTestId("retention-reason").map((line) => line.textContent)).toEqual([
+      `Its age in days is ${leftToRight("103")}, and ${leftToRight("archiveDays")} keeps ${leftToRight("90")}.`,
+      "a reason this app has no wording for",
+    ]);
   });
 
   it("applies exactly the candidates the person approved from the preview", async () => {
@@ -175,9 +193,10 @@ describe("Retention", () => {
     start();
     const kept = await screen.findAllByTestId("retention-protected");
     expect(within(kept[0] ?? document.body).getByText("It is needed to verify a signed action.")).toBeInTheDocument();
-    expect(within(kept[0] ?? document.body).getByText("approval of item 37 by its signer")).toBeInTheDocument();
+    expect(within(kept[0] ?? document.body).getByText("a sentence this app has no wording for")).toBeInTheDocument();
     expect(within(kept[1] ?? document.body).getByText("It belongs to an active shift.")).toBeInTheDocument();
-    expect(within(screen.getByTestId("retention-unread")).getByText("it holds no filed shift")).toBeInTheDocument();
+    expect(within(kept[1] ?? document.body).getByText("It holds open work.")).toBeInTheDocument();
+    expect(within(screen.getByTestId("retention-unread")).getByText("It is a link, and links are never followed.")).toBeInTheDocument();
     expect(screen.getAllByTestId("retention-missing").map((row) => within(row).getByText(/Expired by|Missing/).textContent)).toEqual([`Expired by retention on ${formatSpan("en", "2026-11-02")}.`, "Missing: retention never expired it."]);
     await userEvent.click(screen.getByRole("button", { name: "Approve all" }));
     await userEvent.click(screen.getByRole("button", { name: "Remove approved" }));
@@ -189,7 +208,7 @@ describe("Retention", () => {
     expect(screen.getAllByTestId("retention-removed").map((row) => within(row).getByText(/Expired|Already missing/).textContent)).toEqual(["Expired", "Already missing"]);
     const skip = within(screen.getByTestId("retention-skipped"));
     expect(skip.getByText(".nightshift/scheduled.log")).toBeInTheDocument();
-    expect(skip.getByText("it changed after the preview")).toBeInTheDocument();
+    expect(skip.getByText(/^It changed after the list was shown/)).toBeInTheDocument();
   });
 
   it("removes nothing while a shift is armed", async () => {

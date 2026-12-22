@@ -24,6 +24,7 @@ pub mod history;
 pub mod issues;
 pub mod look_up;
 pub mod mcp;
+pub mod named_projects;
 pub mod no_screen;
 pub mod overview;
 pub mod person;

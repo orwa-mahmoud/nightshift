@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::evidence_ledger::{self as ledger, Schema};
+use nightshift_domain::fits::LEDGER_FINDING;
 use nightshift_domain::json::canonical;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::lock::PidLock;
@@ -407,7 +408,8 @@ fn disposition_of(l: &Ledger, id: &str, disposition: &str, ladder: &str) -> Resu
         }
     }
     if !found {
-        return Err(die(2, format!("unknown id {id}")));
+        let there = records.iter().map(ledger::label);
+        return Err(die(2, LEDGER_FINDING.refusal(id, there)));
     }
     write_ledger(l, &records)?;
     Ok(String::new())

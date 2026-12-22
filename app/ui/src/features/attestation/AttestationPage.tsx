@@ -2,16 +2,19 @@ import type { VerifiedAction, VerifyResponse } from "@contracts/attestation";
 import { VERIFICATIONS } from "@contracts/attestation";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Button, Group, Select, Stack, Text } from "@mantine/core";
-import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { useSettingsTrail } from "@shared/more-pages";
+import { projectChoices, useProjectNames } from "@shared/project-names";
+import { PROJECTS_LIST_PATH } from "@shared/project-tabs";
+import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { PageHeading } from "@shared/ui/PageActions";
+import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import { IconInfoCircle, IconRefresh } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { ActionCard } from "./ActionCard";
 import { countsOf, useVerification, VERIFICATION_COLOURS } from "@shared/attestation/verification";
 import { useAlerts, useKeys } from "./api";
@@ -47,7 +50,7 @@ const Summary = ({ actions }: Readonly<{ actions: readonly VerifiedAction[] }>) 
   );
 };
 
-const Alerts = ({ projectId, onDispute }: Readonly<{ projectId: string; onDispute: (action: VerifiedAction) => void }>) => {
+const Alerts = ({ projectId, others, onDispute }: Readonly<{ projectId: string; others: readonly VerifiedAction[]; onDispute: (action: VerifiedAction) => void }>) => {
   const { t } = useTranslation(NAMESPACES.attestation);
   const alerts = useAlerts(projectId);
   const list = alerts.data?.actions;
@@ -56,7 +59,7 @@ const Alerts = ({ projectId, onDispute }: Readonly<{ projectId: string; onDisput
       <Stack gap="sm" data-testid="alerts">
         <Text size="sm">{t("alerts.intro")}</Text>
         <QueryState isPending={alerts.isPending} error={alerts.error} hasData={list !== undefined} onRetry={() => void alerts.refetch()}>
-          {list !== undefined && (list.length === 0 ? <Text size="sm" c="dimmed">{t("alerts.empty")}</Text> : list.map((action) => <ActionCard key={action.payload.actionId} action={action} onDispute={onDispute} />))}
+          {list !== undefined && (list.length === 0 ? <Text size="sm" c="dimmed">{t("alerts.empty")}</Text> : list.map((action) => <ActionCard key={action.payload.actionId} action={action} others={others} onDispute={onDispute} />))}
         </QueryState>
       </Stack>
     </Section>
@@ -77,10 +80,8 @@ const Records = ({ verification, onDispute }: Readonly<{ verification: VerifyRes
         ) : (
           records.map((record) => (
             <Stack key={record.target} gap="xs" data-testid="record" data-target={record.target}>
-              <Text size="sm" fw={600} ff="monospace">
-                {record.target}
-              </Text>
-              {record.actions.map((action) => <ActionCard key={action.payload.actionId} action={action} onDispute={onDispute} />)}
+              <PathText path={record.target} size="sm" fw={600} />
+              {record.actions.map((action) => <ActionCard key={action.payload.actionId} action={action} others={record.actions} onDispute={onDispute} />)}
             </Stack>
           ))
         )}
@@ -96,8 +97,8 @@ const MissingHistory = ({ missing }: Readonly<{ missing: readonly string[] }>) =
       <Stack gap={4} data-testid="missing-history">
         <Text size="sm">{t("missing.intro")}</Text>
         {missing.map((entry) => (
-          <Text key={entry} size="xs" ff="monospace">
-            {entry}
+          <Text key={entry} size="xs" ff="monospace" style={{ overflowWrap: "anywhere" }}>
+            <bdi dir="ltr">{entry}</bdi>
           </Text>
         ))}
       </Stack>
@@ -131,7 +132,7 @@ const ProjectAttestation = ({ projectId }: Readonly<{ projectId: string }>) => {
           {t("checkAgain")}
         </Button>
       </Group>
-      <Alerts projectId={projectId} onDispute={setDisputing} />
+      <Alerts projectId={projectId} others={data?.actions ?? []} onDispute={setDisputing} />
       <QueryState isPending={verification.isPending} error={verification.error} hasData={data !== undefined} onRetry={() => void verification.refetch()}>
         {data !== undefined && (
           <>
@@ -153,7 +154,9 @@ const ProjectAttestation = ({ projectId }: Readonly<{ projectId: string }>) => {
 export const AttestationPage = () => {
   const { t } = useTranslation(NAMESPACES.attestation);
   const trail = useSettingsTrail("attestation");
+  const navigate = useNavigate();
   const projects = useProjects();
+  const names = useProjectNames();
   const [params, setParams] = useSearchParams();
   const ready = readyProjects(projects.data);
   const asked = params.get(PROJECT_PARAM);
@@ -172,10 +175,10 @@ export const AttestationPage = () => {
       <Text size="sm">{t("intro")}</Text>
       <QueryState isPending={projects.isPending} error={projects.error} hasData={projects.data !== undefined} onRetry={() => void projects.refetch()}>
         {projectId === undefined ? (
-          <StateView state={{ kind: "empty", message: t("noProjects") }} />
+          <StateView state={{ kind: "empty", message: t("noProjects"), action: { label: t("openProjects"), onClick: () => { void navigate(PROJECTS_LIST_PATH); } } }} />
         ) : (
           <Stack gap="lg">
-            <Select label={t("project")} data={ready.map((project) => ({ value: project.id, label: project.name }))} value={projectId} onChange={choose} allowDeselect={false} w={320} maw="100%" />
+            <Select label={t("project")} data={projectChoices(ready, names)} value={projectId} onChange={choose} allowDeselect={false} w={320} maw="100%" />
             <ProjectAttestation key={projectId} projectId={projectId} />
           </Stack>
         )}

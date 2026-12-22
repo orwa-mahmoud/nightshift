@@ -65,13 +65,15 @@
     "save": "Save",
     "remove": "Remove",
     "cancel": "Cancel",
-    "back": "Back"
+    "back": "Back",
+    "clearOf": "Clear {{name}}"
   },
   "states": {
     "loading": "Loading…",
     "empty": "Nothing here yet.",
     "noAccess": "You do not have access to this.",
-    "slow": "This is taking longer than it should."
+    "slow": "This is taking longer than it should.",
+    "noMatch": "Nothing in the list matches."
   },
   "dock": {
     "label": "Main",
@@ -199,7 +201,8 @@
     "set": "Set the priority",
     "change": "Priority: {{name}}. Change it",
     "none": "No priority",
-    "noPriority": "No priority"
+    "noPriority": "No priority",
+    "noneYet": "None yet. Add one in Catalogs."
   },
   "personAt": "{{name}} ({{computer}})",
   "connection": {
@@ -235,5 +238,44 @@
     "has": "The computer has {{amount}}",
     "unread": "Could not be read",
     "openSetting": "Open the setting"
+  },
+  "unsaved": {
+    "title": "Close without saving?",
+    "body": "What you changed here is not saved, and will be lost.",
+    "action": "Close without saving"
+  },
+  "reason": {
+    "watchNotRunning": "Only a running shift has a watchman, and this one is not running.",
+    "watchUnreadable": "The project's records cannot be read: {{error}}",
+    "watchTurnedOff": "The watchman is turned off in the project's settings: the minutes between its looks are set to 0. Set another number there, and its shifts are watched again.",
+    "watchNobodyWorks": "No agent works this shift yet, so there is nobody to watch.",
+    "watchNotCreated": "The folder {{path}}, where the watchman writes, could not be created: {{error}}",
+    "watchNotWritten": "The watchman's log {{path}} could not be written: {{error}}",
+    "watchNotStarted": "The watchman could not be started: {{error}}",
+    "watchExited": "The watchman quit before it began to watch (exit status {{status}}).",
+    "watchLate": "The watchman did not begin to watch within 15 seconds, so it was stopped.",
+    "watchCoreMissing": "Nightshift's program is missing in {{folder}}. Install or update Nightshift, then try again.",
+    "watchLastLine": "{{why}} The last thing it wrote: “{{said}}”",
+    "watchQuoted": "It could not be started, and this was said: “{{said}}”",
+    "copyOutdated": "The Nightshift copy at {{path}} is version {{version}}, and this app needs {{needed}} or later. Update Nightshift there, or start the app with its own packaged core.",
+    "copySkillsOnly": "{{path}} holds only Nightshift's skills and not the program behind them, so it can neither read records nor steer a shift. Install the full plugin.",
+    "copyNoRuntime": "There is no Nightshift in {{path}}. Install or update it there, then try again.",
+    "copyNoCore": "The Nightshift copy at {{path}} lacks the program for this computer. Install it with this command: {{command}}",
+    "copyOfAnother": "Nightshift is not installed in {{agent}}, and the copy at {{path}} works only with {{owner}}. Install Nightshift in {{agent}}, then try again.",
+    "historyBusy": "Something else is changing this project's records right now, so nothing was changed. Try again in a moment.",
+    "historyArmed": "The project's shift is running, so nothing was removed. Stop it, or wait until it ends, then try again.",
+    "historyArmedShift": "The shift {{shift}} is running, so nothing was removed. Stop it, or wait until it ends, then try again.",
+    "historyRulesUnread": "The project's settings file cannot be read, so nothing was removed. The rules on this page say what is wrong with it.",
+    "historyNoArchive": "The project's archive folder cannot be found, so a removal could not be recorded. Nothing was removed.",
+    "historyNotLogged": "The log of removals could not be written. Nothing was removed: {{why}}",
+    "historyRemovedNotLogged": "These were removed, but the log of removals could not be written: {{paths}}. The reason: {{why}}",
+    "historyNotExported": "{{why}} Nothing was removed.",
+    "exportFolder": "The folder {{folder}} cannot hold the export. Choose another one. The reason: {{why}}",
+    "exportInside": "The folder is inside {{records}}/, where the export could be removed with what it keeps. Choose a folder outside it.",
+    "exportNoArchive": "The project's archive folder cannot be found, so the export could not be recorded. Nothing was exported.",
+    "exportFailed": "The export did not finish, so nothing counts as exported: {{why}}",
+    "restoreNotAFile": "{{archive}} is not a file an export wrote. Give the full path of one that ends in .tar.gz.",
+    "restoreMismatch": "{{archive}} does not hold what its own list says, so nothing was restored. Use another copy of it. What is wrong: {{why}}",
+    "restoreFailed": "The restore did not finish. Files that were put back stay. The reason: {{why}}"
   }
 }

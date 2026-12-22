@@ -362,9 +362,9 @@ fn a_project_on_layout_3_is_refused_with_the_migration_command() {
 
 #[test]
 fn a_start_that_names_no_agent_runs_on_the_one_the_plan_names() {
-    let bare = |f: &Fixture| {
+    let bare = |f: &Fixture, plan: &str| {
         let out = Command::new(env!("CARGO_BIN_EXE_ns"))
-            .args(["start-shift", "--plan", "Night Work", "--project"])
+            .args(["start-shift", "--plan", plan, "--project"])
             .arg(&f.project)
             .env_remove("NIGHTSHIFT_SHIFT")
             .env_remove("CLAUDE_PROJECT_DIR")
@@ -379,9 +379,15 @@ fn a_start_that_names_no_agent_runs_on_the_one_the_plan_names() {
     };
     let f = Fixture::new("sr-main");
     site(&f);
-    let (code, _, err) = bare(&f);
+    let (code, _, err) = bare(&f, "Night Work");
     assert_eq!(code, Some(2), "{err}");
     assert!(err.contains("--host is required"), "{err}");
+    let (code, out, err) = bare(&f, "Night Wrok");
+    assert_eq!(code, Some(1), "{out}{err}");
+    assert!(
+        out.contains("there is no waiting plan named Night Wrok") && out.contains("night-work"),
+        "the plan is what is wrong, not its agent: {out}"
+    );
     f.file(
         "plans/night-work/punch-list.md",
         &PLAN.replace(
@@ -389,7 +395,7 @@ fn a_start_that_names_no_agent_runs_on_the_one_the_plan_names() {
             "## Run\n\n- Main: codex model gpt effort high\n\n## Items",
         ),
     );
-    let (code, out, err) = bare(&f);
+    let (code, out, err) = bare(&f, "Night Work");
     assert_eq!(code, Some(0), "{out}{err}");
     assert!(
         out.contains("ok main codex model gpt effort high\n"),

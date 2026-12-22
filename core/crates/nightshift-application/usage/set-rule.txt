@@ -6,7 +6,8 @@ ns set-rule — set one rule of rules.json, for one shift or for the project.
 RULE is the rule's full name, its keys joined with dots: elevation.daemons.policy,
 forbiddenCommands, protectedDirs, toolDeny.WebSearch, stallMax. VALUE is the text itself for a rule
 that takes words, and JSON for a number, true or false, or a list. --unset takes the value out, so
-the next file or the built-in answers again. A name or a value the rules do not take is refused.
+the next file or the built-in answers again. A name or a value the rules do not take is refused,
+with the ones like it or the ones that fit.
 
 --scope shift keeps the value in that shift's own rules file: it holds for the shift and the agents
 of its items, and no other shift sees it. --scope project writes the shared rules file: it holds

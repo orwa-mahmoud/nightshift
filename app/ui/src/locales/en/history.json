@@ -30,7 +30,7 @@
     "models": "Working time by model",
     "teammates": "Working time by teammate",
     "order": "longest first",
-    "share": "Share of working time",
+    "share": "Against the longest",
     "project": "Project",
     "model": "Model",
     "teammate": "Teammate",
@@ -131,6 +131,7 @@
     "deleteHint": "Off, every original stays. On, the agent lists the exact files once the summary is written, and deletes only those you then say yes to.",
     "start": "Start",
     "needsAgent": "Install an agent with the Nightshift plugin to organize history.",
+    "nothingFiled": "No shift is in the Archive yet, so there is nothing to summarize. Archive a finished shift first.",
     "message": {
       "organize-history": "Organize this project's filed history with the organize-history skill. Keep every original.",
       "history-cleanup": "Clean up this project's filed history with the history-cleanup skill: organize it, then propose the originals that can go and wait for my yes."
@@ -146,16 +147,19 @@
     "keptWhy": "These stay.",
     "noRecords": "Its list of items cannot be read, so the summary cannot be checked.",
     "review": "See the files",
+    "chooseFirst": "Choose at least one shift first.",
     "back": "Back",
     "confirmAbout": "Exactly these files are deleted. Their shift's summary stays in History.",
     "untracked": "Git does not track them, so this cannot be undone.",
-    "tracked": "Git tracks some of them: its history and other copies of the project keep those.",
+    "tracked": "Git keeps those it tracks, in its history and in other copies of the project. Any it does not track cannot be brought back.",
     "confirm": "Delete these files",
     "removed": "Deleted:",
     "skipped": "Left as they were:",
-    "armed": "A shift is running ({{shift}}). Nothing can be deleted until it ends."
+    "armed": "The shift \"{{shift}}\" is running. Nothing can be deleted until it ends.",
+    "armedUnnamed": "A shift is running. Nothing can be deleted until it ends."
   },
   "nothingYet": "Nothing is recorded yet. Once a shift has run, this page shows how long its agents worked, how many tokens they used and what the shift delivered.",
+  "noUsage": "No working time or tokens are recorded for this project yet.",
   "computer": {
     "list": "What each shift used of the computer",
     "highest": "The highest figures of each shift",

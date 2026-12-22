@@ -186,6 +186,17 @@ fn an_archive_cut_short_is_finished_as_the_same_archive_and_nothing_is_lost_or_f
         ("ok archive nothing was interrupted; nothing changed", 0)
     );
     assert_eq!(&files(&f), expected);
+
+    // The filed shift goes by the name it had; a misspelled one is never told all is well.
+    let (out, _, code) = ns(&f, &["repair", "archive", "--shift", "night"]);
+    assert_eq!(code, 0, "{out}");
+    let (out, _, code) = ns(&f, &["repair", "archive", "--shift", "nihgt"]);
+    assert_eq!(code, 2, "{out}");
+    assert!(
+        out.starts_with("refuse archive there is no shift named nihgt; shifts: "),
+        "{out}"
+    );
+    assert_eq!(&files(&f), expected);
 }
 
 #[test]

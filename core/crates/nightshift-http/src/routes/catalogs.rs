@@ -9,7 +9,7 @@ use nightshift_application::app::contract::{error, path_match, status, text, val
 use nightshift_application::app::{profiles, projects};
 use nightshift_domain::url_text::query_value;
 
-use super::{internal, Call};
+use super::{internal, no_copy, Call};
 use crate::Answer;
 
 fn failure(what: &str, e: CatalogsError) -> Answer {
@@ -18,9 +18,7 @@ fn failure(what: &str, e: CatalogsError) -> Answer {
         CatalogsError::Invalid(why) => {
             Answer::error(status("badRequest"), error("invalidRequest"), Some(&why))
         }
-        CatalogsError::PluginMissing => {
-            Answer::error(status("conflict"), error("pluginMissing"), None)
-        }
+        CatalogsError::NoCopy(why) => no_copy(&why),
         CatalogsError::Refused { reason, detail } => Answer::json(
             status("conflict"),
             &json!({ "error": error("catalogRefused"), "reason": reason, "detail": detail }),

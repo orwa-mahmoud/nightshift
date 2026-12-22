@@ -17,6 +17,7 @@ mod asking;
 mod plan_changes;
 mod request;
 mod sequence;
+mod target;
 
 pub use asking::{
     ask, ask_stance, edits_of, idea_item, into_plan, missing_from, stance, Markers, STANCE_LINE,
@@ -1056,6 +1057,49 @@ mod tests {
     }
 
     #[test]
+    fn a_proposal_about_a_section_names_a_part_the_plan_has() {
+        let about = |scope: Scope, target: Option<&str>| {
+            Change::Add {
+                title: "Care".into(),
+                text: "x".into(),
+                scope,
+                target: target.map(str::to_owned),
+            }
+            .on_plan(PLAN)
+            .map(|change| {
+                let Change::Add { target, .. } = change else {
+                    panic!("a proposal is still added")
+                };
+                target
+            })
+        };
+        for (named, part) in [
+            ("Shift contract", "Shift contract"),
+            ("## shift contract", "Shift contract"),
+            ("bb22", "bb22"),
+            ("2", "bb22"),
+        ] {
+            assert_eq!(
+                about(Scope::Section, Some(named)),
+                Ok(Some(part.to_owned())),
+                "{named}"
+            );
+        }
+        assert_eq!(about(Scope::Idea, None), Ok(None));
+        for (scope, wrong) in [
+            (Scope::Section, Some("Shift contrat")),
+            (Scope::Section, None),
+            (Scope::Idea, Some("cc33")),
+        ] {
+            let why = about(scope, wrong).expect_err("the plan has no such part");
+            assert!(
+                why.contains("Shift contract") && why.contains("aa11 (1. Keep the heading.)"),
+                "the refusal lists what the plan has: {why}"
+            );
+        }
+    }
+
+    #[test]
     fn moving_changes_only_positions_and_every_proposal_stays_once() {
         let mut board = Board::default();
         for id in ["a", "b", "c"] {
@@ -1231,6 +1275,21 @@ mod tests {
         let plan = "# Punch List — n\n\n## Items\n\n- [ ] **Fetch.** <!-- id: f111 -->\n\n- [ ] **Build.** <!-- id: b222 -->\n\n- [ ] **Unnamed.**\n\n- [ ] **Also unnamed.**\n\n- [ ] **Ship.** <!-- id: s333 -->\n  - After items 1 and 2.\n";
         let moved = move_item(plan, "b222", 3).expect("moved");
         assert_eq!(moved, "# Punch List — n\n\n## Items\n\n- [ ] **Fetch.** <!-- id: f111 -->\n\n- [ ] **Unnamed.**\n\n- [ ] **Also unnamed.**\n\n- [ ] **Build.** <!-- id: b222 -->\n\n- [ ] **Ship.** <!-- id: s333 -->\n  - After items 1 and 4.\n");
+    }
+
+    #[test]
+    fn an_item_without_an_id_is_moved_and_named_by_its_place() {
+        let plan = "# Punch List — n\n\n## Items\n\n- [ ] **Fetch.**\n\n- [ ] **Build.** <!-- id: b222 -->\n";
+        assert_eq!(
+            move_item(plan, "1", 1).expect("moved"),
+            "# Punch List — n\n\n## Items\n\n- [ ] **Build.** <!-- id: b222 -->\n\n- [ ] **Fetch.**\n"
+        );
+        let after = plan.replace("Fetch", "Fetch twice");
+        let got: Vec<(ChangeKind, Option<String>)> = changes(plan, &after)
+            .into_iter()
+            .map(|c| (c.kind, c.item))
+            .collect();
+        assert_eq!(got, [(ChangeKind::Edited, Some("1".into()))]);
     }
 
     #[test]

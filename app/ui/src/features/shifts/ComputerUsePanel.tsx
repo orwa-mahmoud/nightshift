@@ -19,7 +19,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { axisOf, CHART_SIDE, closestTo, drawingOf, heightOf, peakOf, placeOf, type TimeAxis } from "./computer-use";
 import classes from "./computer-use.module.css";
-import { isOver } from "./standing";
+import { isOver } from "@shared/shifts/standing";
 
 const NO_PAUSES: readonly ShiftPause[] = [];
 

@@ -11,6 +11,7 @@ use nightshift_infra::catalog::{self, hides, Problem, Scope, Survey};
 use nightshift_infra::site::Site;
 
 use super::contract::value;
+use super::plugin::NoCopy;
 use super::verbs::{self, VerbError};
 use super::{plugin, records};
 
@@ -21,8 +22,8 @@ pub enum CatalogsError {
     NotFound,
     /// The request is not one; the words say what is wrong with it.
     Invalid(String),
-    /// No plugin copy is installed.
-    PluginMissing,
+    /// No copy of the plugin can answer it.
+    NoCopy(NoCopy),
     /// The command refused: the kind its verdict names, and its words.
     Refused { reason: String, detail: String },
     /// The text fails its catalog's check: each problem with its line.
@@ -141,7 +142,7 @@ fn catalog_json(project: Option<&Path>, name: &str, s: &Survey) -> Value {
 /// The plugin root the catalogs are read from, and the project's site when a project is named.
 /// With none, the catalogs are the ones every project reads: shipped, and the person's own.
 fn ground(project: Option<&Path>) -> Result<(PathBuf, Option<Site>), CatalogsError> {
-    let installed = plugin::locate().ok_or(CatalogsError::PluginMissing)?;
+    let installed = plugin::found().map_err(CatalogsError::NoCopy)?;
     Ok((
         installed.root,
         project.and_then(|p| Site::open(p, None).ok()),
@@ -398,7 +399,7 @@ pub fn change(project: Option<&Path>, name: &str, body: &Value) -> Result<Value,
     // With no project the command runs from the plugin's folder, and writes only the person's own.
     let cwd = match project {
         Some(p) => p.to_path_buf(),
-        None => plugin::locate().ok_or(CatalogsError::PluginMissing)?.root,
+        None => plugin::found().map_err(CatalogsError::NoCopy)?.root,
     };
     let held = text.as_deref().map(draft).transpose()?;
     if let Some(file) = &held {
@@ -412,7 +413,7 @@ pub fn change(project: Option<&Path>, name: &str, body: &Value) -> Result<Value,
     }
     match ran {
         Ok(ran) => outcome(&ran),
-        Err(VerbError::PluginMissing) => Err(CatalogsError::PluginMissing),
+        Err(VerbError::NoCopy(why)) => Err(CatalogsError::NoCopy(why)),
         Err(VerbError::Refused { stderr, .. }) => Err(CatalogsError::Refused {
             reason: value("CATALOG_REFUSALS", "refused").to_owned(),
             detail: stderr,

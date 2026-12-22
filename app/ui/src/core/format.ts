@@ -23,10 +23,13 @@ export const formatCalendarDate = (language: string, value: string): string =>
 const DATE_ALONE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A day and time, on the reader's clock or on `timeZone`'s; the day alone when that is all that was recorded. */
-export const formatDateTime = (language: string, value: Date | string, timeZone?: string): string =>
-  typeof value === "string" && DATE_ALONE.test(value.trim())
-    ? formatCalendarDate(language, value.trim())
-    : new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short", ...(timeZone === undefined ? {} : { timeZone }), ...LATIN_DIGITS }).format(typeof value === "string" ? parseRecordTime(value) : value);
+export const formatDateTime = (language: string, value: Date | string, timeZone?: string): string => {
+  if (typeof value === "string" && DATE_ALONE.test(value.trim())) return formatCalendarDate(language, value.trim());
+  const at = typeof value === "string" ? parseRecordTime(value) : value;
+  // A time written by hand that names no instant reads as it was written.
+  if (typeof value === "string" && Number.isNaN(at.getTime())) return value;
+  return new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short", ...(timeZone === undefined ? {} : { timeZone }), ...LATIN_DIGITS }).format(at);
+};
 
 /** A day as a heading reads it, such as Thursday, Dec 11, 2026. */
 export const formatDay = (language: string, value: Date | string): string =>

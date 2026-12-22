@@ -4,7 +4,7 @@
 //! same minute give one moment, at the earliest time either names. An agent's moments name what
 //! it is there for (to build, review or judge), and an item names the items it comes after.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -13,6 +13,8 @@ use crate::agent_line::AgentLine;
 use crate::calendar::{civil_from_days, days_from_civil, month_days};
 use crate::leaving::{self, Left, Why};
 use crate::plan_records::HostSeat;
+use crate::punch::ItemState;
+use crate::receipt_sessions::is_written;
 use crate::session_spend::{self, Spend};
 use crate::shift_cast::{CharacterName, Named};
 use crate::shift_history::History;
@@ -332,6 +334,40 @@ impl Index {
     }
 }
 
+/// Which items the shift's own worker was really at. One that works alone is at the item it was
+/// told to start. One that hands items out is charged for the first open item it may take, whether
+/// it takes it or not, so only what somebody wrote in an item's receipt, or the item's end, says
+/// that it took it up.
+struct TakenUp {
+    alone: bool,
+    written: BTreeSet<String>,
+}
+
+impl TakenUp {
+    fn of(records: &Records, idx: &Index) -> Self {
+        let names_agent = |line: &str| {
+            line.trim()
+                .split_once(" · ")
+                .is_some_and(|(_, said)| AgentLine::parse(said).is_some())
+        };
+        Self {
+            alone: records.workers.is_empty()
+                && !lines(records.shift_log.as_deref()).any(names_agent),
+            written: records
+                .receipts
+                .iter()
+                .filter(|(_, text)| is_written(text))
+                .filter_map(|(name, _)| session_item(name, idx))
+                .map(|item| item.id.clone())
+                .collect(),
+        }
+    }
+
+    fn holds(&self, item: &ShiftItem) -> bool {
+        self.alone || item.state != ItemState::Open || self.written.contains(&item.id)
+    }
+}
+
 fn lines(text: Option<&str>) -> impl Iterator<Item = &str> {
     text.unwrap_or("")
         .lines()
@@ -371,14 +407,22 @@ fn from_agent_line(line: &AgentLine, at: &dyn Fn(Kind) -> Draft, idx: &Index) ->
     .then(|| at(Kind::AgentEnded).agent(item, line.role))
 }
 
-fn from_log_message(message: &str, (epoch, offset): (i64, i64), idx: &Index) -> Option<Draft> {
+fn from_log_message(
+    message: &str,
+    (epoch, offset): (i64, i64),
+    idx: &Index,
+    taken: &TakenUp,
+) -> Option<Draft> {
     let at = |kind| Draft::at(kind, epoch, Some(offset));
     if let Some(draft) = AgentLine::parse(message).and_then(|line| from_agent_line(&line, &at, idx))
     {
         return Some(draft);
     }
     if let Some(c) = ITEM_STARTED.captures(message) {
-        return Some(at(Kind::ItemStarted).item(idx.named_by(&c[1])));
+        let item = idx.named_by(&c[1]);
+        return item
+            .is_none_or(|i| taken.holds(i))
+            .then(|| at(Kind::ItemStarted).item(item));
     }
     if let Some(c) = ITEM_TICKED
         .captures(message)
@@ -398,14 +442,14 @@ fn from_log_message(message: &str, (epoch, offset): (i64, i64), idx: &Index) -> 
     USAGE_LIMIT.is_match(message).then(|| at(Kind::UsageLimit))
 }
 
-fn from_shift_log(text: Option<&str>, idx: &Index, into: &mut Vec<Draft>) {
+fn from_shift_log(text: Option<&str>, idx: &Index, taken: &TakenUp, into: &mut Vec<Draft>) {
     for line in lines(text) {
         let trimmed = line.trim();
         let trimmed = trimmed.strip_prefix("- ").unwrap_or(trimmed);
         let Some((when, message)) = trimmed.split_once(" · ") else {
             continue;
         };
-        if let Some(d) = stamp(when).and_then(|w| from_log_message(message, w, idx)) {
+        if let Some(d) = stamp(when).and_then(|w| from_log_message(message, w, idx, taken)) {
             into.push(d);
         }
     }
@@ -433,8 +477,9 @@ fn from_marks(text: Option<&str>, idx: &Index, into: &mut Vec<Draft>) {
 }
 
 /// The item the shift's own worker has in hand, started when the last mark closed the work before
-/// it. While another agent is at work the worker coordinates, and has no item of its own.
-fn from_in_hand(records: &Records, idx: &Index, into: &mut Vec<Draft>) {
+/// it. While another agent is at work the worker coordinates, and has no item of its own; nor has
+/// it one it did not take up.
+fn from_in_hand(records: &Records, idx: &Index, taken: &TakenUp, into: &mut Vec<Draft>) {
     let agents = |kind| into.iter().filter(|d| d.kind == kind).count();
     if records.ended.is_some() || agents(Kind::AgentJoined) > agents(Kind::AgentEnded) {
         return;
@@ -443,7 +488,8 @@ fn from_in_hand(records: &Records, idx: &Index, into: &mut Vec<Draft>) {
     let since = lines(records.marks.as_deref())
         .filter_map(|l| epoch(l.split('\t').next()))
         .last();
-    let (Some(item), Some(since)) = (idx.labelled(label), since) else {
+    let item = idx.labelled(label).filter(|item| taken.holds(item));
+    let (Some(item), Some(since)) = (item, since) else {
         return;
     };
     let told = into.iter().any(|d| {
@@ -511,7 +557,14 @@ fn session_lines(text: &str, receipt: bool) -> Vec<&str> {
     }
 }
 
-fn from_sessions(name: &str, text: &str, receipt: bool, idx: &Index, into: &mut Vec<Draft>) {
+fn from_sessions(
+    name: &str,
+    text: &str,
+    receipt: bool,
+    idx: &Index,
+    taken: &TakenUp,
+    into: &mut Vec<Draft>,
+) {
     let Some(item) = session_item(name, idx) else {
         return;
     };
@@ -526,14 +579,15 @@ fn from_sessions(name: &str, text: &str, receipt: bool, idx: &Index, into: &mut 
         let role = session_role(&spend, item);
         let fields: Vec<&str> = line.split([' ', '\t']).filter(|f| !f.is_empty()).collect();
         if let Some(start) = epoch(fields.get(1).copied()) {
-            into.push(match role {
+            match role {
+                None if !taken.holds(item) => {}
                 Some(AgentRole::Builder) | None => {
-                    Draft::at(Kind::ItemStarted, start, None).item(Some(item))
+                    into.push(Draft::at(Kind::ItemStarted, start, None).item(Some(item)));
                 }
-                Some(r) => {
-                    Draft::at(Kind::AgentJoined, start, None).agent(Some(item.id.clone()), r)
-                }
-            });
+                Some(r) => into.push(
+                    Draft::at(Kind::AgentJoined, start, None).agent(Some(item.id.clone()), r),
+                ),
+            }
         }
         let Some(end) = epoch(fields.get(2).copied()) else {
             continue;
@@ -766,23 +820,24 @@ pub fn build(records: &Records, kind_word: impl Fn(Kind) -> String) -> Vec<Momen
     let idx = Index {
         items: items(records.punch_list.as_deref()),
     };
+    let taken = TakenUp::of(records, &idx);
     let mut drafts = Vec::new();
-    from_shift_log(records.shift_log.as_deref(), &idx, &mut drafts);
+    from_shift_log(records.shift_log.as_deref(), &idx, &taken, &mut drafts);
     from_marks(records.marks.as_deref(), &idx, &mut drafts);
     from_pauses(records.pauses.as_deref(), &mut drafts);
     from_resumes(records, &mut drafts);
     for (name, text) in &records.receipts {
-        from_sessions(name, text, true, &idx, &mut drafts);
+        from_sessions(name, text, true, &idx, &taken, &mut drafts);
     }
     for (name, text) in &records.ledgers {
-        from_sessions(name, text, false, &idx, &mut drafts);
+        from_sessions(name, text, false, &idx, &taken, &mut drafts);
     }
     from_decisions(&records.decisions, &idx, &mut drafts);
     from_workers(&records.workers, &idx, &mut drafts);
     from_mornings(&records.mornings, &mut drafts);
     from_ended(records.ended.as_deref(), &mut drafts);
     let mut drafts = collapse(drafts);
-    from_in_hand(records, &idx, &mut drafts);
+    from_in_hand(records, &idx, &taken, &mut drafts);
     let offset = drafts.iter().find_map(|d| d.offset).unwrap_or(0);
     let number = |d: &Draft| {
         d.item_id
@@ -1496,5 +1551,34 @@ mod tests {
             ..records
         };
         assert_eq!(started(&over), []);
+    }
+
+    #[test]
+    fn who_hands_items_out_is_at_one_only_once_something_was_written_for_it() {
+        let list = "## Items\n- [ ] **1. One.** <!-- id: w1ex -->\n- [ ] **2. Two.** <!-- id: n2co -->\n";
+        let measured = "# 2. Two.\n\n<!-- usage -->\n**Tokens:** 12\n<!-- /usage -->\n\n<!-- item: 2. Two. -->\n";
+        let started = |receipt: String| -> Vec<Option<String>> {
+            let records = Records {
+                punch_list: Some(list.into()),
+                shift_log: Some("2026-12-22 09:00 (UTC+00:00) · Builder of item w1ex started (pid 1, worktree /w) · claude\n2026-12-22 09:01 (UTC+00:00) · item 2 started\n2026-12-22 09:20 (UTC+00:00) · Builder of item w1ex clocked out: the worker finished\n".into()),
+                marks: Some("1797930000\tarm\t\t\n1797931260\t2. Two.\t\tswitch\n".into()),
+                in_hand: Some("2. Two.\n".into()),
+                ledgers: vec![(
+                    "02-two-n2co.tsv".into(),
+                    "s 1797930060 1797931260 1200 10 10 switched-away run=night\n".into(),
+                )],
+                receipts: vec![("02-two-n2co.md".into(), receipt)],
+                shift_id: "night".into(),
+                ..Records::default()
+            };
+            build(&records, |k| k.key().to_owned())
+                .into_iter()
+                .filter(|m| m.kind == Kind::ItemStarted)
+                .map(|m| m.item_id)
+                .collect()
+        };
+        assert!(started(measured.into()).is_empty());
+        let written = started(format!("{measured}\nThe page is read first.\n"));
+        assert!(written.contains(&Some("n2co".into())), "{written:?}");
     }
 }
