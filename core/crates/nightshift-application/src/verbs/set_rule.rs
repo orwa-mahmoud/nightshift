@@ -1,14 +1,17 @@
-//! `ns set-rule`: set one rule of the rules file, for one shift or for the project.
+//! `ns set-rule`: set one rule of the rules file, for one shift, for one waiting plan or for the
+//! project.
 //!
 //! While a shift it reaches is armed, the change needs the owner's request: what counts as one,
 //! and what it cannot prove, is [`nightshift_infra::owner_request`]'s. With no shift armed the
-//! command writes the rule as an edit of the file would. Exit 0 set, 1 usage or refused.
+//! command writes the rule as an edit of the file would. A plan that waits reaches no shift. Exit 0
+//! set, 1 usage or refused.
 
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::owner_request::{self as domain, Change, Proposal};
 use nightshift_infra::owner_request;
-use nightshift_infra::rule_change::{self, shown, Scope};
+use nightshift_infra::rule_change::{self, shown, Changed, Scope};
+use nightshift_infra::settings_view::{self, Place};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 
@@ -22,14 +25,40 @@ fn fail(message: &str) -> u8 {
     1
 }
 
+/// Where a change holds, as `--scope` says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Holds {
+    /// For a shift or the project.
+    Now(Scope),
+    /// For the shift a waiting plan starts.
+    Plan,
+}
+
 #[derive(Debug, Default)]
 struct Args {
     project: Option<PathBuf>,
     shift: String,
+    plan: String,
     rule: Option<String>,
     value: Option<String>,
     unset: bool,
-    scope: Option<Scope>,
+    scope: Option<Holds>,
+}
+
+impl Args {
+    /// The rule named, once it has a value or is to be taken out, and not both.
+    fn rule(&self) -> Result<String, String> {
+        let rule = self
+            .rule
+            .clone()
+            .ok_or("name the rule, such as elevation.daemons.policy")?;
+        if self.value.is_some() == self.unset {
+            return Err(format!(
+                "give {rule} a value, or --unset to take its value out"
+            ));
+        }
+        Ok(rule)
+    }
 }
 
 fn parse(args: &[String]) -> Result<Args, String> {
@@ -38,16 +67,18 @@ fn parse(args: &[String]) -> Result<Args, String> {
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--unset" => a.unset = true,
-            flag @ ("--project" | "--shift" | "--scope") => {
+            flag @ ("--project" | "--shift" | "--plan" | "--scope") => {
                 let value = rest.next().ok_or_else(|| format!("{flag} needs a value"))?;
                 match flag {
                     "--project" => a.project = Some(value.into()),
                     "--shift" => value.clone_into(&mut a.shift),
+                    "--plan" => value.trim().clone_into(&mut a.plan),
                     _ => {
                         a.scope = Some(match value.as_str() {
-                            "shift" => Scope::Shift,
-                            "project" => Scope::Project,
-                            _ => return Err("--scope is shift or project".to_owned()),
+                            "shift" => Holds::Now(Scope::Shift),
+                            "project" => Holds::Now(Scope::Project),
+                            "plan" => Holds::Plan,
+                            _ => return Err("--scope is shift, plan or project".to_owned()),
                         });
                     }
                 }
@@ -61,6 +92,16 @@ fn parse(args: &[String]) -> Result<Args, String> {
                 ))
             }
         }
+    }
+    let of_a_plan = a.scope == Some(Holds::Plan);
+    if of_a_plan && a.plan.is_empty() {
+        return Err("name the waiting plan it holds for with --plan NAME".to_owned());
+    }
+    if !of_a_plan && !a.plan.is_empty() {
+        return Err("--plan names the waiting plan of --scope plan".to_owned());
+    }
+    if of_a_plan && !a.shift.is_empty() {
+        return Err("name a plan or a shift, not both".to_owned());
     }
     Ok(a)
 }
@@ -79,17 +120,13 @@ struct Read {
 }
 
 fn read(a: Args, workspace: &Path) -> Result<Read, String> {
-    let rule = a
-        .rule
-        .ok_or("name the rule, such as elevation.daemons.policy")?;
-    if a.value.is_some() == a.unset {
-        return Err(format!(
-            "give {rule} a value, or --unset to take its value out"
-        ));
-    }
-    let scope = a.scope.ok_or(
-        "say where it holds: --scope shift for this shift only, --scope project for every shift",
-    )?;
+    let rule = a.rule()?;
+    let Some(Holds::Now(scope)) = a.scope else {
+        return Err(
+            "say where it holds: --scope shift for this shift only, --scope plan with --plan NAME for a plan that waits, --scope project for every shift"
+                .to_owned(),
+        );
+    };
     let named = Some(a.shift).filter(|n| !n.is_empty());
     let site = match scope {
         Scope::Shift => Site::choose(workspace, named)?,
@@ -123,10 +160,43 @@ fn read(a: Args, workspace: &Path) -> Result<Read, String> {
     })
 }
 
+/// Whether `args` change the rules of a plan that waits, which no shift works by yet.
+pub(super) fn of_a_plan(args: &[String]) -> bool {
+    parse(args).is_ok_and(|a| a.scope == Some(Holds::Plan))
+}
+
 /// The change `args` ask for in `workspace`, for the owner's request to be checked against;
 /// `None` when nothing it reaches is armed, and it is made directly.
 pub(super) fn asked(args: &[String], workspace: &Path) -> Result<Option<Proposal>, String> {
-    read(parse(args)?, workspace).map(|r| r.armed.then_some(r.asked))
+    let a = parse(args)?;
+    if a.scope == Some(Holds::Plan) {
+        return Ok(None);
+    }
+    read(a, workspace).map(|r| r.armed.then_some(r.asked))
+}
+
+/// What a change came to, in words; `place` is where it holds.
+fn told(done: &Changed, place: &str) -> String {
+    let was = if done.same {
+        ALREADY.to_owned()
+    } else {
+        format!("was {}", shown(done.old.as_ref()))
+    };
+    let mut lines = vec![
+        format!("{} {} ({place})", done.rule, shown(done.new.as_ref())),
+        was,
+    ];
+    lines.extend(done.notes.iter().map(|note| format!("note {note}")));
+    lines.join("\n") + "\n"
+}
+
+/// Make the change `a` asks for in the rules a waiting plan keeps; what it did, in words.
+fn for_a_plan(a: &Args, workspace: &Path) -> Result<String, String> {
+    let rule = a.rule()?;
+    let site = Site::open(workspace, None).map_err(|e| e.to_string())?;
+    let place = Place::Plan(a.plan.clone());
+    let done = settings_view::set(&site, &place, &rule, a.value.as_deref(), NOT_ARMED)?;
+    Ok(told(&done, &format!("plan {}", a.plan)))
 }
 
 /// Make the change `args` ask for, with the owner's request when an armed shift is reached; what it
@@ -136,6 +206,9 @@ pub(super) fn work(args: &[String]) -> Result<String, String> {
     let project = a.project.clone().unwrap_or_else(super::host_project);
     let workspace =
         workspace_root(&project).map_err(|_| format!("no workspace at {}", project.display()))?;
+    if a.scope == Some(Holds::Plan) {
+        return for_a_plan(&a, &workspace);
+    }
     let Read {
         site,
         rule,
@@ -162,20 +235,11 @@ pub(super) fn work(args: &[String]) -> Result<String, String> {
                 owner_request::give_back(&site, &asked, request);
             }
         })?;
-    let was = if done.same {
-        ALREADY.to_owned()
-    } else {
-        format!("was {}", shown(done.old.as_ref()))
-    };
-    let mut lines = vec![
-        format!("{} {} ({place})", done.rule, shown(done.new.as_ref())),
-        was,
-    ];
-    lines.extend(done.notes.iter().map(|note| format!("note {note}")));
-    Ok(lines.join("\n") + "\n")
+    Ok(told(&done, &place))
 }
 
-/// `ns set-rule RULE VALUE|--unset --scope shift|project [--shift NAME] [--project DIR]`.
+/// `ns set-rule RULE VALUE|--unset --scope shift|plan|project [--shift NAME] [--plan NAME]
+/// [--project DIR]`.
 pub fn run(args: &[String]) -> u8 {
     if args.iter().any(|a| a == "-h" || a == "--help") {
         print!("{USAGE}");

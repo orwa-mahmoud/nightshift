@@ -13,7 +13,7 @@ use nightshift_domain::rule_effect::{self, At, Need};
 use nightshift_domain::rule_schema::{self, Kind, Leaf, Rule};
 use serde_json::{Map, Value};
 
-use crate::rule_change::{self, Scope};
+use crate::rule_change::{self, Changed, Scope};
 use crate::rule_values::built_in;
 use crate::site::Site;
 use crate::{
@@ -120,7 +120,7 @@ pub struct View {
 
 /// The plan's own rules file.
 fn plan_file(site: &Site, key: &str) -> Result<PathBuf, String> {
-    let plan = plans::find(site, key).ok_or_else(|| format!("there is no waiting plan {key}"))?;
+    let plan = plans::find(site, key).ok_or_else(|| plans::no_plan(site, key))?;
     plan_choice::rules_file(site, &plan.key)
         .ok_or_else(|| "this project's layout keeps no rules beside a plan".to_owned())
 }
@@ -395,7 +395,7 @@ pub fn change(
     value: Option<&Value>,
     said: &str,
 ) -> Result<(), String> {
-    set(site, place, name, value.map(words).as_deref(), said)
+    set(site, place, name, value.map(words).as_deref(), said).map(|_| ())
 }
 
 /// Set the setting `name` at `place` to `text`, as `ns set-rule` takes it, or with `None` take the
@@ -411,7 +411,7 @@ pub fn set(
     name: &str,
     text: Option<&str>,
     said: &str,
-) -> Result<(), String> {
+) -> Result<Changed, String> {
     if RECORDS.contains(&name) {
         return Err(format!(
             "{name} records what the plan took; it is not a setting"
@@ -424,11 +424,11 @@ pub fn set(
                     "the project's profile {profile} says {word} for {name}; change it in the profile, or choose another profile"
                 ));
             }
-            rule_change::change(site, name, text, Scope::Project, said).map(|_| ())
+            rule_change::change(site, name, text, Scope::Project, said)
         }
         Place::Shift(shift) => {
             let site = site.for_shift(shift);
-            rule_change::change(&site, name, text, Scope::Shift, said).map(|_| ())
+            rule_change::change(&site, name, text, Scope::Shift, said)
         }
         Place::Plan(key) => plan_change(site, key, name, text),
         Place::Over(_) => Err(
@@ -439,14 +439,35 @@ pub fn set(
 }
 
 /// A plan's own value of `name` set to `text`, or taken off with `None`.
-fn plan_change(site: &Site, key: &str, name: &str, text: Option<&str>) -> Result<(), String> {
+fn plan_change(site: &Site, key: &str, name: &str, text: Option<&str>) -> Result<Changed, String> {
     let schema = rule_change::schema()?;
     let (rule, value) = rule_change::wanted(site, &schema, name, text, At::Plan)?;
     let file = plan_file(site, key)?;
-    let mut rules = plan_choice::read_rules(&file)?;
+    let _held = rule_change::hold(site)?;
+    let before = plan_choice::read_rules(&file)?;
+    let mut rules = before.clone();
     rule.put(&mut rules, value.as_ref())?;
-    let next = nightshift_domain::json::pretty(&Value::Object(rules.clone())) + "\n";
-    nightshift_domain::rules::scan(&next).map_err(|e| format!("the rules would not load: {e}"))?;
-    plan_choice::write_rules(&file, &rules)
-        .map_err(|e| format!("{} was not written: {e}", file.display()))
+    let same = rules == before;
+    if !same {
+        let next = nightshift_domain::json::pretty(&Value::Object(rules.clone())) + "\n";
+        nightshift_domain::rules::scan(&next)
+            .map_err(|e| format!("the rules would not load: {e}"))?;
+        plan_choice::write_rules(&file, &rules)
+            .map_err(|e| format!("{} was not written: {e}", file.display()))?;
+    }
+    // What answers when the plan says nothing: the project's rules, but for what a plan alone says.
+    let project = match rule_effect::of_a_plan(name) {
+        Some(_) => Map::new(),
+        None => project_rules(site)?,
+    };
+    Ok(Changed {
+        rule: rule.name(),
+        old: rule.among(&[&before, &project]),
+        new: rule.among(&[&rules, &project]),
+        same,
+        notes: value
+            .and_then(|_| rule_change::without_git(site, name))
+            .into_iter()
+            .collect(),
+    })
 }

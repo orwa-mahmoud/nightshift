@@ -255,6 +255,18 @@ pub fn find(site: &Site, name: &str) -> Option<Waiting> {
     })
 }
 
+/// That no plan waits under `said`, and the plans that do.
+#[must_use]
+pub fn no_plan(site: &Site, said: &str) -> String {
+    let refused = format!("there is no waiting plan named {said}");
+    let all: Vec<String> = waiting(site).into_iter().map(|w| w.key).collect();
+    if all.is_empty() {
+        format!("{refused}: no plan waits yet; make a plan first")
+    } else {
+        format!("{refused}; plans: {}", all.join(", "))
+    }
+}
+
 /// The waiting plan something goes into under `name`: the one titled so, else the one in the folder
 /// of that name. `None` when it goes into a new plan.
 #[must_use]

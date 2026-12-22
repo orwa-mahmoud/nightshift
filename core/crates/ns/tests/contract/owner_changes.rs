@@ -1099,6 +1099,94 @@ fn with_no_shift_armed_a_rule_is_written_directly() {
 }
 
 #[test]
+fn a_waiting_plan_keeps_a_rule_of_its_own_while_other_shifts_are_armed() {
+    let (f, _) = project();
+    f.file("plans/later/punch-list.md", PUNCH);
+    let shared = fs::read_to_string(path(&f, "rules.json")).expect("the rules read");
+    let set = |plan: &str, rule: &str, value: &str| {
+        agent_runs(
+            &f,
+            COORDINATOR,
+            &["set-rule", rule, value, "--scope", "plan", "--plan", plan],
+        )
+    };
+    // No shift works by it yet, so it is made as any other line of the plan is.
+    let said = set("later", "shift.prepare", "make ready").expect("set");
+    assert!(said.contains("plan later"), "{said}");
+    let own = fs::read_to_string(path(&f, "plans/later/rules.json")).expect("the plan's rules");
+    assert_eq!(
+        serde_json::from_str::<Value>(&own).expect("JSON"),
+        json!({ "shift": { "prepare": "make ready" } })
+    );
+    assert_eq!(
+        fs::read_to_string(path(&f, "rules.json")).expect("the rules read"),
+        shared
+    );
+
+    let elsewhere =
+        set("later", "catalogs.gates.paths", "[\"gates\"]").expect_err("the project's to set");
+    assert!(elsewhere.contains("--scope project"), "{elsewhere}");
+    let nowhere = set("latr", "stallMax", "4").expect_err("no such plan");
+    assert!(nowhere.contains("later"), "the plans there are: {nowhere}");
+}
+
+#[test]
+fn what_a_running_shift_would_not_read_is_refused_and_an_old_value_can_be_taken_out() {
+    let (f, _) = project();
+    f.file(
+        "shifts/night/rules.json",
+        r#"{"shift": {"prepare": "make ready"}}"#,
+    );
+    let refused = run(
+        &f,
+        &[
+            "set-rule",
+            "shift.prepare",
+            "make again",
+            "--scope",
+            "shift",
+            "--shift",
+            "night",
+        ],
+    )
+    .expect_err("it has started");
+    assert!(refused.contains("shift.prepareBuilder"), "{refused}");
+    // The same value inside its whole block is refused the same way.
+    let block = run(
+        &f,
+        &[
+            "set-rule",
+            "shift",
+            r#"{"prepare": "make again"}"#,
+            "--scope",
+            "shift",
+            "--shift",
+            "night",
+        ],
+    )
+    .expect_err("it has started");
+    assert!(block.contains("shift.prepareBuilder"), "{block}");
+    let own = || fs::read_to_string(path(&f, "shifts/night/rules.json")).expect("its rules");
+    assert!(own().contains("make ready"), "the value it had stays");
+
+    fs::remove_file(path(&f, "shifts/night/runtime/.shift-armed")).expect("disarmed");
+    run(
+        &f,
+        &[
+            "set-rule",
+            "shift.prepare",
+            "--unset",
+            "--scope",
+            "shift",
+            "--shift",
+            "night",
+        ],
+    )
+    .expect("an old value is taken out");
+    assert!(!own().contains("prepare"), "{}", own());
+}
+
+#[test]
 fn a_change_to_the_value_in_force_is_answered_without_a_question() {
     let (f, _) = project();
     let rules = || fs::read_to_string(path(&f, "rules.json")).expect("the rules read");

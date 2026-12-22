@@ -301,6 +301,18 @@ fn put_back(file: &Path, text: Option<&str>) -> std::io::Result<()> {
     }
 }
 
+/// Hold the project's lock while its rules are read and written.
+///
+/// # Errors
+/// Another command holds it.
+pub(crate) fn hold(site: &Site) -> Result<PidLock, String> {
+    site.path("lock")
+        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
+        .ok_or_else(|| {
+            "another Nightshift command holds this project's lock; wait a moment, then run this again".to_owned()
+        })
+}
+
 /// Set the rule `name` to `value`, or with `None` take its value out of the file so the next one
 /// answers. `said` is how the owner asked, for the log of each armed shift the change reaches.
 ///
@@ -317,10 +329,7 @@ pub fn change(
     let schema = schema()?;
     let (rule, new) = wanted(site, &schema, name, value, scope.at())?;
     let file = target(site, scope)?;
-    let _held = site
-        .path("lock")
-        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
-        .ok_or("another Nightshift command holds this project's lock; wait a moment, then run this again")?;
+    let _held = hold(site)?;
     let old = stated(site, &rule)?;
     let before = match fs::read_to_string(&file) {
         Ok(text) => Some(text),
@@ -402,6 +411,15 @@ fn undo(file: &Path, before: Option<&str>, reached: &[Site], rule: &Rule, why: &
     }
 }
 
+/// That the setting `name` has no effect because the project's work is not in Git; `None` when it has.
+pub(crate) fn without_git(site: &Site, name: &str) -> Option<String> {
+    (rule_effect::needs_git(name) && work_target::outside_git(site)).then(|| {
+        format!(
+            "{name} is for work in a Git repository, and this project's work is not in one, so it has no effect"
+        )
+    })
+}
+
 /// What still answers before the value just written: a shift's own rule or the profile's permission
 /// under a project's, and a variable this session sets. Of a setting for work in Git, also that the
 /// project's work is not there.
@@ -412,13 +430,11 @@ fn notes(
     scope: Scope,
     reached: &[Site],
 ) -> Vec<String> {
-    let mut out = Vec::new();
     let name = rule.name();
-    if set.is_some() && rule_effect::needs_git(&name) && work_target::outside_git(site) {
-        out.push(format!(
-            "{name} is for work in a Git repository, and this project's work is not in one, so it has no effect"
-        ));
-    }
+    let mut out: Vec<String> = set
+        .and_then(|_| without_git(site, &name))
+        .into_iter()
+        .collect();
     if scope == Scope::Project {
         if let Some((profile, word)) = profile::decides(site, &name) {
             out.push(format!(
