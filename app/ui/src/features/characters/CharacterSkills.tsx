@@ -107,7 +107,6 @@ export const CharacterSkills = ({ skills, listing, onChange }: Readonly<{
         disabled={groups.length === 0}
         onChange={(value) => { if (value !== null) onChange([...skills, { ...skillOfValue(value), enabled: true }]); }}
         searchable
-        comboboxProps={{ withinPortal: false }}
       />
     </Stack>
   );

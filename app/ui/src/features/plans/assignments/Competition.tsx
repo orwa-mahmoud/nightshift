@@ -88,7 +88,6 @@ const Judges = ({ item, competition, change, pending }: Readonly<{ item: number;
         onChange={pickStrategy}
         allowDeselect={false}
         disabled={busy}
-        comboboxProps={{ withinPortal: false }}
         data-testid="judging-strategy"
       />
       {strategy !== null && unworkable === null && <Text size="xs" c="dimmed" data-testid="how-it-ends">{howItEnds(strategy, agents.length, person)}</Text>}
@@ -131,12 +130,11 @@ export const Competition = ({ item, openAsk }: Readonly<{ item: PlanItem; openAs
           onChange={(value) => { if ((value === COMPARED) !== (competition !== null)) change({ count: value === COMPARED ? FIRST_CANDIDATES : 1 }); }}
           allowDeselect={false}
           disabled={saving.pending}
-          comboboxProps={{ withinPortal: false }}
         />
         {competition !== null && (
           <>
             <Count label={t("competition.count")} value={competition.count} unit={t("competition.candidates")} min={FIRST_CANDIDATES} onSave={(count) => { change({ count }); }} />
-            <Select size="xs" w={200} label={t("competition.pace.label")} data={PACES.map((pace) => ({ value: pace, label: t(`competition.pace.${pace}`) }))} value={competition.pace} onChange={pickPace} allowDeselect={false} disabled={saving.pending} comboboxProps={{ withinPortal: false }} />
+            <Select size="xs" w={200} label={t("competition.pace.label")} data={PACES.map((pace) => ({ value: pace, label: t(`competition.pace.${pace}`) }))} value={competition.pace} onChange={pickPace} allowDeselect={false} disabled={saving.pending} />
             {competition.groupSize !== null && <Count label={t("competition.pace.size")} value={competition.groupSize} unit={t("competition.pace.atOnce")} onSave={(groupSize) => { change({ pace: COMPETITION_PACES.groups, groupSize }); }} />}
           </>
         )}

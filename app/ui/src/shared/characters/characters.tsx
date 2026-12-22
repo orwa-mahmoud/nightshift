@@ -5,6 +5,7 @@ import { NAMESPACES } from "@core/constants";
 import { Avatar, Button, Group, Select, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { useCharacterSettings } from "../settings/use-settings";
+import { IN_POPOVER } from "../ui/in-popover";
 import { useCharacters } from "./api";
 
 /** A preferred seat as a model picker's value. */
@@ -65,7 +66,7 @@ export const EffectiveCharacterTag = ({ effective }: Readonly<{ effective: Effec
  * Choosing a character in one scope: the characters not retired, and a reset that clears this
  * scope's own choice so a wider one applies again. A place in plain view leaves it out.
  */
-export const CharacterPicker = ({ effective, scope, label, place, onChoose, busy = false }: Readonly<{
+export const CharacterPicker = ({ effective, scope, label, place, onChoose, busy = false, inPopover = false }: Readonly<{
   effective: EffectiveCharacter;
   /** The scope this place chooses in. */
   scope: CharacterScope;
@@ -76,6 +77,8 @@ export const CharacterPicker = ({ effective, scope, label, place, onChoose, busy
   /** Chooses a character for this scope; null clears this scope's choice. */
   onChoose: (character: string | null) => void;
   busy?: boolean;
+  /** Whether it sits in a popover that a press outside closes. */
+  inPopover?: boolean;
 }>) => {
   const { t } = useTranslation(NAMESPACES.characters);
   const characters = useCharacters().data?.characters ?? [];
@@ -93,7 +96,7 @@ export const CharacterPicker = ({ effective, scope, label, place, onChoose, busy
         onChange={(value) => { if (value !== null && value !== own) onChoose(value); }}
         allowDeselect={false}
         disabled={busy}
-        comboboxProps={{ withinPortal: false }}
+        comboboxProps={inPopover ? IN_POPOVER : {}}
         data-testid="character-picker"
         style={{ minInlineSize: 140 }}
       />

@@ -1,4 +1,5 @@
 import { FilterPopover, SearchField, ShapeTools, SortMenu } from "@shared/table/TableTools";
+import { IN_POPOVER } from "@shared/ui/in-popover";
 import { InPageBar } from "@shared/ui/PageActions";
 import { DECISION_STATES } from "@contracts/plans";
 import type { LabelsResponse } from "@contracts/drafts";
@@ -75,7 +76,7 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
       }}
       clearable
       searchable
-      comboboxProps={{ withinPortal: false }}
+      comboboxProps={IN_POPOVER}
     />
   );
   const day = (name: "parkedFrom" | "parkedTo" | "answeredFrom" | "answeredTo") => (

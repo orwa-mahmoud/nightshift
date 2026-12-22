@@ -19,8 +19,6 @@ import { reviewerSaid } from "./lines";
 import { actingAs, characterSaid, namedIn, onSeat, type SaidLines, seatSaid, type ShownSkill, skillsShown, switching } from "./said";
 import { useAgentWords } from "./use-words";
 
-const LIST = { withinPortal: false } as const;
-
 /** Writes the model chosen for this line, or that nobody reviews. */
 const modelPicked = (value: string | null, own: Assignment | null, onChange: (next: ReviewAssignment | null) => void): void => {
   if (value === REVIEW_CHOICES.none) onChange(REVIEW_CHOICES.none);
@@ -82,7 +80,7 @@ const SkillSwitches = ({ shown, name, disabled, onSwitch }: Readonly<{ shown: re
           </Group>
         );
       })}
-      <Select key={shown.map(skillValueOf).join(" ")} size="xs" maw={320} aria-label={t("agents.skills.addFor", { name })} placeholder={groups.length === 0 ? tCharacters("skills.noneToAdd") : tCharacters("skills.add")} data={groups} value={null} disabled={disabled || groups.length === 0} onChange={(value) => { if (value !== null) onSwitch({ ...skillOfValue(value), on: false, switched: false }, true); }} searchable comboboxProps={LIST} />
+      <Select key={shown.map(skillValueOf).join(" ")} size="xs" maw={320} aria-label={t("agents.skills.addFor", { name })} placeholder={groups.length === 0 ? tCharacters("skills.noneToAdd") : tCharacters("skills.add")} data={groups} value={null} disabled={disabled || groups.length === 0} onChange={(value) => { if (value !== null) onSwitch({ ...skillOfValue(value), on: false, switched: false }, true); }} searchable />
     </Stack>
   );
 };
@@ -148,7 +146,7 @@ export const AssignmentFields = ({ projectId, name, said, wider, agent, choices,
   return (
     <Stack gap="xs" data-testid="assignment-fields">
       <SimpleGrid cols={{ base: 1, sm: plain ? 2 : 3 }} spacing="sm" verticalSpacing="xs">
-        <Select size="xs" label={t("agents.fields.model")} aria-label={t("agents.fields.modelOf", { name })} placeholder={words.inherited(agent)} data={modelData} value={nobody ? REVIEW_CHOICES.none : choice} onChange={(value) => { modelPicked(value, own, onChange); }} clearable={!needsAgent} allowDeselect={false} searchable disabled={disabled} comboboxProps={LIST} />
+        <Select size="xs" label={t("agents.fields.model")} aria-label={t("agents.fields.modelOf", { name })} placeholder={words.inherited(agent)} data={modelData} value={nobody ? REVIEW_CHOICES.none : choice} onChange={(value) => { modelPicked(value, own, onChange); }} clearable={!needsAgent} allowDeselect={false} searchable disabled={disabled} />
         {!nobody && (
           <Select
             size="xs"
@@ -160,7 +158,6 @@ export const AssignmentFields = ({ projectId, name, said, wider, agent, choices,
             onChange={(effort) => { effortPicked(effort, seat, own, onChange); }}
             disabled={disabled || !applies || seat?.model === undefined}
             clearable
-            comboboxProps={LIST}
           />
         )}
         {!nobody && !plain && (
@@ -176,7 +173,6 @@ export const AssignmentFields = ({ projectId, name, said, wider, agent, choices,
             allowDeselect={false}
             searchable
             disabled={disabled}
-            comboboxProps={LIST}
           />
         )}
       </SimpleGrid>

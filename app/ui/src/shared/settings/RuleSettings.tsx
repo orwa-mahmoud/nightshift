@@ -97,7 +97,6 @@ const Control = ({ setting, label, disabled, onSave }: Readonly<{ setting: RuleS
           onChange={(value) => { if (value !== null) onSave(value); }}
           allowDeselect={false}
           disabled={disabled}
-          comboboxProps={{ withinPortal: false }}
         />
       );
     case "json":

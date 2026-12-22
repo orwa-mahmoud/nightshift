@@ -9,6 +9,6 @@ import { seatOfChoice } from "../api";
 export const AddAgent = ({ label, choices, disabled, onAdd }: Readonly<{ label: string; choices: readonly ModelChoice[]; disabled: boolean; onAdd: (said: Assignment) => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   return (
-    <Select size="xs" maw={320} aria-label={label} placeholder={label} nothingFoundMessage={t("agents.noneOffered")} data={[...choices]} value={null} onChange={(value) => { if (value !== null) onAdd(seatOfChoice(value)); }} searchable disabled={disabled} comboboxProps={{ withinPortal: false }} />
+    <Select size="xs" maw={320} aria-label={label} placeholder={label} nothingFoundMessage={t("agents.noneOffered")} data={[...choices]} value={null} onChange={(value) => { if (value !== null) onAdd(seatOfChoice(value)); }} searchable disabled={disabled} />
   );
 };
