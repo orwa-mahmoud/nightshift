@@ -258,4 +258,10 @@
     padding-inline-start: 0;
     border-inline-start: none;
   }
+
+  /* The search gives way before the tools beside it start to scroll. */
+  .barTools > .barGroup:last-child:not(:empty) {
+    flex: 0 1 auto;
+    min-width: min(9em, 100%);
+  }
 }

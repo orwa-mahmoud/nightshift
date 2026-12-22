@@ -39,6 +39,7 @@ import { Dock } from "./Dock";
 import { Tour } from "./Tour";
 import { UpdatePill } from "./UpdatePill";
 import { classNames } from "@core/class-names";
+import { useCrowdedName } from "./use-crowded-name";
 import { useTightBar } from "./use-tight-bar";
 import classes from "./frame.module.css";
 import { PageSkeleton } from "@shared/ui/CardsSkeleton";
@@ -76,6 +77,7 @@ export const Frame = () => {
   const bar: PageBarSlots = useMemo(() => ({ title, tools, sections, search, primary }), [title, tools, sections, search, primary]);
   const [toolsRow, setToolsRow] = useState<HTMLElement | null>(null);
   const tight = useTightBar(toolsRow);
+  const crowded = useCrowdedName(title, primary);
   const menu = usePageMenuRegistry();
   const PageIcon = entryOf(NAV_ENTRIES, location.pathname)?.icon;
   const onMoved = useCallback((next: AgentMove) => { setMove(next); }, []);
@@ -116,7 +118,7 @@ export const Frame = () => {
       <Background choice={settings.data?.settings.background ?? BACKGROUND_CHOICES.shipped} version={settings.dataUpdatedAt} />
       <div className={classes.strip} data-dock={reserved ? side : "none"}>
         <div className={classes.stripColumn} data-dock={reserved ? side : "none"}>
-          <header className={classes.bar} data-page-bar>
+          <header className={classes.bar} data-page-bar data-crowded={crowded || undefined}>
             {PageIcon !== undefined && <PageIcon size={18} stroke={1.7} className={classes.pageIcon} aria-hidden />}
             <div ref={setTitle} className={classes.barTitle} />
             <div ref={setToolsRow} className={classes.barTools}>

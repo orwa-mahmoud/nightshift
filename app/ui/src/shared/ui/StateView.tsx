@@ -20,7 +20,7 @@ export const StateView = ({ state }: Readonly<{ state: ViewState }>) => {
       return (
         <Stack align="center" gap="xs" py="xl" c="dimmed">
           <IconMoodEmpty size={28} stroke={1.5} />
-          <Text size="sm">{state.message ?? t("states.empty")}</Text>
+          <Text size="sm" ta="center">{state.message ?? t("states.empty")}</Text>
           {state.action !== undefined && (
             <Button size="xs" variant="light" mt={4} onClick={state.action.onClick}>
               {state.action.label}
@@ -32,7 +32,7 @@ export const StateView = ({ state }: Readonly<{ state: ViewState }>) => {
       return (
         <Stack align="center" gap="xs" py="xl" c="dimmed">
           <IconLock size={28} stroke={1.5} />
-          <Text size="sm">{t("states.noAccess")}</Text>
+          <Text size="sm" ta="center">{t("states.noAccess")}</Text>
         </Stack>
       );
     case "failed":

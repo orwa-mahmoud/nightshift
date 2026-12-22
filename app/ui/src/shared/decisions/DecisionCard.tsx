@@ -12,6 +12,7 @@ import { Inlines } from "../markdown/Blocks";
 import { parseInline } from "../markdown/parse";
 import { CardTitle } from "../table/CardTitle";
 import surfaces from "../ui/surfaces.module.css";
+import classes from "./decision-card.module.css";
 import { useWho } from "../who";
 import { ANSWER_COLOURS, type Answer, isListed, itemWords, type ProjectDecision, STATE_COLOURS } from "./answer";
 import { DecisionLabels } from "./DecisionLabels";
@@ -32,7 +33,7 @@ export const QuickAnswers = ({ decision, onOpen, oneLine = false }: Readonly<{ d
   if (decision.state !== DECISION_STATES.open || isListed(decision)) return null;
   return (
     <Stack gap={4}>
-      <Group gap={6} wrap={oneLine ? "nowrap" : "wrap"} onClick={(event) => { event.stopPropagation(); }}>
+      <Group gap={6} wrap={oneLine ? "nowrap" : "wrap"} className={classes.answers} onClick={(event) => { event.stopPropagation(); }}>
         <Button
           size="xs"
           px="xs"

@@ -36,6 +36,7 @@ export const SearchField = ({ label, value, onChange, standing = false }: Readon
       size="sm"
       radius="xl"
       w={SEARCH_WIDTH}
+      maw="100%"
       aria-label={label}
       placeholder={label}
       leftSection={<IconSearch size={16} />}

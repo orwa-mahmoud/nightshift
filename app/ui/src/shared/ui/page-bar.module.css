@@ -60,3 +60,13 @@
   .secondIcon { margin-inline-end: 0; }
   .secondLabel { display: none; }
 }
+
+/* Beside a page's name that would be cut short, the button that adds keeps its icon; its words are still read aloud. */
+:global([data-crowded]) .primary { padding-inline: 10px; }
+:global([data-crowded]) .primaryIcon { margin-inline-end: 0; }
+
+:global([data-crowded]) .primaryLabel {
+  position: absolute;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

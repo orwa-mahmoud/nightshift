@@ -15,7 +15,7 @@
 /* The rail of kinds: each one a press that shows it, with its count and what it holds. */
 .rail {
   position: sticky;
-  top: var(--mantine-spacing-xl);
+  top: var(--mantine-spacing-xs);
   display: flex;
   flex-direction: column;
   gap: 4px;

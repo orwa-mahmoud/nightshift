@@ -89,7 +89,7 @@
 
 .menu {
   position: sticky;
-  top: var(--mantine-spacing-xl);
+  top: var(--mantine-spacing-xs);
   display: flex;
   flex-direction: column;
   gap: 4px;

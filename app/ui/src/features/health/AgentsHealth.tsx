@@ -42,7 +42,7 @@ const AgentRow = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
   ];
   return (
     <Stack gap="xs" data-testid="health-agent" data-host={agent.host} data-problems={problems.join(" ")}>
-      <Group justify="space-between" wrap="nowrap" gap="md">
+      <Group justify="space-between" gap="xs">
         <Group gap="xs" style={{ minWidth: 0 }}>
           <Anchor component={Link} to={AGENTS_PAGE_PATHS.one(agent.host)} size="sm" fw={600}>{agent.title}</Anchor>
           <Text size="xs" c="dimmed">{said.join(" · ")}</Text>

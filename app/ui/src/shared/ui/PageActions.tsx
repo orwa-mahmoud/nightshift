@@ -83,7 +83,7 @@ export const PageAction = (entry: Readonly<PageMenuEntry>) => {
 
 /** The look of the button that adds something to a page: in the bar, the same on every page. */
 export const PrimaryButton = ({ label, icon = <IconPlus size={16} />, ref, ...button }: Readonly<Omit<ButtonProps, "children"> & { label: string; icon?: ReactNode; onClick?: () => void; ref?: Ref<HTMLButtonElement> }>) => (
-  <Button ref={ref} size="sm" radius="xl" leftSection={icon} {...button}>
+  <Button ref={ref} size="sm" radius="xl" leftSection={icon} classNames={{ root: bar.primary, section: bar.primaryIcon, label: bar.primaryLabel }} {...button}>
     {label}
   </Button>
 );
