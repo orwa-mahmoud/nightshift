@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.3.0...app-v0.3.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* updating nightshift-agents in place installs the screens that fit it ([ba2f223](https://github.com/orwa-mahmoud/nightshift/commit/ba2f223a4041d18792fc148dd86a2fab1199ddea))
+
 ## [0.3.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.2.1...app-v0.3.0) (2026-12-21)
 
 
