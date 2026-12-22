@@ -9,6 +9,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { saveModel } from "./api";
 import { Failure, refusalOf, startHere, useAgentChange } from "./parts";
+import { useTypedForm } from "./typed-forms";
 import { knownWords, WordsPick } from "./WordsPick";
 
 /** What a person wrote in the form; an empty window is none stated. */
@@ -49,6 +50,9 @@ export const ModelForm = ({ agent, connection, model, onDone }: Readonly<{ agent
   const isWindowWrong = contextWindow !== null && !isWindow(contextWindow);
   const isListed = model === null && connection.models.some((each) => each.id === id.trim());
   const isIdRefused = model === null && refusalOf(change.failed) === AGENT_REFUSALS.modelId;
+  const changes = changesOf(model, { alias: alias.trim(), contextWindow, capabilities, efforts });
+  const isChanged = Object.keys(changes).length > 0;
+  useTypedForm(isChanged || id !== (model?.id ?? ""));
 
   const idProblem = (): string | undefined => {
     if (isListed) return t("models.idListed");
@@ -64,8 +68,7 @@ export const ModelForm = ({ agent, connection, model, onDone }: Readonly<{ agent
   const save = () => {
     setPressed(true);
     if (id.trim() === "" || isListed || isWindowWrong) return;
-    const changes = changesOf(model, { alias: alias.trim(), contextWindow, capabilities, efforts });
-    if (model !== null && Object.keys(changes).length === 0) {
+    if (model !== null && !isChanged) {
       onDone();
       return;
     }

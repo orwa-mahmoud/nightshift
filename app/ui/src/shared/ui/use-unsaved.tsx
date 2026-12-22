@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "./ConfirmButton";
 
@@ -8,12 +8,16 @@ import { ConfirmDialog } from "./ConfirmButton";
  */
 export const useUnsaved = (onClose: () => void, body?: string) => {
   const { t } = useTranslation();
-  const [typed, setTyped] = useState(false);
+  const [typed, setHolds] = useState(false);
   const [asking, setAsking] = useState(false);
+  const setTyped = useCallback((isTyped: boolean) => {
+    setHolds(isTyped);
+    // With nothing left to lose there is nothing to ask, even when the question is up already.
+    if (!isTyped) setAsking(false);
+  }, []);
   /** Closes it whatever is typed: it was saved, or the person let it go. */
   const done = () => {
     setTyped(false);
-    setAsking(false);
     onClose();
   };
   return {

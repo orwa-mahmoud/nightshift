@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { saveConnection } from "./api";
 import { Failure, refusalOf, startHere, useAgentChange } from "./parts";
+import { useTypedForm } from "./typed-forms";
 
 type Field = "id" | "keyVariable" | "settings";
 
@@ -41,6 +42,7 @@ export const ConnectionForm = ({ agent, onDone }: Readonly<{ agent: AgentInfo; o
   const [settings, setSettings] = useState("");
   /** The person has pressed Save, so what is missing is said beside its field from then on. */
   const [pressed, setPressed] = useState(false);
+  useTypedForm([label, id, provider, keyVariable, settings].some((text) => text !== ""));
   /** Saving under a name in use would write over that connection. */
   const isTaken = agent.connections.some((connection) => connection.id === id.trim());
   const isLineWrong = !linesOf(settings).every(isSetting);

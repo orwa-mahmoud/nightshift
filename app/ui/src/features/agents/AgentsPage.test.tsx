@@ -191,7 +191,7 @@ describe("the agents screen", () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("takes Escape back from the question to the agent, with what was typed kept, then from the agent to the list", async () => {
+  it("takes Escape back from the question to the agent, and asks before the agent closes over what was typed", async () => {
     start();
     await userEvent.click(await screen.findByText("Codex"));
     const agent = await screen.findByRole("dialog", { name: "Codex" });
@@ -204,7 +204,23 @@ describe("the agents screen", () => {
     await waitFor(() => { expect(screen.queryByRole("dialog", { name: "Remove the key?" })).toBeNull(); });
     expect(agent).toBeInTheDocument();
     expect(name).toHaveValue("mine");
+    await userEvent.keyboard("{Escape}");
+    await screen.findByRole("dialog", { name: "Close without saving?" });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByRole("dialog", { name: "Close without saving?" })).toBeNull(); });
+    expect(name).toHaveValue("mine");
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Close without saving?" })).getByRole("button", { name: "Close without saving" }));
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
     expect(calls).toEqual([]);
+  });
+
+  it("closes an agent on one Escape while nothing is typed in the forms open in it", async () => {
+    start();
+    await userEvent.click(await screen.findByText("Codex"));
+    const agent = await screen.findByRole("dialog", { name: "Codex" });
+    await userEvent.click(within(agent).getByRole("button", { name: "Add a connection" }));
+    await userEvent.type(within(agent).getByLabelText("Name"), "m{Backspace}");
     await userEvent.keyboard("{Escape}");
     await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
   });

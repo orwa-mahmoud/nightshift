@@ -13,6 +13,7 @@ import { removeConnection, removeKey, removeModel, saveKey, setDefaultConnection
 import { ConnectionForm } from "./ConnectionForm";
 import { ModelForm } from "./ModelForm";
 import { Failure, Section, useAgentChange } from "./parts";
+import { useTypedForm } from "./typed-forms";
 
 /** A connection's key: saved in the keychain from this form, never shown again. */
 const KeyField = ({ agent, connection, keychainAvailable, focusKey }: Readonly<{ agent: AgentInfo; connection: AgentConnection; keychainAvailable: boolean; focusKey: boolean }>) => {
@@ -20,6 +21,7 @@ const KeyField = ({ agent, connection, keychainAvailable, focusKey }: Readonly<{
   const change = useAgentChange();
   const connectionName = useConnectionName();
   const [key, setKey] = useState("");
+  useTypedForm(key !== "");
   if (connection.keyVariable === null) return null;
   if (!keychainAvailable) return <Text size="sm" c="dimmed">{t("key.noKeychain")}</Text>;
   const name = connectionName(connection);
