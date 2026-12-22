@@ -1,6 +1,7 @@
 import type { Catalog, CatalogChange, CatalogEntry, CatalogGroup, CatalogScope } from "@contracts/catalogs";
 import { CATALOG_ACTIONS, CATALOG_SCOPES } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
+import { shortNameOf } from "@core/short-name";
 import { Button, Group, Select, Stack, Text, TextInput } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
 import { usePlans } from "@shared/plans/use-plans";
@@ -10,7 +11,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCatalogChange } from "./api";
 import { Refusal } from "./Refusal";
-import { type CatalogPlace, DEFAULT_SCOPE, folderTitle, joinKey, leafOf, parentOf, scopeOf, scopesFor, shortNameOf } from "./tree";
+import { type CatalogPlace, DEFAULT_SCOPE, folderTitle, joinKey, leafOf, parentOf, scopeOf, scopesFor } from "./tree";
 import { ScopeSelect } from "./ScopeSelect";
 
 /** A change the page asks about before making it. */

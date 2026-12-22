@@ -196,7 +196,7 @@ describe("the agents screen", () => {
     await userEvent.click(await screen.findByText("Codex"));
     const agent = await screen.findByRole("dialog", { name: "Codex" });
     await userEvent.click(within(agent).getByRole("button", { name: "Add a connection" }));
-    const name = within(agent).getByLabelText(/^Id/);
+    const name = within(agent).getByLabelText("Name");
     await userEvent.type(name, "mine");
     await userEvent.click(within(agent).getByRole("button", { name: "Remove the key" }));
     await screen.findByRole("dialog", { name: "Remove the key?" });
@@ -207,6 +207,22 @@ describe("the agents screen", () => {
     expect(calls).toEqual([]);
     await userEvent.keyboard("{Escape}");
     await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+  });
+
+  it("names a new connection from what the person calls it, and never writes over one that is there", async () => {
+    start();
+    await userEvent.click(await screen.findByText("Claude Code"));
+    const agent = await screen.findByRole("dialog", { name: "Claude Code" });
+    await userEvent.click(within(agent).getByRole("button", { name: "Add a connection" }));
+    const name = within(agent).getByLabelText("Name");
+    expect(name).toHaveFocus();
+    const save = within(agent).getByRole("button", { name: "Save the connection" });
+    await userEvent.type(name, "Work");
+    expect(save).toBeDisabled();
+    expect(within(agent).getByText("This agent already has a connection with this short name.")).toBeInTheDocument();
+    await userEvent.type(name, " in Zürich");
+    await userEvent.click(save);
+    await waitFor(() => { expect(calls).toEqual([{ method: "PUT", url: "/api/agents/claude/connections/work-in-zurich", body: { label: "Work in Zürich", environment: {} } }]); });
   });
 
   it("installs Nightshift into an agent after a yes", async () => {
