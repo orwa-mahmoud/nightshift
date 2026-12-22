@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::decision::file_id;
-use nightshift_domain::naming::slug;
+use nightshift_domain::naming::short_name;
 use nightshift_domain::record;
 
 use crate::ids;
@@ -50,7 +50,7 @@ pub fn new_file(site: &Site, dir: &Path, heading: &str) -> Result<PathBuf, Strin
     for _ in 0..NAME_TRIES {
         let id = ids::fresh(site, &taken).ok_or("no fresh id")?;
         taken.push(id.clone());
-        let s = slug(heading);
+        let s = short_name(heading);
         let base = if s.is_empty() {
             format!("{id}.md")
         } else {

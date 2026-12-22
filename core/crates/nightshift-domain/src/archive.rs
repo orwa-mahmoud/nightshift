@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use crate::fence::Fences;
-use crate::naming::slug;
+use crate::naming::short_name;
 
 /// How a shift's folder is named when the settings name no layout: by the name on its plan's
 /// title line, as `shifts/<name>/` and `archive/<name>/`.
@@ -37,7 +37,7 @@ pub fn named_base(layout: &str, date: &str, id: &str, name: &str) -> String {
     let s = if name.is_empty() {
         String::new()
     } else {
-        slug(name)
+        short_name(name)
     };
     match layout {
         "name" if !s.is_empty() => s,

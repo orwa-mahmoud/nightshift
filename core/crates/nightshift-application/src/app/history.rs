@@ -12,7 +12,7 @@ use nightshift_domain::layout::{
     HISTORY_DELIVERY_FOLDER, HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER, LEGACY_HISTORY_HEADING,
     LEGACY_HISTORY_INDEX_FILE, STATE_FOLDER,
 };
-use nightshift_domain::naming::slug;
+use nightshift_domain::naming::{short_name, slug};
 use nightshift_domain::session_spend;
 use nightshift_domain::usage_rollup::{self, Filter, Overview, Place, Placed};
 use nightshift_infra::plan_record;
@@ -222,7 +222,10 @@ fn entries_of(entries: Vec<FiledShift>, shifts: &[Kept]) -> Vec<Entry> {
                     .any(|part| part == filed.archive)
             })
     };
-    let same_name = |e: &FiledShift, of: &Kept| same_folder(e, of) && of.0.name == slug(&e.title);
+    // A folder made for a long title is cut at a word now, and was cut inside one before.
+    let named_after = |name: &str, title: &str| name == short_name(title) || name == slug(title);
+    let same_name =
+        |e: &FiledShift, of: &Kept| same_folder(e, of) && named_after(&of.0.name, &e.title);
     let ways: [Same; 4] = [&same_id, &same_name, &same_folder, &same_evidence];
     let mut own: Vec<Option<usize>> = vec![None; entries.len()];
     for same in ways {

@@ -429,11 +429,11 @@ impl Sched {
     }
 
     pub(super) fn file_name(&self) -> String {
-        let slug = nightshift_domain::naming::slug(self.get("name"));
-        if slug.is_empty() {
+        let name = nightshift_domain::naming::short_name(self.get("name"));
+        if name.is_empty() {
             format!("schedule-{}.md", self.get("id"))
         } else {
-            format!("{slug}-{}.md", self.get("id"))
+            format!("{name}-{}.md", self.get("id"))
         }
     }
 
