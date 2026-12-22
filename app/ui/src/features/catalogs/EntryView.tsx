@@ -5,6 +5,7 @@ import { ActionIcon, Alert, Anchor, Badge, Button, Group, Menu, Stack, Text, The
 import { useCatalogChange, useCatalogEntry } from "@shared/catalogs/api";
 import { EntryForm } from "@shared/catalogs/EntryForm";
 import { EntryProblems } from "@shared/catalogs/Problems";
+import { hidingKey } from "@shared/catalogs/hiding";
 import { Refusal } from "@shared/catalogs/Refusal";
 import { type CatalogPlace, scopeOf, scopesFor } from "@shared/catalogs/scopes";
 import { AGENT_SECTION, fencedBlock, splitHeading, splitSections } from "@shared/catalogs/sections";
@@ -153,7 +154,7 @@ export const EntryView = ({ place, catalog, entryKey, fresh, onAsk }: Readonly<P
   const broken = (detail.data?.problems.length ?? 0) > 0;
   const toggleHidden = (scope: CatalogScope) => {
     if (entry === undefined) return;
-    send.mutate({ action: entry.hiddenFor.includes(scope) ? CATALOG_ACTIONS.show : CATALOG_ACTIONS.hide, scope, key: entry.key }, { onSuccess: () => void detail.refetch() });
+    send.mutate(entry.hiddenFor.includes(scope) ? { action: CATALOG_ACTIONS.show, scope, key: hidingKey(catalog, entry, scope) } : { action: CATALOG_ACTIONS.hide, scope, key: entry.key }, { onSuccess: () => void detail.refetch() });
   };
 
   return (
@@ -224,7 +225,7 @@ export const EntryView = ({ place, catalog, entryKey, fresh, onAsk }: Readonly<P
                       const HideIcon = hidden ? IconEye : IconEyeOff;
                       return (
                         <Menu.Item key={scope} leftSection={<HideIcon size={ICON} />} onClick={() => { toggleHidden(scope); }} data-testid={`entry-hide-${scope}`}>
-                          {t(hidden ? "entry.show" : "entry.hide")}: {t(`scopes.${scope}`)}
+                          {t(hidden ? (hidingKey(catalog, entry, scope) === entry.key ? "entry.show" : "entry.showFolder") : "entry.hide")}: {t(`scopes.${scope}`)}
                         </Menu.Item>
                       );
                     })}

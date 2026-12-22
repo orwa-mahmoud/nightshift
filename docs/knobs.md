@@ -735,7 +735,7 @@ the entry in force so you can change it, starts one from the template, and saves
 after the check passes. `ns catalog hide --key <key>` takes an entry, or everything under a
 folder, out of what `ns catalog-index` lists: for the team, or with `--for me` for you alone. The
 keys are kept in a `.hidden` file in that folder, one a line; the entry stays where it is and
-`ns catalog show` brings it back. A shipped entry cannot be deleted, only hidden. The app does all
+`ns catalog show` brings it back, by the key that was hidden: the entry, or its folder. A shipped entry cannot be deleted, only hidden. The app does all
 of this with the same command: profiles in Settings, every other catalog on the Catalogs page.
 
 | Key | Default | Values |

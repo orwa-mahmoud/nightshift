@@ -171,6 +171,12 @@ fn hiding_for_the_person_leaves_the_teams_view_as_it_was() {
     );
     let (listed, _, _) = t.gates(&[]);
     assert_eq!(listed, "", "every entry is under the hidden folder");
+    // An entry in it stays hidden until the folder is shown, and the answer names the folder.
+    let (out, err, code) = shape(&t, &["show", "--key", "languages/go"]);
+    assert_ne!(code, 0, "{out}");
+    assert!(err.contains("show languages"), "{err}");
+    let (_, _, code) = shape(&t, &["show", "--key", "languages"]);
+    assert_eq!((code, keys(&t).len()), (0, 2));
 }
 
 #[test]

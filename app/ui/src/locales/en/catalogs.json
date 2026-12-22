@@ -124,6 +124,7 @@
     "move": "Move or rename",
     "hide": "Hide",
     "show": "Show again",
+    "showFolder": "Show its whole folder again",
     "delete": "Delete",
     "use": "Put into a plan",
     "hunt": "Start a hunt from it",
