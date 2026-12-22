@@ -15,6 +15,7 @@ use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_records::{Sender, ShiftState};
 use nightshift_infra::labels::Labels;
+use nightshift_infra::process::Processes;
 use nightshift_infra::rules_loader::{load_read_only, NoNotice, Strictness};
 use nightshift_infra::site::Site;
 
@@ -53,13 +54,14 @@ fn settings_damaged(folder: &Path) -> Result<bool, String> {
 }
 
 impl<'a> Project<'a> {
-    fn read(summary: &'a Summary) -> Result<Self, String> {
+    /// `processes` says which of those who work its shifts still run.
+    fn read(summary: &'a Summary, processes: &Processes) -> Result<Self, String> {
         let folder = Path::new(&summary.path);
         let mut open = decisions_of(summary)?;
         // One filed with its shift is a record of that shift; it waits for nobody.
         open.retain(|d| d.state == Standing::Open && !d.archived);
         Ok(Self {
-            shifts: shifts(summary)?,
+            shifts: shifts(summary, processes)?,
             open,
             plans: plans::plans(folder)
                 .map_err(|e| unreadable(summary, "plans", e))?
@@ -67,7 +69,8 @@ impl<'a> Project<'a> {
                 .map(|p| (p.name, p.key))
                 .collect(),
             staged: drafts::waiting(folder).map_err(|e| unreadable(summary, "drafts", e))?,
-            findings: findings::open(folder).map_err(|e| unreadable(summary, "snag logs", e))?,
+            findings: findings::open_asking(folder, processes)
+                .map_err(|e| unreadable(summary, "snag logs", e))?,
             priorities: drafts::labels(folder)
                 .map_err(|e| unreadable(summary, "labels", e))?
                 .0,
@@ -351,9 +354,10 @@ fn plan_link(project: &str, key: &str) -> String {
 /// The project list cannot be read.
 pub fn every_project() -> Result<Value, String> {
     let ready = named_projects::ready()?;
+    let processes = Processes::listed_once();
     let (mut running, mut each, mut missing) = (Vec::new(), Vec::new(), Vec::new());
     for p in &ready {
-        match Project::read(p) {
+        match Project::read(p, &processes) {
             Ok(project) => {
                 running.extend(project.running());
                 each.push(project.card());
@@ -401,8 +405,9 @@ pub fn answer(summaries: &[Summary]) -> Value {
     let mut each: Vec<(Value, Health)> = Vec::new();
     let mut missing: Vec<Value> = Vec::new();
     let mut messages = 0;
+    let processes = Processes::listed_once();
     for (p, health) in summaries.iter().zip(healths) {
-        let project = match Project::read(p) {
+        let project = match Project::read(p, &processes) {
             Ok(project) => project,
             Err(why) => {
                 missing.push(

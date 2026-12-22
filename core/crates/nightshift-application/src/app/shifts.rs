@@ -15,6 +15,7 @@ use nightshift_domain::shift_records::{
 };
 use nightshift_domain::shift_review as review;
 use nightshift_infra::checkouts;
+use nightshift_infra::process::Processes;
 use nightshift_infra::shift_branch::{self, NamedBy};
 use nightshift_infra::site::Site;
 use nightshift_infra::work_target::Worktree;
@@ -485,6 +486,15 @@ fn shift_and_agents(
 /// # Errors
 /// The records are there but cannot be read.
 pub fn all(project: &Path) -> Result<Vec<Shift>, RecordError> {
+    all_asking(project, &Processes::listed_once())
+}
+
+/// [`all`], with `processes` to say which of those who work them still run, for an answer that reads
+/// several projects.
+///
+/// # Errors
+/// As [`all`].
+pub fn all_asking(project: &Path, processes: &Processes) -> Result<Vec<Shift>, RecordError> {
     let table = layout()?;
     let root = records_folder(project);
     let mut out = Vec::new();
@@ -526,7 +536,7 @@ pub fn all(project: &Path) -> Result<Vec<Shift>, RecordError> {
             shift.title = title;
         }
     }
-    tell_now(project, &mut out);
+    tell_now(project, &mut out, processes);
     out.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(out)
 }
@@ -556,7 +566,7 @@ pub fn no_shift(all: &[Shift], name: &str) -> String {
 /// Says of each armed shift and agent whether the one that works it is gone, and of a shift what is
 /// in hand and which subagents work besides its agents, as `ns status` tells it; and of a stopped
 /// shift whether its work is done.
-fn tell_now(project: &Path, shifts: &mut [Shift]) {
+fn tell_now(project: &Path, shifts: &mut [Shift], processes: &Processes) {
     let mut asked = shifts
         .iter_mut()
         .filter(|s| s.archive.is_none())
@@ -570,7 +580,7 @@ fn tell_now(project: &Path, shifts: &mut [Shift]) {
         return;
     }
     let site = match Site::open(project, None) {
-        Ok(site) => site.listing_processes_once(),
+        Ok(site) => site.asking(processes),
         Err(e) => {
             eprintln!(
                 "ns ui: who works the shifts of {} could not be read: {e}",

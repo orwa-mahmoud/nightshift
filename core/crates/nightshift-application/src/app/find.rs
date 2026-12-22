@@ -13,6 +13,7 @@ use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_records::ShiftState;
 use nightshift_domain::shift_review::{Check, FindingKind, Review};
 use nightshift_domain::url_text::percent_encoded;
+use nightshift_infra::process::Processes;
 
 use super::chat::{Chat, Summary};
 use super::contract::text;
@@ -320,11 +321,12 @@ fn shift_candidates(
 /// Each open finding's candidate.
 fn finding_candidates(
     project: &Project,
+    processes: &Processes,
     page: &str,
     day_of: &dyn Fn(i64) -> Option<String>,
     out: &mut Vec<Candidate<Place>>,
 ) -> Result<(), String> {
-    let open = super::findings::open(&project.path)
+    let open = super::findings::open_asking(&project.path, processes)
         .map_err(|e| format!("the snag logs of the project {}: {e:?}", project.name))?;
     for f in &open {
         let said = &f.found.finding;
@@ -394,6 +396,7 @@ fn draft_candidates(
 /// findings, its drafts and its plans.
 fn project_candidates(
     project: &Project,
+    processes: &Processes,
     day_of: &dyn Fn(i64) -> Option<String>,
     out: &mut Vec<Candidate<Place>>,
 ) -> Result<(), String> {
@@ -411,7 +414,7 @@ fn project_candidates(
         &[&project.name],
         Vec::new(),
     ));
-    let all = shifts::all(&project.path).map_err(unreadable)?;
+    let all = shifts::all_asking(&project.path, processes).map_err(unreadable)?;
     for shift in &all {
         let agents: Vec<Shift> = all
             .iter()
@@ -450,7 +453,7 @@ fn project_candidates(
             }],
         ));
     }
-    finding_candidates(project, &page, day_of, out)?;
+    finding_candidates(project, processes, &page, day_of, out)?;
     draft_candidates(project, &page, day_of, out)?;
     let plans = super::plans::plans(&project.path)
         .map_err(|e| format!("the plans of the project {}: {e:?}", project.name))?;
@@ -484,8 +487,9 @@ pub fn among(
 ) -> Result<Vec<Destination>, String> {
     let query = domain::parse(request, today);
     let mut candidates = Vec::new();
+    let processes = Processes::listed_once();
     for project in &sources.projects {
-        project_candidates(project, day_of, &mut candidates)?;
+        project_candidates(project, &processes, day_of, &mut candidates)?;
     }
     let name_of = |id: Option<&str>| {
         sources

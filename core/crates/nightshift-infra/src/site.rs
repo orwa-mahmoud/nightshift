@@ -233,6 +233,14 @@ impl Site {
         site
     }
 
+    /// The same site, whose recorded processes `processes` answers for: one listing serves every
+    /// project of an answer that reads several.
+    #[must_use]
+    pub fn asking(mut self, processes: &Processes) -> Self {
+        self.processes = processes.clone();
+        self
+    }
+
     /// What says whether the processes its records name still run.
     #[must_use]
     pub fn processes(&self) -> &Processes {

@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use nightshift_infra::findings::{self, Found};
+use nightshift_infra::process::Processes;
 use nightshift_infra::site::Site;
 use serde_json::Value;
 
@@ -24,6 +25,14 @@ pub struct Listed {
 /// # Errors
 /// The project's records cannot be read.
 pub fn open(project: &Path) -> Result<Vec<Listed>, PlansError> {
+    open_asking(project, &Processes::listed_once())
+}
+
+/// [`open`], with `processes` to answer for the shifts, as [`shifts::all_asking`] takes it.
+///
+/// # Errors
+/// As [`open`].
+pub fn open_asking(project: &Path, processes: &Processes) -> Result<Vec<Listed>, PlansError> {
     let site = Site::open(project, None).map_err(|e| PlansError::Unreadable(format!("{e:?}")))?;
     let mut found = findings::open(&site).map_err(PlansError::Unreadable)?;
     if found.is_empty() {
@@ -31,7 +40,7 @@ pub fn open(project: &Path) -> Result<Vec<Listed>, PlansError> {
     }
     // Shift names carry their day or come in the order they were made; the project's own has none.
     found.sort_by(|a, b| b.shift.cmp(&a.shift));
-    let shifts = shifts::all(project)?;
+    let shifts = shifts::all_asking(project, processes)?;
     Ok(found
         .into_iter()
         .map(|found| Listed {

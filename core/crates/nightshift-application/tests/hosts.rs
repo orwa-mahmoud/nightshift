@@ -5821,6 +5821,45 @@ fn an_agent_tells_two_projects_of_the_same_name_apart() {
     assert_eq!(one["makeTargets"], json!(["ben"]));
 }
 
+#[test]
+fn the_overview_of_every_project_lists_the_processes_once() {
+    let computer = Computer::new("one-listing");
+    let asked = computer.root.join("asked");
+    let ps = computer.root.join("bin/ps");
+    let script = format!(
+        "#!/bin/sh\necho \"$*\" >> '{}'\nPATH=/usr/bin:/bin\nexec ps \"$@\"\n",
+        asked.display()
+    );
+    std::fs::write(&ps, script).unwrap();
+    std::fs::set_permissions(&ps, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let worker = format!("s1\nclaude\n1\n\n{}\n\n", std::process::id());
+    for name in ["harbor", "pier", "cove"] {
+        let state = computer.root.join(name).join(".nightshift");
+        std::fs::create_dir_all(state.join("shifts/night/runtime")).unwrap();
+        for (file, text) in [
+            ("state-version", "4\n"),
+            (
+                "shifts/night/punch-list.md",
+                "# Punch List — night\n\n## Items\n\n- [ ] **1. Keep the heading.** <!-- id: aa11 -->\n",
+            ),
+            ("shifts/night/runtime/.shift-armed", ""),
+            ("shifts/night/runtime/.shift-lease", worker.as_str()),
+        ] {
+            std::fs::write(state.join(file), text).unwrap();
+        }
+        let path = computer.root.join(name).display().to_string();
+        nightshift_application::app::projects::add(&path).expect("the project is listed");
+    }
+    let page = nightshift_application::app::overview::every_project().expect("the list reads");
+    assert_eq!(page["running"].as_array().unwrap().len(), 3, "{page:#}");
+    let listings = std::fs::read_to_string(&asked)
+        .unwrap()
+        .lines()
+        .filter(|line| line.starts_with("-ax -o pid= -o uid="))
+        .count();
+    assert_eq!(listings, 1);
+}
+
 /// Six projects: one running, one with decisions, one with drafts and findings, one stopped with a
 /// message, an empty one, and one whose snag log is not text.
 fn six_projects(computer: &Computer) {

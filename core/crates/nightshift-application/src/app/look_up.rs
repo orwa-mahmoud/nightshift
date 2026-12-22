@@ -18,6 +18,7 @@ use nightshift_domain::told_commands;
 
 use nightshift_infra::clock::recorded_at;
 use nightshift_infra::labels::{self, Labels, PRIORITIES, TAGS};
+use nightshift_infra::process::Processes;
 
 use super::chat::{Chat, SessionDoor, SessionTools};
 use super::computer_use::{self, ComputerUse, ProjectUse};
@@ -259,9 +260,9 @@ fn across<T>(
 }
 
 /// The shifts of a project, newest first: its agents' records belong to them.
-pub(super) fn shifts(project: &Summary) -> Result<Vec<Shift>, String> {
-    let mut all =
-        shifts::all(Path::new(&project.path)).map_err(|e| unreadable(project, "shifts", e))?;
+pub(super) fn shifts(project: &Summary, processes: &Processes) -> Result<Vec<Shift>, String> {
+    let mut all = shifts::all_asking(Path::new(&project.path), processes)
+        .map_err(|e| unreadable(project, "shifts", e))?;
     all.retain(|r| r.role == Role::Shift && !r.is_empty_and_unstarted());
     all.sort_by_key(|r| std::cmp::Reverse(last_seen(r).map(|(at, _)| at)));
     Ok(all)
@@ -295,8 +296,9 @@ fn shifts_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value,
                 .ok_or_else(|| fits::STATE.refusal(word, STATES.map(state_word)))?,
         ),
     };
+    let processes = Processes::listed_once();
     let (mut out, missing) = across(projects, |p| {
-        Ok(shifts(p)?
+        Ok(shifts(p, &processes)?
             .iter()
             .filter(|r| state.is_none_or(|s| r.standing() == s))
             .filter(|r| says(given(args, "words"), &r.title))
@@ -451,8 +453,10 @@ fn drafts_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value,
 
 /// The findings the snag logs of `projects` leave open, the newest shift's first in each.
 fn findings_tool(projects: &[Summary], args: &Map<String, Value>) -> Value {
+    let processes = Processes::listed_once();
     let (out, missing) = across(projects, |p| {
-        let open = findings::open(Path::new(&p.path)).map_err(|e| unreadable(p, "snag logs", e))?;
+        let open = findings::open_asking(Path::new(&p.path), &processes)
+            .map_err(|e| unreadable(p, "snag logs", e))?;
         Ok(open
             .iter()
             .filter(|f| {
