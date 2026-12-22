@@ -8,6 +8,7 @@ use std::path::Path;
 use serde_json::{Map, Value};
 
 use nightshift_domain::assignment_places;
+use nightshift_domain::fits;
 use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::old_list::shift_folder;
 use nightshift_domain::plan_records::{self as records, Decision, Plan};
@@ -847,19 +848,35 @@ pub fn start_options(project: &Path, key: &str) -> Result<StartOptions, PlansErr
     })
 }
 
+/// Refuse an `id` no decision or notice can have, in words that name the open ones.
+fn check_open_id(project: &Path, id: &str, notices: bool) -> Result<(), PlansError> {
+    if is_item_id(id) {
+        return Ok(());
+    }
+    let open: Vec<String> = all_decisions(project)?
+        .iter()
+        .filter(|d| d.notice == notices && !d.archived && d.state.is_open())
+        .map(|d| fits::titled(&d.id, &d.title))
+        .collect();
+    let kind = if notices {
+        fits::NOTICE
+    } else {
+        fits::DECISION
+    };
+    Err(PlansError::Refused(Some(kind.refusal(id, open))))
+}
+
 /// Answer the decision `id`.
 ///
 /// # Errors
 /// The request is not one, no plugin, or the verb refused.
 pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansError> {
-    if !is_item_id(id) {
-        return Err(PlansError::Invalid);
-    }
     let f = object(body, &["answer", "by", "note", "plan", "submission"])?;
     let answer = line(f.get("answer").ok_or(PlansError::Invalid)?)?;
     if answer != DISMISS && !ANSWERS.contains(&answer.as_str()) {
         return Err(PlansError::Invalid);
     }
+    check_open_id(project, id, answer == DISMISS)?;
     let by = f
         .get("by")
         .map(line)
@@ -923,9 +940,10 @@ pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansE
 /// The request is not one, no plugin, or the verb refused.
 pub fn label(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansError> {
     let f = object(body, &["priority", "tags"])?;
-    if !is_item_id(id) || f.is_empty() {
+    if f.is_empty() {
         return Err(PlansError::Invalid);
     }
+    check_open_id(project, id, false)?;
     let mut args = base("decide", project);
     args.extend([id.to_owned(), "label".to_owned()]);
     if let Some(priority) = f.get("priority") {

@@ -119,6 +119,10 @@ describe("drafts over HTTP", () => {
     expect((await post("/catalogs/priorities/changes", { action: "order", scope: "team", keys: ["low", "high"] })).status).toBe(200);
     expect(await order()).toEqual(["Keep", "Drop"]);
     expect((await post("/decisions/ab12/labels", {})).status).toBe(400);
+    // One named by its title is refused with the decisions that wait, each by its id.
+    const titled = await post(`/decisions/${encodeURIComponent("Keep the name?")}`, { answer: "approve" });
+    expect(titled.status).toBe(409);
+    expect(((await titled.json()) as { detail: string }).detail).toContain("ab12 (Keep the name?)");
 
     // A finding the project's log leaves open is closed there, or kept once as a draft.
     await writeFile(join(project, ".nightshift/inbox/snag-log.md"), "# Snag Log\n\n---\n\n- A door sticks · at night\n- The bell rings · twice\n- Old · fixed in abc1234\n");
