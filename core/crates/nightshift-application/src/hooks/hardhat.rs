@@ -41,7 +41,7 @@ struct Call<'a> {
     scrubbed: String,
 }
 
-fn shell_tool(host: &str, tool: &str) -> bool {
+pub(super) fn shell_tool(host: &str, tool: &str) -> bool {
     hook_io::listed(host, "SHELL_TOOLS", tool)
 }
 
@@ -212,11 +212,14 @@ fn block_message(site: &Site, list: &str, entry: &str) -> String {
     format!("BLOCKED: the plan room blocks this: it matches `{entry}` in planRoom.{list}, the owner's list in {}. The change was not made. Keep planning; the owner edits that list to allow it.", site.name("rules"))
 }
 
-/// Whether the call opens the plan room, or finds it open. The room binds to the conversation once
-/// the command has run.
-pub(super) fn enters_plan_room(host: &str, tool: &str, cmd: &str) -> bool {
+/// Whether the call runs the command that enters this project's plan room. The room binds to the
+/// conversation once the command has run.
+pub(super) fn enters_plan_room(host: &str, site: &Site, tool: &str, cmd: &str) -> bool {
     let verb = "plan-enter";
-    shell_tool(host, tool) && cmd.contains(verb) && owner_request::runs(&scrub(cmd), verb)
+    shell_tool(host, tool)
+        && cmd.contains(verb)
+        && owner_request::arguments(&scrub(cmd), verb)
+            .is_some_and(|given| names_workspace(&given, site.workspace()))
 }
 
 /// Whether the conversation `session` is working the armed shift, so no plan room may hold it.
@@ -229,10 +232,11 @@ pub(super) fn works_shift(site: &Site, session: &str) -> bool {
 fn plan_room(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Option<Answer> {
     let host = c.hook.host;
     let open = plan_room::is_open(site);
-    let enters = enters_plan_room(host, c.tool, c.cmd);
-    let probe = open && plan_probe(host, c.tool, c.cmd);
-    if (enters || probe) && plan_room::bound(site).is_empty() && works_shift(site, c.session) {
-        if open {
+    let enters = enters_plan_room(host, site, c.tool, c.cmd);
+    let probe = open && c.hook.input.agent_id.is_empty() && plan_probe(host, c.tool, c.cmd);
+    let bound = plan_room::bound(site);
+    if (enters || probe) && bound.is_empty() && works_shift(site, c.session) {
+        if probe {
             if let Err(e) = plan_room::withdraw(site, c.session) {
                 eprintln!("nightshift: the plan room was not withdrawn: {e}");
             }
@@ -242,16 +246,16 @@ fn plan_room(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Option<Answer> {
     if !open {
         return None;
     }
-    if enters || probe {
-        if plan_room::bind(site, c.session, host) {
-            return probe.then_some(Answer::Allow);
-        }
+    if probe && plan_room::bind(site, c.session, host) {
+        return Some(Answer::Allow);
+    }
+    if probe || (enters && !bound.is_empty() && bound != c.session) {
         return Some(Answer::Deny(format!("BLOCKED: the plan room is bound to another conversation. Open that conversation to plan, or the owner leaves the plan room with {}.", hosts::typed_skill(host, "plan-exit"))));
     }
     if !guard.only_reads(c.tool, c.cmd) && guard.targets_plan_room(c.tool, c.raw, &c.scrubbed) {
         return Some(Answer::Deny(format!("BLOCKED: the plan room marker is the owner's. Only the owner leaves the plan room, with {} or by typing {}.", hosts::typed_skill(host, "plan-exit"), hosts::typed_skill(host, "start"))));
     }
-    if c.session.is_empty() || plan_room::bound(site) != c.session {
+    if c.session.is_empty() || bound != c.session {
         return None;
     }
     plan_room_denial(c, site, guard).map(Answer::Deny)
@@ -491,7 +495,8 @@ fn owner_command(c: &Call<'_>, site: &Site, workspace: &Path) -> Option<Answer> 
         Shell::Alone(call) => call,
     };
     // The command of another project finds no pass there and refuses itself.
-    if !names_workspace(c.cmd, workspace) {
+    let words = nightshift_domain::hardhat_text::split_tokens(c.cmd).unwrap_or_default();
+    if !names_workspace(&words, workspace) {
         return None;
     }
     let asked = match crate::verbs::owner_change(&call, workspace) {
@@ -554,9 +559,8 @@ fn owner_command_elsewhere(c: &Call<'_>) -> Option<Answer> {
     })
 }
 
-/// Whether the project `cmd` names, if it names one, is `workspace`.
-fn names_workspace(cmd: &str, workspace: &Path) -> bool {
-    let tokens = nightshift_domain::hardhat_text::split_tokens(cmd).unwrap_or_default();
+/// Whether the project the words of a command name, if they name one, is `workspace`.
+fn names_workspace(tokens: &[String], workspace: &Path) -> bool {
     tokens
         .iter()
         .position(|t| t == "--project")

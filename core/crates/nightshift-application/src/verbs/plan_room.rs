@@ -190,7 +190,10 @@ pub fn run_enter(args: &[String]) -> u8 {
     if plan_room::is_open(&site) {
         let bound = plan_room::bound(&site);
         if bound.is_empty() {
-            println!("plan room already open, bound to no conversation yet");
+            println!(
+                "plan room already {}, bound to no conversation yet",
+                plan_room::opening(&site)
+            );
         } else {
             println!("plan room already open, bound to conversation {bound}");
         }
@@ -207,7 +210,7 @@ pub fn run_enter(args: &[String]) -> u8 {
     if let Err(e) = shift_log::append(&site, &format!("plan room opened ({host})")) {
         eprintln!("plan-enter: the shift log was not written: {e}");
     }
-    println!("plan room open");
+    println!("plan room {}", plan_room::opening(&site));
     println!("plan goes in {}", plan_room::place_name(&site));
     record(&site);
     0

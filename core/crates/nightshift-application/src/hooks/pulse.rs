@@ -103,6 +103,7 @@ pub fn run(hook: &Hook) -> u8 {
     let Some(site) = hook.site(&workspace) else {
         return 0;
     };
+    bind_plan_room(hook, &site);
     // A host plugin loaded inside another host's conversation would only stamp a stale reading
     // onto records the other host's own copy keeps.
     if hook.adapter.stands_down(&site, &hook.input.transcript) {
@@ -110,7 +111,6 @@ pub fn run(hook: &Hook) -> u8 {
     }
     super::note_copy(hook, &site);
     let ran = ended_call(hook, &site);
-    bind_plan_room(hook, &site);
     match subagent(hook, &site) {
         Caller::Session => tick(hook, &site, session, ran),
         Caller::Agent(its) => tick(&its.0, &its.1, session, ran),
@@ -132,16 +132,32 @@ fn ended_call(hook: &Hook, site: &Site) -> bool {
     })
 }
 
-/// Binds the plan room this conversation's own command just opened to the conversation.
+/// Binds the open plan room to the conversation whose own command just entered it: the command's
+/// answer names this opening, or, where the answer was cut or the host hands over none, the command
+/// runs the verb. A room opened by the conversation that works the shift is taken back.
 fn bind_plan_room(hook: &Hook, site: &Site) {
     let input = &hook.input;
-    if input.agent_id.is_empty()
-        && plan_room::is_open(site)
-        && plan_room::bound(site).is_empty()
-        && super::hardhat::enters_plan_room(hook.host, &input.tool, &input.command)
-        && !super::hardhat::works_shift(site, &input.session_id)
-        && !plan_room::bind(site, &input.session_id, hook.host)
+    if !input.agent_id.is_empty()
+        || !super::hardhat::shell_tool(hook.host, &input.tool)
+        || !plan_room::is_open(site)
+        || !plan_room::bound(site).is_empty()
     {
+        return;
+    }
+    let opening = plan_room::opening(site);
+    if !input.raw.contains(&opening)
+        && !super::hardhat::enters_plan_room(hook.host, site, &input.tool, &input.command)
+    {
+        return;
+    }
+    if super::hardhat::works_shift(site, &input.session_id) {
+        if input.raw.contains(&format!("plan room {opening}")) {
+            report(
+                plan_room::withdraw(site, &input.session_id),
+                "plan room to take back",
+            );
+        }
+    } else if !plan_room::bind(site, &input.session_id, hook.host) {
         eprintln!("nightshift: the plan room was not bound to this conversation");
     }
 }

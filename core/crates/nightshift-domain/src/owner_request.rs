@@ -528,8 +528,8 @@ pub fn in_shell(cmd: &str) -> Shell {
     if feeds_hook(&words) || texts.iter().any(|t| feeds_hook(t)) {
         return Shell::Forged;
     }
-    let inner = texts.iter().any(|t| calls(t, &VERBS).is_some());
-    let Some(at) = calls(&words, &VERBS) else {
+    let inner = texts.iter().any(|t| calls(t).is_some());
+    let Some(at) = calls(&words) else {
         return if inner { Shell::Mixed } else { Shell::Other };
     };
     let opens = matches!(
@@ -594,20 +594,37 @@ pub fn launches_hook(line: &str, host: &str, hook: &str, encoded: bool) -> bool 
                 .is_some_and(|(before, _)| before.ends_with(" -EncodedCommand")))
 }
 
-/// Where one of `verbs` stands among `words`, after the launcher.
-fn calls(words: &[&str], verbs: &[&str]) -> Option<usize> {
-    (1..words.len()).find(|&i| verbs.contains(&words[i]) && launcher(words[i - 1]))
+/// Where the verb of an owner command stands among `words`, after its launcher.
+fn calls(words: &[&str]) -> Option<usize> {
+    (1..words.len()).find(|&i| VERBS.contains(&words[i]) && launcher(words[i - 1]))
 }
 
-/// Whether the shell command `cmd` runs the launcher's `verb`, alone or among other commands.
+/// The arguments `cmd` runs the launcher's `verb` with, as one of its commands; `None` where the
+/// words only stand in another command or in quoted text.
 #[must_use]
-pub fn runs(cmd: &str, verb: &str) -> bool {
-    let words = crate::hardhat_text::split_tokens(cmd).unwrap_or_default();
-    let words: Vec<&str> = words
-        .iter()
-        .map(|w| w.trim_end_matches([';', '&', '|', ')']))
-        .collect();
-    calls(&words, &[verb]).is_some() && !crate::hardhat_text::only_reads(cmd)
+pub fn arguments(cmd: &str, verb: &str) -> Option<Vec<String>> {
+    let (mut commands, mut quote) = (vec![String::new()], None);
+    for c in cmd.chars() {
+        if quote.is_none() && matches!(c, ';' | '&' | '|' | '(' | ')' | '\n' | '\r') {
+            commands.push(String::new());
+            continue;
+        }
+        if quote == Some(c) {
+            quote = None;
+        } else if quote.is_none() && matches!(c, '\'' | '"') {
+            quote = Some(c);
+        }
+        commands.last_mut()?.push(c);
+    }
+    commands.iter().find_map(|command| {
+        let words = crate::hardhat_text::split_tokens(command)?;
+        let is_variable = |word: &&String| {
+            word.split_once('=')
+                .is_some_and(|(name, _)| !name.is_empty() && !name.contains(['/', '-']))
+        };
+        let mut words = words.iter().skip_while(is_variable);
+        (launcher(words.next()?) && words.next()? == verb).then(|| words.cloned().collect())
+    })
 }
 
 /// Whether a shell would do more with `cmd` than run its words: an operator or a line break outside
