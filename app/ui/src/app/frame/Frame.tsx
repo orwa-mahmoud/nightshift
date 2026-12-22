@@ -96,7 +96,10 @@ export const Frame = () => {
       <GuidedHighlight />
       <CatalogBridge onMoved={onMoved} />
       <WebMcpDoor />
-      <ApprovalPrompt />
+      {/* A request can arrive over any page, which stays as it is while the request's words are read. */}
+      <Suspense fallback={null}>
+        <ApprovalPrompt />
+      </Suspense>
       <ApprovalNotice />
       <Tour />
       <Background choice={settings.data?.settings.background ?? BACKGROUND_CHOICES.shipped} version={settings.dataUpdatedAt} />

@@ -14,7 +14,7 @@ import { EffectiveCharacterTag, usePlainView } from "@shared/characters/characte
 import { useAskBefore, useSettings } from "@shared/settings/use-settings";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { attachRecord, changeSession, refusedAttachments, rewindSession, sendMessage, setAskBefore, startSession, stopSession, uploadAttachment, useSessions } from "@shared/chat/api";
 import { contextOf, shareOf, switchCheck, windowFor } from "@shared/chat/context";
@@ -63,8 +63,8 @@ interface Props {
 /** What makes a transcript entry itself: when it was, what kind, and what it says. */
 const entryText = (entry: TranscriptEntry): string => `${entry.at ?? ""} ${entry.kind} ${entry.text}`;
 
-/** One conversation: its turns, the reply being written, what the agent waits on, and the composer. */
-export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistant, projectId, shiftId, onStarted, onMove }: Readonly<Props>) => {
+/** A conversation's turns, the reply being written, what the agent waits on, and the composer. */
+const Conversation = ({ sessionId, place, purpose = SESSION_PURPOSES.assistant, projectId, shiftId, onStarted, onMove }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const { t: tApproval } = useTranslation(NAMESPACES.approval);
   const failure = useFailureText();
@@ -405,7 +405,10 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
             )}
             {!fromEvents && legacy.map(({ key, item }) => <Entry key={key} entry={item} host={session?.host ?? ""} {...(sessionId === null ? {} : { readKey: readKeyOf(sessionId, key) })} />)}
             {sessionId !== null && pending.map((ask) => <AskCard key={ask.requestId} sessionId={sessionId} ask={ask} agent={agentTitle(session?.host ?? "")} />)}
-            {asks.map((ask) => <ApprovalCard key={ask.callId} ask={ask} agent={agentTitle(session?.host ?? "")} />)}
+            {/* A request can arrive while the person writes: until its words are read, it alone is not there yet. */}
+            <Suspense fallback={null}>
+              {asks.map((ask) => <ApprovalCard key={ask.callId} ask={ask} agent={agentTitle(session?.host ?? "")} />)}
+            </Suspense>
             {working && streaming === "" && waits === 0 && (
               <Group gap="xs">
                 <Loader size="xs" />
@@ -494,3 +497,10 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     </Stack>
   );
 };
+
+/** One conversation. What stands around it stays in place, and keeps the focus, while the words it needs are read. */
+export const ChatView = (props: Readonly<Props>) => (
+  <Suspense fallback={null}>
+    <Conversation {...props} />
+  </Suspense>
+);
