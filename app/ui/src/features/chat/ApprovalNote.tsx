@@ -28,7 +28,7 @@ export const ApprovalNote = ({ item }: Readonly<{ item: Answered }>) => {
       <Icon size={ICON} aria-hidden style={{ flex: "none", marginTop: 2 }} />
       <Text size="xs" style={{ overflowWrap: "anywhere" }}>
         {t(`answered.${item.answer}`, { what })}
-        {!refused && !item.done && ` ${item.said === null ? t("answered.notMade") : t("answered.notMadeWhy", { why: item.said })}`}
+        {!refused && !item.done && ` · ${item.said === null ? t("answered.notMade") : t("answered.notMadeWhy", { why: item.said })}`}
       </Text>
     </Group>
   );
