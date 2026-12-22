@@ -8,9 +8,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 use nightshift_infra::site::Site;
-use nightshift_infra::watchman_start::{
-    holder, live_for_project, penned, state_dir_owner, turned_off, unseen,
-};
+use nightshift_infra::watchman_start::{holder, live_for_project, penned, turned_off, unseen};
 use nightshift_infra::worker::{connection, CONNECTION_ENV};
 use nightshift_infra::{clock, control, hosts, process, worker_block, workspace};
 
@@ -166,7 +164,7 @@ pub fn run(args: &[String]) -> u8 {
         print!("{}", hosts::ownership_refusal(&root, &host));
         return 2;
     }
-    let Ok(ws) = workspace::workspace_root(&state_dir_owner(Path::new(&project))) else {
+    let Ok(ws) = workspace::workspace_root(&workspace::project_of(Path::new(&project))) else {
         return fail(&format!("invalid .nightshift-link at {project}"), 1);
     };
     if !ws.join(nightshift_domain::layout::STATE_FOLDER).is_dir() {

@@ -8,8 +8,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_infra::hosts;
 use nightshift_infra::site::Site;
-use nightshift_infra::watchman_start::state_dir_owner;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{project_of, workspace_root};
 
 use crate::verbs;
 
@@ -159,8 +158,7 @@ const TAKE_PROJECT: [&str; 75] = [
 
 /// The project a host names for this conversation, else the working folder.
 fn task_root() -> PathBuf {
-    let named = verbs::host_project();
-    state_dir_owner(&named)
+    project_of(&verbs::host_project())
 }
 
 fn invalid_link(at: &Path) -> u8 {
@@ -185,7 +183,7 @@ fn workspace(task: &Path) -> Result<(PathBuf, &'static str), u8> {
     else {
         return Ok((derived, "derived"));
     };
-    let bound_root = workspace_root(&state_dir_owner(&bound)).map_err(|_| invalid_link(&bound))?;
+    let bound_root = workspace_root(&project_of(&bound)).map_err(|_| invalid_link(&bound))?;
     if canonical(&bound_root) != canonical(&derived) {
         println!(
             "refuse workspace bound {} differs from derived {}",

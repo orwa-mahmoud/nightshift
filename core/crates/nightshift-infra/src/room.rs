@@ -8,13 +8,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 
-use nightshift_domain::layout::{layout_version, LayoutTable, STATE_FOLDER};
+use nightshift_domain::layout::{layout_version, LayoutTable};
 use nightshift_domain::lifecycle::Lifecycle;
 use nightshift_domain::sharing;
 
 use crate::git::GIT_FOLDER;
 use crate::sharing::Repo;
 use crate::state_dir::StateDir;
+use crate::workspace::records_folder;
 
 /// The folder under the person's own Nightshift folder that holds every project's room.
 const ROOMS_FOLDER: &str = "rooms";
@@ -135,7 +136,7 @@ pub fn overrides(workspace: &Path, table: &LayoutTable) -> Result<Vec<Override>,
             )
         })?;
     let classes = crate::lifecycle_table().map_err(|e| e.to_string())?;
-    let version = layout_version(&StateDir::new(workspace.join(STATE_FOLDER)));
+    let version = layout_version(&StateDir::new(records_folder(workspace)));
     let repo = Repo::of(workspace);
     let mut out = Vec::new();
     for (key, value) in named {

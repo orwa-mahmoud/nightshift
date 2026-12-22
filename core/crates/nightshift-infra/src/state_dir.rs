@@ -92,11 +92,11 @@ fn only_hook_copies(root: &Path) -> bool {
 #[must_use]
 pub fn kind(workspace: &Path) -> nightshift_domain::state_kind::StateKind {
     use nightshift_domain::state_kind::{classify, StateKind};
-    let ns = workspace.join(nightshift_domain::layout::STATE_FOLDER);
+    let ns = crate::workspace::records_folder(workspace);
     if !ns.is_dir() || only_hook_copies(&ns) {
         return StateKind::Absent;
     }
-    let marker = ns.join("state-version");
+    let marker = ns.join(nightshift_domain::layout::STATE_VERSION_FILE);
     if fs::symlink_metadata(&marker).is_err() {
         return classify(None);
     }

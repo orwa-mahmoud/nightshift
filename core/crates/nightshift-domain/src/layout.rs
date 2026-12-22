@@ -31,8 +31,10 @@ pub const WORKTREES_FOLDER: &str = "worktrees";
 /// The folder inside a shift's folder, and inside an agent's, that holds its runtime files.
 pub const RUNTIME_FOLDER: &str = "runtime";
 
-/// The folder in a project that holds its Nightshift records.
+/// The name a project's records folder has unless the project gives it another.
 pub const STATE_FOLDER: &str = ".nightshift";
+/// The file at the top of every records folder that says which layout it has.
+pub const STATE_VERSION_FILE: &str = "state-version";
 /// The file in a project folder that points at records kept in another folder.
 pub const LINK_FILE: &str = ".nightshift-link";
 /// The file inside a shift's `evidence` folder that holds its findings, one JSON record a line.

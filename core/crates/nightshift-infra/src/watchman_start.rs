@@ -2,7 +2,7 @@
 //! and finding one already at work: the one its pid file names, or one whose command line still
 //! names the workspace after its pid file went.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 use crate::control::{pidfile, watchman_command_ok};
@@ -262,30 +262,6 @@ pub fn live_for_project(workspace: &Path, run: &str) -> Option<String> {
                 && crate::process::pid_alive(pid) == Alive::Yes;
             hit.then(|| pid.to_owned())
         })
-}
-
-/// The folder that owns a `.nightshift/` path: given a path inside the state folder, its parent.
-#[must_use]
-pub fn state_dir_owner(path: &Path) -> PathBuf {
-    let Ok(dir) = crate::paths::resolved(path) else {
-        return path.to_path_buf();
-    };
-    let mut probe = dir.as_path();
-    loop {
-        if probe
-            .file_name()
-            .is_some_and(|n| n == nightshift_domain::layout::STATE_FOLDER)
-            && !probe.join(nightshift_domain::layout::STATE_FOLDER).is_dir()
-        {
-            return probe
-                .parent()
-                .map_or_else(|| PathBuf::from("/"), Path::to_path_buf);
-        }
-        match probe.parent() {
-            Some(p) if p != Path::new("/") && !p.as_os_str().is_empty() => probe = p,
-            _ => return dir,
-        }
-    }
 }
 
 /// Whether the shift log gained the watchman's `armed` line after `from` bytes.

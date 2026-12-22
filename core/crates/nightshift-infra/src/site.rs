@@ -9,8 +9,9 @@ use nightshift_domain::layout::{
 use nightshift_domain::{inbox, punch};
 
 use crate::state_dir::StateDir;
+use crate::workspace::{name_from, records_folder};
 
-/// A workspace and its `.nightshift/` folder.
+/// A workspace and its records folder.
 #[derive(Clone)]
 pub struct Site {
     workspace: PathBuf,
@@ -30,7 +31,7 @@ impl Site {
         let table = crate::layout_table()?;
         Ok(Self {
             workspace: workspace.to_path_buf(),
-            state: StateDir::new(workspace.join(nightshift_domain::layout::STATE_FOLDER)),
+            state: StateDir::new(records_folder(workspace)),
             moved: crate::room::moved(workspace, &table),
             table,
             named_shift,
@@ -247,11 +248,20 @@ impl Site {
         self.clone()
     }
 
-    /// The path of `key` as a message names it, `.nightshift/<path>`.
+    /// The records folder as a message names it, with no `/` at its end: `.nightshift` unless the
+    /// project gives it another name or place.
+    #[must_use]
+    pub fn records_name(&self) -> String {
+        name_from(&self.workspace, self.state.root())
+    }
+
+    /// The path of `key` as a message names it, from the workspace: `.nightshift/<path>` in a
+    /// project that keeps the default folder.
     #[must_use]
     pub fn name(&self, key: &str) -> String {
         format!(
-            ".nightshift/{}",
+            "{}/{}",
+            self.records_name(),
             self.layout()
                 .relative(key, "")
                 .unwrap_or_else(|| key.to_owned())

@@ -9,22 +9,22 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::layout::STATE_FOLDER;
-
 use crate::git;
+use crate::paths::shown;
 use crate::state_dir::is_plain_folder;
+use crate::workspace::records_folder;
 
 /// The ignore file Git reads in a folder.
 pub const IGNORE_FILE: &str = ".gitignore";
 
 /// The repository that holds a workspace's records: the state folder's own once it has a remote,
-/// else the one the workspace is in.
+/// else the one the state folder is in.
 #[derive(Debug, Clone)]
 pub struct Repo {
-    /// The repository's top folder; the workspace itself when it is in none.
+    /// The repository's top folder; the folder the state folder is in when that is in none.
     pub top: PathBuf,
     pub state: PathBuf,
-    /// Whether the workspace, or its state folder, is in a Git repository at all.
+    /// Whether there is a Git repository at all.
     pub online: bool,
     /// Whether the state folder keeps a private backup: a repository of its own with no remote,
     /// which the project's Git sees as a folder it cannot look into.
@@ -40,11 +40,20 @@ fn canonical(path: &Path) -> PathBuf {
 }
 
 impl Repo {
-    /// The repository that holds the records of the workspace at `workspace`, or the workspace
-    /// alone when it is in none.
+    /// The repository that holds the records of the workspace at `workspace`.
     #[must_use]
     pub fn of(workspace: &Path) -> Self {
-        Self::own(&workspace.join(STATE_FOLDER)).unwrap_or_else(|| Self::around(workspace))
+        let state = records_folder(workspace);
+        if let Some(own) = Self::own(&state) {
+            return own;
+        }
+        let beside = state
+            .ancestors()
+            .skip(1)
+            .find(|folder| folder.is_dir())
+            .unwrap_or(workspace)
+            .to_path_buf();
+        Self::holding(&beside, state)
     }
 
     /// The repository the state folder `state` keeps for itself, when it has a remote.
@@ -67,13 +76,21 @@ impl Repo {
     /// answers for the project's other files.
     #[must_use]
     pub fn around(workspace: &Path) -> Self {
-        let state = workspace.join(STATE_FOLDER);
-        let found = git::toplevel(workspace).map(|t| canonical(&t));
+        Self::holding(workspace, records_folder(workspace))
+    }
+
+    /// The repository the folder `within` is in, as it names the state folder `state`: by its full
+    /// path, which no file of the repository has, when `state` is outside it.
+    fn holding(within: &Path, state: PathBuf) -> Self {
+        let found = git::toplevel(within).map(|t| canonical(&t));
         let online = found.is_some();
-        let top = found.unwrap_or_else(|| canonical(workspace));
-        let at = canonical(workspace).join(STATE_FOLDER);
+        let top = found.unwrap_or_else(|| canonical(within));
+        let at = match (state.parent(), state.file_name()) {
+            (Some(parent), Some(name)) => canonical(parent).join(name),
+            _ => canonical(&state),
+        };
         let state_rel = at.strip_prefix(&top).map_or_else(
-            |_| STATE_FOLDER.to_owned(),
+            |_| shown(&at),
             |r| r.to_string_lossy().replace('\\', "/"),
         );
         Self {
