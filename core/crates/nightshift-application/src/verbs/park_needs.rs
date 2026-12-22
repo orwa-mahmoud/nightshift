@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use nightshift_infra::decisions::{parking_add, StoreError};
 use nightshift_infra::shift_page::parking_entries;
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{invalid_link, no_records, records_folder, workspace_root};
+use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
 
 const USAGE: &str = include_str!("../../usage/park-needs.txt");
 
@@ -101,11 +101,8 @@ fn workspace(project: &Path) -> Result<PathBuf, u8> {
         eprintln!("park-needs: cannot cd to {}", project.display());
         return Err(1);
     };
-    if fs::symlink_metadata(host.join(nightshift_domain::layout::LINK_FILE)).is_err() {
-        return Ok(host);
-    }
-    workspace_root(&host).map_err(|_| {
-        eprintln!("park-needs: {}", invalid_link());
+    workspace_root(&host).map_err(|e| {
+        eprintln!("park-needs: {e}");
         1
     })
 }

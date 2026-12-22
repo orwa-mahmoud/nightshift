@@ -55,6 +55,80 @@ impl Place {
     }
 }
 
+/// The Git folder of the checkout whose entry is `entry`: the one a link file, which says `link`,
+/// leads to, else the entry itself.
+fn own_folder(entry: &Path, link: Option<&str>) -> PathBuf {
+    link.and_then(|said| said.trim_end().strip_prefix("gitdir: "))
+        .map_or_else(
+            || entry.to_path_buf(),
+            |to| entry.parent().unwrap_or(entry).join(to),
+        )
+}
+
+/// What the Git folder `own` of a linked worktree says leads to the one all checkouts of the
+/// repository share; `None` for any other.
+fn shared_from(own: &Path) -> Option<String> {
+    std::fs::read_to_string(own.join("commondir")).ok()
+}
+
+/// The folder in the main checkout that stands where the resolved folder `dir` does in its linked
+/// worktree, read from the files Git keeps; `None` when `dir` is in no linked worktree, or its
+/// repository has no main checkout.
+#[must_use]
+pub fn in_main_checkout(dir: &Path) -> Option<PathBuf> {
+    let top = dir.ancestors().find(|above| holds_repository(above))?;
+    let entry = top.join(GIT_FOLDER);
+    let link = std::fs::read_to_string(&entry).ok()?;
+    let own = own_folder(&entry, Some(&link));
+    let common = crate::paths::resolved(own.join(shared_from(&own)?.trim_end())).ok()?;
+    let main = common.parent().filter(|_| common.ends_with(GIT_FOLDER))?;
+    let inside = dir.strip_prefix(top).ok()?;
+    Some(main.join(inside).components().collect())
+}
+
+/// Whether Git tracks the file `path`. Git is started only when its index may name the file.
+#[must_use]
+pub fn tracks(path: &Path) -> bool {
+    let name = path.file_name().and_then(std::ffi::OsStr::to_str);
+    let (Some(dir), Some(name)) = (path.parent(), name) else {
+        return false;
+    };
+    let Ok(dir) = crate::paths::resolved(dir) else {
+        return false;
+    };
+    let Some(top) = dir.ancestors().find(|above| holds_repository(above)) else {
+        return false;
+    };
+    let entry = top.join(GIT_FOLDER);
+    let link = std::fs::read_to_string(&entry).ok();
+    if index_lacks(&own_folder(&entry, link.as_deref()), name) {
+        return false;
+    }
+    let listed = ["--literal-pathspecs", "ls-files", "--error-unmatch", "--"];
+    succeeds(&dir, &[listed.as_slice(), &[name]].concat())
+}
+
+/// Whether the index in the Git folder `own` surely names no file called `name`. An index of the
+/// second or third version holds every path whole. One that shortens its paths, or that leaves some
+/// to another file, does not tell.
+fn index_lacks(own: &Path, name: &str) -> bool {
+    /// What an index of a version that holds its paths whole opens with.
+    const WHOLE: [&[u8]; 2] = [b"DIRC\0\0\0\x02", b"DIRC\0\0\0\x03"];
+    let index = match std::fs::read(own.join("index")) {
+        Ok(index) => index,
+        // A repository nothing was ever added to has none.
+        Err(e) => return e.kind() == std::io::ErrorKind::NotFound,
+    };
+    let split = std::fs::read_dir(own).map_or(true, |all| {
+        all.filter_map(Result::ok)
+            .any(|e| e.file_name().to_string_lossy().starts_with("sharedindex."))
+    });
+    let name = name.as_bytes();
+    !split
+        && WHOLE.iter().any(|opens| index.starts_with(opens))
+        && !index.windows(name.len()).any(|at| at == name)
+}
+
 /// The variables that name a repository whatever folder Git is asked in.
 const NAMED_ELSEWHERE: [&str; 3] = ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR"];
 
@@ -82,14 +156,8 @@ impl Marks {
             .find(|above| holds_repository(above))?
             .join(GIT_FOLDER);
         let link = std::fs::read_to_string(&entry).ok();
-        let own = link
-            .as_deref()
-            .and_then(|said| said.trim_end().strip_prefix("gitdir: "))
-            .map_or_else(
-                || entry.clone(),
-                |to| entry.parent().unwrap_or(&entry).join(to),
-            );
-        let shared = std::fs::read_to_string(own.join("commondir")).ok();
+        let own = own_folder(&entry, link.as_deref());
+        let shared = shared_from(&own);
         let common = shared
             .as_deref()
             .map_or_else(|| own.clone(), |to| own.join(to.trim_end()));

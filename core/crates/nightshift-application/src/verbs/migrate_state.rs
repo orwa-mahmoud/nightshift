@@ -7,7 +7,7 @@ use std::path::Path;
 use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::migrate::{render, Record};
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{invalid_link, workspace_root, WorkspaceError};
+use nightshift_infra::workspace::{workspace_root, WorkspaceError};
 use nightshift_infra::{decision_pages, migrate};
 
 const USAGE: &str = include_str!("../../usage/migrate-state.txt");
@@ -53,7 +53,7 @@ pub fn run(args: &[String]) -> u8 {
         Err(WorkspaceError::Project(_)) => {
             return fail(&format!("cannot cd to {}", project.display()), 4)
         }
-        Err(WorkspaceError::Link(_)) => return fail(&invalid_link(), 2),
+        Err(e) => return fail(&e.to_string(), 2),
     };
     let site = match Site::open(&workspace, None) {
         Ok(site) => site,

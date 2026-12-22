@@ -194,16 +194,10 @@ fn is_workspace(project: &str, workspace: &Path) -> bool {
     if !nightshift_domain::path_text::is_absolute(project) {
         return false;
     }
-    let Ok(mut resolved) = nightshift_infra::paths::resolved(project) else {
+    let Ok(own) = nightshift_infra::workspace::workspace_root(Path::new(project)) else {
         return false;
     };
-    if std::fs::symlink_metadata(resolved.join(nightshift_domain::layout::LINK_FILE)).is_ok() {
-        match nightshift_infra::workspace::workspace_root(&resolved) {
-            Ok(w) => resolved = w,
-            Err(_) => return false,
-        }
-    }
-    nightshift_infra::paths::resolved(workspace).is_ok_and(|w| resolved == w)
+    nightshift_infra::paths::resolved(workspace).is_ok_and(|w| own == w)
 }
 
 fn plan_room_message(host: &str, site: &Site) -> String {
@@ -351,12 +345,10 @@ fn begun(hook: &Hook) {
 
 fn decide(hook: &Hook) -> Answer {
     let input = &hook.input;
-    let host_dir = hook.host_dir();
-    let Ok(workspace) = nightshift_infra::workspace::workspace_root(Path::new(&host_dir)) else {
-        return Answer::Deny(format!(
-            "BLOCKED: {}",
-            nightshift_infra::workspace::link_to_repair()
-        ));
+    let workspace = match hook.guarded() {
+        Ok(Some(workspace)) => workspace,
+        Ok(None) => return Answer::Allow,
+        Err(e) => return Answer::Deny(format!("BLOCKED: {e}")),
     };
     if !super::revival() && !super::live_or_planning(&workspace) {
         return Answer::Allow;

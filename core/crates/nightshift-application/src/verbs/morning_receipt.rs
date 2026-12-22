@@ -6,7 +6,7 @@ use nightshift_infra::control;
 use nightshift_infra::morning::{Page, VIEWS};
 use nightshift_infra::shared_text::kept;
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{invalid_link, no_records, records_folder};
+use nightshift_infra::workspace::{no_records, records_folder, WorkspaceError};
 
 const USAGE: &str = include_str!("../../usage/morning-receipt.txt");
 
@@ -84,8 +84,10 @@ fn site(project: &Path) -> Result<Site, u8> {
     }
     let workspace = match control::resolve(project) {
         Ok(r) => r.workspace,
-        Err(2) => return Err(die(&invalid_link(), 2)),
-        Err(_) => return Err(die(&format!("cannot cd to {}", project.display()), 1)),
+        Err(WorkspaceError::Project(_)) => {
+            return Err(die(&format!("cannot cd to {}", project.display()), 1))
+        }
+        Err(e) => return Err(die(&e.to_string(), 2)),
     };
     let no_state = || die(&format!("{} — run setup first", no_records(&workspace)), 2);
     if !records_folder(&workspace).is_dir() {

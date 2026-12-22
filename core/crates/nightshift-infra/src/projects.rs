@@ -1,15 +1,22 @@
 //! The person's Nightshift projects: `projects.md` in their own configuration folder, one absolute
 //! path a line. Setup and a shift add their project; the agents' own records name the projects the
 //! person already works in.
+//!
+//! The records folder a person chose for a project is a line of its own, its fields separated by a
+//! tab: `# records<TAB><project><TAB><records folder>`. A folder they left to start fresh stays as
+//! `# records before<TAB><project><TAB><folder>`. A release that knows neither reads them as remarks
+//! and keeps them.
 
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::STATE_FOLDER;
+use nightshift_domain::path_text::is_absolute;
 
 use crate::lock::PidLock;
-use crate::workspace::folders;
+use crate::paths::resolved_as_far;
+use crate::workspace::{folders, holds_records, is_chosen};
 
 /// The projects list: `$XDG_CONFIG_HOME/nightshift/projects.md`, `~/.config/…` without it, or
 /// `%APPDATA%\nightshift\projects.md` on Windows.
@@ -94,7 +101,7 @@ fn canon(raw: &str) -> Option<String> {
     if raw.is_empty() || raw.contains(['\n', '\r', '\t']) {
         return None;
     }
-    let path = if nightshift_domain::path_text::is_absolute(raw) {
+    let path = if is_absolute(raw) {
         PathBuf::from(raw)
     } else {
         std::env::current_dir().ok()?.join(raw)
@@ -127,7 +134,7 @@ fn line_path(line: &str) -> Option<String> {
     if line.is_empty()
         || line.starts_with('#')
         || line.contains(['\n', '\r', '\t'])
-        || !nightshift_domain::path_text::is_absolute(line)
+        || !is_absolute(line)
     {
         return None;
     }
@@ -135,11 +142,13 @@ fn line_path(line: &str) -> Option<String> {
 }
 
 fn read_lines(file: &Path) -> Vec<String> {
-    fs::read_to_string(file).map_or_default(|text| {
-        text.lines()
-            .map(|l| l.trim_end_matches('\r').to_owned())
-            .collect()
-    })
+    fs::read_to_string(file).map_or_default(|text| lines_of(&text))
+}
+
+fn lines_of(text: &str) -> Vec<String> {
+    text.lines()
+        .map(|l| l.trim_end_matches('\r').to_owned())
+        .collect()
 }
 
 /// Every folder on the list, once each, in its order.
@@ -184,6 +193,207 @@ pub fn list() -> Result<Vec<String>, String> {
         .collect())
 }
 
+/// What a line opens with that names a project's records folder.
+const RECORDS: &str = "# records";
+/// What a line opens with that names a folder the project kept its records in before.
+const RECORDS_BEFORE: &str = "# records before";
+
+/// A line that says where a project keeps its records, or kept them before.
+struct RecordsLine {
+    before: bool,
+    project: String,
+    records: String,
+}
+
+impl RecordsLine {
+    fn read(line: &str) -> Option<Self> {
+        let mut fields = line.trim_end_matches('\r').split('\t');
+        let before = match fields.next()? {
+            RECORDS => false,
+            RECORDS_BEFORE => true,
+            _ => return None,
+        };
+        let (project, records) = (fields.next()?, fields.next()?);
+        (is_absolute(project) && is_absolute(records)).then(|| Self {
+            before,
+            project: project.to_owned(),
+            records: records.to_owned(),
+        })
+    }
+
+    fn text(&self) -> String {
+        let opens = if self.before { RECORDS_BEFORE } else { RECORDS };
+        format!("{opens}\t{}\t{}", self.project, self.records)
+    }
+}
+
+/// Every records line of the list, in its order; none without a list.
+fn records_lines() -> Vec<RecordsLine> {
+    list_file()
+        .filter(|file| crate::state_dir::is_plain_file(file))
+        .map_or_default(|file| {
+            read_lines(&file)
+                .iter()
+                .filter_map(|l| RecordsLine::read(l))
+                .collect()
+        })
+}
+
+/// The records lines of `project`. Their text is compared first, and the disk is asked whether
+/// another path names the same folder only when no line gives this one.
+fn records_lines_of(project: &Path) -> Vec<RecordsLine> {
+    let mut all = records_lines();
+    if all.is_empty() {
+        return all;
+    }
+    let given = key(&project.to_string_lossy());
+    let real = match_key(&project.to_string_lossy());
+    let by_text = |l: &RecordsLine| [&given, &real].contains(&&key(&l.project));
+    if all.iter().any(by_text) {
+        all.retain(by_text);
+    } else {
+        all.retain(|l| match_key(&l.project) == real);
+    }
+    all
+}
+
+/// The records folder the person's list names for `project`, there or not; `None` when it names
+/// none.
+#[must_use]
+pub fn records_of(project: &Path) -> Option<PathBuf> {
+    records_lines_of(project)
+        .into_iter()
+        .find(|l| !l.before)
+        .map(|l| PathBuf::from(l.records))
+}
+
+/// The folders `project` kept its records in before that still hold them, the last one left first.
+#[must_use]
+pub fn records_before(project: &Path) -> Vec<PathBuf> {
+    records_lines_of(project)
+        .into_iter()
+        .rev()
+        .filter(|l| l.before)
+        .map(|l| PathBuf::from(l.records))
+        .filter(|folder| holds_records(folder))
+        .collect()
+}
+
+/// Every project the list names a records folder for and that is there, with that folder resolved.
+#[must_use]
+pub fn records_by_project() -> Vec<(PathBuf, PathBuf)> {
+    records_lines()
+        .into_iter()
+        .filter(|l| !l.before)
+        .map(|l| {
+            (
+                resolved_as_far(Path::new(&l.project)),
+                resolved_as_far(Path::new(&l.records)),
+            )
+        })
+        .filter(|(project, _)| project.is_dir())
+        .collect()
+}
+
+/// `folder` as a records line names it.
+fn field(folder: &Path) -> Result<String, String> {
+    let path = resolved_as_far(folder).to_string_lossy().into_owned();
+    if path.contains(['\n', '\r', '\t']) || !is_absolute(&path) {
+        return Err(format!(
+            "projects: {path} cannot be listed: a listed folder is a whole path with no tab or line break in it"
+        ));
+    }
+    Ok(strip(&path))
+}
+
+/// Whether `folder` is gone from a place that is still there, unlike one on a disk that is not
+/// connected.
+fn is_gone(folder: &Path) -> bool {
+    !folder.is_dir() && folder.parent().is_some_and(Path::is_dir)
+}
+
+/// Name `records` as the records folder of `project` in the person's list, or no folder with `None`,
+/// which leaves the choice to the project's link or the default. `left` is a folder its records are
+/// in until now: it is kept as one to go back to for as long as it is there. Before the records
+/// themselves are moved, it says where they still are; naming the same folder again afterwards drops
+/// it.
+///
+/// # Errors
+/// A path that cannot be listed, or a list that cannot be read or written; the message names it.
+pub fn keep_records(
+    project: &Path,
+    records: Option<&Path>,
+    left: Option<&Path>,
+) -> Result<(), String> {
+    let own = field(project)?;
+    let records = records.map(field).transpose()?;
+    let left = left.map(field).transpose()?;
+    let used = match &records {
+        Some(folder) => folder.clone(),
+        None => field(&project.join(STATE_FOLDER))?,
+    };
+    rewrite(|mut lines| {
+        let before: Vec<String> = taken(&mut lines, &own)
+            .into_iter()
+            .filter(|l| l.before)
+            .map(|l| l.records)
+            .filter(|folder| Some(folder) != left.as_ref())
+            .chain(left.clone())
+            .filter(|folder| *folder != used && !is_gone(Path::new(folder)))
+            .collect();
+        let line = |before: bool, records: String| {
+            RecordsLine {
+                before,
+                project: own.clone(),
+                records,
+            }
+            .text()
+        };
+        let named = records
+            .into_iter()
+            .map(|folder| line(false, folder))
+            .chain(before.into_iter().map(|folder| line(true, folder)));
+        let target = match_key(&own);
+        let after = lines
+            .iter()
+            .position(|l| line_path(l).is_some_and(|p| match_key(&p) == target))
+            .map_or(lines.len(), |at| at + 1);
+        let rest = lines.split_off(after);
+        lines.extend(named);
+        lines.extend(rest);
+        Ok((lines, ()))
+    })
+}
+
+/// Take what the list says of the records of `project` out of it: the folder it names, and the ones
+/// kept to go back to.
+///
+/// # Errors
+/// A list that cannot be read or written; the message names it.
+pub fn forget_records(project: &Path) -> Result<(), String> {
+    if records_lines_of(project).is_empty() {
+        return Ok(());
+    }
+    let own = field(project)?;
+    rewrite(|mut lines| {
+        taken(&mut lines, &own);
+        Ok((lines, ()))
+    })
+}
+
+/// The records lines of the project at `own`, taken out of `lines`.
+fn taken(lines: &mut Vec<String>, own: &str) -> Vec<RecordsLine> {
+    let target = match_key(own);
+    let mut theirs = Vec::new();
+    lines.retain(|line| {
+        let found = RecordsLine::read(line).filter(|l| match_key(&l.project) == target);
+        let kept = found.is_none();
+        theirs.extend(found);
+        kept
+    });
+    theirs
+}
+
 /// Whether a change adds or removes a folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Change {
@@ -212,6 +422,34 @@ pub fn change(op: Change, raw: &str) -> Result<String, String> {
     if op == Change::Add && !Path::new(&stored).is_dir() {
         return Err(format!("projects: not a folder: {raw}"));
     }
+    let target = match_key(&stored);
+    rewrite(|lines| {
+        let (mut keep, found, listed) = deduplicated(lines, &target, op);
+        let result = match (op, found) {
+            (Change::Add, false) => {
+                keep.push(stored.clone());
+                stored
+            }
+            (Change::Remove, false) => return Err(format!("projects: not listed: {raw}")),
+            _ => listed.unwrap_or(stored),
+        };
+        if op == Change::Remove {
+            taken(&mut keep, &result);
+        }
+        let said = match (op, found) {
+            (Change::Add, true) => format!("already\t{result}"),
+            (Change::Add, false) => format!("added\t{result}"),
+            (Change::Remove, _) => format!("removed\t{result}"),
+        };
+        Ok((keep, said))
+    })
+}
+
+/// Write the list again as `edit` makes it of its lines, while no other process writes it, and
+/// answer what `edit` says. An `edit` that fails leaves the list as it is.
+fn rewrite<T>(
+    edit: impl FnOnce(Vec<String>) -> Result<(Vec<String>, T), String>,
+) -> Result<T, String> {
     let file = list_file().ok_or("projects: no per-user folder for the project list")?;
     if fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err(format!("projects: {} is a symlink", file.display()));
@@ -222,21 +460,14 @@ pub fn change(op: Change, raw: &str) -> Result<String, String> {
     let dir = file.parent().unwrap_or(Path::new("."));
     fs::create_dir_all(dir).map_err(|_| format!("projects: cannot create {}", dir.display()))?;
     let _lock = PidLock::acquire(&dir.join(".projects.md.lock.d"), 10);
-    let (mut keep, found, listed) = deduplicated(read_lines(&file), &match_key(&stored), op);
-    let result = match (op, found) {
-        (Change::Add, false) => {
-            keep.push(stored.clone());
-            stored
-        }
-        (Change::Remove, false) => return Err(format!("projects: not listed: {raw}")),
-        _ => listed.unwrap_or(stored),
+    let text = match fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(format!("projects: cannot read {}: {e}", file.display())),
     };
-    write(&file, &keep).map_err(|_| format!("projects: cannot write {}", file.display()))?;
-    Ok(match (op, found) {
-        (Change::Add, true) => format!("already\t{result}"),
-        (Change::Add, false) => format!("added\t{result}"),
-        (Change::Remove, _) => format!("removed\t{result}"),
-    })
+    let (lines, said) = edit(lines_of(&text))?;
+    write(&file, &lines).map_err(|_| format!("projects: cannot write {}", file.display()))?;
+    Ok(said)
 }
 
 /// The list's lines with each folder listed once, and the folder `target` names dropped for a
@@ -418,7 +649,8 @@ pub(crate) fn cursor_folders() -> Vec<String> {
 }
 
 /// The Nightshift workspace a folder belongs to: it, or a folder above it short of the home
-/// folder, holding a records folder or a link to one. A folder inside the records names none.
+/// folder, holding a records folder or one the person's list or a link names. A folder inside the
+/// records names none.
 fn workspace_of(folder: &str) -> Option<String> {
     let mut d = folder.replace('\\', "/");
     if d.split('/').skip(1).any(|part| part == STATE_FOLDER) {
@@ -428,8 +660,7 @@ fn workspace_of(folder: &str) -> Option<String> {
     d = strip(&d);
     let home = home();
     while !d.is_empty() && d != home {
-        let link = Path::new(&d).join(crate::workspace::LINK_FILE);
-        if crate::state_dir::is_plain_file(&link) {
+        if is_chosen(Path::new(&d)) {
             let at = folders(Path::new(&d)).ok()?;
             let in_records = real
                 .as_ref()

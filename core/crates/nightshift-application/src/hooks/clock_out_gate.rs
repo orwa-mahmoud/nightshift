@@ -552,12 +552,10 @@ fn punch_counts(punch_file: Option<&Path>) -> Option<(usize, usize)> {
 }
 
 fn decide(hook: &Hook) -> Answer {
-    let host_dir = hook.host_dir();
-    let Ok(workspace) = nightshift_infra::workspace::workspace_root(Path::new(&host_dir)) else {
-        return Answer::Hold(format!(
-            "DO NOT STOP — {}",
-            nightshift_infra::workspace::link_to_repair()
-        ));
+    let workspace = match hook.guarded() {
+        Ok(Some(workspace)) => workspace,
+        Ok(None) => return Answer::Release,
+        Err(e) => return Answer::Hold(format!("DO NOT STOP — {e}")),
     };
     let kind = nightshift_infra::state_dir::kind(&workspace);
     if matches!(kind, StateKind::Malformed | StateKind::Future) {

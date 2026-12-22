@@ -16,10 +16,12 @@ use nightshift_infra::control::{self, Left, Resolved};
 use nightshift_infra::process::{self, pid_alive, recorded, Alive};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{
-    no_records, records_folder, records_name, workspace_root, LINK_FILE,
+    folders, link_target, no_records, records_folder, records_name, Folders, WorkspaceError,
+    LINK_FILE,
 };
 use nightshift_infra::{
-    gate_usage, lock, resources, shift_history, shift_log, shift_records, shifts, usage,
+    gate_usage, git, lock, projects, resources, shift_history, shift_log, shift_records, shifts,
+    usage,
 };
 
 fn fail(verb: &str, message: &str, code: u8) -> u8 {
@@ -93,8 +95,9 @@ fn leave_work(site: &Site, reason: &str, at: i64) {
 /// The stop-work order. Returns the exit status: 0 stopped, 1 refused, 2 a watchman or agent could
 /// not be verified (the order is still written).
 fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resolved, Site)>) {
-    let Ok(r) = control::resolve(project) else {
-        return (1, None);
+    let r = match control::resolve(project) {
+        Ok(r) => r,
+        Err(e) => return (fail("stop-shift", &e.to_string(), 1), None),
     };
     let ns = records_folder(&r.workspace);
     if !ns.is_dir() {
@@ -343,7 +346,7 @@ pub fn run_stop(argv: &[String]) -> u8 {
 fn reset(project: &Path, run: Option<String>) -> (u8, Option<Site>) {
     let r = match control::resolve(project) {
         Ok(r) => r,
-        Err(code) => return (code, None),
+        Err(e) => return (fail("reset-shift", &e.to_string(), 1), None),
     };
     if let Ok(site) = Site::open(&r.workspace, None) {
         if site
@@ -447,28 +450,24 @@ fn windows_broad(ws: &Path) -> bool {
     own.into_iter().any(|p| same(&p))
 }
 
-/// The folder the link in `host` names, there or not.
-fn read_link(host: &Path) -> Option<PathBuf> {
-    let link = host.join(LINK_FILE);
-    let text = fs::read_to_string(&link).ok()?;
-    let lines: Vec<&str> = text.split_terminator('\n').collect();
-    if lines.len() != 1
-        || !nightshift_domain::path_text::is_absolute(lines[0])
-        || fs::symlink_metadata(&link).is_ok_and(|m| m.file_type().is_symlink())
-    {
-        return None;
+/// The two folders of `host`, whose records can be gone already.
+///
+/// # Errors
+/// Its link names no path, or one the person has not accepted.
+fn purged_folders(host: &Path) -> Result<Folders, String> {
+    match folders(host) {
+        Err(WorkspaceError::Gone { records, .. }) => Ok(Folders {
+            workspace: host.to_path_buf(),
+            records,
+        }),
+        // A link to a workspace that was purged already is left over, and goes too.
+        Err(e @ WorkspaceError::Link(_)) => {
+            let workspace = link_target(host).ok_or_else(|| e.to_string())?;
+            let records = records_folder(&workspace);
+            Ok(Folders { workspace, records })
+        }
+        found => found.map_err(|e| e.to_string()),
     }
-    nightshift_infra::paths::resolved(lines[0])
-        .ok()
-        .or_else(|| canon(lines[0]))
-}
-
-/// The workspace of `host`: itself, or the one its link names, whose records can be gone already.
-fn purged_workspace(host: &Path) -> Option<PathBuf> {
-    if fs::symlink_metadata(host.join(LINK_FILE)).is_err() {
-        return Some(host.to_path_buf());
-    }
-    workspace_root(host).ok().or_else(|| read_link(host))
 }
 
 pub fn run_purge(argv: &[String]) -> u8 {
@@ -497,7 +496,7 @@ pub fn run_purge(argv: &[String]) -> u8 {
                 ),
                 1,
             ),
-            Err(_) => fail("purge-workspace", "--confirm-path is required", 1),
+            Err(e) => fail("purge-workspace", &e.to_string(), 1),
         };
     };
     match Purge::confirmed(&project, &confirm) {
@@ -511,6 +510,8 @@ struct Purge {
     /// The project folder, and the links that lead from it to the records.
     host: PathBuf,
     links: Vec<PathBuf>,
+    /// The workspace the records belong to.
+    workspace: PathBuf,
     /// The workspace's records folder, as named and resolved, and as a message names it.
     ns: PathBuf,
     ns_canon: PathBuf,
@@ -524,12 +525,13 @@ impl Purge {
         let Ok(host) = nightshift_infra::paths::resolved(project) else {
             return Err(1);
         };
-        let workspace = purged_workspace(&host).ok_or(1_u8)?;
-        let ns = records_folder(&workspace);
-        let (Some(ns_canon), Some(confirm)) = (canon(&ns.display().to_string()), canon(confirm))
-        else {
-            return Err(1);
-        };
+        let Folders {
+            workspace,
+            records: ns,
+        } = purged_folders(&host).map_err(|e| fail("purge-workspace", &e, 1))?;
+        // A folder on a disk that is not connected is compared as it is written.
+        let written = |path: &str| canon(path).unwrap_or_else(|| PathBuf::from(path));
+        let (ns_canon, confirm) = (written(&ns.display().to_string()), written(confirm));
         if confirm != ns_canon {
             return Err(fail(
                 "purge-workspace",
@@ -559,6 +561,7 @@ impl Purge {
         Ok(Self {
             host,
             links,
+            workspace,
             ns,
             ns_canon,
             records,
@@ -585,15 +588,42 @@ impl Purge {
         if self.ns_canon.exists() && fs::remove_dir_all(&self.ns_canon).is_err() {
             return 1;
         }
-        for link in self.links.iter().filter(|l| l.is_file() || is_link(l)) {
-            if let Err(e) = fs::remove_file(link) {
-                eprintln!("purge-workspace: could not remove {}: {e}", link.display());
-            }
-        }
         println!(
             "purged {}\nplugin install was not touched",
             self.ns_canon.display()
         );
+        for link in self.links.iter().filter(|l| l.is_file() || is_link(l)) {
+            remove_link(link);
+        }
+        if let Err(e) = self.forget_folders() {
+            return fail("purge-workspace", &e, 1);
+        }
         rc
+    }
+
+    /// Takes the folders the person's project list names for these records out of it, and says which
+    /// earlier ones stay on disk.
+    fn forget_folders(&self) -> Result<(), String> {
+        let earlier = projects::records_before(&self.workspace);
+        projects::forget_records(&self.workspace)?;
+        for folder in earlier.iter().filter(|f| **f != self.ns_canon) {
+            println!(
+                "kept {}, an earlier records folder of this project",
+                folder.display()
+            );
+        }
+        Ok(())
+    }
+}
+
+/// Removes a link to purged records. One Git tracks belongs to the repository, and stays.
+fn remove_link(link: &Path) {
+    if git::tracks(link) {
+        println!(
+            "kept {}: Git tracks it, so it is the repository's to remove",
+            link.display()
+        );
+    } else if let Err(e) = fs::remove_file(link) {
+        eprintln!("purge-workspace: could not remove {}: {e}", link.display());
     }
 }

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_infra::policy_view;
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{invalid_link, no_records, workspace_root, LINK_FILE};
+use nightshift_infra::workspace::{no_records, workspace_root};
 
 const USAGE: &str = include_str!("../../usage/shift-policy.txt");
 
@@ -109,13 +109,10 @@ pub fn run(args: &[String]) -> u8 {
     let Ok(host) = nightshift_infra::paths::resolved(&project) else {
         return die(&format!("cannot cd to {}", project.display()), 1);
     };
-    let mut workspace = host.clone();
-    if fs::symlink_metadata(host.join(LINK_FILE)).is_ok() {
-        match workspace_root(&host) {
-            Ok(root) => workspace = root,
-            Err(_) => return die(&invalid_link(), 2),
-        }
-    }
+    let workspace = match workspace_root(&host) {
+        Ok(root) => root,
+        Err(e) => return die(&e.to_string(), 2),
+    };
     let site = match Site::open(&workspace, super::named_shift()) {
         Ok(site) => site,
         Err(error) => return die(&error.to_string(), 2),

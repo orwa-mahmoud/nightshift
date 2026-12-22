@@ -16,7 +16,7 @@ use nightshift_infra::checkouts;
 use nightshift_infra::filed_copies::Copies;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::{self, is_plain_file, is_plain_folder};
-use nightshift_infra::workspace::{invalid_link, no_records};
+use nightshift_infra::workspace::{no_records, WorkspaceError};
 use nightshift_infra::worktree_cleanup::{
     enabled, sweep, Fate, Looked, Swept, When, BUSY, SETTING,
 };
@@ -109,8 +109,8 @@ fn open_site(o: &Opts) -> Result<Site, u8> {
     }
     let ws = match control::resolve(&o.project) {
         Ok(r) => r.workspace,
-        Err(2) => return Err(fail(&invalid_link(), 2)),
-        Err(_) => return Err(cannot()),
+        Err(WorkspaceError::Project(_)) => return Err(cannot()),
+        Err(e) => return Err(fail(&e.to_string(), 2)),
     };
     match state_dir::kind(&ws) {
         k @ (StateKind::Malformed | StateKind::Future) => {

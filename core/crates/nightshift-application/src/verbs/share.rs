@@ -11,15 +11,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::{layout_version, RowKind};
 use nightshift_domain::lifecycle::FileClass;
 use nightshift_domain::sharing::{self, Category, Choice, Choices, Sensitive, Target};
+use nightshift_infra::paths::tidy;
 use nightshift_infra::shared_records::{self, Fixed, Holding};
 use nightshift_infra::sharing::{self as git_sharing, Repo, Tree};
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{invalid_link, workspace_root};
+use nightshift_infra::workspace::workspace_root;
 use serde_json::{json, Value};
 
 const USAGE: &str = include_str!("../../usage/share.txt");
@@ -50,7 +51,7 @@ impl Project {
     pub fn open(project: &Path) -> Result<Self, String> {
         let host = nightshift_infra::paths::resolved(project)
             .map_err(|e| format!("cannot cd to {}: {e}", project.display()))?;
-        let workspace = workspace_root(&host).map_err(|_| invalid_link())?;
+        let workspace = workspace_root(&host).map_err(|e| e.to_string())?;
         let site = Site::open(&workspace, None).map_err(|e| e.to_string())?;
         if !site.state().root().is_dir() {
             return Err(format!(
@@ -302,21 +303,6 @@ fn choice_word(shared: bool) -> &'static str {
     } else {
         Choice::Personal.word()
     }
-}
-
-/// A path lexically resolved: `.` dropped, `..` taken back.
-fn tidy(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for part in path.components() {
-        match part {
-            Component::ParentDir => {
-                out.pop();
-            }
-            Component::CurDir => {}
-            other => out.push(other),
-        }
-    }
-    out
 }
 
 /// One link a shared record holds, resolved.

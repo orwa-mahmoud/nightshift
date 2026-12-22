@@ -101,6 +101,24 @@ pub fn resolved_as_far(path: &Path) -> std::path::PathBuf {
         .map_or_else(|| path.to_owned(), |p| p.components().collect())
 }
 
+/// `path` as its text alone resolves it: each `.` dropped, and each `..` taken back with the part
+/// before it.
+#[must_use]
+pub fn tidy(path: &Path) -> std::path::PathBuf {
+    use std::path::Component;
+    let mut out = std::path::PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::CurDir => {}
+            other => out.push(other),
+        }
+    }
+    out
+}
+
 /// A Windows path without its `\\?\` prefix: `\\?\C:\x` is `C:\x` and `\\?\UNC\s\x` is `\\s\x`.
 fn plain_form(path: &str) -> String {
     if let Some(share) = path.strip_prefix(r"\\?\UNC\") {

@@ -13,7 +13,7 @@ use nightshift_domain::support_bundle::{policy_line, tokenize};
 use nightshift_domain::watch_reason;
 use nightshift_infra::rules_loader::{ingest, json_text};
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{invalid_link, no_records, records_folder, workspace_root};
+use nightshift_infra::workspace::{has_link, no_records, records_folder, workspace_root};
 use nightshift_infra::{
     clock, lease, plugin, policy_view, rules_check, shift_records, state_dir, status, work_target,
     worker, write,
@@ -84,15 +84,11 @@ pub fn run(args: &[String]) -> u8 {
     let Ok(host) = nightshift_infra::paths::resolved(&project) else {
         return fail(&format!("cannot cd to {}", project.display()), 1);
     };
-    let linked = fs::symlink_metadata(host.join(nightshift_domain::layout::LINK_FILE)).is_ok();
-    let (workspace, link) = if linked {
-        match workspace_root(&host) {
-            Ok(w) => (w, "valid"),
-            Err(_) => return fail(&invalid_link(), 2),
-        }
-    } else {
-        (host.clone(), "absent")
+    let workspace = match workspace_root(&host) {
+        Ok(root) => root,
+        Err(e) => return fail(&e.to_string(), 2),
     };
+    let link = if has_link(&host) { "valid" } else { "absent" };
     if !records_folder(&workspace).is_dir() {
         return fail(&no_records(&workspace), 2);
     }

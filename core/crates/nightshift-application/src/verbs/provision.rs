@@ -10,7 +10,7 @@ use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_domain::punch::digest_bytes;
 use nightshift_infra::provision::{self, malformed_reply, Settled};
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{invalid_link, workspace_root, LINK_FILE};
+use nightshift_infra::workspace::workspace_root;
 use nightshift_infra::{work_target, write};
 
 const PROVISION_USAGE: &str = include_str!("../../usage/provision.txt");
@@ -112,14 +112,12 @@ pub fn run_recover(args: &[String]) -> u8 {
         eprintln!("provision-recover: cannot cd to {}", project.display());
         return 1;
     };
-    let workspace = if fs::symlink_metadata(host.join(LINK_FILE)).is_ok() {
-        let Ok(w) = workspace_root(&host) else {
-            eprintln!("provision-recover: {}", invalid_link());
+    let workspace = match workspace_root(&host) {
+        Ok(root) => root,
+        Err(e) => {
+            eprintln!("provision-recover: {e}");
             return 1;
-        };
-        w
-    } else {
-        host
+        }
     };
     match Site::open(&workspace, super::named_shift()) {
         Ok(site) => settle(&site, rollback, diagnose),

@@ -16,7 +16,7 @@ use nightshift_domain::layout::{
 };
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::StateDir;
-use nightshift_infra::workspace::{invalid_link, records_folder, workspace_root};
+use nightshift_infra::workspace::{records_folder, workspace_root};
 
 /// How `--list` writes the shift in a path when none is chosen.
 const ANY_SHIFT: &str = "/<shift>/";
@@ -27,9 +27,12 @@ pub fn run(args: &[String]) -> u8 {
         Ok(parsed) => parsed,
         Err(code) => return code,
     };
-    let Ok(workspace) = workspace_root(&project) else {
-        eprintln!("path: {}", invalid_link());
-        return 1;
+    let workspace = match workspace_root(&project) {
+        Ok(root) => root,
+        Err(e) => {
+            eprintln!("path: {e}");
+            return 1;
+        }
     };
     let ns = records_folder(&workspace);
     let table = match nightshift_infra::layout_table() {

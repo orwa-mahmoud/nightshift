@@ -6,7 +6,6 @@
 //! `--restore` puts one back. Exit 0 previewed, applied, exported or restored; 1 usage; 2 armed or
 //! refused; 3 a removal failed or an export or restore did not verify.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::bytes::size;
@@ -18,7 +17,7 @@ use nightshift_infra::retention::{
 };
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::kind;
-use nightshift_infra::workspace::{invalid_link, no_records, workspace_root, LINK_FILE};
+use nightshift_infra::workspace::{no_records, workspace_root};
 use serde_json::{json, Value};
 
 const USAGE: &str = include_str!("../../usage/retain-history.txt");
@@ -105,12 +104,7 @@ fn open_site(project: &Path) -> Result<Site, u8> {
     let Ok(host) = nightshift_infra::paths::resolved(project) else {
         return Err(fail(&format!("cannot cd to {}", project.display()), 1));
     };
-    let linked = fs::symlink_metadata(host.join(LINK_FILE)).is_ok();
-    let workspace = if linked {
-        workspace_root(&host).map_err(|_| fail(&invalid_link(), 2))?
-    } else {
-        host
-    };
+    let workspace = workspace_root(&host).map_err(|e| fail(&e.to_string(), 2))?;
     match kind(&workspace) {
         k @ (StateKind::Malformed | StateKind::Future) => return Err(fail(&refuse_message(k), 2)),
         StateKind::Absent => return Err(fail(&no_records(&workspace), 2)),
