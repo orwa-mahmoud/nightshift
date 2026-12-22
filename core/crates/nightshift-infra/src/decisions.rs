@@ -5,7 +5,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::decision::{
-    decision_file, is_notice_title, notice_file, parse, prose, tags_of, title, Bullet, Context,
+    decision_file, is_notice_title, notice_file, parse, prose, standing, tags_of, title, Bullet,
+    Context,
 };
 use nightshift_domain::naming::{number, title as words_of};
 use nightshift_domain::punch::items;
@@ -179,8 +180,7 @@ fn store_about(site: &Site, label: Option<&str>, bullet: &str) -> Result<(), Sto
     let known: Vec<PathBuf> = named_files::files(&dir)
         .into_iter()
         .filter(|f| {
-            fs::read_to_string(f)
-                .is_ok_and(|t| record::get(&t, "status") == "open" && title(&t) == parsed.title)
+            fs::read_to_string(f).is_ok_and(|t| standing(&t).is_open() && title(&t) == parsed.title)
         })
         .collect();
     if !known.is_empty() && parsed.status == "open" {

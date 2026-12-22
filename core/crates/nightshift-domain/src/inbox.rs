@@ -1,11 +1,16 @@
 //! The parking lot and the snag log, read entry by entry. An entry is a top-level `- ` bullet with
 //! its wrapped lines, its indented lines and any `Default:` or `Rollback:` line, blank lines between
 //! them included. An unindented line after a blank line ends it, and so does a heading, a `---`
-//! rule, a `Filed:` or `Carried forward:` pointer or the `(empty)` placeholder. Any other text is a paragraph.
+//! rule, a `Filed:` or `Carried forward:` pointer or the `(empty)` placeholder. A line that opens with
+//! a `·` goes on with the entry above it wherever it stands: an answer is often added that way. Any
+//! other text is a paragraph.
 
+use std::borrow::Cow;
 use std::sync::LazyLock;
 
 use regex::Regex;
+
+use crate::decision;
 
 static MARKER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^ *(- )?(\*\*)?(Default|Rollback):").expect("compiles"));
@@ -42,6 +47,11 @@ pub struct Inbox {
     pub rule: Option<usize>,
 }
 
+/// What opens an entry that stands under a heading of its own in a parking lot.
+const HEADING: &str = "### ";
+/// What parts the clauses of an entry, and opens one added on a line of its own.
+const CLAUSE: char = '·';
+
 /// The line as it is classified: control characters as spaces, trailing spaces gone.
 fn plain(line: &str) -> String {
     let t: String = line
@@ -54,7 +64,46 @@ fn plain(line: &str) -> String {
 /// Read a file's text.
 #[must_use]
 pub fn read(text: &str) -> Inbox {
-    let mut reader = Reader::default();
+    read_with(text, Reader::default())
+}
+
+/// Read a parking lot, where a decision may also stand under a `### ` heading of its own: what is
+/// below that heading, its bullets too, is one entry.
+#[must_use]
+pub fn read_lot(text: &str) -> Inbox {
+    read_with(
+        text,
+        Reader {
+            headed: true,
+            ..Reader::default()
+        },
+    )
+}
+
+/// An entry that stands under a heading as the bullet it would be: the heading, then what is below
+/// it as its next clause. Any other entry is as written.
+#[must_use]
+pub fn as_bullet(entry: &str) -> Cow<'_, str> {
+    let Some(headed) = entry.strip_prefix(HEADING) else {
+        return Cow::Borrowed(entry);
+    };
+    let (heading, below) = headed.split_once('\n').unwrap_or((headed, ""));
+    let mut out = format!("- {}", heading.trim());
+    let mut parted = false;
+    for line in below.lines().map(str::trim_end).filter(|l| !l.is_empty()) {
+        out.push_str("\n  ");
+        if !parted && !MARKER.is_match(line) {
+            parted = true;
+            if !line.trim_start().starts_with(CLAUSE) {
+                out.push_str("· ");
+            }
+        }
+        out.push_str(line);
+    }
+    Cow::Owned(out)
+}
+
+fn read_with(text: &str, mut reader: Reader) -> Inbox {
     for (index, line) in text.split_terminator('\n').enumerate() {
         reader.line(index + 1, line);
     }
@@ -70,6 +119,9 @@ struct Reader {
     buf: Option<(usize, String)>,
     blank: bool,
     para: bool,
+    /// Whether a `### ` heading opens an entry, and whether the one being gathered has one.
+    headed: bool,
+    under_heading: bool,
 }
 
 impl Reader {
@@ -85,12 +137,21 @@ impl Reader {
             self.inbox.rule.get_or_insert(number);
             return;
         }
+        if self.headed && t.starts_with(HEADING) {
+            self.flush();
+            self.blank = false;
+            self.buf = Some((number, line.to_owned()));
+            self.under_heading = true;
+            self.para = false;
+            return;
+        }
         if t.starts_with('#') || POINTER.is_match(&t) || t.starts_with("(empty") {
             self.kept(line);
             self.para = false;
             return;
         }
-        if self.buf.is_some() && MARKER.is_match(&t) {
+        let goes_on = MARKER.is_match(&t) || t.starts_with(CLAUSE) || self.under_heading;
+        if self.buf.is_some() && goes_on {
             self.append(line);
             return;
         }
@@ -114,6 +175,7 @@ impl Reader {
 
     /// Ends the entry being gathered.
     fn flush(&mut self) {
+        self.under_heading = false;
         if let Some((start, text)) = self.buf.take() {
             self.inbox.pieces.push(Piece::Entry { start, text });
         }
@@ -158,6 +220,8 @@ pub fn handled(entry: &str, dispositions: &str) -> bool {
     let joined = JOIN.replace_all(entry, " ").to_lowercase();
     MOVED.is_match(&joined)
         || Regex::new(&format!(" · ({dispositions})")).is_ok_and(|re| re.is_match(&joined))
+        // Where an answer settles an entry, one is known in every form it is written in.
+        || dispositions.split('|').any(|word| word == "answered") && decision::settled(entry)
 }
 
 /// An entry's key: its first line without the leading `- `, cut at the first ` · `, trimmed.
@@ -172,6 +236,14 @@ pub fn key(entry: &str) -> String {
 impl Inbox {
     fn below_rule(&self, line: usize) -> bool {
         self.rule.is_none_or(|rule| line > rule)
+    }
+
+    /// The words of every entry below the rule, in order.
+    pub fn below(&self) -> impl Iterator<Item = &str> {
+        self.entries()
+            .filter(|(start, _)| self.below_rule(*start))
+            .map(|(_, text)| text.trim_end())
+            .filter(|text| !text.is_empty())
     }
 
     /// Split into what stays and what is filed: entries with a disposition are filed; with

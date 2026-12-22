@@ -26,7 +26,7 @@ use crate::shift_folder::tail;
 use crate::shift_page::REVIEW_DISPOSITIONS;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
-use crate::{decision_pages, decisions, drafts, filing_git, named_files, receipts, write};
+use crate::{decisions, drafts, filing_git, named_files, receipts, write};
 
 /// A record, or a part of the shift's folder, that could not be filed: what it is and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,7 +79,7 @@ fn open_decision(text: &str) -> bool {
     if carry::is_reference(text) || nightshift_domain::decision::is_notice(text) {
         return false;
     }
-    nightshift_domain::decision::State::of(&record::get(text, "status")).is_open()
+    nightshift_domain::decision::standing(text).is_open()
 }
 
 fn file_name(path: &Path) -> String {
@@ -757,14 +757,10 @@ impl Shift<'_> {
 /// The bullets typed into the parking lot `text` that ask for a decision and have no file yet.
 #[must_use]
 pub fn asked_in(text: &str) -> Vec<String> {
-    nightshift_domain::inbox::read(&decision_pages::filed(text))
-        .pieces
-        .into_iter()
-        .filter_map(|piece| match piece {
-            nightshift_domain::inbox::Piece::Entry { text, .. } => Some(text),
-            nightshift_domain::inbox::Piece::Kept(_) => None,
-        })
-        .filter(|bullet| decisions::asks(bullet.trim_end()))
+    nightshift_domain::inbox::read_lot(text)
+        .below()
+        .filter(|entry| decisions::asks(entry))
+        .map(str::to_owned)
         .collect()
 }
 

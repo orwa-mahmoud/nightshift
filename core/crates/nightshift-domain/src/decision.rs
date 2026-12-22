@@ -26,6 +26,20 @@ static ITEM_ONLY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^item [0-9]+:?$").expect("compiles"));
 static JOIN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[ \t]*\r?\n[ \t]*").expect("compiles"));
+/// A disposition as a person writes one: after a `·` anywhere in a line or at its start, in bold or
+/// not, with nothing that makes it part of a longer word.
+static DISPOSED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?im)(?:^|[ \t])·[ \t]*[*_`]{0,3}(fixed|ignored|answered|rejected-because|accepted-tradeoff)(?:$|[^\w-]|-(?:by|in|on)\b)")
+        .expect("compiles")
+});
+/// The word a settled entry opens with, in bold: `**Resolved 2026-09-07 — …**`, `**Superseded.**`.
+static SETTLED_LEAD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^(?:# |- )?(?:\*\*|__)(resolved|answered|accepted|approved|rejected|superseded|withdrawn|ignored)(?: (?:trade-?offs?|by [^*_—–:.]+|[0-9]{4}-[0-9]{2}-[0-9]{2}))?(?:\*\*|__| *[—–:.]| - )")
+        .expect("compiles")
+});
+/// A code block, on lines of its own or joined into one, whose text is quoted and settles nothing.
+static CODE_BLOCK: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?s)```.*?```").expect("compiles"));
 
 /// The header field that holds a record's priority, and the one that holds its tags.
 pub const PRIORITY: &str = "priority";
@@ -43,9 +57,12 @@ static LABEL: LazyLock<Regex> = LazyLock::new(|| {
 /// The item a heading opens with, when the question follows it.
 static ITEM_LEAD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^item [0-9]+ *(?:[—–:·-]) *").expect("compiles"));
-/// The end of a sentence that another one follows.
-static SENTENCE_END: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new("[.?!][\"”)`]* +[\"“(`*]*\\p{Lu}").expect("compiles"));
+/// The end of a sentence that another one follows, in a script with capitals or without.
+static SENTENCE_END: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new("[.?!؟۔।][\"”)`]* +[\"“(`*]*[\\p{Lu}\\p{Lo}]|[。！？]").expect("compiles")
+});
+/// Words that end in a full stop inside a sentence.
+const SHORTENED: [&str; 8] = ["e.g", "i.e", "vs", "etc", "cf", "approx", "no", "incl"];
 static DATE_ONLY: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^\[?[0-9]{4}-[0-9]{2}-[0-9]{2}(?:[ T][0-9]{2}:[0-9]{2}(?::[0-9]{2})?)?(?: ?\(UTC[+-][0-9]{2}:[0-9]{2}\))?\]?[ \t]*[—–:·-]*[ \t]*$")
         .expect("compiles")
@@ -112,7 +129,97 @@ impl State {
 /// A notice is information: it is never a question, open or answered.
 #[must_use]
 pub fn is_notice_record(kind: &str, title: &str) -> bool {
-    kind.trim() == "notice" || title.trim_start().starts_with("[notice]")
+    kind.trim() == "notice" || is_notice_title(title)
+}
+
+/// How the decision file `text` stands: by its `status`, and while that is open, by the answer a
+/// person wrote into its words instead, as an entry of the parking lot is answered.
+#[must_use]
+pub fn standing(text: &str) -> State {
+    let state = State::of(&record::get(text, "status"));
+    if !state.is_open() {
+        return state;
+    }
+    let body = record::body(text);
+    written_in(&body).map_or(state, |found| State::of(found.status))
+}
+
+/// Whether an entry's words say that it is settled.
+#[must_use]
+pub fn settled(entry: &str) -> bool {
+    written_in(entry).is_some()
+}
+
+/// Who answered and what they said, from the answer a person wrote into the words of a decision
+/// file whose header names none; both empty when there is none.
+#[must_use]
+pub fn answered_in(text: &str) -> (String, String) {
+    if !State::of(&record::get(text, "status")).is_open() {
+        return (String::new(), String::new());
+    }
+    let body = record::body(text);
+    let Some(found) = written_in(&body).filter(|found| !found.name.is_empty()) else {
+        return (String::new(), String::new());
+    };
+    let after = &body[found.end..];
+    let after = after.lines().next().unwrap_or_default();
+    let said = after
+        .split_once(':')
+        .map_or(after, |(_, said)| said)
+        .trim_matches([' ', '*', '_', '—', '–', '-', '.', '\t']);
+    (answered_by(after), said.to_owned())
+}
+
+/// An answer written into the words of an entry.
+struct Written {
+    /// Where its disposition ends.
+    end: usize,
+    /// The disposition; empty when only the opening says that the entry is settled.
+    name: &'static str,
+    status: &'static str,
+}
+
+/// The answer `text` holds: the last disposition outside a code block, else the word its bold
+/// opening settles it with.
+fn written_in(text: &str) -> Option<Written> {
+    let quoted: Vec<(usize, usize)> = CODE_BLOCK
+        .find_iter(text)
+        .map(|m| (m.start(), m.end()))
+        .collect();
+    DISPOSED
+        .captures_iter(text)
+        .filter_map(|found| found.get(1))
+        .filter(|m| {
+            let of_the_default = text[m.end()..].starts_with(" by default");
+            !of_the_default
+                && !quoted
+                    .iter()
+                    .any(|(from, to)| (*from..*to).contains(&m.start()))
+        })
+        .filter_map(|m| {
+            let (name, status) = DISPOSITIONS
+                .iter()
+                .find(|(name, _)| m.as_str().eq_ignore_ascii_case(name))?;
+            Some(Written {
+                end: m.end(),
+                name,
+                status,
+            })
+        })
+        .last()
+        .or_else(|| {
+            let word = SETTLED_LEAD.captures(text.trim_start())?.get(1)?;
+            let status = match word.as_str().to_ascii_lowercase().as_str() {
+                "rejected" => "rejected",
+                "ignored" | "superseded" | "withdrawn" => "ignored",
+                _ => "approved",
+            };
+            Some(Written {
+                end: 0,
+                name: "",
+                status,
+            })
+        })
 }
 
 /// The `answered` field read: when the answer was given, as written, and what was said after it.
@@ -201,16 +308,38 @@ fn short(question: &str) -> String {
         // A mark inside code is part of a name, and one after a number alone counts an item.
         .find(|&at| {
             let before = &question[..at];
+            let last = before.rsplit([' ', '(']).next().unwrap_or_default();
             before.matches('`').count().is_multiple_of(2)
-                && before
-                    .rsplit(' ')
-                    .next()
-                    .is_none_or(|word| !word.bytes().all(|b| b.is_ascii_digit()))
+                && !last.bytes().all(|b| b.is_ascii_digit())
+                && !SHORTENED.iter().any(|w| last.eq_ignore_ascii_case(w))
         })
-        .map_or(question, |at| &question[..=at]);
+        .map_or(question, |at| {
+            let mark = question[at..].chars().next().map_or(0, char::len_utf8);
+            &question[..at + mark]
+        });
     cut(sentence.trim_end_matches('.'))
 }
 
+/// The words that open a clause of their own: what stands before one is a whole phrase.
+const CLAUSE_WORDS: [&str; 8] = [
+    " so ",
+    " because ",
+    " but ",
+    " which ",
+    " while ",
+    " until ",
+    " unless ",
+    " instead of ",
+];
+
+/// Whether a phrase closes every bracket and name in code it opens.
+fn whole(phrase: &str) -> bool {
+    phrase.matches('`').count().is_multiple_of(2)
+        && phrase.matches('(').count() == phrase.matches(')').count()
+}
+
+/// `title` short enough to show: the whole phrase before its last pause, or before a clause it goes
+/// on with, or the words that fit when it has neither, marked as cut.
 fn cut(title: &str) -> String {
     let Some((room, _)) = title.char_indices().nth(TITLE_ROOM) else {
         return title.to_owned();
@@ -228,10 +357,13 @@ fn cut(title: &str) -> String {
             .filter(|&at| at >= least)
     };
     // A comma may only part the words of a list, so a stronger pause goes before it.
-    let at = end_at(&["; ", ": ", " — ", " ("])
-        .or_else(|| end_at(&[", "]))
-        .or_else(|| head.rfind(' '))
-        .unwrap_or(room);
+    let phrase = end_at(&["; ", ": ", " — ", " – ", " ("])
+        .filter(|&at| whole(&head[..at]))
+        .or_else(|| end_at(&CLAUSE_WORDS).filter(|&at| whole(&head[..at])));
+    if let Some(at) = phrase {
+        return head[..at].trim_end_matches([' ', ',']).to_owned();
+    }
+    let at = end_at(&[", "]).or_else(|| head.rfind(' ')).unwrap_or(room);
     let mut kept = head[..at].trim_end().to_owned();
     // A name in code that the cut opened is closed again.
     if !kept.matches('`').count().is_multiple_of(2) {
@@ -319,10 +451,12 @@ pub fn is_marker(line: &str) -> bool {
     MARKER.is_match(line)
 }
 
-/// Read a bullet. A line break and the indentation after it read as one space; the last
-/// disposition is the one that counts; with none the decision is open.
+/// Read a bullet, or an entry under a heading of its own, which titles it. A line break and the
+/// indentation after it read as one space; the last disposition is the one that counts; with none
+/// the decision is open.
 #[must_use]
 pub fn parse(bullet: &str) -> Bullet {
+    let bullet = &*crate::inbox::as_bullet(bullet);
     let (mut markers, mut prose_lines) = (Vec::new(), Vec::new());
     let mut labels = Labels::default();
     for line in bullet.split('\n') {
@@ -365,10 +499,15 @@ pub fn parse(bullet: &str) -> Bullet {
         priority: labels.priority,
         tags: labels.tags,
     };
-    if let Some((at, name, status)) = last_disposition(&prose.to_ascii_lowercase()) {
-        status.clone_into(&mut parsed.status);
-        if name == "answered" {
-            parsed.by = answered_by(&prose[at + SEPARATOR.len() + name.len()..]);
+    // An answer may stand at the end of the entry's `Default:` line as well.
+    let markers = parsed.markers.join("\n");
+    let found = written_in(prose)
+        .map(|found| (found, prose))
+        .or_else(|| written_in(&markers).map(|found| (found, markers.as_str())));
+    if let Some((found, words)) = found {
+        found.status.clone_into(&mut parsed.status);
+        if found.name == "answered" {
+            parsed.by = answered_by(&words[found.end..]);
         }
     }
     parsed
@@ -397,26 +536,16 @@ impl Labels {
     }
 }
 
-/// The last disposition the lowercased prose names: where, its name and the status it sets.
-fn last_disposition(low: &str) -> Option<(usize, &'static str, &'static str)> {
-    let mut best: Option<(usize, &str, &str)> = None;
-    for (name, status) in DISPOSITIONS {
-        let needle = format!("{SEPARATOR}{name}");
-        for (at, _) in low.match_indices(&needle) {
-            if best.is_none_or(|(b, _, _)| at > b) {
-                best = Some((at, name, status));
-            }
-        }
-    }
-    best
-}
-
 /// Who answered, from the text after `answered`: ` by <who>`, up to a colon; empty for none.
 fn answered_by(after: &str) -> String {
-    if !after.to_ascii_lowercase().starts_with(" by ") {
+    let after = after.trim_start_matches(['*', '_', '`']);
+    if !after
+        .get(..4)
+        .is_some_and(|lead| lead.eq_ignore_ascii_case(" by "))
+    {
         return String::new();
     }
-    let who = &after[4..];
+    let who = after[4..].lines().next().unwrap_or_default();
     let who = match who.find(':') {
         Some(colon) if colon > 0 => &who[..colon],
         _ => who,
@@ -424,10 +553,20 @@ fn answered_by(after: &str) -> String {
     who.trim_matches(' ').to_owned()
 }
 
-/// Whether a title is a watchman revival or a stop at a usage limit: information, not a question.
+/// Whether a title is a notice's: something the runtime tells the owner, whatever it is about.
 #[must_use]
 pub fn is_notice_title(title: &str) -> bool {
-    title.starts_with("[notice]") && (title.contains("revived") || title.contains("usage limit"))
+    title.trim_start().starts_with("[notice]")
+}
+
+/// Whether a notice's title says that the watchman brought the session back, in any words an
+/// earlier version wrote it in.
+#[must_use]
+pub fn is_revival_title(title: &str) -> bool {
+    is_notice_title(title)
+        && ["revived", "started a fresh session"]
+            .iter()
+            .any(|words| title.contains(words))
 }
 
 fn body(title: &str, rest: &str, markers: &[String]) -> String {
@@ -562,11 +701,7 @@ pub fn bullet(text: &str) -> String {
     if title.is_empty() {
         return String::new();
     }
-    let low = prose.to_lowercase();
-    let disposed = DISPOSITIONS
-        .iter()
-        .any(|(name, _)| low.contains(&format!("{SEPARATOR}{name}")));
-    let suffix = if disposed {
+    let suffix = if written_in(&prose).is_some() {
         String::new()
     } else {
         disposition_suffix(
@@ -673,8 +808,23 @@ mod tests {
             "seven durations ".repeat(9)
         );
         let (title, text) = shown(&long, "");
-        assert_eq!(title, "Animation timings are written into each stylesheet…");
+        assert_eq!(title, "Animation timings are written into each stylesheet");
         assert_eq!(text, long);
+        let joined = "Show how far a filing has come while it copies a large archive, so that nobody closes the window halfway through and has to begin again";
+        assert_eq!(
+            shown(joined, ""),
+            (
+                "Show how far a filing has come while it copies a large archive".to_owned(),
+                joined.to_owned()
+            )
+        );
+        let unbroken = "word ".repeat(40);
+        assert!(shown(&unbroken, "").0.ends_with('…'));
+        let shortened = "Keep the raw files, e.g. `x.log`, vs. The Other Way. Then ask the person who wrote them what else they read back.";
+        assert_eq!(
+            shown(shortened, "").0,
+            "Keep the raw files, e.g. `x.log`, vs. The Other Way"
+        );
     }
 
     #[test]
@@ -710,6 +860,84 @@ mod tests {
         let read = parse("- Set the priority: high or low · which one?\n  Priority: low");
         assert_eq!(read.title, "Set the priority: high or low");
         assert_eq!(read.priority, "low");
+    }
+
+    #[test]
+    fn an_answer_counts_wherever_the_entry_holds_it() {
+        for (entry, status, by) in [
+            (
+                "- Keep the name? · answered: yes · it stays as it is",
+                "approved",
+                "",
+            ),
+            (
+                "- Keep the name?\n\n· answered by Ada: yes",
+                "approved",
+                "Ada",
+            ),
+            (
+                "- Keep the name?\n  Default: keep it · answered by Ada: yes",
+                "approved",
+                "Ada",
+            ),
+            (
+                "- Keep the name? · **answered** by Ada: yes",
+                "approved",
+                "Ada",
+            ),
+            (
+                "- Keep the name? · Rejected-because it breaks links",
+                "rejected",
+                "",
+            ),
+            (
+                "- **Resolved 2026-09-07 — the name stays.** It is in use.",
+                "approved",
+                "",
+            ),
+            (
+                "- **Superseded.** The new folder answers it.",
+                "ignored",
+                "",
+            ),
+            (
+                "- **Accepted tradeoffs.** Two pages say it.",
+                "approved",
+                "",
+            ),
+            (
+                "### Keep the name?\n\n- one way\n- another way\n\n· answered by Ada: yes",
+                "approved",
+                "Ada",
+            ),
+            (
+                "- Move the `· answered` mark? · it is a fixed-width · fixed-width column",
+                "open",
+                "",
+            ),
+            ("- **Accepted formats** · which ones?", "open", ""),
+            ("- Which of these?\n```\n- x · fixed\n```", "open", ""),
+        ] {
+            let read = parse(entry);
+            assert_eq!(
+                (read.status.as_str(), read.by.as_str()),
+                (status, by),
+                "{entry}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_open_record_answered_in_its_words_is_answered() {
+        let text = "---\nkind: decision\nstatus: open\n---\n# Keep the name?\n\nIt is long.\n\n· answered by Ada: yes, keep it\n";
+        assert_eq!(standing(text), State::Approved);
+        assert_eq!(
+            answered_in(text),
+            ("Ada".to_owned(), "yes, keep it".to_owned())
+        );
+        let open = text.replace("· answered by Ada: yes, keep it\n", "Default: keep it\n");
+        assert_eq!(standing(&open), State::Open);
+        assert_eq!(answered_in(&open), (String::new(), String::new()));
     }
 
     #[test]
