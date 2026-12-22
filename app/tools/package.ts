@@ -29,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { contractDigest } from "./contract-digest.ts";
 import { npm, tar } from "./programs.ts";
+import { lineRange } from "./screens-line.ts";
 
 export interface Platform {
   readonly package: string;
@@ -239,8 +240,9 @@ const packagePlugin = (out: string, cores: readonly Core[], manifest: string, sc
     scripts: { start: "node bin/nightshift.mjs" },
     files: ["bin", "plugin"],
     engines: app.engines,
-    // The newest screens published for the contract the pinned core speaks.
-    dependencies: { [UI_PACKAGE]: contractTag(pin.contract ?? built.contract) },
+    // A range and not a dist-tag: npm keeps the version its lockfile holds for a tag, even after the
+    // tag moved, and an update would run the new core with the old screens.
+    dependencies: { [UI_PACKAGE]: lineRange(built.version) },
     optionalDependencies: Object.fromEntries(platforms.map((p) => [corePackage(p), pin.version])),
   });
   pack(agents, npm);

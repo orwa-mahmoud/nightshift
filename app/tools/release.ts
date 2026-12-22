@@ -20,7 +20,9 @@
  *            newest screens published for the pinned contract are fetched and checked, and the
  *            native archives and `nightshift-agents` are published from them.
  *   app      The built screens are published as a release archive with its checksum and as
- *            `nightshift-ui`, tagged for the contract they were built for. Once the archive is
+ *            `nightshift-ui`, tagged for the contract they were built for. Screens for another
+ *            contract than the last ones published are refused in the same minor line, since
+ *            `nightshift-agents` takes any version of its line. Once the archive is
  *            read back with its digest, a pull request names it in the plugin
  *            (`plugins/nightshift/runtime/ui-release.tsv`), as a change that releases nothing by
  *            itself: the next plugin release carries it.
@@ -55,6 +57,7 @@ import {
 } from "./package.ts";
 import { byCodeUnit } from "./order.ts";
 import { npm, tar } from "./programs.ts";
+import { lineProblem, type Screens } from "./screens-line.ts";
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PIN_PATH = relative(repoRoot, pinFile).replaceAll("\\", "/");
@@ -253,16 +256,22 @@ const contentDigest = (file: string): string => {
   }
 };
 
-/** The SHA-256 of `member` inside the gzipped tar `tarball`. */
-const memberDigest = (tarball: string, member: string): string => {
+/** What `read` makes of `member` unpacked from the gzipped tar `tarball`. */
+const ofMember = (tarball: string, member: string, read: (file: string) => string): string => {
   const folder = stagingFolder();
   try {
     run(tar, ["-xzf", tarball, "-C", folder, member]);
-    return sha256(join(folder, member));
+    return read(join(folder, member));
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
 };
+
+/** The SHA-256 of `member` inside the gzipped tar `tarball`. */
+const memberDigest = (tarball: string, member: string): string => ofMember(tarball, member, sha256);
+
+/** The text of `member` inside the gzipped tar `tarball`. */
+const memberText = (tarball: string, member: string): string => ofMember(tarball, member, (file) => readFileSync(file, "utf8"));
 
 /** A release's asset as the remote holds it, fetched; undefined when it is not there. */
 const heldAsset = (remote: Remote, tag: string, name: string): string | undefined => {
@@ -407,6 +416,14 @@ const releasePlugin = (remote: Remote, targets: readonly string[], pinPath: stri
   carryOut(steps, publish);
 };
 
+/** The screens npm installs for `latest`; undefined when none are published. */
+const latestScreens = (remote: Remote): Screens | undefined => {
+  const version = remote.taggedVersion(UI_PACKAGE, "latest");
+  if (version === undefined) return undefined;
+  const tarball = heldPackage(remote, UI_PACKAGE, version) ?? fail(`${UI_PACKAGE}@${version} is the latest on npm and could not be fetched`);
+  return JSON.parse(memberText(tarball, "package/dist/manifest.json")) as Screens;
+};
+
 const releaseApp = (remote: Remote, publish: boolean): void => {
   const version = versions().app;
   const tag = `app-v${version}`;
@@ -414,6 +431,9 @@ const releaseApp = (remote: Remote, publish: boolean): void => {
   packageRelease({ out, cores: [], pin: false, screens: join(appRoot, "dist", "ui"), only: ["app"] });
   const contract = (JSON.parse(readFileSync(join(appRoot, "dist", "ui", "manifest.json"), "utf8")) as { contract: string }).contract;
   say(`app ${version} to ${remote.name}, screens for contract ${contract}`);
+  const latest = latestScreens(remote);
+  const problem = latest === undefined ? undefined : lineProblem({ version, contract }, latest);
+  if (problem !== undefined) fail(problem);
   const archive = join(out, "ui", `nightshift-ui-${version}.tar.gz`);
   carryOut(
     [assetStep(remote, tag, archive), packageStep(remote, join(out, "npm", `${UI_PACKAGE}-${version}.tgz`), UI_PACKAGE, version, [contractTag(contract), "latest"])],

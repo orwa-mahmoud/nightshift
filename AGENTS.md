@@ -42,6 +42,21 @@ The app ships in six languages, and each has one word for each of these too:
 [the words in each language](docs/vocabulary.md#words-in-each-language). Use them for every new
 string.
 
+## Versions of the app's screens
+
+The screens and the core must share one contract, the files in `app/contracts/`. Installs take any
+patch of the screens they have, so a patch must always work with the same core.
+
+- **The contract did not change:** the next version is a patch, `0.3.0` to `0.3.1`, or a minor for a
+  feature. Existing installs can take a patch at once.
+- **The contract changed, in any way:** the next version is a new minor, `0.3.1` to `0.4.0`, never
+  `0.3.2`. Commit the change as `feat:` when it adds something. When only `fix:` commits are waiting,
+  Release Please proposes a patch and the release pull request fails: land a commit that changes only
+  files under `app/` and ends with `Release-As: 0.4.0`.
+
+Never edit the version by hand, and never link the screens by an npm dist-tag: npm keeps the old
+version on an update. [The app's README](app/README.md#screens-released-on-their-own) has the rest.
+
 ## How Nightshift is built
 
 - **The model decides; the runtime does only what a model cannot.** Mechanics are for what the

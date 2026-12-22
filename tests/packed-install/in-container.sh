@@ -62,10 +62,29 @@ stop_app() {
   wait "$app_pid" 2>/dev/null || true
 }
 
+# registry [folder] — a registry of the packages in the folder, the release's by default; its
+# address is in $REGISTRY.
 registry() {
-  node "$here/registry.mjs" "$release/npm" 4873 >/tmp/registry.log 2>&1 &
+  : >/tmp/registry.log
+  node "$here/registry.mjs" "${1:-$release/npm}" 0 >/tmp/registry.log 2>&1 &
   wait_for /tmp/registry.log '^registry '
   REGISTRY="$(sed -n 's/^registry //p' /tmp/registry.log)"
+}
+
+# older_release <folder> — the release's packages, and beside them an app and screens of version
+# 0.0.1 made for another core, linked by a dist-tag as releases up to 0.62.0 are.
+older_release() {
+  cp -R "$release/npm" "$1"
+  mkdir -p /tmp/older/ui /tmp/older/agents
+  printf '{"name":"nightshift-ui","version":"0.0.1"}\n' >/tmp/older/ui/package.json
+  printf '{"name":"nightshift-agents","version":"0.0.1","dependencies":{"nightshift-ui":"contract-older"}}\n' >/tmp/older/agents/package.json
+  for package in ui agents; do (cd "/tmp/older/$package" && npm pack --silent --pack-destination "$1" >/dev/null); done
+  node -e 'const fs = require("fs"); const tags = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); tags["nightshift-ui"]["contract-older"] = "0.0.1"; fs.writeFileSync(process.argv[1], JSON.stringify(tags));' "$1/dist-tags.json"
+}
+
+# screens_of <folder> — the version of the screens npm installed there.
+screens_of() {
+  node -p 'require(process.argv[1] + "/node_modules/nightshift-ui/package.json").version' "$1"
 }
 
 # install_app <folder> [npm flags…] — nightshift-agents installed in <folder> from the registry.
@@ -117,6 +136,21 @@ case "${1:-}" in
     [ "$(page_status "$url")" = 200 ] || fail "the app's page did not answer 200"
     ok "the app serves its screens from the UI package"
     stop_app
+
+    new="$(screens_of /app)"
+    older_release /tmp/older-npm
+    registry /tmp/older-npm
+    mkdir -p /updated
+    (cd /updated && npm init -y && npm install --no-audit --no-fund --registry "$REGISTRY" nightshift-agents@0.0.1) >/tmp/npm-older.log 2>&1 ||
+      fail "the older app did not install" "$(cat /tmp/npm-older.log)"
+    [ "$(screens_of /updated)" = 0.0.1 ] || fail "the older app did not install its own screens"
+    (cd /updated && npm install --no-audit --no-fund --registry "$REGISTRY" nightshift-agents@latest) >/tmp/npm-update.log 2>&1 ||
+      fail "the update failed" "$(cat /tmp/npm-update.log)"
+    [ "$(screens_of /updated)" = "$new" ] || fail "the update left screens $(screens_of /updated), not $new"
+    start_app /tmp/updated.log /updated/node_modules/.bin/nightshift-agents
+    ! grep -q 'built for another core' /tmp/updated.log || fail "the updated app runs screens of another core" "$(cat /tmp/updated.log)"
+    stop_app
+    ok "an update in place brings the screens that fit the new core"
 
     install_app /without --omit=optional
     [ -z "$(core_packages /without/node_modules)" ] || fail "--omit=optional still installed a core"

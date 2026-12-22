@@ -154,6 +154,7 @@ jobs:
             release-please--branches--*--components--plugin) python3 tests/check-release-versions.py --plugin-release ;;
             *) python3 tests/check-release-versions.py ;;
           esac
+          node app/tools/check-screens-line.ts
           claude plugin validate . --strict
 
   # The Linux core every job below shares: static musl, dev profile, reporting the release version.
