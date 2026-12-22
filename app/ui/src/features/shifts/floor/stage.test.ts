@@ -72,6 +72,16 @@ describe("the workshop at a moment", () => {
     expect(stage("08:00").atDesks).toEqual([]);
   });
 
+  it("rests an agent whose end was never recorded once the shift has clocked out", () => {
+    const cut = [...events.slice(0, 3), moment("clock-out", "06:20", null)];
+    const asleep = (time: string) => {
+      const at = Date.parse(sixAt(time));
+      return stageAt(floorAt(items, cut, at), cast, at).actors.filter((actor) => actor.workerId?.startsWith("builder") === true).map((actor) => actor.asleep);
+    };
+    expect(asleep("06:15")).toEqual([false]);
+    expect(asleep("06:25")).toEqual([true]);
+  });
+
   it("keeps the main agent one figure by its model when a stretch of it names only the agent", () => {
     const unnamed = castOf(events, [seat("06:00", "06:20", "a1aa", "cursor", ""), seat("06:40", null, "b2bb", "cursor", "grok-4.7-low")], { host: "cursor", model: "grok-4.7-low" });
     expect(unnamed.figures.filter((figure) => figure.host === "cursor").map((figure) => figure.name)).toEqual(["Grok 4.7"]);

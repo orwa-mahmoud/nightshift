@@ -159,7 +159,7 @@ export const stageAt = (state: FloorState, cast: Cast, at: number): Stage => {
       character: (coordinates ? coordinating : helping?.turn)?.character ?? null,
       seat,
       papers: held,
-      asleep: rests || seat === null || (held.length === 0 && !(coordinates && preparing) && !waits) || (coordinates && state.paused),
+      asleep: rests || state.ended || seat === null || (held.length === 0 && !(coordinates && preparing) && !waits) || (coordinates && state.paused),
       reads: coordinates ? preparing : helping !== undefined && READING_ROLES.has(helping.worker.role),
       waits,
     };
