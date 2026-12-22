@@ -316,7 +316,7 @@ export const ShiftPage = () => {
               {section === SECTIONS.items && <Competitions projectId={projectId} shift={data} />}
               {section === SECTIONS.timeline && (
                 <Stack gap="md">
-                  <EvidenceImage src={receiptImageUrl(projectId, shiftId, TIMELINE_IMAGE)} label={t("tabs.timeline")} fileName={TIMELINE_IMAGE} optional />
+                  <EvidenceImage src={receiptImageUrl(projectId, shiftId, TIMELINE_IMAGE)} label={t("tabs.timeline")} optional />
                   <Moments shift={data} events={own} decisions={decisions} empty={t("noMoments")} onOpenDecision={openCard} />
                 </Stack>
               )}

@@ -27,13 +27,13 @@ interface Props {
   readonly src: string;
   /** What the record calls the image. */
   readonly label: string;
-  /** The file the record names, as the record writes it. */
-  readonly fileName: string;
+  /** The file the record names, as the record writes it; left out for a picture no record names. */
+  readonly fileName?: string;
   /** An image the record may rightly go without: when its file is not there, nothing is wrong. */
   readonly optional?: boolean;
 }
 
-const Frame = ({ src, label, fileName, optional = false }: Readonly<Props>) => {
+const Frame = ({ src, label, fileName = "", optional = false }: Readonly<Props>) => {
   const { t } = useTranslation();
   const [state, setState] = useState<ImageState>(IMAGE_STATES.loading);
   const [attempt, setAttempt] = useState(0);
@@ -79,7 +79,7 @@ const Frame = ({ src, label, fileName, optional = false }: Readonly<Props>) => {
           <Text size="sm" fw={500} truncate>
             {label === "" ? fileName : label}
           </Text>
-          <PathText path={fileName} size="xs" c="dimmed" />
+          {fileName !== "" && <PathText path={fileName} size="xs" c="dimmed" />}
         </Group>
       </Stack>
     </Paper>
