@@ -2760,7 +2760,7 @@ fn an_attachment_taken_off_before_sending_leaves_nothing_and_one_in_the_line_sta
 }
 
 /// A waiting plan held in memory, written only from its current revision and one writer at a
-/// time, each write slow enough that two editors overlap. One with no text is gone.
+/// time, each write slow enough that two editors overlap.
 struct MemoryPlans {
     text: Mutex<String>,
     decided: Mutex<Vec<String>>,
@@ -2778,15 +2778,17 @@ impl MemoryPlans {
 }
 
 impl nightshift_application::app::council::PlanFiles for MemoryPlans {
+    fn title(&self, _: &Path, key: &str) -> Result<Option<String>, String> {
+        let text = self.text.lock().unwrap();
+        Ok(Some(nightshift_domain::punch::shift_name_or(&text, key)))
+    }
+
     fn read(
         &self,
         _: &Path,
         _: &str,
     ) -> Result<nightshift_application::app::council::PlanText, String> {
         let text = self.text.lock().unwrap().clone();
-        if text.is_empty() {
-            return Err("no such plan".to_owned());
-        }
         Ok(nightshift_application::app::council::PlanText {
             revision: nightshift_infra::plan_record::revision(&text),
             text,
@@ -2871,11 +2873,14 @@ fn answering(
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use nightshift_application::app::council::{Councils, Joining, Message};
+use nightshift_application::app::council::{Councils, Joining, Message, NsPlans, PlanFiles};
 use nightshift_domain::council::Action;
 
 /// A council's app over `computer`, its plans in memory.
-fn councils_on(computer: &Computer, plans: Arc<MemoryPlans>) -> (Arc<Chat>, Arc<Councils>) {
+fn councils_on(
+    computer: &Computer,
+    plans: Arc<impl PlanFiles + 'static>,
+) -> (Arc<Chat>, Arc<Councils>) {
     let (spawner, _) = recording_spawner();
     let chat = chat_with(spawner, computer);
     let councils = Councils::new(&chat, Arc::new(NoScreens), computer.root.join("app"), plans);
@@ -3383,26 +3388,48 @@ fn the_owners_decision_goes_on_the_plans_record_with_every_position() {
 }
 
 #[test]
-fn a_council_goes_by_its_plans_title_as_the_plan_stands_now() {
+fn a_council_is_called_what_its_plan_is_called_now_as_a_plan_and_as_a_shift() {
     let computer = Computer::new("council-title");
     let project = project_with_a_run(&computer);
-    let titled = |title: &str| COUNCIL_PLAN.replace("— night", &format!("— {title}"));
-    let plans = MemoryPlans::new(&titled("First thoughts"));
-    let (_chat, councils) = councils_on(&computer, Arc::clone(&plans));
+    let state = computer.root.join("harbor/.nightshift");
+    let titled = |folder: &str, title: &str| {
+        let list = COUNCIL_PLAN.replace("— night", &format!("— {title}"));
+        std::fs::write(state.join(folder).join("punch-list.md"), list).unwrap();
+    };
+    let moved = |from: &str, to: &str| {
+        std::fs::create_dir_all(state.join(to).parent().unwrap()).unwrap();
+        std::fs::rename(state.join(from), state.join(to)).unwrap();
+    };
+    std::fs::create_dir_all(state.join("plans/evening/agents/builder-aa11/runtime")).unwrap();
+    std::fs::write(
+        state.join("plans/evening/.plan-id"),
+        "id=1f2e3d4c5b6a7980\n",
+    )
+    .unwrap();
+    titled("plans/evening", "First thoughts");
+    let (_chat, councils) = councils_on(&computer, Arc::new(NsPlans));
     let id = councils
-        .start(&project, "night", &[], None)
+        .start(&project, "evening", &[], None)
         .expect("it starts");
-    let called = |plan: &str| {
-        plan.clone_into(&mut plans.text.lock().unwrap());
+    let called = || {
         let shown = councils.detail(&id).expect("it reads")["council"]["title"].clone();
         assert_eq!(councils.list(None)[0]["title"], shown);
-        shown
+        let by_identity = NsPlans.title(&computer.root.join("harbor"), "1f2e3d4c5b6a7980");
+        (shown, by_identity.expect("it reads"))
     };
-    assert_eq!(called(&titled("Quiet evenings")), "Quiet evenings");
-    // A plan with no title of its own goes by its folder's name.
-    assert_eq!(called("## Items\n"), "night");
-    // One that is gone leaves the title it had at the start.
-    assert_eq!(called(""), "First thoughts");
+    let both = |title: &str| (json!(title), Some(title.to_owned()));
+    titled("plans/evening", "Quiet evenings");
+    assert_eq!(called(), both("Quiet evenings"));
+    moved("plans/evening", "shifts/evening");
+    assert_eq!(called(), both("Quiet evenings"));
+    titled("shifts/evening", "Loud evenings");
+    assert_eq!(called(), both("Loud evenings"));
+    let agent = "shifts/evening/agents/builder-aa11/runtime/agent";
+    std::fs::write(state.join(agent), "parent=evening\nitem=aa11\n").unwrap();
+    moved("shifts/evening", "archive/2026-12-22-loud-evenings");
+    assert_eq!(called(), both("Loud evenings"));
+    std::fs::remove_dir_all(state.join("archive")).unwrap();
+    assert_eq!(called(), (json!("First thoughts"), None));
 }
 
 use nightshift_application::app::characters::{CharacterError, Characters, Choice};

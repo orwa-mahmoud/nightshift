@@ -2,7 +2,9 @@
 
 use std::path::Path;
 
-use super::super::{plans, verbs};
+use nightshift_infra::plans as folders;
+
+use super::super::{plans, records, verbs};
 
 /// A plan's text and the revision it is at.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,6 +24,12 @@ pub enum Written {
 
 /// Where a council reads and writes its plan, and records the owner's decisions.
 pub trait PlanFiles: Send + Sync {
+    /// What the plan is called now, by its folder's name or its identity: while it waits, and once
+    /// it is a shift, live or filed. `None` when no plan and no shift is that one.
+    ///
+    /// # Errors
+    /// The project's records cannot be read.
+    fn title(&self, project: &Path, plan: &str) -> Result<Option<String>, String>;
     /// # Errors
     /// No such plan, or it cannot be read.
     fn read(&self, project: &Path, key: &str) -> Result<PlanText, String>;
@@ -42,6 +50,14 @@ pub trait PlanFiles: Send + Sync {
 pub struct NsPlans;
 
 impl PlanFiles for NsPlans {
+    fn title(&self, project: &Path, plan: &str) -> Result<Option<String>, String> {
+        let site = plans::site(project).map_err(|e| format!("{e:?}"))?;
+        if let Some(waiting) = folders::find(&site, plan) {
+            return Ok(Some(waiting.title(&site)));
+        }
+        records::title_of_started(project, plan).map_err(|e| format!("{e:?}"))
+    }
+
     fn read(&self, project: &Path, key: &str) -> Result<PlanText, String> {
         let rel = plans::plan_path(project, key).map_err(|e| format!("{e:?}"))?;
         let text = std::fs::read_to_string(project.join(&rel))

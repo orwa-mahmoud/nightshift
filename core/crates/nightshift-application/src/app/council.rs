@@ -588,12 +588,19 @@ impl Councils {
             .collect()
     }
 
-    /// What the council is called: its plan's title as the plan stands now.
+    /// What the council is called: what its plan is called now, a shift's title once it started;
+    /// the title it had at the council's start when neither is there any more.
     fn title(&self, c: &Council) -> String {
-        self.plans.read(&c.project, &c.plan_key).map_or_else(
-            |_| c.title.clone(),
-            |plan| shift_name_or(&plan.text, &c.plan_key),
-        )
+        self.plans
+            .title(&c.project, &c.plan_key)
+            .unwrap_or_else(|why| {
+                eprintln!(
+                    "ns ui: what the plan of the planning council {} is called could not be read: {why}",
+                    c.id
+                );
+                None
+            })
+            .unwrap_or_else(|| c.title.clone())
     }
 
     fn summary(&self, c: &Council, busy: bool) -> Value {
