@@ -1588,6 +1588,11 @@
   },
   "historyRules": {
     "title": "The rules in use",
+    "extra": {
+      "title": "Your extra rules",
+      "hint": "The next clean-up follows these on top of the rules below, and where the two disagree, these win. The rules below stay as they are, so the built-in ones keep up to date by themselves. Extra rules never approve a deletion. Empty the box and save to take them away.",
+      "example": "- Keep every price we agreed with a supplier."
+    },
     "source": {
       "built-in": "Built-in",
       "copy": "Your copy"

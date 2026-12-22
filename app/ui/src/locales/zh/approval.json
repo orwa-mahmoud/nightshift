@@ -54,6 +54,8 @@
     "changeHistoryRules": "更改历史清理保留什么",
     "resetHistoryRules": "重新使用内置的历史规则",
     "compareHistoryRules": "记下历史规则已比较过",
+    "changeExtraHistoryRules": "更改额外的历史规则",
+    "removeExtraHistoryRules": "移除额外的历史规则",
     "removeKey": "移除智能体的密钥",
     "installPlugin": "安装或更新插件",
     "updateScreens": "更新应用",

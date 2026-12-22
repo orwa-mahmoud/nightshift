@@ -58,6 +58,14 @@ export interface HistoryRulesCopy extends OwnTemplate {
   readonly goesWithReset: boolean;
 }
 
+/** The project's extra history rules, followed on top of the ones in use: they win where the two disagree. */
+export interface ExtraHistoryRules {
+  /** Their file, below the project's folder. */
+  readonly named: string;
+  /** The rules, as Markdown. */
+  readonly text: string;
+}
+
 export interface HistoryRules {
   readonly source: HistoryRulesSource;
   /** The file they are read from. */
@@ -66,18 +74,20 @@ export interface HistoryRules {
   readonly text: string;
   /** The copy the setting names, also when it cannot be read and the built-in rules are used; null when it names none. */
   readonly copy: HistoryRulesCopy | null;
+  /** Null when the project has none. */
+  readonly extra: ExtraHistoryRules | null;
 }
 
 export interface HistoryRulesResponse {
   readonly rules: HistoryRules;
 }
 
-/** The changes to the history rules: save them as the project's own, use the built-in ones again, or say the two were compared. */
-export const HISTORY_RULES_ACTIONS = { save: "save", reset: "reset", seen: "seen" } as const;
+/** The changes to the history rules: save them as the project's own, use the built-in ones again, say the two were compared, or save the extra rules and take them away. */
+export const HISTORY_RULES_ACTIONS = { save: "save", reset: "reset", seen: "seen", saveExtra: "save-extra", removeExtra: "remove-extra" } as const;
 export type HistoryRulesAction = (typeof HISTORY_RULES_ACTIONS)[keyof typeof HISTORY_RULES_ACTIONS];
 
 export interface HistoryRulesChange {
   readonly action: HistoryRulesAction;
-  /** save: the rules in full. */
+  /** save: the rules in full; saveExtra: the extra rules, all of them. */
   readonly text?: string;
 }

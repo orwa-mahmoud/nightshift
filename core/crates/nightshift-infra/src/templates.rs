@@ -72,7 +72,7 @@ fn settings(rules: &Map<String, Value>) -> Vec<(String, Option<String>)> {
 }
 
 /// Whether `file` is in the project.
-fn in_project(site: &Site, file: &Path) -> bool {
+pub(crate) fn in_project(site: &Site, file: &Path) -> bool {
     let Ok(file) = paths::resolved(file) else {
         return false;
     };

@@ -119,6 +119,9 @@ describe("the projects' health over HTTP", () => {
     const saved = await rulesOf(await send(path, { action: HISTORY_RULES_ACTIONS.save, text: mine }));
     expect(saved).toMatchObject({ source: HISTORY_RULES_SOURCES.copy, text: mine, copy: { standing: TEMPLATE_STANDINGS.current, goesWithReset: true, difference: expect.arrayContaining([{ side: LINE_SIDES.own, text: "- every price we agreed." }]) as unknown } });
 
+    const added = await rulesOf(await send(path, { action: HISTORY_RULES_ACTIONS.saveExtra, text: "- every supplier we left." }));
+    expect(added).toMatchObject({ source: HISTORY_RULES_SOURCES.copy, text: mine, extra: { named: ".nightshift/settings/extra-history-rules.md", text: "- every supplier we left.\n" } });
+
     // Without its first line the copy no longer says what it was made from: Health says so, and shows the difference.
     const copy = join(ended, ".nightshift/settings/history-rules.md");
     await writeFile(copy, mine);
@@ -131,8 +134,9 @@ describe("the projects' health over HTTP", () => {
     expect(findingsOf(noted.health).find((finding) => finding.area === HEALTH_AREAS.templates)?.level).toBe(HEALTH_LEVELS.works);
     expect((await readFile(copy, "utf8")).endsWith(`-->\n${mine}`)).toBe(true);
 
-    expect(await rulesOf(await send(path, { action: HISTORY_RULES_ACTIONS.reset }))).toMatchObject({ source: HISTORY_RULES_SOURCES.builtIn, copy: null });
+    expect(await rulesOf(await send(path, { action: HISTORY_RULES_ACTIONS.reset }))).toMatchObject({ source: HISTORY_RULES_SOURCES.builtIn, copy: null, extra: added.extra });
     expect(await exists(copy)).toBe(false);
+    expect(await rulesOf(await send(path, { action: HISTORY_RULES_ACTIONS.removeExtra }))).toMatchObject({ source: HISTORY_RULES_SOURCES.builtIn, extra: null });
   });
 
   it("sets a project up with the choices of the setup screen, once", async () => {

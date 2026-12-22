@@ -37,7 +37,7 @@ pub fn template_json(own: &Template) -> Value {
     })
 }
 
-/// The history rules in use at `site`, and where they come from.
+/// The history rules in use at `site`, where they come from, and the extra ones on top of them.
 #[must_use]
 pub fn rules_json(site: &Site, rules: &InUse) -> Value {
     let copy = rules.copy.as_ref().map(|own| {
@@ -50,6 +50,7 @@ pub fn rules_json(site: &Site, rules: &InUse) -> Value {
         "file": paths::shown(&rules.file),
         "text": rules.text,
         "copy": copy,
+        "extra": rules.extra.as_ref().map(|own| json!({ "named": own.named, "text": own.text })),
     })
 }
 
@@ -65,7 +66,9 @@ pub fn history_rules(project: &Path, body: Option<&Value>) -> Result<Value, Plan
     if let Some(body) = body {
         change(&plugin, &site, body)?;
     }
-    let rules = history_rules::in_use(&plugin, &site).map_err(PlansError::Unreadable)?;
+    // What keeps the rules from being read is the person's to put right, so they are told it.
+    let rules =
+        history_rules::in_use(&plugin, &site).map_err(|why| PlansError::Refused(Some(why)))?;
     Ok(rules_json(&site, &rules))
 }
 
@@ -79,6 +82,10 @@ fn change(plugin: &Path, site: &Site, body: &Value) -> Result<(), PlansError> {
             history_rules::save(plugin, site, text, IN_THE_APP)
         }
         None if is("reset") => history_rules::reset(plugin, site, IN_THE_APP),
+        Some(Value::String(text)) if is("saveExtra") => {
+            history_rules::save_extra(site, text).map(|_| ())
+        }
+        None if is("removeExtra") => history_rules::remove_extra(site).map(|_| ()),
         None if is("seen") => templates::seen(plugin, site, history_rules::SETTING).map(|_| ()),
         _ => return Err(PlansError::Invalid),
     };

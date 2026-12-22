@@ -1,14 +1,16 @@
 //! `ns history-rules`: the rules that say what History cleanup keeps and drops. It prints the ones
-//! in use and where they come from, saves the project's own copy, and takes that copy away again.
-//! The setting that names the copy changes as `ns set-rule` changes it, so while a shift is armed
-//! that part needs the owner's request. Exit 0 done, 1 usage or refused.
+//! in use, with the line a report names them by, and the extra ones on top of them; it saves the
+//! project's own copy or its extra rules, and takes either away again. The setting that names the
+//! copy changes as `ns set-rule` changes it, so while a shift is armed that part needs the owner's
+//! request. Exit 0 done, 1 usage or refused.
 
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nightshift_infra::history_rules::{self, Saved, SETTING};
+use nightshift_infra::history_rules::{self, InUse, Saved, Source, SETTING};
 use nightshift_infra::paths::shown;
+use nightshift_infra::plugin;
 use nightshift_infra::site::Site;
 
 use super::set_rule;
@@ -16,6 +18,12 @@ use super::templates::{described, ground};
 use crate::app::templates::rules_json;
 
 const USAGE: &str = include_str!("../../usage/history-rules.txt");
+/// What opens the extra rules, below the ones they are followed on top of.
+const EXTRA_OPENS: &str = "# Extra rules
+
+The project's own, on top of the rules above. Where the two disagree, these win. They never approve
+a deletion, and they cannot drop a `Removed:` line.
+";
 
 fn fail(message: &str) -> u8 {
     eprintln!("history-rules: {message}");
@@ -28,6 +36,8 @@ enum Action {
     Show,
     Save,
     Reset,
+    SaveExtra,
+    RemoveExtra,
 }
 
 #[derive(Default)]
@@ -46,6 +56,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
         match arg.as_str() {
             "save" => a.action = Action::Save,
             "reset" => a.action = Action::Reset,
+            "save-extra" => a.action = Action::SaveExtra,
+            "remove-extra" => a.action = Action::RemoveExtra,
             "--json" => a.json = true,
             flag @ ("--project" | "--shift" | "--from") => {
                 let value = rest.next().ok_or_else(|| format!("{flag} needs a value"))?;
@@ -59,16 +71,32 @@ fn parse(args: &[String]) -> Result<Args, String> {
         }
     }
     if a.action != Action::Show && a.shift.is_some() {
-        return Err("a save or a reset is for the whole project; leave --shift out".to_owned());
+        return Err("a change is for the whole project; leave --shift out".to_owned());
     }
-    if a.action != Action::Save && a.from.is_some() {
-        return Err("--from goes with save, which takes the rules in full from it".to_owned());
+    if !matches!(a.action, Action::Save | Action::SaveExtra) && a.from.is_some() {
+        return Err("--from goes with save or save-extra, which take the rules from it".to_owned());
     }
     Ok(a)
 }
 
-/// The rules in use: the file they come from, how a copy of the project's own stands, then the
-/// rules themselves.
+/// The rules a clean-up follows in one line, as its report names them: the built-in ones or the
+/// project's copy, and the extra ones.
+fn used(plugin: &Path, rules: &InUse) -> String {
+    let built_in = || format!("built-in (Nightshift {})", plugin::version(plugin, None));
+    let base = match &rules.copy {
+        Some(copy) if rules.source == Source::Copy => format!("your copy ({})", copy.named),
+        Some(copy) => format!("{}, as your copy {} cannot be read", built_in(), copy.named),
+        None => built_in(),
+    };
+    let extra = rules.extra.as_ref().map_or_else(
+        || "no extra rules".to_owned(),
+        |extra| format!("your extra rules ({})", extra.named),
+    );
+    format!("Rules used: {base}; {extra}\n")
+}
+
+/// The rules in use: the line that names them, the file they come from and how a copy of the
+/// project's own stands, then the rules themselves and the extra ones on top of them.
 fn show(plugin: &Path, site: &Site, shift: Option<&str>, json: bool) -> Result<String, String> {
     let rules = match shift {
         Some(name) => {
@@ -80,12 +108,17 @@ fn show(plugin: &Path, site: &Site, shift: Option<&str>, json: bool) -> Result<S
     if json {
         return Ok(format!("{}\n", rules_json(site, &rules)));
     }
-    let mut out = format!("{} {}\n", rules.source.key(), shown(&rules.file));
+    let mut out = used(plugin, &rules);
+    put!(out, "file {}\n", shown(&rules.file));
     if let Some(copy) = &rules.copy {
         out.push_str(&described(copy));
     }
     out.push('\n');
     out.push_str(&rules.text);
+    if let Some(extra) = &rules.extra {
+        let parted = if rules.text.ends_with('\n') { "" } else { "\n" };
+        put!(out, "{parted}\n{EXTRA_OPENS}\n{}", extra.text);
+    }
     Ok(out)
 }
 
@@ -98,10 +131,14 @@ fn set(site: &Site, named: Option<&str>) -> Result<String, String> {
     set_rule::work(&args)
 }
 
-fn save(plugin: &Path, site: &Site, from: &Path) -> Result<String, String> {
-    let text =
-        fs::read_to_string(from).map_err(|e| format!("reading {} failed: {e}", from.display()))?;
-    match history_rules::write_rules(plugin, site, &text)? {
+/// The rules the file at `--from` holds.
+fn given(from: Option<&Path>) -> Result<String, String> {
+    let from = from.ok_or("save and save-extra need --from FILE, the rules in full")?;
+    fs::read_to_string(from).map_err(|e| format!("reading {} failed: {e}", from.display()))
+}
+
+fn save(plugin: &Path, site: &Site, text: &str) -> Result<String, String> {
+    match history_rules::write_rules(plugin, site, text)? {
         Saved::Same => Ok("the rules in use say this already; nothing was written\n".to_owned()),
         Saved::Edited(file) => Ok(format!("wrote {}\n", shown(&file))),
         Saved::Made { file, named } => {
@@ -128,19 +165,36 @@ fn reset(plugin: &Path, site: &Site) -> Result<String, String> {
     Ok(out)
 }
 
+fn save_extra(site: &Site, text: &str) -> Result<String, String> {
+    Ok(if history_rules::save_extra(site, text)? {
+        format!("wrote {}\n", history_rules::extra_named(site))
+    } else {
+        "the extra rules say this already; nothing was written\n".to_owned()
+    })
+}
+
+fn remove_extra(site: &Site) -> Result<String, String> {
+    Ok(if history_rules::remove_extra(site)? {
+        format!("removed {}\n", history_rules::extra_named(site))
+    } else {
+        "there are no extra rules; nothing was changed\n".to_owned()
+    })
+}
+
 fn work(a: Args) -> Result<String, String> {
     let (plugin, site) = ground(a.project)?;
+    let from = a.from.as_deref();
     match a.action {
         Action::Show => show(&plugin, &site, a.shift.as_deref(), a.json),
-        Action::Save => {
-            let from = a.from.ok_or("save needs --from FILE, the rules in full")?;
-            save(&plugin, &site, &from)
-        }
+        Action::Save => save(&plugin, &site, &given(from)?),
         Action::Reset => reset(&plugin, &site),
+        Action::SaveExtra => save_extra(&site, &given(from)?),
+        Action::RemoveExtra => remove_extra(&site),
     }
 }
 
-/// `ns history-rules [save --from FILE | reset] [--shift NAME] [--json] [--project DIR]`.
+/// `ns history-rules [save --from FILE | reset | save-extra --from FILE | remove-extra]
+/// [--shift NAME] [--json] [--project DIR]`.
 pub fn run(args: &[String]) -> u8 {
     if args.iter().any(|a| a == "-h" || a == "--help") {
         print!("{USAGE}");

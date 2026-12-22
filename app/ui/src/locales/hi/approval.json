@@ -54,6 +54,8 @@
     "changeHistoryRules": "इतिहास की सफ़ाई क्या रखे, यह बदलें",
     "resetHistoryRules": "इतिहास के अंतर्निहित नियमों पर लौटें",
     "compareHistoryRules": "दर्ज करें कि इतिहास के नियमों की तुलना हो गई",
+    "changeExtraHistoryRules": "इतिहास के अतिरिक्त नियम बदलें",
+    "removeExtraHistoryRules": "इतिहास के अतिरिक्त नियम हटाएँ",
     "removeKey": "एजेंट की कुंजी हटाएँ",
     "installPlugin": "प्लगइन इंस्टॉल या अपडेट करें",
     "updateScreens": "ऐप अपडेट करें",
