@@ -103,6 +103,9 @@ body {
   unicode-bidi: plaintext;
 }
 
+/* What an alert says often names a folder or a file: a long one breaks where it must and stays inside. */
+.mantine-Alert-message { overflow-wrap: anywhere; }
+
 /* On the tint of an alert a link takes the alert's own text colour, and its line marks it. */
 .mantine-Alert-root .mantine-Anchor-root {
   color: inherit;

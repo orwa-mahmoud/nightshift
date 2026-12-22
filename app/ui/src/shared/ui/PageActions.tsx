@@ -179,7 +179,7 @@ export const PageHeading = ({ name, trail = [], status, info }: Readonly<Heading
         <Text component="h1" dir="auto" m={0} fz="lg" fw={600} truncate style={{ letterSpacing: "-0.01em" }}>
           {name}
         </Text>
-        {status}
+        {status !== undefined && status !== null && <div className={bar.status}>{status}</div>}
         {info !== undefined && info !== null && info !== false && (
           <Tooltip label={info} multiline maw={460} position="bottom-start" withArrow>
             <ActionIcon variant="subtle" color="gray" size="sm" radius="xl" aria-label={t("pageInfo")}>

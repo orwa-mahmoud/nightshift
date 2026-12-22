@@ -123,7 +123,7 @@ const FloorStatus = ({ paused, pause, ended, deserted, finished }: Readonly<Floo
   const { t } = useTranslation(NAMESPACES.shifts);
   if (!paused && pause === null && !ended && !deserted) return null;
   return (
-    <Group gap="xs">
+    <Group gap="xs" wrap="nowrap">
       {deserted && <Badge color={STANDING_COLOURS[GONE]}>{t(`state.${GONE}`)}</Badge>}
       {paused && <Badge color="gray">{t("floor.paused")}</Badge>}
       {pause !== null && <Badge color="gray">{t("floor.steps.paused")}</Badge>}

@@ -6,6 +6,8 @@ import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance
 import { useNamedRecord } from "@shared/delegation/use-named-record";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
+import { leftToRight } from "@core/direction";
+import { fromHome } from "@core/home";
 import { ActionIcon, Code, Group, ScrollArea, Stack, Text, Tooltip } from "@mantine/core";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
@@ -13,6 +15,7 @@ import { enumOf, optionalWholeNumberArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { PageHeading } from "@shared/ui/PageActions";
 import { useProjectTrail } from "@shared/projects/project-trail";
+import { useHome } from "@shared/projects/use-projects";
 import { IconAdjustments, IconArrowsMaximize, IconChecklist, IconDeviceDesktopAnalytics, IconFileText, IconGavel, IconGitCompare, IconLayoutGrid, IconReceipt, IconTimelineEvent } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { readableMarkdown } from "@shared/ui/readable-markdown";
@@ -90,6 +93,7 @@ const SECTION_ICONS: Readonly<Record<ShiftSection, ReactNode>> = {
 const Changes = ({ projectId, shiftId }: Readonly<{ projectId: string; shiftId: string }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const diff = useShiftDiff(projectId, shiftId);
+  const home = useHome();
   const data = diff.data;
   return (
     <QueryState isPending={diff.isPending} error={diff.error} hasData={diff.data !== undefined} onRetry={() => void diff.refetch()}>
@@ -98,7 +102,7 @@ const Changes = ({ projectId, shiftId }: Readonly<{ projectId: string; shiftId: 
           {t("changes.noBranch")}
         </Text>
       )}
-      {data?.problem?.kind === DIFF_PROBLEMS.unreadable && <StateView state={{ kind: "failed", message: t("changes.unreadable", { branch: data.problem.branch, folder: data.problem.folder }) }} />}
+      {data?.problem?.kind === DIFF_PROBLEMS.unreadable && <StateView state={{ kind: "failed", message: t("changes.unreadable", { branch: data.problem.branch, folder: leftToRight(fromHome(data.problem.folder ?? "", home)) }) }} />}
       {data?.diff != null && (
         <Stack gap="xs" data-testid="shift-changes">
           <Text size="xs" c="dimmed" dir="ltr">

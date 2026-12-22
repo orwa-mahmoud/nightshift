@@ -69,12 +69,18 @@ export const evidenceGroups = (shift: ShiftDetail): readonly EvidenceGroup[] => 
   return [...byFolder.entries()].map(([folder, files]) => ({ folder, receipt: receiptOf(folder), files })).toSorted((a, b) => rank(a) - rank(b));
 };
 
+/** A button that shows its whole title, on as many lines as it takes. */
+const WHOLE_TITLE = {
+  root: { height: "auto", minHeight: "var(--button-height)", paddingBlock: 4 },
+  label: { whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "start", lineHeight: 1.4 },
+} as const;
+
 /** The shift's receipts in reading order, each opening in full view, beside the evidence kept for them; a shift with no evidence gives them the whole width. */
 export const ReceiptList = ({ shift, onOpen }: Readonly<{ shift: ShiftDetail; onOpen: (receiptId: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const labelOf = useReceiptLabel(shift);
   const link = (receipt: ReceiptLink) => (
-    <Button variant="subtle" size="xs" justify="flex-start" onClick={() => { onOpen(receipt.id); }}>
+    <Button variant="subtle" size="xs" justify="flex-start" styles={WHOLE_TITLE} onClick={() => { onOpen(receipt.id); }}>
       <InlineText text={labelOf(receipt)} />
     </Button>
   );

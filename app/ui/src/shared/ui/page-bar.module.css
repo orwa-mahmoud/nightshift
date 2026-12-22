@@ -37,6 +37,12 @@
   }
 }
 
+/* Where the page stands, such as "Clocked out", is never cut: the page's name gives way first. */
+.status {
+  display: inline-flex;
+  flex: none;
+}
+
 /* Tools that belong together, such as sort and filter, in one pill. */
 .pill {
   display: inline-flex;
