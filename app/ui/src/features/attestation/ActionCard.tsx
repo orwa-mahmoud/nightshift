@@ -7,6 +7,7 @@ import { IconAlertTriangle, IconFlag, IconSearch } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { VERIFICATION_COLOURS } from "@shared/attestation/verification";
+import { useActionName } from "./action-names";
 
 /** What verification found, by name and colour, with what it means on hover. */
 export const VerificationBadge = ({ verification }: Readonly<{ verification: Verification }>) => {
@@ -79,6 +80,7 @@ const IntroducedBy = ({ action }: Readonly<{ action: VerifiedAction }>) => {
 export const ActionCard = ({ action, onDispute }: Readonly<{ action: VerifiedAction; onDispute?: (action: VerifiedAction) => void }>) => {
   const { t } = useTranslation(NAMESPACES.attestation);
   const format = useFormat();
+  const nameOf = useActionName();
   const [inspecting, setInspecting] = useState(false);
   const { payload } = action;
   return (
@@ -87,7 +89,7 @@ export const ActionCard = ({ action, onDispute }: Readonly<{ action: VerifiedAct
         <Group gap="xs" wrap="wrap">
           <VerificationBadge verification={action.verification} />
           <Text size="sm" fw={600}>
-            {t("action.outcome", { action: payload.action, outcome: payload.outcome })}
+            {t("action.outcome", { action: nameOf(payload.action), outcome: payload.outcome })}
           </Text>
           {payload.at !== "" && (
             <Text size="xs" c="dimmed">

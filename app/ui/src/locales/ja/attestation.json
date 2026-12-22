@@ -73,6 +73,13 @@
     "required": "ルールではこの操作に署名が必要ですが、検証できません。",
     "authorityNotHeld": "署名されていますが、署名者に権限がありません: {{reason}}"
   },
+  "actionNames": {
+    "planProposed": "計画を提案する",
+    "planApproved": "計画を承認する",
+    "planStarted": "計画を開始する",
+    "planReviewed": "計画をレビューする",
+    "dispute": "操作に異議を出す"
+  },
   "records": {
     "label": "記録に対する操作",
     "empty": "このプロジェクトで記録された操作はまだありません。"
@@ -140,6 +147,8 @@
     "trustSend": "この鍵を信頼する",
     "agentSession": "エージェントのセッション",
     "actions": "署名を許可する操作",
+    "actionsHint": "ルールやエージェントが使う別の名前も入力できます。",
+    "actionTyped": "{{name}} という名前を使う",
     "until": "期限",
     "untilHint": "空欄にすると、取り消すまで有効です。",
     "grantSend": "付与"

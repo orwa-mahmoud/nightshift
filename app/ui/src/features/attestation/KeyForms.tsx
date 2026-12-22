@@ -1,12 +1,12 @@
 import type { KeyChange, RosterKey } from "@contracts/attestation";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Code, Group, MultiSelect, Select, Stack, Text, TextInput } from "@mantine/core";
-import { useCatalog } from "@shared/catalog/context";
 import { useSessions } from "@shared/chat/api";
 import { StateView } from "@shared/ui/StateView";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isoTimeOf } from "@shared/local-time";
+import { useActionName, useSignableActions } from "./action-names";
 import { sameFingerprint } from "./verification";
 
 /** Which key change the person opened: a new device key, an agent's grant, or one of the roster's keys. */
@@ -106,14 +106,18 @@ const TrustForm = ({ rosterKey, busy, problem, onSend, onCancel }: Readonly<Form
 };
 
 /** A scoped key for one agent session: the actions it may sign, at least one, and until when. */
-const GrantForm = ({ busy, problem, onSend, onCancel }: Readonly<FormProps>) => {
+const GrantForm = ({ projectId, busy, problem, onSend, onCancel }: Readonly<FormProps & { projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.attestation);
-  const catalog = useCatalog();
+  const nameOf = useActionName();
+  const signable = useSignableActions(projectId);
   const sessions = useSessions().data?.sessions ?? [];
   const [session, setSession] = useState<string | null>(null);
   const [actions, setActions] = useState<string[]>([]);
   const [until, setUntil] = useState("");
-  const actionKeys = [...new Set([...catalog.list().map((entry) => entry.key), ...actions])].sort((a, b) => a.localeCompare(b));
+  const [search, setSearch] = useState("");
+  const typed = search.trim();
+  const names = [...new Set([...signable, ...actions])];
+  const options = names.map((name) => ({ value: name, label: nameOf(name) }));
   return (
     <Stack gap="sm" data-testid="key-form" data-op="grant">
       <Select
@@ -128,10 +132,13 @@ const GrantForm = ({ busy, problem, onSend, onCancel }: Readonly<FormProps>) => 
       <MultiSelect
         label={t("forms.actions")}
         required
-        data={actionKeys}
+        description={t("forms.actionsHint")}
+        data={typed === "" || names.includes(typed) ? options : [...options, { value: typed, label: t("forms.actionTyped", { name: typed }) }]}
         value={actions}
         onChange={setActions}
         searchable
+        searchValue={search}
+        onSearchChange={setSearch}
         comboboxProps={{ withinPortal: false }}
       />
       <TextInput type="datetime-local" label={t("forms.until")} description={t("forms.untilHint")} value={until} onChange={(event) => { setUntil(event.currentTarget.value); }} />
@@ -148,12 +155,12 @@ const GrantForm = ({ busy, problem, onSend, onCancel }: Readonly<FormProps>) => 
 };
 
 /** The form for the change the person opened; each sends only on its own button. */
-export const KeyForm = ({ editing, ...props }: Readonly<FormProps & { editing: KeyEditing }>) => {
+export const KeyForm = ({ editing, projectId, ...props }: Readonly<FormProps & { editing: KeyEditing; projectId: string }>) => {
   switch (editing.op) {
     case "register":
       return <RegisterForm {...props} />;
     case "grant":
-      return <GrantForm {...props} />;
+      return <GrantForm projectId={projectId} {...props} />;
     case "rotate":
       return <RotateForm rosterKey={editing.key} {...props} />;
     case "revoke":

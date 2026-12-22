@@ -73,6 +73,13 @@
     "required": "The rules require this action signed, and it does not verify.",
     "authorityNotHeld": "Signed, but the signer did not hold the authority: {{reason}}"
   },
+  "actionNames": {
+    "planProposed": "Propose a plan",
+    "planApproved": "Approve a plan",
+    "planStarted": "Start a plan",
+    "planReviewed": "Review a plan",
+    "dispute": "Dispute an action"
+  },
   "records": {
     "label": "Actions on records",
     "empty": "No action is recorded in this project yet."
@@ -140,6 +147,8 @@
     "trustSend": "Trust this key",
     "agentSession": "Agent session",
     "actions": "Actions it may sign",
+    "actionsHint": "Another name your rules or your agent uses can be typed here.",
+    "actionTyped": "Use the name {{name}}",
     "until": "Until",
     "untilHint": "Leave empty to keep it until you revoke it.",
     "grantSend": "Grant"

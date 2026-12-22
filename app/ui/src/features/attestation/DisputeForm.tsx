@@ -7,6 +7,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useActionName } from "./action-names";
 import { refreshAttestation, sendDispute } from "./api";
 
 /** The person's own dispute: sent with their header, then everything is read again; the original stays. */
@@ -31,6 +32,7 @@ export const useProblemOf = () => {
 export const DisputeForm = ({ projectId, action, onClose }: Readonly<{ projectId: string; action: VerifiedAction | null; onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.attestation);
   const { t: tCommon } = useTranslation();
+  const nameOf = useActionName();
   const dispute = usePersonDispute(projectId);
   const problemOf = useProblemOf();
   const [reason, setReason] = useState("");
@@ -46,7 +48,7 @@ export const DisputeForm = ({ projectId, action, onClose }: Readonly<{ projectId
         <Stack gap="sm" data-testid="dispute-form">
           <Text size="sm">{t("disputeForm.body")}</Text>
           <Text size="xs" c="dimmed">
-            {t("action.outcome", { action: action.payload.action, outcome: action.payload.outcome })}
+            {t("action.outcome", { action: nameOf(action.payload.action), outcome: action.payload.outcome })}
           </Text>
           <Textarea label={t("disputeForm.reason")} value={reason} onChange={(event) => { setReason(event.currentTarget.value); }} autosize minRows={3} required />
           {problem !== null && <StateView state={{ kind: "failed", message: problem }} />}
