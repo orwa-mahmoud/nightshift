@@ -116,6 +116,24 @@ export const SettingsActions = () => {
   useAction(
     () => ({
       descriptor: {
+        key: "toolCalls.set",
+        kind: ACTION_KINDS.preference,
+        description: "Show or hide, in every conversation, the tools an agent called while it answered.",
+        arguments: {
+          type: "object",
+          properties: { on: { type: "boolean", description: "Whether conversations show them." } },
+          required: ["on"],
+          additionalProperties: false,
+        },
+      },
+      run: async (args) => ({ on: (await save({ showToolCalls: args.on === true })).settings.showToolCalls }),
+    }),
+    [save],
+  );
+
+  useAction(
+    () => ({
+      descriptor: {
         key: "commentKind.set",
         kind: ACTION_KINDS.preference,
         description: "Set what a new comment on a shift's receipt starts as. The person can pick another for each comment.",
