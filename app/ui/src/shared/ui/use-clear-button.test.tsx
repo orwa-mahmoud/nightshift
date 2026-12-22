@@ -18,7 +18,7 @@ const Fields = () => {
   );
 };
 
-it("empties one field of several from the keyboard, by a button named for that field", async () => {
+it("empties one field of several from the keyboard, by a button named for that field, and stays in it", async () => {
   renderWithProviders(<Fields />);
   await userEvent.tab();
   expect(screen.getByRole("combobox", { name: "Agent" })).toHaveFocus();
@@ -28,4 +28,5 @@ it("empties one field of several from the keyboard, by a button named for that f
   expect(screen.getByRole("combobox", { name: "Agent" })).toHaveValue("");
   expect(screen.getByRole("combobox", { name: "Effort" })).toHaveValue("High");
   expect(screen.queryByRole("button", { name: "Clear Agent" })).toBeNull();
+  expect(screen.getByRole("combobox", { name: "Agent" })).toHaveFocus();
 });
