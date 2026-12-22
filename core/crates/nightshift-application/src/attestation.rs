@@ -567,14 +567,14 @@ fn revision(ctx: &Context<'_>, req: &ActionRequest) -> Done<String> {
     Ok(req.revision.clone().unwrap_or_default())
 }
 
-/// The key of a grant in this project that lets `session` sign `action` now. A session may hold
-/// several, each for its own actions and until its own end; with none that does, the reason is the
+/// The key of a grant in this project that lets `session` sign `req` now. A session may hold
+/// several, each for its own actions, delegation and end; with none that does, the reason is the
 /// last one's.
 fn agent_key(
     ctx: &Context<'_>,
     read: &Read,
     session: &str,
-    action: &str,
+    req: &ActionRequest,
     at: i64,
 ) -> Done<HeldKey> {
     let mut refusal = format!(
@@ -592,7 +592,7 @@ fn agent_key(
             refusal = format!("session {session}'s grant was revoked");
             continue;
         }
-        let Authority { held, reason } = granted(listed, session, action, at);
+        let Authority { held, reason } = granted(listed, session, req, at);
         if held {
             return Ok(key);
         }
@@ -601,10 +601,10 @@ fn agent_key(
     Err(AttestError::Refused(refusal))
 }
 
-/// Whether the grant behind `listed` lets `session` sign `action` at `at`.
-fn granted(listed: &Key, session: &str, action: &str, at: i64) -> Authority {
+/// Whether the grant behind `listed` lets `session` sign `req` at `at`.
+fn granted(listed: &Key, session: &str, req: &ActionRequest, at: i64) -> Authority {
     let probe = Payload {
-        action: action.to_owned(),
+        action: req.action.clone(),
         action_id: String::new(),
         workspace: String::new(),
         targets: Vec::new(),
@@ -614,7 +614,7 @@ fn granted(listed: &Key, session: &str, action: &str, at: i64) -> Authority {
         actor: String::new(),
         role: Role::Executed,
         character: None,
-        delegation: listed.grant.as_ref().and_then(|g| g.delegation.clone()),
+        delegation: req.delegation.clone(),
         agent: Some(Agent {
             session_id: session.to_owned(),
             host: String::new(),
@@ -673,7 +673,7 @@ pub fn record(ctx: &Context<'_>, signer: Signer<'_>, req: &ActionRequest) -> Don
             (Some(key), person, None)
         }
         Signer::Agent(session) => {
-            let key = agent_key(ctx, &read, session, &req.action, epoch)?;
+            let key = agent_key(ctx, &read, session, req, epoch)?;
             let person = key.person.clone();
             (Some(key), person, None)
         }

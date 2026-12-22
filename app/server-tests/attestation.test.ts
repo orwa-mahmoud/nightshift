@@ -85,6 +85,17 @@ describe("attributed actions over HTTP", () => {
     expect(signed.map((a) => [a.payload.action, a.verification, a.authority?.held]).sort()).toEqual([["plan.approved", "verified", true], ["plan.started", "verified", true]]);
   });
 
+  it("signs with the grant whose delegation the action names", async () => {
+    await change({ op: "register", label: "laptop", person: "alice" });
+    for (const delegation of [{ delegation: "d1" }, {}]) {
+      expect((await change({ op: "grant", agentSession: "s1", actions: ["item.execute"], until: null, ...delegation })).status).toBe(HTTP_STATUS.ok);
+    }
+    const sign = (id: string, ...delegation: readonly string[]) => cli(["sign", "--agent-session", "s1", "--action", "item.execute", "--action-id", id, "--target", "item:aa01", "--outcome", "done", ...delegation]);
+    for (const signed of [await sign("plain"), await sign("delegated", "--delegation", "d1")]) expect(signed.code, signed.stderr).toBe(0);
+    const made = (await verified()).actions.filter((a) => a.payload.agent?.sessionId === "s1");
+    expect(made.map((a) => [a.payload.actionId, a.authority?.held]).sort()).toEqual([["delegated", true], ["plain", true]]);
+  });
+
   it("changes keys only on the person's own click, and the screens, the command line and the alerts agree", async () => {
     for (const headers of [{}, { [PERSON_CLICK_HEADER]: "1" }, FROM_THE_APP]) {
       const refused = await change({ op: "register", label: "laptop", person: "alice" }, headers);
