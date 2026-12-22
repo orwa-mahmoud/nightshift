@@ -2,6 +2,7 @@ import { NAMESPACES } from "@core/constants";
 import { Select, Text } from "@mantine/core";
 import { useProjects } from "@shared/projects/use-projects";
 import { RuleSettings } from "@shared/settings/RuleSettings";
+import { PROJECT_SETTINGS } from "@shared/settings/rules";
 import { Section } from "@shared/ui/Section";
 import { useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -29,7 +30,7 @@ export const ProjectSettings = () => {
           <div data-setting={named || undefined}>
             <Select label={t("project.pick")} value={projectId} onChange={setChosen} allowDeselect={false} data={listed.map((project) => ({ value: project.id, label: project.name }))} w={320} maw="100%" mb="md" />
           </div>
-          <RuleSettings key={projectId} projectId={projectId} place={{ kind: "project" }} search={search} />
+          <RuleSettings key={projectId} projectId={projectId} place={PROJECT_SETTINGS} search={search} />
         </>
       )}
     </Section>

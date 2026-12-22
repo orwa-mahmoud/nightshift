@@ -1,3 +1,4 @@
+import { type Catalog, CATALOG_SOURCES, CATALOGS_PATHS, PROFILES_CATALOG } from "@contracts/catalogs";
 import type { SettingsResponse } from "@contracts/settings";
 import { DEFAULT_ATTACHMENTS, DEFAULT_CHARACTERS, DEFAULT_CHAT, DEFAULT_VOICE } from "@contracts/settings";
 import { ActionCatalog } from "@shared/catalog/catalog";
@@ -7,14 +8,23 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Frame } from "./frame/Frame";
 import { stubFetch } from "../../test/fetch-stub";
+import { fill } from "../../test/fill";
 import { renderWithProviders } from "../../test/render";
 import { SettingsPage } from "@features/settings/SettingsPage";
 
+/** The profiles as the app comes with them: one, which needs more words than the page around it. */
+const PROFILES: Catalog = {
+  name: PROFILES_CATALOG, factNames: [], ordered: false, ready: false, groups: [], problems: [],
+  entries: [{ key: "standard", title: "Standard", description: "", when: "", facts: [], source: CATALOG_SOURCES.shipped, sourceLabel: null, replaced: [], hiddenFor: [], location: "" }],
+};
 let current: SettingsResponse;
 let saved: unknown[];
 let refuse: boolean;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+/** Whether an element is on show, with everything it belongs to. */
+const isVisible = (element: HTMLElement | null): boolean => element === null || (element.style.display !== "none" && isVisible(element.parentElement));
 
 const start = () => {
   const router = createMemoryRouter([{ element: <Frame />, children: [{ path: "/settings", element: <SettingsPage /> }] }], { initialEntries: ["/settings"] });
@@ -38,6 +48,8 @@ describe("the settings screen", () => {
         return json(current);
       }
       if (url.includes("/api/settings")) return json(current);
+      if (url === CATALOGS_PATHS.common) return json({ catalogs: [PROFILES] });
+      if (url === CATALOGS_PATHS.profileUses) return json({ projects: [] });
       return new Response(null, { status: 204 });
     });
   });
@@ -45,6 +57,23 @@ describe("the settings screen", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  // First, while no other test has had the words of every group read.
+  it("keeps every letter typed into the search while the groups' words are still being read", async () => {
+    start();
+    const field = await screen.findByRole("textbox", { name: "Find a setting" });
+    const lost = vi.fn();
+    const watch = new MutationObserver(() => { if (!isVisible(field)) lost(); });
+    watch.observe(document.documentElement, { attributes: true, childList: true, subtree: true });
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
+    fill(field, "language");
+    expect(await screen.findByRole("combobox", { name: "Language" })).toBeInTheDocument();
+    await waitFor(() => { expect(screen.queryByRole("radio", { name: "Dark" })).not.toBeInTheDocument(); });
+    expect(await screen.findByTestId("profile-standard")).toBeInTheDocument();
+    watch.disconnect();
+    expect(lost).not.toHaveBeenCalled();
+    expect(field).toHaveValue("language");
   });
 
   it("saves each change the moment it is made", async () => {
