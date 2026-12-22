@@ -29,13 +29,14 @@ versioned on their own:
 | `native/nightshift-<version>-<asset>.tar.gz` | The plugin folder with `bin/ns` and `ui/dist` beside it. | Plugin | Unpacking it. `nightshift/runtime/ns ui` starts the app; nothing else is needed. |
 | `npm/nightshift-agents-<version>.tgz` | The launcher (`launcher/`) and the plugin folder. | Plugin | `npm install nightshift-agents`, then `npx nightshift-agents`. |
 | `ui/nightshift-ui-<version>.tar.gz` | The compiled screens and their `manifest.json`, with a `.sha256` beside it. | App | A native install, on its own. |
-| `npm/nightshift-ui-<version>.tgz` | The same screens. | App | npm, as the dependency `nightshift-agents` names by contract. |
+| `npm/nightshift-ui-<version>.tgz` | The same screens. | App | npm, as the dependency `nightshift-agents` names by a version range. |
 
 The plugin pins the core it runs in `plugins/nightshift/runtime/core-release.tsv`, and a plugin
 package carries exactly those cores; `--pin` pins the given cores instead, for a build no release
-published. `nightshift-agents` depends on the exact pinned core version and on the newest screens
-published for the contract that core speaks (the npm dist-tag `contract-<digest>`), so a release of
-the screens alone reaches it without a new plugin.
+published. `nightshift-agents` depends on the exact pinned core version and on the screens' minor
+line (`~0.3.0`): the newest ones published for the contract that core speaks when it is packaged,
+and any later patch. A release of the screens alone reaches a new install or `npm update` without a
+new plugin, and an update of the plugin replaces screens of another line.
 `node app/tools/release.ts <core|plugin|app> --remote <github|folder:path> [--publish]` publishes
 one released component, or prints what it would publish; [Releasing](../CONTRIBUTING.md#releasing)
 describes the order.
@@ -46,6 +47,11 @@ its first start the launcher copies the platform package's core into the per-use
 watchman read, so the app and a plugin of the same version run one core.
 
 ## Screens released on their own
+
+Every version of one minor line is built for the same contract, and a changed contract starts the
+next line: after `0.3.0`, screens for the same contract are `0.3.1` and screens for a new one are
+`0.4.0`. `node app/tools/check-screens-line.ts` checks that on every release pull request, and
+`release.ts app` refuses to publish against it.
 
 The screens carry their own version, and `manifest.json` names it and the digest of the contract
 they were built for. A change to the screens alone releases only them: the `nightshift-ui` package

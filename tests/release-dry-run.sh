@@ -154,6 +154,22 @@ release "$r" app --publish || fail "a second run of the same app release failed"
 ! printf '%s\n' "$out" | grep -q '^  published' || fail "a second app run published again" "$out"
 ok "running a finished app release again publishes nothing"
 
+# Screens for another contract in a line that is already published.
+r="$work/other-contract"
+mkdir -p "$work/older/package/dist" "$r/npm"
+older="${app%.*}.999"
+printf '{"name":"nightshift-ui","version":"%s"}\n' "$older" >"$work/older/package/package.json"
+printf '{"version":"%s","contract":"another"}\n' "$older" >"$work/older/package/dist/manifest.json"
+tar -czf "$r/npm/nightshift-ui-$older.tgz" -C "$work/older" package
+printf '{"nightshift-ui":{"latest":"%s"}}\n' "$older" >"$r/npm/dist-tags.json"
+before="$(held "$r")"
+if release "$r" app --publish; then
+  fail "screens for another contract were published in the same line" "$out"
+fi
+printf '%s\n' "$out" | grep -q 'Release-As: ' || fail "the refusal does not say which version to take" "$out"
+[ "$(held "$r")" = "$before" ] || fail "a refused app release wrote to the remote" "$(held "$r")"
+ok "screens for another contract are refused in a line already published"
+
 # All three, in the workflow's order: the core, its pin, the screens, the plugin.
 r="$work/combined"
 release "$r" core --binaries "$binaries" --targets "$targets" --publish || fail "the core release failed" "$out"
@@ -171,7 +187,7 @@ agents="$r/npm/nightshift-agents-$plugin.tgz"
 [ -f "$agents" ] || fail "the plugin release published no nightshift-agents" "$(held "$r")"
 manifest="$(tar -xzOf "$agents" package/package.json)"
 printf '%s' "$manifest" | grep -q "\"nightshift-core-[a-z0-9-]*\": \"$core\"" || fail "nightshift-agents does not pin core $core" "$manifest"
-printf '%s' "$manifest" | grep -q '"nightshift-ui": "contract-' || fail "nightshift-agents does not follow the screens of its contract" "$manifest"
+printf '%s' "$manifest" | grep -qF "\"nightshift-ui\": \"~$app\"" || fail "nightshift-agents does not take the screens of its line" "$manifest"
 tar -xzOf "$agents" package/plugin/runtime/core-release.tsv | cmp - "$pin" || fail "nightshift-agents does not carry the proposed pin"
 for target in $(printf '%s' "$targets" | tr ',' ' '); do
   [ -f "$r/releases/v$plugin/nightshift-$plugin-$target.tar.gz" ] || fail "no native archive for $target" "$(held "$r")"

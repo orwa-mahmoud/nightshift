@@ -120,7 +120,9 @@ job_shellcheck() {
 
 job_validate() {
   need claude validate
+  need node validate
   python3 tests/check-release-versions.py
+  node app/tools/check-screens-line.ts
   claude plugin validate . --strict
 }
 
