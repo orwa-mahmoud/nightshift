@@ -9,6 +9,7 @@ use nightshift_domain::progress::digest;
 
 use crate::clock::{local_now, Precision};
 use crate::revise::revise;
+use crate::shared_text::kept;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 
@@ -32,6 +33,7 @@ fn append_stamped(site: &Site, line: &str) -> io::Result<()> {
     if let Some(parent) = log.parent() {
         fs::create_dir_all(parent)?;
     }
+    let line = kept(site, &log, line);
     // The digest goes first: a line in the log is never taken for an agent's.
     if let Some(own) = site.path("shift-log-own") {
         let digests = line
@@ -69,10 +71,10 @@ pub fn fold_outages(site: &Site) {
 
 /// As [`note`], unless the log says it already.
 pub fn note_once(site: &Site, line: &str) {
-    let said = site
-        .path("shift-log")
-        .and_then(|log| fs::read_to_string(log).ok())
-        .is_some_and(|text| text.lines().any(|l| l.ends_with(&format!(" · {line}"))));
+    let said = site.path("shift-log").is_some_and(|log| {
+        let told = format!(" · {}", kept(site, &log, line));
+        fs::read_to_string(&log).is_ok_and(|text| text.lines().any(|l| l.ends_with(&told)))
+    });
     if !said {
         note(site, line);
     }

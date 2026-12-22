@@ -436,10 +436,14 @@ A headless revival appends to the recorded Claude conversation, but an IDE panel
 open does not reload turns written by that external process. Close and reopen the recorded thread
 from conversation history to see the current transcript. When a recorded session ID exists, the
 watchman writes `claude --resume <session-id>` plus Cursor and VS Code deep links to
-`parking-lot.md` after the headless subprocess exits successfully—which may not be until that session
+`shift-log.md` after the headless subprocess exits successfully—which may not be until that session
 finishes. The recovered session needs no owner monitoring: it continues against the punch list. For
 optional inspection, `shift-log.md` says when an outage started and how it ended, and
 `runtime/watchman.log` has each try.
+
+The shift log stays on the computer that ran the shift. A record that Git shares, such as a notice or the
+morning report, says `ns conversation <label>` in place of the command and the links. Run that on the
+computer that ran the shift to get them, or press **How to open the conversation** on a notice in the app.
 
 Writing in the unchanged panel takes the shift back: the message hands the shift to that conversation,
 the background session ends, and the agent starts by saying so and reading what that session left. The
@@ -499,9 +503,14 @@ stall a headless snapshot.
 A team can share the records instead, from either of two places: the project's repository, or a repository
 of the records' own inside `.nightshift/`. The second is shared once it has a remote, which you add and push
 to yourself. Both behave the same: rules and plans a pull changed wait for your yes, a shift a teammate
-started stays theirs, each shift's folder ends in a code of its own, punch lists hold no full path of
-anyone's computer, Doctor names tracked files that should stay private, and `ns share` works in the
-repository that holds the records.
+started stays theirs, each shift's folder ends in a code of its own, Doctor names tracked files that should
+stay private, and `ns share` works in the repository that holds the records.
+
+A shared record names nobody's computer. A path in the workspace is written from the workspace root, any
+other path in the home folder from `~`, and a conversation as `ns conversation <label>`; its real id stays in
+`.nightshift/runtime/conversations`, which Git does not share. Records written before sharing began stay as
+they are until you say so: `ns share` and the app's Sharing section list the ones that hold a home path or an
+id, and clean the ones you name. Totals of time and tokens count a label and its id as one conversation.
 
 The gate blocks every turn that ends with work still open, and the reason it returns is the owner's `clockOutMessage`. With `clockOutReminderMode` set to `changed-only` it sends that message when something actually moved and one short line when nothing did — and anything it cannot be sure about, including a compacted conversation, counts as moved. The block never becomes optional and its reason is never empty.
 

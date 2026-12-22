@@ -1,7 +1,7 @@
 import type { CleanHistoryEntry, CleanPass, CleanRequest, ProjectHealth, LeftWorktreesResponse, RepairResponse, SupportFile as SavedSupportFile, WorktreeRemoval } from "@contracts/health";
 import { HEALTH_PATHS } from "@contracts/health";
 import { PROJECT_STATES } from "@contracts/projects";
-import type { PromoteAnswer, PromoteRequest, PulledAcceptance, Room, SharingChange, SharingChangeAnswer, SharingState } from "@contracts/sharing";
+import type { Cleaning, CleaningAnswer, PromoteAnswer, PromoteRequest, PulledAcceptance, Room, SharingChange, SharingChangeAnswer, SharingState } from "@contracts/sharing";
 import { SHARING_PATHS } from "@contracts/sharing";
 import { PERSON_CLICK } from "@shared/delegation/api";
 import { QUERY_KEYS } from "@core/constants";
@@ -86,6 +86,9 @@ export const changeSharing = (projectId: string, change: SharingChange) =>
 
 /** Accepts pulled rules, plans or catalogs, so they bind from now on: the person's own click only. */
 export const acceptPulled = (projectId: string, acceptance: PulledAcceptance) => sendJson<SharingState>(fillPath(SHARING_PATHS.accept, { projectId }), "POST", acceptance, undefined, PERSON_CLICK);
+
+/** Writes the records chosen without what names the person's computer: the person's own click only. */
+export const cleanRecords = (projectId: string, cleaning: Cleaning) => sendJson<CleaningAnswer>(fillPath(SHARING_PATHS.clean, { projectId }), "POST", cleaning, undefined, PERSON_CLICK);
 
 /** Where the person's room is, and whether it keeps its own history. */
 export const useRoom = (projectId: string) => useQuery({ queryKey: QUERY_KEYS.room(projectId), queryFn: ({ signal }) => getJson<Room>(fillPath(SHARING_PATHS.room, { projectId }), signal) });

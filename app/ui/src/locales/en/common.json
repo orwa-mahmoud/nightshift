@@ -216,5 +216,9 @@
     "label": "The two files, line by line",
     "own": "Only in yours",
     "built-in": "Only in the built-in version"
+  },
+  "copyLine": {
+    "copy": "Copy",
+    "copied": "Copied"
   }
 }

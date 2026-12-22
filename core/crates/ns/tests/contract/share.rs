@@ -3,7 +3,8 @@
 //! nothing, personal records keep their own history in each person's room, pulled instructions are
 //! data until accepted, a conflict is reconciled with plain Git without losing either side, and
 //! the same works offline with no repository at all. A team's records behave the same in the
-//! project's repository and in one of their own, and a private backup stays its owner's alone.
+//! project's repository and in one of their own, and a private backup stays its owner's alone. What
+//! others get names nobody's computer, and records that already do are cleaned only when asked.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,12 +14,16 @@ use serde_json::Value;
 
 use nightshift_infra::site::Site;
 
-use crate::support::{clean, git_identity, plugin_root, spelled};
+use crate::support::{clean, execute, git_identity, plugin_root, spelled};
 
 const RULES: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
 /// A plan that names its shift's folder, and links to a file of the project beside the records.
 const PLAN: &str = "# Punch List — Harbor\n\n## Shift contract\n\nBuild what [the project](../../../README.md) says, and keep notes in $SHIFT/receipts.\n\n## Items\n\n- [ ] **1. Pier.** <!-- id: aa11 -->\n";
+
+/// A conversation's id as its host gives it, and what shared records call it.
+const CONVERSATION: &str = "5c0e8a1f-6a2b-4c3d-9e4f-0a1b2c3d4e5f";
+const LABEL: &str = "5c0e8a1f";
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
@@ -74,12 +79,19 @@ fn ns(project: &Path, home: &Path, args: &[&str]) -> Value {
 }
 
 fn ns_raw(project: &Path, home: &Path, args: &[&str]) -> (String, String, i32) {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    let mut command = ns_command(project, home);
     command
         .args(&args[..1])
         .arg("--project")
         .arg(project)
-        .args(&args[1..])
+        .args(&args[1..]);
+    execute(command, None)
+}
+
+/// `ns` as the person whose home is `home` runs it in `project`.
+fn ns_command(project: &Path, home: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
         .current_dir(project)
         .env("HOME", home)
         .env("XDG_CONFIG_HOME", home.join(".config"))
@@ -87,7 +99,7 @@ fn ns_raw(project: &Path, home: &Path, args: &[&str]) -> (String, String, i32) {
         .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("CLAUDE_PROJECT_DIR")
         .env_remove("CODEX_PROJECT_DIR");
-    crate::support::execute(command, None)
+    command
 }
 
 fn write(path: &Path, text: &str) {
@@ -635,6 +647,44 @@ impl Member {
         self.says(&["start-shift", which[0], which[1], "--host", "claude"])
     }
 
+    /// The hook `name` of [`CONVERSATION`], which works the member's shift, after it ran `command`.
+    fn hook(&self, name: &str, command: &str) {
+        let payload = serde_json::json!({
+            "session_id": CONVERSATION, "hook_event_name": "PostToolUse", "tool_name": "Bash",
+            "tool_input": { "command": command }, "cwd": self.project,
+            "tool_use_id": format!("call-{}", command.len()),
+            "tool_response": {
+                "stdout": format!("in {}\n", self.home.display()), "stderr": "", "interrupted": false
+            }
+        })
+        .to_string();
+        let mut ns = ns_command(&self.project, &self.home);
+        ns.args(["hook", "claude", name])
+            .env("CLAUDE_PROJECT_DIR", &self.project)
+            .env("NIGHTSHIFT_WATCH", "0");
+        let (out, err, code) = execute(ns, Some(payload.as_bytes()));
+        assert_eq!(code, 0, "{out}{err}");
+    }
+
+    /// The files others have of this clone, or get with its next push, that hold one of `words`.
+    fn holding(&self, words: &[&str]) -> Vec<String> {
+        let shared = [
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+        ];
+        git(&self.repository(), &shared)
+            .split('\0')
+            .filter(|file| {
+                let text = fs::read_to_string(self.repository().join(file)).unwrap_or_default();
+                words.iter().any(|w| file.contains(w) || text.contains(w))
+            })
+            .map(str::to_owned)
+            .collect()
+    }
+
     fn accept(&self) {
         ns(&self.project, &self.home, &["share", "--accept"]);
     }
@@ -872,4 +922,173 @@ fn records_in_a_private_backup_are_shared_with_nobody() {
     let (said, code) = a.says(&["share", "--set", "evidence=shared", "--apply"]);
     assert_eq!(code, 1, "{said}");
     assert!(said.contains("no remote"), "{said}");
+}
+
+#[test]
+fn a_shift_worked_ended_and_filed_names_neither_the_home_folder_nor_a_conversation() {
+    for kept in Kept::BOTH {
+        // A name with a dot in it: a shown command leaves out one long enough to be a key.
+        let s = Scratch::new(&format!("nameless.{kept:?}"));
+        let [a, b] = team(&s, kept);
+        let (said, code) = a.start(["--plan", "harbor"]);
+        assert_eq!(code, 0, "{kept:?}: {said}");
+        let shift = a.shifts().remove(0);
+        let site = Site::open(&a.project, Some(shift.clone())).expect("the site opens");
+        let own = |rel: &str| format!("shifts/{shift}/{rel}");
+        let [home, project] = [&a.home, &a.project].map(|p| p.display().to_string());
+        let notes = a.home.join("notes.md").display().to_string();
+        let resume = format!("claude --resume {CONVERSATION}");
+        let nameless = |when: &str| {
+            let named = a.holding(&[&home, &project, CONVERSATION]);
+            assert!(named.is_empty(), "{kept:?} {when}: {named:?}");
+        };
+        a.write(&own("runtime/.shift-armed"), "");
+        a.write(
+            &own("runtime/.shift-session"),
+            &format!("{CONVERSATION}\n\n\n\nclaude\n"),
+        );
+        a.hook("pulse", "true");
+        a.hook("pulse", &format!("{resume} -p \"read {notes}\""));
+
+        // What an agent writes by hand, and what the watchman tells the person.
+        let receipt = nightshift_infra::receipts::path(&site, "1. Pier.", None);
+        write(
+            &receipt,
+            &format!(
+                "# 1. Pier\n\nBuilt in {} from {notes}.\n",
+                a.project.join("pier").display()
+            ),
+        );
+        nightshift_infra::watch::park(&site, &format!("the shift was revived: {resume}"));
+        let list = own("punch-list.md");
+        a.write(&list, &a.read(&list).replace("- [ ]", "- [x]"));
+        a.hook("pulse", "true");
+        nameless("at work");
+        let text = fs::read_to_string(&receipt).expect("the receipt reads");
+        assert!(
+            text.replace('\\', "/")
+                .contains("Built in pier from ~/notes.md.")
+                && text.contains(&format!("claude --resume {LABEL} -p")),
+            "{kept:?}: {text}"
+        );
+        let opener = format!("ns conversation {LABEL}");
+        assert!(!a.holding(&[&opener]).is_empty(), "{kept:?}: the notice");
+
+        let (said, code) = a.says(&["stop-shift", "--shift", &shift]);
+        assert_eq!(code, 0, "{kept:?}: {said}");
+        a.hook("clock-out-gate", "true");
+        nameless("ended");
+        let (said, code) = a.says(&["archive-receipts", "--shift", &shift]);
+        assert_eq!(code, 0, "{kept:?}: {said}");
+        assert!(a.shifts().is_empty(), "{kept:?}: {said}");
+        nameless("filed");
+
+        // The person who ran it opens the conversation from the notice; a teammate cannot.
+        let (said, code) = a.says(&["conversation", LABEL]);
+        assert_eq!(code, 0, "{kept:?}: {said}");
+        assert_eq!(said.lines().next(), Some(resume.as_str()), "{kept:?}");
+        save(&a.repository());
+        b.pull();
+        let (said, code) = b.says(&["conversation", LABEL]);
+        assert_eq!(code, 1, "{kept:?}: {said}");
+    }
+}
+
+#[test]
+fn records_that_name_the_computer_are_listed_and_only_the_chosen_ones_are_cleaned() {
+    let s = Scratch::new("naming");
+    let [a, _b] = team(&s, Kept::WithTheCode);
+    let home = a.home.display().to_string();
+    let resume = format!("claude --resume {CONVERSATION}");
+    let text = format!("# 1. Pier\n\nRead {home}/notes.md, then {resume}\n");
+    let [first, second] =
+        ["monday", "tuesday"].map(|shift| format!("shifts/{shift}/receipts/01-pier-aa11.md"));
+    a.write(&first, &text);
+    a.write(&second, &text);
+    let plan = "plans/harbor/punch-list.md";
+    a.write(
+        plan,
+        &format!("{PLAN}\nThe notes are in {home}/notes.md.\n"),
+    );
+    let mut rules: Value = serde_json::from_str(RULES).expect("the template");
+    rules["watchAgent"] = format!("{home}/cli/agent").into();
+    a.write("rules.json", &rules.to_string());
+    a.accept();
+
+    // Each record with why it is not one to clean, when it is not.
+    let listed = |state: &Value| -> Vec<(String, Value)> {
+        let all = state["naming"].as_array().into_iter().flatten();
+        all.map(|n| {
+            let path = n["path"].as_str().unwrap_or_default();
+            (path.to_owned(), n["fixed"].clone())
+        })
+        .collect()
+    };
+    let settings = ("rules.json".to_owned(), Value::from("settings"));
+    let state = ns(&a.project, &a.home, &["share"]);
+    assert_eq!(
+        listed(&state),
+        [
+            (plan.to_owned(), Value::Null),
+            settings.clone(),
+            (first.clone(), Value::Null),
+            (second.clone(), Value::Null),
+        ],
+        "{state}"
+    );
+
+    let preview = ns(&a.project, &a.home, &["share", "--clean", &first]);
+    assert_eq!(preview["applied"], false, "{preview}");
+    assert_eq!(a.read(&first), text, "a preview changes nothing");
+    let applied = ns(
+        &a.project,
+        &a.home,
+        &["share", "--clean", &first, plan, "--apply"],
+    );
+    assert_eq!(applied["applied"], true, "{applied}");
+    assert_eq!(
+        a.read(&first),
+        format!("# 1. Pier\n\nRead ~/notes.md, then ns conversation {LABEL}\n")
+    );
+    assert_eq!(a.read(&second), text, "nobody chose it");
+    let (said, code) = a.says(&["share", "--clean", "rules.json", "--apply"]);
+    assert_eq!(code, 1, "{said}");
+    assert_eq!(a.read("rules.json"), rules.to_string(), "{said}");
+
+    let state = ns(&a.project, &a.home, &["share"]);
+    assert_eq!(
+        listed(&state),
+        [settings, (second, Value::Null)],
+        "what is left: {state}"
+    );
+    assert_eq!(
+        state["pulled"],
+        Value::Array(Vec::new()),
+        "the plan the person accepted stays accepted: {state}"
+    );
+    let (said, code) = a.says(&["conversation", LABEL]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(said.lines().next(), Some(resume.as_str()));
+}
+
+#[test]
+fn a_shared_archive_keeps_the_raw_data_of_older_shifts_personal() {
+    let s = Scratch::new("filed-raw");
+    let [a, _b] = team(&s, Kept::WithTheCode);
+    a.write(".gitignore", "/runtime/\n/archive/\n");
+    let raw = [
+        "archive/2026-11-02/usage-unknown/segments.tsv",
+        "archive/2026-11-02/run/events/session.jsonl",
+        "archive/2026-11-02/shift-log.md",
+    ];
+    for file in raw {
+        a.write(file, "raw\n");
+    }
+    let receipt = "archive/2026-11-02/receipts/01-pier.md";
+    a.write(receipt, "# 1. Pier\n");
+    let set = ["share", "--set", "receipts=shared", "--apply"];
+    ns(&a.project, &a.home, &set);
+    let visible = git(&a.project, &["status", "--porcelain", "-uall"]);
+    assert!(visible.contains(receipt), "{visible}");
+    assert!(!raw.iter().any(|file| visible.contains(file)), "{visible}");
 }

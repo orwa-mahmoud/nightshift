@@ -3,12 +3,38 @@
 //! Nothing is refused; the owner reads how the list moved and judges it.
 
 use std::fs;
+use std::io;
+use std::path::Path;
 
 use nightshift_domain::punch::{list_changes, list_view};
 
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::{shift_log, write};
+
+/// Make `view` the record at `seen`.
+fn record(seen: &Path, view: &[String]) -> io::Result<()> {
+    if let Some(dir) = seen.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    write::replace(seen, &view.iter().fold(String::new(), |o, l| o + l + "\n"))
+}
+
+/// Record the list as it is now, once Nightshift itself wrote its paths another way: that is no
+/// change of what the list asks for. A list no view was recorded of stays so.
+pub fn settle(site: &Site) {
+    let Some(seen) = site.path("list-seen").filter(|p| is_plain_file(p)) else {
+        return;
+    };
+    let kept = site
+        .path("punch-list")
+        .map(fs::read_to_string)
+        .transpose()
+        .and_then(|text| text.map_or(Ok(()), |text| record(&seen, &list_view(&text))));
+    if let Err(e) = kept {
+        eprintln!("ns: {} was not written: {e}", seen.display());
+    }
+}
 
 /// Note how the list moved since the recorded view. Returns whether anything moved; with no view
 /// recorded yet the list is recorded and nothing is logged.
@@ -35,9 +61,8 @@ pub fn note(site: &Site) -> bool {
     let before: Option<Vec<String>> = fs::read_to_string(&seen)
         .ok()
         .map(|t| t.lines().map(str::to_owned).collect());
-    let written = seen.parent().is_some_and(|d| fs::create_dir_all(d).is_ok())
-        && write::replace(&seen, &now.iter().fold(String::new(), |o, l| o + l + "\n")).is_ok();
-    if !written {
+    if let Err(e) = record(&seen, &now) {
+        eprintln!("ns: {} was not written: {e}", seen.display());
         return false;
     }
     let Some(before) = before else { return false };

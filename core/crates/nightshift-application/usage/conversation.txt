@@ -1,0 +1,11 @@
+ns conversation — how to open the conversation a shared record names by its label.
+
+  ns conversation [--project DIR] [--json] LABEL
+
+A record others read through Git names a conversation by a short label in place of its id. The id
+stays in .nightshift/runtime/ on the computer that ran the conversation, so only that computer can
+open it. Prints the agent's own command, then its links, one a line; when no record says which agent
+it is of, each agent's way under its name. --json prints the label and each agent's ways, none for a
+conversation this computer does not know. Writes nothing and opens nothing.
+
+Exit: 0 printed · 1 this computer does not know the conversation · 2 usage

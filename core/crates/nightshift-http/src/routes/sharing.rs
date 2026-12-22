@@ -1,6 +1,6 @@
 //! A project's sharing and the person's room: previews for anyone the app lets in, and every
-//! change (an apply, an acceptance, a promotion, the room's own history) only on the person's own
-//! click.
+//! change (an apply, an acceptance, a cleaning, a promotion, the room's own history) only on the
+//! person's own click.
 
 use serde_json::Value;
 
@@ -12,7 +12,7 @@ use crate::Answer;
 
 /// Why a sharing change that did not come from the person's own click is refused.
 const NOT_BY_PERSON: &str =
-    "only the person's own click in the app changes sharing, accepts pulled instructions or promotes a record";
+    "only the person's own click in the app changes sharing, accepts pulled instructions, cleans records or promotes one";
 
 fn answer(what: &str, done: Result<Value, SharingError>) -> Answer {
     match done {
@@ -74,6 +74,21 @@ pub fn route(call: &Call) -> Option<Answer> {
             by_person(call, "accepting pulled instructions", || {
                 sharing::accept(&p[0], &body(call))
             })
+        });
+    }
+    if let Some(p) = at("clean") {
+        return (call.method == "POST").then(|| {
+            by_person(call, "cleaning shared records", || {
+                sharing::clean(&p[0], &body(call))
+            })
+        });
+    }
+    if let Some(p) = at("conversation") {
+        return (call.method == "GET").then(|| {
+            answer(
+                "reading how to open a conversation",
+                sharing::conversation(&p[0], &p[1]),
+            )
         });
     }
     if let Some(p) = at("room") {

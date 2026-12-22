@@ -1,7 +1,7 @@
 /**
  * What a project shares through Git and what stays in the person's own room. Every answer is read
- * from `ns share` and `ns room`; the app changes sharing only through them. Nothing here stages,
- * untracks, commits, publishes or changes a remote: Git is the person's.
+ * from `ns share`, `ns room` and `ns conversation`; the app changes sharing only through them.
+ * Nothing here stages, untracks, commits, publishes or changes a remote: Git is the person's.
  */
 
 export const SHARING_PATHS = {
@@ -11,6 +11,10 @@ export const SHARING_PATHS = {
   change: "/api/projects/:projectId/sharing/change",
   /** POST a `PulledAcceptance`: the pulled instructions the person accepts, so they bind (none named: every one); answers the `SharingState` after. Needs the person's own click. */
   accept: "/api/projects/:projectId/sharing/accept",
+  /** POST a `Cleaning`: the records it names written without what names this computer; answers a `CleaningAnswer`. Needs the person's own click. */
+  clean: "/api/projects/:projectId/sharing/clean",
+  /** GET: how to open the conversation a shared record names by its label; answers a `ConversationWays`. */
+  conversation: "/api/projects/:projectId/conversations/:label",
   /** GET: where the person's room is, and whether it keeps its own history. */
   room: "/api/projects/:projectId/room",
   /** POST a `PromoteRequest`: its preview, or with `apply` the record copied into the shared tree; answers a `PromoteAnswer`. An apply needs the person's own click. */
@@ -64,6 +68,20 @@ export interface SensitivePath {
   readonly kind: SensitiveKind;
 }
 
+/** Why a record that names this computer is never written again: Nightshift reads it as settings, people signed lines of it, or a shift's totals are counted from it. */
+export const FIXED_RECORDS = ["settings", "signed", "raw"] as const;
+export type FixedRecord = (typeof FIXED_RECORDS)[number];
+
+/** A record that names this computer: by a path of it, or by the id of a conversation it ran. */
+export interface NamingRecord {
+  readonly path: string;
+  readonly paths: boolean;
+  /** How many conversations it names by their ids. */
+  readonly conversations: number;
+  /** Why it is not one to clean; null for one that is. */
+  readonly fixed: FixedRecord | null;
+}
+
 /** One category's choice and the paths it covers. */
 export interface SharingCategoryState {
   readonly category: SharingCategory;
@@ -91,6 +109,8 @@ export interface SharingState {
   /** Shared records others can rebuild from the shared tree alone: every link they hold resolves there. */
   readonly reconstructable: readonly string[];
   readonly sensitive: readonly SensitivePath[];
+  /** Shared records that name this computer. */
+  readonly naming: readonly NamingRecord[];
   readonly pulled: readonly PulledChange[];
 }
 
@@ -116,11 +136,36 @@ export interface SharingChangeAnswer {
   /** Paths the change names shared that Git still ignores: a rule outside Nightshift's block keeps them out. */
   readonly unshareable: readonly string[];
   readonly sensitive: readonly SensitivePath[];
+  /** Records the change would share, or shared, that name this computer. */
+  readonly naming: readonly NamingRecord[];
   readonly applied: boolean;
 }
 
 export interface PulledAcceptance {
   readonly paths: readonly string[];
+}
+
+/** The records to clean, shared or still personal: files, or folders for all they hold. */
+export interface Cleaning {
+  readonly paths: readonly string[];
+}
+
+/** What cleaning did: the records written again, and those of a named folder left as they are. */
+export interface CleaningAnswer {
+  readonly cleaning: readonly NamingRecord[];
+  readonly left: readonly NamingRecord[];
+  readonly applied: boolean;
+}
+
+/** How to open a conversation from its label: its agent's ways, or every agent's when no record says whose it is. None when this computer does not know it. */
+export interface ConversationWays {
+  readonly label: string;
+  readonly agents: readonly {
+    readonly host: string;
+    readonly title: string;
+    /** A command for a terminal, then links. */
+    readonly ways: readonly string[];
+  }[];
 }
 
 /** The person's room: outside the repository, optionally its own Git history. */

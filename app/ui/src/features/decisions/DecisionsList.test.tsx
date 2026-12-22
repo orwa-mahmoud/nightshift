@@ -1,6 +1,7 @@
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import { type Decision, DECISION_QUERY, DECISION_STATES } from "@contracts/plans";
 import { type MigrateRequest, PROJECT_PATHS, type ProjectsResponse } from "@contracts/projects";
+import type { ConversationWays } from "@contracts/sharing";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { tableActionKey } from "@shared/table/CatalogTable";
 import { act, screen, waitFor, within } from "@testing-library/react";
@@ -161,6 +162,21 @@ describe("the decisions list", () => {
     expect(within(notices).getAllByTestId("decision-notice")).toHaveLength(1);
     await userEvent.click(await within(notices).findByRole("button", { name: "Dismiss" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/n0tc", body: { answer: "dismiss" } }]); });
+  });
+
+  it("opens the conversation a notice names by its label, and says so when it ran on another computer", async () => {
+    const revived = (id: string, label: string): Decision => ({ ...NOTICE, id, title: `[notice] the shift was revived: ns conversation ${label}` });
+    const ways: ConversationWays = { label: "5c0e8a1f", agents: [{ host: "claude", title: "Claude Code", ways: ["claude --resume 5c0e8a1f-6a2b-4c3d-9e4f-0a1b2c3d4e5f"] }] };
+    stubFetch((request) => {
+      if (request.url === "/api/projects/p1/conversations/5c0e8a1f") return Response.json(ways);
+      if (request.url === "/api/projects/p1/conversations/91d2b3c4") return Response.json({ label: "91d2b3c4", agents: [] } satisfies ConversationWays);
+      return serve([DECISION, revived("n3ow", "5c0e8a1f"), revived("n4el", "91d2b3c4")])(request);
+    });
+    open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    await userEvent.click(within(await screen.findByTestId("decision-notices")).getByRole("button", { name: /Notices/ }));
+    for (const show of await screen.findAllByRole("button", { name: "How to open the conversation" })) await userEvent.click(show);
+    expect(await screen.findByText("claude --resume 5c0e8a1f-6a2b-4c3d-9e4f-0a1b2c3d4e5f")).toBeInTheDocument();
+    expect(await screen.findByText("This conversation ran on another computer, and it opens only there.")).toBeInTheDocument();
   });
 
   it("shows the open decisions first, every state on one click, and keeps the choice in the address", async () => {

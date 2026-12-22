@@ -319,8 +319,10 @@ in a recovered process, the process lease is working: its tool call was rejected
 
 **Repair.** Close and reopen the recorded conversation from the IDE's conversation history. When a
 Claude session ID was recorded, Nightshift writes its `claude --resume <session-id>` command and
-IDE deep links to `parking-lot.md` after the headless subprocess exits successfully. That may not
+IDE deep links to `shift-log.md` after the headless subprocess exits successfully. That may not
 happen until the revived session finishes. Until then `runtime/watchman.log` shows the try under way.
+A record that Git shares says `ns conversation <label>` instead, which prints the command and the links
+on the computer that ran the shift.
 Codex records its recovery in the shift log; reopen the durable thread from
 history only when you want to inspect or interact with it.
 

@@ -1,32 +1,22 @@
 import type { AgentInfo } from "@contracts/agents";
 import { SIGN_IN_RUNS } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Button, Code, CopyButton, Group, Stack, Text, Tooltip } from "@mantine/core";
-import { IconCheck, IconCopy, IconLogin2 } from "@tabler/icons-react";
+import { Button, Group, Stack, Text } from "@mantine/core";
+import { IconLogin2 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useActionClick } from "../catalog/use-action-click";
+import { CopyLine } from "../ui/CopyLine";
 import { StateView } from "../ui/StateView";
 import { SIGN_IN_AGENT } from "./sign-in";
 import { useAgentTitle } from "./use-agents";
 
-/** A command to run in a terminal, with a button that copies it. */
+/** A command to run in a terminal. */
 const TerminalCommand = ({ command }: Readonly<{ command: string }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   return (
     <Stack gap={4}>
       <Text size="xs" c="dimmed">{t("signIn.terminal")}</Text>
-      <Group gap={4} wrap="nowrap">
-        <Code block dir="ltr" style={{ flex: 1 }}>{command}</Code>
-        <CopyButton value={command}>
-          {({ copied, copy }) => (
-            <Tooltip label={t(copied ? "signIn.copied" : "signIn.copy")}>
-              <ActionIcon variant="subtle" aria-label={t(copied ? "signIn.copied" : "signIn.copy")} onClick={copy}>
-                {copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
-              </ActionIcon>
-            </Tooltip>
-          )}
-        </CopyButton>
-      </Group>
+      <CopyLine value={command} />
     </Stack>
   );
 };

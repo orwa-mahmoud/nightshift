@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_infra::control;
 use nightshift_infra::morning::{Page, VIEWS};
+use nightshift_infra::shared_text::kept;
 use nightshift_infra::site::Site;
 
 const USAGE: &str = include_str!("../../usage/morning-receipt.txt");
@@ -37,7 +38,8 @@ pub fn run(args: &[String]) -> u8 {
         print!("{md}");
         return 0;
     }
-    if write_page(&out, &md).is_err() {
+    let page = std::path::absolute(&out).unwrap_or_else(|_| PathBuf::from(&out));
+    if write_page(&out, &kept(&site, &page, &md)).is_err() {
         return die(&format!("cannot write {out}"), 2);
     }
     println!("{out}");

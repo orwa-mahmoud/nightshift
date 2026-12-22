@@ -18,6 +18,7 @@ use crate::clock::{local_time, Precision};
 use crate::paths::relative;
 use crate::receipt_files::cell;
 use crate::records;
+use crate::shared_text::kept;
 use crate::shift_history;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
@@ -191,7 +192,7 @@ pub fn write_page(site: &Site) -> std::io::Result<()> {
         return Ok(());
     }
     let text = page_text(site, &run, &from);
-    write::replace(&page, &text)
+    write::replace(&page, &kept(site, &page, &text))
 }
 
 fn page_text(site: &Site, run: &str, from: &Path) -> String {

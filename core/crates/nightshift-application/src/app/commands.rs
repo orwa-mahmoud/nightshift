@@ -6,6 +6,7 @@ use std::path::Path;
 use nightshift_domain::observed::{self, Discrepancy, Group};
 use nightshift_domain::receipt_text::tracked_label;
 use nightshift_infra::observed::Output;
+use nightshift_infra::site::Site;
 
 use super::records::{in_folder, layout, RecordError};
 use super::shifts;
@@ -42,8 +43,12 @@ pub fn of_receipt(
         let events = in_folder(&table, &agent.dir, "events")?;
         seen.extend(nightshift_infra::observed::whole_folder(&events));
     }
+    let site =
+        Site::open(project, None).map_err(|e| RecordError::Unreadable(format!("{e:?}")))?;
+    let receipt = shifts::receipt_file(&shift.dir, receipt_id)?;
+    let told = nightshift_infra::observed::beside(&site, &receipt, &markdown, &mut seen);
     let groups = observed::groups(&seen);
-    let found = observed::discrepancies(&markdown, &groups);
+    let found = observed::discrepancies(&told, &groups);
     Ok((groups, found))
 }
 

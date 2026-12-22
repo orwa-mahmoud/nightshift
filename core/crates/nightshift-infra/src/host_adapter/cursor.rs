@@ -676,10 +676,11 @@ pub fn cursor_model_missing(model: &str) -> bool {
 /// The command that opens the Cursor CLI worker by hand; `None` when no worker is recorded.
 #[must_use]
 pub fn cursor_resume_command(site: &Site, workspace: &Path) -> Option<String> {
-    let worker = cursor_worker_id(site);
-    let workspace = workspace.display().to_string();
-    (!worker.is_empty() && !workspace.is_empty())
-        .then(|| format!("agent --resume=\"{worker}\" --workspace \"{workspace}\""))
+    if workspace.as_os_str().is_empty() {
+        return None;
+    }
+    let way = crate::hosts::resume_command("cursor", &cursor_worker_id(site), workspace);
+    (!way.is_empty()).then_some(way)
 }
 
 #[cfg(test)]

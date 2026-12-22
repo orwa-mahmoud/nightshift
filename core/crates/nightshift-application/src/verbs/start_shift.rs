@@ -29,8 +29,8 @@ use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::{
     archive, cast, checkouts, clock, folder_move, git, hosts, migrate, plan_record, plans, records,
-    resources, rules_check, scaffold, shift_branch, shift_history, shift_log, shift_records,
-    shifts, trail, usage, work_target, worker, workspace,
+    resources, rules_check, scaffold, shared_text, shift_branch, shift_history, shift_log,
+    shift_records, shifts, trail, usage, work_target, worker, workspace,
 };
 
 use crate::casting::{self, Casting};
@@ -1098,7 +1098,11 @@ fn rendered(r: &Run, from: &Path) -> String {
     let ws = archive::written_home(&r.site, "punch-list");
     let rel = run_rel(r);
     let text = owner_template(&r.snapshot, &ws, Some(&format!("{ws}/.nightshift/{rel}")));
-    trail::moved(&r.site, &text, from, &r.ns().join(&rel))
+    let text = trail::moved(&r.site, &text, from, &r.ns().join(&rel));
+    match r.site.path("punch-list") {
+        Some(list) => shared_text::kept(&r.site, &list, &text),
+        None => text,
+    }
 }
 
 /// Activates the plan that moved into the shift as its punch list, in place. A shift that already

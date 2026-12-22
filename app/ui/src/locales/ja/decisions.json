@@ -17,6 +17,12 @@
   "noticesFewer": "表示を減らす",
   "noticeDismiss": "閉じる",
   "noticesDismissAll": "すべて閉じる",
+  "conversation": {
+    "show": "会話の開き方",
+    "hide": "閉じる",
+    "hint": "コマンドをターミナルで実行するか、リンクを対応するエディターで開きます。",
+    "elsewhere": "この会話は別のコンピューターで行われたもので、そこでしか開けません。"
+  },
   "answer": {
     "label": "回答",
     "approve": "既定の回答を承認",

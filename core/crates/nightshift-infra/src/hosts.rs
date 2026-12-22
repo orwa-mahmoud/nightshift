@@ -8,6 +8,7 @@ use std::sync::{LazyLock, RwLock};
 use std::time::{Duration, Instant};
 
 use nightshift_domain::agent_identity::Model;
+use nightshift_domain::shared_text;
 use nightshift_domain::worker_choice::{EffortSpelling, Spelling};
 
 use crate::host_adapter::HostAdapter;
@@ -121,6 +122,72 @@ pub fn adapter(host: &str) -> Option<&'static (dyn HostAdapter + Sync)> {
 pub fn field(host: &str, name: &str) -> Option<String> {
     let source = entries().iter().find(|e| e.name == host)?.descriptor;
     Some(assigned(source, &format!("NS_HOST_{name}=")).unwrap_or_default())
+}
+
+/// The ways a person opens one of `host`'s conversations, as its descriptor spells them.
+fn openers(host: &str) -> Vec<String> {
+    field(host, "OPEN_CONVERSATION")
+        .unwrap_or_default()
+        .split(" ; ")
+        .map(str::trim)
+        .filter(|way| !way.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// How a person opens the conversation `id` of `host` that works in `workspace`: the command of the
+/// host's CLI, then each link; none without an id, or for a host that names no way.
+#[must_use]
+pub fn open_conversation(host: &str, id: &str, workspace: &Path) -> Vec<String> {
+    if id.is_empty() {
+        return Vec::new();
+    }
+    let workspace = workspace.display().to_string();
+    openers(host)
+        .into_iter()
+        .map(|way| {
+            way.replace(shared_text::ID, id)
+                .replace(shared_text::WORKSPACE, &workspace)
+        })
+        .collect()
+}
+
+/// The command that opens the conversation `id` of `host` in a terminal; empty when there is none.
+#[must_use]
+pub fn resume_command(host: &str, id: &str, workspace: &Path) -> String {
+    open_conversation(host, id, workspace)
+        .into_iter()
+        .next()
+        .unwrap_or_default()
+}
+
+/// What each registered host's text about its own conversations looks like.
+#[must_use]
+pub fn conversation_words() -> Vec<shared_text::Host> {
+    names()
+        .into_iter()
+        .map(|name| shared_text::Host {
+            name: name.to_owned(),
+            folder: field(name, "PLUGIN_DIR")
+                .unwrap_or_default()
+                .split('/')
+                .next()
+                .unwrap_or_default()
+                .to_owned(),
+            openers: openers(name),
+        })
+        .collect()
+}
+
+/// The host that keeps the transcript at `transcript` in its folder of the person's home; empty when
+/// none registered does.
+#[must_use]
+pub fn keeping(transcript: &Path) -> String {
+    let path = transcript.to_string_lossy().replace('\\', "/");
+    conversation_words()
+        .into_iter()
+        .find(|h| !h.folder.is_empty() && path.contains(&format!("/{}/", h.folder)))
+        .map_or_default(|h| h.name)
 }
 
 /// The host whose sandbox holds this command, by the variables it sets there; `None` outside one.

@@ -3,6 +3,7 @@ ns share — what the project shares through Git, and what stays in your own roo
   ns share [--project DIR] [--json]
   ns share [--project DIR] [--json] --set <category|path>=<shared|personal|category>... [--apply]
   ns share [--project DIR] [--json] --accept [PATH]...
+  ns share [--project DIR] [--json] --clean PATH... [--apply]
 
 Categories: plans, decisions, receipts, evidence, events, catalogs, rules. Each is a set of layout
 keys; a path is a file or folder inside .nightshift/. Whether a path is shared is what Git's ignore
@@ -15,11 +16,13 @@ backup: it shares nothing, and --apply refuses beside it.
 Without --set it prints that repository, each category's choice and paths (tracked, ignored,
 untracked or absent), the links in shared records others cannot follow (personal, missing or outside
 the workspace), the records others can rebuild from the shared tree, sensitive files that are shared
-(secrets, private keys, .env files, raw sessions, runtime state, databases), and shared rules, plans
-and catalogs that changed since you accepted them.
+(secrets, private keys, .env files, raw sessions, runtime state, databases), the shared records that
+name this computer (`names FILE: a path and 2 conversations`), and shared rules, plans and catalogs
+that changed since you accepted them.
 
 --set previews a change: Nightshift's block of .nightshift/.gitignore before and after, the files it
-newly shares or keeps personal, tracked files it would ignore, and sensitive files it would share.
+newly shares or keeps personal, tracked files it would ignore, sensitive files it would share, and
+the records it would share that name this computer.
 `<path>=category` clears a path's own choice so it follows its category again. --apply rewrites only
 the block between "# nightshift sharing — begin" and "# nightshift sharing — end", keeps every line
 you wrote, and checks the index again. Ignoring a tracked file does not withdraw it: Git keeps the
@@ -27,5 +30,12 @@ copies already committed. Nothing is staged, untracked, committed or pushed, and
 
 --accept records the revisions of the pulled instructions named (every one when none is named) in
 your room, so they bind your next shift.
+
+--clean previews writing the files named, or every one in a folder named, without what names this
+computer: a path in the workspace is written from the workspace root, another in your home folder
+from ~, and a conversation's id as a short label, whose id stays in .nightshift/runtime/. --apply
+writes them. It takes files that are still personal too, so they can be cleaned before they are
+shared. Three kinds are never written again: settings Nightshift reads, lines people signed, and raw
+data of a shift. A copy Git already holds keeps what it says.
 
 Exit: 0 done · 1 refused · 2 usage

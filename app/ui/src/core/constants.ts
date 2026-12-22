@@ -51,6 +51,7 @@ export const QUERY_KEYS = {
   cleanHistory: (projectId: string) => ["health", projectId, "clean-history"] as const,
   sharing: (projectId: string) => ["health", projectId, "sharing"] as const,
   room: (projectId: string) => ["health", projectId, "room"] as const,
+  conversation: (projectId: string, label: string) => ["health", projectId, "conversation", label] as const,
   allCatalogs: ["catalogs"],
   catalogs: (place: string) => ["catalogs", place] as const,
   catalogEntry: (place: string, catalog: string, key: string) => ["catalogs", place, catalog, key] as const,

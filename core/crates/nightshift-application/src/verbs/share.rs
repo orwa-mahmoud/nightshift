@@ -5,7 +5,8 @@
 //! Nightshift's own block of `.nightshift/.gitignore`, keeps every line the person wrote, and
 //! checks the index again afterwards. Nothing here stages, untracks, commits, pushes or touches a
 //! remote. Shared rules, plans and catalogs that changed since the person accepted them are data
-//! until `--accept` records their revisions in the person's room.
+//! until `--accept` records their revisions in the person's room. A record that names this computer,
+//! by a path of it or a conversation's id, is listed, and written without it only by `--clean`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -14,6 +15,7 @@ use std::path::{Component, Path, PathBuf};
 use nightshift_domain::layout::{layout_version, RowKind};
 use nightshift_domain::lifecycle::FileClass;
 use nightshift_domain::sharing::{self, Category, Choice, Choices, Sensitive, Target};
+use nightshift_infra::shared_records::{self, Fixed, Holding};
 use nightshift_infra::sharing::{self as git_sharing, Repo, Tree};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
@@ -22,6 +24,8 @@ use serde_json::{json, Value};
 const USAGE: &str = include_str!("../../usage/share.txt");
 /// The name a probe gives one instance of a `*` segment, for a key with no instance on disk yet.
 const PROBE: &str = "_";
+/// The layout key of the folder that holds the filed shifts.
+const ARCHIVE: &str = "archive";
 
 fn fail(message: &str, code: u8) -> u8 {
     eprintln!("share: {message}");
@@ -121,9 +125,13 @@ impl Project {
     /// Why the state file `rel` should not leave the person's machine.
     fn sensitive(&self, rel: &str) -> Option<Sensitive> {
         let name = rel.rsplit('/').next().unwrap_or(rel);
-        sharing::by_name(name).or_else(|| {
+        let by_key = || {
             let key = self.key_of(rel)?;
             sharing::by_key(&key, self.classes.get(&key)?.lifecycle)
+        };
+        sharing::by_name(name).or_else(by_key).or_else(|| {
+            let (archive, _) = self.pattern(ARCHIVE)?;
+            sharing::is_filed_private(&archive, rel).then_some(Sensitive::Runtime)
         })
     }
 
@@ -134,13 +142,18 @@ impl Project {
         Ok((text, sharing::recorded(&block), block))
     }
 
-    /// The targets `choices` covers, in the order the block carries them out: categories first,
-    /// then the paths the person named, shallowest first.
+    /// The targets `choices` covers, in the order the block carries them out: categories first, then
+    /// the raw data a shared archive keeps personal, then the paths the person named, shallowest
+    /// first.
     fn targets(&self, choices: &Choices) -> Vec<Target> {
         let mut out = Vec::new();
+        let mut raw = Vec::new();
         for (category, choice) in &choices.categories {
             for key in category.keys() {
                 if let Some((path, dir)) = self.pattern(key) {
+                    if *key == ARCHIVE && *choice == Choice::Shared {
+                        raw.extend(sharing::filed_private(&path));
+                    }
                     out.push(Target {
                         path,
                         dir,
@@ -150,6 +163,7 @@ impl Project {
                 }
             }
         }
+        out.append(&mut raw);
         let mut named: Vec<(&String, &Choice)> = choices.paths.iter().collect();
         named.sort_by_key(|(p, _)| (p.split('/').count(), (*p).clone()));
         for (path, choice) in named {
@@ -430,8 +444,22 @@ pub(super) fn state(p: &Project) -> Result<Value, String> {
         "unfollowable": unfollowable,
         "reconstructable": reconstructable,
         "sensitive": sensitive,
+        "naming": naming(&shared_records::holding(&p.site, visible)?),
         "pulled": pulled(p, &tracked)?,
     }))
+}
+
+/// The records that name this computer, as the contract's `NamingRecord`s.
+fn naming(files: &[Holding]) -> Vec<Value> {
+    files
+        .iter()
+        .map(|f| {
+            json!({
+                "path": f.path, "paths": f.paths, "conversations": f.conversations,
+                "fixed": f.fixed.map(Fixed::word),
+            })
+        })
+        .collect()
 }
 
 /// The links in the shared Markdown records others cannot follow, and the records whose every
@@ -641,6 +669,7 @@ pub(super) fn change(
         })
         .filter(|rel| hidden(&after, rel))
         .collect();
+    let named = shared_records::holding(&p.site, files.iter().filter(|f| !hidden(&after, f)))?;
     let mut unexpected: Vec<String> = Vec::new();
     if apply {
         if p.repo.backup {
@@ -661,8 +690,78 @@ pub(super) fn change(
         "unexpected": unexpected,
         "unshareable": unshareable,
         "sensitive": sensitive,
+        "naming": naming(&named),
         "applied": apply,
     }))
+}
+
+/// What writing the records `asked` names (files, or folders for all they hold) without this
+/// computer's paths and conversation ids would do, or did with `apply`, as the contract's
+/// `CleaningAnswer`. A record of a named folder that is not to be written again is left.
+///
+/// # Errors
+/// A path named that is not a record, or one that is not to be written again; or a record that
+/// cannot be read or written.
+pub(super) fn clean(p: &Project, asked: &[String], apply: bool) -> Result<Value, String> {
+    let mut files: BTreeSet<&String> = BTreeSet::new();
+    let mut alone: BTreeSet<String> = BTreeSet::new();
+    for raw in asked {
+        let rel = sharing::inside_path(raw)?;
+        let below = format!("{rel}/");
+        let found = p
+            .tree
+            .files
+            .iter()
+            .filter(|f| **f == rel || f.starts_with(&below));
+        let before = files.len();
+        files.extend(found);
+        if files.len() == before && !p.tree.files.contains(&rel) && !p.is_dir(&rel) {
+            return Err(format!("{rel} is not a file or folder in .nightshift/"));
+        }
+        alone.insert(rel);
+    }
+    let (left, cleaning): (Vec<Holding>, Vec<Holding>) = shared_records::holding(&p.site, files)?
+        .into_iter()
+        .partition(|f| f.fixed.is_some() && !alone.contains(&f.path));
+    shared_records::check(&cleaning)?;
+    if apply {
+        let accepted = own_instructions(p)?;
+        shared_records::clean(&p.site, &cleaning)?;
+        keep_accepted(p, accepted)?;
+    }
+    Ok(json!({ "cleaning": naming(&cleaning), "left": naming(&left), "applied": apply }))
+}
+
+/// The shared instructions that stand at the revision the person accepted, and their room.
+fn own_instructions(p: &Project) -> Result<Option<(PathBuf, Vec<String>)>, String> {
+    let Some(room) = nightshift_infra::room::folder(p.site.workspace()) else {
+        return Ok(None);
+    };
+    let accepted = nightshift_infra::room::accepted(&room)?;
+    let own = instructions(p, &git_sharing::tracked(&p.repo)?)?
+        .into_iter()
+        .filter(|(rel, _, revision)| accepted.get(rel) == Some(revision))
+        .map(|(rel, _, _)| rel)
+        .collect();
+    Ok(Some((room, own)))
+}
+
+/// Keep the person's acceptance of the instructions in `own`, which only they cleaned since.
+fn keep_accepted(p: &Project, own: Option<(PathBuf, Vec<String>)>) -> Result<(), String> {
+    let Some((room, own)) = own else {
+        return Ok(());
+    };
+    let mut accepted = nightshift_infra::room::accepted(&room)?;
+    let before = accepted.clone();
+    for (rel, _, revision) in instructions(p, &git_sharing::tracked(&p.repo)?)? {
+        if own.contains(&rel) {
+            accepted.insert(rel, revision);
+        }
+    }
+    if accepted == before {
+        return Ok(());
+    }
+    nightshift_infra::room::record_accepted(&room, &accepted)
 }
 
 /// The lines `ns share` prints for a state.
@@ -704,6 +803,7 @@ fn print_state(v: &Value) {
     for x in list("sensitive") {
         println!("sensitive {} {}", s(&x["kind"]), s(&x["path"]));
     }
+    print_naming("names", &v["naming"]);
     for x in list("pulled") {
         let was = x["accepted"].as_str().unwrap_or("never");
         println!(
@@ -711,6 +811,41 @@ fn print_state(v: &Value) {
             s(&x["path"]),
             s(&x["revision"])
         );
+    }
+}
+
+/// One line for each record that names this computer: what it names, and why it is not one
+/// `--clean` writes again.
+fn print_naming(word: &str, records: &Value) {
+    for x in records.as_array().into_iter().flatten() {
+        let mut what = Vec::new();
+        if x["paths"] == true {
+            what.push("a path".to_owned());
+        }
+        match x["conversations"].as_u64().unwrap_or_default() {
+            0 => {}
+            1 => what.push("1 conversation".to_owned()),
+            n => what.push(format!("{n} conversations")),
+        }
+        let fixed = x["fixed"]
+            .as_str()
+            .map_or_default(|why| format!(" ({why}, never cleaned)"));
+        println!(
+            "{word} {}: {}{fixed}",
+            x["path"].as_str().unwrap_or_default(),
+            what.join(" and ")
+        );
+    }
+}
+
+fn print_clean(v: &Value) {
+    let applied = v["applied"] == true;
+    print_naming(if applied { "cleaned" } else { "cleans" }, &v["cleaning"]);
+    print_naming("leaves", &v["left"]);
+    if applied {
+        println!("applied paths and conversation ids of this computer were written out of these records; nothing was staged");
+    } else {
+        println!("preview nothing was changed: --apply writes these records");
     }
 }
 
@@ -747,6 +882,7 @@ fn print_change(v: &Value) {
             x["path"].as_str().unwrap_or_default()
         );
     }
+    print_naming("names", &v["naming"]);
     if !list("stillTracked").is_empty() || !list("unexpected").is_empty() {
         println!("explain ignoring a tracked file does not withdraw it: Git keeps the copies already committed, and the file stays tracked until you untrack it yourself");
     }
@@ -766,7 +902,14 @@ struct Asked {
     json: bool,
     set: Vec<(String, String)>,
     apply: bool,
-    accept: Option<Vec<String>>,
+    /// The paths `--accept` or `--clean` names, and which of them was asked.
+    paths: Option<(PathsVerb, Vec<String>)>,
+}
+
+/// The two requests that take paths.
+enum PathsVerb {
+    Accept,
+    Clean,
 }
 
 fn parse(args: &[String]) -> Result<Asked, u8> {
@@ -784,7 +927,17 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
             }
             "--json" => asked.json = true,
             "--apply" => asked.apply = true,
-            "--accept" => asked.accept = Some(Vec::new()),
+            "--accept" | "--clean" => {
+                if asked.paths.is_some() {
+                    return Err(fail("--accept and --clean are asked one at a time", 2));
+                }
+                let verb = if a == "--clean" {
+                    PathsVerb::Clean
+                } else {
+                    PathsVerb::Accept
+                };
+                asked.paths = Some((verb, Vec::new()));
+            }
             "--set" => {
                 let Some((target, choice)) = args.get(i + 1).and_then(|v| v.split_once('=')) else {
                     return Err(fail(
@@ -802,23 +955,31 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
             other if other.starts_with('-') => {
                 return Err(fail(&format!("unknown argument: {other}"), 2))
             }
-            path => match asked.accept.as_mut() {
-                Some(paths) => paths.push(path.to_owned()),
+            path => match asked.paths.as_mut() {
+                Some((_, paths)) => paths.push(path.to_owned()),
                 None => return Err(fail(&format!("unknown argument: {path}"), 2)),
             },
         }
         i += 1;
     }
-    if asked.accept.is_some() && (!asked.set.is_empty() || asked.apply) {
-        return Err(fail("--accept takes no --set or --apply", 2));
-    }
-    if asked.apply && asked.set.is_empty() {
-        return Err(fail("--apply needs a --set to carry out", 2));
-    }
-    Ok(asked)
+    let wrong = match &asked.paths {
+        Some((PathsVerb::Accept, _)) if !asked.set.is_empty() || asked.apply => {
+            Some("--accept takes no --set or --apply")
+        }
+        Some((PathsVerb::Clean, _)) if !asked.set.is_empty() => Some("--clean takes no --set"),
+        Some((PathsVerb::Clean, paths)) if paths.is_empty() => {
+            Some("--clean needs the files or folders to clean")
+        }
+        None if asked.apply && asked.set.is_empty() => {
+            Some("--apply needs a --set or a --clean to carry out")
+        }
+        _ => None,
+    };
+    wrong.map_or(Ok(asked), |why| Err(fail(why, 2)))
 }
 
-/// `ns share [--project DIR] [--json] [--set <target>=<choice>]... [--apply] | --accept [PATH]...`.
+/// `ns share [--project DIR] [--json] [--set <target>=<choice>]... [--apply] | --accept [PATH]... |
+/// --clean PATH... [--apply]`.
 /// Exit: 0 done · 1 refused · 2 usage.
 pub fn run(args: &[String]) -> u8 {
     let asked = match parse(args) {
@@ -830,17 +991,15 @@ pub fn run(args: &[String]) -> u8 {
         Ok(p) => p,
         Err(e) => return fail(&e, 1),
     };
-    let (answer, is_change) = if let Some(named) = &asked.accept {
-        (accept(&p, named), false)
-    } else if asked.set.is_empty() {
-        (state(&p), false)
-    } else {
-        (change(&p, &asked.set, asked.apply), true)
+    let (answer, print): (_, fn(&Value)) = match &asked.paths {
+        Some((PathsVerb::Accept, named)) => (accept(&p, named), print_state),
+        Some((PathsVerb::Clean, named)) => (clean(&p, named, asked.apply), print_clean),
+        None if asked.set.is_empty() => (state(&p), print_state),
+        None => (change(&p, &asked.set, asked.apply), print_change),
     };
     match answer {
         Ok(v) if asked.json => println!("{v}"),
-        Ok(v) if is_change => print_change(&v),
-        Ok(v) => print_state(&v),
+        Ok(v) => print(&v),
         Err(e) => return fail(&e, 1),
     }
     0

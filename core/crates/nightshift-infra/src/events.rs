@@ -8,6 +8,7 @@ use std::path::Path;
 use nightshift_domain::events::{merge, stream_name, Event, Kind, Merged};
 use serde_json::{Map, Value};
 
+use crate::shared_text::Shared;
 use crate::site::Site;
 
 /// What an event says, before it is given its id and time.
@@ -39,10 +40,39 @@ pub fn append_as(
     note: Note<'_>,
     id: Option<String>,
 ) -> io::Result<Option<Event>> {
+    append_shared(site, writer, note, id, crate::clock::epoch_now())
+}
+
+/// Append `note`, which tells what happened at `at`, to `writer`'s stream of `site`'s run: as a
+/// shared record tells it where Git shares the stream.
+fn append_shared(
+    site: &Site,
+    writer: &str,
+    note: Note<'_>,
+    id: Option<String>,
+    at: i64,
+) -> io::Result<Option<Event>> {
     let Some(dir) = site.path("events") else {
         return Ok(None);
     };
-    append_in(&dir, writer, note, id)
+    let Some(mut shared) = Shared::at(site, &dir.join(stream_name(writer))) else {
+        return append_dated(&dir, writer, note, id, at);
+    };
+    // The stream's name says that its id is a conversation's; the note's fields may only hold it.
+    let writer = shared.text(writer);
+    let (worker, reason) = (shared.text(note.worker), shared.text(note.reason));
+    let data = note
+        .data
+        .into_iter()
+        .map(|(name, value)| (name, shared.value(value)))
+        .collect();
+    let note = Note {
+        worker: &worker,
+        reason: &reason,
+        data,
+        ..note
+    };
+    append_dated(&dir, &writer, note, id, at)
 }
 
 /// Append `note` to `writer`'s stream in the events folder `dir`, as [`append_as`] does. A line
@@ -132,10 +162,7 @@ pub fn record(site: &Site, writer: &str, note: Note<'_>) {
 /// [`record`] for what happened at `at` and is only written down now.
 pub fn record_at(site: &Site, writer: &str, note: Note<'_>, at: i64) {
     let kind = note.kind.word();
-    let Some(dir) = site.path("events") else {
-        return;
-    };
-    if let Err(e) = append_dated(&dir, writer, note, None, at) {
+    if let Err(e) = append_shared(site, writer, note, None, at) {
         eprintln!("nightshift: the {kind} event was not recorded for {writer}: {e}");
     }
 }

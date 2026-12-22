@@ -1,5 +1,5 @@
 import type { ProjectsResponse } from "@contracts/projects";
-import type { PromoteAnswer, Room, SharingChangeAnswer, SharingState } from "@contracts/sharing";
+import type { CleaningAnswer, NamingRecord, PromoteAnswer, Room, SharingChangeAnswer, SharingState } from "@contracts/sharing";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { PERSON_CLICK_HEADER } from "@contracts/delegation";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -16,6 +16,9 @@ const RECEIPT = `${ROOT}/.nightshift/shifts/night/receipts/item-1.md`;
 const RULES = `${ROOT}/.nightshift/rules.md`;
 const NOTE = `${ROOT}/.nightshift/plans/notes.md`;
 
+const NAMES_COMPUTER: NamingRecord = { path: RECEIPT, paths: true, conversations: 2, fixed: null };
+const NAMING_SETTINGS: NamingRecord = { path: `${ROOT}/.nightshift/rules.json`, paths: true, conversations: 0, fixed: "settings" };
+
 const STATE: SharingState = {
   solo: true,
   categories: [
@@ -27,6 +30,7 @@ const STATE: SharingState = {
   reconstructable: [RULES],
   repository: `${ROOT}/.nightshift`,
   sensitive: [{ path: `${ROOT}/.nightshift/.env`, kind: "environment" }],
+  naming: [],
   pulled: [
     { path: RULES, category: "rules", revision: "b2c3", accepted: "a1b2" },
     { path: PLAN, category: "plans", revision: "f00d", accepted: null },
@@ -42,6 +46,7 @@ const PREVIEW: SharingChangeAnswer = {
   unexpected: [],
   unshareable: [RULES],
   sensitive: [],
+  naming: [NAMES_COMPUTER, NAMING_SETTINGS],
   applied: false,
 };
 
@@ -102,6 +107,7 @@ describe("Sharing", () => {
       if (url === "/api/projects/p1/sharing") return Response.json(STATE);
       if (url === "/api/projects/p1/sharing/change") return Response.json(bodyOf(body).apply === true ? APPLIED : PREVIEW);
       if (url === "/api/projects/p1/sharing/accept") return Response.json(STATE);
+      if (url === "/api/projects/p1/sharing/clean") return Response.json({ cleaning: [NAMES_COMPUTER], left: [], applied: true } satisfies CleaningAnswer);
       if (url === "/api/projects/p1/room") return Response.json(ROOM);
       if (url === "/api/projects/p1/room/history") return Response.json({ ...ROOM, history: true });
       if (url === "/api/projects/p1/room/promote") return Response.json(bodyOf(body).apply === true ? { ...PROMOTE_PREVIEW, applied: true } : PROMOTE_PREVIEW);
@@ -175,6 +181,28 @@ describe("Sharing", () => {
     expect(unexpected.getByText(".nightshift/shifts/night/shift.log")).toBeInTheDocument();
     expect(unexpected.getByText(/Take them out of Git yourself/)).toBeInTheDocument();
     expect(screen.getByTestId("sharing-applied")).toHaveTextContent("Others see the change once you commit and push it.");
+  });
+
+  it("shows which records a change would share name the computer, and cleans only the ones the person chose, before anything is applied", async () => {
+    const catalog = start();
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Where Receipts lives" }), "shared");
+    expect(screen.queryByTestId("sharing-naming")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Preview the change" }));
+    const [receipt, settings] = await screen.findAllByTestId("sharing-naming");
+    expect(receipt).toHaveTextContent("A path of your computer · 2 conversations");
+    expect(within(settings ?? document.body).queryByRole("checkbox")).toBeNull();
+    const refused = await catalog.execute({ key: "sharing.clean", args: { projectId: "p1", paths: [RECEIPT] }, idempotencyKey: "agent-clean" });
+    expect(refused.status).toBe("rejected");
+    const clean = screen.getByRole("button", { name: "Clean the selected" });
+    expect(clean).toBeDisabled();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Clean .nightshift/shifts/night/receipts/item-1.md" }));
+    expect(posts).toHaveLength(1);
+    await userEvent.click(clean);
+    await screen.findByTestId("sharing-cleaned");
+    expect(posts[1]).toEqual({ url: "/api/projects/p1/sharing/clean", body: { paths: [RECEIPT] } });
+    // The preview is read again, so what is left to clean is current; nothing is applied.
+    expect(posts[2]).toEqual({ url: "/api/projects/p1/sharing/change", body: { set: [{ target: "receipts", choice: "shared" }], apply: false } });
+    expect(clicked).toEqual([false, true, false]);
   });
 
   it("binds a pulled change only once the person accepts it, and accepts only what they picked", async () => {

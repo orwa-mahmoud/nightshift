@@ -9,7 +9,7 @@ use nightshift_domain::session_words::codex_identity_kind;
 use nightshift_infra::host_adapter::CODEX_READS_INPUT;
 use nightshift_infra::revival::{self, Revival};
 use nightshift_infra::shift_records::session_line;
-use nightshift_infra::{limits, progress, watch};
+use nightshift_infra::{hosts, limits, progress, watch};
 
 use super::{detail, Baseline, Clocked, Programs, Spawned, Watch, WatchHost};
 
@@ -249,10 +249,11 @@ impl WatchHost for Codex {
             w.log(&format!("watchman: revival returned after the session {how} — a fresh session; the punch list is the handover"));
             return;
         }
-        let thread = if id.is_empty() {
-            String::new()
+        let way = hosts::resume_command(w.host, &id, &w.project);
+        let thread = if way.is_empty() {
+            way
         } else {
-            format!(": codex resume {id}")
+            format!(": {way}")
         };
         w.log(&format!(
             "watchman: revival returned after the session {how} — the night continues{thread}"
@@ -269,8 +270,8 @@ impl WatchHost for Codex {
 
     fn resume_command(&self, w: &Watch) -> String {
         let id = w.session();
-        if !id.is_empty() && codex_identity_kind(&id) == "resumable" {
-            format!("codex resume {id}")
+        if codex_identity_kind(&id) == "resumable" {
+            hosts::resume_command(w.host, &id, &w.project)
         } else {
             String::new()
         }

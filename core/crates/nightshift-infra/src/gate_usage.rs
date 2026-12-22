@@ -481,6 +481,7 @@ pub fn usage_tick(site: &Site, label: &str) {
     if let Err(e) = receipts_index::write_index(site, false) {
         eprintln!("ns: the receipts index was not rewritten: {e}");
     }
+    crate::shared_records::settle(site);
 }
 
 /// When a tick of `label` after `since` was recorded late, its time, token total and hosts from

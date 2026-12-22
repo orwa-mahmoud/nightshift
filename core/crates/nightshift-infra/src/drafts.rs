@@ -18,7 +18,7 @@ use crate::named_files;
 use crate::paths::relative;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
-use crate::{ids, trail, write};
+use crate::{ids, shared_text, trail, write};
 
 /// How often a busy site lock is tried.
 const LOCK_TRIES: u32 = 50;
@@ -140,6 +140,8 @@ fn add_at(site: &Site, draft: &Draft, at: i64) -> Result<Kept, String> {
         return Err(format!("{} is not a folder", dir.display()));
     }
     let mut draft = draft.clone();
+    draft.title = told(site, &draft.title);
+    draft.body = told(site, &draft.body);
     keyed(site, &mut draft);
     if draft.created.is_empty() {
         draft.created = local_time(at, Precision::Second).unwrap_or_default();
@@ -148,6 +150,15 @@ fn add_at(site: &Site, draft: &Draft, at: i64) -> Result<Kept, String> {
     draft.id = nightshift_domain::decision::file_id(&file.to_string_lossy()).unwrap_or_default();
     write::replace(&file, &draft.text()).map_err(|e| io("writing", &file, &e))?;
     Ok(Kept { draft, file })
+}
+
+/// `text` as the site's draft files hold it.
+#[must_use]
+pub fn told(site: &Site, text: &str) -> String {
+    folder(site).map_or_else(
+        || text.to_owned(),
+        |dir| shared_text::kept(site, &dir.join("draft.md"), text),
+    )
 }
 
 /// Put the catalogs' keys where a draft names a label by the name people read.
@@ -247,7 +258,8 @@ pub fn put_in(site: &Site, kept: &mut Kept, file: &Path, name: &str) -> Result<S
     if let (Some(from), Some(to)) = (kept.file.parent(), file.parent()) {
         item.body = trail::moved(site, &item.body, from, to);
     }
-    let next = plan::insert_items(&text, &item.item(&id, &lines));
+    let item = shared_text::kept(site, file, &item.item(&id, &lines));
+    let next = plan::insert_items(&text, &item);
     write::replace(file, &next).map_err(|e| io("writing", file, &e))?;
     taken(kept, file, name, &id)?;
     Ok(id)

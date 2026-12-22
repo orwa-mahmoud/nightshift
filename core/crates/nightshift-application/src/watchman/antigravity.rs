@@ -1,6 +1,7 @@
 //! The Antigravity watchman: it watches the transcript the session record names, resumes the
 //! recorded conversation with `agy --conversation` first and starts a fresh `agy` otherwise.
 
+use nightshift_infra::hosts;
 use nightshift_infra::progress;
 use nightshift_infra::revival::{self, Revival};
 use nightshift_infra::shift_records::session_line;
@@ -110,11 +111,11 @@ impl WatchHost for Antigravity {
     }
 
     fn log_revived(&self, w: &Watch, how: &str) {
-        let id = w.session();
-        let thread = if id.is_empty() {
-            String::new()
+        let way = hosts::resume_command(w.host, &w.session(), &w.project);
+        let thread = if way.is_empty() {
+            way
         } else {
-            format!(": agy --conversation {id}")
+            format!(": {way}")
         };
         w.log(&format!(
             "watchman: revival returned after the session {how} — the night continues{thread}"
@@ -127,14 +128,5 @@ impl WatchHost for Antigravity {
 
     fn transcript(&self, w: &Watch) -> String {
         transcript(w)
-    }
-
-    fn resume_command(&self, w: &Watch) -> String {
-        let id = w.session();
-        if id.is_empty() {
-            String::new()
-        } else {
-            format!("agy --conversation {id}")
-        }
     }
 }

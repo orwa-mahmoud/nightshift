@@ -17,6 +17,12 @@
   "noticesFewer": "Show fewer",
   "noticeDismiss": "Dismiss",
   "noticesDismissAll": "Dismiss all",
+  "conversation": {
+    "show": "How to open the conversation",
+    "hide": "Hide",
+    "hint": "Run the command in a terminal, or open a link in its editor.",
+    "elsewhere": "This conversation ran on another computer, and it opens only there."
+  },
   "answer": {
     "label": "Answer",
     "approve": "Approve the default",

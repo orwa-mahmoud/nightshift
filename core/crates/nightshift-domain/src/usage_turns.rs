@@ -3,6 +3,8 @@
 //! `covered` being `label@mark` entries joined by `;`, with `label@open` for the item a turn ended
 //! inside until that item's session closes.
 
+use crate::shared_text::labels;
+
 /// A label or identity made safe to ride inside a covered list or a session-data field.
 #[must_use]
 pub fn enc(text: &str) -> String {
@@ -48,6 +50,21 @@ fn below(a: &str, b: &str) -> bool {
         (Ok(x), Ok(y)) => x < y,
         _ => a < b,
     }
+}
+
+/// Whether two identities, `host:conversation[:turn]`, name the same turn: written alike, or one
+/// with the conversation's label where the other has its whole id.
+#[must_use]
+pub fn same_turn(a: &str, b: &str) -> bool {
+    let parts = |identity: &str| {
+        let mut parts = identity.splitn(3, ':').map(str::to_owned);
+        [(); 3].map(|()| parts.next().unwrap_or_default())
+    };
+    if a == b {
+        return true;
+    }
+    let ([host_a, one, turn_a], [host_b, other, turn_b]) = (parts(a), parts(b));
+    host_a == host_b && turn_a == turn_b && (labels(&one, &other) || labels(&other, &one))
 }
 
 /// Whether the ledger already holds a turn.

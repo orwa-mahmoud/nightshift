@@ -11,8 +11,9 @@ import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { acceptPulled, changeSharing, readSharing, useSharing } from "./api";
+import { acceptPulled, changeSharing, cleanRecords, readSharing, useSharing } from "./api";
 import { pathInProject } from "./clean";
+import { cleanable, NamingList } from "./NamingList";
 import { Fold, Folded, Part, PathText, Row, SensitiveList, type Where } from "./parts";
 import { RoomPanel } from "./Room";
 import { type SharingSetting, pathsArgument, sharingSetArgument, shownChoice, targetsOf, withChoice } from "./sharing-choices";
@@ -24,6 +25,7 @@ const READ_KEY = "sharing.read";
 const PREVIEW_KEY = "sharing.preview";
 const APPLY_KEY = "sharing.apply";
 const ACCEPT_KEY = "sharing.accept";
+const CLEAN_KEY = "sharing.clean";
 
 const CHOICES: readonly SharingChoice[] = Object.values(SHARING_CHOICES);
 /** A path may also follow its category again; a category may not. */
@@ -222,7 +224,8 @@ const PulledList = ({ pulled, where, busy, onAccept }: Readonly<{ pulled: readon
 
 /**
  * Classic Sharing: what the project shares through Git and what stays personal, a change previewed
- * before it is applied, the pulled instructions waiting for acceptance, and the person's room.
+ * before it is applied, the records that name the person's computer, the pulled instructions
+ * waiting for acceptance, and the person's room.
  * Nothing here stages, untracks, commits, pushes or changes a remote.
  */
 export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
@@ -235,11 +238,15 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
   const [preview, setPreview] = useState<{ set: readonly SharingSetting[]; answer: SharingChangeAnswer } | null>(null);
   const [applied, setApplied] = useState<SharingChangeAnswer | null>(null);
   const [accepted, setAccepted] = useState(false);
+  const [cleaned, setCleaned] = useState(false);
   const projectPath = projectById(projects.data, projectId)?.path ?? null;
   const where: Where = (path) => pathInProject(projectPath, path);
   const state = sharing.data;
   const targets = state === undefined ? [] : targetsOf(state);
   const pulledPaths = (state?.pulled ?? []).map((one) => one.path);
+  // A previewed change also says which of the records it would share name the computer, so they can be cleaned first.
+  const naming = preview?.answer.naming ?? state?.naming ?? [];
+  const cleanPaths = cleanable(naming);
 
   const project = projectIdField(projectId);
   const setSchema = {
@@ -260,7 +267,7 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
       descriptor: {
         key: READ_KEY,
         kind: ACTION_KINDS.read,
-        description: "Read the project's sharing: each category and path, shared or personal, what Git holds for it, links others cannot follow, sensitive paths that would be shared, and pulled changes awaiting acceptance.",
+        description: "Read the project's sharing: each category and path, shared or personal, what Git holds for it, links others cannot follow, sensitive paths that would be shared, shared records that name this computer by a path or a conversation's id, and pulled changes awaiting acceptance.",
         projectArgument: "projectId",
         arguments: projectArguments(projectId),
       },
@@ -274,7 +281,7 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
       descriptor: {
         key: PREVIEW_KEY,
         kind: ACTION_KINDS.read,
-        description: "Preview a change of sharing by category or path: Nightshift's ignore block before and after, what it newly shares or keeps personal, tracked paths Git keeps in history, and sensitive paths. Changes nothing.",
+        description: "Preview a change of sharing by category or path: Nightshift's ignore block before and after, what it newly shares or keeps personal, tracked paths Git keeps in history, sensitive paths, and the records it would share that name this computer. Changes nothing.",
         projectArgument: "projectId",
         arguments: NO_ARGUMENTS,
         jsonSchema: changeSchema,
@@ -342,12 +349,51 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
     [projectId, pulledPaths.join("|"), queryClient],
   );
 
+  useAction(
+    () => ({
+      descriptor: {
+        key: CLEAN_KEY,
+        kind: ACTION_KINDS.write,
+        description: "Write the records named without what names this computer: its paths from the project or from ~, and each conversation by a label that still opens it for the person. Only a record the sharing or its preview lists can be named.",
+        projectArgument: "projectId",
+        arguments: NO_ARGUMENTS,
+        jsonSchema: {
+          type: "object",
+          properties: { projectId: project, paths: { type: "array", minItems: 1, items: { type: "string" } } },
+          required: ["projectId", "paths"],
+          additionalProperties: false,
+        },
+      },
+      personOnly: true,
+      isAvailable: () => cleanPaths.length > 0,
+      run: async (args) => {
+        const answer = await cleanRecords(projectId, { paths: pathsArgument(args.paths, cleanPaths) });
+        setCleaned(true);
+        if (preview !== null) setPreview({ set: preview.set, answer: await changeSharing(projectId, { set: preview.set, apply: false }) });
+        await refresh();
+        return answer;
+      },
+    }),
+    [projectId, cleanPaths.join("|"), preview, queryClient],
+  );
+
   const choose = (target: string, choice: SharingSetChoice) => {
     if (state === undefined) return;
     setDraft((before) => withChoice(state, before, target, choice));
     setPreview(null);
     setApplied(null);
   };
+
+  const namingList = (
+    <>
+      <NamingList naming={naming} where={where} busy={busy === CLEAN_KEY} onClean={(paths) => { setCleaned(false); void click(CLEAN_KEY, { projectId, paths }); }} />
+      {cleaned && (
+        <Alert color="teal" variant="light" role="status" data-testid="sharing-cleaned">
+          {t("sharing.naming.cleaned")}
+        </Alert>
+      )}
+    </>
+  );
 
   return (
     <Section title={t("sharing.title")}>
@@ -388,6 +434,7 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
               {preview !== null && (
                 <Part title={t("sharing.change")}>
                   <ChangeView answer={preview.answer} where={where} />
+                  {namingList}
                   <Group>
                     <Button loading={busy === APPLY_KEY} onClick={() => void click(APPLY_KEY, { projectId, set: preview.set })}>
                       {t("sharing.apply")}
@@ -428,6 +475,7 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
                 </Part>
               )}
               <SensitiveList testId="sharing-sensitive" paths={state.sensitive} where={where} />
+              {preview === null && namingList}
               {accepted && (
                 <Alert color="teal" variant="light" role="status" data-testid="sharing-accepted">
                   {t("sharing.accepted")}

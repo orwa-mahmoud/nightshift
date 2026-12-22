@@ -9,10 +9,11 @@ use nightshift_domain::allowance::{
     self as said, changes, last_readings, Observation, Origin, Seen, Source,
 };
 use nightshift_domain::allowance::{Availability, Reading};
+use nightshift_domain::events::stream_name;
 
 use crate::host_adapter::HostAdapter;
 use crate::site::Site;
-use crate::{clock, events};
+use crate::{archive, clock, conversations, events};
 
 /// The end of a record the readers look at: what the host said since the last tool call.
 const TAIL_BYTES: u64 = 262_144;
@@ -180,11 +181,17 @@ fn write(
         return Ok(());
     };
     let stream = stream();
+    let label;
+    let mut seen = seen.clone();
+    if archive::shares(site, &dir.join(stream_name(&stream))) {
+        label = conversations::remember(site, &seen.source.host, seen.worker)?;
+        seen.worker = &label;
+        seen.source = Source::new(&seen.source.host, seen.source.account.as_deref(), &label);
+    }
     let history: Vec<Observation> = events::read_stream(&dir, &stream)?
         .iter()
         .filter_map(Observation::of)
         .collect();
-    let mut seen = seen.clone();
     if seen.source.account.is_none() {
         if let Some(source) = said::settled(&history, &seen.source.host, seen.worker) {
             seen.source = source;
