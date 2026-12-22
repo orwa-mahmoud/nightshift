@@ -70,16 +70,6 @@ answered:
 Leave it.
 `;
 
-const cleanEnv = (): NodeJS.ProcessEnv => {
-  const env = { ...process.env };
-  delete env.NIGHTSHIFT_WORKSPACE;
-  delete env.NIGHTSHIFT_SHIFT;
-  return env;
-};
-
-const ns = (verb: string, project: string, args: readonly string[]) =>
-  run(...nsCommand([verb, "--project", project, ...args]), { cwd: project, env: cleanEnv() });
-
 const seedProject = async (root: string): Promise<string> => {
   const project = join(root, "work");
   const state = join(project, ".nightshift");
@@ -108,6 +98,15 @@ describe("plans and decisions", () => {
   let direct: string;
   let harborId: string;
   let projectId: string;
+  /** The home and the settings folder the app runs with; a command from the terminal has the same. */
+  let person: Record<string, string>;
+
+  const ns = (verb: string, folder: string, args: readonly string[]) => {
+    const env = { ...process.env, ...person };
+    delete env.NIGHTSHIFT_WORKSPACE;
+    delete env.NIGHTSHIFT_SHIFT;
+    return run(...nsCommand([verb, "--project", folder, ...args]), { cwd: folder, env });
+  };
 
   const call = async (method: string, path: string, body?: unknown) => {
     const response = await fetch(`${app.url}${path}`, {
@@ -124,7 +123,8 @@ describe("plans and decisions", () => {
     direct = join(root, "direct");
     await cp(project, direct, { recursive: true });
     const config = await registerProjects(root, [harbor, project]);
-    const env = { HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: plugin };
+    person = { HOME: root, XDG_CONFIG_HOME: config };
+    const env = { ...person, NIGHTSHIFT_PLUGIN_ROOT: plugin };
     // What a plan may name depends on the agents installed, so the test brings its own.
     const agents = await fakeAgentPath(join(root, "bin"), "claude", join(root, "agent-args.json"));
     app = await startServer({ ...env, ...agents });
@@ -300,7 +300,7 @@ describe("plans and decisions", () => {
     expect(templates.items.map((entry) => entry.key)).toEqual(["recommended"]);
     const missing = await call("GET", `/api/projects/${harborId}/plans/no-such-plan`);
     expect(missing.status).toBe(404);
-    expect(await missing.json()).toEqual({ error: ERROR_CODES.notFound });
+    expect(await missing.json()).toEqual({ error: ERROR_CODES.notFound, detail: expect.stringContaining("no-such-plan") as string });
   });
 
   it("changes a plan, a decision and who does the work the way ns does", async () => {

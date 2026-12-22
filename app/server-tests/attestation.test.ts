@@ -50,6 +50,8 @@ describe("attributed actions over HTTP", () => {
     await writeFile(join(state, "state-version"), "4\n");
     await writeFile(join(state, "rules.json"), await readFile(join(pluginRoot, "config/nightshift-rules-template.json")));
     await writeFile(join(state, "plans/night/punch-list.md"), PLAN);
+    await mkdir(join(state, "shifts/night"), { recursive: true });
+    await writeFile(join(state, "shifts/night/punch-list.md"), PLAN);
     config = join(root, "config");
     await mkdir(join(config, "nightshift"), { recursive: true });
     await writeFile(join(config, "nightshift", "projects.md"), `${project}\n`);
