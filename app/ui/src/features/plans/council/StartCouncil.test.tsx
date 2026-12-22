@@ -53,7 +53,7 @@ const start = () => {
 };
 
 const pick = async (name: string, option: string) => {
-  await userEvent.click(screen.getByRole("combobox", { name }));
+  await userEvent.click(await screen.findByRole("combobox", { name }));
   await userEvent.click(await screen.findByRole("option", { name: option }));
 };
 
