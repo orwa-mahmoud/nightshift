@@ -27,7 +27,7 @@ import { SHIFTS_PAGE_PATHS } from "./paths";
 import { PauseLine } from "./PausedShift";
 import { byStanding, withAgents } from "./shift-insights";
 import { ShiftCard, shiftColumns } from "./shift-list";
-import { isArchivable, isPaused, standingKey, STANDING_COLOURS, standingOf } from "./standing";
+import { isArchivable, isPaused, LIVE_STANDINGS, placeInList, standingKey, STANDING_COLOURS, standingOf } from "./standing";
 import { enumOf, projectIdField, textListArgument } from "@shared/catalog/arguments";
 
 /** The catalog action that archives shifts of the Shifts tab, one or several. */
@@ -60,7 +60,8 @@ const standingColumn = (t: TFunction<typeof NAMESPACES.shifts>, works: ReadonlyM
   key: "state",
   header: t("columns.standing"),
   sortable: true,
-  filter: { type: "select", external: true, options: Object.values(SHIFT_STATES).map((state) => ({ value: state, label: t(`state.${state}`) })) },
+  sortValue: placeInList,
+  filter: { type: "select", external: true, options: LIVE_STANDINGS.map((standing) => ({ value: standing, label: t(`state.${standing}`) })), getValue: standingOf },
   accessor: (shift) => <StandingCell shift={shift} work={works.get(shift.id)} />,
 });
 

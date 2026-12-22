@@ -48,6 +48,14 @@ export const STANDING_COLOURS: Readonly<Record<Standing, string>> = {
   [GONE]: "red",
 };
 
+/** What asks for a person's eye first: the shifts at work and those whose agent is gone, then the paused ones, those that wait to start, and the finished. */
+const PLACES_IN_LIST: Readonly<Record<Standing, number>> = { [SHIFT_STATES.armed]: 0, [GONE]: 0, [SHIFT_STATES.stopped]: 1, [SHIFT_STATES.notArmed]: 2, [SHIFT_STATES.ended]: 3, [UNFINISHED]: 3 };
+
+export const placeInList = (shift: Parameters<typeof standingOf>[0]): number => PLACES_IN_LIST[standingOf(shift)];
+
+/** Every way a shift that is not filed can stand, in the order a list shows them. */
+export const LIVE_STANDINGS: readonly Standing[] = [SHIFT_STATES.armed, GONE, SHIFT_STATES.stopped, SHIFT_STATES.notArmed, SHIFT_STATES.ended];
+
 /** Whether a shift never started and has items to do, as after a start whose agent did not come up. */
 export const isUnstarted = (shift: Counted): boolean => isIdle(shift) && shift.ticked === 0;
 
