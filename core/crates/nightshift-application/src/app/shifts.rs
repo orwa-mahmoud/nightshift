@@ -584,7 +584,7 @@ fn open_decisions(project: &Path, shift: &Shift) -> Result<Vec<review::OpenDecis
 
 /// When the shift's checks run and where they stand, for its page: the cadence, when they last ran,
 /// how many items are done since, and whether they are due. `None` when the shift leaves the cadence
-/// to words of its own, or names no check.
+/// to words of its own, or names no check though it asks for some.
 ///
 /// # Errors
 /// The shift's records cannot be read.
@@ -598,7 +598,8 @@ pub fn checking(project: &Path, shift: &Shift) -> Result<Option<Value>, RecordEr
     let Some(checks) = nightshift_infra::pulse::checks::checks_of(&site, &punch) else {
         return Ok(None);
     };
-    if gates.is_empty() {
+    // With no check named there is no cadence to tell, except that none was asked for.
+    if gates.is_empty() && checks != nightshift_domain::shift_choices::Checks::Never {
         return Ok(None);
     }
     let events = nightshift_domain::events::merge(&event_streams(&table, &shift.dir)?).events;
