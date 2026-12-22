@@ -208,6 +208,7 @@ impl Chat {
                     &Event::Error("the conversation could not be started again".into()),
                 );
             }
+            self.let_turn_go(id);
             self.set_state(id, State::Ended);
         }
     }

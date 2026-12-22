@@ -2,6 +2,7 @@
 //! and how its state moves as the agent works.
 
 use nightshift_infra::agent_process;
+use nightshift_infra::app_store::KeptEvent;
 
 use super::{domain, json, mpsc, now, value, Chat, Event, Instant, State, Summary, Value};
 
@@ -133,7 +134,7 @@ impl Chat {
         if event.passes_by() {
             return;
         }
-        self.keep_event(id, event, &summary, seq, turn, &at);
+        self.keep_event(id, event, seq, turn, &at);
         // The turn is over: the person's late answers go next, then what waits in the line, unless the person has to act
         // first; those messages would be refused as this one was, so they keep waiting.
         if matches!(event, Event::TurnEnd { .. })
@@ -194,24 +195,36 @@ impl Chat {
     }
 
     /// Keeps an event that does not pass by: in the store, numbered, and as transcript lines.
-    pub(super) fn keep_event(
-        &self,
-        id: &str,
-        event: &Event,
-        summary: &Summary,
-        seq: i64,
-        turn: i64,
-        at: &str,
-    ) {
-        let kept = nightshift_infra::app_store::KeptEvent {
+    pub(super) fn keep_event(&self, id: &str, event: &Event, seq: i64, turn: i64, at: &str) {
+        let kept = Self::kept(event, seq, turn, at);
+        let ends = matches!(event, Event::TurnEnd { .. } | Event::Interrupted { .. });
+        let written = self.with_store(|store| {
+            if ends && store.end_turn(id, agent_process::this_app(), Some(&kept))? {
+                return Ok(());
+            }
+            store.append_event(id, &kept)
+        });
+        if let Err(e) = written {
+            eprintln!("ns ui: keeping a chat event of {id} failed: {e:?}");
+        }
+        self.transcribe(id, event, at);
+    }
+
+    /// The event as the store keeps it.
+    pub(super) fn kept(event: &Event, seq: i64, turn: i64, at: &str) -> KeptEvent {
+        KeptEvent {
             seq,
             turn,
             at: at.to_owned(),
             json: Self::event_json(event).to_string(),
-        };
-        if let Err(e) = self.with_store(|store| store.append_event(id, &kept)) {
-            eprintln!("ns ui: keeping a chat event of {id} failed: {e:?}");
         }
+    }
+
+    /// Keeps an event as lines of the conversation's transcript.
+    pub(super) fn transcribe(&self, id: &str, event: &Event, at: &str) {
+        let Ok(summary) = self.session(id) else {
+            return;
+        };
         let lines = domain::transcript_lines(event, at, &summary.host);
         if !lines.is_empty() {
             if let Err(e) = self.append(id, &lines) {
@@ -232,14 +245,8 @@ impl Chat {
                 return;
             }
             l.stored.summary.state = state;
-            if state == State::Working {
-                l.stored.app = Some(agent_process::this_app().to_owned());
-            }
-            l.stored.clone()
+            l.stored.summary.clone()
         };
-        self.publish(&changed.summary, &Event::State(state), None, &now());
-        if let Err(e) = self.save(&changed) {
-            eprintln!("ns ui: saving the chat session {id} failed: {e:?}");
-        }
+        self.publish(&changed, &Event::State(state), None, &now());
     }
 }

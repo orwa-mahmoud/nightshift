@@ -20,7 +20,7 @@ list yet. Opening a page starts no work.
 One app serves every project and every agent. When it is running already, `ns ui` opens that one and ends.
 When none runs, the command becomes the app and stays until you stop it. An agent that is answering then goes
 no further than the command it is running, and its conversation says, once the app is open again, that the
-reply broke off.
+reply broke off. A message you send there before that command has ended waits for it, then goes.
 
 The link it prints signs one browser in, once, so keep it to yourself; run `ns ui` again for another. The
 browser gets a session of its own, which the page keeps and sends to this app alone, and which ends when the

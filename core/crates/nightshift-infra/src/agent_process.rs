@@ -80,15 +80,11 @@ pub fn keep_in(app_folder: &Path) {
     }
 }
 
-/// Whether an agent `app` started is still at work; for an app that no record names, any agent
-/// that another app than this one started.
+/// Whether an agent `app` started is still at work, as the roll in `app_folder` says; for an app
+/// that no record names, any agent that another app than this one started.
 #[must_use]
-pub fn agent_at_work(app: Option<&str>) -> bool {
-    KEPT.get().is_some_and(|roll| at_work_on(roll, app))
-}
-
-fn at_work_on(roll: &Path, app: Option<&str>) -> bool {
-    on_roll(roll).any(|(_, agent, its_app)| {
+pub fn agent_at_work(app_folder: &Path, app: Option<&str>) -> bool {
+    on_roll(&app_folder.join(ROLL)).any(|(_, agent, its_app)| {
         app.map_or_else(|| its_app != this_app(), |a| a == its_app) && runs(&agent)
     })
 }
@@ -235,7 +231,7 @@ pub fn spawn(
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{at_work_on, keep_in, named, this_app, ROLL};
+    use super::{agent_at_work, keep_in, named, this_app, ROLL};
 
     #[test]
     fn an_agent_left_by_an_app_that_is_gone_is_ended_and_one_of_a_living_app_is_not() {
@@ -257,11 +253,11 @@ mod tests {
         let gone_app = "999999 Thu Jan  1 00:00:00 1970";
         let gone = enter("left", left.id(), gone_app);
         let held = enter("kept", kept.id(), this_app());
-        assert!(at_work_on(&roll, Some(gone_app)) && at_work_on(&roll, None));
+        assert!(agent_at_work(&folder, Some(gone_app)) && agent_at_work(&folder, None));
         keep_in(&folder);
         assert!(!left.wait().expect("it ended").success());
-        assert!(!at_work_on(&roll, Some(gone_app)) && !at_work_on(&roll, None));
-        assert!(at_work_on(&roll, Some(this_app())));
+        assert!(!agent_at_work(&folder, Some(gone_app)) && !agent_at_work(&folder, None));
+        assert!(agent_at_work(&folder, Some(this_app())));
         // The next start finds the ended one gone and takes it off the roll.
         keep_in(&folder);
         assert!(!gone.exists() && held.exists());
