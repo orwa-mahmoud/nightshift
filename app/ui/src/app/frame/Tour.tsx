@@ -161,11 +161,11 @@ export const Tour = () => {
               <span key={each.id} className={classes.dot} data-state={dotState(index, at)} />
             ))}
           </Group>
-          <Group justify="space-between" wrap="nowrap" gap="xs">
+          <Group justify="space-between" gap="xs">
             <Text size="xs" c="dimmed">
               {t("tour.step", { at: at + 1, of: STOPS.length })}
             </Text>
-            <Group gap="xs" wrap="nowrap">
+            <Group gap="xs" justify="flex-end" ms="auto">
               {!last && (
                 <Button variant="subtle" color="gray" onClick={close}>
                   {t("tour.skip")}

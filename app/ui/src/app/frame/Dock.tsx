@@ -282,8 +282,8 @@ const CollapsedDock = ({ navRef, side, dir, drag, grip, onExpand }: Readonly<Col
 
 /**
  * The dock: one row or column of entries at the bottom, top, left or right. A person drags it by its
- * grip, and it follows the pointer with an outline on the side it will land on, or picks the side from
- * its menu, and can collapse it or let it hide until the pointer reaches that edge. Escape drops a drag
+ * grip, and it follows the pointer with an outline on the side it will land on, or picks the side in
+ * Settings, and can collapse it or let it hide until the pointer reaches that edge. Escape drops a drag
  * where it started. On a phone-sized screen it stays at the bottom.
  */
 export const Dock = ({ entries, side: chosenSide, visibility, onChange }: Readonly<Props>) => {
@@ -338,7 +338,8 @@ export const Dock = ({ entries, side: chosenSide, visibility, onChange }: Readon
         <div role="toolbar" aria-orientation={vertical ? "vertical" : "horizontal"} className={classNames(classes.toolbar, vertical ? classes.vertical : classes.horizontal)} onKeyDown={onKeyDown}>
           {!phone && (
             <Tooltip label={t("dock.grip")}>
-              <ActionIcon variant="transparent" size="md" aria-label={t("dock.grip")} className={classes.grip} {...grip}>
+              {/* A key press moves nothing, so Tab passes it: Settings has the side to pick. */}
+              <ActionIcon variant="transparent" size="md" tabIndex={-1} aria-label={t("dock.grip")} className={classes.grip} {...grip}>
                 <IconGripVertical size={16} style={vertical ? undefined : { transform: "rotate(90deg)" }} />
               </ActionIcon>
             </Tooltip>
