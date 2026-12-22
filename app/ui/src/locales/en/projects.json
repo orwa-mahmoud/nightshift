@@ -283,7 +283,8 @@
       "link-waits": "Its link leads to a folder outside the project, and you have not accepted it yet.",
       "used-by-others": "The same folder is needed by {{projects}}.",
       "not-records": "The folder chosen for its records holds other files, so nothing in it is deleted.",
-      "unsafe": "The folder with its records only links to another one, or holds more than the records, so the app does not delete it."
+      "unsafe": "The folder with its records only links to another one, or holds more than the records, so the app does not delete it.",
+      "install-open": "A shift began installing something and that is not settled. What undoes it is in this folder, so finish or undo the install first; the project's Health page says how."
     },
     "atWork": "Work is going on in this project. To delete its files, stop this first:",
     "folder": "This folder is deleted, with everything in it:",
