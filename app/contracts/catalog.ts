@@ -76,9 +76,9 @@ export interface ActionCall {
   readonly byPerson?: boolean;
 }
 
-/** The project a call acts on: the one its arguments name, or the one of the open record its action is on; null when it says neither. */
+/** The project a call acts on: the one of the open record its action is on, whatever the arguments say, or the one they name; null when it says neither. */
 export const projectNamedBy = (call: Pick<ActionCall, "args">, descriptor: Pick<ActionDescriptor, "projectArgument" | "on">): string | null =>
-  [call.args[descriptor.projectArgument ?? "projectId"], descriptor.on?.projectId].find((id): id is string => typeof id === "string" && id !== "") ?? null;
+  [descriptor.on?.projectId, call.args[descriptor.projectArgument ?? "projectId"]].find((id): id is string => typeof id === "string" && id !== "") ?? null;
 
 export const RECEIPT_STATUSES = {
   executed: "executed",

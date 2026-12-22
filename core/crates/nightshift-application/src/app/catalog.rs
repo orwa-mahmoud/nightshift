@@ -75,8 +75,8 @@ pub struct Caller {
 
 impl Caller {
     /// The call `key` this caller makes with `args`, as the delegations are asked about it: in the
-    /// project the call names, or the one of the open record its action is `on`, or else the
-    /// session's own, and for the session it names, when it relays to one.
+    /// project of the open record its action is `on`, whatever the call says, or the one the call
+    /// names, or else the session's own, and for the session it names, when it relays to one.
     #[must_use]
     pub fn request(&self, key: &str, args: &Value, on: &Value) -> Request {
         let named = |said: &Value, field: &str| {
@@ -88,8 +88,8 @@ impl Caller {
         Request {
             representative: self.representative.clone(),
             action: key.to_owned(),
-            project_id: named(args, "projectId")
-                .or_else(|| named(on, "projectId"))
+            project_id: named(on, "projectId")
+                .or_else(|| named(args, "projectId"))
                 .or_else(|| self.project_id.clone()),
             session_id: named(args, "sessionId"),
             conversation: Some(self.session_id.clone()),
@@ -715,11 +715,11 @@ mod tests {
         let on = json!({ "projectId": "p2", "councilId": "c1" });
         let project =
             |args: &Value, on: &Value| caller.request("council.stop", args, on).project_id;
+        let named = json!({ "projectId": "p3" });
         assert_eq!(project(&json!({}), &on).as_deref(), Some("p2"));
-        assert_eq!(
-            project(&json!({ "projectId": "p3" }), &on).as_deref(),
-            Some("p3")
-        );
+        // Naming another project never moves the change out of its record's own.
+        assert_eq!(project(&named, &on).as_deref(), Some("p2"));
+        assert_eq!(project(&named, &Value::Null).as_deref(), Some("p3"));
         assert_eq!(project(&json!({}), &Value::Null).as_deref(), Some("p1"));
     }
 
