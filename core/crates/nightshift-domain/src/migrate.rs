@@ -169,8 +169,14 @@ fn line(r: &Record) -> Option<String> {
 #[must_use]
 pub fn render(plan: &[Record], apply: bool) -> String {
     let mut out = String::new();
-    for told in plan.iter().filter_map(line) {
-        put!(out, "  {told}\n");
+    let told: Vec<String> = plan.iter().filter_map(line).collect();
+    // One page can hold the same link many times over.
+    for same in told.chunk_by(|a, b| a == b) {
+        match same {
+            [one] => put!(out, "  {one}\n"),
+            [first, ..] => put!(out, "  {first} ({} times)\n", same.len()),
+            [] => {}
+        }
     }
     let changes = plan.iter().any(Record::changes);
     let stays = plan.iter().any(|r| matches!(r, Record::Stays(..)));
