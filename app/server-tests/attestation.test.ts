@@ -102,10 +102,11 @@ describe("attributed actions over HTTP", () => {
       expect(refused.status).toBe(HTTP_STATUS.forbidden);
       expect(((await refused.json()) as { error: string }).error).toBe(ERROR_CODES.forbiddenOrigin);
     }
-    expect((await keys()).keys).toEqual([]);
+    expect(await keys()).toEqual({ person: null, keys: [] });
 
     expect((await change({ op: "register", label: "laptop", person: "alice" })).status).toBe(HTTP_STATUS.ok);
-    const [laptop] = (await keys()).keys;
+    const { person, keys: [laptop] } = await keys();
+    expect(person).toBe("alice");
     expect(laptop).toMatchObject({ person: "alice", kind: "device", mine: true, trusted: true, trustedByMe: true, revokedAt: null, authorizedBy: null });
     expect(laptop?.fingerprint).toMatch(/^SHA256:/);
 

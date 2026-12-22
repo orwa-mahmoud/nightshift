@@ -119,7 +119,7 @@ describe("the signatures page", () => {
       if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: PROJECT, name: "harbor", path: "/work/harbor", state: "ready" }] });
       if (url === path(ATTESTATION_PATHS.verify)) return json({ actions, missingHistory, incomplete: true });
       if (url === path(ATTESTATION_PATHS.alerts)) return json({ actions: alerts });
-      if (url === path(ATTESTATION_PATHS.keys)) return json({ keys });
+      if (url === path(ATTESTATION_PATHS.keys)) return json({ person: keys.find((key) => key.mine)?.person ?? null, keys });
       if (url === path(PLAN_PATHS.settings)) return json({ settings: [{ name: "signing.require", value: required }] });
       if (url === "/api/chat/sessions") return json({ hosts: ["claude"], sessions: [{ id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "chat", projectId: null, shiftId: null, title: "Release helper", state: "idle", createdAt: "2026-12-13T08:00:00Z" }] });
       return json({ settings: {}, hasOwnBackground: false });
@@ -230,7 +230,7 @@ describe("the signatures page", () => {
     await waitFor(() => { expect(keyChanges()).toHaveLength(4); });
 
     expect(keyChanges()).toEqual([
-      { op: "register", label: "work laptop" },
+      { op: "register", label: "work laptop", person: keyOf("k1").person },
       { op: "rotate", keyId: "k1" },
       { op: "revoke", keyId: "k1" },
       { op: "revoke", keyId: "k1", uncertainSince: new Date("2026-12-10T08:30").toISOString() },
@@ -241,9 +241,16 @@ describe("the signatures page", () => {
   it("says what signing is for and offers the first key while nothing is signed", async () => {
     open();
     await userEvent.click(await screen.findByRole("button", { name: "Register this device's key" }));
-    expect(await screen.findByTestId("key-form")).toHaveAttribute("data-op", "register");
+    const form = await screen.findByTestId("key-form");
+    expect(form).toHaveAttribute("data-op", "register");
     expect(screen.queryByTestId("alerts")).toBeNull();
     expect(screen.queryByRole("button", { name: "Grant an agent a key" })).toBeNull();
+    // The first key needs the name the person signs with.
+    await userEvent.type(within(form).getByRole("textbox", { name: /Name for this device/ }), "laptop");
+    expect(within(form).getByRole("button", { name: "Register" })).toBeDisabled();
+    await userEvent.type(within(form).getByRole("textbox", { name: /Your name/ }), "Sam");
+    await userEvent.click(within(form).getByRole("button", { name: "Register" }));
+    await waitFor(() => { expect(keyChanges()).toEqual([{ op: "register", label: "laptop", person: "Sam" }]); });
   });
 
   it("offers rotate and revoke only on the person's own keys, and says when trust reaches a key through another", async () => {

@@ -130,6 +130,8 @@
     "trustedThrough": "Trusted through a key you trust"
   },
   "forms": {
+    "person": "Your name",
+    "personHint": "Shown beside everything you sign, in every project. It stays the same afterwards.",
     "label": "Name for this device",
     "labelHint": "Such as the laptop's name. The key is made and kept on this device; it never enters the project.",
     "registerSend": "Register",

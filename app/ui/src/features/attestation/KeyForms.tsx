@@ -39,14 +39,18 @@ const Buttons = ({ busy, disabled, label, danger = false, onSend, onCancel }: Re
 
 const Problem = ({ problem }: Readonly<{ problem: string | null }>) => (problem === null ? null : <StateView state={{ kind: "failed", message: problem }} />);
 
-const RegisterForm = ({ busy, problem, onSend, onCancel }: Readonly<FormProps>) => {
+/** A new key for this device. The first one also asks for the name the person signs with. */
+const RegisterForm = ({ person, busy, problem, onSend, onCancel }: Readonly<FormProps & { person: string | null }>) => {
   const { t } = useTranslation(NAMESPACES.attestation);
   const [label, setLabel] = useState("");
+  const [name, setName] = useState("");
+  const signer = person ?? name.trim();
   return (
     <Stack gap="sm" data-testid="key-form" data-op="register">
+      {person === null && <TextInput label={t("forms.person")} description={t("forms.personHint")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} required />}
       <TextInput label={t("forms.label")} description={t("forms.labelHint")} value={label} onChange={(event) => { setLabel(event.currentTarget.value); }} required />
       <Problem problem={problem} />
-      <Buttons busy={busy} disabled={label.trim() === ""} label={t("forms.registerSend")} onSend={() => { onSend({ op: "register", label: label.trim() }); }} onCancel={onCancel} />
+      <Buttons busy={busy} disabled={label.trim() === "" || signer === ""} label={t("forms.registerSend")} onSend={() => { onSend({ op: "register", label: label.trim(), person: signer }); }} onCancel={onCancel} />
     </Stack>
   );
 };
@@ -155,10 +159,10 @@ const GrantForm = ({ projectId, busy, problem, onSend, onCancel }: Readonly<Form
 };
 
 /** The form for the change the person opened; each sends only on its own button. */
-export const KeyForm = ({ editing, projectId, ...props }: Readonly<FormProps & { editing: KeyEditing; projectId: string }>) => {
+export const KeyForm = ({ editing, projectId, person, ...props }: Readonly<FormProps & { editing: KeyEditing; projectId: string; person: string | null }>) => {
   switch (editing.op) {
     case "register":
-      return <RegisterForm {...props} />;
+      return <RegisterForm person={person} {...props} />;
     case "grant":
       return <GrantForm projectId={projectId} {...props} />;
     case "rotate":

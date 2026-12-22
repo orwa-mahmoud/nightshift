@@ -1127,5 +1127,5 @@ pub fn keys(ctx: &Context<'_>) -> Done<Value> {
             })
         })
         .collect();
-    Ok(json!({ "keys": keys }))
+    Ok(json!({ "person": store.person, "keys": keys }))
 }
