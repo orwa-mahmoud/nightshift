@@ -130,7 +130,6 @@ const BoardView = ({ projectId, board, participants, change }: Readonly<{ projec
     <Stack gap="md" data-testid="board" data-revision={board.revision}>
       <Text size="xs" c="dimmed">
         {board.councilId === null ? t("board.alone") : t("board.withCouncil")}
-        {board.planRevision !== null && ` ${t("council.revision", { revision: board.planRevision })}`}
       </Text>
       <Divider label={t("board.workflow.label")} labelPosition="left" />
       <WorkflowEditor stages={board.workflow} name={t("board.workflow.board")} onChange={(stages) => { void workflow.run(() => change({ op: "workflow", stages })); }} />

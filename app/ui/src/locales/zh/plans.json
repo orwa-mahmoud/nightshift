@@ -91,7 +91,6 @@
     "listFailed": "无法读取这个项目的评议会。",
     "busy": "正在进行一轮讨论",
     "discussion": "讨论",
-    "revision": "计划修订版 {{revision}}",
     "followsCouncil": "与评议会相同",
     "start": {
       "label": "召开评议会",
@@ -228,10 +227,10 @@
       "answered": "{{participant}}在其他人之后回答了问题 {{question}}",
       "changed": "改变了立场",
       "kept": "保持了立场",
-      "edited": "{{participant}}将计划从修订版 {{from}} 编辑为 {{to}}",
-      "editRefused": "{{participant}}的编辑被拒绝：它基于较旧的修订版 {{from}}",
+      "edited": "{{participant}}编辑了计划",
+      "editRefused": "{{participant}}的编辑被拒绝：它基于较旧的计划",
       "editRefusedHint": "参与者读取计划后，计划又有更改。参与者会重新读取后再编辑。",
-      "verified": "{{participant}}验证了修订版 {{revision}}",
+      "verified": "{{participant}}验证了计划",
       "decided": "{{by}}就问题 {{question}} 作出了决定",
       "joined": "{{participant}}加入了评议会",
       "left": "{{participant}}离开了评议会",
@@ -257,7 +256,8 @@
       "title": "删除“{{title}}”？",
       "titleMany": "删除 {{number}} 个评议会？",
       "body": "评议会及其参与者的对话将被删除。计划以及在其上作出的决定都会保留。此操作无法撤销。"
-    }
+    },
+    "revision": "计划修订版 {{revision}}"
   },
   "board": {
     "label": "提案板",
@@ -379,7 +379,7 @@
       "title": "标题",
       "scope": "关于",
       "target": "标题或条目",
-      "targetHint": "要更改的计划标题或条目 ID。",
+      "targetHint": "要更改的计划标题或条目。",
       "text": "提案",
       "textHints": {
         "idea": "新条目在计划中的写法。",
@@ -400,30 +400,29 @@
     },
     "launch": {
       "label": "批准与启动",
-      "hint": "批准修订版不会启动任何工作。你可以在这里派发、在页面顶部手动开始、设为定时任务，或留待以后。",
-      "notApproved": "还没有批准启动的计划修订版。",
-      "approved": "修订版 {{revision}} 已于 {{at}} 批准启动。",
+      "hint": "批准计划不会启动任何工作。你可以在这里派发、在页面顶部手动开始、设为定时任务，或留待以后。",
+      "notApproved": "计划尚未批准启动。",
+      "approved": "已于 {{at}} 批准启动。",
       "movedTitle": "计划在批准后有更改",
-      "moved": "你批准的是修订版 {{approved}}，计划现在是修订版 {{now}}。在你批准当前计划之前无法派发，届时会列出更改内容。",
-      "approve": "批准启动修订版 {{revision}}",
-      "approveNone": "计划还没有可批准的修订版",
+      "moved": "批准当前计划后即可派发。",
+      "approve": "批准启动计划",
       "seat": "开始班次所用的智能体",
-      "dispatch": "派发已批准的修订版",
-      "dispatchedAs": "修订版 {{revision}} 已于 {{at}} 派发，班次为",
-      "failed": "修订版 {{revision}} 无法开始：{{failure}}"
+      "dispatch": "派发已批准的计划",
+      "dispatchedAs": "计划已于 {{at}} 派发，班次为",
+      "failed": "计划无法开始：{{failure}}"
     },
     "problems": {
       "stale": "提案板在你上次查看后有更改。现在显示的是最新内容，请重新进行更改。",
       "refused": "提案板拒绝了这项操作：{{detail}}",
-      "planChanged": "计划在你上次查看后已更新为修订版 {{revision}}。提案板和计划现在显示的是最新内容；如果仍然合适，请再次接受。",
+      "planChanged": "计划在你上次查看后有更改。提案板和计划现在显示的是最新内容；如果仍然合适，请再次接受。",
       "approvalOutdated": "计划在你批准后有更改，因此没有派发。请批准当前计划后再派发。更改内容：",
       "notAuthorized": "没有委托允许代表执行这项操作：{{detail}}"
     },
     "changes": {
       "item": {
-        "added": "添加了条目 {{item}}：{{title}}",
-        "removed": "移除了条目 {{item}}：{{title}}",
-        "edited": "编辑了条目 {{item}}：{{title}}"
+        "added": "添加了条目：{{title}}",
+        "removed": "移除了条目：{{title}}",
+        "edited": "编辑了条目：{{title}}"
       },
       "contract": {
         "added": "在条目上方添加了文本",

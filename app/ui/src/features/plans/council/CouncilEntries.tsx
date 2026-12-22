@@ -112,10 +112,10 @@ const EntryCard = ({ entry, participants, onDecide }: Readonly<{ entry: CouncilE
     }
     case COUNCIL_ENTRY_KINDS.edited:
       return entry.to === null
-        ? card(t("council.entries.editRefused", { participant: name(entry.participant), from: entry.from }), <Text size="sm">{t("council.entries.editRefusedHint")}</Text>, { color: "red", flag: "stale" })
-        : card(t("council.entries.edited", { participant: name(entry.participant), from: entry.from, to: entry.to }));
+        ? card(t("council.entries.editRefused", { participant: name(entry.participant) }), <Text size="sm">{t("council.entries.editRefusedHint")}</Text>, { color: "red", flag: "stale" })
+        : card(t("council.entries.edited", { participant: name(entry.participant) }));
     case COUNCIL_ENTRY_KINDS.verified:
-      return card(t("council.entries.verified", { participant: name(entry.participant), revision: entry.revision }), <Said text={entry.text} />);
+      return card(t("council.entries.verified", { participant: name(entry.participant) }), <Said text={entry.text} />);
     case COUNCIL_ENTRY_KINDS.decided:
       return card(t("council.entries.decided", { by: by(entry.by), question: entry.question }), <Said text={entry.text} />, { color: "teal" });
     case COUNCIL_ENTRY_KINDS.joined:

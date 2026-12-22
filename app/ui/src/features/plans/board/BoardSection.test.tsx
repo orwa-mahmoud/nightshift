@@ -242,10 +242,10 @@ describe("the plan's proposal board", () => {
     await userEvent.click((await card("p2")).getByRole("button", { name: "Set aside" }));
     await waitFor(() => { expect(lastChange()).toEqual({ op: "state", id: "p2", state: "set-aside", boardRevision: 15 }); });
 
-    await userEvent.click(screen.getByRole("button", { name: "Approve revision rev-1 for launch" }));
+    await userEvent.click(screen.getByRole("button", { name: "Approve the plan for launch" }));
     await waitFor(() => { expect(lastChange()).toEqual({ op: "approve", planRevision: "rev-1", boardRevision: 16 }); });
     await pick("Agent the shift starts on", "codex · gpt-5");
-    await userEvent.click(screen.getByRole("button", { name: "Dispatch the approved revision" }));
+    await userEvent.click(screen.getByRole("button", { name: "Dispatch the approved plan" }));
     await waitFor(() => { expect(lastChange()).toEqual({ op: "dispatch", planRevision: "rev-1", host: "codex", model: "gpt-5", boardRevision: 17 }); });
     expect(clicked.at(-1)).toBe(true);
     expect(await within(screen.getByTestId("board-dispatched")).findByRole("link", { name: "alpha-run" })).toHaveAttribute("href", "/projects/p1/shifts/alpha-run");
@@ -287,7 +287,21 @@ describe("the plan's proposal board", () => {
     expect(apart.getByText("In the plan since revision rev-2 as item bb22")).toBeInTheDocument();
     expect(apart.getByTestId("board-saved")).toHaveTextContent("The plan as saved still holds it.");
     expect(within(screen.getByTestId("board-proposals")).queryByText("Search")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Approve revision rev-2 for launch" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Approve the plan for launch" })).toBeEnabled();
+  });
+
+  it("takes a refusal off the card once a new revision answers it", async () => {
+    answer = () => json({ error: ERROR_CODES.invalidRequest, detail: "the text to find is not in the plan" }, HTTP_STATUS.badRequest);
+    start();
+    await openBoard();
+    const search = await card("p2");
+    await userEvent.click(search.getByRole("button", { name: "Accept into the plan" }));
+    expect(await search.findByText(/the text to find is not in the plan/)).toBeInTheDocument();
+    answer = (change) => json(applied(change));
+    await userEvent.click(search.getByRole("button", { name: "Revise Search" }));
+    await userEvent.type(search.getByRole("textbox", { name: "New revision of Search" }), " Better.");
+    await userEvent.click(search.getByRole("button", { name: "Save the revision" }));
+    await waitFor(() => { expect(search.queryByText(/the text to find is not in the plan/)).not.toBeInTheDocument(); });
   });
 
   it("shows the board as it stands when a change was made from an older one", async () => {
@@ -341,12 +355,16 @@ describe("the plan's proposal board", () => {
     expect(problems[2]).toHaveTextContent("Item 3 waits for item 4, which comes after it.");
     expect(screen.getByTestId("board-sequence-item")).toHaveTextContent("1. Keep this.waits for 3, 4");
 
-    expect(screen.getByTestId("board-changed-scope")).toHaveTextContent("You approved revision rev-1; the plan is now at revision rev-3.");
+    expect(screen.getByTestId("board-changed-scope")).toHaveTextContent("The plan changed since its approval");
     await pick("Agent the shift starts on", "claude · opus");
-    await userEvent.click(screen.getByRole("button", { name: "Dispatch the approved revision" }));
-    expect(await screen.findByText(/The plan changed since the revision you approved, so nothing was dispatched/)).toBeInTheDocument();
-    expect([...screen.getByTestId("board-plan-changes").querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Item n6 added: Ship the export", "Item aa11 edited: Keep this."]);
+    await userEvent.click(screen.getByRole("button", { name: "Dispatch the approved plan" }));
+    expect(await screen.findByText(/The plan changed since you approved it, so nothing was dispatched/)).toBeInTheDocument();
+    expect([...screen.getByTestId("board-plan-changes").querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Item added: Ship the export", "Item edited: Keep this."]);
     expect(screen.queryByTestId("board-dispatched")).not.toBeInTheDocument();
+    // Approving the plan as it stands answers the refusal, which goes with it.
+    answer = (change) => json(applied(change));
+    await userEvent.click(screen.getByRole("button", { name: "Approve the plan for launch" }));
+    await waitFor(() => { expect(screen.queryByText(/so nothing was dispatched/)).not.toBeInTheDocument(); });
   });
 
   it("names the representative on a dispatch it makes, and makes none a review-only delegation does not allow", async () => {

@@ -91,7 +91,6 @@
     "listFailed": "The councils of this project could not be read.",
     "busy": "Round going on",
     "discussion": "Discussion",
-    "revision": "Plan revision {{revision}}",
     "followsCouncil": "As the council",
     "start": {
       "label": "Start a council",
@@ -228,10 +227,10 @@
       "answered": "{{participant}} answered question {{question}} after the others",
       "changed": "Changed its position",
       "kept": "Kept its position",
-      "edited": "{{participant}} edited the plan from revision {{from}} to {{to}}",
-      "editRefused": "{{participant}}'s edit was refused: it was made on revision {{from}}, an older one",
+      "edited": "{{participant}} edited the plan",
+      "editRefused": "{{participant}}'s edit was refused: it was made on an older version of the plan",
       "editRefusedHint": "The plan changed after it was read. The participant reads it again before editing.",
-      "verified": "{{participant}} verified revision {{revision}}",
+      "verified": "{{participant}} verified the plan",
       "decided": "{{by}} decided question {{question}}",
       "joined": "{{participant}} joined the council",
       "left": "{{participant}} left the council",
@@ -257,7 +256,8 @@
       "title": "Delete \"{{title}}\"?",
       "titleMany": "Delete {{number}} councils?",
       "body": "The council and its participants' conversations go. The plan stays, with everything decided on it. This cannot be undone."
-    }
+    },
+    "revision": "Plan revision {{revision}}"
   },
   "board": {
     "label": "Proposal board",
@@ -380,7 +380,7 @@
       "title": "Title",
       "scope": "About",
       "target": "Heading or item",
-      "targetHint": "The plan heading or item id it changes.",
+      "targetHint": "The heading or the item of the plan it changes.",
       "text": "Proposal",
       "textHints": {
         "idea": "The new item, as it would read in the plan.",
@@ -401,30 +401,29 @@
     },
     "launch": {
       "label": "Approval and launch",
-      "hint": "Approving a revision launches nothing. Dispatch it from here, start it by hand from the top of the page, schedule it, or keep it for later.",
-      "notApproved": "No revision of the plan is approved for launch.",
-      "approved": "Revision {{revision}} approved for launch, {{at}}.",
+      "hint": "Approving the plan launches nothing. Dispatch it from here, start it by hand from the top of the page, schedule it, or keep it for later.",
+      "notApproved": "The plan is not approved for launch.",
+      "approved": "Approved for launch, {{at}}.",
       "movedTitle": "The plan changed since its approval",
-      "moved": "You approved revision {{approved}}; the plan is now at revision {{now}}. A dispatch is refused until you approve the plan as it stands, and the refusal lists what changed.",
-      "approve": "Approve revision {{revision}} for launch",
-      "approveNone": "The plan has no revision to approve yet",
+      "moved": "It can be dispatched once you approve it as it stands now.",
+      "approve": "Approve the plan for launch",
       "seat": "Agent the shift starts on",
-      "dispatch": "Dispatch the approved revision",
-      "dispatchedAs": "Revision {{revision}} was dispatched {{at}} as shift",
-      "failed": "Revision {{revision}} could not start: {{failure}}"
+      "dispatch": "Dispatch the approved plan",
+      "dispatchedAs": "The plan was dispatched {{at}} as shift",
+      "failed": "The plan could not start: {{failure}}"
     },
     "problems": {
       "stale": "The board changed since you last read it. It now shows as it stands; make your change again.",
       "refused": "The board refused that: {{detail}}",
-      "planChanged": "The plan moved on to revision {{revision}} since you last read it. The board and the plan now show as they stand; accept again if it still fits.",
-      "approvalOutdated": "The plan changed since the revision you approved, so nothing was dispatched. Approve the plan as it stands to dispatch it. What changed:",
+      "planChanged": "The plan changed since you last read it. The board and the plan now show as they stand; accept again if it still fits.",
+      "approvalOutdated": "The plan changed since you approved it, so nothing was dispatched. Approve the plan as it stands to dispatch it. What changed:",
       "notAuthorized": "No delegation lets the representative do that: {{detail}}"
     },
     "changes": {
       "item": {
-        "added": "Item {{item}} added: {{title}}",
-        "removed": "Item {{item}} removed: {{title}}",
-        "edited": "Item {{item}} edited: {{title}}"
+        "added": "Item added: {{title}}",
+        "removed": "Item removed: {{title}}",
+        "edited": "Item edited: {{title}}"
       },
       "contract": {
         "added": "Text added above the items",

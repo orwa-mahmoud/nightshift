@@ -74,7 +74,7 @@ const RouteForm = ({ board, proposal, participants, change }: Readonly<{ board: 
 };
 
 /** A new revision of the proposal's text; the earlier ones stay to compare. */
-const ReviseForm = ({ proposal, change }: Readonly<{ proposal: Proposal; change: BoardChanger }>) => {
+const ReviseForm = ({ proposal, change, onDone }: Readonly<{ proposal: Proposal; change: BoardChanger; onDone: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const [text, setText] = useState(latestRevision(proposal)?.text ?? "");
   const call = usePendingCall("board.revise");
@@ -83,7 +83,7 @@ const ReviseForm = ({ proposal, change }: Readonly<{ proposal: Proposal; change:
     <Stack gap="xs">
       <Textarea label={t("board.revise.label")} aria-label={t("board.revise.labelOf", { title: proposal.title })} value={text} onChange={(event) => { setText(event.currentTarget.value); }} autosize minRows={3} />
       <Group gap="xs">
-        <Button size="xs" disabled={unchanged} loading={call.pending} onClick={() => { void call.run(() => change({ op: "revise", id: proposal.id, text })); }}>
+        <Button size="xs" disabled={unchanged} loading={call.pending} onClick={() => { void call.run(() => change({ op: "revise", id: proposal.id, text })).then((done) => { if (done) onDone(); }); }}>
           {t("board.revise.save")}
         </Button>
         {writtenAsEdits(proposal.scope) && (
@@ -210,7 +210,8 @@ export const ProposalCard = ({ board, proposal, participants, change, earlier, l
             </Button>
           ))}
         </Group>
-        {panel === PANELS.revise && <ReviseForm proposal={proposal} change={change} />}
+        {/* A new revision answers what refused the one before it. */}
+        {panel === PANELS.revise && <ReviseForm proposal={proposal} change={change} onDone={call.clear} />}
         {panel === PANELS.route && <RouteForm board={board} proposal={proposal} participants={participants} change={change} />}
         {panel === PANELS.compare && <CompareRevisions proposal={proposal} participants={participants} />}
         {panel === PANELS.workflow && (

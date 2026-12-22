@@ -17,7 +17,7 @@ export const PlanChanges = ({ changes }: Readonly<{ changes: readonly PlanChange
         <List.Item key={`${change.kind}-${change.itemId ?? ""}-${change.title}`} data-kind={change.kind}>
           {change.itemId === null
             ? t(`board.changes.contract.${change.kind}`)
-            : t(`board.changes.item.${change.kind}`, { item: change.itemId, title: change.title })}
+            : t(`board.changes.item.${change.kind}`, { title: change.title })}
         </List.Item>
       ))}
     </List>
@@ -40,7 +40,7 @@ export const BoardProblem = ({ error }: Readonly<{ error: unknown }>) => {
       case BOARD_ERROR_CODES.boardChanged:
         return <StateView state={{ kind: "failed", message: t("board.problems.stale") }} />;
       case BOARD_ERROR_CODES.planChanged:
-        return <StateView state={{ kind: "failed", message: t("board.problems.planChanged", { revision: refusal.plan.revision }) }} />;
+        return <StateView state={{ kind: "failed", message: t("board.problems.planChanged") }} />;
       case BOARD_ERROR_CODES.approvalOutdated:
         return (
           <Stack gap={4}>
