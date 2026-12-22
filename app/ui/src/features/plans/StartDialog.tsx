@@ -137,7 +137,6 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
               value={chosenSeat}
               onChange={setSeat}
               searchable
-              comboboxProps={{ withinPortal: false }}
             />
             {chosen !== null && <HooksMissing host={chosen.host} />}
             <PlanInHandProvider value={{ ...inHand, agents: working.data?.agents }}>
@@ -161,7 +160,6 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
                       value={settings}
                       onChange={(value) => { setSettings(value ?? NO_SETTINGS); }}
                       allowDeselect={false}
-                      comboboxProps={{ withinPortal: false }}
                     />
                   )}
                   {plan.shift !== null && <ShiftSettings projectId={projectId} planKey={plan.key} shift={plan.shift} />}
