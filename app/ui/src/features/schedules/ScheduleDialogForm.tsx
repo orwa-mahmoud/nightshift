@@ -230,12 +230,20 @@ const nextDayAt = (time: string): string => {
 /** A folder's own name: the last part of its path. */
 const folderName = (path: string): string => path.split(/[\\/]/).findLast((part) => part !== "") ?? path;
 
+/** What a new schedule starts as, or one that starts a plan: how often it runs, and what. */
+const startOf = (schedule: ScheduleSummary | null, preset: PlanPreset | null): { readonly cadence: Cadence; readonly kind: Kind; readonly weekdays: readonly string[] } => {
+  const { cadence, kind }: { cadence: Cadence; kind: Kind } = schedule ?? (preset === null ? { cadence: "daily", kind: "prompt" } : { cadence: "once", kind: "plan" });
+  const days = schedule?.fields.weekdays ?? [];
+  return { cadence, kind, weekdays: days.length === 0 ? ["mon"] : days };
+};
+
 /**
  * The form a schedule is made with. With `schedule` it opens filled in with that one, and changes it.
  * One that starts a plan takes the plan's name and runs once, as a plan is worked.
  */
 export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = null }: Readonly<{ opened: boolean; onClose: () => void; preset?: PlanPreset | null; schedule?: ScheduleSummary | null }>) => {
   const set = schedule?.fields;
+  const start = startOf(schedule, preset);
   const { t } = useTranslation(NAMESPACES.schedules);
   const { t: tCommon } = useTranslation();
   const projects = useProjects();
@@ -244,13 +252,13 @@ export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = 
   const [more, setMore] = useState(false);
   const [name, setName] = useState(schedule?.name ?? preset?.plan ?? "");
   const [where, setWhere] = useState<string>(schedule?.projectId ?? preset?.projectId ?? PERSON);
-  const [cadence, setCadence] = useState<Cadence>(schedule?.cadence ?? (preset === null ? "daily" : "once"));
+  const [cadence, setCadence] = useState<Cadence>(start.cadence);
   const [every, setEvery] = useState<number | string>(set?.every ?? 30);
   const [time, setTime] = useState(set?.time ?? FIRST_TIME);
-  const [weekdays, setWeekdays] = useState<string[]>(set === undefined || set.weekdays.length === 0 ? ["mon"] : [...set.weekdays]);
+  const [weekdays, setWeekdays] = useState<string[]>([...start.weekdays]);
   const [monthday, setMonthday] = useState<number | string>(set?.monthday ?? 1);
   const [date, setDate] = useState(set?.date ?? nextDayAt(FIRST_TIME));
-  const [kind, setKind] = useState<Kind>(schedule?.kind ?? (preset === null ? "prompt" : "plan"));
+  const [kind, setKind] = useState<Kind>(start.kind);
   const [cleanMode, setCleanMode] = useState<CleanMode>(schedule?.clean ?? "preview");
   const [prompt, setPrompt] = useState(set?.prompt ?? "");
   const [plan, setPlan] = useState<string | null>(set?.plan ?? preset?.plan ?? null);
@@ -327,6 +335,8 @@ export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = 
     if (prompt === (set?.prompt ?? "") && context === (set?.context ?? "")) onClose();
     else setLeaving(true);
   };
+  /** What to do about a field that is wrong, in words. */
+  const said = (problem: "name" | "nameLong" | "prompt" | "heading" | "limit" | undefined): string | undefined => (problem === undefined ? undefined : t(`form.problems.${problem}`, { max: NAME_MAX }));
   const savedProject = () => projectNames.get(where) ?? (schedule?.projectPath == null ? where : folderName(schedule.projectPath));
   const whereNote = (): string | undefined => {
     if (schedule !== null) return t("form.whereStays");
@@ -339,7 +349,7 @@ export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = 
       <Dialog opened={opened} onClose={close} size="lg" title={schedule === null ? t("form.title") : t("form.changeTitle", { name: schedule.name })}>
         <form ref={form} noValidate onSubmit={(event) => { event.preventDefault(); save(); }}>
           <Stack gap="md">
-            <TextInput label={t("form.name")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} error={problems.name === undefined ? undefined : t(`form.problems.${problems.name}`, { max: NAME_MAX })} required dir="auto" data-autofocus />
+            <TextInput label={t("form.name")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} error={said(problems.name)} required dir="auto" data-autofocus />
             <Select
               label={t("form.where")}
               data={withSaved([{ value: PERSON, label: t("person") }, ...projectChoices(readyProjects(projects.data), projectNames)], [where], savedProject)}
@@ -392,7 +402,7 @@ export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = 
                 placeholder={t(cadence === "once" ? "form.promptPlaceholderOnce" : "form.promptPlaceholder")}
                 value={prompt}
                 onChange={(event) => { setPrompt(event.currentTarget.value); }}
-                error={problems.prompt === undefined ? undefined : t(`form.problems.${problems.prompt}`)}
+                error={said(problems.prompt)}
                 withAsterisk
                 dir="auto"
                 autosize
@@ -420,13 +430,13 @@ export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = 
                 {prompting && (
                   <>
                     <SkillField skill={skill} onChange={setSkill} />
-                    <Textarea label={t("form.context")} description={t("form.contextHint")} value={context} onChange={(event) => { setContext(event.currentTarget.value); }} error={problems.context === undefined ? undefined : t(`form.problems.${problems.context}`)} dir="auto" autosize minRows={2} />
+                    <Textarea label={t("form.context")} description={t("form.contextHint")} value={context} onChange={(event) => { setContext(event.currentTarget.value); }} error={said(problems.context)} dir="auto" autosize minRows={2} />
                   </>
                 )}
                 {isTimed(cadence) && <ZoneField zone={timezone} onChange={setTimezone} />}
                 {prompting && <Select label={t("form.overlap")} data={OVERLAPS.map((value) => ({ value, label: t(value === "skip" ? "form.overlapSkip" : "form.overlapQueue") }))} value={overlap} onChange={(value) => { if (value !== null) setOverlap(value); }} allowDeselect={false} />}
                 <Select label={t("form.missed")} data={MISSED.map((value) => ({ value, label: t(value === "run" ? "form.missedRun" : "form.missedSkip") }))} value={missed} onChange={(value) => { if (value !== null) setMissed(value); }} allowDeselect={false} />
-                {prompting && <NumberInput label={t("form.limit")} description={t("form.limitHint")} min={1} max={WHOLE_MAX} allowDecimal={false} value={limit} onChange={setLimit} error={problems.limit === undefined ? undefined : t(`form.problems.${problems.limit}`)} />}
+                {prompting && <NumberInput label={t("form.limit")} description={t("form.limitHint")} min={1} max={WHOLE_MAX} allowDecimal={false} value={limit} onChange={setLimit} error={said(problems.limit)} />}
               </Stack>
             </Collapse>
             {error !== null && <StateView state={{ kind: "failed", message: error }} />}

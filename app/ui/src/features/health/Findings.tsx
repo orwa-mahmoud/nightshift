@@ -140,13 +140,13 @@ export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
           )}
         </Alert>
       )}
-      {shown.map(row)}
+      {shown.map((placed, index) => row(placed, index))}
       {ofComputer.length > 0 && (
         <Fold title={t("ofComputer", { count: ofComputer.length })}>
           <Text size="sm" c="dimmed">
             {t("ofComputerHint")}
           </Text>
-          {ofComputer.map(row)}
+          {ofComputer.map((placed, index) => row(placed, index))}
         </Fold>
       )}
     </Stack>

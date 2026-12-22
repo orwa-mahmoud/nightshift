@@ -15,7 +15,7 @@ export const ChatSection = () => {
   const { t } = useTranslation(NAMESPACES.settings);
   const chat = useChatSettings();
   const update = useUpdateSettings();
-  const row = (field: keyof ChatSettings) => (
+  const row = (field: keyof ChatSettings, unit: string) => (
     <SettingRow label={t(`chat.${field}.label`)} hint={t(`chat.${field}.hint`)}>
       {(labelId) => (
         <SettingNumber
@@ -25,7 +25,7 @@ export const ChatSection = () => {
           takes={isWholeWithin(0)}
           needs={t("chat.needs")}
           onSave={(value) => { update.mutate({ chat: { [field]: value } }); }}
-          suffix={` ${t(`chat.${field}.unit`)}`}
+          suffix={` ${unit}`}
           min={0}
           allowDecimal={false}
         />
@@ -34,8 +34,8 @@ export const ChatSection = () => {
   );
   return (
     <Section title={t("chat.title")}>
-      {row("idleStopMinutes")}
-      {row("handoffChars")}
+      {row("idleStopMinutes", t("chat.idleStopMinutes.unit"))}
+      {row("handoffChars", t("chat.handoffChars.unit"))}
       <SaveProblem error={update.error} />
     </Section>
   );

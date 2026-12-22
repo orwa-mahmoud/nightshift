@@ -101,6 +101,10 @@ const ShiftUseCard = ({ shift }: Readonly<{ shift: ShiftComputerUse }>) => {
 
 const shiftCard = (shift: ShiftComputerUse) => <ShiftUseCard shift={shift} />;
 
+const titleCell = (shift: ShiftComputerUse) => <InlineText text={shift.title} />;
+const nowCell = (shift: ShiftComputerUse) => <NowCell now={shift.now} />;
+const highestCell = (measure: Measure) => (shift: ShiftComputerUse) => <HighestCell highest={shift.highest} measure={measure} />;
+
 /** The project's shifts, the newest first: each at its highest, and leading to what it used over its whole run. */
 const ShiftList = ({ projectId, shifts }: Readonly<{ projectId: string; shifts: readonly ShiftComputerUse[] }>) => {
   const { t } = useTranslation(NAMESPACES.history);
@@ -109,14 +113,14 @@ const ShiftList = ({ projectId, shifts }: Readonly<{ projectId: string; shifts: 
   const navigate = useNavigate();
   const columns = useMemo<ColumnInput<ShiftComputerUse>[]>(
     () => [
-      { key: "title", header: t("board.shift"), sortable: true, sortValue: (shift) => shift.title, accessor: (shift) => <InlineText text={shift.title} /> },
-      { key: "now", header: t("computer.nowColumn"), accessor: (shift) => <NowCell now={shift.now} /> },
+      { key: "title", header: t("board.shift"), sortable: true, sortValue: (shift) => shift.title, accessor: titleCell },
+      { key: "now", header: t("computer.nowColumn"), accessor: nowCell },
       ...MEASURES.map((measure) => ({
         key: measure,
         header: name(measure),
         sortable: true,
         sortValue: (shift: ShiftComputerUse) => figureOf(shift.highest, measure),
-        accessor: (shift: ShiftComputerUse) => <HighestCell highest={shift.highest} measure={measure} />,
+        accessor: highestCell(measure),
       })),
       { key: "last", header: t("computer.last"), sortable: true, sortValue: (shift) => shift.lastAt, accessor: lastMeasured },
     ],

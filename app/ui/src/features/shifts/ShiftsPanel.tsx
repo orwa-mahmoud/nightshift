@@ -41,8 +41,11 @@ const NowLine = ({ shift, work }: Readonly<{ shift: ShiftSummary; work: AtWork |
   if (isPaused(shift)) return <PauseLine pause={shift.pause} />;
   if (shift.state === SHIFT_STATES.armed) return work === undefined ? null : <AgentsAtWork work={work} />;
   if (standingOf(shift) !== SHIFT_STATES.ended) return null;
-  const waits = shift.evidenceMissing === undefined ? t(isUnended(shift) ? "notEnded" : "notFiled") : t("evidenceMissing.count", { number: shift.evidenceMissing.length });
-  return <Text size="xs" c="dimmed">{waits}</Text>;
+  const waits = (): string => {
+    if (shift.evidenceMissing !== undefined) return t("evidenceMissing.count", { number: shift.evidenceMissing.length });
+    return t(isUnended(shift) ? "notEnded" : "notFiled");
+  };
+  return <Text size="xs" c="dimmed">{waits()}</Text>;
 };
 
 /** A shift's standing, with what it is doing now under it. */

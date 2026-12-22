@@ -82,7 +82,7 @@ export const SeatList = ({ projectId, setting, label, disabled, onSave }: FieldP
       empty={emptyOf(setting)}
       disabled={disabled}
       onChange={save}
-      line={(seat, index) => <OneSeat projectId={projectId} name={setting.name} seat={seat} label={said(seat)} empty="" connections disabled={disabled} onChange={(changed) => { save(seats.map((each, at) => (at === index ? changed : each))); }} />}
+      renderLine={(seat, index) => <OneSeat projectId={projectId} name={setting.name} seat={seat} label={said(seat)} empty="" connections disabled={disabled} onChange={(changed) => { save(seats.map((each, at) => (at === index ? changed : each))); }} />}
     >
       <AddSeat projectId={projectId} name={setting.name} label={label} disabled={disabled} onAdd={(seat) => { save([...seats, seat]); }} />
     </ListLines>

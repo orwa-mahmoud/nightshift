@@ -65,7 +65,7 @@ export const WordList = ({ setting, label, disabled, onSave }: FieldProps) => {
       empty={emptyOf(setting)}
       disabled={disabled}
       onChange={onSave}
-      line={(word, index) => (
+      renderLine={(word, index) => (
         <TypedField
           label={word}
           start={word}

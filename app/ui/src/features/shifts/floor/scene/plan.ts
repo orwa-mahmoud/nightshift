@@ -127,7 +127,8 @@ export class DeskPlaces {
     const [lane, last] = [this.#lane(from.z), this.#lane(to.z)];
     const points: Spot[] = [{ x: from.x, z: this.#wayAt(lane) }];
     const step = Math.sign(last - lane);
-    for (let at = lane; at !== last; at += step) {
+    for (let walked = 0; walked < Math.abs(last - lane); walked += 1) {
+      const at = lane + walked * step;
       const x = this.#gap(step > 0 ? at : at - 1, points.at(-1)?.x ?? from.x, to.x);
       points.push({ x, z: this.#wayAt(at) }, { x, z: this.#wayAt(at + step) });
     }
@@ -147,7 +148,9 @@ export class DeskPlaces {
   /** Where a row is walked through between its desks: the least way round from `x` on to `toward`. */
   #gap(row: number, x: number, toward: number): number {
     const round = (gap: number): number => Math.abs(gap - x) + Math.abs(gap - toward);
-    return this.#places.filter((place) => place.row === row).map(({ right }) => right - WAY.column).reduce((best, gap) => (round(gap) < round(best) ? gap : best));
+    const gaps = this.#places.filter((place) => place.row === row).map(({ right }) => right - WAY.column);
+    const [nearest = x] = gaps.toSorted((one, other) => round(one) - round(other));
+    return nearest;
   }
 }
 

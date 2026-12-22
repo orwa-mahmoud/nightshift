@@ -1,5 +1,6 @@
 import { HTTP_STATUS } from "@contracts/api";
-import type { ChangeSessionRequest, SessionPurpose, TranscriptEntry } from "@contracts/chat";
+import type { AgentInfo } from "@contracts/agents";
+import type { ChangeSessionRequest, ChatSessionSummary, SessionPurpose, StartSessionRequest, TranscriptEntry } from "@contracts/chat";
 import { ATTACHMENT_KINDS, CHAT_PATHS, RECORD_ATTACHMENTS, SESSION_PURPOSES, SESSION_STATES } from "@contracts/chat";
 import { AGENT_ROLES } from "@contracts/shifts";
 import { DEFAULT_SHOW_TOOL_CALLS } from "@contracts/settings";
@@ -34,8 +35,9 @@ import { useDraftAttachments } from "./attachments";
 import { type RecordChoice, RecordMenu } from "./RecordMenu";
 import { QueueLine, useQueueActions } from "./QueueLine";
 import { SessionCharacter } from "./SessionCharacter";
-import { Thread } from "./Thread";
-import { threadOf } from "./chat-thread";
+import { Thread, type ThreadActions } from "./Thread";
+import { type ThreadItem, threadOf } from "./chat-thread";
+import type { BlockContext } from "@shared/markdown/Blocks";
 import { useLiveSession } from "./use-live-session";
 import { withKeys } from "@shared/ui/keys";
 import { readKeyOf, useAutoRead } from "./voice/ReadAloud";
@@ -71,6 +73,23 @@ interface Props {
 /** What makes a transcript entry itself: when it was, what kind, and what it says. */
 const entryText = (entry: TranscriptEntry): string => `${entry.at ?? ""} ${entry.kind} ${entry.text}`;
 
+/** The person's own window for a model on one agent's connection, when they set one or the agent lists one. */
+const ownWindowOf = (agents: readonly AgentInfo[], host: string | null, connectionId: string | null, modelId: string | null): number | null => {
+  const agent = agents.find((candidate) => candidate.host === host);
+  const connection = agent === undefined ? undefined : connectionOf(agent, connectionId);
+  return connection?.models.find((model) => model.id === modelId)?.contextWindow ?? null;
+};
+
+/** What a new conversation starts on, naming only what was chosen for it. */
+const startOn = ({ connection, model, effort }: Pick<Chosen, "connection" | "model" | "effort">, askBefore: ApprovalPolicy | null, projectId: string | undefined, shiftId: string | null): Omit<StartSessionRequest, "host" | "purpose"> => ({
+  ...(projectId === undefined ? {} : { projectId }),
+  ...(shiftId === null ? {} : { shiftId }),
+  ...(connection === null ? {} : { connection }),
+  ...(model === null ? {} : { model }),
+  ...(effort === null ? {} : { effort }),
+  ...(askBefore === null ? {} : { askBefore }),
+});
+
 /** Something under way, in words beside a turning mark. */
 const Waiting = ({ children }: Readonly<{ children: string }>) => (
   <Group gap="xs">
@@ -81,10 +100,94 @@ const Waiting = ({ children }: Readonly<{ children: string }>) => (
   </Group>
 );
 
+/** The way to the end of a conversation read further up; it stands out while the agent waits for the person. */
+const ToEnd = ({ isWaitedFor, onClick }: Readonly<{ isWaitedFor: boolean; onClick: () => void }>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  const { t: tApproval } = useTranslation(NAMESPACES.approval);
+  return (
+    <Button size="compact-sm" radius="xl" variant={isWaitedFor ? "filled" : "default"} className={classes.toEnd} leftSection={<IconArrowDown size={14} aria-hidden />} onClick={onClick} data-testid="chat-to-end">
+      {isWaitedFor ? tApproval("notice.mark") : t("thread.toEnd")}
+    </Button>
+  );
+};
+
+interface TurnsProps {
+  readonly session: ChatSessionSummary | null;
+  readonly sessionId: string | null;
+  /** What its events hold; null for a conversation from before they were kept, which is drawn from its transcript. */
+  readonly thread: readonly ThreadItem[] | null;
+  readonly transcript: readonly { readonly key: string; readonly item: TranscriptEntry }[];
+  readonly showTools: boolean;
+  readonly links: BlockContext;
+  readonly actions: ThreadActions;
+}
+
+/** The turns of a conversation. */
+const Turns = ({ session, sessionId, thread, transcript, showTools, links, actions }: Readonly<TurnsProps>) => {
+  const host = session?.host ?? "";
+  if (thread === null) {
+    return transcript.map(({ key, item }) => <Entry key={key} entry={item} host={host} {...(sessionId === null ? {} : { readKey: readKeyOf(sessionId, key) })} />);
+  }
+  return (
+    <Thread
+      items={thread}
+      sessionId={sessionId}
+      host={host}
+      connection={session?.connection ?? null}
+      showTools={showTools}
+      links={links}
+      {...actions}
+      {...(sessionId === null ? {} : { readKeyOf: (key: string) => readKeyOf(sessionId, key) })}
+    />
+  );
+};
+
+/** A switch held back because what it carries is more than its destination holds. */
+interface HeldSwitch {
+  readonly update: ChangeSessionRequest;
+  readonly carried: number;
+  readonly window: number;
+}
+
+interface SwitchOverProps {
+  readonly held: HeldSwitch | null;
+  /** Compacts the conversation first; null where its agent has no way to. */
+  readonly onCompact: (() => void) | null;
+  readonly onCancel: () => void;
+  readonly onGoOn: (update: ChangeSessionRequest) => void;
+}
+
+/** Asks what to do with a switch that carries more than its destination holds. */
+const SwitchOver = ({ held, onCompact, onCancel, onGoOn }: Readonly<SwitchOverProps>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  const format = useFormat();
+  return (
+    <Dialog opened={held !== null} onClose={onCancel} title={t("context.switch.overTitle")} centered data-testid="switch-over">
+      {held !== null && (
+        <Stack gap="md">
+          <Text size="sm">{t("context.switch.over", { carried: format.number(held.carried), window: format.number(held.window) })}</Text>
+          <Group justify="flex-end" gap="xs">
+            <Button variant="default" onClick={onCancel}>
+              {t("context.switch.cancel")}
+            </Button>
+            {onCompact !== null && (
+              <Button variant="light" onClick={onCompact}>
+                {t("context.switch.compactFirst")}
+              </Button>
+            )}
+            <Button color="orange" onClick={() => { onGoOn(held.update); }}>
+              {t("context.switch.anyway")}
+            </Button>
+          </Group>
+        </Stack>
+      )}
+    </Dialog>
+  );
+};
+
 /** One conversation: its turns, the reply being written, what the agent waits on, and the composer. */
 export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistant, projectId, shiftId, onStarted, onMove }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.chat);
-  const { t: tApproval } = useTranslation(NAMESPACES.approval);
   const { t: tCommon } = useTranslation();
   const failure = useFailureText();
   const queryClient = useQueryClient();
@@ -117,19 +220,13 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const chosen = useMemo(() => picked ?? startingChoice(sessions.data?.sessions ?? [], agents), [picked, sessions.data, agents]);
   /** The conversation started here before its first message or attachment, until the place that shows it opens it by its id. */
   const [startedId, setStartedId] = useState<string | null>(null);
+  const startsHere = sessionId === null || sessionId === startedId;
   /** The agent it runs on: its own once it is read, or the one a conversation begun here starts on. */
-  const startingHost = sessionId === null || sessionId === startedId ? (chosen.host ?? readyHost(sessions.data?.hosts ?? [], agents)) : null;
-  const host = session?.host ?? startingHost;
+  const host = session?.host ?? (startsHere ? (chosen.host ?? readyHost(sessions.data?.hosts ?? [], agents)) : null);
   const agentTitle = useAgentTitle();
-  const format = useFormat();
   // The room the conversation takes, from what its host reported, against the window that applies.
   const context = useMemo(() => contextOf(events), [events]);
-  /** The person's own window for a model on one agent's connection, when they set one or the agent lists one. */
-  const ownWindow = (agentHost: string | null, connectionId: string | null, modelId: string | null): number | null => {
-    const agent = agents.find((candidate) => candidate.host === agentHost);
-    const connection = agent === undefined ? undefined : connectionOf(agent, connectionId);
-    return connection?.models.find((model) => model.id === modelId)?.contextWindow ?? null;
-  };
+  const ownWindow = (agentHost: string | null, connectionId: string | null, modelId: string | null): number | null => ownWindowOf(agents, agentHost, connectionId, modelId);
   /** Where the conversation sits: on what it was started on, or on what the person chose for it before it starts. */
   const seat = session ?? chosen;
   const modelInUse = seat.model ?? context.model;
@@ -166,8 +263,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     }),
     [sessionId, canCompact],
   );
-  /** A switch held back because what it carries is more than its destination holds. */
-  const [heldSwitch, setHeldSwitch] = useState<{ readonly update: ChangeSessionRequest; readonly carried: number; readonly window: number } | null>(null);
+  const [heldSwitch, setHeldSwitch] = useState<HeldSwitch | null>(null);
   const [startsFresh, setStartsFresh] = useState(false);
   // A conversation that keeps its events is drawn from them; one from before is drawn from its transcript.
   const fromEvents = events.length > 0 || streaming !== "";
@@ -218,12 +314,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
         const started = await startSession({
           host,
           purpose,
-          ...(projectId === undefined ? {} : { projectId }),
-          ...(purpose === SESSION_PURPOSES.shift && forShift !== null ? { shiftId: forShift } : {}),
-          ...(chosen.connection === null ? {} : { connection: chosen.connection }),
-          ...(chosen.model === null ? {} : { model: chosen.model }),
-          ...(chosen.effort === null ? {} : { effort: chosen.effort }),
-          ...(pickedMode === null ? {} : { askBefore: pickedMode }),
+          ...startOn(chosen, pickedMode, projectId, purpose === SESSION_PURPOSES.shift ? forShift : null),
         });
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSessions });
         setStartedId(started.id);
@@ -426,6 +517,17 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     return going.length === 0 ? t("shift.none") : t("shift.pickFirst");
   };
   const blocked = withoutAgent() ?? withoutShift();
+  /** What the person can do with one turn. */
+  const turnActions: ThreadActions = {
+    onQuote: (text) => { setAttached((current) => ({ ...current, quotes: [...current.quotes, text] })); },
+    onReply: (reply) => { setAttached((current) => ({ ...current, reply })); },
+    ...(rewinds ? { onEdit: rewind } : {}),
+    ...(onStarted === undefined ? {} : { onOpenSession: onStarted }),
+  };
+  const compactFirst = (id: string) => () => {
+    setHeldSwitch(null);
+    void run(() => sendJson<undefined>(CHAT_PATHS.compact(id), "POST"));
+  };
 
   return (
     <Stack gap="xs" h="100%" style={{ minHeight: 0 }} data-testid="chat-view">
@@ -455,22 +557,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
                 {t(`empty.${session?.purpose ?? purpose}`)}
               </Text>
             )}
-            {fromEvents && (
-              <Thread
-                items={thread}
-                sessionId={sessionId}
-                host={session?.host ?? ""}
-                connection={session?.connection ?? null}
-                showTools={showTools}
-                links={links}
-                onQuote={(text) => { setAttached((current) => ({ ...current, quotes: [...current.quotes, text] })); }}
-                onReply={(reply) => { setAttached((current) => ({ ...current, reply })); }}
-                {...(rewinds ? { onEdit: rewind } : {})}
-                {...(onStarted === undefined ? {} : { onOpenSession: onStarted })}
-                {...(sessionId === null ? {} : { readKeyOf: (key: string) => readKeyOf(sessionId, key) })}
-              />
-            )}
-            {!fromEvents && legacy.map(({ key, item }) => <Entry key={key} entry={item} host={session?.host ?? ""} {...(sessionId === null ? {} : { readKey: readKeyOf(sessionId, key) })} />)}
+            <Turns session={session} sessionId={sessionId} thread={fromEvents ? thread : null} transcript={legacy} showTools={showTools} links={links} actions={turnActions} />
             {sessionId !== null && pending.map((ask) => <AskCard key={ask.requestId} sessionId={sessionId} ask={ask} agent={agentTitle(session?.host ?? "")} />)}
             {/* A card loads the words of what it is about, and the rest of the conversation stays in place meanwhile. */}
             <Suspense fallback={null}>
@@ -479,11 +566,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
             {working && streaming === "" && waits === 0 && <Waiting>{t("working")}</Waiting>}
           </Stack>
         </ScrollArea>
-        {follow.away && (
-          <Button size="compact-sm" radius="xl" variant={waits > 0 ? "filled" : "default"} className={classes.toEnd} leftSection={<IconArrowDown size={14} aria-hidden />} onClick={follow.toEnd} data-testid="chat-to-end">
-            {waits > 0 ? tApproval("notice.mark") : t("thread.toEnd")}
-          </Button>
-        )}
+        {follow.away && <ToEnd isWaitedFor={waits > 0} onClick={follow.toEnd} />}
       </div>
       <Stack gap="xs" className={classes.column}>
         {choosesShift && going.length > 1 && (
@@ -523,39 +606,15 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
           />
         )}
       </Stack>
-      <Dialog opened={heldSwitch !== null} onClose={() => { setHeldSwitch(null); }} title={t("context.switch.overTitle")} centered data-testid="switch-over">
-        {heldSwitch !== null && (
-          <Stack gap="md">
-            <Text size="sm">{t("context.switch.over", { carried: format.number(heldSwitch.carried), window: format.number(heldSwitch.window) })}</Text>
-            <Group justify="flex-end" gap="xs">
-              <Button variant="default" onClick={() => { setHeldSwitch(null); }}>
-                {t("context.switch.cancel")}
-              </Button>
-              {canCompact && sessionId !== null && (
-                <Button
-                  variant="light"
-                  onClick={() => {
-                    setHeldSwitch(null);
-                    void run(() => sendJson<undefined>(CHAT_PATHS.compact(sessionId), "POST"));
-                  }}
-                >
-                  {t("context.switch.compactFirst")}
-                </Button>
-              )}
-              <Button
-                color="orange"
-                onClick={() => {
-                  const { update } = heldSwitch;
-                  setHeldSwitch(null);
-                  apply(update);
-                }}
-              >
-                {t("context.switch.anyway")}
-              </Button>
-            </Group>
-          </Stack>
-        )}
-      </Dialog>
+      <SwitchOver
+        held={heldSwitch}
+        onCompact={canCompact && sessionId !== null ? compactFirst(sessionId) : null}
+        onCancel={() => { setHeldSwitch(null); }}
+        onGoOn={(update) => {
+          setHeldSwitch(null);
+          apply(update);
+        }}
+      />
     </Stack>
   );
 };

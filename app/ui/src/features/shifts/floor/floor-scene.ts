@@ -413,7 +413,8 @@ export class FloorScene {
   /** The figure of an agent in its chair, for whoever directs it there; undefined while it has none or is on its way. */
   figureOf(agentId: string): DirectedFigure | undefined {
     const player = this.#playerOf(agentId);
-    return player === undefined || player.sits === null || this.#rolls(player.sits.deskId) ? undefined : player.robot.directed;
+    const desk = player?.sits?.deskId;
+    return desk === undefined || this.#rolls(desk) ? undefined : player?.robot.directed;
   }
 
   /**
@@ -445,13 +446,13 @@ export class FloorScene {
     const along = EDGE + plan + SHELF + seats + EDGE + 0.9;
     const height = board.height + OVER_BOARD;
     const roomy = along - beside - 1;
-    const layouts = [roomy, (roomy + WIDEST) / 2, WIDEST].map((widest) => {
+    const layoutAt = (widest: number) => {
       const { width: across, rows } = new DeskPlaces(cast.seating.places, 0, 0, { widest, roomy });
       const [width, depth] = [Math.max(along, across + beside + 1), FIRST_ROW + (rows - 1) * BETWEEN.rows + FRONT];
       return { widest, width, depth, far: Math.max(width / PICTURE, depth * VIEW.y + height * Math.hypot(VIEW.x, VIEW.z)) };
-    });
+    };
     // The rows that let the camera stand nearest, so everyone is as large as can be.
-    const { widest, width, depth } = layouts.reduce((best, layout) => (layout.far < best.far ? layout : best));
+    const { widest, width, depth } = [(roomy + WIDEST) / 2, WIDEST].map(layoutAt).reduce((best, layout) => (layout.far < best.far ? layout : best), layoutAt(roomy));
     this.#places = new DeskPlaces(cast.seating.places, -depth / 2 + FIRST_ROW, -depth / 2 + AISLE, { middle: -beside / 2, widest, roomy });
     this.#stood = stood;
     this.#resizeTo({ width, depth, height });
@@ -516,6 +517,12 @@ export class FloorScene {
     this.#placePapers(hung, taken, stage.papers);
     const notes = this.#notesBetween(before, stage);
     this.#park();
+    this.#actOut(before, stage, { trips, notes, rolls });
+    this.#behind = true;
+  }
+
+  /** Has everyone do what brings them from one moment to the next. */
+  #actOut(before: Stage, stage: Stage, { trips, notes, rolls }: Readonly<{ trips: ReturnType<typeof tripsBetween>; notes: ReadonlyMap<string, Notes>; rolls: ReturnType<typeof rolledIn> }>): void {
     // Those who leave go first, so whoever comes for them knows to wait.
     const leaving = new Set(stage.departures.filter((each) => !before.departures.some((known) => known.id === each.id)).map((each) => each.figureId));
     for (const actor of stage.actors.toSorted((left, right) => Number(leaving.has(right.figureId)) - Number(leaving.has(left.figureId)))) {
@@ -523,7 +530,6 @@ export class FloorScene {
       const departure = stage.departures.find((each) => each.figureId === actor.figureId && !before.departures.some((known) => known.id === each.id));
       if (was !== undefined) this.#act(was, actor, { trip: trips.get(actor.figureId) ?? NO_TRIP, notes: notes.get(actor.figureId), departure, rolls: rolls.get(actor.figureId) });
     }
-    this.#behind = true;
   }
 
   /** Lights the workshop for the moment it shows, on the person's own clock. */

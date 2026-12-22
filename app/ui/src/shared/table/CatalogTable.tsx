@@ -152,6 +152,13 @@ interface Props<TRow> {
 
 const NO_COLUMNS: readonly string[] = [];
 
+/** The ways through a list whose rows come in pages. */
+const Pager = ({ pages: { defaultLimit, total, ...pages }, labels }: Readonly<{ pages: ReturnType<typeof usePagination>; labels: TableLabels | undefined }>) => (
+  <Paper className={classes.pager} px="md" py="xs" data-testid="list-pager">
+    <PaginationFooter {...pages} {...(defaultLimit === undefined ? {} : { defaultLimit })} {...(total === undefined ? {} : { total })} {...(labels === undefined ? {} : { labels })} />
+  </Paper>
+);
+
 /**
  * Every list in the app: an AdaptTable table whose filters, sorting and views agents can drive too, loading more rows as it scrolls or, when asked, a page at a time.
  * Given a card, it opens in AdaptTable's cards layout with each card drawn the app's way, and the table is the other layout.
@@ -166,7 +173,7 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
   const labels = useTableLabels(i18n.language);
   const link = useTableLink<TRow>();
   const layouts = useViews(link);
-  const { defaultLimit, total, ...pages } = usePagination(link);
+  const pages = usePagination(link);
   const filterKeys = useMemo(() => filterKeysOf(columns), [columns]);
   const features = useMemo(
     () => [
@@ -222,11 +229,7 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       {...(toolsIn === "bar" ? {} : { urlKey: tableId })}
       {...rowPress}
       />
-      {paged && pages.ready && (
-        <Paper className={classes.pager} px="md" py="xs" data-testid="list-pager">
-          <PaginationFooter {...pages} {...(defaultLimit === undefined ? {} : { defaultLimit })} {...(total === undefined ? {} : { total })} {...(labels === undefined ? {} : { labels })} />
-        </Paper>
-      )}
+      {paged && pages.ready && <Pager pages={pages} labels={labels} />}
     </Stack>
   );
 };

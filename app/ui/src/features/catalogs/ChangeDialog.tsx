@@ -31,7 +31,12 @@ export type Ask =
 const TOP = "/";
 
 /** The names a catalog keeps for itself: a folder's own entry, and the file that names the folder. */
-const KEPT_NAMES: readonly string[] = ["general", "readme"];
+const KEPT_NAMES: ReadonlySet<string> = new Set(["general", "readme"]);
+
+/** The questions that put a thing in a folder under a short name, and of those the ones that give it a title or move it. */
+const PLACES: ReadonlySet<Ask["kind"]> = new Set(["newFolder", "newEntry", "moveEntry", "moveFolder", "copy"]);
+const TITLES: ReadonlySet<Ask["kind"]> = new Set(["newFolder", "newEntry", "copy"]);
+const MOVES: ReadonlySet<Ask["kind"]> = new Set(["moveEntry", "moveFolder"]);
 
 interface Props {
   readonly place: CatalogPlace;
@@ -148,6 +153,21 @@ const heldIn = (catalog: Catalog, ask: Ask): number =>
     ? catalog.entries.filter((entry) => entry.key.startsWith(`${ask.group.key}/`) && [entry.source, ...entry.replaced].some((source) => scopeOf(source) === ask.scope)).length
     : 0;
 
+/** What the person filled in to place a thing: its short name, with whether that name can stand, its title, and what a folder to delete still holds. */
+interface Placed {
+  readonly short: string;
+  readonly isRefused: boolean;
+  readonly title: string;
+  readonly held: number;
+}
+
+/** Whether a change that puts nothing in a plan has all it needs. */
+const isComplete = (ask: Ask, { short, isRefused, title, held }: Placed): boolean => {
+  const isPlaced = !PLACES.has(ask.kind) || (short !== "" && !isRefused);
+  const isTitled = !TITLES.has(ask.kind) || title.trim() !== "";
+  return isPlaced && isTitled && held === 0;
+};
+
 /** One question before a change: where a new or moved thing goes, which plan takes an item, or whether to delete. */
 export const ChangeDialog = ({ place, catalog, catalogs, ask, onClose, onDone }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
@@ -171,19 +191,19 @@ export const ChangeDialog = ({ place, catalog, catalogs, ask, onClose, onDone }:
   const target = joinKey(inside, short);
   const leftWithout = profilesLeftWithout(catalogs, catalog, ask, shipped);
 
-  const placed = ask.kind === "newFolder" || ask.kind === "newEntry" || ask.kind === "moveEntry" || ask.kind === "moveFolder" || ask.kind === "copy";
-  const titled = ask.kind === "newFolder" || ask.kind === "newEntry" || ask.kind === "copy";
+  const placed = PLACES.has(ask.kind);
+  const titled = TITLES.has(ask.kind);
   /** Whether a move names the place the thing is at already. */
-  const unmoved = (ask.kind === "moveEntry" || ask.kind === "moveFolder") && target === key;
+  const unmoved = MOVES.has(ask.kind) && target === key;
   const nameProblem = (): string | undefined => {
     if (!placed || unmoved) return undefined;
     if (short === "") return titled && title.trim() === "" ? undefined : t("dialog.nameNeeded");
-    if (!isShortName(short) || KEPT_NAMES.includes(short)) return t("dialog.nameWrong");
+    if (!isShortName(short) || KEPT_NAMES.has(short)) return t("dialog.nameWrong");
     return isTaken(catalog, scope, target, ask.kind === "newFolder" || ask.kind === "moveFolder") ? t("refused.taken") : undefined;
   };
   const nameWrong = nameProblem();
   const held = heldIn(catalog, ask);
-  const canConfirm = ask.kind === "use" ? plan.trim() !== "" && planProject !== null : (!placed || (short !== "" && nameWrong === undefined && !unmoved)) && (!titled || title.trim() !== "") && held === 0;
+  const canConfirm = ask.kind === "use" ? plan.trim() !== "" && planProject !== null : isComplete(ask, { short, isRefused: nameWrong !== undefined || unmoved, title, held });
   const confirm = () => {
     const taken = ask.kind === "use" && planProject !== null ? { entry: key, projectId: planProject, plan: plan.trim() } : null;
     send.mutate(changeOf(ask, { scope, key, target, title, groupDescription, plan, shipped }), { onSuccess: () => { onDone(ask, placed ? target : null, taken); } });

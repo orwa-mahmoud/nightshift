@@ -1,6 +1,6 @@
 import type { ComparedLine } from "@contracts/templates";
 import { LINE_SIDES } from "@contracts/templates";
-import { Badge, Group, Stack, VisuallyHidden } from "@mantine/core";
+import { Badge, Box, Group, Stack, VisuallyHidden } from "@mantine/core";
 import { withKeys } from "@shared/ui/keys";
 import { useTranslation } from "react-i18next";
 import classes from "./difference.module.css";
@@ -21,19 +21,19 @@ export const Difference = ({ lines }: Readonly<{ lines: readonly ComparedLine[] 
           {`${MARKS[LINE_SIDES.builtIn]} ${t("difference.built-in")}`}
         </Badge>
       </Group>
-      <div className={classes.lines} role="group" aria-label={t("difference.label")} tabIndex={0}>
+      <Box className={classes.lines ?? ""} role="group" aria-label={t("difference.label")} tabIndex={0}>
         {withKeys(lines, (line) => `${line.side} ${line.text}`).map(({ key, item: { side, text } }) => (
           <div key={key} className={classes.line} data-side={side}>
             <span className={classes.mark} aria-hidden>
               {MARKS[side]}
             </span>
-            {side !== LINE_SIDES.both && <VisuallyHidden>{`${t(`difference.${side}`)}:`}</VisuallyHidden>}
+            {side !== LINE_SIDES.both && <VisuallyHidden>{t(`difference.${side}`)}:</VisuallyHidden>}
             <span className={classes.text} dir="auto">
               {text}
             </span>
           </div>
         ))}
-      </div>
+      </Box>
     </Stack>
   );
 };

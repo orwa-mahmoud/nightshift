@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, Euler, Group, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3 } from "three";
+import { BoxGeometry, Color, Euler, Group, InstancedMesh, MathUtils, Matrix4, MeshLambertMaterial, Quaternion, Vector3 } from "three";
 import { CONFETTI } from "./palette";
 
 /** How a cheer looks: one paper's, and that of the whole plan once every item is done. */
@@ -25,7 +25,7 @@ interface Piece {
   readonly tumble: Vector3;
 }
 
-const between = (least: number, most: number): number => least + Math.random() * (most - least);
+const between = MathUtils.randFloat;
 
 const launched = (width: number): Piece => ({
   place: new Vector3(between(-0.5, 0.5) * width, 0, 0),

@@ -2,7 +2,7 @@ import type { Catalog, CatalogEntry, CatalogScope, CatalogSource } from "@contra
 import { CATALOG_SCOPES, CATALOG_SOURCES } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Badge, Button, Group, Menu, Paper, Stack, Text, ThemeIcon, Title, UnstyledButton } from "@mantine/core";
-import { hidingKey } from "@shared/catalogs/hiding";
+import { hidingKey, hidingStep } from "@shared/catalogs/hiding";
 import { SourceBadge } from "@shared/catalogs/SourceBadge";
 import { COLOUR_FACT, isFactChoice, useFactWords } from "@shared/catalogs/words";
 import { InlineText } from "@shared/markdown/InlineText";
@@ -178,9 +178,10 @@ const FolderSection = ({ catalog, node, depth, sort, folded, onToggle, onOpen, o
             {scopes.map((hideScope) => {
               const hidden = group?.hiddenFor.includes(hideScope) ?? false;
               const hiding = hidden ? hidingKey(catalog, node.key, hideScope) : node.key;
+              const step = hidingStep(hidden, hiding, node.key);
               return (
                 <Menu.Item key={hideScope} onClick={() => { onHide(hiding, hideScope, !hidden); }}>
-                  {t(hidden ? (hiding === node.key ? "folder.show" : "entry.showFolder") : "folder.hide")}: {t(`scopes.${hideScope}`)}
+                  {t(step === "showFolder" ? "entry.showFolder" : `folder.${step}`)}: {t(`scopes.${hideScope}`)}
                 </Menu.Item>
               );
             })}

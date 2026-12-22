@@ -55,7 +55,12 @@ export const SettingRow = ({ label, choice, says, children }: Readonly<{ label: 
       <Text size="xs" c="dimmed">
         {/* A value nobody set needs no origin. */}
         {says}
-        {choice.source !== "built-in" && ` ${t(`shift.source.${choice.source}`)}`}
+        {choice.source !== "built-in" && (
+          <>
+            {" "}
+            {t(`shift.source.${choice.source}`)}
+          </>
+        )}
       </Text>
     </Stack>
   );

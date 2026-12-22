@@ -5,7 +5,7 @@ import { ActionIcon, Alert, Anchor, Badge, Button, Group, Menu, Stack, Text, The
 import { useCatalogChange, useCatalogEntry } from "@shared/catalogs/api";
 import { type EntryDraft, EntryForm } from "@shared/catalogs/EntryForm";
 import { EntryProblems } from "@shared/catalogs/Problems";
-import { hidingKey } from "@shared/catalogs/hiding";
+import { hidingKey, hidingStep } from "@shared/catalogs/hiding";
 import { Refusal } from "@shared/catalogs/Refusal";
 import { type CatalogPlace, scopeOf, scopesFor } from "@shared/catalogs/scopes";
 import { AGENT_SECTION, fencedBlock, splitHeading, splitSections } from "@shared/catalogs/sections";
@@ -229,7 +229,7 @@ export const EntryView = ({ place, catalog, entryKey, fresh, onAsk, notice, kept
                       const HideIcon = hidden ? IconEye : IconEyeOff;
                       return (
                         <Menu.Item key={scope} leftSection={<HideIcon size={ICON} />} onClick={() => { toggleHidden(scope); }} data-testid={`entry-hide-${scope}`}>
-                          {t(hidden ? (hidingKey(catalog, entry.key, scope) === entry.key ? "entry.show" : "entry.showFolder") : "entry.hide")}: {t(`scopes.${scope}`)}
+                          {t(`entry.${hidingStep(hidden, hidingKey(catalog, entry.key, scope), entry.key)}`)}: {t(`scopes.${scope}`)}
                         </Menu.Item>
                       );
                     })}

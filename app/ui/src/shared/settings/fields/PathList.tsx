@@ -25,11 +25,11 @@ interface Props {
   readonly refusal: string | null;
   readonly onSave: Save;
   /** What more a line says of its path. */
-  readonly detail?: (path: string) => ReactNode;
+  readonly renderDetail?: (path: string) => ReactNode;
 }
 
 /** A list of folders or files, each picked on the disk. */
-export const PathList = ({ setting, from, label, paths, path, ordered, empty, disabled, refusal, onSave, detail }: Props) => {
+export const PathList = ({ setting, from, label, paths, path, ordered, empty, disabled, refusal, onSave, renderDetail }: Props) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const check = useWordCheck();
   /** The line whose path is being picked: one of the list's, or the next one for a new path. */
@@ -59,7 +59,7 @@ export const PathList = ({ setting, from, label, paths, path, ordered, empty, di
         empty={empty}
         disabled={disabled}
         onChange={onSave}
-        line={(each, index) => (
+        renderLine={(each, index) => (
           <Stack gap={2}>
             <Group gap="xs" wrap="nowrap" justify="space-between">
               <PathText path={each} size="xs" />
@@ -67,7 +67,7 @@ export const PathList = ({ setting, from, label, paths, path, ordered, empty, di
                 {t("rules.list.change")}
               </Button>
             </Group>
-            {detail?.(each)}
+            {renderDetail?.(each)}
           </Stack>
         )}
       >

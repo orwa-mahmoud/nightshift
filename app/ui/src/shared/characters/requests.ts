@@ -16,6 +16,12 @@ const skillArgument = (value: unknown, name: string): CharacterSkill => {
   return { source: value.source, key: value.key, enabled: value.enabled };
 };
 
+/** A list of `things` a call names in `name`, each read by `read`. */
+const listArgument = <T,>(value: unknown, name: string, things: string, read: (value: unknown, name: string) => T): readonly T[] => {
+  if (!Array.isArray(value)) throw new Error(`${name} must be a list of ${things}`);
+  return value.map((each: unknown, index) => read(each, `${name}[${String(index)}]`));
+};
+
 const TEXT_FIELDS = ["name", "instructions", "avatar"] as const;
 
 /** A new character or a change to one from an assistant's call: only the fields it names. */
@@ -28,16 +34,8 @@ export const characterChangeArgument = (args: Readonly<Record<string, unknown>>)
     change[field] = value;
   }
   if (typeof args.avatar === "string" && !fitsMark(args.avatar)) throw new Error("avatar must be one emoji or one or two letters");
-  const skills = args.skills;
-  if (skills !== undefined) {
-    if (!Array.isArray(skills)) throw new Error("skills must be a list of skills");
-    change.skills = skills.map((skill, index) => skillArgument(skill, `skills[${String(index)}]`));
-  }
-  const seats = args.preferredSeats;
-  if (seats !== undefined) {
-    if (!Array.isArray(seats)) throw new Error("preferredSeats must be a list of seats");
-    change.preferredSeats = seats.map((seat, index) => seatArgument(seat, `preferredSeats[${String(index)}]`));
-  }
+  if (args.skills !== undefined) change.skills = listArgument(args.skills, "skills", "skills", skillArgument);
+  if (args.preferredSeats !== undefined) change.preferredSeats = listArgument(args.preferredSeats, "preferredSeats", "seats", seatArgument);
   if (args.example !== undefined) {
     const example = nullableTextArgument(args.example, "example");
     if (example !== null && !Object.values<string>(CHARACTER_EXAMPLES).includes(example)) throw new Error(`example must be one of ${Object.values(CHARACTER_EXAMPLES).join(", ")}, or null`);

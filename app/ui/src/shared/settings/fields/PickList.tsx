@@ -15,7 +15,7 @@ export const PickList = ({ setting, label, disabled, onSave }: FieldProps) => {
   const nameOf = (word: string): string => choice(word, setting.name);
   const left = setting.choices.filter((word) => !words.includes(word));
   return (
-    <ListLines label={label} items={words} nameOf={nameOf} ordered={setting.ordered} empty={emptyOf(setting)} disabled={disabled} onChange={onSave} line={(word) => <Text size="sm">{nameOf(word)}</Text>}>
+    <ListLines label={label} items={words} nameOf={nameOf} ordered={setting.ordered} empty={emptyOf(setting)} disabled={disabled} onChange={onSave} renderLine={(word) => <Text size="sm">{nameOf(word)}</Text>}>
       {left.length > 0 && (
         <Select
           aria-label={t("rules.list.pickFor", { name: label })}

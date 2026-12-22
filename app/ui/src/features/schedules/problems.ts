@@ -6,7 +6,7 @@ export const WHOLE_MAX = 1_000_000;
 export const MONTH_DAY_MAX = 31;
 
 /** The headings a schedule's own file is divided by: a line that is one of them would cut the prompt short. */
-const RECORD_HEADINGS = ["## Prompt", "## Context"];
+const RECORD_HEADINGS: ReadonlySet<string> = new Set(["## Prompt", "## Context"]);
 
 /** What the form holds, as far as it can be wrong. */
 export interface ScheduleDraft {
@@ -44,7 +44,7 @@ export const isTimed = (cadence: Cadence): boolean => cadence !== "minutes" && c
 
 const isWhole = (value: number | string, max: number): boolean => typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= max;
 
-const holdsHeading = (text: string): boolean => text.split(/\r?\n/).some((line) => RECORD_HEADINGS.includes(line));
+const holdsHeading = (text: string): boolean => text.split(/\r?\n/).some((line) => RECORD_HEADINGS.has(line));
 
 const nameProblem = (name: string): ScheduleProblems => {
   const written = name.trim();

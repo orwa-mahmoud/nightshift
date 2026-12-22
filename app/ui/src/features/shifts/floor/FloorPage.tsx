@@ -188,6 +188,38 @@ interface ShownStory {
   readonly finished: boolean;
 }
 
+/**
+ * What no moment says of a shift, so its newest one shows it: nobody writes down that the shift's own agent died, and the
+ * app finds it gone; nor that it is over when its last items were closed with no session to clock it out.
+ */
+const untoldOf = (shift: ShiftDetail | undefined, isNewest: boolean): Pick<ShownStory, "deserted" | "finished"> => {
+  if (shift === undefined || !isNewest) return { deserted: false, finished: false };
+  return {
+    deserted: shift.state === SHIFT_STATES.armed && shift.gone !== undefined,
+    finished: shift.state !== SHIFT_STATES.ended && standingOf(shift) === SHIFT_STATES.ended,
+  };
+};
+
+/** The item picked on the floor that has no receipt to open yet. */
+const NoReceiptDialog = ({ item, onClose }: Readonly<{ item: ShiftDetail["items"][number] | undefined; onClose: () => void }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  return (
+    <Dialog opened={item?.receiptId === null} onClose={onClose} title={item === undefined ? "" : t("floor.item", { number: item.number })}>
+      <Text size="sm">{item?.title}</Text>
+      <Text size="sm" c="dimmed" mt="xs">
+        {t("floor.noReceipt")}
+      </Text>
+    </Dialog>
+  );
+};
+
+/** One of the floor's switches, filled while it is on. */
+const SwitchButton = ({ isOn, onClick, children }: Readonly<{ isOn: boolean; onClick: () => void; children: string }>) => (
+  <Button size="xs" variant={isOn ? "filled" : "light"} aria-pressed={isOn} onClick={onClick}>
+    {children}
+  </Button>
+);
+
 /** A shift on the 3D floor: replayed from its timeline at any moment, or followed live while it runs. */
 export const FloorPage = () => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -243,11 +275,7 @@ export const FloorPage = () => {
   const seats = useCastSeats(timeline.data?.seats ?? NO_SEATS);
   const activity = useMemo(() => activityOf(events, records, seats), [events, records, seats]);
   const beside = useMemo(() => ({ pauses, reviews: activity.reviews }), [pauses, activity]);
-  const newest = at >= (span?.to ?? 0);
-  // Nobody writes down that the shift's own agent died: the app finds it gone, so the newest moment shows its desk empty.
-  const deserted = live && shift.data?.gone !== undefined && newest;
-  // Nor that a shift is over when its last items were closed with no session to clock it out.
-  const finished = newest && shift.data !== undefined && shift.data.state !== SHIFT_STATES.ended && standingOf(shift.data) === SHIFT_STATES.ended;
+  const { deserted, finished } = untoldOf(shift.data, at >= (span?.to ?? 0));
   const floorOf = (story: ShownStory): FloorState => {
     const told = floorAt(items, story.events, story.at, order, beside);
     if (story.finished) return finishedFloor(told, items);
@@ -515,14 +543,10 @@ export const FloorPage = () => {
                 <Group gap="sm" className={classes.controls}>
                   <PlayButton playing={playing} onClick={togglePlay} />
                   {!reducedMotion && !noWebgl && (
-                    <Button size="xs" variant={cinematic ? "filled" : "light"} aria-pressed={cinematic} onClick={() => { setCinematic(!cinematic); }}>
-                      {t("floor.camera")}
-                    </Button>
+                    <SwitchButton isOn={cinematic} onClick={() => { setCinematic(!cinematic); }}>{t("floor.camera")}</SwitchButton>
                   )}
                   {live && (
-                    <Button size="xs" variant={following ? "filled" : "light"} aria-pressed={following} onClick={toggleFollowing}>
-                      {t("floor.live")}
-                    </Button>
+                    <SwitchButton isOn={following} onClick={toggleFollowing}>{t("floor.live")}</SwitchButton>
                   )}
                   <Slider
                     className={classes.slider}
@@ -546,12 +570,7 @@ export const FloorPage = () => {
             </Stack>
           )}
           <ReceiptReader projectId={projectId} shift={shift.data} receiptId={shownReceipt} onOpen={openReceipt} />
-          <Dialog opened={pickedItem?.receiptId === null} onClose={() => { setPicked(null); }} title={pickedItem === undefined ? "" : t("floor.item", { number: pickedItem.number })}>
-            <Text size="sm">{pickedItem?.title}</Text>
-            <Text size="sm" c="dimmed" mt="xs">
-              {t("floor.noReceipt")}
-            </Text>
-          </Dialog>
+          <NoReceiptDialog item={pickedItem} onClose={() => { setPicked(null); }} />
           <DecisionReader decisions={floorDecisions} openKey={pickedDecision === null ? null : decisionKey(pickedDecision)} onOpen={openDecision} />
           <Dialog
             opened={pickedWorker !== undefined}

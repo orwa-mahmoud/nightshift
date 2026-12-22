@@ -1,5 +1,5 @@
 import { ERROR_CODES } from "@contracts/api";
-import type { FolderEntry } from "@contracts/projects";
+import type { FolderEntry, FolderListing } from "@contracts/projects";
 import { CHECK_AFTER_MS } from "@core/constants";
 import { ActionIcon, Badge, Box, Button, Group, ScrollArea, Stack, Text, TextInput, Tooltip, UnstyledButton } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
@@ -12,6 +12,8 @@ import { Dialog } from "../ui/Dialog";
 import { QueryState } from "../ui/QueryState";
 import { StateView } from "../ui/StateView";
 import { useFolders } from "./use-folders";
+
+const isUnreadable = (error: unknown): boolean => errorCodeOf(error) === ERROR_CODES.invalidRequest;
 
 /** What a folder that cannot be picked again is offered as instead. */
 export interface Taken {
@@ -62,6 +64,59 @@ const FolderRow = ({ entry, badge, button, onOpen }: Readonly<{ entry: FolderEnt
   </Line>
 );
 
+/** What a folder is offered as instead of being picked; null for one that can be. */
+type TakenAs = (folder: Pick<FolderEntry, "path" | "projectId">) => Taken | null;
+
+/** What a folder holds: its folders, each to open or pick, and the files that can be picked. */
+const Listing = ({ listing, files, takenAs, pickButton, onOpen }: Readonly<{ listing: FolderListing; files: boolean; takenAs: TakenAs | undefined; pickButton: (name: string, path: string) => LineButton; onOpen: (path: string) => void }>) => {
+  const { t } = useTranslation();
+  const isEmpty = listing.entries.length + (listing.files?.length ?? 0) === 0;
+  return (
+    <ScrollArea h="100%">
+      <Stack gap={6} pe="md">
+        {isEmpty && (
+          <Text size="sm" c="dimmed">
+            {t(files ? "folders.nothing" : "folders.empty")}
+          </Text>
+        )}
+        {listing.entries.map((entry) => {
+          const already = takenAs?.(entry) ?? null;
+          const instead = already === null ? pickButton(entry.name, entry.path) : { text: already.button, label: already.label, onPress: already.onPress };
+          return (
+            <FolderRow
+              key={entry.path}
+              entry={entry}
+              badge={already?.badge ?? (entry.hasNightshift ? t("folders.hasNightshift") : null)}
+              button={files ? null : instead}
+              onOpen={() => { onOpen(entry.path); }}
+            />
+          );
+        })}
+        {listing.files?.map((file) => (
+          <Line key={file.path} button={pickButton(file.name, file.path)} testId="file-row">
+            <Group gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
+              <IconFile size={16} />
+              <Text size="sm" truncate>
+                {file.name}
+              </Text>
+            </Group>
+          </Line>
+        ))}
+      </Stack>
+    </ScrollArea>
+  );
+};
+
+/** The folder a person typed, looked for before anything is pressed: what it holds once it is found, and what is wrong with it. */
+const useTypedFolder = (typed: string | null, isOn: boolean, listed: string | null) => {
+  const { t } = useTranslation();
+  const [settled] = useDebouncedValue(typed, CHECK_AFTER_MS);
+  const isLookedFor = isOn && settled !== null && settled === typed && settled.trim() !== "" && settled !== listed;
+  const { data, error } = useFolders(settled, isLookedFor);
+  if (!isLookedFor) return { listing: undefined, problem: null };
+  return { listing: data, problem: isUnreadable(error) ? t("folders.unreadable") : null };
+};
+
 interface Props {
   readonly opened: boolean;
   /** What the folder or the file is for. */
@@ -74,8 +129,7 @@ interface Props {
   readonly error: string | null;
   /** The one just picked is being taken. */
   readonly busy?: boolean;
-  /** What a folder is offered as instead of being picked; null for one that can be. */
-  readonly takenAs?: (folder: Pick<FolderEntry, "path" | "projectId">) => Taken | null;
+  readonly takenAs?: TakenAs;
   /** What there is to say of the one just picked. */
   readonly children?: ReactNode;
   /** The person went to another folder or typed another path, so what was said of the last one no longer holds. */
@@ -84,8 +138,6 @@ interface Props {
   /** Takes the path picked, a listed one in full or the words in the path box, and the person's home once it is known. */
   readonly onPick: (path: string, home: string | undefined) => void;
 }
-
-const isUnreadable = (error: unknown): boolean => errorCodeOf(error) === ERROR_CODES.invalidRequest;
 
 /**
  * Picks a folder the server lists, or a file in one, or one whose path is pasted. A browser cannot
@@ -108,12 +160,8 @@ export const FolderDialog = ({ opened, title, start, files = false, error, busy 
   const listing = folders.data;
   const written = typed ?? listing?.path ?? "";
   // A typed folder is looked for before anything is pressed; the one listed below says there how it stands. A file is only found by its folder.
-  const [settled] = useDebouncedValue(typed, CHECK_AFTER_MS);
-  const isLookedFor = !files && settled !== null && settled === typed && settled.trim() !== "" && settled !== listed;
-  const typedFolder = useFolders(settled, opened && isLookedFor);
-  const typedListing = isLookedFor ? typedFolder.data : undefined;
+  const { listing: typedListing, problem } = useTypedFolder(typed, opened && !files, listed);
   const isListedBelow = typed === null || typed === listed;
-  const problem = isLookedFor && isUnreadable(typedFolder.error) ? t("folders.unreadable") : null;
   const cannotPick = files ? typed === null : problem !== null || (isListedBelow && isUnreadable(folders.error));
   const named = isListedBelow ? listing : typedListing;
   const taken = named === undefined ? null : (takenAs?.(named) ?? null);
@@ -179,40 +227,7 @@ export const FolderDialog = ({ opened, title, start, files = false, error, busy 
             onRetry={() => void folders.refetch()}
             {...(isUnreadable(folders.error) ? { failureMessage: t("folders.unreadable") } : {})}
           >
-            {listing !== undefined && (
-              <ScrollArea h="100%">
-                <Stack gap={6} pe="md">
-                  {listing.entries.length + (listing.files?.length ?? 0) === 0 && (
-                    <Text size="sm" c="dimmed">
-                      {t(files ? "folders.nothing" : "folders.empty")}
-                    </Text>
-                  )}
-                  {listing.entries.map((entry) => {
-                    const already = takenAs?.(entry) ?? null;
-                    const instead = already === null ? pickButton(entry.name, entry.path) : { text: already.button, label: already.label, onPress: already.onPress };
-                    return (
-                      <FolderRow
-                        key={entry.path}
-                        entry={entry}
-                        badge={already?.badge ?? (entry.hasNightshift ? t("folders.hasNightshift") : null)}
-                        button={files ? null : instead}
-                        onOpen={() => { go(entry.path); }}
-                      />
-                    );
-                  })}
-                  {listing.files?.map((file) => (
-                    <Line key={file.path} button={pickButton(file.name, file.path)} testId="file-row">
-                      <Group gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
-                        <IconFile size={16} />
-                        <Text size="sm" truncate>
-                          {file.name}
-                        </Text>
-                      </Group>
-                    </Line>
-                  ))}
-                </Stack>
-              </ScrollArea>
-            )}
+            {listing !== undefined && <Listing listing={listing} files={files} takenAs={takenAs} pickButton={pickButton} onOpen={go} />}
           </QueryState>
         </Box>
         {children}

@@ -135,7 +135,7 @@ export const EntryList = ({ setting, label, disabled, onSave }: FieldProps) => {
         setOpen(null);
         send(next);
       }}
-      line={(entry, index) => (
+      renderLine={(entry, index) => (
         <Stack gap={4}>
           <Group gap="xs" wrap="nowrap" justify="space-between" align="flex-start">
             <Text size="sm" style={{ overflowWrap: "anywhere" }}>

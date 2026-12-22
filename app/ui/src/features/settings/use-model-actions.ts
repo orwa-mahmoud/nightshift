@@ -37,6 +37,8 @@ const scopeNamed = async (client: QueryClient, args: Args): Promise<Scope> => {
   return { kind: "project", projectId: project.id };
 };
 
+const idsOf = (models: readonly { readonly id: string }[]): readonly string[] => models.map((model) => model.id);
+
 /** The person's choices about models, as an agent changes them: their order, and which are listed and offered. */
 export const useModelActions = (save: (patch: SettingsPatch) => Promise<SettingsResponse>): void => {
   const client = useQueryClient();
@@ -85,7 +87,7 @@ export const useModelActions = (save: (patch: SettingsPatch) => Promise<Settings
         checkListed(agent, own, first);
         const scope = await scopeNamed(client, args);
         const context = contextOf(scope);
-        const idsIn = (choices: ModelPreferences) => ordered(own.models, choices, key, context).map((model) => model.id);
+        const idsIn = (choices: ModelPreferences) => idsOf(ordered(own.models, choices, key, context));
         const order = first.length === 0 ? null : [...first, ...idsIn(chosen()).filter((id) => !first.includes(id))];
         const { settings } = await save({ models: orderPatch(scope, key, order) });
         return { connection: key, order: idsIn(settings.models) };

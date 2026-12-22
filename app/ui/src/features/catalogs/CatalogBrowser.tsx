@@ -111,28 +111,32 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
   }, [openCatalog, open, catalog, root, filter]);
   const askHere = useCallback((made: Ask) => { if (openCatalog !== undefined) setAsk({ catalog: openCatalog.name, ask: made }); }, [openCatalog]);
   const inList = open !== null && listed.some((entry) => entry.key === open.key);
-  // An entry outside the list (a broken one, or one the filter no longer shows) still opens, alone.
-  const reading = useMemo<readonly RecordEntry[]>(() => {
-    if (openCatalog === undefined || open === null) return [];
-    const record = (key: string, title: string): RecordEntry => ({
+  const record = useCallback(
+    (from: Catalog, key: string, title: string): RecordEntry => ({
       key,
       title,
       filePath: null,
       render: () => (
         <EntryView
           place={place}
-          catalog={openCatalog}
+          catalog={from}
           entryKey={key}
-          fresh={open.fresh === true && open.key === key}
+          fresh={open?.fresh === true && open.key === key}
           onAsk={askHere}
           notice={taken?.entry === key && <Taken by={taken} onClose={() => { setTaken(null); }} />}
           kept={typed.current?.key === key ? typed.current.draft : null}
           onTyped={(draft) => { typed.current = draft === null ? null : { key, draft }; }}
         />
       ),
-    });
-    return inList ? listed.map((entry) => record(entry.key, entry.title)) : [record(open.key, openCatalog.entries.find((entry) => entry.key === open.key)?.title ?? open.key)];
-  }, [openCatalog, open, inList, listed, place, askHere, taken]);
+    }),
+    [place, open, askHere, taken],
+  );
+  const reading = useMemo<readonly RecordEntry[]>(() => {
+    if (openCatalog === undefined || open === null) return [];
+    // An entry outside the list (a broken one, or one the filter no longer shows) still opens, alone.
+    if (inList) return listed.map((entry) => record(openCatalog, entry.key, entry.title));
+    return [record(openCatalog, open.key, openCatalog.entries.find((entry) => entry.key === open.key)?.title ?? open.key)];
+  }, [openCatalog, open, inList, listed, record]);
   const goTo = (key: string | null) => { openNow(key === null || openCatalog === undefined ? null : { catalog: openCatalog.name, key }); };
   const openInCatalog = (key: string | null) => {
     if (typed.current === null) goTo(key);

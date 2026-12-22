@@ -30,7 +30,7 @@ export const useSettingValue = (setting: RuleSetting): ((value: unknown) => stri
   const lineOf = useEntryLine(setting);
   const cadence = (value: string): string => {
     const { count, unit } = cadenceOf(value);
-    return count === "" ? value : `${count} ${t(`rules.cadence.${unit}`)}`;
+    return count === "" ? value : [count, t(`rules.cadence.${unit}`)].join(" ");
   };
   return (value) => {
     switch (setting.kind) {

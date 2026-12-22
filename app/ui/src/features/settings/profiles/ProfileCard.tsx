@@ -2,7 +2,7 @@ import { CATALOG_ACTIONS, CATALOG_SCOPES, PERMISSION_WORDS, PROFILE_PERMISSIONS,
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Badge, Checkbox, Group, Menu, Paper, SegmentedControl, Select, SimpleGrid, Stack, Text } from "@mantine/core";
 import type { FactOption } from "@shared/catalogs/EntryForm";
-import { hidingKey } from "@shared/catalogs/hiding";
+import { hidingKey, hidingStep } from "@shared/catalogs/hiding";
 import { Refusal } from "@shared/catalogs/Refusal";
 import { scopeOf } from "@shared/catalogs/scopes";
 import { SourceBadge } from "@shared/catalogs/SourceBadge";
@@ -81,7 +81,7 @@ const ProfileMenu = ({ entry, catalog, projects, busy, onChange, onEdit, onCopy 
             {t("profiles.copy")}
           </Menu.Item>
           <Menu.Item leftSection={hidden ? <IconEye size={ICON} /> : <IconEyeOff size={ICON} />} onClick={() => { onChange(() => changeProfiles(hidden ? { action: CATALOG_ACTIONS.show, key: hiding } : { action: CATALOG_ACTIONS.hide, key: entry.key })); }}>
-            {tCatalogs(hidden ? (hiding === entry.key ? "entry.show" : "entry.showFolder") : "entry.hide")}
+            {tCatalogs(`entry.${hidingStep(hidden, hiding, entry.key)}`)}
           </Menu.Item>
           {scopeOf(entry.source) !== null && (
             <Menu.Item color="red" leftSection={<IconTrash size={ICON} />} onClick={() => { setDeleting(true); }}>

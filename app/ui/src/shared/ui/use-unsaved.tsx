@@ -8,7 +8,7 @@ import { ConfirmDialog } from "./ConfirmButton";
  */
 export const useUnsaved = (onClose: () => void, body?: string) => {
   const { t } = useTranslation();
-  const [typed, setHolds] = useState(false);
+  const [holds, setHolds] = useState(false);
   const [asking, setAsking] = useState(false);
   const setTyped = useCallback((isTyped: boolean) => {
     setHolds(isTyped);
@@ -23,7 +23,7 @@ export const useUnsaved = (onClose: () => void, body?: string) => {
   return {
     setTyped,
     done,
-    close: () => { if (typed) setAsking(true); else onClose(); },
+    close: () => { if (holds) setAsking(true); else onClose(); },
     // Mounted once it asks, so it lies over the dialog it asks about.
     question: asking ? <ConfirmDialog opened title={t("unsaved.title")} body={body ?? t("unsaved.body")} action={t("unsaved.action")} onClose={() => { setAsking(false); }} onConfirm={done} /> : null,
   };

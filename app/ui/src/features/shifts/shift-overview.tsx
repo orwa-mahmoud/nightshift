@@ -141,6 +141,8 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
   const longest = Math.max(1, ...crew.map((group) => group.seconds));
   const took = neverWorked(shift) ? null : pace.tookSeconds;
   const unrecorded = isDoneUnrecorded(shift);
+  /** What stands where the time would, for a shift nobody worked. */
+  const unworked = t(unrecorded ? "hero.noTime" : "hero.notStarted");
   const sequential = pace.oneAfterAnotherSeconds;
   // Two times that read the same have nothing to compare, whatever the seconds behind them say.
   const saving = took !== null && sequential !== null && sequential > took && format.duration(sequential) !== format.duration(took) ? 1 - took / sequential : null;
@@ -178,7 +180,7 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
       )}
       <Section title={t("hero.time")}>
         <Text fz={scaledText(TYPE_SCALE.figure)} fw={600}>
-          {took === null && neverWorked(shift) ? t(unrecorded ? "hero.noTime" : "hero.notStarted") : format.duration(took)}
+          {neverWorked(shift) ? unworked : format.duration(took)}
         </Text>
         {took !== null && shift.state === SHIFT_STATES.ended && (
           <Text size="sm" c="dimmed">

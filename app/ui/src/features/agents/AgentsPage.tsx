@@ -173,10 +173,14 @@ export const AgentsPage = () => {
   const installHosts = list.filter((agent) => agent.installed && agent.plugin.installable && !(agent.plugin.installed && agent.plugin.compatible)).map((agent) => agent.host);
   const open = (host: string, withKey: boolean) => {
     setFocusKey(withKey);
-    setParams((current) => { const next = new URLSearchParams(current); next.set(AGENT_PARAM, host); return next; });
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set(AGENT_PARAM, host);
+      return next;
+    });
   };
   const forget = (...names: readonly string[]) => {
-    setParams((current) => { const next = new URLSearchParams(current); for (const name of names) next.delete(name); return next; }, { replace: true });
+    setParams((current) => new URLSearchParams([...current].filter(([name]) => !names.includes(name))), { replace: true });
   };
 
   useAction(

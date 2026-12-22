@@ -7,6 +7,12 @@ export interface Entry {
   readonly value: unknown;
 }
 
+/** What was typed in a field as the entry keeps it; null for a field left empty. */
+const heldOf = (typed: string, kind: RuleSettingField["kind"]): string | number | null => {
+  if (typed === "") return null;
+  return kind === "number" ? Number(typed) : typed;
+};
+
 const isBlock = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The rows or the named entries a setting holds. */
@@ -33,6 +39,6 @@ const withField = (block: Readonly<Record<string, unknown>>, [part = "", ...rest
 /** The entry that what was typed in its fields makes: a field left empty is left out, and a block with it when none of its fields is filled. */
 export const entryOf = (fields: readonly RuleSettingField[], typed: Readonly<Record<string, string>>): unknown =>
   fields.reduce<Readonly<Record<string, unknown>>>((entry, { name, kind }) => {
-    const said = typed[name]?.trim() ?? "";
-    return said === "" ? entry : withField(entry, name.split("."), kind === "number" ? Number(said) : said);
+    const held = heldOf(typed[name]?.trim() ?? "", kind);
+    return held === null ? entry : withField(entry, name.split("."), held);
   }, {});

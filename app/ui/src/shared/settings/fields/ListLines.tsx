@@ -20,13 +20,13 @@ interface Props<T> {
   readonly empty: string;
   readonly disabled: boolean;
   readonly onChange: (items: readonly T[]) => void;
-  readonly line: (item: T, index: number) => ReactNode;
+  readonly renderLine: (item: T, index: number) => ReactNode;
   /** What adds a line. */
   readonly children: ReactNode;
 }
 
 /** A list a person changes line by line: each is taken off or moved with its buttons, and an empty list says what that means. */
-export const ListLines = <T,>({ label, items, nameOf, ordered, empty, disabled, onChange, line, children }: Props<T>) => {
+export const ListLines = <T,>({ label, items, nameOf, ordered, empty, disabled, onChange, renderLine, children }: Props<T>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { list, askFocus } = useListFocus(disabled);
   const move = (index: number, by: number) => {
@@ -50,7 +50,7 @@ export const ListLines = <T,>({ label, items, nameOf, ordered, empty, disabled, 
         const name = nameOf(item);
         return (
           <Group key={key} gap={4} align="flex-start" wrap="nowrap" data-testid="setting-line">
-            <Box style={{ flex: 1, minWidth: 0 }}>{line(item, index)}</Box>
+            <Box style={{ flex: 1, minWidth: 0 }}>{renderLine(item, index)}</Box>
             {ordered && items.length > 1 && (
               <>
                 {button(t("rules.list.up", { name }), <IconArrowUp size={ICON} />, () => { move(index, -1); }, index === 0)}

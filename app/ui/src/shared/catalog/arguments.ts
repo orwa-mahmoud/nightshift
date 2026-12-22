@@ -16,8 +16,10 @@ export const isRecord = (value: unknown): value is Record<string, unknown> => ty
 export const titled = (id: string, title: string): string => (id === title ? id : `${id} (${title})`);
 
 /** What a call that names what is not there is refused with: the ones there are, so the next call can name one. */
-export const noneNamed = (one: string, said: string, there: readonly string[]): Error =>
-  new Error(`there is no ${one} named ${said}; there ${there.length === 0 ? "are none yet" : `are ${there.join(", ")}`}`);
+export const noneNamed = (one: string, said: string, there: readonly string[]): Error => {
+  const known = there.length === 0 ? "none yet" : there.join(", ");
+  return new Error(`there is no ${one} named ${said}; there are ${known}`);
+};
 
 /** A text argument that must be there and not be empty, read loudly. */
 export const requiredTextArgument = (args: Readonly<Record<string, unknown>>, name: string): string => {

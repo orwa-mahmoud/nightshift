@@ -55,7 +55,7 @@ export const arrange = (plates: readonly Nameplate[], camera: PerspectiveCamera,
   // Straight up in the room is seen the shorter, the steeper the camera looks down.
   const upright = Math.max(STEEPEST, camera.matrixWorld.elements[5]);
   const placed: Seen[] = [];
-  for (const each of seen.sort((one, other) => one.depth - other.depth)) {
+  for (const each of seen.toSorted((one, other) => one.depth - other.depth)) {
     const low = freeHeight(each, placed);
     placed.push({ ...each, low });
     each.plate.raise(((low - each.low) * each.depth) / focal / upright, share);

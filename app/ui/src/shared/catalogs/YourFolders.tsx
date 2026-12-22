@@ -79,7 +79,7 @@ const Folders = ({ projectId, added: { setting, from, folders } }: AddedProps) =
         disabled={isSaving}
         refusal={refusal}
         onSave={save}
-        detail={(path) => {
+        renderDetail={(path) => {
           const held = folders.find(({ folder }) => folder === path);
           return held !== undefined && <Brought folder={held} />;
         }}

@@ -53,7 +53,8 @@ export const DelegationForm = ({ initial, granting, busy, onSave, onCancel }: Re
   const set = <K extends keyof DelegationDraft>(field: K, value: DelegationDraft[K]) => { setDraft((current) => ({ ...current, [field]: value })); };
   /** The projects picked, without the conversations of any other. */
   const setProjects = (picked: readonly string[]) => {
-    setDraft((current) => ({ ...current, projects: picked, sessions: current.sessions.filter((id) => known.every((session) => session.id !== id || isIn(picked, session))) }));
+    const others = new Set(known.filter((session) => !isIn(picked, session)).map((session) => session.id));
+    setDraft((current) => ({ ...current, projects: picked, sessions: current.sessions.filter((id) => !others.has(id)) }));
   };
   const save = (event: SyntheticEvent) => {
     event.preventDefault();

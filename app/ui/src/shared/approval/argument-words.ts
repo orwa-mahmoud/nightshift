@@ -285,7 +285,11 @@ const useChatWordings = ({ plainly, seatIn }: ValueWords): Readonly<Record<strin
     const key = EXAMPLE_KEYS.find((each) => CHARACTER_EXAMPLES[each] === value);
     return key === undefined ? null : tCharacters(`examples.${key}.name`);
   };
-  const skill = (value: unknown): string => (isRecord(value) ? `${value.enabled === false ? "−" : "+"} ${plainly(value.key)}` : plainly(value));
+  const skill = (value: unknown): string => {
+    if (!isRecord(value)) return plainly(value);
+    const mark = value.enabled === false ? "−" : "+";
+    return `${mark} ${plainly(value.key)}`;
+  };
   return {
     "chat.": {
       id: { label: t("facts.message") },

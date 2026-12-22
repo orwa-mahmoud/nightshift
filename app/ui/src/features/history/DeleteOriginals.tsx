@@ -167,6 +167,7 @@ export const DeleteOriginals = ({ projectId, summaries }: Readonly<{ projectId: 
     [projectId, opened, candidates.map(({ path, fingerprint }) => `${path} ${fingerprint}`).join("|"), armed, queryClient],
   );
   if (there.length === 0 && !opened) return null;
+  const leave = tCommon(applied === null ? "actions.cancel" : "actions.close");
   const close = () => {
     setOpened(false);
     setApplied(null);
@@ -204,7 +205,7 @@ export const DeleteOriginals = ({ projectId, summaries }: Readonly<{ projectId: 
               </Text>
             )}
             <Button variant="default" onClick={reviewing ? () => { setReviewing(false); } : close}>
-              {reviewing ? t("originals.back") : tCommon(applied === null ? "actions.cancel" : "actions.close")}
+              {reviewing ? t("originals.back") : leave}
             </Button>
             {reviewing ? (
               <Button color="red" loading={busy !== null} disabled={going.length === 0 || armed !== null} onClick={() => { call(DELETE_KEY, { paths: going.map(({ path }) => path) }); }}>

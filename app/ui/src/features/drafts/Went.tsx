@@ -18,7 +18,8 @@ export const Went = ({ projectId, leaving, drafts, onSee, onClose }: Readonly<{ 
   const number = leaving.drafts.length;
   const said = (): string => {
     if (leaving.to === "open") return t("went.open");
-    return leaving.to === "imported" ? t("went.imported", { number }) : t(`went.${leaving.to}${number > 1 ? "Many" : ""}`, { number });
+    if (leaving.to === "imported") return t("went.imported", { number });
+    return number > 1 ? t(`went.${leaving.to}Many`, { number }) : t(`went.${leaving.to}`, { number });
   };
   return (
     <Alert color="teal" variant="light" role="status" withCloseButton onClose={onClose}>
