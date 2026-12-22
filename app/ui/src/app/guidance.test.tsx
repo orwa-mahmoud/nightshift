@@ -176,7 +176,7 @@ describe("finding a place and going there", () => {
     expect(await show({ view: "floor" })).toMatchObject({ status: "executed", result: { shown: null, live: [{ project: "harbor", title: "Shift r-a", link: "/projects/p1/shifts/r-a/floor" }, { title: "Shift r-b" }] } });
     expect(window.router.state.location.pathname).toBe("/");
     // A project that is not on the list is refused with the ones that are, never answered as one with nothing live.
-    expect(await show({ view: "floor", projectId: "gone" })).toMatchObject({ detail: "no project has the id gone; the projects are p1 (harbor)" });
+    expect(await show({ view: "floor", projectId: "gone" })).toMatchObject({ detail: "there is no project named gone; there are p1 (harbor)" });
     live = ["r-a"];
     await show({ view: "floor" });
     expect(window.router.state.location.pathname).toBe("/projects/p1/shifts/r-a/floor");

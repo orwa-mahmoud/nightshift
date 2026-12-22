@@ -47,6 +47,7 @@
     "setupProject": "プロジェクトをセットアップする",
     "removeProject": "プロジェクトを一覧から外す",
     "changeRecordsFolder": "プロジェクトの記録フォルダーを変更する",
+    "migrateProject": "プロジェクトの記録をこのバージョンの Nightshift に移行する",
     "cleanUp": "古いファイルを整理する",
     "exportHistory": "履歴を書き出す",
     "restoreHistory": "履歴を復元する",

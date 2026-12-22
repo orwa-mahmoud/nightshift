@@ -65,6 +65,7 @@ export const MigrateRecords = ({ project, description, onDone }: Readonly<Props>
         key,
         kind: ACTION_KINDS.destructive,
         description,
+        on: { projectId: project.id },
         arguments: { type: "object", properties: {}, required: [], additionalProperties: false },
       },
       run: async () => {

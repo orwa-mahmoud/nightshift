@@ -47,6 +47,7 @@
     "setupProject": "设置项目",
     "removeProject": "从列表中移除项目",
     "changeRecordsFolder": "更改项目存放记录的文件夹",
+    "migrateProject": "将项目的记录迁移到此版本的 Nightshift",
     "cleanUp": "清理旧文件",
     "exportHistory": "导出历史",
     "restoreHistory": "恢复历史",

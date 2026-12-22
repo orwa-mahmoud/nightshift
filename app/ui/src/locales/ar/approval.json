@@ -47,6 +47,7 @@
     "setupProject": "إعداد مشروع",
     "removeProject": "إزالة مشروع من القائمة",
     "changeRecordsFolder": "تغيير المجلد الذي يحفظ فيه مشروع سجلاته",
+    "migrateProject": "ترحيل سجلات مشروع إلى هذا الإصدار من Nightshift",
     "cleanUp": "تنظيف الملفات القديمة",
     "exportHistory": "تصدير السجل",
     "restoreHistory": "استعادة السجل",

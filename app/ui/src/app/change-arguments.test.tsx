@@ -44,6 +44,7 @@ import { LEFT_OUT, useArgumentWords } from "@shared/approval/argument-words";
 import { ActionCatalog, type ActionDefinition } from "@shared/catalog/catalog";
 import { useCatalogActions } from "@shared/catalogs/use-catalog-actions";
 import { MigrateRecords } from "@shared/projects/MigrateRecords";
+import { RecordsFolder } from "@shared/projects/RecordsFolder";
 import { HistoryRulesActions } from "@shared/settings/HistoryRulesActions";
 import { ResetShift } from "@shared/shifts/ResetShift";
 import { Unwatched } from "@shared/shifts/Unwatched";
@@ -119,6 +120,7 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/plans/council/CouncilsSection.tsx": <CouncilsSection projectId="p1" planKey="tidy" />,
   "features/plans/council/use-council-actions.ts": <CouncilPage />,
   "features/projects/ProjectsPage.tsx": <ProjectsPage />,
+  "features/projects/RemoveProjectDialog.tsx": <ProjectsPage />,
   "features/schedules/SchedulesPage.tsx": <SchedulesPage />,
   "features/settings/SettingsActions.tsx": <SettingsActions />,
   "features/shifts/AcceptItems.tsx": <AcceptItems projectId="p1" shift={NIGHT} />,
@@ -129,6 +131,7 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/shifts/shift-panels.tsx": <ShiftActions projectId="p1" shift={NIGHT} work={NOBODY} />,
   "shared/catalogs/use-catalog-actions.ts": <Offers useChanges={() => { useCatalogActions(null, [], () => undefined); }} />,
   "shared/projects/MigrateRecords.tsx": <MigrateRecords project={{ id: "p1", name: "harbor" }} description="Migrate harbor." onDone={() => Promise.resolve()} />,
+  "shared/projects/RecordsFolder.tsx": <RecordsFolder>{null}</RecordsFolder>,
   "shared/settings/HistoryRulesActions.tsx": <HistoryRulesActions />,
   "shared/shifts/ResetShift.tsx": <ResetShift projectId="p1" shift="night" />,
   "shared/shifts/Unwatched.tsx": <Unwatched projectId="p1" shiftId="night" />,

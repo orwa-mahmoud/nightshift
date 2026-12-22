@@ -4,6 +4,7 @@ import { API_PATHS } from "@contracts/api";
 import { QUERY_KEYS } from "@core/constants";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { getJson } from "../api/client";
+import { noneNamed, titled } from "../catalog/arguments";
 
 export const projectsQuery = queryOptions({ queryKey: QUERY_KEYS.projects, queryFn: ({ signal }) => getJson<ProjectsResponse>(API_PATHS.projects, signal) });
 
@@ -22,9 +23,8 @@ export const projectById = (response: ProjectsResponse | undefined, projectId: s
 /** The project an action's `projectId` names, from a read of the list; an id no project has is refused with the ones there are. */
 export const requiredProject = (response: ProjectsResponse, projectId: string): ProjectSummary => {
   const project = projectById(response, projectId);
-  if (project !== undefined) return project;
-  const listed = response.projects.map(({ id, name }) => `${id} (${name})`).join(", ");
-  throw new Error(`no project has the id ${projectId}; ${listed === "" ? "no project is on the list" : `the projects are ${listed}`}`);
+  if (project === undefined) throw noneNamed("project", projectId, response.projects.map(({ id, name }) => titled(id, name)));
+  return project;
 };
 
 /** Whether `projectId` names a project that is not on the person's list, such as one they took off it; false while the list is read, and when it could not be. */

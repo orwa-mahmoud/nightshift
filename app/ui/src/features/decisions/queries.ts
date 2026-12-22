@@ -7,7 +7,7 @@ import { fillPath } from "@shared/api/paths";
 import { noneNamed, titled } from "@shared/catalog/arguments";
 import type { ProjectDecision } from "@shared/decisions/answer";
 import { projectNames, useProjectNames } from "@shared/project-names";
-import { projectsQuery, readyProjects, useProjects } from "@shared/projects/use-projects";
+import { projectById, projectsQuery, readyProjects, useProjects } from "@shared/projects/use-projects";
 import { type QueryClient, queryOptions, useQueries } from "@tanstack/react-query";
 import { type DecisionFilters, decisionQuery } from "./filters";
 
@@ -26,7 +26,7 @@ const ofProject = (project: ProjectSummary, names: ReadonlyMap<string, string>, 
 export const useDecisionsOf = (projectId: string | undefined, query: string) => {
   const list = useProjects();
   const names = useProjectNames();
-  const projects = projectId === undefined ? readyProjects(list.data) : (list.data?.projects ?? []).filter((project) => project.id === projectId);
+  const projects = projectId === undefined ? readyProjects(list.data) : [projectById(list.data, projectId)].filter((project) => project !== undefined);
   const results = useQueries({ queries: projects.map((project) => projectDecisionsQuery(project.id, query)) });
   const decisions: ProjectDecision[] = results.flatMap((result, index) => {
     const project = projects[index];
@@ -58,7 +58,8 @@ export const readDecisions = async (client: QueryClient, projectId: string): Pro
   const listed = await client.query(projectsQuery);
   const names = projectNames(listed.projects);
   const ready = readyProjects(listed);
-  const projects = ready.filter((project) => projectId === "" || project.id === projectId);
+  const named = projectById(listed, projectId);
+  const projects = ready.filter((project) => projectId === "" || project.id === named?.id);
   if (projectId !== "" && projects.length === 0) throw noneNamed("project", projectId, ready.map((project) => titled(project.id, names.get(project.id) ?? project.name)));
   const lists = await Promise.all(projects.map(async (project) => ofProject(project, names, await client.query({ ...projectDecisionsQuery(project.id, EVERY_DECISION_QUERY), staleTime: 0 }))));
   return lists.flat();

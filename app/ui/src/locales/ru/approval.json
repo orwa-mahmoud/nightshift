@@ -47,6 +47,7 @@
     "setupProject": "Настроить проект",
     "removeProject": "Убрать проект из списка",
     "changeRecordsFolder": "Изменить папку, где проект хранит записи",
+    "migrateProject": "Перенести записи проекта в эту версию Nightshift",
     "cleanUp": "Убрать старые файлы",
     "exportHistory": "Выгрузить историю",
     "restoreHistory": "Восстановить историю",

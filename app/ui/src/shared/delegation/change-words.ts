@@ -151,9 +151,12 @@ export const CHANGES: readonly string[] = Object.keys(DOES);
 
 /** How the key of a shift's reset begins, before the shift's own name. */
 const RESETS = "shift.reset.";
+/** How the key of a migration of a project's records begins, before the project's own id. */
+const MIGRATES = "project.migrate.";
 
-const saidAs = (key: string): (typeof DOES)[keyof typeof DOES] | "resetShift" | null => {
+const saidAs = (key: string): (typeof DOES)[keyof typeof DOES] | "resetShift" | "migrateProject" | null => {
   if (key.startsWith(RESETS)) return "resetShift";
+  if (key.startsWith(MIGRATES)) return "migrateProject";
   return Object.hasOwn(DOES, key) ? DOES[key as keyof typeof DOES] : null;
 };
 

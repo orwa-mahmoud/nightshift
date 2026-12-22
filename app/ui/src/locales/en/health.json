@@ -807,10 +807,6 @@
       "age": "kept for {{limit}}, and it is older.",
       "newest": "only the newest are kept, up to {{limit}}, and it is past that."
     },
-    "repositories": {
-      "receipts": "the receipts repository",
-      "project": "the project's repository"
-    },
     "exportsAll": "Writes everything that is past its limit, since nothing is approved above.",
     "exportsApproved": "Writes only what you approved above.",
     "exportHint": "The whole path of a folder outside the project's records, such as ~/exports. It is made when it is not there.",

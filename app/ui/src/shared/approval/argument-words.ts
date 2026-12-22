@@ -10,7 +10,7 @@ import { DRAFT_KINDS, DRAFT_MOVES } from "@contracts/drafts";
 import { FINDING_DISPOSITIONS } from "@contracts/findings";
 import type { Assignment, ShiftChecks, ShiftQuestions } from "@contracts/plans";
 import { COMMIT_POLICIES, NO_CHARACTER, PLAN_PLACES, REVIEW_CHOICES, SEAT_ROLES } from "@contracts/plans";
-import { SETUP_CHOICES } from "@contracts/projects";
+import { RECORDS_WAYS, SETUP_CHOICES } from "@contracts/projects";
 import { CADENCES, SCHEDULE_ACCESS, WEEKDAYS } from "@contracts/schedules";
 import { COMPETITION_PACES } from "@contracts/shifts";
 import { STRATEGIES } from "@contracts/timeline";
@@ -42,7 +42,7 @@ const FACTS = [
   "answer", "note", "plan", "priority", "tags", "title", "what", "verify", "evidence", "commit", "commands", "checks", "questions", "hours", "coordinator", "builders", "seat", "heading", "place", "builder", "review",
   "fallback", "count", "pace", "groupSize", "candidates", "judge", "strategy", "names", "body", "text", "reason", "instructions", "prompt", "branch", "host", "model", "name", "computer", "path", "as", "trustFolder", "kind",
   "effort", "character", "decision", "draft", "finding", "item", "conversation", "council", "participant", "question", "message", "proposal", "schedule", "library", "notice", "shift", "connection", "file", "role", "newPlan",
-  "issues",
+  "issues", "way", "folder", "shareLink", "recordsFolder",
 ] as const;
 type FactName = (typeof FACTS)[number];
 const isFact = (name: string): name is FactName => (FACTS as readonly string[]).includes(name);
@@ -367,6 +367,9 @@ const useAppWordings = ({ plainly, seat }: ValueWords): Readonly<Record<string, 
       hours: { label: tProjects("setup.hours.label"), says: (value) => (typeof value === "number" ? format.number(value) : tProjects("setup.hours.none")) },
       worktree: { label: tProjects("setup.worktree.label") },
       autoRemoveMergedWorktrees: { label: tProjects("setup.autoRemoveMergedWorktrees.label") },
+      own: { label: tProjects("add.own") },
+      way: { says: oneOf(Object.values(RECORDS_WAYS), (way) => tProjects(`records.ways.${way}.label`)) },
+      shareLink: { says: (value) => (value === true ? tProjects("records.share.label") : "") },
     },
     "history.organize": { skill: { label: tHistory("cleanup.delete"), says: oneOf(Object.values(HISTORY_SKILLS), (skill) => t(skill === HISTORY_SKILLS.cleanup ? "yes" : "no")) } },
     "attestation.": { actionId: { label: t("facts.signedAction"), says: (value) => actionName(plainly(value)) } },

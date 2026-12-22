@@ -9,7 +9,7 @@ import { useAgents } from "@shared/agents/use-agents";
 import { enumOf, noneNamed, projectIdField, requiredTextArgument, textListArgument, titled } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { projectNames } from "@shared/project-names";
-import { projectsQuery } from "@shared/projects/use-projects";
+import { projectById, projectsQuery } from "@shared/projects/use-projects";
 import { useSettings } from "@shared/settings/use-settings";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
@@ -31,9 +31,10 @@ const scopeNamed = async (client: QueryClient, args: Args): Promise<Scope> => {
   if (args.projectId === undefined) return role === undefined ? { kind: "all" } : { kind: "role", role };
   if (role !== undefined) throw new Error("name a role or a project, not both");
   const projectId = requiredTextArgument(args, "projectId");
-  const { projects } = await client.query(projectsQuery);
-  if (!projects.some((project) => project.id === projectId)) throw noneNamed("project", projectId, [...projectNames(projects)].map(([id, name]) => titled(id, name)));
-  return { kind: "project", projectId };
+  const listed = await client.query(projectsQuery);
+  const project = projectById(listed, projectId);
+  if (project === undefined) throw noneNamed("project", projectId, [...projectNames(listed.projects)].map(([id, name]) => titled(id, name)));
+  return { kind: "project", projectId: project.id };
 };
 
 /** The person's choices about models, as an agent changes them: their order, and which are listed and offered. */

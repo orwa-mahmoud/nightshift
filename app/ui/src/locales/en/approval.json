@@ -47,6 +47,7 @@
     "setupProject": "Set up a project",
     "removeProject": "Take a project off the list",
     "changeRecordsFolder": "Change the folder a project keeps its records in",
+    "migrateProject": "Bring a project's records up to this version of Nightshift",
     "cleanUp": "Clean up old files",
     "exportHistory": "Export the history",
     "restoreHistory": "Restore history",

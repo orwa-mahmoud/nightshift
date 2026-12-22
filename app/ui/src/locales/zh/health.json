@@ -786,10 +786,6 @@
       "age": "保留 {{limit}}，而它已超过这个时间。",
       "newest": "只保留最新的内容，最多 {{limit}}，而它已超出。"
     },
-    "repositories": {
-      "receipts": "回执仓库",
-      "project": "项目仓库"
-    },
     "exportsAll": "上方没有批准任何项目，因此会写入所有超出上限的内容。",
     "exportsApproved": "只写入你在上方批准的内容。",
     "exportHint": "项目记录之外某个文件夹的完整路径，例如 ~/exports。不存在时会创建。",
