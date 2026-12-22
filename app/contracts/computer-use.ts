@@ -38,11 +38,11 @@ export interface ComputerUse {
 /** What all of a project's shifts use of the computer together, and each of them. */
 export const PROJECT_COMPUTER_USE_PATH = "/api/projects/:projectId/computer-use" as const;
 
-/** One shift of the project that has figures, running or not. */
+/** One shift of the project: one that has figures, or one at work that has none yet. */
 export interface ShiftComputerUse {
   readonly shiftId: string;
   readonly title: string;
-  /** The newest sample, only while it is at work; null otherwise. */
+  /** The newest sample, while it is at work and the sample still tells what it uses; null otherwise. */
   readonly now: ComputerSample | null;
   readonly highest: ComputerFigures | null;
   /** When its last sample was taken, epoch milliseconds; null when nothing was recorded. */

@@ -7,6 +7,7 @@ use std::path::Path;
 use nightshift_domain::computer_use::{self as figures, Figures, Sample, Together};
 use nightshift_domain::layout::LayoutTable;
 use nightshift_domain::shift_records::ShiftState;
+use nightshift_infra::clock;
 use nightshift_infra::computer::Computer;
 use nightshift_infra::computer_use::{self as record, Kept};
 use nightshift_infra::project_disk::{self, Known};
@@ -133,7 +134,7 @@ pub fn named(project: &Path, name: &str) -> Result<ComputerUse, RecordError> {
 pub struct ShiftUse {
     pub id: String,
     pub title: String,
-    /// The newest sample, while the shift is at work.
+    /// The newest sample, while the shift is at work and the sample still tells what it uses.
     pub now: Option<Sample>,
     /// The highest of each figure; `None` when nothing is recorded of it, or its record cannot be
     /// read.
@@ -208,7 +209,7 @@ fn of_folder(
     Ok(Some(ShiftUse {
         title: title_at(table, dir)?.unwrap_or_else(|| id.clone()),
         id,
-        now: newest.filter(|_| working),
+        now: newest.filter(|sample| working && sample.is_fresh(clock::epoch_millis())),
         highest: figures::highest(&samples),
         last_at: newest.map(|sample| sample.at),
     }))
