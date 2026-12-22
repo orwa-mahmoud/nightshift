@@ -579,7 +579,7 @@
                 "off",
                 "on"
               ],
-              "description": "on keeps one diagram of the components the shift touched, receipts/architecture.md, updated by the item that changes the structure and snapshotted into that item's evidence folder."
+              "description": "on keeps one diagram of the components the shift touched, receipts/architecture.md, written by the first item ticked and updated by a later item that changes the structure, each version snapshotted into its item's evidence folder."
             },
             "default": {
               "type": "string",

@@ -245,13 +245,18 @@ fn an_agent_whose_worker_fails_stays_open() {
     );
 }
 
-/// Whether a shift on Cursor with `items` is over once its own worker has ended.
+/// Whether a shift on Cursor with `items` is over once its own worker has ended. Item 1's receipt
+/// holds what the worker wrote.
 fn over_after_its_worker(name: &str, items: &str) -> bool {
     let f = Fixture::new(name);
     f.file("state-version", "4\n");
     f.file(
         "shifts/night/punch-list.md",
         &format!("# Punch List — night\n\n## Items\n\n{items}"),
+    );
+    f.file(
+        "shifts/night/receipts/01-one-aa11.md",
+        "# 1. One.\n\nShipped the one item.\n",
     );
     f.file(
         "rules.json",

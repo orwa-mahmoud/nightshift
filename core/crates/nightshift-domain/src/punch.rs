@@ -198,31 +198,79 @@ pub fn item_label(line: &str) -> String {
     format!("{lead}{rest}")
 }
 
+/// Whether `line` is the `## Items` heading the items section opens with.
+fn opens_items(line: &str) -> bool {
+    line.strip_prefix("## Items")
+        .is_some_and(|t| t.chars().all(is_space))
+}
+
 /// The lines from the `## Items` heading to the end, as Nightshift reads its items.
 /// The lines from `## Items` to the end of the file.
 pub fn items_section(text: &str) -> impl Iterator<Item = &str> {
     let mut on = false;
     text.lines().filter(move |line| {
         if !on {
-            let head = line
-                .strip_prefix("## Items")
-                .is_some_and(|t| t.chars().all(is_space));
-            on = head;
+            on = opens_items(line);
         }
         on
     })
+}
+
+/// Whether a line of the items section is an item [`items`] lists: a checkbox and a label.
+fn is_item(line: &str) -> bool {
+    checkbox(line).is_some() && !item_label(line).is_empty()
+}
+
+/// Whether the item with `label` and `id` is the one `want` names: by its whole label, its id or
+/// its number.
+fn names(label: &str, id: &str, want: &str) -> bool {
+    label == want || id == want || item_number(label) == want
+}
+
+/// Every item `want` names by its whole label, its id or its number, each with its place among
+/// the items [`items`] lists, in list order.
+#[must_use]
+pub fn items_named(text: &str, want: &str) -> Vec<(usize, Item)> {
+    items(text)
+        .into_iter()
+        .enumerate()
+        .filter(|(_, item)| names(&item.label, &item.id, want))
+        .collect()
+}
+
+/// The list with its `nth` item, as [`items`] counts them, ticked: that box becomes `x` and every
+/// other byte stays as it was, line endings and trailing spaces included.
+#[must_use]
+pub fn with_item_ticked(text: &str, nth: usize) -> String {
+    let mut out = String::with_capacity(text.len());
+    let (mut on, mut seen) = (false, 0);
+    for line in text.split_inclusive('\n') {
+        // The line as `str::lines` gives it, which is how `items` reads the list.
+        let bare = line.strip_suffix('\n').map_or(line, strip_cr);
+        on = on || opens_items(bare);
+        let item = on && is_item(bare);
+        if item && seen == nth {
+            out.push_str("- [x]");
+            out.push_str(&line[5..]);
+        } else {
+            out.push_str(line);
+        }
+        if item {
+            seen += 1;
+        }
+    }
+    out
 }
 
 /// Every top-level item with a label, in list order.
 #[must_use]
 pub fn items(text: &str) -> Vec<Item> {
     items_section(text)
+        .filter(|line| is_item(line))
         .filter_map(|line| {
-            let state = checkbox(line)?;
-            let label = item_label(line);
-            (!label.is_empty()).then(|| Item {
-                state,
-                label,
+            Some(Item {
+                state: checkbox(line)?,
+                label: item_label(line),
                 id: item_id(line),
             })
         })
@@ -371,10 +419,7 @@ pub fn item_text(text: &str, want: Option<&str>) -> Option<String> {
             };
             let wanted = match want {
                 None => state == ItemState::Open,
-                Some(want) => {
-                    let label = item_label(&line);
-                    label == want || item_id(&line) == want || item_number(&label) == want
-                }
+                Some(want) => names(&item_label(&line), &item_id(&line), want),
             };
             if wanted {
                 out.push(line);

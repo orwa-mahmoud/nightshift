@@ -54,6 +54,11 @@ fn a_project_with_no_punch_list_is_left_alone() {
 fn two_projects_are_gated_independently() {
     let open = armed("gate-open", Some("## Items\n- [ ] **1. Open.**\n"));
     let done = armed("gate-done", Some("## Items\n- [x] **1. Done.**\n"));
+    // Finished: its ticked item's receipt holds what the worker wrote.
+    done.file(
+        "receipts/1-done.md",
+        "# 1. Done.\n\nShipped the one item.\n",
+    );
     assert!(
         stop(&open).contains("\"decision\":\"block\""),
         "open work holds the stop"

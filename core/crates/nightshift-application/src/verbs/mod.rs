@@ -71,6 +71,7 @@ pub(crate) mod start_shift;
 pub(crate) mod start_watchman;
 mod status;
 mod stop_shift;
+mod tick;
 mod time_states;
 mod wait_agents;
 mod work_mode;
@@ -171,6 +172,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("start-shift", start_shift::run),
     ("start-watchman", start_watchman::run),
     ("status", status::run),
+    ("tick", tick::run),
     ("time-states", time_states::run),
     ("version", version),
     ("stop-shift", stop_shift::run_stop),

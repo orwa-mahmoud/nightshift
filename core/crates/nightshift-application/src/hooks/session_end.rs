@@ -10,7 +10,9 @@ use nightshift_infra::clock::plain_now;
 use nightshift_infra::lease::{self, Allows, Claimant};
 use nightshift_infra::open_calls::Over;
 use nightshift_infra::site::Site;
-use nightshift_infra::{hosts, process, pulse, punch_file, state_dir, subagent_work, usage, write};
+use nightshift_infra::{
+    closing, hosts, process, pulse, punch_file, state_dir, subagent_work, usage, write,
+};
 
 use super::Hook;
 
@@ -74,8 +76,9 @@ pub fn run(hook: &Hook) -> u8 {
     if !armed.is_file() || !punch.is_file() || state_dir::is_plain_file(&ended) {
         return 0;
     }
-    // A failed count is not zero: an unreadable punch list leaves the shift standing.
-    if punch_file::count(&punch, ' ').unwrap_or(1) == 0 {
+    // A failed count is not zero: an unreadable punch list leaves the shift standing. So does a
+    // done shift that lacks what the clock-out gate holds it for.
+    if punch_file::count(&punch, ' ').unwrap_or(1) == 0 && !closing::done_shift_held(&site) {
         return 0;
     }
     if !owns_shift(hook, &site, session, (&record, &lease_file)) {

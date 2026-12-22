@@ -71,7 +71,7 @@
       "root": 0,
       "path": ".nightshift/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 18:42 · watchman armed · every 20m\n2026-12-12 18:42 · watchman: site quiet 20m+ with open boxes — resume attempt 1 (owner agent)\n2026-12-12 18:42 · watchman: reviving under launch scope host-default\n2026-12-12 18:42 · watchman: resumed session returned — the night is one thread: claude --resume s1 · vscode://anthropic.claude-code/open?session=s1\n2026-12-12 18:42 · watchman: every box ticked but the shift never clocked out — spawning the clock-out (attempt 1/1)\n2026-12-12 18:42 · watchman: reviving under launch scope host-default\n"
+        "text": "2026-12-12 18:42 · watchman armed · every 20m\n2026-12-12 18:42 · watchman: site quiet 20m+ with work left — resume attempt 1 (owner agent)\n2026-12-12 18:42 · watchman: reviving under launch scope host-default\n2026-12-12 18:42 · watchman: resumed session returned — the night is one thread: claude --resume s1 · vscode://anthropic.claude-code/open?session=s1\n2026-12-12 18:42 · watchman: every box ticked but the shift never clocked out — spawning the clock-out (attempt 1/1)\n2026-12-12 18:42 · watchman: reviving under launch scope host-default\n"
       },
       "keptTime": false
     },

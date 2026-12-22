@@ -1,13 +1,17 @@
 //! The clock-out gate answers as the shell's does: release when nothing is armed or the stop is
 //! the owner's, hold with the contract while items are open, end the shift on a stop-work order,
 //! on done and at quitting time, end a stalled shift only on the owner's `stallMax`, let a turn
-//! that ended at its usage limit go, and leave another conversation's stop alone.
+//! that ended at its usage limit go, and leave another conversation's stop alone. A done shift
+//! ends only once every ticked item's closing records are there, the check `ns tick` makes, or
+//! once quitting time has passed. A person who writes in a held done shift's conversation takes it
+//! back from the background session that works it, as for open work.
 
 use std::path::Path;
 
 use regex::Regex;
 
 use crate::support::{compare_hook, native_hook, set_modified, Fixture, HookCall};
+use crate::tick::{lay_out, make_unreadable, unreadable, written, Case, Owed, CASES, ONE_OPEN};
 
 fn normal(t: &str) -> String {
     let t = Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2}([ T][0-9:]{5,8})?( \(UTC[+-][0-9:]+\))?")
@@ -125,6 +129,11 @@ fn the_gate_ends_the_shift() {
             "shifts/night/punch-list.md",
             "# Punch List — night\n\n## Items\n\n- [x] **1. Done one.** <!-- id: aa11 -->\n",
         );
+        // A done shift ends once its ticked item's receipt holds what the worker wrote.
+        f.file(
+            "shifts/night/receipts/01-done-one-aa11.md",
+            "# 1. Done one.\n\n## What was delivered\n\nThe first item, done.\n",
+        );
     };
     compare_hook("gate-done", done, &gate("claude", S1, &env), &normal);
     let late = |f: &Fixture| {
@@ -146,6 +155,29 @@ fn the_gate_ends_the_shift() {
         &gate("claude", S1, &env),
         &normal,
     );
+}
+
+/// While items are open, the reminder names the ticked items whose receipt holds nothing the
+/// worker wrote; a ticked item that lacks only the diagram is not one of them.
+#[test]
+fn the_reminder_does_not_count_a_missing_diagram_as_missing_receipt_text() {
+    let f = Fixture::new("gate-reminder-diagram-only");
+    armed(&f);
+    f.file(
+        "rules.json",
+        r#"{"clockOutMessage":"DO NOT STOP — keep working the punch list at ${punch}.","stallMax":0,"stallWarnEvery":3,"receipts":{"evidence":{"architecture":"on"}}}"#,
+    );
+    f.file(
+        "shifts/night/receipts/01-done-one-aa11.md",
+        "# 1. Done one.\n\n## What was delivered\n\nThe first item, done.\n",
+    );
+    let (out, err, code) = native_hook(&f, &gate("claude", S1, &claude));
+    assert_eq!(code, 0, "{err}");
+    assert!(
+        out.contains("DO NOT STOP — keep working the punch list"),
+        "{out}"
+    );
+    assert!(!out.contains("Receipts missing model text"), "{out}");
 }
 
 #[test]
@@ -561,4 +593,415 @@ fn an_agent_that_waits_for_its_own_command_goes_on_and_ends_when_it_has_stopped(
         "a turn that waits on its command has not ended"
     );
     assert!(stop(true), "the real stop ends the helper");
+}
+
+/// A done shift laid out as `case` says, its punch list `list`, armed and owned by conversation
+/// `s1`. Item 1's tick is already followed, as the runtime follows a tick at the next tool call,
+/// so the gate has no tick of its own to catch up and the item's records stand as the case lays
+/// them out.
+fn done_shift(f: &Fixture, case: &Case, list: &str) {
+    lay_out(f, case, list);
+    f.file("shifts/night/runtime/.shift-armed", "");
+    f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
+    f.file(
+        "shifts/night/runtime/usage/marks.tsv",
+        "1700000000\t\t\tarm\t\n1700000060\t1. Import the statements.\t\ttick\t\n",
+    );
+}
+
+/// `ONE_OPEN` with its item ticked by hand: the file edited, not `ns tick` run.
+fn one_ticked() -> String {
+    ONE_OPEN.replace("- [ ]", "- [x]")
+}
+
+fn case(name: &str) -> &'static Case {
+    CASES
+        .iter()
+        .find(|c| c.name == name)
+        .expect("the case is in the table")
+}
+
+/// The hold a done shift gets while `owed` is missing: each reason with its repair.
+fn closing_hold(owed: &[Owed]) -> String {
+    let missing = owed
+        .iter()
+        .map(|o| format!(" {}: {}.", o.reason, o.repair))
+        .collect::<Vec<_>>()
+        .concat();
+    format!("DO NOT STOP — every item is ticked, but a ticked item's closing records are missing.{missing} Write what is missing, then stop again.")
+}
+
+/// The gate's answer to one stop by `s1`: the hold's reason, or `None` when it let the stop go.
+fn stop_answer(f: &Fixture) -> Option<String> {
+    stop_answer_with(f, &claude)
+}
+
+/// The gate's answer to one stop by `s1` run with `env`.
+fn stop_answer_with(f: &Fixture, env: &dyn Fn(&Path) -> Vec<(String, String)>) -> Option<String> {
+    let (out, err, code) = native_hook(f, &gate("claude", S1, env));
+    assert_eq!(code, 0, "{err}");
+    if out.trim().is_empty() {
+        return None;
+    }
+    let reply: serde_json::Value = serde_json::from_str(&out).expect("the hold is JSON");
+    Some(
+        reply["reason"]
+            .as_str()
+            .expect("a hold has a reason")
+            .to_owned(),
+    )
+}
+
+fn ended(f: &Fixture) -> bool {
+    f.project
+        .join(".nightshift/shifts/night/runtime/.ended")
+        .is_file()
+}
+
+fn shift_log(f: &Fixture) -> String {
+    std::fs::read_to_string(
+        f.project
+            .join(".nightshift/shifts/night/runtime/shift-log.md"),
+    )
+    .unwrap_or_default()
+}
+
+#[test]
+fn a_done_shift_ends_only_once_its_ticked_items_closing_records_are_there() {
+    for case in CASES {
+        let f = Fixture::new(&format!("gate-closing-{}", case.name));
+        done_shift(&f, case, &one_ticked());
+        let answer = stop_answer(&f);
+        if case.owed.is_empty() {
+            assert_eq!(answer, None, "{} lets the done shift end", case.name);
+            assert!(ended(&f), "{} ends the shift", case.name);
+            continue;
+        }
+        assert_eq!(answer, Some(closing_hold(case.owed)), "{}", case.name);
+        assert!(!ended(&f), "{} keeps the shift open", case.name);
+        assert!(
+            shift_log(&f).contains("closing records missing"),
+            "{}: {}",
+            case.name,
+            shift_log(&f)
+        );
+    }
+}
+
+/// A receipt that cannot be read never holds the shift: a record that is there but cannot be read
+/// as text lets a done shift end.
+#[test]
+fn a_done_shift_whose_records_cannot_be_read_as_text_ends() {
+    for u in unreadable() {
+        let f = Fixture::new(&format!("gate-unreadable-{}", u.name));
+        done_shift(&f, written(), &one_ticked());
+        make_unreadable(&f, u);
+        assert_eq!(stop_answer(&f), None, "{} lets the done shift end", u.name);
+        assert!(ended(&f), "{} ends the shift", u.name);
+    }
+}
+
+/// A done shift the gate still holds is worked on, so a person who writes in its conversation while
+/// a background session works it takes the shift back: that session ends, and the person's tools
+/// are theirs.
+#[cfg(unix)]
+#[test]
+fn a_person_who_writes_takes_a_held_done_shift_back_from_its_background_session() {
+    use nightshift_infra::process::{self, Signal};
+    use nightshift_infra::{lease, site::Site};
+    let f = Fixture::new("gate-held-handover");
+    done_shift(&f, case("receipt-missing"), &one_ticked());
+    let site = Site::open(&f.project, Some("night".into())).expect("the site opens");
+    let mut worker = crate::support::sleeper();
+    let worker_pid = worker.id();
+    let pid = worker_pid.to_string();
+    // Reaped as the watchman reaps its own, so its end shows.
+    let (sent, reaped) = std::sync::mpsc::channel();
+    std::thread::spawn(move || sent.send(worker.wait()));
+    lease::takeover(&site, "s1", "claude").expect("the first worker");
+    let (generation, nonce) = lease::takeover(&site, "s1", "claude").expect("the revival");
+    let start = process::start_time(&pid);
+    lease::attach_process(&site, "claude", &nonce, generation, &pid, &start).expect("attached");
+    let prompt = HookCall {
+        host: "claude",
+        hook: "prompt-submit",
+        payload: r#"{"session_id":"s1","prompt":"I am back: what is left?"}"#,
+        env: &claude,
+    };
+    let (out, err, code) = native_hook(&f, &prompt);
+    // The hand-over waits until the process it ends is gone: one still there after this was not
+    // ended.
+    let ended = reaped.recv_timeout(std::time::Duration::from_secs(10));
+    if ended.is_err() {
+        let _ = process::signal(worker_pid, Signal::Kill);
+    }
+    assert_eq!(code, 0, "{err}");
+    assert!(
+        out.contains("That background session has ended, and the shift is yours again"),
+        "the person is told the shift is theirs: {out}"
+    );
+    assert!(
+        ended.is_ok_and(|exit| exit.is_ok()),
+        "the background session ended"
+    );
+    let tool = serde_json::json!({
+        "session_id": "s1",
+        "tool_name": "Bash",
+        "tool_input": {"command": "git status"},
+        "cwd": f.project.display().to_string(),
+    })
+    .to_string();
+    let next = HookCall {
+        host: "claude",
+        hook: "hardhat",
+        payload: &tool,
+        env: &claude,
+    };
+    let (out, err, code) = native_hook(&f, &next);
+    assert_eq!(
+        (out.as_str(), code),
+        ("", 0),
+        "the person's tool is allowed: {err}"
+    );
+}
+
+const TWO_OPEN: &str = "# Punch List — night\n\n## Items\n\n- [ ] **1. Import the statements.** <!-- id: aa11 -->\n- [ ] **2. Reconcile the ledger.** <!-- id: bb22 -->\n";
+
+/// What item 2 owes once the gate has followed its tick: the receipt the runtime started for it,
+/// holding only the runtime's lines.
+const SECOND_WITHOUT_TEXT: Owed = Owed {
+    topic: "receipt",
+    reason: "the receipt of 2. Reconcile the ledger. at .nightshift/shifts/night/receipts/02-reconcile-the-ledger-bb22.md holds nothing you wrote",
+    repair: "write the item's receipt in .nightshift/shifts/night/receipts/02-reconcile-the-ledger-bb22.md; the lines Nightshift writes there do not count",
+};
+
+#[test]
+fn a_hand_tick_without_its_receipt_holds_the_done_shift_and_names_only_that_item() {
+    let f = Fixture::new("gate-closing-hand-tick");
+    done_shift(&f, case("receipt-written"), TWO_OPEN);
+    // Both boxes ticked by editing the file: item 1 has its receipt and its tick was followed;
+    // item 2 was ticked in the last turn, with no receipt and no tool call after it.
+    f.file(
+        "shifts/night/punch-list.md",
+        &TWO_OPEN.replace("- [ ]", "- [x]"),
+    );
+    assert_eq!(stop_answer(&f), Some(closing_hold(&[SECOND_WITHOUT_TEXT])));
+    assert!(!ended(&f), "the shift stays open");
+}
+
+#[test]
+fn a_diagram_two_ticked_items_owe_is_named_once() {
+    let f = Fixture::new("gate-closing-diagram-once");
+    let missing = case("page-missing");
+    done_shift(&f, missing, &TWO_OPEN.replace("- [ ]", "- [x]"));
+    // Both ticks already followed, and both receipts written: only the diagram is missing.
+    f.file(
+        "shifts/night/runtime/usage/marks.tsv",
+        "1700000000\t\t\tarm\t\n1700000060\t1. Import the statements.\t\ttick\t\n1700000120\t2. Reconcile the ledger.\t\ttick\t\n",
+    );
+    f.file(
+        "shifts/night/receipts/02-reconcile-the-ledger-bb22.md",
+        "# 2. Reconcile the ledger.\n\n## What was delivered\n\nThe ledger now matches the bank's November statement.\n",
+    );
+    assert_eq!(stop_answer(&f), Some(closing_hold(missing.owed)));
+    assert!(!ended(&f), "the shift stays open");
+}
+
+#[test]
+fn a_ticked_item_missing_its_evidence_and_its_receipt_is_held_for_the_evidence_first() {
+    let f = Fixture::new("gate-closing-after-evidence");
+    let missing = case("receipt-missing");
+    let list = "# Punch List — night\n\n## Items\n\n- [x] **1. Import the statements.** <!-- id: aa11 -->\n  - Evidence: `ledger.csv` check: block\n";
+    done_shift(&f, missing, list);
+    let answer = stop_answer(&f).expect("the done shift is held");
+    assert!(
+        answer.starts_with(
+            "DO NOT STOP — 1. Import the statements. is ticked and its evidence is not present: "
+        ),
+        "{answer}"
+    );
+    assert!(
+        shift_log(&f).contains("evidence missing"),
+        "{}",
+        shift_log(&f)
+    );
+}
+
+/// The environment of a headless worker holding the shift's lease, `n1`.
+fn worker(project: &Path) -> Vec<(String, String)> {
+    let mut env = claude(project);
+    env.push(("NIGHTSHIFT_LEASE_NONCE".into(), "n1".into()));
+    env.push(("NIGHTSHIFT_LEASE_GENERATION".into(), "1".into()));
+    env
+}
+
+/// A headless worker that moved nothing since its launch is told, at done, what records are
+/// missing, not to park what blocks it: the instruction to park is for a shift with open items.
+#[test]
+fn a_headless_worker_held_at_done_is_told_the_missing_records_not_to_park_a_blocker() {
+    let f = Fixture::new("gate-closing-worker");
+    let missing = case("receipt-missing");
+    done_shift(&f, missing, &one_ticked());
+    // Artifact work is read in full without a repository, so the guard counts each stop.
+    f.file("runtime/work-mode", "artifact\n");
+    f.file(
+        "rules.json",
+        r#"{"stallMax": 0, "stallWarnEvery": 2, "receipts": {"evidence": {"architecture": "off"}}}"#,
+    );
+    let me = std::process::id();
+    f.file(
+        "shifts/night/runtime/.shift-lease",
+        &format!("s1\nclaude\n1\nn1\n{me}\n\n"),
+    );
+    // The first stop records the shift's progress in the stall marker; the worker is the one
+    // launched at that progress, so the warning that comes at the second stop finds it blocked.
+    let first = stop_answer_with(&f, &worker);
+    assert_eq!(first, Some(closing_hold(missing.owed)), "the first stop");
+    let stall = std::fs::read_to_string(f.project.join(".nightshift/shifts/night/runtime/.stall"))
+        .expect("the stall marker is written");
+    let mark = stall.lines().next().unwrap_or_default();
+    f.file(
+        "shifts/night/runtime/.worker-mark",
+        &format!("n1\n{mark}\n"),
+    );
+    let second = stop_answer_with(&f, &worker);
+    assert_eq!(second, Some(closing_hold(missing.owed)), "the second stop");
+    let log = shift_log(&f);
+    assert!(log.contains("stall warning"), "{log}");
+    assert!(!log.contains("blocked worker"), "{log}");
+}
+
+#[test]
+fn a_shift_held_at_done_is_ended_by_the_owners_stall_max() {
+    let f = Fixture::new("gate-closing-stall-max");
+    let missing = case("receipt-missing");
+    done_shift(&f, missing, &one_ticked());
+    // Artifact work is read in full without a repository, so the guard counts each stop.
+    f.file("runtime/work-mode", "artifact\n");
+    f.file(
+        "rules.json",
+        r#"{"stallMax": 2, "stallWarnEvery": 3, "receipts": {"evidence": {"architecture": "off"}}}"#,
+    );
+    assert_eq!(
+        stop_answer(&f),
+        Some(closing_hold(missing.owed)),
+        "the first stop is held"
+    );
+    assert_eq!(
+        stop_answer(&f),
+        None,
+        "the second stop with nothing moved ends the shift"
+    );
+    assert!(ended(&f), "the shift ended");
+    // Every item is ticked: what the stall leaves is the closing records, not open items.
+    assert!(
+        shift_log(&f).contains(
+            "stalled — auto-ended, 2 attempts no progress, 1/1 done, closing records missing"
+        ),
+        "{}",
+        shift_log(&f)
+    );
+}
+
+#[test]
+fn a_shift_held_at_done_is_warned_about_and_kept_while_stall_max_is_zero() {
+    let f = Fixture::new("gate-closing-stall-warn");
+    let missing = case("receipt-missing");
+    done_shift(&f, missing, &one_ticked());
+    // Artifact work is read in full without a repository, so the guard counts each stop.
+    f.file("runtime/work-mode", "artifact\n");
+    f.file(
+        "rules.json",
+        r#"{"stallMax": 0, "stallWarnEvery": 3, "receipts": {"evidence": {"architecture": "off"}}}"#,
+    );
+    for n in 1..=4 {
+        assert_eq!(
+            stop_answer(&f),
+            Some(closing_hold(missing.owed)),
+            "stop {n} is held"
+        );
+    }
+    assert!(!ended(&f), "the shift stays open");
+    assert!(
+        shift_log(&f)
+            .contains("stall warning — session active, no progress since the last 3 stop attempts"),
+        "{}",
+        shift_log(&f)
+    );
+}
+
+/// The Interruptions section of the morning page the clock-out gate wrote for the shift.
+fn morning_interruptions(f: &Fixture) -> String {
+    let page = std::fs::read_dir(f.project.join(".nightshift/shifts/night/receipts"))
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .find(|e| e.file_name().to_string_lossy().starts_with("morning-"))
+        .and_then(|e| std::fs::read_to_string(e.path()).ok())
+        .unwrap_or_default();
+    page.split("## Interruptions")
+        .nth(1)
+        .and_then(|rest| rest.split("\n## ").next())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// Past quitting time a done shift is not held for its closing records: it ends, and the morning
+/// page names what is missing among the shift's interruptions.
+#[test]
+fn a_done_shift_past_quitting_time_ends_and_its_morning_page_names_the_missing_records() {
+    let f = Fixture::new("gate-closing-quitting-time");
+    let missing = case("receipt-and-page-missing");
+    done_shift(&f, missing, &one_ticked());
+    f.file("shifts/night/runtime/deadline", "1700000000\n");
+    assert_eq!(
+        stop_answer(&f),
+        None,
+        "quitting time lets the done shift end"
+    );
+    assert!(ended(&f), "the shift ended");
+    let interruptions = morning_interruptions(&f);
+    for owed in missing.owed {
+        assert!(
+            interruptions.contains(owed.reason),
+            "{}: {interruptions}",
+            owed.reason
+        );
+    }
+}
+
+/// Quitting time is asked before the owner's `stallMax`: a stop that both would end is not called
+/// a stall, which would name no record on the morning page.
+#[test]
+fn a_done_shift_past_quitting_time_is_not_ended_as_a_stalled_one() {
+    let f = Fixture::new("gate-closing-quitting-time-stall-max");
+    let missing = case("receipt-and-page-missing");
+    done_shift(&f, missing, &one_ticked());
+    // Artifact work is read in full without a repository, so the guard counts each stop.
+    f.file("runtime/work-mode", "artifact\n");
+    f.file(
+        "rules.json",
+        r#"{"stallMax": 1, "stallWarnEvery": 3, "receipts": {"evidence": {"architecture": "on"}}}"#,
+    );
+    f.file("shifts/night/runtime/deadline", "1700000000\n");
+    assert_eq!(
+        stop_answer(&f),
+        None,
+        "quitting time lets the done shift end"
+    );
+    assert!(ended(&f), "the shift ended");
+    let log = shift_log(&f);
+    assert!(!log.contains("stalled"), "no stall is logged: {log}");
+    assert!(
+        !f.project.join(".nightshift/shifts/night/STOP").exists(),
+        "no stop-work order is written"
+    );
+    let interruptions = morning_interruptions(&f);
+    for owed in missing.owed {
+        assert!(
+            interruptions.contains(owed.reason),
+            "{}: {interruptions}",
+            owed.reason
+        );
+    }
 }

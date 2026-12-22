@@ -16,8 +16,8 @@ which sets the project up first when it is new.
 A **shift** is a stretch of autonomous work with a punch list you cannot walk away from. It lives in
 one folder, `.nightshift/shifts/<name>/`. Its `punch-list.md` holds a contract that binds you for the
 whole night, then `## Items`: one checkbox per task, each saying what to build and what done looks
-like. The clock-out gate holds the session until every box is `- [x]`, a stop-work order lands, or
-the whistle blows.
+like. The clock-out gate holds you until every box is `- [x]` with its records, a stop-work order
+lands, or the whistle blows.
 
 Nothing interrupts the owner while they sleep. A decision that is genuinely theirs gets a sensible
 production default and a written note, so the morning is a review rather than a pile of questions.
@@ -148,8 +148,8 @@ Top to bottom, one item:
   that claim is about the work, not about how it was recorded or how often a gate ran.
 
 When the item-start notice names the architecture diagram, the item owes one more step after its
-commit and before its tick: decide whether it changed the structure, update the diagram only if it
-did, and write the `Diagram:` line the notice gives. `Diagram: unchanged — <why>` is the usual
+commit and before its tick: write a missing or empty diagram, else only if the structure changed,
+and write the `Diagram:` line the notice gives. `Diagram: unchanged — <why>` is the usual
 answer and never a gap. The runtime keeps the snapshots and links.
 
 Then the next item. Item anatomy: `references/plan/item-shape.md`. Promoting a draft into `## Items`

@@ -1,13 +1,20 @@
 //! The native watchman acts as each host's shell watchman does: it stands down on a stop-work
 //! order, an ended shift and a clean session end, revives a dead site through the owner's agent
 //! and clocks it out once every box is ticked, retries an agent that fails, clocks out a ticked
-//! shift, and on Cursor clocks a quiet shift out itself.
+//! shift, and on Cursor clocks a quiet shift out itself. A ticked shift whose items' closing
+//! records are missing is not done: the watchman keeps it as it keeps a shift with an open box
+//! instead of clocking it out, and a Cursor worker's ending leaves it armed. Past quitting time
+//! Cursor's own clock-out ends that shift, naming the missing records unless its blocking evidence
+//! is missing too.
 
 use std::path::Path;
+use std::process::Command;
 
 use regex::Regex;
 
-use crate::support::{compare_watchman, native_watchman, set_modified, Fixture, WatchCall};
+use crate::support::{
+    compare_watchman, execute, native_watchman, set_modified, Fixture, WatchCall,
+};
 
 fn normal(t: &str) -> String {
     let t = Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9:]{5,8}( \(UTC[+-][0-9:]+\))?")
@@ -81,6 +88,16 @@ fn site(f: &Fixture, host: &str, punch: &str) {
         std::fs::write(&path, body).expect("the agent is written");
     }
     std::fs::create_dir_all(f.project.join("claude-config")).expect("the config folder is made");
+}
+
+/// The records the one item closes with while receipts and the diagram are on, as the template
+/// has them: its receipt, holding what the worker wrote, and the shift's architecture page.
+fn closing_records(f: &Fixture) {
+    f.file("receipts/1.md", "# 1.\n\nShipped the one item.\n");
+    f.file(
+        "receipts/architecture.md",
+        "# Architecture\n\nOne module.\n",
+    );
 }
 
 const OPEN: &str = "## Items\n- [ ] **1.**\n";
@@ -160,7 +177,10 @@ fn a_dead_site_is_revived_then_clocked_out() {
     for host in ["claude", "codex", "antigravity"] {
         compare_watchman(
             &format!("watch-revive-{host}"),
-            |f| site(f, host, OPEN),
+            |f| {
+                site(f, host, OPEN);
+                closing_records(f);
+            },
             &call(
                 host,
                 &["--agent", "bash <project>/tick.sh", "--max-wakes", "5"],
@@ -190,7 +210,10 @@ fn a_ticked_shift_is_clocked_out_once() {
     for host in ["claude", "codex", "antigravity"] {
         compare_watchman(
             &format!("watch-ticked-{host}"),
-            |f| site(f, host, TICKED),
+            |f| {
+                site(f, host, TICKED);
+                closing_records(f);
+            },
             &call(
                 host,
                 &["--agent", "bash <project>/tick.sh", "--max-wakes", "3"],
@@ -211,6 +234,7 @@ fn cursor_clocks_a_quiet_shift_out_itself() {
             &format!("watch-cursor-{name}"),
             |f| {
                 site(f, "cursor", punch);
+                closing_records(f);
                 if let Some(reason) = stop {
                     f.file("STOP", reason);
                 }
@@ -272,4 +296,172 @@ fn a_session_waiting_on_its_working_subagents_is_not_revived() {
         TICKED,
         "a session whose subagent went silent is revived: {err}"
     );
+}
+
+fn read(f: &Fixture, rel: &str) -> String {
+    std::fs::read_to_string(f.project.join(".nightshift").join(rel)).unwrap_or_default()
+}
+
+/// Every box is ticked but the item's receipt and the diagram were never written: the shift is
+/// not over, so the watchman keeps it as it keeps a shift with an open box, reviving where it
+/// would revive one, instead of clocking it out.
+#[test]
+fn a_ticked_shift_missing_its_closing_records_is_watched_as_an_open_one() {
+    let args = ["--agent", "bash <project>/fail.sh", "--max-wakes", "2"];
+    for host in ["claude", "cursor"] {
+        let watched = |name: &str, punch: &str| {
+            let f = Fixture::new(&format!("watch-{name}-{host}"));
+            site(&f, host, punch);
+            let (_, err, _) = native_watchman(&f, &call(host, &args));
+            let ended = f.project.join(".nightshift/.ended").exists();
+            (
+                normal(&read(&f, "shift-log.md")),
+                read(&f, "agent-calls"),
+                ended,
+                err,
+            )
+        };
+        let (open_log, open_calls, open_ended, _) = watched("open-unclosed", OPEN);
+        let (log, calls, ended, err) = watched("ticked-unclosed", TICKED);
+        assert!(
+            !log.contains("every box ticked but the shift never clocked out"),
+            "{host}: a ticked shift missing its records is not clocked out: {log}{err}"
+        );
+        assert!(
+            !log.contains("open boxes"),
+            "{host}: no box is open, and the log says none is: {log}"
+        );
+        assert_eq!(
+            (log.as_str(), calls.as_str(), ended),
+            (open_log.as_str(), open_calls.as_str(), open_ended),
+            "{host}: watched as the open shift is: {err}"
+        );
+    }
+}
+
+/// The owner's notify command, which keeps the summary it is given, in each platform's shell.
+const KEEP_SUMMARY: &str = if cfg!(windows) {
+    "[IO.File]::WriteAllText((Join-Path (Get-Location) '.nightshift/summary'), $env:NIGHTSHIFT_SUMMARY)"
+} else {
+    "printf '%s' \"$NIGHTSHIFT_SUMMARY\" >.nightshift/summary"
+};
+
+/// Quitting time passes on a quiet Cursor site with nobody to clock it out. A ticked shift missing
+/// its closing records ends as the clock-out gate ends one: as done, with no stop-work order, and
+/// with each missing record named on the morning page. A shift with an open box is cut short, and
+/// so is one whose blocking evidence is missing too, which the gate would hold.
+#[test]
+fn cursor_calls_a_shift_done_at_quitting_time_when_only_its_closing_records_are_missing() {
+    let named = "quitting time — the done shift ends with closing records missing: 1. has no receipt at .nightshift/receipts/1.md; receipts.evidence.architecture is on and .nightshift/receipts/architecture.md is not there";
+    let left_open = "quitting time — shift ended, 1/2 done, items left open";
+    for (name, punch, line, other_line, summary, stop) in [
+        (
+            "ticked",
+            TICKED,
+            named,
+            "items left open",
+            "shift done: 1/1",
+            "",
+        ),
+        (
+            "open",
+            "## Items\n- [x] **1.**\n- [ ] **2.**\n",
+            left_open,
+            "closing records missing",
+            "quitting time: 1/2 done, items left open",
+            "deadline\n",
+        ),
+        (
+            "evidence",
+            "## Items\n- [x] **1.**\n  - Evidence: `ledger.csv`\n",
+            "quitting time — shift ended, 1/1 done, items left open",
+            "closing records missing",
+            "quitting time: 1/1 done, items left open",
+            "deadline\n",
+        ),
+    ] {
+        let f = Fixture::new(&format!("watch-cursor-deadline-{name}"));
+        site(&f, "cursor", punch);
+        let mut rules: serde_json::Value =
+            serde_json::from_str(&rules()).expect("the rules template is JSON");
+        rules["notifyCommand"] = KEEP_SUMMARY.into();
+        rules["receipts"]["evidence"]["check"] = "block".into();
+        f.file("rules.json", &rules.to_string());
+        f.file("deadline", "1700000000\n");
+        let long_ago = std::time::SystemTime::now() - std::time::Duration::from_hours(2);
+        set_modified(&f.project.join(".nightshift/.shift-armed"), long_ago);
+        let args = ["--agent", "bash <project>/fail.sh", "--max-wakes", "2"];
+        let (_, err, code) = native_watchman(&f, &call("cursor", &args));
+        assert_eq!(code, 0, "{name}: {err}");
+        let log = read(&f, "shift-log.md");
+        assert!(
+            f.project.join(".nightshift/.ended").exists(),
+            "{name}: the shift ended: {log}{err}"
+        );
+        assert_eq!(read(&f, "agent-calls"), "", "{name}: no agent was called");
+        let page = morning_page(&f);
+        for (what, text) in [("shift log", &log), ("morning page", &page)] {
+            assert!(text.contains(line), "{name}: the {what} says why: {text}");
+            assert!(!text.contains(other_line), "{name}: the {what}: {text}");
+        }
+        assert_eq!(read(&f, "summary"), summary, "{name}: the owner is told");
+        assert_eq!(read(&f, "STOP"), stop, "{name}: the stop-work order");
+    }
+}
+
+/// The morning page the shift's ending wrote.
+fn morning_page(f: &Fixture) -> String {
+    std::fs::read_dir(f.project.join(".nightshift/receipts"))
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .find(|e| e.file_name().to_string_lossy().starts_with("morning-"))
+        .and_then(|e| std::fs::read_to_string(e.path()).ok())
+        .unwrap_or_default()
+}
+
+/// A Cursor worker exits with every box ticked: its ending ends the shift only once the item's
+/// receipt and the diagram are written, and says what is missing in the shift log until then.
+#[test]
+fn cursor_worker_done_ends_a_ticked_shift_only_once_its_closing_records_are_there() {
+    for written in [false, true] {
+        let f = Fixture::new(&format!("worker-done-records-{written}"));
+        site(&f, "cursor", TICKED);
+        f.file(".shift-lease", "s1\ncursor\n1\nnonce1\n\n\n");
+        if written {
+            closing_records(&f);
+        }
+        let result = f.project.join("worker-result");
+        std::fs::write(&result, "").expect("the result file is made");
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+        command
+            .args(["worker-done", &result.display().to_string(), "0"])
+            .arg(f.project.display().to_string())
+            .args(["", "nonce1"])
+            .current_dir(&f.project)
+            .env("HOME", &f.project)
+            .env("NIGHTSHIFT_LEASE_NONCE", "nonce1")
+            .env("NIGHTSHIFT_LEASE_GENERATION", "1")
+            .env("NIGHTSHIFT_HOST", "cursor")
+            .env(
+                "NIGHTSHIFT_PLUGIN_ROOT",
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"),
+            );
+        let (_, err, code) = execute(command, None);
+        assert_eq!(code, 0, "worker-done records the ending either way: {err}");
+        let log = read(&f, "shift-log.md");
+        let ended = f.project.join(".nightshift/.ended").exists();
+        let armed = f.project.join(".nightshift/.shift-armed").exists();
+        assert_eq!(
+            (ended, armed),
+            (written, !written),
+            "ended only with its records written: {log}{err}"
+        );
+        let refused = "worker: clock-out refused: DO NOT STOP — every item is ticked, but a ticked item's closing records are missing. 1. has no receipt at .nightshift/receipts/1.md: write the item's receipt at .nightshift/receipts/1.md.";
+        assert_eq!(
+            log.contains(refused),
+            !written,
+            "the refusal names what is missing: {log}"
+        );
+    }
 }
