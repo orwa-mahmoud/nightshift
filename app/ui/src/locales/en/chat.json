@@ -252,7 +252,12 @@
     "changedElsewhere": "The line changed in another window. It is shown as it stands now; make your change again.",
     "held": "This message waits because a file it carries cannot go: {{names}}. The messages behind it wait too, and nothing of it has been sent.",
     "takeOff": "Take {{name}} off",
-    "tryAgain": "Try again"
+    "tryAgain": "Try again",
+    "wentOut": "This message went to the agent as it was, before your change was saved. Send your words as the next message, or drop them.",
+    "left": "This message no longer waits: it was sent or removed before your change was saved. Send your words as the next message, or drop them.",
+    "kept": "Your edited words",
+    "sendNext": "Send as the next message",
+    "drop": "Drop"
   },
   "context": {
     "open": "How much room the conversation has left",

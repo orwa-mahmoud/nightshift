@@ -495,7 +495,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
           />
         )}
         {error !== null && <StateView state={{ kind: "failed", message: error }} />}
-        {sessionId !== null && queue !== null && <QueueLine sessionId={sessionId} queue={queue} />}
+        {sessionId !== null && queue !== null && <QueueLine key={sessionId} sessionId={sessionId} queue={queue} events={events} />}
         {startsFresh && (
           <Alert color="blue" variant="light" withCloseButton onClose={() => { setStartsFresh(false); }} role="status" data-testid="switch-fresh">
             {t("context.switch.fresh")}
