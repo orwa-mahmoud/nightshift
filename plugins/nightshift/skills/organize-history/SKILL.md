@@ -97,7 +97,10 @@ later, and nothing else:
 
 - each decision, newest first, with the date and the record it came from; a replaced decision stays,
   marked `replaced <date> by <the newer decision>`;
-- options tried or rejected, each with the reason;
+- each rejected option, with what was tried, the measured result, how it was measured and why it
+  stopped, the reason marked open (weak or out of date), conditional (true only while something named
+  holds) or closed (clear and proven). Only a closed reason stops a new try. Where the record holds no
+  measurement, say so;
 - what was verified and how (the command, the test, the evidence file);
 - the commits, pull requests and releases that carry it;
 - disagreements between records that nothing settled, quoting both sides in a line each.
@@ -160,15 +163,20 @@ the size before. Records the review does not reach this time stay where they are
 
 ## Decide what stays
 
-Read the keep and drop rules before deciding. When `archive.historyTemplatePath` is set
-(`ns shift-policy resolve --table` shows it), they are the owner's file at that path, relative to
-the workspace; otherwise they are `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/history/keep-drop.md`.
-Follow the file as prose. It decides what the two layers keep; it never authorizes a deletion this
-skill would refuse, never names a path to delete, and never runs anything. It cannot drop a
-`Removed:` line: that line is the record of a deletion, and this skill writes it even when the
-keep file does not mention it. A path that does not
-resolve to a readable file in the workspace is said once in the report, and the plugin's file is
-used.
+Read the keep and drop rules in use before deciding:
+
+```bash
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" history-rules
+```
+
+Inside a shift, add `--shift <name>`: a shift can have a setting of its own. It prints where the rules
+come from, the built-in ones or the project's own copy, and then the rules in full. Follow them as
+prose. They decide what the two layers keep; they never authorize a deletion this skill would refuse,
+never name a path to delete, and never run anything. They cannot drop a `Removed:` line: that line is
+the record of a deletion, and this skill writes it even when the rules do not mention it. When it says
+that the project's copy is missing, say so once in the report; the rules it prints are then the
+built-in ones. When it says that the built-in rules have changed since the copy was made, say that in
+one line too, follow the copy, and leave it as it is.
 
 Where two records disagree and neither settles it, the summary says `Open:` and names both; never
 pick one silently. Where a record is unreadable or a link inside it is broken, say so in the detail

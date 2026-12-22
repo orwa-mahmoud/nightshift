@@ -8,7 +8,8 @@ Every item of every shift, unless the item, its profile or its project names ano
 
 - **What was delivered** — the behaviour that changed, in plain sentences.
 - **Why** — what the item asked for and the reason behind the approach.
-- **Tried and rejected** — what was tried, and why it was set aside.
+- **Tried and rejected** — what was tried, the measured result, how it was measured, and why it was set
+  aside. When nothing was measured, say so.
 - **Verification** — what ran and what it showed.
 - **Not verified** — what no check covered, said plainly.
 - **Check it yourself** — how the owner sees the change with their own eyes.
@@ -27,7 +28,8 @@ The item asked for the choice to survive a reload. It was kept in memory only.
 
 ### Tried and rejected
 
-Saving on page close: a closed tab loses the write.
+Saving on page close: 4 of 10 writes were lost, counted by closing the tab ten times right after a
+change. A closed tab can end before the write does.
 
 ### Verification
 
