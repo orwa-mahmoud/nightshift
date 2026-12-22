@@ -177,10 +177,15 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
     }
     check_worker(&o)?;
     if !o.subagent.is_empty() {
-        if o.host != "claude" {
-            return Err(usage_error(
-                "--subagent names a Claude Code subagent; pass --host claude",
-            ));
+        let followed: Vec<&str> = hosts::names()
+            .into_iter()
+            .filter(|h| hosts::field(h, "SUBAGENTS").as_deref() == Some("1"))
+            .collect();
+        if !followed.contains(&o.host.as_str()) {
+            return Err(usage_error(&format!(
+                "--subagent names a subagent whose work Nightshift can follow; pass --host {}",
+                followed.join(" or ")
+            )));
         }
         if !o.extra.is_empty() {
             return Err(usage_error(

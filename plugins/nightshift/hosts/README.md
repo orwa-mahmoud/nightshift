@@ -74,6 +74,7 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_OWNER_END_REASONS`, `NS_HOST_END_REASON_DEFAULT` | Session-end reasons that are the owner's hand on the door (`*` for every reason), and the reason a payload without one reports. |
 | `NS_HOST_END_REASONS_WITHOUT_STOP` | Session-end reasons before which the host runs no stop hook: a shift with every item ticked is clocked out then. Left out where a stop hook always runs. |
 | `NS_HOST_VOUCHES_ANCESTRY` | `1` when the hook's process ancestry identifies the interactive conversation, so its pid and start time are recorded. |
+| `NS_HOST_SUBAGENTS` | `1` when a subagent of the Coordinator's own conversation can work an item, with `ns start-agent --subagent`. It promises a hook when a subagent stops, and a record of its own whose end the core can read. Left out where the host has neither. |
 | `NS_HOST_USAGE_SOURCE` | `transcript` when token use is read from the transcript the payload names, `payload` when it rides on the payload itself. |
 | `NS_HOST_USAGE_OVERLAP` | What is already counted inside what in the host's token figures, said once in the receipts. |
 | `NS_HOST_SCOPE_ENV`, `NS_HOST_SCOPE_FROM_ARGS` | Where the session's launch scope is read: variables the host sets with it, or the ancestor process arguments when one of the listed variables is set. |
