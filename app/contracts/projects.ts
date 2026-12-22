@@ -6,16 +6,61 @@ export const PROJECT_STATES = {
   older: "older",
   missing: "missing",
   notSetUp: "not-set-up",
+  /** The folder chosen for its records cannot be used: `records.trouble` says why. Nothing is read, and no folder is made in its place. */
+  recordsGone: "records-gone",
+  /** Its own link, which came through Git, leads outside it and waits for the person to accept it. */
+  linkWaits: "link-waits",
 } as const;
 
 export type ProjectState = (typeof PROJECT_STATES)[keyof typeof PROJECT_STATES];
+
+/** What chose a project's records folder, the first of these that is set: the person's own project list, the project's link, the default. */
+export const RECORDS_CHOSEN_BY = { list: "list", link: "link", default: "default" } as const;
+export type RecordsChosenBy = (typeof RECORDS_CHOSEN_BY)[keyof typeof RECORDS_CHOSEN_BY];
+
+/** Why the folder chosen for a project's records cannot be used. */
+export const RECORDS_TROUBLES = {
+  /** It is not there. */
+  gone: "gone",
+  /** It is not there, and the records are still where they were: a move stopped half way. The same move finishes it. */
+  unfinished: "unfinished",
+  /** The project's link does not name one folder. */
+  badLink: "bad-link",
+  /** The project's own link leads outside it, and the person has not accepted it. */
+  unaccepted: "unaccepted",
+} as const;
+export type RecordsTroubleKind = (typeof RECORDS_TROUBLES)[keyof typeof RECORDS_TROUBLES];
+
+export interface RecordsTrouble {
+  readonly kind: RecordsTroubleKind;
+  /** What is wrong, in the core's English. */
+  readonly said: string;
+  /** The command that puts it right. */
+  readonly command: string;
+  /** Where the records still are after a move that stopped half way. */
+  readonly left: string | null;
+}
+
+/** Where a project keeps its records. */
+export interface ProjectRecords {
+  readonly folder: string;
+  /** The folder as a person reads it: its path in the project, or in full when it is outside. No `/` ends it. */
+  readonly name: string;
+  readonly chosenBy: RecordsChosenBy;
+  /** The folder the project's link names, when the person's list names a different one. */
+  readonly other: string | null;
+  /** The folders left untouched when the project started fresh in another. */
+  readonly before: readonly string[];
+  /** Null while the folder can be used. */
+  readonly trouble: RecordsTrouble | null;
+}
 
 export interface ProjectSummary {
   readonly id: string;
   readonly name: string;
   readonly path: string;
-  /** Its records folder as a person reads it: its path in the project, or in full when it is outside. No `/` ends it. */
-  readonly records: string;
+  /** Where its records are. A core that does not tell sends the folder's name alone, or nothing. */
+  readonly records?: ProjectRecords | string;
   readonly state: ProjectState;
 }
 
@@ -31,6 +76,10 @@ export const PROJECT_PATHS = {
   setup: "/api/projects/setup",
   /** POST a `MigrateRequest`: preview the migration of a project's records, or do it, by `ns migrate-state`. */
   migrate: "/api/projects/migrate",
+  /** POST a `RecordsRequest`: preview a change of a project's records folder, or do it. */
+  records: "/api/projects/records",
+  /** POST an `AcceptLinkRequest`: accept the project's own link that leads outside it. Only the person's own click does. */
+  acceptLink: "/api/projects/records/accept-link",
 } as const;
 
 /** One shift, as an overview names it. */
@@ -94,6 +143,8 @@ export interface SetupRequest {
   readonly worktree?: boolean;
   /** A Builder's worktree goes by itself once its work is merged and nobody uses it; true when left out. */
   readonly autoRemoveMergedWorktrees?: boolean;
+  /** Where the records are kept, as `RecordsRequest.folder` names it; the default folder when left out. */
+  readonly recordsFolder?: string;
 }
 
 export interface SetupResponse {
@@ -125,6 +176,53 @@ export interface MigrateResponse {
   readonly decisions: number;
   /** The command's own lines: every change, or what stands in the way. */
   readonly said: string;
+  readonly project: ProjectSummary;
+}
+
+/** How a project's records folder changes. */
+export const RECORDS_WAYS = {
+  /** The whole folder goes to the new name or place. */
+  move: "move",
+  /** A new folder is set up as for a new project, and the old one is left untouched. */
+  fresh: "fresh",
+  /** A folder that already holds records is used, such as one left by starting fresh. */
+  use: "use",
+} as const;
+export type RecordsWay = (typeof RECORDS_WAYS)[keyof typeof RECORDS_WAYS];
+
+export interface RecordsRequest {
+  readonly projectId: string;
+  readonly way: RecordsWay;
+  /** A name, or a path without its top, is a folder in the project; a whole path, or one from `~`, is a folder anywhere. */
+  readonly folder: string;
+  /** Write the project's link relative and leave it for the person to commit, so whoever clones the project finds the same folder. */
+  readonly shareLink?: boolean;
+  /** False previews and changes nothing. */
+  readonly apply: boolean;
+}
+
+/** What changing a project's records folder does, or did. */
+export interface RecordsResponse {
+  /** The project uses the folder now. */
+  readonly done: boolean;
+  /** Nothing stands in the way. */
+  readonly able: boolean;
+  /** The shifts at work, which are stopped first. */
+  readonly atWork: readonly string[];
+  readonly from: string;
+  readonly to: string;
+  /** What changes, or changed, line by line; or what stands in the way. */
+  readonly said: string;
+  readonly project: ProjectSummary;
+}
+
+export interface AcceptLinkRequest {
+  readonly projectId: string;
+  /** The folder the person was shown; a link that leads elsewhere by now is not accepted. */
+  readonly folder: string;
+}
+
+export interface AcceptLinkResponse {
   readonly project: ProjectSummary;
 }
 
