@@ -37,6 +37,34 @@ const STARTED_PREFIX: &str = "ok shift ";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Invalid(pub String);
 
+impl Invalid {
+    /// What the field takes, for whoever sent something else.
+    #[must_use]
+    pub fn says(&self) -> String {
+        let field = &self.0;
+        let takes = match field.as_str() {
+            "body" => return "the request is an object of named fields".to_owned(),
+            "hours" => "a whole number of hours to add, 1 or more",
+            "until" => {
+                "a time with its offset, such as 2026-12-31T18:00:00+04:00, or seconds since 1970, without hours beside it"
+            }
+            "scope" => "shift or project",
+            "rule" => "the full name of a setting, such as elevation.daemons.policy",
+            "value" => "the setting's new value; to take its value out, send unset as true in its place",
+            "take" => "the number of one candidate",
+            "with" => "the numbers of other candidates than the one taken",
+            "place" => "a whole number, 1 or more",
+            "action" => "comment, accept or send-back",
+            "why" | "text" => "words, and cannot be empty",
+            "reason" => "words, on one line for a stop, and cannot be empty",
+            "trustFolder" => "true or false",
+            "host" | "connection" | "model" | "effort" => "a name as `ns hosts` prints it",
+            _ => return format!("{field} is no field of this request, or its value does not fit"),
+        };
+        format!("{field} takes {takes}")
+    }
+}
+
 /// What a start is asked to work.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {

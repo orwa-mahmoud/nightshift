@@ -217,7 +217,7 @@ describe("runs over HTTP", () => {
       body: JSON.stringify({ text: " " }),
     });
     expect(empty.status).toBe(400);
-    expect(await empty.json()).toEqual({ error: SHIFT_ERROR_CODES.invalidAction });
+    expect(await empty.json()).toEqual({ error: SHIFT_ERROR_CODES.invalidAction, detail: "text takes words, and cannot be empty" });
   });
 
   it("explains a diff Git cannot read in plain words, and logs Git's own report", async () => {

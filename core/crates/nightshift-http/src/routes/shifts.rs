@@ -66,6 +66,15 @@ fn invalid_action() -> Answer {
     )
 }
 
+/// The answer to a request with a field that cannot take its value, saying what the field takes.
+fn unfit(wrong: &shift_actions::Invalid) -> Answer {
+    Answer::error(
+        status("badRequest"),
+        value("SHIFT_ERROR_CODES", "invalidAction"),
+        Some(&wrong.says()),
+    )
+}
+
 /// The folder of the project `id` when it is listed and set up.
 pub(super) fn ready_project(id: &str) -> Result<PathBuf, Answer> {
     match projects::by_id(id) {
@@ -241,8 +250,9 @@ fn choose_candidate(project_id: &str, shift_id: &str, item: &str, body: &[u8]) -
         Ok(v) => v.unwrap_or(Value::Null),
         Err(a) => return a,
     };
-    let Ok(choice) = shift_actions::parse_choice(&parsed) else {
-        return invalid_action();
+    let choice = match shift_actions::parse_choice(&parsed) {
+        Ok(choice) => choice,
+        Err(wrong) => return unfit(&wrong),
     };
     let (shift, _) = match shifts::one(&project, shift_id) {
         Ok(found) => found,
@@ -453,8 +463,9 @@ fn review(project_id: &str, shift_id: &str, receipt_id: &str, body: &[u8]) -> An
         Ok(v) => v.unwrap_or(Value::Null),
         Err(a) => return a,
     };
-    let Ok(action) = shift_actions::parse_review(&parsed) else {
-        return invalid_action();
+    let action = match shift_actions::parse_review(&parsed) {
+        Ok(action) => action,
+        Err(wrong) => return unfit(&wrong),
     };
     let (shift, _) = match shifts::one(&project, shift_id) {
         Ok(found) => found,
@@ -651,8 +662,9 @@ fn watch(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
         Ok(v) => v,
         Err(a) => return a,
     };
-    let Ok(connection) = shift_actions::parse_watch(parsed.as_ref()) else {
-        return invalid_action();
+    let connection = match shift_actions::parse_watch(parsed.as_ref()) {
+        Ok(connection) => connection,
+        Err(wrong) => return unfit(&wrong),
     };
     let (shift, _) = match shifts::one(&project, shift_id) {
         Ok(found) => found,
@@ -721,8 +733,9 @@ fn change(
         Ok(v) => v.unwrap_or(Value::Null),
         Err(a) => return a,
     };
-    let Ok(asked) = parse(&parsed) else {
-        return invalid_action();
+    let asked = match parse(&parsed) {
+        Ok(asked) => asked,
+        Err(wrong) => return unfit(&wrong),
     };
     let name = match shifts::action_name(&project, shift_id) {
         Ok(n) => n,
@@ -845,8 +858,9 @@ fn resume(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
         Ok(v) => v.unwrap_or_else(|| json!({})),
         Err(a) => return a,
     };
-    let Ok(request) = shift_actions::parse_resume(&parsed) else {
-        return invalid_action();
+    let request = match shift_actions::parse_resume(&parsed) {
+        Ok(request) => request,
+        Err(wrong) => return unfit(&wrong),
     };
     let (shift, _) = match shifts::one(&project, shift_id) {
         Ok(found) => found,
@@ -893,8 +907,9 @@ fn stop(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
         Ok(v) => v,
         Err(a) => return a,
     };
-    let Ok(reason) = shift_actions::parse_stop(parsed.as_ref()) else {
-        return invalid_action();
+    let reason = match shift_actions::parse_stop(parsed.as_ref()) {
+        Ok(reason) => reason,
+        Err(wrong) => return unfit(&wrong),
     };
     let name = match shifts::action_name(&project, shift_id) {
         Ok(n) => n,
@@ -937,8 +952,9 @@ fn message(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
         Ok(v) => v.unwrap_or(Value::Null),
         Err(a) => return a,
     };
-    let Ok(text) = shift_actions::parse_message(&parsed) else {
-        return invalid_action();
+    let text = match shift_actions::parse_message(&parsed) {
+        Ok(text) => text,
+        Err(wrong) => return unfit(&wrong),
     };
     let name = match shifts::action_name(&project, shift_id) {
         Ok(n) => n,
