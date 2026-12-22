@@ -40,7 +40,8 @@
     "messages": "消息",
     "changes": "更改了什么",
     "gates": "门禁",
-    "settings": "设置"
+    "settings": "设置",
+    "logTab": "发现项和日志"
   },
   "changes": {
     "range": "{{branch}}，自 {{base}} 起",
@@ -275,8 +276,6 @@
     "startToFinish": "从开始到结束"
   },
   "meta": {
-    "crew": "协调者：{{coordinator}}",
-    "agents": "其他智能体：{{hosts}}",
     "decisions_other": "已回答 {{answered}}/{{count}} 个决定",
     "branch": "分支",
     "branchDefault": "默认名称",
@@ -357,7 +356,8 @@
       "interrupted": "被中断",
       "limit": "因用量限制停止",
       "ended": "已结束"
-    }
+    },
+    "morning": "晨间报告"
   },
   "checks": {
     "results": {
@@ -397,7 +397,6 @@
     "first": "优先审阅",
     "recordedOrder": "班次自己的顺序",
     "suggestedOrder": "建议的顺序",
-    "nothingYet": "还没有可读的回执。",
     "kinds": {
       "failed": "失败",
       "needs-decision": "需要决定",
@@ -633,7 +632,6 @@
     "titleMany": "归档所选班次（{{number}}）？",
     "aboutPaused": "你也可以不再继续，直接把这个班次归档。其中的内容不会丢失。",
     "aboutFinished": "这个班次已完成。归档会把它连同全部记录移到归档。",
-    "atWork": "它正在工作。先停止它，才能归档。",
     "before": "移到归档之前，仍未完成的内容会转交给项目：",
     "beforeMany": "移到归档之前，仍未完成的内容会转交给项目：",
     "items": "未完成条目（{{number}}）各自变成一份草稿。",

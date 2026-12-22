@@ -16,7 +16,7 @@ import { type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { AcceptItems } from "./AcceptItems";
 import { ITEM_COLOURS } from "./shift-overview";
-import { receiptLabel } from "./shift-records";
+import { useReceiptLabel } from "./shift-records";
 import { ShiftDecisionCards, type ShiftDecisions, waitingIn } from "./shift-decisions";
 import review from "./review.module.css";
 
@@ -213,6 +213,7 @@ export const FindingsDialog = ({ kind, onClose, shift, projectId, decisions, onO
  */
 export const ShiftReviewCard = ({ projectId, shift, onOpenReceipt, onList }: Readonly<{ projectId: string; shift: ShiftDetail; onOpenReceipt: (receiptId: string) => void; onList: (kind: FindingKind) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
+  const labelOf = useReceiptLabel(shift);
   const left = shift.gone !== undefined && shift.role !== AGENT_ROLES.coordinator;
   const running = shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.armed && !left;
   // What holds something comes before the empty ones, each in the order a person needs them.
@@ -228,35 +229,31 @@ export const ShiftReviewCard = ({ projectId, shift, onOpenReceipt, onList }: Rea
               <FindingTile key={kind} kind={kind} count={count} onOpen={() => { onList(kind); }} />
             ))}
           </div>
-          <Stack gap="xs" data-testid="review-first">
-            <Group gap={6}>
-              <IconListNumbers size={16} />
-              <Text size="sm" fw={600}>
-                {t("review.first")}
-              </Text>
-              <Badge variant="light" color="gray" size="sm">
-                {t(shift.review.recordedOrder ? "review.recordedOrder" : "review.suggestedOrder")}
-              </Badge>
-            </Group>
-            {first.length === 0 ? (
-              <Text size="sm" c="dimmed">
-                {t("review.nothingYet")}
-              </Text>
-            ) : (
+          {first.length > 0 && (
+            <Stack gap="xs" data-testid="review-first">
+              <Group gap={6}>
+                <IconListNumbers size={16} />
+                <Text size="sm" fw={600}>
+                  {t("review.first")}
+                </Text>
+                <Badge variant="light" color="gray" size="sm">
+                  {t(shift.review.recordedOrder ? "review.recordedOrder" : "review.suggestedOrder")}
+                </Badge>
+              </Group>
               <ol className={review.steps}>
                 {first.map((receipt) => (
                   <li key={receipt.id} className={review.step}>
                     <UnstyledButton className={review.stepButton} onClick={() => { onOpenReceipt(receipt.id); }} data-testid="review-step">
                       {/* The step is a flex row beside its number; the label stays one run of text. */}
                       <span>
-                        <InlineText text={receiptLabel(shift, receipt)} />
+                        <InlineText text={labelOf(receipt)} />
                       </span>
                     </UnstyledButton>
                   </li>
                 ))}
               </ol>
-            )}
-          </Stack>
+            </Stack>
+          )}
         </Stack>
       </div>
     </Section>

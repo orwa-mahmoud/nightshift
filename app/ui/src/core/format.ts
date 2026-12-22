@@ -13,13 +13,17 @@ export const parseRecordTime = (value: string): Date => {
   return new Date(day === undefined || time === undefined || offset === undefined ? value : `${day}T${time}${offset}`);
 };
 
-/** A day and time, on the reader's clock or on `timeZone`'s. */
-export const formatDateTime = (language: string, value: Date | string, timeZone?: string): string =>
-  new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short", ...(timeZone === undefined ? {} : { timeZone }), ...LATIN_DIGITS }).format(typeof value === "string" ? parseRecordTime(value) : value);
-
 /** A calendar date written as YYYY-MM-DD, such as Dec 11, 2026; it names a day, not an instant, so no time zone moves it. */
 export const formatCalendarDate = (language: string, value: string): string =>
   new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC", ...LATIN_DIGITS }).format(new Date(`${value}T00:00:00Z`));
+
+const DATE_ALONE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A day and time, on the reader's clock or on `timeZone`'s; the day alone when that is all that was recorded. */
+export const formatDateTime = (language: string, value: Date | string, timeZone?: string): string =>
+  typeof value === "string" && DATE_ALONE.test(value.trim())
+    ? formatCalendarDate(language, value.trim())
+    : new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short", ...(timeZone === undefined ? {} : { timeZone }), ...LATIN_DIGITS }).format(typeof value === "string" ? parseRecordTime(value) : value);
 
 /** A day as a heading reads it, such as Thursday, Dec 11, 2026. */
 export const formatDay = (language: string, value: Date | string): string =>

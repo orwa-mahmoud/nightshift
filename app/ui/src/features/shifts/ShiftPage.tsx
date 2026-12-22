@@ -1,13 +1,12 @@
 import type { FindingKind, ReceiptDocument, ShiftDiffResponse } from "@contracts/shifts";
 import type { TimelineResponse } from "@contracts/timeline";
 import { DIFF_PROBLEMS, SHIFT_PATHS, SHIFT_STATES, SHIFT_WATCH } from "@contracts/shifts";
-import { InlineText } from "@shared/markdown/InlineText";
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance";
 import { useNamedRecord } from "@shared/delegation/use-named-record";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Button, Code, Group, ScrollArea, SimpleGrid, Stack, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Code, Group, ScrollArea, Stack, Text, Tooltip } from "@mantine/core";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { enumOf, optionalWholeNumberArgument } from "@shared/catalog/arguments";
@@ -26,7 +25,7 @@ import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { projectShiftPath } from "@shared/project-tabs";
 import { SHIFTS_PAGE_PATHS } from "./paths";
 import { useShift, useShiftDiff, useTimeline } from "./api";
-import { momentsOfAgent, neverWorked, paceOf, paceOfAgent } from "./shift-insights";
+import { momentsOfAgent, paceOf, paceOfAgent } from "./shift-insights";
 import { atWork } from "./at-work";
 import { CarriedWork } from "./CarriedWork";
 import { Competitions } from "./Competitions";
@@ -45,10 +44,9 @@ import { StandingBadge } from "./shift-list";
 import { WaitingChanges } from "./WaitingChanges";
 import { ItemCards, Moments, ShiftHero, ShiftMeta } from "./shift-overview";
 import { ShiftActions } from "./shift-panels";
-import { evidenceGroups, LOG_RECORDS, type LogRecord, LogReader, receiptLabel, receiptOrder, ReceiptReader, Snags } from "./shift-records";
+import { LOG_RECORDS, type LogRecord, LogReader, ReceiptList, ReceiptReader, Snags } from "./shift-records";
 import { FindingsDialog, ShiftReviewCard } from "./shift-review";
 import { ShiftDecisionCards, ShiftNotices, useShiftDecisions } from "./shift-decisions";
-import { PathText } from "@shared/ui/PathText";
 import { DecisionReader } from "@shared/decisions/DecisionView";
 import { useOpenedDecision } from "@shared/decisions/use-opened-decision";
 import { EvidenceImage } from "@shared/records/EvidenceImage";
@@ -155,9 +153,9 @@ export const ShiftPage = () => {
   const decisionCounts = timeline.data?.decisions;
   // An agent has the one item its shift gave it, and no list of its own.
   const ofAgent = shift.data !== undefined && shift.data.parentId !== null;
-  // An agent works under its shift's settings, and a filed shift keeps the ones it had: neither has settings of its own to change.
-  const filed = shift.data !== undefined && shift.data.archive !== null;
-  const sections = useMemo(() => Object.values(SECTIONS).filter((each) => !(ofAgent && each === SECTIONS.items) && !((ofAgent || filed) && each === SECTIONS.settings)), [ofAgent, filed]);
+  // An agent works under its shift's settings, and a shift that is over has no next step for a change to reach.
+  const over = shift.data !== undefined && (shift.data.archive !== null || shift.data.state === SHIFT_STATES.ended);
+  const sections = useMemo(() => Object.values(SECTIONS).filter((each) => !(ofAgent && each === SECTIONS.items) && !((ofAgent || over) && each === SECTIONS.settings)), [ofAgent, over]);
   const [section, show] = useViewParam<ShiftSection>("section", sections);
   // What is open belongs to the shift it was opened in: another shift starts with nothing open.
   const [opened, setOpened] = useState<{ readonly shiftId: string; readonly receiptId: string | null; readonly log: LogRecord | null }>({ shiftId, receiptId: null, log: null });
@@ -168,7 +166,9 @@ export const ShiftPage = () => {
     onOpenDecision(null);
   }, [shiftId, onOpenDecision]);
   const setLog = useCallback((log: LogRecord | null) => { setOpened({ shiftId, receiptId: null, log }); }, [shiftId]);
-  const [listed, setListed] = useState<{ readonly shiftId: string; readonly kind: FindingKind | null }>({ shiftId, kind: null });
+  // The review list opened last; null until one is.
+  const [listed, setListed] = useState<{ readonly shiftId: string; readonly kind: FindingKind | null } | null>(null);
+  const listedHere = listed?.shiftId === shiftId ? listed : null;
   const listHeading = useRef<HTMLDivElement>(null);
   const receiptIds = shift.data?.receipts.map((receipt) => receipt.id) ?? [];
 
@@ -265,7 +265,7 @@ export const ShiftPage = () => {
     [SECTIONS.receipts]: t("sections.receipts"),
     [SECTIONS.gates]: t("sections.gates"),
     [SECTIONS.changes]: t("sections.changes"),
-    [SECTIONS.log]: t("sections.log"),
+    [SECTIONS.log]: t("sections.logTab"),
     [SECTIONS.settings]: t("sections.settings"),
   };
   const fullView = (label: string, open: () => void) => (
@@ -300,10 +300,11 @@ export const ShiftPage = () => {
               <BroughtBack shift={data} />
               <Deadline shift={data} />
               <WaitingChanges shift={data} projectId={projectId} />
-              {/* What a person can say to a running shift stands before what it has done so far. */}
-              <ShiftActions shift={data} projectId={projectId} work={work} />
-              {/* A shift no agent has worked has nothing to review until something is parked on it. */}
-              {!(neverWorked(data) && data.review.findings.length === 0) && <ShiftReviewCard projectId={projectId} shift={data} onOpenReceipt={setReceiptId} onList={(kind) => { setListed({ shiftId, kind }); }} />}
+              {/* What a person can say to a running shift stands before what it has done so far; once it is over, what it did comes first. */}
+              {!over && <ShiftActions shift={data} projectId={projectId} work={work} />}
+              {/* Nothing to review, no review; one whose list was opened stays, so the focus can return to it once its last card is gone. */}
+              {(data.review.findings.length > 0 || data.review.first.length > 0 || listedHere !== null) && <ShiftReviewCard projectId={projectId} shift={data} onOpenReceipt={setReceiptId} onList={(kind) => { setListed({ shiftId, kind }); }} />}
+              {over && <ShiftActions shift={data} projectId={projectId} work={work} />}
               <CarriedWork projectId={projectId} carried={data.carried} />
               <ArchiveShift projectId={projectId} shift={data} />
               <PauseHistory history={data.history} />
@@ -326,41 +327,7 @@ export const ShiftPage = () => {
                   </Stack>
                 </QueryState>
               )}
-              {section === SECTIONS.receipts && (
-                // A shift with no evidence gives its receipts the whole width.
-                <SimpleGrid cols={{ base: 1, md: data.evidence.length === 0 ? 1 : 2 }} spacing="md">
-                  <Section title={t("sections.receipts")}>
-                    {data.receipts.length === 0 && <Text c="dimmed">{t("none")}</Text>}
-                    {receiptOrder(data).map((receipt) => (
-                      <Group key={receipt.id} gap={4} wrap="nowrap" data-testid="receipt-row" {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.receipt, receipt.id) }}>
-                        <Button variant="subtle" size="xs" justify="flex-start" style={{ flex: 1 }} onClick={() => { setReceiptId(receipt.id); }}>
-                          <InlineText text={receiptLabel(data, receipt)} />
-                        </Button>
-                      </Group>
-                    ))}
-                  </Section>
-                  {data.evidence.length > 0 && (
-                  <Section title={t("sections.evidence")}>
-                    <Stack gap="sm">
-                      {evidenceGroups(data).map((group) => (
-                        <Stack key={group.folder} gap={2} data-testid="evidence-group">
-                          {group.receipt === null ? (
-                            <PathText path={group.folder} size="xs" fw={600} />
-                          ) : (
-                            <Button variant="subtle" size="xs" justify="flex-start" onClick={() => { if (group.receipt !== null) setReceiptId(group.receipt.id); }}>
-                              <InlineText text={receiptLabel(data, group.receipt)} />
-                            </Button>
-                          )}
-                          {group.files.map((file) => (
-                            <PathText key={file.id} {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.evidence, file.id) }} path={file.path.slice(group.folder.length + 1)} size="xs" c="dimmed" ps="sm" />
-                          ))}
-                        </Stack>
-                      ))}
-                    </Stack>
-                  </Section>
-                  )}
-                </SimpleGrid>
-              )}
+              {section === SECTIONS.receipts && <ReceiptList shift={data} onOpen={setReceiptId} />}
               {section === SECTIONS.gates && (
                 <Section title={t("sections.gates")}>
                   {data.checking && <CheckingLine checking={data.checking} live={data.state === SHIFT_STATES.armed && data.open > 0} />}
@@ -403,7 +370,7 @@ export const ShiftPage = () => {
           </div>
           <FindingsDialog
             shift={data}
-            kind={listed.shiftId === shiftId ? listed.kind : null}
+            kind={listedHere?.kind ?? null}
             onClose={() => { setListed({ shiftId, kind: null }); }}
             projectId={projectId}
             decisions={decisions}

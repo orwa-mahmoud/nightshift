@@ -40,7 +40,8 @@
     "messages": "メッセージ",
     "changes": "変わったこと",
     "gates": "ゲート",
-    "settings": "設定"
+    "settings": "設定",
+    "logTab": "指摘とログ"
   },
   "changes": {
     "range": "{{base}} からの {{branch}} の変更",
@@ -275,8 +276,6 @@
     "startToFinish": "開始から終了まで"
   },
   "meta": {
-    "crew": "コーディネーター: {{coordinator}}",
-    "agents": "ほかのエージェント: {{hosts}}",
     "decisions_other": "{{count}} 件中 {{answered}} 件の判断に回答済み",
     "branch": "ブランチ",
     "branchDefault": "既定の名前",
@@ -357,7 +356,8 @@
       "interrupted": "中断",
       "limit": "使用量の上限で停止",
       "ended": "終了"
-    }
+    },
+    "morning": "朝のレポート"
   },
   "checks": {
     "results": {
@@ -397,7 +397,6 @@
     "first": "先にレビュー",
     "recordedOrder": "シフトの順序",
     "suggestedOrder": "提案された順序",
-    "nothingYet": "読めるレシートはまだありません。",
     "kinds": {
       "failed": "失敗",
       "needs-decision": "判断が必要",
@@ -633,7 +632,6 @@
     "titleMany": "選択したシフト（{{number}}）をアーカイブしますか？",
     "aboutPaused": "再開する代わりに、このシフトをアーカイブできます。失われるものはありません。",
     "aboutFinished": "このシフトは完了しています。アーカイブすると、記録と一緒にアーカイブへ移ります。",
-    "atWork": "作業中です。アーカイブするには、先に停止してください。",
     "before": "アーカイブへ移す前に、未完了のものはプロジェクトへ引き継がれます:",
     "beforeMany": "アーカイブへ移す前に、未完了のものはプロジェクトへ引き継がれます:",
     "items": "未完了の項目（{{number}}）は、それぞれ下書きになります。",

@@ -40,7 +40,8 @@
     "messages": "Messages",
     "changes": "What changed",
     "gates": "Gates",
-    "settings": "Settings"
+    "settings": "Settings",
+    "logTab": "Findings and log"
   },
   "changes": {
     "range": "{{branch}} since {{base}}",
@@ -278,8 +279,6 @@
     "startToFinish": "From start to finish"
   },
   "meta": {
-    "crew": "{{coordinator}} coordinating",
-    "agents": "other agents on {{hosts}}",
     "decisions_one": "{{answered}} of {{count}} decision answered",
     "decisions_other": "{{answered}} of {{count}} decisions answered",
     "branch": "Branch",
@@ -363,7 +362,8 @@
       "interrupted": "interrupted",
       "limit": "stopped at a usage limit",
       "ended": "ended"
-    }
+    },
+    "morning": "Morning report"
   },
   "checks": {
     "results": {
@@ -403,7 +403,6 @@
     "first": "Review first",
     "recordedOrder": "the shift's own order",
     "suggestedOrder": "suggested order",
-    "nothingYet": "No receipt to read yet.",
     "kinds": {
       "failed": "Failed",
       "needs-decision": "Needs a decision",
@@ -646,7 +645,6 @@
     "titleMany": "Archive the chosen shifts ({{number}})?",
     "aboutPaused": "Instead of resuming it, you can archive this shift. Nothing in it is lost.",
     "aboutFinished": "This shift is finished. Archiving moves it to the Archive with everything it recorded.",
-    "atWork": "It is at work. Stop it first to archive it.",
     "before": "Before it moves to the Archive, what is still open goes to the project:",
     "beforeMany": "Before they move to the Archive, what is still open goes to the project:",
     "items": "Unfinished items ({{number}}) become drafts, one each.",

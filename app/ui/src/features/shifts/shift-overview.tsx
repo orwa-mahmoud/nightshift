@@ -13,7 +13,7 @@ import { modelColourOf, modelNameOf } from "@shared/models/models";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import surfaces from "@shared/ui/surfaces.module.css";
-import { IconBolt, IconCalendarTime, IconEye, IconEyeOff, IconGavel, IconGitBranch, IconUsers } from "@tabler/icons-react";
+import { IconBolt, IconCalendarTime, IconEye, IconEyeOff, IconGavel, IconGitBranch } from "@tabler/icons-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentsAtWork } from "./AgentsAtWork";
@@ -42,15 +42,12 @@ const WORKING_COLOUR = "var(--mantine-color-blue-6)";
 
 const PERCENT = 100;
 
-/** Who worked the shift, its time window and its decisions, in one line under its name. */
+/** When the shift ran, its branch, its watchman and its decisions, in one line under its name. */
 export const ShiftMeta = ({ shift, pace }: Readonly<{ shift: ShiftDetail; pace: ShiftPace }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const format = useFormat();
-  const crew = crewOf(shift);
   const host = (name: string) => tAgents(`hosts.${name}`, { defaultValue: name });
-  const coordinatorHosts = crew[0]?.hosts.map(host).join(", ") ?? "";
-  const agentHosts = [...new Set(crew.slice(1).flatMap((group) => group.hosts))].map(host).join(", ");
   const decisions = pace.decisionsParked;
   return (
     <Group gap="lg" c="dimmed">
@@ -59,15 +56,6 @@ export const ShiftMeta = ({ shift, pace }: Readonly<{ shift: ShiftDetail; pace: 
           <IconCalendarTime size={14} />
           <Text size="sm">
             {format.range(pace.startAt, pace.endAt)}
-          </Text>
-        </Group>
-      )}
-      {coordinatorHosts !== "" && (
-        <Group gap={6}>
-          <IconUsers size={14} />
-          <Text size="sm">
-            {t("meta.crew", { coordinator: coordinatorHosts })}
-            {agentHosts !== "" && ` · ${t("meta.agents", { hosts: agentHosts })}`}
           </Text>
         </Group>
       )}
@@ -102,7 +90,7 @@ export const ShiftMeta = ({ shift, pace }: Readonly<{ shift: ShiftDetail; pace: 
   );
 };
 
-/** Everyone at work on the shift at this moment: how many in each role, then who each is and the item it holds. */
+/** Everyone at work on the shift at this moment: who each is and the item it holds, counted by role once they are several. */
 const WorkingNow = ({ shift, work, cast }: Readonly<{ shift: ShiftDetail; work: AtWork; cast: Cast }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const workerName = useWorkerName();
@@ -111,6 +99,15 @@ const WorkingNow = ({ shift, work, cast }: Readonly<{ shift: ShiftDetail; work: 
     const number = shift.items.find((item) => item.id === worker.itemId)?.number;
     return number === undefined ? workerName(worker) : t("floor.onItem", { who: workerName(worker), number });
   };
+  const [only, ...others] = work.agents;
+  // One agent is counted by its own line, and its model by the line under it.
+  if (only !== undefined && others.length === 0) {
+    return (
+      <Text size="sm" data-testid="agent-at-work">
+        {placeOf(only)}
+      </Text>
+    );
+  }
   return (
     <Stack gap={6}>
       <AgentsAtWork work={work} />
@@ -150,17 +147,14 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
               roundCaps
               sections={total === 0 ? [] : [{ value: (done / total) * PERCENT, color: "teal" }]}
               label={
-                <Text ta="center" fw={700} fz="xl">
-                  {done}
+                <Text ta="center" fw={700} fz="lg" aria-label={t("hero.ticked", { ticked: done, total })}>
+                  <bdi dir="ltr">{`${format.number(done)}/${format.number(total)}`}</bdi>
                 </Text>
               }
             />
             <Stack gap={2}>
               <Text fz={scaledText(TYPE_SCALE.figure)} fw={600}>
                 {shift.open === 0 && shift.stopped === 0 ? t("hero.allDone") : t("hero.toGo", { count: shift.open })}
-              </Text>
-              <Text size="sm" c="dimmed">
-                {t("hero.ticked", { ticked: done, total })}
               </Text>
               {/* The figure above already says how many are open; a stopped one needs its own word. */}
               {shift.stopped > 0 && (
@@ -261,6 +255,7 @@ const useChips = (shift: ShiftDetail, cast: Cast) => {
     label: [...(role === undefined ? [] : [role]), ...(model === null ? [] : [modelNameOf(model) ?? t("modelNotRecorded")]), tAgents(`hosts.${host}`, { defaultValue: host })].join(" · "),
     colour: modelColourOf(model ?? host),
   });
+  const alone = shift.agents.length === 0 && shift.items.every((item) => item.builder === null);
   return (item: ShiftItem, work: AtWork) => {
     const now = work.agents.map((worker) => ({
       key: worker.id,
@@ -273,8 +268,9 @@ const useChips = (shift: ShiftDetail, cast: Cast) => {
       return agent.models.map((model) => chip(`${agent.id}-${model.model}`, model.model, model.host, role));
     });
     if (worked.length > 0) return worked;
-    // One left to the Coordinator shows the Coordinator.
     if (item.state === ITEM_STATES.open && item.builder !== null) return [chip("planned", item.builder.model ?? null, item.builder.host)];
+    // One left to the Coordinator names it where others work too; alone, it would be on every card.
+    if (alone) return [];
     const own = shift.models.find((model) => crewOf(shift)[0]?.hosts.includes(model.host));
     return own === undefined ? [] : [chip("planned", own.model, own.host)];
   };
