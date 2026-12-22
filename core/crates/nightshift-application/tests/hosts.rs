@@ -5428,7 +5428,7 @@ fn an_answer_after_the_agent_stopped_waiting_still_counts_and_is_told_to_it() {
     bridge
         .resolve(&id, receipt("executed"), None)
         .expect("it ran");
-    assert!(bridge.held().is_empty());
+    assert_eq!(bridge.held(), [] as [serde_json::Value; 0]);
     let told = heard(&lines, 1)[0]["message"]["content"].to_string();
     assert!(told.contains("allowed it, and it is done"), "{told}");
     let kept = kept_of(&chat, &started.id, "approval");

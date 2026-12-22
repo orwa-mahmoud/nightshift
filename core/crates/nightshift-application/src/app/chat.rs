@@ -1261,6 +1261,8 @@ impl Chat {
 mod tests {
     use serde_json::json;
 
+    use nightshift_domain::delegation::AskBefore;
+
     use super::{Purpose, Summary};
 
     #[test]
