@@ -639,7 +639,7 @@ fn work(out: &mut String, site: &Site) {
         }
     }
     let untold = if computer_use::at_work(site) {
-        computer_use::agents_now(site).untold()
+        computer_use::untold_now(site)
     } else {
         0
     };

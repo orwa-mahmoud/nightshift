@@ -9,7 +9,7 @@ use nightshift_domain::plan_records::{self, HostSeat};
 
 use crate::hosts;
 use crate::lease;
-use crate::process::{pid_alive, recorded, Alive};
+use crate::process::Alive;
 use crate::site::Site;
 
 /// The agents whose record names `parent`.
@@ -90,13 +90,13 @@ pub fn running(site: &Site, agent: &str) -> bool {
                 .is_none_or(|t| !crate::limits::claude_subagent_finished(&t));
     }
     if let Some(lease) = lease::load(&run) {
-        if !lease.pid.is_empty() && recorded(&lease.pid, &lease.start) == Alive::Yes {
+        if site.processes().recorded(&lease.pid, &lease.start) == Alive::Yes {
             return true;
         }
     }
     let pid = worker_result(site, agent, "pid").unwrap_or_default();
     let host = worker_result(site, agent, "host").unwrap_or_default();
-    !pid.is_empty() && !hosts::known(&host) && pid_alive(&pid) == Alive::Yes
+    !pid.is_empty() && !hosts::known(&host) && site.processes().alive(&pid) == Alive::Yes
 }
 
 /// The record's lines that name the process starting an agent, so others see it coming before its
@@ -128,7 +128,9 @@ fn starting(site: &Site, agent: &str) -> bool {
     }
     let field = |key| site.layout().agent_field(agent, key).unwrap_or_default();
     let (pid, start) = (field("starter"), field("starterStart"));
-    !pid.is_empty() && pid != std::process::id().to_string() && recorded(&pid, &start) == Alive::Yes
+    !pid.is_empty()
+        && pid != std::process::id().to_string()
+        && site.processes().recorded(&pid, &start) == Alive::Yes
 }
 
 /// Whether an agent is known to have ended: its run or its worker says so, or no process of it is
@@ -149,7 +151,7 @@ pub fn surely_ended(site: &Site, agent: &str) -> bool {
     let worker = worker_result(site, agent, "pid").unwrap_or_default();
     ![lease, worker]
         .iter()
-        .any(|pid| pid_alive(pid) == Alive::Unknown)
+        .any(|pid| site.processes().alive(pid) == Alive::Unknown)
 }
 
 /// Whether an agent's worker ran and is gone without the agent having ended: it crashed, was killed
@@ -191,7 +193,7 @@ pub fn coordinator_gone(site: &Site) -> bool {
         return false;
     };
     if let Some(lease) = lease::load(site).filter(|l| !l.pid.is_empty()) {
-        return recorded(&lease.pid, &lease.start) == Alive::No;
+        return site.processes().recorded(&lease.pid, &lease.start) == Alive::No;
     }
     let changed = |file: std::path::PathBuf| std::fs::metadata(file).ok()?.modified().ok();
     let session = crate::shift_records::session_line(site, 2);
@@ -209,6 +211,7 @@ pub fn coordinator_gone(site: &Site) -> bool {
         && !of(site, &shift)
             .iter()
             .any(|a| subagent(site, a).is_some() && at_work(site, a))
+        && crate::fence::subagents_inside(site) == 0
 }
 
 /// What the shift log's `log` says of an agent, line by line.
@@ -438,7 +441,8 @@ pub fn last_wrote(site: &Site, agent: &str) -> Option<std::time::SystemTime> {
 /// longer no longer counts as at work, as the watchman judges a session.
 #[must_use]
 pub fn at_work(site: &Site, agent: &str) -> bool {
-    running(site, agent) && last_wrote(site, agent).is_some() && quiet_since(site, agent).is_none()
+    // When it wrote is asked first: whether it runs may take reading the end of its transcript.
+    last_wrote(site, agent).is_some_and(|at| !past_window(site, at)) && running(site, agent)
 }
 
 /// When an agent last wrote something, once that is longer ago than the idle window.

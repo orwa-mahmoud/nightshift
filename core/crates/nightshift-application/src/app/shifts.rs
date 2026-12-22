@@ -570,7 +570,7 @@ fn tell_now(project: &Path, shifts: &mut [Shift]) {
         return;
     }
     let site = match Site::open(project, None) {
-        Ok(site) => site,
+        Ok(site) => site.listing_processes_once(),
         Err(e) => {
             eprintln!(
                 "ns ui: who works the shifts of {} could not be read: {e}",
@@ -591,7 +591,7 @@ fn tell_now(project: &Path, shifts: &mut [Shift]) {
         }
         shift.gone = agents::coordinator_gone(&own).then_some(Why::Crashed);
         shift.in_hand = active::at_work(&own);
-        shift.subagents = computer_use::agents_now(&own).untold();
+        shift.subagents = computer_use::untold_now(&own);
     }
 }
 

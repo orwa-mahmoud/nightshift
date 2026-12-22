@@ -7,10 +7,10 @@ use std::process::Command;
 
 use nightshift_domain::leaving::Why;
 use nightshift_domain::shift_timeline::Kind;
-use nightshift_infra::{agents, computer_use};
 use nightshift_infra::site::Site;
+use nightshift_infra::{agents, computer_use, process};
 
-use crate::support::{execute, Fixture};
+use crate::support::{execute, sleeper, Fixture};
 
 const WEEKLY_LIMIT: &str = "You've hit your weekly limit · resets 9am (Asia/Dubai)";
 
@@ -112,6 +112,45 @@ fn a_subagent_the_shift_was_not_told_of_counts_among_its_agents_as_one_nobody_na
         status.contains("2 more at work inside the shift's sessions"),
         "{status}"
     );
+}
+
+#[test]
+fn a_silent_conversation_is_there_while_a_subagent_of_it_works_and_gone_once_its_process_is() {
+    let f = Fixture::new("subagents-session-gone");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", "# Punch List — night\n");
+    f.file("shifts/night/runtime/.shift-armed", "");
+    let working = serde_json::json!({ "type": "assistant", "timestamp": "2026-12-18T05:01:00.000Z", "message": { "role": "assistant", "stop_reason": "tool_use", "content": [{ "type": "tool_use", "name": "Bash" }] } });
+    let transcript = session(&f, &[("a1b2c3", "2026-12-18T05:00:00.000Z", working)]);
+    let mut conversation = sleeper();
+    let pid = conversation.id().to_string();
+    f.file(
+        "shifts/night/runtime/.shift-session",
+        &format!(
+            "s1\n{}\n{pid}\n{}\nclaude\n",
+            transcript.display(),
+            process::start_time(&pid)
+        ),
+    );
+    let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
+    let yesterday = std::time::SystemTime::now() - std::time::Duration::from_secs(86_400);
+    for silent in [transcript, site.path("armed").expect("its path")] {
+        std::fs::File::options()
+            .write(true)
+            .open(silent)
+            .and_then(|file| file.set_modified(yesterday))
+            .expect("it is dated");
+    }
+    let now = || {
+        (
+            computer_use::untold_now(&site),
+            agents::coordinator_gone(&site),
+        )
+    };
+    assert_eq!(now(), (1, false));
+    conversation.kill().expect("it is ended");
+    conversation.wait().expect("it is gone");
+    assert_eq!(now(), (0, true));
 }
 
 #[test]

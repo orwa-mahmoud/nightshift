@@ -6,7 +6,7 @@ use std::fs;
 
 use crate::lease::{self, Lease};
 use crate::process::{recorded, Alive};
-use crate::shift_records::{session_line, session_present};
+use crate::shift_records::{recorded_host, session_line, session_present};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::{agents, clock, hosts, open_calls, turn};
@@ -110,7 +110,8 @@ pub fn occupant(site: &Site) -> Option<Occupant> {
 #[must_use]
 pub fn holder(site: &Site) -> Option<Occupant> {
     let lease = lease::load(site);
-    if let Some(l) = lease.as_ref().filter(|l| lease_pid_live(l)) {
+    let lives = |pid: &str, start: &str| site.processes().recorded(pid, start) == Alive::Yes;
+    if let Some(l) = lease.as_ref().filter(|l| lives(&l.pid, &l.start)) {
         if !l.nonce.is_empty() {
             return Some(Occupant::Worker(l.pid.clone()));
         }
@@ -123,10 +124,10 @@ pub fn holder(site: &Site) -> Option<Occupant> {
         .chars()
         .filter(|c| !c.is_whitespace())
         .collect();
-    let recorded_host = || crate::shift_records::session_host(site);
+    let session_host = || crate::shift_records::session_host(site);
     if !pid.is_empty() {
-        let host = recorded_host();
-        let works = recorded(&pid, &session_line(site, 4)) == Alive::Yes
+        let host = session_host();
+        let works = lives(&pid, &session_line(site, 4))
             && !rests(site, &host, &session_line(site, 1), &pid);
         return works.then_some(Occupant::Conversation { host, pid });
     }
@@ -143,7 +144,7 @@ pub fn holder(site: &Site) -> Option<Occupant> {
         return None;
     }
     let (host, session) = lease.map_or_else(
-        || (recorded_host(), session_line(site, 1)),
+        || (session_host(), session_line(site, 1)),
         |l| (l.host, l.session),
     );
     if rests(site, &host, &session, "") {
@@ -207,6 +208,38 @@ pub fn live_subagents(site: &Site, host: &str, session: &str) -> usize {
         .map_or(0, |(adapter, transcript)| {
             adapter.live_subagents(&transcript, since)
         })
+}
+
+/// How many subagents work inside the session that the records of the site's shift, or of its agent,
+/// name. None is left in a session whose process is gone.
+#[must_use]
+pub fn subagents_inside(site: &Site) -> usize {
+    let Some(host) = recorded_host(site) else {
+        return 0;
+    };
+    let lease = lease::load(site);
+    if session_gone(site, lease.as_ref()) {
+        return 0;
+    }
+    let session = lease
+        .map(|lease| lease.session)
+        .filter(|session| !session.is_empty())
+        .unwrap_or_else(|| session_line(site, 1));
+    live_subagents(site, &host, &session)
+}
+
+/// Whether a process of the session is on record, in its lease or its own record, and none of them
+/// still runs.
+fn session_gone(site: &Site, lease: Option<&Lease>) -> bool {
+    let (pid, start) = (session_line(site, 3), session_line(site, 4));
+    let mut answers = lease
+        .map(|lease| (lease.pid.as_str(), lease.start.as_str()))
+        .into_iter()
+        .chain([(pid.trim(), start.as_str())])
+        .filter(|(pid, _)| !pid.is_empty())
+        .map(|(pid, start)| site.processes().recorded(pid, start))
+        .peekable();
+    answers.peek().is_some() && answers.all(|alive| alive == Alive::No)
 }
 
 /// The first word of the watchman's last reason.

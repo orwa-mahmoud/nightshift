@@ -15,7 +15,7 @@ use crate::computer::Computer;
 use crate::lock::PidLock;
 use crate::process::{self, Alive, Row};
 use crate::rule_change::of_shift;
-use crate::shift_records::{recorded_host, session_line, session_present};
+use crate::shift_records::{session_line, session_present};
 use crate::site::Site;
 use crate::{
     agents, checkouts, clock, control, disk_use, fence, hosts, lease, prefs, record_files, records,
@@ -494,6 +494,7 @@ fn processes(site: &Site) -> Option<Vec<Process>> {
     if is_nameless(site) {
         return None;
     }
+    let site = &site.listing_processes_once();
     let table = process::table()?;
     let mut roots = known(site, &table)?;
     for agent in agents_of(site) {
@@ -547,7 +548,7 @@ fn known(run: &Site, table: &[Row]) -> Option<Vec<u32>> {
         if start.is_empty() {
             return None;
         }
-        match process::recorded(pid.trim(), &start) {
+        match run.processes().recorded(pid.trim(), &start) {
             Alive::Yes => found.push(id),
             Alive::Unknown => return None,
             Alive::No | Alive::Invalid => {}
@@ -604,26 +605,33 @@ impl AgentsNow {
 /// those the shift was told of.
 #[must_use]
 pub fn agents_now(site: &Site) -> AgentsNow {
+    let site = &site.listing_processes_once();
+    AgentsNow {
+        coordinator: fence::holder(site).is_some(),
+        ..beside_coordinator(site)
+    }
+}
+
+/// How many subagents work on the shift now that no record of it names, as [`agents_now`] counts
+/// them, without asking whether its Coordinator is at work.
+#[must_use]
+pub fn untold_now(site: &Site) -> usize {
+    beside_coordinator(&site.listing_processes_once()).untold()
+}
+
+/// The agents of the shift at work beside its Coordinator.
+fn beside_coordinator(site: &Site) -> AgentsNow {
     let (told, own): (Vec<String>, Vec<String>) = agents_of(site)
         .into_iter()
         .filter(|agent| agents::at_work(site, agent))
         .partition(|agent| agents::subagent(site, agent).is_some());
-    let within = |run: &Site| {
-        recorded_host(run).map_or(0, |host| {
-            let session = lease::load(run)
-                .map(|lease| lease.session)
-                .filter(|session| !session.is_empty())
-                .unwrap_or_else(|| session_line(run, 1));
-            fence::live_subagents(run, &host, &session)
-        })
-    };
-    let inside = told.len().max(within(site))
+    let inside = told.len().max(fence::subagents_inside(site))
         + own
             .iter()
-            .map(|agent| within(&site.for_shift(agent)))
+            .map(|agent| fence::subagents_inside(&site.for_shift(agent)))
             .sum::<usize>();
     AgentsNow {
-        coordinator: fence::holder(site).is_some(),
+        coordinator: false,
         own: own.len(),
         told: told.len(),
         inside,

@@ -10,6 +10,7 @@ use nightshift_domain::layout::{
 use nightshift_domain::path_text::is_absolute;
 use nightshift_domain::{inbox, punch};
 
+use crate::process::Processes;
 use crate::state_dir::StateDir;
 use crate::workspace::{name_from, records_folder};
 
@@ -22,6 +23,8 @@ pub struct Site {
     named_shift: Option<String>,
     /// The personal keys the person's room moves out of the shared tree.
     moved: Vec<(String, PathBuf)>,
+    /// What says whether the processes its records name still run.
+    processes: Processes,
 }
 
 impl Site {
@@ -37,6 +40,7 @@ impl Site {
             moved: crate::room::moved(workspace, &table),
             table,
             named_shift,
+            processes: Processes::default(),
         })
     }
 
@@ -51,6 +55,7 @@ impl Site {
             table: self.table.clone(),
             named_shift: None,
             moved: Vec::new(),
+            processes: self.processes.clone(),
         })
     }
 
@@ -213,7 +218,25 @@ impl Site {
             table: self.table.clone(),
             named_shift: Some(run.to_owned()),
             moved: self.moved.clone(),
+            processes: self.processes.clone(),
         }
+    }
+
+    /// The same site, for one answer that asks about many of the processes its records name: they
+    /// are listed once, here and in every shift of it.
+    #[must_use]
+    pub fn listing_processes_once(&self) -> Self {
+        let mut site = self.clone();
+        if !site.processes.are_listed() {
+            site.processes = Processes::listed_once();
+        }
+        site
+    }
+
+    /// What says whether the processes its records name still run.
+    #[must_use]
+    pub fn processes(&self) -> &Processes {
+        &self.processes
     }
 
     /// Whether a shift is armed and has not ended: in the shift named or the only shift, or, with
