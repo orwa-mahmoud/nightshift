@@ -36,6 +36,13 @@ impl Sched {
         self.f.insert(k, v.into());
     }
 
+    /// Sets a field, and says whether that is another value than it had.
+    fn put(&mut self, k: &'static str, v: String) -> bool {
+        let differs = self.get(k) != v;
+        self.set(k, v);
+        differs
+    }
+
     pub(super) fn blank() -> Self {
         let mut s = Self::default();
         s.set("scope", "project");
@@ -332,31 +339,33 @@ impl Sched {
                 .ok_or("--monthday needs a day from 1 to 31")?;
             self.set("monthday", d);
         }
-        for k in ["date", "timezone"] {
-            if f.seen(k) {
-                self.set(k, f.trimmed(k));
-            }
+        if f.seen("date") {
+            self.set("date", f.trimmed("date"));
         }
-        let zone = self.get("timezone");
-        if f.seen("timezone") && rules::zone_ok(zone) {
-            zones::check(zone)?;
+        if f.seen("timezone") && self.put("timezone", f.trimmed("timezone")) {
+            let zone = self.get("timezone");
+            if rules::zone_ok(zone) {
+                zones::check(zone)?;
+            }
         }
         Ok(())
     }
 
     /// The host, model and effort the flags name, each one line of at most 200 characters, and
-    /// checked together once one of them is given.
+    /// checked together once one of them is another than the schedule had: what it had stays,
+    /// whether or not it still fits.
     fn apply_agent(&mut self, f: &Flags) -> Out<()> {
+        let mut differs = false;
         for k in AGENT_KEYS {
             if f.seen(k) {
                 let v = f.trimmed(k);
                 if !v.is_empty() && !plain(&v, 200) {
                     return Err(format!("--{k} needs one line, at most 200 characters"));
                 }
-                self.set(k, v);
+                differs |= self.put(k, v);
             }
         }
-        if AGENT_KEYS.iter().any(|k| f.seen(k)) {
+        if differs {
             return self.check_agent();
         }
         Ok(())

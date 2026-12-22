@@ -465,6 +465,28 @@ fn a_schedule_an_agent_or_a_time_zone_nobody_has_is_refused_with_the_ones_that_f
 }
 
 #[test]
+fn what_a_schedule_has_stays_when_nothing_has_that_name_any_more() {
+    let f = Fixture::new("schedule-kept");
+    site(&f);
+    let gone = "timezone: Mars/Base\nkind: prompt\nhost: clade\n";
+    f.file(
+        "schedules/nightly-tests-abcd.md",
+        &DAILY.replace("kind: prompt\n", gone),
+    );
+    let same = ["--host", "clade", "--timezone", "Mars/Base"];
+    let named = ["change", "abcd", "--name", "Tests at night"];
+    let (out, code) = schedule_in(&f, &[named, same].concat());
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains("Tests at night") && out.contains("clade"),
+        "{out}"
+    );
+    let (out, code) = schedule_in(&f, &["change", "abcd", "--model", "opus"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("there is no agent named clade"), "{out}");
+}
+
+#[test]
 fn a_cleanup_schedule_starts_no_agent_and_belongs_to_a_project() {
     let f = Fixture::new("schedule-clean");
     site(&f);
