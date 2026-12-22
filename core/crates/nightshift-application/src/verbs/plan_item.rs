@@ -252,7 +252,7 @@ fn source(p: &Plans, a: &Args) -> Result<(String, String), Die> {
         return Err(hint(
             2,
             format!("no plan named {} in {}", a.from, p.folder),
-            "list the waiting plans with ns plan-enter",
+            "choose one of the folders there",
         ));
     }
     let text =

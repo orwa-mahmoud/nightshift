@@ -301,7 +301,7 @@ fn open_plan(pairs: &[(String, String)], plan: &str) -> Result<Opened, u8> {
     else {
         return Err(refuse(
             &format!("plan no plan named {plan} in {}", site.name("plans")),
-            Some("list the waiting plans with ns plan-enter"),
+            Some("choose one of the folders there"),
         ));
     };
     Ok(Opened {
