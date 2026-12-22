@@ -161,6 +161,19 @@ describe("deleting a project's Nightshift files from the app", () => {
     }
   });
 
+  it("names a repository in the records whose commits are nowhere else", async () => {
+    const [copy, remote] = [join(project, ".nightshift", "tries", "copy"), join(root, "remote.git")];
+    await git(root, "init", "-q", "--bare", remote);
+    await git(root, "clone", "-q", project, copy);
+    await git(copy, "commit", "-q", "--allow-empty", "-m", "Only here");
+    await start(project);
+    const branch = (await lines(copy, "branch", "--show-current"))[0];
+    expect((await removal()).unsaved).toEqual([{ branch, path: shown(copy) }]);
+    await git(copy, "remote", "set-url", "origin", remote);
+    await git(copy, "push", "-q", "origin", "HEAD");
+    expect((await removal()).unsaved).toEqual([]);
+  });
+
   // Windows lets a folder's owner delete what is in it whatever its mode says.
   it.skipIf(process.platform === "win32")("says what is left of a delete that was cut short, and finishes it when asked again", async () => {
     await start(project);

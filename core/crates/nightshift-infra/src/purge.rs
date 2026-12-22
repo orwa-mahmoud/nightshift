@@ -151,8 +151,8 @@ pub struct Purged {
     pub listed: Option<String>,
 }
 
-/// A worktree in the records folder with work that is nowhere else, or that could not be looked
-/// into.
+/// A worktree or another repository in the records folder with work that is nowhere else, or that
+/// could not be looked into.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unsaved {
     /// Its branch; `None` when it is on none.
@@ -375,11 +375,14 @@ impl Found {
     }
 
     /// Every worktree in the records folder whose work would be lost with it: changes that are not
-    /// committed, or commits no branch holds. What could not be looked into counts.
+    /// committed, or commits no branch holds. A repository of its own goes with its branches, so it
+    /// counts until a remote has every commit of it. What could not be looked into counts.
     #[must_use]
     pub fn unsaved(&self) -> Vec<Unsaved> {
-        let found = match checkouts(&self.records, &self.records) {
-            Ok(found) => found,
+        let looked = checkouts(&self.records, &self.records)
+            .and_then(|found| Ok((self.repositories_besides(&found)?, found)));
+        let (own, found) = match looked {
+            Ok(looked) => looked,
             Err(why) => {
                 self.log("the worktrees were not looked into", &why);
                 return vec![Unsaved {
@@ -388,9 +391,38 @@ impl Found {
                 }];
             }
         };
-        if found.is_empty() {
-            return Vec::new();
+        let own = own.into_iter().filter(|at| {
+            !is_pushed(at).unwrap_or_else(|why| {
+                self.log("a repository was not looked into", &why);
+                false
+            })
+        });
+        let mut all: Vec<Unsaved> = own
+            .map(|path| Unsaved {
+                branch: git::branch(&path),
+                path,
+            })
+            .collect();
+        if !found.is_empty() {
+            all.extend(self.unsaved_worktrees(found));
         }
+        all
+    }
+
+    /// Every folder in the records that holds a repository and is none of `worktrees`: one of its
+    /// own, or a worktree its repository no longer knows.
+    fn repositories_besides(&self, worktrees: &[Checkout]) -> Result<Vec<PathBuf>, String> {
+        let folders = sharing::tree(&self.records)?.dirs;
+        Ok(folders
+            .iter()
+            .map(|rel| self.records.join(rel))
+            .filter(|at| git::holds_repository(at))
+            .filter(|at| !worktrees.iter().any(|worktree| worktree.at == *at))
+            .collect())
+    }
+
+    /// Those of the worktrees `found` whose work is nowhere else.
+    fn unsaved_worktrees(&self, found: Vec<Checkout>) -> Vec<Unsaved> {
         let named: Vec<(PathBuf, PathBuf)> = self
             .worktree_records()
             .into_iter()
@@ -591,6 +623,16 @@ fn is_held(dir: &Path) -> Result<bool, String> {
         "refs/tags",
     ];
     git::exchange(dir, &args, b"", |code| code == 0).map(|(_, found)| !found.is_empty())
+}
+
+/// Whether what is in the repository of its own at `at` is on a remote as well: every change is
+/// committed, and a remote's branch holds every commit, a stashed one too.
+fn is_pushed(at: &Path) -> Result<bool, String> {
+    if revision::dirty(at)? {
+        return Ok(false);
+    }
+    let args = ["rev-list", "--max-count=1", "--all", "--not", "--remotes"];
+    git::exchange(at, &args, b"", |code| code == 0).map(|(_, found)| found.is_empty())
 }
 
 fn is_absent(e: &io::Error) -> bool {

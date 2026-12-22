@@ -57,7 +57,7 @@ export interface RemovalShift {
   readonly title: string;
 }
 
-/** A worktree in the folder with work that is nowhere else: changes not committed, commits on no branch, or one that could not be looked into. */
+/** A worktree in the folder with work that is nowhere else: changes not committed, commits on no branch, or one that could not be looked into. A repository of its own in the folder is one until a remote has every commit of it. */
 export interface UnsavedWork {
   /** Its branch; null when it is on none. */
   readonly branch: string | null;
