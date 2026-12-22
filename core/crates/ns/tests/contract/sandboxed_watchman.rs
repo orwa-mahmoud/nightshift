@@ -1,0 +1,130 @@
+//! A watchman and the sandbox an agent runs its commands in: a command inside, which the sandbox lets
+//! see no process outside, takes no watchman for gone.
+
+#![cfg(unix)]
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use nightshift_infra::process::{pid_alive, Alive};
+
+use crate::start_watchman::RULES;
+use crate::support::{end_all_in, execute, plugin_root, system_path, Fixture};
+
+const SESSION: &str = "0e6b6f0e-1111-4222-8333-444455556666";
+
+/// A program `name` in the folder `dir` that runs the shell lines `body`.
+fn program(dir: &Path, name: &str, body: &str) {
+    fs::create_dir_all(dir).expect("the folder is made");
+    let file = dir.join(name);
+    fs::write(&file, format!("#!/bin/sh\n{body}")).expect("the program is written");
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).expect("it is made runnable");
+}
+
+/// A project whose armed shift `night` a Codex conversation owns.
+struct Night {
+    f: Fixture,
+    /// The programs a command in the sandbox finds: none may look at a process outside it.
+    blind: PathBuf,
+}
+
+impl Night {
+    fn new(name: &str) -> Self {
+        let f = Fixture::new(name);
+        f.file("state-version", "4\n");
+        f.file("rules.json", RULES);
+        f.file("runtime/work-mode", "artifact\n");
+        f.file(
+            "shifts/night/punch-list.md",
+            "# Punch List — night\n\n## Items\n\n- [ ] **1. Fix it.** <!-- id: aa11 -->\n",
+        );
+        f.file("shifts/night/runtime/.shift-armed", "");
+        f.file(
+            "shifts/night/runtime/.shift-session",
+            &format!("{SESSION}\n\n\n\ncodex\n"),
+        );
+        let blind = f.project.join(".blind");
+        for name in ["kill", "ps"] {
+            let refused = format!("echo '{name}: Operation not permitted' >&2\nexit 1\n");
+            program(&blind, name, &refused);
+        }
+        Self { f, blind }
+    }
+
+    /// What `ns` answers in the project and its status, run by a command in Codex's sandbox when
+    /// `inside`.
+    fn ns(&self, inside: bool, args: &[&str]) -> (String, i32) {
+        let mut ns = Command::new(env!("CARGO_BIN_EXE_ns"));
+        ns.args(args)
+            .arg("--project")
+            .arg(&self.f.project)
+            .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root())
+            .env("HOME", self.f.project.join(".home"))
+            .env_remove("NIGHTSHIFT_SHIFT")
+            .env_remove("CODEX_SANDBOX_NETWORK_DISABLED")
+            .env("CODEX_SANDBOX", if inside { "seatbelt" } else { "" });
+        if inside {
+            ns.env("PATH", system_path(&self.blind));
+        }
+        let (out, err, code) = execute(ns, None);
+        (format!("{out}{err}"), code)
+    }
+
+    /// Start the watchman; its pid.
+    fn watched(&self, inside: bool) -> String {
+        let (said, code) = self.ns(inside, &["start-watchman", "--host", "codex"]);
+        assert_eq!(code, 0, "{said}");
+        self.watchman()
+            .unwrap_or_else(|| panic!("none is recorded: {said}"))
+    }
+
+    /// The pid of the recorded watchman.
+    fn watchman(&self) -> Option<String> {
+        let file = ".nightshift/shifts/night/runtime/.watchman";
+        let text = fs::read_to_string(self.f.project.join(file)).ok()?;
+        text.lines().next().map(str::to_owned)
+    }
+}
+
+impl Drop for Night {
+    fn drop(&mut self) {
+        end_all_in(&self.f.project);
+    }
+}
+
+#[test]
+fn a_command_in_the_sandbox_takes_no_watchman_outside_for_gone() {
+    let n = Night::new("sandbox-blind");
+    let pid = n.watched(false);
+    assert_eq!(n.watched(true), pid, "no second one is started");
+
+    let (status, _) = n.ns(true, &["status"]);
+    assert!(!status.contains("nothing is watching it"), "{status}");
+    assert!(!status.contains(&format!("stale (pid {pid})")), "{status}");
+    let (doctor, _) = n.ns(true, &["doctor", "--json"]);
+    assert!(doctor.contains("\"watchmanUnseen\""), "{doctor}");
+    assert!(!doctor.contains("\"noWatchmanArmed\""), "{doctor}");
+}
+
+#[test]
+fn a_stop_from_inside_the_sandbox_is_obeyed_and_start_goes_on() {
+    let n = Night::new("sandbox-stop");
+    let pid = n.watched(false);
+    let start = ["start-preflight", "--host", "codex"];
+    let (refused, code) = n.ns(true, &start);
+    assert_eq!(code, 1, "{refused}");
+    assert!(refused.contains("refuse watchman"), "{refused}");
+
+    let (stopped, code) = n.ns(true, &["stop-shift"]);
+    assert_eq!(code, 0, "{stopped}");
+    let end = Instant::now() + Duration::from_secs(40);
+    while n.watchman().is_some() || pid_alive(&pid) == Alive::Yes {
+        assert!(Instant::now() < end, "the watchman sleeps on");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    let (goes_on, _) = n.ns(true, &start);
+    assert!(!goes_on.contains("refuse watchman"), "{goes_on}");
+}

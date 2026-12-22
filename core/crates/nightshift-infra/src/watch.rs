@@ -24,7 +24,8 @@ fn canon_dir(p: &Path) -> PathBuf {
 }
 
 /// Claim the watchman's pid file for this process: its pid, start time, the program that runs
-/// it and that copy's version. A live watchman already holding it refuses the claim.
+/// it, that copy's version, and the host whose sandbox it runs in. A live watchman already holding
+/// it refuses the claim.
 ///
 /// # Errors
 /// Another watchman holds the file (its pid in the message), or the file could not be written.
@@ -49,7 +50,9 @@ pub fn claim(pidfile: &Path, program: &Path, root: &Path, host: &str) -> Result<
             program.display()
         )
     };
-    fs::write(pidfile, text)
+    let penned = crate::hosts::sandbox()
+        .map_or_default(|sandbox| format!("{}{sandbox}\n", crate::watchman_start::PENNED));
+    fs::write(pidfile, text + &penned)
         .map_err(|e| format!("watchman: cannot write {}: {e}", pidfile.display()))
 }
 

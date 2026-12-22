@@ -8,9 +8,11 @@ use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 use nightshift_infra::site::Site;
-use nightshift_infra::watchman_start::{holder, live_for_project, state_dir_owner, turned_off};
+use nightshift_infra::watchman_start::{
+    holder, live_for_project, penned, state_dir_owner, turned_off, unseen,
+};
 use nightshift_infra::worker::{connection, CONNECTION_ENV};
-use nightshift_infra::{clock, hosts, process, workspace};
+use nightshift_infra::{clock, control, hosts, process, worker_block, workspace};
 
 const USAGE: &str = include_str!("../../usage/start-watchman.txt");
 
@@ -203,13 +205,25 @@ pub fn run(args: &[String]) -> u8 {
     launch(&site, &core, &host, &run, &extra)
 }
 
-/// What the owner is told when this command, and so the watchman it started, runs inside the
-/// sandbox of `host`, where the host's CLI cannot be started again; `None` outside one.
-fn penned_in(host: &str) -> Option<String> {
-    let inside = hosts::field(host, "SANDBOX_ENV")?
-        .split_whitespace()
-        .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()));
-    hosts::field(host, "SANDBOXED_WATCHMAN").filter(|why| inside && !why.is_empty())
+/// Says what a watchman of the pid file cannot do when a sandbox holds it. Whoever started it reads
+/// the watchman's own line after this one.
+fn warn_penned(pidfile: &Path) {
+    let why = penned(pidfile).and_then(|host| hosts::field(&host, "SANDBOXED_WATCHMAN"));
+    if let Some(why) = why.filter(|why| !why.is_empty()) {
+        println!("warn recovery {why}");
+    }
+}
+
+/// Stands down a watchman that a sandbox holds, for a start outside one, whose own can bring the
+/// shift back. Of several starts at once, one does it before the others look.
+fn take_over(site: &Site, pidfile: &Path) {
+    if hosts::sandbox().is_some() || penned(pidfile).is_none() {
+        return;
+    }
+    let _held = worker_block::lock(site);
+    if penned(pidfile).is_some() && control::stop_watchman(site).is_err() {
+        eprintln!("start-watchman: the watchman in the sandbox could not be verified, so it was left to its next wake");
+    }
 }
 
 /// Waits until the watchman `id` arms, another start holds the pid file, or it exits; then stops a
@@ -228,7 +242,7 @@ fn wait_until_armed(
     output_from: usize,
 ) -> Result<Option<String>, u8> {
     for _ in 0..150 {
-        let named = nightshift_infra::control::pidfile(pidfile).is_some_and(|[pid, ..]| pid == id);
+        let named = control::pidfile(pidfile).is_some_and(|[pid, ..]| pid == id);
         if named && nightshift_infra::watchman_start::armed_since(log, log_from) {
             return Ok(None);
         }
@@ -270,8 +284,18 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
         return fail("this layout keeps no watchman files", 1);
     };
     let ws = site.workspace();
+    take_over(site, &pidfile);
     if let Some(pid) = at_work(site, &pidfile, run) {
+        warn_penned(&pidfile);
         println!("watchman already watching (pid {pid})");
+        return 0;
+    }
+    if let Some(sentence) = unseen(site) {
+        warn_penned(&pidfile);
+        println!(
+            "watchman already recorded, so no second one was started: {}",
+            sentence.text
+        );
         return 0;
     }
     for dir in [output.parent(), log.parent()].into_iter().flatten() {
@@ -336,10 +360,7 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
         output_from,
     ) {
         Ok(None) => {
-            // Whoever started this reads the watchman's own line last.
-            if let Some(why) = penned_in(host) {
-                println!("warn recovery {why}");
-            }
+            warn_penned(&pidfile);
             println!("watchman started (pid {id})");
             0
         }

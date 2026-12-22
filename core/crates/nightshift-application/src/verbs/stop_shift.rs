@@ -6,11 +6,12 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::is_link;
+use crate::watchman::WAIT_LOOK;
 use nightshift_domain::agent_line;
 use nightshift_domain::leaving::Why;
 use nightshift_domain::punch;
 use nightshift_domain::shift_history::PauseWhy;
-use nightshift_infra::control::{self, Resolved};
+use nightshift_infra::control::{self, Left, Resolved};
 use nightshift_infra::process::{self, pid_alive, recorded, Alive};
 use nightshift_infra::site::Site;
 use nightshift_infra::{
@@ -125,9 +126,13 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
     let watch = match control::stop_watchman(&site) {
         Ok(w) if w.is_empty() => "absent".to_owned(),
         Ok(w) => w,
-        Err(w) => {
+        // It looks for the order itself while it waits for its next wake.
+        Err(Left::Unseen(why)) => {
+            format!("left to the stop-work order, which it obeys within {WAIT_LOOK} seconds: {why}")
+        }
+        Err(Left::Unverified) => {
             rc = 2;
-            w
+            "unverified".to_owned()
         }
     };
     if let Err(e) = shift_records::record_reason(&site, "owner-stop", "") {

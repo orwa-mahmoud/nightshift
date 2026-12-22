@@ -72,12 +72,20 @@ pub fn watchman_command_ok(pid: &str, script: &str) -> bool {
         || (!script.is_empty() && out.contains(script))
 }
 
-/// Stand the watchman down: `stopped`, empty when there was none, or `Err` with `unverified`
-/// when the recorded process cannot be shown to be it.
+/// Why a recorded watchman was left running.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Left {
+    /// The recorded process could not be shown to be the watchman, or would not stop.
+    Unverified,
+    /// The sandbox this command runs in hides it, as the sentence says.
+    Unseen(String),
+}
+
+/// Stand the watchman down: `stopped`, or empty when there was none.
 ///
 /// # Errors
-/// The recorded watchman could not be verified or would not stop.
-pub fn stop_watchman(site: &Site) -> Result<String, String> {
+/// The recorded watchman was left running, and why.
+pub fn stop_watchman(site: &Site) -> Result<String, Left> {
     let (Some(file), tick) = (site.path("watchman"), site.path("watchman-tick")) else {
         return Ok(String::new());
     };
@@ -103,19 +111,27 @@ pub fn stop_watchman(site: &Site) -> Result<String, String> {
         clear();
         return Ok(String::new());
     }
+    if let Some(sentence) = crate::watchman_start::unseen(site) {
+        if crate::watchman_start::penned(&file).is_none() {
+            return Err(Left::Unseen(sentence.text));
+        }
+        // One inside a sandbox starts no agent, and stands down once its record is gone.
+        clear();
+        return Ok("stopped".into());
+    }
     match recorded(&pid, &start) {
         Alive::No => {
             clear();
             return Ok(String::new());
         }
         Alive::Yes => {}
-        _ => return Err("unverified".into()),
+        _ => return Err(Left::Unverified),
     }
     if start.is_empty() && !watchman_command_ok(&pid, &script) {
-        return Err("unverified".into());
+        return Err(Left::Unverified);
     }
     if !term(&pid) && crate::process::pid_alive(&pid) == Alive::Yes {
-        return Err("unverified".into());
+        return Err(Left::Unverified);
     }
     clear();
     Ok("stopped".into())

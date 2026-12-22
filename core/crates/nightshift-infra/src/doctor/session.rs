@@ -68,11 +68,17 @@ pub(super) fn session(r: &mut Report, site: &Site, seen: &mut Seen) {
         identity_lines(r, seen);
     }
     if is_pid(&spid) {
-        if pid_alive(&spid) == Alive::Yes {
-            r.fact(said!("pidAlive", "recorded pid {pid} is alive", pid = spid));
-        } else {
-            r.fact(said!("pidDead", "recorded pid {pid} is dead", pid = spid));
-        }
+        r.fact(match pid_alive(&spid) {
+            Alive::Yes => said!("pidAlive", "recorded pid {pid} is alive", pid = spid),
+            Alive::Unknown => said!(
+                "pidUnseen",
+                "recorded pid {pid} cannot be checked by this command",
+                pid = spid
+            ),
+            Alive::No | Alive::Invalid => {
+                said!("pidDead", "recorded pid {pid} is dead", pid = spid)
+            }
+        });
     }
 }
 
@@ -295,6 +301,18 @@ pub(super) fn watchman(r: &mut Report, site: &Site, seen: &Seen) {
             "watchman pid {pid} is alive",
             pid = pid
         )),
+        Watching::Unseen(_, sentence) => r.fact(sentence.clone()),
+        Watching::Penned(_, sentence) => {
+            r.warn(sentence.clone());
+            r.act(
+                Act::Confirm,
+                said!(
+                    "watchmanPenned",
+                    "start it outside the sandbox, in a terminal of your own, where it takes this one's place: {command}",
+                    command = watchman_start::command(site, None)
+                ),
+            );
+        }
         Watching::Removed(_, sentence) => r.warn(sentence.clone()),
         Watching::Stale(pid) => {
             r.fact(said!(
