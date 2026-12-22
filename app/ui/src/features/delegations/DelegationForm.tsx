@@ -2,13 +2,13 @@ import type { ChatSessionSummary } from "@contracts/chat";
 import { DELEGATION_LEVELS } from "@contracts/delegation";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, MultiSelect, Radio, Select, Stack, Switch, TextInput } from "@mantine/core";
-import { errorCodeOf } from "@shared/api/client";
 import { useCharacters } from "@shared/characters/api";
 import { useSessions } from "@shared/chat/api";
 import { CHANGES, useChangeWords } from "@shared/delegation/change-words";
 import { useDelegationNames } from "@shared/delegation/use-names";
 import { useProjects } from "@shared/projects/use-projects";
 import { withSaved } from "@shared/ui/choices";
+import { useReading } from "@shared/ui/use-reading";
 import { type SyntheticEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type DelegationDraft, endsInThePast, makesChanges } from "./draft";
@@ -38,6 +38,7 @@ export const DelegationForm = ({ initial, granting, busy, onSave, onCancel }: Re
   const sessions = useSessions();
   const names = useDelegationNames();
   const says = useChangeWords();
+  const reading = useReading();
   const known = sessions.data?.sessions ?? [];
   const changing = makesChanges(draft.level);
   const past = endsInThePast(draft, initial, now);
@@ -51,11 +52,6 @@ export const DelegationForm = ({ initial, granting, busy, onSave, onCancel }: Re
   /** The projects picked, without the conversations of any other. */
   const setProjects = (picked: readonly string[]) => {
     setDraft((current) => ({ ...current, projects: picked, sessions: current.sessions.filter((id) => known.every((session) => session.id !== id || isIn(picked, session))) }));
-  };
-  /** What a field says while its list is read, or could not be. */
-  const reading = (query: { readonly isPending: boolean; readonly error: Error | null; readonly data: unknown }) => {
-    if (query.data !== undefined) return {};
-    return query.isPending ? { description: tCommon("states.loading") } : { error: tCommon(`errors.${errorCodeOf(query.error)}`) };
   };
   const save = (event: SyntheticEvent) => {
     event.preventDefault();

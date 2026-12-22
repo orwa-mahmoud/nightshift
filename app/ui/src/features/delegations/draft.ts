@@ -1,7 +1,7 @@
 import type { Delegation, DelegationChange, DelegationLevel } from "@contracts/delegation";
 import { DELEGATION_LEVELS } from "@contracts/delegation";
 import { answersDecisions } from "@shared/delegation/change-words";
-import { isoTimeOf } from "@shared/local-time";
+import { isoTimeOf, isPast } from "@shared/local-time";
 import { sameList } from "@core/lists";
 
 /** A delegation as the form holds it while the person writes it. */
@@ -54,7 +54,7 @@ const mayAnswer = (draft: DelegationDraft): boolean => {
 };
 
 /** Whether the draft ends at a time already past that it did not end at before; such an end is not taken. */
-export const endsInThePast = (draft: DelegationDraft, initial: DelegationDraft, now: Date): boolean => draft.until !== "" && draft.until !== initial.until && new Date(draft.until).getTime() <= now.getTime();
+export const endsInThePast = (draft: DelegationDraft, initial: DelegationDraft, now: Date): boolean => draft.until !== initial.until && isPast(draft.until, now);
 
 /** A new delegation: every field, so what it covers is said in full. */
 export const grantOf = (draft: DelegationDraft): DelegationChange => ({

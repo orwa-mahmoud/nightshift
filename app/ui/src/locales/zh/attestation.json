@@ -69,9 +69,10 @@
     "hide": "隐藏详情",
     "payload": "签名覆盖的内容",
     "dispute": "提出异议",
-    "disputeOf": "对操作 {{actionId}} 提出异议",
     "required": "规则要求这个操作有签名，但它未通过验证。",
-    "authorityNotHeld": "已签名，但签名者没有相应权限：{{reason}}"
+    "authorityNotHeld": "已签名，但签名者没有相应权限：{{reason}}",
+    "disputeOf": "对“{{name}}”提出异议",
+    "delegationTo": "依据给 {{name}} 的委托"
   },
   "actionNames": {
     "planProposed": "提议计划",
@@ -97,7 +98,8 @@
     "title": "对这个操作提出异议",
     "body": "请说明原因。异议会记录为新的已签名操作，原记录保持不变。",
     "reason": "原因",
-    "send": "记录异议"
+    "send": "记录异议",
+    "reasonNeeded": "请说明你为什么提出异议。"
   },
   "keys": {
     "label": "密钥",
@@ -110,8 +112,6 @@
     "fingerprint": "指纹",
     "addedAt": "添加于 {{at}}",
     "revokedAt": "撤销于 {{at}}",
-    "replacedBy": "已由 {{keyId}} 取代",
-    "authorizedBy": "由密钥 {{keyId}} 授权",
     "recovery": "通过恢复添加",
     "unauthorized": "没有经过受信任密钥的授权",
     "here": "在此设备上创建",
@@ -122,13 +122,17 @@
     "grantUntilRevoked": "有效期到撤销为止",
     "register": "登记此设备的密钥",
     "rotate": "轮换",
-    "rotateOf": "轮换密钥 {{keyId}}",
     "revoke": "撤销",
-    "revokeOf": "撤销密钥 {{keyId}}",
     "trust": "比对并信任",
-    "trustOf": "比对并信任密钥 {{keyId}}",
     "grantNew": "将密钥授予智能体",
-    "trustedThrough": "通过你信任的密钥获得信任"
+    "trustedThrough": "通过你信任的密钥获得信任",
+    "replacedBy": "已由“{{name}}”取代",
+    "authorizedBy": "由密钥“{{name}}”授权",
+    "rotateOf": "轮换密钥“{{name}}”",
+    "revokeOf": "撤销密钥“{{name}}”",
+    "trustOf": "比对并信任密钥“{{name}}”",
+    "rotateThere": "这个密钥保存在另一台设备上。请在那台设备上轮换。",
+    "grantNeedsKey": "要将密钥授予智能体，此设备需要有自己的受信任密钥。请先登记一个。"
   },
   "forms": {
     "person": "你的名字",
@@ -137,9 +141,7 @@
     "label": "此设备的名称",
     "labelHint": "例如这台笔记本电脑的名称。密钥在本设备上生成并保存，从不进入项目。",
     "registerSend": "登记",
-    "rotateBody": "从现在起，新密钥取代 {{keyId}}。旧密钥保留在历史中，仍可验证它以前的签名；新密钥不能为过去签名。",
     "rotateSend": "轮换",
-    "revokeBody": "从现在起，{{keyId}} 的任何签名都无效。如果设备更早丢失或泄露，请填写起始时间：此后的签名会标为不确定。",
     "uncertainSince": "从何时起不确定",
     "uncertainHint": "如果确定密钥到现在为止都是安全的，请留空。",
     "revokeSend": "撤销",
@@ -149,14 +151,28 @@
     "matches": "指纹相符。",
     "differs": "两个指纹不一致。不要信任这个密钥。",
     "trustSend": "信任这个密钥",
-    "agentSession": "智能体会话",
     "actions": "可以签名的操作",
-    "actionsHint": "也可以输入规则或智能体使用的其他名称。",
-    "actionTyped": "使用名称 {{name}}",
     "until": "有效期至",
     "untilHint": "留空则一直有效，直到你撤销。",
-    "grantSend": "授予"
+    "grantSend": "授予",
+    "personNeeded": "请填写你的名字。",
+    "labelNeeded": "请给此设备起个名称。",
+    "rotateBody": "从现在起，新密钥取代“{{name}}”。旧密钥保留在历史中，仍可验证它以前的签名；新密钥不能为过去签名。",
+    "revokeBody": "从现在起，密钥“{{name}}”的任何签名都无效。如果设备更早丢失或泄露，请填写起始时间：此后的签名会标为不确定。",
+    "uncertainAhead": "这个时间还没有到。请选择更早的时间，或留空。",
+    "typedHint": "两者一致后才能信任这个密钥。",
+    "agentSession": "智能体的对话",
+    "sessionNeeded": "请选择这个密钥用于哪个对话。",
+    "actionsNeeded": "请至少选择一个操作。",
+    "actionsNone": "没有这个名称的操作。如果是你自己规则中的名称，请选择“其他名称…”。",
+    "actionOther": "其他名称…",
+    "actionName": "该名称",
+    "actionNameHint": "与你的规则或智能体的写法一致。多个名称用英文逗号分隔。",
+    "actionNameNeeded": "请填写名称，或从上面的列表中移除“其他名称…”。",
+    "untilPast": "这个时间已经过去。请选择更晚的时间，或留空。",
+    "noSessions": "这个项目中没有对话。请先到对话页面开始一个。"
   },
   "start": "此项目中还没有任何签名。多人共用同一份记录时，签名可以表明是谁给出了回答或批准，并且之后没有人改动过。如果你独自工作，就不需要它。",
-  "startKey": "要签名，请先为此设备注册一个密钥。然后在终端中用 {{command}} 为计划或条目签名，签名就会显示在这里。"
+  "startKey": "要签名，请先为此设备注册一个密钥。然后在终端中用 {{command}} 为计划或条目签名，签名就会显示在这里。",
+  "openProjects": "到项目页面添加"
 }

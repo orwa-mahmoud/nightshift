@@ -13,6 +13,7 @@ export const useUnsaved = (onClose: () => void, body?: string) => {
   /** Closes it whatever is typed: it was saved, or the person let it go. */
   const done = () => {
     setTyped(false);
+    setAsking(false);
     onClose();
   };
   return {

@@ -4,8 +4,9 @@ import { Button, Group, Stack, Text, Textarea } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
 import { ApiError } from "@shared/api/client";
 import { StateView } from "@shared/ui/StateView";
+import { useUnsaved } from "@shared/ui/use-unsaved";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type SyntheticEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useActionName } from "./action-names";
 import { refreshAttestation, sendDispute } from "./api";
@@ -36,37 +37,59 @@ export const DisputeForm = ({ projectId, action, onClose }: Readonly<{ projectId
   const dispute = usePersonDispute(projectId);
   const problemOf = useProblemOf();
   const [reason, setReason] = useState("");
-  const close = () => {
+  const [tried, setTried] = useState(false);
+  const { setTyped, done, close, question } = useUnsaved(() => {
     setReason("");
+    setTried(false);
     dispute.reset();
     onClose();
-  };
+  });
+  const isEmpty = reason.trim() === "";
   const problem = problemOf(dispute.error);
+  const send = (event: SyntheticEvent) => {
+    event.preventDefault();
+    setTried(true);
+    if (action === null || isEmpty || dispute.isPending) return;
+    dispute.mutate({ actionId: action.payload.actionId, reason: reason.trim() }, { onSuccess: done });
+  };
   return (
-    <Dialog opened={action !== null} onClose={close} title={t("disputeForm.title")}>
-      {action !== null && (
-        <Stack gap="sm" data-testid="dispute-form">
-          <Text size="sm">{t("disputeForm.body")}</Text>
-          <Text size="xs" c="dimmed">
-            {t("action.outcome", { action: nameOf(action.payload.action), outcome: action.payload.outcome })}
-          </Text>
-          <Textarea label={t("disputeForm.reason")} value={reason} onChange={(event) => { setReason(event.currentTarget.value); }} autosize minRows={3} required />
-          {problem !== null && <StateView state={{ kind: "failed", message: problem }} />}
-          <Group justify="flex-end">
-            <Button variant="default" onClick={close}>
-              {tCommon("actions.cancel")}
-            </Button>
-            <Button
-              color="red"
-              disabled={reason.trim() === ""}
-              loading={dispute.isPending}
-              onClick={() => { dispute.mutate({ actionId: action.payload.actionId, reason: reason.trim() }, { onSuccess: close }); }}
-            >
-              {t("disputeForm.send")}
-            </Button>
-          </Group>
-        </Stack>
-      )}
-    </Dialog>
+    <>
+      <Dialog opened={action !== null} onClose={close} title={t("disputeForm.title")}>
+        {action !== null && (
+          <form onSubmit={send} noValidate data-testid="dispute-form">
+            <Stack gap="sm">
+              <Text size="sm">{t("disputeForm.body")}</Text>
+              <Text size="xs" c="dimmed">
+                {t("action.outcome", { action: nameOf(action.payload.action), outcome: action.payload.outcome })}
+              </Text>
+              <Textarea
+                data-autofocus
+                label={t("disputeForm.reason")}
+                value={reason}
+                onChange={(event) => {
+                  const said = event.currentTarget.value;
+                  setReason(said);
+                  setTyped(said.trim() !== "");
+                }}
+                error={tried && isEmpty && t("disputeForm.reasonNeeded")}
+                autosize
+                minRows={3}
+                required
+              />
+              {problem !== null && <StateView state={{ kind: "failed", message: problem }} />}
+              <Group justify="flex-end">
+                <Button variant="default" onClick={close} disabled={dispute.isPending}>
+                  {tCommon("actions.cancel")}
+                </Button>
+                <Button type="submit" color="red" loading={dispute.isPending}>
+                  {t("disputeForm.send")}
+                </Button>
+              </Group>
+            </Stack>
+          </form>
+        )}
+      </Dialog>
+      {question}
+    </>
   );
 };
