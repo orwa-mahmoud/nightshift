@@ -446,6 +446,17 @@ describe("plans and decisions", () => {
     expect(JSON.parse(await readFile(join(project, ".nightshift/plans/alpha/rules.json"), "utf8"))).toEqual({ shift: { verificationProfile: "fast", verificationEvery: "", hours: 4 } });
   });
 
+  it("refuses a folder to file in and a file of history rules that would be passed over", async () => {
+    const set = (name: string, value: string) => call("POST", `/api/projects/${projectId}/settings`, { name, value });
+    // Finished shifts would go on being filed in the built-in folder, and the history kept by the built-in rules.
+    for (const [name, value] of [["archive.root", join(root, "filed")], ["archive.root", "shifts"], ["archive.historyTemplatePath", join(root, "keep.md")]] as const) {
+      const refused = await set(name, value);
+      expect(refused.status, value).toBe(409);
+      expect(await refused.text(), value).toContain("inside");
+    }
+    expect((await set("archive.root", "filed")).status).toBe(200);
+  });
+
   it("reads every plain way of saying how an item is checked, after a save and a reopen, without asking for one", async () => {
     const path = `/api/projects/${projectId}/plans/alpha`;
     const file = join(project, ".nightshift/plans/alpha/punch-list.md");

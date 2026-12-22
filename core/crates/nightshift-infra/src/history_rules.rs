@@ -15,7 +15,7 @@ use crate::rule_change::{self, Scope};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::templates::{self, Template};
-use crate::{paths, plugin, prefs, settings_view, write};
+use crate::{catalog, paths, plugin, prefs, settings_view, write};
 
 /// The setting that names a project's own copy.
 pub const SETTING: &str = "archive.historyTemplatePath";
@@ -91,6 +91,21 @@ pub fn in_use_by_shift(plugin: &Path, site: &Site) -> Result<InUse, String> {
     let (block, key) = SETTING.split_once('.').unwrap_or((SETTING, ""));
     let named = prefs::pref_read_only(site, block, key);
     answer(plugin, site, Some(named.as_str()).filter(|n| !n.is_empty()))
+}
+
+/// Whether the rules can be read from the file at `named`: a copy is the project's own, so one kept
+/// anywhere else is passed over for the built-in rules.
+///
+/// # Errors
+/// It is outside the project; what to do instead.
+pub fn can_name(site: &Site, named: &str) -> Result<(), String> {
+    let file = PathBuf::from(catalog::resolve(Some(site.workspace()), named));
+    if templates::in_project(site, &file) {
+        return Ok(());
+    }
+    Err(format!(
+        "{SETTING} cannot be {named}: the history rules are read only from a file inside the project; keep the file there and give its path from the project's folder"
+    ))
 }
 
 /// The rules of the copy at `named`, else the built-in ones, with the extra rules.

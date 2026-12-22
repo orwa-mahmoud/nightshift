@@ -8,7 +8,9 @@ use nightshift_domain::{gate, launch, loop_guard, resolve, shift_choices};
 use serde_json::{json, Map, Value};
 
 use crate::site::Site;
-use crate::{coordinator, elevation, hosts, idle, plan_room, profile, worker};
+use crate::{
+    archive, coordinator, elevation, history_rules, hosts, idle, plan_room, profile, worker,
+};
 
 /// The rules that hold an extended regular expression every command is matched with.
 const PATTERNS: [&str; 3] = [
@@ -18,6 +20,8 @@ const PATTERNS: [&str; 3] = [
 ];
 /// The setting that names what is copied into each new worktree.
 const COPIED: &str = "shift.copyIn";
+/// The setting that names the folder finished shifts are filed in.
+const FILED: &str = "archive.root";
 
 /// The value of `rule` when no file states it, where one is known.
 #[must_use]
@@ -108,6 +112,12 @@ pub fn usable(site: &Site, rule: &Rule, value: &Value) -> Result<(), String> {
         ([AGENTS_BLOCK, "custom", _], one) => custom(&name, one.get("command")),
         ([AGENTS_BLOCK, "custom", agent, "command"], one) => {
             custom(&format!("{AGENTS_BLOCK}.custom.{agent}"), Some(one))
+        }
+        (_, Value::String(folder)) if name == FILED => {
+            archive::root_named(site, folder).map(|_| ())
+        }
+        (_, Value::String(file)) if name == history_rules::SETTING && !file.trim().is_empty() => {
+            history_rules::can_name(site, file)
         }
         (_, Value::Array(all)) if name == COPIED => all
             .iter()
@@ -214,7 +224,8 @@ fn custom(name: &str, command: Option<&Value>) -> Result<(), String> {
 /// A path copied into a worktree stays inside it.
 fn inside(at: &str, path: &str) -> Result<(), String> {
     let path = path.replace('\\', "/");
-    let out = nightshift_domain::path_text::is_absolute(&path) || path.split('/').any(|p| p == "..");
+    let out =
+        nightshift_domain::path_text::is_absolute(&path) || path.split('/').any(|p| p == "..");
     if out {
         return Err(format!(
             "{at}, {path}, is outside the repository; name a file by its path from the repository's top"

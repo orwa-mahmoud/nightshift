@@ -71,11 +71,9 @@ fn settings(rules: &Map<String, Value>) -> Vec<(String, Option<String>)> {
     all
 }
 
-/// Whether `file` is in the project.
+/// Whether `file`, there or not, is in the project.
 pub(crate) fn in_project(site: &Site, file: &Path) -> bool {
-    let Ok(file) = paths::resolved(file) else {
-        return false;
-    };
+    let file = paths::resolved_as_far(file);
     [site.workspace(), site.state().root()]
         .iter()
         .any(|folder| paths::resolved(folder).is_ok_and(|folder| file.starts_with(folder)))
