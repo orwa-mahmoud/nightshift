@@ -224,7 +224,7 @@ describe("the catalogs page", () => {
     fireEvent.change(form.getByRole("textbox", { name: "Text of Detect" }), { target: { value: "\nMatch: stack\n" } });
     fireEvent.click(form.getByRole("button", { name: "Save" }));
     await waitFor(() => { expect(sent).toHaveLength(1); });
-    expect(sent[0]).toEqual({ action: "save", scope: CATALOG_SCOPES.team, key: "house/lint", title: "Lint", description: "the team's linter", facts: {}, text: "# Lint\n\n## Detect\n\nMatch: stack\n" });
+    expect(sent[0]).toEqual({ action: "save", scope: CATALOG_SCOPES.team, key: "house/lint", title: "Lint", description: "the team's linter", facts: {}, text: "# House lint — the team's linter\n\n## Detect\n\nMatch: stack\n" });
     await waitFor(() => { expect(screen.queryByTestId("entry-form")).toBeNull(); });
   });
 

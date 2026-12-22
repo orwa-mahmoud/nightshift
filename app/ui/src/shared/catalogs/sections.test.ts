@@ -36,12 +36,10 @@ describe("an entry's sections", () => {
     expect(fencedBlock(item)).toBe("- [ ] **Docs pass.**\n  ## not a section, inside the fence");
   });
 
-  it("takes an entry's heading line out for the form and puts one back", () => {
+  it("takes an entry's heading line out for the form and puts it back as it was", () => {
     const text = "<!-- note -->\n# Go — go.mod\n\n## Detect\n\nMatch: stack\n";
     const split = splitHeading(text);
-    expect(split).toEqual({ before: "<!-- note -->", after: "\n## Detect\n\nMatch: stack\n" });
-    expect(joinHeading(split, "Golang")).toBe("<!-- note -->\n# Golang\n\n## Detect\n\nMatch: stack\n");
-    expect(joinHeading(splitHeading("# Only\nbody"), "New")).toBe("# New\nbody");
-    expect(splitHeading("no heading")).toEqual({ before: "", after: "no heading" });
+    expect(split).toEqual({ before: "<!-- note -->", heading: "# Go — go.mod", after: "\n## Detect\n\nMatch: stack\n" });
+    for (const whole of [text, "# Only\nbody", "no heading"]) expect(joinHeading(splitHeading(whole))).toBe(whole);
   });
 });

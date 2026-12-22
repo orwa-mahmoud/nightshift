@@ -73,10 +73,11 @@ export const EntryForm = ({ place, catalog, entry, text, onDone, facts: asked = 
   };
   const scopes = scopesFor(place);
   const [scope, setScope] = useState<CatalogScope>(own ?? DEFAULT_SCOPE);
-  const [facts, setFacts] = useState<Readonly<Record<string, string>>>(() => Object.fromEntries(entry.facts.map((fact) => [fact.name, fact.value])));
+  /** The facts the person changed in their fields. The text holds every other one, and may be edited there. */
+  const [facts, setFacts] = useState<Readonly<Record<string, string>>>({});
   const save = () => {
     send.mutate(
-      { action: CATALOG_ACTIONS.save, scope, key: entry.key, title: title.trim(), description: description.trim(), facts, text: joinHeading({ before: split.before, after: body }, title.trim()) },
+      { action: CATALOG_ACTIONS.save, scope, key: entry.key, title: title.trim(), description: description.trim(), facts, text: joinHeading({ ...split, after: body }) },
       { onSuccess: onDone },
     );
   };
@@ -95,7 +96,7 @@ export const EntryForm = ({ place, catalog, entry, text, onDone, facts: asked = 
             <TextInput label={t("form.description")} value={description} onChange={(event) => { setDescription(event.currentTarget.value); }} />
             {asked.map((name) => {
               const choices = options?.(name) ?? choicesOf(name)?.map((choice) => ({ value: choice, label: words.value(choice) })) ?? null;
-              const value = facts[name] ?? "";
+              const value = facts[name] ?? entry.facts.find((fact) => fact.name === name)?.value ?? "";
               const set = (next: string) => { setFacts({ ...facts, [name]: next }); };
               if (name === COLOUR_FACT) return <ColorInput key={name} label={words.name(name)} value={theme.colors[value]?.[6] ?? value} onChange={set} format="hex" swatches={COLOURS} swatchesPerRow={6} />;
               return choices === null ? (

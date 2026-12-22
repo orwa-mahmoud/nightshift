@@ -51,6 +51,8 @@ export const fencedBlock = (body: string): string | null => {
 /** An entry's text as a form edits it: the heading's own line apart from everything around it. */
 export interface SplitText {
   readonly before: string;
+  /** The heading's line as written; null when the text has none. */
+  readonly heading: string | null;
   readonly after: string;
 }
 
@@ -58,9 +60,9 @@ export interface SplitText {
 export const splitHeading = (text: string): SplitText => {
   const lines = text.split("\n");
   const at = lines.findIndex((line) => line.startsWith("# "));
-  if (at < 0) return { before: "", after: text };
-  return { before: lines.slice(0, at).join("\n"), after: lines.slice(at + 1).join("\n") };
+  if (at < 0) return { before: "", heading: null, after: text };
+  return { before: lines.slice(0, at).join("\n"), heading: lines[at] ?? null, after: lines.slice(at + 1).join("\n") };
 };
 
-/** The entry's whole text again, with a heading line the save fills from the form's title. */
-export const joinHeading = (split: SplitText, title: string): string => [...(split.before === "" ? [] : [split.before]), `# ${title}`, split.after].join("\n");
+/** The entry's whole text again, as `splitHeading` took it apart. The save writes the form's title and description into the heading. */
+export const joinHeading = ({ before, heading, after }: SplitText): string => [...(before === "" ? [] : [before]), ...(heading === null ? [] : [heading]), after].join("\n");
