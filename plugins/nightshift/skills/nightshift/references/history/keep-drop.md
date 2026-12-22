@@ -2,7 +2,8 @@
 
 What Organize History and History Cleanup follow when they condense finished shifts. These rules decide
 only what the condensed history keeps: they never approve a deletion, and they cannot drop a `Removed:`
-line. A project can use its own copy of them, changed in the app's Settings or with `ns history-rules`.
+line. A project can add extra rules on top of them, or use its own copy in their place, in the app's
+Settings or with `ns history-rules`.
 
 ## Keep
 

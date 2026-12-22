@@ -76,7 +76,8 @@ line of meaning. Nothing is asked line by line.
   each `templatePath`: the owner's own receipt, morning-page and archive templates, and
   `archive.historyTemplatePath`: the owner's keep and drop rules for History cleanup. Show the rules in
   use with `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" history-rules`, which prints them in full with where
-  they come from.
+  they come from, and the project's extra rules on top of them. The extra rules are a file of their
+  own, not a setting.
 - **Retention** — `retention.runtimeLogDays`, `retention.archiveDays`, `retention.policies`, `retention.exclude`, `retention.pin`.
 - **Sharing** — what the project shares through Git and what stays in the person's room, as
   `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" share` shows it: each category and path, its Git state,
@@ -150,11 +151,16 @@ With no shift armed, write through the existing commands, and nothing else:
   `archive.templatePath` or `archive.historyTemplatePath`. A template copied from a plugin file opens
   with the marker line `ns templates --help` describes, so a later check can tell when the plugin's
   file has changed.
-- **The keep and drop rules of the history** — `ns history-rules save --from <file>` takes the rules in
+- **A rule on top of the keep and drop rules** — for "also keep the prices", add an extra rule: the
+  built-in rules then go on changing with each version. `ns history-rules save-extra --from <file>` takes
+  all the extra rules: start the file from the `extra.text` that `ns history-rules --json` prints, change
+  what the owner named, and show them the result before saving. An extra rule wins where it disagrees with
+  the rules in use. `ns history-rules remove-extra` takes them all away; ask first.
+- **The keep and drop rules themselves** — `ns history-rules save --from <file>` takes the rules in
   full: start the file from the `text` that `ns history-rules --json` prints, change what the owner named,
   and show them the result before saving. The first save makes the project's own copy, and a later one
   changes the copy in use. `ns history-rules reset` goes back to the built-in rules; ask first, since it
-  removes the copy a save made.
+  removes the copy a save made. The extra rules stay.
 - **Who works by default** — `ns agents --role coordinator|builder|reviewer` with `--host`, `--model` and
   `--effort`; a fallback list is edited in the rules file.
 - **Their name** — `ns person --name "<name>"`, `--computer "<name>"` for the computer, and an empty value to

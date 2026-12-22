@@ -40,8 +40,9 @@ there are no flags to parse.
   line of its shift log, or the date Git recorded for the file when it is tracked. Newer records stay
   untouched and are not condensed.
 - **What to keep or drop, this time.** "Also keep the token totals", "drop the snags fixed the same
-  night": follow it for this review on top of the keep and drop rules below, and say in the report
-  what it changed.
+  night": follow it for this review on top of the rules below, and say in the report what it changed.
+- **What to keep or drop from now on.** "Always keep the prices" is an extra rule: save it before
+  deciding, as "Decide what stays" says.
 
 Resolve `$NIGHTSHIFT_PLUGIN_ROOT` to the copy this host installed, as an absolute path:
 `${CLAUDE_PLUGIN_ROOT}` on Claude Code, `${CURSOR_PLUGIN_ROOT}` on Cursor, `$PLUGIN_ROOT` on Codex when
@@ -163,20 +164,34 @@ the size before. Records the review does not reach this time stay where they are
 
 ## Decide what stays
 
-Read the keep and drop rules in use before deciding:
+Read the rules this review follows before deciding:
 
 ```bash
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" history-rules
 ```
 
-Inside a shift, add `--shift <name>`: a shift can have a setting of its own. It prints where the rules
-come from, the built-in ones or the project's own copy, and then the rules in full. Follow them as
-prose. They decide what the two layers keep; they never authorize a deletion this skill would refuse,
-never name a path to delete, and never run anything. They cannot drop a `Removed:` line: that line is
-the record of a deletion, and this skill writes it even when the rules do not mention it. When it says
-that the project's copy is missing, say so once in the report; the rules it prints are then the
-built-in ones. When it says that the built-in rules have changed since the copy was made, say that in
-one line too, follow the copy, and leave it as it is.
+Inside a shift, add `--shift <name>`: a shift can name a copy of its own. Read no other file for the
+rules. It prints, in this order:
+
+- the `Rules used:` line, which names them: the built-in ones or the project's own copy, and the
+  project's extra rules when it has any. The report copies this line as it stands;
+- the file the rules come from. When it says that the built-in rules have changed since the copy was
+  made, say that in one line of the report, follow the copy, and leave it as it is;
+- the rules in full;
+- the project's extra rules, under `# Extra rules`. Follow them on top of the rules above; where the
+  two disagree, the extra rule wins.
+
+Follow all of them as prose. They decide what the two layers keep; none of them, an extra rule
+included, authorizes a deletion this skill would refuse, names a path to delete, or runs anything.
+None can drop a `Removed:` line: that line is the record of a deletion, and this skill writes it even
+when the rules do not mention it. When the command fails, write nothing and tell the owner what it
+says: a rule that could not be read may be the one that keeps something.
+
+The owner adds a rule for every review from now on in their own words. Write it below the ones that
+`extra.text` holds in the output of `ns history-rules --json`, in a file of its own, show them the
+result, and save it with `ns history-rules save-extra --from <file>`. The built-in rules or the copy
+stay as they are. Change or take out one extra rule the same way; `ns history-rules remove-extra`
+takes them all away.
 
 Where two records disagree and neither settles it, the summary says `Open:` and names both; never
 pick one silently. Where a record is unreadable or a link inside it is broken, say so in the detail
@@ -207,7 +222,9 @@ Native Windows: `& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" pages`.
 When the index already has a `## Condensed history` section, read only the record folders the
 section's `Covers:` line does not name, plus closed records of live shifts that have closed since.
 Leave the covered originals unread; their facts are already in the two layers. A subject's
-`Covers:` line is not that list.
+`Covers:` line is not that list. A rule added or changed since holds for the records this review
+reads. When the owner wants it applied to covered folders too, read again those that still exist, for
+that rule alone.
 
 With nothing new, change nothing: no file is rewritten, not even to refresh a date, and the report
 says the history is up to date.
@@ -236,7 +253,9 @@ applies.
 
 ## Report
 
-Print, in a few lines: the age limit and its date when the owner gave one, the subjects written, the open questions and disagreements, and the size of
-the records read against the size of the summary and detail files together (`wc -c` on POSIX,
-`(Get-Item).Length` on native Windows). The two layers should be much smaller than what they
-replace; when they are not, condense again before reporting.
+Print, in a few lines: the `Rules used:` line as `ns history-rules` printed it, and what the owner
+asked to keep or drop this time; the age limit and its date when the owner gave one; the subjects
+written; the open questions and disagreements; and the size of the records read against the size of
+the summary and detail files together (`wc -c` on POSIX, `(Get-Item).Length` on native Windows). The
+two layers should be much smaller than what they replace; when they are not, condense again before
+reporting.
