@@ -142,7 +142,9 @@ describe("who works on what in a plan", () => {
     expect(edits.at(-1)).toEqual({ op: "team", coordinator: { host: "cursor", model: "grok-high" } });
     const before = edits.length;
     expect((await catalog.execute(clickCall(PLAN_ACTIONS.team, { projectId: "p1", planKey: "notes", coordinator: "cursor model Grok high" }))).status).toBe(RECEIPT_STATUSES.failed);
-    expect(await catalog.execute(clickCall(PLAN_ACTIONS.team, { projectId: "p1", planKey: "notes", coordinator: "cursor model grok-9 effort high" }))).toMatchObject({ status: RECEIPT_STATUSES.failed, detail: expect.stringContaining('"model":"grok"') as unknown });
     expect(edits).toHaveLength(before);
+    const unlisted = await catalog.execute(clickCall(PLAN_ACTIONS.team, { projectId: "p1", planKey: "notes", coordinator: "cursor model grok-9" }));
+    expect(edits.at(-1)).toEqual({ op: "team", coordinator: { host: "cursor", model: "grok-9" } });
+    expect(unlisted).toMatchObject({ status: RECEIPT_STATUSES.executed, result: { notes: [expect.stringContaining('"model":"grok"') as unknown] } });
   });
 });
