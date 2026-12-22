@@ -213,11 +213,17 @@ const tripsBetween = (before: Stage, now: Stage): ReadonlyMap<string, Trip> => {
 
 const sameChair = (one: DeskSeat | null, other: DeskSeat | null): boolean => one?.deskId === other?.deskId && one?.side === other?.side && one?.index === other?.index;
 
+/** The desks that go from one item to another with this change, by the new one: nobody sat there any more, and they stay where they stand. */
+const handedOn = (before: Stage, now: Stage): ReadonlyMap<string, string> => new Map(now.desks.flatMap((desk) => {
+  const was = before.desks.find((known) => known.place === desk.place);
+  return was === undefined || was.id === desk.id || before.actors.some((actor) => actor.seat?.deskId === was.id) ? [] : [[desk.id, was.id] as const];
+}));
+
 /** The desks that came with this change and are rolled in, by the figure that does: the first to sit there, if it comes from the bench. */
-const rolledIn = (before: Stage, now: Stage): ReadonlyMap<string, StandingDesk> => {
+const rolledIn = (before: Stage, now: Stage, handed: ReadonlyMap<string, string>): ReadonlyMap<string, StandingDesk> => {
   const rolls = new Map<string, StandingDesk>();
   for (const desk of now.desks) {
-    if (workplacesOf(desk) > 1 || before.desks.some((known) => known.id === desk.id)) continue;
+    if (workplacesOf(desk) > 1 || handed.has(desk.id) || before.desks.some((known) => known.id === desk.id)) continue;
     const first = now.actors.find((actor) => actor.seat?.deskId === desk.id);
     if (first !== undefined && before.actors.find((actor) => actor.figureId === first.figureId)?.seat === null) rolls.set(first.figureId, desk);
   }
@@ -449,7 +455,9 @@ export class FloorScene {
       return;
     }
     const trips = tripsBetween(before, stage);
-    const rolls = rolledIn(before, stage);
+    const handed = handedOn(before, stage);
+    for (const [id, was] of handed) this.#handOn(was, id);
+    const rolls = rolledIn(before, stage, handed);
     for (const desk of stage.desks) this.#stand(desk, rolls.size > 0 && [...rolls.values()].includes(desk));
     const [hung, taken] = [[...trips.values()].flatMap((trip) => trip.hang), [...trips.values()].flatMap((trip) => trip.take)];
     for (const itemId of taken) this.#coming.add(itemId);
@@ -553,6 +561,15 @@ export class FloorScene {
   #pin(decisionId: string): void {
     this.#unwritten.delete(decisionId);
     this.#park();
+  }
+
+  /** Gives a desk nobody sits at any more to another item, with nothing left on it. */
+  #handOn(was: string, id: string): void {
+    const desk = this.#desks.get(was);
+    if (desk === undefined || this.#desks.has(id)) return;
+    this.#desks.delete(was);
+    this.#desks.set(id, desk);
+    desk.empty(this.palette);
   }
 
   /** A desk of the moment, standing in its place or about to be rolled there, with a chair for everyone at it. */

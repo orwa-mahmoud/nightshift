@@ -269,6 +269,14 @@ export class Desk {
     for (const side of Object.values(SIDES)) for (let index = 0; this.#seats.has(keyOf({ side, index })); index += 1) this.seat({ side, index }, null);
   }
 
+  /** Everybody gets up, and nothing of theirs stays on it. */
+  empty(palette: FloorPalette): void {
+    this.clear();
+    this.clearTop(false);
+    this.layAside(false);
+    this.show(null, palette);
+  }
+
   face(chair: Chair, angle: number): void {
     this.#seats.get(keyOf(chair))?.face(angle);
   }

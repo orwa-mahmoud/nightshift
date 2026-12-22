@@ -92,6 +92,19 @@ describe("chairs through a handoff", () => {
     expect(after.seats.get(`reviewer-${ITEM}`)).toMatchObject({ side: "far", index: 0, since: on("06:55") });
   });
 
+  it("gives a desk whose people have finished to the next item, and keeps the one an agent left unfinished", () => {
+    const others = [
+      moment("06:00", "start"),
+      moment("06:01", "item-started", "0lead"),
+      moment("06:05", "agent-joined", ITEM, helper), moment("06:06", "agent-joined", "b2bb", helper),
+      moment("06:20", "agent-ended", ITEM, { ...helper, failed: true, left: "crashed" }), moment("06:21", "agent-ended", "b2bb", helper),
+      moment("06:30", "agent-joined", "c3cc", helper),
+    ];
+    const placesAt = (time: string) => Object.fromEntries(seatingAt(seatingOf(others), on(time)).desks.map(({ id, place }) => [id, place]));
+    const before = placesAt("06:21");
+    expect(placesAt("06:30")).toEqual({ "0lead": before["0lead"], [ITEM]: before[ITEM], c3cc: before.b2bb });
+  });
+
   it("has nobody at the desk once the item closed, even where the records never say that the Builder ended", () => {
     const closed = [moment("06:00", "start"), moment("06:05", "agent-joined", ITEM, helper), moment("06:40", "item-finished", ITEM)];
     const late = [...closed, moment("06:45", "agent-ended", ITEM, { ...helper, failed: true, left: "crashed" })];
@@ -169,9 +182,15 @@ describe("a tube to every seat", () => {
 });
 
 describe("the room the desks stand in", () => {
-  const sizes = [{ near: 1, far: 0 }, { near: 3, far: 2 }, { near: 1, far: 1 }, { near: 2, far: 0 }, { near: 1, far: 0 }, { near: 4, far: 3 }];
+  const [plain, contested] = [{ contested: false }, { contested: true }];
+  const sizes = [{ near: 1, far: 0, ...plain }, { near: 3, far: 2, ...contested }, { near: 1, far: 1, ...plain }, { near: 2, far: 0, ...plain }, { near: 1, far: 0, ...plain }, { near: 4, far: 3, ...contested }];
   const places = new DeskPlaces(sizes, 0, -1.8);
   const chairs = sizes.flatMap((size, place) => (["near", "far"] as const).flatMap((side) => Array.from({ length: size[side] }, (_, index) => ({ place, chair: { side, index } }))));
+
+  it("stands every table with a board nearer to the wall than the other desks, so no board hides one behind it", () => {
+    const rows = (board: boolean) => sizes.flatMap((size, place) => (size.contested === board ? [places.at(place).z] : []));
+    expect(Math.max(...rows(true))).toBeLessThanOrEqual(Math.min(...rows(false)));
+  });
 
   it("leaves room for a figure between any two chairs", () => {
     const spots = chairs.map(({ place, chair }) => places.chair(place, chair));
