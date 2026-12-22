@@ -39,6 +39,14 @@ export const changeRecords = async (projectId: string, change: RecordsChange): P
 /** Accepts a project's own link that leads outside it, on the person's own click. */
 export const acceptLink = (request: AcceptLinkRequest) => sendJson<AcceptLinkResponse>(PROJECT_PATHS.acceptLink, "POST", request, undefined, PERSON_CLICK);
 
+/** What a change of the person's list touches: the list, which folders are on it, and which project a conversation is in. */
+const LISTED = [QUERY_KEYS.projects, QUERY_KEYS.everyFolder, QUERY_KEYS.chatSessions];
+
+/** Reads again everything that shows which projects are on the list. */
+export const refreshProjects = (queryClient: QueryClient): void => {
+  for (const queryKey of LISTED) void queryClient.invalidateQueries({ queryKey });
+};
+
 /** Reads again everything that shows a project's records. */
 export const refreshRecords = (queryClient: QueryClient): void => {
   void queryClient.invalidateQueries({ predicate: (query) => !NOT_RECORD_KEYS.has(String(query.queryKey[0])) });

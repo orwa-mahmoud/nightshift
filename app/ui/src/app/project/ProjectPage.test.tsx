@@ -50,6 +50,24 @@ describe("an address that names a project by another of its folders", () => {
   });
 });
 
+describe("a project that is removed from its own page", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("leads back to the list, with what was done", async () => {
+    stubFetch(({ url, method }) => {
+      if (method === "POST") return new Response(null, { status: 204 });
+      if (url.endsWith("/removal")) return Response.json({ records: null, whyNot: "not-set-up", usedBy: [], folders: [], shared: false, counts: { shifts: 0, archived: 0, plans: 0, drafts: 0, decisions: 0, receipts: 0 }, atWork: [], unsaved: [], kept: [] });
+      return Response.json({ listPath: "/l", projects: [{ id: "p1", name: "Harbor", path: "/work/harbor", state: "not-set-up" }] });
+    });
+    const router = createMemoryRouter([{ path: "/projects/:projectId", element: <ProjectPage /> }, { path: PROJECTS_LIST_PATH, element: <p>The list</p> }], { initialEntries: ["/projects/p1"] });
+    renderWithProviders(<RouterProvider router={router} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove project…" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Take it off the list" }));
+    expect(await screen.findByText("The list")).toBeInTheDocument();
+    expect(router.state.location.state).toEqual({ removed: { name: "Harbor", deleted: null } });
+  });
+});
+
 describe("a project that is not set up", () => {
   afterEach(() => vi.unstubAllGlobals());
 

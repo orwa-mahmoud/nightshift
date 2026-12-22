@@ -3,6 +3,7 @@ import { RECEIPT_STATUSES } from "@contracts/catalog";
 import type { ComputerFigures } from "@contracts/computer-use";
 import { type AddProjectRequest, type AddProjectResponse, type FolderListing, PROJECT_PATHS, type ProjectRecords, type ProjectsOverview, type ProjectsResponse, type ProjectState, type ProjectSummary, type RecordsResponse } from "@contracts/projects";
 import { PERSON_CLICK_HEADER } from "@contracts/delegation";
+import { type ProjectRemoval, REMOVAL_PATHS } from "@contracts/removal";
 import { leftToRight } from "@core/direction";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { projectComputerPath } from "@shared/project-tabs";
@@ -45,6 +46,9 @@ let posts: { url: string; body: unknown }[];
 let listed: ProjectsResponse;
 let foundAnswer: () => Response | Promise<Response>;
 let setupAnswer: { done: boolean; said: string };
+/** What deleting a project's Nightshift files would take, and what the core answers when it is asked to. */
+let removalAnswer: ProjectRemoval;
+let purgeAnswer: () => Response;
 let addAnswer: (request: AddProjectRequest) => AddProjectResponse;
 /** What the core answers to a change of a records folder. */
 let recordsAnswer: Partial<RecordsResponse>;
@@ -54,7 +58,19 @@ let clicked: string[];
 const KEPT: ProjectRecords = { folder: "/work/harbor/.nightshift", name: ".nightshift", chosenBy: "default", other: null, before: [], trouble: null };
 const GONE: ProjectRecords = { folder: "/drive/harbor", name: "/drive/harbor", chosenBy: "list", other: null, before: [], trouble: { kind: "gone", said: "", command: "", left: null } };
 
-const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+const REMOVAL: ProjectRemoval = {
+  records: "/work/harbor/.nightshift",
+  whyNot: null,
+  usedBy: [],
+  folders: [],
+  shared: false,
+  counts: { shifts: 12, archived: 5, plans: 2, drafts: null, decisions: 1, receipts: 40 },
+  atWork: [],
+  unsaved: [],
+  kept: [],
+};
 
 /** Where the app is. */
 const Address = () => <span data-testid="address">{useLocation().pathname}</span>;
@@ -79,6 +95,8 @@ describe("the projects screen", () => {
     setupAnswer = { done: true, said: "ok setup /work/fresh" };
     addAnswer = () => ({ project: { id: "p4", name: "third", path: "/work/third", state: "ready" } });
     recordsAnswer = {};
+    removalAnswer = REMOVAL;
+    purgeAnswer = () => json({ deleted: REMOVAL.records, kept: [], left: [] });
     clicked = [];
     stubFetch(({ url, method, body, headers }) => {
       if (method === "POST") {
@@ -86,6 +104,7 @@ describe("the projects screen", () => {
         if (headers.get(PERSON_CLICK_HEADER) !== null) clicked.push(url);
         if (url === PROJECT_PATHS.records) return json({ done: false, able: true, atWork: [], from: "/work/harbor/.nightshift", to: "/work/harbor/night-notes", said: "move /work/harbor/.nightshift", project: listed.projects[0], ...recordsAnswer });
         if (url === PROJECT_PATHS.acceptLink) return json({ project: listed.projects[0] });
+        if (url === REMOVAL_PATHS.purge) return purgeAnswer();
         if (url === PROJECT_PATHS.add) return json(addAnswer(body as AddProjectRequest));
         if (url === "/api/projects/setup") {
           const state = setupAnswer.done ? "ready" : "not-set-up";
@@ -95,6 +114,7 @@ describe("the projects screen", () => {
       }
       if (url.startsWith("/api/projects/folders")) return json(FOLDERS);
       if (url === "/api/projects/found") return foundAnswer();
+      if (url.endsWith("/removal")) return json(removalAnswer);
       if (url === "/api/agents") return json(NO_PLUGIN);
       if (url === "/api/plugin") return json({ installed: true, root: "/p", version: "0.53.0" });
       if (url === PROJECT_PATHS.overview) return json(NOTHING_ON);
@@ -297,23 +317,83 @@ describe("the projects screen", () => {
     await waitFor(() => { expect(posts).toContainEqual({ url: "/api/projects/add", body: { path: "/work/pier" } }); });
   });
 
-  it("takes a ready project off the list once the person says so", async () => {
-    start();
-    await userEvent.click(await screen.findByRole("button", { name: "More for harbor" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Remove from the list" }));
-    const asked = await screen.findByRole("dialog", { name: "Remove harbor from the list?" });
-    expect(posts).toEqual([]);
-    await userEvent.click(within(asked).getByRole("button", { name: "Remove from the list" }));
-    await waitFor(() => { expect(posts).toContainEqual({ url: "/api/projects/remove", body: { projectId: "p1" } }); });
-  });
+  describe("when a project is removed", () => {
+    const openRemoval = async () => {
+      start();
+      await userEvent.click(await screen.findByRole("button", { name: "More for harbor" }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Remove project…" }));
+      return screen.findByRole("dialog", { name: "Remove harbor" });
+    };
+    /** Chooses to delete the files too, once the dialog knows what they are. */
+    const chooseFiles = async (dialog: HTMLElement) => {
+      const files = within(dialog).getByRole("radio", { name: "Also delete its Nightshift files" });
+      await waitFor(() => { expect(files).toBeEnabled(); });
+      await userEvent.click(files);
+    };
 
-  it("removes a missing project from the list once the person says so", async () => {
-    start();
-    await userEvent.click(await screen.findByRole("button", { name: "Remove from the list" }));
-    const asked = await screen.findByRole("dialog", { name: "Remove gone from the list?" });
-    expect(posts).toEqual([]);
-    await userEvent.click(within(asked).getByRole("button", { name: "Remove from the list" }));
-    await waitFor(() => { expect(posts).toContainEqual({ url: "/api/projects/remove", body: { projectId: "p3" } }); });
+    it("takes it off the list and deletes nothing unless the person chooses that", async () => {
+      const dialog = await openRemoval();
+      expect(posts).toEqual([]);
+      await userEvent.click(within(dialog).getByRole("button", { name: "Take it off the list" }));
+      await waitFor(() => { expect(posts).toEqual([{ url: PROJECT_PATHS.remove, body: { projectId: "p1" } }]); });
+      expect(await screen.findByTestId("projects-notice")).toHaveTextContent("harbor is off your list. Its files stay where they are.");
+    });
+
+    it("deletes the folder the person was shown, on their own click, once the project's name is typed", async () => {
+      const dialog = await openRemoval();
+      await chooseFiles(dialog);
+      expect(within(dialog).getByTestId("removal-details")).toHaveTextContent("/work/harbor/.nightshift");
+      expect(within(dialog).getByText("Archived shifts: 5")).toBeInTheDocument();
+      expect(within(dialog).getByText("Drafts: could not be counted")).toBeInTheDocument();
+      const go = within(dialog).getByRole("button", { name: "Delete its Nightshift files" });
+      const name = within(dialog).getByRole("textbox");
+      expect(go).toBeDisabled();
+      await userEvent.type(name, "harbo");
+      expect(go).toBeDisabled();
+      await userEvent.type(name, "r");
+      await userEvent.click(go);
+      await waitFor(() => { expect(posts).toEqual([{ url: REMOVAL_PATHS.purge, body: { projectId: "p1", records: "/work/harbor/.nightshift" } }]); });
+      expect(clicked).toEqual([REMOVAL_PATHS.purge]);
+      expect(await screen.findByTestId("projects-notice")).toHaveTextContent("harbor is off your list, and its Nightshift files");
+    });
+
+    it("keeps the choice when the deletion is refused, and says why and which shift to stop", async () => {
+      const dialog = await openRemoval();
+      await chooseFiles(dialog);
+      await userEvent.type(within(dialog).getByRole("textbox"), "harbor");
+      removalAnswer = { ...REMOVAL, atWork: [{ id: "lights", title: "Harbor lights" }] };
+      purgeAnswer = () => json({ error: "ns-refused", why: "at-work", removal: removalAnswer }, 409);
+      await userEvent.click(within(dialog).getByRole("button", { name: "Delete its Nightshift files" }));
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent("A shift is at work in this project, so nothing was deleted. Stop it first.");
+      expect(within(dialog).getByRole("radio", { name: "Also delete its Nightshift files" })).toBeChecked();
+      expect(within(dialog).getByRole("link", { name: "Harbor lights" })).toHaveAttribute("href", "/projects/p1/shifts/lights");
+      expect(within(dialog).getByRole("button", { name: "Delete its Nightshift files" })).toBeDisabled();
+    });
+
+    it("says what could not be deleted, and goes on with the same folder", async () => {
+      const left = "/work/harbor/.nightshift/worktrees/a";
+      purgeAnswer = () => json({ deleted: REMOVAL.records, kept: [], left: [left] });
+      const dialog = await openRemoval();
+      await chooseFiles(dialog);
+      await userEvent.type(within(dialog).getByRole("textbox"), "harbor");
+      await userEvent.click(within(dialog).getByRole("button", { name: "Delete its Nightshift files" }));
+      expect(await within(dialog).findByTestId("removal-left")).toHaveTextContent(left);
+      expect(screen.queryByTestId("projects-notice")).toBeNull();
+      await userEvent.click(within(dialog).getByRole("button", { name: "Delete what is left" }));
+      await waitFor(() => { expect(posts).toHaveLength(2); });
+      expect(posts[1]).toEqual(posts[0]);
+    });
+
+    it("offers a project whose folder is gone the list alone, and says why", async () => {
+      removalAnswer = { ...REMOVAL, records: null, whyNot: "missing" };
+      start();
+      await userEvent.click(await screen.findByRole("button", { name: "Remove project…" }));
+      const dialog = await screen.findByRole("dialog", { name: "Remove gone" });
+      expect(await within(dialog).findByText("The project's folder is not there, so there is nothing to delete.")).toBeInTheDocument();
+      expect(within(dialog).getByRole("radio", { name: "Also delete its Nightshift files" })).toBeDisabled();
+      await userEvent.click(within(dialog).getByRole("button", { name: "Take it off the list" }));
+      await waitFor(() => { expect(posts).toEqual([{ url: PROJECT_PATHS.remove, body: { projectId: "p3" } }]); });
+    });
   });
 
   it("says on a project's card what runs, what waits for the person and which plans are ready", async () => {
@@ -498,7 +578,7 @@ describe("the projects screen", () => {
       list(harbor(".nightshift"));
       start();
       await userEvent.click(await screen.findByRole("button", { name: "More for harbor" }));
-      expect(await screen.findByRole("menuitem", { name: "Remove from the list" })).toBeInTheDocument();
+      expect(await screen.findByRole("menuitem", { name: "Remove project…" })).toBeInTheDocument();
       expect(screen.queryByRole("menuitem", { name: "Records folder" })).toBeNull();
     });
   });

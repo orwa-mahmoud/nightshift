@@ -174,8 +174,6 @@
     "openNamed": "Open project {{name}}",
     "own": "Add it as its own project"
   },
-  "remove": "Remove from the list",
-  "removeHint": "Its folder and records stay where they are, and you can add it again at any time.",
   "setup": {
     "title": "Set up Nightshift in {{name}}",
     "intro": "Make the choices below, or leave them as they are. Everything can be changed later.",
@@ -256,10 +254,66 @@
     "failed": "What goes on in your projects could not be read, so their shifts, plans and decisions are not shown.",
     "itemsDone": "{{done}} of {{total}} done"
   },
-  "removeTitle": "Remove {{name}} from the list?",
   "more": "More for {{name}}",
   "damaged": "This project's settings file cannot be used, so no shift can start here.",
   "damagedGo": "See what to do in Health",
   "gone": "Nightshift cannot find this project's folder: {{path}}. Put the folder back, or remove the project from the list.",
-  "goneGo": "Open the projects list"
+  "goneGo": "Open the projects list",
+  "removal": {
+    "open": "Remove project…",
+    "title": "Remove {{name}}",
+    "what": "What to remove",
+    "list": {
+      "label": "Take it off the list",
+      "hint": "Every file stays where it is, and you can add the project again at any time."
+    },
+    "files": {
+      "label": "Also delete its Nightshift files",
+      "hint": "Deletes the folder that holds its shifts, plans, drafts, decisions and receipts.",
+      "go": "Delete its Nightshift files"
+    },
+    "reading": "Looking at its Nightshift files…",
+    "unread": "Nightshift could not look at its files, so they cannot be deleted now.",
+    "older": "The Nightshift behind these screens cannot delete them yet. Update it first.",
+    "whyNot": {
+      "missing": "The project's folder is not there, so there is nothing to delete.",
+      "not-set-up": "It has no Nightshift files yet.",
+      "records-gone": "The folder with its records is not there. It was deleted already, or it is on a drive that is not connected.",
+      "bad-link": "Its link file, .nightshift-link, does not name one folder, so Nightshift cannot tell which files are its own.",
+      "link-waits": "Its link leads to a folder outside the project, and you have not accepted it yet.",
+      "used-by-others": "The same folder is needed by {{projects}}.",
+      "not-records": "The folder chosen for its records holds other files, so nothing in it is deleted.",
+      "unsafe": "The folder with its records only links to another one, or holds more than the records, so the app does not delete it."
+    },
+    "atWork": "Work is going on in this project. To delete its files, stop this first:",
+    "folder": "This folder is deleted, with everything in it:",
+    "count": "{{kind}}: {{number}}",
+    "uncounted": "could not be counted",
+    "counts": {
+      "shifts": "Shifts",
+      "archived": "Archived shifts",
+      "plans": "Plans",
+      "drafts": "Drafts",
+      "decisions": "Decisions that wait for you",
+      "receipts": "Receipts"
+    },
+    "folders": "These folders are part of the project and go off the list with it:",
+    "unsaved": "This work is saved nowhere else and would be lost:",
+    "unsavedOn": "On the branch {{branch}}",
+    "unsavedNoBranch": "On no branch",
+    "shared": "Others get these files through Git. They are deleted on this computer only, and Git shows them as deleted until someone commits that or brings them back.",
+    "stays": "What stays: the project's own files, its Git branches and commits, and the Nightshift plugin.",
+    "kept": "These folders stay as well:",
+    "confirm": "Type the project's name, {{name}}, to turn the button on",
+    "left": "Not everything could be deleted. What is left:",
+    "leftNext": "The project stays on the list. Close what still uses these files, then delete what is left.",
+    "again": "Delete what is left",
+    "refused": {
+      "changed": "What this project keeps changed since you opened this, so nothing was deleted. See what goes now, then decide again.",
+      "at-work": "A shift is at work in this project, so nothing was deleted. Stop it first.",
+      "busy": "Something is writing this project's records right now, so nothing was deleted. Try again in a moment."
+    },
+    "removed": "{{name}} is off your list. Its files stay where they are.",
+    "purged": "{{name}} is off your list, and its Nightshift files in {{folder}} are deleted."
+  }
 }

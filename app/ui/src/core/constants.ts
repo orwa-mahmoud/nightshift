@@ -5,6 +5,8 @@ export const CHECK_AFTER_MS = 250;
 export const QUERY_KEYS = {
   projects: ["projects"],
   projectsOverview: ["projects", "overview"],
+  /** What deleting a project's Nightshift files takes. */
+  removal: (projectId: string) => ["projects", projectId, "removal"] as const,
   plugin: ["plugin"],
   settings: ["settings"],
   person: ["settings", "person"],

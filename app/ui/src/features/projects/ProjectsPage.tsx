@@ -2,7 +2,7 @@ import { PLUGIN_INSTALL_URL } from "@contracts/plugin";
 import type { AddProjectResponse, FoundProject, ProjectOverview, ProjectState, ProjectSummary, SetupRequest } from "@contracts/projects";
 import { ADD_OUTCOMES, PROJECT_STATES, SETUP_CHOICES } from "@contracts/projects";
 import { ACTION_KINDS } from "@contracts/catalog";
-import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { NAMESPACES } from "@core/constants";
 import { leftToRight } from "@core/direction";
 import { Alert, Anchor, Badge, Button, Checkbox, Group, Skeleton, Stack, Text } from "@mantine/core";
 import { SESSION_PURPOSES } from "@contracts/chat";
@@ -20,20 +20,22 @@ import type { TFunction } from "i18next";
 import { AddProjectDialog } from "./AddProjectDialog";
 import { fillPath } from "@shared/api/paths";
 import { useQueryClient } from "@tanstack/react-query";
-import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import { PageHeading, PagePrimary } from "@shared/ui/PageActions";
 import { IconFolder } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
 import { SET_UP_PARAM } from "@shared/project-tabs";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { isToSetUp, projectById, readyProjects, recordsOf, useHome, useProjects } from "@shared/projects/use-projects";
-import { addProject, removeProject, setUpProject, useFoundProjects, usePlugin } from "./api";
+import { addProject, setUpProject, useFoundProjects, usePlugin } from "./api";
 import { OlderProject } from "@shared/projects/OlderProject";
+import { refreshProjects } from "@shared/projects/records";
 import { RecordsFolder } from "@shared/projects/RecordsFolder";
 import { RecordsTrouble } from "@shared/projects/RecordsTrouble";
 import { ProjectMenu } from "./ProjectMenu";
+import { type Removed, removedOf } from "./removed";
+import { RemoveProjectDialog } from "./RemoveProjectDialog";
 import { SetupDialog } from "./SetupDialog";
 import classes from "./projects.module.css";
 import { ProjectComputer, ProjectDecisions, ProjectDrafts, ProjectFindings, ProjectNow, ProjectPlans, ProjectShifts, useProjectsNow, waitingDrafts } from "./ProjectNow";
@@ -80,13 +82,13 @@ const PluginVersion = () => {
   );
 };
 
-/** What the list does to a project: opens its setup, or takes it off the list. */
+/** What the list does to a project: opens its setup, or its removal. */
 interface ProjectTools {
   readonly setUp: (project: ProjectSummary) => void;
   readonly remove: (project: ProjectSummary) => void;
 }
 
-/** The one thing a project that is not ready needs: setting up, migrating, its records folder put right, or taking off the list. */
+/** The one thing a project that is not ready needs: setting up, migrating, its records folder put right, or removing. */
 const NextStep = ({ project, tools }: Readonly<{ project: ProjectSummary; tools: ProjectTools }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   if (project.state === PROJECT_STATES.notSetUp) {
@@ -103,7 +105,12 @@ const NextStep = ({ project, tools }: Readonly<{ project: ProjectSummary; tools:
   if (project.state === PROJECT_STATES.recordsGone || project.state === PROJECT_STATES.linkWaits) return <RecordsTrouble project={project} />;
   if (project.state !== PROJECT_STATES.missing) return null;
   return (
-    <ConfirmButton size="compact-xs" variant="subtle" label={t("remove")} title={t("removeTitle", { name: project.name })} body={t("removeHint")} onConfirm={() => { tools.remove(project); }} />
+    <Button size="compact-xs" variant="subtle" color="red" onClick={(event) => {
+        event.stopPropagation();
+        tools.remove(project);
+      }}>
+      {t("removal.open")}
+    </Button>
   );
 };
 
@@ -264,12 +271,24 @@ const ProjectCard = ({ project, above, tools }: Readonly<{ project: ProjectSumma
 };
 
 /** What the page says after something was done: in green that it was, in yellow what it still needs, in red what was not. */
+const NOTICES = {
+  added: { color: "teal", words: "add.added" },
+  settingUp: { color: "teal", words: "add.settingUp" },
+  setUpDone: { color: "teal", words: "add.setUpDone" },
+  needsPlugin: { color: "yellow", words: "add.needsPlugin" },
+  notAdded: { color: "red", words: "add.notAdded" },
+  removed: { color: "teal", words: "removal.removed" },
+  purged: { color: "teal", words: "removal.purged" },
+} as const;
+
 interface Notice {
-  readonly kind: "added" | "settingUp" | "needsPlugin" | "setUpDone" | "notAdded";
+  readonly kind: keyof typeof NOTICES;
   readonly name: string;
+  /** The folder that was deleted. */
+  readonly folder?: string;
 }
 
-const NOTICE_COLORS: Readonly<Record<Notice["kind"], string>> = { added: "teal", settingUp: "teal", setUpDone: "teal", needsPlugin: "yellow", notAdded: "red" };
+const removedNotice = ({ name, deleted }: Removed): Notice => (deleted === null ? { kind: "removed", name } : { kind: "purged", name, folder: leftToRight(deleted) });
 
 /** Every project on the person's list, whatever its state; a ready one opens its page. */
 const ProjectsList = () => {
@@ -287,6 +306,14 @@ const ProjectsList = () => {
   const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [settingUp, setSettingUp] = useState<ProjectSummary | null>(null);
+  const [removing, setRemoving] = useState<ProjectSummary | null>(null);
+  // The page of a project that was removed leads here; what it did is said once.
+  const removed = removedOf(useLocation().state);
+  useEffect(() => {
+    if (removed === null) return;
+    setNotice(removedNotice(removed));
+    void navigate(PROJECTS_PATHS.list, { replace: true, state: null });
+  }, [removed]);
   // A link elsewhere in the app opens a project's setup here, once.
   const [search, setSearch] = useSearchParams();
   const asked = projects.data === undefined ? null : search.get(SET_UP_PARAM);
@@ -297,11 +324,7 @@ const ProjectsList = () => {
     setSearch((current) => { current.delete(SET_UP_PARAM); return current; }, { replace: true });
   }, [asked]);
   const setupHost = pluginHost(agents);
-  /** The list changed: it is read again, and so is which folders are on it. */
-  const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.projects });
-    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.everyFolder });
-  };
+  const refresh = () => { refreshProjects(queryClient); };
   const idEnum = (values: readonly ProjectSummary[]) => enumOf(values.map((project) => project.id));
 
   /** A setup session for a project not set up yet, on an agent that has the plugin, opened in the panel. */
@@ -408,28 +431,6 @@ const ProjectsList = () => {
     [waiting.map((project) => project.id).join("|")],
   );
 
-  useAction(
-    () => ({
-      descriptor: {
-        key: "project.remove",
-        kind: ACTION_KINDS.write,
-        description: "Take a project off the person's list. Its folder and records stay where they are.",
-        arguments: {
-          type: "object",
-          properties: { projectId: { type: "string", enum: idEnum(all), description: "The project." } },
-          required: ["projectId"],
-          additionalProperties: false,
-        },
-      },
-      isAvailable: () => all.length > 0,
-      run: async (args) => {
-        await removeProject(String(args.projectId));
-        refresh();
-      },
-    }),
-    [all.map((project) => project.id).join("|")],
-  );
-
   const { call, error } = useClick();
   const { click: add } = useClick();
   /** Adds the folders one after the other, and names the ones that could not be added. */
@@ -440,7 +441,7 @@ const ProjectsList = () => {
     if (left.length > 0) setNotice({ kind: "notAdded", name: new Intl.ListFormat(i18n.language).format(left) });
   };
   const now = useProjectsNow({ live: true });
-  const tools = useMemo<ProjectTools>(() => ({ setUp: setSettingUp, remove: (project) => { call("project.remove", { projectId: project.id }); } }), [t]);
+  const tools = useMemo<ProjectTools>(() => ({ setUp: setSettingUp, remove: setRemoving }), []);
   const home = useHome();
   const apart = useMemo(() => foldersApart(projects.data?.projects ?? [], home), [projects.data, home]);
   const projectsColumns = useMemo(() => projectsColumnsOf(t, tCommon("columns.actions"), tools, now.of, apart), [t, tCommon, tools, now.of, apart]);
@@ -479,9 +480,9 @@ const ProjectsList = () => {
       <PageHeading name={t("title")} info={info} />
       <PagePrimary label={t("add.open")} onClick={() => { setAdding(true); }} />
       {notice !== null && (
-        <Alert color={NOTICE_COLORS[notice.kind]} role="status" variant="light" withCloseButton onClose={() => { setNotice(null); }} data-testid="projects-notice">
+        <Alert color={NOTICES[notice.kind].color} role="status" variant="light" withCloseButton onClose={() => { setNotice(null); }} data-testid="projects-notice">
           <Group gap="xs">
-            <Text size="sm">{t(`add.${notice.kind}`, { name: notice.name })}</Text>
+            <Text size="sm" style={{ overflowWrap: "anywhere" }}>{t(NOTICES[notice.kind].words, { name: notice.name, folder: notice.folder })}</Text>
             {notice.kind === "needsPlugin" && (
               <Anchor component={Link} to={AGENTS_PAGE_PATHS.all} size="sm">
                 {t("add.toAgents")}
@@ -526,6 +527,14 @@ const ProjectsList = () => {
         onOpen={(projectId) => {
           setAdding(false);
           void open(projectId);
+        }}
+      />
+      <RemoveProjectDialog
+        project={removing}
+        onClose={() => { setRemoving(null); }}
+        onRemoved={(gone) => {
+          setRemoving(null);
+          setNotice(removedNotice(gone));
         }}
       />
       <SetupDialog

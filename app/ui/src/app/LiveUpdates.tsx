@@ -4,13 +4,10 @@ import { QUERY_KEYS } from "@core/constants";
 import { CONNECTION, useConnection } from "@shared/api/connection";
 import { useAppEvents, useAppStreamOpened } from "@shared/api/use-app-events";
 import { refreshCharacters } from "@shared/characters/api";
-import { refreshRecords } from "@shared/projects/records";
+import { refreshProjects, refreshRecords } from "@shared/projects/records";
 import { refreshSkills } from "@shared/skills/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
-
-/** What a change of the list touches: the list, which folders are on it, and which project a conversation is in. */
-const LISTED = [QUERY_KEYS.projects, QUERY_KEYS.everyFolder, QUERY_KEYS.chatSessions];
 
 /** The events of a conversation after which its agent waits for the person, or no longer does. */
 const ASKING: ReadonlySet<string> = new Set(["permission-request", "question", "ask-closed", "state"]);
@@ -23,7 +20,7 @@ export const LiveUpdates = () => {
   const queryClient = useQueryClient();
   const onEvent = useCallback(
     (event: AppEvent) => {
-      if (event.type === EVENT_TYPES.projectsChanged) for (const queryKey of LISTED) void queryClient.invalidateQueries({ queryKey });
+      if (event.type === EVENT_TYPES.projectsChanged) refreshProjects(queryClient);
       // A shift writes its records often: refresh what reads them, never the agents or the settings.
       if (event.type === EVENT_TYPES.recordsChanged) refreshRecords(queryClient);
       if (event.type === EVENT_TYPES.catalogAsks || (event.type === EVENT_TYPES.chat && ASKING.has(event.event.kind))) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.asks });

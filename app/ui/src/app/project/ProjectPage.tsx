@@ -9,6 +9,7 @@ import { HistoryCleanup } from "@features/history/HistoryCleanup";
 import { HistoryPanel } from "@features/history/HistoryPanel";
 import { PlansPanel } from "@features/plans/PlansPanel";
 import { useProjectsNow } from "@features/projects/ProjectNow";
+import { RemoveProjectAction } from "@features/projects/RemoveProjectAction";
 import { ArchivePanel } from "@features/shifts/ArchivePanel";
 import { ShiftsPanel } from "@features/shifts/ShiftsPanel";
 import { Alert, Anchor, Button, Group, Stack, Text } from "@mantine/core";
@@ -159,11 +160,14 @@ const OpenProject = () => {
   );
 
   const heading = project !== undefined && (
-    <PageHeading
-      name={project.name}
-      trail={[{ label: t("nav.projects"), to: PROJECTS_LIST_PATH }]}
-      info={<span dir="ltr" style={{ fontFamily: "var(--mantine-font-family-monospace)" }}>{project.path}</span>}
-    />
+    <>
+      <PageHeading
+        name={project.name}
+        trail={[{ label: t("nav.projects"), to: PROJECTS_LIST_PATH }]}
+        info={<span dir="ltr" style={{ fontFamily: "var(--mantine-font-family-monospace)" }}>{project.path}</span>}
+      />
+      <RemoveProjectAction project={project} />
+    </>
   );
   if (project?.state === PROJECT_STATES.older) {
     return (
