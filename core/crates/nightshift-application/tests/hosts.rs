@@ -3147,6 +3147,11 @@ impl nightshift_application::app::council::PlanFiles for MemoryPlans {
         Ok(Some(identity.to_owned()))
     }
 
+    fn title(&self, _: &Path, key: &str) -> Result<Option<String>, String> {
+        let text = self.text.lock().unwrap();
+        Ok(Some(nightshift_domain::punch::shift_name_or(&text, key)))
+    }
+
     fn read(
         &self,
         _: &Path,
@@ -3749,6 +3754,51 @@ fn the_owners_decision_goes_on_the_plans_record_with_every_position() {
             _
         ))
     ));
+}
+
+#[test]
+fn a_council_is_called_what_its_plan_is_called_now_as_a_plan_and_as_a_shift() {
+    let computer = Computer::new("council-title");
+    let project = project_with_a_run(&computer);
+    let state = computer.root.join("harbor/.nightshift");
+    let titled = |folder: &str, title: &str| {
+        let list = COUNCIL_PLAN.replace("— night", &format!("— {title}"));
+        std::fs::write(state.join(folder).join("punch-list.md"), list).unwrap();
+    };
+    let moved = |from: &str, to: &str| {
+        std::fs::create_dir_all(state.join(to).parent().unwrap()).unwrap();
+        std::fs::rename(state.join(from), state.join(to)).unwrap();
+    };
+    std::fs::create_dir_all(state.join("plans/evening/agents/builder-aa11/runtime")).unwrap();
+    std::fs::write(
+        state.join("plans/evening/.plan-id"),
+        "id=1f2e3d4c5b6a7980\n",
+    )
+    .unwrap();
+    titled("plans/evening", "First thoughts");
+    let (_chat, councils) = councils_on(&computer, Arc::new(NsPlans));
+    let id = councils
+        .start(&project, "evening", &[], None)
+        .expect("it starts");
+    let called = || {
+        let shown = councils.detail(&id).expect("it reads")["council"]["title"].clone();
+        assert_eq!(councils.list(None)[0]["title"], shown);
+        let by_identity = NsPlans.title(&computer.root.join("harbor"), "1f2e3d4c5b6a7980");
+        (shown, by_identity.expect("it reads"))
+    };
+    let both = |title: &str| (json!(title), Some(title.to_owned()));
+    titled("plans/evening", "Quiet evenings");
+    assert_eq!(called(), both("Quiet evenings"));
+    moved("plans/evening", "shifts/evening");
+    assert_eq!(called(), both("Quiet evenings"));
+    titled("shifts/evening", "Loud evenings");
+    assert_eq!(called(), both("Loud evenings"));
+    let agent = "shifts/evening/agents/builder-aa11/runtime/agent";
+    std::fs::write(state.join(agent), "parent=evening\nitem=aa11\n").unwrap();
+    moved("shifts/evening", "archive/2026-12-22-loud-evenings");
+    assert_eq!(called(), both("Loud evenings"));
+    std::fs::remove_dir_all(state.join("archive")).unwrap();
+    assert_eq!(called(), (json!("First thoughts"), None));
 }
 
 use nightshift_application::app::characters::{change_in, CharacterError, Characters, Choice};
@@ -4978,14 +5028,9 @@ fn a_board_worked_alone_with_every_stage_off_accepts_approves_and_dispatches_onc
     assert_eq!(app.starting.count(), 1, "the plan is started once");
 }
 
-#[test]
-fn two_proposals_go_out_at_once_and_one_comes_back_revised_with_its_dissent_kept() {
-    let computer = Computer::new("board-routes");
-    computer.install_all();
-    let plans = MemoryPlans::new(COUNCIL_PLAN);
-    let app = boards_on(&computer, &plans);
-    let council = app
-        .councils
+/// A council of Ana and Bo on the board's plan, with nobody reading an edit back.
+fn ana_and_bo(app: &BoardApp) -> String {
+    app.councils
         .start(
             &app.project,
             "night",
@@ -4995,12 +5040,50 @@ fn two_proposals_go_out_at_once_and_one_comes_back_revised_with_its_dissent_kept
             ],
             Some(&json!({ "verifying": { "mode": "off", "count": 0, "verifiers": [] } })),
         )
-        .expect("the council starts");
+        .expect("the council starts")
+}
+
+#[test]
+fn one_after_another_they_answer_in_the_order_they_are_named() {
+    let computer = Computer::new("board-order");
+    computer.install_all();
+    let plans = MemoryPlans::new(COUNCIL_PLAN);
+    let app = boards_on(&computer, &plans);
+    let council = ana_and_bo(&app);
+    let all = members(&app.councils, &council);
+    let done = answering(all, 10, |label, _| format!("{label}: fine.\nHolds: yes"));
+    let made = app.made(idea("Alpha", "Export the notes."));
+    let id = proposal(&made, "Alpha")["id"].clone();
+    app.made(json!({ "op": "route", "id": id, "stage": "review", "to": ["Bo", "Ana"], "mode": "ordered" }));
+    let d = app.settled();
+    done.store(true, std::sync::atomic::Ordering::SeqCst);
+    let said: Vec<&str> = proposal(&d, "Alpha")["responses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(said, ["Bo: fine.\nHolds: yes", "Ana: fine.\nHolds: yes"]);
+}
+
+#[test]
+fn two_proposals_go_out_at_once_and_one_comes_back_revised_with_its_dissent_kept() {
+    let computer = Computer::new("board-routes");
+    computer.install_all();
+    let plans = MemoryPlans::new(COUNCIL_PLAN);
+    let app = boards_on(&computer, &plans);
+    let council = ana_and_bo(&app);
     let all = members(&app.councils, &council);
     let done = answering(all.clone(), 10, |label, prompt| {
         if label == "Ana" && prompt.contains("Proposal \"Alpha\"") && prompt.contains("revision 1")
         {
             "Alpha misses the export.\nHolds: no".to_owned()
+        } else if label == "Bo" && prompt.contains("Everyone has answered") {
+            let asked = prompt.contains(&nightshift_domain::board::ask_stance());
+            format!(
+                "Not after all.\n{}Position: changed",
+                if asked { "Holds: no\n" } else { "" }
+            )
         } else {
             format!("{label}: fine.\nHolds: yes")
         }
@@ -5032,7 +5115,10 @@ fn two_proposals_go_out_at_once_and_one_comes_back_revised_with_its_dissent_kept
         4,
         "together: two first answers, then one exchange"
     );
-    assert_eq!(b["disagreement"], false);
+    assert_eq!(
+        b["disagreement"], true,
+        "Bo let go of it in the exchange, Ana did not"
+    );
     assert_eq!(b["stage"], "challenge");
 
     let revised =
@@ -5198,29 +5284,23 @@ fn the_sequence_flags_a_cycle_and_an_unmet_dependency_and_reordering_rewrites_no
     }
     let d = app.detail();
     let seq = &d["sequence"];
-    let order: Vec<(&str, &str)> = seq["order"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|s| (s["itemId"].as_str().unwrap(), s["reason"].as_str().unwrap()))
-        .collect();
     assert_eq!(
-        order,
-        [
-            ("bb22", "no dependency: plan order"),
-            ("aa11", "after item 2"),
-            ("cc33", "in a cycle: items 3 and 4"),
-            ("dd44", "in a cycle: items 3 and 4"),
-        ]
+        seq["order"],
+        json!([
+            { "itemId": "bb22", "number": 2, "title": "2. Fetch.", "after": [] },
+            { "itemId": "aa11", "number": 1, "title": "1. Build.", "after": [2] },
+            { "itemId": "cc33", "number": 3, "title": "3. Ship.", "after": [4] },
+            { "itemId": "dd44", "number": 4, "title": "4. Sign.", "after": [3] },
+        ])
     );
-    assert_eq!(seq["cycles"], json!([["cc33", "dd44"]]));
+    assert_eq!(seq["cycles"], json!([[3, 4]]));
     // Build is written before Fetch, which it comes after; Ship before Sign; Sign names no item 7.
     assert_eq!(
         seq["unmet"],
         json!([
-            { "itemId": "aa11", "missing": "2" },
-            { "itemId": "cc33", "missing": "4" },
-            { "itemId": "dd44", "missing": "7" },
+            { "item": 1, "waitsFor": 2, "later": true },
+            { "item": 3, "waitsFor": 4, "later": true },
+            { "item": 4, "waitsFor": 7, "later": false },
         ])
     );
     let c = proposal(&d, "C")["id"].clone();
@@ -5255,7 +5335,10 @@ fn the_sequence_flags_a_cycle_and_an_unmet_dependency_and_reordering_rewrites_no
     assert_eq!(lines, was, "every line is kept as written");
     assert_eq!(
         fetched["sequence"]["unmet"],
-        json!([{ "itemId": "cc33", "missing": "4" }, { "itemId": "dd44", "missing": "7" }]),
+        json!([
+            { "item": 3, "waitsFor": 4, "later": true },
+            { "item": 4, "waitsFor": 7, "later": false },
+        ]),
         "Build no longer waits on an item written after it"
     );
     assert_eq!(

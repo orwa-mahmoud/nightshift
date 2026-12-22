@@ -588,14 +588,18 @@ pub fn ask(action: Action, text: &str, independent: bool) -> String {
 }
 
 /// The exchange after everyone answered alone: the others' answers, and the ask to keep or change
-/// one's position with reasons, to point out factual errors and to show evidence.
+/// one's position with reasons, to point out factual errors and to show evidence. `closing` is what
+/// else an answer is asked to end with.
 #[must_use]
-pub fn exchange(others: &[(String, String)]) -> String {
+pub fn exchange(others: &[(String, String)], closing: Option<&str>) -> String {
     let mut out = String::from(
         "Everyone has answered. Here are the others' answers. Keep or change your position, with your reasons; point out any factual error in another answer and show the evidence from the repository.\n",
     );
     for (who, text) in others {
         put!(out, "\n{who}:\n{}\n", text.trim());
+    }
+    if let Some(line) = closing {
+        put!(out, "\n{line}\n");
     }
     put!(
         out,
@@ -615,18 +619,29 @@ pub fn verify(revision: &str, agreed: &str) -> String {
     )
 }
 
+/// The closing lines an answer may be asked for: where it leaves a proposal, and its position.
+const CLOSING_LINES: usize = 2;
+
+/// What an answer says on its closing line that starts with `name`, in lower case.
+#[must_use]
+pub fn closing(answer: &str, name: &str) -> Option<String> {
+    answer
+        .lines()
+        .rev()
+        .filter(|l| !l.trim().is_empty())
+        .take(CLOSING_LINES)
+        .find_map(|l| l.trim().trim_matches(['`', '*']).strip_prefix(name))
+        .map(|said| {
+            said.trim()
+                .trim_matches(['`', '.', '*'])
+                .to_ascii_lowercase()
+        })
+}
+
 /// Whether an answer says its position changed, from its closing line.
 #[must_use]
 pub fn position(answer: &str) -> Option<bool> {
-    let last = answer.lines().rev().find(|l| !l.trim().is_empty())?;
-    let said = last
-        .trim()
-        .trim_matches('`')
-        .strip_prefix(POSITION_LINE)?
-        .trim()
-        .trim_matches(['`', '.', '*'])
-        .to_ascii_lowercase();
-    match said.as_str() {
+    match closing(answer, POSITION_LINE)?.as_str() {
         "kept" => Some(false),
         "changed" => Some(true),
         _ => None,
@@ -882,6 +897,14 @@ mod tests {
         assert_eq!(position("I agree.\n\nPosition: kept"), Some(false));
         assert_eq!(position("New view.\n`Position: changed`\n"), Some(true));
         assert_eq!(position("No closing line"), None);
+        // Asked where it leaves a proposal too, an answer closes with both lines, in either order.
+        for both in [
+            "No.\n\nHolds: no\n\nPosition: changed",
+            "No.\n**Position: changed**\nHolds: no.",
+        ] {
+            assert_eq!(position(both), Some(true), "{both}");
+            assert_eq!(crate::board::stance(both), Some(false), "{both}");
+        }
     }
 
     #[test]

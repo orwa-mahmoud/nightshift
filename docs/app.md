@@ -65,7 +65,7 @@ changes what an agent does, except the controls you open by clicking the Coordin
 | --- | --- |
 | A desk | One item in hand. Its Builder, Reviewer, Judges or Coordinator sit around it, each with a role and the character it acts as |
 | The paper on the desk | The item's work. A red pen marks findings, a stamp an approval, and the Coordinator collects it once it is merged |
-| Numbered papers and a board | A competition. Votes open only after every candidate was presented, and the trophy comes with the final verdict. A ranked vote shows each round, who left, and where the votes went |
+| Numbered papers and a board | A competition. Votes open only after every candidate was presented, and the trophy comes with the final verdict. A ranked vote shows each round, who left, and where the votes went. Where the Coordinator decides, the board shows what each Judge recommends, and no vote |
 | A dispenser with a level | What is left of one subscription allowance, with its reset time when the host gives it. Tubes lead to the agents that draw on it |
 | An agent by an empty cup | It waits at a usage limit |
 | A grey cup with a question mark | Nobody said which allowance that agent draws on |

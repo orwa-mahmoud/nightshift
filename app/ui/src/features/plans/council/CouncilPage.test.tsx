@@ -114,10 +114,10 @@ describe("a planning council", () => {
     expect(entries[1]).toHaveTextContent("Bo answered question 1 on its own");
     expect(entries[2]).toHaveTextContent("Ana answered question 1 after the others");
     expect(entries[2]).toHaveTextContent("Changed its position");
-    expect(entries[3]).toHaveTextContent("Ana edited the plan from revision rev-1 to rev-2");
+    expect(entries[3]).toHaveTextContent("Ana edited the plan");
     expect(entries[4]).toHaveAttribute("data-flag", "stale");
-    expect(entries[4]).toHaveTextContent("Bo's edit was refused: it was made on revision rev-1, an older one");
-    expect(entries[5]).toHaveTextContent("Bo verified revision rev-2");
+    expect(entries[4]).toHaveTextContent("Bo's edit was refused: it was made on an older version of the plan");
+    expect(entries[5]).toHaveTextContent("Bo verified the plan");
     expect(entries[6]).toHaveTextContent("You decided question 1");
     expect(entries[9]).toHaveAttribute("data-flag", "budget");
     expect(entries[9]).toHaveTextContent("Ana reached its budget at 50,000 tokens and takes no more turns");
@@ -200,6 +200,9 @@ describe("a planning council", () => {
     await userEvent.click(screen.getByRole("button", { name: "Take Bo out of the council" }));
     await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1/participants/p2", method: "DELETE", body: undefined }); });
 
+    // What a participant is told waits behind its own button, so the discussion stays near.
+    expect(screen.queryByRole("combobox", { name: "What Ana is told" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Change: Ana" }));
     await pick("What Ana is told", "Everything said, word for word");
     await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1/participants/p1", method: "PATCH", body: { context: "transcript" } }); });
   });

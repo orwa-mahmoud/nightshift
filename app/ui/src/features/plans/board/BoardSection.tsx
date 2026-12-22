@@ -3,7 +3,7 @@ import { PROPOSAL_SCOPES } from "@contracts/board";
 import type { CouncilParticipant } from "@contracts/council";
 import { MODEL_ROLES } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
-import { Button, Divider, Group, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import { Button, Divider, Group, Select, SimpleGrid, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { useModelChoices } from "@shared/agents/use-agents";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
@@ -47,7 +47,7 @@ const AddProposal = ({ change }: Readonly<{ change: BoardChanger }>) => {
   const ready = title.trim() !== "" && text.trim() !== "" && (scope !== PROPOSAL_SCOPES.section || target.trim() !== "");
   return (
     <Stack gap="xs" data-testid="board-add">
-      <Group grow align="flex-end">
+      <SimpleGrid cols={{ base: 1, sm: scope === PROPOSAL_SCOPES.section ? 3 : 2 }} spacing="xs" style={{ alignItems: "end" }}>
         <TextInput label={t("board.add.title")} value={title} onChange={(event) => { setTitle(event.currentTarget.value); }} />
         <Select
           label={t("board.add.scope")}
@@ -55,10 +55,9 @@ const AddProposal = ({ change }: Readonly<{ change: BoardChanger }>) => {
           value={scope}
           onChange={(value) => { setScope(oneOf(SCOPES, value) ?? PROPOSAL_SCOPES.idea); }}
           allowDeselect={false}
-          comboboxProps={{ withinPortal: false }}
         />
         {scope === PROPOSAL_SCOPES.section && <TextInput label={t("board.add.target")} description={t("board.add.targetHint")} value={target} onChange={(event) => { setTarget(event.currentTarget.value); }} />}
-      </Group>
+      </SimpleGrid>
       <Textarea label={t("board.add.text")} description={t(`board.add.textHints.${scope}`)} value={text} onChange={(event) => { setText(event.currentTarget.value); }} autosize minRows={3} />
       {writtenAsEdits(scope) && (
         <Button size="xs" variant="subtle" style={{ alignSelf: "flex-start" }} onClick={() => { setText(withEditBlock(text)); }}>
@@ -130,15 +129,13 @@ const BoardView = ({ projectId, board, participants, change }: Readonly<{ projec
     <Stack gap="md" data-testid="board" data-revision={board.revision}>
       <Text size="xs" c="dimmed">
         {board.councilId === null ? t("board.alone") : t("board.withCouncil")}
-        {board.planRevision !== null && ` ${t("council.revision", { revision: board.planRevision })}`}
       </Text>
       <Divider label={t("board.workflow.label")} labelPosition="left" />
       <WorkflowEditor stages={board.workflow} name={t("board.workflow.board")} onChange={(stages) => { void workflow.run(() => change({ op: "workflow", stages })); }} />
       <BoardProblem error={workflow.error} />
       <Divider label={t("board.proposals")} labelPosition="left" />
-      {shown.length === 0 ? (
-        <StateView state={{ kind: "empty", message: t("board.empty") }} />
-      ) : (
+      {board.proposals.length === 0 && <StateView state={{ kind: "empty", message: t("board.empty") }} />}
+      {shown.length > 0 && (
         <Stack gap="xs" data-testid="board-proposals">
           {shown.map((proposal, index) => (
             <ProposalCard

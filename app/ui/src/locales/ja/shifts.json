@@ -184,10 +184,16 @@
         "stale": "ジャッジ {{judge}} の投票後に候補が変わったため、再投票が必要です。",
         "invalid": "ジャッジ {{judge}} の票は無効です。",
         "choice": "ジャッジ {{judge}} は候補 {{candidate}} に投票しました。",
-        "ranking": "ジャッジ {{judge}} の順位: {{candidates}}。",
-        "recommends": "ジャッジ {{judge}} は候補 {{candidate}} を推奨しています。",
-        "leftOut": "コーディネーターはジャッジ {{judge}} なしで進めます。"
+        "ranking": "ジャッジ {{judge}} の順位: {{candidates}}。"
       },
+      "advice": {
+        "none": "ジャッジ {{judge}} はまだ候補を推奨していません。",
+        "sealed": "ジャッジ {{judge}} は推奨済みです。推奨は全候補の発表後に公開されます。",
+        "stale": "ジャッジ {{judge}} の推奨後に候補が変わったため、もう一度推奨が必要です。",
+        "invalid": "ジャッジ {{judge}} の推奨は無効です。",
+        "choice": "ジャッジ {{judge}} は候補 {{candidate}} を推奨しています。"
+      },
+      "leftOut": "コーディネーターはジャッジ {{judge}} なしで進めます。",
       "total": "第 {{round}} ラウンド、候補 {{candidate}}、票数: {{votes}}。",
       "eliminated": "候補 {{candidate}} は第 {{round}} ラウンドで脱落しました。",
       "transfer": "ジャッジ {{judge}} の票は候補 {{candidate}} に移ります。",
@@ -215,11 +221,20 @@
       "noWinner": "どの候補も選ばれませんでした。",
       "voteDiffers": "投票では候補 {{candidate}} が優勢でした。",
       "standing": {
-        "none": "未投票",
-        "sealed": "投票済み",
-        "stale": "再投票が必要",
-        "invalid": "無効",
-        "leftOut": "除外"
+        "ballot": {
+          "none": "未投票",
+          "sealed": "投票済み",
+          "stale": "再投票が必要",
+          "invalid": "無効",
+          "leftOut": "除外"
+        },
+        "advice": {
+          "none": "推奨なし",
+          "sealed": "推奨済み",
+          "stale": "再度の推奨が必要",
+          "invalid": "無効",
+          "leftOut": "除外"
+        }
       },
       "withdrawn": "コンペから除外: {{candidates}}。"
     },
@@ -254,8 +269,9 @@
       "presented": "発表",
       "revised": "修正",
       "withdrawn": "コンペから除外",
-      "withoutJudge": "投票なしで続行",
+      "withoutJudge": "このジャッジなしで続行",
       "ballot": "投票",
+      "advice": "候補を推奨",
       "recommended": "推奨",
       "verdict": "最終判定"
     }
@@ -535,7 +551,8 @@
       "majority": "多数決",
       "ranked": "順位投票"
     },
-    "votes": "投票とラウンド"
+    "votes": "投票とラウンド",
+    "advice": "ジャッジの推奨"
   },
   "waitingChanges": {
     "title": "エージェントが変更を求めています",

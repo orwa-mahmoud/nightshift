@@ -91,7 +91,6 @@
     "listFailed": "The councils of this project could not be read.",
     "busy": "Round going on",
     "discussion": "Discussion",
-    "revision": "Plan revision {{revision}}",
     "followsCouncil": "As the council",
     "start": {
       "label": "Start a council",
@@ -217,7 +216,9 @@
       "leaveOf": "Take {{label}} out of the council",
       "add": "Add to the council",
       "newSeat": "the new participant",
-      "characterOf": "Character of {{label}}"
+      "characterOf": "Character of {{label}}",
+      "inGroups": "Groups: {{groups}}",
+      "told": "Is told: {{what}}"
     },
     "entries": {
       "none": "Nothing said yet. Ask the council below.",
@@ -228,10 +229,10 @@
       "answered": "{{participant}} answered question {{question}} after the others",
       "changed": "Changed its position",
       "kept": "Kept its position",
-      "edited": "{{participant}} edited the plan from revision {{from}} to {{to}}",
-      "editRefused": "{{participant}}'s edit was refused: it was made on revision {{from}}, an older one",
+      "edited": "{{participant}} edited the plan",
+      "editRefused": "{{participant}}'s edit was refused: it was made on an older version of the plan",
       "editRefusedHint": "The plan changed after it was read. The participant reads it again before editing.",
-      "verified": "{{participant}} verified revision {{revision}}",
+      "verified": "{{participant}} verified the plan",
       "decided": "{{by}} decided question {{question}}",
       "joined": "{{participant}} joined the council",
       "left": "{{participant}} left the council",
@@ -315,20 +316,19 @@
       "keepForLater": "Keep for later",
       "reopen": "Open again",
       "setAside": "Set aside",
-      "acceptedAt": "In the plan since revision {{revision}}",
-      "acceptedAs": "In the plan since revision {{revision}} as item {{item}}",
       "waiting": "Revision {{revision}} routed for {{stage}} to {{to}}; waiting on {{waiting}}",
       "savedHolds": "The plan as saved still holds it.",
       "savedMissing": "The plan as saved no longer holds all of it. Missing: {{missing}}",
-      "combinedInto": "Combined into {{title}}"
+      "combinedInto": "Combined into {{title}}",
+      "byYou": "Put on the board by you"
     },
     "panels": {
       "revise": "Revise",
       "reviseOf": "Revise {{title}}",
       "route": "Route",
       "routeOf": "Route {{title}}",
-      "compare": "Compare",
-      "compareOf": "Compare the revisions of {{title}}",
+      "compare": "Revisions and answers",
+      "compareOf": "Revisions and answers of {{title}}",
       "workflow": "Stages",
       "workflowOf": "Stages of {{title}}"
     },
@@ -353,20 +353,20 @@
       "send": "Send the latest revision"
     },
     "compare": {
-      "left": "Left",
-      "right": "Right",
-      "leftOf": "Revision of {{title}} on the left",
-      "rightOf": "Revision of {{title}} on the right",
       "revision": "Revision {{number}}",
-      "byAt": "Revision {{number}} by {{by}}, {{at}}",
-      "against": "written against plan revision {{revision}}",
+      "byAt": "Revision {{number}}, {{by}}, {{at}}",
       "noResponses": "Nobody has answered this revision yet.",
       "response": "{{participant}} on {{stage}}",
       "positions": {
         "agrees": "Holds it",
         "disagrees": "Does not hold it",
         "none": "No position"
-      }
+      },
+      "first": "Compare",
+      "second": "With",
+      "firstOf": "Revision of {{title}} to compare",
+      "secondOf": "Revision of {{title}} to compare it with",
+      "earlierPlan": "the plan has changed since"
     },
     "combine": {
       "pick": "Pick {{title}} to combine",
@@ -380,7 +380,7 @@
       "title": "Title",
       "scope": "About",
       "target": "Heading or item",
-      "targetHint": "The plan heading or item id it changes.",
+      "targetHint": "The heading or the item of the plan it changes.",
       "text": "Proposal",
       "textHints": {
         "idea": "The new item, as it would read in the plan.",
@@ -394,37 +394,36 @@
       "label": "Proposed order",
       "none": "The plan has no open items to order.",
       "cycle": "These items wait on one another in a circle: {{items}}",
-      "unmet": "Item {{item}} waits on {{missing}}, which the plan does not have.",
-      "written": "As written in the plan. Move an item to change its place; its id and what it waits on stay as they are.",
+      "written": "As written in the plan. Move an item to change its place; each item still waits for the same ones.",
       "earlier": "Move {{title}} one place earlier",
-      "later": "Move {{title}} one place later"
+      "later": "Move {{title}} one place later",
+      "waitsFor": "waits for {{items}}"
     },
     "launch": {
       "label": "Approval and launch",
-      "hint": "Approving a revision launches nothing. Dispatch it from here, start it by hand from the top of the page, schedule it, or keep it for later.",
-      "notApproved": "No revision of the plan is approved for launch.",
-      "approved": "Revision {{revision}} approved for launch, {{at}}.",
+      "hint": "Approving the plan launches nothing. Dispatch it from here, start it by hand from the top of the page, schedule it, or keep it for later.",
+      "notApproved": "The plan is not approved for launch.",
+      "approved": "Approved for launch, {{at}}.",
       "movedTitle": "The plan changed since its approval",
-      "moved": "You approved revision {{approved}}; the plan is now at revision {{now}}. A dispatch is refused until you approve the plan as it stands, and the refusal lists what changed.",
-      "approve": "Approve revision {{revision}} for launch",
-      "approveNone": "The plan has no revision to approve yet",
+      "moved": "It can be dispatched once you approve it as it stands now.",
+      "approve": "Approve the plan for launch",
       "seat": "Agent the shift starts on",
-      "dispatch": "Dispatch the approved revision",
-      "dispatchedAs": "Revision {{revision}} was dispatched {{at}} as shift",
-      "failed": "Revision {{revision}} could not start: {{failure}}"
+      "dispatch": "Dispatch the approved plan",
+      "dispatchedAs": "The plan was dispatched {{at}} as shift",
+      "failed": "The plan could not start: {{failure}}"
     },
     "problems": {
       "stale": "The board changed since you last read it. It now shows as it stands; make your change again.",
       "refused": "The board refused that: {{detail}}",
-      "planChanged": "The plan moved on to revision {{revision}} since you last read it. The board and the plan now show as they stand; accept again if it still fits.",
-      "approvalOutdated": "The plan changed since the revision you approved, so nothing was dispatched. Approve the plan as it stands to dispatch it. What changed:",
+      "planChanged": "The plan changed since you last read it. The board and the plan now show as they stand; accept again if it still fits.",
+      "approvalOutdated": "The plan changed since you approved it, so nothing was dispatched. Approve the plan as it stands to dispatch it. What changed:",
       "notAuthorized": "No delegation lets the representative do that: {{detail}}"
     },
     "changes": {
       "item": {
-        "added": "Item {{item}} added: {{title}}",
-        "removed": "Item {{item}} removed: {{title}}",
-        "edited": "Item {{item}} edited: {{title}}"
+        "added": "Item added: {{title}}",
+        "removed": "Item removed: {{title}}",
+        "edited": "Item edited: {{title}}"
       },
       "contract": {
         "added": "Text added above the items",

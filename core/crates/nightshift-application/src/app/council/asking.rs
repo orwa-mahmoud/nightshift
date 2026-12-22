@@ -245,7 +245,7 @@ impl Councils {
                 break;
             }
             let changed = self
-                .exchange(id, question, &picked, settings.pace, &|_, _| {})
+                .exchange(id, question, &picked, settings.pace, None, &|_, _| {})
                 .iter()
                 .any(|(_, answer)| domain::position(answer) == Some(true));
             if settings.autonomy != domain::Autonomy::Autonomous || !changed {
@@ -261,14 +261,15 @@ impl Councils {
     }
 
     /// One exchange: each of `picked` is shown the others' latest answers to `question` and asked
-    /// to keep or change its position, in the batches `pace` makes. Each answer is handed to
-    /// `heard` as its batch ends; answers every answer given.
+    /// to keep or change its position, in the batches `pace` makes, ending with `closing` too. Each
+    /// answer is handed to `heard` as its batch ends; answers every answer given.
     pub(super) fn exchange(
         &self,
         id: &str,
         question: usize,
         picked: &[&Participant],
         pace: domain::Pace,
+        closing: Option<&str>,
         heard: &dyn Fn(&str, &str),
     ) -> Vec<(String, String)> {
         let latest = self.latest_answers(id, question);
@@ -278,7 +279,7 @@ impl Councils {
                 .filter(|(p, _)| p != pid)
                 .map(|(p, t)| (self.label_of(id, p), t.clone()))
                 .collect();
-            domain::exchange(&theirs)
+            domain::exchange(&theirs, closing)
         };
         let mut all = Vec::new();
         for batch in domain::batches(picked, pace) {
@@ -292,19 +293,28 @@ impl Councils {
         all
     }
 
-    /// The participants `names` reach, by id, in the council's turn order.
+    /// The participants `names` reach, by id, in the order they are named; a group's in the
+    /// council's turn order.
     ///
     /// # Errors
     /// No such council, or a name that is nobody in it.
     pub fn reach(&self, id: &str, names: &[String]) -> Result<Vec<String>, CouncilError> {
         self.with_council(id, |l| {
-            domain::reached(
-                &l.council.participants(),
-                &Target::Named(names.to_vec()),
-                &l.council.settings,
-            )
-            .map(|ps| ps.iter().map(|p| p.id.clone()).collect())
-            .map_err(|n| CouncilError::Invalid(format!("no participant or group is called {n}")))
+            let everyone = l.council.participants();
+            let mut out: Vec<String> = Vec::new();
+            for name in names {
+                let target = Target::Named(vec![name.clone()]);
+                let found =
+                    domain::reached(&everyone, &target, &l.council.settings).map_err(|n| {
+                        CouncilError::Invalid(format!("no participant or group is called {n}"))
+                    })?;
+                for p in found {
+                    if !out.contains(&p.id) {
+                        out.push(p.id.clone());
+                    }
+                }
+            }
+            Ok(out)
         })
     }
 
@@ -382,8 +392,9 @@ impl Councils {
                 heard(&pid, &answer);
             }
         }
-        if consult.exchange && picked.len() > 1 && !self.stopping(id) {
-            self.exchange(id, question, &picked, consult.pace, &heard);
+        let closing = consult.exchange.as_deref();
+        if closing.is_some() && picked.len() > 1 && !self.stopping(id) {
+            self.exchange(id, question, &picked, consult.pace, closing, &heard);
         }
         self.keep(id);
         consult.heard.ended();

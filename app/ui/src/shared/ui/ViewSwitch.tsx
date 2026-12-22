@@ -49,20 +49,29 @@ const optionLabel = <V extends string>(option: ViewOption<V>, iconsOnly: boolean
 export const ViewSwitch = <V extends string>({ label, value, options, onChange, inBar = false, iconsOnly = false }: Readonly<Props<V>>) => {
   const root = useRef<HTMLDivElement>(null);
   const tight = useIsBarTight() && inBar;
-  // In a bar too narrow for every view, the chosen one is brought into sight. A switch of icons is a tool beside them, and pulls nothing.
+  // Where there is no room for every view, the chosen one is brought into sight. A switch of icons is a tool beside them, and pulls nothing.
   useEffect(() => {
-    if (inBar && !iconsOnly) root.current?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest", inline: "center" });
+    const row = root.current?.parentElement;
+    const chosen = root.current?.querySelector("[data-active]");
+    if (iconsOnly || !row || !chosen) return;
+    if (inBar) {
+      chosen.scrollIntoView({ block: "nearest", inline: "center" });
+      return;
+    }
+    // On a page only the glass around the views scrolls, never the page.
+    const [all, one] = [row.getBoundingClientRect(), chosen.getBoundingClientRect()];
+    row.scrollLeft += one.left + one.width / 2 - (all.left + all.width / 2);
   }, [inBar, iconsOnly, value]);
-  return (
+  const views = (
     <SegmentedControl
       ref={root}
       classNames={{
-        root: classNames(classes.root, inBar ? classes.bar : classes.glass),
+        root: classNames(classes.root, inBar ? classes.bar : classes.plain),
         indicator: classes.indicator,
         label: classNames(classes.label, iconsOnly ? classes.icon : undefined),
         control: classes.control,
       }}
-      style={{ alignSelf: inBar ? "center" : "flex-start" }}
+      style={inBar ? { alignSelf: "center" } : undefined}
       aria-label={label}
       value={value}
       onChange={(chosen) => {
@@ -72,4 +81,5 @@ export const ViewSwitch = <V extends string>({ label, value, options, onChange, 
       data={options.map((option) => ({ value: option.value, label: optionLabel(option, iconsOnly, tight && option.value !== value) }))}
     />
   );
+  return inBar ? views : <div className={classes.glass}>{views}</div>;
 };

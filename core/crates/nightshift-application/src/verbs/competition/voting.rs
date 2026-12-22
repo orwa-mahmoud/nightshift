@@ -134,14 +134,14 @@ impl<'a> Round<'a> {
         let outcome = self.judging.count();
         self.steps.counted(&outcome);
         let mut out = String::new();
-        for line in outcome.rounds_words() {
+        for line in self.judging.count_words(&outcome) {
             put!(out, "count {line}\n");
         }
-        put!(out, "count {}\n", outcome.words());
         if !outcome.missing.is_empty() {
             put!(
                 out,
-                "count No vote from Judge {}.\n",
+                "count No {} from Judge {}.\n",
+                self.strategy.gives(),
                 listed(&outcome.missing)
             );
         }
@@ -605,7 +605,7 @@ pub(super) fn count(a: &Args, it: &Item) -> Result<String, Stop> {
     if !a.without.is_empty() {
         go_on_without(a, it, &mut round)?;
         let out = format!(
-            "ok the Coordinator goes on without the vote of Judge {}\n{}",
+            "ok the Coordinator goes on without Judge {}\n{}",
             listed(&a.without),
             round.count_or_wait()
         );
@@ -620,15 +620,10 @@ pub(super) fn count(a: &Args, it: &Item) -> Result<String, Stop> {
     }
     let outcome = round.judging.count();
     let mut out = String::new();
-    for line in outcome.rounds_words() {
+    for line in round.judging.count_words(&outcome) {
         put!(out, "count {line}\n");
     }
-    put!(
-        out,
-        "count {}\nnext {}\n",
-        outcome.words(),
-        round.next(outcome.authority)
-    );
+    put!(out, "next {}\n", round.next(outcome.authority));
     Ok(out)
 }
 
@@ -772,7 +767,8 @@ fn still_waiting(
     }
     Err(refuse(
         format!(
-            "count no vote on the current candidates from Judge {}",
+            "count no {} on the current candidates from Judge {}",
+            judging.strategy.gives(),
             listed(&waiting)
         ),
         asking(a, it).still_to_come(judging, running),

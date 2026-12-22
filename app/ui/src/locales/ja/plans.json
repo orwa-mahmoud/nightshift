@@ -91,7 +91,6 @@
     "listFailed": "このプロジェクトの評議会を読み取れませんでした。",
     "busy": "ラウンド進行中",
     "discussion": "議論",
-    "revision": "計画のリビジョン {{revision}}",
     "followsCouncil": "評議会と同じ",
     "start": {
       "label": "評議会を開く",
@@ -217,7 +216,9 @@
       "leaveOf": "{{label}} を評議会から外す",
       "add": "評議会に加える",
       "newSeat": "新しい参加者",
-      "characterOf": "{{label}} のキャラクター"
+      "characterOf": "{{label}} のキャラクター",
+      "inGroups": "グループ: {{groups}}",
+      "told": "伝える内容: {{what}}"
     },
     "entries": {
       "none": "まだ発言はありません。下から評議会に質問してください。",
@@ -228,10 +229,10 @@
       "answered": "{{participant}} がほかの参加者の後に質問 {{question}} に回答しました",
       "changed": "立場を変更",
       "kept": "立場を維持",
-      "edited": "{{participant}} が計画をリビジョン {{from}} から {{to}} に編集しました",
-      "editRefused": "{{participant}} の編集は拒否されました。古いリビジョン {{from}} をもとにしていたためです",
+      "edited": "{{participant}} が計画を編集しました",
+      "editRefused": "{{participant}} の編集は拒否されました。古い計画をもとにしていたためです",
       "editRefusedHint": "参加者が読んだ後に計画が変更されました。編集する前にもう一度読み直します。",
-      "verified": "{{participant}} がリビジョン {{revision}} を検証しました",
+      "verified": "{{participant}} が計画を検証しました",
       "decided": "{{by}} が質問 {{question}} を決定しました",
       "joined": "{{participant}} が評議会に参加しました",
       "left": "{{participant}} が評議会から退出しました",
@@ -315,20 +316,19 @@
       "keepForLater": "後で検討",
       "reopen": "もう一度開く",
       "setAside": "見送る",
-      "acceptedAt": "リビジョン {{revision}} から計画に反映",
-      "acceptedAs": "リビジョン {{revision}} から、項目 {{item}} として計画に反映",
       "waiting": "リビジョン {{revision}} を「{{stage}}」のため {{to}} に送りました。{{waiting}} の回答待ちです",
       "savedHolds": "保存済みの計画に残っています。",
       "savedMissing": "保存済みの計画から一部がなくなりました。不足: {{missing}}",
-      "combinedInto": "{{title}} に統合しました"
+      "combinedInto": "{{title}} に統合しました",
+      "byYou": "提案者: あなた"
     },
     "panels": {
       "revise": "改訂",
       "reviseOf": "{{title}} を改訂",
       "route": "送る",
       "routeOf": "{{title}} を送る",
-      "compare": "比較",
-      "compareOf": "{{title}} のリビジョンを比較",
+      "compare": "リビジョンと回答",
+      "compareOf": "{{title}} のリビジョンと回答",
       "workflow": "ステージ",
       "workflowOf": "{{title}} のステージ"
     },
@@ -353,20 +353,20 @@
       "send": "最新のリビジョンを送る"
     },
     "compare": {
-      "left": "左",
-      "right": "右",
-      "leftOf": "左の {{title}} のリビジョン",
-      "rightOf": "右の {{title}} のリビジョン",
       "revision": "リビジョン {{number}}",
       "byAt": "リビジョン {{number}}、{{by}}、{{at}}",
-      "against": "計画のリビジョン {{revision}} をもとに作成",
       "noResponses": "このリビジョンにはまだ回答がありません。",
       "response": "{{participant}}（{{stage}}）",
       "positions": {
         "agrees": "支持する",
         "disagrees": "支持しない",
         "none": "立場の表明なし"
-      }
+      },
+      "first": "比較元",
+      "second": "比較先",
+      "firstOf": "{{title}} の比較元のリビジョン",
+      "secondOf": "{{title}} の比較先のリビジョン",
+      "earlierPlan": "その後、計画が変更されています"
     },
     "combine": {
       "pick": "{{title}} を統合の対象に選ぶ",
@@ -379,7 +379,7 @@
       "title": "タイトル",
       "scope": "対象",
       "target": "見出しまたは項目",
-      "targetHint": "変更する計画の見出し、または項目の ID です。",
+      "targetHint": "変更する計画の見出し、または項目です。",
       "text": "提案",
       "textHints": {
         "idea": "計画に入る形で、新しい項目を書きます。",
@@ -393,37 +393,36 @@
       "label": "提案の順序",
       "none": "並べ替える未完了の項目が計画にありません。",
       "cycle": "これらの項目は互いに待ち合っています: {{items}}",
-      "unmet": "項目 {{item}} は {{missing}} を待っていますが、計画にありません。",
-      "written": "計画に書かれている順序です。項目を動かすと位置だけが変わり、ID と待っている項目は変わりません。",
+      "written": "計画に書かれている順序です。項目を動かすと位置だけが変わり、待っている項目は同じままです。",
       "earlier": "{{title}} を一つ前へ",
-      "later": "{{title}} を一つ後へ"
+      "later": "{{title}} を一つ後へ",
+      "waitsFor": "{{items}} を待ちます"
     },
     "launch": {
       "label": "承認と開始",
-      "hint": "リビジョンを承認しても、何も開始されません。ここから開始するか、ページの上部から手動で開始するか、スケジュールに入れるか、後に残してください。",
-      "notApproved": "開始を承認した計画のリビジョンはありません。",
-      "approved": "リビジョン {{revision}} の開始を {{at}} に承認しました。",
+      "hint": "計画を承認しても、何も開始されません。ここから開始するか、ページの上部から手動で開始するか、スケジュールに入れるか、後に残してください。",
+      "notApproved": "計画の開始はまだ承認されていません。",
+      "approved": "{{at}} に開始を承認しました。",
       "movedTitle": "承認後に計画が変更されました",
-      "moved": "承認したのはリビジョン {{approved}} ですが、計画は現在リビジョン {{now}} です。現在の計画を承認するまで開始できません。変更点は拒否のメッセージに表示されます。",
-      "approve": "リビジョン {{revision}} の開始を承認",
-      "approveNone": "承認できる計画のリビジョンがまだありません",
+      "moved": "現在の計画を承認すると開始できます。",
+      "approve": "計画の開始を承認",
       "seat": "シフトを開始するエージェント",
-      "dispatch": "承認済みのリビジョンを開始",
-      "dispatchedAs": "リビジョン {{revision}} を {{at}} に開始しました。シフト:",
-      "failed": "リビジョン {{revision}} を開始できませんでした: {{failure}}"
+      "dispatch": "承認済みの計画を開始",
+      "dispatchedAs": "計画を {{at}} に開始しました。シフト:",
+      "failed": "計画を開始できませんでした: {{failure}}"
     },
     "problems": {
       "stale": "最後に読み込んだ後でボードが変更されました。現在の内容を表示しています。もう一度変更してください。",
       "refused": "ボードが拒否しました: {{detail}}",
-      "planChanged": "最後に読み込んだ後で、計画がリビジョン {{revision}} に進みました。ボードと計画は現在の内容を表示しています。問題がなければ、もう一度承認してください。",
+      "planChanged": "最後に読み込んだ後で計画が変更されました。ボードと計画は現在の内容を表示しています。問題がなければ、もう一度承認してください。",
       "approvalOutdated": "承認した後に計画が変更されたため、開始しませんでした。開始するには現在の計画を承認してください。変更点:",
       "notAuthorized": "代表にこの操作を許可する委任がありません: {{detail}}"
     },
     "changes": {
       "item": {
-        "added": "項目 {{item}} を追加: {{title}}",
-        "removed": "項目 {{item}} を削除: {{title}}",
-        "edited": "項目 {{item}} を編集: {{title}}"
+        "added": "追加された項目: {{title}}",
+        "removed": "削除された項目: {{title}}",
+        "edited": "編集された項目: {{title}}"
       },
       "contract": {
         "added": "項目の上に本文を追加",

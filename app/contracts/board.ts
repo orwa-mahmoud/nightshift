@@ -112,13 +112,14 @@ export interface PlanChange {
   readonly title: string;
 }
 
-/** A proposed order of the plan's open items, each with why it goes where it does. */
+/** A proposed order of the plan's open items. An item is named by its number: the one its title carries, else its place in the plan. */
 export interface SequencePreview {
-  readonly order: readonly { readonly itemId: string; readonly title: string; readonly reason: string }[];
-  /** Items that wait on one another in a circle, by id. */
-  readonly cycles: readonly (readonly string[])[];
-  /** Items that name one that is not in the plan, or an open one written after them. */
-  readonly unmet: readonly { readonly itemId: string; readonly missing: string }[];
+  /** Each item, with the open items it waits for. */
+  readonly order: readonly { readonly itemId: string; readonly number: number; readonly title: string; readonly after: readonly number[] }[];
+  /** Items that wait on one another in a circle. */
+  readonly cycles: readonly (readonly number[])[];
+  /** Items that wait for one that is not in the plan, or, `later`, for an open one written after them. */
+  readonly unmet: readonly { readonly item: number; readonly waitsFor: number; readonly later: boolean }[];
 }
 
 export interface BoardDetail {
@@ -152,9 +153,9 @@ export type BoardChange =
   | { readonly op: "accept"; readonly id: string; readonly planRevision: string; readonly boardRevision: number }
   /**
    * Move the plan's open item `itemId` to place `to` among the plan's open items, from 0, by rewriting
-   * the plan from the plan revision named: its whole block moves, every id, `After` line, assignment
-   * and link stays as written, and closed items keep their places. The sequence preview after it
-   * flags any item now written before one it comes after.
+   * the plan from the plan revision named: its whole block moves, every id, assignment and link stays
+   * as written, what waits for it still does, and closed items keep their places. The sequence
+   * preview after it flags any item now written before one it comes after.
    */
   | { readonly op: "moveItem"; readonly itemId: string; readonly to: number; readonly planRevision: string; readonly boardRevision: number }
   /** Combine proposals into one new proposal; the originals are set aside with a link to it. */

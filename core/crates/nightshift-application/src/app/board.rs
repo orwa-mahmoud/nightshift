@@ -507,7 +507,7 @@ impl Boards {
         let (independent, exchange, pace) = asking(mode);
         let asked = board
             .proposal(id)
-            .map(|p| domain::ask(stage, p, plan.map(|p| p.revision.as_str()), independent))
+            .map(|p| domain::ask(stage, p, independent))
             .map_err(|_| BoardError::Unknown(id.to_owned()))?;
         // The route is kept before anyone is asked, so no answer comes before it.
         self.keep(key, board)?;
@@ -525,7 +525,7 @@ impl Boards {
                 action: action_of(stage),
                 by: delegation_requester(),
                 independent,
-                exchange,
+                exchange: exchange.then(domain::ask_stance),
                 pace,
                 heard,
             },
@@ -552,15 +552,17 @@ impl Boards {
             .clone();
         if p.state == State::Accepted {
             return Err(BoardError::Invalid(format!(
-                "{} is in the plan already, since revision {}",
-                p.title,
-                p.accepted_revision.unwrap_or_default()
+                "{} is in the plan already",
+                p.title
             )));
         }
         if let Some(into) = &p.combined_into {
+            let into = board
+                .proposal(into)
+                .map_err(|_| BoardError::Unknown(into.clone()))?;
             return Err(BoardError::Invalid(format!(
-                "{} was combined into the proposal {into}; accept that one",
-                p.title
+                "{} was combined into {}; accept that one",
+                p.title, into.title
             )));
         }
         let plan = self.current_plan(key, board, plan, named)?;

@@ -9,6 +9,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::decision::capitalised;
 use crate::judging::{self, Judging, Strategy, UnknownStrategy, Unworkable};
 use crate::written_list;
 
@@ -482,7 +483,11 @@ pub fn judging_text(j: &Judging) -> String {
             put!(out, "- {}\n", one_line(&line));
         }
     }
-    out.push_str("\n| Judge | On | Vote | Why |\n| ---: | --- | --- | --- |\n");
+    let given = capitalised(j.strategy.gives());
+    put!(
+        out,
+        "\n| Judge | On | {given} | Why |\n| ---: | --- | --- | --- |\n"
+    );
     for (n, seat) in &j.judges {
         put!(
             out,
@@ -502,7 +507,7 @@ pub fn judging_text(j: &Judging) -> String {
     }
     let aside = j.set_aside_words(&outcome);
     if !aside.is_empty() {
-        out.push_str("\nBallots that do not count:\n\n");
+        put!(out, "\n{given}s that do not count:\n\n");
         for line in aside {
             put!(out, "- {}\n", one_line(&line));
         }

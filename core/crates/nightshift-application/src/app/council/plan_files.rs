@@ -4,7 +4,7 @@ use std::path::Path;
 
 use nightshift_infra::plans as folders;
 
-use super::super::{plans, verbs};
+use super::super::{plans, records, verbs};
 
 /// A plan's text and the revision it is at.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +36,12 @@ pub trait PlanFiles: Send + Sync {
     /// # Errors
     /// The project's records cannot be read.
     fn key_of(&self, project: &Path, identity: &str) -> Result<Option<String>, String>;
+    /// What the plan is called now, by its folder's name or its identity: while it waits, and once
+    /// it is a shift, live or filed. `None` when no plan and no shift is that one.
+    ///
+    /// # Errors
+    /// The project's records cannot be read.
+    fn title(&self, project: &Path, plan: &str) -> Result<Option<String>, String>;
     /// # Errors
     /// No such plan, or it cannot be read.
     fn read(&self, project: &Path, key: &str) -> Result<PlanText, String>;
@@ -84,6 +90,14 @@ impl PlanFiles for NsPlans {
 
     fn key_of(&self, project: &Path, identity: &str) -> Result<Option<String>, String> {
         Ok(folders::of_identity(&site(project)?, identity).map(|w| w.key))
+    }
+
+    fn title(&self, project: &Path, plan: &str) -> Result<Option<String>, String> {
+        let site = site(project)?;
+        if let Some(waiting) = folders::find(&site, plan) {
+            return Ok(Some(waiting.title(&site)));
+        }
+        records::title_of_started(project, plan).map_err(|e| format!("{e:?}"))
     }
 
     fn read(&self, project: &Path, key: &str) -> Result<PlanText, String> {

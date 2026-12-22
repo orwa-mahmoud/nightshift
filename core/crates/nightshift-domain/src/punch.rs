@@ -514,6 +514,17 @@ pub fn shift_name(text: &str) -> String {
         .map_or_default(|c| c[2].to_owned())
 }
 
+/// The shift's name from the list's title, or `otherwise` when the list names none.
+#[must_use]
+pub fn shift_name_or(text: &str, otherwise: &str) -> String {
+    let name = shift_name(text);
+    if name.is_empty() {
+        otherwise.to_owned()
+    } else {
+        name
+    }
+}
+
 /// The list under another title: its own title line replaced, or one put above a list with none.
 #[must_use]
 pub fn titled(text: &str, name: &str) -> String {

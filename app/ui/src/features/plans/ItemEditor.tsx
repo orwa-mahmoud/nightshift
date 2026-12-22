@@ -8,6 +8,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChangedSince } from "./ChangedSince";
 import { PLAN_ACTIONS } from "./action-keys";
+import { plainTitle } from "./item-title";
 
 /** The parts of an item in the form, in the order an item holds them. */
 export const ITEM_PARTS = ["what", ...ITEM_FIELDS] as const;
@@ -15,11 +16,9 @@ export type ItemPart = (typeof ITEM_PARTS)[number];
 
 type Fields = Readonly<Record<ItemPart | "title", string>>;
 
-/** The number a title opens with, which the plan keeps and the form leaves out. */
-const NUMBER = /^\d+[.)]\s+/;
-
+/** An item as the form holds it: the number its title opens with stays the plan's, and is left out. */
 const fieldsOf = (item: PlanItem | null): Fields => ({
-  title: (item?.title ?? "").replace(NUMBER, ""),
+  title: plainTitle(item?.title ?? ""),
   what: item?.what ?? "",
   verify: item?.verify ?? "",
   evidence: item?.evidence ?? "",

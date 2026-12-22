@@ -360,6 +360,41 @@ pub fn filed_shifts(table: &LayoutTable, project: &Path) -> Result<Vec<Filed>, R
     Ok(out)
 }
 
+/// What the shift that `plan` became is called, live or filed: the one that keeps that plan's
+/// identity, else the only one that had that name while it was live. `None` when there is none.
+///
+/// # Errors
+/// A record is there but cannot be read.
+pub fn title_of_started(project: &Path, plan: &str) -> Result<Option<String>, RecordError> {
+    let table = layout()?;
+    let folder = project.join(STATE_FOLDER).join(shared(&table, "shifts")?);
+    let live = folder_names(&folder)?;
+    let filed = filed_shifts(&table, project)?;
+    let titled = |dir: &Path| -> Result<Option<String>, RecordError> {
+        let list = text(&in_folder(&table, dir, "punch-list")?)?;
+        Ok(records::punch_title(list.as_deref()))
+    };
+    let all = live.iter().map(|name| folder.join(name));
+    for dir in all.chain(filed.iter().map(|f| f.dir.clone())) {
+        let kept =
+            nightshift_infra::plans::identity_at(&in_folder(&table, &dir, "shift-identity")?);
+        if kept.is_some_and(|i| i.id == plan) {
+            return titled(&dir);
+        }
+    }
+    let mut called: Vec<PathBuf> = Vec::new();
+    called.extend(live.iter().filter(|n| *n == plan).map(|n| folder.join(n)));
+    for shift in filed {
+        if shift.live_name(&table)? == plan {
+            called.push(shift.dir);
+        }
+    }
+    match called.as_slice() {
+        [only] => titled(only),
+        _ => Ok(None),
+    }
+}
+
 /// The shift among `called` whose identity is `identity`; `None` when none has it.
 fn with_identity(called: Vec<Filed>, identity: &str) -> Result<Option<Filed>, RecordError> {
     for filed in called {

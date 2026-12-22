@@ -254,7 +254,7 @@ export class Shows {
 
   #begin(kind: SceneKind, deskId: string, itemId: string): DeskScene {
     if (kind === SCENES.review) return new DeskReview(deskId, itemId, this.host, this.group);
-    const words: BoardWords = { say: (fact) => this.#words?.say(fact) ?? "", judge: (number) => this.#words?.judge(number) ?? "", ballot: (status) => this.#words?.ballot(status) ?? "" };
+    const words: BoardWords = { say: (fact) => this.#words?.say(fact) ?? "", judge: (number) => this.#words?.judge(number) ?? "", ballot: (status, strategy) => this.#words?.ballot(status, strategy) ?? "" };
     return new DeskCompetition(deskId, itemId, this.host, words, this.group);
   }
 

@@ -13,9 +13,9 @@ import type { BoardChanger } from "./use-board";
 import { usePendingCall } from "@shared/hooks/use-pending-call";
 
 /**
- * Approval and launch, kept apart: approving a revision launches nothing, and a dispatch starts the
- * approved revision once through the plan's Start. A plan changed since its approval says so here,
- * before anything acts on the old approval; the run a dispatch started is linked, or why it failed.
+ * Approval and launch, kept apart: approving the plan launches nothing, and a dispatch starts the
+ * plan as it was approved, once, through the plan's Start. A plan changed since its approval is told
+ * before anything acts on the old approval; the shift a dispatch started is linked, or why it failed.
  */
 export const LaunchPanel = ({ projectId, board, change, choices }: Readonly<{ projectId: string; board: BoardDetail; change: BoardChanger; choices: readonly { value: string; label: string }[] }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
@@ -25,6 +25,11 @@ export const LaunchPanel = ({ projectId, board, change, choices }: Readonly<{ pr
   const dispatch = usePendingCall("board.dispatch");
   const { approved, dispatched, planRevision } = board;
   const moved = approved !== null && planRevision !== null && approved.revision !== planRevision;
+  const approveIt = () => {
+    if (planRevision === null) return;
+    // An approval answers the refusal of a dispatch made before it.
+    void approve.run(() => change({ op: "approve", planRevision })).then((done) => { if (done) dispatch.clear(); });
+  };
   const send = () => {
     if (seat === null || planRevision === null) return;
     const { host, model, effort } = startSeatOfChoice(seat);
@@ -36,20 +41,20 @@ export const LaunchPanel = ({ projectId, board, change, choices }: Readonly<{ pr
       {approved === null ? (
         <Text size="sm">{t("board.launch.notApproved")}</Text>
       ) : (
-        <Text size="sm" data-testid="board-approved">{t("board.launch.approved", { revision: approved.revision, at: format.dateTime(approved.at) })}</Text>
+        <Text size="sm" data-testid="board-approved">{t("board.launch.approved", { at: format.dateTime(approved.at) })}</Text>
       )}
       {moved && (
         <Alert color="yellow" variant="light" data-testid="board-changed-scope" title={t("board.launch.movedTitle")}>
-          {t("board.launch.moved", { approved: approved.revision, now: planRevision })}
+          {t("board.launch.moved")}
         </Alert>
       )}
-      <Button size="xs" variant="light" style={{ alignSelf: "flex-start" }} disabled={planRevision === null || (approved !== null && !moved)} loading={approve.pending} onClick={() => { if (planRevision !== null) void approve.run(() => change({ op: "approve", planRevision })); }}>
-        {planRevision === null ? t("board.launch.approveNone") : t("board.launch.approve", { revision: planRevision })}
+      <Button size="xs" variant="light" style={{ alignSelf: "flex-start" }} disabled={planRevision === null || (approved !== null && !moved)} loading={approve.pending} onClick={approveIt}>
+        {t("board.launch.approve")}
       </Button>
       <BoardProblem error={approve.error} />
       {approved !== null && (
         <Group align="flex-end" gap="xs">
-          <Select size="xs" label={t("board.launch.seat")} data={[...choices]} value={seat} onChange={setSeat} searchable comboboxProps={{ withinPortal: false }} style={{ flex: 1, minInlineSize: 200 }} />
+          <Select size="xs" label={t("board.launch.seat")} data={[...choices]} value={seat} onChange={setSeat} searchable style={{ flex: 1, minInlineSize: 200 }} />
           <Button size="xs" disabled={seat === null || planRevision === null} loading={dispatch.pending} onClick={send}>
             {t("board.launch.dispatch")}
           </Button>
@@ -60,13 +65,13 @@ export const LaunchPanel = ({ projectId, board, change, choices }: Readonly<{ pr
         <Stack gap={4} data-testid="board-dispatched">
           {dispatched.shift !== null && (
             <Text size="sm">
-              {t("board.launch.dispatchedAs", { revision: dispatched.revision, at: format.dateTime(dispatched.at) })}{" "}
+              {t("board.launch.dispatchedAs", { at: format.dateTime(dispatched.at) })}{" "}
               <Anchor component={Link} to={projectShiftPath(projectId, dispatched.shift)} size="sm">
                 {dispatched.shift}
               </Anchor>
             </Text>
           )}
-          {dispatched.failure !== null && <Text size="sm" c="red">{t("board.launch.failed", { revision: dispatched.revision, failure: dispatched.failure })}</Text>}
+          {dispatched.failure !== null && <Text size="sm" c="red">{t("board.launch.failed", { failure: dispatched.failure })}</Text>}
         </Stack>
       )}
     </Stack>

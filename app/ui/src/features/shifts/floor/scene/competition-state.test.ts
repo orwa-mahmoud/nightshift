@@ -83,7 +83,7 @@ describe("a competition at a moment", () => {
     const tie = competition("ranked", 2, 3, [presented(1), presented(2), voted(1, { ranking: [1, 2] }, 2), voted(2, { ranking: [2, 1] }, 2), counted({ finding: "tied-last", tied: [1, 2], needed: 2, missing: [3] })]);
     expect(factNames(tie, 5)).toEqual(expect.arrayContaining(["pending.coordinator", "tied", "ballot.none"]));
     const advice = competition("coordinator", 2, 1, [presented(1), presented(2), voted(1, { choice: 2 }, 2), counted({}), verdict({ by: "coordinator", winner: 1, parts: [] })]);
-    expect(factNames(advice, 4)).toEqual(expect.arrayContaining(["pending.coordinator", "ballot.recommends"]));
+    expect(factNames(advice, 4)).toEqual(expect.arrayContaining(["pending.coordinator", "advice.choice"]));
     expect(at(advice, 5).resolution).toMatchObject({ kind: "final", choice: { by: "coordinator", winner: 1 } });
   });
 

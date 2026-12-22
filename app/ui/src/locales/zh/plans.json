@@ -91,7 +91,6 @@
     "listFailed": "无法读取这个项目的评议会。",
     "busy": "正在进行一轮讨论",
     "discussion": "讨论",
-    "revision": "计划修订版 {{revision}}",
     "followsCouncil": "与评议会相同",
     "start": {
       "label": "召开评议会",
@@ -217,7 +216,9 @@
       "leaveOf": "将{{label}}移出评议会",
       "add": "加入评议会",
       "newSeat": "新的参与者",
-      "characterOf": "{{label}} 的角色"
+      "characterOf": "{{label}} 的角色",
+      "inGroups": "分组：{{groups}}",
+      "told": "获知内容：{{what}}"
     },
     "entries": {
       "none": "还没有人发言。请在下方向评议会提问。",
@@ -228,10 +229,10 @@
       "answered": "{{participant}}在其他人之后回答了问题 {{question}}",
       "changed": "改变了立场",
       "kept": "保持了立场",
-      "edited": "{{participant}}将计划从修订版 {{from}} 编辑为 {{to}}",
-      "editRefused": "{{participant}}的编辑被拒绝：它基于较旧的修订版 {{from}}",
+      "edited": "{{participant}}编辑了计划",
+      "editRefused": "{{participant}}的编辑被拒绝：它基于较旧的计划",
       "editRefusedHint": "参与者读取计划后，计划又有更改。参与者会重新读取后再编辑。",
-      "verified": "{{participant}}验证了修订版 {{revision}}",
+      "verified": "{{participant}}验证了计划",
       "decided": "{{by}}就问题 {{question}} 作出了决定",
       "joined": "{{participant}}加入了评议会",
       "left": "{{participant}}离开了评议会",
@@ -315,20 +316,19 @@
       "keepForLater": "留待以后",
       "reopen": "重新打开",
       "setAside": "搁置",
-      "acceptedAt": "自修订版 {{revision}} 起已写入计划",
-      "acceptedAs": "自修订版 {{revision}} 起已写入计划，成为条目 {{item}}",
       "waiting": "修订版 {{revision}} 已送交 {{to}} 进行“{{stage}}”，正在等待 {{waiting}}",
       "savedHolds": "已保存的计划仍包含它。",
       "savedMissing": "已保存的计划不再包含它的全部。缺少：{{missing}}",
-      "combinedInto": "已合并到“{{title}}”"
+      "combinedInto": "已合并到“{{title}}”",
+      "byYou": "由你提出"
     },
     "panels": {
       "revise": "修订",
       "reviseOf": "修订“{{title}}”",
       "route": "送交",
       "routeOf": "送交“{{title}}”",
-      "compare": "比较",
-      "compareOf": "比较“{{title}}”的修订版",
+      "compare": "修订版和回答",
+      "compareOf": "“{{title}}”的修订版和回答",
       "workflow": "阶段",
       "workflowOf": "“{{title}}”的阶段"
     },
@@ -353,20 +353,20 @@
       "send": "发送最新修订版"
     },
     "compare": {
-      "left": "左",
-      "right": "右",
-      "leftOf": "左侧的“{{title}}”修订版",
-      "rightOf": "右侧的“{{title}}”修订版",
       "revision": "修订版 {{number}}",
       "byAt": "修订版 {{number}}，{{by}}，{{at}}",
-      "against": "基于计划修订版 {{revision}} 编写",
       "noResponses": "还没有人回应这个修订版。",
       "response": "{{participant}} · {{stage}}",
       "positions": {
         "agrees": "支持",
         "disagrees": "不支持",
         "none": "未表态"
-      }
+      },
+      "first": "比较",
+      "second": "对比",
+      "firstOf": "要比较的“{{title}}”修订版",
+      "secondOf": "用来对比的“{{title}}”修订版",
+      "earlierPlan": "此后计划有更改"
     },
     "combine": {
       "pick": "选择“{{title}}”进行合并",
@@ -379,7 +379,7 @@
       "title": "标题",
       "scope": "关于",
       "target": "标题或条目",
-      "targetHint": "要更改的计划标题或条目 ID。",
+      "targetHint": "要更改的计划标题或条目。",
       "text": "提案",
       "textHints": {
         "idea": "新条目在计划中的写法。",
@@ -393,37 +393,36 @@
       "label": "建议的顺序",
       "none": "计划中没有需要排序的未完成条目。",
       "cycle": "这些条目循环等待：{{items}}",
-      "unmet": "条目 {{item}} 等待 {{missing}}，但计划中没有它。",
-      "written": "按计划中的原样显示。移动条目只改变位置，其 ID 和等待关系保持不变。",
+      "written": "按计划中的原样显示。移动条目只改变它的位置，每个条目等待的条目不变。",
       "earlier": "将“{{title}}”提前一位",
-      "later": "将“{{title}}”推后一位"
+      "later": "将“{{title}}”推后一位",
+      "waitsFor": "等待 {{items}}"
     },
     "launch": {
       "label": "批准与启动",
-      "hint": "批准修订版不会启动任何工作。你可以在这里派发、在页面顶部手动开始、设为定时任务，或留待以后。",
-      "notApproved": "还没有批准启动的计划修订版。",
-      "approved": "修订版 {{revision}} 已于 {{at}} 批准启动。",
+      "hint": "批准计划不会启动任何工作。你可以在这里派发、在页面顶部手动开始、设为定时任务，或留待以后。",
+      "notApproved": "计划尚未批准启动。",
+      "approved": "已于 {{at}} 批准启动。",
       "movedTitle": "计划在批准后有更改",
-      "moved": "你批准的是修订版 {{approved}}，计划现在是修订版 {{now}}。在你批准当前计划之前无法派发，届时会列出更改内容。",
-      "approve": "批准启动修订版 {{revision}}",
-      "approveNone": "计划还没有可批准的修订版",
+      "moved": "批准当前计划后即可派发。",
+      "approve": "批准启动计划",
       "seat": "开始班次所用的智能体",
-      "dispatch": "派发已批准的修订版",
-      "dispatchedAs": "修订版 {{revision}} 已于 {{at}} 派发，班次为",
-      "failed": "修订版 {{revision}} 无法开始：{{failure}}"
+      "dispatch": "派发已批准的计划",
+      "dispatchedAs": "计划已于 {{at}} 派发，班次为",
+      "failed": "计划无法开始：{{failure}}"
     },
     "problems": {
       "stale": "提案板在你上次查看后有更改。现在显示的是最新内容，请重新进行更改。",
       "refused": "提案板拒绝了这项操作：{{detail}}",
-      "planChanged": "计划在你上次查看后已更新为修订版 {{revision}}。提案板和计划现在显示的是最新内容；如果仍然合适，请再次接受。",
+      "planChanged": "计划在你上次查看后有更改。提案板和计划现在显示的是最新内容；如果仍然合适，请再次接受。",
       "approvalOutdated": "计划在你批准后有更改，因此没有派发。请批准当前计划后再派发。更改内容：",
       "notAuthorized": "没有委托允许代表执行这项操作：{{detail}}"
     },
     "changes": {
       "item": {
-        "added": "添加了条目 {{item}}：{{title}}",
-        "removed": "移除了条目 {{item}}：{{title}}",
-        "edited": "编辑了条目 {{item}}：{{title}}"
+        "added": "添加了条目：{{title}}",
+        "removed": "移除了条目：{{title}}",
+        "edited": "编辑了条目：{{title}}"
       },
       "contract": {
         "added": "在条目上方添加了文本",

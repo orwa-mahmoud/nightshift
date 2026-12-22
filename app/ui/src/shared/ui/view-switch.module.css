@@ -4,8 +4,12 @@
   gap: 2px;
 }
 
-/* On its own over the page: a glass bar. */
+/* On its own over the page: a glass bar, which scrolls within itself where the page is narrower. */
 .glass {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
   border-radius: calc(14px * var(--app-corner-scale, 1));
   background: var(--surface-glass);
   backdrop-filter: var(--surface-blur);
@@ -13,6 +17,9 @@
   border: var(--surface-border);
   box-shadow: var(--surface-shadow);
 }
+
+/* The views in that glass show it through. */
+.plain { background: none; }
 
 /* Inside the page bar, which is glass already: a flat well. */
 .bar {

@@ -17,6 +17,7 @@ use nightshift_domain::chat::Purpose;
 use nightshift_domain::council::{
     self as domain, Action, Context, Entry, Participant, Replace, Settings, Target, Tools,
 };
+use nightshift_domain::punch::shift_name_or;
 use nightshift_infra::app_store::{AppStore, Lazy};
 
 use super::catalog::Sink;
@@ -114,6 +115,7 @@ struct Council {
     plan_key: String,
     /// The plan's identity; `None` for one kept before councils recorded it, whose plan is gone.
     plan: Option<String>,
+    /// The plan's title when the council started: its name once the plan is gone.
     title: String,
     created_at: String,
     settings: Settings,
@@ -301,8 +303,9 @@ pub struct Consult {
     pub by: String,
     /// No one sees another's answer before giving its own.
     pub independent: bool,
-    /// After the first answers, one exchange in which each sees the others'.
-    pub exchange: bool,
+    /// After the first answers, one exchange in which each sees the others', and what its answer is
+    /// asked to end with; none for no exchange.
+    pub exchange: Option<String>,
     pub pace: domain::Pace,
     pub heard: Arc<dyn Heard>,
 }
@@ -486,18 +489,23 @@ impl Councils {
     /// Every participant given the character `id`, as it was when it was given: newest first.
     #[must_use]
     pub fn bound_to(&self, id: &str) -> Vec<Work> {
-        let all = self.lock();
-        let work = all
-            .values()
-            .flat_map(|l| {
-                let c = &l.council;
+        let holds = |c: &Council| {
+            c.members
+                .iter()
+                .any(|m| m.character.as_ref().is_some_and(|b| b.id == id))
+        };
+        let work = self
+            .those(holds)
+            .iter()
+            .flat_map(|(c, _)| {
+                let title = self.title(c);
                 c.members.iter().filter_map(move |m| {
                     let b = m.character.as_ref().filter(|b| b.id == id)?;
                     Some(Work {
                         kind: WorkKind::Participant,
                         id: m.p.id.clone(),
                         council: Some(c.id.clone()),
-                        title: format!("{} · {}", c.title, m.p.label),
+                        title: format!("{title} · {}", m.p.label),
                         host: m.seat.host.clone(),
                         model: m.seat.model.clone(),
                         name_then: b.name.clone(),
@@ -526,10 +534,11 @@ impl Councils {
             .map_err(|e| CouncilError::Store(format!("{e:?}")))?
             .ok_or_else(|| CouncilError::Unknown(project_id.to_owned()))?;
         let project_path = PathBuf::from(&project.path);
-        self.plans
+        let plan = self
+            .plans
             .read(&project_path, plan_key)
             .map_err(|_| CouncilError::Unknown(plan_key.to_owned()))?;
-        let plan = self
+        let identity = self
             .plans
             .identity(&project_path, plan_key)
             .map_err(CouncilError::Store)?;
@@ -550,8 +559,8 @@ impl Councils {
             project_id: project_id.to_owned(),
             project: project_path,
             plan_key: plan_key.to_owned(),
-            plan,
-            title: format!("{} · {plan_key}", project.name),
+            plan: identity,
+            title: shift_name_or(&plan.text, plan_key),
             created_at: now(),
             settings,
             members,
@@ -576,19 +585,37 @@ impl Councils {
     #[must_use]
     pub fn list(&self, project_id: Option<&str>) -> Vec<Value> {
         self.follow_plans(|c| c.plan.is_some() && project_id.is_none_or(|p| c.project_id == p));
-        let all = self.lock();
-        let mut out: Vec<(&String, Value)> = all
-            .values()
-            .filter(|l| project_id.is_none_or(|p| l.council.project_id == p))
-            .map(|l| (&l.council.created_at, Self::summary(l)))
-            .collect();
-        out.sort_by(|a, b| b.0.cmp(a.0));
-        out.into_iter().map(|(_, v)| v).collect()
+        let mut all = self.those(|c| project_id.is_none_or(|p| c.project_id == p));
+        all.sort_by(|(a, _), (b, _)| b.created_at.cmp(&a.created_at));
+        all.iter().map(|(c, busy)| self.summary(c, *busy)).collect()
     }
 
-    fn summary(l: &Live) -> Value {
-        let c = &l.council;
-        json!({ "id": c.id, "projectId": c.project_id, "planKey": c.plan_key, "title": c.title, "createdAt": c.created_at, "busy": l.busy })
+    /// The councils `wanted` picks as they stand, each with whether a round is going on.
+    fn those(&self, wanted: impl Fn(&Council) -> bool) -> Vec<(Council, bool)> {
+        self.lock()
+            .values()
+            .filter(|l| wanted(&l.council))
+            .map(|l| (l.council.clone(), l.busy))
+            .collect()
+    }
+
+    /// What the council is called: what its plan is called now, a shift's title once it started;
+    /// the title it had at the council's start when neither is there any more.
+    fn title(&self, c: &Council) -> String {
+        self.plans
+            .title(&c.project, c.plan_name())
+            .unwrap_or_else(|why| {
+                eprintln!(
+                    "ns ui: what the plan of the planning council {} is called could not be read: {why}",
+                    c.id
+                );
+                None
+            })
+            .unwrap_or_else(|| c.title.clone())
+    }
+
+    fn summary(&self, c: &Council, busy: bool) -> Value {
+        json!({ "id": c.id, "projectId": c.project_id, "planKey": c.plan_key, "title": self.title(c), "createdAt": c.created_at, "busy": busy })
     }
 
     /// A council as the screens show it.
@@ -597,9 +624,8 @@ impl Councils {
     /// No such council.
     pub fn detail(&self, id: &str) -> Result<Value, CouncilError> {
         self.follow_plans(|c| c.id == id);
-        let (summary, council, answering) = self.with_council(id, |l| {
-            Ok((Self::summary(l), l.council.clone(), l.answering.clone()))
-        })?;
+        let (council, busy, answering) =
+            self.with_council(id, |l| Ok((l.council.clone(), l.busy, l.answering.clone())))?;
         let editors: BTreeSet<String> =
             domain::editors(&council.participants(), &council.settings.editing)
                 .iter()
@@ -643,7 +669,7 @@ impl Councils {
             .map(|(h, n)| (h, json!(n)))
             .collect();
         Ok(json!({
-            "council": summary,
+            "council": self.summary(&council, busy),
             "settings": council.settings.to_json(),
             "participants": participants,
             "entries": council.entries.iter().map(|(e, at)| record::entry_json(e, at)).collect::<Vec<_>>(),
@@ -824,7 +850,7 @@ impl Councils {
         }
         let note = format!(
             "council {} · question {question}: {} · {} · decided: {}",
-            council.title,
+            self.title(&council),
             one_line(&asked),
             positions.join(" | "),
             one_line(text)

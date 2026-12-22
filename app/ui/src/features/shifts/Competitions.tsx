@@ -8,7 +8,7 @@ import { useSeatName } from "@shared/agents/use-seat-name";
 import { fillPath } from "@shared/api/paths";
 import { recordFileUrl } from "@shared/records/paths";
 import { withKeys } from "@shared/ui/keys";
-import { STRATEGIES } from "@contracts/timeline";
+import { STRATEGIES, type Strategy } from "@contracts/timeline";
 import classes from "./competitions.module.css";
 import { useSceneWords } from "./floor/floor-words";
 import { votesOf } from "./votes";
@@ -194,8 +194,8 @@ const Judges = ({ projectId, competition }: Readonly<{ projectId: string; compet
   );
 };
 
-/** What the Judges' vote has come to, then each ballot and round, in the words the floor uses. */
-const Votes = ({ result, count }: Readonly<NonNullable<ReturnType<typeof votesOf>>>) => {
+/** What the Judges' word has come to, then each vote and round or each recommendation, in the words the floor uses. */
+const Votes = ({ strategy, result, count }: Readonly<{ strategy: Strategy } & NonNullable<ReturnType<typeof votesOf>>>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const words = useSceneWords();
   return (
@@ -203,7 +203,7 @@ const Votes = ({ result, count }: Readonly<NonNullable<ReturnType<typeof votesOf
       {result.length > 0 && <Text size="sm" fw={500}>{result.map(words.say).join(" ")}</Text>}
       <Stack gap={2}>
         <Text size="xs" fw={600} c="dimmed">
-          {t("competition.votes")}
+          {t(strategy === STRATEGIES.coordinator ? "competition.advice" : "competition.votes")}
         </Text>
         <Stack component="ol" gap={2} m={0} p={0} style={{ listStyle: "none" }}>
           {count.map(words.say).map((line) => (
@@ -268,7 +268,7 @@ const ItemCompetitionCard = ({ projectId, shift, competition }: Readonly<{ proje
         ) : (
           <VerdictLine verdict={shown} />
         )}
-        {votes !== null && <Votes {...votes} />}
+        {votes !== null && <Votes strategy={strategy} {...votes} />}
         {waits && votes === null && (
           <Text size="sm" c="orange" role="status" data-testid="competition-waits">
             {t("competition.waitsForYou")}
