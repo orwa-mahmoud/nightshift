@@ -658,9 +658,11 @@ mod sys {
         })
     }
 
+    /// The answer is read from what `kill` says, so its language is fixed.
     pub fn alive(pid: &str) -> Alive {
         let Ok(out) = Command::new("kill")
             .args(["-0", pid])
+            .env("LC_ALL", "C")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .output()
