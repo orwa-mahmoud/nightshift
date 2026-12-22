@@ -1,6 +1,8 @@
 import type { AgentsOverview } from "@contracts/agents";
-import type { FolderListing, ProjectsResponse } from "@contracts/projects";
+import type { ComputerFigures } from "@contracts/computer-use";
+import { type FolderListing, PROJECT_PATHS, type ProjectsOverview, type ProjectsResponse } from "@contracts/projects";
 import { ActionCatalog } from "@shared/catalog/catalog";
+import { projectComputerPath } from "@shared/project-tabs";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
@@ -18,6 +20,7 @@ const PROJECTS: ProjectsResponse = {
     { id: "p3", name: "gone", path: "/work/gone", state: "missing" },
   ],
 };
+const NOTHING_ON: ProjectsOverview = { projects: [], unreadable: [] };
 const FOLDERS: FolderListing = {
   path: "/work",
   parent: "/",
@@ -73,6 +76,7 @@ describe("the projects screen", () => {
       if (url === "/api/projects/found") return foundAnswer();
       if (url === "/api/agents") return json(NO_PLUGIN);
       if (url === "/api/plugin") return json({ installed: true, root: "/p", version: "0.53.0" });
+      if (url === PROJECT_PATHS.overview) return json(NOTHING_ON);
       return json(listed);
     });
   });
@@ -109,6 +113,7 @@ describe("the projects screen", () => {
       if (url.startsWith("/api/projects/folders?path=")) return new Response(JSON.stringify({ error: "invalid-request", detail: "the folder /work/nope cannot be read" }), { status: 400 });
       if (url === "/api/agents") return json(NO_PLUGIN);
       if (url === "/api/plugin") return json({ installed: true, root: "/p", version: "0.53.0" });
+      if (url === PROJECT_PATHS.overview) return json(NOTHING_ON);
       return json(listed);
     });
     start();
@@ -238,6 +243,22 @@ describe("the projects screen", () => {
     expect(screen.getByRole("link", { name: "1 open finding" })).toHaveAttribute("href", "/projects/p1?tab=findings");
     expect(screen.getByRole("link", { name: "1 planned shift waiting" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "4 drafts waiting" })).toHaveAttribute("href", "/projects/p1?tab=drafts");
+  });
+
+  it.each<{ says: string; computer?: Omit<ComputerFigures, "disk"> | null; line: string | null }>([
+    { says: "says what the running shifts of a project use of the computer, and leads there", computer: { memory: 2 * 1024 ** 3, processor: 0.3, agents: 3 }, line: "2 GB · 0.3 cores · 3 agents" },
+    { says: "leaves out a figure that could not be read", computer: { memory: null, processor: 0.3, agents: 1 }, line: "0.3 cores · 1 agent" },
+    { says: "has no line without a running shift", computer: null, line: null },
+    { says: "has no line with a core that does not tell", line: null },
+  ])("$says", async ({ computer, line }) => {
+    const fetched = globalThis.fetch;
+    const none = { total: 0, link: "" };
+    const project = { projectId: "p1", running: [], openDecisions: none, openFindings: none, draftsWaiting: { drafts: 1, ideas: 0, orders: 0, link: "" }, plansWaiting: [], lastShift: null, settingsDamaged: false, ...(computer === undefined ? {} : { computer }) };
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => (input === PROJECT_PATHS.overview ? Promise.resolve(Response.json({ projects: [project], unreadable: [] })) : fetched(input, init)));
+    start();
+    const now = await screen.findByTestId("project-now");
+    const links = within(now).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")]);
+    expect(links).toEqual([...(line === null ? [] : [[line, projectComputerPath("p1")]]), ["1 draft waiting", "/projects/p1?tab=drafts"]]);
   });
 
   it("says which project could not be read, and where to look, while the others answer", async () => {

@@ -3,8 +3,10 @@ import { PROJECT_PATHS } from "@contracts/projects";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Anchor, Group, Skeleton, Stack, Text } from "@mantine/core";
 import { getJson } from "@shared/api/client";
-import { projectTabPath } from "@shared/project-tabs";
-import { IconAlertTriangle, IconBug, IconClipboardList, IconGavel, IconNotes, IconPlayerPlay, IconUserOff } from "@tabler/icons-react";
+import { useFigureWords } from "@shared/computer-use/figure-words";
+import { COMPUTER_USE_EVERY_MS } from "@shared/computer-use/figures";
+import { projectComputerPath, projectTabPath } from "@shared/project-tabs";
+import { IconAlertTriangle, IconBug, IconClipboardList, IconDeviceDesktopAnalytics, IconGavel, IconNotes, IconPlayerPlay, IconUserOff } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,9 +17,13 @@ const ICON = 14;
 /** How many drafts, ideas and timed orders wait in a project. */
 export const waitingDrafts = (now: ProjectOverview | undefined): number => (now === undefined ? 0 : now.draftsWaiting.drafts + now.draftsWaiting.ideas + now.draftsWaiting.orders);
 
-/** What goes on in each ready project, by its id; `pending` while it is first read. */
-export const useProjectsNow = () => {
-  const overview = useQuery({ queryKey: QUERY_KEYS.projectsOverview, queryFn: ({ signal }) => getJson<ProjectsOverview>(PROJECT_PATHS.overview, signal) });
+/** What goes on in each ready project, by its id; `pending` while it is first read. With `live`, it is read again and again for as long as a shift is running. */
+export const useProjectsNow = ({ live = false }: Readonly<{ live?: boolean }> = {}) => {
+  const overview = useQuery({
+    queryKey: QUERY_KEYS.projectsOverview,
+    queryFn: ({ signal }) => getJson<ProjectsOverview>(PROJECT_PATHS.overview, signal),
+    refetchInterval: ({ state }) => (live && state.data?.projects.some((project) => project.running.length > 0) ? COMPUTER_USE_EVERY_MS : false),
+  });
   const byId = useMemo(() => new Map((overview.data?.projects ?? []).map((project) => [project.projectId, project])), [overview.data]);
   const of = useCallback((projectId: string) => byId.get(projectId), [byId]);
   const unreadable = useCallback((projectId: string) => (overview.data?.unreadable ?? []).some((project) => project.projectId === projectId), [overview.data]);
@@ -55,6 +61,18 @@ export const ProjectShifts = ({ now }: Readonly<{ now: ProjectOverview }>) => {
       {t(shift.nobodyAtWork ? "now.deserted" : "now.running", { shift: shift.shift, done: shift.itemsDone, total: shift.items })}
     </Line>
   ));
+};
+
+/** What a project's running shifts use of the computer together; nothing while none runs, before the first figures, or with a core that does not tell. */
+export const ProjectComputer = ({ now }: Readonly<{ now: ProjectOverview }>) => {
+  const { line } = useFigureWords();
+  const figures = now.computer == null ? "" : line(now.computer);
+  if (figures === "") return null;
+  return (
+    <Line icon={<IconDeviceDesktopAnalytics size={ICON} style={{ flex: "none" }} />} to={projectComputerPath(now.projectId)}>
+      {figures}
+    </Line>
+  );
 };
 
 /** The decisions a project has waiting. */
@@ -124,6 +142,7 @@ export const ProjectNow = ({ projectId }: Readonly<{ projectId: string }>) => {
     <Stack gap={4} data-testid="project-now">
       {now.settingsDamaged && <NeedsRepair projectId={projectId}>{t("now.damaged")}</NeedsRepair>}
       <ProjectShifts now={now} />
+      <ProjectComputer now={now} />
       <ProjectPlans now={now} />
       <ProjectDecisions now={now} />
       <ProjectFindings now={now} />

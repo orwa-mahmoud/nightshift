@@ -45,7 +45,8 @@
     "shifts": "班次",
     "waiting": "等待你处理",
     "plans": "计划",
-    "drafts": "草稿"
+    "drafts": "草稿",
+    "computer": "电脑占用"
   },
   "add": {
     "open": "添加项目",

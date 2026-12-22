@@ -45,7 +45,8 @@
     "shifts": "シフト",
     "waiting": "回答待ち",
     "plans": "計画",
-    "drafts": "下書き"
+    "drafts": "下書き",
+    "computer": "コンピューターの使用量"
   },
   "add": {
     "open": "プロジェクトを追加",
