@@ -315,20 +315,19 @@
       "keepForLater": "Оставить на потом",
       "reopen": "Открыть снова",
       "setAside": "Отложить",
-      "acceptedAt": "В плане с редакции {{revision}}",
-      "acceptedAs": "В плане с редакции {{revision}} как пункт {{item}}",
       "waiting": "Редакция {{revision}} отправлена на этап «{{stage}}», кому: {{to}}; ждём: {{waiting}}",
       "savedHolds": "В сохранённом плане это есть.",
       "savedMissing": "В сохранённом плане есть уже не всё. Не хватает: {{missing}}",
-      "combinedInto": "Объединено с «{{title}}»"
+      "combinedInto": "Объединено с «{{title}}»",
+      "byYou": "Автор: вы"
     },
     "panels": {
       "revise": "Доработать",
       "reviseOf": "Доработать «{{title}}»",
       "route": "Отправить совету",
       "routeOf": "Отправить совету «{{title}}»",
-      "compare": "Сравнить",
-      "compareOf": "Сравнить редакции «{{title}}»",
+      "compare": "Редакции и ответы",
+      "compareOf": "Редакции «{{title}}» и ответы",
       "workflow": "Этапы",
       "workflowOf": "Этапы «{{title}}»"
     },
@@ -353,20 +352,20 @@
       "send": "Отправить последнюю редакцию"
     },
     "compare": {
-      "left": "Слева",
-      "right": "Справа",
-      "leftOf": "Редакция «{{title}}» слева",
-      "rightOf": "Редакция «{{title}}» справа",
       "revision": "Редакция {{number}}",
       "byAt": "Редакция {{number}}, {{by}}, {{at}}",
-      "against": "написано по редакции плана {{revision}}",
       "noResponses": "На эту редакцию ещё никто не ответил.",
       "response": "{{participant}}, этап «{{stage}}»",
       "positions": {
         "agrees": "За",
         "disagrees": "Против",
         "none": "Без позиции"
-      }
+      },
+      "first": "Сравнить",
+      "second": "С чем",
+      "firstOf": "Редакция «{{title}}» для сравнения",
+      "secondOf": "Редакция «{{title}}», с которой сравнивают",
+      "earlierPlan": "с тех пор план изменился"
     },
     "combine": {
       "pick": "Выбрать «{{title}}» для объединения",

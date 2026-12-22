@@ -315,20 +315,19 @@
       "keepForLater": "後で検討",
       "reopen": "もう一度開く",
       "setAside": "見送る",
-      "acceptedAt": "リビジョン {{revision}} から計画に反映",
-      "acceptedAs": "リビジョン {{revision}} から、項目 {{item}} として計画に反映",
       "waiting": "リビジョン {{revision}} を「{{stage}}」のため {{to}} に送りました。{{waiting}} の回答待ちです",
       "savedHolds": "保存済みの計画に残っています。",
       "savedMissing": "保存済みの計画から一部がなくなりました。不足: {{missing}}",
-      "combinedInto": "{{title}} に統合しました"
+      "combinedInto": "{{title}} に統合しました",
+      "byYou": "提案者: あなた"
     },
     "panels": {
       "revise": "改訂",
       "reviseOf": "{{title}} を改訂",
       "route": "送る",
       "routeOf": "{{title}} を送る",
-      "compare": "比較",
-      "compareOf": "{{title}} のリビジョンを比較",
+      "compare": "リビジョンと回答",
+      "compareOf": "{{title}} のリビジョンと回答",
       "workflow": "ステージ",
       "workflowOf": "{{title}} のステージ"
     },
@@ -353,20 +352,20 @@
       "send": "最新のリビジョンを送る"
     },
     "compare": {
-      "left": "左",
-      "right": "右",
-      "leftOf": "左の {{title}} のリビジョン",
-      "rightOf": "右の {{title}} のリビジョン",
       "revision": "リビジョン {{number}}",
       "byAt": "リビジョン {{number}}、{{by}}、{{at}}",
-      "against": "計画のリビジョン {{revision}} をもとに作成",
       "noResponses": "このリビジョンにはまだ回答がありません。",
       "response": "{{participant}}（{{stage}}）",
       "positions": {
         "agrees": "支持する",
         "disagrees": "支持しない",
         "none": "立場の表明なし"
-      }
+      },
+      "first": "比較元",
+      "second": "比較先",
+      "firstOf": "{{title}} の比較元のリビジョン",
+      "secondOf": "{{title}} の比較先のリビジョン",
+      "earlierPlan": "その後、計画が変更されています"
     },
     "combine": {
       "pick": "{{title}} を統合の対象に選ぶ",

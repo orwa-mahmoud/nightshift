@@ -315,20 +315,19 @@
       "keepForLater": "Keep for later",
       "reopen": "Open again",
       "setAside": "Set aside",
-      "acceptedAt": "In the plan since revision {{revision}}",
-      "acceptedAs": "In the plan since revision {{revision}} as item {{item}}",
       "waiting": "Revision {{revision}} routed for {{stage}} to {{to}}; waiting on {{waiting}}",
       "savedHolds": "The plan as saved still holds it.",
       "savedMissing": "The plan as saved no longer holds all of it. Missing: {{missing}}",
-      "combinedInto": "Combined into {{title}}"
+      "combinedInto": "Combined into {{title}}",
+      "byYou": "Put on the board by you"
     },
     "panels": {
       "revise": "Revise",
       "reviseOf": "Revise {{title}}",
       "route": "Route",
       "routeOf": "Route {{title}}",
-      "compare": "Compare",
-      "compareOf": "Compare the revisions of {{title}}",
+      "compare": "Revisions and answers",
+      "compareOf": "Revisions and answers of {{title}}",
       "workflow": "Stages",
       "workflowOf": "Stages of {{title}}"
     },
@@ -353,20 +352,20 @@
       "send": "Send the latest revision"
     },
     "compare": {
-      "left": "Left",
-      "right": "Right",
-      "leftOf": "Revision of {{title}} on the left",
-      "rightOf": "Revision of {{title}} on the right",
       "revision": "Revision {{number}}",
-      "byAt": "Revision {{number}} by {{by}}, {{at}}",
-      "against": "written against plan revision {{revision}}",
+      "byAt": "Revision {{number}}, {{by}}, {{at}}",
       "noResponses": "Nobody has answered this revision yet.",
       "response": "{{participant}} on {{stage}}",
       "positions": {
         "agrees": "Holds it",
         "disagrees": "Does not hold it",
         "none": "No position"
-      }
+      },
+      "first": "Compare",
+      "second": "With",
+      "firstOf": "Revision of {{title}} to compare",
+      "secondOf": "Revision of {{title}} to compare it with",
+      "earlierPlan": "the plan has changed since"
     },
     "combine": {
       "pick": "Pick {{title}} to combine",

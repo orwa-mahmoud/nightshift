@@ -282,9 +282,8 @@ describe("the plan's proposal board", () => {
     // The plan is read again and holds the accepted proposal as one new item.
     await waitFor(() => { expect(screen.getAllByTestId("plan-item")).toHaveLength(2); });
     expect(screen.getAllByTestId("plan-item").filter((item) => item.textContent.includes("Search"))).toHaveLength(1);
-    // On the board it has left the open proposals for those apart, at the plan revision that holds it.
+    // On the board it has left the open proposals for those apart.
     const apart = within(screen.getByTestId("board-apart"));
-    expect(apart.getByText("In the plan since revision rev-2 as item bb22")).toBeInTheDocument();
     expect(apart.getByTestId("board-saved")).toHaveTextContent("The plan as saved still holds it.");
     expect(within(screen.getByTestId("board-proposals")).queryByText("Search")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Approve the plan for launch" })).toBeEnabled();
@@ -343,7 +342,9 @@ describe("the plan's proposal board", () => {
     const cache = await card("p1");
     expect(cache.getByText("Disagreement")).toBeInTheDocument();
     expect(cache.getByTestId("board-route-waiting")).toHaveTextContent("Revision 2 routed for Verify to Ana, Bo; waiting on Bo");
-    await userEvent.click(cache.getByRole("button", { name: "Compare the revisions of Cache" }));
+    // Where each participant stands reads on the card itself.
+    expect(cache.getByTestId("board-answers")).toHaveTextContent("Ana · Holds itBo · Does not hold it");
+    await userEvent.click(cache.getByRole("button", { name: "Revisions and answers of Cache" }));
     const columns = screen.getAllByTestId("board-revision");
     expect(columns.map((column) => column.dataset.revision)).toEqual(["1", "2"]);
     expect(columns[1]).toHaveAttribute("data-flag", "disagrees");

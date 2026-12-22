@@ -1,18 +1,20 @@
 import type { BoardDetail, Proposal, ProposalStage, RouteMode } from "@contracts/board";
 import { PROPOSAL_STATES, ROUTE_MODES } from "@contracts/board";
 import type { CouncilParticipant } from "@contracts/council";
+import { REQUESTER } from "@contracts/delegation";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Badge, Button, Checkbox, Group, Paper, Select, Stack, Text, Textarea } from "@mantine/core";
 import surfaces from "@shared/ui/surfaces.module.css";
 import { IconArrowDown, IconArrowUp } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { oneOf, recipientsOf } from "../council/requests";
+import { nameIn, oneOf, recipientsOf } from "../council/requests";
 import { RecipientPicker } from "../council/RecipientPicker";
 
 import { BoardProblem } from "./BoardProblem";
 import { CompareRevisions } from "./CompareRevisions";
-import { authorIn, latestRevision, nextStage, STAGES, stagesOf, withEditBlock, writtenAsEdits } from "./requests";
+import { PositionBadge } from "./PositionBadge";
+import { authorIn, latestAnswers, latestRevision, nextStage, STAGES, stagesOf, withEditBlock, writtenAsEdits } from "./requests";
 import type { BoardChanger } from "./use-board";
 import { WorkflowEditor } from "./WorkflowEditor";
 import { InlineText } from "@shared/markdown/InlineText";
@@ -120,6 +122,7 @@ export const ProposalCard = ({ board, proposal, participants, change, earlier, l
   const latest = latestRevision(proposal);
   const parted = proposal.disagreement;
   const names = (ids: readonly string[]) => ids.map((id) => authorIn(participants, id, t("council.entries.owner"))).join(", ");
+  const answers = latestAnswers(proposal);
   const inFlight = proposal.routes.filter((route) => route.waiting.length > 0);
   const combinedInto = proposal.combinedInto === null ? null : (board.proposals.find((other) => other.id === proposal.combinedInto)?.title ?? proposal.combinedInto);
   const place = { title: proposal.title };
@@ -137,7 +140,7 @@ export const ProposalCard = ({ board, proposal, participants, change, earlier, l
                 <InlineText text={proposal.title} />
               </Text>
               <Text size="xs" c="dimmed">
-                {t("board.proposal.by", { by: authorIn(participants, proposal.by, t("council.entries.owner")) })}
+                {proposal.by === REQUESTER ? t("board.proposal.byYou") : t("board.proposal.by", { by: nameIn(participants, proposal.by) })}
                 {proposal.target !== null && ` · ${t("board.proposal.target", { target: proposal.target })}`}
               </Text>
             </Stack>
@@ -169,10 +172,12 @@ export const ProposalCard = ({ board, proposal, participants, change, earlier, l
             {t("board.proposal.waiting", { stage: t(`board.stages.${route.stage}`), revision: route.revision, to: names(route.to), waiting: names(route.waiting) })}
           </Text>
         ))}
-        {proposal.state === PROPOSAL_STATES.accepted && proposal.acceptedRevision !== null && (
-          <Text size="xs" c="teal">
-            {proposal.itemId === null ? t("board.proposal.acceptedAt", { revision: proposal.acceptedRevision }) : t("board.proposal.acceptedAs", { revision: proposal.acceptedRevision, item: proposal.itemId })}
-          </Text>
+        {answers.length > 0 && (
+          <Group gap={4} data-testid="board-answers">
+            {answers.map((response) => (
+              <PositionBadge key={response.participant} response={response} name={nameIn(participants, response.participant)} />
+            ))}
+          </Group>
         )}
         {proposal.saved !== null && (
           <Text size="xs" c={proposal.saved.holds ? "teal" : "red"} data-testid="board-saved" data-flag={proposal.saved.holds ? "holds" : "missing"}>
@@ -213,7 +218,7 @@ export const ProposalCard = ({ board, proposal, participants, change, earlier, l
         {/* A new revision answers what refused the one before it. */}
         {panel === PANELS.revise && <ReviseForm proposal={proposal} change={change} onDone={call.clear} />}
         {panel === PANELS.route && <RouteForm board={board} proposal={proposal} participants={participants} change={change} />}
-        {panel === PANELS.compare && <CompareRevisions proposal={proposal} participants={participants} />}
+        {panel === PANELS.compare && <CompareRevisions proposal={proposal} planRevision={board.planRevision} participants={participants} />}
         {panel === PANELS.workflow && (
           <WorkflowEditor
             stages={stagesOf(board, proposal)}

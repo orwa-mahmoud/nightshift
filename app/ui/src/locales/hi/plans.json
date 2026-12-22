@@ -315,20 +315,19 @@
       "keepForLater": "बाद के लिए रखें",
       "reopen": "फिर से खोलें",
       "setAside": "अलग रखें",
-      "acceptedAt": "संशोधन {{revision}} से योजना में",
-      "acceptedAs": "संशोधन {{revision}} से योजना में, आइटम {{item}} के रूप में",
       "waiting": "संशोधन {{revision}} “{{stage}}” के लिए {{to}} को भेजा गया; {{waiting}} का इंतज़ार है",
       "savedHolds": "सहेजी गई योजना में यह अब भी है।",
       "savedMissing": "सहेजी गई योजना में अब यह पूरा नहीं है। जो नहीं है: {{missing}}",
-      "combinedInto": "{{title}} में मिलाया गया"
+      "combinedInto": "{{title}} में मिलाया गया",
+      "byYou": "आपने बोर्ड पर रखा"
     },
     "panels": {
       "revise": "संशोधित करें",
       "reviseOf": "{{title}} संशोधित करें",
       "route": "भेजें",
       "routeOf": "{{title}} भेजें",
-      "compare": "तुलना करें",
-      "compareOf": "{{title}} के संशोधनों की तुलना करें",
+      "compare": "संशोधन और उत्तर",
+      "compareOf": "{{title}} के संशोधन और उत्तर",
       "workflow": "चरण",
       "workflowOf": "{{title}} के चरण"
     },
@@ -353,20 +352,20 @@
       "send": "नवीनतम संशोधन भेजें"
     },
     "compare": {
-      "left": "बाएँ",
-      "right": "दाएँ",
-      "leftOf": "बाएँ {{title}} का संशोधन",
-      "rightOf": "दाएँ {{title}} का संशोधन",
       "revision": "संशोधन {{number}}",
       "byAt": "संशोधन {{number}}, {{by}}, {{at}}",
-      "against": "योजना के संशोधन {{revision}} के आधार पर लिखा गया",
       "noResponses": "इस संशोधन पर अभी किसी ने उत्तर नहीं दिया है।",
       "response": "{{participant}}, चरण “{{stage}}”",
       "positions": {
         "agrees": "सहमत",
         "disagrees": "असहमत",
         "none": "कोई राय नहीं"
-      }
+      },
+      "first": "तुलना करें",
+      "second": "इससे",
+      "firstOf": "{{title}} का संशोधन जिसकी तुलना करनी है",
+      "secondOf": "{{title}} का संशोधन जिससे तुलना करनी है",
+      "earlierPlan": "इसके बाद योजना बदल चुकी है"
     },
     "combine": {
       "pick": "मिलाने के लिए {{title}} चुनें",

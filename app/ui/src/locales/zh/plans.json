@@ -315,20 +315,19 @@
       "keepForLater": "留待以后",
       "reopen": "重新打开",
       "setAside": "搁置",
-      "acceptedAt": "自修订版 {{revision}} 起已写入计划",
-      "acceptedAs": "自修订版 {{revision}} 起已写入计划，成为条目 {{item}}",
       "waiting": "修订版 {{revision}} 已送交 {{to}} 进行“{{stage}}”，正在等待 {{waiting}}",
       "savedHolds": "已保存的计划仍包含它。",
       "savedMissing": "已保存的计划不再包含它的全部。缺少：{{missing}}",
-      "combinedInto": "已合并到“{{title}}”"
+      "combinedInto": "已合并到“{{title}}”",
+      "byYou": "由你提出"
     },
     "panels": {
       "revise": "修订",
       "reviseOf": "修订“{{title}}”",
       "route": "送交",
       "routeOf": "送交“{{title}}”",
-      "compare": "比较",
-      "compareOf": "比较“{{title}}”的修订版",
+      "compare": "修订版和回答",
+      "compareOf": "“{{title}}”的修订版和回答",
       "workflow": "阶段",
       "workflowOf": "“{{title}}”的阶段"
     },
@@ -353,20 +352,20 @@
       "send": "发送最新修订版"
     },
     "compare": {
-      "left": "左",
-      "right": "右",
-      "leftOf": "左侧的“{{title}}”修订版",
-      "rightOf": "右侧的“{{title}}”修订版",
       "revision": "修订版 {{number}}",
       "byAt": "修订版 {{number}}，{{by}}，{{at}}",
-      "against": "基于计划修订版 {{revision}} 编写",
       "noResponses": "还没有人回应这个修订版。",
       "response": "{{participant}} · {{stage}}",
       "positions": {
         "agrees": "支持",
         "disagrees": "不支持",
         "none": "未表态"
-      }
+      },
+      "first": "比较",
+      "second": "对比",
+      "firstOf": "要比较的“{{title}}”修订版",
+      "secondOf": "用来对比的“{{title}}”修订版",
+      "earlierPlan": "此后计划有更改"
     },
     "combine": {
       "pick": "选择“{{title}}”进行合并",

@@ -315,20 +315,19 @@
       "keepForLater": "حفظه لوقت لاحق",
       "reopen": "إعادة فتحه",
       "setAside": "تنحيته جانبًا",
-      "acceptedAt": "في الخطة منذ النسخة {{revision}}",
-      "acceptedAs": "في الخطة منذ النسخة {{revision}} على أنه البند {{item}}",
       "waiting": "وُجّهت النسخة {{revision}} لمرحلة «{{stage}}» إلى {{to}}، وبقي رد {{waiting}}",
       "savedHolds": "ما زال في الخطة المحفوظة.",
       "savedMissing": "لم يعد كله في الخطة المحفوظة. الناقص: {{missing}}",
-      "combinedInto": "دُمج في {{title}}"
+      "combinedInto": "دُمج في {{title}}",
+      "byYou": "أضفته أنت إلى اللوحة"
     },
     "panels": {
       "revise": "تنقيح",
       "reviseOf": "تنقيح {{title}}",
       "route": "توجيه",
       "routeOf": "توجيه {{title}}",
-      "compare": "مقارنة",
-      "compareOf": "مقارنة نسخ {{title}}",
+      "compare": "النسخ والإجابات",
+      "compareOf": "نسخ {{title}} والإجابات عنها",
       "workflow": "المراحل",
       "workflowOf": "مراحل {{title}}"
     },
@@ -353,20 +352,20 @@
       "send": "إرسال أحدث نسخة"
     },
     "compare": {
-      "left": "اليسار",
-      "right": "اليمين",
-      "leftOf": "النسخة اليسرى من {{title}}",
-      "rightOf": "النسخة اليمنى من {{title}}",
       "revision": "النسخة {{number}}",
       "byAt": "النسخة {{number}}، {{by}}، {{at}}",
-      "against": "كُتبت على أساس النسخة {{revision}} من الخطة",
       "noResponses": "لم يُجب أحد عن هذه النسخة بعد.",
       "response": "{{participant}} في مرحلة {{stage}}",
       "positions": {
         "agrees": "يؤيده",
         "disagrees": "لا يؤيده",
         "none": "بلا موقف"
-      }
+      },
+      "first": "قارن",
+      "second": "مع",
+      "firstOf": "نسخة {{title}} المراد مقارنتها",
+      "secondOf": "نسخة {{title}} المقارَن بها",
+      "earlierPlan": "تغيّرت الخطة منذ ذلك الحين"
     },
     "combine": {
       "pick": "اختيار {{title}} للدمج",
