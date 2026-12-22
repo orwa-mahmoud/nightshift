@@ -227,6 +227,45 @@ fn a_failing_agent_is_retried_every_wake() {
     }
 }
 
+/// The owner's rules, with `agent`, one of the scripts beside the site, as the one that brings the
+/// shift back.
+fn rules_with_agent(f: &Fixture, agent: &str) -> String {
+    let script = f.project.join(agent).display().to_string();
+    let command = if cfg!(windows) {
+        format!("powershell.exe -NoProfile -ExecutionPolicy Bypass -File {script}.ps1")
+    } else {
+        format!("bash {script}.sh")
+    };
+    let mut all: serde_json::Value = serde_json::from_str(&rules()).expect("the rules are JSON");
+    all["watchAgent"] = command.into();
+    all.to_string()
+}
+
+#[test]
+fn a_rule_changed_while_the_watch_runs_holds_from_its_next_look() {
+    let f = Fixture::new("watch-follows-rules");
+    site(&f, "claude", OPEN);
+    closing_records(&f);
+    // The first agent brings nothing back, and the owner names another while it runs.
+    for (name, body) in [
+        (
+            "swap.sh",
+            "#!/usr/bin/env bash\ncp .nightshift/next.json .nightshift/rules.json\nexit 1\n",
+        ),
+        (
+            "swap.ps1",
+            "Copy-Item -Force '.nightshift/next.json' '.nightshift/rules.json'\nexit 1\n",
+        ),
+    ] {
+        std::fs::write(f.project.join(name), body).expect("the agent is written");
+    }
+    f.file("rules.json", &rules_with_agent(&f, "swap"));
+    f.file("next.json", &rules_with_agent(&f, "tick"));
+    let (_, err, _) = native_watchman(&f, &call("claude", &["--max-wakes", "5"]));
+    let list = std::fs::read_to_string(f.project.join(".nightshift/punch-list.md")).expect("reads");
+    assert!(list.contains("- [x]"), "the second agent worked: {err}");
+}
+
 #[test]
 fn an_outage_takes_two_lines_and_its_tries_come_further_apart_until_the_shift_moves() {
     let f = Fixture::new("watch-outage");

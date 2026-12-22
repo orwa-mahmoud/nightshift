@@ -3,8 +3,8 @@
 use std::cell::RefCell;
 
 use super::{
-    refuse_message, rule, shift_log, watch, watch_loop, ExitCode, Growth, Path, PathBuf, Site,
-    StateKind, Watch, WatchHost,
+    detail, refuse_message, rule, shift_log, watch, watch_loop, ExitCode, Growth, Path, PathBuf,
+    Site, StateKind, Watch, WatchHost,
 };
 use nightshift_infra::prompt::Prompt;
 use nightshift_infra::workspace::{records_folder, records_name};
@@ -21,9 +21,15 @@ struct Args {
     host: String,
     project: PathBuf,
     run: Option<String>,
-    interval: Option<String>,
-    agent: Option<String>,
+    given: Given,
     max_wakes: u64,
+}
+
+/// What the command line says of the watch: it answers before the rules for as long as the watch lasts.
+#[derive(Default)]
+pub(super) struct Given {
+    pub interval: Option<String>,
+    pub agent: Option<String>,
 }
 
 fn parse(args: &[String]) -> Result<Args, ExitCode> {
@@ -42,8 +48,8 @@ fn parse(args: &[String]) -> Result<Args, ExitCode> {
             "--host" => a.host = value()?,
             "--project" => a.project = PathBuf::from(value()?),
             "--shift" => a.run = Some(value()?),
-            "--interval" => a.interval = Some(value()?),
-            "--agent" => a.agent = Some(value()?),
+            "--interval" => a.given.interval = Some(value()?),
+            "--agent" => a.given.agent = Some(value()?),
             "--max-wakes" => {
                 a.max_wakes = value()?
                     .parse()
@@ -121,75 +127,132 @@ fn open_site(project: &Path, run: Option<String>) -> Result<(PathBuf, Site), u8>
 
 const SETUP_HINT: &str = "run Setup again (/nightshift:setup on Claude Code; ask Nightshift to set up on Codex or Cursor)";
 
-/// What the rules say the watch runs with.
+/// The rule that says how often the watch looks.
+const WATCH_MINUTES: &str = "watchMinutes";
+
+/// What the watch runs with.
 struct Knobs {
     interval_min: u64,
     agent: String,
     agent_is_default: bool,
     retry_spacing: String,
-    prompt_resume: Prompt,
-    prompt_fresh: Prompt,
+    orders: Orders,
+    notify: String,
 }
 
-/// The knobs from the command line and the rules; a rule the watch cannot arm without is refused,
-/// with the note and the line that say which.
-fn knobs(site: &Site, interval: Option<String>, agent: Option<String>) -> Result<Knobs, u8> {
-    let interval = interval.unwrap_or_else(|| rule(site, "watchMinutes", "NIGHTSHIFT_WATCH"));
-    let Ok(interval_min) = interval.parse::<u64>() else {
-        watch::note(site, "unreadable-rules", "watchMinutes");
-        eprintln!("watchman: watchMinutes missing or not whole minutes — {} absent or incomplete; {SETUP_HINT}", site.name("rules"));
-        return Err(1);
-    };
-    let (agent, agent_is_default) = if let Some(a) = agent {
-        (a, false)
+/// The owner's orders to a session the watch brings back, as the rules give them.
+#[derive(PartialEq, Eq)]
+pub(super) struct Orders {
+    resume: String,
+    fresh: String,
+}
+
+/// The knobs from the command line and the rules, as they stand now.
+///
+/// # Errors
+/// The rule the watch cannot run without that is missing or is not what it takes.
+fn read(site: &Site, given: &Given) -> Result<Knobs, &'static str> {
+    let interval = given
+        .interval
+        .clone()
+        .unwrap_or_else(|| rule(site, WATCH_MINUTES, "NIGHTSHIFT_WATCH"));
+    let interval_min = interval.parse::<u64>().map_err(|_| WATCH_MINUTES)?;
+    let (agent, agent_is_default) = if let Some(a) = &given.agent {
+        (a.clone(), false)
     } else {
         let named = rule(site, "watchAgent", "NIGHTSHIFT_WATCH_AGENT");
         let default = named.is_empty();
         (named, default)
-    };
-    let ordered = |key, env| {
-        nightshift_infra::worker::coordinator_prompt(site, &site.expand(&rule(site, key, env)))
-    };
-    let resumed = |prompt: String| {
-        if prompt.is_empty() {
-            prompt
-        } else {
-            prompt + &cast::reminder(site)
-        }
     };
     let k = Knobs {
         interval_min,
         agent,
         agent_is_default,
         retry_spacing: rule(site, "watchRetrySeconds", "NIGHTSHIFT_WATCH_RETRY"),
-        prompt_resume: resumed(ordered("revivalPrompt", "NIGHTSHIFT_REVIVAL_PROMPT")).into(),
-        // A session started fresh is told who it acts as; one that goes on was told already.
-        prompt_fresh: cast::told(
-            site,
-            ordered("freshRevivalPrompt", "NIGHTSHIFT_FRESH_PROMPT"),
-        ),
+        orders: Orders {
+            resume: rule(site, "revivalPrompt", "NIGHTSHIFT_REVIVAL_PROMPT"),
+            fresh: rule(site, "freshRevivalPrompt", "NIGHTSHIFT_FRESH_PROMPT"),
+        },
+        notify: rule(site, "notifyCommand", "NIGHTSHIFT_NOTIFY_CMD"),
     };
     for (key, value) in [
         ("watchRetrySeconds", &k.retry_spacing),
-        ("revivalPrompt", &k.prompt_resume.text),
-        ("freshRevivalPrompt", &k.prompt_fresh.text),
+        ("revivalPrompt", &k.orders.resume),
+        ("freshRevivalPrompt", &k.orders.fresh),
     ] {
         if value.is_empty() {
-            watch::note(site, "unreadable-rules", key);
-            eprintln!(
-                "watchman: {key} missing — {} absent or incomplete; {SETUP_HINT}",
-                site.name("rules")
-            );
-            if let Err(e) = shift_log::append(
-                site,
-                &format!("watchman: rules.json is missing {key} — cannot arm; {SETUP_HINT}"),
-            ) {
-                eprintln!("nightshift: the shift log was not written: {e}");
-            }
-            return Err(1);
+            return Err(key);
         }
     }
     Ok(k)
+}
+
+/// The prompts `orders` come to: for a session that goes on, and for one started fresh.
+fn prompts(site: &Site, orders: &Orders) -> (Prompt, Prompt) {
+    let ordered = |order: &str| {
+        nightshift_infra::worker::coordinator_prompt(site, &site.expand(order))
+    };
+    let resume = ordered(&orders.resume) + &cast::reminder(site);
+    // A session started fresh is told who it acts as; one that goes on was told already.
+    (resume.into(), cast::told(site, ordered(&orders.fresh)))
+}
+
+/// The knobs a watch arms with; a rule it cannot arm without is refused, with the note and the line
+/// that say which.
+fn knobs(site: &Site, given: &Given) -> Result<Knobs, u8> {
+    read(site, given).map_err(|key| {
+        watch::note(site, "unreadable-rules", key);
+        if key == WATCH_MINUTES {
+            eprintln!("watchman: watchMinutes missing or not whole minutes — {} absent or incomplete; {SETUP_HINT}", site.name("rules"));
+            return 1;
+        }
+        eprintln!(
+            "watchman: {key} missing — {} absent or incomplete; {SETUP_HINT}",
+            site.name("rules")
+        );
+        if let Err(e) = shift_log::append(
+            site,
+            &format!("watchman: rules.json is missing {key} — cannot arm; {SETUP_HINT}"),
+        ) {
+            eprintln!("nightshift: the shift log was not written: {e}");
+        }
+        1
+    })
+}
+
+/// Read what the watch runs with again, so a rule changed while it runs holds from this look on. With
+/// rules that cannot be read it goes on as it was. False once the rules turn the watch off.
+pub(super) fn follow_rules(w: &mut Watch) -> bool {
+    let k = match read(&w.site, &w.given) {
+        Ok(k) => k,
+        Err(key) => {
+            detail(&format!(
+                "watchman: {key} cannot be read now — the watch goes on as it was"
+            ));
+            return true;
+        }
+    };
+    if k.interval_min == 0 {
+        w.note("stand-down", "watchMinutes is 0");
+        w.log("watchman: watchMinutes is 0 now — standing down");
+        return false;
+    }
+    if k.interval_min != w.interval_min {
+        w.log(&format!("watchman: looks every {}m now", k.interval_min));
+    }
+    if k.orders != w.orders {
+        let (resume, fresh) = prompts(&w.site, &k.orders);
+        w.prompt_resume = resume;
+        w.prompt_fresh_base = fresh.clone();
+        w.prompt_fresh = fresh;
+        w.orders = k.orders;
+    }
+    w.interval_min = k.interval_min;
+    w.agent = k.agent;
+    w.agent_is_default = k.agent_is_default;
+    w.retry_spacing = k.retry_spacing;
+    w.notify = k.notify;
+    true
 }
 
 fn start(args: &[String]) -> Result<u8, u8> {
@@ -216,10 +279,11 @@ fn start(args: &[String]) -> Result<u8, u8> {
         eprintln!("watchman: cannot cd to {}: {e}", project.display());
         return Err(1);
     }
-    let k = knobs(&site, a.interval, a.agent)?;
+    let k = knobs(&site, &a.given)?;
     if k.interval_min == 0 {
         return Ok(0);
     }
+    let (prompt_resume, prompt_fresh) = prompts(&site, &k.orders);
     let work_target =
         nightshift_infra::work_target::work_target(&site).unwrap_or_else(|_| project.clone());
     let (Some(tick), Some(pidfile)) = (site.path("watchman-tick"), site.path("watchman")) else {
@@ -228,7 +292,7 @@ fn start(args: &[String]) -> Result<u8, u8> {
     };
     let mut w = Watch {
         host,
-        notify: rule(&site, "notifyCommand", "NIGHTSHIFT_NOTIFY_CMD"),
+        notify: k.notify,
         site,
         project,
         work_target,
@@ -237,9 +301,11 @@ fn start(args: &[String]) -> Result<u8, u8> {
         agent_is_default: k.agent_is_default,
         max_wakes: a.max_wakes,
         retry_spacing: k.retry_spacing,
-        prompt_resume: k.prompt_resume,
-        prompt_fresh_base: k.prompt_fresh.clone(),
-        prompt_fresh: k.prompt_fresh,
+        prompt_resume,
+        prompt_fresh_base: prompt_fresh.clone(),
+        prompt_fresh,
+        given: a.given,
+        orders: k.orders,
         tick,
         pidfile,
         program: std::env::current_exe().unwrap_or_default(),
