@@ -9,6 +9,13 @@ use crate::naming::slug;
 /// title line, as `shifts/<name>/` and `archive/<name>/`.
 pub const DEFAULT_FOLDER_LAYOUT: &str = "name";
 
+/// Whether `id` is a shift's identity: a filing that could not learn one, and the index entry
+/// written from it, say so in its place.
+#[must_use]
+pub fn is_known_id(id: &str) -> bool {
+    !matches!(id, "" | "unknown" | "unavailable")
+}
+
 /// The folder layout a setting names, or the default when it names none or one there is not.
 #[must_use]
 pub fn folder_layout(setting: &str) -> &str {
@@ -23,7 +30,7 @@ pub fn folder_layout(setting: &str) -> &str {
 /// slug, `<date>-<slug>`, or the date for a shift with no name.
 #[must_use]
 pub fn named_base(layout: &str, date: &str, id: &str, name: &str) -> String {
-    if layout == "shift" && id != "unknown" {
+    if layout == "shift" && is_known_id(id) {
         return format!("shift-{id}");
     }
     let s = if name.is_empty() {
@@ -319,7 +326,7 @@ pub fn normalize_path(path: &str) -> String {
 /// What a Filed pointer is labelled: the shift id in the shift layout, the folder's name otherwise.
 #[must_use]
 pub fn review_label(folder: &str, id: &str, layout: &str) -> String {
-    if layout == "shift" && !id.is_empty() && id != "unknown" {
+    if layout == "shift" && is_known_id(id) {
         id.to_owned()
     } else {
         folder.to_owned()
