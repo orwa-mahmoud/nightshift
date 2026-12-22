@@ -366,7 +366,8 @@ export const RepresentativeActions = () => {
         const projectId = textArgument(args.projectId);
         const here = shiftOnPage(location.pathname);
         if (shiftId !== "" && projectId === "") throw new Error("projectId must name the shift's project");
-        const named = shiftId === "" ? here : { projectId, shiftId };
+        const onPage = projectId === "" || projectId === here?.projectId ? here : null;
+        const named = shiftId === "" ? onPage : { projectId, shiftId };
         const live = named === null ? await liveShifts(projectId) : [];
         const only = live.length === 1 ? live[0] : undefined;
         const shift = named ?? only;
