@@ -463,6 +463,7 @@ fn runtime_owned(
     trusted.then_some(Answer::Allow)
 }
 
+const RECORDS_FOLDER_DENY: &str = "BLOCKED: where a project keeps its records is the owner's to change, and never while a shift works. Park the need in {lot} and keep working. ns records-folder on its own only says which folder is in use.";
 const FORGED_DENY: &str = "BLOCKED: only the host runs the hook that keeps the owner's messages. A message an agent writes there is not the owner's, and changes nothing. Any other ns command has its verb written out, not held in a variable.";
 
 /// The answer for one of the owner's two commands, which change the armed shift's rules or
@@ -674,9 +675,24 @@ fn unreadable_tool_rules(site: &Site) -> String {
     }
 }
 
+/// Whether the call changes where a project keeps its records, in the host's own shell or in a tool
+/// that runs commands.
+fn changes_records_folder(c: &Call<'_>) -> bool {
+    if shell_tool(c.hook.host, c.tool) {
+        return owner_request::changes_records_folder(&c.scrubbed);
+    }
+    owner_request::shell_like(c.tool)
+        && nightshift_infra::hardhat::payload_texts(c.raw, c.hook.host)
+            .iter()
+            .any(|text| owner_request::changes_records_folder(text))
+}
+
 /// The denial for a call that reaches the owner's rules or control files, or that goes past
 /// wrap-up once an item reached its hard budget.
 fn owner_files_denial(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Option<String> {
+    if changes_records_folder(c) {
+        return Some(RECORDS_FOLDER_DENY.replace("{lot}", &site.name("parking-lot")));
+    }
     if guard.targets_rules(c.tool, c.raw, &c.scrubbed) {
         let (_, set_rule) = owner_commands(c.hook);
         return Some(format!("BLOCKED: the rules file is the owner's — the night does not rewrite its own rules. Park the need in {} and keep working. When the owner asks for the change in this conversation, run {set_rule} on its own.", site.name("parking-lot")));

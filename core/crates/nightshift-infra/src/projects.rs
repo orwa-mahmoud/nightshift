@@ -18,12 +18,15 @@ use crate::lock::PidLock;
 use crate::paths::resolved_as_far;
 use crate::workspace::{folders, holds_records, is_chosen};
 
+/// The list's own name.
+pub const LIST_FILE: &str = "projects.md";
+
 /// The projects list: `$XDG_CONFIG_HOME/nightshift/projects.md`, `~/.config/…` without it, or
 /// `%APPDATA%\nightshift\projects.md` on Windows.
 #[must_use]
 pub fn list_file() -> Option<PathBuf> {
     let folder = crate::paths::user_folder()?;
-    Some(PathBuf::from(strip(&folder.to_string_lossy())).join("projects.md"))
+    Some(PathBuf::from(strip(&folder.to_string_lossy())).join(LIST_FILE))
 }
 
 /// The path without trailing separators, keeping `/` and a drive root `C:\`.
