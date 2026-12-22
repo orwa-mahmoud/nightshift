@@ -1196,15 +1196,23 @@ fn expiries(
     expiry
 }
 
-/// The filed folders a live shift files into, each with the run it belongs to.
+/// The filed folders a live shift files into, each with the shift it belongs to. One that has ended
+/// and waits to be filed has its policy in there already, so its ending names it too.
 fn live_folders(site: &Site) -> Vec<(String, String)> {
     let ns = site.state().root();
     let mut out: Vec<(String, String)> = shifts(site.state())
         .into_iter()
-        .filter_map(|run| {
-            let id = crate::work_target::policy_shift_id(&site.for_shift(&run))?;
-            let folder = crate::archive::folder_of(site, &id)?;
-            Some((rel_of(ns, &folder)?, run))
+        .flat_map(|name| {
+            let own = site.for_shift(&name);
+            let ended = own
+                .path("ended")
+                .and_then(|e| crate::records::field(&e, "shiftId"));
+            [crate::work_target::policy_shift_id(&own), ended]
+                .into_iter()
+                .flatten()
+                .filter_map(|id| rel_of(ns, &crate::archive::folder_of(site, &id)?))
+                .map(|folder| (folder, name.clone()))
+                .collect::<Vec<_>>()
         })
         .collect();
     if !site.keeps_shifts() {

@@ -1005,7 +1005,7 @@ fn with_raw_data(f: &Fixture) {
 }
 
 /// An archive folder with only what a start keeps for itself is offered whole; one that holds a log,
-/// a list or a file somebody put there never is.
+/// a list or a file somebody put there never is, nor the folder of a shift that waits to be filed.
 #[test]
 fn what_an_interrupted_start_left_in_the_archive_is_offered_whole() {
     let f = Fixture::new("rh-left");
@@ -1029,6 +1029,10 @@ fn what_an_interrupted_start_left_in_the_archive_is_offered_whole() {
             f.file(&format!("archive/{folder}/{rel}"), DONE);
         }
     }
+    f.file("archive/2024-01-06-waits/.shift-id", "00aa\n");
+    f.file("archive/2024-01-06-waits/runtime/shift-policy.json", "{}\n");
+    f.file("shifts/waits/punch-list.md", DONE);
+    f.file("shifts/waits/runtime/.ended", "shiftId=00aa\n");
     let p = raw(&f);
     let offered: Vec<String> = named(&f, &p["candidates"])
         .into_iter()
