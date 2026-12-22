@@ -1,0 +1,159 @@
+import type { ColumnInput } from "@adapttable/mantine";
+import type { ComputerFigures, ProjectComputerUse, ShiftComputerUse } from "@contracts/computer-use";
+import { SHIFT_STATES } from "@contracts/shifts";
+import { NAMESPACES } from "@core/constants";
+import { Badge, Group, Stack, Text } from "@mantine/core";
+import { Figure, Figures } from "@shared/computer-use/Figure";
+import { useFigureWords } from "@shared/computer-use/figure-words";
+import { figureOf, type Measure, MEASURES, NO_FIGURE, RECORDING_SETTING } from "@shared/computer-use/figures";
+import { RecordingOff } from "@shared/computer-use/RecordingOff";
+import { useFormat } from "@shared/format";
+import { InlineText } from "@shared/markdown/InlineText";
+import { projectSettingPath, shiftComputerPath } from "@shared/project-tabs";
+import { CardTitle } from "@shared/table/CardTitle";
+import { CatalogTable } from "@shared/table/CatalogTable";
+import { StateView } from "@shared/ui/StateView";
+import { useCallback, useMemo } from "react";
+import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router";
+
+/** When a shift's last figures were taken, in the active language. */
+const useLastMeasured = () => {
+  const format = useFormat();
+  return ({ lastAt }: ShiftComputerUse): string => format.dateTime(lastAt === null ? null : new Date(lastAt).toISOString());
+};
+
+/** Marks a shift that is running. */
+const RunningBadge = () => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  return (
+    <Badge variant="light" color="teal" style={{ flex: "none" }}>
+      {t(`state.${SHIFT_STATES.armed}`)}
+    </Badge>
+  );
+};
+
+/** What a running shift uses now, in the table; empty for any other. */
+const NowCell = ({ now }: Readonly<Pick<ShiftComputerUse, "now">>) => {
+  const { line } = useFigureWords();
+  if (now === null) return null;
+  return (
+    <Stack gap={4} align="flex-start">
+      <RunningBadge />
+      <Text size="xs">{line(now)}</Text>
+    </Stack>
+  );
+};
+
+/** One of a shift's highest figures, in the table; one that could not be read says so, where the shift has others. */
+const HighestCell = ({ highest, measure }: Readonly<Pick<ShiftComputerUse, "highest"> & { measure: Measure }>) => {
+  const { say } = useFigureWords();
+  const figure = figureOf(highest, measure);
+  return (
+    <Text size="sm" style={{ whiteSpace: "nowrap" }} {...(figure === null ? { c: "dimmed" } : {})}>
+      {highest === null ? NO_FIGURE : say(measure, figure)}
+    </Text>
+  );
+};
+
+/** A shift's highest figures, and what it uses now while it runs or when it was last measured. */
+const CardFigures = ({ shift, highest }: Readonly<{ shift: ShiftComputerUse; highest: ComputerFigures }>) => {
+  const { t } = useTranslation(NAMESPACES.history);
+  const { name, say, line } = useFigureWords();
+  const lastMeasured = useLastMeasured();
+  const now = shift.now === null ? "" : line(shift.now);
+  return (
+    <>
+      <Figures>
+        {MEASURES.map((measure) => {
+          const figure = figureOf(highest, measure);
+          return <Figure key={measure} label={name(measure)} words={say(measure, figure)} unread={figure === null} />;
+        })}
+      </Figures>
+      <Text size="xs" {...(now === "" ? { c: "dimmed" } : {})}>
+        {now === "" ? t("computer.lastAt", { when: lastMeasured(shift) }) : t("computer.now", { figures: now })}
+      </Text>
+    </>
+  );
+};
+
+/** One shift's card: its name and its figures, or that it has none, as a shift that has only just begun. */
+const ShiftUseCard = ({ shift }: Readonly<{ shift: ShiftComputerUse }>) => {
+  const { t } = useTranslation(NAMESPACES.history);
+  return (
+    <Stack gap="xs" data-testid="computer-shift" data-shift={shift.shiftId}>
+      <Group justify="space-between" wrap="nowrap" align="flex-start">
+        <CardTitle fw={600} lineClamp={2}>
+          <InlineText text={shift.title} />
+        </CardTitle>
+        {shift.now !== null && <RunningBadge />}
+      </Group>
+      {shift.highest === null ? (
+        <Text size="xs" c="dimmed">
+          {t("computer.none")}
+        </Text>
+      ) : (
+        <CardFigures shift={shift} highest={shift.highest} />
+      )}
+    </Stack>
+  );
+};
+
+const shiftCard = (shift: ShiftComputerUse) => <ShiftUseCard shift={shift} />;
+
+/** The project's shifts, the newest first: each at its highest, and leading to what it used over its whole run. */
+const ShiftList = ({ projectId, shifts }: Readonly<{ projectId: string; shifts: readonly ShiftComputerUse[] }>) => {
+  const { t } = useTranslation(NAMESPACES.history);
+  const { name } = useFigureWords();
+  const lastMeasured = useLastMeasured();
+  const navigate = useNavigate();
+  const columns = useMemo<ColumnInput<ShiftComputerUse>[]>(
+    () => [
+      { key: "title", header: t("board.shift"), sortable: true, sortValue: (shift) => shift.title, accessor: (shift) => <InlineText text={shift.title} /> },
+      { key: "now", header: t("computer.nowColumn"), accessor: (shift) => <NowCell now={shift.now} /> },
+      ...MEASURES.map((measure) => ({
+        key: measure,
+        header: name(measure),
+        sortable: true,
+        sortValue: (shift: ShiftComputerUse) => figureOf(shift.highest, measure),
+        accessor: (shift: ShiftComputerUse) => <HighestCell highest={shift.highest} measure={measure} />,
+      })),
+      { key: "last", header: t("computer.last"), sortable: true, sortValue: (shift) => shift.lastAt, accessor: lastMeasured },
+    ],
+    [t, name, lastMeasured],
+  );
+  const open = useCallback((shift: ShiftComputerUse) => void navigate(shiftComputerPath(projectId, shift.shiftId)), [navigate, projectId]);
+  return (
+    <CatalogTable<ShiftComputerUse>
+      tableId={`computer-use-${projectId}`}
+      label={t("computer.list")}
+      rows={shifts}
+      rowKey={(shift) => shift.shiftId}
+      onRowClick={open}
+      columns={columns}
+      card={shiftCard}
+      highestFirst={MEASURES}
+    />
+  );
+};
+
+/** What each of the project's shifts used of the computer; in its place, why there is nothing yet, with the way to the setting when the recording is off. */
+export const ComputerShifts = ({ projectId, use }: Readonly<{ projectId: string; use: ProjectComputerUse }>) => {
+  const { t } = useTranslation(NAMESPACES.history);
+  const { t: tCommon } = useTranslation();
+  const navigate = useNavigate();
+  const settingPath = projectSettingPath(projectId, RECORDING_SETTING);
+  if (use.shifts.length === 0) {
+    const action = { label: tCommon("computer.openSetting"), onClick: () => void navigate(settingPath) };
+    return <StateView state={{ kind: "empty", message: t(use.recording ? "computer.nothing" : "computer.off"), ...(use.recording ? {} : { action }) }} />;
+  }
+  return (
+    <Stack gap="sm">
+      {!use.recording && <RecordingOff words={t("computer.off")} to={settingPath} />}
+      <Text size="sm" c="dimmed">
+        {t("computer.highest")}
+      </Text>
+      <ShiftList projectId={projectId} shifts={use.shifts} />
+    </Stack>
+  );
+};

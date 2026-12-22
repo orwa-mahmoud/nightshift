@@ -3,7 +3,6 @@
 //! failed recoveries in one episode stop the retries with one notice. The record lives in the
 //! run's `idle-watch` file.
 
-use std::collections::{BTreeMap, VecDeque};
 use std::fs;
 use std::sync::LazyLock;
 
@@ -11,7 +10,7 @@ use regex::Regex;
 
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
-use crate::{shift_log, watch};
+use crate::{process, shift_log, watch};
 
 /// Programs that are work in themselves: a tree running one is busy.
 static WORK: LazyLock<Regex> = LazyLock::new(|| {
@@ -153,59 +152,23 @@ pub fn after_revival(site: &Site, revived: bool) -> bool {
     false
 }
 
-/// Every process by pid: its parent, CPU and program name.
-type Table = BTreeMap<u32, (u32, Option<i64>, String)>;
-
-/// Every process: its parent, CPU and program name.
-fn snapshot() -> Option<Table> {
-    let rows = crate::process::table()?;
-    Some(
-        rows.into_iter()
-            .map(|r| (r.pid, (r.parent, r.cpu, r.name)))
-            .collect(),
-    )
-}
-
-/// The tree under each root, roots first.
-fn tree(map: &Table, roots: &[u32]) -> Vec<u32> {
-    let mut seen: Vec<u32> = Vec::new();
-    let mut queue: VecDeque<u32> = roots
-        .iter()
-        .copied()
-        .filter(|r| map.contains_key(r))
-        .collect();
-    while let Some(p) = queue.pop_front() {
-        if seen.contains(&p) {
-            continue;
-        }
-        seen.push(p);
-        queue.extend(
-            map.iter()
-                .filter(|(_, (pp, _, _))| *pp == p)
-                .map(|(c, _)| *c),
-        );
-    }
-    seen
-}
-
 /// The tree's CPU, whether every root and time read, and whether it runs a work program.
 fn sample(pids: &[u32]) -> (i64, bool, bool) {
-    let Some(map) = snapshot() else {
+    let Some(table) = process::table() else {
         return (0, false, false);
     };
-    let mut known = pids.iter().all(|p| map.contains_key(p));
+    let mut known = pids.iter().all(|p| table.iter().any(|row| row.pid == *p));
     let (mut cpu, mut busy) = (0, false);
-    let members = tree(&map, pids);
+    let members = process::tree(&table, pids);
     if members.is_empty() {
         return (0, false, false);
     }
-    for p in members {
-        let (_, time, name) = &map[&p];
-        match time {
+    for row in members {
+        match row.cpu {
             Some(t) => cpu += t,
             None => known = false,
         }
-        busy |= WORK.is_match(name);
+        busy |= WORK.is_match(&row.name);
     }
     (cpu, known, busy)
 }
@@ -486,7 +449,7 @@ fn protected(pid: u32) -> bool {
         if p <= 1 {
             return false;
         }
-        match crate::process::parent(&p.to_string()).and_then(|t| t.parse().ok()) {
+        match process::parent(&p.to_string()).and_then(|t| t.parse().ok()) {
             Some(pp) => p = pp,
             None => return false,
         }
@@ -496,15 +459,20 @@ fn protected(pid: u32) -> bool {
 
 /// Signal `pid`. Whether it was delivered is not the question: a process already gone is the
 /// outcome wanted, and any other failure shows in the liveness check after.
-fn signal(how: crate::process::Signal, pid: u32) {
-    let _delivered = crate::process::signal(pid, how);
+fn signal(how: process::Signal, pid: u32) {
+    let _delivered = process::signal(pid, how);
 }
 
 /// Stop every process in the trees under `pids`, deepest first: TERM, a grace, then KILL. `false`
 /// when a protected process is among them or one survives.
 fn stop_tree(pids: &[u32]) -> bool {
-    let Some(map) = snapshot() else { return false };
-    let targets = tree(&map, pids);
+    let Some(table) = process::table() else {
+        return false;
+    };
+    let targets: Vec<u32> = process::tree(&table, pids)
+        .iter()
+        .map(|row| row.pid)
+        .collect();
     if targets.is_empty() || targets.iter().any(|p| protected(*p)) {
         return false;
     }
@@ -513,13 +481,13 @@ fn stop_tree(pids: &[u32]) -> bool {
         .and_then(|g| g.parse().ok())
         .unwrap_or(5);
     for p in targets.iter().rev() {
-        signal(crate::process::Signal::Term, *p);
+        signal(process::Signal::Term, *p);
     }
     std::thread::sleep(std::time::Duration::from_secs(grace));
-    let alive = |p: &u32| crate::process::pid_alive(&p.to_string()) == crate::process::Alive::Yes;
+    let alive = |p: &u32| process::pid_alive(&p.to_string()) == process::Alive::Yes;
     if targets.iter().any(alive) {
         for p in targets.iter().rev() {
-            signal(crate::process::Signal::Kill, *p);
+            signal(process::Signal::Kill, *p);
         }
     }
     for _ in 0..10 {
@@ -535,12 +503,14 @@ fn stop_tree(pids: &[u32]) -> bool {
 /// of the host in the same project.
 #[must_use]
 pub fn host_outside_tree(comm: &str, project: &str, roots: &[u32]) -> bool {
-    let Some(pids) = crate::process::named(comm) else {
+    let Some(pids) = process::named(comm) else {
         return false;
     };
-    let members = snapshot().map_or_default(|map| tree(&map, roots));
+    let table = process::table().unwrap_or_default();
+    let members = process::tree(&table, roots);
     pids.iter().any(|p| {
-        crate::process::cwd(p).as_deref() == Some(project)
-            && p.parse::<u32>().is_ok_and(|n| !members.contains(&n))
+        process::cwd(p).as_deref() == Some(project)
+            && p.parse::<u32>()
+                .is_ok_and(|n| !members.iter().any(|row| row.pid == n))
     })
 }

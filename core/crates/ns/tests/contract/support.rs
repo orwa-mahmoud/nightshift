@@ -87,7 +87,8 @@ pub fn fixture_path(path: &Path) -> String {
 
 /// Files only the core writes and the recorded shell never did: each shift's event logs, its
 /// digests of the log lines it wrote, the work as a launch found it, the calls under way and the
-/// end of the last turn, the machine id their writers carry, the owner's messages kept while a shift is armed, and the person's own note of where a
+/// end of the last turn, what the shift uses of the computer, the machine id their writers carry,
+/// the owner's messages kept while a shift is armed, and the person's own note of where a
 /// session's transcript is. Their own tests check them; a shell comparison leaves them out.
 #[must_use]
 pub fn native_only(path: &Path) -> bool {
@@ -97,6 +98,7 @@ pub fn native_only(path: &Path) -> bool {
         && path
             == ".home/AppData/Local/Microsoft/Windows/PowerShell/StartupProfileData-NonInteractive")
         || path.contains("/runtime/events/")
+        || path.contains("/runtime/computer-use/")
         || path.ends_with("/runtime/.shift-log-own")
         || path.ends_with("/runtime/.worker-mark")
         || path.contains("/runtime/.open-calls/")

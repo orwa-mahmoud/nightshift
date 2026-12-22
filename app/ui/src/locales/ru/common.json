@@ -220,5 +220,24 @@
   "copyLine": {
     "copy": "Копировать",
     "copied": "Скопировано"
+  },
+  "computer": {
+    "measures": {
+      "memory": "Память",
+      "processor": "Процессор",
+      "disk": "Диск",
+      "agents": "Агенты за работой"
+    },
+    "cores_one": "{{amount}} ядро",
+    "cores_few": "{{amount}} ядра",
+    "cores_many": "{{amount}} ядер",
+    "cores_other": "{{amount}} ядра",
+    "agents_one": "{{count}} агент",
+    "agents_few": "{{count}} агента",
+    "agents_many": "{{count}} агентов",
+    "agents_other": "{{count}} агента",
+    "has": "У компьютера {{amount}}",
+    "unread": "Не удалось прочитать",
+    "openSetting": "Открыть настройку"
   }
 }

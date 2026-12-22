@@ -58,6 +58,16 @@ export const getJson = async <T>(path: string, signal?: AbortSignal): Promise<T>
   return body as T;
 };
 
+/** Reads a JSON answer that an older core may not have; null when the address, or what it names, is not there. */
+export const getJsonIfKnown = async <T>(path: string, signal?: AbortSignal): Promise<T | null> => {
+  try {
+    return await getJson<T>(path, signal);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === HTTP_STATUS.notFound) return null;
+    throw error;
+  }
+};
+
 /** Sends a body (JSON, or bytes with their own type) and reads the JSON answer; `headers` are sent with it. */
 export const sendJson = async <T>(
   path: string,

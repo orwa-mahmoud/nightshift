@@ -220,5 +220,20 @@
   "copyLine": {
     "copy": "कॉपी करें",
     "copied": "कॉपी हो गया"
+  },
+  "computer": {
+    "measures": {
+      "memory": "मेमोरी",
+      "processor": "प्रोसेसर",
+      "disk": "डिस्क",
+      "agents": "काम पर एजेंट"
+    },
+    "cores_one": "{{amount}} कोर",
+    "cores_other": "{{amount}} कोर",
+    "agents_one": "{{count}} एजेंट",
+    "agents_other": "{{count}} एजेंट",
+    "has": "कंप्यूटर में {{amount}}",
+    "unread": "पढ़ा नहीं जा सका",
+    "openSetting": "सेटिंग खोलें"
   }
 }

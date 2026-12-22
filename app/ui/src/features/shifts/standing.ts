@@ -55,6 +55,9 @@ export const isUnstarted = (shift: Counted): boolean => isIdle(shift) && shift.t
 export const isPaused = (shift: Stood): boolean =>
   shift.role === AGENT_ROLES.coordinator && shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.stopped;
 
+/** Whether a shift is over: it ended, or it is archived. */
+export const isOver = (shift: Pick<ShiftSummary, "archive" | "state">): boolean => shift.archive !== null || shift.state === SHIFT_STATES.ended;
+
 /** Whether a shift can be archived where it stands: a live shift that finished, or one that is paused. */
 export const isArchivable = (shift: Stood): boolean =>
   shift.role === AGENT_ROLES.coordinator && shift.place === SHIFT_PLACES.live && (shift.state === SHIFT_STATES.ended || shift.state === SHIFT_STATES.stopped);

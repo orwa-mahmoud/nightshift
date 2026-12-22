@@ -40,7 +40,8 @@ only while no other app does.
 A project opens on its own pages: **Plans** holds the work that waits for Start, **Shifts** every shift that
 is not archived yet, paused and finished ones included, **Archive** every archived shift, and **History** what
 the summarized ones delivered, with time and tokens by shift and by model. A shift's page has its
-items, receipts, decisions, messages, log and timeline, and **Stop the shift**.
+items, receipts, decisions, messages, log and timeline, [what it uses of the
+computer](#what-a-shift-uses-of-the-computer), and **Stop the shift**.
 
 **History** in the main menu adds up working time and tokens across every project, by project, by model and,
 once two people have started shifts, by teammate. The period, project, teammate and model filters narrow all
@@ -61,6 +62,39 @@ finished**. A shift at work shows the button disabled until it is stopped. The c
 When an agent asks for a longer shift or another rule, its page shows the change with **Accept** and
 **Decline**. Nothing changes until you accept. [Which messages count](shift-lifecycle.md#which-messages-count)
 explains why it asks.
+
+## What a shift uses of the computer
+
+**Computer use**, on a shift's page, shows the memory a shift takes, the processor cores it keeps busy, the
+disk its folder and worktrees fill, and its agents at work. Each has the figure now, the highest one with its
+time, and a line over the whole shift. The first figures come within a minute of work, and they stay when the
+shift ends and after it is archived. The command is `ns computer-use`, and an agent in the app's chat reads
+the same figures.
+
+Only what belongs to the shift counts: its sessions, every command they start, its agents and its watchman.
+Another project's sessions and other programs never do.
+
+- Agents that work inside one session are counted, and the page says that their memory cannot be told apart
+  from the session's. Claude Code keeps a record of them; on another agent's program only those the shift
+  was told of are counted.
+- A sample is taken about every half minute. A process that starts and ends between two samples is missed,
+  and so is one that detaches itself from its session, as a server left running in the background does.
+- With no [watchman](how-it-works.md#recovery), samples come with the agents' tool calls, so
+  one long call leaves a gap.
+- The disk is measured about every ten minutes, less often when that takes long, and at the end of the shift.
+- **Could not be read** stands for a figure the system does not tell. The shift goes on. The memory and the
+  processor read so in a conversation whose process Nightshift cannot tell from the others of its program.
+
+**Computer use**, in a project's History, shows the whole project: what its running shifts use together, the
+disk its Nightshift folder fills with every worktree, and the highest figures of each shift. The list of
+projects shows what the running shifts of each use now. The command is `ns computer-use --project-total`.
+When one running shift does not tell a figure, the project's is not told either: the rest would read as all of
+it. The project's disk is measured only when someone looks, at most every ten minutes and beside the answer,
+so the first look has none yet.
+
+The record is one small file in the shift's folder. A long shift's older samples are joined, and the highest
+of each figure is kept. To record nothing, turn off **Record use of the computer** in the settings, for a
+project or for one shift: [`shift.recordComputerUse`](knobs.md#shift-handoff-and-archive).
 
 ## The 3D Floor
 

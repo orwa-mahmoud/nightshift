@@ -277,13 +277,15 @@ const RuleGroups = memo(function RuleGroups({ projectId, records, place, setting
  * which start from the project's and hold a change for themselves alone. Each shows its value, whose
  * it is and a way back; a plan or a shift also shows which differ from the project. A screen that
  * has a search of its own passes its words as `search`, and no second field is drawn. A letter shows
- * as it is typed, and the settings follow once the computer has time for them.
+ * as it is typed, and the settings follow once the computer has time for them. `opensAt` names a
+ * setting a link leads to: the search starts with it, and clearing the search shows the rest.
  */
-export const RuleSettings = ({ projectId, place, search }: Readonly<{ projectId: string; place: SettingsPlace; search?: string }>) => {
+export const RuleSettings = ({ projectId, place, search, opensAt = null }: Readonly<{ projectId: string; place: SettingsPlace; search?: string; opensAt?: string | null }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
+  const { words } = useRuleWords();
   const settings = useRuleSettings(projectId, place);
   const records = useRecordsName(projectId);
-  const [typed, setTyped] = useState("");
+  const [typed, setTyped] = useState(() => (opensAt === null ? "" : (words(opensAt)?.name ?? opensAt)));
   const found = useDeferredValue(typed);
   const [onlyDiffering, setOnlyDiffering] = useState(false);
   const all = settings.data?.settings;

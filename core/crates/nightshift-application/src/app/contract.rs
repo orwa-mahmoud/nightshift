@@ -15,7 +15,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 /// The contract files, compiled in, by name in name order.
-const FILES: [(&str, &str); 29] = [
+const FILES: [(&str, &str); 30] = [
     (
         "agents.ts",
         include_str!("../../../../../app/contracts/agents.ts"),
@@ -51,6 +51,10 @@ const FILES: [(&str, &str); 29] = [
     (
         "chat.ts",
         include_str!("../../../../../app/contracts/chat.ts"),
+    ),
+    (
+        "computer-use.ts",
+        include_str!("../../../../../app/contracts/computer-use.ts"),
     ),
     (
         "council.ts",
@@ -558,6 +562,14 @@ mod tests {
         assert_eq!(
             super::text("TIMELINE_PATH"),
             "/api/projects/:projectId/shifts/:shiftId/timeline"
+        );
+        assert_eq!(
+            super::text("COMPUTER_USE_PATH"),
+            "/api/projects/:projectId/shifts/:shiftId/computer-use"
+        );
+        assert_eq!(
+            super::text("PROJECT_COMPUTER_USE_PATH"),
+            "/api/projects/:projectId/computer-use"
         );
         assert_eq!(value("CHAT_PATHS", "mcpPrefix"), "/api/mcp/");
         assert_eq!(

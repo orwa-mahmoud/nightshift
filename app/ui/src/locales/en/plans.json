@@ -976,6 +976,10 @@
         "autoRemoveMergedWorktrees": {
           "name": "Remove merged folders",
           "hint": "Removes a Builder's folder once its work is merged and checked. Its branch stays."
+        },
+        "recordComputerUse": {
+          "name": "Record use of the computer",
+          "hint": "Memory, processor, disk and agents at work, shown on the shift's page. Off: nothing is recorded."
         }
       },
       "baselineGates": {

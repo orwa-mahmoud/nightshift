@@ -9,9 +9,9 @@ use nightshift_domain::layout::{
 };
 use nightshift_domain::shift_records::{self as records, AgentRole};
 use nightshift_domain::shift_timeline::{self, Moment, Records};
-use nightshift_infra::allowance;
 use nightshift_infra::filed_shift::MORNING;
 use nightshift_infra::workspace::{records_folder, records_name};
+use nightshift_infra::{allowance, computer_use, project_disk};
 
 use super::contract::value;
 use super::records::{
@@ -353,12 +353,23 @@ pub fn shifts_touched(project: &Path, paths: &[String]) -> Result<Vec<String>, R
 
 /// Whether nothing an open screen shows follows from a change at `path`, inside the records folder.
 /// An agent's runtime folder and the event streams change with every tool call: of those only the
-/// streams a timeline tells count, and the folder that holds them as it appears.
+/// streams a timeline tells count, and the folder that holds them as it appears. What a shift uses
+/// of the computer is written every half minute, and the disk of its project as somebody asks for
+/// it; the pages that show them read them again by themselves.
 ///
 /// # Errors
-/// The layout keeps no events folder.
+/// The layout keeps no events folder, or none for what a shift or a project uses of the computer.
 pub fn is_silent(path: &str) -> Result<bool, RecordError> {
-    let events = in_shift(&layout()?, "events")?;
+    let table = layout()?;
+    let used = in_shift(&table, computer_use::RECORD)?;
+    if path.ends_with(&format!("/{used}")) || path.contains(&format!("/{used}/")) {
+        return Ok(true);
+    }
+    let disk = shared(&table, project_disk::PLACE)?;
+    if path == disk || path.starts_with(&format!("{disk}/")) {
+        return Ok(true);
+    }
+    let events = in_shift(&table, "events")?;
     let runtime = events.split('/').next().unwrap_or(&events);
     let Some((folder, name)) = path.rsplit_once('/') else {
         return Ok(false);
@@ -397,6 +408,11 @@ mod tests {
         }
         for unheard in [
             "shifts/night/runtime/events/runtime-m1.jsonl",
+            "shifts/night/runtime/computer-use",
+            "shifts/night/runtime/computer-use/samples.tsv",
+            "shifts/night/runtime/computer-use/reading",
+            "runtime/project-disk",
+            "runtime/project-disk/measured",
             "shifts/night/agents/builder-aa11/runtime/worker-output",
             "shifts/night/agents/builder-aa11/runtime/events/session-s1-m1.jsonl",
         ] {

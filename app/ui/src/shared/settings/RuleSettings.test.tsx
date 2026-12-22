@@ -37,6 +37,14 @@ describe("the search of a plan's settings", () => {
     expect(names()).toEqual(["shift.commit", "archive.auto"]);
     await waitFor(() => { expect(names()).toEqual(["archive.auto"]); });
   });
+
+  it("opens at the setting a link names, and shows the rest once the search is cleared", async () => {
+    renderWithProviders(<RuleSettings projectId="p1" place={{ kind: "plan", planKey: "evening" }} opensAt="archive.auto" />);
+    const field = await screen.findByRole<HTMLInputElement>("textbox", { name: "Find a setting" });
+    expect(names()).toEqual(["archive.auto"]);
+    fireEvent.change(field, { target: { value: "" } });
+    await waitFor(() => { expect(names()).toEqual(["shift.commit", "archive.auto"]); });
+  });
 });
 
 describe("a setting whose hint names the records folder", () => {

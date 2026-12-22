@@ -220,5 +220,18 @@
   "copyLine": {
     "copy": "コピー",
     "copied": "コピーしました"
+  },
+  "computer": {
+    "measures": {
+      "memory": "メモリ",
+      "processor": "プロセッサ",
+      "disk": "ディスク",
+      "agents": "作業中のエージェント"
+    },
+    "cores_other": "{{amount}} コア",
+    "agents_other": "エージェント {{count}} 件",
+    "has": "コンピューター全体で {{amount}}",
+    "unread": "読み取れませんでした",
+    "openSetting": "設定を開く"
   }
 }

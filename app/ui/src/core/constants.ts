@@ -44,6 +44,8 @@ export const QUERY_KEYS = {
   history: (projectId: string) => ["history", projectId] as const,
   /** The records the project's condensed history stands for, checked against its summaries. */
   originals: (projectId: string) => ["history", projectId, "originals"] as const,
+  /** What the project's shifts use of the computer, together and each. */
+  projectComputerUse: (projectId: string) => ["history", projectId, "computer-use"] as const,
   health: ["health"],
   leftWorktrees: (projectId: string) => ["health", "worktrees", projectId] as const,
   projectHealth: (projectId: string) => ["health", projectId] as const,
@@ -61,6 +63,7 @@ export const QUERY_KEYS = {
   schedules: ["schedules"],
   shiftDiff: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "diff"] as const,
   timeline: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "timeline"] as const,
+  computerUse: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "computer-use"] as const,
   chatSessions: ["chat", "sessions"],
   folders: (path: string | null) => ["folders", path ?? "~"] as const,
   foundProjects: ["projects", "found"],

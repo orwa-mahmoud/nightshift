@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::bytes::size;
 use nightshift_infra::archive_files as files;
 use nightshift_infra::archive_journal;
 use nightshift_infra::carry_forward::{asked_in, Shift, Unfiled};
@@ -19,7 +20,6 @@ use nightshift_infra::{
 };
 
 use super::archive_receipts::{release_agents, release_shift_worktree, VERB};
-use super::retain_history::size;
 
 /// The exit status of a filing that left something where it was: nothing is lost, and the same
 /// filing can be finished.

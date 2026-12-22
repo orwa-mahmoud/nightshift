@@ -131,6 +131,12 @@ pub fn epoch_now() -> i64 {
     Local::now().timestamp()
 }
 
+/// Now, in milliseconds since 1970.
+#[must_use]
+pub fn epoch_millis() -> i64 {
+    Local::now().timestamp_millis()
+}
+
 /// Today's local date, `YYYY-MM-DD`.
 #[must_use]
 pub fn today() -> String {

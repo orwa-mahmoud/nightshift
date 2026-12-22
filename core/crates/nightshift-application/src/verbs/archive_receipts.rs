@@ -22,8 +22,8 @@ use nightshift_infra::worktree_cleanup::{
 };
 use nightshift_infra::worktree_release::{release, Released};
 use nightshift_infra::{
-    archive, control, decision_pages, drafts, gate_usage, lock, prefs, receipts, receipts_index,
-    records, shift_folder, shift_history, shift_page, unfinished, work_target,
+    archive, computer_use, control, decision_pages, drafts, gate_usage, lock, prefs, receipts,
+    receipts_index, records, shift_folder, shift_history, shift_page, unfinished, work_target,
 };
 
 const USAGE: &str = include_str!("../../usage/archive-receipts.txt");
@@ -316,13 +316,16 @@ fn file_receipts(f: &mut Filing, open: &[String]) -> Result<(), Fatal> {
     Ok(())
 }
 
-/// The shift's own records follow it once it has ended: its usage readings, its policy, its log.
+/// The shift's own records follow it once it has ended: its usage readings, what it used of the
+/// computer, its policy, its log.
 fn file_own(site: &Site, f: &mut Filing, t: &Target, lines: &mut Vec<String>) -> Result<(), Fatal> {
-    if let Some(usage) = site.path("usage").filter(|u| is_plain_folder(u)) {
-        let name = usage
-            .file_name()
-            .map_or_default(|n| n.to_string_lossy().into_owned());
-        f.file_folder(&usage, &t.group.join(filed(site, "usage")), &name)?;
+    for key in ["usage", computer_use::RECORD] {
+        if let Some(record) = site.path(key).filter(|folder| is_plain_folder(folder)) {
+            let name = record
+                .file_name()
+                .map_or_default(|n| n.to_string_lossy().into_owned());
+            f.file_folder(&record, &t.group.join(filed(site, key)), &name)?;
+        }
     }
     let policy_rel = filed(site, "shift-policy");
     if let Some(policy) = site.path("shift-policy").filter(|p| is_plain_file(p)) {

@@ -220,5 +220,20 @@
   "copyLine": {
     "copy": "Copy",
     "copied": "Copied"
+  },
+  "computer": {
+    "measures": {
+      "memory": "Memory",
+      "processor": "Processor",
+      "disk": "Disk",
+      "agents": "Agents at work"
+    },
+    "cores_one": "{{amount}} core",
+    "cores_other": "{{amount}} cores",
+    "agents_one": "{{count}} agent",
+    "agents_other": "{{count}} agents",
+    "has": "The computer has {{amount}}",
+    "unread": "Could not be read",
+    "openSetting": "Open the setting"
   }
 }

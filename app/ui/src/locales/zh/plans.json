@@ -969,6 +969,10 @@
         "autoRemoveMergedWorktrees": {
           "name": "移除已合并的文件夹",
           "hint": "Builder 的工作合并并检查后移除其文件夹。分支会保留。"
+        },
+        "recordComputerUse": {
+          "name": "记录电脑占用",
+          "hint": "内存、处理器、磁盘和工作中的智能体，显示在班次页面上。关：不记录任何内容。"
         }
       },
       "baselineGates": {

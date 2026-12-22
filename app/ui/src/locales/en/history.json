@@ -12,7 +12,8 @@
     "models": "Models",
     "teammates": "Teammates",
     "time": "By shift",
-    "summaries": "Summaries"
+    "summaries": "Summaries",
+    "computer": "Computer use"
   },
   "tiles": {
     "working": "Working",
@@ -154,5 +155,20 @@
     "skipped": "Left as they were:",
     "armed": "A shift is running ({{shift}}). Nothing can be deleted until it ends."
   },
-  "nothingYet": "Nothing is recorded yet. Once a shift has run, this page shows how long its agents worked, how many tokens they used and what the shift delivered."
+  "nothingYet": "Nothing is recorded yet. Once a shift has run, this page shows how long its agents worked, how many tokens they used and what the shift delivered.",
+  "computer": {
+    "list": "What each shift used of the computer",
+    "highest": "The highest figures of each shift",
+    "now": "Now: {{figures}}",
+    "nowColumn": "Now",
+    "last": "Last measured",
+    "lastAt": "Last measured {{when}}",
+    "disk": "All shifts' records and worktrees, measured {{when}}",
+    "noDisk": "Being measured, or it could not be read. Look again in a moment.",
+    "idle": "No shift is running",
+    "noFigures": "No figures yet",
+    "off": "Recording is turned off for this project.",
+    "nothing": "No shift of this project has recorded what it uses of the computer yet.",
+    "none": "There are no figures of this shift."
+  }
 }

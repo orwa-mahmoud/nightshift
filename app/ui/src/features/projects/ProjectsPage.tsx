@@ -32,7 +32,7 @@ import { OlderProject } from "@shared/projects/OlderProject";
 import { ProjectMenu } from "./ProjectMenu";
 import { SetupDialog } from "./SetupDialog";
 import classes from "./projects.module.css";
-import { ProjectDecisions, ProjectDrafts, ProjectFindings, ProjectNow, ProjectPlans, ProjectShifts, useProjectsNow, waitingDrafts } from "./ProjectNow";
+import { ProjectComputer, ProjectDecisions, ProjectDrafts, ProjectFindings, ProjectNow, ProjectPlans, ProjectShifts, useProjectsNow, waitingDrafts } from "./ProjectNow";
 import { PROJECTS_PATHS } from "./paths";
 import { enumOf } from "@shared/catalog/arguments";
 import { AGENTS_PAGE_PATHS } from "@shared/agents/paths";
@@ -188,6 +188,10 @@ const FoundProjects = ({ click }: Readonly<{ click: Click }>) => {
 /** A cell about what goes on in a project; empty for one that is not ready. */
 const NowCell = ({ now, children }: Readonly<{ now: ProjectOverview | undefined; children: (now: ProjectOverview) => ReactNode }>) => (now === undefined ? null : <>{children(now)}</>);
 
+/** What a project's running shifts use of the computer, sorted by memory: what a computer runs short of first. */
+const COMPUTER_COLUMN = "computer";
+const HIGHEST_FIRST = [COMPUTER_COLUMN];
+
 /** The projects table's columns. */
 const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, tools: ProjectTools, nowOf: (projectId: string) => ProjectOverview | undefined): ColumnInput<ProjectSummary>[] => [
   { key: "name", header: t("columns.name"), sortable: true, sortValue: (project) => project.name, accessor: (project) => <Text size="sm" fw={500} style={{ whiteSpace: "nowrap" }}>{project.name}</Text> },
@@ -199,6 +203,7 @@ const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, tools: Proj
     sortValue: (project) => nowOf(project.id)?.running[0]?.lastActivityAt ?? nowOf(project.id)?.lastShift?.lastActivityAt ?? "",
     accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ProjectShifts now={now} />}</NowCell>,
   },
+  { key: COMPUTER_COLUMN, header: t("columns.computer"), sortable: true, sortValue: (project) => nowOf(project.id)?.computer?.memory ?? null, accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ProjectComputer now={now} />}</NowCell> },
   { key: "waiting", header: t("columns.waiting"), sortable: true, sortValue: (project) => nowOf(project.id)?.openDecisions.total ?? 0, accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <><ProjectDecisions now={now} /><ProjectFindings now={now} /></>}</NowCell> },
   { key: "plans", header: t("columns.plans"), sortable: true, sortValue: (project) => nowOf(project.id)?.plansWaiting.length ?? 0, accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ProjectPlans now={now} />}</NowCell> },
   { key: "drafts", header: t("columns.drafts"), sortable: true, sortValue: (project) => waitingDrafts(nowOf(project.id)), accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ProjectDrafts now={now} />}</NowCell> },
@@ -404,7 +409,7 @@ export const ProjectsPage = () => {
     const receipt = await catalog.execute(clickCall("project.setupWithChoices", { ...request }));
     return receipt.status === RECEIPT_STATUSES.executed ? (receipt.result as SetupResponse) : undefined;
   };
-  const now = useProjectsNow();
+  const now = useProjectsNow({ live: true });
   const tools = useMemo<ProjectTools>(() => ({ setUp: setSettingUp, remove: (project) => void click("project.remove", { projectId: project.id }) }), [click]);
   const projectsColumns = useMemo(() => projectsColumnsOf(t, tools, now.of), [t, tools, now.of]);
   const projectCard = useCallback((project: ProjectSummary) => <ProjectCard project={project} tools={tools} />, [tools]);
@@ -458,6 +463,7 @@ export const ProjectsPage = () => {
               onRowClick={openReady}
               columns={projectsColumns}
               card={projectCard}
+              highestFirst={HIGHEST_FIRST}
             />
             </div>
           )}

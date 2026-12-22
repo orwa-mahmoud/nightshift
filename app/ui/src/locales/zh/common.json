@@ -220,5 +220,18 @@
   "copyLine": {
     "copy": "复制",
     "copied": "已复制"
+  },
+  "computer": {
+    "measures": {
+      "memory": "内存",
+      "processor": "处理器",
+      "disk": "磁盘",
+      "agents": "工作中的智能体"
+    },
+    "cores_other": "{{amount}} 个核心",
+    "agents_other": "{{count}} 个智能体",
+    "has": "电脑共有 {{amount}}",
+    "unread": "无法读取",
+    "openSetting": "打开设置"
   }
 }

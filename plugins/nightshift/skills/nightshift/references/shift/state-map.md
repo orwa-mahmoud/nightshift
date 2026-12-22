@@ -100,10 +100,12 @@ order, the deadline, the policy and the other markers below.
 | `shifts/<shift>/runtime/characters/` | Start, or an agent's first need | The shift's private copy of each character and skill it uses |
 | `shifts/<shift>/runtime/evidence/findings.jsonl` | The agent, through `ns evidence` | The ledger, appended only |
 | `shifts/<shift>/runtime/usage/`, `events/`, `budget.tsv` | The runtime | Measured time and tokens, and what happened when. Never written or estimated by an agent |
+| `shifts/<shift>/runtime/computer-use/` | The runtime | What the shift used of the computer, in small samples. Read it with `ns computer-use` |
 | `shifts/<shift>/runtime/watchman.log` | The watchman | Why it did not arm, each try to revive the session, and any error after |
 | `runtime/scheduled.log` | Scheduled starts | The output of each |
 | `runtime/capabilities.json` | The agent, after a tooling commit | A cache; the manifests decide |
 | `runtime/conversations` | The runtime, while the records are shared | The conversation behind each short label a shared record names. `ns conversation <label>` prints how to open it |
+| `runtime/project-disk/` | The runtime, when someone asks for the project's figures | The disk its records and worktrees take, as last measured. Read it with `ns computer-use --project-total` |
 | `archive/` | Archive | Filed shifts, `history-index.md`, and `history/` from History cleanup. Only `ns retain-history --apply` removes from it |
 
 ### Markers the runtime keeps

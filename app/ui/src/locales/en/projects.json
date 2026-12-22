@@ -45,7 +45,8 @@
     "shifts": "Shifts",
     "waiting": "Waiting for you",
     "plans": "Plans",
-    "drafts": "Drafts"
+    "drafts": "Drafts",
+    "computer": "Computer use"
   },
   "add": {
     "open": "Add a project",

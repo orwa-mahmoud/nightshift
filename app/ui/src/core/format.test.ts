@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBytes, formatDateTime, formatDuration, formatNumber, parseRecordTime } from "./format";
+import { formatBytes, formatDateTime, formatDuration, formatMemory, formatNumber, parseRecordTime } from "./format";
 
 const EASTERN_ARABIC_DIGITS = /[٠-٩۰-۹]/;
 
@@ -27,5 +27,11 @@ describe("formats", () => {
     expect(formatBytes("en", 0)).toBe("0 bytes");
     expect(formatBytes("en", 1)).toBe("1 byte");
     expect(formatBytes("en", 2_400_000)).toMatch(/^2\.4 MB$/);
+  });
+
+  it("writes a computer's memory as it is sold, while a file of the same size reads in thousands", () => {
+    expect(formatMemory("en", 16 * 1024 ** 3)).toBe("16 GB");
+    expect(formatMemory("en", 1000 * 1024 ** 2)).toBe("1,000 MB");
+    expect(formatBytes("en", 16 * 1024 ** 3)).toBe("17.2 GB");
   });
 });
