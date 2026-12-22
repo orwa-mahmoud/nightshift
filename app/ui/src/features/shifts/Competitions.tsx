@@ -1,7 +1,7 @@
 import type { CandidateChoiceResponse, CompetitionAgent, CompetitionVerdict, ItemCompetition, ShiftDetail } from "@contracts/shifts";
 import { CANDIDATE_STATES, SHIFT_PATHS, SHIFT_PLACES, VERDICT_STANDINGS } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Anchor, Badge, Button, Code, Group, MultiSelect, Paper, Select, Stack, Table, Text, Textarea } from "@mantine/core";
+import { Alert, Anchor, Badge, Button, Code, Group, MultiSelect, Paper, Select, Stack, Table, Text, Textarea, VisuallyHidden } from "@mantine/core";
 import { errorCodeOf, sendJson } from "@shared/api/client";
 import { seatOf } from "@contracts/agents";
 import { useSeatName } from "@shared/agents/use-seat-name";
@@ -9,6 +9,7 @@ import { fillPath } from "@shared/api/paths";
 import { recordFileUrl } from "@shared/records/paths";
 import { withKeys } from "@shared/ui/keys";
 import { STRATEGIES } from "@contracts/timeline";
+import classes from "./competitions.module.css";
 import { useSceneWords } from "./floor/floor-words";
 import { votesOf } from "./votes";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -75,9 +76,12 @@ const CandidateRow = ({ projectId, candidate, taken }: Readonly<{ projectId: str
           {t(`competition.states.${candidate.state}`)}
         </Badge>
       </Table.Td>
-      <Table.Td>{candidate.branch === "" ? "—" : <Code dir="ltr">{candidate.branch}</Code>}</Table.Td>
-      <Table.Td style={{ fontVariantNumeric: "tabular-nums" }}>{candidate.commits === "" ? "—" : candidate.commits}</Table.Td>
-      <Table.Td>
+      <Table.Td data-none={candidate.branch === ""}>{candidate.branch === "" ? "—" : <Code dir="ltr">{candidate.branch}</Code>}</Table.Td>
+      <Table.Td data-none={candidate.commits === ""} style={{ fontVariantNumeric: "tabular-nums" }}>
+        <VisuallyHidden>{t("competition.columns.commits")} </VisuallyHidden>
+        {candidate.commits === "" ? "—" : candidate.commits}
+      </Table.Td>
+      <Table.Td data-none={candidate.account === null}>
         {candidate.account === null ? (
           <Text size="sm" c="dimmed">
             {t("competition.noAccount")}
@@ -235,29 +239,27 @@ const ItemCompetitionCard = ({ projectId, shift, competition }: Readonly<{ proje
     <Paper withBorder radius="md" p="md" component="section" data-testid="item-competition" data-item={competition.itemId}>
       <Stack gap="sm">
         <Group justify="space-between" wrap="wrap" gap="xs">
-          <Text size="sm" fw={600}>
+          <Text size="sm" fw={600} dir="auto">
             {item === undefined ? competition.itemId : `${String(item.number)}. ${item.title}`}
           </Text>
           <Text size="xs" c="dimmed">
             {asked}
           </Text>
         </Group>
-        <Table.ScrollContainer minWidth={820}>
-          <Table verticalSpacing={4} withRowBorders={false}>
-            <Table.Thead>
-              <Table.Tr>
-                {(["candidate", "by", "state", "branch", "commits", "account"] as const).map((column) => (
-                  <Table.Th key={column}>{t(`competition.columns.${column}`)}</Table.Th>
-                ))}
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {competition.candidates.map((candidate) => (
-                <CandidateRow key={candidate.number} projectId={projectId} candidate={candidate} taken={chosen?.take === candidate.number} />
+        <Table verticalSpacing={4} withRowBorders={false} className={classes.candidates}>
+          <Table.Thead>
+            <Table.Tr>
+              {(["candidate", "by", "state", "branch", "commits", "account"] as const).map((column) => (
+                <Table.Th key={column}>{t(`competition.columns.${column}`)}</Table.Th>
               ))}
-            </Table.Tbody>
-          </Table>
-        </Table.ScrollContainer>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {competition.candidates.map((candidate) => (
+              <CandidateRow key={candidate.number} projectId={projectId} candidate={candidate} taken={chosen?.take === candidate.number} />
+            ))}
+          </Table.Tbody>
+        </Table>
         <Judges projectId={projectId} competition={competition} />
         {shown === undefined ? (
           <Text size="sm" c="dimmed">

@@ -561,7 +561,7 @@ export interface ShiftDetail extends ShiftSummary {
   /** The agents it started, besides the Coordinator. */
   readonly agents: readonly ShiftSummary[];
   readonly checks: readonly GateCheck[];
-  /** When the checks run and where they stand; null when the shift names none or words the cadence itself. */
+  /** When the checks run and where they stand; null when the shift words the cadence itself, or names no check though it asks for some. */
   readonly checking: ShiftChecking | null;
   readonly review: ShiftReview;
   /** The review record of each item that has a receipt: its comments, and whether it was accepted or sent back. */

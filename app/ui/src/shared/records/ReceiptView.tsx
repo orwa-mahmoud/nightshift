@@ -19,6 +19,7 @@ import { linkedPath, MARKDOWN_FILE, receiptImageUrl, recordFileUrl } from "./pat
 import type { ReceiptParts, ReceiptSectionKind, ReceiptSession } from "./receipt-parts";
 import { answeredCriteria, RECEIPT_SECTIONS, receiptParts, receiptRelative, saysNone } from "./receipt-parts";
 import { CommentedPart, commentsOn, ReviewBar } from "./ReceiptReview";
+import { asksForNoChecks } from "./shift-lines";
 import { WhatRan } from "./WhatRan";
 import { isoOfEpoch } from "@core/time";
 import { ReceiptEvidence } from "./ReceiptEvidence";
@@ -228,7 +229,7 @@ export const ReceiptView = ({ projectId, shiftId, receipt, shift, onOpenReceipt 
   const context = useMemo(() => receiptContext({ projectId, shiftId, folder, receiptIds, onOpenReceipt }), [projectId, shiftId, folder, receiptIds, onOpenReceipt]);
   const commands = useReceiptCommands(projectId, shiftId, receipt.id).data;
   const checks = (shift?.checks ?? []).filter((check) => receipt.itemId !== null && check.itemId === receipt.itemId);
-  const unverified = shift?.review.findings.some((finding) => finding.kind === FINDING_KINDS.unverified && finding.receiptId === receipt.id) ?? false;
+  const unverified = shift !== null && !asksForNoChecks(shift) && shift.review.findings.some((finding) => finding.kind === FINDING_KINDS.unverified && finding.receiptId === receipt.id);
   const gates = checks.length > 0 && (
     <RecordPart key="gates" title={t("receipt.parts.gates")} part="gates">
       <GateChecks checks={checks} />

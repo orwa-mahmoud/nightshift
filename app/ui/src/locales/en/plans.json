@@ -10,7 +10,7 @@
   "items": "Items",
   "builtBy": "Builds it",
   "review": "Reviews it",
-  "fallback": "Takes over",
+  "fallback": "Stand-ins",
   "reviewNone": "No review",
   "inherit": "Project default",
   "fromPlan": "From the plan: {{seat}}",
@@ -178,7 +178,8 @@
       "turns": "Order of turns",
       "ownOrder": "Use the council's own order",
       "earlier": "Move {{label}} earlier",
-      "later": "Move {{label}} later"
+      "later": "Move {{label}} later",
+      "changed": "Changed: {{number}}"
     },
     "actions": {
       "ask": "Ask",
@@ -671,7 +672,7 @@
       "reviewer": "Reviewer",
       "candidate": "Builder of candidate {{number}}",
       "judge": "Judge {{number}}",
-      "fallback": "Takes over, {{number}}"
+      "fallback": "Stand-in {{number}}"
     },
     "fields": {
       "model": "Agent and model",
@@ -706,7 +707,7 @@
     "onItem": "Item {{item}}, {{role}}",
     "everyItem": "Every item, {{role}}",
     "remove": "Remove {{name}}",
-    "addFallback": "Add who takes over next",
+    "addFallback": "Add a stand-in",
     "fallbackFromPlan": "As the plan says for every item.",
     "noneOffered": "No agent offers that",
     "show": "Show each agent",
@@ -735,7 +736,8 @@
     "coordinatorBuilds": "The Coordinator",
     "notWritten": "{{name}} was not changed.",
     "asCoordinator": "as the Coordinator",
-    "troubled": "Something is in the way before a start"
+    "troubled": "Something is in the way before a start",
+    "fallbackWhen": "They take over, in this order, when the Builder gets stuck, fails or runs out of usage."
   },
   "competition": {
     "label": "How it is built",

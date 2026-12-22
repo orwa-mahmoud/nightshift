@@ -412,7 +412,8 @@
       "failed": "Failed",
       "needs-decision": "Needs a decision",
       "unverified": "Not verified",
-      "finished": "Finished"
+      "finished": "Finished",
+      "unasked": "Not checked, as asked"
     },
     "showItems": "Show the items",
     "showDecisions": "Show the decisions",
@@ -422,7 +423,8 @@
       "stopped": "It was stopped before it was done.",
       "failed": "These checks failed:",
       "noReceipt": "It has no receipt, so nothing says how it was checked.",
-      "unverified": "What was not checked:"
+      "unverified": "What was not checked:",
+      "unasked": "No check was asked for."
     }
   },
   "log": {

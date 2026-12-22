@@ -406,7 +406,8 @@
       "failed": "失敗",
       "needs-decision": "判断が必要",
       "unverified": "未検証",
-      "finished": "完了"
+      "finished": "完了",
+      "unasked": "指定どおり未チェック"
     },
     "showItems": "項目を表示",
     "showDecisions": "判断を表示",
@@ -416,7 +417,8 @@
       "stopped": "完了する前に停止されました。",
       "failed": "失敗したチェック:",
       "noReceipt": "レシートがないため、どのようにチェックされたか分かりません。",
-      "unverified": "チェックされていないこと:"
+      "unverified": "チェックされていないこと:",
+      "unasked": "チェックは求められていません。"
     }
   },
   "log": {

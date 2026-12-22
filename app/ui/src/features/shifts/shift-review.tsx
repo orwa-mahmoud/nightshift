@@ -1,4 +1,4 @@
-import type { FindingKind, ShiftDetail, ShiftFinding } from "@contracts/shifts";
+import type { ShiftDetail, ShiftFinding } from "@contracts/shifts";
 import { AGENT_ROLES, FINDING_KINDS, ITEM_STATES, REVIEW_STANDINGS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Group, Stack, Text, UnstyledButton } from "@mantine/core";
@@ -7,51 +7,44 @@ import type { OpensDecision } from "@shared/decisions/DecisionCard";
 import { Inlines } from "@shared/markdown/Blocks";
 import { InlineText } from "@shared/markdown/InlineText";
 import { parseInline } from "@shared/markdown/parse";
+import { asksForNoChecks } from "@shared/records/shift-lines";
 import { CardGrid, CardTitle, ListCard } from "@shared/table/CardTitle";
 import { Dialog } from "@shared/ui/Dialog";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
-import { IconAlertTriangle, IconChevronRight, IconCircleCheck, IconCircleX, IconGavel, IconListNumbers, IconReceipt } from "@tabler/icons-react";
+import { IconAlertTriangle, IconChevronRight, IconCircleCheck, IconCircleMinus, IconCircleX, IconGavel, IconListNumbers, IconReceipt } from "@tabler/icons-react";
 import { type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { AcceptItems } from "./AcceptItems";
+import { type FindingGroup, groupOf, UNASKED, whyKey } from "./findings";
 import { ITEM_COLOURS } from "./shift-overview";
 import { useReceiptLabel } from "./shift-records";
 import { ShiftDecisionCards, type ShiftDecisions, waitingIn } from "./shift-decisions";
 import review from "./review.module.css";
 
-const FINDING_ICONS: Readonly<Record<FindingKind, ReactNode>> = {
+const FINDING_ICONS: Readonly<Record<FindingGroup, ReactNode>> = {
   [FINDING_KINDS.failed]: <IconCircleX size={16} color="var(--mantine-color-red-6)" />,
   [FINDING_KINDS.needsDecision]: <IconGavel size={16} color="var(--mantine-color-blue-6)" />,
   [FINDING_KINDS.unverified]: <IconAlertTriangle size={16} color="var(--mantine-color-yellow-7)" />,
   [FINDING_KINDS.finished]: <IconCircleCheck size={16} color="var(--mantine-color-teal-6)" />,
+  [UNASKED]: <IconCircleMinus size={16} color="var(--mantine-color-dimmed)" />,
 };
 
 /** The colour each group's count wears. */
-const FINDING_COLOURS: Readonly<Record<FindingKind, string>> = {
+const FINDING_COLOURS: Readonly<Record<FindingGroup, string>> = {
   [FINDING_KINDS.failed]: "red",
   [FINDING_KINDS.needsDecision]: "blue",
   [FINDING_KINDS.unverified]: "yellow",
   [FINDING_KINDS.finished]: "teal",
+  [UNASKED]: "gray",
 };
 
 /** The groups of the summary, in the order a person needs them. */
-const FINDING_ORDER: readonly FindingKind[] = [FINDING_KINDS.failed, FINDING_KINDS.needsDecision, FINDING_KINDS.unverified, FINDING_KINDS.finished];
-
-/** Why an item is on its list, in words, with what its records name about it. */
-const useReason = () => {
-  const { t } = useTranslation(NAMESPACES.shifts);
-  return ({ kind, note }: ShiftFinding): string => {
-    if (kind === FINDING_KINDS.finished) return t("review.why.finished");
-    if (kind === FINDING_KINDS.failed) return t(note === null ? "review.why.stopped" : "review.why.failed");
-    return t(note === null ? "review.why.noReceipt" : "review.why.unverified");
-  };
-};
+const FINDING_ORDER: readonly FindingGroup[] = [FINDING_KINDS.failed, FINDING_KINDS.needsDecision, FINDING_KINDS.unverified, FINDING_KINDS.finished, UNASKED];
 
 /** One item of the summary as a card: its number, title and state, why it is listed, and its receipt, which a press opens. */
 const FindingCard = ({ shift, finding, onOpenReceipt }: Readonly<{ shift: ShiftDetail; finding: ShiftFinding; onOpenReceipt: (receiptId: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const reasonOf = useReason();
   const { receiptId } = finding;
   const item = shift.items.find((candidate) => candidate.id === finding.itemId);
   return (
@@ -68,7 +61,7 @@ const FindingCard = ({ shift, finding, onOpenReceipt }: Readonly<{ shift: ShiftD
           )}
         </Group>
         <div>
-          <Text size="sm">{reasonOf(finding)}</Text>
+          <Text size="sm">{t(whyKey(groupOf(shift, finding), finding.note))}</Text>
           {finding.note !== null && (
             <Text size="sm" c="dimmed" className={review.note}>
               <Inlines inline={parseInline(finding.note)} />
@@ -89,7 +82,7 @@ const FindingCard = ({ shift, finding, onOpenReceipt }: Readonly<{ shift: ShiftD
 };
 
 /** One group of the summary as a tile: its kind, how many it holds, and what a press lists. An empty one is only its name and a zero, and opens nothing. */
-const FindingTile = ({ kind, count, onOpen }: Readonly<{ kind: FindingKind; count: number; onOpen: () => void }>) => {
+const FindingTile = ({ kind, count, onOpen }: Readonly<{ kind: FindingGroup; count: number; onOpen: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const empty = count === 0;
   const opens = t(kind === FINDING_KINDS.needsDecision ? "review.showDecisions" : "review.showItems");
@@ -157,7 +150,7 @@ const ReviewCounts = ({ projectId, shift }: Readonly<{ projectId: string; shift:
 interface FindingsProps {
   readonly shift: ShiftDetail;
   /** The tile whose cards are listed; null while the list is closed. */
-  readonly kind: FindingKind | null;
+  readonly kind: FindingGroup | null;
   readonly onClose: () => void;
   readonly projectId: string;
   readonly decisions: ShiftDecisions;
@@ -174,7 +167,7 @@ interface FindingsProps {
  */
 export const FindingsDialog = ({ kind, onClose, shift, projectId, decisions, onOpenReceipt, onOpenDecision, onFullDecision, listHeading }: Readonly<FindingsProps>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const findings = shift.review.findings.filter((finding) => finding.kind === kind);
+  const findings = shift.review.findings.filter((finding) => groupOf(shift, finding) === kind);
   return (
     <Dialog
       opened={kind !== null}
@@ -211,13 +204,17 @@ export const FindingsDialog = ({ kind, onClose, shift, projectId, decisions, onO
  * tiles that each open the list of theirs, and the receipts to read first. While the shift
  * runs it is its progress; once it has ended it is the morning review.
  */
-export const ShiftReviewCard = ({ projectId, shift, onOpenReceipt, onList }: Readonly<{ projectId: string; shift: ShiftDetail; onOpenReceipt: (receiptId: string) => void; onList: (kind: FindingKind) => void }>) => {
+export const ShiftReviewCard = ({ projectId, shift, onOpenReceipt, onList }: Readonly<{ projectId: string; shift: ShiftDetail; onOpenReceipt: (receiptId: string) => void; onList: (kind: FindingGroup) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const labelOf = useReceiptLabel(shift);
   const left = shift.gone !== undefined && shift.role !== AGENT_ROLES.coordinator;
   const running = shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.armed && !left;
   // What holds something comes before the empty ones, each in the order a person needs them.
-  const tiles = FINDING_ORDER.map((kind) => ({ kind, count: shift.review.findings.filter((finding) => finding.kind === kind).length })).sort((left, right) => Number(left.count === 0) - Number(right.count === 0));
+  // Of what was not checked, only the group that fits what the shift was asked for keeps its place while empty.
+  const unfit = asksForNoChecks(shift) ? FINDING_KINDS.unverified : UNASKED;
+  const tiles = FINDING_ORDER.map((kind) => ({ kind, count: shift.review.findings.filter((finding) => groupOf(shift, finding) === kind).length }))
+    .filter(({ kind, count }) => count > 0 || kind !== unfit)
+    .toSorted((left, right) => Number(left.count === 0) - Number(right.count === 0));
   const first = shift.review.first.map((id) => shift.receipts.find((receipt) => receipt.id === id)).filter((receipt) => receipt !== undefined);
   return (
     <Section title={t(running ? "review.progress" : "review.morning")}>

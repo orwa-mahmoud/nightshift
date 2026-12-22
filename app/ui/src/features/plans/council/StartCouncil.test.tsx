@@ -98,6 +98,7 @@ describe("starting a planning council from the plan", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Add a participant" }));
     await pick("Agent and model of participant 3", "codex · gpt-5");
     await userEvent.type(within(dialog).getByRole("combobox", { name: "Groups of participant 3" }), "red{Enter}");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Change: Council settings" }));
     await pick("Pace", "One after another");
     const budget = within(dialog).getByRole("textbox", { name: /Budget in tokens/ });
     await userEvent.type(budget, "5000");

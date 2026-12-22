@@ -214,7 +214,7 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
             <div key={group.key} className={classes.agent} data-testid="crew-group">
               <Group gap={8} wrap="nowrap">
                 <span className={classes.swatch} style={{ background: group.colour }} />
-                <Text fw={600} truncate>
+                <Text fw={600} truncate dir="auto">
                   {group.name ?? t("modelNotRecorded")}
                 </Text>
                 <Text size="xs" c="dimmed" truncate>
@@ -295,7 +295,7 @@ const ItemCard = ({ item, work, chips, seconds, since, handovers, onOpen }: Read
           {working ? t("item.working") : t(`item.${item.state}`)}
         </Text>
       </Group>
-      <Text size="sm" fw={500} lineClamp={2}>
+      <Text size="sm" fw={500} lineClamp={2} dir="auto" className={surfaces.ownWords}>
         <InlineText text={item.title} />
       </Text>
       <Group gap={6} wrap="wrap">
@@ -405,13 +405,13 @@ export const Moments = ({ shift, events, decisions, empty, onOpenDecision }: Rea
                         )}
                       </Group>
                       {words !== "" && decision === undefined && (
-                        <Text size="sm" c="dimmed" lineClamp={2} title={plainText(parseInline(words))} className={moments.about}>
+                        <Text size="sm" c="dimmed" lineClamp={2} dir="auto" title={plainText(parseInline(words))} className={classNames(surfaces.ownWords, moments.about)}>
                           <Inlines inline={parseInline(words)} />
                         </Text>
                       )}
                       {decision !== undefined && (
                         <UnstyledButton className={moments.opens} title={plainText(parseInline(words))} onClick={() => { onOpenDecision(decision); }}>
-                          <Text component="span" size="sm" lineClamp={2} className={moments.about}>
+                          <Text component="span" size="sm" lineClamp={2} dir="auto" className={classNames(surfaces.ownWords, moments.about)}>
                             <Inlines inline={parseInline(words)} />
                           </Text>
                         </UnstyledButton>

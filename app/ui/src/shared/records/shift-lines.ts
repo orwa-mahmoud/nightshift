@@ -1,8 +1,12 @@
 import type { ShiftChecks, ShiftQuestions } from "@contracts/plans";
 import { CHECK_TIMES } from "@contracts/plans";
+import type { ShiftDetail } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+
+/** Whether the shift was asked to run no check, so work nothing checked is as it was meant to be. */
+export const asksForNoChecks = ({ checking }: Pick<ShiftDetail, "checking">): boolean => checking?.checks.kind === CHECK_TIMES.never;
 
 /** What each choice of how a shift works does, as one line; every screen that shows one says it alike. */
 export const useShiftLines = () => {

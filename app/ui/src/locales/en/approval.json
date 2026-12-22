@@ -110,7 +110,7 @@
     "place": "Place",
     "builder": "Builds it",
     "review": "Reviews it",
-    "fallback": "Takes over",
+    "fallback": "Stand-ins",
     "checks": "When the checks run",
     "questions": "When only you can decide",
     "hours": "How long it may last",

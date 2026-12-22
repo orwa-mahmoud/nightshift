@@ -110,8 +110,8 @@ describe("the plan screen", () => {
     const roles = within(await screen.findByTestId("plan-item")).getByTestId("plan-item-roles");
     expect(roles).toHaveTextContent("Builder:The Coordinator");
     await waitFor(() => { expect(roles).toHaveTextContent("Reviewer:codex · gpt-5"); });
-    expect(roles).toHaveTextContent("Takes over, 1:claude · opus");
-    expect(roles).toHaveTextContent("Takes over, 2:antigravity");
+    expect(roles).toHaveTextContent("Stand-in 1:claude · opus");
+    expect(roles).toHaveTextContent("Stand-in 2:antigravity");
   });
 
   it("shows an item's text and the contract, and writes one changed line with the others as they were", async () => {

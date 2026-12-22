@@ -38,9 +38,9 @@ export const ListCard = ({ onOpen, children, ...data }: Readonly<{ onOpen?: (() 
  */
 export const CardTitle = ({ opens = true, children, ...text }: Readonly<TextProps & { opens?: boolean; children: ReactNode }>) => {
   const open = useContext(CardOpen);
-  // A title is often in another language than the app, so its words run their own way.
-  const words = <bdi>{children}</bdi>;
-  if (open === null || !opens) return <Text {...text}>{words}</Text>;
+  // A title is often in another language than the app, so its words run their own way and are cut at their own end.
+  const own = { ...text, dir: "auto", className: classNames(surfaces.ownWords, text.className) } as const;
+  if (open === null || !opens) return <Text {...own}>{children}</Text>;
   return (
     <UnstyledButton
       className={classes.cardTitle}
@@ -51,8 +51,8 @@ export const CardTitle = ({ opens = true, children, ...text }: Readonly<TextProp
       }}
     >
       {/* The button is the block; the text keeps its own display, so a line clamp it asks for holds. */}
-      <Text component="span" {...text}>
-        {words}
+      <Text component="span" {...own}>
+        {children}
       </Text>
     </UnstyledButton>
   );

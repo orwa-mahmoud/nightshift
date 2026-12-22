@@ -1,11 +1,12 @@
-import { FINDING_KINDS, ITEM_STATES, REVIEW_STANDINGS, type ReviewStanding, type ShiftItem } from "@contracts/shifts";
+import { CHECK_TIMES, type ShiftChecks } from "@contracts/plans";
+import { FINDING_KINDS, ITEM_STATES, REVIEW_STANDINGS, type ReviewStanding, type ShiftDetail, type ShiftItem } from "@contracts/shifts";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { emptyShift } from "../../../test/shift";
-import { AcceptItems } from "./AcceptItems";
+import { AcceptItems, waitingItems } from "./AcceptItems";
 
 const item = (number: number, title: string): ShiftItem => ({ number, id: `i${String(number)}`, title, state: ITEM_STATES.ticked, receiptId: `r${String(number)}`, criteria: [], builder: null });
 const review = (number: number, standing: ReviewStanding) => ({ itemId: `i${String(number)}`, receiptId: `r${String(number)}`, standing, open: 0, comments: [], verdicts: [] });
@@ -16,8 +17,16 @@ const SHIFT = emptyShift("night", {
   review: { findings: [{ kind: FINDING_KINDS.unverified, itemId: "i2", receiptId: "r2", decisionId: null, title: "Wire", note: "the fuse box" }], first: [], recordedOrder: false },
 });
 
+const waitingLabels = (shift: ShiftDetail) => waitingItems(shift).map(({ label, doubt }) => [label, doubt?.kind ?? null]);
+
 describe("accepting finished items together", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it("doubts no item for being unchecked when the shift was asked for no checks", () => {
+    const checking = (kind: ShiftChecks["kind"]) => ({ checks: { kind, count: null }, lastRanAt: null, itemsSince: 2, due: false });
+    expect(waitingLabels({ ...SHIFT, checking: checking(CHECK_TIMES.item) })).toEqual([["2. Wire", FINDING_KINDS.unverified], ["1. Paint", null]]);
+    expect(waitingLabels({ ...SHIFT, checking: checking(CHECK_TIMES.never) })).toEqual([["1. Paint", null], ["2. Wire", null]]);
+  });
 
   it("names what was not verified first, and accepts only the items left chosen", async () => {
     const sent: { url: string; body: unknown }[] = [];
