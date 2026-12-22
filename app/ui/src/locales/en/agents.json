@@ -211,5 +211,27 @@
     "running": "Finish in the browser. This updates by itself.",
     "failed": "The sign-in did not finish.",
     "terminal": "Or run this in a terminal:"
+  },
+  "seat": {
+    "openAgents": "Open the Agents page",
+    "reading": "Asking your agents what they can do…",
+    "unread": "Your agents could not be read. Try again in a moment.",
+    "noAgent": "No agent on this computer can do this yet. Set one up first.",
+    "gone": "{{agent}} is not set up on this computer, so this may not run. Set it up, or pick another.",
+    "model": {
+      "default": "The agent's own default",
+      "agentFirst": "Pick the agent first.",
+      "reading": "Asking {{agent}} which models it has…",
+      "unread": "{{agent}} did not say which models it has. Try again in a moment.",
+      "unlisted": "There is no model of {{agent}} to pick. Add one, or show one you hid in Settings."
+    },
+    "effort": {
+      "default": "The model's own",
+      "none": "{{agent}} runs each model at its own effort, so there is none to pick.",
+      "modelFirst": "{{agent}} takes the effort from the model. Pick the model first.",
+      "carried": "This model has its effort in its name. For another effort, pick the model that names it.",
+      "unlisted": "{{agent}} does not say which efforts it takes. Add them to a model by hand.",
+      "gone": "This model does not list the effort {{effort}}. Pick another, or clear it."
+    }
   }
 }

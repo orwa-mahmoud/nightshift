@@ -71,7 +71,8 @@
     "loading": "Loading…",
     "empty": "Nothing here yet.",
     "noAccess": "You do not have access to this.",
-    "slow": "This is taking longer than it should."
+    "slow": "This is taking longer than it should.",
+    "noMatch": "Nothing in the list matches."
   },
   "dock": {
     "label": "Main",
