@@ -256,6 +256,14 @@ pub fn clock_out_pending(w: &Watch) -> Clocked {
     Clocked::Failed
 }
 
+/// One step of a try, kept in the watchman's own log for whoever looks into it.
+pub fn detail(line: &str) {
+    eprintln!(
+        "{} · {line}",
+        nightshift_infra::clock::local_now(nightshift_infra::clock::Precision::Second)
+    );
+}
+
 impl Watch {
     pub fn log(&self, line: &str) {
         shift_log::note(&self.site, line);
@@ -267,21 +275,13 @@ impl Watch {
         if self.told.borrow_mut().insert(line.to_owned()) {
             self.log(line);
         } else {
-            self.detail(line);
+            detail(line);
         }
-    }
-
-    /// One step of a try, kept in the watchman's own log for whoever looks into it.
-    pub fn detail(&self, line: &str) {
-        eprintln!(
-            "{} · {line}",
-            nightshift_infra::clock::local_now(nightshift_infra::clock::Precision::Second)
-        );
     }
 
     /// The try ends before a session starts, because of `why`.
     pub fn did_not_start(&self, why: &str) {
-        self.detail(&format!("watchman: no session was started: {why}"));
+        detail(&format!("watchman: no session was started: {why}"));
         why.clone_into(&mut self.last_try.borrow_mut().unstarted);
     }
 
@@ -526,7 +526,7 @@ impl Pace {
         o.rounds += 1;
         o.tries += tries;
         self.wait_min = outage::wait_minutes(w.interval_min, o.rounds);
-        w.detail(&format!(
+        detail(&format!(
             "watchman: {} tries failed ({cause}) — next look in {}m",
             o.tries, self.wait_min
         ));

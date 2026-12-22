@@ -21,7 +21,7 @@ use nightshift_infra::{
     evidence, idle, lease, list_history, progress, punch_file, shift_end, shift_log, watch,
 };
 
-use super::{Baseline, Clocked, Spawned, Watch, WatchHost};
+use super::{detail, Baseline, Clocked, Spawned, Watch, WatchHost};
 
 /// The site lock's attempts before a clock-out gives up on it.
 const LOCK_TRIES: u32 = 20;
@@ -488,7 +488,7 @@ impl WatchHost for Cursor {
             }
         }
         if w.agent_is_default {
-            w.detail(&format!("watchman: reviving under launch scope {scope}"));
+            detail(&format!("watchman: reviving under launch scope {scope}"));
         }
         let child = self.launch_worker(w, &prompt);
         if let Some(ended) = w.cut_short(child) {
@@ -496,7 +496,7 @@ impl WatchHost for Cursor {
             return ended;
         }
         if !watch::revival_proved(&w.site, w.interval_min, &before, false) {
-            w.detail("watchman: revival child returned without moving the shift — not counting it as a resume");
+            detail("watchman: revival child returned without moving the shift — not counting it as a resume");
             self.forget_fresh_worker(w);
             lease::report("restored", lease::restore_interactive(&w.site));
             return Spawned::Failed;

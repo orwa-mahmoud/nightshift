@@ -10,7 +10,7 @@ use nightshift_infra::revival::{self, Revival};
 use nightshift_infra::shift_records::session_line;
 use nightshift_infra::{limits, progress, watch};
 
-use super::{Baseline, Clocked, Programs, Spawned, Watch, WatchHost};
+use super::{detail, Baseline, Clocked, Programs, Spawned, Watch, WatchHost};
 
 const PROGRAMS: Programs = Programs {
     names: &["codex"],
@@ -136,7 +136,7 @@ impl Codex {
         if watch::revival_proved(&w.site, w.interval_min, &before, limited) {
             return Spawned::Revived;
         }
-        w.detail("watchman: revival child returned without moving the shift — not counting it as a resume");
+        detail("watchman: revival child returned without moving the shift — not counting it as a resume");
         Spawned::Failed
     }
 
@@ -150,7 +150,7 @@ impl Codex {
         if !resume && kind != "resumable" && kind != "missing" {
             w.tell(&format!("watchman: recorded Codex identity is {kind} — starting a fresh session; the punch list is the handover"));
         }
-        w.detail(&format!("watchman: reviving under launch scope {scope}"));
+        detail(&format!("watchman: reviving under launch scope {scope}"));
         let mode = match (scope, sandbox) {
             ("host-default", _) => None,
             (_, Some(mode)) => Some(mode),

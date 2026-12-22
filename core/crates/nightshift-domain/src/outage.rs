@@ -375,11 +375,9 @@ mod tests {
 
     /// One round of three tries that failed, as an older watchman logged it at `hour`.
     fn round(hour: &str, end: &str) -> String {
-        let mut text = format!("2026-10-04 {hour}:00 · watchman: probable wedge — a session sits at an errored prompt with nobody there; reviving its conversation\n");
-        for n in 1..=3 {
-            text += &format!("2026-10-04 {hour}:0{n} · watchman: site quiet 10m+ with open boxes — resume attempt {n} (--continue fallback)\n2026-10-04 {hour}:0{n} · watchman: reviving under launch scope host-default\n2026-10-04 {hour}:0{n} · watchman: revival child returned without moving the shift — not counting it as a resume\n");
-        }
-        text + &format!("2026-10-04 {hour}:09 · watchman: {end}\n")
+        let start = format!("2026-10-04 {hour}:00 · watchman: probable wedge — a session sits at an errored prompt with nobody there; reviving its conversation\n");
+        let tries = [1, 2, 3].map(|n| format!("2026-10-04 {hour}:0{n} · watchman: site quiet 10m+ with open boxes — resume attempt {n} (--continue fallback)\n2026-10-04 {hour}:0{n} · watchman: reviving under launch scope host-default\n2026-10-04 {hour}:0{n} · watchman: revival child returned without moving the shift — not counting it as a resume\n")).concat();
+        start + &tries + &format!("2026-10-04 {hour}:09 · watchman: {end}\n")
     }
 
     fn overs(text: &str) -> Vec<Outage> {
