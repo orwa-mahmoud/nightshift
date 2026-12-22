@@ -5,14 +5,14 @@ import { type Box, cupPlace, routeBetween, type Spot } from "./energy-route";
 import { type ConnectionState, type DispenserState, type EnergyInput, type EnergyState, energyState, type GaugeState, pulseAt, settledAt, type UnreadState } from "./energy-state";
 import type { EnergyWords } from "./energy-words";
 import { MATERIALS } from "./palette";
-import { at, badge, ball, block, discard, drawing, FONT, named, nameTag, post, type Solid, writeLines } from "./shapes";
+import { at, badge, ball, block, discard, drawing, FONT, fuse, named, nameTag, post, type Solid, writeLines } from "./shapes";
 
 /** A dispenser: a cabinet with a readout for each window, large enough to read across the room, and a glass over each. */
-const CABINET = { height: 1.95, depth: 0.6, margin: 0.16 } as const;
-const GAUGE_WIDTH = 1.36;
-const READOUT = { width: 1.28, height: 1.82 } as const;
-const GLASS = { radius: 0.24, height: 1.25 } as const;
-const BETWEEN = 0.5;
+const CABINET = { height: 1.6, depth: 0.55, margin: 0.14 } as const;
+const GAUGE_WIDTH = 1.12;
+const READOUT = { width: 1.05, height: 1.49 } as const;
+const GLASS = { radius: 0.2, height: 1 } as const;
+const BETWEEN = 0.4;
 const [WIDE, TALL] = [448, 637];
 const SCALE = [0, 25, 50, 75, 100] as const;
 /** How far before its cabinet a tube starts, and how far apart tubes leave it. */
@@ -164,6 +164,7 @@ class Dispenser {
     const width = cabinetWidth(gauges.length);
     const top = CABINET.height + GLASS.height;
     this.group.add(at(block(width, CABINET.height, CABINET.depth, MATERIALS.shell, 0.06), 0, CABINET.height / 2, 0), at(block(width + 0.04, 0.07, CABINET.depth + 0.04, accent, 0.03), 0, 0.035, 0));
+    fuse(this.group);
     this.#gauges = gauges.map((gauge, index) => {
       const shown = new Gauge(gauge.id, accent);
       this.group.add(at(shown.group, (index - (gauges.length - 1) / 2) * GAUGE_WIDTH, 0, 0));
@@ -252,7 +253,7 @@ class Connection {
 
     const stand = at(named("cup", new Group()), cup.x, CUP.stands, cup.z);
     this.#drink = new Drink("drink", CUP.radius - 0.018, CUP.height, 0, accent);
-    stand.add(this.#drink.mesh, ...cupParts(accent, mark));
+    fuse(stand.add(this.#drink.mesh, ...cupParts(accent, mark)));
     this.group.add(this.#tube, this.#halo, this.#flow, stand);
   }
 
@@ -277,7 +278,7 @@ class UnreadCup {
 
   constructor({ seatId }: UnreadState, { x, z }: Spot) {
     this.group = named(`unread:${seatId}`, at(new Group(), x, CUP.stands, z));
-    this.group.add(...cupParts(COLORS.silent, "?"));
+    fuse(this.group.add(...cupParts(COLORS.silent, "?")));
   }
 }
 

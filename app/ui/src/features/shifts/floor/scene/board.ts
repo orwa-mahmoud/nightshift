@@ -2,7 +2,7 @@ import { Group, type Object3D, Mesh, MeshBasicMaterial, PlaneGeometry, Vector3 }
 import type { Paper } from "../stage";
 import { STATION_STATES } from "../replay";
 import { type FloorPalette, MATERIALS } from "./palette";
-import { at, badge, ball, block, drawing, FONT, named, post, type Solid, writeLines } from "./shapes";
+import { at, badge, ball, block, drawing, FONT, fuse, named, post, type Solid, writeLines } from "./shapes";
 
 /** How high the board's lower edge hangs. */
 const LOWER_EDGE = 0.85;
@@ -175,10 +175,12 @@ export class Board {
         -inner.width / 2 + (index + 0.5) * segment, LOWER_EDGE + 0.111, 0.084);
       this.group.add(bar);
       this.#progress.set(paper.itemId, bar);
+      bar.castShadow = false;
       const group = at(new Group(), (column - (columns - 1) / 2) * (size + GAP), middle - header / 2 + ((rows - 1) / 2 - row) * (tall + GAP), 0.085);
       group.rotation.z = (((index * 7) % 5) - 2) * 0.008;
       const face = new Mesh(new PlaneGeometry(size, tall), new MeshBasicMaterial({ transparent: true }));
       const pin = at(ball(0.035, MATERIALS.pot), 0, tall / 2 - 0.03, 0.02);
+      pin.castShadow = false;
       const note = at(block(tall * 0.34, tall * 0.34, 0.02, palette.decision, 0.01), size / 2 - tall * 0.2, -tall / 2 + tall * 0.22, 0.02);
       note.rotation.z = -0.12;
       const mark = at(badge("?", MATERIALS.ink, null, tall * 0.3), 0, 0, 0.02);
@@ -193,6 +195,7 @@ export class Board {
       lamp.rotation.x = 0.5;
       this.group.add(lamp, at(block(0.03, 0.03, 0.42, MATERIALS.metal, 0.01), x, middle + height / 2 + 0.28, 0.18));
     }
+    fuse(this.group, ...this.#progress.values(), ...[...this.#sheets.values()].map(({ group }) => group));
   }
 
   parkingPoint(): Vector3 {

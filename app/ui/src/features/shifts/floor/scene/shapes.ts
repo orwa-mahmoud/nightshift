@@ -52,8 +52,14 @@ const letGo = (material: Material | Material[]): void => {
   }
 };
 
-/** A solid that only its colour and its place tell from others of its kind; nothing of it is printed or see-through. */
-const isPlain = (node: Object3D): node is Solid => isMesh(node) && node.material instanceof MeshStandardMaterial && node.material.map === null && !node.material.transparent;
+/** Parts too small for their shadow to be seen. */
+export const shadowless = <T extends Object3D>(...parts: readonly T[]): readonly T[] => {
+  for (const part of parts) part.castShadow = false;
+  return parts;
+};
+
+/** A solid that only its colour and its place tell from others of its kind: it has no name to be found by, and nothing of it is printed or see-through. */
+const isPlain = (node: Object3D): node is Solid => isMesh(node) && node.name === "" && node.material instanceof MeshStandardMaterial && node.material.map === null && !node.material.transparent;
 
 const finishOf = ({ castShadow, receiveShadow, material: { roughness, metalness, flatShading, emissive, emissiveIntensity } }: Solid): string => JSON.stringify([castShadow, receiveShadow, roughness, metalness, flatShading, emissive.getHex(), emissiveIntensity]);
 

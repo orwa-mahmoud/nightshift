@@ -1,6 +1,6 @@
 import { Group } from "three";
 import { MATERIALS } from "./palette";
-import { at, block, post } from "./shapes";
+import { at, block, fuse, post } from "./shapes";
 
 /** How much of the bench one figure takes. */
 const PLACE = 1.15;
@@ -22,6 +22,7 @@ export class Bench {
     for (const side of [-1, 1]) {
       this.group.add(at(block(0.1, SEAT_HEIGHT - 0.08, 0.5, MATERIALS.woodDark, 0.03), side * (width / 2 - 0.25), (SEAT_HEIGHT - 0.08) / 2, 0), at(post(0.035, 0.035, 0.62, MATERIALS.woodDark), side * (width / 2 - 0.35), SEAT_HEIGHT + 0.2, -0.32));
     }
+    fuse(this.group);
   }
 
   /** How far along the bench a place is, from its middle. */
