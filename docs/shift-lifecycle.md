@@ -38,7 +38,8 @@ the project's inbox and its list of decisions, the catalogs and the schedules. T
 [state map](../plugins/nightshift/skills/nightshift/references/shift/state-map.md) names every file and who
 writes it.
 
-Setup also makes an empty shift folder, named by the day, so there is a punch list to write in at once.
+A shift's folder is made when the shift is: Setup makes none, and a folder that holds no work is passed
+over by a command that names no shift, such as Archive.
 
 ## Start, and the branch it works on
 

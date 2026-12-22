@@ -865,6 +865,35 @@ fn a_filing_stopped_while_it_took_its_archive_name_goes_on_under_that_name() {
     }
 }
 
+#[test]
+fn a_shift_folder_that_holds_no_work_is_passed_over() {
+    let f = night("whole-beside-empty");
+    f.file("shifts/2026-12-12/.shift-id", "unknown\n");
+    f.file(
+        "shifts/2026-12-12/punch-list.md",
+        "# Punch List\n\n## Gates\n\n_None configured._\n\n## Items\n\n<!-- empty -->\n",
+    );
+    f.file(
+        "shifts/2026-12-12/inbox/snag-log.md",
+        "# Snag Log\n\n---\n\n(empty)\n",
+    );
+    let (out, code) = ns(&f, &["archive-receipts", "--carry-forward"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(there(&f, "archive/night/punch-list.md"), "{out}");
+    assert!(there(&f, "shifts/2026-12-12/punch-list.md"), "{out}");
+
+    // One note in it, and there are two shifts to choose from.
+    let f = night("whole-beside-note");
+    f.file(
+        "shifts/2026-12-12/inbox/snag-log.md",
+        "# Snag Log\n\n---\n\n- a drip · on item 2\n",
+    );
+    let (out, code) = ns(&f, &["archive-receipts", "--carry-forward"]);
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("2026-12-12 night"), "{out}");
+    assert!(there(&f, "shifts/night/punch-list.md"), "{out}");
+}
+
 /// A finished item whose receipt, evidence and drawings Nightshift keeps redrawing.
 const FACTS: &str = "| Table | Column | Change |\n| --- | --- | --- |\n";
 

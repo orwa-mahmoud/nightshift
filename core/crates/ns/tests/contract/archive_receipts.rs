@@ -187,7 +187,10 @@ fn refusals_match_the_shell() {
         "arc-several",
         |f| {
             ended(f, LIST);
-            f.file("shifts/day/punch-list.md", "# Punch List — day\n");
+            f.file(
+                "shifts/day/punch-list.md",
+                "# Punch List — day\n\n## Items\n\n- [ ] **1. One.**\n",
+            );
         },
         with(&[]),
         &normal,

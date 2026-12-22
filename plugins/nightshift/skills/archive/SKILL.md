@@ -28,7 +28,9 @@ where it goes; read it when a file puzzles you.
 ## File one shift
 
 1. **Know where it stands.** `ns status --shift <name>` says whether the shift is finished, paused or
-   still at work. `ns status` lists the shifts when the owner named none. Each command files one shift.
+   still at work. `ns status` lists the shifts when the owner named none. A folder with no item, no
+   receipt and no note that never started is not a shift to file: leave it, and do not ask about it.
+   Each command files one shift.
    When this very conversation worked it in this turn, read "Exit 4" below before you start.
 2. **Check its approvals once:** `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" verify`. Put its lines that are not
    `verified` in the summary: they are what this clone could check, never proof that nothing is missing. On

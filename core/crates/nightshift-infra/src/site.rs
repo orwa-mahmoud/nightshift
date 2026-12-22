@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::layout::{
     layout_version, selected_shift, shifts, Layout, LayoutTable, TableError,
 };
+use nightshift_domain::{inbox, punch};
 
 use crate::state_dir::StateDir;
 
@@ -100,6 +101,35 @@ impl Site {
             .collect()
     }
 
+    /// Whether the shift `name` holds no work: no item in its punch list, no start and no ending, and
+    /// nothing in its inbox or its receipts. A folder made for a shift that never came is one.
+    fn holds_no_work(&self, name: &str) -> bool {
+        let site = self.for_shift(name);
+        // What cannot be read may hold anything.
+        let gone = |e: &std::io::Error| e.kind() == std::io::ErrorKind::NotFound;
+        let absent = |key: &str| {
+            site.path(key)
+                .is_none_or(|p| std::fs::symlink_metadata(p).is_err_and(|e| gone(&e)))
+        };
+        let no_files = |key: &str| {
+            site.path(key).is_none_or(|p| {
+                std::fs::read_dir(p).map_or_else(|e| gone(&e), |mut all| all.next().is_none())
+            })
+        };
+        let nothing_in = |key: &str, empty: fn(&str) -> bool| {
+            site.path(key).is_none_or(|p| {
+                std::fs::read_to_string(p).map_or_else(|e| gone(&e), |text| empty(&text))
+            })
+        };
+        ["armed", "ended", "stop"].into_iter().all(absent)
+            && ["parked", "receipts"].into_iter().all(no_files)
+            && nothing_in("punch-list", |t| punch::items(t).is_empty())
+            && nothing_in("parking-lot", |t| {
+                inbox::read_lot(t).entries().next().is_none()
+            })
+            && nothing_in("snag-log", |t| inbox::read(t).entries().next().is_none())
+    }
+
     /// The shift the selected agent works for; `None` for the shift itself.
     #[must_use]
     pub fn parent_shift(&self) -> Option<String> {
@@ -108,7 +138,7 @@ impl Site {
     }
 
     /// The site a command acts on: in a workspace that keeps shifts, the shift `named`, else the one
-    /// `NIGHTSHIFT_SHIFT` names, else the only shift.
+    /// `NIGHTSHIFT_SHIFT` names, else the only shift, or the only one that holds work.
     ///
     /// # Errors
     /// The state folder cannot be read, the name is not a shift, or there are several shifts or none
@@ -143,9 +173,15 @@ impl Site {
             None if own.is_empty() => {
                 Err("there are no shifts yet; start a plan with ns start-shift".into())
             }
-            None => Err(format!(
-                "there are several shifts; name one with --shift: {list}"
-            )),
+            None => {
+                let mut with_work = own.iter().filter(|name| !site.holds_no_work(name));
+                match (with_work.next(), with_work.next()) {
+                    (Some(only), None) => Ok(site.for_shift(only)),
+                    _ => Err(format!(
+                        "there are several shifts; name one with --shift: {list}"
+                    )),
+                }
+            }
         }
     }
 
