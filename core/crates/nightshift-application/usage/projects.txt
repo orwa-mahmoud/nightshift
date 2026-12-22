@@ -16,7 +16,8 @@ list prints one path per line, then a tab and the word missing when the folder i
 add prints added or already, and the project's path. A folder whose link names a project is that
 project: it adds that one, and the list holds a project once however many of its folders are on it.
 A folder inside a project that has records is not added, and the answer names that project; --own
-adds it as a project of its own. remove prints removed and the path, and takes every folder of that
+adds it as a project of its own. Without DIR, add takes the project the folder it runs in belongs to.
+remove prints removed and the path, and takes every folder of that
 project off the list.
 found prints the Nightshift projects Claude Code, Codex and Cursor have worked in that the list
 does not hold yet, one per line, read from those agents' own records; import adds them all.

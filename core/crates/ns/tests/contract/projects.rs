@@ -210,6 +210,20 @@ fn a_folder_inside_a_project_joins_the_list_only_as_a_project_of_its_own() {
 }
 
 #[test]
+fn adding_without_a_folder_takes_the_project_the_command_runs_in() {
+    let b = Bench::new("projects-here");
+    set_yard_up(&b);
+    b.write("yard/docs/guide.md", "# Guide\n");
+    let docs = typed(&b, "yard/docs");
+    let yard = b.shown("yard");
+    assert_eq!(
+        projects(&b, &["--project", &docs, "add"]),
+        (format!("added\t{yard}\n"), 0)
+    );
+    assert_eq!(projects(&b, &["list"]), (format!("{yard}\n"), 0));
+}
+
+#[test]
 fn a_repository_listed_before_its_project_is_shown_once_as_the_project() {
     let b = Bench::new("projects-repository-first");
     b.write("yard/code/main.rs", "fn main() {}\n");

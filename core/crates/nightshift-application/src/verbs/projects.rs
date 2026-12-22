@@ -23,6 +23,7 @@ pub fn run(args: &[String]) -> u8 {
         Err(code) => return code,
     };
     let command = command.unwrap_or_else(|| "list".to_owned());
+    let is_named = folder.is_some();
     let folder = match folder_for(&command, folder, project) {
         Ok(folder) => folder,
         Err(code) => return code,
@@ -32,13 +33,27 @@ pub fn run(args: &[String]) -> u8 {
         "found" => print_all(found()),
         "import" => import(),
         op => {
-            let op = match op {
-                "add" if own => Change::AddAsOwn,
-                "add" => Change::Add,
-                _ => Change::Remove,
-            };
-            changed(op, folder.as_deref().unwrap_or_default())
+            let folder = folder.unwrap_or_default();
+            match op {
+                "add" if own => changed(Change::AddAsOwn, &folder),
+                "add" if is_named => changed(Change::Add, &folder),
+                "add" => add_project_of(&folder),
+                _ => changed(Change::Remove, &folder),
+            }
         }
+    }
+}
+
+/// Adds the project the folder `folder` belongs to: itself, or the one it is inside. It is where the
+/// verb runs, and nobody named it as the project.
+fn add_project_of(folder: &str) -> u8 {
+    match change(Change::Add, folder) {
+        Ok(done) if done.did == Did::Inside => changed(Change::Add, &done.path),
+        Ok(done) => {
+            println!("{done}");
+            0
+        }
+        Err(e) => fail(&e, 2),
     }
 }
 
