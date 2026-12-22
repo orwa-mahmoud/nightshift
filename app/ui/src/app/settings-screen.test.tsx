@@ -12,10 +12,10 @@ import { fill } from "../../test/fill";
 import { renderWithProviders } from "../../test/render";
 import { SettingsPage } from "@features/settings/SettingsPage";
 
-/** The profiles as the app comes with them: one, which needs more words than the page around it. */
+/** The profiles as the app comes with them: one, which a search for a language finds and which needs more words than the page around it. */
 const PROFILES: Catalog = {
   name: PROFILES_CATALOG, factNames: [], ordered: false, ready: false, groups: [], problems: [],
-  entries: [{ key: "standard", title: "Standard", description: "", when: "", facts: [], source: CATALOG_SOURCES.shipped, sourceLabel: null, replaced: [], hiddenFor: [], location: "" }],
+  entries: [{ key: "standard", title: "Standard", description: "For a project in any language.", when: "", facts: [], source: CATALOG_SOURCES.shipped, sourceLabel: null, replaced: [], hiddenFor: [], location: "" }],
 };
 let current: SettingsResponse;
 let saved: unknown[];

@@ -118,6 +118,7 @@ describe("characters in a planning council", () => {
   it("opens a participant's list of characters over the cards, where the next one cannot cover it", async () => {
     start({ asInBrowser: true });
     const [card] = await screen.findAllByTestId("council-participant");
+    await userEvent.click(screen.getByRole("button", { name: "Change: Ana's seat" }));
     const field = await screen.findByRole("combobox", { name: "Character of Ana's seat" });
     await userEvent.click(field);
     await waitFor(() => { expect(field).toHaveAttribute("aria-expanded", "true"); });
