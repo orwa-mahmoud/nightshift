@@ -267,7 +267,13 @@
     "copyOf": "复制自",
     "make": "创建",
     "taken": "已有同名的配置方案。",
-    "permissionsOfProject": "项目自己的权限"
+    "permissionsOfProject": "项目自己的权限",
+    "edit": "更改名称和内容",
+    "copy": "创建副本",
+    "missing": "{{name}} 已不在目录中，因此使用推荐的那个。",
+    "deleteBody": "该配置方案会被删除，它指定的模板会保留。",
+    "deleteReplaced": "你的版本会被删除，并重新使用 Nightshift 自带的那个。",
+    "deleteUsed": "{{projects}} 正在使用它。删除后，它们将没有选定的配置方案。"
   },
   "project": {
     "title": "项目班次的起始设置",

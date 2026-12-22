@@ -1,9 +1,10 @@
 import type { Catalog, CatalogEntry, CatalogSource } from "@contracts/catalogs";
-import { CATALOG_ACTIONS, CATALOG_SOURCES } from "@contracts/catalogs";
+import { CATALOG_ACTIONS, CATALOG_SOURCES, PROFILES_CATALOG } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
 import { Chip, Group, Menu, Stack, Switch, Text, Title } from "@mantine/core";
 import { useCatalogChange } from "@shared/catalogs/api";
 import { Problems } from "@shared/catalogs/Problems";
+import { profilePath } from "@shared/catalogs/profile-path";
 import { Refusal } from "@shared/catalogs/Refusal";
 import { type CatalogPlace, DEFAULT_SCOPE, scopesFor } from "@shared/catalogs/scopes";
 import { useCatalogActions } from "@shared/catalogs/use-catalog-actions";
@@ -15,6 +16,7 @@ import { InPageBar, PrimaryButton } from "@shared/ui/PageActions";
 import { StateView } from "@shared/ui/StateView";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router";
 import classes from "./catalogs.module.css";
 import type { Ask } from "./ChangeDialog";
 import { ChangeDialog } from "./ChangeDialog";
@@ -42,8 +44,8 @@ interface Open {
 
 /**
  * The catalogs of one project, as the catalogs page shows them: the kind the rail picked, as its
- * folders of entry cards, or, while words are searched, every kind's matches together. Search,
- * sources, hidden entries and the order reach every level; an entry opens in the full view; every
+ * folders of entry cards, or, while words are searched, every kind's matches together, the profiles
+ * in Settings among them. Search, sources, hidden entries and the order reach every level; an entry opens in the full view; every
  * change is made by `ns catalog`.
  */
 export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ place: CatalogPlace; catalogs: readonly Catalog[]; name: string; onName: (name: string) => void }>) => {
@@ -71,15 +73,17 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
     [catalogs, filter, searching],
   );
   const openCatalog = catalogs.find((candidate) => candidate.name === open?.catalog);
-  const openEntry = (catalogName: string, key: string) => {
-    if (catalogName !== name) onName(catalogName);
-    setOpen({ catalog: catalogName, key });
+  const navigate = useNavigate();
+  /** Shows a kind, or one of its entries. The profiles live in Settings, so that is where one opens. */
+  const show = (catalogName: string, key: string | null) => {
+    if (catalogName === PROFILES_CATALOG) {
+      void navigate(profilePath(key));
+      return;
+    }
+    onName(catalogName);
+    setOpen(key === null ? null : { catalog: catalogName, key });
   };
-  const show = (next: string) => {
-    setOpen(null);
-    onName(next);
-  };
-  useCatalogActions(place, catalogs, show, (key) => { setOpen(key === null ? null : { catalog: name, key }); });
+  useCatalogActions(place, catalogs, show);
 
   // Every entry the page shows of the open one's catalog, in the page's order: the reader steps through them all.
   const listed = useMemo<readonly CatalogEntry[]>(() => {
@@ -181,7 +185,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
                 <Title order={3} size="h5" className={classes.folderHead}>
                   {titleOf(found.catalog.name)}
                 </Title>
-                <CardGrid catalog={found.catalog} entries={found.entries} sort={sort} onOpen={openEntry} onAsk={onAsk} />
+                <CardGrid catalog={found.catalog} entries={found.entries} sort={sort} onOpen={show} onAsk={onAsk} />
               </section>
             ))
           )}
@@ -202,7 +206,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
                 sort={sort}
                 folded={(key) => foldedKeys.has(key)}
                 onToggle={toggle}
-                onOpen={openEntry}
+                onOpen={show}
                 onAsk={onAsk}
                 onHide={(key, scope, hide) => { send.mutate({ action: hide ? CATALOG_ACTIONS.hide : CATALOG_ACTIONS.show, scope, key }); }}
                 onMove={catalog.ordered && sort === "order" ? moveEntry : undefined}
@@ -213,7 +217,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
         )
       )}
       <RecordReader projectId={place} entries={reading} openKey={open?.key ?? null} onOpen={openInCatalog} surface={READER_SURFACES.dialog} />
-      {ask !== null && askCatalog !== undefined && <ChangeDialog place={place} catalog={askCatalog} ask={ask.ask} onClose={() => { setAsk(null); }} onDone={done} />}
+      {ask !== null && askCatalog !== undefined && <ChangeDialog place={place} catalog={askCatalog} catalogs={catalogs} ask={ask.ask} onClose={() => { setAsk(null); }} onDone={done} />}
     </Stack>
   );
 };

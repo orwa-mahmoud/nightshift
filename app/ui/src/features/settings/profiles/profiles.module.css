@@ -1,0 +1,8 @@
+/* The profile the address names is outlined, so the eye finds it among the others. */
+.card[data-asked="true"] {
+  border-color: var(--mantine-primary-color-filled);
+}
+
+.card[data-hidden="true"] {
+  opacity: 0.6;
+}

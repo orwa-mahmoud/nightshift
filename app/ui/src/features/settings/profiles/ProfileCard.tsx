@@ -1,0 +1,219 @@
+import { CATALOG_ACTIONS, CATALOG_SCOPES, PERMISSION_WORDS, PROFILE_PERMISSIONS, PROFILE_PICKS, type Catalog, type CatalogEntry, type PermissionWord, type ProfileUse } from "@contracts/catalogs";
+import { NAMESPACES } from "@core/constants";
+import { ActionIcon, Badge, Checkbox, Group, Menu, Paper, SegmentedControl, Select, SimpleGrid, Stack, Text } from "@mantine/core";
+import type { FactOption } from "@shared/catalogs/EntryForm";
+import { scopeOf } from "@shared/catalogs/scopes";
+import { SourceBadge } from "@shared/catalogs/SourceBadge";
+import { InlineText } from "@shared/markdown/InlineText";
+import { ConfirmDialog } from "@shared/ui/ConfirmButton";
+import { IconCopy, IconDots, IconEye, IconEyeOff, IconPencil, IconTrash } from "@tabler/icons-react";
+import { useCallback, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { changeProfiles, chooseFor, deleteProfile, saveProfile } from "./api";
+import classes from "./profiles.module.css";
+
+const ICON = 14;
+
+const factOf = (entry: CatalogEntry, name: string): string => entry.facts.find((fact) => fact.name === name)?.value ?? "";
+
+const isPermissionWord = (value: string): value is PermissionWord => (Object.values(PERMISSION_WORDS) as readonly string[]).includes(value);
+
+/** What a profile can pick for one of its facts: the entries of that fact's catalog, by title; null for a fact that picks none. */
+export const pickOptions = (catalogs: readonly Catalog[], fact: string): readonly FactOption[] | null => {
+  const pick = PROFILE_PICKS.find((each) => each.fact === fact);
+  if (pick === undefined) return null;
+  return (catalogs.find((catalog) => catalog.name === pick.catalog)?.entries ?? []).map((entry) => ({ value: entry.key, label: entry.title }));
+};
+
+interface Props {
+  readonly entry: CatalogEntry;
+  readonly catalogs: readonly Catalog[];
+  readonly projects: readonly ProfileUse[];
+  readonly busy: boolean;
+  /** The address names this profile, so the page goes to it. */
+  readonly asked: boolean;
+  readonly onChange: (run: () => Promise<unknown>) => void;
+  readonly onEdit: () => void;
+  readonly onCopy: () => void;
+}
+
+/** What a person can do with a profile besides choosing its parts. One that ships with Nightshift cannot be deleted. */
+const ProfileMenu = ({ entry, projects, busy, onChange, onEdit, onCopy }: Readonly<Omit<Props, "catalogs" | "asked">>) => {
+  const { t } = useTranslation(NAMESPACES.settings);
+  const { t: tCatalogs } = useTranslation(NAMESPACES.catalogs);
+  const [deleting, setDeleting] = useState(false);
+  const hidden = entry.hiddenFor.includes(CATALOG_SCOPES.person);
+  const users = projects.filter((project) => project.profile === entry.key);
+  const replaces = entry.replaced.length > 0;
+  return (
+    <>
+      <Menu position="bottom-end" withinPortal>
+        <Menu.Target>
+          <ActionIcon variant="default" aria-label={tCatalogs("entry.more", { title: entry.title })} disabled={busy}>
+            <IconDots size={16} />
+          </ActionIcon>
+        </Menu.Target>
+        <Menu.Dropdown>
+          <Menu.Item leftSection={<IconPencil size={ICON} />} onClick={onEdit}>
+            {t("profiles.edit")}
+          </Menu.Item>
+          <Menu.Item leftSection={<IconCopy size={ICON} />} onClick={onCopy}>
+            {t("profiles.copy")}
+          </Menu.Item>
+          <Menu.Item leftSection={hidden ? <IconEye size={ICON} /> : <IconEyeOff size={ICON} />} onClick={() => { onChange(() => changeProfiles({ action: hidden ? CATALOG_ACTIONS.show : CATALOG_ACTIONS.hide, key: entry.key })); }}>
+            {tCatalogs(hidden ? "entry.show" : "entry.hide")}
+          </Menu.Item>
+          {scopeOf(entry.source) !== null && (
+            <Menu.Item color="red" leftSection={<IconTrash size={ICON} />} onClick={() => { setDeleting(true); }}>
+              {tCatalogs("entry.delete")}
+            </Menu.Item>
+          )}
+        </Menu.Dropdown>
+      </Menu>
+      <ConfirmDialog
+        opened={deleting}
+        title={tCatalogs("dialog.deleteEntry", { title: entry.title })}
+        body={
+          <Stack gap="xs">
+            <span>{t(replaces ? "profiles.deleteReplaced" : "profiles.deleteBody")}</span>
+            {!replaces && users.length > 0 && <span>{t("profiles.deleteUsed", { projects: users.map((project) => project.name).join(", ") })}</span>}
+          </Stack>
+        }
+        action={tCatalogs("entry.delete")}
+        onClose={() => { setDeleting(false); }}
+        onConfirm={() => { onChange(() => deleteProfile(entry, users)); }}
+      />
+    </>
+  );
+};
+
+/** One profile: its parts, its permissions and the projects that use it. The parts of one that ships with Nightshift are read, and a copy can change them. */
+export const ProfileCard = ({ entry, catalogs, projects, busy, asked, onChange, onEdit, onCopy }: Readonly<Props>) => {
+  const { t } = useTranslation(NAMESPACES.settings);
+  const { t: tCatalogs } = useTranslation(NAMESPACES.catalogs);
+  const own = scopeOf(entry.source) !== null;
+  const goTo = useCallback((card: HTMLElement | null) => { if (asked) card?.scrollIntoView({ block: "center" }); }, [asked]);
+  const save = (fact: string, value: string) => {
+    onChange(() => saveProfile(entry.key, entry.title, entry.description, { [fact]: value }));
+  };
+  const picks = PROFILE_PICKS.map(({ fact }) => {
+    const options = pickOptions(catalogs, fact) ?? [];
+    const key = factOf(entry, fact);
+    const title = options.find((option) => option.value === key)?.label;
+    return { fact, options, key, title, missing: title === undefined && key !== "" ? t("profiles.missing", { name: key }) : undefined };
+  });
+  /** The permissions it settles itself; every other one is the project's to say. */
+  const decided = PROFILE_PERMISSIONS.flatMap((category) => {
+    const word = factOf(entry, category);
+    return isPermissionWord(word) && word !== PERMISSION_WORDS.project ? [{ category, word }] : [];
+  });
+  return (
+    <Paper ref={goTo} withBorder p="md" radius="md" className={classes.card} data-testid={`profile-${entry.key}`} data-asked={asked} data-hidden={entry.hiddenFor.length > 0}>
+      <Stack gap="sm">
+        <Group justify="space-between" wrap="nowrap" align="flex-start">
+          <Stack gap={0} miw={0}>
+            <Text fw={600} dir="auto">
+              {entry.title}
+            </Text>
+            {entry.description !== "" && (
+              <Text size="sm" c="dimmed" dir="auto">
+                <InlineText text={entry.description} />
+              </Text>
+            )}
+          </Stack>
+          <Group gap="xs" wrap="nowrap">
+            {entry.hiddenFor.map((scope) => (
+              <Badge key={scope} size="xs" variant="outline" color="orange">
+                {tCatalogs(`hiddenFor.${scope}`)}
+              </Badge>
+            ))}
+            <SourceBadge entry={entry} />
+            <ProfileMenu entry={entry} projects={projects} busy={busy} onChange={onChange} onEdit={onEdit} onCopy={onCopy} />
+          </Group>
+        </Group>
+        {own ? (
+          <>
+            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+              {picks.map((pick) => (
+                <Select
+                  key={pick.fact}
+                  label={tCatalogs(`facts.${pick.fact}`)}
+                  data={pick.options}
+                  value={pick.title === undefined ? null : pick.key}
+                  error={pick.missing}
+                  onChange={(value) => { if (value !== null) save(pick.fact, value); }}
+                  disabled={busy}
+                  allowDeselect={false}
+                />
+              ))}
+            </SimpleGrid>
+            <Text size="sm" fw={600}>
+              {t("profiles.permissions")}
+            </Text>
+            {PROFILE_PERMISSIONS.map((category) => {
+              const said = factOf(entry, category);
+              return (
+                <Group key={category} justify="space-between" wrap="wrap" gap="xs">
+                  <Text size="sm">{tCatalogs(`facts.${category}`)}</Text>
+                  <SegmentedControl
+                    size="xs"
+                    styles={{ root: { flex: "none" }, label: { whiteSpace: "nowrap", overflowWrap: "normal" } }}
+                    disabled={busy}
+                    value={isPermissionWord(said) ? said : PERMISSION_WORDS.project}
+                    onChange={(value) => { save(category, value); }}
+                    data={Object.values(PERMISSION_WORDS).map((word) => ({ value: word, label: tCatalogs(`factValues.${word}`) }))}
+                  />
+                </Group>
+              );
+            })}
+          </>
+        ) : (
+          <Stack gap={4}>
+            {picks.map((pick) => (
+              <Text key={pick.fact} size="sm">
+                <Text span inherit c="dimmed">
+                  {tCatalogs(`facts.${pick.fact}`)}:
+                </Text>{" "}
+                {pick.title ?? pick.missing}
+              </Text>
+            ))}
+            <Text size="sm">
+              <Text span inherit c="dimmed">
+                {t("profiles.permissions")}:
+              </Text>{" "}
+              {decided.length === 0 ? t("profiles.permissionsOfProject") : decided.map(({ category, word }) => [tCatalogs(`facts.${category}`), tCatalogs(`factValues.${word}`)].join(" · ")).join(", ")}
+            </Text>
+          </Stack>
+        )}
+        <Text size="sm" fw={600}>
+          {t("profiles.projects")}
+        </Text>
+        {projects.length === 0 ? (
+          <Text size="sm" c="dimmed">
+            {t("profiles.noProjects")}
+          </Text>
+        ) : (
+          <Group gap="md">
+            {projects.map((project) => (
+              <Checkbox
+                key={project.id}
+                label={project.name}
+                checked={project.profile === entry.key}
+                disabled={busy}
+                onChange={(event) => {
+                  const on = event.currentTarget.checked;
+                  onChange(() => chooseFor(project.id, on ? entry.key : null));
+                }}
+              />
+            ))}
+          </Group>
+        )}
+        {!own && (
+          <Text size="xs" c="dimmed">
+            {t("profiles.shipped")}
+          </Text>
+        )}
+      </Stack>
+    </Paper>
+  );
+};

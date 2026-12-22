@@ -162,6 +162,7 @@
     "useEntry": "{{title}} を計画に入れる",
     "deleteEntry": "{{title}} を削除しますか？",
     "deleteEntryBody": "ファイルを {{scope}} から削除します。同じ場所に Nightshift のエントリがあれば、それが再び使われます。",
+    "namedBy": "これを指定しているプロファイル: {{profiles}}。設定で別のものを選ぶまで、推奨のものが使われます。",
     "deleteShipped": "{{title}} を非表示にしますか？",
     "deleteShippedBody": "このエントリは Nightshift に同梱されているため、削除できません。非表示にして、後でまた表示できます。",
     "deleteFolder": "フォルダー {{title}} を削除しますか？",

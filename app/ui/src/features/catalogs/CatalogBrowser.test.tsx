@@ -2,8 +2,9 @@ import { ERROR_CODES } from "@contracts/api";
 import type { Catalog, CatalogEntry, CatalogGroup, CatalogsResponse } from "@contracts/catalogs";
 import { CATALOG_REFUSALS, CATALOG_SCOPES, CATALOG_SOURCES } from "@contracts/catalogs";
 import { ActionCatalog } from "@shared/catalog/catalog";
+import { SETTINGS_PATH } from "@shared/more-pages";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
@@ -64,7 +65,7 @@ const serve = (refuse?: (body: unknown) => Response | null, all: CatalogsRespons
     if (url.includes("/entry?")) {
       const key = new URL(url, "http://app").searchParams.get("key") ?? "";
       read.push(key);
-      const found = GATES.entries.find((candidate) => candidate.key === key) ?? SHIFTS.entries.find((candidate) => candidate.key === key);
+      const found = all.catalogs.flatMap((each) => each.entries).find((candidate) => candidate.key === key);
       if (key === "house/broken") {
         return Response.json({ catalog: "gates", entry: entry(key, { source: CATALOG_SOURCES.team, title: "Broken" }), text: "# Broken\n\nMatch: sometimes\n", problems: GATES.problems });
       }
@@ -78,9 +79,16 @@ const serve = (refuse?: (body: unknown) => Response | null, all: CatalogsRespons
   return { sent, read };
 };
 
-const show = async (catalog = new ActionCatalog()) => {
-  const router = createMemoryRouter([{ path: "/", element: <CatalogsPage /> }], { initialEntries: ["/?catalog=gates"] });
+/** Stands for the settings page: says which address the app went to. */
+const WentToSettings = () => <p data-testid="went-to">{useLocation().search}</p>;
+
+const showAt = (at: string, catalog = new ActionCatalog()) => {
+  const router = createMemoryRouter([{ path: "/", element: <CatalogsPage /> }, { path: SETTINGS_PATH, element: <WentToSettings /> }], { initialEntries: [at] });
   renderWithProviders(<RouterProvider router={router} />, { catalog });
+};
+
+const show = async (catalog = new ActionCatalog()) => {
+  showAt("/?catalog=gates", catalog);
   await screen.findByTestId("catalog-tree");
   return catalog;
 };
@@ -323,5 +331,45 @@ describe("the catalogs page", () => {
     expect(keys.sort()).toEqual(["catalogs.change", "catalogs.delete", "catalogs.list", "catalogs.open"]);
     await catalog.execute({ key: "catalogs.change", args: { catalog: "gates", action: "copy", scope: "me", key: "languages/go" }, idempotencyKey: "t1", byPerson: true });
     expect(sent).toEqual([{ action: "copy", scope: CATALOG_SCOPES.person, key: "languages/go" }]);
+  });
+
+  describe("with profiles, which Settings holds", () => {
+    const RECEIPT = entry("house", { title: "House receipt", source: CATALOG_SOURCES.person });
+    const WITH_PROFILES: CatalogsResponse = {
+      catalogs: [
+        GATES,
+        { ...SHIFTS, name: "receipts", ready: false, entries: [RECEIPT] },
+        { ...SHIFTS, name: "profiles", ready: false, entries: [entry("night-work", { title: "Night work", facts: [{ name: "receipt", value: "house" }] })] },
+      ],
+    };
+
+    it("lists none of them, and a link to them goes to Settings", async () => {
+      serve(undefined, WITH_PROFILES);
+      await show();
+      expect(screen.getAllByTestId("catalog-kind").map((kind) => kind.getAttribute("data-catalog"))).toEqual(["gates", "receipts"]);
+      cleanup();
+      showAt("/?catalog=profiles");
+      expect(await screen.findByTestId("went-to")).toHaveTextContent("?section=profiles");
+    });
+
+    it("finds one by its words, and opens it in Settings for a person and for an agent", async () => {
+      serve(undefined, WITH_PROFILES);
+      await show();
+      fireEvent.change(screen.getByRole("textbox", { name: "Search every catalog" }), { target: { value: "night" } });
+      fireEvent.click(await screen.findByRole("button", { name: "Open Night work" }));
+      expect(await screen.findByTestId("went-to")).toHaveTextContent("?section=profiles&profile=night-work");
+      cleanup();
+      const catalog = await show();
+      await catalog.execute({ key: "catalogs.open", args: { catalog: "profiles", key: "night-work" }, idempotencyKey: "t2", byPerson: true });
+      expect(await screen.findByTestId("went-to")).toHaveTextContent("?section=profiles&profile=night-work");
+    });
+
+    it("says which profiles are left without a template before it is deleted", async () => {
+      serve(undefined, WITH_PROFILES);
+      await show();
+      fireEvent.click(screen.getAllByTestId("catalog-kind")[1] ?? document.body);
+      fireEvent.click(await chooses(await openEntry("House receipt"), "House receipt", "Delete"));
+      expect(await screen.findByRole("dialog", { name: "Delete House receipt?" })).toHaveTextContent("Night work");
+    });
   });
 });

@@ -1,0 +1,143 @@
+import { CATALOG_SCOPES, CATALOG_SOURCES, type Catalog, type CatalogChange, type CatalogEntry, type ProfileUse } from "@contracts/catalogs";
+import { profilePath } from "@shared/catalogs/profile-path";
+import { SETTINGS_PATH } from "@shared/more-pages";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { stubFetch } from "../../../../test/fetch-stub";
+import { renderWithProviders } from "../../../../test/render";
+import { ProfilesSection } from "./ProfilesSection";
+
+const PICKS = { planItem: "recommended", planContract: "recommended", receipt: "recommended", morningReport: "recommended" };
+
+const entry = (key: string, title: string, over: Partial<CatalogEntry> = {}): CatalogEntry => ({
+  key, title, description: "", when: "", facts: [], source: CATALOG_SOURCES.person, sourceLabel: null, replaced: [], hiddenFor: [], location: `/home/me/${key}.md`, ...over,
+});
+const profile = (key: string, title: string, picks: Partial<typeof PICKS> = {}, over: Partial<CatalogEntry> = {}): CatalogEntry =>
+  entry(key, title, { facts: Object.entries({ ...PICKS, ...picks }).map(([name, value]) => ({ name, value })), ...over });
+const catalog = (name: string, entries: readonly CatalogEntry[], over: Partial<Catalog> = {}): Catalog => ({ name, factNames: [], ordered: false, ready: false, groups: [], entries: [...entries], problems: [], ...over });
+
+const SHIPPED = profile("recommended", "Recommended", {}, { source: CATALOG_SOURCES.shipped });
+const NIGHT = profile("night-work", "Night work", {}, { description: "for long nights" });
+const SHAPE = entry("recommended", "Recommended shape", { source: CATALOG_SOURCES.shipped });
+const TEXT = "# Night work — for long nights\n\nReceipt: recommended\n\n## Notes\n\nKeep it calm.\n";
+
+/** Answers the section's reads with these profiles, and records what it sends. */
+const serve = (profiles: Partial<Catalog> & { readonly entries: readonly CatalogEntry[] }, projects: readonly ProfileUse[] = []) => {
+  const changes: CatalogChange[] = [];
+  const choices: { readonly url: string; readonly body: unknown }[] = [];
+  const templates = ["plan-items", "plan-contracts", "receipts", "morning-reports"].map((name) => catalog(name, [SHAPE]));
+  stubFetch(({ url, method, body }) => {
+    if (method === "POST") {
+      if (url.endsWith("/changes")) changes.push(body as CatalogChange);
+      else choices.push({ url, body });
+      return Response.json(url.endsWith("/changes") ? { said: "wrote it" } : body);
+    }
+    if (url.includes("/entry?")) {
+      const key = new URL(url, "http://app").searchParams.get("key") ?? "";
+      const found = profiles.entries.find((each) => each.key === key) ?? profile(key, key, { receipt: "gone" });
+      return Response.json({ catalog: "profiles", entry: found, text: TEXT, problems: (profiles.problems ?? []).filter((problem) => problem.key === key) });
+    }
+    if (url.endsWith("/catalogs")) return Response.json({ catalogs: [...templates, catalog("profiles", profiles.entries, { factNames: Object.keys(PICKS), ...profiles })] });
+    return Response.json({ projects });
+  });
+  return { changes, choices };
+};
+
+const show = (at = profilePath()) => {
+  renderWithProviders(<RouterProvider router={createMemoryRouter([{ path: SETTINGS_PATH, element: <ProfilesSection /> }], { initialEntries: [at] })} />);
+};
+const card = async (key: string) => within(await screen.findByTestId(`profile-${key}`));
+/** Opens a profile's menu and makes one of its choices. */
+const choose = async (title: string, choice: string) => {
+  await userEvent.click(await screen.findByRole("button", { name: `More for ${title}` }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: choice }));
+};
+
+describe("the profiles, in Settings", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("renames and describes a profile without touching what it picks", async () => {
+    const { changes } = serve({ entries: [SHIPPED, NIGHT] });
+    show();
+    await choose("Night work", "Change its name and text");
+    const form = within(await screen.findByTestId("entry-form"));
+    await userEvent.clear(form.getByRole("textbox", { name: "Title" }));
+    await userEvent.type(form.getByRole("textbox", { name: "Title" }), "Long nights");
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(changes).toHaveLength(1); });
+    expect(changes[0]).toMatchObject({ action: "save", scope: CATALOG_SCOPES.person, key: "night-work", title: "Long nights", description: "for long nights", facts: PICKS });
+    expect(changes[0]?.text).toContain("Receipt: recommended");
+    expect(changes[0]?.text).toContain("Keep it calm.");
+  });
+
+  it("makes a copy of the profile a person asks to copy", async () => {
+    const { changes } = serve({ entries: [SHIPPED, NIGHT] });
+    show();
+    await choose("Night work", "Make a copy");
+    await userEvent.type(screen.getByRole("textbox", { name: "New profile" }), "Weekend");
+    await userEvent.click(screen.getByRole("button", { name: "Make it" }));
+    await waitFor(() => { expect(changes).toHaveLength(2); });
+    expect(changes).toEqual([expect.objectContaining({ action: "copy", key: "night-work", to: "weekend" }), expect.objectContaining({ action: "save", key: "weekend", title: "Weekend" })]);
+  });
+
+  it("deletes one after asking, naming the projects that use it, which then choose none", async () => {
+    const { changes, choices } = serve({ entries: [SHIPPED, NIGHT] }, [{ id: "p1", name: "harbor", profile: "night-work" }, { id: "p2", name: "quarry", profile: null }]);
+    show();
+    await choose("Night work", "Delete");
+    const asked = await screen.findByRole("dialog", { name: "Delete Night work?" });
+    expect(asked).toHaveTextContent("harbor");
+    expect(asked).not.toHaveTextContent("quarry");
+    expect(changes).toHaveLength(0);
+    await userEvent.click(within(asked).getByRole("button", { name: "Delete" }));
+    await waitFor(() => { expect(choices).toHaveLength(1); });
+    expect(changes).toEqual([{ action: "delete", scope: CATALOG_SCOPES.person, key: "night-work" }]);
+    expect(choices[0]).toMatchObject({ body: { profile: null } });
+    expect(choices[0]?.url).toContain("p1");
+  });
+
+  it("offers no deletion of the one that comes with Nightshift", async () => {
+    serve({ entries: [SHIPPED] });
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: "More for Recommended" }));
+    expect(await screen.findByRole("menuitem", { name: "Hide" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
+  });
+
+  it("keeps a hidden profile off the list until a person asks for it or a link names it", async () => {
+    const { changes } = serve({ entries: [SHIPPED, { ...NIGHT, hiddenFor: [CATALOG_SCOPES.person] }] });
+    show();
+    await card("recommended");
+    expect(screen.queryByTestId("profile-night-work")).toBeNull();
+    await userEvent.click(screen.getByRole("switch", { name: "Show hidden" }));
+    await choose("Night work", "Show again");
+    await waitFor(() => { expect(changes).toEqual([{ action: "show", scope: CATALOG_SCOPES.person, key: "night-work" }]); });
+    cleanup();
+    show(profilePath("night-work"));
+    expect(await screen.findByTestId("profile-night-work")).toHaveAttribute("data-asked", "true");
+  });
+
+  it("says when a profile names a template its catalog does not hold", async () => {
+    serve({ entries: [SHIPPED, profile("night-work", "Night work", { receipt: "gone" })] });
+    show();
+    expect((await card("night-work")).getByText(/^gone is no longer in the catalog/)).toBeInTheDocument();
+    expect((await card("recommended")).queryByText(/is no longer in the catalog/)).toBeNull();
+  });
+
+  it("opens a broken profile with its problem, to choose its parts again or delete it", async () => {
+    const { changes } = serve({ entries: [SHIPPED], problems: [{ key: "torn", source: CATALOG_SOURCES.person, location: "/home/me/torn.md", line: 3, text: "names no receipt" }] });
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: "Open it to fix it" }));
+    const dialog = within(await screen.findByTestId("profile-dialog"));
+    expect(await dialog.findByTestId("entry-problems")).toHaveTextContent("Line 3: names no receipt");
+    await userEvent.click(dialog.getByRole("combobox", { name: "Receipt template" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Recommended shape" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(changes).toHaveLength(1); });
+    expect(changes[0]).toMatchObject({ action: "save", key: "torn", facts: { receipt: "recommended" } });
+  });
+});

@@ -267,7 +267,13 @@
     "copyOf": "コピー元",
     "make": "作成",
     "taken": "この名前のプロファイルはすでにあります。",
-    "permissionsOfProject": "プロジェクト自身のもの"
+    "permissionsOfProject": "プロジェクト自身のもの",
+    "edit": "名前と文章を変更",
+    "copy": "コピーを作成",
+    "missing": "{{name}} はもうカタログにないため、推奨のものが使われます。",
+    "deleteBody": "プロファイルを削除します。指定しているテンプレートは残ります。",
+    "deleteReplaced": "自分の版を削除し、Nightshift に付属のものを再び使います。",
+    "deleteUsed": "{{projects}} が使っています。削除すると、選ばれたプロファイルがない状態になります。"
   },
   "project": {
     "title": "プロジェクトのシフトが使う設定",

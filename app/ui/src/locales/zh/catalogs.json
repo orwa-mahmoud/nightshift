@@ -162,6 +162,7 @@
     "useEntry": "将“{{title}}”放入计划",
     "deleteEntry": "删除“{{title}}”？",
     "deleteEntryBody": "它的文件会从{{scope}}中移除。如果 Nightshift 在同一位置自带条目，会重新使用自带的条目。",
+    "namedBy": "指定它的配置方案：{{profiles}}。在设置中为它们另选之前，会使用推荐的那个。",
     "deleteShipped": "隐藏“{{title}}”？",
     "deleteShippedBody": "这个条目是 Nightshift 自带的，不能删除。可以隐藏，以后再显示。",
     "deleteFolder": "删除文件夹“{{title}}”？",
