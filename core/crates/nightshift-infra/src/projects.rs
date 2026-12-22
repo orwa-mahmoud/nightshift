@@ -2,6 +2,9 @@
 //! path a line. Setup and a shift add their project; the agents' own records name the projects the
 //! person already works in.
 //!
+//! A listed folder whose link names a project is that project: a repository inside the folder it is
+//! worked from, for example. Its line stays, and the project is listed once.
+//!
 //! The records folder a person chose for a project is a line of its own, its fields separated by a
 //! tab: `# records<TAB><project><TAB><records folder>`. A folder they left to start fresh stays as
 //! `# records before<TAB><project><TAB><folder>`. A release that knows neither reads them as remarks
@@ -16,7 +19,7 @@ use nightshift_domain::path_text::is_absolute;
 
 use crate::lock::PidLock;
 use crate::paths::resolved_as_far;
-use crate::workspace::{folders, holds_records, is_chosen};
+use crate::workspace::{folders, has_link, holds_records, is_chosen, workspace_regardless};
 
 /// The list's own name.
 pub const LIST_FILE: &str = "projects.md";
@@ -154,7 +157,8 @@ fn lines_of(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Every folder on the list, once each, in its order.
+/// Every folder on the list, once each, in its order. Two of them can be one project, which
+/// [`Listed`] tells.
 ///
 /// # Errors
 /// No per-user folder for the list.
@@ -179,18 +183,88 @@ pub fn paths() -> Result<Vec<String>, String> {
     Ok(out)
 }
 
+/// The folder of the project that `path` is: its own, or the one its link names. A folder that is
+/// gone, or whose link cannot be followed, is its own.
+fn project_at(path: &str) -> String {
+    let folder = Path::new(path);
+    if !has_link(folder) {
+        return path.to_owned();
+    }
+    workspace_regardless(folder)
+        .map(|project| project.to_string_lossy().into_owned())
+        .ok()
+        .filter(|project| match_key(project) != match_key(path))
+        .unwrap_or_else(|| path.to_owned())
+}
+
+/// One project of the list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Project {
+    /// The folder it is worked from: as its own line gives it, or as the link of a listed folder
+    /// leads to it.
+    pub path: String,
+    /// The other folders on the list that are this project.
+    pub also: Vec<String>,
+}
+
+/// The projects of the list, each once, in its order, under the form its folder compares in.
+#[derive(Debug, Clone, Default)]
+pub struct Listed(Vec<(String, Project)>);
+
+impl Listed {
+    /// Read the person's list.
+    ///
+    /// # Errors
+    /// No per-user folder for the list.
+    pub fn read() -> Result<Self, String> {
+        Ok(paths()?.into_iter().fold(Self::default(), Self::with))
+    }
+
+    /// The list with the folder of its next line, `path`.
+    fn with(mut self, path: String) -> Self {
+        let folder = project_at(&path);
+        let own = folder == path;
+        let key = match_key(&folder);
+        let Some((_, project)) = self.0.iter_mut().find(|(k, _)| *k == key) else {
+            let also = if own { Vec::new() } else { vec![path] };
+            self.0.push((key, Project { path: folder, also }));
+            return self;
+        };
+        if own {
+            project.path = path;
+        } else {
+            project.also.push(path);
+        }
+        self
+    }
+
+    pub fn projects(&self) -> impl Iterator<Item = &Project> {
+        self.0.iter().map(|(_, project)| project)
+    }
+
+    /// The listed project the folder at `path` is, under any spelling and by its link.
+    #[must_use]
+    pub fn project(&self, path: &str) -> Option<&Project> {
+        let key = match_key(&project_at(path));
+        self.0
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, project)| project)
+    }
+}
+
 /// What `list` prints: one path a line, a folder that is gone followed by a tab and `missing`.
 ///
 /// # Errors
 /// No per-user folder for the list.
 pub fn list() -> Result<Vec<String>, String> {
-    Ok(paths()?
-        .into_iter()
-        .map(|path| {
-            if Path::new(&path).is_dir() {
-                path
+    Ok(Listed::read()?
+        .projects()
+        .map(|project| {
+            if Path::new(&project.path).is_dir() {
+                project.path.clone()
             } else {
-                format!("{path}\tmissing")
+                format!("{}\tmissing", project.path)
             }
         })
         .collect())
@@ -397,10 +471,13 @@ fn taken(lines: &mut Vec<String>, own: &str) -> Vec<RecordsLine> {
     theirs
 }
 
-/// Whether a change adds or removes a folder.
+/// What to do with a folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Change {
+    /// List it, unless it is a folder inside another project.
     Add,
+    /// List it as a project of its own, also inside another one.
+    AddAsOwn,
     Remove,
 }
 
@@ -415,37 +492,90 @@ fn write(file: &Path, lines: &[String]) -> io::Result<()> {
     crate::write::replace(file, &text)
 }
 
-/// Add or remove one folder; the line `add`, `already` or `removed`, a tab and the path.
+/// What a change of the list came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Did {
+    Added,
+    /// The project was on the list before.
+    Already,
+    /// The folder is inside another project, whose folder the change names, and was not added.
+    Inside,
+    Removed,
+}
+
+/// A change of the list, which prints as its word, a tab and the project's folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Changed {
+    pub did: Did,
+    /// The project's folder, as the list gives it.
+    pub path: String,
+}
+
+impl Did {
+    /// The word a command prints and the app's contract knows it by.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Added => "added",
+            Self::Already => "already",
+            Self::Inside => "inside",
+            Self::Removed => "removed",
+        }
+    }
+}
+
+impl std::fmt::Display for Changed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}\t{}", self.did.word(), self.path)
+    }
+}
+
+/// Add or remove the project that one folder is. Every listed folder that is the project counts: a
+/// second one is not added, and a removal takes them all.
 ///
 /// # Errors
 /// The message the shell prints for a folder that is not one, a list that is a link, a folder
 /// that is not listed, or a write that failed.
-pub fn change(op: Change, raw: &str) -> Result<String, String> {
-    let stored = canon(raw).ok_or_else(|| format!("projects: not a folder: {raw}"))?;
-    if op == Change::Add && !Path::new(&stored).is_dir() {
+pub fn change(op: Change, raw: &str) -> Result<Changed, String> {
+    let named = canon(raw).ok_or_else(|| format!("projects: not a folder: {raw}"))?;
+    if op != Change::Remove && !Path::new(&named).is_dir() {
         return Err(format!("projects: not a folder: {raw}"));
     }
-    let target = match_key(&stored);
+    let project = project_at(&named);
     rewrite(|lines| {
-        let (mut keep, found, listed) = deduplicated(lines, &target, op);
-        let result = match (op, found) {
-            (Change::Add, false) => {
-                keep.push(stored.clone());
-                stored
+        let (mut keep, listed) = deduplicated(lines, &match_key(&project), op);
+        let did = match (op, &listed) {
+            (Change::Remove, InList::No) => return Err(format!("projects: not listed: {raw}")),
+            (Change::Remove, _) => Did::Removed,
+            (_, InList::Itself(_) | InList::ByLink) => Did::Already,
+            (Change::Add, InList::No) => {
+                if let Some(path) = around(&project) {
+                    let did = Did::Inside;
+                    return Ok((keep, Changed { did, path }));
+                }
+                Did::Added
             }
-            (Change::Remove, false) => return Err(format!("projects: not listed: {raw}")),
-            _ => listed.unwrap_or(stored),
+            (Change::AddAsOwn, InList::No) => Did::Added,
+        };
+        let path = match listed {
+            InList::Itself(line) => line,
+            InList::ByLink | InList::No => {
+                if op != Change::Remove {
+                    keep.push(project.clone());
+                }
+                project
+            }
         };
         if op == Change::Remove {
-            taken(&mut keep, &result);
+            taken(&mut keep, &path);
         }
-        let said = match (op, found) {
-            (Change::Add, true) => format!("already\t{result}"),
-            (Change::Add, false) => format!("added\t{result}"),
-            (Change::Remove, _) => format!("removed\t{result}"),
-        };
-        Ok((keep, said))
+        Ok((keep, Changed { did, path }))
     })
+}
+
+/// The project with records that the folder `project` is inside, when it has none of its own.
+fn around(project: &str) -> Option<String> {
+    canon(&workspace_of(project)?).filter(|holder| match_key(holder) != match_key(project))
 }
 
 /// Write the list again as `edit` makes it of its lines, while no other process writes it, and
@@ -473,35 +603,41 @@ fn rewrite<T>(
     Ok(said)
 }
 
-/// The list's lines with each folder listed once, and the folder `target` names dropped for a
-/// removal; whether `target` was listed, and the path its kept line gives.
-fn deduplicated(
-    lines: Vec<String>,
-    target: &str,
-    op: Change,
-) -> (Vec<String>, bool, Option<String>) {
+/// Whether a project is on the list.
+enum InList {
+    /// By a line of its own, with the path it gives.
+    Itself(String),
+    /// Only by a folder whose link names it.
+    ByLink,
+    No,
+}
+
+/// The list's lines with each folder listed once, and every folder that is the project `target`
+/// names dropped for a removal; and whether that project was listed.
+fn deduplicated(lines: Vec<String>, target: &str, op: Change) -> (Vec<String>, InList) {
     let (mut keep, mut seen) = (Vec::new(), Vec::<String>::new());
-    let (mut found, mut listed) = (false, None);
+    let mut listed = InList::No;
     for line in lines {
         let Some(path) = line_path(&line) else {
             keep.push(line);
             continue;
         };
         let k = match_key(&path);
-        let dup = seen.contains(&k);
-        if k == target {
-            found = true;
-            if op == Change::Remove || dup {
-                continue;
-            }
-            listed = Some(path);
-        } else if dup {
+        if seen.contains(&k) {
             continue;
         }
-        seen.push(k);
-        keep.push(line);
+        let is_target = k == target || match_key(&project_at(&path)) == target;
+        seen.push(k.clone());
+        if k == target {
+            listed = InList::Itself(path);
+        } else if is_target && matches!(listed, InList::No) {
+            listed = InList::ByLink;
+        }
+        if op != Change::Remove || !is_target {
+            keep.push(line);
+        }
     }
-    (keep, found, listed)
+    (keep, listed)
 }
 
 fn home() -> String {
@@ -688,10 +824,7 @@ fn workspace_of(folder: &str) -> Option<String> {
 /// No per-user folder for the list.
 pub fn found() -> Result<Vec<String>, String> {
     let file = list_file().ok_or("no per-user folder for the project list")?;
-    let mut seen: Vec<String> = list()?
-        .iter()
-        .map(|l| match_key(l.strip_suffix("\tmissing").unwrap_or(l)))
-        .collect();
+    let listed = Listed::read()?;
     let mut folders: Vec<String> = crate::hosts::names()
         .into_iter()
         .filter_map(crate::hosts::adapter)
@@ -699,7 +832,7 @@ pub fn found() -> Result<Vec<String>, String> {
         .collect();
     folders.sort();
     folders.dedup();
-    let mut out = Vec::new();
+    let (mut seen, mut out) = (Vec::new(), Vec::new());
     for folder in folders.iter().filter(|f| !f.is_empty()) {
         let Some(ws) = workspace_of(folder) else {
             continue;
@@ -711,7 +844,7 @@ pub fn found() -> Result<Vec<String>, String> {
             continue;
         }
         let k = match_key(&canonical);
-        if seen.contains(&k) {
+        if seen.contains(&k) || listed.project(&canonical).is_some() {
             continue;
         }
         seen.push(k);
@@ -737,7 +870,7 @@ pub fn remember(workspace: &Path) -> Result<(), String> {
     if under_temp(&folder) && !under_temp(&list_dir) {
         return Ok(());
     }
-    change(Change::Add, &folder)
+    change(Change::AddAsOwn, &folder)
         .map(|_| ())
         .map_err(|e| format!("projects: could not record {folder} ({e})"))
 }

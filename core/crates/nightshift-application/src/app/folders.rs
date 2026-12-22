@@ -3,6 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
+use super::projects::Ids;
+
 /// One folder a person can pick.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
@@ -10,6 +12,8 @@ pub struct Entry {
     pub path: String,
     /// The folder already holds Nightshift's records.
     pub has_nightshift: bool,
+    /// The id of the listed project the folder is.
+    pub project: Option<String>,
 }
 
 /// A folder's subfolders and where to go up.
@@ -18,6 +22,8 @@ pub struct Listing {
     pub path: String,
     pub parent: Option<String>,
     pub home: String,
+    /// The id of the listed project the folder itself is.
+    pub project: Option<String>,
     pub entries: Vec<Entry>,
 }
 
@@ -83,13 +89,16 @@ pub fn list(path: Option<&str>, home: &Path) -> Result<Listing, String> {
         .filter(|n| !n.starts_with('.'))
         .collect();
     names.sort_by_key(|n| n.to_lowercase());
+    let ids = Ids::read();
     let entries = names
         .into_iter()
         .map(|name| {
             let p = folder.join(&name);
+            let path = p.display().to_string();
             Entry {
                 has_nightshift: nightshift_infra::workspace::records_folder(&p).is_dir(),
-                path: p.display().to_string(),
+                project: ids.of_folder(&path),
+                path,
                 name,
             }
         })
@@ -98,8 +107,10 @@ pub fn list(path: Option<&str>, home: &Path) -> Result<Listing, String> {
         .parent()
         .filter(|p| *p != folder)
         .map(|p| p.display().to_string());
+    let path = folder.display().to_string();
     Ok(Listing {
-        path: folder.display().to_string(),
+        project: ids.of_folder(&path),
+        path,
         parent,
         home: home.display().to_string(),
         entries,

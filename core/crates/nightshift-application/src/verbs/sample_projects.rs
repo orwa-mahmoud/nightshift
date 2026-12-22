@@ -260,7 +260,7 @@ pub fn run(args: &[String]) -> u8 {
         };
         println!("ok sample {}", dir.display());
         if add {
-            if let Err(why) = projects::change(Change::Add, &dir.display().to_string()) {
+            if let Err(why) = projects::change(Change::AddAsOwn, &dir.display().to_string()) {
                 eprintln!("sample-projects: {} was not added: {why}", dir.display());
                 return 1;
             }

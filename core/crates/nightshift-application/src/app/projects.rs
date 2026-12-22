@@ -4,7 +4,7 @@ use std::path::Path;
 
 use nightshift_domain::state_kind::StateKind;
 use nightshift_infra::paths::shown;
-use nightshift_infra::projects::{self, Change};
+use nightshift_infra::projects::{self, Change, Did, Listed, Project};
 use nightshift_infra::records_move::{self, Way};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{self, records_name, ChosenBy, WorkspaceError};
@@ -178,6 +178,8 @@ impl Records {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Summary {
     pub id: String,
+    /// The ids its other folders on the list go by.
+    pub other_ids: Vec<String>,
     pub name: String,
     pub path: String,
     pub records: Records,
@@ -204,7 +206,13 @@ fn state_of(folder: &Path, records: &Records) -> State {
     }
 }
 
-fn summary(path: &str) -> Summary {
+/// The id a project whose folder is `path` goes by.
+fn id_of(path: &str) -> String {
+    nightshift_domain::project::id(path)
+}
+
+fn summary(project: &Project) -> Summary {
+    let path = &project.path;
     let folder = Path::new(path);
     let mut records = Records::of(folder);
     let state = if folder.is_dir() {
@@ -215,11 +223,39 @@ fn summary(path: &str) -> Summary {
         State::Missing
     };
     Summary {
-        id: nightshift_domain::project::id(path),
+        id: id_of(path),
+        other_ids: project.also.iter().map(|other| id_of(other)).collect(),
         name: nightshift_domain::project::name(path),
-        path: path.to_owned(),
+        path: path.clone(),
         records,
         state,
+    }
+}
+
+/// The listed projects by the ids they and their other folders go by.
+pub struct Ids(Listed);
+
+impl Ids {
+    /// As the list stands now. A person without a folder of their own has no list, and so no ids.
+    #[must_use]
+    pub fn read() -> Self {
+        Self(Listed::read().unwrap_or_default())
+    }
+
+    /// The id the project goes by whose other folder goes by `id`; `None` when `id` is no other
+    /// folder's.
+    #[must_use]
+    pub fn replaced(&self, id: &str) -> Option<String> {
+        self.0
+            .projects()
+            .find(|project| project.also.iter().any(|other| id_of(other) == id))
+            .map(|project| id_of(&project.path))
+    }
+
+    /// The id of the listed project that the folder at `path` is.
+    #[must_use]
+    pub fn of_folder(&self, path: &str) -> Option<String> {
+        self.0.project(path).map(|project| id_of(&project.path))
     }
 }
 
@@ -229,29 +265,47 @@ fn summary(path: &str) -> Summary {
 /// The list cannot be read.
 pub fn list() -> Result<(String, Vec<Summary>), String> {
     let file = projects::list_file().map_or_default(|f| f.display().to_string());
-    let paths = projects::paths()?;
-    Ok((file, paths.iter().map(|p| summary(p)).collect()))
+    Ok((file, Listed::read()?.projects().map(summary).collect()))
 }
 
-/// The project whose id is `id`.
+/// The project whose id is `id`, or one of whose other folders on the list goes by it.
 ///
 /// # Errors
 /// The list cannot be read.
 pub fn by_id(id: &str) -> Result<Option<Summary>, String> {
-    Ok(list()?.1.into_iter().find(|p| p.id == id))
+    Ok(list()?
+        .1
+        .into_iter()
+        .find(|p| p.id == id || p.other_ids.iter().any(|other| other == id)))
 }
 
-/// Add the folder at `path` to the list and answer it as a project.
+/// The listed project that the folder at `path` is.
+///
+/// # Errors
+/// The list cannot be read.
+pub fn at(path: &str) -> Result<Option<Summary>, String> {
+    Ok(Listed::read()?.project(path).map(summary))
+}
+
+/// The project at `path` as the list has it, or as it would be on it.
+fn standing(path: &str) -> Result<Summary, String> {
+    Ok(at(path)?.unwrap_or_else(|| {
+        summary(&Project {
+            path: path.to_owned(),
+            also: Vec::new(),
+        })
+    }))
+}
+
+/// Add the folder at `path` to the list; with `own` also as a project of its own when it is inside
+/// another one. Answers what it came to and the project the folder is, or is inside.
 ///
 /// # Errors
 /// The folder cannot be added, in words a person reads.
-pub fn add(path: &str) -> Result<Summary, String> {
-    let added = projects::change(Change::Add, path)?;
-    let stored = added
-        .split_once('\t')
-        .map_or(path, |(_, p)| p.trim_end())
-        .to_owned();
-    Ok(summary(&stored))
+pub fn add(path: &str, own: bool) -> Result<(Did, Summary), String> {
+    let op = if own { Change::AddAsOwn } else { Change::Add };
+    let added = projects::change(op, path)?;
+    Ok((added.did, standing(&added.path)?))
 }
 
 /// Take the project `id` off the list.
@@ -409,7 +463,7 @@ pub fn migrate(id: &str, apply: bool) -> Result<Migrated, String> {
         links: count(|r| matches!(r, Record::Link(..) | Record::Point(..) | Record::Path(..))),
         decisions: count(|r| matches!(r, Record::Decision(..))),
         said,
-        project: summary(&project.path),
+        project: standing(&project.path)?,
     })
 }
 
@@ -507,7 +561,7 @@ pub fn change_records(id: &str, body: &Value) -> Result<Rehomed, String> {
         from,
         to,
         said,
-        project: summary(&project.path),
+        project: standing(&project.path)?,
     })
 }
 
@@ -529,7 +583,7 @@ pub fn accept_link(id: &str, folder: &str) -> Result<Summary, String> {
         ));
     }
     workspace::accept_link(Path::new(&project.path))?;
-    Ok(summary(&project.path))
+    standing(&project.path)
 }
 
 /// Set the listed project `id` up with the choices `body` names, by `ns setup-project`, and
@@ -574,5 +628,5 @@ pub fn setup(id: &str, body: &Value) -> Result<(bool, String, Summary), String> 
         ),
         Err(verbs::VerbError::Refused { stderr, .. }) => (false, stderr),
     };
-    Ok((done, said, summary(&project.path)))
+    Ok((done, said, standing(&project.path)?))
 }

@@ -15,6 +15,7 @@ use nightshift_infra::app_store::{AppStore, Lazy};
 use super::catalog::Delegated;
 use super::chat::{Chat, ChatError};
 use super::contract::list;
+use super::projects::Ids;
 
 /// Why a delegations request did not do what was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +52,17 @@ fn moves_shift(key: &str) -> bool {
 /// Whether the catalog action `key` answers one of the owner's decisions.
 fn answers_decision(key: &str) -> bool {
     list("DECISION_ACTIONS").iter().any(|a| a == key)
+}
+
+/// The delegation with every project it names by the id of one of the project's other folders under
+/// the project's own.
+fn current_projects(ids: &Ids, mut d: Delegation) -> Delegation {
+    for project in &mut d.projects {
+        if let Some(now) = ids.replaced(project) {
+            *project = now;
+        }
+    }
+    d
 }
 
 /// The delegation with every action an earlier app named by a key that has changed under its key now.
@@ -90,13 +102,14 @@ impl Delegations {
     /// A delegation cannot be read.
     pub fn list(&self) -> Result<Vec<Delegation>, DelegationError> {
         let kept = self.with_store(AppStore::delegations)?;
+        let ids = Ids::read();
         let mut all = kept
             .iter()
             .map(|(id, text)| {
                 serde_json::from_str::<Value>(text)
                     .map_err(|e| format!("the delegation {id} is not JSON: {e}"))
                     .and_then(|v| Delegation::from_json(&v))
-                    .map(current_actions)
+                    .map(|d| current_projects(&ids, current_actions(d)))
                     .map_err(DelegationError::Store)
             })
             .collect::<Result<Vec<_>, _>>()?;

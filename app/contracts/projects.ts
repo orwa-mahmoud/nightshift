@@ -1,4 +1,5 @@
 import type { ComputerFigures } from "./computer-use.js";
+import type { HealthWords } from "./health.js";
 
 export const PROJECT_STATES = {
   ready: "ready",
@@ -56,6 +57,8 @@ export interface ProjectRecords {
 
 export interface ProjectSummary {
   readonly id: string;
+  /** The ids of the project's other folders on the list, such as a repository whose link names it. A core that does not tell sends none. */
+  readonly otherIds?: readonly string[];
   readonly name: string;
   readonly path: string;
   /** Where its records are. A core that does not tell sends the folder's name alone, or nothing. */
@@ -210,8 +213,10 @@ export interface RecordsResponse {
   readonly atWork: readonly string[];
   readonly from: string;
   readonly to: string;
-  /** What changes, or changed, line by line; or what stands in the way. */
+  /** What changes, or changed, line by line; or what stands in the way, in the core's English. */
   readonly said: string;
+  /** What a page words `said` from while something stands in the way; null for a change that failed on the way, and left out by a core that has no words for it. */
+  readonly why?: HealthWords | null;
   readonly project: ProjectSummary;
 }
 
@@ -231,6 +236,8 @@ export interface FolderEntry {
   readonly path: string;
   /** The folder already holds Nightshift's records. */
   readonly hasNightshift: boolean;
+  /** The id of the listed project the folder is; null, or nothing from a core that does not tell, when it is none. */
+  readonly projectId?: string | null;
 }
 
 /** A folder's subfolders, where to go up, and the person's projects to jump to. */
@@ -238,11 +245,31 @@ export interface FolderListing {
   readonly path: string;
   readonly parent: string | null;
   readonly home: string;
+  /** The id of the listed project the folder itself is, as an entry's. */
+  readonly projectId?: string | null;
   readonly entries: readonly FolderEntry[];
+}
+
+/** What adding a folder came to. */
+export const ADD_OUTCOMES = {
+  added: "added",
+  /** The folder is a project that was on the list before, under this folder or another. */
+  already: "already",
+  /** The folder is inside a project that has records, and was not added: `project` is that one, listed or not. */
+  inside: "inside",
+} as const;
+export type AddOutcome = (typeof ADD_OUTCOMES)[keyof typeof ADD_OUTCOMES];
+
+export interface AddProjectRequest {
+  readonly path: string;
+  /** Add a folder inside a project as a project of its own. */
+  readonly own?: boolean;
 }
 
 export interface AddProjectResponse {
   readonly project: ProjectSummary;
+  /** A core that does not tell adds every folder. */
+  readonly outcome?: AddOutcome;
 }
 
 /** A Nightshift project an agent has worked in that the person's list does not hold yet. */
@@ -257,5 +284,7 @@ export interface FoundProjectsResponse {
 
 export interface ProjectsResponse {
   readonly listPath: string;
+  /** The person's home folder, which a path shows as `~`; null when there is none, and nothing from a core that does not say. */
+  readonly home?: string | null;
   readonly projects: readonly ProjectSummary[];
 }

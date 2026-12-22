@@ -543,10 +543,13 @@ fn remember_project(p: &projects::Summary, state: &Path, sent: &mut Sent) -> boo
     before.is_some()
 }
 
-/// Tells the screens the project list changed, reloads the schedules, and remembers the shifts
-/// of each project that is new to the list or keeps its records in another folder now, whose open
-/// pages read everything again.
+/// Tells the screens the project list changed, once each conversation goes by its project's id of
+/// now, reloads the schedules, and remembers the shifts of each project that is new to the list or
+/// keeps its records in another folder now, whose open pages read everything again.
 fn projects_changed(shared: &Shared, w: &Watched, sent: &mut Sent) {
+    if let Err(e) = shared.chat.follow_projects() {
+        eprintln!("ns ui: following the projects of the conversations failed: {e:?}");
+    }
     shared
         .events
         .publish(&json!({ "type": value("EVENT_TYPES", "projectsChanged"), "at": now() }));

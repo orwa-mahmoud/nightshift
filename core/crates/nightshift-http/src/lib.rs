@@ -241,11 +241,10 @@ fn page_to_open(options: &Options) -> Result<String, String> {
         };
     };
     let path = root.to_string_lossy();
-    let listed = projects::list()?.1.into_iter().find(|p| p.path == path);
-    let project = if let Some(project) = listed {
+    let project = if let Some(project) = projects::at(&path)? {
         project
     } else {
-        let added = projects::add(&path)?;
+        let (_, added) = projects::add(&path, true)?;
         println!("Added {} to the app's projects.", added.name);
         added
     };

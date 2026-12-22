@@ -235,16 +235,16 @@ impl Boards {
     }
 
     fn key(&self, project_id: &str, plan_key: &str) -> Result<Key, BoardError> {
-        let project = super::projects::by_id(project_id)
+        let listed = super::projects::by_id(project_id)
             .map_err(BoardError::Store)?
-            .map(|p| PathBuf::from(p.path))
             .ok_or_else(|| BoardError::Unknown(project_id.to_owned()))?;
+        let project = PathBuf::from(listed.path);
         let plan = self
             .plans
             .identity(&project, plan_key)
             .map_err(BoardError::Store)?;
         Ok(Key {
-            project_id: project_id.to_owned(),
+            project_id: listed.id,
             project,
             plan: plan.unwrap_or_else(|| plan_key.to_owned()),
             called: plan_key.to_owned(),

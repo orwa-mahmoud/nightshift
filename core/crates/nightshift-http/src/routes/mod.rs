@@ -80,8 +80,8 @@ pub(crate) fn internal(what: &str, e: &str) -> Answer {
 
 fn summary_json(p: &projects::Summary) -> Value {
     json!({
-        "id": p.id, "name": p.name, "path": p.path, "records": records_json(&p.records),
-        "state": p.state.word(),
+        "id": p.id, "otherIds": p.other_ids, "name": p.name, "path": p.path,
+        "records": records_json(&p.records), "state": p.state.word(),
     })
 }
 
@@ -108,11 +108,22 @@ fn plugin_status() -> Value {
     }
 }
 
+/// The person's home folder as the paths on the list spell it: every link in it followed.
+fn home_folder() -> Option<String> {
+    let home = nightshift_infra::paths::home()?;
+    let real = nightshift_infra::paths::resolved(&home).unwrap_or(home);
+    Some(real.display().to_string())
+}
+
 fn projects_list() -> Answer {
     match projects::list() {
         Ok((list_path, all)) => Answer::json(
             status("ok"),
-            &json!({ "listPath": list_path, "projects": all.iter().map(summary_json).collect::<Vec<_>>() }),
+            &json!({
+                "listPath": list_path,
+                "home": home_folder(),
+                "projects": all.iter().map(summary_json).collect::<Vec<_>>(),
+            }),
         ),
         Err(e) => internal("reading the project list", &e),
     }
@@ -147,8 +158,16 @@ fn add_project(body: &[u8]) -> Answer {
     if !folder.is_dir() {
         return refused(&format!("there is no folder at {}", folder.display()));
     }
-    match projects::add(&folder.display().to_string()) {
-        Ok(p) => Answer::json(status("ok"), &json!({ "project": summary_json(&p) })),
+    let own = serde_json::from_slice::<Value>(body)
+        .is_ok_and(|v| v.get("own").and_then(Value::as_bool) == Some(true));
+    match projects::add(&folder.display().to_string(), own) {
+        Ok((did, p)) => Answer::json(
+            status("ok"),
+            &json!({
+                "outcome": value("ADD_OUTCOMES", did.word()),
+                "project": summary_json(&p),
+            }),
+        ),
         Err(e) => refused(&e),
     }
 }
@@ -284,7 +303,8 @@ fn folder_listing(url: &str) -> Answer {
                 "path": l.path,
                 "parent": l.parent,
                 "home": l.home,
-                "entries": l.entries.iter().map(|e| json!({ "name": e.name, "path": e.path, "hasNightshift": e.has_nightshift })).collect::<Vec<_>>(),
+                "projectId": l.project,
+                "entries": l.entries.iter().map(|e| json!({ "name": e.name, "path": e.path, "hasNightshift": e.has_nightshift, "projectId": e.project })).collect::<Vec<_>>(),
             }),
         ),
         Err(e) => refused(&e),
