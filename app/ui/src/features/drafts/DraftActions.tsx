@@ -6,7 +6,7 @@ import { projectIdField, requiredTextArgument, textArgument, textListArgument } 
 import { useAction } from "@shared/catalog/context";
 import { labelKeyOf, labelsQuery } from "@shared/labels/use-labels";
 import { useQueryClient } from "@tanstack/react-query";
-import { bringIssuesIn, draftsToPlan, moveDraft, readIssues, saveDraft } from "./api";
+import { bringIssuesIn, draftsQuery, draftsToPlan, moveDraft, readIssues, saveDraft } from "./api";
 
 export const DRAFT_ACTIONS = { save: "draft.save", move: "draft.move", dropMany: "drafts.drop", readIssues: "drafts.issues.read", bringIn: "drafts.issues.bring-in", toPlan: "draft.to-plan" } as const;
 
@@ -29,13 +29,14 @@ export const DraftActions = () => {
   const queryClient = useQueryClient();
   const changed = (projectId: string) => Promise.all([QUERY_KEYS.drafts(projectId), QUERY_KEYS.projectsOverview].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
   /** The fields with a label named by its name or its key. */
-  const labelled = async (projectId: string, fields: DraftFields): Promise<DraftFields> => {
+  const labelled = async (projectId: string, draftId: string, fields: DraftFields): Promise<DraftFields> => {
     if (fields.priority === undefined && fields.tags === undefined) return fields;
     const labels = await queryClient.query(labelsQuery(projectId));
+    const draft = draftId === "" ? undefined : (await queryClient.query(draftsQuery(projectId))).drafts.find((each) => each.id === draftId);
     return {
       ...fields,
-      ...(fields.priority === undefined ? {} : { priority: labelKeyOf(labels.priorities, fields.priority, "priority") }),
-      ...(fields.tags === undefined ? {} : { tags: fields.tags.map((tag) => labelKeyOf(labels.tags, tag, "tag")) }),
+      ...(fields.priority === undefined ? {} : { priority: labelKeyOf(labels.priorities, fields.priority, "priority", [draft?.priority ?? null]) }),
+      ...(fields.tags === undefined ? {} : { tags: fields.tags.map((tag) => labelKeyOf(labels.tags, tag, "tag", draft?.tags)) }),
     };
   };
 
@@ -66,7 +67,7 @@ export const DraftActions = () => {
       run: async (args) => {
         const projectId = requiredTextArgument(args, "projectId");
         const draftId = textArgument(args.draftId);
-        const draft = await saveDraft(projectId, draftId === "" ? null : draftId, await labelled(projectId, fieldsOf(args)));
+        const draft = await saveDraft(projectId, draftId === "" ? null : draftId, await labelled(projectId, draftId, fieldsOf(args)));
         await changed(projectId);
         return draft;
       },
