@@ -78,9 +78,9 @@ const usePersonCall = () => {
   return { run, pending, error };
 };
 
-/** The names a list of ids reads as, or the words for all of them when it is empty. */
+/** The names a list of ids reads as, each said once, or the words for all of them when it is empty. */
 const namesOf = (ids: readonly string[], lookup: (id: string) => string | undefined, every: string): string =>
-  ids.length === 0 ? every : ids.map((id) => lookup(id) ?? id).join(", ");
+  ids.length === 0 ? every : [...new Set(ids.map((id) => lookup(id) ?? id))].join(", ");
 
 const nameIn = (projects: readonly ProjectSummary[] | undefined, id: string): string | undefined => projects?.find((project) => project.id === id)?.name;
 const titleIn = (sessions: readonly ChatSessionSummary[] | undefined, id: string): string | undefined => sessions?.find((session) => session.id === id)?.title;
