@@ -341,6 +341,22 @@ describe("a shift with every item done that nobody ended", () => {
     expect(screen.queryByTestId("paused-shift")).toBeNull();
   });
 
+  it("names the items that lack their evidence, and Resume goes on with it", async () => {
+    const asked: string[] = [];
+    stubFetch(({ url, method }) => {
+      if (method === "POST") {
+        asked.push(url);
+        return json({ outcome: "started", shiftId: "tidy-logs" });
+      }
+      return url.endsWith("/shifts/tidy-logs") ? json({ ...done, state: SHIFT_STATES.stopped, evidenceMissing: ["1. Sort the logs."] }) : new Response(null, { status: 204 });
+    });
+    start();
+    expect(await screen.findByTestId("evidence-missing")).toHaveTextContent("1. Sort the logs.");
+    expect(screen.getByText("Finished")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Resume" }));
+    await waitFor(() => { expect(asked).toEqual(["/api/projects/p1/shifts/tidy-logs/resume"]); });
+  });
+
   it("names who is still at work on it, and is not called finished meanwhile", async () => {
     stubFetch(({ url }) => {
       if (url.endsWith("/timeline")) return json({ projectId: "p1", shiftId: "tidy-logs", events: [], decisions: { parked: 0, answered: 0 }, after: {}, seats: [], records: [] });

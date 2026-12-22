@@ -662,6 +662,13 @@
     "chosenAgent": "The one chosen at its start",
     "trustAndResume": "Trust the folder and resume"
   },
+  "evidenceMissing": {
+    "title": "Evidence is missing",
+    "items": "These items are done, but the evidence the plan asks for is not there:",
+    "resume": "Resume the shift and its agent adds it, or archive the shift as it is.",
+    "archive": "The shift has ended, so nothing adds it any more. You can archive the shift as it is.",
+    "count": "Items without evidence: {{number}}"
+  },
   "goneCard": {
     "why": "The shift should be running, but its Coordinator is gone: it crashed, or its session was closed. Finished items and receipts are safe.",
     "next": "Its watchman brings it back by itself. To go on yourself, stop the shift and then resume it.",

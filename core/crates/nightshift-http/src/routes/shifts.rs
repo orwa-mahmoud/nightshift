@@ -147,6 +147,9 @@ fn summary(project: &Path, shift: &Shift) -> Value {
     if shift.subagents > 0 {
         told["subagents"] = json!(shift.subagents);
     }
+    if !shift.evidence_missing.is_empty() {
+        told["evidenceMissing"] = json!(shift.evidence_missing);
+    }
     told
 }
 

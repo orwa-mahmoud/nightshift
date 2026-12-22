@@ -310,6 +310,48 @@ fn a_shift_with_every_item_done_reads_finished_though_nobody_ended_it() {
 }
 
 #[test]
+fn a_finished_shift_names_the_evidence_it_lacks_in_its_status_and_on_its_page() {
+    let f = Fixture::new("st-no-evidence");
+    f.file("state-version", "4\n");
+    f.file(
+        "shifts/night/punch-list.md",
+        &ALL_DONE.replace(
+            "aa11 -->\n",
+            "aa11 -->\n  - Evidence: `seen.txt` check: block\n",
+        ),
+    );
+    let read = || {
+        let all = shifts::all(&f.project).expect("the shifts read");
+        all.into_iter()
+            .find(|s| s.id == "night")
+            .expect("it is listed")
+    };
+    for (mark, what) in [
+        (None, "never stopped"),
+        (Some(("STOP", "owner\n")), "stopped"),
+        (Some(("runtime/.ended", "shiftId=x\n")), "ended"),
+    ] {
+        if let Some((file, text)) = mark {
+            f.file(&format!("shifts/night/{file}"), text);
+        }
+        let out = told(&f);
+        for line in [
+            "Shift:       finished, evidence missing\n",
+            "evidence missing 1. One. (missing seen.txt)\n",
+        ] {
+            assert!(out.contains(line), "{what}: {out}");
+        }
+        let night = read();
+        assert_eq!(night.standing(), ShiftState::Ended, "{what}");
+        assert_eq!(night.evidence_missing, ["1. One."], "{what}");
+    }
+
+    f.file("shifts/night/receipts/01-one-aa11/seen.txt", "it ran\n");
+    assert!(told(&f).contains("Shift:       finished\n"));
+    assert!(read().evidence_missing.is_empty());
+}
+
+#[test]
 fn a_shift_whose_list_has_no_title_is_called_by_its_own_name_live_and_filed() {
     let f = Fixture::new("st-untitled");
     f.file("state-version", "4\n");

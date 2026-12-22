@@ -139,9 +139,9 @@ pub struct Shift {
     pub parent_id: Option<String>,
     pub item_id: Option<String>,
     pub state: ShiftState,
-    /// Whether it was stopped with nothing left to go on with: every item is ticked, and the
-    /// evidence its owner asked for is there.
-    pub stopped_done: bool,
+    /// The items of a finished live shift whose evidence its owner asked for and is not there, as
+    /// its list names them.
+    pub evidence_missing: Vec<String>,
     /// Why nobody works it although it is armed: whoever did is gone.
     pub gone: Option<Why>,
     /// The ids of the items somebody works on now, in list order.
@@ -174,15 +174,15 @@ impl Shift {
     }
 
     /// How it stands, as a person reads it, where its markers alone say less: a shift nobody ended
-    /// whose items are all closed has ended, and so has one stopped with its work done; one that
-    /// was worked, has items open and is armed no more, as after a reset, has stopped.
+    /// whose items are all closed has ended, and so has one stopped with every item ticked; one
+    /// that was worked, has items open and is armed no more, as after a reset, has stopped.
     #[must_use]
     pub fn standing(&self) -> ShiftState {
         let worked = self.role == Role::Shift && self.count(ItemState::Ticked) > 0;
         match self.state {
             ShiftState::NotArmed if worked && self.count(ItemState::Open) == 0 => ShiftState::Ended,
             ShiftState::NotArmed if worked => ShiftState::Stopped,
-            ShiftState::Stopped if self.stopped_done => ShiftState::Ended,
+            ShiftState::Stopped if worked && self.is_ticked_off() => ShiftState::Ended,
             state => state,
         }
     }
@@ -412,7 +412,7 @@ fn load(
         parent_id: who.parent_id,
         item_id: who.item_id,
         state,
-        stopped_done: false,
+        evidence_missing: Vec::new(),
         gone: None,
         in_hand: Vec::new(),
         subagents: 0,
@@ -564,16 +564,14 @@ pub fn no_shift(all: &[Shift], name: &str) -> String {
 }
 
 /// Says of each armed shift and agent whether the one that works it is gone, and of a shift what is
-/// in hand and which subagents work besides its agents, as `ns status` tells it; and of a stopped
-/// shift whether its work is done.
+/// in hand and which subagents work besides its agents, as `ns status` tells it; and of a finished
+/// shift which items lack their evidence.
 fn tell_now(project: &Path, shifts: &mut [Shift], processes: &Processes) {
     let mut asked = shifts
         .iter_mut()
         .filter(|s| s.archive.is_none())
-        .filter(|s| match s.state {
-            ShiftState::Armed => true,
-            ShiftState::Stopped => s.role == Role::Shift && s.is_ticked_off(),
-            ShiftState::Ended | ShiftState::NotArmed => false,
+        .filter(|s| {
+            s.state == ShiftState::Armed || (s.role == Role::Shift && s.is_ticked_off())
         })
         .peekable();
     if asked.peek().is_none() {
@@ -595,8 +593,9 @@ fn tell_now(project: &Path, shifts: &mut [Shift], processes: &Processes) {
             continue;
         }
         let own = site.for_shift(&shift.live_name);
-        if shift.state == ShiftState::Stopped {
-            shift.stopped_done = shift_history::done(&own);
+        if shift.state != ShiftState::Armed {
+            let lacking = shift_history::lacking_evidence(&own);
+            shift.evidence_missing = lacking.into_iter().map(|item| item.label).collect();
             continue;
         }
         shift.gone = agents::coordinator_gone(&own).then_some(Why::Crashed);
@@ -762,13 +761,16 @@ fn site_of(project: &Path, shift: &Shift) -> Result<Site, RecordError> {
         .map_err(|e| RecordError::Unreadable(format!("the layout table: {e:?}")))
 }
 
-/// The pause a live shift stands in; `None` for one that is not paused, for one stopped with all of
-/// its work done, and for an agent.
+/// The pause a live shift stands in; `None` for one that is not paused, for one stopped with every
+/// item ticked, and for an agent.
 ///
 /// # Errors
 /// The layout names no place for the records.
 pub fn standing_pause(shift: &Shift) -> Result<Option<Pause>, RecordError> {
-    if shift.archive.is_some() || shift.state != ShiftState::Stopped || shift.stopped_done {
+    if shift.archive.is_some()
+        || shift.state != ShiftState::Stopped
+        || shift.standing() == ShiftState::Ended
+    {
         return Ok(None);
     }
     Ok(history(shift)?

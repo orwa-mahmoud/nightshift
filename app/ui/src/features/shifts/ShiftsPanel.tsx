@@ -35,13 +35,14 @@ const ARCHIVE_MANY_KEY = "shifts.archive";
 
 const NO_ITEMS: ReadonlyMap<string, AtWork> = new Map();
 
-/** What a shift that is not filed does now: who works on it, why it is paused, or that it is finished and waits to be ended or filed. */
+/** What a shift that is not filed does now: who works on it, why it is paused, or that it is finished and lacks evidence or waits to be ended or filed. */
 const NowLine = ({ shift, work }: Readonly<{ shift: ShiftSummary; work: AtWork | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   if (isPaused(shift)) return <PauseLine pause={shift.pause} />;
   if (shift.state === SHIFT_STATES.armed) return work === undefined ? null : <AgentsAtWork work={work} />;
   if (standingOf(shift) !== SHIFT_STATES.ended) return null;
-  return <Text size="xs" c="dimmed">{t(isUnended(shift) ? "notEnded" : "notFiled")}</Text>;
+  const waits = shift.evidenceMissing === undefined ? t(isUnended(shift) ? "notEnded" : "notFiled") : t("evidenceMissing.count", { number: shift.evidenceMissing.length });
+  return <Text size="xs" c="dimmed">{waits}</Text>;
 };
 
 /** A shift's standing, with what it is doing now under it. */

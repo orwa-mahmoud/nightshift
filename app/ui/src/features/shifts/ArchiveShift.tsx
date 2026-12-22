@@ -17,7 +17,7 @@ import { useNavigate } from "react-router";
 import { useRoleCounts } from "./AgentsAtWork";
 import { fileShift } from "./api";
 import { type AtWork, headcount } from "./at-work";
-import { isArchivable, isPaused, isUnended } from "@shared/shifts/standing";
+import { isArchivable, isPaused, isUnended, owesEvidence } from "@shared/shifts/standing";
 import { StopShift } from "./StopShift";
 
 /** The catalog action that archives the shift whose page is open. */
@@ -47,6 +47,7 @@ const LeftOpen = ({ shifts }: Readonly<{ shifts: readonly ShiftSummary[] }>) => 
   const { t } = useTranslation(NAMESPACES.shifts);
   const many = shifts.length > 1;
   const open = leftOpen(shifts);
+  const lacking = shifts.reduce((sum, { evidenceMissing }) => sum + (evidenceMissing?.length ?? 0), 0);
   const lines = open === null ? [] : (["items", "decisions", "findings"] as const).filter((kind) => open[kind] > 0).map((kind) => ({ kind, number: open[kind] }));
   return (
     <Stack gap="xs" data-testid="archive-leaves">
@@ -62,7 +63,8 @@ const LeftOpen = ({ shifts }: Readonly<{ shifts: readonly ShiftSummary[] }>) => 
           </List>
         </>
       )}
-      {shifts.some(isPaused) && <Text size="sm">{t("archiving.after")}</Text>}
+      {lacking > 0 && <Text size="sm">{t("evidenceMissing.count", { number: lacking })}</Text>}
+      {shifts.some((shift) => isPaused(shift) || owesEvidence(shift)) && <Text size="sm">{t("archiving.after")}</Text>}
     </Stack>
   );
 };

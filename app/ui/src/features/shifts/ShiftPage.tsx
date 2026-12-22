@@ -36,6 +36,7 @@ import { BroughtBack } from "./BroughtBack";
 import { Deadline } from "./Deadline";
 import { DamagedShift } from "./DamagedShift";
 import { DesertedShift } from "./DesertedShift";
+import { EvidenceMissing } from "./EvidenceMissing";
 import type { FindingGroup } from "./findings";
 import { FloorButton } from "./FloorButton";
 import { ArchiveShift } from "./ArchiveShift";
@@ -336,6 +337,7 @@ export const ShiftPage = () => {
               <DesertedShift shift={data} />
               {data.watch === SHIFT_WATCH.unwatched && data.gone === undefined && <Unwatched projectId={projectId} shiftId={data.id} />}
               <PausedShift projectId={projectId} shift={data} />
+              <EvidenceMissing shift={data} />
               <WaitingChanges shift={data} projectId={projectId} />
             </div>
             <Stack gap="lg" className={layout.main}>

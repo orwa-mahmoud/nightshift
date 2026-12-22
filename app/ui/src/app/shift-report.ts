@@ -11,6 +11,7 @@ const STANDS = { [SHIFT_STATES.armed]: "running", [SHIFT_STATES.stopped]: "stopp
 /** Where a shift stands, also when nobody works it any more. */
 const standsNow = (shift: ShiftDetail): string => {
   if (shift.gone !== undefined) return "nobody works on it: its Coordinator is gone";
+  if (shift.evidenceMissing !== undefined) return `every item is done, and evidence is missing for: ${shift.evidenceMissing.join(", ")}`;
   if (isDoneUnrecorded(shift)) return "every item is done, and no run of it is on record";
   return standingOf(shift) === SHIFT_STATES.ended ? STANDS[SHIFT_STATES.ended] : STANDS[shift.state];
 };

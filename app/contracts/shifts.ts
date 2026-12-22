@@ -461,6 +461,8 @@ export interface ShiftSummary {
   readonly time: ShiftTime;
   /** Its items by title, in list order, so a list can be searched by them. */
   readonly itemTitles: readonly string[];
+  /** The items of a finished shift whose evidence its owner asked for and is not there, as its list names them. Only there while some is missing. */
+  readonly evidenceMissing?: readonly string[];
   /** The pause a live shift stands in; null while it works, once it is done, and for an agent. */
   readonly pause: ShiftPause | null;
   /** What archiving it carries to the project first, read the way archiving reads it; null for a shift that cannot be archived where it stands, and for one whose records cannot be read. */

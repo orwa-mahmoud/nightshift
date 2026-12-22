@@ -594,11 +594,13 @@ pub fn arm_watchman(
 }
 
 /// Whether `shift` can be started where it stands: it is paused, or it never started and has items
-/// to do, as after a start whose agent did not come up.
+/// to do, as after a start whose agent did not come up, or evidence to add.
 fn startable(shift: &Shift) -> bool {
     match shift.state {
         ShiftState::Stopped => true,
-        ShiftState::NotArmed => shift.count(ItemState::Open) > 0,
+        ShiftState::NotArmed => {
+            shift.count(ItemState::Open) > 0 || !shift.evidence_missing.is_empty()
+        }
         ShiftState::Armed | ShiftState::Ended => false,
     }
 }

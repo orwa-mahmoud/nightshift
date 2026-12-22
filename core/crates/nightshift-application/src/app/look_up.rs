@@ -194,6 +194,8 @@ pub(super) fn shift_json(project: &Summary, shift: &Shift) -> Value {
         // Armed, and whoever worked it is gone.
         "nobodyAtWork": shift.gone.is_some(),
         "itemsDone": shift.count(ItemState::Ticked), "items": shift.items.len(),
+        // Of a finished shift, the items whose evidence was asked for and is not there.
+        "evidenceMissing": (!shift.evidence_missing.is_empty()).then_some(&shift.evidence_missing),
         "workingOn": working, "lastActivity": last_seen(shift).map(|(_, stamp)| stamp),
         "lastActivityAt": last_seen(shift).map(|(at, _)| utc_text(at)),
         "link": link,

@@ -14,6 +14,7 @@ use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::shift_history::{History, PauseWhy};
 use nightshift_domain::shift_records::{self, Markers, ShiftState};
 
+use crate::evidence::{self, Lacking};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::{events, records, usage};
@@ -50,13 +51,29 @@ pub fn state(site: &Site) -> ShiftState {
 #[must_use]
 pub fn done(site: &Site) -> bool {
     state(site) == ShiftState::Ended
-        || (unfinished(site) == Some(false) && crate::evidence::hold(site).is_none())
+        || (unfinished(site) == Some(false) && evidence::hold(site).is_none())
 }
 
-/// Whether the shift's work is done and it is armed no more, whether or not anybody ended it.
+/// Whether the shift is finished as a person reads it: it is armed no more and every item is
+/// ticked, whether or not anybody ended it. What evidence it lacks is [`lacking_evidence`].
 #[must_use]
 pub fn finished(site: &Site) -> bool {
-    state(site) != ShiftState::Armed && done(site)
+    match state(site) {
+        ShiftState::Armed => false,
+        ShiftState::Ended => true,
+        ShiftState::Stopped | ShiftState::NotArmed => unfinished(site) == Some(false),
+    }
+}
+
+/// The items of a finished shift whose evidence its owner asked for and is not there; none for a
+/// shift that still has work, and for an agent.
+#[must_use]
+pub fn lacking_evidence(site: &Site) -> Vec<Lacking> {
+    if unfinished(site) == Some(false) && finished(site) {
+        evidence::lacking(site)
+    } else {
+        Vec::new()
+    }
 }
 
 /// Whether the shift left its work with items still to do: it can be resumed, and nothing of it

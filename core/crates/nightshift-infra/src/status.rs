@@ -16,10 +16,11 @@ use nightshift_domain::status::{
 use nightshift_domain::watch_reason;
 
 use crate::clock::epoch_now;
+use crate::evidence::Lacking;
 use crate::policy_view::{settings, table_line};
 use crate::records::first_line;
 use crate::said::{said, Said};
-use crate::shift_page::{parking_entries, REVIEW_DISPOSITIONS};
+use crate::shift_page::{parking_entries, EVIDENCE_MISSING, REVIEW_DISPOSITIONS};
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder, version_text};
 use crate::watchman_start::{self, Watching};
@@ -407,8 +408,11 @@ pub fn report(site: &Site) -> String {
         "Nightshift Status\nWorkspace:   {}\n",
         site.workspace().display()
     );
+    let lacking = shift_history::lacking_evidence(site);
     let stands = if armed {
         "armed"
+    } else if !lacking.is_empty() {
+        EVIDENCE_MISSING
     } else if shift_history::finished(site) {
         "finished"
     } else {
@@ -445,30 +449,32 @@ pub fn report(site: &Site) -> String {
     let checkpoint = worker::checkpoint_token(site);
     put!(out, "last checkpoint: {checkpoint}\n");
     put!(out, "stall attempts: {}\n\nfacts\n", stall_attempts(site));
-    facts(&mut out, site, &all, armed, open, &punch_text);
+    facts(&mut out, site, &all, (armed, &lacking), open, &punch_text);
     out
 }
 
-/// Whether the shift is armed, and for one that is not, what its list says it waits for.
-fn armed_fact(site: &Site, armed: bool, open: usize) -> &'static str {
+/// Whether the shift is armed, and for one that is not, what its list and its evidence say it waits
+/// for.
+fn armed_fact(site: &Site, (armed, lacking): (bool, &[Lacking]), open: usize) -> &'static str {
     if armed {
         return "yes";
     }
     if open > 0 {
         return "no (the punch list is a to-do file, not a shift; Start begins one)";
     }
-    let unended = shift_history::state(site) == ShiftState::NotArmed;
-    if unended && shift_history::finished(site) {
-        return "no (every item is done and nobody ended the shift; Stop ends it, then Archive files it)";
+    match shift_history::state(site) {
+        ShiftState::NotArmed if !lacking.is_empty() => "no (every item is done and evidence is missing; Start goes on with the shift to add it, or Stop ends it, then Archive files it as it is)",
+        ShiftState::Stopped if !lacking.is_empty() => "no (every item is done and evidence is missing; Start goes on with the shift to add it, or Archive files it as it is)",
+        ShiftState::NotArmed if shift_history::finished(site) => "no (every item is done and nobody ended the shift; Stop ends it, then Archive files it)",
+        _ => "no",
     }
-    "no"
 }
 
 fn facts(
     out: &mut String,
     site: &Site,
     all: &[String],
-    armed: bool,
+    (armed, lacking): (bool, &[Lacking]),
     open: usize,
     punch_text: &str,
 ) {
@@ -477,7 +483,14 @@ fn facts(
     if all.len() > 1 {
         fact(out, "shift", &site.selected_shift().unwrap_or_default());
     }
-    fact(out, "armed", armed_fact(site, armed, open));
+    fact(out, "armed", armed_fact(site, (armed, lacking), open));
+    for item in lacking {
+        fact(
+            out,
+            "evidence missing",
+            &format!("{} ({})", item.label, item.problems.join(", ")),
+        );
+    }
     fact(out, "open item", &open_title(punch_text));
     parked(out, site);
     staged(out, site, open);
