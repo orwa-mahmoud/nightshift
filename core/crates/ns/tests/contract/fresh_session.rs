@@ -1,11 +1,13 @@
 //! `ns start-preflight` says how big the conversation Start runs in has grown, by its host's own
 //! record of it, beside `shift.freshSessionAboveTokens`: above it, Start offers a fresh session
 //! before anything else. A host whose record gives no reading gets no line, and the line never
-//! changes whether the shift may arm.
+//! changes whether the shift may arm. A yes starts the worker on the agent the offer named.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+#[cfg(unix)]
+use std::time::{Duration, Instant};
 
 use crate::support::{execute, Fixture};
 use crate::workspace::{chosen, workspace};
@@ -199,6 +201,283 @@ fn a_conversation_whose_worker_would_ask_first_is_offered_a_new_chat_instead_of_
     assert_eq!(size_lines(&said), [ABOVE_150000], "{said}");
 }
 
+/// A site whose one shift's punch list names `main` as its Main agent.
+fn main_shift(name: &str, main: &str) -> Fixture {
+    let f = site(name, &[]);
+    f.file(
+        "shifts/night/punch-list.md",
+        &format!(
+            "# Punch List — Bank import\n\n## Shift\n\n- Main: {main}\n\n## Items\n\n\
+             - [ ] **1. Import the bank file.** <!-- id: aa11 -->\n"
+        ),
+    );
+    f
+}
+
+/// A shift whose punch list names `main` as its Main agent, with the owner's Claude Code settings
+/// `settings`, and the size lines a Claude Code conversation gets for it.
+fn main_line(name: &str, main: &str, settings: &str) -> (Fixture, Vec<String>) {
+    let f = main_shift(name, main);
+    claude_settings(&f, settings);
+    claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+    let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
+    assert_eq!(code, 0, "{said}");
+    let lines = size_lines(&said).into_iter().map(str::to_owned).collect();
+    (f, lines)
+}
+
+/// The agent `start-shift` says the shift in `f` comes to when it is given none of the
+/// conversation's choices: no `--host`, `--model` or `--effort`. Without `--background` it starts
+/// no worker, and says the agent first all the same.
+fn main_chosen(f: &Fixture) -> String {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .args(["start-shift", "--plan", "Bank import", "--project"])
+        .arg(&f.project)
+        .current_dir(&f.project)
+        .env("HOME", home(f))
+        .env("XDG_CONFIG_HOME", home(f).join(".config"))
+        .env_remove("NIGHTSHIFT_SHIFT")
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .env_remove("CODEX_PROJECT_DIR")
+        .env_remove("CLAUDE_CONFIG_DIR")
+        .env_remove("CODEX_HOME");
+    let (out, err, code) = execute(command, None);
+    assert_eq!(code, 0, "{out}{err}");
+    out.lines()
+        .find(|l| l.starts_with("ok main "))
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// The plan's Main line chooses who works the shift, as `start-shift` reads it with no `--host`:
+/// the line names that agent, asks its own host whether a worker there would stop at a prompt, and
+/// says to pass none of the conversation's choices, so the yes starts that agent. Staying would work
+/// the shift on this conversation's host instead, so it offers no stay.
+#[test]
+fn an_offer_for_a_shift_whose_main_agent_is_on_another_host_names_that_agent() {
+    let (f, lines) = main_line(
+        "fresh-main-codex",
+        "codex model gpt-5.5 effort high",
+        r#"{"theme":"dark"}"#,
+    );
+    assert_eq!(
+        main_chosen(&f),
+        "ok main codex model gpt-5.5 effort high",
+        "start-shift given none of the conversation's choices"
+    );
+    assert_eq!(
+        lines,
+        [
+            "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: \
+          before anything else, say that the plan's Main agent, codex model gpt-5.5 effort high, \
+          works on another host than this conversation's, and start the shift in a fresh session \
+          in the background - pass start-shift no --host, --model or --effort, so the plan's Main \
+          line chooses the agent"
+        ],
+        "Codex's worker never asks first, whatever the Claude Code settings say"
+    );
+}
+
+/// A Main agent on another host whose worker would stop at its first prompt: a new chat on that
+/// host instead of the background, and still no stay.
+#[test]
+fn an_offer_for_a_shift_whose_main_agent_on_another_host_would_ask_first_is_a_new_chat_there() {
+    let f = main_shift(
+        "fresh-main-elsewhere-asks",
+        "claude model claude-sonnet-5 effort low",
+    );
+    claude_settings(&f, r#"{"theme":"dark"}"#);
+    codex_conversation(&f, None);
+    let (said, code) = preflight(&f, "codex", &[("CODEX_THREAD_ID", THREAD)]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(
+        size_lines(&said),
+        [format!(
+            "ok conversation-size 200000 tokens, above shift.freshSessionAboveTokens 150000: \
+            before anything else, say that the plan's Main agent, claude model claude-sonnet-5 \
+            effort low, works on another host than this conversation's, and offer to start the \
+            shift in a new chat on that host instead of the background, since a worker in the \
+            background would stop at its first prompt ({} grants no headless permissions)",
+            home(&f).join(".claude/settings.json").display()
+        )],
+        "{said}"
+    );
+}
+
+#[test]
+fn an_offer_for_a_shift_whose_main_agent_is_on_the_conversations_host_names_its_model() {
+    let (_, lines) = main_line(
+        "fresh-main-claude",
+        "claude model claude-sonnet-5 effort low",
+        GRANTED,
+    );
+    assert_eq!(
+        lines,
+        [
+            "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: \
+          before anything else, offer to start the shift in a fresh session in the background on \
+          the plan's Main agent, claude model claude-sonnet-5 effort low, or to stay in this \
+          conversation - pass start-shift no --host, --model or --effort, so the plan's Main line \
+          chooses the agent"
+        ],
+        "the plan's model and effort, not the conversation's claude-opus-5-5 at high"
+    );
+}
+
+/// `start-shift` passes over the conversation's choices only for the punch list's own Main line, not
+/// for the agent the rules name by default, so with no Main line the offer is the conversation's.
+#[test]
+fn an_offer_for_a_shift_with_no_main_line_names_the_conversations_model_beside_a_rules_default() {
+    let f = site("fresh-rules-agent", &[]);
+    let path = f.project.join(".nightshift/rules.json");
+    let mut rules: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&path).expect("the rules")).expect("their JSON");
+    rules["agents"]["coordinator"]["host"] = "codex".into();
+    rules["agents"]["coordinator"]["model"] = "gpt-5.5".into();
+    rules["agents"]["coordinator"]["effort"] = "high".into();
+    f.file("rules.json", &format!("{rules:#}\n"));
+    claude_settings(&f, GRANTED);
+    claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+    let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(size_lines(&said), [ABOVE_150000], "{said}");
+}
+
+/// A stand-in Claude Code that keeps its command line under the home, and stays a moment, as a
+/// worker that started does.
+#[cfg(unix)]
+const RECORDING_CLAUDE: &str = "[ \"$1\" = --version ] && exit 0
+printf '%s\\n' \"$@\" > \"$HOME/worker-args\"
+cat > /dev/null
+sleep 3
+";
+
+/// The command line the stand-in worker was started with, once it has kept it.
+#[cfg(unix)]
+fn worker_args(f: &Fixture) -> String {
+    let kept = home(f).join("worker-args");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !kept.is_file() {
+        assert!(Instant::now() < deadline, "no worker was started");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    fs::read_to_string(kept).expect("the command line")
+}
+
+/// A site where a start in the background can run: a stand-in Claude Code that keeps its command
+/// line, settings that let it work without asking, and no watchman.
+#[cfg(unix)]
+fn ready_for_the_background(name: &str) -> Fixture {
+    let f = site(name, &[]);
+    let path = f.project.join(".nightshift/rules.json");
+    let mut rules: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&path).expect("the rules")).expect("their JSON");
+    rules["watchMinutes"] = 0.into();
+    f.file("rules.json", &format!("{rules:#}\n"));
+    claude_settings(&f, GRANTED);
+    let bin = home(&f).join("bin");
+    fs::create_dir_all(&bin).expect("a folder");
+    crate::agents_gone::stand_in(&f, &bin.join("claude"), RECORDING_CLAUDE);
+    f
+}
+
+/// What `start-shift --background` with `args` prints in `f`, and its exit status.
+#[cfg(unix)]
+fn start_in_the_background(f: &Fixture, args: &[&str]) -> (String, i32) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .arg("start-shift")
+        .args(args)
+        .args(["--background", "--project"])
+        .arg(&f.project)
+        .current_dir(&f.project)
+        .env("HOME", home(f))
+        .env("XDG_CONFIG_HOME", home(f).join(".config"))
+        .env("PATH", crate::support::system_path(&home(f).join("bin")))
+        .env("NS_BIN", env!("CARGO_BIN_EXE_ns"))
+        .env("NIGHTSHIFT_PLUGIN_ROOT", crate::support::plugin_root())
+        .env("NIGHTSHIFT_WORKER_SETTLE_SECONDS", "1")
+        .env_remove("NIGHTSHIFT_SHIFT")
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .env_remove("CODEX_PROJECT_DIR")
+        .env_remove("CLAUDE_CONFIG_DIR")
+        .env_remove("CODEX_HOME");
+    let (out, err, code) = execute(command, None);
+    (format!("{out}{err}"), code)
+}
+
+/// The yes to the offer: the model and effort the offer named reach the worker `start-shift` starts
+/// in the background.
+#[cfg(unix)]
+#[test]
+fn a_fresh_session_in_the_background_runs_on_the_model_and_effort_start_passes() {
+    let f = ready_for_the_background("fresh-yes-model");
+    f.file(
+        "plans/bank-file/punch-list.md",
+        "# Punch List — Bank file\n\n## Items\n\n- [ ] **1. Import the bank file.** <!-- id: bb22 -->\n",
+    );
+    let yes = [
+        "--plan",
+        "bank-file",
+        "--host",
+        "claude",
+        "--model",
+        "claude-opus-5-5",
+        "--effort",
+        "high",
+    ];
+    let (said, code) = start_in_the_background(&f, &yes);
+    assert_eq!(code, 0, "{said}");
+    let args = worker_args(&f);
+    assert!(
+        args.contains("--model\nclaude-opus-5-5\n") && args.contains("--effort\nhigh\n"),
+        "{args}"
+    );
+}
+
+/// The yes meets the checks a start in the conversation meets: a phase that refuses stops the start
+/// in the background, its refusal relayed, before any worker is started. An open-ended item leaves
+/// nothing later to stop the worker; unreadable rules would also stop its launch.
+#[cfg(unix)]
+#[test]
+fn a_fresh_session_whose_preflight_refuses_is_not_started() {
+    let open_ended = "# Punch List — Bank import\n\n## Items\n\n\
+                      - [ ] **1. Import the bank file.** <!-- id: aa11 -->\n  - Ending: open-ended\n";
+    for (name, file, text, refusal) in [
+        (
+            "fresh-yes-open-ended",
+            "shifts/night/punch-list.md",
+            open_ended,
+            "refuse deadline ",
+        ),
+        (
+            "fresh-yes-unreadable",
+            "rules.json",
+            "{ \"watchMinutes\": 0,\n",
+            "refuse rules ",
+        ),
+    ] {
+        let f = ready_for_the_background(name);
+        f.file(file, text);
+        let (said, code) = start_in_the_background(&f, &["--shift", "night", "--host", "claude"]);
+        assert_eq!(code, 1, "{said}");
+        assert!(
+            said.lines().any(|l| l.starts_with(refusal)),
+            "the preflight's own refusal, relayed: {said}"
+        );
+        assert!(
+            said.lines()
+                .any(|l| l == "refuse preflight the shift was not started"),
+            "{said}"
+        );
+        assert!(
+            !home(&f).join("worker-args").exists(),
+            "no worker was started: {said}"
+        );
+    }
+}
+
 #[test]
 fn rules_that_name_no_threshold_offer_a_fresh_session_above_150000() {
     let f = site("fresh-no-threshold", &[]);
@@ -318,17 +597,23 @@ fn a_codex_conversation_is_read_from_its_rollout() {
     );
 }
 
-/// The size lines of a Codex conversation whose one call read 200000 tokens, after the turn line
-/// `turn`, or in a rollout that describes no turn.
-fn codex_offer(name: &str, turn: Option<&str>) -> Vec<String> {
-    let f = site(name, &[]);
+/// Keep as the Codex rollout of `THREAD` a conversation whose one call read 200000 tokens, after the
+/// turn line `turn`, or one that describes no turn.
+fn codex_conversation(f: &Fixture, turn: Option<&str>) {
     let session = r#"{"timestamp":"2026-12-20T09:00:00.000Z","type":"session_meta","payload":{"id":"019b2c3d-4e5f-7a8b-9c0d-1e2f3a4b5c6d","cwd":"/w/bank-import","originator":"codex_cli_rs"}}"#;
     let call = r#"{"timestamp":"2026-12-20T09:00:05.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":200000,"cached_input_tokens":180000,"cache_write_input_tokens":0,"output_tokens":900,"reasoning_output_tokens":300,"total_tokens":200900},"last_token_usage":{"input_tokens":200000,"cached_input_tokens":180000,"cache_write_input_tokens":0,"output_tokens":900,"reasoning_output_tokens":300,"total_tokens":200900},"last_usage_includes_reasoning":false,"model_context_window":272000}}}"#;
     let rollout: Vec<&str> = [Some(session), turn, Some(call)]
         .into_iter()
         .flatten()
         .collect();
-    codex_rollout(&f, &rollout.join("\n"));
+    codex_rollout(f, &rollout.join("\n"));
+}
+
+/// The size lines of a Codex conversation whose one call read 200000 tokens, after the turn line
+/// `turn`, or in a rollout that describes no turn.
+fn codex_offer(name: &str, turn: Option<&str>) -> Vec<String> {
+    let f = site(name, &[]);
+    codex_conversation(&f, turn);
     let (said, code) = preflight(&f, "codex", &[("CODEX_THREAD_ID", THREAD)]);
     assert_eq!(code, 0, "{said}");
     size_lines(&said).into_iter().map(str::to_owned).collect()
