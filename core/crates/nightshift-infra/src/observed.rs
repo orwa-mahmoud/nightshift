@@ -288,7 +288,7 @@ pub fn redraw(site: &Site, receipt: &Path, label: &str) -> std::io::Result<()> {
     if next == text {
         return Ok(());
     }
-    crate::write::replace(receipt, &next)
+    crate::receipt_files::rewrite_keeping_time(receipt, &next)
 }
 
 /// A part of what a command printed, fetched from the session it ran in.

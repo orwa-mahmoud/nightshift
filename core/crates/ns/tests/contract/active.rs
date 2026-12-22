@@ -5,7 +5,7 @@ use std::process::Command;
 use std::time::{Duration, SystemTime};
 
 use crate::support::Fixture;
-use nightshift_infra::active::item;
+use nightshift_infra::active::{at_work, item};
 use nightshift_infra::site::Site;
 
 const LIST: &str = "# Punch List — night\n\n## Items\n\n- [x] **1. Done.** <!-- id: aa11 -->\n- [ ] **2. Second.** <!-- id: bb22 -->\n- [ ] **3. Third.** <!-- id: cc33 -->\n- [ ] **4. Fourth.**\n";
@@ -115,4 +115,27 @@ fn an_item_given_to_a_worker_is_not_the_coordinators_while_a_agent_runs() {
         "2. Second.",
         "with nobody at work, the first"
     );
+}
+
+#[test]
+fn an_item_is_worked_only_once_somebody_took_it_up() {
+    let site = base("active-taken-up");
+    let open = || Site::open(&site.project, Some("night".to_owned())).expect("the site opens");
+    assert_eq!(at_work(&open()), ["bb22"], "a Coordinator alone is at it");
+
+    let mut sleeper = crate::support::agent_at_work(&site);
+    let receipt = "shifts/night/receipts/03-third-cc33.md";
+    site.file(
+        receipt,
+        "# 3. Third.\n\n<!-- usage -->\n**Tokens:** 12\n<!-- /usage -->\n\n<!-- item: 3. Third. -->\n",
+    );
+    assert_eq!(
+        at_work(&open()),
+        ["bb22"],
+        "what the runtime writes takes nothing up"
+    );
+    site.file(receipt, "# 3. Third.\n\nThe page is read first.\n");
+    assert_eq!(at_work(&open()), ["bb22", "cc33"]);
+    sleeper.kill().expect("the sleeper is stopped");
+    sleeper.wait().expect("the sleeper is reaped");
 }
