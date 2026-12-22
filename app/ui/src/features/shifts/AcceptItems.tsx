@@ -90,7 +90,6 @@ export const AcceptItems = ({ projectId, shift }: Readonly<{ projectId: string; 
       descriptor: {
         key: ACCEPT_KEY,
         kind: ACTION_KINDS.write,
-        personOnly: true,
         description: "Accept finished items of the open shift that wait for the person's review. Only the person's own click accepts work.",
         on: { projectId, shiftId: shift.id },
         arguments: NO_ARGUMENTS,
@@ -101,6 +100,7 @@ export const AcceptItems = ({ projectId, shift }: Readonly<{ projectId: string; 
           additionalProperties: false,
         },
       },
+      personOnly: true,
       isAvailable: () => ids.length > 0,
       run: async (args) => {
         const wanted = textListArgument(args.receiptIds, "receiptIds");

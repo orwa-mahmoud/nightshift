@@ -1,5 +1,7 @@
+import { APPROVAL_POLICIES, RECEIPT_STATUSES } from "@contracts/catalog";
 import { CHECK_TIMES, type ShiftChecks } from "@contracts/plans";
 import { FINDING_KINDS, ITEM_STATES, REVIEW_STANDINGS, type ReviewStanding, type ShiftDetail, type ShiftItem } from "@contracts/shifts";
+import { ActionCatalog } from "@shared/catalog/catalog";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -44,5 +46,15 @@ describe("accepting finished items together", () => {
     await userEvent.click(within(dialog).getByRole("checkbox", { name: "2. Wire" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Accept (1)" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/shifts/night/receipts/r1/review", body: { action: "accept" } }]); });
+  });
+
+  it("accepts nothing for an agent, even where agents work without asking", async () => {
+    const fetch = stubFetch(() => Response.json({ review: null }));
+    const catalog = new ActionCatalog(APPROVAL_POLICIES.never);
+    renderWithProviders(<AcceptItems projectId="p1" shift={SHIFT} />, { catalog });
+    await screen.findByRole("button", { name: "Accept all" });
+    const receipt = await catalog.execute({ key: "shift.accept-items", args: { receiptIds: ["r1"] }, idempotencyKey: "agent-1" });
+    expect(receipt.status).toBe(RECEIPT_STATUSES.rejected);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
