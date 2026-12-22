@@ -1,5 +1,5 @@
 import { SCRIPT_FONTS } from "@core/fonts";
-import { i18n } from "@core/i18n";
+import { i18n, loadEveryArea } from "@core/i18n";
 import { LANGUAGES, languageOf, matchLanguage } from "@core/languages";
 import { SECOND_MS } from "@core/time";
 import { THEME_MODES } from "@contracts/settings";
@@ -55,6 +55,11 @@ export const Preferences = ({ children }: Readonly<{ children: ReactNode }>) => 
       .catch((error: unknown) => { reportError(error, `language:${language.code}`); })
       .finally(() => { setReady(true); });
   }, [asking, language]);
+
+  // After the page's own reads, which its parts asked for as they appeared.
+  useEffect(() => {
+    if (ready) loadEveryArea().catch((error: unknown) => { reportError(error, `words:${language.code}`); });
+  }, [ready, language.code]);
 
   return (
     <DirectionProvider initialDirection={dir} detectDirection={false}>

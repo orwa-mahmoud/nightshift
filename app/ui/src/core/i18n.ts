@@ -3,7 +3,7 @@ import { initReactI18next } from "react-i18next";
 import { NAMESPACES } from "./constants";
 import { SOURCE_LANGUAGE } from "./languages";
 
-/** Every word file, loaded only when a page asks for its area in the active language. */
+/** Every word file, each loaded on its own: a page asks for its areas first, in the active language. */
 const WORD_FILES = import.meta.glob<Record<string, unknown>>("../locales/*/*.json", { import: "default" });
 
 export const wordFileLoader = (language: string, namespace: string) => WORD_FILES[`../locales/${language}/${namespace}.json`];
@@ -26,6 +26,9 @@ const wordFilesBackend: BackendModule = {
 };
 
 export const i18n = i18next.createInstance();
+
+/** Reads the words of every area, so a window or a list that opens later has its own at once and the page under it stays in view. */
+export const loadEveryArea = () => i18n.loadNamespaces(Object.values(NAMESPACES));
 
 void i18n
   .use(wordFilesBackend)

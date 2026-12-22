@@ -1,5 +1,5 @@
 import "@core/i18n-types";
-import { i18n } from "@core/i18n";
+import { i18n, loadEveryArea } from "@core/i18n";
 import { DEFAULT_APPEARANCE } from "@contracts/settings";
 import { themeWith } from "@core/theme";
 import { DirectionProvider, MantineProvider } from "@mantine/core";
@@ -11,6 +11,9 @@ import { I18nextProvider } from "react-i18next";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { CatalogProvider } from "@shared/catalog/context";
 import { ChatPanelProvider } from "@shared/chat/panel";
+
+// The app reads every area's words once its first page stands, so a part that opens later never waits for them.
+await loadEveryArea();
 
 const theme = themeWith(DEFAULT_APPEARANCE, i18n.t("actions.close"));
 
