@@ -42,6 +42,7 @@ import { type Chosen, destinationConnection, destinationModel, nextChosen, shift
 import { SeatPicker } from "./SeatPicker";
 import { AskMode } from "./AskMode";
 import { onSession } from "./on-session";
+import { useSessionActions } from "./use-session-actions";
 import { ChatHeader } from "./ChatHeader";
 import { ChatOptions } from "./ChatOptions";
 import classes from "./chat.module.css";
@@ -360,6 +361,14 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     if (sessionId === null) setPicked(nextChosen(chosen, update));
     else if (!holdsBack(update)) apply(update);
   };
+
+  useSessionActions(session, working, async (update) => {
+    if (sessionId === null) throw new Error("no conversation is open");
+    if (holdsBack(update)) return false;
+    await changeSession(sessionId, update);
+    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSession(sessionId) });
+    return true;
+  });
 
   const changeMode = (mode: ApprovalPolicy) => {
     if (sessionId === null) {
