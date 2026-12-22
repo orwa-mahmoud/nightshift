@@ -24,6 +24,7 @@
     "moves": "Records that move to their new places: {{number}}",
     "settings": "Settings that take their new names: {{number}}",
     "links": "Links written again so they still open: {{number}}",
+    "decisions": "Decisions that get files of their own: {{number}}",
     "shared": "If your team shares these records through Git, one person migrates and commits, and the others pull and then migrate too.",
     "blocked": "Something stands in the way. The list says what to put right.",
     "show": "Show the full list",

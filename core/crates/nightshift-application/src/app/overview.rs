@@ -51,7 +51,8 @@ impl<'a> Project<'a> {
     fn read(summary: &'a Summary) -> Result<Self, String> {
         let folder = Path::new(&summary.path);
         let mut open = decisions_of(summary)?;
-        open.retain(|d| d.state == Standing::Open);
+        // One filed with its shift is a record of that shift; it waits for nobody.
+        open.retain(|d| d.state == Standing::Open && !d.archived);
         Ok(Self {
             shifts: shifts(summary)?,
             open,

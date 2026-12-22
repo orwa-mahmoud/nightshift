@@ -169,7 +169,7 @@ fn setup_project(body: &[u8]) -> Answer {
     }
 }
 
-/// Preview an older project's migration, or do it.
+/// Preview the migration of a project's records, or do it.
 fn migrate_project(body: &[u8]) -> Answer {
     let id = match text_field(body, "projectId") {
         Ok(p) => p,
@@ -185,7 +185,7 @@ fn migrate_project(body: &[u8]) -> Answer {
             status("ok"),
             &json!({
                 "done": m.done, "able": m.able, "atWork": m.at_work, "moves": m.moves,
-                "settings": m.settings, "links": m.links, "said": m.said,
+                "settings": m.settings, "links": m.links, "decisions": m.decisions, "said": m.said,
                 "project": summary_json(&m.project),
             }),
         ),

@@ -1,6 +1,6 @@
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import { type Decision, DECISION_QUERY, DECISION_STATES } from "@contracts/plans";
-import type { ProjectsResponse } from "@contracts/projects";
+import { type MigrateRequest, PROJECT_PATHS, type ProjectsResponse } from "@contracts/projects";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { tableActionKey } from "@shared/table/CatalogTable";
 import { act, screen, waitFor, within } from "@testing-library/react";
@@ -12,6 +12,7 @@ import { type StubRequest, stubFetch } from "../../../test/fetch-stub";
 import { DecisionActions } from "./DecisionActions";
 import { DecisionsList } from "./DecisionsList";
 import { DecisionsPage } from "./DecisionsPage";
+import { useWaitingDecisions } from "./queries";
 
 const DECISION: Decision = {
   id: "k7qm",
@@ -39,6 +40,7 @@ const IGNORED: Decision = { ...DECISION, id: "i9gn", title: "Rename the folder",
 const NOTICE: Decision = { ...DECISION, id: "n0tc", title: "[notice] the shift was revived", status: "", state: DECISION_STATES.open, notice: true };
 const DISMISSED: Decision = { ...NOTICE, id: "n1ds", status: "ignored", state: DECISION_STATES.ignored };
 const FILED: Decision = { ...NOTICE, id: "n2fl", archived: true };
+const IN_OLD_LIST: Decision = { ...DECISION, id: "o3ld", title: "Keep the short names", shift: "tidy-logs", item: "", created: "", archived: true, text: "", path: "archive/2026-03-02-tidy-logs/inbox/parking-lot.md" };
 
 const PROJECTS: ProjectsResponse = {
   listPath: "/list",
@@ -97,6 +99,9 @@ const open = (path: string, element: React.ReactNode, catalog?: ActionCatalog) =
   renderWithProviders(<RouterProvider router={router} />, catalog === undefined ? {} : { catalog });
   return router;
 };
+
+/** The count the menu shows beside Decisions. */
+const Waiting = () => <output>{useWaitingDecisions()}</output>;
 
 /** Each card's title: the button that opens the card, the first of its buttons. */
 const titles = (): string[] => screen.queryAllByTestId("decision-card").map((card) => within(card).queryAllByRole("button")[0]?.textContent ?? "");
@@ -220,6 +225,37 @@ describe("the decisions list", () => {
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/k7qm", body: { answer: "approve" } }]); });
     // Approving from the card opens nothing.
     expect(screen.queryByTestId("decision-view")).toBeNull();
+  });
+
+  it("gives a decision in the list of an archived shift a file, and then takes its answer", async () => {
+    let records: readonly Decision[] = [IN_OLD_LIST];
+    const applied: boolean[] = [];
+    stubFetch((request) => {
+      if (request.url !== PROJECT_PATHS.migrate) return serve(records)(request);
+      const { apply } = request.body as MigrateRequest;
+      applied.push(apply);
+      if (apply) records = [{ ...IN_OLD_LIST, path: "archive/2026-03-02-tidy-logs/inbox/decisions/keep-the-short-names-o3ld.md" }];
+      return Response.json({ done: apply, able: true, atWork: [], moves: 0, settings: 0, links: 0, decisions: 1, said: "  decision  a (new)", project: PROJECTS.projects[0] });
+    });
+    open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    const card = await screen.findByTestId("decision-card");
+    expect(within(card).queryByRole("button", { name: "Approve" })).toBeNull();
+    await userEvent.click(within(card).getByRole("button", { name: IN_OLD_LIST.title }));
+    const dialog = await decisionDialog(IN_OLD_LIST.title);
+    expect(within(dialog).queryByTestId("decision-answer")).toBeNull();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Migrate" }));
+    const asking = await screen.findByRole("dialog", { name: "Migrate harbor?" });
+    expect(await within(asking).findByText("Decisions that get files of their own: 1")).toBeInTheDocument();
+    expect(applied).toEqual([false]);
+    await userEvent.click(within(asking).getByRole("button", { name: "Migrate" }));
+    expect(await screen.findByTestId("decision-answer")).toBeInTheDocument();
+    expect(applied).toEqual([false, true]);
+  });
+
+  it("does not count a decision filed open with its shift among those that wait", async () => {
+    stubFetch(serve([DECISION, SECOND, IN_OLD_LIST]));
+    open("/decisions", <Waiting />);
+    await waitFor(() => { expect(screen.getByRole("status")).toHaveTextContent("2"); });
   });
 
   it("says what an answer came to once the open list lets go of it, and opens it to change the answer", async () => {

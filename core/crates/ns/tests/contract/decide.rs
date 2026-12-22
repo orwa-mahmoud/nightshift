@@ -5,9 +5,13 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use nightshift_domain::decision::{standing, State};
+use nightshift_domain::record;
+use nightshift_infra::filed_shift;
+use nightshift_infra::site::Site;
 use regex::Regex;
 
-use crate::support::Fixture;
+use crate::support::{native, Fixture};
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
@@ -215,4 +219,47 @@ fn the_app_tells_a_refusal_whole() {
         let said = told(args);
         assert!(said.starts_with(opens), "{args:?}: {said}");
     }
+}
+
+/// A decision filed with its shift is answered as any other. One that its list still holds as an
+/// entry says how to give it a file, and keeps its id when it gets one.
+#[test]
+fn an_old_decision_takes_an_answer_once_it_has_a_file() {
+    let f = Fixture::new("decide-filed");
+    f.file("state-version", "4\n");
+    let place = "archive/2026-01-08-night";
+    f.file(
+        &format!("{place}/inbox/parking-lot.md"),
+        "# Parking lot\n\n---\n\n- Which colour? · Default: blue\n",
+    );
+    let shift = f.project.join(".nightshift").join(place);
+    let list = shift.join("inbox/parking-lot.md");
+    let project = Site::open(&f.project, None).expect("the project opens");
+    let entries = filed_shift::listed(&project, &shift, &list).expect("the list reads");
+    let id = record::get(&entries[0], "id");
+    let answer = [id.as_str(), "approve", "--by", "Ana"];
+
+    let (out, err, code) = native(&f, "decide", &answer);
+    assert_eq!(code, 1, "{out}{err}");
+    let said = nightshift_application::app::verbs::reason(&out).unwrap_or_default();
+    assert!(
+        said.starts_with("\"Which colour?\" is an entry of an old list"),
+        "{said}"
+    );
+
+    let (out, err, code) = native(&f, "migrate-state", &["--apply"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let (out, err, code) = native(&f, "decide", &answer);
+    assert_eq!(code, 0, "{out}{err}");
+    let texts: Vec<String> = std::fs::read_dir(shift.join("inbox/decisions"))
+        .expect("the decisions list")
+        .map(|e| std::fs::read_to_string(e.expect("an entry").path()).expect("it reads"))
+        .collect();
+    let [text] = texts.as_slice() else {
+        panic!("one decision, one file: {texts:?}");
+    };
+    assert_eq!(standing(text), State::Approved, "{text}");
+    assert_eq!(record::get(text, "by"), "Ana", "{text}");
+    let page = std::fs::read_to_string(&list).expect("the page reads");
+    assert!(page.contains("| Ana |"), "the page has the answer: {page}");
 }

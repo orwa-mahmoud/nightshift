@@ -25,7 +25,7 @@ export const PROJECT_PATHS = {
   overview: "/api/projects/overview",
   /** POST a `SetupRequest`: set a listed project up by `ns setup-project`. */
   setup: "/api/projects/setup",
-  /** POST a `MigrateRequest`: preview the migration of an older project, or do it, by `ns migrate-state`. */
+  /** POST a `MigrateRequest`: preview the migration of a project's records, or do it, by `ns migrate-state`. */
   migrate: "/api/projects/migrate",
 } as const;
 
@@ -104,7 +104,7 @@ export interface MigrateRequest {
   readonly apply: boolean;
 }
 
-/** What migrating an older project changes, or changed. */
+/** What migrating a project's records changes, or changed. */
 export interface MigrateResponse {
   /** The project's records are at their current places. */
   readonly done: boolean;
@@ -115,6 +115,8 @@ export interface MigrateResponse {
   readonly moves: number;
   readonly settings: number;
   readonly links: number;
+  /** The decisions in the lists of filed shifts that get files of their own. */
+  readonly decisions: number;
   /** The command's own lines: every change, or what stands in the way. */
   readonly said: string;
   readonly project: ProjectSummary;

@@ -16,6 +16,10 @@ puts the question, its options and its default into a draft (see ns draft) and
 leaves the default in force; answered twice, there is still one draft. The pages
 that list decisions are rebuilt after the file is written.
 
+A decision filed with its shift takes an answer too, and that shift's list is
+drawn again. One that an old list still holds as an entry has no file to answer
+in: ns migrate-state writes the files.
+
 With --submission the first answer is the answer: the same submission sent again
 changes nothing and is acknowledged again, and any other submission to a decision
 already answered is refused with who answered. An answer to a decision a shift put

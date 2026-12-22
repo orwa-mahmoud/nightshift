@@ -16,7 +16,7 @@ import { Inlines } from "../markdown/Blocks";
 import { parseInline } from "../markdown/parse";
 import { CardTitle } from "../table/CardTitle";
 import surfaces from "../ui/surfaces.module.css";
-import { ANSWER_COLOURS, type Answer, itemWords, type ProjectDecision, STATE_COLOURS } from "./answer";
+import { ANSWER_COLOURS, type Answer, isListed, itemWords, type ProjectDecision, STATE_COLOURS } from "./answer";
 import { DecisionLabels } from "./DecisionLabels";
 import { askedStart, decisionTitle, defaultOf } from "./DecisionView";
 import { wentTo } from "./went-to";
@@ -33,7 +33,7 @@ const answeringProblem = (error: Error | null, receipt: Receipt | undefined, pro
 /** Opens a decision to read and answer, on the answer already chosen when there is one. */
 export type OpensDecision = (decision: ProjectDecision, answer?: Answer) => void;
 
-/** The answers an open decision takes where it is listed, on its card and, on one line, in its row; nothing for an answered one. */
+/** The answers an open decision takes where it is shown, on its card and, on one line, in its row; nothing for an answered one, or one without a file. */
 export const QuickAnswers = ({ decision, onOpen, oneLine = false }: Readonly<{ decision: ProjectDecision; onOpen: OpensDecision; oneLine?: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const { t: tCommon } = useTranslation();
@@ -44,7 +44,7 @@ export const QuickAnswers = ({ decision, onOpen, oneLine = false }: Readonly<{ d
     onError: (error) => { reportError(error, "decision.answer"); },
   });
   const problem = answeringProblem(answering.error, answering.data, problemOf, tCommon("errors.internal"));
-  if (decision.state !== DECISION_STATES.open) return null;
+  if (decision.state !== DECISION_STATES.open || isListed(decision)) return null;
   return (
     <Stack gap={4}>
       <Group gap={6} wrap={oneLine ? "nowrap" : "wrap"} onClick={(event) => { event.stopPropagation(); }}>
@@ -144,6 +144,12 @@ export const DecisionCard = ({
   const asked = askedStart(decision.text);
   const open = decision.state === DECISION_STATES.open;
   const went = wentTo(decision);
+  const answeredOn = decision.answeredAt === "" ? t("card.answeredUnknown") : t("card.answeredOn", { when: format.dateTime(decision.answeredAt) });
+  const times = [
+    decision.created === "" ? "" : t("card.parkedOn", { when: format.dateTime(decision.created) }),
+    open ? "" : answeredOn,
+    open || decision.by === "" ? "" : t("card.answeredBy", { who: decision.by }),
+  ].filter((part) => part !== "");
   return (
     <Stack gap="xs" data-testid="decision-card" data-state={decision.state}>
       <Group gap={8} wrap="nowrap" align="flex-start" justify="space-between">
@@ -174,11 +180,7 @@ export const DecisionCard = ({
           <Text span fw={600}>{t("card.default")}</Text> <bdi><Inlines inline={applied} /></bdi>
         </Text>
       )}
-      <Text size="xs" c="dimmed">
-        {t("card.parkedOn", { when: format.dateTime(decision.created) })}
-        {!open && ` · ${decision.answeredAt === "" ? t("card.answeredUnknown") : t("card.answeredOn", { when: format.dateTime(decision.answeredAt) })}`}
-        {!open && decision.by !== "" && ` · ${t("card.answeredBy", { who: decision.by })}`}
-      </Text>
+      {times.length > 0 && <Text size="xs" c="dimmed">{times.join(" · ")}</Text>}
       {went !== null && (
         <Text size="sm" lineClamp={2}>
           <Text span c="dimmed">{t(`card.went.${went.kind}`)}</Text>{" "}

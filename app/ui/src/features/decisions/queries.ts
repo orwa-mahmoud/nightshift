@@ -42,8 +42,8 @@ export const useDecisionsOf = (projectId: string | undefined, query: string) => 
   };
 };
 
-/** How many decisions wait for an answer across every ready project. */
-export const useWaitingDecisions = (): number => useDecisionsOf(undefined, OPEN_QUERY).decisions.length;
+/** How many decisions wait for an answer across every ready project. One filed open with its shift stays in the list, and no work waits for it. */
+export const useWaitingDecisions = (): number => useDecisionsOf(undefined, OPEN_QUERY).decisions.filter((decision) => !decision.archived).length;
 
 /** The requested project's decisions that the filters ask for, or every ready project's. */
 export const useProjectDecisions = (projectId: string | undefined, filters: DecisionFilters) => useDecisionsOf(projectId, decisionQuery(filters));
