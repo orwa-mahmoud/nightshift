@@ -1,15 +1,16 @@
 import { PLUGIN_INSTALL_URL } from "@contracts/plugin";
-import type { AddProjectResponse, ProjectOverview, ProjectState, ProjectSummary, SetupRequest, SetupResponse } from "@contracts/projects";
+import type { AddProjectResponse, FoundProject, ProjectOverview, ProjectState, ProjectSummary, SetupRequest } from "@contracts/projects";
 import { PROJECT_STATES, SETUP_CHOICES } from "@contracts/projects";
-import { ACTION_KINDS, RECEIPT_STATUSES } from "@contracts/catalog";
+import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { leftToRight } from "@core/direction";
 import { Alert, Anchor, Badge, Button, Checkbox, Group, Skeleton, Stack, Text } from "@mantine/core";
 import { SESSION_PURPOSES } from "@contracts/chat";
 import { pluginHost, useAgents } from "@shared/agents/use-agents";
 import { useChatPanel } from "@shared/chat/panel";
 import { sendMessage, startSession } from "@shared/chat/api";
-import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
-import { reportError } from "@shared/api/report-error";
+import { useAction } from "@shared/catalog/context";
+import { useClick } from "@shared/catalog/use-click";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
@@ -19,6 +20,7 @@ import type { TFunction } from "i18next";
 import { AddProjectDialog } from "./AddProjectDialog";
 import { fillPath } from "@shared/api/paths";
 import { useQueryClient } from "@tanstack/react-query";
+import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import { PageHeading, PagePrimary } from "@shared/ui/PageActions";
 import { IconFolder } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
@@ -77,8 +79,6 @@ const PluginVersion = () => {
   );
 };
 
-type Click = (key: string, args: Record<string, unknown>) => Promise<unknown>;
-
 /** What the list does to a project: opens its setup, or takes it off the list. */
 interface ProjectTools {
   readonly setUp: (project: ProjectSummary) => void;
@@ -102,12 +102,7 @@ const NextStep = ({ project, tools }: Readonly<{ project: ProjectSummary; tools:
   if (project.state === PROJECT_STATES.recordsGone || project.state === PROJECT_STATES.linkWaits) return <RecordsTrouble project={project} />;
   if (project.state !== PROJECT_STATES.missing) return null;
   return (
-    <Button size="compact-xs" variant="subtle" color="red" title={t("removeHint")} onClick={(event) => {
-        event.stopPropagation();
-        tools.remove(project);
-      }}>
-      {t("remove")}
-    </Button>
+    <ConfirmButton size="compact-xs" variant="subtle" label={t("remove")} title={t("removeTitle", { name: project.name })} body={t("removeHint")} onConfirm={() => { tools.remove(project); }} />
   );
 };
 
@@ -129,7 +124,7 @@ const FoundProjectsSkeleton = () => {
 };
 
 /** On an empty list: the Nightshift projects the agents already worked in, all ticked, added in one go. */
-const FoundProjects = ({ click }: Readonly<{ click: Click }>) => {
+const FoundProjects = ({ onAdd }: Readonly<{ onAdd: (projects: readonly FoundProject[]) => Promise<void> }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   const found = useFoundProjects(true);
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
@@ -147,7 +142,7 @@ const FoundProjects = ({ click }: Readonly<{ click: Click }>) => {
   const addChosen = async () => {
     setAdding(true);
     try {
-      for (const project of chosen) await click("project.add", { path: project.path });
+      await onAdd(chosen);
     } finally {
       setAdding(false);
     }
@@ -198,7 +193,7 @@ const COMPUTER_COLUMN = "computer";
 const HIGHEST_FIRST = [COMPUTER_COLUMN];
 
 /** The projects table's columns. */
-const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, tools: ProjectTools, nowOf: (projectId: string) => ProjectOverview | undefined): ColumnInput<ProjectSummary>[] => [
+const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, nextHeader: string, tools: ProjectTools, nowOf: (projectId: string) => ProjectOverview | undefined): ColumnInput<ProjectSummary>[] => [
   { key: "name", header: t("columns.name"), sortable: true, sortValue: (project) => project.name, accessor: (project) => <Text size="sm" fw={500} style={{ whiteSpace: "nowrap" }}>{project.name}</Text> },
   { key: "path", header: t("columns.path"), accessor: (project) => <PathText path={project.path} size="xs" c="dimmed" maw={220} /> },
   {
@@ -223,7 +218,7 @@ const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, tools: Proj
       </Badge>
     ),
   },
-  { key: "next", header: "", accessor: (project) => <Group gap="xs" wrap="nowrap" justify="flex-end"><NextStep project={project} tools={tools} />{project.state !== PROJECT_STATES.missing && <ProjectMenu project={project} onRemove={tools.remove} />}</Group> },
+  { key: "next", header: nextHeader, accessor: (project) => <Group gap="xs" wrap="nowrap" justify="flex-end"><NextStep project={project} tools={tools} />{project.state !== PROJECT_STATES.missing && <ProjectMenu project={project} onRemove={tools.remove} />}</Group> },
 ];
 
 /** One project's card: its name, folder and state; a ready one opens its page, any other offers its next step. */
@@ -259,9 +254,18 @@ const ProjectCard = ({ project, tools }: Readonly<{ project: ProjectSummary; too
   );
 };
 
+/** What the page says after something was done: in green that it was, in yellow what it still needs, in red what was not. */
+interface Notice {
+  readonly kind: "added" | "settingUp" | "needsPlugin" | "setUpDone" | "notAdded";
+  readonly name: string;
+}
+
+const NOTICE_COLORS: Readonly<Record<Notice["kind"], string>> = { added: "teal", settingUp: "teal", setUpDone: "teal", needsPlugin: "yellow", notAdded: "red" };
+
 /** Every project on the person's list, whatever its state; a ready one opens its page. */
 const ProjectsList = () => {
-  const { t } = useTranslation(NAMESPACES.projects);
+  const { t, i18n } = useTranslation(NAMESPACES.projects);
+  const { t: tCommon } = useTranslation();
   const projects = useProjects();
   const navigate = useNavigate();
   const ready = readyProjects(projects.data);
@@ -269,11 +273,10 @@ const ProjectsList = () => {
   const all = projects.data?.projects ?? [];
   const waiting = all.filter(isToSetUp);
   const queryClient = useQueryClient();
-  const catalog = useCatalog();
   const panel = useChatPanel();
   const { agents } = useAgents();
   const [adding, setAdding] = useState(false);
-  const [notice, setNotice] = useState<{ kind: "added" | "settingUp" | "needsPlugin" | "setUpDone"; name: string } | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [settingUp, setSettingUp] = useState<ProjectSummary | null>(null);
   // A link elsewhere in the app opens a project's setup here, once.
   const [search, setSearch] = useSearchParams();
@@ -378,7 +381,10 @@ const ProjectsList = () => {
         const request: SetupRequest = { ...args, projectId: project.id };
         const answer = await setUpProject(request);
         refresh();
-        if (answer.done) setNotice({ kind: "setUpDone", name: project.name });
+        if (answer.done) {
+          setNotice({ kind: "setUpDone", name: project.name });
+          setSettingUp((open) => (open?.id === project.id ? null : open));
+        }
         return answer;
       },
     }),
@@ -407,18 +413,18 @@ const ProjectsList = () => {
     [all.map((project) => project.id).join("|")],
   );
 
-  const click = useCallback(
-    (key: string, args: Record<string, unknown>) => catalog.execute(clickCall(key, args)).catch((error: unknown) => { reportError(error, key); }),
-    [catalog],
-  );
-  /** Runs the setup as the action an agent would call, and answers what the command said; nothing when the call itself failed, which the catalog reports. */
-  const setUpWith = async (request: SetupRequest): Promise<SetupResponse | undefined> => {
-    const receipt = await catalog.execute(clickCall("project.setupWithChoices", { ...request }));
-    return receipt.status === RECEIPT_STATUSES.executed ? (receipt.result as SetupResponse) : undefined;
+  const { call, error } = useClick();
+  const { click: add } = useClick();
+  /** Adds the folders one after the other, and names the ones that could not be added. */
+  const addFound = async (found: readonly FoundProject[]) => {
+    setNotice(null);
+    const left: string[] = [];
+    for (const project of found) if (!(await add("project.add", { path: project.path }))) left.push(project.name);
+    if (left.length > 0) setNotice({ kind: "notAdded", name: new Intl.ListFormat(i18n.language).format(left) });
   };
   const now = useProjectsNow({ live: true });
-  const tools = useMemo<ProjectTools>(() => ({ setUp: setSettingUp, remove: (project) => void click("project.remove", { projectId: project.id }) }), [click]);
-  const projectsColumns = useMemo(() => projectsColumnsOf(t, tools, now.of), [t, tools, now.of]);
+  const tools = useMemo<ProjectTools>(() => ({ setUp: setSettingUp, remove: (project) => { call("project.remove", { projectId: project.id }); } }), [t]);
+  const projectsColumns = useMemo(() => projectsColumnsOf(t, tCommon("columns.actions"), tools, now.of), [t, tCommon, tools, now.of]);
   const projectCard = useCallback((project: ProjectSummary) => <ProjectCard project={project} tools={tools} />, [tools]);
   const openReady = useCallback((project: ProjectSummary) => { if (project.state === PROJECT_STATES.ready) void open(project.id); }, [open]);
 
@@ -444,7 +450,7 @@ const ProjectsList = () => {
 
   const info = projects.data === undefined ? undefined : (
     <Stack gap={2}>
-      <Text size="xs">{t("listFile", { path: projects.data.listPath })}</Text>
+      <Text size="xs">{t("listFile", { path: leftToRight(projects.data.listPath) })}</Text>
       <PluginVersion />
     </Stack>
   );
@@ -453,11 +459,25 @@ const ProjectsList = () => {
     <Stack gap="lg">
       <PageHeading name={t("title")} info={info} />
       <PagePrimary label={t("add.open")} onClick={() => { setAdding(true); }} />
+      {notice !== null && (
+        <Alert color={NOTICE_COLORS[notice.kind]} role="status" variant="light" withCloseButton onClose={() => { setNotice(null); }} data-testid="projects-notice">
+          <Group gap="xs">
+            <Text size="sm">{t(`add.${notice.kind}`, { name: notice.name })}</Text>
+            {notice.kind === "needsPlugin" && (
+              <Anchor component={Link} to={AGENTS_PAGE_PATHS.all} size="sm">
+                {t("add.toAgents")}
+              </Anchor>
+            )}
+          </Group>
+        </Alert>
+      )}
+      {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+      {now.failed && projects.error === null && <StateView state={{ kind: "failed", message: t("now.failed"), onRetry: now.retry }} />}
       <QueryState isPending={projects.isPending} error={projects.error} hasData={projects.data !== undefined} onRetry={() => void projects.refetch()}>
         <Stack gap="xs">
           {projects.data?.projects.length === 0 ? (
             <Stack gap="md">
-              <FoundProjects click={click} />
+              <FoundProjects onAdd={addFound} />
               <StateView state={{ kind: "empty", message: t("empty"), action: { label: t("add.open"), onClick: () => { setAdding(true); } } }} />
             </Stack>
           ) : (
@@ -477,18 +497,6 @@ const ProjectsList = () => {
         </Stack>
       </QueryState>
       <PluginMissing />
-      {notice !== null && (
-        <Alert color={notice.kind === "needsPlugin" ? "yellow" : "teal"} variant="light" withCloseButton onClose={() => { setNotice(null); }} data-testid="projects-notice">
-          <Group gap="xs">
-            <Text size="sm">{t(`add.${notice.kind}`, { name: notice.name })}</Text>
-            {notice.kind === "needsPlugin" && (
-              <Anchor component={Link} to={AGENTS_PAGE_PATHS.all} size="sm">
-                {t("add.toAgents")}
-              </Anchor>
-            )}
-          </Group>
-        </Alert>
-      )}
       <AddProjectDialog
         opened={adding}
         onClose={() => { setAdding(false); }}
@@ -501,8 +509,7 @@ const ProjectsList = () => {
         key={settingUp?.id ?? "none"}
         project={settingUp}
         onClose={() => { setSettingUp(null); }}
-        onSetUp={setUpWith}
-        onChat={(project) => void click("project.setup", { projectId: project.id })}
+        onChat={(project) => { call("project.setup", { projectId: project.id }); }}
       />
     </Stack>
   );

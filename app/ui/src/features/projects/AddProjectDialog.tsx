@@ -1,6 +1,6 @@
 import { ERROR_CODES } from "@contracts/api";
 import type { FolderEntry, ProjectSummary } from "@contracts/projects";
-import { NAMESPACES } from "@core/constants";
+import { CHECK_AFTER_MS, NAMESPACES } from "@core/constants";
 import { ActionIcon, Badge, Box, Button, Group, ScrollArea, Stack, Text, TextInput, Tooltip, UnstyledButton } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
 import { errorCodeOf } from "@shared/api/client";
@@ -9,10 +9,12 @@ import { clickCall, useCatalog } from "@shared/catalog/context";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { IconArrowUp, IconFolder, IconHome } from "@tabler/icons-react";
+import { useDebouncedValue } from "@mantine/hooks";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFolders } from "./api";
 import { useReceiptProblem } from "@shared/catalog/receipt-problem";
+import { WholePath } from "@shared/projects/WholePath";
 import { RECEIPT_STATUSES } from "@contracts/catalog";
 
 const FolderRow = ({ entry, onOpen, onAdd }: Readonly<{ entry: FolderEntry; onOpen: () => void; onAdd: () => void }>) => {
@@ -32,7 +34,7 @@ const FolderRow = ({ entry, onOpen, onAdd }: Readonly<{ entry: FolderEntry; onOp
           )}
         </Group>
       </UnstyledButton>
-      <Button size="compact-xs" variant="light" onClick={onAdd}>
+      <Button size="compact-xs" variant="light" aria-label={t("add.pickNamed", { name: entry.name })} onClick={onAdd}>
         {t("add.pick")}
       </Button>
     </Group>
@@ -52,9 +54,15 @@ export const AddProjectDialog = ({ opened, onClose, onAdded }: Readonly<{ opened
   // What the person wrote in the path box; until they write, it shows the folder listed.
   const [typed, setTyped] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const folders = useFolders(path, opened);
   const listing = folders.data;
   const written = typed ?? listing?.path ?? "";
+  // A typed folder is looked for before anything is pressed; the one opened below says there how it stands.
+  const [settled] = useDebouncedValue(typed, CHECK_AFTER_MS);
+  const isLookedFor = settled !== null && settled === typed && settled.trim() !== "" && settled !== path;
+  const typedFolder = useFolders(settled, opened && isLookedFor);
+  const problem = isLookedFor && errorCodeOf(typedFolder.error) === ERROR_CODES.invalidRequest ? t("add.unreadable") : null;
   const go = (folder: string | null) => {
     setTyped(null);
     setPath(folder);
@@ -62,7 +70,8 @@ export const AddProjectDialog = ({ opened, onClose, onAdded }: Readonly<{ opened
 
   const add = (folder: string) => {
     setError(null);
-    catalog.execute(clickCall("project.add", { path: folder })).then(
+    setBusy(true);
+    void catalog.execute(clickCall("project.add", { path: folder })).then(
       (receipt) => {
         if (receipt.status !== RECEIPT_STATUSES.executed) {
           setError(receipt.code === ERROR_CODES.invalidRequest ? t("add.unreadable") : problemOf(receipt));
@@ -70,17 +79,22 @@ export const AddProjectDialog = ({ opened, onClose, onAdded }: Readonly<{ opened
         }
         const project = (receipt.result as { project?: ProjectSummary } | undefined)?.project;
         if (project !== undefined) onAdded(project);
+        setTyped(null);
         onClose();
       },
       (cause: unknown) => {
         reportUnexplained(cause, "project.add");
         setError(failure(cause));
       },
-    );
+    ).finally(() => { setBusy(false); });
+  };
+  const close = () => {
+    setError(null);
+    onClose();
   };
 
   return (
-    <Dialog opened={opened} onClose={onClose} size="lg" title={t("add.title")}>
+    <Dialog opened={opened} onClose={close} size="lg" title={t("add.title")}>
       <Stack gap="sm">
         <Group gap="xs" align="flex-end" wrap="nowrap">
           <TextInput
@@ -90,12 +104,15 @@ export const AddProjectDialog = ({ opened, onClose, onAdded }: Readonly<{ opened
             value={written}
             onChange={(event) => { setTyped(event.currentTarget.value); }}
             onKeyDown={(event) => { if (event.key === "Enter") setPath(written); }}
+            error={problem}
+            data-autofocus
             dir="ltr"
           />
           <Button variant="default" onClick={() => { setPath(written); }}>
             {t("add.go")}
           </Button>
         </Group>
+        {problem === null && isLookedFor && typedFolder.data !== undefined && <WholePath path={typedFolder.data.path} />}
         <Group gap="xs">
           <Tooltip label={t("add.home")}>
             <ActionIcon variant="subtle" aria-label={t("add.home")} onClick={() => { go(listing?.home ?? null); }}>
@@ -108,7 +125,7 @@ export const AddProjectDialog = ({ opened, onClose, onAdded }: Readonly<{ opened
             </ActionIcon>
           </Tooltip>
           {/* The folder the box names, opened below or not. */}
-          <Button size="xs" ml="auto" disabled={written.trim() === ""} onClick={() => { add(written.trim()); }}>
+          <Button size="xs" ml="auto" loading={busy} disabled={written.trim() === "" || problem !== null} onClick={() => { add(written.trim()); }}>
             {t("add.here")}
           </Button>
         </Group>

@@ -2,7 +2,7 @@ import type { ProjectOverview, ProjectsOverview } from "@contracts/projects";
 import { PROJECT_PATHS } from "@contracts/projects";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Anchor, Group, Skeleton, Stack, Text } from "@mantine/core";
-import { getJson } from "@shared/api/client";
+import { errorCodeOf, getJson, NETWORK_ERROR } from "@shared/api/client";
 import { useFigureWords } from "@shared/computer-use/figure-words";
 import { COMPUTER_USE_EVERY_MS } from "@shared/computer-use/figures";
 import { projectComputerPath, projectTabPath } from "@shared/project-tabs";
@@ -27,7 +27,9 @@ export const useProjectsNow = ({ live = false }: Readonly<{ live?: boolean }> = 
   const byId = useMemo(() => new Map((overview.data?.projects ?? []).map((project) => [project.projectId, project])), [overview.data]);
   const of = useCallback((projectId: string) => byId.get(projectId), [byId]);
   const unreadable = useCallback((projectId: string) => (overview.data?.unreadable ?? []).some((project) => project.projectId === projectId), [overview.data]);
-  return { of, unreadable, pending: overview.isPending };
+  /** The app answered, and could not tell; an app that does not answer is said once for every page. */
+  const failed = overview.isError && errorCodeOf(overview.error) !== NETWORK_ERROR;
+  return { of, unreadable, pending: overview.isPending, failed, retry: () => void overview.refetch() };
 };
 
 /** One thing a project has going on: an icon, then what it is. With `to`, a link to that part of the project, whose press stays its own; without, a press opens the project, as anywhere on its row or card. */
