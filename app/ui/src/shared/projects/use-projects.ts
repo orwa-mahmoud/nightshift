@@ -33,6 +33,7 @@ export const useRecordsName = (projectId: string): string | undefined => records
 
 /** Whether a project waits to be set up: it has no records yet, or the folder chosen for them is not there and no other holds them. */
 export const isToSetUp = (project: ProjectSummary): boolean => {
-  const trouble = recordsOf(project)?.trouble;
-  return project.state === PROJECT_STATES.notSetUp || (trouble?.kind === RECORDS_TROUBLES.gone && trouble.left === null);
+  if (project.state === PROJECT_STATES.notSetUp) return true;
+  const records = recordsOf(project);
+  return records?.trouble?.kind === RECORDS_TROUBLES.gone && records.trouble.left === null && records.before.length === 0;
 };

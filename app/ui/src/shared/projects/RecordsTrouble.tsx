@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { useRecordsFolder } from "./RecordsFolder";
 import { RecordsTroubleWords } from "./RecordsTroubleWords";
-import { recordsOf } from "./use-projects";
+import { isToSetUp, recordsOf } from "./use-projects";
 
 const BUTTON = "compact-sm";
 
@@ -42,7 +42,7 @@ const Remedies = ({ project, records, trouble }: Readonly<{ project: ProjectSumm
   }
   return (
     <Group gap="xs">
-      <Button size={BUTTON} component={Link} to={projectSetUpPath(project.id)}>{t("records.trouble.setUp")}</Button>
+      {isToSetUp(project) && <Button size={BUTTON} component={Link} to={projectSetUpPath(project.id)}>{t("records.trouble.setUp")}</Button>}
       {choose(RECORDS_WAYS.use)}
     </Group>
   );

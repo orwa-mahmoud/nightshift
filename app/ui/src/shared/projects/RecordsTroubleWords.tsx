@@ -11,11 +11,13 @@ export const RecordsTroubleWords = ({ records, trouble }: Readonly<{ records: Pr
   const folder = leftToRight(records.folder);
   if (trouble.kind === RECORDS_TROUBLES.badLink) return <Text size="sm">{t("records.trouble.badLink")}</Text>;
   if (trouble.kind === RECORDS_TROUBLES.unaccepted) return <Text size="sm">{t("records.trouble.unaccepted", { folder })}</Text>;
+  const [earlier] = records.before;
   if (trouble.left !== null) return <Text size="sm">{t("records.trouble.left", { folder, left: leftToRight(trouble.left) })}</Text>;
   return (
     <>
       <Text size="sm">{t(records.chosenBy === RECORDS_CHOSEN_BY.link ? "records.trouble.linkGone" : "records.trouble.gone", { folder })}</Text>
       <Text size="sm" c="dimmed">{t("records.trouble.goneHelp")}</Text>
+      {earlier !== undefined && <Text size="sm" c="dimmed">{t("records.trouble.earlier", { folder: leftToRight(earlier) })}</Text>}
     </>
   );
 };

@@ -20,7 +20,7 @@ export type RecordsChosenBy = (typeof RECORDS_CHOSEN_BY)[keyof typeof RECORDS_CH
 
 /** Why the folder chosen for a project's records cannot be used. */
 export const RECORDS_TROUBLES = {
-  /** It is not there. When `left` names a folder, the records are still in that one: a move that stopped half way, say. */
+  /** It is not there. When `left` names a folder, a move to the chosen one was cut short, and the records are still in that one. */
   gone: "gone",
   /** The project's link does not name one folder. */
   badLink: "bad-link",
@@ -35,7 +35,7 @@ export interface RecordsTrouble {
   readonly said: string;
   /** The command that puts it right. */
   readonly command: string;
-  /** The folder this project used before that still holds its records, while the chosen one is not there. */
+  /** Where the records still are after a move to the folder was cut short; the same move finishes it. */
   readonly left: string | null;
 }
 
@@ -48,7 +48,7 @@ export interface ProjectRecords {
   readonly chosenBy: RecordsChosenBy;
   /** The folder the project's link names, when the person's list names a different one. */
   readonly other: string | null;
-  /** The folders it used before that still hold records, such as one left by starting fresh; the last one left first. */
+  /** The project's other folders that still hold records, such as one left by starting fresh; the last one left first. */
   readonly before: readonly string[];
   /** Null while the folder can be used. */
   readonly trouble: RecordsTrouble | null;

@@ -353,13 +353,27 @@ describe("the projects screen", () => {
       expect(screen.getByRole("textbox", { name: "Folder for the records" })).toHaveValue("/drive/harbor");
     });
 
-    it("offers records left in an earlier folder where they are, never a new empty one", async () => {
+    it("offers records that a cut-short move left behind where they are, never a new empty folder", async () => {
       list(harbor({ ...GONE, before: ["/work/harbor/.nightshift"], trouble: { kind: "gone", said: "", command: "", left: "/work/harbor/.nightshift" } }, "records-gone"));
       start();
       const trouble = await screen.findByTestId("records-trouble");
       expect(within(trouble).queryByRole("link")).toBeNull();
       await userEvent.click(within(trouble).getByRole("button", { name: "Use them where they are" }));
       await waitFor(() => { expect(posts).toEqual([{ url: PROJECT_PATHS.records, body: { projectId: "p1", way: "use", folder: "/work/harbor/.nightshift", apply: false } }]); });
+    });
+
+    it("offers an earlier folder to go back to, and no move, when the one in use since is not there", async () => {
+      list(harbor({ ...GONE, before: ["/work/harbor/.nightshift"] }, "records-gone"));
+      start();
+      const trouble = await screen.findByTestId("records-trouble");
+      expect(trouble).toHaveTextContent("/work/harbor/.nightshift");
+      expect(within(trouble).queryByRole("link")).toBeNull();
+      expect(within(trouble).queryByRole("button", { name: "Move the records there" })).toBeNull();
+      await userEvent.click(within(trouble).getByRole("button", { name: "Choose a folder" }));
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).queryByRole("radio", { name: /Rename or move this folder/ })).toBeNull();
+      await userEvent.click(within(within(dialog).getByTestId("records-before")).getByRole("button"));
+      expect(within(dialog).getByRole("textbox")).toHaveValue("/work/harbor/.nightshift");
     });
 
     it("uses the folder a waiting link leads to only on the person's own click", async () => {

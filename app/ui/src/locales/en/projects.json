@@ -90,6 +90,7 @@
       "linkGone": "This project's link leads to a records folder that is not there: {{folder}}.",
       "gone": "The folder chosen for this project's records is not there: {{folder}}.",
       "goneHelp": "If it is on a drive that is not connected, connect the drive. If it was moved or renamed, choose it where it is now.",
+      "earlier": "An earlier folder of this project still holds records, and you can go back to it: {{folder}}.",
       "choose": "Choose a folder",
       "accept": "Use this folder",
       "move": "Move the records there",
