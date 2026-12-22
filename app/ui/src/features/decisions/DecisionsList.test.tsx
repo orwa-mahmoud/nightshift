@@ -117,7 +117,7 @@ describe("the decisions list", () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it("answers every open decision the list shows, once the person confirms how many", async () => {
+  it("answers every open decision the list shows, once the person has read which ones", async () => {
     open("/decisions?q=scheduled", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     await waitFor(() => { expect(titles()).toEqual([SECOND.title]); });
     // One decision has its own buttons; the answer for all is offered from two.
@@ -125,7 +125,10 @@ describe("the decisions list", () => {
     await userEvent.clear(screen.getByRole("textbox", { name: "Find in decisions" }));
     await userEvent.click(await screen.findByRole("button", { name: "Approve all" }));
     expect(sent).toEqual([]);
-    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /^Approve/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent(DECISION.title);
+    expect(dialog).toHaveTextContent(SECOND.title);
+    await userEvent.click(within(dialog).getByRole("button", { name: /^Approve/ }));
     await waitFor(() => { expect(sent.map(({ url }) => url.split("/").find((part) => part === DECISION.id || part === SECOND.id)).sort()).toEqual([SECOND.id, DECISION.id].sort()); });
     expect(sent.every(({ body }) => (body as { answer: string }).answer === "approve")).toBe(true);
   });

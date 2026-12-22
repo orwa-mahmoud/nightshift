@@ -12,7 +12,7 @@ import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useNamedRecord } from "@shared/delegation/use-named-record";
-import { decisionKey, type ProjectDecision } from "@shared/decisions/answer";
+import { decisionKey, itemWords, type ProjectDecision } from "@shared/decisions/answer";
 import { DecisionCard, DecisionStateBadge, FullView, type OpensDecision, QuickAnswers } from "@shared/decisions/DecisionCard";
 import { DecisionLabels } from "@shared/decisions/DecisionLabels";
 import { DecisionReader } from "@shared/decisions/DecisionView";
@@ -45,7 +45,7 @@ const Words = ({ text }: Readonly<{ text: string }>) => (
 const titleCell = wordsCell((decision: ProjectDecision) => decision.title, 220);
 const answerCell = wordsCell((decision: ProjectDecision) => decision.answer);
 const shiftCell = (decision: ProjectDecision) => <Words text={decision.shift} />;
-const itemCell = (decision: ProjectDecision) => <Words text={decision.item} />;
+const itemCell = (decision: ProjectDecision) => <Words text={itemWords(decision)} />;
 const stateCell = (decision: ProjectDecision) => <DecisionStateBadge decision={decision} />;
 const labelsCell = (labelsOf: (projectId: string) => LabelsResponse) => (decision: ProjectDecision) => <DecisionLabels decision={decision} labels={labelsOf(decision.projectId)} />;
 const actionsCell = (onOpen: OpensDecision, onFull: (decision: ProjectDecision) => void) => (decision: ProjectDecision) => (
@@ -127,7 +127,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
     [showProject, openFull, openCard, labels],
   );
   /** Whether a column of the table would hold anything. */
-  const someHave = (field: "shift" | "item" | "answer"): boolean => shown.some((decision) => decision[field] !== "");
+  const someHave = (field: "shift" | "answer"): boolean => shown.some((decision) => decision[field] !== "");
   const stateName = useCallback((decision: Decision) => t(`state.${decision.state}`), [t]);
   const groups = useMemo(() => grouped(shown, filters.group, stateName), [shown, filters.group, stateName]);
 
@@ -237,7 +237,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
                 { key: "labels", header: t("columns.labels"), accessor: labelsCell(labels.of) },
                 ...(showProject ? [{ key: "projectName", header: t("columns.project") }] : []),
                 ...(someHave("shift") ? [{ key: "shift", header: t("columns.shift"), accessor: shiftCell }] : []),
-                ...(someHave("item") ? [{ key: "item", header: t("columns.item"), accessor: itemCell }] : []),
+                ...(shown.some((decision) => itemWords(decision) !== "") ? [{ key: "item", header: t("columns.item"), accessor: itemCell }] : []),
                 { key: "created", header: t("columns.created"), accessor: lineCell((decision: ProjectDecision) => format.dateTime(decision.created)) },
                 // Open decisions have no answer, so its columns come only with a list that holds answered ones.
                 ...(filters.state === DECISION_STATES.open

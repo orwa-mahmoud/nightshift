@@ -149,7 +149,12 @@
     "approve": "Approve all",
     "later": "Do all later",
     "ignore": "Ignore all",
-    "failed": "{{number}} could not be answered and stay open. Try again."
+    "failed": "{{number}} could not be answered and stay open. Try again.",
+    "hints": {
+      "approve": "The default the shift chose stands for each of these.",
+      "later": "Each goes into a draft of its own for a later shift. Its default stays for now.",
+      "ignore": "These are closed without a verdict. Nothing else changes."
+    }
   },
   "walk": {
     "start": "Go one by one",

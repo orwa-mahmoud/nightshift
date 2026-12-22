@@ -15,7 +15,7 @@ import { useFormat } from "../format";
 import { Inlines } from "../markdown/Blocks";
 import { parseInline } from "../markdown/parse";
 import { CardTitle } from "../table/CardTitle";
-import { ANSWER_COLOURS, type Answer, type ProjectDecision, STATE_COLOURS } from "./answer";
+import { ANSWER_COLOURS, type Answer, itemWords, type ProjectDecision, STATE_COLOURS } from "./answer";
 import { DecisionLabels } from "./DecisionLabels";
 import { askedStart, decisionTitle, defaultOf } from "./DecisionView";
 import { wentTo } from "./went-to";
@@ -160,7 +160,7 @@ export const DecisionCard = ({
       </Group>
       <DecisionLabels decision={decision} labels={labels} />
       <Text size="xs" c="dimmed" lineClamp={2}>
-        {about ?? [showProject ? decision.projectName : null, decision.shift === "" ? null : decision.shift, decision.item === "" ? null : decision.item].filter((part) => part !== null).join(" · ")}
+        {about ?? [showProject ? decision.projectName : "", decision.shift, itemWords(decision)].filter((part) => part !== "").join(" · ")}
       </Text>
       {/* Enough of the question to answer from the card, when no default says it in one line. */}
       {applied === null && asked !== "" && (
