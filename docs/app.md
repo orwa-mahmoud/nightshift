@@ -47,6 +47,12 @@ computer](#what-a-shift-uses-of-the-computer), and **Stop the shift**.
 once two people have started shifts, by teammate. The period, project, teammate and model filters narrow all
 of it together.
 
+**Records folder**, in a project's menu, names the folder that holds the project's records and what chose it.
+There you rename or move the folder, start fresh in an empty one, or use one that already holds records. The app
+shows what would happen before anything changes. A project whose folder is not there says so on its card and
+its page, with the buttons that put it right. The command is
+[`ns records-folder`](setup.md#keep-the-records-in-another-folder).
+
 **Your name** is in **Settings**, under **The app**: the name on every decision you answer, receipt you
 review, plan you record and shift you start. While it is empty, Git's name is used and shown there. Name your
 computer too when you work on more than one: your records then read `Ada (laptop)`, and History and the filters

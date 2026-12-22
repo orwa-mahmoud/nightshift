@@ -597,7 +597,10 @@ Nightshift resolves two locations and persists both decisions:
   stored in `.nightshift/runtime/work-target` and the mode in `.nightshift/runtime/work-mode` (`repository` when that file is absent). A plugin or
   marketplace manifest may sit at a repository work-target root or under `plugins/<name>/`.
 
-State resolution never searches parent or sibling folders. Work-target resolution accepts the
+The records folder is `.nightshift/` in the workspace unless [another one was
+chosen](setup.md#keep-the-records-in-another-folder). Your own project list is asked first, then the
+project's `.nightshift-link`, then `.nightshift/`. A choice that leads nowhere is an error with its reason,
+never a step to the next one. State resolution never searches parent or sibling folders. Work-target resolution accepts the
 opened repository or exactly one immediate, non-hidden child repository. A symlinked child is not treated as a nested checkout. Several candidates require an
 explicit choice.
 
@@ -690,6 +693,22 @@ documentation writing, and research-synthesis entries inherit that contract. Ent
 repository are skipped in a plain folder; [Shift modes](shift-modes.md#tools-and-workspaces) lists
 them.
 
+### Records folder of another name or place
+
+The same project with its records outside it, in a folder of your choice:
+
+```text
+shop/                  ← state workspace and work target
+├── .git/
+└── .nightshift-link   ← one line: ../records/shop
+records/
+└── shop/              ← the shifts and records
+```
+
+`ns records-folder` [moves them there](setup.md#keep-the-records-in-another-folder). A link Git tracks holds a
+relative path that counts from the main checkout, so each clone and each worktree of it finds the same
+folder.
+
 ### Linked task root (explicit opt-in)
 
 If the host task and state workspace must be different folders, create one explicit link:
@@ -704,9 +723,9 @@ Native Windows runs the same verb: `ns.ps1 link-workspace` with `--host-root` an
 
 The task root receives a machine-local `.nightshift-link`, excluded through Git's local
 `info/exclude` when applicable. This file is a trust boundary: it must be a regular file—not a
-symlink—with exactly one absolute path to an existing directory that already owns `.nightshift/`.
-Blank extra lines, relative paths, missing targets, symlinks, and targets without `.nightshift/`
-fail closed.
+symlink—with exactly one path, absolute or from the folder the link is in, to an existing workspace or records
+folder. Blank extra lines, missing targets, symlinks, and targets that hold no records fail closed, and a
+link that came through Git and leads outside the project waits until you accept it.
 
 The linked workspace becomes authoritative for every state read and write; no state is copied.
 The link does not choose the code repository—that remains the linked workspace's persisted
