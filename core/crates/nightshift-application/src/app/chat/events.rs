@@ -1,6 +1,8 @@
 //! A conversation's events: what reaches the screen, what is kept in its record and transcript,
 //! and how its state moves as the agent works.
 
+use nightshift_infra::agent_process;
+
 use super::{domain, json, mpsc, now, value, Chat, Event, Instant, State, Summary, Value};
 
 impl Chat {
@@ -230,6 +232,9 @@ impl Chat {
                 return;
             }
             l.stored.summary.state = state;
+            if state == State::Working {
+                l.stored.app = Some(agent_process::this_app().to_owned());
+            }
             l.stored.clone()
         };
         self.publish(&changed.summary, &Event::State(state), None, &now());

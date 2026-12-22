@@ -30,6 +30,7 @@ pub mod attachments;
 mod characters;
 mod doors;
 mod events;
+mod left;
 pub mod line;
 mod process;
 mod removing;
@@ -155,11 +156,13 @@ struct Stored {
     cwd: String,
     /// The character chosen for this conversation alone.
     character: Option<String>,
+    /// The app whose agent last worked on it, as the roll of agents names an app.
+    app: Option<String>,
 }
 
 impl Stored {
     fn to_json(&self) -> Value {
-        json!({ "summary": self.summary.to_json(), "hostSessionId": self.host_session, "cwd": self.cwd, "character": self.character })
+        json!({ "summary": self.summary.to_json(), "hostSessionId": self.host_session, "cwd": self.cwd, "character": self.character, "app": self.app })
     }
 
     /// The character that applies to the conversation with `book`, and where it was chosen.
@@ -198,6 +201,8 @@ struct Live {
     /// Set for a conversation no one is there to answer, a scheduled prompt's: the access its
     /// agent works with, and a question it asks is refused at once instead of waiting.
     unattended: Option<nightshift_domain::scheduled::Access>,
+    /// Its latest turn was begun by another app and had not ended when this one last looked.
+    left_open: bool,
     /// Where the conversation's events stand.
     thread: Thread,
 }
@@ -414,6 +419,7 @@ impl Chat {
             std::thread::sleep(IDLE_LOOK);
             let Some(chat) = idle.upgrade() else { return };
             chat.stop_idle();
+            chat.look_at_left_open();
         });
         chat
     }
@@ -453,6 +459,7 @@ impl Chat {
     pub fn load(&self) -> Result<(), ChatError> {
         let records = self.with_store(AppStore::sessions)?;
         let asks = super::settings::ask_before(&self.person_settings()?);
+        let mut working = Vec::new();
         let mut sessions = self.lock();
         for (id, text) in records {
             let v: Value = serde_json::from_str(&text)
@@ -463,20 +470,15 @@ impl Chat {
                 .ok_or_else(|| {
                     ChatError::Store(format!("the chat session {id} lacks its summary"))
                 })?;
+            if v["summary"]["state"] == State::Working.key() {
+                working.push(summary.id.clone());
+            }
+            let kept = |key: &str| v.get(key).and_then(Value::as_str).map(str::to_owned);
             let stored = Stored {
-                host_session: v
-                    .get("hostSessionId")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
-                cwd: v
-                    .get("cwd")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_owned(),
-                character: v
-                    .get("character")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
+                host_session: kept("hostSessionId"),
+                cwd: kept("cwd").unwrap_or_default(),
+                character: kept("character"),
+                app: kept("app"),
                 summary,
             };
             sessions.insert(
@@ -492,6 +494,7 @@ impl Chat {
                     fork: None,
                     idle_since: None,
                     stopping_idle: false,
+                    left_open: false,
                     thread: Thread::default(),
                     unattended: None,
                 },
@@ -510,6 +513,7 @@ impl Chat {
         self.refresh_characters()?;
         // A message that was going out when the app last stopped is settled before anything else.
         self.settle_lines()?;
+        self.find_left_open(&working)?;
         Ok(())
     }
 
@@ -756,6 +760,7 @@ impl Chat {
             host_session: None,
             cwd,
             character: None,
+            app: None,
         };
         stored.summary.character = Applied::of(stored.character(&self.book()?));
         let summary = stored.summary.clone();
@@ -784,6 +789,7 @@ impl Chat {
                 fork: None,
                 idle_since: None,
                 stopping_idle: false,
+                left_open: false,
                 thread: Thread::default(),
                 unattended: None,
             },
@@ -852,6 +858,10 @@ impl Chat {
     /// it is not running. `by_person` marks a message of the person's, which enters the
     /// conversation; the app's own word to the agent does not.
     fn hand_over(&self, id: &str, outgoing: &Outgoing, by_person: bool) -> Result<(), ChatError> {
+        if self.answers_elsewhere(id)? {
+            return Err(ChatError::Answering);
+        }
+        self.close_left_open(id);
         let (running, has_conversation, bound) = {
             let s = self.lock();
             let live = s.get(id).ok_or_else(|| ChatError::Unknown(id.to_owned()))?;

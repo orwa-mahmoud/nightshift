@@ -64,7 +64,8 @@ pub enum LineChange {
 pub enum Went {
     /// Into the conversation, now.
     Now,
-    /// To the front of the line: this agent cannot be redirected in the middle of a turn.
+    /// To the front of the line: its agent cannot be redirected in the middle of a turn, or
+    /// answers in another app.
     Next,
 }
 
@@ -119,7 +120,7 @@ impl Chat {
     }
 
     /// Take the person's message: into the conversation when the agent is free, into the line
-    /// while it is busy. `true` when it went into the line.
+    /// while it is busy, in this app or another one. `true` when it went into the line.
     ///
     /// # Errors
     /// No such session, an empty message, or the agent cannot start.
@@ -139,7 +140,7 @@ impl Chat {
         attachments: &[String],
     ) -> Result<bool, ChatError> {
         Self::has_content(text, attachments)?;
-        if !self.in_turn(id) {
+        if !self.in_turn(id) && !self.answers_elsewhere(id)? {
             self.send_with(id, text, attachments)?;
             return Ok(false);
         }
@@ -257,7 +258,8 @@ impl Chat {
     }
 
     /// Send the message at `i` now. Into a running turn where the agent can be redirected;
-    /// otherwise to the front of the line, to go when the turn ends.
+    /// otherwise, and while another app runs the turn, to the front of the line, to go when the
+    /// turn ends.
     fn send_now(
         &self,
         id: &str,
@@ -271,8 +273,9 @@ impl Chat {
         let text = line.messages[i].text.clone();
         let carried = line.messages[i].attachments.clone();
         let message = line.messages[i].id.clone();
+        let elsewhere = running.is_none() && self.answers_elsewhere(id)?;
         match running {
-            Some(agent) if !agent.redirects() => {
+            here if elsewhere || here.as_ref().is_some_and(|agent| !agent.redirects()) => {
                 let moved = line.messages.remove(i);
                 line.messages.insert(0, moved);
                 Ok((self.keep_line(id, line)?, Some(Went::Next)))

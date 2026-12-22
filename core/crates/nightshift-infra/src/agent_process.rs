@@ -31,38 +31,66 @@ fn runs(line: &str) -> bool {
         .is_some_and(|(pid, start)| !start.is_empty() && recorded(pid, start) == Alive::Yes)
 }
 
-/// Keep the agents this app starts on a roll in `app_folder`, and end those an app that is gone
-/// left behind: an agent may go on after the app it spoke with has closed.
-pub fn keep_in(app_folder: &Path) {
-    let roll = app_folder.join(ROLL);
-    for entry in std::fs::read_dir(&roll)
+/// This app as a record names it.
+pub fn this_app() -> &'static str {
+    static NAMED: OnceLock<String> = OnceLock::new();
+    NAMED.get_or_init(|| named(std::process::id()))
+}
+
+/// Whether the app a record names still runs.
+#[must_use]
+pub fn app_runs(app: &str) -> bool {
+    runs(app)
+}
+
+/// The agents on a roll: each one's record, and as it names them, the agent and its app.
+fn on_roll(roll: &Path) -> impl Iterator<Item = (PathBuf, String, String)> {
+    std::fs::read_dir(roll)
         .into_iter()
         .flatten()
         .filter_map(Result::ok)
-    {
-        let text = std::fs::read_to_string(entry.path()).unwrap_or_default();
-        let mut lines = text.lines();
-        let (agent, app) = (
-            lines.next().unwrap_or_default(),
-            lines.next().unwrap_or_default(),
-        );
-        if runs(app) {
+        .map(|entry| {
+            let text = std::fs::read_to_string(entry.path()).unwrap_or_default();
+            let mut lines = text.lines().map(str::to_owned);
+            let mut next = || lines.next().unwrap_or_default();
+            (entry.path(), next(), next())
+        })
+}
+
+/// Keep the agents this app starts on a roll in `app_folder`, and end those an app that is gone
+/// left behind: an agent may go on after the app it spoke with has closed. One told to end stays
+/// on the roll until a later start of the app finds it gone.
+pub fn keep_in(app_folder: &Path) {
+    let roll = app_folder.join(ROLL);
+    for (record, agent, app) in on_roll(&roll) {
+        if runs(&app) {
             continue;
         }
-        if runs(agent) {
-            let pid = agent.split(' ').next().and_then(|p| p.parse().ok());
-            if !pid.is_some_and(|p| signal(p, Signal::Term)) {
-                eprintln!(
-                    "ns ui: the agent process {agent} of an app that is gone could not be ended"
-                );
-                continue;
-            }
+        if !runs(&agent) {
+            strike(&record);
+            continue;
         }
-        strike(&entry.path());
+        let pid = agent.split(' ').next().and_then(|p| p.parse().ok());
+        if !pid.is_some_and(|p| signal(p, Signal::Term)) {
+            eprintln!("ns ui: the agent process {agent} of an app that is gone could not be ended");
+        }
     }
     if KEPT.set(roll).is_err() {
         eprintln!("ns ui: the roll of agents is already kept");
     }
+}
+
+/// Whether an agent `app` started is still at work; for an app that no record names, any agent
+/// that another app than this one started.
+#[must_use]
+pub fn agent_at_work(app: Option<&str>) -> bool {
+    KEPT.get().is_some_and(|roll| at_work_on(roll, app))
+}
+
+fn at_work_on(roll: &Path, app: Option<&str>) -> bool {
+    on_roll(roll).any(|(_, agent, its_app)| {
+        app.map_or_else(|| its_app != this_app(), |a| a == its_app) && runs(&agent)
+    })
 }
 
 /// Take an agent off the roll.
@@ -78,7 +106,7 @@ fn strike(record: &Path) {
 fn enter(pid: u32) -> Option<PathBuf> {
     let roll = KEPT.get()?;
     let record = roll.join(pid.to_string());
-    let text = format!("{}\n{}\n", named(pid), named(std::process::id()));
+    let text = format!("{}\n{}\n", named(pid), this_app());
     match std::fs::create_dir_all(roll).and_then(|()| std::fs::write(&record, text)) {
         Ok(()) => Some(record),
         Err(e) => {
@@ -207,12 +235,13 @@ pub fn spawn(
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{keep_in, named, ROLL};
+    use super::{at_work_on, keep_in, named, this_app, ROLL};
 
     #[test]
     fn an_agent_left_by_an_app_that_is_gone_is_ended_and_one_of_a_living_app_is_not() {
         let folder = std::env::temp_dir().join(format!("ns-roll-{}", std::process::id()));
-        std::fs::create_dir_all(folder.join(ROLL)).expect("a folder");
+        let roll = folder.join(ROLL);
+        std::fs::create_dir_all(&roll).expect("a folder");
         let sleeper = || {
             std::process::Command::new("sleep")
                 .arg("60")
@@ -221,14 +250,20 @@ mod tests {
         };
         let (mut left, mut kept) = (sleeper(), sleeper());
         let enter = |name: &str, agent: u32, app: &str| {
-            let record = folder.join(ROLL).join(name);
+            let record = roll.join(name);
             std::fs::write(&record, format!("{}\n{app}\n", named(agent))).expect("written");
             record
         };
-        let gone = enter("left", left.id(), "999999 Thu Jan  1 00:00:00 1970");
-        let held = enter("kept", kept.id(), &named(std::process::id()));
+        let gone_app = "999999 Thu Jan  1 00:00:00 1970";
+        let gone = enter("left", left.id(), gone_app);
+        let held = enter("kept", kept.id(), this_app());
+        assert!(at_work_on(&roll, Some(gone_app)) && at_work_on(&roll, None));
         keep_in(&folder);
         assert!(!left.wait().expect("it ended").success());
+        assert!(!at_work_on(&roll, Some(gone_app)) && !at_work_on(&roll, None));
+        assert!(at_work_on(&roll, Some(this_app())));
+        // The next start finds the ended one gone and takes it off the roll.
+        keep_in(&folder);
         assert!(!gone.exists() && held.exists());
         assert!(kept.try_wait().expect("looked").is_none());
         kept.kill().expect("ended");
