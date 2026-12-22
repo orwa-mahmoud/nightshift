@@ -73,6 +73,8 @@ export const DelegationForm = ({ initial, granting, busy, onSave, onCancel }: Re
         searchable
         comboboxProps={{ withinPortal: false }}
       />
+      {/* Changes picked one by one say it themselves: answering a decision is one of them. */}
+      {draft.actions.length === 0 && <Switch label={t("form.decisions")} description={t("form.decisionsHint")} checked={draft.decisions} onChange={(event) => { set("decisions", event.currentTarget.checked); }} />}
       <MultiSelect
         label={t("form.sessions")}
         placeholder={draft.sessions.length === 0 ? t("form.everySession") : undefined}
@@ -82,7 +84,6 @@ export const DelegationForm = ({ initial, granting, busy, onSave, onCancel }: Re
         searchable
         comboboxProps={{ withinPortal: false }}
       />
-      <Switch label={t("form.decisions")} checked={draft.decisions} onChange={(event) => { set("decisions", event.currentTarget.checked); }} />
       <Stack gap={2}>
         <TextInput type="datetime-local" label={t("form.until")} value={draft.until} onChange={(event) => { set("until", event.currentTarget.value); }} />
         <Text size="xs" c="dimmed">

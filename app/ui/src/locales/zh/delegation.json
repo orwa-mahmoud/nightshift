@@ -27,7 +27,8 @@
     "everySession": "其项目中的所有对话",
     "decisions": "可以代你回答决定",
     "until": "有效期至",
-    "untilHint": "留空则一直有效，直到你撤销。"
+    "untilHint": "留空则一直有效，直到你撤销。",
+    "decisionsHint": "关闭时，无论它还能改什么，决定都由你来回答。"
   },
   "levels": {
     "read": {
@@ -64,8 +65,6 @@
     "projects": "项目：{{list}}",
     "actions": "更改：{{list}}",
     "sessions": "对话：{{list}}",
-    "decisionsYes": "可以代你回答决定",
-    "decisionsNo": "不回答决定",
     "untilRevoked": "有效期到你撤销为止",
     "until": "有效期至 {{at}}",
     "columns": {
@@ -74,7 +73,6 @@
       "projects": "项目",
       "actions": "可执行的操作",
       "sessions": "对话",
-      "decisions": "决定",
       "until": "有效期至",
       "standing": "状态"
     },
@@ -83,7 +81,10 @@
       "revoked": "已撤销",
       "ended": "已结束"
     },
-    "withConversation": "“{{title}}”进行期间"
+    "withConversation": "“{{title}}”进行期间",
+    "everyChange": "所有更改，包括回答你的决定",
+    "everyChangeButDecisions": "除回答你的决定之外的所有更改",
+    "noChange": "无"
   },
   "history": {
     "label": "智能体的请求",

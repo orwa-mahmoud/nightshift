@@ -89,6 +89,26 @@ describe("the delegations page", () => {
     expect(within(card ?? document.body).queryByRole("button", { name: /Revoke/ })).toBeNull();
   });
 
+  it("lets the changes picked say whether decisions are answered, and a card names no answer it may not give", async () => {
+    delegations = [delegationOf("d1", { actions: ["draft.save", "decision.answer"] })];
+    const catalog = new ActionCatalog();
+    for (const key of ["draft.save", "decision.answer"]) catalog.register({ descriptor: { key, kind: ACTION_KINDS.write, description: key, arguments: { type: "object", properties: {}, required: [], additionalProperties: false } }, run: () => null });
+    open(catalog);
+    const card = await screen.findByTestId("delegation");
+    expect(card).toHaveTextContent("Changes: Write or change a draft");
+    expect(card).not.toHaveTextContent(/decision/i);
+
+    await userEvent.click(screen.getByRole("button", { name: "Let an agent act for you" }));
+    const form = await screen.findByTestId("delegation-form");
+    expect(within(form).getByRole("switch", { name: /^May answer decisions for you/ })).not.toBeChecked();
+    await userEvent.click(within(form).getByRole("combobox", { name: "Changes" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Answer a decision" }));
+    expect(within(form).queryByRole("switch")).toBeNull();
+    await userEvent.click(within(form).getByRole("button", { name: "Allow" }));
+    await waitFor(() => { expect(sent).toHaveLength(1); });
+    expect(sent[0]).toMatchObject({ body: { actions: ["decision.answer"], decisions: true } });
+  });
+
   it("refuses a grant, change or revoke an agent calls, and sends nothing", async () => {
     const catalog = open();
     await screen.findByRole("button", { name: "Revoke the delegation for Ana" });

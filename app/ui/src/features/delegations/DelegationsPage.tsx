@@ -15,7 +15,7 @@ import { clickCall, useCatalog } from "@shared/catalog/context";
 import { useReceiptProblem } from "@shared/catalog/receipt-problem";
 import { useSessions } from "@shared/chat/api";
 import { changeDelegation, grantDelegation, refreshDelegations, revokeDelegation, useDelegations } from "@shared/delegation/api";
-import { useChangeWords } from "@shared/delegation/change-words";
+import { answersDecisions, useChangeWords } from "@shared/delegation/change-words";
 import { useRepresentativeName } from "@shared/delegation/OnBehalf";
 import { useFormat } from "@shared/format";
 import { useProjects } from "@shared/projects/use-projects";
@@ -97,7 +97,12 @@ const useDelegationWords = () => {
   return useMemo(() => ({
     who: (delegation: Delegation) => nameOf(delegation.representative),
     projects: (delegation: Delegation) => namesOf(delegation.projects, (id) => nameIn(projects, id), t("form.everyProject")),
-    actions: (delegation: Delegation) => namesOf(delegation.actions, (key) => says(key, key), t("form.everyAction")),
+    actions: (delegation: Delegation) => {
+      if (delegation.actions.length === 0) return t(delegation.decisions ? "list.everyChange" : "list.everyChangeButDecisions");
+      // An answer it names and may not give is no change it can make.
+      const allowed = delegation.actions.filter((key) => delegation.decisions || !answersDecisions([key]));
+      return namesOf(allowed, (key) => says(key, key), t("list.noChange"));
+    },
     sessions: (delegation: Delegation) => namesOf(delegation.sessions, (id) => titleIn(sessions, id), t("form.everySession")),
     until: (delegation: Delegation) => {
       if (delegation.conversation !== null) return t("list.withConversation", { title: titleIn(sessions, delegation.conversation) ?? "" });
@@ -153,7 +158,6 @@ const DelegationCard = ({ delegation, words, onEdit }: Readonly<{ delegation: De
       <Text size="xs">{t("list.projects", { list: words.projects(delegation) })}</Text>
       <Text size="xs">{t("list.actions", { list: words.actions(delegation) })}</Text>
       <Text size="xs">{t("list.sessions", { list: words.sessions(delegation) })}</Text>
-      <Text size="xs">{delegation.decisions ? t("list.decisionsYes") : t("list.decisionsNo")}</Text>
       <Text size="xs" c="dimmed">
         {words.until(delegation)}
       </Text>
@@ -168,7 +172,6 @@ const delegationColumns = (t: TFunction<typeof NAMESPACES.delegation>, actions: 
   { key: "projects", header: t("list.columns.projects"), accessor: words.projects },
   { key: "covers", header: t("list.columns.actions"), accessor: words.actions },
   { key: "sessions", header: t("list.columns.sessions"), accessor: words.sessions },
-  { key: "decisions", header: t("list.columns.decisions"), accessor: (delegation) => (delegation.decisions ? t("list.decisionsYes") : t("list.decisionsNo")) },
   { key: "until", header: t("list.columns.until"), sortable: true, sortValue: (delegation) => delegation.until ?? "9999", accessor: words.until },
   {
     key: "standing",
