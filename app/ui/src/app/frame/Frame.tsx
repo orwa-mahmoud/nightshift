@@ -34,6 +34,7 @@ import { Background } from "./Background";
 import { Dock } from "./Dock";
 import { Tour } from "./Tour";
 import { UpdatePill } from "./UpdatePill";
+import { classNames } from "@core/class-names";
 import classes from "./frame.module.css";
 import { PageSkeleton } from "@shared/ui/CardsSkeleton";
 import { PageBarProvider, type PageBarSlots, PageMenu, PageMenuProvider, usePageMenuRegistry } from "@shared/ui/PageActions";
@@ -105,7 +106,7 @@ export const Frame = () => {
             <div ref={setTitle} className={classes.barTitle} />
             <div className={classes.barTools}>
               {/* The sections come first, so switching to one whose list has no tools leaves them in place. */}
-              <div ref={setSections} className={classes.barGroup} />
+              <div ref={setSections} className={classNames(classes.barGroup, classes.barSections)} />
               <div ref={setTools} className={classes.barGroup} />
               <div ref={setSearch} className={classes.barGroup} />
             </div>

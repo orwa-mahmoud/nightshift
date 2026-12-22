@@ -177,6 +177,20 @@
   display: none;
 }
 
+/* Where the bar is one line, a page's sections give way first: they scroll, and the tools after them stay in view. */
+@media (min-width: 601px) {
+  .barTools { overflow-x: visible; }
+
+  .barTools > .barGroup { flex: none; }
+
+  .barTools > .barSections {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+
 /*
  * A phone has no room for all of it in one line: the name and the actions share the first, where a
  * long name shortens before a button does, and the tools scroll on a second one of their own.
