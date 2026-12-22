@@ -95,13 +95,29 @@ pub fn over(site: &Site, host: &str, session: &str) -> bool {
         return false;
     }
     let last = last_sign(site);
+    if open_calls::broken_off(site).is_some_and(|at| at >= last) {
+        return true;
+    }
     let told = last_end(site)
         .filter(|(_, whose)| session.is_empty() || whose == session)
         .map(|(at, _)| at);
     if told.into_iter().chain(closed(site)).any(|at| at >= last) {
         return true;
     }
-    // A transcript that ends inside a turn counts for as long as a silent session does.
-    let patience = said.map_or(THINKS, |_| crate::idle::window(site) * 60);
-    epoch_now() - last >= patience
+    epoch_now() >= last + patience(site, said)
+}
+
+/// How long a silent turn counts as at work, in seconds, when the transcript says `said` of it. One
+/// that ends inside a turn counts for as long as a silent session does.
+fn patience(site: &Site, said: Option<bool>) -> i64 {
+    said.map_or(THINKS, |_| crate::idle::window(site) * 60)
+}
+
+/// When `session`, silent from now on, no longer counts as in a turn; `None` while a call of it runs.
+#[must_use]
+pub fn silent_until(site: &Site, host: &str, session: &str) -> Option<i64> {
+    let said = hosts::adapter(host)
+        .zip(transcript(site, session))
+        .and_then(|(adapter, transcript)| adapter.turn_over(&transcript));
+    (!open_calls::any(site)).then(|| last_sign(site) + patience(site, said))
 }
