@@ -181,6 +181,9 @@ fn an_agent_the_project_adds_is_a_default_for_the_roles_it_can_take() {
         assert!(said.contains(why), "{said}");
     }
     assert_eq!(ns(&f, "agents", &[]).0, read);
+    let (said, code) = ns(&f, "start-shift", &["--plan", "later", "--host", "echoer"]);
+    assert_eq!(code, Some(2), "{said}");
+    assert!(said.contains("echoer is an agent of your own"), "{said}");
 }
 
 #[test]

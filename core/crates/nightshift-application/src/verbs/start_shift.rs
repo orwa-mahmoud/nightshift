@@ -138,9 +138,18 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
         _ => {}
     }
     if !o.host.is_empty() && !hosts::known(&o.host) {
-        return Err(usage_error(&super::unknown_host(&o.host)));
+        return Err(usage_error(&no_coordinator(&o)));
     }
     Ok(o)
+}
+
+/// Why the agent `--host` names coordinates no shift of the project, with the agents that can.
+fn no_coordinator(o: &Opts) -> String {
+    workspace::workspace_root(&o.project)
+        .ok()
+        .and_then(|ws| Site::open(&ws, None).ok())
+        .and_then(|site| cast::cannot_be(&site, cast::rules_role(Place::Coordinator), &o.host))
+        .unwrap_or_else(|| super::unknown_host(&o.host))
 }
 
 /// A refusal: the verdict, its repair, and the exit status 1.
