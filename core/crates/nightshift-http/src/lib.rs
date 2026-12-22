@@ -25,8 +25,9 @@ use nightshift_application::app::look_up::LookUp;
 use nightshift_application::app::schedules::Scheduler;
 use nightshift_application::app::skills::Skills;
 use nightshift_application::app::{catalog, connectors, contract, find, plans, projects, settings};
+use nightshift_infra::migrate;
 use nightshift_infra::site::Site;
-use nightshift_infra::{migrate, workspace};
+use nightshift_infra::workspace::{self, WorkspaceError};
 use tiny_http::{Request, Server};
 
 pub use answer::Answer;
@@ -226,10 +227,12 @@ fn page_to_open(options: &Options) -> Result<String, String> {
         None if options.server != Own::Shared => return home(),
         None => std::env::current_dir().map_err(|e| format!("this folder cannot be read: {e}"))?,
     };
-    let held = workspace::folders(&folder)
-        .ok()
-        .filter(|found| found.records.is_dir())
-        .map(|found| found.workspace);
+    let held = match workspace::folders(&folder) {
+        Ok(found) => found.records.is_dir().then_some(found.workspace),
+        Err(WorkspaceError::Project(_)) => None,
+        // Its page says why its records folder cannot be used, and puts it right.
+        Err(_) => nightshift_infra::paths::resolved(&folder).ok(),
+    };
     let Some(root) = held else {
         return if options.project.is_some() || options.plan.is_some() {
             Err(format!("{} holds no Nightshift project", folder.display()))

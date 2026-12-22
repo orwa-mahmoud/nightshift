@@ -21,12 +21,9 @@ pub struct Listing {
     pub entries: Vec<Entry>,
 }
 
-/// A typed or pasted folder as an absolute path: `~` is the person's home; a relative path, an
-/// empty one or one holding a null character is refused in words a person reads.
-///
-/// # Errors
-/// The input names no absolute folder.
-pub fn resolve(input: &str, home: &Path) -> Result<PathBuf, String> {
+/// A typed or pasted folder with `~` as the person's home; an empty one or one holding a null
+/// character is refused in words a person reads.
+fn typed(input: &str, home: &Path) -> Result<PathBuf, String> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
         return Err("name a folder".into());
@@ -34,17 +31,42 @@ pub fn resolve(input: &str, home: &Path) -> Result<PathBuf, String> {
     if trimmed.contains('\0') {
         return Err("a folder path cannot hold a null character".into());
     }
-    let expanded = if trimmed == "~" {
+    Ok(if trimmed == "~" {
         home.to_path_buf()
     } else if let Some(rest) = trimmed.strip_prefix("~/") {
         home.join(rest)
     } else {
         PathBuf::from(trimmed)
-    };
-    if !expanded.is_absolute() {
-        return Err(format!("give the whole path from the top, not {trimmed}"));
+    })
+}
+
+/// A typed or pasted folder as an absolute path: `~` is the person's home; a relative path, an
+/// empty one or one holding a null character is refused in words a person reads.
+///
+/// # Errors
+/// The input names no absolute folder.
+pub fn resolve(input: &str, home: &Path) -> Result<PathBuf, String> {
+    let folder = typed(input, home)?;
+    if !folder.is_absolute() {
+        return Err(format!(
+            "give the whole path from the top, not {}",
+            input.trim()
+        ));
     }
-    Ok(expanded.components().collect())
+    Ok(folder.components().collect())
+}
+
+/// A typed or pasted folder for the records of `project`, as an absolute path: a name, or a path
+/// without its top, is in the project; a whole path, or one from `~`, is anywhere.
+///
+/// # Errors
+/// The input names no folder, or holds a character that no list of folders keeps.
+pub fn resolve_in(project: &Path, input: &str, home: &Path) -> Result<PathBuf, String> {
+    let folder = typed(input, home)?;
+    if input.trim().contains(char::is_control) {
+        return Err("a folder path cannot hold a line break or a tab".into());
+    }
+    Ok(nightshift_infra::paths::tidy(&project.join(folder)))
 }
 
 /// The visible subfolders of `path` (or of the home folder), sorted by name.
@@ -82,4 +104,31 @@ pub fn list(path: Option<&str>, home: &Path) -> Result<Listing, String> {
         home: home.display().to_string(),
         entries,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_in;
+    use std::path::Path;
+
+    #[test]
+    fn a_typed_records_folder_is_in_the_project_unless_it_names_its_top() {
+        let (project, home) = (Path::new("/work/harbor"), Path::new("/home/ada"));
+        for (typed, folder) in [
+            ("night-notes", "/work/harbor/night-notes"),
+            (" notes/night/ ", "/work/harbor/notes/night"),
+            ("../shared/harbor", "/work/shared/harbor"),
+            ("~/kept/harbor", "/home/ada/kept/harbor"),
+            ("/kept/harbor", "/kept/harbor"),
+        ] {
+            assert_eq!(
+                resolve_in(project, typed, home).as_deref(),
+                Ok(Path::new(folder)),
+                "{typed}"
+            );
+        }
+        for refused in ["", "  ", "night\nnotes", "night\tnotes", "night\0notes"] {
+            assert!(resolve_in(project, refused, home).is_err(), "{refused:?}");
+        }
+    }
 }

@@ -161,8 +161,14 @@ fn person_schedules() -> Option<PathBuf> {
     nightshift_infra::paths::user_folder().map(|f| f.join(name))
 }
 
-/// The moments already sent for each shift, by `<project>/<shift>`.
-type Sent = BTreeMap<String, BTreeSet<String>>;
+/// What the open screens have been sent.
+#[derive(Default)]
+struct Sent {
+    /// The moments of each shift, by `<project>/<shift>`.
+    moments: BTreeMap<String, BTreeSet<String>>,
+    /// The records folder each project's shifts were read from, by the project's id.
+    from: BTreeMap<String, PathBuf>,
+}
 
 /// Remember every shift's moments as they stand, so opening the app does not replay a finished
 /// night; the timeline route is that history.
@@ -180,7 +186,7 @@ fn remember_shifts(project_id: &str, project: &Path, sent: &mut Sent) {
     for shift in all.iter().filter(|r| r.role == shifts::Role::Shift) {
         match timeline::of(project, &shift.id) {
             Ok((id, moments)) => {
-                sent.insert(
+                sent.moments.insert(
                     format!("{project_id}/{id}"),
                     moments.into_iter().map(|m| m.id).collect(),
                 );
@@ -217,7 +223,7 @@ fn send_new_moments(
             }
         };
         let key = format!("{project_id}/{id}");
-        let before = sent.remove(&key).unwrap_or_default();
+        let before = sent.moments.remove(&key).unwrap_or_default();
         for m in moments.iter().filter(|m| !before.contains(&m.id)) {
             shared.events.publish(&json!({
                 "type": value("EVENT_TYPES", "timeline"),
@@ -227,16 +233,18 @@ fn send_new_moments(
                 "at": now(),
             }));
         }
-        sent.insert(key, moments.into_iter().map(|m| m.id).collect());
+        sent.moments
+            .insert(key, moments.into_iter().map(|m| m.id).collect());
     }
 }
 
 /// What the watcher knows between two batches of changes.
 struct Watched {
-    /// The listed projects that are set up, with their folder as given and as the system spells
-    /// it, which is how notifications name it.
+    /// Every listed project as it was last read.
+    listed: Vec<projects::Summary>,
+    /// Those that are set up, with their records folder as the system spells it, which is how
+    /// notifications name it.
     ready: Vec<(projects::Summary, PathBuf)>,
-    fingerprint: String,
     list_folder: Option<PathBuf>,
     person: Option<PathBuf>,
     /// The folder of the app's store.
@@ -256,31 +264,62 @@ fn read_projects(w: &mut Watched) -> bool {
             return false;
         }
     };
-    let fingerprint = all
-        .iter()
-        .map(|p| format!("{}={}={}", p.path, p.state.word(), p.records))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let changed = fingerprint != w.fingerprint;
-    w.fingerprint = fingerprint;
+    let changed = all != w.listed;
     w.ready = all
-        .into_iter()
+        .iter()
         .filter(|p| p.state == projects::State::Ready)
-        .map(|p| {
-            let state = real(&records_folder(Path::new(&p.path)));
-            (p, state)
-        })
+        .map(|p| (p.clone(), real(&records_folder(Path::new(&p.path)))))
         .collect();
+    w.listed = all;
     changed
 }
 
+/// Whether a listed project waits for its records folder or for its link to be accepted.
+fn one_waits(w: &Watched) -> bool {
+    w.listed.iter().any(|p| p.records.trouble.is_some())
+}
+
+/// `folder`, or the nearest one above it that is there. None for one that holds the person's whole
+/// home, where far more changes than the folder waited for.
+fn nearest(folder: &Path) -> Option<PathBuf> {
+    let there = real(folder.ancestors().find(|f| f.is_dir())?);
+    let holds_home =
+        nightshift_infra::paths::home().is_some_and(|home| real(&home).starts_with(&there));
+    (!holds_home).then_some(there)
+}
+
+/// Where a project that waits is put right: its own folder, which holds its link, the places its
+/// records folder comes to and leaves, and the person's room, which keeps the links they accepted.
+fn waited_for(p: &projects::Summary) -> Vec<PathBuf> {
+    let Some(trouble) = &p.records.trouble else {
+        return Vec::new();
+    };
+    let project = Path::new(&p.path);
+    let left = trouble
+        .left
+        .as_deref()
+        .and_then(|left| Path::new(left).parent());
+    let room = nightshift_infra::room::folder(project);
+    [
+        Some(project),
+        Some(Path::new(&p.records.folder)),
+        left,
+        room.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    .filter_map(nearest)
+    .collect()
+}
+
 /// Every folder the watcher watches: the project list's, the app's store's, each project's record
-/// folders, and the person's schedules and their starts.
+/// folders or the places it waits for, and the person's schedules and their starts.
 fn folders(w: &Watched) -> BTreeSet<PathBuf> {
     let mut all: BTreeSet<PathBuf> = w
         .ready
         .iter()
         .flat_map(|(p, state)| record_folders(state, Some(Path::new(&p.path))))
+        .chain(w.listed.iter().flat_map(waited_for))
         .collect();
     all.extend(w.list_folder.clone());
     all.extend(w.app.clone());
@@ -319,6 +358,11 @@ fn is_silent(rel: &str) -> bool {
     })
 }
 
+/// Tell the screens that `paths` in the records of a project changed.
+fn records_changed(shared: &Shared, project_id: &str, paths: &[String]) {
+    shared.events.publish(&json!({ "type": value("EVENT_TYPES", "recordsChanged"), "projectId": project_id, "paths": paths, "at": now() }));
+}
+
 /// The changes a batch brings to one project: its `records-changed` event, its timeline's new
 /// moments, and its schedules when they changed.
 fn project_changes(
@@ -338,17 +382,17 @@ fn project_changes(
         .filter_map(|path| path.strip_prefix(state).ok())
         .map(|rel| rel.to_string_lossy().replace('\\', "/"))
         .filter(|rel| !is_silent(rel))
-        .map(|rel| format!("{}/{rel}", p.records))
+        .map(|rel| format!("{}/{rel}", p.records.name))
         .collect();
     changed.sort();
     changed.dedup();
     if changed.is_empty() {
         return;
     }
-    shared.events.publish(&json!({ "type": value("EVENT_TYPES", "recordsChanged"), "projectId": p.id, "paths": changed, "at": now() }));
+    records_changed(shared, &p.id, &changed);
     send_new_moments(shared, &p.id, Path::new(&p.path), &changed, sent);
     if schedules
-        .map(|folder| format!("{}/{folder}", p.records))
+        .map(|folder| format!("{}/{folder}", p.records.name))
         .is_some_and(|folder| changed.iter().any(|path| path.starts_with(&folder)))
     {
         reload_schedules(shared);
@@ -407,8 +451,8 @@ impl Following {
         }
         let person = person_schedules().map(|p| real(&p));
         let mut list = Watched {
+            listed: Vec::new(),
             ready: Vec::new(),
-            fingerprint: String::new(),
             list_folder: list_folder.as_deref().map(real),
             person,
             app: settings::folder().ok().map(|f| real(&f)),
@@ -435,9 +479,9 @@ impl Following {
             folders: mut watching,
         } = self;
         let schedules = schedules_folder();
-        let mut sent = Sent::new();
-        for (p, _) in &list.ready {
-            remember_shifts(&p.id, Path::new(&p.path), &mut sent);
+        let mut sent = Sent::default();
+        for (p, state) in &list.ready {
+            remember_project(p, state, &mut sent);
         }
         while let Some(paths) = batch(&changes) {
             let changed = real_paths(&paths);
@@ -446,7 +490,13 @@ impl Following {
                     p.file_name() == f.file_name() && p.parent() == list.list_folder.as_deref()
                 })
             });
-            if list_touched && read_projects(&mut list) {
+            // A records folder that went, or came to a project that waits for it, moved.
+            let moved = one_waits(&list)
+                || list
+                    .ready
+                    .iter()
+                    .any(|(_, state)| changed.contains(state));
+            if (list_touched || moved) && read_projects(&mut list) {
                 projects_changed(shared, &list, &mut sent);
             }
             if list
@@ -472,20 +522,38 @@ impl Following {
             }
             watching = folders(&list);
             watcher.set(&watching);
+            // What a project waits for may have come just before its place was watched.
+            if one_waits(&list) && read_projects(&mut list) {
+                projects_changed(shared, &list, &mut sent);
+                watching = folders(&list);
+                watcher.set(&watching);
+            }
         }
     }
 }
 
+/// Remembers the shifts of the project `p`, kept in `state`, unless they were remembered from there
+/// already; whether they were remembered from another folder until now.
+fn remember_project(p: &projects::Summary, state: &Path, sent: &mut Sent) -> bool {
+    let before = sent.from.insert(p.id.clone(), state.to_path_buf());
+    if before.as_deref() == Some(state) {
+        return false;
+    }
+    remember_shifts(&p.id, Path::new(&p.path), sent);
+    before.is_some()
+}
+
 /// Tells the screens the project list changed, reloads the schedules, and remembers the shifts
-/// of each project that is new to the list.
+/// of each project that is new to the list or keeps its records in another folder now, whose open
+/// pages read everything again.
 fn projects_changed(shared: &Shared, w: &Watched, sent: &mut Sent) {
     shared
         .events
         .publish(&json!({ "type": value("EVENT_TYPES", "projectsChanged"), "at": now() }));
     reload_schedules(shared);
-    for (p, _) in &w.ready {
-        if !sent.keys().any(|k| k.starts_with(&format!("{}/", p.id))) {
-            remember_shifts(&p.id, Path::new(&p.path), sent);
+    for (p, state) in &w.ready {
+        if remember_project(p, state, sent) {
+            records_changed(shared, &p.id, std::slice::from_ref(&p.records.name));
         }
     }
 }

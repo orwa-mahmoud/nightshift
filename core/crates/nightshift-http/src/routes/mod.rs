@@ -80,8 +80,18 @@ pub(crate) fn internal(what: &str, e: &str) -> Answer {
 
 fn summary_json(p: &projects::Summary) -> Value {
     json!({
-        "id": p.id, "name": p.name, "path": p.path, "records": p.records,
+        "id": p.id, "name": p.name, "path": p.path, "records": records_json(&p.records),
         "state": p.state.word(),
+    })
+}
+
+fn records_json(r: &projects::Records) -> Value {
+    json!({
+        "folder": r.folder, "name": r.name, "chosenBy": r.chosen_by.word(), "other": r.other,
+        "before": r.before,
+        "trouble": r.trouble.as_ref().map(|t| json!({
+            "kind": t.kind.word(), "said": t.said, "command": t.command, "left": t.left,
+        })),
     })
 }
 
@@ -196,6 +206,59 @@ fn migrate_project(body: &[u8]) -> Answer {
             }),
         ),
         Err(e) => refused(&e),
+    }
+}
+
+/// The answer to a change of a project's records folder that was not even looked into.
+fn records_refused(why: &str) -> Answer {
+    Answer::error(status("conflict"), error("nsRefused"), Some(why))
+}
+
+/// Preview a change of a project's records folder, or make it.
+fn change_records(body: &[u8]) -> Answer {
+    let id = match text_field(body, "projectId") {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    if let Some(a) = needs_plugin() {
+        return a;
+    }
+    let request = serde_json::from_slice::<Value>(body).unwrap_or(Value::Null);
+    match projects::change_records(&id, &request) {
+        Ok(r) => Answer::json(
+            status("ok"),
+            &json!({
+                "done": r.done, "able": r.able, "atWork": r.at_work, "from": r.from, "to": r.to,
+                "said": r.said, "project": summary_json(&r.project),
+            }),
+        ),
+        Err(e) => records_refused(&e),
+    }
+}
+
+/// Why accepting a link that did not come from the person's own click is refused.
+const ACCEPTED_BY_PERSON: &str =
+    "only the person's own click in the app accepts a link that leads outside the project";
+
+/// Accept a project's own link that leads outside it, when the person clicked it themselves.
+fn accept_link(call: &Call) -> Answer {
+    if !call.by_person {
+        return Answer::error(
+            status("forbidden"),
+            error("forbiddenOrigin"),
+            Some(ACCEPTED_BY_PERSON),
+        );
+    }
+    let (id, folder) = match (
+        text_field(call.body, "projectId"),
+        text_field(call.body, "folder"),
+    ) {
+        (Ok(id), Ok(folder)) => (id, folder),
+        (Err(a), _) | (_, Err(a)) => return a,
+    };
+    match projects::accept_link(&id, &folder) {
+        Ok(p) => Answer::json(status("ok"), &json!({ "project": summary_json(&p) })),
+        Err(e) => records_refused(&e),
     }
 }
 
@@ -361,6 +424,8 @@ pub fn route(shared: &Shared, call: &Call) -> Answer {
         ("POST", p) if p == value("PROJECT_PATHS", "remove") => remove_project(body),
         ("POST", p) if p == value("PROJECT_PATHS", "setup") => setup_project(body),
         ("POST", p) if p == value("PROJECT_PATHS", "migrate") => migrate_project(body),
+        ("POST", p) if p == value("PROJECT_PATHS", "records") => change_records(body),
+        ("POST", p) if p == value("PROJECT_PATHS", "acceptLink") => accept_link(call),
         ("GET", p) if p == value("SETTINGS_PATHS", "settings") => {
             settings_answer("reading settings", settings::read())
         }
