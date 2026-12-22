@@ -204,6 +204,7 @@
   "runsOn": "What it runs on: {{seat}}",
   "tools": {
     "running": "running {{time}}",
+    "noResult": "no result",
     "failed": "Failed",
     "searched": "Searched for",
     "show": "Show tool calls",

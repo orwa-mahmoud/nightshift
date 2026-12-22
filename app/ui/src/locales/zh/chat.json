@@ -203,6 +203,7 @@
   "runsOn": "智能体和模型：{{seat}}",
   "tools": {
     "running": "已运行 {{time}}",
+    "noResult": "无结果",
     "failed": "失败",
     "searched": "搜索内容",
     "show": "显示工具调用",

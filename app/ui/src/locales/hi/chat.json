@@ -204,6 +204,7 @@
   "runsOn": "एजेंट और मॉडल: {{seat}}",
   "tools": {
     "running": "{{time}} से चल रहा है",
+    "noResult": "कोई नतीजा नहीं",
     "failed": "असफल",
     "searched": "खोज",
     "show": "टूल कॉल दिखाएँ",
