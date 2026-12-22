@@ -1098,23 +1098,12 @@ fn each_host_reports_its_cli_its_runtime_and_its_hooks_on_their_own() {
     );
     // A copy in Cursor's cache says nothing about whether Cursor runs its hooks.
     assert_eq!(cursor["hooks"], json!("unknown"));
-    // A hook this version answered in a project on the person's list says Cursor runs them.
-    let project = home.join("project");
-    std::fs::create_dir_all(project.join(".nightshift/runtime")).expect("a project");
-    std::fs::write(project.join(".nightshift/state-version"), "4\n").expect("its layout");
-    std::fs::create_dir_all(home.join(".config/nightshift")).expect("the list's folder");
-    std::fs::write(
-        home.join(".config/nightshift/projects.md"),
-        format!("{}\n", project.display()),
-    )
-    .expect("the list");
+    // A hook this version answered, in whatever folder, says Cursor runs them.
+    std::fs::create_dir_all(home.join(".config/nightshift")).expect("the person's folder");
     let ran = |version: &str| {
         std::fs::write(
-            project.join(".nightshift/runtime/hook-copies"),
-            format!(
-                "1797000000\tcursor\ts1\t{}\t{version}\n",
-                cursor_copy.display()
-            ),
+            home.join(".config/nightshift/hooks-seen"),
+            format!("cursor\t{version}\n"),
         )
         .expect("a hook ran");
     };
