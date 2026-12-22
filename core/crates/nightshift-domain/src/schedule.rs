@@ -150,16 +150,13 @@ pub fn zone_ok(z: &str) -> bool {
     z.chars().count() <= 64 && z.split('/').all(word)
 }
 
-/// A skill name: a letter or digit, then up to 63 letters, digits, `_` or `-`.
+/// The most characters of a skill's name a schedule keeps.
+const SKILL_NAME_MAX: usize = 200;
+
+/// A skill's name, as its own `SKILL.md` or the agent that has it writes it: one line.
 #[must_use]
 pub fn skill_ok(s: &str) -> bool {
-    let b = s.as_bytes();
-    !b.is_empty()
-        && b.len() <= 64
-        && b[0].is_ascii_alphanumeric()
-        && b[1..]
-            .iter()
-            .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(c))
+    plain(s, SKILL_NAME_MAX)
 }
 
 /// When a cadence runs, in words; `None` for a cadence that is not one.

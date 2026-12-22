@@ -479,6 +479,14 @@ fn flag_value(args: &[String], flag: &str) -> Option<String> {
         .and_then(|at| args.get(at + 1).cloned())
 }
 
+/// What starts a schedule's prompt over `computer`, with the person's skills kept there.
+fn prompts(chat: &Arc<Chat>, computer: &Computer) -> ChatPrompts {
+    ChatPrompts {
+        chat: Arc::clone(chat),
+        skills: Skills::new(computer.root.join("app")),
+    }
+}
+
 /// A schedule as the app reads its record back.
 fn schedule(kind: &str, extra: &str) -> nightshift_domain::scheduled::Schedule {
     let body = if kind == "plan" {
@@ -860,7 +868,7 @@ fn a_scheduled_prompt_refuses_what_its_agent_asks_instead_of_waiting() {
     computer.install_all();
     let (spawner, _started) = recording_spawner();
     let chat = chat_with(spawner, &computer);
-    let shift = ChatPrompts(Arc::clone(&chat))
+    let shift = prompts(&chat, &computer)
         .start_prompt(&schedule("prompt", "host: claude\n"))
         .expect("the prompt starts");
     // No one is there to answer: the ask comes back refused at once, with what to do instead.
@@ -902,7 +910,7 @@ fn a_scheduled_prompt_works_in_its_project_as_a_conversation_of_its_own() {
     let chat = chat_with(spawner, &computer);
     let mut record = schedule("prompt", "host: claude\n");
     record.project_path = Some(path.clone());
-    let session = ChatPrompts(Arc::clone(&chat))
+    let session = prompts(&chat, &computer)
         .start_prompt(&record)
         .expect("the prompt starts");
     let kept = chat.session(&session.session_id).expect("it is kept");
@@ -925,7 +933,11 @@ fn a_scheduled_prompt_is_told_where_a_skill_of_the_persons_library_is() {
     computer.install_all();
     let (chat, _councils, _characters, skills) = skills_on(&computer);
     skills
-        .create(&json!({ "key": "weekly-report", "description": "Write the report.", "instructions": "Start with the numbers." }))
+        .create(&json!({
+            "key": "weekly-report",
+            "description": "Write the report.",
+            "instructions": "Start with the numbers.",
+        }))
         .expect("the skill is made");
     let asked = |skill: &str| {
         let session = prompts(&chat, &computer)
@@ -955,7 +967,7 @@ fn a_schedule_keeps_the_effort_it_was_saved_with_through_a_prompt_and_a_plan() {
     let launched = |record: &nightshift_domain::scheduled::Schedule| {
         let (spawner, started) = recording_spawner();
         let chat = chat_with(spawner, &computer);
-        let shift = ChatPrompts(Arc::clone(&chat))
+        let shift = prompts(&chat, &computer)
             .start_prompt(record)
             .expect("the prompt starts");
         (shift.stop)();

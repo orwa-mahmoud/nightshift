@@ -99,6 +99,18 @@ pub struct Listed {
     pub origin: Option<Value>,
 }
 
+impl Listed {
+    /// As an agent is told it.
+    fn offered(&self) -> Offered {
+        Offered {
+            key: self.skill.key.clone(),
+            source: self.source_name.clone(),
+            description: self.description.clone(),
+            file: self.folder.join(SKILL_FILE).to_string_lossy().into_owned(),
+        }
+    }
+}
+
 /// Every source, skill and problem, as they stand on disk now.
 pub struct Listing {
     sources: Vec<Read>,
@@ -133,6 +145,13 @@ impl Listing {
     #[must_use]
     pub fn find(&self, r: &SkillRef) -> Option<&Listed> {
         self.skills.iter().find(|s| &s.skill == r)
+    }
+
+    /// The skill `key` names without its source: the person's own before a library's, and the
+    /// libraries in the order they were added.
+    #[must_use]
+    pub fn find_by_key(&self, key: &str) -> Option<&Listed> {
+        self.skills.iter().find(|s| s.skill.key == key)
     }
 
     /// As the contract's `SkillsResponse` shapes it.
@@ -591,12 +610,16 @@ impl Skills {
         let listing = self.listing()?;
         Ok(refs
             .filter_map(|r| listing.find(r))
-            .map(|s| Offered {
-                key: s.skill.key.clone(),
-                source: s.source_name.clone(),
-                description: s.description.clone(),
-                file: s.folder.join(SKILL_FILE).to_string_lossy().into_owned(),
-            })
+            .map(Listed::offered)
             .collect())
+    }
+
+    /// The skill `key` names without its source, as an agent is told it; `None` when no source
+    /// offers it.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn offered_by_key(&self, key: &str) -> Result<Option<Offered>, SkillError> {
+        Ok(self.listing()?.find_by_key(key).map(Listed::offered))
     }
 }

@@ -361,7 +361,10 @@ fn start(options: &Options) -> Result<(), u8> {
     let turn = app_folder.join(SCHEDULES_TURN);
     let kept = conversations(&hub, app_folder, port).map_err(not_started)?;
     let start_lines = ui::start_lines(&screens.lines);
-    let scheduler = Scheduler::new(Box::new(ChatPrompts(Arc::clone(&kept.chat))));
+    let scheduler = Scheduler::new(Box::new(ChatPrompts {
+        chat: Arc::clone(&kept.chat),
+        skills: Arc::clone(&kept.skills),
+    }));
     if options.server == Own::Isolated {
         // Its screens list them; the person's own app runs them.
         scheduler.reload();
