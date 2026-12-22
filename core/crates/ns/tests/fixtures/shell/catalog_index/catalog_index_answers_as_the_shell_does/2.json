@@ -13,7 +13,7 @@
     "text": "infrastructure/docker\tDocker\ta Dockerfile or a Compose file\tplugin\t\ninfrastructure/helm\tHelm or kustomize\tChart.yaml or a kustomize directory\tplugin\t\nlanguages/go\tGo\tgo.mod\tplugin\t\nlanguages/javascript\tJavaScript\tpackage.json with a lint or test script, no tsconfig.json\tplugin\t\nlanguages/javascript/node\tNode\ta Node server, no React and no TypeScript\tplugin\t\nlanguages/javascript/react\tReact\treact in package.json, no TypeScript\tplugin\t\nlanguages/php\tPHP\tcomposer.json\tplugin\t\nlanguages/php/laravel\tLaravel\tartisan and laravel/framework\tplugin\t\nlanguages/python\tPython\tpyproject.toml or requirements.txt\tplugin\t\nlanguages/python/django\tDjango\tmanage.py\tplugin\t\nlanguages/python/fastapi\tFastAPI\tfastapi in the project dependencies\tplugin\t\nlanguages/ruby\tRuby\tGemfile or *.gemspec\tplugin\t\nlanguages/ruby/rails\tRails\ta Gemfile that requires rails\tplugin\t\nlanguages/rust\tRust\tCargo.toml\tplugin\t\nlanguages/swift\tSwift Package Manager\tPackage.swift\tplugin\t\nlanguages/typescript\tTypeScript\tpackage.json and tsconfig.json\tplugin\t\nnightshift\tClaude or Codex plugin\ta plugin manifest\tplugin\t\ninfrastructure/make\tMakefile\ta Makefile when nothing else matched\tplugin\t\nnone\tNothing detected\tno stack, plugin, or Makefile\tplugin\t\n"
   },
   "stderr": {
-    "text": "catalog-index: <root0.c>/.nightshift/catalogs/gates/my-stack.md: invalid match\n"
+    "text": "catalog-index: <root0.c>/.nightshift/catalogs/gates/my-stack.md: invalid match: it is stack, plugin or fallback\n"
   },
   "code": 0,
   "changes": []
