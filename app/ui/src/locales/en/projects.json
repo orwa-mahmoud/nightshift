@@ -70,7 +70,7 @@
   "removeHint": "Its folder and records stay where they are, and you can add it again at any time.",
   "setup": {
     "title": "Set up Nightshift in {{name}}",
-    "intro": "Answer the two choices below, or leave them as they are. Everything can be changed later.",
+    "intro": "Make the two choices below, or leave them as they are. Everything can be changed later.",
     "mode": {
       "label": "What the folder is",
       "hint": "A repository gets one commit per finished item. A folder of notes gets a receipt per item and no commits.",
