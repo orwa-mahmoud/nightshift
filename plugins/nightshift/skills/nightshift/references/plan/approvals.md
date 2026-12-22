@@ -14,7 +14,8 @@ whatever edit records it later. `ns plan-record --plan "<name>"` prints the plan
 a line written without a name as `unknown`. A record gates nothing.
 
 - When the owner says the plan is complete, record `proposed` under their name. A solo owner
-  approves their own plan directly: record `approved` too.
+  approves their own plan directly: record `approved` too. Record neither on your own judgement: a plan
+  nobody has called complete has no such line.
 - In a team, approval is a review in Git: the proposer commits and pushes the plan, a teammate
   reviews it with their own agent and merges it or asks for changes. Record `approved` under the
   name of whoever approved it, so the record shows who did.
@@ -26,3 +27,5 @@ a line written without a name as `unknown`. A record gates nothing.
   that the plan is complete, and this copy knows only the revocations it has seen.
 - When someone needs proof of a name on a record, check the commit that wrote that line and whether
   its signature verifies, and report what you find: an unsigned line may not be who it says.
+- An owner who wants signed records sets their key up with `ns keys` and signs with `ns sign`; `ns dispute`
+  contests an action somebody recorded. Each says how with `--help`.

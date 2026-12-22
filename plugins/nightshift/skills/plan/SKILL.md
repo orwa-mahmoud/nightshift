@@ -59,11 +59,10 @@ $null = 'nightshift-plan-probe'
 An open room bound to this conversation (after compaction, say) needs no new entry: run
 `plan-enter` and the probe again, and both pass.
 
-**Resume before anything else.** `plan-enter` also prints `plan folder <path>` and one
+**Resume first.** `plan-enter` also prints `plan folder <path>` and one
 `open plan: <plan> · <entry>` line for each plan whose discussion is open (`open plan: none` when
 there is none). With an open plan, read its discussion first and pick up exactly where its
-`Where we are` line left off: say in a sentence or two what was decided and what comes next, so the owner never repeats
-themselves. With more than one open plan, ask which one this conversation continues.
+`Where we are` line left off: say in a sentence or two what was decided and what comes next. With more than one open plan, ask which one this conversation continues.
 
 ## 2. Review what the last shift left
 
@@ -128,7 +127,8 @@ its title, identity and all, and Start moves the whole folder into the shift. Wr
 contract and gates there from the planning conversation: its branch, what it may commit or push,
 and the checks it runs. The last shift's punch list is not this plan's contract; read an archived
 punch list only when the owner asks to reuse a decision from it. Everything this plan writes
-goes into that one folder, so plans never mix. A draft the plan takes up goes in with
+goes into that one folder, so plans never mix. `ns plan rename|duplicate|delete` and `ns plan-item`, which
+moves an item to another plan, are the only ways to rearrange plans; never move a folder by hand. A draft the plan takes up goes in with
 `ns draft plan <id> --plan <name>`, and something worth keeping that this plan leaves out becomes a
 draft or an idea with `ns draft new`, on the owner's yes. When `plan-new` says the project keeps its
 plans in an older layout, tell the owner the migration command it names, and plan nothing until the
@@ -173,7 +173,7 @@ under that item, and under no other:
 
 A candidate left out is built by the item's own Builder. `person after <agents>` puts the Judges' result to
 the owner. A majority needs more than half of the Judges named, so name an odd number. With no item named,
-write no such line: every item is built once.
+write no such line.
 
 Take one answer and do not follow up. Record it in the plan's discussion as
 `Decided: planning depth — none` or one `Decided:` line per option picked, and
@@ -234,11 +234,10 @@ the rule:
 - When the owner sets a plan aside, append ` · dropped: <why>` to the entry's first line.
 
 Each independent question gets a thread file of its own in the plan's `decisions/` folder, named by
-the topic (the CSV export's separator question is separator.md), holding one entry in the shape
+the topic, holding one entry in the shape
 above under a `# Decision thread — <question>` heading and a `---` rule, instead of an entry in the
-discussion. Related questions and their answers stay in one thread; an
-unrelated question opens a new file, so teammates working on separate branches never edit the same
-file for different questions. Save a question to its thread the moment it is raised and an answer
+discussion. Related questions stay in one thread; an
+unrelated one opens a new file, so teammates on separate branches never edit the same file. Save a question to its thread the moment it is raised and an answer
 the moment it arrives, so a teammate who pulls sees it before the plan is approved. `plan-enter`
 lists every open thread from the files themselves (`open thread:`), so no index needs an edit. The
 plan's `Record:` line names its discussion and its threads.
