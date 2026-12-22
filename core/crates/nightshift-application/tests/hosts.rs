@@ -4287,6 +4287,41 @@ fn a_library_that_holds_the_persons_own_skills_is_refused() {
 }
 
 #[test]
+fn a_character_given_an_agent_or_a_skill_there_is_none_of_is_refused_with_those_there_are() {
+    let computer = Computer::new("characters-unknown");
+    computer.install_all();
+    let (_chat, _councils, characters, skills) = skills_on(&computer);
+    skills
+        .create(&json!({ "key": "review", "description": "Review a diff.", "instructions": "" }))
+        .expect("the skill is made");
+    let refused = |change: &Value| match characters.create(change) {
+        Err(CharacterError::Invalid(why)) => why,
+        other => panic!("{change} was not refused: {other:?}"),
+    };
+    let agent = refused(&json!({
+        "name": "Ada",
+        "preferredSeats": [{ "host": "probe-hots", "connection": null, "model": null, "effort": null }],
+    }));
+    assert!(
+        agent.contains("probe-hots") && agent.contains(PROBE_TWO),
+        "{agent}"
+    );
+    let skill = refused(&json!({
+        "name": "Ada",
+        "skills": [{ "source": "personal", "key": "reveiw", "enabled": true }],
+    }));
+    assert!(skill.contains("personal/review"), "{skill}");
+    let copied = skills
+        .customize(&json!({ "source": "personal", "key": "reveiw", "as": "mine" }))
+        .expect_err("there is no such skill");
+    assert!(
+        matches!(&copied, SkillError::Invalid(why) if why.contains("personal/review")),
+        "{copied:?}"
+    );
+    assert_eq!(characters.book().unwrap().characters.len(), 0);
+}
+
+#[test]
 fn a_missing_library_keeps_the_characters_skill_unoffered_until_its_folder_is_added_again() {
     let computer = Computer::new("skills-missing");
     computer.install_all();

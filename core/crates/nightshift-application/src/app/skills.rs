@@ -11,6 +11,7 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 
 use nightshift_domain::character::Offered;
+use nightshift_domain::fits::SKILL;
 use nightshift_domain::skill::{Package, SkillRef, SKILL_FILE};
 use nightshift_infra::app_store::{AppStore, Lazy};
 use nightshift_infra::skills::{self as files, Unreadable};
@@ -145,6 +146,14 @@ impl Listing {
     #[must_use]
     pub fn find(&self, r: &SkillRef) -> Option<&Listed> {
         self.skills.iter().find(|s| &s.skill == r)
+    }
+
+    /// That no source offers the skill `r` names, and the skills there are, each by its source's
+    /// id and its key.
+    #[must_use]
+    pub fn no_skill(&self, r: &SkillRef) -> String {
+        let named = |r: &SkillRef| format!("{}/{}", r.source, r.key);
+        SKILL.refusal(&named(r), self.skills.iter().map(|s| named(&s.skill)))
     }
 
     /// The skill `key` names without its source: the person's own before a library's, and the
@@ -506,11 +515,14 @@ impl Skills {
         };
         let key = required(body, "as")?;
         check_key(&key)?;
-        let listed = self.listed(&from)?;
+        let listing = self.listing()?;
+        let listed = listing
+            .find(&from)
+            .ok_or_else(|| SkillError::Invalid(listing.no_skill(&from)))?;
         files::copy(&listed.folder, &self.personal_folder(), &key).map_err(SkillError::Invalid)?;
         let origin = json!({
             "source": from.source,
-            "sourceName": if from.source == personal() { String::new() } else { listed.source_name },
+            "sourceName": if from.source == personal() { "" } else { listed.source_name.as_str() },
             "key": from.key,
         });
         self.keep_origin(&key, &origin)?;
