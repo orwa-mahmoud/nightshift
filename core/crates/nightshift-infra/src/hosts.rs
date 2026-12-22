@@ -752,7 +752,7 @@ pub fn env_names(host: &str) -> bool {
 }
 
 /// What a copy answers to that no host installed, such as a checkout's.
-const ANY_HOST: &str = "any";
+pub const ANY_HOST: &str = "any";
 
 /// The host whose plugin directory holds the copy at `root`, or `any`.
 #[must_use]

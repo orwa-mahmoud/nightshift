@@ -77,7 +77,7 @@
       "projectHooks": "The project hooks file {{path}} runs Nightshift's hook scripts while the {{agent}} plugin is installed.",
       "hooksOn": "{{agent}} loads Nightshift's hooks.",
       "hooksOff": "{{agent}} has the Nightshift plugin turned off in its own settings, so its hooks do not run.",
-      "hooksUnseen": "Nothing shows yet that {{agent}} runs this copy's Nightshift hooks.",
+      "hooksUnseen": "{{agent}} has not worked with this version of Nightshift yet, so nothing shows whether its hooks run.",
       "skillsOnly": "{{agent}} has Nightshift's skills and no runtime, so its hooks cannot run and nothing supervises a shift there.",
       "runtimeUnusable": "{{agent}} has a copy of Nightshift whose runtime cannot run ({{why}}), so its hooks cannot run.",
       "pluginAbsent": "{{agent}} has no Nightshift plugin, so nothing guards or records a shift it runs.",

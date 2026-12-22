@@ -58,6 +58,7 @@ pub mod hardhat;
 pub mod hardhat_command;
 pub mod history;
 pub mod hook_io;
+pub mod hooks_seen;
 pub mod host_adapter;
 pub mod host_checks;
 pub mod hosts;
