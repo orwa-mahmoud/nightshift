@@ -102,6 +102,28 @@ describe("the shift page", () => {
     expect(screen.queryByText("Allow this change?")).toBeNull();
   });
 
+  it("adds a sent message to the thread, and a reason of only spaces stops the shift with no reason", async () => {
+    const kept = [...(SHIFT.messages?.messages ?? [])];
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST") {
+        sent.push({ url, body });
+        if (url.endsWith("/messages")) kept.push({ from: MESSAGE_SENDERS.owner, time: "2026-12-01 22:20:00 (UTC+04:00)", text: (body as { text: string }).text });
+        return json({ ok: true, output: "" });
+      }
+      if (url.endsWith("/shifts/tidy-logs")) return json({ ...SHIFT, messages: { path: ".nightshift/shifts/tidy-logs/inbox/messages.md", messages: kept } });
+      return new Response(null, { status: 204 });
+    });
+    start();
+    await userEvent.type(await screen.findByRole("textbox", { name: "Message the shift" }), "Keep going.");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await within(screen.getByTestId("shift-messages")).findByText("Keep going.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Stop the shift" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Stop the shift Tidy the logs?" }));
+    await userEvent.type(dialog.getByRole("textbox", { name: "Why (optional)" }), "   ");
+    await userEvent.click(dialog.getByRole("button", { name: "Stop the shift" }));
+    await waitFor(() => { expect(sent.at(-1)).toEqual({ url: "/api/projects/p1/shifts/tidy-logs/stop", body: {} }); });
+  });
+
   it("says that a crashed agent crashed, offers no stop, and lists its own moments by its name", async () => {
     const agent: ShiftDetail = { ...SHIFT, id: "tidy-logs-builder-r0un", role: AGENT_ROLES.builder, number: 2, parentId: "tidy-logs", itemId: "r0un", gone: LEAVE_REASONS.crashed };
     const moment = (id: string, kind: TimelineEvent["kind"], minute: number, number: number): TimelineEvent => ({ id, kind, at: `2026-12-20T08:${String(minute)}:00Z`, itemId: "r0un", decisionId: null, title: null, role: AGENT_ROLES.builder, number, failed: false, left: null, said: null });
