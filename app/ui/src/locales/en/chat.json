@@ -26,7 +26,6 @@
   "defaultModel": "Its default",
   "effort": "Effort",
   "defaultEffort": "The model's own",
-  "effortInModel": "Set by the agent",
   "actions": {
     "popOut": "Open in its own window",
     "fullPage": "Open as a page",
@@ -53,7 +52,9 @@
     "deny": "Deny",
     "answer": "Answer",
     "covers": "{{agent}} asks for its own permission, for files and commands",
-    "skip": "Do not answer"
+    "skip": "Do not answer",
+    "answerEach": "Answer each question to send it, or choose not to answer.",
+    "write": "Write your answer"
   },
   "columns": {
     "title": "Conversation",
@@ -218,7 +219,11 @@
   },
   "shift": {
     "bound": "Shift {{shift}}",
-    "pick": "Which shift is this about?"
+    "pick": "Which shift is this about?",
+    "loading": "Reading this project's shifts…",
+    "failed": "This project's shifts could not be read, so the conversation has none to be about yet.",
+    "none": "No shift of this project is going, so there is none to talk about yet. Start one of its plans first.",
+    "pickFirst": "Pick the shift above, then send your message."
   },
   "queue": {
     "title_one": "{{count}} message waiting",
@@ -290,7 +295,8 @@
     "replyingTo": "Replying to: {{excerpt}}",
     "removeReply": "Do not reply to it",
     "quoted": "Quoted: {{excerpt}}",
-    "removeQuote": "Remove this quote"
+    "removeQuote": "Remove this quote",
+    "takeOffFirst": "Something attached could not be taken. Remove it to send the message."
   },
   "attachments": {
     "attachFiles": "Attach files",
@@ -344,7 +350,9 @@
     "deleteTitleMany": "Delete {{number}} conversations?",
     "deleteBody": "Only the app's copy goes, with the files sent in it. What the agent's own program kept stays, and so does every shift's record. This cannot be undone.",
     "pick": "Choose {{title}}",
-    "more": "More for {{title}}"
+    "more": "More for {{title}}",
+    "nameNeeded": "Give the conversation a name."
   },
-  "seatApart": "{{agent}} asks you in the conversation before it uses files or commands its own settings do not already allow."
+  "seatApart": "{{agent}} asks you in the conversation before it uses files or commands its own settings do not already allow.",
+  "gone": "This conversation is not in the app any more: it was deleted, or its link is wrong."
 }

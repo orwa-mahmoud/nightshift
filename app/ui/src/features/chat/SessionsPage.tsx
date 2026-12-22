@@ -24,6 +24,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { deleteSession, renameSession, useSessions } from "@shared/chat/api";
 import { useAgents, useAgentTitle, useModelName } from "@shared/agents/use-agents";
+import { useConnectionLabel } from "@shared/agents/use-seat-name";
 import { handBackToPanel, useChatPanel } from "@shared/chat/panel";
 import { openSessionWindow } from "./chat-panel";
 import classes from "./chat.module.css";
@@ -41,19 +42,18 @@ const NAME_CHARS = 200;
 /** The key the router gives the page the app was opened on. */
 const FIRST_LOCATION = "default";
 
-/** How the agent column names an agent and a model: as the pickers do. */
+/** How the agent column names an agent, its connection and a model: as the pickers do. */
 interface SeatNames {
   /** Every agent the list names. */
   readonly hosts: readonly string[];
   readonly agent: (host: string) => string;
+  readonly connection: (host: string, connection: string) => string;
   readonly model: (id: string) => string;
 }
 
-/** Who a conversation is with: its agent, its model and its effort. */
-const seatText = (session: ChatSessionSummary, names: SeatNames): string =>
-  [session.connection === null ? names.agent(session.host) : `${names.agent(session.host)}/${session.connection}`, session.model === null ? null : names.model(session.model), session.effort]
-    .filter((part) => part !== null)
-    .join(" · ");
+/** Who a conversation is with: its agent, its connection when it is not the agent's default, its model and its effort. */
+const seatText = ({ host, connection, model, effort }: ChatSessionSummary, names: SeatNames): string =>
+  [names.agent(host), connection === null ? null : names.connection(host, connection), model === null ? null : names.model(model), effort].filter((part) => part !== null).join(" · ");
 
 /** Whether its agent is answering, so it is stopped before it is deleted. */
 const isAnswering = (session: ChatSessionSummary): boolean => session.state === SESSION_STATES.working || session.state === SESSION_STATES.starting;
@@ -171,9 +171,10 @@ const RenameDialog = ({ session, onClose }: Readonly<{ session: ChatSessionSumma
         }}
       >
         <Stack gap="md">
-          <TextInput label={t("manage.name")} value={title} onChange={(event) => { setTitle(event.currentTarget.value); }} maxLength={NAME_CHARS} data-autofocus />
+          <TextInput label={t("manage.name")} value={title} onChange={(event) => { setTitle(event.currentTarget.value); }} maxLength={NAME_CHARS} error={title.trim() === "" ? t("manage.nameNeeded") : undefined} dir="auto" required data-autofocus />
           {error !== null && <StateView state={{ kind: "failed", message: error }} />}
           <Group justify="flex-end">
+            <Button variant="default" onClick={onClose}>{tCommon("actions.cancel")}</Button>
             <Button type="submit" loading={busy !== null} disabled={title.trim() === ""}>{tCommon("actions.save")}</Button>
           </Group>
         </Stack>
@@ -187,13 +188,14 @@ export const SessionsPage = () => {
   const { t } = useTranslation(NAMESPACES.chat);
   const format = useFormat();
   const agent = useAgentTitle();
+  const connection = useConnectionLabel();
   const model = useModelName();
   const { agents } = useAgents();
   const sessions = useSessions();
   const hosts = [...new Set((sessions.data?.sessions ?? []).map((session) => session.host))].sort((left, right) => left.localeCompare(right));
   // The names change only when an agent or its models answer, so the columns are rebuilt then.
   const named = agents.map((each) => `${each.host}:${String(each.models.length)}`).join(",");
-  const names = useMemo<SeatNames>(() => ({ hosts, agent, model }), [named, hosts.join(",")]);
+  const names = useMemo<SeatNames>(() => ({ hosts, agent, connection, model }), [named, hosts.join(",")]);
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const [renaming, setRenaming] = useState<ChatSessionSummary | null>(null);
   const [removing, setRemoving] = useState<readonly ChatSessionSummary[]>([]);
@@ -241,7 +243,7 @@ export const SessionsPage = () => {
       descriptor: {
         key: DELETE_KEY,
         kind: ACTION_KINDS.destructive,
-        description: "Delete the app's copy of conversations, one or several, with the files sent in them. What the agent's own program kept stays, and so does every record of a shift. One still answering is stopped first.",
+        description: "Delete the app's copy of conversations, one or several, with the files sent in them. What the agent's own program kept stays, and so does every record of a shift. One still answering is refused: stop it first. A planning council's conversation goes with its council.",
         arguments: NO_ARGUMENTS,
         jsonSchema: {
           type: "object",
@@ -283,7 +285,7 @@ export const SessionsPage = () => {
         },
       },
       isAvailable: () => ids.length > 0,
-      run: (args) => { panel.open({ sessionId: String(args.sessionId) }); },
+      run: (args) => { panel.open({ sessionId: requiredTextArgument(args, "sessionId") }); },
     }),
     [ids.join("|"), panel.open],
   );

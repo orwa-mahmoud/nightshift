@@ -26,7 +26,6 @@
   "defaultModel": "智能体默认",
   "effort": "推理强度",
   "defaultEffort": "模型默认",
-  "effortInModel": "由智能体设定",
   "actions": {
     "popOut": "在独立窗口中打开",
     "fullPage": "作为页面打开",
@@ -53,7 +52,9 @@
     "deny": "拒绝",
     "answer": "回答",
     "covers": "{{agent}} 请求它自己的权限，用于文件和命令",
-    "skip": "不回答"
+    "skip": "不回答",
+    "answerEach": "请回答每个问题后再发送，或选择不回答。",
+    "write": "写下你的回答"
   },
   "columns": {
     "title": "对话",
@@ -216,7 +217,11 @@
   },
   "shift": {
     "bound": "班次 {{shift}}",
-    "pick": "这是关于哪个班次？"
+    "pick": "这是关于哪个班次？",
+    "loading": "正在读取这个项目的班次…",
+    "failed": "无法读取这个项目的班次，因此还不能确定这个对话关于哪个班次。",
+    "none": "这个项目目前没有正在进行的班次，因此还没有可谈的班次。请先启动它的一个计划。",
+    "pickFirst": "请先在上方选择班次，再发送消息。"
   },
   "queue": {
     "title_other": "{{count}} 条消息等待发送",
@@ -286,7 +291,8 @@
     "replyingTo": "正在回复：{{excerpt}}",
     "removeReply": "取消回复",
     "quoted": "引用：{{excerpt}}",
-    "removeQuote": "移除这条引用"
+    "removeQuote": "移除这条引用",
+    "takeOffFirst": "有一个附件未能添加。请将它移除后再发送消息。"
   },
   "attachments": {
     "attachFiles": "附加文件",
@@ -340,7 +346,9 @@
     "deleteTitleMany": "删除 {{number}} 个对话？",
     "deleteBody": "只会删除应用中的副本以及其中发送的文件。智能体自身程序保存的内容和所有班次的记录都会保留。此操作无法撤销。",
     "pick": "选择{{title}}",
-    "more": "{{title}}的更多操作"
+    "more": "{{title}}的更多操作",
+    "nameNeeded": "请为对话输入名称。"
   },
-  "seatApart": "如果 {{agent}} 自己的设置尚未允许某些文件或命令，它会在对话中先问你。"
+  "seatApart": "如果 {{agent}} 自己的设置尚未允许某些文件或命令，它会在对话中先问你。",
+  "gone": "这个对话已不在应用中：它已被删除，或者链接有误。"
 }
