@@ -144,12 +144,13 @@ pub fn start(site: &Site) {
         return;
     }
     // Noted first, so the next call does not start another.
-    match record.made().and_then(|made| {
+    let noted = record.made().and_then(|made| {
         if made {
             record.note_asked()?;
         }
         Ok(made)
-    }) {
+    });
+    match noted {
         Ok(true) => launch(&site, &[]),
         Ok(false) => {}
         Err(e) => eprintln!("ns: {} was not written: {e}", record.folder.display()),
@@ -449,8 +450,8 @@ fn processes(site: &Site) -> Option<Vec<Process>> {
         roots.extend(known(&run, &table)?);
         roots.extend(custom_worker(site, &agent, &table));
     }
-    let of_shift = process::tree(&table, &roots);
-    Some(of_shift.into_iter().map(counted).collect())
+    let own = process::tree(&table, &roots);
+    Some(own.into_iter().map(counted).collect())
 }
 
 fn counted(row: &Row) -> Process {
