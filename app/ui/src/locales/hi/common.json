@@ -201,6 +201,7 @@
     "none": "कोई प्राथमिकता नहीं",
     "noPriority": "कोई प्राथमिकता नहीं"
   },
+  "personAt": "{{name}} ({{computer}})",
   "connection": {
     "down": {
       "title": "Nightshift रुक गया है",

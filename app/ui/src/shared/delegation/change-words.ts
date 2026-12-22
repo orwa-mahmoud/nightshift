@@ -88,6 +88,7 @@ const DOES = {
   "skill.customize": "changeSkills",
   "skill.library.add": "changeSkills",
   "skill.library.remove": "changeSkills",
+  "person.set": "setPerson",
   "tour.open": "showTour",
 } as const;
 

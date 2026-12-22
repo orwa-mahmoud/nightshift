@@ -132,7 +132,8 @@
   },
   "forms": {
     "person": "Your name",
-    "personHint": "Shown beside everything you sign, in every project. It stays the same afterwards.",
+    "personHint": "Goes on everything you sign and on your other records, in every project.",
+    "registerAs": "The key is registered for {{name}} and keeps that name, even if you change yours later.",
     "label": "Name for this device",
     "labelHint": "Such as the laptop's name. The key is made and kept on this device; it never enters the project.",
     "registerSend": "Register",

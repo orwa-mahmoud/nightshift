@@ -8,6 +8,7 @@ import { CatalogTable } from "@shared/table/CatalogTable";
 import { lineCell, wordsCell } from "@shared/table/cells";
 import { useAction } from "@shared/catalog/context";
 import { useFormat } from "@shared/format";
+import { useWho } from "@shared/who";
 import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -83,6 +84,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
   const { t } = useTranslation(NAMESPACES.decisions);
   const { t: tCommon } = useTranslation();
   const format = useFormat();
+  const who = useWho();
   const { filters, set, clear } = useDecisionFilters();
   const found = useProjectDecisions(projectId, filters);
   const every = useDecisionsOf(projectId, EVERY_DECISION_QUERY);
@@ -248,7 +250,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
                   ? []
                   : [
                       ...(someHave("answer") ? [{ key: "answer", header: t("card.answer"), accessor: answerCell }] : []),
-                      { key: "by", header: t("card.by") },
+                      { key: "by", header: t("card.by"), accessor: who },
                       { key: "answeredAt", header: t("card.answered"), accessor: lineCell((decision: ProjectDecision) => (decision.answeredAt === "" ? "" : format.dateTime(decision.answeredAt))) },
                     ]),
                 {

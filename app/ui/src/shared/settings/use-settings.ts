@@ -1,4 +1,4 @@
-import type { AppSettings, AttachmentSettings, ChatSettings, CharacterSettings, ContextThresholds, ModelPreferences, SettingsPatch, SettingsResponse } from "@contracts/settings";
+import type { AppSettings, AttachmentSettings, ChatSettings, CharacterSettings, ContextThresholds, ModelPreferences, PersonPatch, PersonSetting, SettingsPatch, SettingsResponse } from "@contracts/settings";
 import { CONTEXT_THRESHOLDS, DEFAULT_ATTACHMENTS, DEFAULT_CHAT, DEFAULT_CHARACTERS, NO_MODEL_PREFERENCES, SETTINGS_PATHS } from "@contracts/settings";
 import { APPROVAL_POLICIES, type ApprovalPolicy } from "@contracts/catalog";
 import { QUERY_KEYS } from "@core/constants";
@@ -52,3 +52,16 @@ export const useSetBackground = () =>
 
 export const useRemoveBackground = () =>
   useSettingsMutation(() => sendJson<SettingsResponse>(SETTINGS_PATHS.background, "DELETE"));
+
+/** Who the person is on their records, for every project on their computer. */
+export const usePerson = () =>
+  useQuery({ queryKey: QUERY_KEYS.person, queryFn: ({ signal }) => getJson<PersonSetting>(SETTINGS_PATHS.person, signal) });
+
+/** Saves the person's name, their computer's or both; the screen shows what the server kept. */
+export const useUpdatePerson = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: PersonPatch) => sendJson<PersonSetting>(SETTINGS_PATHS.person, "PUT", patch),
+    onSuccess: (person) => queryClient.setQueryData(QUERY_KEYS.person, person),
+  });
+};

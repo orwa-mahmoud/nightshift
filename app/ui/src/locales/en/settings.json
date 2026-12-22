@@ -159,6 +159,20 @@
     "hint": "A short walk through the screens. It is offered once on the first visit.",
     "open": "Take the tour"
   },
+  "person": {
+    "title": "You",
+    "name": {
+      "label": "Your name",
+      "hint": "Goes on every decision you answer, work you review, plan you record and shift you start, in all your projects.",
+      "fromGit": "While this is empty, your Git name is used.",
+      "missing": "Git has no name for you either. Enter one, so your records can say who you are."
+    },
+    "computer": {
+      "label": "Your computer's name",
+      "hint": "Optional. Your records then also say where you worked, such as Ada (laptop). History still counts you as one person."
+    },
+    "refused": "That name was not saved, because it contains a dot with a space on each side ( · ). Take the dot out and try again."
+  },
   "attachments": {
     "title": "Attachments",
     "maxBytes": {
@@ -251,7 +265,7 @@
     },
     "app": {
       "name": "The app",
-      "about": "Updates, the tour, and pages you seldom need."
+      "about": "Your name, updates, the tour, and pages you seldom need."
     }
   },
   "search": {

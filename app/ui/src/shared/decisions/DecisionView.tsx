@@ -8,6 +8,7 @@ import { recordLinks } from "@shared/records/paths";
 import { Fact, RecordPart } from "@shared/records/RecordPart";
 import type { RecordEntry, ReaderSurface } from "@shared/records/RecordReader";
 import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
+import { useWho } from "@shared/who";
 import { IconPencil } from "@tabler/icons-react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -45,6 +46,7 @@ const ANSWER_OF: Readonly<Partial<Record<DecisionState, Answer>>> = {
 const Answered = ({ decision, onAnswered }: Readonly<{ decision: ProjectDecision; onAnswered: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const format = useFormat();
+  const who = useWho();
   const [changing, setChanging] = useState(false);
   const links = useMemo(() => recordLinks(decision.projectId, decision.path), [decision.projectId, decision.path]);
   const earlier = useMemo(() => earlierAnswersIn(decision.text), [decision.text]);
@@ -53,7 +55,7 @@ const Answered = ({ decision, onAnswered }: Readonly<{ decision: ProjectDecision
     <Stack gap="sm">
       <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
         <Fact label={t("columns.status")}>{t(`state.${decision.state}`)}</Fact>
-        {decision.by !== "" && <Fact label={t("card.by")}>{decision.by}</Fact>}
+        {decision.by !== "" && <Fact label={t("card.by")}>{who(decision)}</Fact>}
         <Fact label={t("card.answered")}>{decision.answeredAt === "" ? t("card.answeredUnknown") : format.dateTime(decision.answeredAt)}</Fact>
         {decision.answer !== "" && <Fact label={t("card.said")}>{decision.answer}</Fact>}
         {went !== null && (

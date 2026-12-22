@@ -17,6 +17,7 @@ const DECISION: ProjectDecision = {
   shift: "export-notes",
   item: "n2co",
   by: "",
+  computer: "",
   created: "2026-11-18 07:05 (UTC+04:00)",
   answered: "",
   answeredAt: "",

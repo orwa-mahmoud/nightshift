@@ -39,18 +39,22 @@ const Buttons = ({ busy, disabled, label, danger = false, onSend, onCancel }: Re
 
 const Problem = ({ problem }: Readonly<{ problem: string | null }>) => (problem === null ? null : <StateView state={{ kind: "failed", message: problem }} />);
 
-/** A new key for this device. The first one also asks for the name the person signs with. */
+/** A new key for this device, for the name the person goes by. It asks for one only while they have none, which then is their name everywhere. */
 const RegisterForm = ({ person, busy, problem, onSend, onCancel }: Readonly<FormProps & { person: string | null }>) => {
   const { t } = useTranslation(NAMESPACES.attestation);
   const [label, setLabel] = useState("");
   const [name, setName] = useState("");
-  const signer = person ?? name.trim();
+  const given = name.trim();
   return (
     <Stack gap="sm" data-testid="key-form" data-op="register">
-      {person === null && <TextInput label={t("forms.person")} description={t("forms.personHint")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} required />}
+      {person === null ? (
+        <TextInput label={t("forms.person")} description={t("forms.personHint")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} required />
+      ) : (
+        <Text size="sm">{t("forms.registerAs", { name: person })}</Text>
+      )}
       <TextInput label={t("forms.label")} description={t("forms.labelHint")} value={label} onChange={(event) => { setLabel(event.currentTarget.value); }} required />
       <Problem problem={problem} />
-      <Buttons busy={busy} disabled={label.trim() === "" || signer === ""} label={t("forms.registerSend")} onSend={() => { onSend({ op: "register", label: label.trim(), person: signer }); }} onCancel={onCancel} />
+      <Buttons busy={busy} disabled={label.trim() === "" || (person === null && given === "")} label={t("forms.registerSend")} onSend={() => { onSend({ op: "register", label: label.trim(), ...(person === null ? { person: given } : {}) }); }} onCancel={onCancel} />
     </Stack>
   );
 };

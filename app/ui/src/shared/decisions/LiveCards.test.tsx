@@ -19,6 +19,7 @@ const ASKED: Decision = {
   shift: "export-notes",
   item: "n2co",
   by: "",
+  computer: "",
   created: "2026-12-13 06:00 (UTC+04:00)",
   answered: "",
   answeredAt: "",

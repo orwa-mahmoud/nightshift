@@ -16,6 +16,7 @@ import { Inlines } from "../markdown/Blocks";
 import { parseInline } from "../markdown/parse";
 import { CardTitle } from "../table/CardTitle";
 import surfaces from "../ui/surfaces.module.css";
+import { useWho } from "../who";
 import { ANSWER_COLOURS, type Answer, itemWords, type ProjectDecision, STATE_COLOURS } from "./answer";
 import { DecisionLabels } from "./DecisionLabels";
 import { askedStart, decisionTitle, defaultOf } from "./DecisionView";
@@ -140,6 +141,7 @@ export const DecisionCard = ({
 }: Readonly<{ decision: ProjectDecision; labels: LabelsResponse; showProject: boolean; about?: string | undefined; onFull: (decision: ProjectDecision) => void; onOpen: OpensDecision }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const format = useFormat();
+  const who = useWho();
   const applied = defaultOf(decision.text);
   const asked = askedStart(decision.text);
   const open = decision.state === DECISION_STATES.open;
@@ -177,7 +179,7 @@ export const DecisionCard = ({
       <Text size="xs" c="dimmed">
         {t("card.parkedOn", { when: format.dateTime(decision.created) })}
         {!open && ` · ${decision.answeredAt === "" ? t("card.answeredUnknown") : t("card.answeredOn", { when: format.dateTime(decision.answeredAt) })}`}
-        {!open && decision.by !== "" && ` · ${t("card.answeredBy", { who: decision.by })}`}
+        {!open && decision.by !== "" && ` · ${t("card.answeredBy", { who: who(decision) })}`}
       </Text>
       {went !== null && (
         <Text size="sm" lineClamp={2}>

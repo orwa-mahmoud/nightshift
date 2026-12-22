@@ -201,6 +201,7 @@
     "none": "无优先级",
     "noPriority": "无优先级"
   },
+  "personAt": "{{name}} ({{computer}})",
   "connection": {
     "down": {
       "title": "Nightshift 已停止",

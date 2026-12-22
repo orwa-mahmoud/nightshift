@@ -273,6 +273,7 @@ describe("the shift floor", () => {
       shift: "export-notes",
       item: "e5ee",
       by: "",
+      computer: "",
       created: "2026-11-18 06:10 (UTC+04:00)",
       answered: "",
       answeredAt: "",
