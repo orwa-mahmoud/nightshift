@@ -9,7 +9,8 @@
     "plugin": "Plugin",
     "core": "Core",
     "screens": "The app's screens",
-    "unknown": "Newer versions could not be looked up just now."
+    "unknown": "Newer versions could not be looked up just now.",
+    "noVersion": "Not known"
   },
   "agents": {
     "title": "Agents on this computer",
@@ -759,5 +760,6 @@
     }
   },
   "notSetUp": "This project is not set up yet.",
-  "setUp": "Set it up"
+  "setUp": "Set it up",
+  "unread": "This project's health could not be read. Try again; if it stays like this, the project's folder may not be reachable."
 }

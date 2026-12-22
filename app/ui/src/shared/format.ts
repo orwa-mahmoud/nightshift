@@ -12,6 +12,8 @@ export const useFormat = () => {
     /** A large count in a few characters, such as 12.2 M. */
     compact: (value: number | null | undefined) =>
       value === null || value === undefined ? "—" : formatNumber(language, value, { notation: "compact", maximumFractionDigits: 1 }),
+    /** Several words as the language lists them, such as "Mon, Wed, and Fri". */
+    list: (words: readonly string[]) => new Intl.ListFormat(language, { type: "conjunction" }).format(words),
     /** A share such as 0.74 as 74%. */
     percent: (ratio: number) => formatNumber(language, ratio, { style: "percent", maximumFractionDigits: 0 }),
     /** A size in bytes in the largest unit it fills, such as 2.4 MB. */

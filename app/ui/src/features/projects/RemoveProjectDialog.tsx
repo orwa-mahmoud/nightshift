@@ -3,11 +3,11 @@ import type { ProjectSummary } from "@contracts/projects";
 import type { ProjectRemoval, PurgeRefusal, PurgeResponse, RemovalCounts, RemovalShift, UnsavedWork } from "@contracts/removal";
 import { NAMESPACES } from "@core/constants";
 import { leftToRight } from "@core/direction";
-import { formatNumber } from "@core/format";
 import { Alert, Anchor, Button, Group, List, Radio, Stack, Text, TextInput } from "@mantine/core";
 import { enumOf, requiredTextArgument, textArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
+import { useFormat } from "@shared/format";
 import { projectShiftPath } from "@shared/project-tabs";
 import { refreshProjects } from "@shared/projects/records";
 import { useProjects } from "@shared/projects/use-projects";
@@ -58,9 +58,10 @@ const Unsaved = ({ work }: Readonly<{ work: readonly UnsavedWork[] }>) => {
 
 /** Everything the person reads before the files go: the folder and what it holds, what would be lost, and what stays. */
 const WhatGoes = ({ removal, records }: Readonly<{ removal: ProjectRemoval; records: string }>) => {
-  const { t, i18n } = useTranslation(NAMESPACES.projects);
+  const { t } = useTranslation(NAMESPACES.projects);
   const { t: tCommon } = useTranslation();
-  const counted = (number: number | null) => (number === null ? t("removal.uncounted") : formatNumber(i18n.language, number));
+  const format = useFormat();
+  const counted = (number: number | null) => (number === null ? t("removal.uncounted") : format.number(number));
   return (
     <Stack gap="sm" data-testid="removal-details">
       <Stack gap={4}>
@@ -80,12 +81,13 @@ const WhatGoes = ({ removal, records }: Readonly<{ removal: ProjectRemoval; reco
 
 /** Says what the second choice does, or why it cannot be made. */
 const useFilesHint = (): ((removal: ProjectRemoval | null | undefined, failed: boolean) => string) => {
-  const { t, i18n } = useTranslation(NAMESPACES.projects);
+  const { t } = useTranslation(NAMESPACES.projects);
+  const format = useFormat();
   return (removal, failed) => {
     if (failed) return t("removal.unread");
     if (removal === undefined) return t("removal.reading");
     if (removal === null) return t("removal.older");
-    if (removal.whyNot !== null) return t(`removal.whyNot.${removal.whyNot}`, { projects: new Intl.ListFormat(i18n.language).format(removal.usedBy.map((project) => project.name)) });
+    if (removal.whyNot !== null) return t(`removal.whyNot.${removal.whyNot}`, { projects: format.list(removal.usedBy.map((project) => project.name)) });
     return t(removal.atWork.length > 0 ? "removal.atWork" : "removal.files.hint");
   };
 };

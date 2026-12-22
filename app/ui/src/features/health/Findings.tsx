@@ -11,6 +11,7 @@ import type { PlacedFinding } from "./health";
 import { commandOf, computerFindings, countsOf, findingsOf, LEVEL_COLOURS, ownFindings } from "./health";
 import { OwnerChoice } from "./OwnerChoice";
 import { Fold } from "./parts";
+import { useFailureText } from "@shared/api/failure";
 import { InlineText } from "@shared/markdown/InlineText";
 import { RESET_VERB, ResetShift } from "@shared/shifts/ResetShift";
 import { Difference } from "@shared/templates/Difference";
@@ -101,6 +102,7 @@ const repairText = ({ heldBy, outcome }: RepairResponse, t: TFunction<typeof NAM
 export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const repair = useRepair(health.projectId);
+  const failure = useFailureText();
   const [showWorks, setShowWorks] = useState(false);
   const own = ownFindings(health);
   const counts = countsOf(own);
@@ -124,7 +126,8 @@ export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
       </Group>
       {repair.isError && (
         <Alert color="red" variant="light" role="alert">
-          {t("failed")}
+          <Text size="sm">{t("failed")}</Text>
+          <Text size="sm">{failure(repair.error)}</Text>
         </Alert>
       )}
       {repair.data !== undefined && (

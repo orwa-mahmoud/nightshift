@@ -2,6 +2,7 @@ import { HEALTH_STATES } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
 import { leftToRight } from "@core/direction";
 import { Alert, Button, Group, Stack, Text } from "@mantine/core";
+import { projectSetUpPath } from "@shared/project-tabs";
 import { useRecordsFolder } from "@shared/projects/RecordsFolder";
 import { projectById, recordsOf, useProjects } from "@shared/projects/use-projects";
 import { QueryState } from "@shared/ui/QueryState";
@@ -11,6 +12,7 @@ import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { IconEraser, IconRefresh, IconStethoscope, IconUsers } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router";
 import { useProjectHealth } from "./api";
 import { Findings } from "./Findings";
 import { Maintenance } from "./Maintenance";
@@ -47,6 +49,7 @@ const TwoFolders = ({ projectId }: Readonly<{ projectId: string }>) => {
 export const HealthPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const health = useProjectHealth(projectId);
+  const navigate = useNavigate();
   const [view, show] = useViewParam<View>("part", Object.values(VIEWS));
   const setUp = health.data?.state !== HEALTH_STATES.notSetUp;
   return (
@@ -67,7 +70,13 @@ export const HealthPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
               (health.data.state === HEALTH_STATES.read ? (
                 <Findings health={health.data} />
               ) : (
-                <StateView state={health.data.state === HEALTH_STATES.notSetUp ? { kind: "empty", message: t("projects.notSetUp") } : { kind: "failed", message: t("projects.unread") }} />
+                <StateView
+                  state={
+                    health.data.state === HEALTH_STATES.notSetUp
+                      ? { kind: "empty", message: t("notSetUp"), action: { label: t("setUp"), onClick: () => { void navigate(projectSetUpPath(projectId)); } } }
+                      : { kind: "failed", message: t("unread"), onRetry: () => { void health.refetch(); } }
+                  }
+                />
               ))}
           </QueryState>
           {setUp && <SupportFile projectId={projectId} />}

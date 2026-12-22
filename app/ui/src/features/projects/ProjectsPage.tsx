@@ -11,6 +11,7 @@ import { useChatPanel } from "@shared/chat/panel";
 import { sendMessage, startSession } from "@shared/chat/api";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
+import { useFormat } from "@shared/format";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
@@ -292,7 +293,8 @@ const removedNotice = ({ name, deleted }: Removed): Notice => (deleted === null 
 
 /** Every project on the person's list, whatever its state; a ready one opens its page. */
 const ProjectsList = () => {
-  const { t, i18n } = useTranslation(NAMESPACES.projects);
+  const { t } = useTranslation(NAMESPACES.projects);
+  const format = useFormat();
   const { t: tCommon } = useTranslation();
   const projects = useProjects();
   const navigate = useNavigate();
@@ -438,7 +440,7 @@ const ProjectsList = () => {
     setNotice(null);
     const left: string[] = [];
     for (const project of found) if (!(await add("project.add", { path: project.path }))) left.push(project.name);
-    if (left.length > 0) setNotice({ kind: "notAdded", name: new Intl.ListFormat(i18n.language).format(left) });
+    if (left.length > 0) setNotice({ kind: "notAdded", name: format.list(left) });
   };
   const now = useProjectsNow({ live: true });
   const tools = useMemo<ProjectTools>(() => ({ setUp: setSettingUp, remove: setRemoving }), []);
