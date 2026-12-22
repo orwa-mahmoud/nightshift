@@ -1,10 +1,16 @@
 //! `ns preflight-needs` reads tonight's open items as the shell does: every category, ticked and
 //! stopped boxes skipped, work orders under any heading, owner patterns old and new, a pattern
-//! `grep -E` refuses, policy verdicts, both formats, and the usage errors.
+//! `grep -E` refuses, policy verdicts, both formats, and the usage errors. `ns park-needs` parks
+//! each gap it finds once, in the entry the owner reads.
+
+use std::fs;
+use std::process::Command;
 
 use nightshift_domain::{decision, record};
 
-use crate::support::{compare_writes, compare_writes_named, native, project_args, Fixture};
+use crate::support::{
+    compare_writes, compare_writes_named, execute, native, project_args, Fixture,
+};
 
 const TEMPLATE: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
@@ -33,6 +39,10 @@ fn site(f: &Fixture) {
     f.file("staging/work-orders.md", ORDERS);
 }
 
+/// The owner's elevation block: containers and daemons denied by patterns of their own, and global
+/// packages denied.
+const OWNER: &str = r#"{"sudo": {"policy": "allow"}, "containers": {"policy": "deny", "pattern": "compose[[:space:]]+up"}, "global-packages": {"policy": "deny"}, "daemons": {"policy": "deny", "pattern": "postgres"}}"#;
+
 #[test]
 fn preflight_needs_reads_the_open_items_as_the_shell_does() {
     let night = |name: &str, build: &dyn Fn(&Fixture), rest: &'static [&'static str]| {
@@ -51,10 +61,7 @@ fn preflight_needs_reads_the_open_items_as_the_shell_does() {
     compare_writes("preflight-needs", "pn-unnamed", site, project_args(&[]));
     let owner = |f: &Fixture| {
         site(f);
-        rules(
-            f,
-            r#"{"sudo": {"policy": "allow"}, "containers": {"policy": "deny", "pattern": "compose[[:space:]]+up"}, "global-packages": {"policy": "deny"}, "daemons": {"policy": "deny", "pattern": "postgres"}}"#,
-        );
+        rules(f, OWNER);
     };
     for rest in [&[][..], &["--json"][..]] {
         night("pn-owner", &owner, rest);
@@ -115,6 +122,67 @@ fn preflight_needs_refuses_as_the_shell_refuses() {
             p.join("missing").display().to_string(),
         ]
     });
+}
+
+/// What `ns park-needs` prints for the night shift of `f`, and its exit status.
+fn park_needs(f: &Fixture) -> (String, i32) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .args(["park-needs", "--project"])
+        .arg(&f.project)
+        .env("NIGHTSHIFT_SHIFT", "night");
+    let (out, err, code) = execute(command, None);
+    (format!("{out}{err}"), code)
+}
+
+/// The entry the owner reads for an item that needs a category denied for the shift, as a line.
+fn entry(category: &str, title: &str) -> String {
+    format!(
+        "- **needs allowance: {category}** — item \"{title}\" needs the {category} elevation \
+         category, which is denied for this shift. Default: parked, worked last if the owner allows \
+         it before then.\n"
+    )
+}
+
+#[test]
+fn park_needs_parks_each_gap_once_in_the_entry_the_owner_reads() {
+    let f = Fixture::new("park-needs-entries");
+    site(&f);
+    rules(&f, OWNER);
+    let containers = "2. Containers.";
+    let database = "Start the db with systemctl start postgresql";
+    assert_eq!(
+        park_needs(&f),
+        (
+            format!(
+                "parked containers: {containers}\nparked global-packages: {containers}\n\
+                 parked daemons: {database}\npark-needs: added 3\n"
+            ),
+            0
+        )
+    );
+    let decisions = f.project.join(".nightshift/shifts/night/inbox/decisions");
+    let mut parked: Vec<String> = fs::read_dir(&decisions)
+        .expect("the shift's decisions")
+        .map(|file| {
+            let text = fs::read_to_string(file.expect("a decision").path()).expect("its text");
+            decision::bullet(&text)
+        })
+        .collect();
+    parked.sort();
+    assert_eq!(
+        parked,
+        [
+            entry("containers", containers),
+            entry("daemons", database),
+            entry("global-packages", containers),
+        ]
+    );
+    assert_eq!(
+        park_needs(&f),
+        ("park-needs: added 0\n".to_owned(), 0),
+        "running it again adds nothing"
+    );
 }
 
 /// Start parks each item the rules leave without a permission, under that item and in words the

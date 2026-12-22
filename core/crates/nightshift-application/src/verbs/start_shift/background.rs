@@ -4,11 +4,13 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
+use nightshift_domain::punch;
 use nightshift_infra::deadline::Ask;
 use nightshift_infra::host_adapter::{hooks_state, HooksState};
 use nightshift_infra::installs::Integration;
 use nightshift_infra::prompt::Prompt;
 use nightshift_infra::said::Said;
+use nightshift_infra::site::Site;
 use nightshift_infra::{
     cast, deadline, hosts, installs, resources, rules_check, shift_log, work_target, worker,
 };
@@ -179,7 +181,7 @@ fn launch(
     Ok(pid)
 }
 
-/// Start the shift's headless worker and its watchman.
+/// Park the needs the shift denies, then start the shift's headless worker and its watchman.
 pub(super) fn background(r: &Run) -> Result<(), u8> {
     let o = r.o;
     let site = &r.site;
@@ -212,6 +214,7 @@ pub(super) fn background(r: &Run) -> Result<(), u8> {
             Some("run ns doctor, then run this again"),
         ));
     };
+    park_the_needs(site)?;
     // The worker's own session names its host: an agent it starts may run on another one.
     std::env::remove_var(hosts::HOST_ENV);
     let pid = launch(r, &program, &project_env, &scope, &prompt, &work)?;
@@ -228,6 +231,33 @@ pub(super) fn background(r: &Run) -> Result<(), u8> {
     }
     r.record_start();
     watchman(r);
+    Ok(())
+}
+
+/// Park each need an open item's elevation is denied for, as `ns park-needs` does, and list the
+/// gapped items in the shift log, as Start does in a conversation before any item work.
+fn park_the_needs(site: &Site) -> Result<(), u8> {
+    let gaps = nightshift_infra::preflight_needs::assess(site).gaps();
+    if gaps.is_empty() {
+        return Ok(());
+    }
+    let added = crate::verbs::park_needs::park(site).map_err(|why| {
+        crate::verbs::refuse(
+            &format!("parking-lot {why}"),
+            Some("fix what it names, then run this again"),
+        )
+    })?;
+    for need in &added {
+        ok(&format!("parked {}: {}", need.category, need.item));
+    }
+    let gapped: Vec<String> = gaps
+        .iter()
+        .map(|(category, title)| format!("{} ({category})", punch::without_id(title)))
+        .collect();
+    let line = format!("parked for a denied elevation: {}", gapped.join("; "));
+    if let Err(e) = shift_log::append(site, &line) {
+        eprintln!("start-shift: the shift log was not written: {e}");
+    }
     Ok(())
 }
 

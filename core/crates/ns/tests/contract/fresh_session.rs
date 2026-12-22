@@ -1,7 +1,8 @@
 //! `ns start-preflight` says how big the conversation Start runs in has grown, by its host's own
 //! record of it, beside `shift.freshSessionAboveTokens`: above it, Start offers a fresh session
 //! before anything else. A host whose record gives no reading gets no line, and the line never
-//! changes whether the shift may arm. A yes starts the worker on the agent the offer named.
+//! changes whether the shift may arm. A yes parks each need an open item's elevation is denied
+//! for, then starts the worker on the agent the offer named.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -344,10 +345,11 @@ fn an_offer_for_a_shift_with_no_main_line_names_the_conversations_model_beside_a
     assert_eq!(size_lines(&said), [ABOVE_150000], "{said}");
 }
 
-/// A stand-in Claude Code that keeps its command line under the home, and stays a moment, as a
-/// worker that started does.
+/// A stand-in Claude Code that keeps a copy of the shifts as it found them and its command line
+/// under the home, and stays a moment, as a worker that started does.
 #[cfg(unix)]
 const RECORDING_CLAUDE: &str = "[ \"$1\" = --version ] && exit 0
+cp -R \"$HOME/../.nightshift/shifts\" \"$HOME/shifts-at-start\"
 printf '%s\\n' \"$@\" > \"$HOME/worker-args\"
 cat > /dev/null
 sleep 3
@@ -476,6 +478,107 @@ fn a_fresh_session_whose_preflight_refuses_is_not_started() {
             "no worker was started: {said}"
         );
     }
+}
+
+/// A site ready for the background whose rules deny containers and global packages, with an item
+/// that needs each beside one that needs neither.
+#[cfg(unix)]
+fn with_denied_needs(name: &str) -> Fixture {
+    let f = ready_for_the_background(name);
+    let path = f.project.join(".nightshift/rules.json");
+    let mut rules: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&path).expect("the rules")).expect("their JSON");
+    rules["elevation"]["containers"]["policy"] = "deny".into();
+    rules["elevation"]["global-packages"]["policy"] = "deny".into();
+    f.file("rules.json", &format!("{rules:#}\n"));
+    f.file(
+        "shifts/night/punch-list.md",
+        "# Punch List — Bank import\n\n## Items\n\n\
+         - [ ] **1. Import the bank file.** <!-- id: aa11 -->\n\
+         - [ ] **2. Start the bank's test database.** <!-- id: bb22 -->\n  - Run `docker compose up -d`.\n\
+         - [ ] **3. Install the statement parser.** <!-- id: cc33 -->\n  - Run `npm install -g bank-statement-parser`.\n",
+    );
+    f
+}
+
+/// The items `with_denied_needs` gives, by the names they are parked under.
+#[cfg(unix)]
+const DATABASE: &str = "2. Start the bank's test database.";
+#[cfg(unix)]
+const PARSER: &str = "3. Install the statement parser.";
+
+/// A yes parks each need an open item's elevation is denied for, as `ns park-needs` parks it, says
+/// so, and lists the gapped items in the shift log, before its worker starts: the worker finds both.
+#[cfg(unix)]
+#[test]
+fn a_fresh_session_in_the_background_finds_the_denied_needs_parked() {
+    let f = with_denied_needs("fresh-yes-needs");
+    let (said, code) = start_in_the_background(&f, &["--shift", "night", "--host", "claude"]);
+    assert_eq!(code, 0, "{said}");
+    for parked in [
+        format!("ok parked containers: {DATABASE}"),
+        format!("ok parked global-packages: {PARSER}"),
+    ] {
+        assert!(said.lines().any(|l| l == parked), "{parked} in {said}");
+    }
+    worker_args(&f);
+    let found = home(&f).join("shifts-at-start/night");
+    let mut decisions: Vec<String> = fs::read_dir(found.join("inbox/decisions"))
+        .expect("the decisions the worker found")
+        .map(|file| {
+            let text = fs::read_to_string(file.expect("a decision").path()).expect("its text");
+            nightshift_domain::decision::bullet(&text)
+        })
+        .collect();
+    decisions.sort();
+    let entry = |category: &str, title: &str| {
+        format!(
+            "- **needs allowance: {category}** — item \"{title}\" needs the {category} elevation \
+             category, which is denied for this shift. Default: parked, worked last if the owner \
+             allows it before then.\n"
+        )
+    };
+    assert_eq!(
+        decisions,
+        [
+            entry("containers", DATABASE),
+            entry("global-packages", PARSER)
+        ]
+    );
+    let log = fs::read_to_string(found.join("runtime/shift-log.md"))
+        .expect("the shift log the worker found");
+    let gapped = format!(
+        "parked for a denied elevation: {DATABASE} (containers); {PARSER} (global-packages)"
+    );
+    assert!(
+        log.lines().any(|l| l.ends_with(&gapped)),
+        "{gapped} in {log}"
+    );
+}
+
+/// A need that cannot be parked stops the start in the background, the reason said, before any
+/// worker is started.
+#[cfg(unix)]
+#[test]
+fn a_fresh_session_whose_needs_cannot_be_parked_is_not_started() {
+    let f = with_denied_needs("fresh-yes-unparked");
+    let elsewhere = f.project.join("elsewhere");
+    let inbox = f.project.join(".nightshift/shifts/night/inbox");
+    for folder in [&elsewhere, &inbox] {
+        fs::create_dir_all(folder).expect("a folder");
+    }
+    crate::support::symlink(&elsewhere, &inbox.join("decisions"));
+    let (said, code) = start_in_the_background(&f, &["--shift", "night", "--host", "claude"]);
+    assert_eq!(code, 1, "{said}");
+    assert!(
+        said.lines().any(|l| l.starts_with("refuse parking-lot ")
+            && l.ends_with("the decisions folder is a link")),
+        "{said}"
+    );
+    assert!(
+        !home(&f).join("worker-args").exists(),
+        "no worker was started: {said}"
+    );
 }
 
 #[test]
