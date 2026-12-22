@@ -1,4 +1,4 @@
-import { type Authority, type Ballot, type Choice, type CompetitionHappening, type Decider, DECIDERS, FINDINGS, type Outcome, type Recommendation, type Revisions, type Strategy, STRATEGIES, type Vote } from "@contracts/timeline";
+import { type Authority, type Ballot, type Choice, type CompetitionHappening, type Decider, DECIDERS, FINDINGS, type Outcome, type Recommendation, type Revisions, type Strategy, type Vote } from "@contracts/timeline";
 
 /** One recorded moment of a competition, at its shift time in milliseconds. */
 export type CompetitionStep = { readonly at: number } & CompetitionHappening;
@@ -126,6 +126,9 @@ const ballotOf = (judge: number, cast: readonly (StepOf<"ballot"> & { readonly r
   return { judge, status: BALLOTS.shown, vote: "choice" in ballot ? { choice: ballot.choice } : { ranking: ballot.ranking }, since: Math.max(standing.at, revealedAt) };
 };
 
+/** A count as it is told: where nothing is put to a vote there is no round to tell, also when an older record holds one. */
+const toldOf = (outcome: Outcome): Outcome => (outcome.finding === FINDINGS.notPutToVote ? { ...outcome, rounds: [] } : outcome);
+
 const pendingOn: Readonly<Record<Authority, Decider>> = { verdict: DECIDERS.vote, coordinator: DECIDERS.coordinator, owner: DECIDERS.owner };
 
 const resolutionOf = (verdict: StepOf<"verdict"> | undefined, recommended: StepOf<"recommended"> | undefined, outcome: Outcome | null): Resolution => {
@@ -161,7 +164,7 @@ export const competitionAt = (record: CompetitionRecord, clock: CompetitionClock
   const leftOut = new Set(past.filter(isOf("withoutJudge")).filter((step) => step.place > changed).map(({ judge }) => judge));
   const ballots = record.judges.map((judge) => ballotOf(judge, cast, revealedAt, leftOut.has(judge)));
 
-  const current = counted !== undefined && counted.place > Math.max(changed, lastBallot) ? counted.outcome : null;
+  const current = counted !== undefined && counted.place > Math.max(changed, lastBallot) ? toldOf(counted.outcome) : null;
   const outcome = revealed ? current : null;
   const lastOf = <K extends "verdict" | "recommended">(kind: K) => past.findLast((step): step is Placed<StepOf<K>> => step.kind === kind && step.place > changed);
   const resolution = resolutionOf(lastOf("verdict"), lastOf("recommended"), outcome);
@@ -188,6 +191,9 @@ export const competitionAt = (record: CompetitionRecord, clock: CompetitionClock
 /** Every candidate a choice takes work from, by number; more than one is a combined result. */
 export const sharersOf = ({ winner, parts }: Choice): readonly number[] => (winner === null ? [] : [...new Set([winner, ...parts])].sort((left, right) => left - right));
 
+/** What a Judge gives by each strategy, as the words name it: a vote, or a recommendation where the Coordinator decides. */
+export const GIVEN = { coordinator: "advice", majority: "ballot", ranked: "ballot" } as const satisfies Readonly<Record<Strategy, string>>;
+
 /** One fact about a competition, for whoever reads rather than watches: `floor.competition.<fact>` words it. */
 export interface CompetitionFact {
   readonly fact: FactKey;
@@ -196,7 +202,7 @@ export interface CompetitionFact {
 }
 export type FactKey =
   | "presenting" | "unpresented" | "presented" | "withdrawn"
-  | "ballot.none" | "ballot.sealed" | "ballot.stale" | "ballot.invalid" | "ballot.leftOut" | "ballot.choice" | "ballot.ranking" | "ballot.recommends"
+  | `${(typeof GIVEN)[Strategy]}.${Exclude<BallotStatus, "shown" | "leftOut"> | "choice"}` | "ballot.ranking" | "leftOut"
   | "total" | "eliminated" | "transfer" | "needed"
   | "noMajority" | "tied" | "noValidBallots"
   | `recommended.${Recommendation["by"]}` | "recommendedCombined" | `pending.${Decider}`
@@ -206,9 +212,10 @@ const listed = (numbers: readonly number[]): string => numbers.join(", ");
 
 const ballotFact = (ballot: BallotState, strategy: Strategy): CompetitionFact => {
   const { judge } = ballot;
-  if (ballot.status !== BALLOTS.shown) return { fact: `ballot.${ballot.status}`, values: { judge } };
+  if (ballot.status === BALLOTS.leftOut) return { fact: "leftOut", values: { judge } };
+  if (ballot.status !== BALLOTS.shown) return { fact: `${GIVEN[strategy]}.${ballot.status}`, values: { judge } };
   if ("ranking" in ballot.vote) return { fact: "ballot.ranking", values: { judge, candidates: listed(ballot.vote.ranking) } };
-  return { fact: strategy === STRATEGIES.coordinator ? "ballot.recommends" : "ballot.choice", values: { judge, candidate: ballot.vote.choice } };
+  return { fact: `${GIVEN[strategy]}.choice`, values: { judge, candidate: ballot.vote.choice } };
 };
 
 const countFacts = ({ finding, needed, rounds, tied }: Outcome): readonly CompetitionFact[] => [

@@ -136,6 +136,23 @@ describe("an item's competition on its shift's page", () => {
     expect(screen.getAllByTestId("competition-judge")).toHaveLength(3);
   });
 
+  it("tells what the Judges recommend where the Coordinator decides, and never of a counted vote", async () => {
+    const examined = [1, 2].map((number) => ({ number, revisions: { shop: `r${String(number)}` } }));
+    const advice = voted({
+      strategy: "coordinator",
+      candidates: examined,
+      ballots: [1, 3].map((judge) => ({ judge, choice: 2, examined })),
+      outcome: { finding: "not-put-to-vote", winner: null, tied: [], authority: "coordinator", needed: null, rounds: [{ totals: [{ candidate: 1, votes: 0 }, { candidate: 2, votes: 2 }], eliminated: null, transfers: [] }], missing: [2], setAside: [] },
+      settled: { by: "coordinator", candidate: 1, with: [] },
+    });
+    renderWithProviders(<Competitions projectId="p1" shift={shiftWith([{ ...COMPETITION, strategy: "coordinator", judging: advice }])} />);
+    const told = await screen.findByTestId("competition-votes");
+    expect(told).toHaveTextContent("Judge 1 recommends candidate 2.");
+    expect(told).toHaveTextContent("Judge 2 has not recommended a candidate.");
+    expect(told).toHaveTextContent("Candidate 1 wins.");
+    expect(told).not.toHaveTextContent(/vote|round/i);
+  });
+
   it("names no winner while a Judge has not voted", async () => {
     const some = voted();
     renderWithProviders(<Competitions projectId="p1" shift={shiftWith([{ ...COMPETITION, strategy: "ranked", judging: { ...some, ballots: some.ballots.slice(0, 2), settled: null } }])} />);

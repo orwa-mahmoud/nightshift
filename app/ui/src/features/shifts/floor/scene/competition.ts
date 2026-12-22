@@ -1,5 +1,5 @@
 import { Group, MathUtils, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, type Sprite, Vector3 } from "three";
-import type { Vote } from "@contracts/timeline";
+import type { Strategy, Vote } from "@contracts/timeline";
 import { BALLOTS, type BallotState, type CandidateState, type CompetitionClock, type CompetitionFact, type CompetitionRecord, type CompetitionState, competitionAt, PHASES, resolutionFacts, sharersOf } from "./competition-state";
 import type { Spot } from "./energy-route";
 import { type Expression, EXPRESSIONS } from "./figure";
@@ -58,8 +58,8 @@ export interface BoardWords {
   readonly say: (fact: CompetitionFact) => string;
   /** A Judge by its number. */
   readonly judge: (number: number) => string;
-  /** What stands in for a vote that is not on show. */
-  readonly ballot: (status: Exclude<BallotState["status"], "shown">) => string;
+  /** What stands in for a vote or a recommendation that is not on show. */
+  readonly ballot: (status: Exclude<BallotState["status"], "shown">, strategy: Strategy) => string;
 }
 
 /** The board stands behind the Judges on tall posts: it clears their names, and those at the desk behind it. */
@@ -172,7 +172,7 @@ const boardView = (state: CompetitionState, { say, judge, ballot: standing }: Bo
   candidates: state.candidates.map(({ number, presented, eliminated }) => ({ number, presented: presented !== null, out: eliminated !== null })),
   presenting: state.presenting,
   ballots: state.ballots.map((ballot) => {
-    if (ballot.status !== BALLOTS.shown) return { judge: judge(ballot.judge), mark: standing(ballot.status), order: [] };
+    if (ballot.status !== BALLOTS.shown) return { judge: judge(ballot.judge), mark: standing(ballot.status, state.strategy), order: [] };
     return { judge: judge(ballot.judge), mark: null, order: "ranking" in ballot.vote ? ballot.vote.ranking : [ballot.vote.choice] };
   }),
   rounds: (state.outcome?.rounds ?? []).map(({ totals, eliminated, transfers }) => ({ totals, eliminated, transfers: transfers.map((each) => ({ judge: judge(each.judge), to: each.to })) })),

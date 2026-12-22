@@ -4,6 +4,7 @@ import { MINUTE_MS } from "@core/time";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { minutesOf } from "./activity";
+import { GIVEN } from "./scene/competition-state";
 import { energyWords } from "./scene/energy-words";
 import type { SceneWords } from "./scene/shows";
 
@@ -25,7 +26,7 @@ export const useSceneWords = (): SceneWords => {
     return {
       energy: energyWords(t, language),
       judge: (number) => t("floor.roles.judge", { lane: number }),
-      ballot: (status) => t(`floor.competition.standing.${status}`),
+      ballot: (status, strategy) => t(`floor.competition.standing.${GIVEN[strategy]}.${status}`),
       say: ({ fact, values }) => t(`floor.competition.${fact}`, values),
       allowance: (host, number) => [tAgents(`hosts.${host}`, { defaultValue: host }), number === null ? "" : String(number)].join(" ").trim(),
       window: (limit, window) => (limit === "" ? windowName(window) : `${limit} · ${windowName(window)}`),

@@ -187,10 +187,16 @@
         "stale": "Judge {{judge}} voted before the candidates changed and has to vote again.",
         "invalid": "The ballot of Judge {{judge}} does not count.",
         "choice": "Judge {{judge}} votes for candidate {{candidate}}.",
-        "ranking": "Judge {{judge}} ranks the candidates in this order: {{candidates}}.",
-        "recommends": "Judge {{judge}} recommends candidate {{candidate}}.",
-        "leftOut": "The Coordinator goes on without Judge {{judge}}."
+        "ranking": "Judge {{judge}} ranks the candidates in this order: {{candidates}}."
       },
+      "advice": {
+        "none": "Judge {{judge}} has not recommended a candidate.",
+        "sealed": "Judge {{judge}} has recommended a candidate. Recommendations open once every candidate is presented.",
+        "stale": "Judge {{judge}} recommended a candidate before the candidates changed and has to recommend again.",
+        "invalid": "The recommendation of Judge {{judge}} does not count.",
+        "choice": "Judge {{judge}} recommends candidate {{candidate}}."
+      },
+      "leftOut": "The Coordinator goes on without Judge {{judge}}.",
       "total": "Round {{round}}, candidate {{candidate}}, votes: {{votes}}.",
       "eliminated": "Candidate {{candidate}} is eliminated after round {{round}}.",
       "transfer": "The vote of Judge {{judge}} moves to candidate {{candidate}}.",
@@ -218,11 +224,20 @@
       "noWinner": "No candidate was chosen.",
       "voteDiffers": "The vote had favoured candidate {{candidate}}.",
       "standing": {
-        "none": "No vote",
-        "sealed": "Voted",
-        "stale": "Vote again",
-        "invalid": "Not counted",
-        "leftOut": "Left out"
+        "ballot": {
+          "none": "No vote",
+          "sealed": "Voted",
+          "stale": "Vote again",
+          "invalid": "Not counted",
+          "leftOut": "Left out"
+        },
+        "advice": {
+          "none": "No recommendation",
+          "sealed": "Recommended",
+          "stale": "Recommend again",
+          "invalid": "Not counted",
+          "leftOut": "Left out"
+        }
       },
       "withdrawn": "No longer in it: {{candidates}}."
     },
@@ -257,8 +272,9 @@
       "presented": "Presented",
       "revised": "Revised",
       "withdrawn": "Out of the competition",
-      "withoutJudge": "Goes on without a vote",
+      "withoutJudge": "Goes on without this Judge",
       "ballot": "Voted",
+      "advice": "Recommended a candidate",
       "recommended": "Recommendation",
       "verdict": "Final verdict"
     }
@@ -543,7 +559,8 @@
       "majority": "Majority vote",
       "ranked": "Ranked voting"
     },
-    "votes": "Votes and rounds"
+    "votes": "Votes and rounds",
+    "advice": "What the Judges recommend"
   },
   "waitingChanges": {
     "title": "An agent asks for a change",

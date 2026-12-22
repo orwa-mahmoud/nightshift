@@ -746,6 +746,12 @@ fn judges_of_an_older_plan_recommend_and_the_coordinator_decides() {
         shown.contains("count The Judges only recommend."),
         "{shown}"
     );
+    let (counted, code) = competition(&f, &["count"]);
+    assert_eq!(code, 0, "{counted}");
+    assert!(
+        counted.starts_with("count Judge 1 recommends candidate 2.\ncount Judge 2 recommends candidate 2.\ncount The Judges only recommend.\nnext the Coordinator decides"),
+        "{counted}"
+    );
     // The earlier way for a Judge to give its word is taken from that Judge, under its own number.
     let (out, code) = competition_as(
         &f,
@@ -797,6 +803,14 @@ fn judges_of_an_older_plan_recommend_and_the_coordinator_decides() {
         out.contains("Candidate 1 was taken, by the coordinator"),
         "{out}"
     );
+    assert!(
+        out.contains("| Judge | On | Recommendation | Why |"),
+        "{out}"
+    );
+    // Nothing was put to a vote, so no round of one is told.
+    for told in [&shown, &counted, &out] {
+        assert!(!told.contains("Round 1"), "{told}");
+    }
 }
 
 #[test]

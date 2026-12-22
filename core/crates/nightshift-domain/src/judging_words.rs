@@ -148,9 +148,27 @@ impl Outcome {
 }
 
 impl Judging {
+    /// What the ballots came to, a line each: every round of a vote, or what each Judge recommends
+    /// where there is none, then the finding.
+    #[must_use]
+    pub fn count_words(&self, outcome: &Outcome) -> Vec<String> {
+        let recommended = self.judges.keys().filter_map(|judge| {
+            let ballot = self.standing(*judge)?;
+            Some(format!("Judge {judge} recommends {}.", ballot.vote.words()))
+        });
+        let mut out = if self.strategy.is_vote() {
+            outcome.rounds_words()
+        } else {
+            recommended.collect()
+        };
+        out.push(outcome.words());
+        out
+    }
+
     /// Where the ballot of `judge` stands: its vote, or why it has none that counts.
     #[must_use]
     pub fn ballot_words(&self, judge: usize) -> String {
+        let given = self.strategy.gives();
         if let Some(ballot) = self.standing(judge) {
             let vote = ballot.vote.words();
             return if ballot.by_coordinator {
@@ -160,12 +178,12 @@ impl Judging {
             };
         }
         if self.without.contains_key(&judge) {
-            return "no vote, the Coordinator went on without it".to_owned();
+            return format!("no {given}, the Coordinator went on without it");
         }
         let last = self.ballots.iter().rev().find(|b| b.judge == judge);
         last.and_then(|b| self.check(b).err())
-            .map_or("no vote".to_owned(), |why| {
-                format!("no vote that counts: {why}")
+            .map_or(format!("no {given}"), |why| {
+                format!("no {given} that counts: {why}")
             })
     }
 

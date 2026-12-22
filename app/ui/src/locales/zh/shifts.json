@@ -184,10 +184,16 @@
         "stale": "评委 {{judge}} 投票后候选方案有变动，需要重新投票。",
         "invalid": "评委 {{judge}} 的选票无效。",
         "choice": "评委 {{judge}} 投给候选方案 {{candidate}}。",
-        "ranking": "评委 {{judge}} 的排序：{{candidates}}。",
-        "recommends": "评委 {{judge}} 推荐候选方案 {{candidate}}。",
-        "leftOut": "协调者不等评委 {{judge}}，继续进行。"
+        "ranking": "评委 {{judge}} 的排序：{{candidates}}。"
       },
+      "advice": {
+        "none": "评委 {{judge}} 尚未推荐候选方案。",
+        "sealed": "评委 {{judge}} 已作出推荐。全部候选方案展示后才公开推荐。",
+        "stale": "评委 {{judge}} 推荐后候选方案有变动，需要重新推荐。",
+        "invalid": "评委 {{judge}} 的推荐无效。",
+        "choice": "评委 {{judge}} 推荐候选方案 {{candidate}}。"
+      },
+      "leftOut": "协调者不等评委 {{judge}}，继续进行。",
       "total": "第 {{round}} 轮，候选方案 {{candidate}}，票数：{{votes}}。",
       "eliminated": "候选方案 {{candidate}} 在第 {{round}} 轮后被淘汰。",
       "transfer": "评委 {{judge}} 的票转给候选方案 {{candidate}}。",
@@ -215,11 +221,20 @@
       "noWinner": "没有选出候选方案。",
       "voteDiffers": "投票曾倾向于候选方案 {{candidate}}。",
       "standing": {
-        "none": "未投票",
-        "sealed": "已投票",
-        "stale": "需要重新投票",
-        "invalid": "无效",
-        "leftOut": "未参与"
+        "ballot": {
+          "none": "未投票",
+          "sealed": "已投票",
+          "stale": "需要重新投票",
+          "invalid": "无效",
+          "leftOut": "未参与"
+        },
+        "advice": {
+          "none": "未推荐",
+          "sealed": "已推荐",
+          "stale": "需要重新推荐",
+          "invalid": "无效",
+          "leftOut": "未参与"
+        }
       },
       "withdrawn": "已退出：{{candidates}}。"
     },
@@ -254,8 +269,9 @@
       "presented": "已展示",
       "revised": "已修订",
       "withdrawn": "退出竞赛",
-      "withoutJudge": "不等投票继续",
+      "withoutJudge": "不等这位评委，继续进行",
       "ballot": "已投票",
+      "advice": "已推荐候选方案",
       "recommended": "推荐",
       "verdict": "最终裁定"
     }
@@ -535,7 +551,8 @@
       "majority": "多数投票",
       "ranked": "排序投票"
     },
-    "votes": "投票和轮次"
+    "votes": "投票和轮次",
+    "advice": "评委的推荐"
   },
   "waitingChanges": {
     "title": "有智能体请求更改",

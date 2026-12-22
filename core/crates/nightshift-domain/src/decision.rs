@@ -301,7 +301,7 @@ pub fn tags_of(field: &str) -> Vec<String> {
 }
 
 /// `text` as a person starts a sentence with it.
-fn capitalised(text: &str) -> String {
+pub(crate) fn capitalised(text: &str) -> String {
     let mut chars = text.chars();
     chars
         .next()

@@ -23,6 +23,7 @@ const STEP_MARKS: Readonly<Record<StepWord, Mark>> = {
   withdrawn: { colour: "gray", icon: IconUserMinus },
   withoutJudge: { colour: "gray", icon: IconUserMinus },
   ballot: { colour: "violet", icon: IconCheck },
+  advice: { colour: "violet", icon: IconThumbUp },
   recommended: { colour: "violet", icon: IconThumbUp },
   verdict: { colour: "yellow", icon: IconTrophy },
 };
