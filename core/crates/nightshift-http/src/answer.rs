@@ -41,8 +41,8 @@ impl Answer {
         Self::json(status, &body)
     }
 
-    /// The contract's error answer for a refusal a page words in the reader's language: its English,
-    /// and what the page words it from.
+    /// The contract's error answer for a refusal a page words in the reader's language: its
+    /// English, and what the page words it from.
     #[must_use]
     pub fn refusal(status: u16, code: &str, why: &Said) -> Self {
         let body = json!({ "error": code, "detail": why.text, "words": why.words.json() });
