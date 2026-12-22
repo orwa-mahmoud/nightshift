@@ -309,6 +309,7 @@
     "proposal": {
       "by": "提案者: {{by}}",
       "target": "対象: {{target}}",
+      "targetGone": "対象: {{target}}（計画にはもうありません）",
       "disagreement": "意見の相違",
       "earlier": "{{title}} を前へ",
       "later": "{{title}} を後へ",
@@ -380,6 +381,8 @@
       "scope": "対象",
       "target": "見出しまたは項目",
       "targetHint": "変更する計画の見出し、または項目です。",
+      "targetPick": "見出しまたは項目を選択",
+      "noTarget": "計画にその見出しや項目はありません。",
       "text": "提案",
       "textHints": {
         "idea": "計画に入る形で、新しい項目を書きます。",

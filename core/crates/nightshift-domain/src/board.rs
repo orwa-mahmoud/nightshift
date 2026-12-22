@@ -17,6 +17,7 @@ mod asking;
 mod plan_changes;
 mod request;
 mod sequence;
+mod target;
 
 pub use asking::{
     ask, ask_stance, edits_of, idea_item, into_plan, missing_from, stance, Markers, STANCE_LINE,
@@ -1053,6 +1054,49 @@ mod tests {
         )
         .unwrap_err()
         .contains("boardRevision"));
+    }
+
+    #[test]
+    fn a_proposal_about_a_section_names_a_part_the_plan_has() {
+        let about = |scope: Scope, target: Option<&str>| {
+            Change::Add {
+                title: "Care".into(),
+                text: "x".into(),
+                scope,
+                target: target.map(str::to_owned),
+            }
+            .on_plan(PLAN)
+            .map(|change| {
+                let Change::Add { target, .. } = change else {
+                    panic!("a proposal is still added")
+                };
+                target
+            })
+        };
+        for (named, part) in [
+            ("Shift contract", "Shift contract"),
+            ("## shift contract", "Shift contract"),
+            ("bb22", "bb22"),
+            ("2", "bb22"),
+        ] {
+            assert_eq!(
+                about(Scope::Section, Some(named)),
+                Ok(Some(part.to_owned())),
+                "{named}"
+            );
+        }
+        assert_eq!(about(Scope::Idea, None), Ok(None));
+        for (scope, wrong) in [
+            (Scope::Section, Some("Shift contrat")),
+            (Scope::Section, None),
+            (Scope::Idea, Some("cc33")),
+        ] {
+            let why = about(scope, wrong).expect_err("the plan has no such part");
+            assert!(
+                why.contains("Shift contract") && why.contains("aa11 (1. Keep the heading.)"),
+                "the refusal lists what the plan has: {why}"
+            );
+        }
     }
 
     #[test]

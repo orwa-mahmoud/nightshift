@@ -309,6 +309,7 @@
     "proposal": {
       "by": "由 {{by}} 提出",
       "target": "关于{{target}}",
+      "targetGone": "关于{{target}}（计划中已没有它）",
       "disagreement": "有分歧",
       "earlier": "将“{{title}}”提前",
       "later": "将“{{title}}”推后",
@@ -380,6 +381,8 @@
       "scope": "关于",
       "target": "标题或条目",
       "targetHint": "要更改的计划标题或条目。",
+      "targetPick": "选择标题或条目",
+      "noTarget": "计划中没有这样的标题或条目。",
       "text": "提案",
       "textHints": {
         "idea": "新条目在计划中的写法。",

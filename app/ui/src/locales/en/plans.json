@@ -309,6 +309,7 @@
     "proposal": {
       "by": "Put on the board by {{by}}",
       "target": "About {{target}}",
+      "targetGone": "About {{target}}, which the plan no longer has",
       "disagreement": "Disagreement",
       "earlier": "Move {{title}} earlier",
       "later": "Move {{title}} later",
@@ -381,6 +382,8 @@
       "scope": "About",
       "target": "Heading or item",
       "targetHint": "The heading or the item of the plan it changes.",
+      "targetPick": "Pick a heading or an item",
+      "noTarget": "The plan has no heading or item called that.",
       "text": "Proposal",
       "textHints": {
         "idea": "The new item, as it would read in the plan.",

@@ -252,6 +252,28 @@ describe("the plan's proposal board", () => {
     expect(changes).toHaveLength(11);
   });
 
+  it("takes the part of the plan a proposal is about from the plan's own headings and items", async () => {
+    plan = { ...PLAN, sections: [{ heading: "Shift contract", text: "- Work.", revision: "s1" }] };
+    board = { ...BOARD, proposals: [proposalOf("p1", "Cache", 0, { scope: "section", target: "aa11" }), proposalOf("p2", "Search", 1, { scope: "section", target: "zz99" })] };
+    start();
+    await openBoard();
+    // An item reads by its title, and one the plan lost is said to be gone.
+    expect((await card("p1")).getByText(/About 1\. Keep this\./)).toBeInTheDocument();
+    expect((await card("p2")).getByText(/About zz99, which the plan no longer has/)).toBeInTheDocument();
+
+    await userEvent.type(screen.getByRole("textbox", { name: "Title" }), "Care");
+    await userEvent.type(screen.getByRole("textbox", { name: /^Proposal/ }), "Work with care.");
+    await pick("About", "Section");
+    const put = screen.getByRole("button", { name: "Put on the board" });
+    await userEvent.type(screen.getByRole("combobox", { name: "Heading or item" }), "Shift contrat");
+    expect(screen.getByText("The plan has no heading or item called that.")).toBeInTheDocument();
+    expect(put).toBeDisabled();
+    await userEvent.clear(screen.getByRole("combobox", { name: "Heading or item" }));
+    await userEvent.click(await screen.findByRole("option", { name: "1. Keep this." }));
+    await userEvent.click(put);
+    await waitFor(() => { expect(lastChange()).toEqual({ op: "add", title: "Care", text: "Work with care.", scope: "section", target: "aa11", boardRevision: 7 }); });
+  });
+
   it("lets the assistant make the same changes through the catalog", async () => {
     const { catalog } = start();
     await openBoard();

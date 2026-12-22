@@ -10,6 +10,7 @@ import { startSeatOfChoice } from "../api";
 import { optionalTexts } from "../council/requests";
 import { changeBoard, refusalOf } from "./api";
 import { type BoardEdit, modeArgument, scopeArgument, STAGES, stageArgument, stagesArgument, stateArgument } from "./requests";
+import type { PlanParts } from "./target";
 
 /**
  * Sends one change to the board, made from the board revision the screen holds, and keeps the
@@ -55,9 +56,10 @@ const optionalText = (args: Readonly<Record<string, unknown>>, name: string): st
 };
 
 /** The board's changes for the assistant, the same ones the screen's controls send. */
-export const useBoardActions = (board: BoardDetail | undefined, change: BoardChanger, startValues: readonly string[]) => {
+export const useBoardActions = (board: BoardDetail | undefined, change: BoardChanger, startValues: readonly string[], parts: PlanParts | null) => {
   const ids = board?.proposals.map((proposal) => proposal.id) ?? [];
   const idArg = { type: "string" as const, enum: enumOf(ids), description: "The proposal's id." };
+  const partValues = parts === null ? [] : [...parts.headings, ...parts.items].map((part) => part.value);
   const known = board !== undefined;
   const hasProposals = ids.length > 0;
   const planRevision = board?.planRevision ?? null;
@@ -79,7 +81,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
         kind: write,
         description: "Put a proposal on the open plan's board, apart from the plan: an idea (a new item), a section of the plan (its target is the heading or item id), or the whole plan. A section or plan proposal is written as the edits it makes.",
         arguments: object(
-          { title: { type: "string", description: "What the proposal is called." }, text: { type: "string", description: "The proposal: a new item's text, or the edits it makes." }, scope: { type: "string", enum: Object.values(PROPOSAL_SCOPES), description: "What it is about." }, target: { type: "string", description: "For a section: the plan heading or item id." } },
+          { title: { type: "string", description: "What the proposal is called." }, text: { type: "string", description: "The proposal: a new item's text, or the edits it makes." }, scope: { type: "string", enum: Object.values(PROPOSAL_SCOPES), description: "What it is about." }, target: { type: "string", enum: enumOf(partValues), description: "The heading or item id it changes; a section proposal always names one." } },
           ["title", "text", "scope"],
         ),
       },
@@ -89,7 +91,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
         return change({ op: "add", title: requiredTextArgument(args, "title"), text: requiredTextArgument(args, "text"), scope: scopeArgument(args.scope), ...(target === undefined ? {} : { target }) });
       },
     }),
-    [change, known],
+    [change, known, partValues.join("|")],
   );
 
   useAction(

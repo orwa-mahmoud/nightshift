@@ -15,6 +15,7 @@ import { BoardProblem } from "./BoardProblem";
 import { CompareRevisions } from "./CompareRevisions";
 import { PositionBadge } from "./PositionBadge";
 import { authorIn, latestAnswers, latestRevision, nextStage, STAGES, stagesOf, withEditBlock, writtenAsEdits } from "./requests";
+import { partName, type PlanParts } from "./target";
 import type { BoardChanger } from "./use-board";
 import { WorkflowEditor } from "./WorkflowEditor";
 import { InlineText } from "@shared/markdown/InlineText";
@@ -102,10 +103,12 @@ const ReviseForm = ({ proposal, change, onDone }: Readonly<{ proposal: Proposal;
  * makes to it: move it, revise it, route it, compare its revisions, set its own stages, accept it
  * into the plan, keep it for later or set it aside.
  */
-export const ProposalCard = ({ board, proposal, participants, change, earlier, later, selected, onSelect }: Readonly<{
+export const ProposalCard = ({ board, proposal, participants, parts, change, earlier, later, selected, onSelect }: Readonly<{
   board: BoardDetail;
   proposal: Proposal;
   participants: readonly CouncilParticipant[];
+  /** What the plan has for a proposal to be about; null until it is read. */
+  parts: PlanParts | null;
   change: BoardChanger;
   /** The proposals just before and after it on the board, whose places a move takes. */
   earlier: Proposal | null;
@@ -124,6 +127,10 @@ export const ProposalCard = ({ board, proposal, participants, change, earlier, l
   const inFlight = proposal.routes.filter((route) => route.waiting.length > 0);
   const combinedInto = proposal.combinedInto === null ? null : (board.proposals.find((other) => other.id === proposal.combinedInto)?.title ?? proposal.combinedInto);
   const place = { title: proposal.title };
+  const aboutOf = (target: string): string => {
+    const name = parts === null ? target : partName(parts, target);
+    return name === null ? t("board.proposal.targetGone", { target }) : t("board.proposal.target", { target: name });
+  };
   const onTheBoard = proposal.state === PROPOSAL_STATES.open || proposal.state === PROPOSAL_STATES.later;
   const run = (send: () => Promise<unknown>) => { void call.run(send); };
   const toggle = (next: Panel) => { setPanel(panel === next ? null : next); };
@@ -139,7 +146,7 @@ export const ProposalCard = ({ board, proposal, participants, change, earlier, l
               </Text>
               <Text size="xs" c="dimmed">
                 {proposal.by === REQUESTER ? t("board.proposal.byYou") : t("board.proposal.by", { by: nameIn(participants, proposal.by) })}
-                {proposal.target !== null && ` · ${t("board.proposal.target", { target: proposal.target })}`}
+                {proposal.target !== null && ` · ${aboutOf(proposal.target)}`}
               </Text>
             </Stack>
           </Group>

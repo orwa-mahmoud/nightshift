@@ -21,6 +21,7 @@ import { LaunchPanel } from "./LaunchPanel";
 import { ProposalCard } from "./ProposalCard";
 import { offBoard, onBoard, withEditBlock, writtenAsEdits } from "./requests";
 import { SequencePreview } from "./SequencePreview";
+import { partName, partsOf, type PlanParts } from "./target";
 import { type BoardChanger, useBoardActions, useBoardChange } from "./use-board";
 import { WorkflowEditor } from "./WorkflowEditor";
 import { usePendingCall } from "@shared/hooks/use-pending-call";
@@ -37,53 +38,67 @@ const CouncilParticipants = ({ councilId, children }: Readonly<{ councilId: stri
 };
 
 /** A new proposal: one idea, a section of the plan, or the whole plan, kept apart from the plan until it is accepted. */
-const AddProposal = ({ change }: Readonly<{ change: BoardChanger }>) => {
+const AddProposal = ({ parts, change }: Readonly<{ /** What the plan has to be about; null until it is read. */ parts: PlanParts | null; change: BoardChanger }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const [scope, setScope] = useState<ProposalScope>(PROPOSAL_SCOPES.idea);
-  const [target, setTarget] = useState("");
+  const [picked, setPicked] = useState<string | null>(null);
   const call = usePendingCall("board.add");
-  const ready = title.trim() !== "" && text.trim() !== "" && (scope !== PROPOSAL_SCOPES.section || target.trim() !== "");
+  /** The part picked, while the plan still has it. */
+  const target = picked !== null && parts !== null && partName(parts, picked) !== null ? picked : null;
+  const isAboutPart = scope === PROPOSAL_SCOPES.section;
+  const ready = title.trim() !== "" && text.trim() !== "" && (!isAboutPart || target !== null);
+  const add = () => {
+    void call
+      .run(() => change({ op: "add", title: title.trim(), text, scope, ...(isAboutPart && target !== null ? { target } : {}) }))
+      .then((done) => {
+        if (!done) return;
+        setTitle("");
+        setText("");
+        setPicked(null);
+      });
+  };
   return (
-    <Stack gap="xs" data-testid="board-add">
-      <SimpleGrid cols={{ base: 1, sm: scope === PROPOSAL_SCOPES.section ? 3 : 2 }} spacing="xs" style={{ alignItems: "end" }}>
-        <TextInput label={t("board.add.title")} value={title} onChange={(event) => { setTitle(event.currentTarget.value); }} />
-        <Select
-          label={t("board.add.scope")}
-          data={SCOPES.map((value) => ({ value, label: t(`board.scopes.${value}`) }))}
-          value={scope}
-          onChange={(value) => { setScope(oneOf(SCOPES, value) ?? PROPOSAL_SCOPES.idea); }}
-          allowDeselect={false}
-        />
-        {scope === PROPOSAL_SCOPES.section && <TextInput label={t("board.add.target")} description={t("board.add.targetHint")} value={target} onChange={(event) => { setTarget(event.currentTarget.value); }} />}
-      </SimpleGrid>
-      <Textarea label={t("board.add.text")} description={t(`board.add.textHints.${scope}`)} value={text} onChange={(event) => { setText(event.currentTarget.value); }} autosize minRows={3} />
-      {writtenAsEdits(scope) && (
-        <Button size="xs" variant="subtle" style={{ alignSelf: "flex-start" }} onClick={() => { setText(withEditBlock(text)); }}>
-          {t("board.add.editBlock")}
+    <form onSubmit={(event) => { event.preventDefault(); if (ready) add(); }}>
+      <Stack gap="xs" data-testid="board-add">
+        <SimpleGrid cols={{ base: 1, sm: isAboutPart ? 3 : 2 }} spacing="xs" style={{ alignItems: "end" }}>
+          <TextInput label={t("board.add.title")} value={title} onChange={(event) => { setTitle(event.currentTarget.value); }} required dir="auto" />
+          <Select
+            label={t("board.add.scope")}
+            data={SCOPES.map((value) => ({ value, label: t(`board.scopes.${value}`) }))}
+            value={scope}
+            onChange={(value) => { setScope(oneOf(SCOPES, value) ?? PROPOSAL_SCOPES.idea); }}
+            allowDeselect={false}
+          />
+          {isAboutPart && (
+            <Select
+              label={t("board.add.target")}
+              placeholder={t("board.add.targetPick")}
+              description={t("board.add.targetHint")}
+              data={[{ group: t("contract"), items: parts?.headings ?? [] }, { group: t("items"), items: parts?.items ?? [] }].filter(({ items }) => items.length > 0)}
+              nothingFoundMessage={t("board.add.noTarget")}
+              value={target}
+              onChange={setPicked}
+              searchable
+              allowDeselect={false}
+              required
+              dir="auto"
+            />
+          )}
+        </SimpleGrid>
+        <Textarea label={t("board.add.text")} description={t(`board.add.textHints.${scope}`)} value={text} onChange={(event) => { setText(event.currentTarget.value); }} autosize minRows={3} required dir="auto" />
+        {writtenAsEdits(scope) && (
+          <Button size="xs" variant="subtle" style={{ alignSelf: "flex-start" }} onClick={() => { setText(withEditBlock(text)); }}>
+            {t("board.add.editBlock")}
+          </Button>
+        )}
+        <Button type="submit" size="xs" style={{ alignSelf: "flex-start" }} disabled={!ready} loading={call.pending}>
+          {t("board.add.go")}
         </Button>
-      )}
-      <Button
-        size="xs"
-        style={{ alignSelf: "flex-start" }}
-        disabled={!ready}
-        loading={call.pending}
-        onClick={() => {
-          void call
-            .run(() => change({ op: "add", title: title.trim(), text, scope, ...(scope === PROPOSAL_SCOPES.section ? { target: target.trim() } : {}) }))
-            .then((done) => {
-              if (!done) return;
-              setTitle("");
-              setText("");
-              setTarget("");
-            });
-        }}
-      >
-        {t("board.add.go")}
-      </Button>
-      <BoardProblem error={call.error} />
-    </Stack>
+        <BoardProblem error={call.error} />
+      </Stack>
+    </form>
   );
 };
 
@@ -93,22 +108,20 @@ const CombineForm = ({ ids, change, onDone }: Readonly<{ ids: readonly string[];
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const call = usePendingCall("board.combine");
+  const ready = title.trim() !== "" && text.trim() !== "";
+  const combine = () => { void call.run(() => change({ op: "combine", ids, title: title.trim(), text })).then((done) => { if (done) onDone(); }); };
   return (
-    <Stack gap="xs" data-testid="board-combine">
-      <Text size="xs" c="dimmed">{t("board.combine.hint", { count: ids.length })}</Text>
-      <TextInput label={t("board.combine.title")} value={title} onChange={(event) => { setTitle(event.currentTarget.value); }} />
-      <Textarea label={t("board.combine.text")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} autosize minRows={3} />
-      <Button
-        size="xs"
-        style={{ alignSelf: "flex-start" }}
-        disabled={ids.length < 2 || title.trim() === "" || text.trim() === ""}
-        loading={call.pending}
-        onClick={() => { void call.run(() => change({ op: "combine", ids, title: title.trim(), text })).then((done) => { if (done) onDone(); }); }}
-      >
-        {t("board.combine.go")}
-      </Button>
-      <BoardProblem error={call.error} />
-    </Stack>
+    <form onSubmit={(event) => { event.preventDefault(); if (ready) combine(); }}>
+      <Stack gap="xs" data-testid="board-combine">
+        <Text size="xs" c="dimmed">{t("board.combine.hint", { count: ids.length })}</Text>
+        <TextInput label={t("board.combine.title")} value={title} onChange={(event) => { setTitle(event.currentTarget.value); }} required dir="auto" />
+        <Textarea label={t("board.combine.text")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} autosize minRows={3} required dir="auto" />
+        <Button type="submit" size="xs" style={{ alignSelf: "flex-start" }} disabled={!ready} loading={call.pending}>
+          {t("board.combine.go")}
+        </Button>
+        <BoardProblem error={call.error} />
+      </Stack>
+    </form>
   );
 };
 
@@ -120,7 +133,8 @@ const BoardView = ({ projectId, board, participants, change }: Readonly<{ projec
   const workflow = usePendingCall("board.workflow");
   /** A dispatch runs on the agent's default connection, on an agent that works unattended. */
   const choices = useModelChoices({ needs: "shift", role: MODEL_ROLES.coordinator, projectId });
-  useBoardActions(board, change, choices.map((choice) => choice.value));
+  const parts = plan.data === undefined ? null : partsOf(plan.data.plan);
+  useBoardActions(board, change, choices.map((choice) => choice.value), parts);
   const shown = onBoard(board);
   const apart = offBoard(board);
   const ids = new Set(board.proposals.map((proposal) => proposal.id));
@@ -143,6 +157,7 @@ const BoardView = ({ projectId, board, participants, change }: Readonly<{ projec
               board={board}
               proposal={proposal}
               participants={participants}
+              parts={parts}
               change={change}
               earlier={shown[index - 1] ?? null}
               later={shown[index + 1] ?? null}
@@ -153,13 +168,13 @@ const BoardView = ({ projectId, board, participants, change }: Readonly<{ projec
         </Stack>
       )}
       {combining.length > 1 && <CombineForm key={combining.join("|")} ids={combining} change={change} onDone={() => { setPicked([]); }} />}
-      <AddProposal change={change} />
+      <AddProposal parts={parts} change={change} />
       {apart.length > 0 && (
         <>
           <Divider label={t("board.apart")} labelPosition="left" />
           <Stack gap="xs" data-testid="board-apart">
             {apart.map((proposal) => (
-              <ProposalCard key={proposal.id} board={board} proposal={proposal} participants={participants} change={change} earlier={null} later={null} />
+              <ProposalCard key={proposal.id} board={board} proposal={proposal} participants={participants} parts={parts} change={change} earlier={null} later={null} />
             ))}
           </Stack>
         </>
