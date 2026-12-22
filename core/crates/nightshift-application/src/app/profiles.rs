@@ -12,6 +12,7 @@ use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 
 use super::catalogs::CatalogsError;
+use super::contract::value;
 use super::plans::IN_THE_APP;
 use super::projects;
 
@@ -64,7 +65,7 @@ pub fn uses() -> Result<Value, CatalogsError> {
 /// the profiles catalog does not hold is refused with the keys it holds.
 ///
 /// # Errors
-/// The request is not one, the profile is not in the catalog, or the rules cannot be written.
+/// The request is not one, the profile is not in the catalog, or the rules refuse the change.
 pub fn choose(project: &Path, body: &Value) -> Result<Value, CatalogsError> {
     let site = site(project)?;
     let wanted = match body.get("profile") {
@@ -86,6 +87,9 @@ pub fn choose(project: &Path, body: &Value) -> Result<Value, CatalogsError> {
         Scope::Project,
         IN_THE_APP,
     )
-    .map_err(CatalogsError::Invalid)?;
+    .map_err(|detail| CatalogsError::Refused {
+        reason: value("CATALOG_REFUSALS", "refused").to_owned(),
+        detail,
+    })?;
     Ok(json!({ "profile": chosen(&site)? }))
 }
