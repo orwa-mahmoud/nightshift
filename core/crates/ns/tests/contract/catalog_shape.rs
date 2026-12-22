@@ -360,3 +360,25 @@ fn a_shift_entrys_ready_item_goes_into_a_plan_and_a_new_entry_starts_from_the_te
         .expect("the titled entry");
     assert!(named.starts_with("# My door photos — "), "{named}");
 }
+
+/// A copy of a template says in its first line what it was made from; an entry started from it is
+/// no copy of that file and does not repeat it.
+#[test]
+fn a_new_entry_leaves_out_the_line_that_says_what_its_template_was_made_from() {
+    let t = stock("shape-marked");
+    let own = format!("# My gate — ours{GATE}");
+    let marker = format!(
+        "<!-- nightshift-template: skills/nightshift/references/templates/gate-entry.md 0.62.1 {} -->",
+        "a".repeat(64)
+    );
+    t.fixture
+        .file("settings/gate.md", &format!("{marker}\n{own}"));
+    t.fixture.file(
+        "rules.json",
+        r#"{"catalogs": {"gates": {"template": ".nightshift/settings/gate.md"}}}"#,
+    );
+    let (out, err, code) = shape(&t, &["new", "--key", "house/lint"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let made = t.project_gates().join("house/lint.md");
+    assert_eq!(fs::read_to_string(made).expect("the entry"), own);
+}

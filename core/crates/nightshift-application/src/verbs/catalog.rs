@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::catalog as cat;
 use nightshift_domain::plan;
 use nightshift_domain::punch;
+use nightshift_domain::template_copy;
 use nightshift_infra::catalog::{self, Reach, Scope};
 use nightshift_infra::catalog_shape::{self as shape, Stop};
 use nightshift_infra::labels::{PRIORITIES, TAGS};
@@ -310,7 +311,10 @@ fn work(a: &Args) -> Result<String, Stop> {
             let template = catalog::template(&g.root, g.site.as_ref(), &a.catalog)
                 .filter(|t| t.is_file())
                 .ok_or_else(|| Stop::Refused("the catalog's template is not a file".into()))?;
-            let file = shape::create(&g.dir, &a.key, &with_given(a, &g, &template)?)?;
+            // What a template was made from is said by the template alone, never by an entry.
+            let text = with_given(a, &g, &template)?;
+            let (_, text) = template_copy::split(&text);
+            let file = shape::create(&g.dir, &a.key, text)?;
             Ok(format!("wrote {}", file.display()))
         }
         "save" => {
