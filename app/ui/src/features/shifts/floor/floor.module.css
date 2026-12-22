@@ -2,6 +2,26 @@
   block-size: calc(100vh - 140px);
 }
 
+/* The scene, its lists and its controls: what fills the screen when asked to. */
+.theatre {
+  flex: 1;
+  min-block-size: 0;
+}
+
+.theatre:fullscreen {
+  padding: 12px;
+  background: var(--mantine-color-body);
+}
+
+.theatre:fullscreen .lists {
+  display: none;
+}
+
+.theatre:fullscreen .stage {
+  flex: 1;
+  block-size: auto;
+}
+
 /* The scene and its lists side by side; on a narrow screen the lists follow the scene. */
 .panes {
   flex: 1;
@@ -94,6 +114,28 @@
 
 .time {
   font-variant-numeric: tabular-nums;
+}
+
+/* What just happened, over the head of the scene. */
+.now {
+  position: absolute;
+  inset-block-start: 12px;
+  inset-inline: 12px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.caption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  padding: 5px 14px 5px 6px;
+  border-radius: var(--mantine-radius-xl);
+  background: color-mix(in srgb, var(--mantine-color-body) 90%, transparent);
+  color: var(--mantine-color-text);
+  animation: departure-in 400ms ease-out;
 }
 
 /* Who left and who came on, over the foot of the scene. */

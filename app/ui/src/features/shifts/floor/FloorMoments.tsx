@@ -32,19 +32,19 @@ const STEP_MARKS: Readonly<Record<StepWord, Mark>> = {
 };
 const PAUSE_MARKS: Readonly<Record<"paused" | "resumed", Mark>> = { paused: { colour: "gray", icon: IconPlayerPause }, resumed: { colour: "blue", icon: IconPlayerPlay } };
 
-const markOf = (line: StoryLine): Mark => {
+export const markOf = (line: StoryLine): Mark => {
   if (line.kind === "moment") return MOMENT_MARKS[line.event.kind];
   return line.kind === "step" ? STEP_MARKS[line.word] : PAUSE_MARKS[line.kind];
 };
 
 /** The item a line is about; null for one about the whole shift. */
-const itemOf = (line: StoryLine): string | null => {
+export const itemOf = (line: StoryLine): string | null => {
   if (line.kind === "moment") return line.event.itemId;
   return line.kind === "step" ? line.itemId : null;
 };
 
 /** A line in words: what happened, who did it, and at which item. */
-const useLineWords = () => {
+export const useLineWords = () => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const workerName = useWorkerName();
   return (line: StoryLine, itemNumber: number | null): string => {

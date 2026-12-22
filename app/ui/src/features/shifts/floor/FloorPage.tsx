@@ -5,8 +5,8 @@ import type { LeaveReason, TimelineEvent, TimelineKind, TimelineSeat } from "@co
 import { LEAVE_REASONS, TIMELINE_KINDS } from "@contracts/timeline";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { Anchor, Badge, Box, Button, Divider, Group, Paper, ScrollArea, SegmentedControl, Slider, Stack, Text, useComputedColorScheme, useMantineTheme } from "@mantine/core";
-import { useReducedMotion } from "@mantine/hooks";
+import { ActionIcon, Anchor, Badge, Box, Button, Divider, Group, Paper, ScrollArea, SegmentedControl, Slider, Stack, Text, Tooltip, useComputedColorScheme, useMantineTheme } from "@mantine/core";
+import { useFullscreenElement, useReducedMotion } from "@mantine/hooks";
 import { reportError } from "@shared/api/report-error";
 import { useAppEvents, useAppStreamOpened } from "@shared/api/use-app-events";
 import { useAction } from "@shared/catalog/context";
@@ -23,7 +23,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
-import { IconArrowLeft, IconPlayerPauseFilled, IconPlayerPlayFilled } from "@tabler/icons-react";
+import { IconArrowLeft, IconArrowsMaximize, IconArrowsMinimize, IconPlayerPauseFilled, IconPlayerPlayFilled } from "@tabler/icons-react";
 import { useShift, useTimeline } from "../api";
 import { GONE, STANDING_COLOURS } from "../standing";
 import { atWork } from "../at-work";
@@ -37,6 +37,7 @@ import { FloorDepartures } from "./FloorDepartures";
 import { useSceneWords } from "./floor-words";
 import { FloorGlance, useWorkerName } from "./FloorGlance";
 import { FloorMoments } from "./FloorMoments";
+import { FloorNow } from "./FloorNow";
 import { FloorScenes } from "./FloorScenes";
 import { type FloorPalette, type FloorPick, FloorScene } from "./floor-scene";
 import { useAgentName } from "./agent-name";
@@ -148,6 +149,19 @@ const PlayButton = ({ playing, onClick }: Readonly<{ playing: boolean; onClick: 
   );
 };
 
+/** Fills the screen with the scene and its controls, or gives the lists their place back. */
+const FullScreenButton = ({ filled, onClick }: Readonly<{ filled: boolean; onClick: () => void }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const label = filled ? t("floor.exitFullScreen") : t("floor.fullScreen");
+  return (
+    <Tooltip label={label} withinPortal={false}>
+      <ActionIcon variant="light" size={30} aria-label={label} onClick={onClick}>
+        {filled ? <IconArrowsMinimize size={16} /> : <IconArrowsMaximize size={16} />}
+      </ActionIcon>
+    </Tooltip>
+  );
+};
+
 const NO_SEATS: readonly TimelineSeat[] = [];
 
 /** Moments that give work to somebody. */
@@ -186,12 +200,20 @@ export const FloorPage = () => {
   const [followed, setFollowed] = useState<boolean | null>(null);
   const [speed, setSpeed] = useState<Speed>("normal");
   const [picked, setPicked] = useState<FloorPick | null>(null);
+  const { ref: theatre, toggle: toggleFullScreen, fullscreen } = useFullscreenElement();
+  const pick = useRef<(pick: FloorPick) => void>(setPicked);
+  // What a pick opens is drawn outside the scene, so the scene gives the screen back first.
+  pick.current = (chosen) => {
+    if (fullscreen) void toggleFullScreen();
+    setPicked(chosen);
+  };
 
   const events = useMemo(() => withLive(timeline.data?.events ?? [], extra), [timeline.data, extra]);
   const records = recordsOf(timeline.data);
   const history = shift.data?.history;
   const pauses = useMemo(() => breaksOf(history), [history]);
   const story = useMemo(() => storyOf(events, records, pauses), [events, records, pauses]);
+  const storyTimes = useMemo(() => story.map((line) => Date.parse(line.at)), [story]);
   const times = useMemo(() => timesOf([...records, ...story]), [records, story]);
   const span = useMemo(() => spanOf(times), [times]);
   const items = shift.data?.items ?? [];
@@ -265,7 +287,7 @@ export const FloorPage = () => {
     const element = holder;
     if (element === null || shift.data === undefined) return undefined;
     try {
-      const created = new FloorScene(element, palette, reducedMotion, setPicked);
+      const created = new FloorScene(element, palette, reducedMotion, (chosen) => { pick.current(chosen); });
       created.onManualCamera = () => { setCinematic(false); };
       created.follow(activity, words);
       created.build(stageRef.current.papers, cast, figureName);
@@ -430,57 +452,59 @@ export const FloorPage = () => {
           {span === null ? (
             <StateView state={{ kind: "empty", message: t("floor.empty") }} />
           ) : (
-            <Group align="stretch" gap="sm" className={classes.panes}>
-              <Paper withBorder radius="lg" className={classes.stage}>
-                {noWebgl ? <StateView state={{ kind: "failed", message: t("floor.noWebgl") }} /> : <Box ref={setHolder} h="100%" role="img" aria-label={t("floor.scene")} data-testid="floor-canvas" />}
-                <FloorDepartures stage={stage} cast={cast} />
-              </Paper>
-              <Paper withBorder radius="lg" p="sm" className={classes.lists}>
-                <ScrollArea.Autosize mah="50%">
-                  <Stack gap="xs">
-                    <PauseNote pause={state.pause} />
-                    <FloorGlance state={state} seatedAt={seatedAt} agentOf={(worker) => agentName(worker, at)} decisionTitle={decisionTitle} onPick={setPicked} />
-                    <FloorScenes activity={activity} stage={stage} timing={timing} words={words} />
-                  </Stack>
-                </ScrollArea.Autosize>
-                <Divider />
-                <Text size="sm" fw={600}>
-                  {t("floor.moments")}
-                </Text>
-                <FloorMoments story={story} at={at} numberOf={numberOf} onSeek={seek} />
-              </Paper>
-            </Group>
-          )}
-          {span !== null && (
-            <Paper withBorder radius="lg" p="sm">
-              <Group gap="sm" className={classes.controls}>
-                <PlayButton playing={playing} onClick={togglePlay} />
-                {!reducedMotion && !noWebgl && (
-                  <Button size="xs" variant={cinematic ? "filled" : "light"} aria-pressed={cinematic} onClick={() => { setCinematic(!cinematic); }}>
-                    {t("floor.camera")}
-                  </Button>
-                )}
-                {live && (
-                  <Button size="xs" variant={following ? "filled" : "light"} onClick={toggleFollowing}>
-                    {t("floor.live")}
-                  </Button>
-                )}
-                <Slider
-                  className={classes.slider}
-                  min={span.from}
-                  max={span.to}
-                  step={SECOND_MS}
-                  value={at}
-                  onChange={seek}
-                  label={(value) => format.dateTime(new Date(value).toISOString())}
-                  aria-label={t("floor.moments")}
-                />
-                <Text size="xs" w={150} ta="end">
-                  {format.dateTime(new Date(at).toISOString())}
-                </Text>
-                <SegmentedControl size="xs" aria-label={t("floor.speed")} value={speed} onChange={(value) => { setSpeed(value); }} data={(Object.keys(SPEEDS) as Speed[]).map((value) => ({ value, label: t(`floor.speeds.${value}`) }))} />
+            <Stack ref={theatre} gap="sm" className={classes.theatre}>
+              <Group align="stretch" gap="sm" className={classes.panes}>
+                <Paper withBorder radius="lg" className={classes.stage}>
+                  {noWebgl ? <StateView state={{ kind: "failed", message: t("floor.noWebgl") }} /> : <Box ref={setHolder} h="100%" role="img" aria-label={t("floor.scene")} data-testid="floor-canvas" />}
+                  <FloorNow line={story[countBy(storyTimes, at) - 1] ?? null} numberOf={numberOf} />
+                  <FloorDepartures stage={stage} cast={cast} />
+                </Paper>
+                <Paper withBorder radius="lg" p="sm" className={classes.lists}>
+                  <ScrollArea.Autosize mah="50%">
+                    <Stack gap="xs">
+                      <PauseNote pause={state.pause} />
+                      <FloorGlance state={state} seatedAt={seatedAt} agentOf={(worker) => agentName(worker, at)} decisionTitle={decisionTitle} onPick={setPicked} />
+                      <FloorScenes activity={activity} stage={stage} timing={timing} words={words} />
+                    </Stack>
+                  </ScrollArea.Autosize>
+                  <Divider />
+                  <Text size="sm" fw={600}>
+                    {t("floor.moments")}
+                  </Text>
+                  <FloorMoments story={story} at={at} numberOf={numberOf} onSeek={seek} />
+                </Paper>
               </Group>
-            </Paper>
+              <Paper withBorder radius="lg" p="sm">
+                <Group gap="sm" className={classes.controls}>
+                  <PlayButton playing={playing} onClick={togglePlay} />
+                  {!reducedMotion && !noWebgl && (
+                    <Button size="xs" variant={cinematic ? "filled" : "light"} aria-pressed={cinematic} onClick={() => { setCinematic(!cinematic); }}>
+                      {t("floor.camera")}
+                    </Button>
+                  )}
+                  {live && (
+                    <Button size="xs" variant={following ? "filled" : "light"} onClick={toggleFollowing}>
+                      {t("floor.live")}
+                    </Button>
+                  )}
+                  <Slider
+                    className={classes.slider}
+                    min={span.from}
+                    max={span.to}
+                    step={SECOND_MS}
+                    value={at}
+                    onChange={seek}
+                    label={(value) => format.dateTime(new Date(value).toISOString())}
+                    aria-label={t("floor.moments")}
+                  />
+                  <Text size="xs" w={150} ta="end">
+                    {format.dateTime(new Date(at).toISOString())}
+                  </Text>
+                  <SegmentedControl size="xs" aria-label={t("floor.speed")} value={speed} onChange={(value) => { setSpeed(value); }} data={(Object.keys(SPEEDS) as Speed[]).map((value) => ({ value, label: t(`floor.speeds.${value}`) }))} />
+                  {document.fullscreenEnabled && <FullScreenButton filled={fullscreen} onClick={() => void toggleFullScreen()} />}
+                </Group>
+              </Paper>
+            </Stack>
           )}
           <ReceiptReader projectId={projectId} shift={shift.data} receiptId={shownReceipt} onOpen={openReceipt} />
           <Dialog opened={pickedItem?.receiptId === null} onClose={() => { setPicked(null); }} title={pickedItem === undefined ? "" : t("floor.item", { number: pickedItem.number })}>

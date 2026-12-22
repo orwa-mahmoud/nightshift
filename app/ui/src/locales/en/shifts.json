@@ -90,6 +90,8 @@
     "onItem": "{{who}} on item {{number}}",
     "openAgent": "Open this agent's page",
     "camera": "Follow action",
+    "fullScreen": "Full screen",
+    "exitFullScreen": "Exit full screen",
     "planBoard": "Punch list",
     "parkingBoard": "Parking lot",
     "noAgentPage": "The records hold no page for this agent yet.",

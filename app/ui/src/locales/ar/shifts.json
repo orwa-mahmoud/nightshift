@@ -90,6 +90,8 @@
     "onItem": "{{who}} على البند {{number}}",
     "openAgent": "فتح صفحة هذا الوكيل",
     "camera": "تتبّع الحركة",
+    "fullScreen": "ملء الشاشة",
+    "exitFullScreen": "الخروج من ملء الشاشة",
     "planBoard": "قائمة المهام",
     "parkingBoard": "القرارات المعلّقة",
     "noAgentPage": "لا تحتوي السجلات على صفحة لهذا الوكيل بعد.",
