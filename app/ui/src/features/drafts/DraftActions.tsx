@@ -28,15 +28,16 @@ const DRAFT = { type: "string", description: "The draft's id, as the look-ups an
 export const DraftActions = () => {
   const queryClient = useQueryClient();
   const changed = (projectId: string) => Promise.all([QUERY_KEYS.drafts(projectId), QUERY_KEYS.projectsOverview].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
-  /** The fields with a label named by its name or its key. */
-  const labelled = async (projectId: string, draftId: string, fields: DraftFields): Promise<DraftFields> => {
-    if (fields.priority === undefined && fields.tags === undefined) return fields;
+  /** The fields to save: a label named by its name or its key, and the labels the draft carries already left out, since Nightshift takes only those its catalog holds. */
+  const labelled = async (projectId: string, draftId: string, { priority, tags, ...fields }: DraftFields): Promise<DraftFields> => {
+    if (priority === undefined && tags === undefined) return fields;
     const labels = await queryClient.query(labelsQuery(projectId));
     const draft = draftId === "" ? undefined : (await queryClient.query(draftsQuery(projectId))).drafts.find((each) => each.id === draftId);
+    const sameTags = draft !== undefined && tags?.join() === draft.tags.join();
     return {
       ...fields,
-      ...(fields.priority === undefined ? {} : { priority: labelKeyOf(labels.priorities, fields.priority, "priority", [draft?.priority ?? null]) }),
-      ...(fields.tags === undefined ? {} : { tags: fields.tags.map((tag) => labelKeyOf(labels.tags, tag, "tag", draft?.tags)) }),
+      ...(priority === undefined || priority === draft?.priority ? {} : { priority: labelKeyOf(labels.priorities, priority, "priority") }),
+      ...(tags === undefined || sameTags ? {} : { tags: tags.map((tag) => labelKeyOf(labels.tags, tag, "tag", draft?.tags)) }),
     };
   };
 

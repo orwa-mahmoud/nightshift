@@ -82,7 +82,7 @@ describe("a project's drafts", () => {
     await waitFor(() => { expect(screen.queryByTestId("draft-editor")).toBeNull(); });
   });
 
-  it("saves a draft that carries a tag its catalog no longer has, and keeps the tag", async () => {
+  it("saves a draft that carries a tag its catalog no longer has, and leaves the tag as it is", async () => {
     const calls = sent;
     stubFetch(({ url, method, body }) => {
       if (method === "POST") {
@@ -98,7 +98,9 @@ describe("a project's drafts", () => {
     const editor = within(await screen.findByTestId("draft-editor"));
     await userEvent.type(editor.getByRole("textbox", { name: /Title/ }), " now");
     await userEvent.click(editor.getByRole("button", { name: "Save" }));
-    await waitFor(() => { expect(calls).toEqual([{ url: "/api/projects/p1/drafts/la1p", body: expect.objectContaining({ title: "Fix the lamp now", tags: ["bug", "retired"] }) as unknown }]); });
+    await waitFor(() => { expect(calls).toHaveLength(1); });
+    expect(calls[0]).toMatchObject({ url: "/api/projects/p1/drafts/la1p", body: { title: "Fix the lamp now" } });
+    expect(calls[0]?.body).not.toHaveProperty("tags");
   });
 
   it("puts the chosen drafts into a new plan, after naming what is still an idea", async () => {
