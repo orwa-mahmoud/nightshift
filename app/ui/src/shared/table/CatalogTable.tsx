@@ -156,7 +156,8 @@ const NO_COLUMNS: readonly string[] = [];
  * Every list in the app: an AdaptTable table whose filters, sorting and views agents can drive too, loading more rows as it scrolls or, when asked, a page at a time.
  * Given a card, it opens in AdaptTable's cards layout with each card drawn the app's way, and the table is the other layout.
  * The table's own toolbar stays off: the app's tools drive the same table state through its link. A column whose
- * filter is marked `external` gets a place in the filter menu.
+ * filter is marked `external` gets a place in the filter menu. The page's own list keeps its sorting and filters in
+ * the address as they are; a list that is one part of the page keeps them under its own name, apart from the page's.
  */
 export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, toolsIn = "bar", layout, paged = false, highestFirst = NO_COLUMNS }: Readonly<Props<TRow>>) => {
   const { i18n } = useTranslation();
@@ -218,6 +219,7 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       classNames={TABLE_CLASSES}
       {...(renderCard === undefined ? {} : { renderCard })}
       {...(labels === undefined ? {} : { labels })}
+      {...(toolsIn === "bar" ? {} : { urlKey: tableId })}
       {...rowPress}
       />
       {paged && pages.ready && (

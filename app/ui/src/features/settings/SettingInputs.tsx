@@ -18,7 +18,7 @@ type SettingNumberProps<Value extends number | null> = SavedNumber<Value> &
 /** A setting's number: saved when its box is left or Enter is pressed, so a half-typed one never goes out. */
 export const SettingNumber = <Value extends number | null>({ labelId, needs, value, saving, takes, onSave, ...props }: SettingNumberProps<Value>) => {
   const { i18n } = useTranslation();
-  const { typed, refused, type, save } = useSavedNumber({ value, saving, takes, onSave });
+  const { typed, refused, type, save, leave } = useSavedNumber({ value, saving, takes, onSave });
   return (
     <NumberInput
       thousandSeparator={thousandsMark(i18n.language)}
@@ -30,7 +30,7 @@ export const SettingNumber = <Value extends number | null>({ labelId, needs, val
       value={typed}
       error={refused ? needs : undefined}
       onChange={type}
-      onBlur={save}
+      onBlur={leave}
       onKeyDown={(event) => { if (event.key === "Enter") save(); }}
     />
   );

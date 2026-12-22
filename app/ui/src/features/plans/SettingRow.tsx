@@ -20,7 +20,7 @@ export const Count = ({ label, value, unit, min = 1, max, autoFocus = false, sav
   onSave: (value: number) => void;
 }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const { typed, refused, type, save } = useSavedNumber({ value, saving, takes: isWholeWithin(min, max), onSave });
+  const { typed, refused, type, save, leave } = useSavedNumber({ value, saving, takes: isWholeWithin(min, max), onSave });
   const needed = max === undefined ? t("shift.countNeeded", { min }) : t("shift.countWithin", { min, max });
   return (
     <NumberInput
@@ -37,7 +37,7 @@ export const Count = ({ label, value, unit, min = 1, max, autoFocus = false, sav
       suffix={` ${unit}`}
       error={refused ? needed : undefined}
       onChange={type}
-      onBlur={save}
+      onBlur={leave}
       onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); save(); } }}
     />
   );

@@ -34,13 +34,13 @@ export const labelKeyOf = (labels: readonly Label[], said: string, what: string,
   return found.key;
 };
 
+/** What each project's labels were read as; the same list again while nothing in it changed. */
+const labelsRead = (results: readonly { readonly data: LabelsResponse | undefined }[]) => results.map((result) => result.data);
+
 /** The priorities and tags each of the projects can carry, in their catalogs' order, and all of them together for a filter. */
 export const useLabelsOf = (projectIds: readonly string[]) => {
-  const results = useQueries({
-    queries: projectIds.map(labelsQuery),
-  });
-  const read = results.map((result) => result.data);
-  const byProject = useMemo(() => new Map(projectIds.map((projectId, index) => [projectId, read[index] ?? NONE])), [projectIds.join("|"), ...read]);
+  const read = useQueries({ queries: projectIds.map(labelsQuery), combine: labelsRead });
+  const byProject = useMemo(() => new Map(projectIds.map((projectId, index) => [projectId, read[index] ?? NONE])), [projectIds.join("|"), read]);
   const all = useMemo(() => allLabels([...byProject.values()]), [byProject]);
   const of = useCallback((projectId: string): LabelsResponse => byProject.get(projectId) ?? NONE, [byProject]);
   return { of, all };

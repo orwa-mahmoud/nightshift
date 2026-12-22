@@ -25,18 +25,26 @@ export const useSavedNumber = <Value extends number | null>({ value, saving, tak
     setTyped(next);
     setRefused(false);
   };
-  const save = () => {
+  const send = (again: boolean) => {
     const next = typed === "" ? null : Number(typed);
     if (!takes(next)) {
       setRefused(true);
       return;
     }
     setRefused(false);
-    if (next === value || next === sent.current?.value) return;
+    if (next === value || (next === sent.current?.value && (saving || !again))) return;
     sent.current = { value: next };
     onSave(next);
   };
-  return { typed, refused, type, save };
+  return {
+    typed,
+    refused,
+    type,
+    /** Enter: it goes out, a second time too when the first was not saved. */
+    save: () => { send(true); },
+    /** Leaving the box: it goes out unless Enter sent it. */
+    leave: () => { send(false); },
+  };
 };
 
 /** Whether a box holds a whole number from `min` to `max`. */

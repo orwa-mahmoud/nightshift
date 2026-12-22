@@ -10,7 +10,7 @@ import { useCatalogActions } from "@shared/catalogs/use-catalog-actions";
 import { useProjectNames } from "@shared/project-names";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router";
 import { useFound } from "../search";
@@ -38,7 +38,13 @@ const Profiles = ({ catalog, catalogs, projects }: Readonly<{ catalog: Catalog; 
   const [from, setFrom] = useState<string>(RECOMMENDED_PROFILE);
   const [showHidden, setShowHidden] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  /** How often a copy was asked for; each time, its name is next to write. */
+  const [copies, setCopies] = useState(0);
   const nameField = useRef<HTMLInputElement>(null);
+  // Once the menu it was chosen in has closed, which would take the focus back from a field that has it already.
+  useEffect(() => {
+    if (copies > 0) nameField.current?.focus();
+  }, [copies]);
   useCatalogActions(null, [catalog], (_, key) => { void navigate(profilePath(key), { replace: true }); });
   const { entries, problems } = catalog;
   // A broken profile is in its folder too, so its key is taken as well.
@@ -70,7 +76,7 @@ const Profiles = ({ catalog, catalogs, projects }: Readonly<{ catalog: Catalog; 
           onEdit={() => { setEditing(entry.key); }}
           onCopy={() => {
             setFrom(entry.key);
-            nameField.current?.focus();
+            setCopies(copies + 1);
           }}
         />
       ))}

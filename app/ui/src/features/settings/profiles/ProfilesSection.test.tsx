@@ -93,7 +93,10 @@ describe("the profiles, in Settings", () => {
     const { changes } = serve({ entries: [SHIPPED, NIGHT] });
     show();
     await choose("Night work", "Make a copy");
-    await userEvent.type(screen.getByRole("textbox", { name: "New profile" }), "Weekend");
+    // The menu closes, and the name is written without a click on its field.
+    await waitFor(() => { expect(screen.queryByRole("menu")).toBeNull(); });
+    expect(screen.getByRole("textbox", { name: "New profile" })).toHaveFocus();
+    await userEvent.keyboard("Weekend");
     await userEvent.click(screen.getByRole("button", { name: "Make it" }));
     await waitFor(() => { expect(changes).toHaveLength(2); });
     expect(changes).toEqual([expect.objectContaining({ action: "copy", key: "night-work", to: "weekend" }), expect.objectContaining({ action: "save", key: "weekend", title: "Weekend" })]);
