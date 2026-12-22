@@ -15,3 +15,6 @@ export const readyProjects = (response: ProjectsResponse | undefined): ProjectSu
 
 /** The project `projectId` names, from a read of the list; undefined while it is read or when no project has that id. */
 export const projectById = (response: ProjectsResponse | undefined, projectId: string): ProjectSummary | undefined => response?.projects.find((project) => project.id === projectId);
+
+/** What the project `projectId` calls its records folder; undefined while the list is read or when no project has that id. */
+export const useRecordsName = (projectId: string): string | undefined => projectById(useProjects().data, projectId)?.records;

@@ -245,7 +245,7 @@ export interface RetentionPolicy {
   /** How the preview names it: `archiveDays`, `runtimeLogDays` or `policies[N]`. */
   readonly name: string;
   readonly category: RetentionCategory;
-  /** A path pattern under `.nightshift/`, `*` matching any run of characters; `*` covers the whole category. */
+  /** A path pattern under the records folder, `*` matching any run of characters; `*` covers the whole category. */
   readonly scope: string;
   readonly maxAgeDays?: number;
   readonly maxBytes?: number;
@@ -361,7 +361,7 @@ export interface RetentionApplied {
 }
 
 export interface RetentionExportRequest {
-  /** The folder the archive is written to, outside `.nightshift/`. */
+  /** The folder the archive is written to, outside the records folder. */
   readonly dir: string;
   /** The candidates to export; left out, every candidate of the preview. */
   readonly approved?: readonly Pick<RetentionCandidate, "path" | "fingerprint">[];

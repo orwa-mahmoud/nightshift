@@ -14,7 +14,7 @@ ns draft — known work for a later shift, one file each.
 
 A draft is worked out enough to become a plan's item: its body holds the lines the item would
 have. An idea is not worked out yet and needs none. Each is one file
-in .nightshift/staging/drafts/, named by its title and an id; .nightshift/staging/drafting-table.md
+in {records}/staging/drafts/, named by its title and an id; {records}/staging/drafting-table.md
 is the page built from them, and a box or a bullet typed below its line becomes a file too.
 
 list    prints the open ones, most urgent first, drafts before ideas: id, kind, priority, state,

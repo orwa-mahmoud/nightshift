@@ -1,4 +1,4 @@
-//! Moving a record folder whole from one place under `.nightshift/` to another: one rename when
+//! Moving a record folder whole from one place among the records to another: one rename when
 //! both sit on the same filesystem, otherwise a journaled copy that is verified before the source
 //! is retired, so an interruption at any point recovers to one visible folder.
 

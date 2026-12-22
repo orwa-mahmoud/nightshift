@@ -16,7 +16,7 @@ use nightshift_domain::layout::{
 };
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::StateDir;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{invalid_link, records_folder, workspace_root};
 
 /// How `--list` writes the shift in a path when none is chosen.
 const ANY_SHIFT: &str = "/<shift>/";
@@ -28,10 +28,10 @@ pub fn run(args: &[String]) -> u8 {
         Err(code) => return code,
     };
     let Ok(workspace) = workspace_root(&project) else {
-        eprintln!("path: invalid .nightshift-link — Nightshift will not guess a workspace");
+        eprintln!("path: {}", invalid_link());
         return 1;
     };
-    let ns = workspace.join(nightshift_domain::layout::STATE_FOLDER);
+    let ns = records_folder(&workspace);
     let table = match nightshift_infra::layout_table() {
         Ok(table) => table,
         Err(error) => {
@@ -144,7 +144,7 @@ fn parse(args: &[String]) -> Result<(PathBuf, bool, Vec<&str>), u8> {
                 i += 1;
             }
             "-h" | "--help" => {
-                print!("{USAGE}");
+                print!("{}", super::help(USAGE));
                 return Err(1);
             }
             other if other.starts_with('-') => {

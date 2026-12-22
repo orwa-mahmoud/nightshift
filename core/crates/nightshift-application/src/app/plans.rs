@@ -8,7 +8,7 @@ use std::path::Path;
 use serde_json::{Map, Value};
 
 use nightshift_domain::assignment_places;
-use nightshift_domain::layout::{LAYOUT_VERSION, STATE_FOLDER};
+use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::old_list::shift_folder;
 use nightshift_domain::plan_records::{self as records, Decision, Plan};
 use nightshift_domain::punch::{is_item_id, items, Item};
@@ -21,7 +21,7 @@ use nightshift_infra::settings_view;
 use nightshift_infra::site::Site;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::work_target;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{records_folder, workspace_root};
 use nightshift_infra::worktree_cleanup;
 
 use super::records::{
@@ -99,7 +99,7 @@ fn folder(project: &Path, key: &str) -> Result<std::path::PathBuf, PlansError> {
     let rel = table
         .path_at(LAYOUT_VERSION, key)
         .ok_or_else(|| PlansError::Unreadable(format!("the layout keeps no {key}")))?;
-    Ok(project.join(STATE_FOLDER).join(rel))
+    Ok(records_folder(project).join(rel))
 }
 
 pub(super) fn site(project: &Path) -> Result<nightshift_infra::site::Site, PlansError> {
@@ -209,7 +209,7 @@ fn link_shifts(
     receipts: &[(String, String)],
 ) -> Result<(), PlansError> {
     let table = layout()?;
-    let root = project.join(STATE_FOLDER);
+    let root = records_folder(project);
     let mut filed = Vec::new();
     for shift in super::records::filed_shifts(&table, project)? {
         let folder = super::records::relative(&root, &shift.dir);

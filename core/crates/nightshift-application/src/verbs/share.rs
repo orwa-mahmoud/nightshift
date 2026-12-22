@@ -1,12 +1,13 @@
 //! `ns share`: what the project shares through Git and what stays the person's, and the one way
 //! Nightshift changes it. Each category of records is a set of layout keys; whether a path is
 //! shared is what Git's ignore rules make of it, asked of Git itself, in the repository that holds
-//! the records: the project's, or `.nightshift/`'s own. A change rewrites only
-//! Nightshift's own block of `.nightshift/.gitignore`, keeps every line the person wrote, and
-//! checks the index again afterwards. Nothing here stages, untracks, commits, pushes or touches a
-//! remote. Shared rules, plans and catalogs that changed since the person accepted them are data
-//! until `--accept` records their revisions in the person's room. A record that names this computer,
-//! by a path of it or a conversation's id, is listed, and written without it only by `--clean`.
+//! the records: the project's, the records folder's own, or another one around it. A change
+//! rewrites only Nightshift's own block of that folder's `.gitignore`, keeps every line the person
+//! wrote, and checks the index again afterwards. Nothing here stages, untracks, commits, pushes or
+//! touches a remote. Shared rules, plans and catalogs that changed since the person accepted them
+//! are data until `--accept` records their revisions in the person's room. A record that names this
+//! computer, by a path of it or a conversation's id, is listed, and written without it only by
+//! `--clean`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -18,7 +19,7 @@ use nightshift_domain::sharing::{self, Category, Choice, Choices, Sensitive, Tar
 use nightshift_infra::shared_records::{self, Fixed, Holding};
 use nightshift_infra::sharing::{self as git_sharing, Repo, Tree};
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{invalid_link, workspace_root};
 use serde_json::{json, Value};
 
 const USAGE: &str = include_str!("../../usage/share.txt");
@@ -49,14 +50,13 @@ impl Project {
     pub fn open(project: &Path) -> Result<Self, String> {
         let host = nightshift_infra::paths::resolved(project)
             .map_err(|e| format!("cannot cd to {}: {e}", project.display()))?;
-        let workspace = workspace_root(&host).map_err(|_| {
-            "invalid .nightshift-link — Nightshift will not guess a workspace".to_owned()
-        })?;
+        let workspace = workspace_root(&host).map_err(|_| invalid_link())?;
         let site = Site::open(&workspace, None).map_err(|e| e.to_string())?;
         if !site.state().root().is_dir() {
             return Err(format!(
-                "{} has no .nightshift/ folder; run Setup first",
-                workspace.display()
+                "{} has no {}/ folder; run Setup first",
+                workspace.display(),
+                site.records_name()
             ));
         }
         let repo = Repo::of(&workspace);
@@ -106,6 +106,11 @@ impl Project {
             })
             .cloned()
             .collect()
+    }
+
+    /// A path the person typed, from the records folder.
+    fn typed(&self, named: &str) -> Result<String, String> {
+        sharing::inside_path(self.site.below_records(named), &self.site.records_name())
     }
 
     fn is_dir(&self, rel: &str) -> bool {
@@ -329,32 +334,37 @@ fn slashed(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
-/// What the link `target` of `record` names; `around` is the repository the workspace is in.
+/// What the link `target` of `record` names; `around` is the repository the workspace is in. A
+/// record is one of the project's wherever the project keeps its records.
 fn resolve_link(p: &Project, around: &Repo, record: &str, target: &str) -> Resolved {
     let workspace = nightshift_infra::paths::resolved(p.site.workspace())
         .unwrap_or_else(|_| p.site.workspace().to_path_buf());
-    let state = workspace.join(nightshift_domain::layout::STATE_FOLDER);
+    let state = p.site.state().root();
     let from = state.join(record);
-    let base = from.parent().unwrap_or(&state);
+    let base = from.parent().unwrap_or(state);
     let candidates = if nightshift_domain::path_text::is_absolute(target) {
         vec![tidy(Path::new(target))]
     } else {
-        vec![tidy(&base.join(target)), tidy(&workspace.join(target))]
+        vec![
+            tidy(&base.join(target)),
+            tidy(&super::stored_path(&p.site, target)),
+        ]
     };
-    if candidates.iter().all(|c| !c.starts_with(&workspace)) {
+    let inside = |path: &Path| path.starts_with(&workspace) || path.starts_with(state);
+    if candidates.iter().all(|c| !inside(c)) {
         return Resolved::Outside;
     }
     let Some(found) = candidates
         .iter()
-        .find(|c| c.starts_with(&workspace) && fs::symlink_metadata(c).is_ok())
+        .find(|c| inside(c) && fs::symlink_metadata(c).is_ok())
     else {
-        return if candidates[0].starts_with(&workspace) {
+        return if inside(&candidates[0]) {
             Resolved::Missing
         } else {
             Resolved::Outside
         };
     };
-    if let Ok(rel) = found.strip_prefix(&state) {
+    if let Ok(rel) = found.strip_prefix(state) {
         return Resolved::Record(slashed(rel));
     }
     Resolved::Beside(
@@ -602,7 +612,7 @@ pub(super) fn accept(p: &Project, named: &[String]) -> Result<Value, String> {
     } else {
         named
             .iter()
-            .map(|n| sharing::inside_path(n))
+            .map(|n| p.typed(n))
             .collect::<Result<_, _>>()?
     };
     for rel in wanted {
@@ -626,8 +636,9 @@ pub(super) fn change(
     apply: bool,
 ) -> Result<Value, String> {
     let (text, mut choices, before_block) = p.choices()?;
+    let records = p.site.records_name();
     for (target, choice) in asked {
-        choices.set(target, choice)?;
+        choices.set(p.site.below_records(target), choice, &records)?;
     }
     let after_block = p.block(&text, &choices)?;
     let after_text = sharing::with_block(&text, &after_block);
@@ -706,7 +717,7 @@ pub(super) fn clean(p: &Project, asked: &[String], apply: bool) -> Result<Value,
     let mut files: BTreeSet<&String> = BTreeSet::new();
     let mut alone: BTreeSet<String> = BTreeSet::new();
     for raw in asked {
-        let rel = sharing::inside_path(raw)?;
+        let rel = p.typed(raw)?;
         let below = format!("{rel}/");
         let found = p
             .tree
@@ -716,7 +727,10 @@ pub(super) fn clean(p: &Project, asked: &[String], apply: bool) -> Result<Value,
         let before = files.len();
         files.extend(found);
         if files.len() == before && !p.tree.files.contains(&rel) && !p.is_dir(&rel) {
-            return Err(format!("{rel} is not a file or folder in .nightshift/"));
+            return Err(format!(
+                "{rel} is not a file or folder in {}/",
+                p.site.records_name()
+            ));
         }
         alone.insert(rel);
     }
@@ -849,7 +863,8 @@ fn print_clean(v: &Value) {
     }
 }
 
-fn print_change(v: &Value) {
+/// The lines `ns share --set` prints for a change of the block in `ignore_file`.
+fn print_change(v: &Value, ignore_file: &str) {
     let list = |field: &str| -> Vec<String> {
         v[field]
             .as_array()
@@ -887,9 +902,7 @@ fn print_change(v: &Value) {
         println!("explain ignoring a tracked file does not withdraw it: Git keeps the copies already committed, and the file stays tracked until you untrack it yourself");
     }
     if v["applied"] == true {
-        println!(
-            "applied .nightshift/.gitignore: only Nightshift's block changed; nothing was staged"
-        );
+        println!("applied {ignore_file}: only Nightshift's block changed; nothing was staged");
     } else {
         println!("preview nothing was changed: --apply writes Nightshift's block");
     }
@@ -949,7 +962,7 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
                 i += 1;
             }
             "-h" | "--help" => {
-                print!("{USAGE}");
+                print!("{}", super::help(USAGE));
                 return Err(2);
             }
             other if other.starts_with('-') => {
@@ -991,16 +1004,24 @@ pub fn run(args: &[String]) -> u8 {
         Ok(p) => p,
         Err(e) => return fail(&e, 1),
     };
-    let (answer, print): (_, fn(&Value)) = match &asked.paths {
-        Some((PathsVerb::Accept, named)) => (accept(&p, named), print_state),
-        Some((PathsVerb::Clean, named)) => (clean(&p, named, asked.apply), print_clean),
-        None if asked.set.is_empty() => (state(&p), print_state),
-        None => (change(&p, &asked.set, asked.apply), print_change),
+    let answer = match &asked.paths {
+        Some((PathsVerb::Accept, named)) => accept(&p, named),
+        Some((PathsVerb::Clean, named)) => clean(&p, named, asked.apply),
+        None if asked.set.is_empty() => state(&p),
+        None => change(&p, &asked.set, asked.apply),
     };
-    match answer {
-        Ok(v) if asked.json => println!("{v}"),
-        Ok(v) => print(&v),
+    let v = match answer {
+        Ok(v) => v,
         Err(e) => return fail(&e, 1),
+    };
+    match &asked.paths {
+        _ if asked.json => println!("{v}"),
+        Some((PathsVerb::Clean, _)) => print_clean(&v),
+        None if !asked.set.is_empty() => {
+            let ignore_file = p.site.state().root().join(git_sharing::IGNORE_FILE);
+            print_change(&v, &super::shown(&p.site, &ignore_file));
+        }
+        _ => print_state(&v),
     }
     0
 }

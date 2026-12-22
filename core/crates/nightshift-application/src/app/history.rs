@@ -10,7 +10,7 @@ use nightshift_domain::delivery::{self, Coverage, Delivery};
 use nightshift_domain::history_index::{self, FiledShift};
 use nightshift_domain::layout::{
     LayoutTable, HISTORY_DELIVERY_FOLDER, HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER,
-    LEGACY_HISTORY_HEADING, LEGACY_HISTORY_INDEX_FILE, STATE_FOLDER,
+    LEGACY_HISTORY_HEADING, LEGACY_HISTORY_INDEX_FILE,
 };
 use nightshift_domain::naming::{keys, short_name};
 use nightshift_domain::session_spend;
@@ -19,10 +19,11 @@ use nightshift_domain::usage_rollup::{self, Filter, Overview, Place, Placed};
 use nightshift_infra::plan_record;
 
 use nightshift_infra::shift_folder::CLAIM;
+use nightshift_infra::workspace::records_folder;
 
 use super::projects::{self, State, Summary};
 use super::records::{
-    archive_folder, file_names, filed_shifts, folder_names, has_extension, head, in_folder, layout,
+    archive_root, file_names, filed_shifts, folder_names, has_extension, head, in_folder, layout,
     shared, Filed, RecordError,
 };
 use super::timeline::is_receipt;
@@ -116,7 +117,7 @@ fn sessions_of(project: &Summary) -> Vec<Placed> {
     let path = Path::new(&project.path);
     let read = || -> Result<Vec<Placed>, RecordError> {
         let table = layout()?;
-        let root = path.join(STATE_FOLDER);
+        let root = records_folder(path);
         let shifts = shared(&table, "shifts")?;
         let mut dirs: Vec<(String, String, std::path::PathBuf, bool)> =
             folder_names(&root.join(&shifts))?
@@ -319,8 +320,7 @@ pub fn of(id: &str) -> Result<Option<(Summary, History)>, String> {
         return Ok(Some((project, empty)));
     }
     let archive = layout()
-        .and_then(|t| archive_folder(&t, Path::new(&project.path)))
-        .map(|a| Path::new(&project.path).join(STATE_FOLDER).join(a))
+        .and_then(|t| archive_root(&t, Path::new(&project.path)))
         .map_err(|e| format!("{e:?}"))?;
     let index = index_text(&archive);
     let index_path = index

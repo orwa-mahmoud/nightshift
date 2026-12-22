@@ -12,6 +12,8 @@ export interface ProjectSummary {
   readonly id: string;
   readonly name: string;
   readonly path: string;
+  /** Its records folder as a person reads it: its path in the project, or in full when it is outside. No `/` ends it. */
+  readonly records: string;
   readonly state: ProjectState;
 }
 

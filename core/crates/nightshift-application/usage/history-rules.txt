@@ -17,13 +17,13 @@ project, is said to be missing, and the built-in rules are used. --shift NAME pr
 shift uses, which can name a copy of its own.
 
 save          takes the rules in full from FILE. The first save writes the project's own copy,
-              .nightshift/settings/history-rules.md, which opens with a line naming the built-in
+              {records}/settings/history-rules.md, which opens with a line naming the built-in
               version it was made from, and makes the setting name it. A later one changes the copy
               in use, wherever in the project it is kept, and leaves that first line as it is.
 reset         takes the copy out of the setting, so the built-in rules are used again. A copy that
               save made is removed; a file kept anywhere else stays. The extra rules stay.
 save-extra    takes the extra rules, all of them, from FILE and keeps them in
-              .nightshift/settings/extra-history-rules.md. The rules they are followed on top of
+              {records}/settings/extra-history-rules.md. The rules they are followed on top of
               stay as they are, so the built-in ones go on changing with each version. To add a
               rule, start from `extra.text` in the --json output and write yours below.
 remove-extra  takes the extra rules away. A copy stays.

@@ -389,7 +389,7 @@ fn redraw(a: &Args) {
 /// `ns catalog <action> ...`.
 pub fn run(args: &[String]) -> u8 {
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        print!("{USAGE}");
+        print!("{}", super::help(USAGE));
         return 1;
     }
     let parsed = match parse(args) {

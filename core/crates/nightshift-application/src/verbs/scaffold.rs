@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use nightshift_infra::scaffold::{scaffold, TEMPLATES};
 use nightshift_infra::site::Site;
+use nightshift_infra::workspace::{invalid_link, records_name};
 use nightshift_infra::{control, receipts_ignore, setup};
 
 const USAGE: &str = include_str!("../../usage/scaffold.txt");
@@ -31,7 +32,7 @@ pub fn run(args: &[String]) -> u8 {
             }
             "--list" => list = true,
             "-h" | "--help" => {
-                print!("{USAGE}");
+                print!("{}", super::help(USAGE));
                 return 1;
             }
             "work-orders" | "opportunity-map" | "product-research" | "plan-record" => {
@@ -61,17 +62,15 @@ pub fn run(args: &[String]) -> u8 {
     }
     let workspace = match control::resolve(&project) {
         Ok(r) => r.workspace,
-        Err(2) => {
-            return fail(
-                "invalid .nightshift-link — Nightshift will not guess a workspace",
-                2,
-            )
-        }
+        Err(2) => return fail(&invalid_link(), 2),
         Err(_) => return fail(&format!("cannot cd to {}", project.display()), 1),
     };
     let Ok(site) = Site::open(&workspace, super::named_shift()) else {
         return fail(
-            &format!("cannot create {}/.nightshift", workspace.display()),
+            &format!(
+                "cannot create {}",
+                super::records_in(&workspace.display().to_string(), &records_name(&workspace))
+            ),
             2,
         );
     };

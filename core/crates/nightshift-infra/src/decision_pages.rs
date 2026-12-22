@@ -313,7 +313,7 @@ pub fn index_page(site: &Site) -> Result<(), String> {
     let Some(index) = index_file(site) else {
         return Ok(());
     };
-    let all = project_rows(site).ok_or("archive.root must name a directory inside .nightshift/")?;
+    let all = project_rows(site).ok_or_else(|| archive::root_outside(site))?;
     if all.lines.is_empty() {
         return Ok(());
     }

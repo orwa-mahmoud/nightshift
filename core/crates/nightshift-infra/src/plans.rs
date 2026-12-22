@@ -441,7 +441,7 @@ impl Started {
         } else {
             "kept"
         };
-        format!("{word} .nightshift/{shown}")
+        format!("{word} {}/{shown}", site.records_name())
     }
 }
 
@@ -683,14 +683,10 @@ fn plan_text(site: &Site, origin: &Origin, name: &str, dir: &Path) -> io::Result
             }
         }),
         Origin::Template { file, contract, .. } => fs::read_to_string(file).map(|t| {
-            plan::new_from_template(
-                name,
-                &plan::owner_template(
-                    &plan::with_contract(&t, &contract.1),
-                    &crate::archive::written_home(site, "plans"),
-                    None,
-                ),
-            )
+            let home = crate::archive::written_home(site, "plans");
+            let records = crate::archive::written_records(site, &home);
+            let text = plan::with_contract(&t, &contract.1);
+            plan::new_from_template(name, &plan::owner_template(&text, &home, &records, None))
         }),
     }
 }

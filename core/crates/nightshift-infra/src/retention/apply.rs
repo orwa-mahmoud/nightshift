@@ -148,8 +148,8 @@ pub fn apply(
         .iter()
         .filter(|(p, _)| state_rel(site, p).is_none())
     {
-        done.skipped
-            .push((path.clone(), "not a path inside .nightshift/".into()));
+        let why = format!("not a path inside {}/", site.records_name());
+        done.skipped.push((path.clone(), why));
     }
     let mut going = recheck(site, &now, &asked, &mut done, &mut log);
     if let Some(dir) = export_to.filter(|_| !going.is_empty()) {
@@ -239,5 +239,5 @@ pub(super) fn removable(site: &Site, u: &Unit) -> Result<(), String> {
         .ok_or("its folder does not resolve")?;
     (parent.starts_with(&ns) && parent.join(u.path.file_name().unwrap_or_default()) != ns)
         .then_some(())
-        .ok_or_else(|| "it is not inside .nightshift/ now".to_owned())
+        .ok_or_else(|| format!("it is not inside {}/ now", site.records_name()))
 }

@@ -8,7 +8,7 @@ ns snag — the findings still open in the project's snag logs.
 
 A finding is a bullet of a snag log with no disposition yet, and that does not say it moved to a
 draft or a plan. The logs are those of the shifts still
-live, and .nightshift/inbox/snag-log.md for what finished shifts carried forward. A bug found on a
+live, and {records}/inbox/snag-log.md for what finished shifts carried forward. A bug found on a
 shift is still fixed on that shift and recorded with its fix.
 
 list    prints each one: id, shift, the item it names, the day, and what was found.

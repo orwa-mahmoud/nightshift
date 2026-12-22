@@ -66,7 +66,7 @@ pub fn list(path: Option<&str>, home: &Path) -> Result<Listing, String> {
         .map(|name| {
             let p = folder.join(&name);
             Entry {
-                has_nightshift: p.join(nightshift_domain::layout::STATE_FOLDER).is_dir(),
+                has_nightshift: nightshift_infra::workspace::records_folder(&p).is_dir(),
                 path: p.display().to_string(),
                 name,
             }

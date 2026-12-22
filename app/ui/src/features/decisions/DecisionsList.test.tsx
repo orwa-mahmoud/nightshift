@@ -47,8 +47,8 @@ const IN_OLD_LIST: Decision = { ...DECISION, id: "o3ld", title: "Keep the short 
 const PROJECTS: ProjectsResponse = {
   listPath: "/list",
   projects: [
-    { id: "p1", name: "harbor", path: "/work/harbor", state: "ready" },
-    { id: "p2", name: "keel", path: "/work/keel", state: "ready" },
+    { id: "p1", name: "harbor", path: "/work/harbor", records: ".nightshift", state: "ready" },
+    { id: "p2", name: "keel", path: "/work/keel", records: ".nightshift", state: "ready" },
   ],
 };
 

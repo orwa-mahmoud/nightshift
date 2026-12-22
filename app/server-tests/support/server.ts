@@ -185,6 +185,9 @@ export const call = (server: RunningServer, path: string, body?: unknown): Promi
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 
+/** How long a watch on macOS can take to start; a change in that moment is not reported. */
+export const WATCH_START_MS = 300;
+
 /** Open the live stream and resolve with the first event that matches. */
 export const nextEvent = (server: RunningServer, matches: (event: AppEvent) => boolean) =>
   new Promise<{ event: Promise<AppEvent>; close: () => void }>((ready, fail) => {

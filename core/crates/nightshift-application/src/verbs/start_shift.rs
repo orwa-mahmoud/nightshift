@@ -8,6 +8,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use nightshift_domain::assignment_places::{Misread, Place, Placed};
+use nightshift_domain::layout::SHIFTS_FOLDER;
 use nightshift_domain::naming::slug;
 use nightshift_domain::normal_form::composed;
 use nightshift_domain::person::Actor;
@@ -284,12 +285,9 @@ impl Run<'_> {
         if plan_record::append(&record, &self.snapshot, "started", &who, &extras).is_ok() {
             ok(&format!("record started by {who}"));
         } else {
-            let shown = record.strip_prefix(self.ns()).map_or_else(
-                |_| record.display().to_string(),
-                |r| r.display().to_string(),
-            );
             warn(&format!(
-                "record the start could not be written to .nightshift/{shown}"
+                "record the start could not be written to {}",
+                super::shown(&self.site, &record)
             ));
         }
     }
@@ -358,7 +356,7 @@ fn recover_moves(site: &Site) -> Result<(), u8> {
         }
         Err(e) => Err(super::refuse(
             &format!("move an interrupted move could not be settled: {e}"),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(site)),
         )),
     }
 }
@@ -469,7 +467,10 @@ fn free_folder(site: &Site, name: &str) -> Result<(PathBuf, String), u8> {
     let dest = shifts::destination(site, &clock::today(), name).map_err(|e| {
         super::refuse(
             &format!("shift no folder can be chosen for it: {e}"),
-            Some("check that .nightshift/shifts is a plain folder, then run this again"),
+            Some(&format!(
+                "check that {}/{SHIFTS_FOLDER} is a plain folder, then run this again",
+                site.records_name()
+            )),
         )
     })?;
     let shift = dest
@@ -651,7 +652,7 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<Option<Begun>, u8> {
     w.leave_folder(site).map_err(|e| {
         super::refuse(
             &format!("plan could not give {} its identity: {e}", w.dir.display()),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(site)),
         )
     })?;
     // Held before the shift can be found, so no other Start prepares it half made.
@@ -669,7 +670,7 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<Option<Begun>, u8> {
                 w.dir.display(),
                 dest.display()
             ),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(site)),
         )
     })?;
     settled(o, w, &list, &dest, &snapshot)?;
@@ -678,9 +679,9 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<Option<Begun>, u8> {
         folder_move::Moved::Copied => ", copied and verified",
     };
     ok(&format!(
-        "plan {} moved to .nightshift/{}/{shift}{how}",
+        "plan {} moved to {}/{SHIFTS_FOLDER}/{shift}{how}",
         w.key,
-        nightshift_domain::layout::SHIFTS_FOLDER
+        site.records_name()
     ));
     links_follow(site, w, &shift);
     Ok(Some(Begun {
@@ -692,7 +693,7 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<Option<Begun>, u8> {
 
 /// Points the links to the plan `w` at the shift it became.
 fn links_follow(site: &Site, w: &Waiting, shift: &str) {
-    let now = format!("{}/{shift}", nightshift_domain::layout::SHIFTS_FOLDER);
+    let now = format!("{SHIFTS_FOLDER}/{shift}");
     if let Err(why) = trail::refresh(site, &[(w.folder(site), now)]) {
         warn(&format!(
             "links the records that name this plan still point at its old place until ns pages runs: {why}"
@@ -849,14 +850,14 @@ fn opening(o: &Opts) -> Result<Site, u8> {
             Some("run Setup in the project first"),
         ));
     };
-    let ns = ws.join(nightshift_domain::layout::STATE_FOLDER);
+    let ns = workspace::records_folder(&ws);
     let link = fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink());
     let site = (!link && ns.is_dir())
         .then(|| Site::open(&ws, None).ok())
         .flatten();
     let Some(site) = site else {
         return Err(super::refuse(
-            &format!("workspace no .nightshift/ at {}", ws.display()),
+            &format!("workspace {}", workspace::no_records(&ws)),
             Some("run Setup in the project first"),
         ));
     };
@@ -924,7 +925,7 @@ fn choices(r: &Run, live: Option<&str>) -> Result<(), u8> {
             if write_line(&branch_file, &o.branch).is_err() {
                 return Err(super::refuse(
                     &format!("branch could not write {}", branch_file.display()),
-                    Some("check that .nightshift/ is writable, then run this again"),
+                    Some(&super::write_again(&r.site)),
                 ));
             }
             ok(&format!("branch {}", o.branch));
@@ -948,7 +949,7 @@ fn kept_on(r: &Run) -> Result<bool, u8> {
     let unwritten = |why: String| {
         super::refuse(
             &format!("branch {why}"),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(site)),
         )
     };
     let goes_on = |now: &str, why: &str| {
@@ -1010,7 +1011,7 @@ fn keep_choice(r: &Run) -> Result<(), u8> {
         }
         Err(e) => Err(super::refuse(
             &format!("branch how it is named could not be kept: {e}"),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(&r.site)),
         )),
     }
 }
@@ -1063,7 +1064,7 @@ fn member_settings(r: &Run) -> Result<String, u8> {
     if selected.is_empty() && write_line(&selection, &o.settings).is_err() {
         return Err(super::refuse(
             &format!("settings could not write {}", selection.display()),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(&r.site)),
         ));
     }
     Ok(o.settings.clone())
@@ -1076,7 +1077,7 @@ fn place(r: &Run) -> Result<(), u8> {
         let last = message.lines().last().unwrap_or("").to_owned();
         return Err(super::refuse(
             &format!("scaffold {last}"),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(&r.site)),
         ));
     }
     let text = r
@@ -1090,14 +1091,16 @@ fn place(r: &Run) -> Result<(), u8> {
 /// The shift's folder inside the records, as the layout names it.
 fn run_rel(r: &Run) -> String {
     nightshift_domain::layout::shift_dir(r.site.state(), &r.name)
-        .unwrap_or_else(|| format!("{}/{}", nightshift_domain::layout::SHIFTS_FOLDER, r.name))
+        .unwrap_or_else(|| format!("{SHIFTS_FOLDER}/{}", r.name))
 }
 
 /// The plan as the shift's own punch list reads it, with the shift's own paths.
 fn rendered(r: &Run, from: &Path) -> String {
     let ws = archive::written_home(&r.site, "punch-list");
     let rel = run_rel(r);
-    let text = owner_template(&r.snapshot, &ws, Some(&format!("{ws}/.nightshift/{rel}")));
+    let records = archive::written_records(&r.site, &ws);
+    let folder = format!("{records}/{rel}");
+    let text = owner_template(&r.snapshot, &ws, &records, Some(&folder));
     let text = trail::moved(&r.site, &text, from, &r.ns().join(&rel));
     match r.site.path("punch-list") {
         Some(list) => shared_text::kept(&r.site, &list, &text),
@@ -1116,7 +1119,7 @@ fn place_punch_list(r: &Run) -> Result<(), u8> {
             nightshift_infra::write::replace(&punch, &active).map_err(|e| {
                 super::refuse(
                     &format!("punch-list could not write {name}: {e}"),
-                    Some("check that .nightshift/ is writable, then run this again"),
+                    Some(&super::write_again(&r.site)),
                 )
             })?;
         }
@@ -1195,7 +1198,7 @@ fn own_rules(r: &Run, text: &str) -> Result<(), u8> {
     plan_choice::write_rules(&run_rules, &rules).map_err(|e| {
         super::refuse(
             &format!("rules could not write {}: {e}", run_rules.display()),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(&r.site)),
         )
     })
 }
@@ -1215,7 +1218,7 @@ fn give_deadline(r: &Run, hours: u64) -> Result<(), u8> {
         .map_err(|e| {
             super::refuse(
                 &format!("deadline could not write {}: {e}", file.display()),
-                Some("check that .nightshift/ is writable, then run this again"),
+                Some(&super::write_again(&r.site)),
             )
         })?;
     ok(&format!("length the plan ends this shift after {hours}h"));
@@ -1247,7 +1250,7 @@ fn lasts(r: &Run, until: Option<i64>) -> Result<(), u8> {
     deadline::give(&r.site, at).map_err(|why| {
         super::refuse(
             &format!("length {why}"),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(&r.site)),
         )
     })
 }
@@ -1350,7 +1353,7 @@ fn launch(
     if fs::write(&armed, "").is_err() {
         return Err(super::refuse(
             &format!("armed could not write {}", armed.display()),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(site)),
         ));
     }
     let disarm = || {
@@ -1418,13 +1421,7 @@ fn background(r: &Run) -> Result<(), u8> {
         "freshRevivalPrompt",
         std::env::var("NIGHTSHIFT_FRESH_PROMPT").ok().as_deref(),
     );
-    let prompt = nightshift_domain::layout::expand_injected(
-        site.table(),
-        &site.workspace().display().to_string(),
-        nightshift_domain::layout::layout_version(site.state()),
-        &r.name,
-        &fresh,
-    );
+    let prompt = site.for_shift(&r.name).expand(&fresh);
     if prompt.is_empty() {
         return Err(super::refuse(
             &format!(

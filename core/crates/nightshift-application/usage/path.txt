@@ -4,7 +4,7 @@ ns path — where a state file lives in this workspace's layout.
   ns path [--project DIR] --list      every key with its path, tab separated
 
 The layout table beside the library is the one answer. A skill command names a key instead of
-spelling a path under .nightshift/, so the same command lands in the right place whichever
+spelling a path under {records}/, so the same command lands in the right place whichever
 layout the workspace keeps. Nothing is created or changed.
 
 A file each shift has of its own is the one of the shift NIGHTSHIFT_SHIFT names, else of the only

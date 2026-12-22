@@ -16,23 +16,32 @@ fn re(pattern: &str) -> Regex {
     Regex::new(pattern).expect("a fixed pattern compiles")
 }
 
-static NS_WORD: LazyLock<Regex> = LazyLock::new(|| re(r"\.nightshift([/[:space:];&]|$)"));
+/// The default name of the records folder, as a pattern.
+static NS: LazyLock<String> = LazyLock::new(|| regex::escape(STATE_FOLDER));
+static NS_WORD: LazyLock<Regex> =
+    LazyLock::new(|| re(&format!(r"{}([/[:space:];&]|$)", NS.as_str())));
 static CD_NS: LazyLock<Regex> = LazyLock::new(|| {
-    re(
-        r"(^|[;&|()[:space:]])(cd|pushd)[[:space:]]+([^;&|()[:space:]]*/)?\.nightshift/?([;&|()[:space:]]|$)",
-    )
+    re(&format!(
+        r"(^|[;&|()[:space:]])(cd|pushd)[[:space:]]+([^;&|()[:space:]]*/)?{}/?([;&|()[:space:]]|$)",
+        NS.as_str()
+    ))
 });
 static LEASE_NAME: LazyLock<Regex> = LazyLock::new(|| {
     re(r"(^|/)(\.shift-lease|\.mutex-scope)($|[^[:alnum:]_-])|(^|/)\.lease-lock\.d($|/)")
 });
 static DELETE_NS: LazyLock<Regex> = LazyLock::new(|| {
-    re(
-        r"(^|[;&|()[:space:]])(rm|rmdir|unlink|mv)[[:space:]]+([^;&|\n]*[[:space:]]+)?(\./)?\.nightshift/?([;&|()[:space:]]|$)",
-    )
+    re(&format!(
+        r"(^|[;&|()[:space:]])(rm|rmdir|unlink|mv)[[:space:]]+([^;&|\n]*[[:space:]]+)?(\./)?{}/?([;&|()[:space:]]|$)",
+        NS.as_str()
+    ))
 });
 static FIND: LazyLock<Regex> = LazyLock::new(|| re(r"(^|[;&|[:space:]])find([[:space:]]|$)"));
-static FIND_NS: LazyLock<Regex> =
-    LazyLock::new(|| re(r"(^|[[:space:]])(\./)?\.nightshift/?([[:space:]]|$)"));
+static FIND_NS: LazyLock<Regex> = LazyLock::new(|| {
+    re(&format!(
+        r"(^|[[:space:]])(\./)?{}/?([[:space:]]|$)",
+        NS.as_str()
+    ))
+});
 static FIND_ACT: LazyLock<Regex> =
     LazyLock::new(|| re(r"(^|[[:space:]])(-delete|-exec)([[:space:]]|$)"));
 
@@ -45,8 +54,8 @@ pub fn normalize(cmd: &str) -> String {
     cmd.replace("\\/", "/").replace(['"', '\''], "")
 }
 
-/// Whether the command works inside `.nightshift`: by path, by `cd` or `pushd`, or because the
-/// payload's working folder `cwd` is the state folder `ns`.
+/// Whether the command works inside the records folder: by its default name, by `cd` or `pushd`, or
+/// because the payload's working folder `cwd` is that folder, `ns`.
 #[must_use]
 pub fn in_state_dir(cmd: &str, cwd: &str, ns: &str) -> bool {
     if NS_WORD.is_match(cmd) || enters_state_dir(cmd) {
@@ -59,7 +68,7 @@ pub fn in_state_dir(cmd: &str, cwd: &str, ns: &str) -> bool {
     c == n || c.starts_with(&format!("{n}/"))
 }
 
-/// Whether the command moves into `.nightshift` itself.
+/// Whether the command moves into the records folder itself, by its default name.
 #[must_use]
 pub fn enters_state_dir(cmd: &str) -> bool {
     CD_NS.is_match(cmd)
@@ -93,15 +102,13 @@ pub fn lease_mentioned(cmd: &str, cwd: &str, ns: &str, run_rel: Option<&str>) ->
             ".mutex-{",
             ".mutex-$",
             ".mutex-`",
-            ".nightshift/*",
-            ".nightshift/.*",
-            ".nightshift/.?",
         ];
         // A pattern a search leaves out (`!…`) stands for nothing.
         let mut patterns = words(&normalized).filter(|word| !word.starts_with('!'));
         let in_copy = stays_in_copy(&normalized, cwd, ns);
         if patterns.any(|word| {
             GLOBS.iter().any(|g| word.contains(g))
+                || pattern_in(word, STATE_FOLDER).is_some()
                 || run_rel.is_some_and(|rel| over_runtime(word, rel, in_copy))
         }) {
             return true;
@@ -137,13 +144,18 @@ fn words(normalized: &str) -> impl Iterator<Item = &str> {
         .filter(|w| !w.is_empty())
 }
 
+/// What stands before `folder` in a word that is a pattern over what that folder holds.
+fn pattern_in<'w>(word: &'w str, folder: &str) -> Option<&'w str> {
+    ["*", ".*", ".?"]
+        .iter()
+        .find_map(|open| word.split_once(&format!("{folder}/{open}")))
+        .map(|(before, _)| before)
+}
+
 /// Whether `word` is a pattern over a runtime folder `rel` that can be a shift's or an agent's: any
 /// but one the path places in another folder, or that lies in the agent's own copy.
 fn over_runtime(word: &str, rel: &str, in_copy: bool) -> bool {
-    let Some((before, _)) = ["*", ".*", ".?"]
-        .iter()
-        .find_map(|open| word.split_once(&format!("{rel}/{open}")))
-    else {
+    let Some(before) = pattern_in(word, rel) else {
         return false;
     };
     let holders: Vec<&str> = before.split('/').collect();

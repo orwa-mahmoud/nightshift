@@ -35,7 +35,7 @@ const ASKED: Decision = {
 /** A decision parked by a shift that does not ask live. */
 const PARKED: Decision = { ...ASKED, id: "p0rk", title: "Rename the folder", ask: null };
 
-const PROJECTS: ProjectsResponse = { listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] };
+const PROJECTS: ProjectsResponse = { listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", records: ".nightshift", state: "ready" }] };
 
 interface Server {
   decisions: Decision[];

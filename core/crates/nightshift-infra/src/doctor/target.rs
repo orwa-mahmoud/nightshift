@@ -90,7 +90,8 @@ pub(super) fn damaged(r: &mut Report, site: &Site, origin: &Origin) {
 
 /// The raw data of filed shifts a repository tracks, in one line however much there is: what to do
 /// about it, and what that leaves as it is. Returns the files it names.
-fn tracked_raw(r: &mut Report, ns: &Path) -> Vec<String> {
+fn tracked_raw(r: &mut Report, site: &Site) -> Vec<String> {
+    let ns = site.state().root();
     let raw = receipts_ignore::tracked_raw(ns);
     if let Some(first) = raw.first() {
         let patterns: Vec<String> = receipts_ignore::raw_patterns()
@@ -99,8 +100,9 @@ fn tracked_raw(r: &mut Report, ns: &Path) -> Vec<String> {
             .collect();
         r.warn(said!(
             "trackedRaw",
-            "Git tracks {count} files of filed shifts' raw data under .nightshift/, such as {path}. To stop tracking them, run {command} and commit; the files stay on disk, and what is already committed stays in Git's history",
+            "Git tracks {count} files of filed shifts' raw data under {records}/, such as {path}. To stop tracking them, run {command} and commit; the files stay on disk, and what is already committed stays in Git's history",
             count = raw.len(),
+            records = site.records_name(),
             path = first,
             command = format!(
                 "git -C \"{}\" rm -r --cached --quiet --ignore-unmatch -- {}",
@@ -112,11 +114,11 @@ fn tracked_raw(r: &mut Report, ns: &Path) -> Vec<String> {
     raw
 }
 
-/// Files Git tracks under `.nightshift/` that its ignore rules keep private, and the raw data of
+/// Files Git tracks in the records folder that its ignore rules keep private, and the raw data of
 /// filed shifts whatever its rules say. A private backup answers for its raw data alone.
 pub(super) fn tracked(r: &mut Report, site: &Site) {
     let ns = site.state().root();
-    let raw = tracked_raw(r, ns);
+    let raw = tracked_raw(r, site);
     let repo = Repo::of(site.workspace());
     if repo.backup {
         return;
@@ -128,7 +130,8 @@ pub(super) fn tracked(r: &mut Report, site: &Site) {
     for file in private.iter().filter(|f| !raw.contains(f)) {
         r.warn(said!(
             "trackedPrivate",
-            "Git tracks .nightshift/{path}, which .nightshift/.gitignore keeps private. To stop tracking it, run {command} and commit; the file stays on disk, and what is already committed stays in Git's history",
+            "Git tracks {records}/{path}, which {records}/.gitignore keeps private. To stop tracking it, run {command} and commit; the file stays on disk, and what is already committed stays in Git's history",
+            records = site.records_name(),
             path = file,
             command = format!(
                 "git -C \"{}\" rm --cached --quiet -- \"{file}\"",

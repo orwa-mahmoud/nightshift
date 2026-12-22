@@ -197,7 +197,7 @@ fn work(a: Args) -> Result<String, String> {
 /// [--shift NAME] [--json] [--project DIR]`.
 pub fn run(args: &[String]) -> u8 {
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        print!("{USAGE}");
+        print!("{}", super::help(USAGE));
         return 1;
     }
     match parse(args).and_then(work) {

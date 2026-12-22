@@ -6,11 +6,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::inbox;
-use nightshift_domain::layout::LAYOUT_VERSION;
+use nightshift_domain::layout::{LAYOUT_VERSION, STATE_FOLDER};
 use nightshift_domain::migrate::{offer, Offer, Record};
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch::{count_boxes, open_boxes_anywhere};
-use nightshift_domain::state_kind::{layout_note, StateKind};
+use nightshift_domain::state_kind::StateKind;
 use nightshift_domain::template_copy::{self, Line};
 
 use crate::records::first_line;
@@ -20,6 +20,7 @@ use crate::shift_page::REVIEW_DISPOSITIONS;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder, kind, version_text};
 use crate::work_mode::WorkMode;
+use crate::workspace::{records_name, LINK_FILE};
 use crate::{
     hosts, installs, migrate, plugin, policy_view, provision, receipts, repositories,
     shift_records, status, work_target,
@@ -227,19 +228,20 @@ fn command(verb: &str) -> String {
     format!("{} {verb}", plugin::ns_command(plugin::root().as_deref()))
 }
 
-/// The report of a host folder whose workspace has no `.nightshift/`.
+/// The report of a host folder whose workspace has no records folder.
 #[must_use]
 pub fn missing(origin: &Origin) -> String {
     examine_missing(origin).0
 }
 
-/// The report of a host folder whose workspace has no `.nightshift/`, with its findings.
+/// The report of a host folder whose workspace has no records folder, with its findings.
 #[must_use]
 pub fn examine_missing(origin: &Origin) -> (String, Vec<Finding>) {
     let mut r = link(origin);
     r.broken(said!(
         "notSetUp",
-        "no .nightshift/ at {workspace}",
+        "no {records}/ at {workspace}",
+        records = records_name(&origin.workspace),
         workspace = origin.workspace.display()
     ));
     r.act(
@@ -284,13 +286,14 @@ fn link(origin: &Origin) -> Report {
         "invalid" => {
             r.broken(said!(
                 "linkInvalid",
-                "invalid .nightshift-link — Nightshift will not guess a workspace"
+                "invalid {LINK_FILE} — Nightshift will not guess a workspace"
             ));
             r.act(
                 Act::Confirm,
                 said!(
                     "linkInvalid",
-                    "replace .nightshift-link with an absolute path to a directory that already contains .nightshift/, using {command}",
+                    "replace {LINK_FILE} with an absolute path to a directory that already contains {records}/, using {command}",
+                    records = STATE_FOLDER,
                     command = command("link-workspace")
                 ),
             );

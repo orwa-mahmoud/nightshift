@@ -21,7 +21,7 @@ use nightshift_infra::lock::PidLock;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::worker;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
 use serde_json::{Map, Value};
 
 const ROLES: [&str; 3] = [
@@ -160,15 +160,9 @@ fn dispatch(a: &Args) -> Result<String, Die> {
     let project = a.project.clone().unwrap_or_else(super::host_project);
     let workspace = workspace_root(&project)
         .map_err(|_| die(1, format!("no workspace at {}", project.display())))?;
-    let ns = workspace.join(nightshift_domain::layout::STATE_FOLDER);
+    let ns = records_folder(&workspace);
     if !ns.is_dir() || ns.is_symlink() {
-        return Err(die(
-            1,
-            format!(
-                "no .nightshift/ at {} — run Setup first",
-                workspace.display()
-            ),
-        ));
+        return Err(die(1, format!("{} — run Setup first", no_records(&workspace))));
     }
     check_flags(a)?;
     let site = Site::open(&workspace, super::named_shift())

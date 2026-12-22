@@ -72,7 +72,7 @@
   },
   "doctor": {
     "found": {
-      "notSetUp": "{{workspace}} 中没有 .nightshift/ 文件夹。",
+      "notSetUp": "{{workspace}} 中没有 {{records}}/ 文件夹。",
       "linked": "文件夹 {{host}} 链接到工作区 {{workspace}}。",
       "linkInvalid": ".nightshift-link 文件无效，Nightshift 不会猜测工作区。",
       "unlinked": "文件夹 {{host}} 本身就是工作区。",
@@ -206,7 +206,7 @@
       "stateNewer": "记录采用布局 {{version}}，比此 Nightshift 支持的（{{supported}}）更新。",
       "stateMalformed": "无法读取布局版本文件。",
       "stateCurrent": "记录采用当前的布局 {{version}}。",
-      "stateUnmarked": "记录采用布局 0，这是一种旧布局，所有文件都在 .nightshift/ 顶层。",
+      "stateUnmarked": "记录采用布局 0，这是一种旧布局，所有文件都在 {{records}}/ 顶层。",
       "stateEarlier": "记录采用布局 {{version}}，这是一种旧布局，它{{layout}}。",
       "ended": "班次已收班。",
       "stopPresent": "存在停工指令。",
@@ -232,8 +232,8 @@
       "stagedWaits": "在有 {{count}} 个条目未完成时，下一次开始会处理当前清单；草稿和 Hunt 指令等待之后的班次。",
       "archiveUnfinished": "将 {{shift}} 归档到 {{path}} 已开始但没有完成。",
       "recordNotText": "{{path}} 无法作为文本读取。",
-      "trackedPrivate": "Git 正在跟踪 .nightshift/{{path}}，而 .nightshift/.gitignore 将其设为私有。要停止跟踪，请运行 `{{command}}` 并提交。文件仍保留在磁盘上，已提交的内容仍在 Git 历史中。",
-      "trackedRaw": "Git 正在跟踪 .nightshift/ 中已归档班次的 {{count}} 个原始数据文件，例如 {{path}}。要停止跟踪，请运行 `{{command}}` 并提交。文件仍保留在磁盘上，已提交的内容仍在 Git 历史中。",
+      "trackedPrivate": "Git 正在跟踪 {{records}}/{{path}}，而 {{records}}/.gitignore 将其设为私有。要停止跟踪，请运行 `{{command}}` 并提交。文件仍保留在磁盘上，已提交的内容仍在 Git 历史中。",
+      "trackedRaw": "Git 正在跟踪 {{records}}/ 中已归档班次的 {{count}} 个原始数据文件，例如 {{path}}。要停止跟踪，请运行 `{{command}}` 并提交。文件仍保留在磁盘上，已提交的内容仍在 Git 历史中。",
       "workModeMalformed": "无法读取工作模式，因此在 Setup 重新写入之前，项目被视为不可用。",
       "workMode": "工作模式：{{mode}}。",
       "workModeUnset": "未设置工作模式；Setup 会建议文件模式。",
@@ -256,7 +256,7 @@
     },
     "advice": {
       "notSetUp": "在你想修改的项目中运行 Nightshift 的设置。",
-      "linkInvalid": "使用 {{command}}，把 .nightshift-link 换成一个已包含 .nightshift/ 的文件夹的完整路径。",
+      "linkInvalid": "使用 {{command}}，把 .nightshift-link 换成一个已包含 {{records}}/ 的文件夹的完整路径。",
       "supportBundle": "用 {{command}} 导出支持包；它写在 {{path}}/ 下，从不上传。",
       "doctorRepairsNothing": "查看不会改变任何东西：Doctor 从不修复、启动、停止、唤回或删除。",
       "projectHooks": "删除 {{path}}：已安装的 {{agent}} 插件已经在运行这些钩子。Doctor 不会删除该文件。",
@@ -441,7 +441,7 @@
         "absent": "无"
       },
       "layoutNote": {
-        "top": "把所有文件放在 .nightshift/ 顶层",
+        "top": "把所有文件放在 {{records}}/ 顶层",
         "runs": "把班次放在 runs/ 下，把计划放在 staging/plans/ 下",
         "beside": "把班次自己的文件放在共享文件旁边"
       },

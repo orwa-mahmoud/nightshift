@@ -1224,7 +1224,7 @@
         },
         "root": {
           "name": "归档文件夹",
-          "hint": "位于 .nightshift 内。"
+          "hint": "位于 {{records}} 内。"
         },
         "layout": {
           "name": "已归档班次的命名",
@@ -1260,11 +1260,11 @@
         },
         "exclude": {
           "name": "从不考虑",
-          "hint": ".nightshift 内的路径模式。"
+          "hint": "{{records}} 内的路径模式。"
         },
         "pin": {
           "name": "始终保留",
-          "hint": ".nightshift 内的路径模式。"
+          "hint": "{{records}} 内的路径模式。"
         }
       },
       "agents": {

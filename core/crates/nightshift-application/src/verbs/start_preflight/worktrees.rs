@@ -592,7 +592,7 @@ fn ready(site: &Site, o: &Opts, v: &mut Verdicts, shift_id: &str, tell: bool) ->
     };
     let unwritten = |v: &mut Verdicts, e: &std::io::Error| {
         v.refuse(&format!("worktree its record was not written: {e}"));
-        v.repair("check that .nightshift/ is writable, then run this again");
+        v.repair(&crate::verbs::write_again(site));
         1
     };
     for p in &parts {

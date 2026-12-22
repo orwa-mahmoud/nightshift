@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::naming::slug;
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
 use nightshift_infra::{archive, hosts, plan_record, plan_room, scaffold, shift_log};
 
 const ENTER_USAGE: &str = include_str!("../../usage/plan-enter.txt");
@@ -31,12 +31,12 @@ fn site_of(verb: &str, project: &Path, setup_hint: &str) -> Result<Site, u8> {
             1,
         ));
     };
-    let ns = ws.join(nightshift_domain::layout::STATE_FOLDER);
+    let ns = records_folder(&ws);
     let link = fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink());
     if !ns.is_dir() || link {
         return Err(fail(
             verb,
-            &format!("no .nightshift/ at {}{setup_hint}", ws.display()),
+            &format!("{}{setup_hint}", no_records(&ws)),
             1,
         ));
     }
@@ -411,7 +411,7 @@ fn add(site: &Site, pairs: &[(String, String)], p: &Plan<'_>) -> u8 {
                 site.name("plan-records"),
                 p.key
             ),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(site)),
         );
     }
     println!("ok record {} by {who} at revision {}", p.action, p.rev);
@@ -474,7 +474,7 @@ pub fn run_write(args: &[String]) -> u8 {
     if let Err(e) = nightshift_infra::write::replace(&opened.file, &next) {
         return refuse(
             &format!("write {} could not be written: {e}", opened.file.display()),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(site)),
         );
     }
     println!("ok written revision {}", plan_record::revision(&next));

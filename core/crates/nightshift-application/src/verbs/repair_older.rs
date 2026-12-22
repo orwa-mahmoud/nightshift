@@ -3,6 +3,7 @@
 
 use std::fmt::Write as _;
 
+use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_domain::state_kind::StateKind;
 use nightshift_infra::older_records::{self, settle};
 use nightshift_infra::site::Site;
@@ -110,7 +111,11 @@ pub(super) fn choose(
     (name, shift): (&str, &str),
     check: bool,
 ) -> Result<String, Stop> {
-    let name = name.strip_prefix(".nightshift/").unwrap_or(name);
+    let name = site.below_records(name);
+    let name = name
+        .strip_prefix(STATE_FOLDER)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .unwrap_or(name);
     if shift.is_empty() {
         return Err(Stop::Usage(
             "archive --file needs --shift, the shift the record is of".into(),

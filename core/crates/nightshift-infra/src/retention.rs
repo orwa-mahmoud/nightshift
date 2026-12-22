@@ -1292,7 +1292,8 @@ fn preview_of(site: &Site, basis: Basis, considered: &dyn Fn(&Unit) -> bool) -> 
     }
 }
 
-/// A path the person names, under the state folder: relative to it, or absolute inside it.
+/// A path the person names, from inside the records folder: one that opens with the folder's own or
+/// default name, one relative to it, or an absolute one in it.
 #[must_use]
 pub fn state_rel(site: &Site, path: &str) -> Option<String> {
     let ns = site.state().root();
@@ -1304,9 +1305,11 @@ pub fn state_rel(site: &Site, path: &str) -> Option<String> {
             .or_else(|| p.strip_prefix(&canon_ns).ok())?
             .to_path_buf()
     } else {
+        let named = site.below_records(path);
         PathBuf::from(
-            path.strip_prefix(&format!("{STATE_FOLDER}/"))
-                .unwrap_or(path),
+            named
+                .strip_prefix(&format!("{STATE_FOLDER}/"))
+                .unwrap_or(named),
         )
     };
     let parts: Vec<String> = rel

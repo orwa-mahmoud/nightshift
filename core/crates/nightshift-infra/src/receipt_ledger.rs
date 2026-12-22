@@ -16,6 +16,7 @@ use crate::receipt_files::rewrite_keeping_time;
 use crate::shared_text::kept;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
+use crate::workspace::keeper_of;
 use crate::write;
 
 const OVERLAP_UNKNOWN: &str = "Overlap between the dimensions is unknown for this host.";
@@ -39,32 +40,32 @@ fn run_name_ok(name: &str) -> bool {
 /// else, such as one already filed.
 fn site_of(receipt: &Path) -> Option<Site> {
     let up = receipt.parent()?.parent()?;
-    let (ns, run) = if up
-        .file_name()
-        .is_some_and(|n| n == nightshift_domain::layout::STATE_FOLDER)
-    {
-        (
-            up.to_path_buf(),
-            std::env::var("NIGHTSHIFT_SHIFT")
-                .ok()
-                .filter(|r| !r.is_empty()),
-        )
-    } else {
-        let run = up.file_name()?.to_string_lossy().into_owned();
-        let runs = up.parent()?;
-        let ns = runs.parent()?;
-        let shaped = runs
-            .file_name()
-            .is_some_and(|n| n == nightshift_domain::layout::SHIFTS_FOLDER)
-            && ns
+    let of_shift = up
+        .parent()
+        .filter(|shifts| {
+            shifts
                 .file_name()
-                .is_some_and(|n| n == nightshift_domain::layout::STATE_FOLDER);
-        if !shaped || !run_name_ok(&run) {
+                .is_some_and(|n| n == nightshift_domain::layout::SHIFTS_FOLDER)
+        })
+        .and_then(Path::parent)
+        .and_then(keeper_of);
+    let (workspace, run) = if let Some(workspace) = of_shift {
+        let run = up.file_name()?.to_string_lossy().into_owned();
+        if !run_name_ok(&run) {
             return None;
         }
-        (ns.to_path_buf(), Some(run))
+        (workspace, Some(run))
+    } else {
+        (keeper_of(up)?, named_shift())
     };
-    Site::open(ns.parent()?, run).ok()
+    Site::open(&workspace, run).ok()
+}
+
+/// The shift the caller names, when it names one.
+fn named_shift() -> Option<String> {
+    std::env::var("NIGHTSHIFT_SHIFT")
+        .ok()
+        .filter(|r| !r.is_empty())
 }
 
 /// The ledger file of a live item's receipt, kept under the shift's `item-sessions` folder; `None`
@@ -123,21 +124,8 @@ pub fn ignore_sessions(receipt: &Path) -> io::Result<()> {
     let Some(ns) = receipt.parent().and_then(Path::parent) else {
         return Ok(());
     };
-    if ns
-        .file_name()
-        .is_none_or(|n| n != nightshift_domain::layout::STATE_FOLDER)
-    {
-        return Ok(());
-    }
-    let Some(project) = ns.parent() else {
-        return Ok(());
-    };
-    let Ok(site) = Site::open(
-        project,
-        std::env::var("NIGHTSHIFT_SHIFT")
-            .ok()
-            .filter(|r| !r.is_empty()),
-    ) else {
+    let site = keeper_of(ns).and_then(|workspace| Site::open(&workspace, named_shift()).ok());
+    let Some(site) = site else {
         return Ok(());
     };
     if !site.path("receipts-repo").is_some_and(|p| p.is_dir())

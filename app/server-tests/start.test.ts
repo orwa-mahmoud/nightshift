@@ -4,9 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { API_PATHS, AUTH } from "../contracts/api.js";
 import { EVENT_TYPES } from "../contracts/events.js";
 import type { ProjectsResponse } from "../contracts/projects.js";
-import { nextEvent, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
-
-const WATCH_START_MS = 300;
+import { nextEvent, removeFolder, startServer, temporaryFolder, WATCH_START_MS, type RunningServer } from "./support/server.js";
 
 const getProjects = async (app: RunningServer): Promise<ProjectsResponse> => {
   const response = await fetch(`${app.url}${API_PATHS.projects}`, { headers: { [AUTH.headerName]: app.key } });
@@ -51,7 +49,6 @@ describe("the running app", () => {
     const changed = ".nightshift/shifts/punch-list.md";
     // The watch may first report the folders this test just created; wait for the record itself.
     const stream = await nextEvent(app, (event) => event.type === EVENT_TYPES.recordsChanged && event.paths.includes(changed));
-    // A watch on macOS takes a moment to start; a change in that moment is not reported.
     await new Promise((resolve) => setTimeout(resolve, WATCH_START_MS));
     await writeFile(join(projectPath, changed), "# Punch List — test\n");
     const event = await stream.event;

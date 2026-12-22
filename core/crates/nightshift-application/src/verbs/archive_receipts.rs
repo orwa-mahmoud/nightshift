@@ -16,6 +16,7 @@ use nightshift_infra::checkouts;
 use nightshift_infra::filed_copies::Copies;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::{self, is_plain_file, is_plain_folder};
+use nightshift_infra::workspace::{invalid_link, no_records};
 use nightshift_infra::worktree_cleanup::{
     enabled, sweep, Fate, Looked, Swept, When, BUSY, SETTING,
 };
@@ -108,21 +109,14 @@ fn open_site(o: &Opts) -> Result<Site, u8> {
     }
     let ws = match control::resolve(&o.project) {
         Ok(r) => r.workspace,
-        Err(2) => {
-            return Err(fail(
-                "invalid .nightshift-link — Nightshift will not guess a workspace",
-                2,
-            ))
-        }
+        Err(2) => return Err(fail(&invalid_link(), 2)),
         Err(_) => return Err(cannot()),
     };
     match state_dir::kind(&ws) {
         k @ (StateKind::Malformed | StateKind::Future) => {
             return Err(fail(&refuse_message(k), 2));
         }
-        StateKind::Absent => {
-            return Err(fail(&format!("no .nightshift/ at {}", ws.display()), 2));
-        }
+        StateKind::Absent => return Err(fail(&no_records(&ws), 2)),
         _ => {}
     }
     Site::choose(&ws, o.run.clone()).map_err(|e| fail(&e, 2))
@@ -203,8 +197,10 @@ fn destination(
         return archive::state_path(site.state().root(), &begun.dest).ok_or_else(|| {
             fail(
                 &format!(
-                    "the filing of {} was begun into {}, which is not a plain folder inside .nightshift/",
-                    begun.run, begun.dest
+                    "the filing of {} was begun into {}, which is not a plain folder inside {}/",
+                    begun.run,
+                    begun.dest,
+                    site.records_name()
                 ),
                 2,
             )
@@ -215,8 +211,7 @@ fn destination(
     } else {
         None
     };
-    archive::group(site, date, shift_id)
-        .map_err(|_| fail("archive.root must name a directory inside .nightshift/", 2))
+    archive::group(site, date, shift_id).map_err(|_| fail(&archive::root_outside(site), 2))
 }
 
 /// Where this shift's records go and whose they are.
@@ -253,7 +248,13 @@ fn target(
     begun: Option<&archive_journal::Journal>,
 ) -> Result<Target, u8> {
     let Some(root) = archive::root(site) else {
-        return Err(fail("archive.root must name a directory inside .nightshift/ — an absolute path, a path with .., or a symlink is not supported", 2));
+        return Err(fail(
+            &format!(
+                "{} — an absolute path, a path with .., or a symlink is not supported",
+                archive::root_outside(site)
+            ),
+            2,
+        ));
     };
     let policy_id = work_target::policy_shift_id(site).unwrap_or_default();
     let shift_id = filing_id(site, rotate, begun);

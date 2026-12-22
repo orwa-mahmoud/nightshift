@@ -9,9 +9,12 @@ const encodeSegments = (path: string): string => path.split("/").map(encodeURICo
 export const receiptImageUrl = (projectId: string, shiftId: string, path: string): string =>
   fillPath(SHIFT_PATHS.image, { projectId, shiftId }).replace("*", encodeSegments(path));
 
-/** The address that shows a Markdown record as the file it is, by its path in the project. */
-export const recordFileUrl = (projectId: string, path: string): string =>
-  withPass(fillPath(SHIFT_PATHS.recordFile, { projectId }).replace("*", encodeSegments(path)));
+/** The address that shows a Markdown record as the file it is, by its path in the project, or in full when its records are outside the project. */
+export const recordFileUrl = (projectId: string, path: string): string => {
+  // An address has no empty part, so the `/` that opens a full path is encoded with the rest of it.
+  const file = path.startsWith("/") ? encodeURIComponent(path) : encodeSegments(path);
+  return withPass(fillPath(SHIFT_PATHS.recordFile, { projectId }).replace("*", file));
+};
 
 /** A Markdown record's file name. */
 export const MARKDOWN_FILE = /\.md$/i;

@@ -20,7 +20,7 @@ use nightshift_infra::plans::start_named;
 use nightshift_infra::shared_text::kept;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
 use nightshift_infra::{archive, decision_pages, drafts, filed_shift, ids, trail, write};
 
 const USAGE: &str = include_str!("../../usage/decide.txt");
@@ -194,7 +194,7 @@ fn give(c: &Call) -> u8 {
     if answer(&file, &given).is_err() {
         return refuse(
             &format!("decision {} was not updated", c.id),
-            "check that .nightshift/ is writable, then run this again",
+            &super::write_again(&site),
         );
     }
     drop(held);
@@ -273,7 +273,7 @@ fn dismiss(c: &Call) -> u8 {
         if set.is_none_or(|text| write::replace(&file, &text).is_err()) {
             return refuse(
                 &format!("notice {} was not updated", c.id),
-                "check that .nightshift/ is writable, then run this again",
+                &super::write_again(&site),
             );
         }
     }
@@ -331,7 +331,7 @@ fn label(c: &Call) -> u8 {
     if write::replace(&file, &text).is_err() {
         return refuse(
             &format!("decision {} was not updated", c.id),
-            "check that .nightshift/ is writable, then run this again",
+            &super::write_again(&site),
         );
     }
     drop(held);
@@ -359,7 +359,7 @@ fn taken_up(c: &Call, site: &Site, file: &Path, text: &str) -> Result<String, u8
         "later" => hold_for_later(site, file, text).map_err(|why| {
             refuse(
                 &format!("draft no draft was written: {why}"),
-                "check that .nightshift/ is writable, then run this again",
+                &super::write_again(site),
             )
         }),
         _ => Ok(String::new()),
@@ -470,16 +470,16 @@ fn resolve(c: &Call) -> Result<(Site, PathBuf), u8> {
             "run Setup in the project first",
         ));
     };
-    let ns = workspace.join(nightshift_domain::layout::STATE_FOLDER);
+    let ns = records_folder(&workspace);
     if !ns.is_dir() || fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err(refuse(
-            &format!("workspace no .nightshift/ at {}", workspace.display()),
+            &format!("workspace {}", no_records(&workspace)),
             "run Setup in the project first",
         ));
     }
     let Ok(site) = Site::open(&workspace, super::named_shift()) else {
         return Err(refuse(
-            &format!("workspace no .nightshift/ at {}", workspace.display()),
+            &format!("workspace {}", no_records(&workspace)),
             "run Setup in the project first",
         ));
     };

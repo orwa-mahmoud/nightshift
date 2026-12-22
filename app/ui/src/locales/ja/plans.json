@@ -1224,7 +1224,7 @@
         },
         "root": {
           "name": "アーカイブのフォルダー",
-          "hint": ".nightshift の中。"
+          "hint": "{{records}} の中。"
         },
         "layout": {
           "name": "アーカイブしたシフトの名前",
@@ -1260,11 +1260,11 @@
         },
         "exclude": {
           "name": "対象にしない",
-          "hint": ".nightshift 内のパスのパターン。"
+          "hint": "{{records}} 内のパスのパターン。"
         },
         "pin": {
           "name": "常に残す",
-          "hint": ".nightshift 内のパスのパターン。"
+          "hint": "{{records}} 内のパスのパターン。"
         }
       },
       "agents": {

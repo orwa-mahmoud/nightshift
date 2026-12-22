@@ -1,9 +1,8 @@
 //! Reading a schedule request: where the schedule lives, its id and the fields it sets.
 
-use super::{
-    list, projects, value, PathBuf, Schedule, ScheduleError, Value, ID_MAX, LAYOUT_VERSION,
-    STATE_FOLDER,
-};
+use nightshift_infra::workspace::records_folder;
+
+use super::{list, projects, value, PathBuf, Schedule, ScheduleError, Value, ID_MAX, LAYOUT_VERSION};
 
 /// Where a schedule lives: the person's own folder, or a project's.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -24,7 +23,7 @@ impl Place {
     pub(super) fn folder(&self) -> Result<PathBuf, ScheduleError> {
         let name = schedules_folder()?;
         match (&self.project, self.person) {
-            (Some(project), false) => Ok(project.join(STATE_FOLDER).join(name)),
+            (Some(project), false) => Ok(records_folder(project).join(name)),
             _ => nightshift_infra::paths::user_folder()
                 .map(|f| f.join(name))
                 .ok_or_else(|| {

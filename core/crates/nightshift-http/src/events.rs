@@ -14,7 +14,9 @@ use tiny_http::Request;
 
 use crate::Shared;
 use nightshift_application::app::contract::value;
+use nightshift_application::app::records::record_folders;
 use nightshift_application::app::{projects, settings, shifts, timeline};
+use nightshift_infra::workspace::records_folder;
 
 /// How long the watcher gathers changes before it tells the screens, so one burst is one event.
 const CHANGE_BATCH: Duration = Duration::from_millis(150);
@@ -145,12 +147,17 @@ fn look_at_characters(shared: &Shared) {
     }
 }
 
+/// The folder schedules are kept in, inside a project's records and in the person's own folder.
+fn schedules_folder() -> Option<String> {
+    nightshift_infra::layout_table()
+        .ok()?
+        .path_at(nightshift_domain::layout::LAYOUT_VERSION, "schedules")
+        .map(str::to_owned)
+}
+
 /// The person's own schedules folder, which no project's records hold.
 fn person_schedules() -> Option<PathBuf> {
-    let table = nightshift_infra::layout_table().ok()?;
-    let name = table
-        .path_at(nightshift_domain::layout::LAYOUT_VERSION, "schedules")?
-        .to_owned();
+    let name = schedules_folder()?;
     nightshift_infra::paths::user_folder().map(|f| f.join(name))
 }
 
@@ -251,7 +258,7 @@ fn read_projects(w: &mut Watched) -> bool {
     };
     let fingerprint = all
         .iter()
-        .map(|p| format!("{}={}", p.path, p.state.word()))
+        .map(|p| format!("{}={}={}", p.path, p.state.word(), p.records))
         .collect::<Vec<_>>()
         .join("\n");
     let changed = fingerprint != w.fingerprint;
@@ -260,7 +267,7 @@ fn read_projects(w: &mut Watched) -> bool {
         .into_iter()
         .filter(|p| p.state == projects::State::Ready)
         .map(|p| {
-            let state = real(&Path::new(&p.path).join(nightshift_domain::layout::STATE_FOLDER));
+            let state = real(&records_folder(Path::new(&p.path)));
             (p, state)
         })
         .collect();
@@ -273,14 +280,14 @@ fn folders(w: &Watched) -> BTreeSet<PathBuf> {
     let mut all: BTreeSet<PathBuf> = w
         .ready
         .iter()
-        .flat_map(|(_, state)| nightshift_application::app::records::record_folders(state))
+        .flat_map(|(p, state)| record_folders(state, Some(Path::new(&p.path))))
         .collect();
     all.extend(w.list_folder.clone());
     all.extend(w.app.clone());
     if let Some(person) = &w.person {
         all.insert(person.clone());
         all.extend(
-            nightshift_application::app::records::record_folders(person)
+            record_folders(person, None)
                 .into_iter()
                 .filter(|f| f.starts_with(person)),
         );
@@ -320,7 +327,7 @@ fn project_changes(
     state: &Path,
     real_paths: &[PathBuf],
     watching: &BTreeSet<PathBuf>,
-    schedules_prefix: Option<&str>,
+    schedules: Option<&str>,
     sent: &mut Sent,
 ) {
     let mut changed: Vec<String> = real_paths
@@ -331,7 +338,7 @@ fn project_changes(
         .filter_map(|path| path.strip_prefix(state).ok())
         .map(|rel| rel.to_string_lossy().replace('\\', "/"))
         .filter(|rel| !is_silent(rel))
-        .map(|rel| format!("{}/{rel}", nightshift_domain::layout::STATE_FOLDER))
+        .map(|rel| format!("{}/{rel}", p.records))
         .collect();
     changed.sort();
     changed.dedup();
@@ -340,9 +347,9 @@ fn project_changes(
     }
     shared.events.publish(&json!({ "type": value("EVENT_TYPES", "recordsChanged"), "projectId": p.id, "paths": changed, "at": now() }));
     send_new_moments(shared, &p.id, Path::new(&p.path), &changed, sent);
-    if schedules_prefix
-        .as_ref()
-        .is_some_and(|pre| changed.iter().any(|path| path.starts_with(pre)))
+    if schedules
+        .map(|folder| format!("{}/{folder}", p.records))
+        .is_some_and(|folder| changed.iter().any(|path| path.starts_with(&folder)))
     {
         reload_schedules(shared);
     }
@@ -356,17 +363,6 @@ pub fn watch_projects(shared: Arc<Shared>) {
     if let Some(following) = Following::start() {
         std::thread::spawn(move || following.follow(&shared));
     }
-}
-
-/// The folder of the project's records that holds its schedules, from the project.
-fn schedules_prefix() -> Option<String> {
-    nightshift_infra::layout_table()
-        .ok()
-        .and_then(|t| {
-            t.path_at(nightshift_domain::layout::LAYOUT_VERSION, "schedules")
-                .map(str::to_owned)
-        })
-        .map(|folder| format!("{}/{folder}", nightshift_domain::layout::STATE_FOLDER))
 }
 
 /// The changed paths with their folders' links resolved, as the watched folders are.
@@ -438,7 +434,7 @@ impl Following {
             mut list,
             folders: mut watching,
         } = self;
-        let schedules_prefix = schedules_prefix();
+        let schedules = schedules_folder();
         let mut sent = Sent::new();
         for (p, _) in &list.ready {
             remember_shifts(&p.id, Path::new(&p.path), &mut sent);
@@ -470,7 +466,7 @@ impl Following {
                     state,
                     &changed,
                     &watching,
-                    schedules_prefix.as_deref(),
+                    schedules.as_deref(),
                     &mut sent,
                 );
             }

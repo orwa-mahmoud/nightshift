@@ -12,9 +12,10 @@ use serde_json::{json, Value};
 use nightshift_domain::attachment::{
     self as domain, Attachment, Delivery, Going, ImageBy, Kind, Outgoing, Refusal, Takes,
 };
-use nightshift_domain::layout::STATE_FOLDER;
+use nightshift_infra::workspace::records_folder;
 
 use super::super::contract::{entries, value, values};
+use super::super::records::inside;
 use super::{Chat, ChatError};
 
 /// The folder of the app's folder that holds each conversation's attachments, one folder each.
@@ -95,17 +96,9 @@ fn record_type(path: &Path) -> String {
 /// A record's path inside `project`'s records folder, as the record views name it (from the
 /// project or from the records folder), checked to stay inside it, links followed.
 fn record_path(project: &Path, given: &str) -> Option<PathBuf> {
-    let inside = given
-        .strip_prefix(STATE_FOLDER)
-        .and_then(|rest| rest.strip_prefix('/'))
-        .unwrap_or(given)
-        .trim_end_matches('/');
-    let plain = nightshift_domain::path_text::is_plain_relative(inside);
-    if !plain {
-        return None;
-    }
-    let root = nightshift_infra::paths::resolved(project.join(STATE_FOLDER)).ok()?;
-    let real = nightshift_infra::paths::resolved(root.join(inside)).ok()?;
+    let root = nightshift_infra::paths::resolved(records_folder(project)).ok()?;
+    let place = inside(project, &root, given.trim_end_matches('/'))?;
+    let real = nightshift_infra::paths::resolved(root.join(place)).ok()?;
     real.starts_with(&root).then_some(real)
 }
 
@@ -476,6 +469,8 @@ impl Chat {
 
 #[cfg(test)]
 mod tests {
+    use nightshift_domain::layout::STATE_FOLDER;
+
     use super::*;
 
     /// A folder that is removed when the test ends.

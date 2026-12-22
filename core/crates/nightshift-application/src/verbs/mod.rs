@@ -82,6 +82,8 @@ mod work_mode;
 mod work_target;
 mod worker_done;
 
+use nightshift_domain::layout::records_in;
+
 /// A verb's entry point.
 pub type Verb = fn(&[String]) -> u8;
 
@@ -97,6 +99,61 @@ fn version(args: &[String]) -> u8 {
         }
     }
     0
+}
+
+/// Where a help text names the project's records folder.
+const RECORDS: &str = "{records}";
+
+/// The help text `usage` as it is printed: `{records}` is the records folder of the project it is
+/// asked in.
+fn help(usage: &str) -> String {
+    use nightshift_infra::workspace::{project_of, records_name, workspace_root};
+    let records = workspace_root(&project_of(&host_project())).map_or_else(
+        |_| nightshift_domain::layout::STATE_FOLDER.to_owned(),
+        |workspace| records_name(&workspace),
+    );
+    ["/canonical", "."]
+        .into_iter()
+        .fold(usage.to_owned(), |text, folder| {
+            text.replace(
+                &format!("{folder}/{RECORDS}"),
+                &records_in(folder, &records),
+            )
+        })
+        .replace(RECORDS, &records)
+}
+
+/// The repair of a refusal whose record in the project of `site` could not be written.
+fn write_again(site: &nightshift_infra::site::Site) -> String {
+    format!(
+        "{}, then run this again",
+        nightshift_infra::workspace::check_writable(site.workspace())
+    )
+}
+
+/// `file` as a message names it: a record of `site` from the workspace, any other file in full.
+fn shown(site: &nightshift_infra::site::Site, file: &std::path::Path) -> String {
+    file.strip_prefix(site.state().root()).map_or_else(
+        |_| file.display().to_string(),
+        |rel| {
+            format!(
+                "{}/{}",
+                site.records_name(),
+                rel.to_string_lossy().replace('\\', "/")
+            )
+        },
+    )
+}
+
+/// Where a path kept in a record or a rule of `site` leads: from the workspace, or, when it opens
+/// with the default name of the records folder, from that folder, whatever it is called.
+fn stored_path(site: &nightshift_infra::site::Site, stored: &str) -> std::path::PathBuf {
+    use nightshift_domain::layout::STATE_FOLDER;
+    let path = std::path::Path::new(stored.strip_prefix("./").unwrap_or(stored));
+    match path.strip_prefix(STATE_FOLDER) {
+        Ok(inside) if site.records_name() != STATE_FOLDER => site.state().root().join(inside),
+        _ => site.workspace().join(stored),
+    }
 }
 
 /// The verb a conversation waits for its agents with.

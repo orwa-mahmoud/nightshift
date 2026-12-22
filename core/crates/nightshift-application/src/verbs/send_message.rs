@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use nightshift_infra::messages::{self, Author};
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
 
 const USAGE: &str = include_str!("../../usage/send-message.txt");
 
@@ -56,9 +56,9 @@ pub fn run(args: &[String]) -> u8 {
     let Ok(ws) = workspace_root(&project) else {
         return fail(&format!("no workspace at {}", project.display()));
     };
-    let ns = ws.join(nightshift_domain::layout::STATE_FOLDER);
+    let ns = records_folder(&ws);
     if !ns.is_dir() || std::fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink()) {
-        return fail(&format!("no .nightshift/ at {}", ws.display()));
+        return fail(&no_records(&ws));
     }
     let named = (!run.is_empty()).then_some(run);
     let site = match Site::choose(&ws, named) {

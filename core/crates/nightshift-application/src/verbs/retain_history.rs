@@ -17,7 +17,7 @@ use nightshift_infra::retention::{
 };
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::kind;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{invalid_link, no_records, workspace_root, LINK_FILE};
 use serde_json::{json, Value};
 
 const USAGE: &str = include_str!("../../usage/retain-history.txt");
@@ -104,25 +104,15 @@ fn open_site(project: &Path) -> Result<Site, u8> {
     let Ok(host) = nightshift_infra::paths::resolved(project) else {
         return Err(fail(&format!("cannot cd to {}", project.display()), 1));
     };
-    let linked = fs::symlink_metadata(host.join(nightshift_domain::layout::LINK_FILE)).is_ok();
+    let linked = fs::symlink_metadata(host.join(LINK_FILE)).is_ok();
     let workspace = if linked {
-        workspace_root(&host).map_err(|_| {
-            fail(
-                "invalid .nightshift-link — Nightshift will not guess a workspace",
-                2,
-            )
-        })?
+        workspace_root(&host).map_err(|_| fail(&invalid_link(), 2))?
     } else {
         host
     };
     match kind(&workspace) {
         k @ (StateKind::Malformed | StateKind::Future) => return Err(fail(&refuse_message(k), 2)),
-        StateKind::Absent => {
-            return Err(fail(
-                &format!("no .nightshift/ at {}", workspace.display()),
-                2,
-            ))
-        }
+        StateKind::Absent => return Err(fail(&no_records(&workspace), 2)),
         _ => {}
     }
     Site::open(&workspace, None)

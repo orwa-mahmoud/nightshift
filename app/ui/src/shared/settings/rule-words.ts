@@ -68,20 +68,28 @@ export const groupOf = (name: string): RuleGroup => {
   return ["catalogs", "edgeCases", "gates"].includes(parts[0] ?? "") ? "catalogs" : ANY_OTHER;
 };
 
+/** Where a hint names the project's records folder. */
+const RECORDS = "{{records}}";
+
 interface RuleWords {
   readonly name: string;
   readonly hint: string;
 }
 
-/** A setting's name and what it does, and a choice's name, in the reader's language; null for one the app has no words for. */
+/**
+ * A setting's name and what it does, and a choice's name, in the reader's language; null for one the app has no words for.
+ * `records` is what the project calls its records folder: until it is known, a hint that names the folder is empty.
+ */
 export const useRuleWords = () => {
   const { i18n } = useTranslation(NAMESPACES.plans);
   const language = i18n.resolvedLanguage ?? i18n.language;
   // The names come from the rules schema, so their words are read as data.
   const read = useCallback((key: string): unknown => i18n.getResource(language, NAMESPACES.plans, key), [i18n, language]);
-  const words = useCallback((name: string): RuleWords | null => {
+  const words = useCallback((name: string, records: string | undefined): RuleWords | null => {
     const [title, hint] = [read(`rules.set.${name}.name`), read(`rules.set.${name}.hint`)];
-    return typeof title === "string" && typeof hint === "string" ? { name: title, hint } : null;
+    if (typeof title !== "string" || typeof hint !== "string") return null;
+    if (!hint.includes(RECORDS)) return { name: title, hint };
+    return { name: title, hint: records === undefined ? "" : hint.replaceAll(RECORDS, () => records) };
   }, [read]);
   const choice = useCallback((value: string): string => {
     const said = read(`rules.choices.${value}`);

@@ -6,8 +6,10 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::layout::STATE_FOLDER;
+
 use crate::lock::PidLock;
-use crate::workspace::workspace_root;
+use crate::workspace::folders;
 
 /// The projects list: `$XDG_CONFIG_HOME/nightshift/projects.md`, `~/.config/…` without it, or
 /// `%APPDATA%\nightshift\projects.md` on Windows.
@@ -416,24 +418,25 @@ pub(crate) fn cursor_folders() -> Vec<String> {
 }
 
 /// The Nightshift workspace a folder belongs to: it, or a folder above it short of the home
-/// folder, holding `.nightshift/` or a link to one. A folder inside `.nightshift/` names none.
+/// folder, holding a records folder or a link to one. A folder inside the records names none.
 fn workspace_of(folder: &str) -> Option<String> {
     let mut d = folder.replace('\\', "/");
-    if d.contains("/.nightshift/") || d.ends_with("/.nightshift") {
+    if d.split('/').skip(1).any(|part| part == STATE_FOLDER) {
         return None;
     }
+    let real = crate::paths::resolved(folder).ok();
     d = strip(&d);
     let home = home();
     while !d.is_empty() && d != home {
         let link = Path::new(&d).join(crate::workspace::LINK_FILE);
         if crate::state_dir::is_plain_file(&link) {
-            return workspace_root(Path::new(&d))
-                .ok()
-                .map(|p| p.to_string_lossy().into_owned());
+            let at = folders(Path::new(&d)).ok()?;
+            let in_records = real
+                .as_ref()
+                .is_some_and(|real| *real != at.workspace && real.starts_with(&at.records));
+            return (!in_records).then(|| at.workspace.to_string_lossy().into_owned());
         }
-        if crate::state_dir::is_plain_folder(
-            &Path::new(&d).join(nightshift_domain::layout::STATE_FOLDER),
-        ) {
+        if crate::state_dir::is_plain_folder(&Path::new(&d).join(STATE_FOLDER)) {
             return Some(d);
         }
         let parent = d.rfind('/').map_or_default(|at| d[..at].to_owned());

@@ -1,4 +1,6 @@
+import { API_PATHS } from "@contracts/api";
 import type { RuleSetting } from "@contracts/plans";
+import type { ProjectsResponse } from "@contracts/projects";
 import { type ExtraHistoryRules, HISTORY_RULES_ACTIONS, HISTORY_RULES_SOURCES, type HistoryRules, type HistoryRulesChange, type HistoryRulesCopy, LINE_SIDES, TEMPLATE_STANDINGS } from "@contracts/templates";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,11 +12,14 @@ import { RuleSettings } from "./RuleSettings";
 import { PROJECT_SETTINGS } from "./rules";
 
 const setting = (name: string): RuleSetting => ({ name, kind: "switch", choices: [], minimum: null, nullable: false, description: "", value: true, source: "built-in", project: null, builtIn: true, differs: false, changeable: true });
+const PROJECTS: ProjectsResponse = { listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", records: "notes/night", state: "ready" }] };
+/** Serves the project list, and the settings of these names for any other read. */
+const serve = (settings: readonly string[]) => stubFetch(({ url }) => Response.json(url === API_PATHS.projects ? PROJECTS : { settings: settings.map((name) => setting(name)) }));
 const names = () => screen.queryAllByTestId("rule-setting").map((row) => row.dataset.name);
 
 describe("the search of a plan's settings", () => {
   beforeEach(() => {
-    stubFetch(() => new Response(JSON.stringify({ settings: [setting("shift.commit"), setting("archive.auto")] }), { status: 200, headers: { "content-type": "application/json" } }));
+    serve(["shift.commit", "archive.auto"]);
   });
 
   afterEach(() => {
@@ -31,6 +36,18 @@ describe("the search of a plan's settings", () => {
     expect(field.value).toBe("archive.auto");
     expect(names()).toEqual(["shift.commit", "archive.auto"]);
     await waitFor(() => { expect(names()).toEqual(["archive.auto"]); });
+  });
+});
+
+describe("a setting whose hint names the records folder", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("names the folder the project keeps its records in", async () => {
+    serve(["archive.root"]);
+    renderWithProviders(<RuleSettings projectId="p1" place={PROJECT_SETTINGS} />);
+    expect(await screen.findByText("Inside notes/night.")).toBeInTheDocument();
   });
 });
 
@@ -57,6 +74,7 @@ const openRules = async (rules: HistoryRules) => {
   const sent: unknown[] = [];
   let now = rules;
   stubFetch(({ url, method, body }) => {
+    if (url === API_PATHS.projects) return Response.json(PROJECTS);
     if (!url.endsWith("/history-rules")) return Response.json({ settings: [{ ...setting(HISTORY_RULES_SETTING), kind: "text", value: "", builtIn: "" }] });
     if (method === "POST") {
       sent.push(body);

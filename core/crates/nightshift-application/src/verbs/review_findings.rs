@@ -20,7 +20,6 @@ const SET_ASIDE: &str = "set-aside";
 const SERIOUS: &str = "--serious";
 /// How many times the site lock is tried, 0.2 seconds apart.
 const LOCK_TRIES: u32 = 50;
-const WRITABLE: &str = "check that .nightshift/ is writable, then run this again";
 
 /// Whether `args` ask for one of these actions.
 pub fn is_one(args: &[String]) -> bool {
@@ -206,7 +205,7 @@ impl Review {
             let page = review_record::file(&self.site, &self.base, number);
             super::refuse(
                 &format!("review {} was not written: {e}", page.display()),
-                Some(WRITABLE),
+                Some(&super::write_again(&self.site)),
             )
         })
     }

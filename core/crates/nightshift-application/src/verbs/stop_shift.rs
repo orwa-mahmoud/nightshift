@@ -8,12 +8,16 @@ use std::time::Duration;
 use super::is_link;
 use crate::watchman::WAIT_LOOK;
 use nightshift_domain::agent_line;
+use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_domain::leaving::Why;
 use nightshift_domain::punch;
 use nightshift_domain::shift_history::PauseWhy;
 use nightshift_infra::control::{self, Left, Resolved};
 use nightshift_infra::process::{self, pid_alive, recorded, Alive};
 use nightshift_infra::site::Site;
+use nightshift_infra::workspace::{
+    no_records, records_folder, records_name, workspace_root, LINK_FILE,
+};
 use nightshift_infra::{
     gate_usage, lock, resources, shift_history, shift_log, shift_records, shifts, usage,
 };
@@ -92,22 +96,18 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
     let Ok(r) = control::resolve(project) else {
         return (1, None);
     };
-    let ns = r.workspace.join(nightshift_domain::layout::STATE_FOLDER);
+    let ns = records_folder(&r.workspace);
     if !ns.is_dir() {
-        return (
-            fail(
-                "stop-shift",
-                &format!("no .nightshift/ at {}", r.workspace.display()),
-                1,
-            ),
-            None,
-        );
+        return (fail("stop-shift", &no_records(&r.workspace), 1), None);
     }
     if fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink()) {
         return (
             fail(
                 "stop-shift",
-                ".nightshift path is not a usable directory",
+                &format!(
+                    "{} path is not a usable directory",
+                    records_name(&r.workspace)
+                ),
                 1,
             ),
             None,
@@ -447,8 +447,9 @@ fn windows_broad(ws: &Path) -> bool {
     own.into_iter().any(|p| same(&p))
 }
 
+/// The folder the link in `host` names, there or not.
 fn read_link(host: &Path) -> Option<PathBuf> {
-    let link = host.join(nightshift_domain::layout::LINK_FILE);
+    let link = host.join(LINK_FILE);
     let text = fs::read_to_string(&link).ok()?;
     let lines: Vec<&str> = text.split_terminator('\n').collect();
     if lines.len() != 1
@@ -462,12 +463,20 @@ fn read_link(host: &Path) -> Option<PathBuf> {
         .or_else(|| canon(lines[0]))
 }
 
+/// The workspace of `host`: itself, or the one its link names, whose records can be gone already.
+fn purged_workspace(host: &Path) -> Option<PathBuf> {
+    if fs::symlink_metadata(host.join(LINK_FILE)).is_err() {
+        return Some(host.to_path_buf());
+    }
+    workspace_root(host).ok().or_else(|| read_link(host))
+}
+
 pub fn run_purge(argv: &[String]) -> u8 {
     let pairs = match args(
         "purge-workspace",
         argv,
         &["--project", "--confirm-path"],
-        PURGE_USAGE,
+        &super::help(PURGE_USAGE),
     ) {
         Ok(p) => p,
         Err(code) => return code,
@@ -480,8 +489,11 @@ pub fn run_purge(argv: &[String]) -> u8 {
             Ok(r) => fail(
                 "purge-workspace",
                 &format!(
-                    "refusing without --confirm-path {}/.nightshift",
-                    r.workspace.display()
+                    "refusing without --confirm-path {}",
+                    super::records_in(
+                        &r.workspace.display().to_string(),
+                        &records_name(&r.workspace)
+                    )
                 ),
                 1,
             ),
@@ -496,28 +508,24 @@ pub fn run_purge(argv: &[String]) -> u8 {
 
 /// A workspace's records the owner confirmed for deletion.
 struct Purge {
-    /// The project folder, and the link in it that names the workspace.
+    /// The project folder, and the links that lead from it to the records.
     host: PathBuf,
-    link: PathBuf,
-    /// The workspace's records folder, as named and resolved.
+    links: Vec<PathBuf>,
+    /// The workspace's records folder, as named and resolved, and as a message names it.
     ns: PathBuf,
     ns_canon: PathBuf,
+    records: String,
 }
 
 impl Purge {
     /// The records `project` names, when `confirm` is exactly their path and they are safe to
-    /// delete: not a broad folder, and not reached through a link.
+    /// delete: not a broad folder, not one that holds the workspace, not reached through a link.
     fn confirmed(project: &str, confirm: &str) -> Result<Self, u8> {
         let Ok(host) = nightshift_infra::paths::resolved(project) else {
             return Err(1);
         };
-        let link = host.join(nightshift_domain::layout::LINK_FILE);
-        let workspace = if link.exists() || fs::symlink_metadata(&link).is_ok() {
-            read_link(&host).ok_or(1_u8)?
-        } else {
-            host.clone()
-        };
-        let ns = workspace.join(nightshift_domain::layout::STATE_FOLDER);
+        let workspace = purged_workspace(&host).ok_or(1_u8)?;
+        let ns = records_folder(&workspace);
         let (Some(ns_canon), Some(confirm)) = (canon(&ns.display().to_string()), canon(confirm))
         else {
             return Err(1);
@@ -530,6 +538,8 @@ impl Purge {
             ));
         }
         let allowed = !broad(&workspace)
+            && !broad(&ns_canon)
+            && !workspace.starts_with(&ns_canon)
             && !is_link(&ns_canon)
             && (!ns_canon.is_dir()
                 || nightshift_infra::paths::resolved(&ns_canon).is_ok_and(|r| r == ns_canon));
@@ -540,15 +550,22 @@ impl Purge {
                 1,
             ));
         }
+        let records = records_name(&workspace);
+        let mut links = vec![host.join(LINK_FILE)];
+        // A workspace that keeps its records in another folder names it with a link of its own.
+        if workspace != host && records != STATE_FOLDER {
+            links.push(workspace.join(LINK_FILE));
+        }
         Ok(Self {
             host,
-            link,
+            links,
             ns,
             ns_canon,
+            records,
         })
     }
 
-    /// Resets the shift, deletes the records and the link, and says what was purged.
+    /// Resets the shift, deletes the records and the links to them, and says what was purged.
     fn run(&self) -> u8 {
         let mut rc = 0;
         if self.ns.is_dir() && !is_link(&self.ns) {
@@ -559,17 +576,18 @@ impl Purge {
             rc = code;
         }
         if is_link(&self.ns_canon) {
-            return fail("purge-workspace", ".nightshift path is a symlink", 1);
+            return fail(
+                "purge-workspace",
+                &format!("{} path is a symlink", self.records),
+                1,
+            );
         }
         if self.ns_canon.exists() && fs::remove_dir_all(&self.ns_canon).is_err() {
             return 1;
         }
-        if self.link.is_file() || is_link(&self.link) {
-            if let Err(e) = fs::remove_file(&self.link) {
-                eprintln!(
-                    "purge-workspace: could not remove {}: {e}",
-                    self.link.display()
-                );
+        for link in self.links.iter().filter(|l| l.is_file() || is_link(l)) {
+            if let Err(e) = fs::remove_file(link) {
+                eprintln!("purge-workspace: could not remove {}: {e}", link.display());
             }
         }
         println!(

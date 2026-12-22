@@ -44,7 +44,7 @@ const HISTORY: CleanHistoryEntry[] = [
   { shift: "day", at: "2026-12-12 22:00", text: "cleaner: removed 3 leftovers (9.1 KB)" },
 ];
 
-const PROJECTS: ProjectsResponse = { listPath: "/home/projects.md", projects: [{ id: "p1", name: "harbor", path: ROOT, state: "ready" }] };
+const PROJECTS: ProjectsResponse = { listPath: "/home/projects.md", projects: [{ id: "p1", name: "harbor", path: ROOT, records: ".nightshift", state: "ready" }] };
 const SHIFTS: ShiftsResponse = { projectId: "p1", shifts: [emptyShift("night"), emptyShift("day"), emptyShift("night-helper", { role: AGENT_ROLES.builder })] };
 
 let posts: { url: string; body: unknown }[];

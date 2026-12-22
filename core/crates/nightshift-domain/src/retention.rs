@@ -177,8 +177,8 @@ pub fn read_policies(text: &str) -> (Vec<Policy>, Vec<String>) {
     (out, problems)
 }
 
-/// A path pattern as the rules write it, relative to the state folder: a leading `./` or
-/// `.nightshift/` and a trailing `/` say nothing more.
+/// A path pattern as the rules write it, relative to the records folder: a leading `./` or default
+/// name of that folder and a trailing `/` say nothing more.
 fn pattern_text(pattern: &str) -> &str {
     let mut p = pattern.trim();
     while let Some(rest) = p.strip_prefix("./") {

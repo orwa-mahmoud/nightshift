@@ -13,7 +13,7 @@ use nightshift_domain::support_bundle::{policy_line, tokenize};
 use nightshift_domain::watch_reason;
 use nightshift_infra::rules_loader::{ingest, json_text};
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{invalid_link, no_records, records_folder, workspace_root};
 use nightshift_infra::{
     clock, lease, plugin, policy_view, rules_check, shift_records, state_dir, status, work_target,
     worker, write,
@@ -88,21 +88,13 @@ pub fn run(args: &[String]) -> u8 {
     let (workspace, link) = if linked {
         match workspace_root(&host) {
             Ok(w) => (w, "valid"),
-            Err(_) => {
-                return fail(
-                    "invalid .nightshift-link — Nightshift will not guess a workspace",
-                    2,
-                )
-            }
+            Err(_) => return fail(&invalid_link(), 2),
         }
     } else {
         (host.clone(), "absent")
     };
-    if !workspace
-        .join(nightshift_domain::layout::STATE_FOLDER)
-        .is_dir()
-    {
-        return fail(&format!("no .nightshift/ at {}", workspace.display()), 2);
+    if !records_folder(&workspace).is_dir() {
+        return fail(&no_records(&workspace), 2);
     }
     let site = match Site::open(&workspace, super::named_shift()) {
         Ok(s) => s,

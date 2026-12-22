@@ -78,7 +78,7 @@ fn record(at: &Path, named: &str) -> Result<PathBuf, String> {
 }
 
 /// Where a room record goes in the shared tree: under the shared path of the key the room moves
-/// there, else at the same place under `.nightshift/`.
+/// there, else at the same place in the records folder.
 fn destination(p: &Project, room_dir: &Path, from: &Path) -> Result<PathBuf, String> {
     let moved = room::overrides(p.site.workspace(), p.site.table())?;
     let state = p.site.state().root();

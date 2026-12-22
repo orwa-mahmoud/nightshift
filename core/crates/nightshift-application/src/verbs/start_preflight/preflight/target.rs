@@ -6,10 +6,33 @@ use super::{
     Verdicts, WorkMode,
 };
 
+use std::path::Path;
+
+use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_domain::plan_records::plan;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::repositories::{names, scope};
-use nightshift_infra::{plans, repositories, shifts};
+use nightshift_infra::site::Site;
+use nightshift_infra::workspace::LINK_FILE;
+use nightshift_infra::{paths, plans, repositories, shifts};
+
+/// Nightshift's own files in the checkout at `target`, each as Git names it from there: the default
+/// records folder, the link, and the project's records folder when the checkout holds another one.
+fn own_files(site: &Site, target: &Path) -> Vec<String> {
+    let here = paths::resolved(target).unwrap_or_else(|_| target.to_path_buf());
+    let records = site
+        .state()
+        .root()
+        .strip_prefix(&here)
+        .map(|rel| rel.to_string_lossy().replace('\\', "/"))
+        .ok()
+        .filter(|rel| !rel.is_empty() && rel != STATE_FOLDER);
+    [STATE_FOLDER, LINK_FILE]
+        .into_iter()
+        .map(str::to_owned)
+        .chain(records)
+        .collect()
+}
 
 impl Main<'_> {
     /// The layout of the project's records. One that has to be migrated is refused before anything
@@ -259,14 +282,12 @@ impl Main<'_> {
         let Ok(out) = Command::new("git")
             .arg("-C")
             .arg(target)
-            .args([
-                "status",
-                "--porcelain",
-                "--",
-                ".",
-                ":(exclude).nightshift",
-                ":(exclude).nightshift-link",
-            ])
+            .args(["status", "--porcelain", "--", "."])
+            .args(
+                own_files(&self.site, target)
+                    .into_iter()
+                    .map(|own| format!(":(exclude,literal){own}")),
+            )
             .stdin(Stdio::null())
             .stderr(Stdio::null())
             .output()

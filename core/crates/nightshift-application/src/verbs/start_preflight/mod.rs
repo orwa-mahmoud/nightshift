@@ -12,10 +12,12 @@ pub(crate) use worktrees::{branches, unready, unready_alone};
 
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_infra::site::Site;
 use nightshift_infra::starting::{self, Busy, Held};
 use nightshift_infra::verdicts::Verdicts;
-use nightshift_infra::{hosts, shifts, workspace};
+use nightshift_infra::workspace::{self, LINK_FILE};
+use nightshift_infra::{hosts, shifts};
 
 const USAGE: &str = include_str!("../../../usage/start-preflight.txt");
 
@@ -127,13 +129,25 @@ fn resolve(o: &Opts, v: &mut Verdicts) -> Result<(PathBuf, PathBuf), u8> {
         return Err(1);
     };
     let mut ws = host_root.clone();
-    if exists_or_link(&host_root.join(nightshift_domain::layout::LINK_FILE)) {
-        if let Ok(w) = workspace::workspace_root(&host_root) {
-            ws = w;
-            v.ok(&format!("link {} -> {}", host_root.display(), ws.display()));
+    if exists_or_link(&host_root.join(LINK_FILE)) {
+        if let Ok(folders) = workspace::folders(&host_root) {
+            // A link that names the records folder itself leaves the project its own workspace.
+            let named = if workspace::records_name(&host_root) == STATE_FOLDER {
+                &folders.workspace
+            } else {
+                &folders.records
+            };
+            v.ok(&format!(
+                "link {} -> {}",
+                host_root.display(),
+                named.display()
+            ));
+            ws = folders.workspace;
         } else {
-            v.refuse("link .nightshift-link does not name one existing Nightshift workspace");
-            v.repair("rewrite .nightshift-link with one absolute path to a directory that already holds .nightshift/, or run link-workspace with an owner-provided path");
+            v.refuse(&format!(
+                "link {LINK_FILE} does not name one existing Nightshift workspace"
+            ));
+            v.repair(&format!("rewrite {LINK_FILE} with one absolute path to a directory that already holds {STATE_FOLDER}/, or run link-workspace with an owner-provided path"));
             return Err(1);
         }
     }
@@ -149,7 +163,7 @@ fn binding(host_root: &Path, ws: &Path, v: &mut Verdicts) -> Result<(), u8> {
     if opened == host_root {
         return Ok(());
     }
-    let bound = if exists_or_link(&opened.join(nightshift_domain::layout::LINK_FILE)) {
+    let bound = if exists_or_link(&opened.join(LINK_FILE)) {
         workspace::workspace_root(&opened).unwrap_or_else(|_| opened.clone())
     } else {
         opened.clone()
@@ -174,14 +188,15 @@ fn binding(host_root: &Path, ws: &Path, v: &mut Verdicts) -> Result<(), u8> {
 }
 
 fn site_check(host_root: &Path, ws: &Path, o: &Opts, v: &mut Verdicts) -> Result<Site, u8> {
-    let ns = ws.join(nightshift_domain::layout::STATE_FOLDER);
+    let ns = workspace::records_folder(ws);
     let is_link = std::fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink());
     let site = (!is_link && ns.is_dir())
         .then(|| Site::open(ws, super::named_shift()).ok())
         .flatten();
     let Some(site) = site else {
         v.refuse(&format!(
-            "workspace no usable .nightshift/ at {}",
+            "workspace no usable {}/ at {}",
+            workspace::records_name(ws),
             ws.display()
         ));
         v.repair("run Nightshift setup in this project before starting a shift");
@@ -192,7 +207,7 @@ fn site_check(host_root: &Path, ws: &Path, o: &Opts, v: &mut Verdicts) -> Result
         .filter_map(|k| site.path(k))
         .any(|p| exists_or_link(&p))
     {
-        v.refuse(&format!("workspace {} has no Nightshift site - .nightshift/ holds no punch list, rules, staged work or work target", ws.display()));
+        v.refuse(&format!("workspace {} has no Nightshift site - {}/ holds no punch list, rules, staged work or work target", ws.display(), site.records_name()));
         v.repair(&format!("if the shift lives in another folder, link it from here with ns link-workspace --host-root \"{}\" --workspace <that folder>, then run Start again", host_root.display()));
         v.repair("otherwise run Nightshift setup in this project before starting a shift");
         return Err(1);

@@ -614,13 +614,14 @@ fn finish_leftover(ws: &Path, site: &Site, left: &Leftover) -> Result<String, St
     }
 }
 
-/// `path` inside the workspace's state folder, with no link on the way.
-fn record_path(ws: &Path, state: &Path, given: &str) -> Result<PathBuf, Stop> {
+/// The record `given` names, by its full path or from the workspace, with no link on the way.
+fn record_path(site: &Site, given: &str) -> Result<PathBuf, Stop> {
+    let state = site.state().root();
     let asked = Path::new(given);
     let full = if asked.is_absolute() {
         asked.to_path_buf()
     } else {
-        ws.join(asked)
+        super::stored_path(site, given)
     };
     let inside = full.strip_prefix(state).map_err(|_| {
         refuse(
@@ -664,13 +665,16 @@ fn git(ws: &Path, args: &[&str]) -> Option<Vec<u8>> {
 
 /// The versions of a record that survive in Git and read as text: the one of the last commit
 /// that touched it, then the staged one, each with where it came from. Versions that agree are
-/// one, named for the commit.
-fn surviving(ws: &Path, file: &Path) -> Vec<(String, String)> {
-    let Some(rel) = file
-        .strip_prefix(ws)
-        .ok()
-        .map(|r| r.to_string_lossy().replace('\\', "/"))
-    else {
+/// one, named for the commit. Git is asked in the workspace, or in the records folder when the
+/// project keeps its records outside it.
+fn surviving(site: &Site, file: &Path) -> Vec<(String, String)> {
+    // `./` has Git read a name from the folder it is asked in, not from the top of the repository.
+    let places = [(site.workspace(), ""), (site.state().root(), "./")];
+    let Some((at, rel)) = places.into_iter().find_map(|(dir, from)| {
+        let rel = file.strip_prefix(dir).ok()?;
+        let named = rel.to_string_lossy().replace('\\', "/");
+        Some((dir, format!("{from}{named}")))
+    }) else {
         return Vec::new();
     };
     let mut found: Vec<(String, String)> = Vec::new();
@@ -685,7 +689,7 @@ fn surviving(ws: &Path, file: &Path) -> Vec<(String, String)> {
             found.push((source, text));
         }
     };
-    let commit = git(ws, &["log", "-n", "1", "--format=%H", "--", &rel])
+    let commit = git(at, &["log", "-n", "1", "--format=%H", "--", &rel])
         .and_then(|b| String::from_utf8(b).ok())
         .map(|h| h.trim().to_owned())
         .filter(|h| !h.is_empty());
@@ -693,12 +697,12 @@ fn surviving(ws: &Path, file: &Path) -> Vec<(String, String)> {
         let short: String = commit.chars().take(8).collect();
         take(
             format!("commit {short}"),
-            git(ws, &["show", &format!("{commit}:{rel}")]),
+            git(at, &["show", &format!("{commit}:{rel}")]),
         );
     }
     take(
         "what Git has staged".to_owned(),
-        git(ws, &["show", &format!(":{rel}")]),
+        git(at, &["show", &format!(":{rel}")]),
     );
     found
 }
@@ -710,7 +714,7 @@ fn record(a: &Args) -> Result<String, Stop> {
     let ws = workspace(a)?;
     let site =
         Site::open(&ws, None).map_err(|e| refuse(format!("workspace {e}"), "run ns doctor"))?;
-    let file = record_path(&ws, site.state().root(), &a.file)?;
+    let file = record_path(&site, &a.file)?;
     let bytes = if is_plain_file(&file) {
         fs::read(&file).ok()
     } else {
@@ -752,7 +756,7 @@ fn record(a: &Args) -> Result<String, Stop> {
     } else {
         put!(out, "ok record {} is not there, or holds nothing\n", a.file);
     }
-    put_back(a, &file, &surviving(&ws, &file), out)
+    put_back(a, &file, &surviving(&site, &file), out)
 }
 
 /// Put a record back from the copies that survive: the one there is, or none when there is

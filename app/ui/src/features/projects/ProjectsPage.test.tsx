@@ -13,9 +13,9 @@ import { overviewOf } from "../../../test/agents";
 const PROJECTS: ProjectsResponse = {
   listPath: "/home/ana/.config/nightshift/projects.md",
   projects: [
-    { id: "p1", name: "harbor", path: "/work/harbor", state: "ready" },
-    { id: "p2", name: "fresh", path: "/work/fresh", state: "not-set-up" },
-    { id: "p3", name: "gone", path: "/work/gone", state: "missing" },
+    { id: "p1", name: "harbor", path: "/work/harbor", records: ".nightshift", state: "ready" },
+    { id: "p2", name: "fresh", path: "/work/fresh", records: ".nightshift", state: "not-set-up" },
+    { id: "p3", name: "gone", path: "/work/gone", records: ".nightshift", state: "missing" },
   ],
 };
 const FOLDERS: FolderListing = {

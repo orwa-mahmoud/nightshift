@@ -78,7 +78,10 @@ pub(crate) fn internal(what: &str, e: &str) -> Answer {
 }
 
 fn summary_json(p: &projects::Summary) -> Value {
-    json!({ "id": p.id, "name": p.name, "path": p.path, "state": p.state.word() })
+    json!({
+        "id": p.id, "name": p.name, "path": p.path, "records": p.records,
+        "state": p.state.word(),
+    })
 }
 
 fn plugin_status() -> Value {

@@ -134,20 +134,12 @@ const WATCH_SETTINGS: [(&str, &str, bool); 3] = [
 /// session variable or the rules file, a prompt expanded as the watchman injects it.
 #[must_use]
 pub fn empty_watch_settings(site: &Site) -> Vec<&'static str> {
-    let ws = site.workspace().display().to_string();
-    let run = site.selected_shift().unwrap_or_default();
     WATCH_SETTINGS
         .into_iter()
         .filter(|(key, var, injected)| {
             let value = rule(site, key, std::env::var(var).ok().as_deref());
             let value = if *injected {
-                nightshift_domain::layout::expand_injected(
-                    site.table(),
-                    &ws,
-                    nightshift_domain::layout::layout_version(site.state()),
-                    &run,
-                    &value,
-                )
+                site.expand(&value)
             } else {
                 value
             };

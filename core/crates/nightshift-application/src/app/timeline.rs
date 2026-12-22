@@ -5,12 +5,13 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::allowance::Observation;
 use nightshift_domain::layout::{
     LayoutTable, ACTIVE_FILE, AGENTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER, MARKS_FILE, PAUSES_FILE,
-    RESUMES_FILE, STATE_FOLDER,
+    RESUMES_FILE,
 };
 use nightshift_domain::shift_records::{self as records, AgentRole};
 use nightshift_domain::shift_timeline::{self, Moment, Records};
 use nightshift_infra::allowance;
 use nightshift_infra::filed_shift::MORNING;
+use nightshift_infra::workspace::{records_folder, records_name};
 
 use super::contract::value;
 use super::records::{
@@ -145,9 +146,7 @@ fn read_shift(
         .filter(|(_, text)| !nightshift_domain::carry::is_reference(text))
         .chain(listed_decisions(project, dir)?)
         .collect();
-    let carried_dir = project
-        .join(STATE_FOLDER)
-        .join(shared(table, "project-decisions")?);
+    let carried_dir = records_folder(project).join(shared(table, "project-decisions")?);
     let carried: Vec<(String, String)> =
         read_all(&carried_dir, file_names(&carried_dir, is_decision)?)?
             .into_iter()
@@ -296,7 +295,7 @@ fn carried_touched(
     (shifts, carried): (&str, &str),
     file: &str,
 ) -> Result<Vec<String>, RecordError> {
-    let root = project.join(STATE_FOLDER);
+    let root = records_folder(project);
     let Some(text) = head(&root.join(carried).join(file))? else {
         return Ok(Vec::new());
     };
@@ -316,14 +315,15 @@ fn carried_touched(
     Ok(ids)
 }
 
-/// The shifts whose timelines the project-relative `paths` may have changed, by id: a live or
-/// filed shift's own records, and a carried decision's shift.
+/// The shifts whose timelines the records at `paths` may have changed, by id: a live or filed
+/// shift's own records, and a carried decision's shift. Each path opens with the records folder as
+/// the project names it.
 ///
 /// # Errors
 /// The records cannot be read.
 pub fn shifts_touched(project: &Path, paths: &[String]) -> Result<Vec<String>, RecordError> {
     let table = layout()?;
-    let state = format!("{STATE_FOLDER}/");
+    let state = format!("{}/", records_name(project));
     let shifts = format!("{}/", shared(&table, "shifts")?);
     let archive = format!("{}/", archive_folder(&table, project)?);
     let carried = format!("{}/", shared(&table, "project-decisions")?);

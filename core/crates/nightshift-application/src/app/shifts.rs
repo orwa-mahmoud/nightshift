@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::carry::{self, Kind as Carry, Reference};
-use nightshift_domain::layout::{LayoutTable, FINDINGS_FILE, SEGMENTS_FILE, STATE_FOLDER};
+use nightshift_domain::layout::{LayoutTable, FINDINGS_FILE, SEGMENTS_FILE};
 use nightshift_domain::leaving::Why;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_history::{History, Pause};
@@ -16,6 +16,7 @@ use nightshift_domain::shift_review as review;
 use nightshift_infra::checkouts;
 use nightshift_infra::shift_branch::{self, NamedBy};
 use nightshift_infra::work_target::Worktree;
+use nightshift_infra::workspace::records_folder;
 use nightshift_infra::{agents, record_files, shift_history};
 use serde_json::{json, Value};
 
@@ -454,7 +455,7 @@ fn shift_and_agents(
 /// The records are there but cannot be read.
 pub fn all(project: &Path) -> Result<Vec<Shift>, RecordError> {
     let table = layout()?;
-    let root = project.join(STATE_FOLDER);
+    let root = records_folder(project);
     let mut out = Vec::new();
     if !record_files::is_folder(&root).map_err(|e| unreadable(&root, &e))? {
         return Ok(out);
@@ -562,7 +563,7 @@ fn event_streams(table: &LayoutTable, dir: &Path) -> Result<Vec<(String, String)
 /// The open decisions parked for `shift`: those in its own folder, and those carried to the
 /// project's inbox that name it.
 fn open_decisions(project: &Path, shift: &Shift) -> Result<Vec<review::OpenDecision>, RecordError> {
-    let own = format!("{}/", relative(&project.join(STATE_FOLDER), &shift.dir));
+    let own = format!("{}/", relative(&records_folder(project), &shift.dir));
     let all = super::plans::all_decisions(project).map_err(|e| match e {
         super::plans::PlansError::Unreadable(why) => RecordError::Unreadable(why),
         other => RecordError::Unreadable(format!("the decisions of {}: {other:?}", shift.id)),
@@ -715,6 +716,8 @@ pub fn carried(project: &Path, shift: &Shift) -> Result<Vec<Carried>, RecordErro
     let table = layout()?;
     let mut read = |kind: Carry, file: &Path, text: &str| {
         let folder = relative(project, file.parent().unwrap_or(&shift.dir));
+        // Resolving a link leaves out the `/` a full path opens with.
+        let opening = &folder[..folder.len() - folder.trim_start_matches('/').len()];
         out.extend(
             text.lines()
                 .filter_map(carry::read_reference)
@@ -722,7 +725,10 @@ pub fn carried(project: &Path, shift: &Shift) -> Result<Vec<Carried>, RecordErro
                     let target = reference.target.split('#').next().unwrap_or_default();
                     Carried {
                         kind,
-                        path: nightshift_domain::archive::resolve(&folder, target),
+                        path: format!(
+                            "{opening}{}",
+                            nightshift_domain::archive::resolve(&folder, target)
+                        ),
                         reference,
                     }
                 }),

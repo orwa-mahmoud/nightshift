@@ -85,7 +85,7 @@ impl Main<'_> {
                     paths.len()
                 ));
                 for path in paths {
-                    println!("explain pulled .nightshift/{path}");
+                    println!("explain pulled {}/{path}", self.site.records_name());
                 }
                 v.repair("review them with ns share, then accept them with ns share --accept");
             }

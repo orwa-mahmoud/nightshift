@@ -1,6 +1,6 @@
 //! The two folders of a project: its workspace, the folder it is worked from, and the folder that
 //! holds its Nightshift records. Every reader and writer asks this module which they are. Without a
-//! `.nightshift-link` the project is its own workspace and keeps its records in the default folder.
+//! link file the project is its own workspace and keeps its records in the default folder.
 //! A link names either another workspace, whose records the project then uses, or the records folder
 //! itself, under any name and in any place.
 
@@ -138,19 +138,19 @@ pub fn records_folder(workspace: &Path) -> PathBuf {
 }
 
 /// The records folder of `workspace` as a message names it: from the workspace, with `/` between its
-/// folders, or in full when it is outside.
+/// folders, or in full when it is outside or the workspace itself.
 #[must_use]
 pub fn records_name(workspace: &Path) -> String {
     name_from(workspace, &records_folder(workspace))
 }
 
-/// `records` as a message names it from `workspace`; `.` for a workspace that is its own records
-/// folder.
+/// `records` as a message names it from `workspace`; in full also for a workspace that is its own
+/// records folder.
 pub(crate) fn name_from(workspace: &Path, records: &Path) -> String {
     let below = |folder: &Path| {
         let rel = records.strip_prefix(folder).ok()?;
         let rel = rel.to_string_lossy().replace('\\', "/");
-        Some(if rel.is_empty() { ".".to_owned() } else { rel })
+        (!rel.is_empty()).then_some(rel)
     };
     below(workspace)
         .or_else(|| below(&resolved(workspace).ok()?))
@@ -174,6 +174,19 @@ pub fn owner_of(path: &Path) -> Option<PathBuf> {
             keeps(folder, &at).then(|| folder.to_path_buf())
         })
         .or_else(|| listed_owner(&at))
+}
+
+/// The workspace that keeps its records in `folder`; `None` when none does.
+#[must_use]
+pub fn keeper_of(folder: &Path) -> Option<PathBuf> {
+    let beside = folder
+        .parent()
+        .filter(|workspace| records_folder(workspace) == folder);
+    if let Some(workspace) = beside {
+        return Some(workspace.to_path_buf());
+    }
+    let at = resolved(folder).ok()?;
+    owner_of(&at).filter(|workspace| records_folder(workspace) == at)
 }
 
 /// The project `path` belongs to: the workspace whose records hold it, else `path` itself.
@@ -203,6 +216,12 @@ fn listed_owner(at: &Path) -> Option<PathBuf> {
 #[must_use]
 pub fn invalid_link() -> String {
     format!("invalid {LINK_FILE} — Nightshift will not guess a workspace")
+}
+
+/// What a hook says about a link it cannot follow.
+#[must_use]
+pub fn link_to_repair() -> String {
+    format!("{LINK_FILE} is invalid. Open the correct project task or repair the explicit link to an absolute workspace containing {STATE_FOLDER}/.")
 }
 
 /// What a command says when `workspace` has no records folder.

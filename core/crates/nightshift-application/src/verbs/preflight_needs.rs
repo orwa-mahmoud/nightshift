@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{workspace_root, WorkspaceError};
+use nightshift_infra::workspace::{invalid_link, workspace_root, WorkspaceError};
 
 const USAGE: &str = include_str!("../../usage/preflight-needs.txt");
 
@@ -44,9 +44,7 @@ pub fn run(args: &[String]) -> u8 {
             return 1;
         }
         Err(WorkspaceError::Link(_)) => {
-            eprintln!(
-                "preflight-needs: invalid .nightshift-link — Nightshift will not guess a workspace"
-            );
+            eprintln!("preflight-needs: {}", invalid_link());
             return 1;
         }
     };

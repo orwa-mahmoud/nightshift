@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use nightshift_infra::doctor::{self, Finding, Origin};
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{records_folder, workspace_root};
 
 const USAGE: &str = include_str!("../../usage/doctor.txt");
 
@@ -86,11 +86,7 @@ pub fn run(args: &[String]) -> u8 {
         Ok(origin) => origin,
         Err(code) => return code,
     };
-    if !origin
-        .workspace
-        .join(nightshift_domain::layout::STATE_FOLDER)
-        .is_dir()
-    {
+    if !records_folder(&origin.workspace).is_dir() {
         out.one(None, doctor::examine_missing(&origin));
         return out.done();
     }

@@ -6,9 +6,10 @@
 
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_infra::hosts;
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{project_of, workspace_root};
+use nightshift_infra::workspace::{project_of, records_folder, workspace_root, LINK_FILE};
 
 use crate::verbs;
 
@@ -163,10 +164,10 @@ fn task_root() -> PathBuf {
 
 fn invalid_link(at: &Path) -> u8 {
     println!(
-        "refuse workspace invalid .nightshift-link at {}",
+        "refuse workspace invalid {LINK_FILE} at {}",
         at.display()
     );
-    println!("repair Fix or remove .nightshift-link so it holds one absolute path to a folder containing .nightshift/, then run the command again.");
+    println!("repair Fix or remove {LINK_FILE} so it holds one absolute path to a folder containing {STATE_FOLDER}/, then run the command again.");
     2
 }
 
@@ -267,12 +268,7 @@ fn dispatched(args: &[String]) -> u8 {
             for (k, v) in [
                 ("TASK_ROOT", task.display().to_string()),
                 ("NIGHTSHIFT_WORKSPACE", ws.display().to_string()),
-                (
-                    "NS",
-                    ws.join(nightshift_domain::layout::STATE_FOLDER)
-                        .display()
-                        .to_string(),
-                ),
+                ("NS", records_folder(&ws).display().to_string()),
                 ("NIGHTSHIFT_PLUGIN_ROOT", root.display().to_string()),
                 ("HOST", host.clone()),
                 ("SOURCE", source.to_owned()),
@@ -290,7 +286,7 @@ fn dispatched(args: &[String]) -> u8 {
     };
     let args = with_defaults(verb, rest, &ws, &host);
     if WRITING.contains(&verb.as_str()) {
-        println!("workspace {}", project_of(&args, &ws).display());
+        println!("workspace {}", acted_on(&args, &ws).display());
         if let Some(code) = refuse_unwritable_state(verb, &args, &ws) {
             return code;
         }
@@ -299,7 +295,7 @@ fn dispatched(args: &[String]) -> u8 {
 }
 
 /// The project a command acts on: the one its `--project` names, else the workspace it runs in.
-fn project_of(args: &[String], ws: &Path) -> PathBuf {
+fn acted_on(args: &[String], ws: &Path) -> PathBuf {
     args.iter()
         .take_while(|a| *a != "--")
         .position(|a| a == "--project")
@@ -317,7 +313,7 @@ fn refuse_unwritable_state(verb: &str, args: &[String], ws: &Path) -> Option<u8>
     if WRITES_ANY_STATE.contains(&verb) {
         return None;
     }
-    let project = project_of(args, ws);
+    let project = acted_on(args, ws);
     let kind = nightshift_infra::state_dir::kind(&project);
     if !matches!(kind, StateKind::Future | StateKind::Malformed) {
         return None;

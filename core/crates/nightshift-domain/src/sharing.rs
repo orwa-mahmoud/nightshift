@@ -1,14 +1,16 @@
 //! What a project shares through Git and what stays in the person's own room, as pure rules: the
-//! categories of records and the layout keys each covers, the block of `.nightshift/.gitignore`
-//! Nightshift writes for the person's choices (every other line is the person's and is kept), the
-//! names that mark a file as one that must not leave the person's machine, the links a record
-//! holds, and the revisions of pulled instructions the person accepted.
+//! categories of records and the layout keys each covers, the block Nightshift writes in the
+//! records folder's `.gitignore` for the person's choices (every other line is the person's and is
+//! kept), the names that mark a file as one that must not leave the person's machine, the links a
+//! record holds, and the revisions of pulled instructions the person accepted.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use sha2::{Digest, Sha256};
 
-/// The line that opens Nightshift's own block in `.nightshift/.gitignore`.
+use crate::layout::STATE_FOLDER;
+
+/// The line that opens Nightshift's own block in the records folder's `.gitignore`.
 pub const BEGIN: &str = "# nightshift sharing — begin";
 /// The line that closes it.
 pub const END: &str = "# nightshift sharing — end";
@@ -153,7 +155,7 @@ pub const FOLLOW_CATEGORY: &str = "category";
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Choices {
     pub categories: BTreeMap<Category, Choice>,
-    /// Paths relative to `.nightshift/`, named on their own.
+    /// Paths inside the records folder, named on their own.
     pub paths: BTreeMap<String, Choice>,
 }
 
@@ -168,19 +170,20 @@ impl Choices {
             .any(|c| *c == Choice::Shared)
     }
 
-    /// Apply one `target=choice` the person asked for.
+    /// Apply one `target=choice` the person asked for in a project whose records folder is called
+    /// `records`.
     ///
     /// # Errors
-    /// The target is neither a category nor a path inside `.nightshift/`, or the choice is not
+    /// The target is neither a category nor a path inside the records folder, or the choice is not
     /// one the target takes.
-    pub fn set(&mut self, target: &str, choice: &str) -> Result<(), String> {
+    pub fn set(&mut self, target: &str, choice: &str, records: &str) -> Result<(), String> {
         if let Some(category) = Category::parse(target) {
             let chosen = Choice::parse(choice)
                 .ok_or_else(|| format!("{target} takes shared or personal, not {choice}"))?;
             self.categories.insert(category, chosen);
             return Ok(());
         }
-        let path = inside_path(target)?;
+        let path = inside_path(target, records)?;
         if choice == FOLLOW_CATEGORY {
             self.paths.remove(&path);
             return Ok(());
@@ -193,16 +196,17 @@ impl Choices {
     }
 }
 
-/// A path the person named, relative to `.nightshift/`, with `./`, a leading `.nightshift/` and
-/// a trailing `/` dropped.
+/// A path the person named inside the records folder, which a message calls `records`, with `./`,
+/// the folder's default name and a trailing `/` dropped.
 ///
 /// # Errors
-/// The path is empty, absolute or climbs out of `.nightshift/`.
-pub fn inside_path(raw: &str) -> Result<String, String> {
+/// The path is empty, absolute or climbs out of the folder.
+pub fn inside_path(raw: &str, records: &str) -> Result<String, String> {
     let text = raw.replace('\\', "/");
     let text = text.strip_prefix("./").unwrap_or(&text);
     let text = text
-        .strip_prefix(".nightshift/")
+        .strip_prefix(STATE_FOLDER)
+        .and_then(|inside| inside.strip_prefix('/'))
         .unwrap_or(text)
         .trim_end_matches('/');
     let bad = text.is_empty()
@@ -212,7 +216,7 @@ pub fn inside_path(raw: &str) -> Result<String, String> {
             .any(|s| s.is_empty() || s == "." || s == "..");
     if bad {
         return Err(format!(
-            "{raw} is not a category ({}) or a path inside .nightshift/",
+            "{raw} is not a category ({}) or a path inside {records}/",
             Category::ALL.map(Category::word).join(", ")
         ));
     }
@@ -308,7 +312,7 @@ fn push_block(out: &mut Vec<String>, block: &[String]) {
     }
 }
 
-/// One path a choice covers, relative to `.nightshift/`: a layout pattern, where `*` names one
+/// One path a choice covers, inside the records folder: a layout pattern, where `*` names one
 /// segment, or a literal path the person named.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Target {
@@ -667,7 +671,7 @@ mod tests {
     #[test]
     fn a_shared_target_under_a_closed_folder_opens_only_that_folder() {
         let mut choices = Choices::default();
-        choices.set("evidence", "shared").unwrap();
+        choices.set("evidence", "shared", STATE_FOLDER).unwrap();
         let closed = |f: &str| f == "shifts/*/runtime";
         let lines = block(
             &choices,
@@ -692,14 +696,15 @@ mod tests {
     #[test]
     fn a_path_follows_its_category_again_once_its_own_choice_is_cleared() {
         let mut choices = Choices::default();
-        choices
-            .set(".nightshift/staging/plans/a.md", "personal")
-            .unwrap();
-        assert_eq!(choices.paths["staging/plans/a.md"], Choice::Personal);
-        choices.set("staging/plans/a.md", FOLLOW_CATEGORY).unwrap();
-        assert!(choices.paths.is_empty());
-        assert!(choices.set("plans", FOLLOW_CATEGORY).is_err());
-        assert!(choices.set("../outside", "shared").is_err());
+        let mut set = |target: &str, choice: &str| {
+            let done = choices.set(target, choice, STATE_FOLDER);
+            done.map(|()| choices.paths.get("staging/plans/a.md").copied())
+        };
+        let own = set(".nightshift/staging/plans/a.md", "personal");
+        assert_eq!(own, Ok(Some(Choice::Personal)));
+        assert_eq!(set("staging/plans/a.md", FOLLOW_CATEGORY), Ok(None));
+        assert!(set("plans", FOLLOW_CATEGORY).is_err());
+        assert!(set("../outside", "shared").is_err());
     }
 
     #[test]

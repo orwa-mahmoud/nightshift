@@ -18,7 +18,7 @@ use nightshift_infra::prefs;
 use nightshift_infra::shift_end::rule;
 use nightshift_infra::site::Site;
 use nightshift_infra::work_mode::WorkMode;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{records_folder, records_name, workspace_root, LINK_FILE};
 
 use super::schedule_path::{agent_program, entry_path, EntryPath};
 
@@ -293,23 +293,21 @@ fn entry(a: &Args) -> Result<Entry, u8> {
 
 /// The workspace `host` names, itself or through its link, once it holds readable records.
 fn workspace_of(host: &Path) -> Result<PathBuf, u8> {
-    let link = host.join(nightshift_domain::layout::LINK_FILE);
+    let link = host.join(LINK_FILE);
     let project = if link.exists() || link.is_symlink() {
         workspace_root(host).map_err(|_| {
             fail(&format!(
-                "invalid .nightshift-link at {} — Nightshift will not guess a workspace",
+                "invalid {LINK_FILE} at {} — Nightshift will not guess a workspace",
                 host.display()
             ))
         })?
     } else {
         host.to_path_buf()
     };
-    if !project
-        .join(nightshift_domain::layout::STATE_FOLDER)
-        .is_dir()
-    {
+    if !records_folder(&project).is_dir() {
         return Err(fail(&format!(
-            "no .nightshift at {} — run Setup first (/nightshift:setup on Claude Code; ask Nightshift to set up on Codex)",
+            "no {} at {} — run Setup first (/nightshift:setup on Claude Code; ask Nightshift to set up on Codex)",
+            records_name(&project),
             project.display()
         )));
     }
@@ -663,15 +661,6 @@ fn rules_lines(e: &Entry, out: &mut Vec<String>) -> bool {
     if minutes == 0 {
         return false;
     }
-    let expand = |t: &str| {
-        nightshift_domain::layout::expand_injected(
-            e.site.table(),
-            &e.project.display().to_string(),
-            nightshift_domain::layout::layout_version(e.site.state()),
-            &e.site.selected_shift().unwrap_or_default(),
-            t,
-        )
-    };
     let mut failed = false;
     for (key, env, label) in [
         (
@@ -694,7 +683,7 @@ fn rules_lines(e: &Entry, out: &mut Vec<String>) -> bool {
         let value = if key == "watchRetrySeconds" {
             value
         } else {
-            expand(&value)
+            e.site.expand(&value)
         };
         if value.is_empty() {
             out.push(format!(
