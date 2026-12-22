@@ -5,6 +5,8 @@ export interface Sky {
   readonly top: Color;
   readonly bottom: Color;
   readonly light: Color;
+  /** What falls from the whole of it: its own colour, washed out. */
+  readonly above: Color;
   readonly strength: number;
   readonly ambient: number;
   /** 0 by day, 1 at night. */
@@ -25,6 +27,8 @@ const STOPS: readonly Stop[] = [
   [24, "#10163a", "#2f2a63", "#9db2ff", 0.9, 0.75, 1],
 ];
 const MINUTES = 60;
+const WHITE = new Color("#ffffff");
+const WASHED = 0.72;
 
 const mix = (from: number, to: number, share: number): number => from + (to - from) * share;
 const blend = (from: string, to: string, share: number): Color => new Color(from).lerp(new Color(to), share);
@@ -42,6 +46,7 @@ export const skyAt = (time: number): Sky => {
     top: blend(from[1], to[1], share),
     bottom: blend(from[2], to[2], share),
     light: blend(from[3], to[3], share),
+    above: blend(from[1], to[1], share).lerp(WHITE, WASHED),
     strength: mix(from[4], to[4], share),
     ambient: mix(from[5], to[5], share),
     lamps: mix(from[6], to[6], share),

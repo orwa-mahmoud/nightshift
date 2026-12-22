@@ -1,7 +1,8 @@
+import type { LeaveReason } from "@contracts/timeline";
 import { NAMESPACES } from "@core/constants";
 import { Box, ScrollArea, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useFormat } from "@shared/format";
-import { type Icon, IconAlertTriangle, IconArrowBackUp, IconCheck, IconEye, IconGitMerge, IconPencil, IconPlayerPause, IconPlayerPlay, IconRubberStamp, IconThumbUp, IconTrophy, IconUserMinus, IconX } from "@tabler/icons-react";
+import { type Icon, IconAlertTriangle, IconArrowBackUp, IconCheck, IconEye, IconGitMerge, IconHourglass, IconPencil, IconPlayerPause, IconPlayerPlay, IconRubberStamp, IconThumbUp, IconTrophy, IconUserMinus, IconX } from "@tabler/icons-react";
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { byDay, MOMENT_MARKS } from "../moments";
@@ -30,21 +31,35 @@ const STEP_MARKS: Readonly<Record<StepWord, Mark>> = {
   recommended: { colour: "violet", icon: IconThumbUp },
   verdict: { colour: "yellow", icon: IconTrophy },
 };
+/** An agent that left its item before it was done, by why it left. */
+const LEFT_MARKS: Readonly<Record<LeaveReason, Mark>> = {
+  crashed: { colour: "red", icon: IconAlertTriangle },
+  stuck: { colour: "orange", icon: IconAlertTriangle },
+  "out-of-usage": { colour: "yellow", icon: IconHourglass },
+  "signed-out": { colour: "orange", icon: IconUserMinus },
+  "taken-off": { colour: "gray", icon: IconUserMinus },
+};
+/** One that failed and gave no reason. */
+const FAILED_MARK: Mark = { colour: "red", icon: IconX };
 const PAUSE_MARKS: Readonly<Record<"paused" | "resumed", Mark>> = { paused: { colour: "gray", icon: IconPlayerPause }, resumed: { colour: "blue", icon: IconPlayerPlay } };
 
-const markOf = (line: StoryLine): Mark => {
-  if (line.kind === "moment") return MOMENT_MARKS[line.event.kind];
+export const markOf = (line: StoryLine): Mark => {
+  if (line.kind === "moment") {
+    const { kind, left, failed } = line.event;
+    if (left !== null) return LEFT_MARKS[left];
+    return failed ? FAILED_MARK : MOMENT_MARKS[kind];
+  }
   return line.kind === "step" ? STEP_MARKS[line.word] : PAUSE_MARKS[line.kind];
 };
 
 /** The item a line is about; null for one about the whole shift. */
-const itemOf = (line: StoryLine): string | null => {
+export const itemOf = (line: StoryLine): string | null => {
   if (line.kind === "moment") return line.event.itemId;
   return line.kind === "step" ? line.itemId : null;
 };
 
 /** A line in words: what happened, who did it, and at which item. */
-const useLineWords = () => {
+export const useLineWords = () => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const workerName = useWorkerName();
   return (line: StoryLine, itemNumber: number | null): string => {
@@ -69,11 +84,9 @@ interface RowProps {
 const Row = memo(function Row({ line, itemNumber, now, ahead, onSeek }: RowProps) {
   const format = useFormat();
   const words = useLineWords();
-  const row = useRef<HTMLButtonElement>(null);
-  useEffect(() => { if (now) row.current?.scrollIntoView({ block: "nearest" }); }, [now]);
   const { colour, icon: MarkIcon } = markOf(line);
   return (
-    <UnstyledButton ref={row} className={classes.moment} data-testid="floor-moment" data-now={now} data-ahead={ahead} aria-current={now ? "step" : undefined} onClick={() => { onSeek(Date.parse(line.at)); }}>
+    <UnstyledButton className={classes.moment} data-testid="floor-moment" data-now={now} data-ahead={ahead} aria-current={now ? "step" : undefined} onClick={() => { onSeek(Date.parse(line.at)); }}>
       <Box component="span" className={classes.mark} c={`var(--mantine-color-${colour}-6)`} bg={`var(--mantine-color-${colour}-light)`} aria-hidden>
         <MarkIcon size={13} stroke={2} />
       </Box>
@@ -122,6 +135,15 @@ const chunkRows = (lines: readonly StoryLine[], reached: string | null, at: numb
     return <Row key={line.id} line={line} itemNumber={itemId === null ? null : numberOf(itemId)} now={line.id === reached} ahead={Date.parse(line.at) > at} onSeek={onSeek} />;
   });
 
+/** Scrolls the list just far enough to show the line reached, and nothing around the list: the scene stays where the person has it. */
+const showReached = (view: HTMLElement): void => {
+  const line = view.querySelector("[aria-current]")?.getBoundingClientRect();
+  if (line === undefined) return;
+  const around = view.getBoundingClientRect();
+  if (line.top < around.top) view.scrollTop -= around.top - line.top;
+  else if (line.bottom > around.bottom) view.scrollTop += line.bottom - around.bottom;
+};
+
 interface Props {
   readonly story: readonly StoryLine[];
   /** The moment the floor shows, as a time. */
@@ -137,10 +159,11 @@ export const FloorMoments = ({ story, at, numberOf, onSeek }: Readonly<Props>) =
   const days = useMemo(() => byDay(story).map(({ day, events }) => ({ day, first: events[0]?.at ?? day, chunks: chunked(events) })), [story]);
   const times = useMemo(() => story.map((line) => Date.parse(line.at)), [story]);
   const reached = story[countBy(times, at) - 1]?.id ?? null;
+  useEffect(() => { if (view !== null) showReached(view); }, [view, reached]);
   // The lists above this one grow and shrink with what they say, and the line reached stays in view meanwhile.
   useEffect(() => {
     if (view === null) return undefined;
-    const observer = new ResizeObserver(() => { view.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" }); });
+    const observer = new ResizeObserver(() => { showReached(view); });
     observer.observe(view);
     return () => { observer.disconnect(); };
   }, [view]);

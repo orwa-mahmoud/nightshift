@@ -110,6 +110,7 @@ describe("the floor scene", () => {
 
   beforeEach(() => {
     container = document.createElement("div");
+    Object.defineProperties(container, { clientWidth: { value: WIDTH }, clientHeight: { value: HEIGHT } });
     document.body.appendChild(container);
     frames = [];
     now = 0;

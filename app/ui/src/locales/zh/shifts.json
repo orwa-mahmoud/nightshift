@@ -90,6 +90,8 @@
     "onItem": "{{who}}：条目 {{number}}",
     "openAgent": "打开这个智能体的页面",
     "camera": "跟随动作",
+    "fullScreen": "全屏",
+    "exitFullScreen": "退出全屏",
     "planBoard": "任务列表",
     "parkingBoard": "搁置的决定",
     "noAgentPage": "记录里还没有这个智能体的页面。",

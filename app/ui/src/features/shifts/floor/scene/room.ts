@@ -1,6 +1,7 @@
-import { Color, Group, Mesh, MeshBasicMaterial, PlaneGeometry, PointLight, RepeatWrapping } from "three";
+import { Color, Group, Mesh, MeshBasicMaterial, PlaneGeometry, PointLight, RepeatWrapping, SphereGeometry } from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { MATERIALS } from "./palette";
-import { at, ball, block, picture, post, type Solid } from "./shapes";
+import { at, ball, block, DRAWN, fuse, picture, post, type Solid } from "./shapes";
 
 /** How much of the floor one picture of its boards covers. */
 const BOARDS_SPAN = 4.5;
@@ -58,8 +59,64 @@ const bookshelf = (): Group => {
   return group;
 };
 
+/** The colours of the town outside: its houses, and their windows with and without somebody in. */
+const TOWNS = {
+  day: { houses: ["#a9c1e6", "#bccfec"], dark: "#d3e1f5", lit: "#e6effb" },
+  night: { houses: ["#212e57", "#313d6b"], dark: "#4b608d", lit: "#ffe09f" },
+} as const;
+
+const skyline = ({ houses, dark, lit }: (typeof TOWNS)[keyof typeof TOWNS]) =>
+  picture(512, (ctx, size) => {
+    for (let house = 0; house < 18; house += 1) {
+      const x = house * 30;
+      const roof = 243 + (house * 107) % 204;
+      ctx.fillStyle = houses[house % 2 === 0 ? 0 : 1];
+      ctx.fillRect(x, roof, 30, size - roof);
+      if (house % 4 === 0) ctx.fillRect(x + 11, roof - 34, 2, 34);
+      for (let y = roof + 9; y < size; y += 17) {
+        for (let column = 0; column < 3; column += 1) {
+          ctx.fillStyle = (y + column * 7 + house) % 5 === 0 ? lit : dark;
+          ctx.fillRect(x + 4 + 8 * column, y, 4, 7);
+        }
+      }
+    }
+  });
+
+/** What is seen through the windows: the town by day, and by night over it. */
+class Outside {
+  readonly group = new Group();
+  readonly #night: Mesh<PlaneGeometry, MeshBasicMaterial>;
+
+  constructor(width: number, height: number) {
+    const [day, night] = [TOWNS.day, TOWNS.night].map((town) => new Mesh(new PlaneGeometry(width, height), new MeshBasicMaterial({ map: skyline(town), transparent: true, depthWrite: false })));
+    if (day === undefined || night === undefined) throw new Error("there is no town outside");
+    this.#night = at(night, 0, 0, 0.01);
+    // It is behind everything in the room, wherever the camera stands.
+    day.renderOrder = DRAWN.outside;
+    night.renderOrder = DRAWN.outside;
+    this.group.add(day, night);
+  }
+
+  light(lamps: number): void {
+    this.#night.material.opacity = lamps;
+    this.#night.visible = lamps > 0;
+  }
+}
+
+/** Small lights strung along the windows, which the evening puts on. */
+const stringOfLights = (width: number, windows: number, light: MeshBasicMaterial): Mesh => {
+  const bulbs = Math.round(width * 1.5);
+  const shapes = Array.from({ length: bulbs + 1 }, (_, index) => {
+    const share = index / bulbs;
+    return new SphereGeometry(0.05, 8, 6).translate((share - 0.5) * (width - 0.3), -Math.abs(Math.sin(share * Math.PI * windows)) * 0.25, 0);
+  });
+  const lights = new Mesh(mergeGeometries(shapes), light);
+  for (const shape of shapes) shape.dispose();
+  return lights;
+};
+
 /** The back wall: plain where the plan hangs, tall windows over the rest, so the hour shows through. */
-const wall = (width: number, height: number, plain: number, light: MeshBasicMaterial): Group => {
+const wall = (width: number, height: number, plain: number, light: MeshBasicMaterial): { readonly group: Group; readonly outside: Outside } => {
   const group = new Group();
   const open = width - plain;
   const from = -width / 2;
@@ -69,35 +126,13 @@ const wall = (width: number, height: number, plain: number, light: MeshBasicMate
   group.add(at(block(open, 1.3, 0.22, MATERIALS.paper, 0.05), from + open / 2, 0.65, 0), at(block(open, 0.35, 0.22, MATERIALS.paper, 0.05), from + open / 2, height - 0.175, 0));
   for (let index = 0; index < windows; index += 1) group.add(at(block(0.45, height, 0.24, MATERIALS.paper, 0.05), from + index * bay + 0.225, height / 2, 0));
   const tall = height - 1.65;
-  const skyline = picture(512, (ctx, size) => {
-    for (let i = 0; i < 18; i++) {
-      const x = i * 30;
-      const roof = 243 + (i * 107) % 204;
-      ctx.fillStyle = i % 2 === 0 ? "#212e57" : "#313d6b";
-      ctx.fillRect(x, roof, 30, size - roof);
-      if (i % 4 === 0) ctx.fillRect(x + 11, roof - 34, 2, 34);
-      for (let y = roof + 9; y < size; y += 17) {
-        for (let j = 0; j < 3; j++) {
-          ctx.fillStyle = (y + j * 7 + i) % 5 === 0 ? "#ffe09f" : "#4b608d";
-          ctx.fillRect(x + 4 + 8 * j, y, 4, 7);
-        }
-      }
-    }
-  });
-  const backdrop = new Mesh(new PlaneGeometry(open, tall), new MeshBasicMaterial({ map: skyline, transparent: true, depthWrite: false }));
-  group.add(at(backdrop, from + open / 2, 1.3 + tall / 2, -0.15));
+  const outside = new Outside(open, tall);
+  group.add(at(outside.group, from + open / 2, 1.3 + tall / 2, -0.15), at(stringOfLights(open, windows, light), from + open / 2, height - 0.4, 0.2));
   for (let index = 0; index < windows; index += 1) {
     const x = from + (index + 0.5) * bay + 0.225;
     group.add(at(block(bay - 0.4, 0.05, 0.08, MATERIALS.woodDark, 0.02), x, 1.3 + tall / 2, 0), at(block(0.05, tall, 0.08, MATERIALS.woodDark, 0.02), x, 1.3 + tall / 2, 0), at(block(bay - 0.4, 0.07, 0.36, MATERIALS.wood, 0.03), x, 1.32, 0.1));
   }
-  // Small lights strung along the windows, which the evening puts on.
-  const bulbs = Math.round(open * 1.5);
-  for (let index = 0; index <= bulbs; index += 1) {
-    const share = index / bulbs;
-    const sag = Math.abs(Math.sin(share * Math.PI * windows)) * 0.25;
-    group.add(at(new Mesh(ball(0.05, MATERIALS.bulb).geometry, light), from + 0.15 + share * (open - 0.3), height - 0.4 - sag, 0.2));
-  }
-  return group;
+  return { group, outside };
 };
 
 /** The workshop: a wooden floor, the wall the plan hangs on, windows, a bookshelf and plants. */
@@ -107,6 +142,7 @@ export class Room {
   readonly #minute = new Group();
   readonly #hour = new Group();
   readonly #bulbs = new MeshBasicMaterial({ color: MATERIALS.bulb });
+  readonly #outside: Outside;
   /** The warm light the evening fills the room with. */
   readonly #glows: PointLight[];
 
@@ -119,7 +155,9 @@ export class Room {
     this.floor = at(block(width, 0.3, depth, MATERIALS.boards, 0.15, { map, roughness: 0.9 }), 0, -0.15, 0);
     this.floor.castShadow = false;
     this.group.add(this.floor, at(block(width - 0.5, 0.5, depth - 0.5, MATERIALS.woodDark, 0.2), 0, -0.5, 0));
-    this.group.add(at(wall(width - 0.2, height, plain, this.#bulbs), 0, 0, -depth / 2 + WALL_AT));
+    const { group: back, outside } = wall(width - 0.2, height, plain, this.#bulbs);
+    this.#outside = outside;
+    this.group.add(at(back, 0, 0, -depth / 2 + WALL_AT));
     this.group.add(at(bookshelf(), shelf, 0, -depth / 2 + 0.62), at(bigPlant(), -width / 2 + 0.7, 0, depth / 2 - 0.7), at(bigPlant(), -width / 2 + 0.6, 0, -depth / 2 + 0.95));
     const clock = at(new Group(), -width / 2 + 0.72, height - 0.84, -depth / 2 + 0.56);
     clock.rotation.x = -0.06;
@@ -136,6 +174,7 @@ export class Room {
     this.#minute.add(at(block(0.024, 0.29, 0.014, MATERIALS.pot), 0, 0.145, 0.11));
     this.#hour.add(at(block(0.04, 0.2, 0.018, MATERIALS.ink), 0, 0.1, 0.095));
     this.group.add(clock);
+    fuse(this.group, this.floor, this.#hour, this.#minute);
     this.#glows = [-width / 4, width / 4].map((x) => at(new PointLight(MATERIALS.bulb, 0, 0, 1.4), x, 3.4, 0.5));
     this.group.add(...this.#glows);
   }
@@ -152,6 +191,7 @@ export class Room {
   }
 
   light(lamps: number): void {
+    this.#outside.light(lamps);
     this.#bulbs.color.copy(new Color("#b8a888").lerp(new Color(MATERIALS.bulb), lamps));
     for (const glow of this.#glows) glow.intensity = lamps * GLOW;
   }

@@ -90,6 +90,8 @@
     "onItem": "{{who}}: 項目 {{number}}",
     "openAgent": "このエージェントのページを開く",
     "camera": "動きを追う",
+    "fullScreen": "全画面表示",
+    "exitFullScreen": "全画面表示を終了",
     "planBoard": "作業リスト",
     "parkingBoard": "保留中の判断",
     "noAgentPage": "記録には、このエージェントのページがまだありません。",

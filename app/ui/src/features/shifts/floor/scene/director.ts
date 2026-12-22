@@ -1,8 +1,7 @@
 import { Vector3 } from "three";
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import type { Robot } from "./robot";
 
-/** Follow the people involved in a handoff together. Keep the whole room when nobody is moving. */
+/** Follows those something happens to, all of them together, and goes back to the view of the room when nothing does. */
 export class Director {
   readonly #home = new Vector3();
   readonly #middle = new Vector3();
@@ -13,22 +12,23 @@ export class Director {
 
   constructor(private readonly controls: OrbitControls) {}
 
-  frame(): void {
-    this.#home.copy(this.controls.object.position);
-    this.#middle.copy(this.controls.target);
+  /** Sets the view of the room: where the camera stands, and the point it looks at. */
+  frame(eye: Vector3, middle: Vector3): void {
+    this.#home.copy(eye);
+    this.#middle.copy(middle);
   }
 
+  /** Goes to the view of the room at once. */
   reset(): void {
     this.controls.target.copy(this.#middle);
     this.controls.object.position.copy(this.#home);
     this.controls.update();
   }
 
-  follow(players: Iterable<{ robot: Robot; errands: { busy: boolean } }>, passed: number, aspect: number): void {
+  /** `places` are where those stand who something happens to just now. */
+  follow(places: Iterable<Vector3>, passed: number, aspect: number): void {
     this.#targets.length = 0;
-    for (const { robot, errands } of players) {
-      if (errands.busy || robot.engaged) this.#targets.push(robot.group.position);
-    }
+    this.#targets.push(...places);
     const ease = 1 - Math.exp(-passed * 2.6);
     if (this.#targets.length === 0) {
       this.#rest += passed;
