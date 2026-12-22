@@ -1,5 +1,6 @@
 import type { RetentionApplied, RetentionCandidate, RetentionExported, RetentionPolicy, RetentionPreview, RetentionRestored } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
+import { leftToRight } from "@core/direction";
 import { isWholePath } from "@core/home";
 import { Alert, Badge, Button, Checkbox, Code, Group, Stack, Table, Text, TextInput } from "@mantine/core";
 import { useFormat } from "@shared/format";
@@ -148,7 +149,7 @@ export const CandidateView = ({ candidate, where, approved, onApprove }: Readonl
   const repositories = candidate.trackedIn.map((name) => (isKnownRepository(name) ? t(`retention.repositories.${REPOSITORIES[name]}`) : name));
   return (
     <Row testId="retention-candidate">
-      <Checkbox label={t("retention.approve", { path: where(candidate.path) })} checked={approved} onChange={(event) => { onApprove(event.currentTarget.checked); }} />
+      <Checkbox label={t("retention.approve", { path: leftToRight(where(candidate.path)) })} checked={approved} onChange={(event) => { onApprove(event.currentTarget.checked); }} />
       <Group gap="xs" wrap="wrap">
         <Badge size="sm" variant="default" tt="none">
           {t(`retention.categories.${candidate.category}`)}
@@ -174,7 +175,7 @@ export const CandidateView = ({ candidate, where, approved, onApprove }: Readonl
         ))
       )}
       <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }} data-testid="retention-dependencies">
-        {candidate.dependencies.length === 0 ? t("retention.noDependencies") : t("retention.dependencies", { paths: candidate.dependencies.map(where).join(", ") })}
+        {candidate.dependencies.length === 0 ? t("retention.noDependencies") : t("retention.dependencies", { paths: format.list(candidate.dependencies.map((path) => leftToRight(where(path)))) })}
       </Text>
       <Text size="xs" c={candidate.tracked ? "orange" : "dimmed"} data-testid="retention-tracked">
         {candidate.tracked ? t("retention.tracked", { repositories: format.list(repositories) }) : t("retention.untracked")}

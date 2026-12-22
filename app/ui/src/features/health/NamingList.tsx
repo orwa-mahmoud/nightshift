@@ -1,5 +1,6 @@
 import type { NamingRecord } from "@contracts/sharing";
 import { NAMESPACES } from "@core/constants";
+import { leftToRight } from "@core/direction";
 import { Alert, Button, Checkbox, Group, Text } from "@mantine/core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -33,7 +34,7 @@ export const NamingList = ({ naming, where, busy, onClean }: Readonly<{ naming: 
           <Row key={one.path} testId="sharing-naming">
             {one.fixed === null ? (
               <Checkbox
-                label={t("sharing.naming.choose", { path: where(one.path) })}
+                label={t("sharing.naming.choose", { path: leftToRight(where(one.path)) })}
                 checked={picked.includes(one.path)}
                 onChange={(event) => {
                   const on = event.currentTarget.checked;

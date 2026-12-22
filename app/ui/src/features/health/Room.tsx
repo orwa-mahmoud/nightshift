@@ -178,6 +178,13 @@ export const RoomPanel = ({ projectId, where }: Readonly<{ projectId: string; wh
             </Stack>
           )}
         </QueryState>
+        {room.data !== undefined && records.length === 0 && (
+          <Part title={t("room.promote")}>
+            <Text size="sm" c="dimmed" data-testid="room-empty">
+              {t("room.empty")}
+            </Text>
+          </Part>
+        )}
         {records.length > 0 && (
           <Part title={t("room.promote")}>
             <Text size="sm" c="dimmed">

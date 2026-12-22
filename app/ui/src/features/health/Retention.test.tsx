@@ -144,7 +144,7 @@ describe("Retention", () => {
     expect(shift.getByTestId("retention-tracked")).toHaveTextContent("Tracked in Git (the receipts repository): removing it here does not remove it from Git history or from other clones.");
     expect(shift.getByTestId("retention-recoverable")).toHaveTextContent("Not exported");
     const log = within(candidates[1] ?? document.body);
-    expect(log.getByTestId("retention-dependencies")).toHaveTextContent("Linked from: .nightshift/history/index.md");
+    expect(log.getByTestId("retention-dependencies")).toHaveTextContent(`Linked from: ${leftToRight(".nightshift/history/index.md")}`);
     expect(log.getAllByTestId("retention-rule").map((line) => line.textContent)).toEqual([
       "Your setting for runtime logs: kept for 14 days, and it is older.",
       "Rule 1 in your list: only the newest are kept, up to 3, and it is past that.",
@@ -162,7 +162,7 @@ describe("Retention", () => {
     start();
     await screen.findAllByTestId("retention-candidate");
     expect(screen.getByRole("button", { name: "Remove approved" })).toBeDisabled();
-    await userEvent.click(screen.getByRole("checkbox", { name: "Approve .nightshift/archive/2026-09-01" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: `Approve ${leftToRight(".nightshift/archive/2026-09-01")}` }));
     await userEvent.click(screen.getByRole("button", { name: "Remove approved" }));
     const confirm = await screen.findByRole("dialog", { name: "Remove 1 approved item (40 kB)?" });
     expect(within(confirm).getByTestId("retention-confirm-unrecoverable")).toHaveTextContent("1 of them was not exported");

@@ -2,7 +2,8 @@ import type { PulledChange, SharingCategoryState, SharingChangeAnswer, SharingCh
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { FOLLOW_CATEGORY, SHARING_CHOICES } from "@contracts/sharing";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Badge, Button, Checkbox, Code, Group, NativeSelect, Stack, Text } from "@mantine/core";
+import { leftToRight } from "@core/direction";
+import { Alert, Button, Checkbox, Code, Group, NativeSelect, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { projectById, useProjects, useRecordsName } from "@shared/projects/use-projects";
 import { QueryState } from "@shared/ui/QueryState";
@@ -180,7 +181,7 @@ const AppliedView = ({ answer, where }: Readonly<{ answer: SharingChangeAnswer; 
 
 /** How much of a revision tells two of them apart on screen. */
 const REVISION_SHOWN = 8;
-const shortRevision = (revision: string): string => revision.slice(0, REVISION_SHOWN);
+const shortRevision = (revision: string): string => leftToRight(revision.slice(0, REVISION_SHOWN));
 
 /** Pulled rules, plans and catalogs that changed since the person accepted them: data until accepted. */
 const PulledList = ({ pulled, where, busy, onAccept }: Readonly<{ pulled: readonly PulledChange[]; where: Where; busy: boolean; onAccept: (paths: readonly string[]) => void }>) => {
@@ -199,14 +200,14 @@ const PulledList = ({ pulled, where, busy, onAccept }: Readonly<{ pulled: readon
           {pulled.map((one) => (
             <Row key={one.path} testId="sharing-pulled">
               <Checkbox
-                label={t("sharing.acceptPath", { path: where(one.path) })}
+                label={t("sharing.acceptPath", { path: leftToRight(where(one.path)) })}
                 checked={picked.includes(one.path)}
                 onChange={(event) => {
                   const on = event.currentTarget.checked;
                   setChosen((before) => (on ? [...before, one.path] : before.filter((path) => path !== one.path)));
                 }}
               />
-              <Text size="xs" c="dimmed" dir="ltr">
+              <Text size="xs" c="dimmed">
                 {t(`sharing.categories.${one.category}`)} · {t("sharing.revision", { revision: shortRevision(one.revision) })} · {one.accepted === null ? t("sharing.neverAccepted") : t("sharing.acceptedRevision", { revision: shortRevision(one.accepted) })}
               </Text>
             </Row>
@@ -234,6 +235,9 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
   const projects = useProjects();
   const sharing = useSharing(projectId);
   const { click, busy, error } = useClick();
+  // Each says beside its own list why it did not run.
+  const cleaning = useClick();
+  const accepting = useClick();
   const [draft, setDraft] = useState<readonly SharingSetting[]>([]);
   const [preview, setPreview] = useState<{ set: readonly SharingSetting[]; answer: SharingChangeAnswer } | null>(null);
   const [applied, setApplied] = useState<SharingChangeAnswer | null>(null);
@@ -389,7 +393,8 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
 
   const namingList = (
     <>
-      <NamingList naming={naming} where={where} busy={busy === CLEAN_KEY} onClean={(paths) => { setCleaned(false); void click(CLEAN_KEY, { projectId, paths }); }} />
+      <NamingList naming={naming} where={where} busy={cleaning.busy !== null} onClean={(paths) => { setCleaned(false); void cleaning.click(CLEAN_KEY, { projectId, paths }); }} />
+      {cleaning.error !== null && <StateView state={{ kind: "failed", message: cleaning.error }} />}
       {cleaned && (
         <Alert color="teal" variant="light" role="status" data-testid="sharing-cleaned">
           {t("sharing.naming.cleaned")}
@@ -404,29 +409,28 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
         <Text size="sm" c="dimmed">
           {t("sharing.intro")}
         </Text>
-        {error !== null && <StateView state={{ kind: "failed", message: error }} />}
         <QueryState isPending={sharing.isPending} error={sharing.error} hasData={state !== undefined} onRetry={() => void sharing.refetch()}>
           {state !== undefined && (
             <Stack gap="md">
-              {state.repository !== null && (
+              {state.repository === null ? (
+                <Text size="sm">{t("sharing.noRepository")}</Text>
+              ) : (
                 <Text size="sm" data-testid="sharing-repository">
                   {t("sharing.repository")}: <PathText path={state.repository} />
                 </Text>
               )}
               {state.solo && (
-                <Badge variant="light" color="teal" tt="none" data-testid="sharing-solo">
+                <Text size="sm" data-testid="sharing-solo">
                   {t("sharing.solo")}
-                </Badge>
+                </Text>
               )}
               {state.categories.map((category) => (
                 <CategoryChoice key={category.category} category={category} state={state} draft={draft} where={where} onChoose={choose} />
               ))}
               <Group gap="sm" wrap="wrap">
-                {draft.length > 0 && (
-                  <Text size="sm" data-testid="sharing-pending">
-                    {t("sharing.pending", { count: draft.length })}
-                  </Text>
-                )}
+                <Text size="sm" data-testid="sharing-pending" {...(draft.length === 0 ? { c: "dimmed" } : {})}>
+                  {draft.length === 0 ? t("sharing.noChange") : t("sharing.pending", { count: draft.length })}
+                </Text>
                 <Button variant="default" loading={busy === PREVIEW_KEY} disabled={draft.length === 0} onClick={() => void click(PREVIEW_KEY, { projectId, set: draft })}>
                   {t("sharing.preview")}
                 </Button>
@@ -434,6 +438,7 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
                   {t("sharing.discard")}
                 </Button>
               </Group>
+              {error !== null && <StateView state={{ kind: "failed", message: error }} />}
               {preview !== null && (
                 <Part title={t("sharing.change")}>
                   <ChangeView answer={preview.answer} where={where} />
@@ -484,7 +489,8 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
                   {t("sharing.accepted")}
                 </Alert>
               )}
-              <PulledList pulled={state.pulled} where={where} busy={busy === ACCEPT_KEY} onAccept={(paths) => { setAccepted(false); void click(ACCEPT_KEY, { projectId, paths }); }} />
+              <PulledList pulled={state.pulled} where={where} busy={accepting.busy !== null} onAccept={(paths) => { setAccepted(false); void accepting.click(ACCEPT_KEY, { projectId, paths }); }} />
+              {accepting.error !== null && <StateView state={{ kind: "failed", message: accepting.error }} />}
             </Stack>
           )}
         </QueryState>

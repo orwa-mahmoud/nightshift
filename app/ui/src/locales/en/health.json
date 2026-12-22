@@ -618,7 +618,9 @@
     "noPulled": "No change from others is waiting.",
     "accepted": "Accepted. They bind from now on.",
     "files_one": "{{count}} file or folder",
-    "files_other": "{{count}} files and folders"
+    "files_other": "{{count}} files and folders",
+    "noRepository": "The project's records are in no Git repository, so nobody else gets them.",
+    "noChange": "Change a choice above to see first what it would do."
   },
   "room": {
     "title": "Your room",
@@ -640,7 +642,8 @@
     "dependencies": "Records of your own it links to; others cannot open them unless you share them too",
     "noDependencies": "It links to no other record of your own.",
     "promoteApply": "Copy it into the project",
-    "promoted": "Copied into the project. Others get it once you commit and push it."
+    "promoted": "Copied into the project. Others get it once you commit and push it.",
+    "empty": "Your room holds no record yet. Once a file is in that folder, you can copy it into the project."
   },
   "retention": {
     "title": "Old history",
