@@ -125,26 +125,43 @@ describe("the shift floor", () => {
     return catalog;
   };
 
-  it("has an agent that joins a running shift come in from the moment before, in the scene already on show", async () => {
-    const running = { ...SHIFT, place: "current", archive: null, filedOn: null, state: "armed" };
-    const joined = { ...moment("06:20", "agent-joined", "w1ex"), role: "builder" };
-    const events = [moment("06:00", "start"), moment("06:00", "item-started", "w1ex")];
-    let told: readonly unknown[] = events;
-    stubFetch(({ url }) => {
-      if (url.endsWith("/timeline")) return json({ ...TIMELINE, events: told });
-      if (url.endsWith("/decisions")) return json({ decisions: [] });
-      if (url === "/api/projects") return json({ listPath: "/x", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
-      if (url.endsWith("/commands")) return json({ groups: [], discrepancies: [] });
-      return json(running);
+  describe("when an agent joins a running shift", () => {
+    const seated = (stage: Stage | undefined) => stage?.actors.filter(({ seat }) => seat !== null) ?? [];
+    /** Opens a running shift with one item begun, and has a Builder join it once `sitting` people are at a desk. */
+    const join = async (sitting: number, more: object = {}): Promise<number> => {
+      const running = { ...SHIFT, place: "current", archive: null, filedOn: null, state: "armed", ...more };
+      const joined = { ...moment("06:20", "agent-joined", "w1ex"), role: "builder" };
+      const events = [moment("06:00", "start"), moment("06:00", "item-started", "w1ex")];
+      let told: readonly unknown[] = events;
+      stubFetch(({ url }) => {
+        if (url.endsWith("/timeline")) return json({ ...TIMELINE, events: told });
+        if (url.endsWith("/decisions")) return json({ decisions: [] });
+        if (url === "/api/projects") return json({ listPath: "/x", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
+        if (url.endsWith("/commands")) return json({ groups: [], discrepancies: [] });
+        return json(running);
+      });
+      start();
+      await waitFor(() => {
+        expect(shown.at(-1)?.desks.length).toBeGreaterThan(0);
+        expect(seated(shown.at(-1))).toHaveLength(sitting);
+      });
+      const rooms = scenes.mock.calls.length;
+      told = [...events, joined];
+      act(() => { heard.at(-1)?.({ type: "timeline", projectId: "p1", shiftId: SHIFT.id, event: joined }); });
+      await waitFor(() => { expect(seated(shown.at(-1))).toHaveLength(sitting + 1); });
+      return rooms;
+    };
+
+    it("has it come in from the moment before, in the scene already on show", async () => {
+      const rooms = await join(1);
+      const first = shown.findIndex((stage) => seated(stage).length === 2);
+      expect([acted[first], seated(shown[first - 1]).length, scenes.mock.calls.length]).toEqual([true, 1, rooms]);
     });
-    start();
-    await waitFor(() => { expect(shown.at(-1)?.actors.filter(({ seat }) => seat !== null)).toHaveLength(1); });
-    const rooms = scenes.mock.calls.length;
-    told = [...events, joined];
-    act(() => { heard.at(-1)?.({ type: "timeline", projectId: "p1", shiftId: SHIFT.id, event: joined }); });
-    await waitFor(() => { expect(shown.at(-1)?.actors.filter(({ seat }) => seat !== null)).toHaveLength(2); });
-    const first = shown.findIndex(({ actors }) => actors.filter(({ seat }) => seat !== null).length === 2);
-    expect([acted[first], shown[first - 1]?.actors.filter(({ seat }) => seat !== null).length, scenes.mock.calls.length]).toEqual([true, 1, rooms]);
+
+    it("leaves the desk of the shift's own agent empty when that one is gone", async () => {
+      await join(0, { gone: "crashed" });
+      expect(shown.flatMap(seated).filter(({ coordinates }) => coordinates)).toEqual([]);
+    });
   });
 
   it("can follow the action without changing the selected moment", async () => {

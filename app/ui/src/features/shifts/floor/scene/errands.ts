@@ -4,7 +4,8 @@ import { type Pose, POSES } from "./poses";
 import type { Robot } from "./robot";
 import { turnTo } from "./trail";
 
-const PACE = 4.4;
+/** How fast anything goes across the floor, in units a second. */
+export const PACE = 4.4;
 const TURN = 12;
 const ARRIVED = 0.05;
 /** How many seconds sitting down takes, and how fast somebody gets up off its seat. */
