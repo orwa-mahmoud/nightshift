@@ -109,8 +109,8 @@
     "camera": "跟随动作",
     "fullScreen": "全屏",
     "exitFullScreen": "退出全屏",
-    "planBoard": "任务列表",
-    "parkingBoard": "搁置的决定",
+    "planBoard": "条目",
+    "parkingBoard": "决定",
     "noAgentPage": "记录里还没有这个智能体的页面。",
     "kinds": {
       "start": "班次开始",
@@ -154,7 +154,7 @@
     "lastRecord": "最近记录 {{time}}",
     "noRecord": "还没有记录",
     "failedExit": "以失败结束",
-    "decision": "决定 {{id}}",
+    "decision": "记录已不存在的决定",
     "left": {
       "out-of-usage": "用量已用完",
       "signed-out": "登录已失效",
@@ -357,7 +357,7 @@
       "missing": "缺失"
     },
     "ran": {
-      "note": "根据智能体所在应用报告的命令记录。命令正常结束并不能证明每个测试都已通过。",
+      "note": "这些是智能体自己报告运行过的命令。命令正常结束并不能证明每个测试都已通过。",
       "outcomes": {
         "passed": "通过",
         "failed": "失败",
@@ -377,7 +377,7 @@
       "loading": "正在读取输出…",
       "unavailable": "输出不可用：运行它的会话不在这台电脑上，或已不再保留输出。",
       "unread": "无法读取输出。请稍后重试。",
-      "cutByHost": "智能体所在的应用只保留了部分输出。",
+      "cutByHost": "智能体只保留了部分输出。",
       "more": "显示更多",
       "shown": "{{shown}} / {{total}} 个字符",
       "discrepancy": "回执与实际记录不符：{{command}} 最近一次的结果是“{{outcome}}”。"
@@ -740,10 +740,10 @@
   },
   "reset": {
     "label": "重置",
-    "damaged": "它的运行状态已损坏",
+    "damaged": "它记录谁在工作的文件已损坏",
     "about": "Nightshift 无法判断谁在处理它，或无法完成停止，所以它既不能继续也不能结束。",
     "title": "重置这个班次？",
-    "body": "它会停止，截止时间和临时标记会被删除。事项、回执、决定和工作都会保留，再次启动会从原处继续。"
+    "body": "它会停止并失去截止时间。条目、回执、决定和工作都会保留，再次启动会从原处继续。"
   },
   "openPlans": "打开计划"
 }

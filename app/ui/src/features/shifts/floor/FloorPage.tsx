@@ -459,7 +459,7 @@ export const FloorPage = () => {
     [floorDecisions],
   );
   const agentName = useAgentName(cast);
-  const decisionTitle = (decisionId: string) => floorDecisions.find((decision) => decision.id === decisionId)?.title ?? t("floor.decision", { id: decisionId });
+  const decisionTitle = (decisionId: string) => floorDecisions.find((decision) => decision.id === decisionId)?.title ?? t("floor.decision");
   const pickedWorker = picked?.kind === "worker" ? state.workers.find((worker) => worker.id === picked.workerId) : undefined;
   const agentPage = agentPageOf(shift.data?.agents ?? [], pickedWorker);
   const numberOf = (itemId: string | null) => items.find((item) => item.id === itemId)?.number ?? 0;
@@ -508,7 +508,7 @@ export const FloorPage = () => {
                     </Button>
                   )}
                   {live && (
-                    <Button size="xs" variant={following ? "filled" : "light"} onClick={toggleFollowing}>
+                    <Button size="xs" variant={following ? "filled" : "light"} aria-pressed={following} onClick={toggleFollowing}>
                       {t("floor.live")}
                     </Button>
                   )}

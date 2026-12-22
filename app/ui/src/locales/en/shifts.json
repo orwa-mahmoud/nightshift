@@ -109,8 +109,8 @@
     "camera": "Follow action",
     "fullScreen": "Full screen",
     "exitFullScreen": "Exit full screen",
-    "planBoard": "Punch list",
-    "parkingBoard": "Parking lot",
+    "planBoard": "Items",
+    "parkingBoard": "Decisions",
     "noAgentPage": "The records hold no page for this agent yet.",
     "kinds": {
       "start": "Shift started",
@@ -157,7 +157,7 @@
     "lastRecord": "last record {{time}}",
     "noRecord": "nothing recorded yet",
     "failedExit": "exited with a failure",
-    "decision": "Decision {{id}}",
+    "decision": "A decision whose record is gone",
     "left": {
       "out-of-usage": "Out of usage",
       "signed-out": "Signed out",
@@ -361,7 +361,7 @@
       "missing": "Missing"
     },
     "ran": {
-      "note": "Recorded from the commands the agent's host reported. A command that ended well does not prove every test passed.",
+      "note": "These are the commands the agent itself reported running. A command that ended well does not prove every test passed.",
       "outcomes": {
         "passed": "Passed",
         "failed": "Failed",
@@ -383,7 +383,7 @@
       "loading": "Reading the output…",
       "unavailable": "The output is not available: the session it ran in is not on this computer, or no longer keeps it.",
       "unread": "The output could not be read. Try again in a moment.",
-      "cutByHost": "The agent's host kept only part of this output.",
+      "cutByHost": "The agent kept only part of this output.",
       "more": "Show more",
       "shown": "{{shown}} of {{total}} characters",
       "discrepancy": "The receipt disagrees with what was observed: {{command}} last ended as {{outcome}}."
@@ -754,10 +754,10 @@
   },
   "reset": {
     "label": "Reset",
-    "damaged": "Its runtime state is damaged",
+    "damaged": "Its record of who is working is damaged",
     "about": "Nightshift cannot tell who works on it, or cannot finish stopping it, so it can neither go on nor end.",
     "title": "Reset this shift?",
-    "body": "It stops, and its deadline and temporary markers are removed. Its items, receipts, decisions and work stay, and starting it again goes on where it was."
+    "body": "It stops and loses its deadline. Its items, receipts, decisions and work stay, and starting it again goes on where it was."
   },
   "openPlans": "Open the plans"
 }
