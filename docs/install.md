@@ -129,7 +129,9 @@ fit it: when an update names a newer core, Nightshift's commands say so until
   pinned.
 - **The app's screens** are also released on their own. The app offers newer ones that fit its core
   with an **Update** button at the top of the window; they show once the page reloads, with no
-  restart. An app installed with npm is updated with npm. [The app](app.md#the-app) says how to open it.
+  restart. An app installed with npm is updated with npm: stop it, update, and start it again. One that
+  ran through the update goes on with installed screens that fit it, or its page asks you to start it
+  again. [The app](app.md#the-app) says how to open it.
 
 Twice a day the running app asks npm which versions are published. **Settings → Updates** looks at
 once, and has the switch that stops it. It sends nothing about you or your projects.
