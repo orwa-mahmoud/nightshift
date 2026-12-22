@@ -142,7 +142,8 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
   const took = neverWorked(shift) ? null : pace.tookSeconds;
   const unrecorded = isDoneUnrecorded(shift);
   const sequential = pace.oneAfterAnotherSeconds;
-  const saving = took !== null && sequential !== null && sequential > took ? 1 - took / sequential : null;
+  // Two times that read the same have nothing to compare, whatever the seconds behind them say.
+  const saving = took !== null && sequential !== null && sequential > took && format.duration(sequential) !== format.duration(took) ? 1 - took / sequential : null;
   const roleSaid = shift.role === AGENT_ROLES.coordinator ? t("hero.coordinator") : workerName(shift);
   return (
     <div className={classes.hero}>
