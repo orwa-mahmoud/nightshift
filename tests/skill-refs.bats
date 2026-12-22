@@ -534,6 +534,7 @@ documented_pages() {
   ws="$BATS_TEST_TMPDIR/ws"
   mkdir -p "$ws" && git -C "$ws" init -q
   ws="$(cd "$ws" && pwd -P)"
+  export NIGHTSHIFT_SHIFT=night
   "$PLUGIN/runtime/ns" scaffold --project "$ws" >/dev/null
   for key in punch-list parking-lot snag-log drafting-table work-orders opportunity-map product-research shift-log; do
     rel="$("$PLUGIN/runtime/ns" path "$key" --project "$ws")"

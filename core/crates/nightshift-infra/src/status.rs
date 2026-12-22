@@ -86,7 +86,8 @@ fn shift_lines(out: &mut String, site: &Site, all: &[String]) {
     }
 }
 
-/// The report of a workspace with several shifts and none named: the shifts are the report.
+/// The report of a workspace with no shift, or with several and none named: what they share, and
+/// the shifts.
 #[must_use]
 pub fn shifts_only(site: &Site) -> String {
     let all = site.planned_shifts();
@@ -96,12 +97,16 @@ pub fn shifts_only(site: &Site) -> String {
         all.len()
     );
     fact(&mut out, "schema", &version_text(site).unwrap_or_default());
+    if work_target::work_mode(site).is_some() {
+        work_place(&mut out, site);
+    }
     shift_lines(&mut out, site, &all);
-    fact(
-        &mut out,
-        "shift",
-        "none named (name one with --shift for its facts)",
-    );
+    let none = if all.is_empty() {
+        "none yet (it gets its folder when a plan starts)"
+    } else {
+        "none named (name one with --shift for its facts)"
+    };
+    fact(&mut out, "shift", none);
     out
 }
 
@@ -589,7 +594,8 @@ fn shift_control(out: &mut String, site: &Site) {
     }
 }
 
-fn work(out: &mut String, site: &Site) {
+/// Where the project's work is done: its mode, its target and the repositories it chose.
+fn work_place(out: &mut String, site: &Site) -> Option<WorkMode> {
     let mode = work_target::work_mode(site);
     fact(out, "work mode", mode.map_or_default(WorkMode::as_str));
     let target = mode
@@ -603,6 +609,11 @@ fn work(out: &mut String, site: &Site) {
         };
         fact(out, "repositories", &chosen);
     }
+    mode
+}
+
+fn work(out: &mut String, site: &Site) {
+    let mode = work_place(out, site);
     let worktrees = crate::checkouts::recorded(site).unwrap_or_default();
     isolation(out, site, mode, &worktrees);
     let shift = site.selected_shift().unwrap_or_default();

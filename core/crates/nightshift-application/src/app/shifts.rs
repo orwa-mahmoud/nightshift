@@ -162,7 +162,7 @@ impl Shift {
         self.items.iter().filter(|i| i.state == state).count()
     }
 
-    /// A live shift that never started and holds no item: the empty list setup leaves, with nothing to show.
+    /// A live shift that never started and holds no item, with nothing to show.
     #[must_use]
     pub fn is_empty_and_unstarted(&self) -> bool {
         self.archive.is_none()

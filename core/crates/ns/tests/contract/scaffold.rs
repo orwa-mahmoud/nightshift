@@ -1,5 +1,5 @@
 //! `ns scaffold` writes and keeps the same files as the shell: what every shift uses, the files
-//! written on request, a first run claimed for a workspace with none, and every refusal.
+//! written on request, a workspace with no shift yet, and every refusal.
 
 use crate::support::{compare_writes, project_args, Fixture};
 

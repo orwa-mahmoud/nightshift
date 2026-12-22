@@ -1,7 +1,7 @@
 //! `ns status`: the shift's status for the Status skill. In a workspace that keeps shifts, every shift
 //! gets one line, then the facts of the shift named with `--shift`, by `NIGHTSHIFT_SHIFT`, or the only
-//! one; with several shifts and none named, the shift lines are the report. Exit 0 report printed, 1
-//! usage.
+//! one; with no shift, or several and none named, what they share and the shift lines are the report.
+//! Exit 0 report printed, 1 usage.
 
 use std::path::PathBuf;
 
