@@ -1,0 +1,21 @@
+ns person — the name your records carry, and the name you give your computer.
+
+  ns person [--project DIR]
+  ns person [--name NAME] [--computer NAME]
+
+Your name goes on every decision you answer, receipt you review, plan you record, shift you start
+and action you sign. While you set none, Git's user name is used. The computer's name is optional: it
+is kept beside yours, so your records read `Ada (laptop)` and tell your computers apart, while History
+and the filters still count one person. An empty value takes either off.
+
+Both are yours alone, for every project on the computer. They live in your user folder, never in a
+project or its rules, so nothing shares them. Records already written keep the name they have.
+A command's own --by still wins for that command, and a name that is not yours takes no computer.
+
+A signing key keeps the name it was registered under. After a change of name it goes on signing under
+that name, and what you signed stays yours; ns keys register makes a key under the new one.
+
+An agent changes these only when you ask it to.
+
+Prints: name <NAME>|not set · computer <NAME>|not set · git <NAME>|none, one to a line
+Exit: 0 printed or kept · 1 refused · 2 usage

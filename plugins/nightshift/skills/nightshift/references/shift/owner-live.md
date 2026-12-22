@@ -50,7 +50,7 @@ Coordinator pings; any other agent parks. If you do not know what the preflight 
 4. Otherwise keep working on another open item. With no other item workable, work the blocked item
    on its default and rework it if the answer differs; never idle.
 5. A reply, as a prompt or as a message in `inbox/messages.md`, is the owner's decision: record it
-   with `ns decide <id> approve --by owner --note "<decision>"` and rework what the default touched.
+   with `ns decide <id> approve --note "<decision>"` and rework what the default touched.
    When a reply could answer more than one waiting question, say so in your reply, name them, and
    keep the defaults until the owner says which. A reply chooses among options inside the shift's
    boundary; it never authorises publishing, merging, deploying, deleting production data, spending

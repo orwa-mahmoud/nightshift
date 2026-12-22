@@ -146,13 +146,9 @@ fn index_file(vault: &Vault) -> PathBuf {
 /// The index exists and cannot be read.
 pub fn held(vault: &Vault) -> Result<Vec<HeldKey>, String> {
     let file = index_file(vault);
-    let text = match fs::read_to_string(&file) {
-        Ok(t) => t,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(format!("{} cannot be read: {e}", file.display())),
+    let Some(v) = crate::person::object(&file)? else {
+        return Ok(Vec::new());
     };
-    let v: Value =
-        serde_json::from_str(&text).map_err(|e| format!("{} is not JSON: {e}", file.display()))?;
     v.as_array()
         .ok_or_else(|| format!("{} is not a list of keys", file.display()))?
         .iter()
@@ -336,10 +332,9 @@ pub fn verify(
     Ok(out.status.success())
 }
 
-/// The person's own trust store: their name and the fingerprints they compared by hand.
+/// The person's own trust store: the fingerprints they compared by hand.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TrustStore {
-    pub person: Option<String>,
     pub keys: Vec<HandTrust>,
 }
 
@@ -352,14 +347,9 @@ fn trust_file(vault: &Vault) -> PathBuf {
 /// # Errors
 /// It exists and cannot be read.
 pub fn trust_store(vault: &Vault) -> Result<TrustStore, String> {
-    let file = trust_file(vault);
-    let text = match fs::read_to_string(&file) {
-        Ok(t) => t,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(TrustStore::default()),
-        Err(e) => return Err(format!("{} cannot be read: {e}", file.display())),
+    let Some(v) = crate::person::object(&trust_file(vault))? else {
+        return Ok(TrustStore::default());
     };
-    let v: Value =
-        serde_json::from_str(&text).map_err(|e| format!("{} is not JSON: {e}", file.display()))?;
     let keys = v["keys"].as_array().map_or_else(Vec::new, |all| {
         all.iter()
             .filter_map(|k| {
@@ -370,20 +360,28 @@ pub fn trust_store(vault: &Vault) -> Result<TrustStore, String> {
             })
             .collect()
     });
-    Ok(TrustStore {
-        person: v["person"].as_str().map(str::to_owned),
-        keys,
-    })
+    Ok(TrustStore { keys })
+}
+
+/// The name a version without the person's own setting kept in the trust store of the user folder
+/// `folder`; empty when there is none.
+///
+/// # Errors
+/// The store exists and cannot be read.
+pub(crate) fn earlier_name(folder: &Path) -> Result<String, String> {
+    Ok(crate::person::object(&folder.join(TRUST_FILE))?
+        .and_then(|v| v["person"].as_str().map(str::to_owned))
+        .unwrap_or_default())
 }
 
 /// Keep `store` as the person's trust store.
 ///
 /// # Errors
-/// It cannot be written.
+/// It cannot be written, or a name it held cannot be kept.
 pub fn save_trust(vault: &Vault, store: &TrustStore) -> Result<(), String> {
+    crate::person::settle(&vault.folder)?;
     let file = trust_file(vault);
     let v = json!({
-        "person": store.person,
         "keys": store.keys.iter().map(|k| json!({ "keyId": k.key_id, "fingerprint": k.fingerprint })).collect::<Vec<_>>(),
     });
     fs::create_dir_all(&vault.folder)

@@ -12,6 +12,7 @@ import type { ProjectDecision } from "./answer";
 import { ANSWER_COLOURS, decisionKey, STATE_COLOURS } from "./answer";
 import { Inlines } from "../markdown/Blocks";
 import { parseInline, plainText } from "../markdown/parse";
+import { useWho } from "../who";
 import type { CardAnswer } from "./ask-owner";
 import { answerOnce, useCardDecisions } from "./ask-owner";
 import { refreshDecisions } from "./refresh";
@@ -52,6 +53,7 @@ const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision
   const { t } = useTranslation(NAMESPACES.decisions);
   const { t: tCommon } = useTranslation();
   const queryClient = useQueryClient();
+  const who = useWho();
   const [words, setWords] = useState("");
   const [lost, setLost] = useState(false);
   const open = decision.state === DECISION_STATES.open;
@@ -130,7 +132,7 @@ const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision
           </>
         ) : (
           <Text size="sm" data-testid="card-answered">
-            {decision.by === "" ? t(`state.${decision.state}`) : t("live.answeredBy", { state: t(`state.${decision.state}`), who: decision.by })}
+            {decision.by === "" ? t(`state.${decision.state}`) : t("live.answeredBy", { state: t(`state.${decision.state}`), who: who(decision) })}
             {decision.answer === "" ? "" : ` · ${decision.answer}`}
             {decision.followUp ? ` · ${t("live.followUp")}` : ""}
           </Text>

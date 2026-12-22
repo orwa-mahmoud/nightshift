@@ -10,7 +10,8 @@ plan's for a plan or its item, a SHA-256 of the file otherwise; --revision refus
 moved since you read it. With no --agent-session or --unsigned, your own device key signs, and only
 after you type yes in a terminal. An agent signs with a key a grant gave its session, within that
 grant; an agent the app started signs as its conversation and needs no --agent-session. --unsigned
-records an ordinary unsigned action, refused for an action the rules' signing.require names.
+records an ordinary unsigned action, refused for an action the rules' signing.require names; its
+actor is --actor, or your own name (see ns person).
 Recording the same --action-id again changes nothing.
 
 Prints: recorded|already <actionId> signed|unsigned <revision>   (--json: the payload)

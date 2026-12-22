@@ -41,7 +41,7 @@ export interface ModelUsage {
 }
 
 export interface TeammateUsage {
-  /** Who started the shifts, by the Git user name recorded then; null for the shifts with none. */
+  /** Who started the shifts, by the name recorded then, on whichever computer; null for the shifts with none. */
   readonly teammate: string | null;
   readonly totals: UsageTotals;
 }

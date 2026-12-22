@@ -155,6 +155,7 @@ describe("a receipt laid out by its parts", () => {
   it("shows, beside the receipt, what verification says of the actions on its item, and nothing when none name it", async () => {
     const action = (actionId: string, targets: readonly string[], verification: string) => ({
       payload: { v: 1, action: "item.approve", actionId, workspace: "w", targets, revision: "r", outcome: "approved", at: "2026-11-18T08:00:00Z", actor: "ana", role: "approved", character: null, delegation: null, agent: null, keyId: "k1" },
+      computer: "",
       verification,
       reason: "",
       uncertainTiming: false,
@@ -368,13 +369,13 @@ describe("reviewing a finished item from its receipt", () => {
         standing: "sent-back",
         open: 1,
         comments: [
-          { id: "k3f9", kind: "question", by: "Mina", at: "2026-12-13 09:10 (UTC+04:00)", on: "Evidence — Login after", text: "Is this the new heading?", open: false, replies: [{ at: "2026-12-13 10:02 (UTC+04:00)", commit: "abc1234", text: "Yes, since the fix." }] },
-          { id: "n1ot", kind: "note", by: "Mina", at: "2026-12-13 09:12 (UTC+04:00)", on: "Evidence", text: "Nice picture.", open: false, replies: [] },
-          { id: "r2eq", kind: "request", by: "Sam", at: "2026-12-13 09:15 (UTC+04:00)", on: "Not verified", text: "Check it on Windows.", open: true, replies: [] },
+          { id: "k3f9", kind: "question", by: "Mina", computer: "laptop", at: "2026-12-13 09:10 (UTC+04:00)", on: "Evidence — Login after", text: "Is this the new heading?", open: false, replies: [{ at: "2026-12-13 10:02 (UTC+04:00)", commit: "abc1234", text: "Yes, since the fix." }] },
+          { id: "n1ot", kind: "note", by: "Mina", computer: "", at: "2026-12-13 09:12 (UTC+04:00)", on: "Evidence", text: "Nice picture.", open: false, replies: [] },
+          { id: "r2eq", kind: "request", by: "Sam", computer: "", at: "2026-12-13 09:15 (UTC+04:00)", on: "Not verified", text: "Check it on Windows.", open: true, replies: [] },
         ],
         verdicts: [
-          { verdict: "accepted", by: "Mina", at: "2026-12-13 11:00 (UTC+04:00)" },
-          { verdict: "sent-back", by: "Sam", at: "2026-12-13 12:00 (UTC+04:00)", reason: "The PDF still shows the old heading.", to: "the next shift", revision: "r4k2" },
+          { verdict: "accepted", by: "Mina", computer: "laptop", at: "2026-12-13 11:00 (UTC+04:00)" },
+          { verdict: "sent-back", by: "Sam", computer: "", at: "2026-12-13 12:00 (UTC+04:00)", reason: "The PDF still shows the old heading.", to: "the next shift", revision: "r4k2" },
         ],
       },
     ],
@@ -402,11 +403,14 @@ describe("reviewing a finished item from its receipt", () => {
     expect(screen.getByTestId("receipt-review")).toHaveAttribute("data-standing", "sent-back");
     expect(bar.getByText("1 comment waits for the agent")).toBeInTheDocument();
     expect(bar.getAllByTestId("review-verdict").map((line) => line.getAttribute("data-verdict"))).toEqual(["accepted", "sent-back"]);
+    expect(bar.getByText(/^Accepted by Mina \(laptop\), /)).toBeInTheDocument();
+    expect(bar.getByText(/^Sent back by Sam, /)).toBeInTheDocument();
     expect(bar.getByText(/The PDF still shows the old heading\. Revision r4k2 went to the next shift\./)).toBeInTheDocument();
 
     const under = (section: string) => within(screen.getByLabelText(section));
     const evidence = under("Evidence").getAllByTestId("receipt-comment");
     expect(evidence.map((comment) => [comment.getAttribute("data-kind"), comment.getAttribute("data-state")])).toEqual([["question", "resolved"], ["note", "kept"]]);
+    expect(evidence[0]).toHaveTextContent("Mina (laptop) · ");
     expect(within(evidence[0] ?? document.body).getByTestId("comment-reply")).toHaveTextContent("resolved by abc1234Yes, since the fix.");
     expect(within(evidence[1] ?? document.body).queryByTestId("comment-reply")).toBeNull();
     expect(under("Not verified").getByTestId("receipt-comment")).toHaveAttribute("data-state", "open");

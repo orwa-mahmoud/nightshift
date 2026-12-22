@@ -27,6 +27,7 @@ import { useAskBefore, useSettings, useUpdateSettings } from "@shared/settings/u
 import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { NAV_ENTRIES } from "./nav";
+import { usePersonActions } from "./person-actions";
 import { useVoiceActions } from "./voice-actions";
 
 /**
@@ -307,6 +308,7 @@ export const FrameActions = () => {
     [update.mutateAsync],
   );
 
+  usePersonActions();
   useVoiceActions(update.mutateAsync);
 
   useChoiceAction("corners.set", "corners", CORNERS, "Make corners sharp, standard or round.", update.mutateAsync);

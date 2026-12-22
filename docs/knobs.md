@@ -278,9 +278,10 @@ that moves again ends the hold. `0` waits for any reset. Missing or not whole ho
 **Signing** lives in the rules file under `signing`, and is opt-in: with nothing set every action is
 recorded unsigned, as before, and `ns verify` still classifies each one. `require` lists action keys
 that must carry a verified signature: an unsigned or unverified one is refused, and `ns verify` exits
-3 while one does not verify. `warn: true` reports every unsigned action as a warning. A signature
-says who signed, not that the work is complete; a copy of the project knows only the revocations it
-has seen.
+3 while one does not verify. `warn: true` reports every unsigned action as a warning. A key signs under the
+name it was registered with, the one `ns person` keeps: after you change that name, what you signed stays
+yours, and `ns keys register` makes a key under the new one. A signature says who signed, not that the
+work is complete; a copy of the project knows only the revocations it has seen.
 
 **Retention** lives in the same rules file under `retention`, and is not shift-scoped: only
 `ns retain-history`, which Nightshift Archive runs, applies it. Cleaner and Organize History never

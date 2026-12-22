@@ -48,6 +48,8 @@ export interface ActionPayload {
 /** One action as verification sees it. */
 export interface VerifiedAction {
   readonly payload: ActionPayload;
+  /** The computer it was recorded on; empty when it had no name. No signature covers it. */
+  readonly computer: string;
   readonly verification: Verification;
   /** Why, in words a person reads: which key, which revocation, which revision moved. */
   readonly reason: string;
@@ -108,7 +110,7 @@ export interface RosterKey {
 }
 
 export interface KeysResponse {
-  /** The name the person signs with in every project; null until they register a first key. */
+  /** The name a new key of the person's is registered under: the one they set, or Git's. Null when there is neither. */
   readonly person: string | null;
   readonly keys: readonly RosterKey[];
 }

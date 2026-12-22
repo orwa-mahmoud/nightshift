@@ -87,6 +87,7 @@ pub mod owner_request;
 pub mod owner_words;
 pub mod path_text;
 pub mod pauses;
+pub mod person;
 pub mod plan;
 pub mod plan_edit;
 pub mod plan_records;

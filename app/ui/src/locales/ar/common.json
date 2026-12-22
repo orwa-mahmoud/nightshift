@@ -201,6 +201,7 @@
     "none": "بلا أولوية",
     "noPriority": "بلا أولوية"
   },
+  "personAt": "{{name}} ({{computer}})",
   "connection": {
     "down": {
       "title": "توقف Nightshift",

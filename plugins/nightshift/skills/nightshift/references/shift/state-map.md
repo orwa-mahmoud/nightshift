@@ -56,7 +56,7 @@ order, the deadline, the policy and the other markers below.
 | `staging/drafts/<slug>-<id>.md` | The owner, in the file, in the app or with `ns draft`; Archive, for the unfinished items of a shift filed for good | A planned or dropped draft keeps its file and its `status` |
 | `staging/drafting-table.md` | Rebuilt, from the drafts | A bullet typed below its line becomes a draft |
 | `staging/work-orders.md` | Hunt; `ns scaffold work-orders` creates it | Start cuts an order out of it |
-| `shifts/<shift>/inbox/decisions/<slug>-<id>.md` | The agent, or the runtime from a bullet in the parking lot | Header `kind`, `shift`, `item`, `status` (`open`, `approved`, `rejected`, `answered`, `ignored`, `follow-up`), `created`, `by`, `answered`. A `kind: notice` is information, not a question |
+| `shifts/<shift>/inbox/decisions/<slug>-<id>.md` | The agent, or the runtime from a bullet in the parking lot | Header `kind`, `shift`, `item`, `status` (`open`, `approved`, `rejected`, `answered`, `ignored`, `follow-up`), `created`, `by`, `computer` when the person named theirs, `answered`. A `kind: notice` is information, not a question |
 | `shifts/<shift>/inbox/parking-lot.md` | Rebuilt, from the decision files | A bullet below its `---` line becomes a decision |
 | `shifts/<shift>/inbox/snag-log.md` | Any agent of the shift, by appending | One `- ` bullet each: `finding · evidence · disposition · date` |
 | `shifts/<shift>/inbox/messages.md` | The owner's messages and the Coordinator's replies | Private, never shared through Git |

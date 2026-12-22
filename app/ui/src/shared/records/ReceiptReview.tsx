@@ -9,6 +9,7 @@ import { useFormat } from "@shared/format";
 import { usePlans } from "@shared/plans/use-plans";
 import { useSettings } from "@shared/settings/use-settings";
 import { withKeys } from "@shared/ui/keys";
+import { useWho } from "@shared/who";
 import { IconMessagePlus } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
@@ -56,6 +57,7 @@ const commentState = (comment: ReceiptComment): "kept" | "open" | "resolved" => 
 const Comment = ({ comment }: Readonly<{ comment: ReceiptComment }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
+  const who = useWho();
   const state = commentState(comment);
   return (
     <Paper withBorder radius="md" p="xs" data-testid="receipt-comment" data-kind={comment.kind} data-state={state}>
@@ -65,7 +67,7 @@ const Comment = ({ comment }: Readonly<{ comment: ReceiptComment }>) => {
             {t(`itemReview.kinds.${comment.kind}`)}
           </Badge>
           <Text size="xs" c="dimmed" style={{ flex: 1, minWidth: 0 }} truncate>
-            {comment.by} · {format.span(comment.at)}
+            {who(comment)} · {format.span(comment.at)}
           </Text>
           {comment.kind !== COMMENT_KINDS.note && (
             <Badge size="xs" variant="outline" color={comment.open ? "orange" : "teal"}>
@@ -175,6 +177,7 @@ export const CommentedPart = ({ target, title, part, review, canWrite, warns = f
 export const ReviewBar = ({ target, review, canWrite }: Readonly<{ target: ReviewTarget; review: ItemReview | null; canWrite: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
+  const who = useWho();
   const send = useReviewAction(target);
   const [sending, setSending] = useState(false);
   const [reason, setReason] = useState("");
@@ -231,8 +234,8 @@ export const ReviewBar = ({ target, review, canWrite }: Readonly<{ target: Revie
         {withKeys(verdicts, (verdict) => `${verdict.verdict} ${verdict.by} ${verdict.at}`).map(({ key, item: verdict }) => (
           <Text key={key} size="xs" c="dimmed" data-testid="review-verdict" data-verdict={verdict.verdict} style={{ overflowWrap: "anywhere" }}>
             {verdict.verdict === "accepted"
-              ? t("itemReview.acceptedBy", { who: verdict.by, when: format.span(verdict.at) })
-              : t("itemReview.sentBackBy", { who: verdict.by, when: format.span(verdict.at), reason: verdict.reason, to: verdict.to, revision: verdict.revision })}
+              ? t("itemReview.acceptedBy", { who: who(verdict), when: format.span(verdict.at) })
+              : t("itemReview.sentBackBy", { who: who(verdict), when: format.span(verdict.at), reason: verdict.reason, to: verdict.to, revision: verdict.revision })}
           </Text>
         ))}
         {sending && (

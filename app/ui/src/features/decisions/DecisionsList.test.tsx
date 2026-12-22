@@ -22,6 +22,7 @@ const DECISION: Decision = {
   shift: "export-notes",
   item: "n2co",
   by: "",
+  computer: "",
   created: "2026-11-18 07:05 (UTC+04:00)",
   answered: "",
   answeredAt: "",
@@ -34,7 +35,7 @@ const DECISION: Decision = {
 };
 
 const SECOND: Decision = { ...DECISION, id: "k2aa", title: "Keep the scheduled check", text: "Run it nightly?\n\n**Default:** keep the schedule.\n**Rollback:** turn the schedule off." };
-const APPROVED: Decision = { ...DECISION, id: "a1pp", title: "Ship the export", status: "approved", state: DECISION_STATES.approved, shift: "tidy-logs", by: "Mina", answered: "2026-11-19 09:00 (UTC+04:00) — ship it tonight", answeredAt: "2026-11-19 09:00 (UTC+04:00)", answer: "ship it tonight" };
+const APPROVED: Decision = { ...DECISION, id: "a1pp", title: "Ship the export", status: "approved", state: DECISION_STATES.approved, shift: "tidy-logs", by: "Mina", computer: "laptop", answered: "2026-11-19 09:00 (UTC+04:00) — ship it tonight", answeredAt: "2026-11-19 09:00 (UTC+04:00)", answer: "ship it tonight" };
 const IGNORED: Decision = { ...DECISION, id: "i9gn", title: "Rename the folder", status: "ignored", state: DECISION_STATES.ignored, shift: "tidy-logs", by: "Sam", answered: "", answeredAt: "", answer: "" };
 const NOTICE: Decision = { ...DECISION, id: "n0tc", title: "[notice] the shift was revived", status: "", state: DECISION_STATES.open, notice: true };
 const DISMISSED: Decision = { ...NOTICE, id: "n1ds", status: "ignored", state: DECISION_STATES.ignored };
@@ -183,7 +184,7 @@ describe("the decisions list", () => {
     const card = screen.getByTestId("decision-card");
     expect(card).toHaveAttribute("data-state", "approved");
     expect(within(card).getByTestId("decision-state")).toHaveTextContent("Approved");
-    expect(card).toHaveTextContent("by Mina");
+    expect(card).toHaveTextContent("by Mina (laptop)");
     expect(within(card).getByTestId("decision-answer-text")).toHaveTextContent("ship it tonight");
     // An answered decision offers no answer.
     expect(within(card).queryByRole("button", { name: "Approve" })).toBeNull();

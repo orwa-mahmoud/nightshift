@@ -14,7 +14,7 @@ import { DecisionsList } from "./DecisionsList";
 import { DECISIONS_PAGE_PATHS, ONE_BY_ONE, oneByOnePath } from "./paths";
 
 const decision = (id: string, title: string, priority: string | null): Decision => ({
-  id, title, priority, kind: "decision", status: "open", state: DECISION_STATES.open, shift: "dusk", item: "n2co", by: "", created: "2026-12-15 20:00 (UTC+04:00)", answered: "", answeredAt: "", answer: "",
+  id, title, priority, kind: "decision", status: "open", state: DECISION_STATES.open, shift: "dusk", item: "n2co", by: "", computer: "", created: "2026-12-15 20:00 (UTC+04:00)", answered: "", answeredAt: "", answer: "",
   archived: false, notice: false, text: `About ${title}.\n\n**Default:** keep it.`, path: `.nightshift/inbox/decisions/x-${id}.md`, receipt: null, ask: null, itemTitle: null, followUp: false, tags: [],
 });
 

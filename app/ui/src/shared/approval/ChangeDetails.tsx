@@ -23,7 +23,7 @@ import classes from "./approval.module.css";
 import { useShiftTarget } from "./shift-target";
 
 /** The arguments with a name of their own in the card; another shows under the name it has, as words. */
-const FACTS = ["answer", "note", "plan", "priority", "tags", "title", "what", "verify", "evidence", "commit", "commands", "checks", "questions", "hours", "coordinator", "builders", "seat", "heading", "place", "builder", "review", "fallback", "count", "pace", "groupSize", "candidates", "judge", "strategy", "names", "body", "text", "reason", "instructions", "prompt", "branch", "host", "model", "name", "path", "as", "trustFolder", "kind", "effort", "character"] as const;
+const FACTS = ["answer", "note", "plan", "priority", "tags", "title", "what", "verify", "evidence", "commit", "commands", "checks", "questions", "hours", "coordinator", "builders", "seat", "heading", "place", "builder", "review", "fallback", "count", "pace", "groupSize", "candidates", "judge", "strategy", "names", "body", "text", "reason", "instructions", "prompt", "branch", "host", "model", "name", "computer", "path", "as", "trustFolder", "kind", "effort", "character"] as const;
 type FactName = (typeof FACTS)[number];
 const spaced = (name: string): string => name.replaceAll(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`).replace(/^./, (letter) => letter.toUpperCase());
 const isFact = (name: string): name is FactName => (FACTS as readonly string[]).includes(name);

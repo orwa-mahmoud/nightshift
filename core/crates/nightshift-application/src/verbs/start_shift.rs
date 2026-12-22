@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use nightshift_domain::assignment_places::{Misread, Place, Placed};
 use nightshift_domain::naming::slug;
 use nightshift_domain::normal_form::composed;
+use nightshift_domain::person::Actor;
 use nightshift_domain::plan::owner_template;
 use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::punch::{shift_name, ItemState};
@@ -18,6 +19,7 @@ use nightshift_domain::worker_choice::launch_choice;
 use nightshift_infra::branches::Branches;
 use nightshift_infra::deadline::{self, Ask};
 use nightshift_infra::fence::{self, Occupant};
+use nightshift_infra::person::{self, Nameless};
 use nightshift_infra::plan_choice;
 use nightshift_infra::plans::Waiting;
 use nightshift_infra::prompt::Prompt;
@@ -257,17 +259,12 @@ impl Run<'_> {
         if self.start_recorded() {
             return;
         }
-        let target = work_target::work_target(&self.site)
-            .unwrap_or_else(|_| self.site.workspace().to_path_buf());
-        let who = Command::new("git")
-            .arg("-C")
-            .arg(&target)
-            .args(["config", "user.name"])
-            .output()
-            .ok()
-            .map(|o| String::from_utf8_lossy(&o.stdout).replace(['\r', '\n'], ""))
-            .filter(|w| !w.is_empty())
-            .unwrap_or_else(|| "unknown".to_owned());
+        let who = person::acting(&self.site, "").unwrap_or_else(|nameless| {
+            if nameless != Nameless::Nobody {
+                warn(&nameless.what());
+            }
+            Actor::new(plan_record::UNKNOWN, "")
+        });
         let record = match plan_record::take(&self.site, &self.key) {
             Ok(record) => record,
             Err(e) => {

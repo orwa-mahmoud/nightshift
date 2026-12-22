@@ -11,6 +11,7 @@ use crate::attestation::{
 };
 use crate::ports::SshKeygen;
 use nightshift_domain::attestation::{Agent, Character, Role};
+use nightshift_domain::person::Actor;
 use nightshift_infra::attestation::Vault;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
@@ -171,7 +172,7 @@ fn line(c: &Checked) -> String {
         c.verdict.verification.word(),
         p.action_id,
         p.action,
-        p.actor,
+        Actor::new(p.actor.as_str(), c.computer.as_str()),
         p.targets.join(","),
         c.verdict.reason
     )
@@ -272,11 +273,11 @@ pub fn run_verify(raw: &[String]) -> u8 {
             Ok(r) => r,
             Err(e) => return refused(VERB, &e),
         };
-        let me = match ops::person(ctx) {
-            Ok(p) => p.unwrap_or_default(),
+        let mine = match ops::own_names(ctx) {
+            Ok(names) => names,
             Err(e) => return refused(VERB, &e),
         };
-        let alert = |c: &Checked| ops::alerts_for(&me, c);
+        let alert = |c: &Checked| mine.iter().any(|name| ops::alerts_for(name, c));
         let only: Option<&dyn Fn(&Checked) -> bool> = args.flag("--alerts").then_some(&alert);
         if args.flag("--json") {
             print_json(&report.to_json(only));

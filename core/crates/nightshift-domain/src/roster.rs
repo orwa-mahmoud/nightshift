@@ -322,13 +322,6 @@ impl Roster {
     pub fn key(&self, key_id: &str) -> Option<&Key> {
         self.keys.iter().find(|k| k.key_id == key_id)
     }
-
-    /// The person's own trusted device keys.
-    pub fn trusted_devices<'a>(&'a self, person: &'a str) -> impl Iterator<Item = &'a Key> {
-        self.keys.iter().filter(move |k| {
-            k.person == person && k.kind == KeyKind::Device && k.trusted_from.is_some()
-        })
-    }
 }
 
 /// The public key of every registration, by key id: what a signature on an entry is checked against.

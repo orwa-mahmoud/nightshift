@@ -182,7 +182,7 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
 fn decision_json(d: &Decision) -> Value {
     json!({
         "id": d.id, "title": d.title, "kind": d.kind, "status": d.status, "shift": d.shift, "item": d.item, "itemTitle": d.item_title,
-        "by": d.by, "created": d.created, "answered": d.answered, "answeredAt": d.answered_at,
+        "by": d.by.person, "computer": d.by.computer, "created": d.created, "answered": d.answered, "answeredAt": d.answered_at,
         "answer": d.answer, "state": d.state.word(), "archived": d.archived, "notice": d.notice,
         "text": d.text, "path": d.path, "receipt": d.receipt,
         "ask": d.card.map(|c| json!({ "until": c.until, "onTimeout": c.on_timeout.word(), "state": c.state.word() })),

@@ -189,6 +189,9 @@ fn start(f: &Fixture) -> String {
     let out = Command::new(env!("CARGO_BIN_EXE_ns"))
         .arg("start-shift")
         .args(args(&["--plan", "Night Work"])(&f.project))
+        // The person's own folder, where the name they set would be.
+        .env("XDG_CONFIG_HOME", f.project.join(".config"))
+        .env("APPDATA", f.project.join(".config"))
         .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("CLAUDE_PROJECT_DIR")
         .env_remove("CODEX_PROJECT_DIR")

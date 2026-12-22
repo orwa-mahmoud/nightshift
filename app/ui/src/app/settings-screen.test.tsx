@@ -1,6 +1,6 @@
 import { type Catalog, CATALOG_SOURCES, CATALOGS_PATHS, PROFILES_CATALOG } from "@contracts/catalogs";
 import type { SettingsResponse } from "@contracts/settings";
-import { DEFAULT_ATTACHMENTS, DEFAULT_CHARACTERS, DEFAULT_CHAT, DEFAULT_VOICE } from "@contracts/settings";
+import { DEFAULT_ATTACHMENTS, DEFAULT_CHARACTERS, DEFAULT_CHAT, DEFAULT_VOICE, SETTINGS_PATHS } from "@contracts/settings";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -40,6 +40,7 @@ describe("the settings screen", () => {
     saved = [];
     refuse = false;
     stubFetch(({ url, method, body }) => {
+      if (url === SETTINGS_PATHS.person) return json({ name: "", computer: "", gitName: "Ada" });
       if (url.includes("/api/settings") && method === "PUT") {
         if (refuse) return json({ error: "invalid-settings" }, 400);
         saved.push(body);

@@ -44,6 +44,7 @@ import { AskBeforeSection } from "./AskBeforeSection";
 import { ChatSection } from "./ChatSection";
 import { CharactersSection } from "./CharactersSection";
 import { ModelsSection } from "./ModelsSection";
+import { PersonSection } from "./PersonSection";
 import { ProfilesSection } from "./profiles/ProfilesSection";
 import { MoreSection } from "./MoreSection";
 import { TourSection } from "./TourSection";
@@ -309,6 +310,7 @@ export const SettingsPage = () => {
     [GROUPS.voice]: <VoiceSection voice={current.voice} call={call} />,
     [GROUPS.app]: (
       <>
+        <PersonSection />
         <UpdatesSection />
         <TourSection />
         <MoreSection title={t("more.title")} pages={["delegations", "attestation"]} />

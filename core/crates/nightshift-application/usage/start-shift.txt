@@ -23,7 +23,7 @@ Without --host the shift starts on the agent the plan's `Main:` line names, unde
 model and effort written there: `- Main: claude model opus effort high`. --host, --model and --effort
 win over that line. A paused shift whose plan names none goes on with the agent that worked it.
 
-A started shift is written to the plan's record with the Git user name of whoever started it.
+A started shift is written to the plan's record with the name of whoever started it (see ns person).
 
 --settings selects a member's settings file, settings/<NAME>.json, for this shift alone: its
 values are laid over the team's rules.json, beneath the shift's own rules file, and reach every

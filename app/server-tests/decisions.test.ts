@@ -21,16 +21,17 @@ interface Parked {
   readonly title: string;
   readonly text?: string;
   readonly by?: string;
+  readonly computer?: string;
   readonly created?: string;
   readonly answered?: string;
 }
 
 const record = (r: Parked): string =>
-  `---\nkind: ${r.kind ?? "decision"}\nid: ${r.id}\nrun: ${r.run}\nitem: aa11\nstatus: ${r.status}\nby: ${r.by ?? ""}\ncreated: ${r.created ?? "2026-12-01 02:00 (UTC+04:00)"}\nanswered: ${r.answered ?? ""}\n---\n\n# ${r.title}\n\n${r.text ?? "The question, its default and how to undo it."}\n`;
+  `---\nkind: ${r.kind ?? "decision"}\nid: ${r.id}\nrun: ${r.run}\nitem: aa11\nstatus: ${r.status}\nby: ${r.by ?? ""}\ncomputer: ${r.computer ?? ""}\ncreated: ${r.created ?? "2026-12-01 02:00 (UTC+04:00)"}\nanswered: ${r.answered ?? ""}\n---\n\n# ${r.title}\n\n${r.text ?? "The question, its default and how to undo it."}\n`;
 
 /** The audit run: one decision answered with words after its time, and two notices written as ignored decisions. */
 const AUDIT: readonly Parked[] = [
-  { id: "own1", status: "answered", run: "audit", title: "Make the breaking changes now", by: "Mina", answered: "2026-12-02 09:30 (UTC+04:00) — owner: do all eight in this run", created: "2026-12-01 03:00 (UTC+04:00)" },
+  { id: "own1", status: "answered", run: "audit", title: "Make the breaking changes now", by: "Mina", computer: "laptop", answered: "2026-12-02 09:30 (UTC+04:00) — owner: do all eight in this run", created: "2026-12-01 03:00 (UTC+04:00)" },
   { id: "not1", status: "ignored", run: "audit", title: "[notice] 2026-12-01 04:10 — the shift session stopped at a usage limit" },
   { id: "not2", status: "ignored", run: "audit", title: "[notice] 2026-12-01 05:10 — the watchman revived the shift" },
 ];
@@ -38,9 +39,9 @@ const AUDIT: readonly Parked[] = [
 /** A filed run: five approvals, one of them with no time, a notice of the newer form, and a decision ignored on purpose. */
 const FILED: readonly Parked[] = [
   ...["apr1", "apr2", "apr3", "apr4"].map((id, index) => ({ id, status: "approved", run: "export", title: `Keep choice ${String(index + 1)}`, by: "Mina", answered: `2026-11-1${String(index + 1)} 08:00 (UTC+04:00)`, created: `2026-11-1${String(index)} 02:00 (UTC+04:00)` })),
-  { id: "apr5", status: "approved", run: "export", title: "Keep the old index", by: "Sam", answered: "", created: "2026-11-15 02:00 (UTC+04:00)" },
+  { id: "apr5", status: "approved", run: "export", title: "Keep the old index", by: "Sam", computer: "desk", answered: "", created: "2026-11-15 02:00 (UTC+04:00)" },
   { id: "not3", kind: "notice", status: "open", run: "export", title: "The shift was revived" },
-  { id: "ign1", status: "ignored", run: "export", title: "Rename the export column", by: "Sam", answered: "2026-11-16 10:00 (UTC+04:00)", created: "2026-11-15 03:00 (UTC+04:00)" },
+  { id: "ign1", status: "ignored", run: "export", title: "Rename the export column", by: "Sam", computer: "laptop", answered: "2026-11-16 10:00 (UTC+04:00)", created: "2026-11-15 03:00 (UTC+04:00)" },
   { id: "dat1", status: "rejected", run: "export", title: "2026-11-12 03:00", text: "**Drop the legacy flag** in the exporter.\n\nDefault: keep it.", by: "Sam", answered: "2026-11-16 11:00 (UTC+04:00)", created: "2026-11-12 03:00 (UTC+04:00)" },
 ];
 
@@ -98,7 +99,7 @@ describe("decisions in every state over HTTP", () => {
     expect(ids(audit.filter((decision) => !decision.notice))).toEqual(["own1"]);
     expect(ids(audit.filter((decision) => decision.notice)).sort()).toEqual(["not1", "not2"]);
     const own = audit.find((decision) => decision.id === "own1");
-    expect(own).toMatchObject({ state: DECISION_STATES.answered, answeredAt: "2026-12-02 09:30 (UTC+04:00)", answer: "owner: do all eight in this run", by: "Mina", archived: false });
+    expect(own).toMatchObject({ state: DECISION_STATES.answered, answeredAt: "2026-12-02 09:30 (UTC+04:00)", answer: "owner: do all eight in this run", by: "Mina", computer: "laptop", archived: false });
     const timeline = await get<TimelineResponse>(`/api/projects/${id}/shifts/audit/timeline`);
     expect(timeline.decisions).toEqual({ parked: 1, answered: 1 });
     // The answer has a moment on the timeline, read from the time at the start of its field.
@@ -123,6 +124,7 @@ describe("decisions in every state over HTTP", () => {
 
   it("filters by run, state, person and day, finds words, and sorts as asked", async () => {
     expect(ids(await decisions({ shift: "audit", kind: "decision" }))).toEqual(["own1"]);
+    // Sam counts once, whichever computer each answer came from.
     expect(ids(await decisions({ by: "Sam", sort: "parked" }))).toEqual(["dat1", "apr5", "ign1"]);
     expect(ids(await decisions({ state: `${DECISION_STATES.ignored},${DECISION_STATES.rejected}`, kind: "decision", sort: "answered" }))).toEqual(["ign1", "dat1"]);
     expect(ids(await decisions({ answeredFrom: "2026-11-12", answeredTo: "2026-11-13" }))).toEqual(["apr2", "apr3"]);

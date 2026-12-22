@@ -37,6 +37,7 @@ const payloadOf = (actionId: string, overrides: Partial<ActionPayload> = {}): Ac
 
 const actionOf = (actionId: string, verification: Verification, overrides: Partial<VerifiedAction> = {}, payload: Partial<ActionPayload> = {}): VerifiedAction => ({
   payload: payloadOf(actionId, payload),
+  computer: "",
   verification,
   reason: `reason for ${actionId}`,
   uncertainTiming: false,
@@ -152,7 +153,7 @@ describe("the signatures page", () => {
       actionOf(
         "a1",
         "verified",
-        { introduced: { commit: "c0ffee1", author: "Sam Committer", pullRequest: "#42" }, conflicts: ["a2"], uncertainTiming: true },
+        { introduced: { commit: "c0ffee1", author: "Sam Committer", pullRequest: "#42" }, conflicts: ["a2"], uncertainTiming: true, computer: "laptop" },
         { actor: "ana", keyId: "k-ana", character: { id: "rex", name: "Rex", controlledBy: "bo" }, agent: { sessionId: "s9", host: "codex", model: "gpt" }, delegation: "d1" },
       ),
       actionOf("a2", "verified", {}, { actor: "bo", keyId: "k-bo", outcome: "rejected" }),
@@ -162,7 +163,7 @@ describe("the signatures page", () => {
     const card = await cardOf("a1");
     const signed = within(card).getByTestId("signed-by");
     const introduced = within(card).getByTestId("introduced-by");
-    expect(signed).toHaveTextContent("ana");
+    expect(signed).toHaveTextContent("ana (laptop)");
     expect(signed).toHaveTextContent("k-ana");
     expect(signed).toHaveTextContent("As Rex, controlled by bo");
     expect(signed).toHaveTextContent("codex · gpt · session s9");
@@ -232,7 +233,7 @@ describe("the signatures page", () => {
     await waitFor(() => { expect(keyChanges()).toHaveLength(4); });
 
     expect(keyChanges()).toEqual([
-      { op: "register", label: "work laptop", person: keyOf("k1").person },
+      { op: "register", label: "work laptop" },
       { op: "rotate", keyId: "k1" },
       { op: "revoke", keyId: "k1" },
       { op: "revoke", keyId: "k1", uncertainSince: new Date("2026-12-10T08:30").toISOString() },
@@ -247,7 +248,7 @@ describe("the signatures page", () => {
     expect(form).toHaveAttribute("data-op", "register");
     expect(screen.queryByTestId("alerts")).toBeNull();
     expect(screen.queryByRole("button", { name: "Grant an agent a key" })).toBeNull();
-    // The first key needs the name the person signs with.
+    // Nobody is named yet, so the first key needs the person's name.
     await userEvent.type(within(form).getByRole("textbox", { name: /Name for this device/ }), "laptop");
     expect(within(form).getByRole("button", { name: "Register" })).toBeDisabled();
     await userEvent.type(within(form).getByRole("textbox", { name: /Your name/ }), "Sam");

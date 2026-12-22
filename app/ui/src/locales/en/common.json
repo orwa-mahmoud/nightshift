@@ -201,6 +201,7 @@
     "none": "No priority",
     "noPriority": "No priority"
   },
+  "personAt": "{{name}} ({{computer}})",
   "connection": {
     "down": {
       "title": "Nightshift has stopped",

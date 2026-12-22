@@ -3,6 +3,7 @@ import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Button, Code, Group, Paper, Stack, Text, Tooltip } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import surfaces from "@shared/ui/surfaces.module.css";
+import { useWho } from "@shared/who";
 import { IconAlertTriangle, IconFlag, IconSearch } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -24,13 +25,14 @@ export const VerificationBadge = ({ verification }: Readonly<{ verification: Ver
 /** Who signed, as whom, through which agent and under which delegation; an unsigned action only names them. */
 const SignedBy = ({ action }: Readonly<{ action: VerifiedAction }>) => {
   const { t } = useTranslation(NAMESPACES.attestation);
+  const who = useWho();
   const { payload } = action;
   return (
     <Stack gap={2} data-testid="signed-by">
       <Text size="xs" fw={600}>
         {action.verification === "unsigned" ? t("action.namedAs") : t("action.signedBy")}
       </Text>
-      <Text size="xs">{t("action.actor", { actor: payload.actor, role: t(`roles.${payload.role}`) })}</Text>
+      <Text size="xs">{t("action.actor", { actor: who({ by: payload.actor, computer: action.computer }), role: t(`roles.${payload.role}`) })}</Text>
       <Text size="xs" c="dimmed">
         {payload.keyId === null ? t("action.noKey") : t("action.key", { keyId: payload.keyId })}
       </Text>

@@ -250,7 +250,7 @@ fn accepting_marks_an_item_reviewed_and_only_a_finished_one() {
     );
     let accepted = record(&f);
     assert_eq!(accepted.standing(), Standing::Reviewed);
-    assert!(matches!(&accepted.verdicts[0], Verdict::Accepted { by, .. } if by == "Mina"));
+    assert!(matches!(&accepted.verdicts[0], Verdict::Accepted { by, .. } if by.person == "Mina"));
     let (out, _, code) = ns(
         &f,
         &[

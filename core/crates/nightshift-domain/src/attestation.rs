@@ -10,6 +10,7 @@ use serde_json::{json, Map, Value};
 use crate::calendar::utc_epoch;
 use crate::events::{Event, Kind};
 use crate::json::{optional_text_field, text_field};
+use crate::person::{Actor, COMPUTER};
 use crate::roster::{Key, KeyKind, Roster};
 
 /// The signature namespace of an action.
@@ -20,6 +21,8 @@ pub const VERSION: i64 = 1;
 pub const DISPUTE: &str = "action.dispute";
 /// How a target names another action: a dispute's target.
 pub const ACTION_TARGET: &str = "action:";
+/// The field of a stream's line that holds [`Signed::goes_by`].
+const GOES_BY: &str = "goesBy";
 
 /// The part someone played.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -203,9 +206,20 @@ pub struct Signed {
     pub payload: Payload,
     /// The armored signature over the canonical payload; `None` for an unsigned action.
     pub signature: Option<String>,
+    /// The computer it was recorded on; empty when it had no name. No signature covers it.
+    pub computer: String,
+    /// The name the person's other records carry, when their key was registered under another
+    /// one. No signature covers it.
+    pub goes_by: Option<String>,
 }
 
 impl Signed {
+    /// Who acted, and on which computer.
+    #[must_use]
+    pub fn who(&self) -> Actor {
+        Actor::new(self.payload.actor.as_str(), self.computer.as_str())
+    }
+
     /// The action as an event of its stream, under its own id so a retry is read once.
     #[must_use]
     pub fn data(&self) -> Map<String, Value> {
@@ -215,6 +229,12 @@ impl Signed {
             "signature".into(),
             self.signature.clone().map_or(Value::Null, Value::String),
         );
+        if !self.computer.is_empty() {
+            m.insert(COMPUTER.into(), self.computer.clone().into());
+        }
+        if let Some(name) = &self.goes_by {
+            m.insert(GOES_BY.into(), name.clone().into());
+        }
         m
     }
 
@@ -238,12 +258,12 @@ impl Signed {
                     }
                 })
                 .and_then(|payload| {
+                    let line = Value::Object(event.data.clone());
                     Ok(Self {
                         payload,
-                        signature: optional_text_field(
-                            &Value::Object(event.data.clone()),
-                            "signature",
-                        )?,
+                        signature: optional_text_field(&line, "signature")?,
+                        computer: optional_text_field(&line, COMPUTER)?.unwrap_or_default(),
+                        goes_by: optional_text_field(&line, GOES_BY)?,
                     })
                 }),
         )
@@ -544,6 +564,8 @@ mod tests {
         let mut s = Signed {
             payload: payload("a1", "approved"),
             signature: None,
+            computer: String::new(),
+            goes_by: None,
         };
         assert_eq!(classify(&s, &facts).verification, Verification::Unsigned);
         s.payload.key_id = Some("k1".into());

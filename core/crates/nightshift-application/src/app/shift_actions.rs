@@ -998,7 +998,7 @@ pub fn message(project: &Path, shift: &str, text: &str) -> Result<(), VerbError>
 
 /// One review action on a finished item's receipt, as a request's body asks for it: `comment`
 /// (with `kind`, `on` and `text`), `accept`, or `send-back` (with `reason`, and `to`, `plan` and
-/// `place` for where its revision goes). `by` names who acts; left out, the Git user name does.
+/// `place` for where its revision goes). `by` names who acts; left out, the person's own name does.
 ///
 /// # Errors
 /// The field that is not what the action takes.

@@ -7,6 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::draft::Draft;
+use nightshift_domain::person::Actor;
 use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::review::{self, Comment, Kind, Reply, Verdict};
 use nightshift_domain::{done_criteria, plan};
@@ -16,7 +17,7 @@ use nightshift_infra::lock::PidLock;
 use nightshift_infra::paths::relative;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{ids, reviews, write};
+use nightshift_infra::{ids, person, reviews, write};
 
 const USAGE: &str = include_str!("../../usage/review.txt");
 const LOCK_TRIES: u32 = 20;
@@ -160,20 +161,8 @@ fn item(a: &Args) -> Result<Item, Stop> {
     })
 }
 
-fn who(a: &Args, site: &Site) -> Result<String, Stop> {
-    let by = if a.by.trim().is_empty() {
-        nightshift_infra::git::user_name(site)
-    } else {
-        a.by.clone()
-    };
-    let by = by.split_whitespace().collect::<Vec<_>>().join(" ");
-    if by.is_empty() {
-        return Err(refuse(
-            "name no --by and no Git user name",
-            "pass --by with the name to put on it",
-        ));
-    }
-    Ok(by)
+fn who(a: &Args, site: &Site) -> Result<Actor, Stop> {
+    person::acting(site, a.by.trim()).map_err(|n| refuse(n.what(), n.repair()))
 }
 
 /// `text` with `add` placed before its `place`-th top-level item (counted from 1) after the line
@@ -274,7 +263,7 @@ fn origin(a: &Args, it: &Item, from: &Path) -> String {
 }
 
 /// Stage the revision of a finished item as a draft for a later shift.
-fn draft(a: &Args, it: &Item, by: &str, folder: &Path) -> Result<(String, String), Stop> {
+fn draft(a: &Args, it: &Item, by: &Actor, folder: &Path) -> Result<(String, String), Stop> {
     let unwritten = |why: String| {
         refuse(
             format!("draft {why}"),
@@ -299,7 +288,7 @@ fn draft(a: &Args, it: &Item, by: &str, folder: &Path) -> Result<(String, String
 }
 
 /// Open the revision of a finished item where the person chose, and return its id and place.
-fn revise(a: &Args, it: &Item, by: &str) -> Result<(String, String), Stop> {
+fn revise(a: &Args, it: &Item, by: &Actor) -> Result<(String, String), Stop> {
     if matches!(a.to.as_str(), "" | "next") {
         if let Some(folder) = drafts::folder(&it.site) {
             return draft(a, it, by, &folder);

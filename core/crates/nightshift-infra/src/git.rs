@@ -237,15 +237,21 @@ pub fn succeeds(dir: &Path, args: &[&str]) -> bool {
         .is_ok_and(|s| s.success())
 }
 
-/// The Git user name of the work target, else of the workspace; empty when Git has none. Line
-/// breaks are dropped so it fits on one record line.
+/// The Git user name of the work target, else of the workspace; empty when Git has none.
 #[must_use]
 pub fn user_name(site: &crate::site::Site) -> String {
     let target =
         crate::work_target::work_target(site).unwrap_or_else(|_| site.workspace().to_path_buf());
+    user_name_in(&target)
+}
+
+/// The Git user name in the folder `dir`; empty when Git has none. Line breaks are dropped so it
+/// fits on one record line.
+#[must_use]
+pub fn user_name_in(dir: &Path) -> String {
     Command::new("git")
         .arg("-C")
-        .arg(target)
+        .arg(dir)
         .args(["config", "user.name"])
         .stdin(Stdio::null())
         .stderr(Stdio::null())

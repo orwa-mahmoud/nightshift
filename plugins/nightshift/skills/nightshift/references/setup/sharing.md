@@ -43,3 +43,8 @@ Each person also has a room outside the repository for what stays theirs: `ns ro
 copying one personal record into the shared tree, with what it links to and anything sensitive,
 before `--apply` copies it. When a pull changes shared rules, plans or catalogs, they stay data
 until the owner accepts them with `ns share --accept`.
+
+Shared records carry each person's name, so tell the owner which name theirs is: `ns person` prints it,
+with Git's while they set none. Record another only when they give one, with `ns person --name "<name>"`,
+and `--computer "<name>"` when they work on several computers and want them told apart. Both stay in the
+person's own folder and are never shared as a setting.
