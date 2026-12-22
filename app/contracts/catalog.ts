@@ -1,3 +1,5 @@
+import type { OnBehalf } from "./delegation.js";
+
 /**
  * The action catalog: everything a person can do in the app, as actions an agent can list,
  * describe and call. The screens' own buttons call the same actions, so an agent can do exactly
@@ -133,6 +135,50 @@ export const needsApproval = (action: Pick<ActionDescriptor, "key" | "kind">, po
   if (policy === APPROVAL_POLICIES.never) return false;
   return isLasting(action) || (policy === APPROVAL_POLICIES.writes && action.kind === ACTION_KINDS.write);
 };
+
+/** How a held call waits: for the person's approval, or as a draft the person sends themselves. */
+export const APPROVAL_MODES = { approve: "approve", draft: "draft" } as const;
+export type ApprovalMode = (typeof APPROVAL_MODES)[keyof typeof APPROVAL_MODES];
+
+/** What came of a change the person was asked about: `covered` is one a wider yes let go ahead, `withdrawn` one its conversation was stopped before they answered. */
+export const ASK_ANSWERS = { once: "once", conversation: "conversation", always: "always", covered: "covered", declined: "declined", withdrawn: "withdrawn" } as const;
+export type AskAnswer = (typeof ASK_ANSWERS)[keyof typeof ASK_ANSWERS];
+/** The answers the person gives a held call. */
+export type GivenAnswer = Exclude<AskAnswer, "covered" | "withdrawn">;
+
+/** What a held call acts on, by the names a person knows. */
+export interface AskAbout {
+  readonly projectId: string | null;
+  /** The titles of the records its arguments name. */
+  readonly records: readonly string[];
+  /** The one name that says what it is about in a line; null when nothing in it has one. */
+  readonly subject: string | null;
+}
+
+/** How the screen that ran a call holds it for the person. */
+export interface HeldAs {
+  readonly descriptor: ActionDescriptor;
+  readonly mode: ApprovalMode;
+  readonly about: AskAbout;
+}
+
+/** An agent's call the person is asked about before it runs. */
+export interface HeldCall extends HeldAs {
+  readonly callId: string;
+  readonly call: ActionCall;
+  /** The conversation whose agent made the call; null for an agent outside the app. */
+  readonly sessionId: string | null;
+  /** The project that conversation belongs to. */
+  readonly projectId: string | null;
+  readonly onBehalf: OnBehalf | null;
+  readonly at: string;
+}
+
+export interface HeldCallsResponse {
+  readonly asks: readonly HeldCall[];
+  /** The conversations whose agent waits for the person on a permission or a question of its own. */
+  readonly sessions: readonly string[];
+}
 
 /** Who let an agent's change run: the person when asked, a delegation of theirs, or their setting. */
 export const ALLOWED_BY = { person: "person", delegation: "delegation", setting: "setting" } as const;

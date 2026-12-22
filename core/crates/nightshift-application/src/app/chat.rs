@@ -18,12 +18,14 @@ use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::character::{self, Acting, Applied, Book, Scope};
 use nightshift_domain::chat::{self as domain, Answer, Event, Purpose, State, QUESTION_TOOL};
+use nightshift_domain::delegation::AskBefore;
 
 use super::catalog::{Bridge, Sink};
 use super::connectors::{self, Agent, Hooks, Launch, Spawner};
 use super::contract::{number, text, value, values};
 use super::projects::{self, State as ProjectState};
 
+mod asking;
 pub mod attachments;
 mod characters;
 mod doors;
@@ -106,6 +108,8 @@ pub struct Summary {
     pub created_at: String,
     /// The character that applies, as the person's choices stood when it was last looked at.
     pub character: Applied,
+    /// Which of its agent's changes to Nightshift's records the person is asked about first.
+    pub ask_before: AskBefore,
 }
 
 impl Summary {
@@ -116,11 +120,12 @@ impl Summary {
             "id": self.id, "host": self.host, "connection": self.connection, "model": self.model,
             "effort": self.effort, "purpose": self.purpose.key(),
             "projectId": self.project_id, "shiftId": self.shift_id, "title": self.title, "state": self.state.key(), "createdAt": self.created_at,
-            "character": self.character.to_json(),
+            "character": self.character.to_json(), "askBefore": self.ask_before.key(),
         })
     }
 
-    fn from_json(v: &Value) -> Option<Self> {
+    /// The kept record `v`; one written before conversations had a mode of their own takes `asks`.
+    fn from_json(v: &Value, asks: AskBefore) -> Option<Self> {
         let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_owned);
         Some(Self {
             id: s("id")?,
@@ -136,6 +141,9 @@ impl Summary {
             state: State::Ended,
             created_at: s("createdAt")?,
             character: Applied::default(),
+            ask_before: s("askBefore")
+                .and_then(|key| AskBefore::from_key(&key))
+                .unwrap_or(asks),
         })
     }
 }
@@ -182,6 +190,8 @@ struct Live {
     /// The host's turn the next launch forks the host's conversation through, once: set by a
     /// rewind on a host that forks.
     fork: Option<String>,
+    /// Answers the person gave to changes its agent no longer waits for, still to be told to it.
+    untold: Vec<String>,
     idle_since: Option<Instant>,
     /// The agent is ending because it sat idle; the conversation stays ready.
     stopping_idle: bool,
@@ -218,6 +228,13 @@ struct Thread {
 }
 
 impl Thread {
+    /// Begins the next turn.
+    fn begin(&mut self) {
+        self.turn += 1;
+        self.in_turn = true;
+        self.partial.clear();
+    }
+
     /// Moves the thread on by one published event: a person's message begins a turn, deltas
     /// grow the partial reply and thinking, an end or an interruption closes the turn, and a
     /// room report lays over the one before.
@@ -225,11 +242,7 @@ impl Thread {
         match event {
             Event::Message {
                 assistant: false, ..
-            } => {
-                self.turn += 1;
-                self.in_turn = true;
-                self.partial.clear();
-            }
+            } => self.begin(),
             Event::SignInNeeded | Event::TrustNeeded { .. } => self.held_back = true,
             Event::TextDelta(text) => self.partial.push_str(text),
             Event::ThinkingDelta(text) => self.thinking.push_str(text),
@@ -394,6 +407,8 @@ impl Chat {
             tools: Mutex::new(Vec::new()),
             characters: Mutex::new(None),
         });
+        let answered: Arc<dyn super::catalog::Conversations> = chat.clone();
+        chat.bridge.answers_to(Arc::downgrade(&answered));
         let idle = Arc::downgrade(&chat);
         std::thread::spawn(move || loop {
             std::thread::sleep(IDLE_LOOK);
@@ -437,13 +452,14 @@ impl Chat {
     /// A session record cannot be read.
     pub fn load(&self) -> Result<(), ChatError> {
         let records = self.with_store(AppStore::sessions)?;
+        let asks = super::settings::ask_before(&self.person_settings()?);
         let mut sessions = self.lock();
         for (id, text) in records {
             let v: Value = serde_json::from_str(&text)
                 .map_err(|e| ChatError::Store(format!("the chat session {id} is not JSON: {e}")))?;
             let summary = v
                 .get("summary")
-                .and_then(Summary::from_json)
+                .and_then(|summary| Summary::from_json(summary, asks))
                 .ok_or_else(|| {
                     ChatError::Store(format!("the chat session {id} lacks its summary"))
                 })?;
@@ -472,6 +488,7 @@ impl Chat {
                     pending: BTreeMap::new(),
                     handoff: None,
                     resending: None,
+                    untold: Vec::new(),
                     fork: None,
                     idle_since: None,
                     stopping_idle: false,
@@ -732,6 +749,7 @@ impl Chat {
             state: State::Idle,
             created_at: now(),
             character: Applied::default(),
+            ask_before: super::settings::ask_before(&self.person_settings()?),
         };
         let mut stored = Stored {
             summary,
@@ -762,6 +780,7 @@ impl Chat {
                 pending: BTreeMap::new(),
                 handoff: None,
                 resending: None,
+                untold: Vec::new(),
                 fork: None,
                 idle_since: None,
                 stopping_idle: false,
@@ -807,13 +826,38 @@ impl Chat {
     pub fn send_with(&self, id: &str, text: &str, attachments: &[String]) -> Result<(), ChatError> {
         Self::has_content(text, attachments)?;
         let outgoing = self.outgoing(id, text, attachments)?;
-        let (running, has_conversation, project, bound) = {
+        self.retitle(id, text)?;
+        self.hand_over(id, &outgoing, true)
+    }
+
+    /// Name a conversation by the person's first message, unless it has a name already.
+    fn retitle(&self, id: &str, text: &str) -> Result<(), ChatError> {
+        let summary = self.session(id)?;
+        let name = folder_for(summary.project_id.as_deref()).and_then(|(_, n)| n);
+        if summary.title != starting_title(summary.purpose, name.as_deref()) {
+            return Ok(());
+        }
+        let retitled = {
+            let mut s = self.lock();
+            let live = s
+                .get_mut(id)
+                .ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
+            live.stored.summary.title = title_from(text, name.as_deref());
+            live.stored.clone()
+        };
+        self.save(&retitled)
+    }
+
+    /// Hand `outgoing` to the conversation's agent as its next turn, starting or resuming it when
+    /// it is not running. `by_person` marks a message of the person's, which enters the
+    /// conversation; the app's own word to the agent does not.
+    fn hand_over(&self, id: &str, outgoing: &Outgoing, by_person: bool) -> Result<(), ChatError> {
+        let (running, has_conversation, bound) = {
             let s = self.lock();
             let live = s.get(id).ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
             (
                 live.agent.is_some(),
                 live.stored.host_session.is_some(),
-                live.stored.summary.project_id.clone(),
                 live.stored
                     .summary
                     .shift_id
@@ -832,8 +876,7 @@ impl Chat {
                 super::settings::handoff_chars(&self.person_settings()?),
             ),
         };
-        let name = folder_for(project.as_deref()).and_then(|(_, n)| n);
-        let retitled = {
+        let untold = {
             let mut s = self.lock();
             let live = s
                 .get_mut(id)
@@ -843,18 +886,8 @@ impl Chat {
             } else if !running {
                 live.resending = Some((outgoing.clone(), handoff));
             }
-            if live.stored.summary.title
-                == starting_title(live.stored.summary.purpose, name.as_deref())
-            {
-                live.stored.summary.title = title_from(text, name.as_deref());
-                Some(live.stored.clone())
-            } else {
-                None
-            }
+            std::mem::take(&mut live.untold)
         };
-        if let Some(stored) = retitled {
-            self.save(&stored)?;
-        }
         // An agent that starts over is told the rest of the conversation, the stopped turn included.
         let stopped = if running || needs_handoff {
             None
@@ -864,8 +897,13 @@ impl Chat {
         let brief = [self.act(id, needs_handoff)?, stopped]
             .into_iter()
             .flatten()
+            .chain(untold)
             .reduce(|first, next| format!("{first}\n\n{next}"));
-        self.record_message(id, &outgoing);
+        if by_person {
+            self.record_message(id, outgoing);
+        } else if let Some(live) = self.lock().get_mut(id) {
+            live.thread.begin();
+        }
         // The lock is let go before a launch, which takes it again.
         let running = self.lock().get(id).and_then(|l| l.agent.clone());
         let agent = match running {
@@ -873,7 +911,7 @@ impl Chat {
             None => self.launch(id)?,
         };
         self.set_state(id, State::Working);
-        agent.send(&Self::briefed(&outgoing, brief.as_deref()));
+        agent.send(&Self::briefed(outgoing, brief.as_deref()));
         Ok(())
     }
 
@@ -1223,6 +1261,8 @@ impl Chat {
 mod tests {
     use serde_json::json;
 
+    use nightshift_domain::delegation::AskBefore;
+
     use super::{Purpose, Summary};
 
     #[test]
@@ -1231,10 +1271,11 @@ mod tests {
             "id": "s1", "host": "claude", "purpose": "run", "projectId": "p1", "runId": "night",
             "title": "Night", "createdAt": "2026-12-01T20:00:00Z",
         });
-        let read = Summary::from_json(&kept).expect("it reads");
+        let read = Summary::from_json(&kept, AskBefore::Writes).expect("it reads");
         assert_eq!(read.purpose, Purpose::Shift);
         assert_eq!(read.shift_id.as_deref(), Some("night"));
-        let written = Summary::from_json(&read.to_json()).expect("it reads again");
+        let written =
+            Summary::from_json(&read.to_json(), AskBefore::Writes).expect("it reads again");
         assert_eq!(written.shift_id, read.shift_id);
     }
 }

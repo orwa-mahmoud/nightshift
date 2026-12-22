@@ -18,6 +18,7 @@ impl Chat {
             }
             l.agent.take()
         };
+        self.bridge.withdraw(id, false);
         if let Some(a) = agent {
             a.stop();
         }

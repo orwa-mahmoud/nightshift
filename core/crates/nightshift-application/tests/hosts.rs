@@ -4337,7 +4337,7 @@ fn screen_runs_the_call(screen: &OneScreen, bridge: &Bridge) -> Value {
             let receipt = json!({ "key": event["call"]["key"], "idempotencyKey": event["call"]["idempotencyKey"], "status": "executed",
                 "state": { "revision": 2, "path": "/", "theme": null, "language": null, "dock": null } });
             bridge
-                .resolve(event["callId"].as_str().expect("a call id"), receipt)
+                .resolve(event["callId"].as_str().expect("a call id"), receipt, None)
                 .expect("the receipt is taken and kept");
             return event;
         }
@@ -5310,11 +5310,15 @@ fn a_call_the_person_is_asked_about_comes_back_with_their_answer_and_a_yes_ends_
             };
             let said = |status: &str, behind: Value| json!({ "key": "draft.save", "idempotencyKey": "k", "status": status, "onBehalf": behind });
             bridge
-                .resolve(&call, said("awaiting-approval", json!({})))
+                .resolve(&call, said("awaiting-approval", json!({})), None)
                 .expect("it is asked");
             std::thread::sleep(Duration::from_millis(50));
             bridge
-                .resolve(&call, said("executed", json!({ "delegation": delegation })))
+                .resolve(
+                    &call,
+                    said("executed", json!({ "delegation": delegation })),
+                    None,
+                )
                 .expect("it ran");
         })
     };
@@ -5346,6 +5350,186 @@ fn a_call_the_person_is_asked_about_comes_back_with_their_answer_and_a_yes_ends_
     assert_eq!(decided(&delegations, &session), Authority::Ask);
     let ended = delegations.list().expect("they read");
     assert!(ended[0].revoked_at.is_some(), "{ended:?}");
+}
+
+#[test]
+fn an_answer_after_the_agent_stopped_waiting_still_counts_and_is_told_to_it() {
+    use nightshift_application::app::catalog::Caller;
+    let computer = Computer::new("late-answer");
+    computer.install_all();
+    let screen = Arc::new(OneScreen(Mutex::new(Vec::new())));
+    let sink: Arc<dyn Sink> = screen.clone();
+    let bridge = Arc::new(Bridge::new(Arc::clone(&sink)));
+    let (spawner, _, lines) = hearing_spawner();
+    let app = computer.root.join("app");
+    let chat = Chat::new(
+        sink,
+        Arc::clone(&bridge),
+        spawner,
+        app,
+        "http://127.0.0.1:1".into(),
+    );
+    let seat = Seat::parse("claude").expect("a seat");
+    let started = chat
+        .start(&seat, Purpose::Assistant, None)
+        .expect("a session");
+    bridge.report("screen-1", Vec::new());
+    let descriptor =
+        json!({ "key": "draft.save", "kind": "write", "description": "Keep a draft." });
+    let receipt =
+        |status: &str| json!({ "key": "draft.save", "idempotencyKey": "k", "status": status });
+    let asked = {
+        let (screen, bridge) = (Arc::clone(&screen), Arc::clone(&bridge));
+        let held = json!({ "descriptor": descriptor, "mode": "approve", "about": { "projectId": "p1", "records": ["Night mode"] } });
+        std::thread::spawn(move || loop {
+            let heard = screen
+                .0
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|e| e["type"] == json!("catalog-call"))
+                .cloned();
+            if let Some(event) = heard {
+                let id = event["callId"].as_str().unwrap().to_owned();
+                bridge
+                    .resolve(&id, receipt("awaiting-approval"), Some(held))
+                    .expect("it is asked");
+                return id;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        })
+    };
+    let caller = Caller {
+        session_id: started.id.clone(),
+        title: started.title,
+        host: started.host,
+        model: None,
+        project_id: None,
+        representative: None,
+        waits: Duration::from_millis(50),
+    };
+    let call =
+        json!({ "key": "draft.save", "args": { "title": "Night mode" }, "idempotencyKey": "k" });
+    let first = bridge.call(&call, Some(&caller)).expect("it is answered");
+    let id = asked.join().expect("the screen asked");
+    assert_eq!(first["status"], "awaiting-approval");
+    let held = bridge.held();
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0]["sessionId"], json!(started.id));
+    // The agent makes it again under another key: the person is still asked once.
+    let mut again = call.clone();
+    again["idempotencyKey"] = json!("k2");
+    bridge.call(&again, Some(&caller)).expect("it is answered");
+    assert_eq!(bridge.held().len(), 1);
+
+    bridge
+        .answer(&id, "once", || Ok::<_, String>(()))
+        .expect("a screen carries it out");
+    bridge
+        .resolve(&id, receipt("executed"), None)
+        .expect("it ran");
+    assert_eq!(bridge.held(), [] as [serde_json::Value; 0]);
+    let told = heard(&lines, 1)[0]["message"]["content"].to_string();
+    assert!(told.contains("allowed it, and it is done"), "{told}");
+    let kept = kept_of(&chat, &started.id, "approval");
+    assert_eq!(kept.len(), 1);
+    assert_eq!(
+        (&kept[0]["answer"], &kept[0]["done"]),
+        (&json!("once"), &json!(true))
+    );
+    assert_eq!(kept[0]["about"]["records"], json!(["Night mode"]));
+    assert!(
+        kept_of(&chat, &started.id, "message").is_empty(),
+        "nothing is put in the person's mouth"
+    );
+}
+
+#[test]
+fn a_conversation_asks_as_its_own_mode_says_and_an_open_ask_it_no_longer_makes_goes_ahead() {
+    use nightshift_domain::delegation::{AskBefore, Authority, Request};
+    let computer = Computer::new("ask-mode");
+    let screen = Arc::new(OneScreen(Mutex::new(Vec::new())));
+    let sink: Arc<dyn Sink> = screen.clone();
+    let bridge = Arc::new(Bridge::new(Arc::clone(&sink)));
+    let (spawner, _) = recording_spawner();
+    let app = computer.root.join("app");
+    let chat = Chat::new(
+        sink,
+        Arc::clone(&bridge),
+        spawner,
+        app.clone(),
+        "http://127.0.0.1:1".into(),
+    );
+    let delegations = Delegations::new(&chat, app);
+    let (session, other) = (probe_session(&chat), probe_session(&chat));
+    bridge.report(
+        "screen-1",
+        vec![
+            json!({ "key": "draft.save", "kind": "write" }),
+            json!({ "key": "shift.stop", "kind": "write" }),
+        ],
+    );
+    let decided = |conversation: &str, action: &str| {
+        delegations
+            .authority(&Request {
+                representative: None,
+                action: action.into(),
+                project_id: None,
+                session_id: None,
+                conversation: Some(conversation.to_owned()),
+            })
+            .expect("it is decided")
+            .authority
+    };
+    assert_eq!(decided(&session, "draft.save"), Authority::Ask);
+    chat.ask_before(&session, AskBefore::Destructive)
+        .expect("the person chose");
+    assert_eq!(decided(&session, "draft.save"), Authority::Run);
+    assert_eq!(decided(&session, "shift.stop"), Authority::Ask);
+
+    let door = chat.door(&session);
+    let caller = std::thread::spawn(move || {
+        door.call(json!({ "key": "shift.stop", "args": {}, "idempotencyKey": "k" }))
+    });
+    let heard = |kind: &str| loop {
+        let found = screen
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|e| e["type"] == json!(kind))
+            .cloned();
+        if let Some(event) = found {
+            break event;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    let id = heard("catalog-call")["callId"].as_str().unwrap().to_owned();
+    let said = |status: &str| json!({ "key": "shift.stop", "status": status });
+    bridge
+        .resolve(
+            &id,
+            said("awaiting-approval"),
+            Some(json!({ "mode": "approve" })),
+        )
+        .expect("it is asked");
+    chat.ask_before(&session, AskBefore::Never)
+        .expect("the person chose");
+    assert_eq!(heard("catalog-answer")["approved"], json!(true));
+    // The person's own yes, given at the same moment, does not make the change a second time.
+    bridge
+        .answer(&id, "once", || Ok::<_, String>(()))
+        .expect("it is answered already");
+    let answers = |e: &&Value| e["type"] == json!("catalog-answer");
+    assert_eq!(screen.0.lock().unwrap().iter().filter(answers).count(), 1);
+    bridge.resolve(&id, said("executed"), None).expect("it ran");
+    let receipt = caller.join().unwrap().expect("it is answered");
+    assert_eq!(receipt["status"], "executed");
+    assert_eq!(
+        decided(&other, "draft.save"),
+        Authority::Ask,
+        "another conversation keeps its own"
+    );
 }
 
 #[test]

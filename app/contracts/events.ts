@@ -1,4 +1,4 @@
-import type { ActionCall } from "./catalog.js";
+import type { ActionCall, HeldCall } from "./catalog.js";
 import type { ChatEvent, ChatSessionSummary } from "./chat.js";
 import type { AuthorityAnswer, OnBehalf } from "./delegation.js";
 import type { TimelineEvent } from "./timeline.js";
@@ -11,6 +11,10 @@ export const EVENT_TYPES = {
   /** The app's copy of a conversation was deleted. */
   chatDeleted: "chat-deleted",
   catalogCall: "catalog-call",
+  /** The person is asked about a change an agent wants to make, or is no longer. */
+  catalogAsks: "catalog-asks",
+  /** The person answered: the screen that runs calls carries it out. */
+  catalogAnswer: "catalog-answer",
   timeline: "timeline",
   schedulesChanged: "schedules-changed",
   /** A planning council changed: an answer, an edit, a decision or a participant. Screens read it again. */
@@ -57,6 +61,8 @@ export type AppEvent =
       readonly authority?: AuthorityAnswer;
       readonly at: string;
     }
+  | { readonly type: typeof EVENT_TYPES.catalogAsks; readonly at: string }
+  | { readonly type: typeof EVENT_TYPES.catalogAnswer; readonly screenId: string; readonly held: HeldCall; readonly approved: boolean; readonly at: string }
   /** One new moment on a shift's timeline. The snapshot route has the ones already recorded. */
   | {
       readonly type: typeof EVENT_TYPES.timeline;

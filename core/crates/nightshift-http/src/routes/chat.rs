@@ -5,12 +5,14 @@
 use serde_json::{json, Value};
 
 use nightshift_application::app::chat::line::{LineChange, Went};
-use nightshift_application::app::chat::{Change, ChatError, OpenDoor, Part};
+use nightshift_application::app::chat::{Change, ChatError, OpenDoor, Part, Summary};
 use nightshift_application::app::contract::{error, path_match, status, text, value, values};
 use nightshift_application::app::mcp;
 use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::chat::Purpose;
+use nightshift_domain::delegation::AskBefore;
 
+use super::delegations::by_person;
 use super::{internal, Call};
 use crate::{Answer, Shared};
 
@@ -222,10 +224,31 @@ fn start(shared: &Shared, call: &Call) -> Answer {
         model,
         effort,
     };
-    match shared.chat.start_on(&seat, purpose, project, shift) {
-        Ok(s) => Answer::json(status("ok"), &s.to_json()),
-        Err(e) => failed(e),
-    }
+    let asks = match b.get("askBefore").map(ask_before).transpose() {
+        Ok(asks) => asks,
+        Err(a) => return a,
+    };
+    let started = || shared.chat.start_on(&seat, purpose, project, shift);
+    let Some(asks) = asks else {
+        return summary(started());
+    };
+    by_person(call, || {
+        summary(started().and_then(|s| shared.chat.ask_before(&s.id, asks)))
+    })
+}
+
+fn summary(done: Result<Summary, ChatError>) -> Answer {
+    done.map_or_else(failed, |s| Answer::json(status("ok"), &s.to_json()))
+}
+
+/// Which changes a conversation asks about, by the contract's name.
+fn ask_before(v: &Value) -> Result<AskBefore, Answer> {
+    v.as_str().and_then(AskBefore::from_key).ok_or_else(|| {
+        invalid(&format!(
+            "askBefore is one of {}",
+            values("APPROVAL_POLICIES").join(", ")
+        ))
+    })
 }
 
 /// A part of a change: absent when it stays, null for the host's own default, else text.
@@ -249,10 +272,13 @@ fn change(shared: &Shared, id: &str, call: &Call) -> Answer {
         else {
             return invalid("title is text, and is changed on its own");
         };
-        return shared
-            .chat
-            .rename(id, title)
-            .map_or_else(failed, |s| Answer::json(status("ok"), &s.to_json()));
+        return summary(shared.chat.rename(id, title));
+    }
+    if let Some(asks) = b.get("askBefore") {
+        return match ask_before(asks) {
+            Ok(asks) => by_person(call, || summary(shared.chat.ask_before(id, asks))),
+            Err(a) => a,
+        };
     }
     let host = match b.get("host") {
         None => None,
@@ -279,10 +305,7 @@ fn change(shared: &Shared, id: &str, call: &Call) -> Answer {
     if to == Change::default() {
         return invalid("name a host, a connection, a model or an effort");
     }
-    match shared.chat.change(id, to) {
-        Ok(s) => Answer::json(status("ok"), &s.to_json()),
-        Err(e) => failed(e),
-    }
+    summary(shared.chat.change(id, to))
 }
 
 fn answer(shared: &Shared, id: &str, call: &Call) -> Answer {
@@ -470,11 +493,36 @@ fn catalog_route(shared: &Shared, call: &Call, path: &str) -> Option<Answer> {
             shared
                 .chat
                 .bridge()
-                .resolve(id, receipt.clone())
+                .resolve(id, receipt.clone(), b.get("held").cloned())
                 .map_or_else(|e| invalid(&e), |()| Answer::no_content()),
         );
     }
-    None
+    if path == value("CHAT_PATHS", "catalogAsks") && call.method == "GET" {
+        return Some(Answer::json(
+            status("ok"),
+            &json!({ "asks": shared.chat.bridge().held(), "sessions": shared.chat.asking() }),
+        ));
+    }
+    let id = path_match(value("CHAT_PATHS", "catalogAsk"), path)?.remove(0);
+    if call.method != "POST" {
+        return None;
+    }
+    let Some(given) = one_of("ASK_ANSWERS", body(call).get("answer")) else {
+        return Some(invalid("answer must be one the person can give"));
+    };
+    let allowed = body(call).get("delegation").cloned();
+    Some(by_person(call, || {
+        let allow = || {
+            allowed.map_or(Ok(()), |change| {
+                shared.delegations.grant(&change).map(|_| ())
+            })
+        };
+        shared
+            .chat
+            .bridge()
+            .answer(&id, &given, allow)
+            .map_or_else(super::delegations::failed, |()| Answer::no_content())
+    }))
 }
 
 /// An MCP request's answer: JSON-RPC in, JSON-RPC out; a body of notifications only is accepted.

@@ -1,3 +1,4 @@
+import type { AskAbout, AskAnswer } from "@contracts/catalog";
 import type { ChatEvent, KeptEvent, RewindWay, SentAttachment, SwitchPart } from "@contracts/chat";
 
 /** One tool call and, once it has ended, how. */
@@ -38,6 +39,8 @@ export type ThreadNote =
   | { readonly note: "asked"; readonly text: string }
   /** The conversation carries on from an earlier message of the conversation `from`. */
   | { readonly note: "rewind"; readonly from: string; readonly how: RewindWay }
+  /** A change the person was asked about: what it was, how they answered, and whether it was made. */
+  | { readonly note: "approval"; readonly action: string; readonly description: string; readonly about: AskAbout; readonly answer: AskAnswer; readonly done: boolean; readonly said: string | null }
   /** From here the agent acts as this character, or as none: its name, agent and model as they were then. */
   | { readonly note: "character"; readonly character: string | null; readonly name: string | null; readonly host: string; readonly model: string | null };
 
@@ -170,6 +173,9 @@ export const threadOf = (events: readonly KeptEvent[], partial = "", thinking = 
       case "character":
         note(kept, { note: "character", character: event.character, name: event.name, host: event.host, model: event.model });
         return;
+      case "approval":
+        note(kept, { note: "approval", action: event.key, description: event.description, about: event.about, answer: event.answer, done: event.done, said: event.said });
+        return;
       case "attachments":
         attach(kept, event);
         return;
@@ -223,8 +229,12 @@ const READ_NAMES = /^(read|read_file|notebookread|webfetch|fetch)/i;
 const MCP_PREFIX = "mcp__";
 const MCP_SEPARATOR = "__";
 
-/** A tool's name as a person reads it: one that a tool server offers names the server, then the tool. */
-export const toolName = (name: string): string => {
+/** What an agent calls a tool server's tool when it does not say which one it is. */
+const UNNAMED = /^mcp: tool$/i;
+
+/** A tool's name as a person reads it: one that a tool server offers names the server, then the tool; null when the agent names none. */
+export const toolName = (name: string): string | null => {
+  if (UNNAMED.test(name)) return null;
   if (!name.startsWith(MCP_PREFIX)) return name;
   const [server = "", ...tool] = name.slice(MCP_PREFIX.length).split(MCP_SEPARATOR);
   const named = tool.join(MCP_SEPARATOR);

@@ -6,7 +6,7 @@ import { QUERY_KEYS } from "@core/constants";
 import { LiveUpdates } from "./LiveUpdates";
 
 const heard: ((event: unknown) => void)[] = [];
-vi.mock("@shared/api/use-app-events", () => ({ useAppEvents: (listener: (event: unknown) => void) => { heard.push(listener); } }));
+vi.mock("@shared/api/use-app-events", () => ({ useAppEvents: (listener: (event: unknown) => void) => { heard.push(listener); }, useAppStreamOpened: () => undefined }));
 
 describe("live updates", () => {
   afterEach(() => { heard.length = 0; });

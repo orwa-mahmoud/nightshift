@@ -11,6 +11,7 @@ import { ErrorBoundary } from "../errors/ErrorBoundary";
 import { PageFailed } from "../errors/PageFailed";
 import { NAV_ENTRIES } from "../nav";
 import { entryOf } from "@shared/nav";
+import { ApprovalNotice } from "../ApprovalNotice";
 import { ApprovalPrompt } from "../ApprovalPrompt";
 import { FrameActions } from "../FrameActions";
 import { useBeside } from "../use-beside";
@@ -96,6 +97,7 @@ export const Frame = () => {
       <CatalogBridge onMoved={onMoved} />
       <WebMcpDoor />
       <ApprovalPrompt />
+      <ApprovalNotice />
       <Tour />
       <Background choice={settings.data?.settings.background ?? BACKGROUND_CHOICES.shipped} version={settings.dataUpdatedAt} />
       <div className={classes.strip} data-dock={reserved ? side : "none"}>

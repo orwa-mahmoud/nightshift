@@ -5,6 +5,7 @@ import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { toggled } from "@core/lists";
 import { ActionIcon, Badge, Box, Button, Checkbox, Group, Menu, Stack, Text, TextInput } from "@mantine/core";
+import { useWaitingSessions } from "@shared/approval/asks";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
@@ -29,7 +30,7 @@ import classes from "./chat.module.css";
 import type { ChatPlace } from "./chat-place";
 import { ChatView } from "./ChatView";
 import { sessionPath, sessionWindowPath } from "./paths";
-import { SESSION_STATE_COLORS } from "./session-state";
+import { SESSION_STATE_COLORS, WAITS_COLOR } from "./session-state";
 import { enumOf, requiredTextArgument, textListArgument } from "@shared/catalog/arguments";
 import { PROJECTS_LIST_PATH } from "@shared/project-tabs";
 
@@ -96,9 +97,20 @@ const More = ({ session, tools }: Readonly<{ session: ChatSessionSummary; tools:
   );
 };
 
+/** Where a conversation stands: that its agent waits for the person comes before what it is doing. */
+const Stands = ({ session }: Readonly<{ session: ChatSessionSummary }>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  const { t: tApproval } = useTranslation(NAMESPACES.approval);
+  const waits = useWaitingSessions().includes(session.id);
+  return (
+    <Badge variant={waits ? "filled" : "light"} color={waits ? WAITS_COLOR : SESSION_STATE_COLORS[session.state]} style={{ alignSelf: "flex-start" }} data-waits={waits}>
+      {waits ? tApproval("notice.mark") : t(`state.${session.state}`)}
+    </Badge>
+  );
+};
+
 /** One conversation's card: what it is about, who it is with, where it stands and when it began. */
 const SessionCard = ({ session, names, tools }: Readonly<{ session: ChatSessionSummary; names: SeatNames; tools: SessionTools }>) => {
-  const { t } = useTranslation(NAMESPACES.chat);
   const format = useFormat();
   return (
     <Stack gap="xs" data-testid="session-card">
@@ -108,7 +120,7 @@ const SessionCard = ({ session, names, tools }: Readonly<{ session: ChatSessionS
         </CardTitle>
         <Pick session={session} tools={tools} />
       </Group>
-      <Badge variant="light" color={SESSION_STATE_COLORS[session.state]} style={{ alignSelf: "flex-start" }}>{t(`state.${session.state}`)}</Badge>
+      <Stands session={session} />
       <Text size="xs" c="dimmed">
         {seatText(session, names)}
       </Text>
@@ -138,11 +150,7 @@ const sessionsColumnsOf = (t: TFunction<typeof NAMESPACES.chat>, format: ReturnT
     header: t("columns.state"),
     sortable: true,
     filter: { type: "select", external: true, options: Object.values(SESSION_STATES).map((state) => ({ value: state, label: t(`state.${state}`) })) },
-    accessor: (session) => (
-      <Badge variant="light" color={SESSION_STATE_COLORS[session.state]}>
-        {t(`state.${session.state}`)}
-      </Badge>
-    ),
+    accessor: (session) => <Stands session={session} />,
   },
   { key: "createdAt", header: t("columns.started"), sortable: true, accessor: (session) => format.dateTime(session.createdAt) },
   { key: "actions", header: t("manage.actions"), accessor: (session) => <More session={session} tools={tools} /> },

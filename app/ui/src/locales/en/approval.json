@@ -1,6 +1,5 @@
 {
   "title": "Allow this change?",
-  "asked": "{{agent}} asks in “{{conversation}}”. Nothing happens until you allow it.",
   "askedOutside": "An agent outside the app asks for this. Nothing happens until you allow it.",
   "decline": "Decline",
   "once": "Allow once",
@@ -9,6 +8,7 @@
   "covers": "Without asking again: {{kind}} in {{project}}.",
   "asksEachTime": "Starting or stopping a shift, and what cannot be undone, asks each time.",
   "allowedHere": "Allowed in this conversation",
+  "allowedAlways": "Allowed in every conversation",
   "trusts": "Trusted: the agent may run code and change files there",
   "takeBack": "Take back",
   "kinds": {
@@ -23,6 +23,8 @@
     "restLater": "Put the other open decisions into drafts",
     "answerShown": "Give every decision in the list one answer",
     "saveDraft": "Write or change a draft",
+    "writeDraft": "Write a new draft",
+    "changeDraft": "Change a draft",
     "moveDraft": "Drop a draft or put it back",
     "draftsToPlan": "Add drafts to a plan",
     "closeFinding": "Close a finding",
@@ -121,7 +123,10 @@
     "candidates": "Who builds each candidate",
     "judge": "Who judges",
     "strategy": "How the winner is chosen",
-    "names": "Repositories"
+    "names": "Repositories",
+    "kind": "Kind",
+    "effort": "Effort",
+    "character": "Character"
   },
   "by": {
     "label": "Allowed by",
@@ -130,11 +135,37 @@
     "delegation": "Your delegation",
     "setting": "Your setting"
   },
-  "allowed": "Allowed: {{what}}",
   "target": {
     "agent": "{{who}} of item {{number}} · shift {{title}}",
     "only": "Only this agent stops. The shift and its other agents go on.",
     "agents_one": "Stops with it: {{count}} agent at work: {{names}}.",
     "agents_other": "Stops with it: {{count}} agents at work: {{names}}."
+  },
+  "coversRecords": "{{agent}} asks to change something in Nightshift",
+  "takeBackWhat": "Take back: {{what}}",
+  "answered": {
+    "once": "Allowed once: {{what}}",
+    "conversation": "Allowed in this conversation: {{what}}",
+    "always": "Always allowed: {{what}}",
+    "covered": "Went ahead, already allowed: {{what}}",
+    "declined": "Declined: {{what}}",
+    "withdrawn": "Not answered, the agent stopped: {{what}}",
+    "notMade": "It did not go through.",
+    "notMadeWhy": "It did not go through: {{why}}"
+  },
+  "notice": {
+    "one": "An agent waits for your answer in “{{title}}”",
+    "many_one": "An agent waits for your answer in {{count}} conversation",
+    "many_other": "Agents wait for your answer in {{count}} conversations",
+    "open": "Open",
+    "mark": "Waits for you"
+  },
+  "mode": {
+    "label": "Changes in Nightshift: {{mode}}",
+    "writes": "Asks first",
+    "destructive": "Asks when it matters",
+    "never": "Acts directly",
+    "title": "Before this agent changes something in Nightshift, ask me",
+    "apart": "This is about plans, drafts, decisions, shifts and settings in Nightshift. What {{agent}} may do with your files and commands is its own permission, and it asks you for that separately."
   }
 }

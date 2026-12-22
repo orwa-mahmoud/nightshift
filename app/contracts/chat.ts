@@ -1,4 +1,6 @@
+import type { ApprovalPolicy, AskAbout, AskAnswer, GivenAnswer } from "./catalog.js";
 import type { EffectiveCharacter } from "./characters.js";
+import type { DelegationChange } from "./delegation.js";
 
 /** What a session is for: the assistant is about the app; the rest are about one project. */
 export const SESSION_PURPOSES = { assistant: "assistant", plan: "plan", shift: "shift", review: "review", setup: "setup" } as const;
@@ -25,6 +27,8 @@ export interface ChatSessionSummary {
   readonly createdAt: string;
   /** The character that applies to this session, and where it was chosen; none by default. */
   readonly character: EffectiveCharacter;
+  /** Which of its agent's changes to Nightshift's records the person is asked about first; the person's setting as it stood when the conversation began, until they choose for this one. */
+  readonly askBefore: ApprovalPolicy;
 }
 
 export interface StartSessionRequest {
@@ -36,11 +40,24 @@ export interface StartSessionRequest {
   readonly projectId?: string;
   /** For a shift session: the shift it is for. Left out, the project's only shift still going is meant; with several, the start is refused. */
   readonly shiftId?: string;
+  /** For a conversation that asks otherwise than the person's setting. Only the person's own click is honoured. */
+  readonly askBefore?: ApprovalPolicy;
 }
 
 /** A conversation's new name: PATCHed to `CHAT_PATHS.session` on its own. DELETE there removes the app's copy. */
 export interface RenameSessionRequest {
   readonly title: string;
+}
+
+/** Which of its agent's changes the person is asked about first: PATCHed to `CHAT_PATHS.session` on its own. Only the person's own click is honoured. */
+export interface AskBeforeRequest {
+  readonly askBefore: ApprovalPolicy;
+}
+
+export interface AnswerAskRequest {
+  readonly answer: GivenAnswer;
+  /** What the person allows from now on, with an answer beyond this once. */
+  readonly delegation?: DelegationChange;
 }
 
 /** A change to a running conversation: another host, connection, model or effort. A part left out stays. */
@@ -226,6 +243,8 @@ export type ChatEvent =
   | { readonly kind: "host-turn"; readonly id: string }
   /** This conversation carries on from an earlier message of the conversation `from`. */
   | { readonly kind: "rewind"; readonly from: string; readonly how: RewindWay }
+  /** A change the agent asked to make was put to the person: how they answered, and whether it was made. */
+  | { readonly kind: "approval"; readonly key: string; readonly description: string; readonly about: AskAbout; readonly answer: AskAnswer; readonly done: boolean; readonly said: string | null }
   /** From here the agent acts as this character, or as none; its name, host and model as they were then. */
   | { readonly kind: "character"; readonly character: string | null; readonly name: string | null; readonly host: string; readonly model: string | null };
 
@@ -386,6 +405,10 @@ export const CHAT_PATHS = {
   /** Where the screen reports its catalog and the receipts of calls the server forwarded to it. */
   catalogEntries: "/api/catalog/entries",
   catalogReceipts: "/api/catalog/receipts",
+  /** GET the changes the person is asked about now, a `HeldCallsResponse`. */
+  catalogAsks: "/api/catalog/asks",
+  /** POST the person's answer to one, an `AnswerAskRequest`. Only the person's own click is honoured. */
+  catalogAsk: (callId: string) => `/api/catalog/asks/${encodeURIComponent(callId)}`,
 } as const;
 
 /** How long an agent may wait on the person's answer to a permission or a question. */

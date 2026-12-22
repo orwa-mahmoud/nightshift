@@ -216,7 +216,7 @@
   "askBefore": {
     "title": "What agents may change without asking",
     "label": "Ask me first",
-    "hint": "When an agent you talk to must ask before it changes something in the app. What you already allowed for a conversation, or in a delegation, goes ahead without asking.",
+    "hint": "When an agent you talk to must ask before it changes something in the app. A new conversation starts with this, and each one can be changed next to its message box. What you already allowed for a conversation, or in a delegation, goes ahead without asking.",
     "writes": "Before every change",
     "destructive": "Only before something that cannot be undone, or that starts or stops a shift",
     "never": "Never: agents make every change without asking"

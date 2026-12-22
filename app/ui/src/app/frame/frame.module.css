@@ -38,6 +38,17 @@
 .column[data-dock="left"] { padding-inline-start: var(--side-room); }
 .column[data-dock="right"] { padding-inline-end: var(--side-room); }
 
+/* An agent waits for the person in a conversation that is not on screen: said at the window's foot, clear of the dock. */
+.notice {
+  position: fixed;
+  inset-block-end: max(var(--assistant-floor), 24px);
+  inset-inline: var(--mantine-spacing-md);
+  width: fit-content;
+  max-width: min(560px, calc(100vw - 2 * var(--mantine-spacing-md)));
+  margin-inline: auto;
+  z-index: var(--layer-agent-mark);
+}
+
 /*
  * The page scrolls in its own area below the strip at the top of the window, so nothing on the
  * page ever passes under the page card in that strip.
@@ -196,6 +207,8 @@
 
   /* The assistant's button sits above the dock there, so the page's end clears both. */
   .content[data-dock="bottom"] { padding-block-end: calc(var(--dock-room) + 60px); }
+
+  .notice { inset-block-end: calc(max(var(--assistant-floor), 24px) + 64px); }
 
   .pageIcon { grid-area: 1 / 1; }
 

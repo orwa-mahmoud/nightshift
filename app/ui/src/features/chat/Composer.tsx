@@ -1,5 +1,5 @@
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Box, FileButton, Group, Stack, Text, Textarea, Tooltip } from "@mantine/core";
+import { ActionIcon, FileButton, Group, Stack, Text, Textarea, Tooltip } from "@mantine/core";
 import { IconArrowUp, IconPaperclip, IconPlayerStopFilled, IconX } from "@tabler/icons-react";
 import { type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,6 +9,7 @@ import { withKeys } from "@shared/ui/keys";
 import { DictationButton, DictationStatus, withWords } from "./voice/Dictation";
 import classes from "./chat.module.css";
 import { ReadingBar } from "./voice/ReadAloud";
+import { useUnsent } from "./use-unsent";
 import { useDictation } from "./voice/use-dictation";
 
 /** Whether a drag carries files, as opposed to text or a link. */
@@ -35,12 +36,16 @@ const AttachedLine = ({ text, removeLabel, onRemove, testId }: Readonly<{ text: 
 );
 
 interface ComposerProps {
+  /** The conversation it writes to: its id, or what a new one is for. */
+  readonly conversation: string;
   readonly onSend: (text: string, attachments: readonly string[]) => Promise<boolean>;
   readonly busy: boolean;
   readonly blocked?: boolean;
   readonly aside?: ReactNode;
   /** What the conversation runs on, and the way to change it. */
   readonly seat?: ReactNode;
+  /** When the conversation asks before a change, and the way to change it. */
+  readonly mode?: ReactNode;
   /** Stops the agent; given while it is at work. */
   readonly onStop?: () => void;
   readonly attached: Attached;
@@ -60,9 +65,9 @@ interface ComposerProps {
  * a way to take it off, and goes out as the opening of the message. Files dropped on it, pasted
  * into it or picked join the message as they are attached, each shown with how it goes.
  */
-export const Composer = ({ onSend, busy, blocked = false, aside, seat, onStop, attached, onAttached, files, sessionId, onFiles, records }: Readonly<ComposerProps>) => {
+export const Composer = ({ conversation, onSend, busy, blocked = false, aside, seat, mode, onStop, attached, onAttached, files, sessionId, onFiles, records }: Readonly<ComposerProps>) => {
   const { t } = useTranslation(NAMESPACES.chat);
-  const [text, setText] = useState("");
+  const [text, setText] = useUnsent(conversation);
   const [dragging, setDragging] = useState(false);
   const dictation = useDictation((words) => { setText((current) => withWords(current, words)); });
   const carries = files.items.length > 0;
@@ -145,7 +150,10 @@ export const Composer = ({ onSend, busy, blocked = false, aside, seat, onStop, a
           )}
         </FileButton>
         {records}
-        <Box style={{ flex: 1, minWidth: 0 }}>{seat}</Box>
+        <Group gap={2} className={classes.runs}>
+          {seat}
+          {mode}
+        </Group>
         {aside}
         <DictationButton dictation={dictation} />
         {onStop !== undefined && (
@@ -155,11 +163,14 @@ export const Composer = ({ onSend, busy, blocked = false, aside, seat, onStop, a
             </ActionIcon>
           </Tooltip>
         )}
-        <Tooltip label={t("send")}>
-          <ActionIcon variant="filled" size="lg" radius="xl" aria-label={t("send")} onClick={send} loading={busy} disabled={!sendable}>
-            <IconArrowUp size={18} />
-          </ActionIcon>
-        </Tooltip>
+        {/* While the agent works and nothing is written, stopping it is the one thing to press. */}
+        {(onStop === undefined || sendable || busy) && (
+          <Tooltip label={t("send")}>
+            <ActionIcon variant="filled" size="lg" radius="xl" aria-label={t("send")} onClick={send} loading={busy} disabled={!sendable}>
+              <IconArrowUp size={18} />
+            </ActionIcon>
+          </Tooltip>
+        )}
       </Group>
     </div>
   );

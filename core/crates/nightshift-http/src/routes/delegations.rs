@@ -18,7 +18,7 @@ const FIND_QUERY: &str = "q";
 const NOT_BY_PERSON: &str =
     "only the person's own click in the app grants, changes or revokes a delegation";
 
-fn failed(e: DelegationError) -> Answer {
+pub(super) fn failed(e: DelegationError) -> Answer {
     match e {
         DelegationError::Unknown(_) => Answer::not_found(),
         DelegationError::Invalid(why) => invalid(&why),
@@ -41,7 +41,7 @@ fn one(status_key: &str, done: Result<Delegation, DelegationError>) -> Answer {
 }
 
 /// A grant, change or revoke, done only when the person clicked it themselves.
-fn by_person(call: &Call, change: impl FnOnce() -> Answer) -> Answer {
+pub(super) fn by_person(call: &Call, change: impl FnOnce() -> Answer) -> Answer {
     if call.by_person {
         change()
     } else {

@@ -1,6 +1,5 @@
 {
   "title": "允许此更改？",
-  "asked": "{{agent}} 在“{{conversation}}”中提出请求。在你允许之前，不会有任何更改。",
   "askedOutside": "应用外的一个智能体提出请求。在你允许之前，不会有任何更改。",
   "decline": "拒绝",
   "once": "仅允许这一次",
@@ -9,6 +8,7 @@
   "covers": "不再询问：{{project}} 中的{{kind}}。",
   "asksEachTime": "开始或停止班次，以及无法撤销的操作，每次都会询问。",
   "allowedHere": "此对话中已允许",
+  "allowedAlways": "所有对话中已允许",
   "trusts": "已信任：智能体可以在其中运行代码和更改文件",
   "takeBack": "收回许可",
   "kinds": {
@@ -23,6 +23,8 @@
     "restLater": "将其余未回答的决定放入草稿",
     "answerShown": "为列表中的所有决定给出同一个回答",
     "saveDraft": "编写或修改草稿",
+    "writeDraft": "新写一份草稿",
+    "changeDraft": "更改草稿",
     "moveDraft": "放弃或放回草稿",
     "draftsToPlan": "将草稿加入计划",
     "closeFinding": "关闭发现项",
@@ -121,7 +123,10 @@
     "candidates": "谁构建每个候选方案",
     "judge": "由谁担任评委",
     "strategy": "如何选出胜者",
-    "names": "仓库"
+    "names": "仓库",
+    "kind": "类型",
+    "effort": "推理强度",
+    "character": "角色"
   },
   "by": {
     "label": "允许者",
@@ -130,10 +135,35 @@
     "delegation": "你的委托",
     "setting": "你的设置"
   },
-  "allowed": "已允许：{{what}}",
   "target": {
     "agent": "条目 {{number}} 的{{who}} · 班次 {{title}}",
     "only": "只有这个智能体停止，班次和其他智能体继续。",
     "agents_other": "一起停止的还有 {{count}} 个工作中的智能体：{{names}}。"
+  },
+  "coversRecords": "{{agent}} 请求更改 Nightshift 中的内容",
+  "takeBackWhat": "收回许可：{{what}}",
+  "answered": {
+    "once": "已允许这一次：{{what}}",
+    "conversation": "已在此对话中允许：{{what}}",
+    "always": "已始终允许：{{what}}",
+    "covered": "已获允许，直接进行：{{what}}",
+    "declined": "已拒绝：{{what}}",
+    "withdrawn": "未回答，智能体已停止：{{what}}",
+    "notMade": "未能完成。",
+    "notMadeWhy": "未能完成：{{why}}"
+  },
+  "notice": {
+    "one": "一个智能体在“{{title}}”中等待你的回答",
+    "many_other": "有 {{count}} 个对话中的智能体在等待你的回答",
+    "open": "打开",
+    "mark": "等待你"
+  },
+  "mode": {
+    "label": "Nightshift 中的更改：{{mode}}",
+    "writes": "先询问",
+    "destructive": "重要时询问",
+    "never": "直接执行",
+    "title": "此智能体在更改 Nightshift 中的内容之前，先问我",
+    "apart": "这里管的是 Nightshift 中的计划、草稿、决定、班次和设置。{{agent}} 能对你的文件和命令做什么，由它自己的权限决定，它会另外询问你。"
   }
 }

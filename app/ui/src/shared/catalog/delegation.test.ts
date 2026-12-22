@@ -1,9 +1,9 @@
 import type { ActionCall } from "@contracts/catalog";
-import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
+import { ACTION_KINDS, APPROVAL_MODES, NO_ARGUMENTS } from "@contracts/catalog";
 import type { Authority, AuthorityAnswer, AuthorityRequest } from "@contracts/delegation";
 import { AUTHORITY, REQUESTER } from "@contracts/delegation";
 import { describe, expect, it, vi } from "vitest";
-import { ActionCatalog, APPROVAL_MODES, type CallOrigin } from "./catalog";
+import { ActionCatalog, type CallOrigin } from "./catalog";
 
 const ANA: CallOrigin = {
   onBehalf: { requester: REQUESTER, representative: "ana", delegation: null, agent: { sessionId: "s1", host: "claude", model: "opus" } },

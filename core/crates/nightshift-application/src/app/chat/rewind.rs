@@ -90,6 +90,7 @@ impl Chat {
                 .ok_or_else(|| ChatError::Unknown(new.id.clone()))?;
             l.thread.seq = earlier.last().map_or(0, |k| k.seq);
             l.thread.turn = earlier.last().map_or(0, |k| k.turn);
+            l.stored.summary.ask_before = from.ask_before;
             if let Some((session, turn)) = fork {
                 l.stored.host_session = Some(session);
                 l.fork = Some(turn);

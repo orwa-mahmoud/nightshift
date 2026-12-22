@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use serde_json::{json, Value};
 
-use super::super::catalog::{session_tools, Bridge, Caller, Tool};
+use super::super::catalog::{session_tools, Bridge, Caller, Tool, ANSWER_WAIT, SHORT_WAIT};
 use super::super::mcp::Door;
 use super::Chat;
 
@@ -38,7 +38,11 @@ impl Door for SessionDoor {
 
     fn call(&self, mut call: Value) -> Result<Value, String> {
         let session = self.chat.session(&self.id).map_err(|e| format!("{e:?}"))?;
-        let waits = crate::host_registry::waits_for_the_person(&session.host);
+        let waits = if crate::host_registry::waits_for_the_person(&session.host) {
+            ANSWER_WAIT
+        } else {
+            SHORT_WAIT
+        };
         let caller = Caller {
             session_id: session.id,
             title: session.title,

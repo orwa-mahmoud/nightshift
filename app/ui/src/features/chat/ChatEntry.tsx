@@ -1,4 +1,4 @@
-import type { PendingAsk, TranscriptEntry } from "@contracts/chat";
+import type { PendingAsk, PermissionDecision, TranscriptEntry } from "@contracts/chat";
 import { PERMISSION_DECISIONS } from "@contracts/chat";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Button, Code, Group, Paper, Radio, Stack, Text } from "@mantine/core";
@@ -9,8 +9,12 @@ import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { IconMessageQuestion, IconTerminal2 } from "@tabler/icons-react";
+import { AskFrame } from "@shared/approval/AskFrame";
 import { answerAsk } from "@shared/chat/api";
 import { ReadAloudButton } from "./voice/ReadAloud";
+
+const ICON = 16;
 
 /** One turn of the conversation; an agent's finished reply, named by `readKey`, can be read aloud. */
 export const Entry = ({ entry, host, readKey }: Readonly<{ entry: TranscriptEntry; host: string; readKey?: string }>) => {
@@ -69,23 +73,41 @@ export const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string;
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
-  const send = (decision: "allow" | "deny") => {
+  /** The answer on its way, so a second press sends nothing twice. */
+  const [sent, setSent] = useState<PermissionDecision | null>(null);
+  const send = (decision: PermissionDecision) => {
     setError(null);
+    setSent(decision);
     answerAsk(sessionId, { requestId: ask.requestId, decision, ...(ask.questions !== null && decision === PERMISSION_DECISIONS.allow ? { answers: chosen } : {}) }).then(
       () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSession(sessionId) }),
       (cause: unknown) => {
         reportUnexplained(cause, "chat.answer");
         setError(failure(cause));
+        setSent(null);
       },
     );
   };
+  const answer = (decision: PermissionDecision) => ({ loading: sent === decision, disabled: sent !== null, onClick: () => { send(decision); } });
   const questions = ask.questions;
   return (
-    <Paper p="sm" radius="md" withBorder style={{ borderColor: "var(--mantine-color-orange-5)" }} data-testid="chat-ask">
+    <AskFrame
+      testId="chat-ask"
+      icon={questions === null ? <IconTerminal2 size={ICON} aria-hidden /> : <IconMessageQuestion size={ICON} aria-hidden />}
+      covers={questions === null ? t("ask.covers", { agent }) : t("ask.question", { agent })}
+      answers={
+        <>
+          <Button size="sm" variant="default" {...answer(PERMISSION_DECISIONS.deny)}>
+            {questions === null ? t("ask.deny") : t("ask.skip")}
+          </Button>
+          <Button size="sm" {...answer(PERMISSION_DECISIONS.allow)} disabled={sent !== null || questions?.some((question) => chosen[question.question] === undefined) === true}>
+            {questions === null ? t("ask.allow") : t("ask.answer")}
+          </Button>
+        </>
+      }
+      foot={error !== null && <StateView state={{ kind: "failed", message: error }} />}
+    >
       <Stack gap="xs">
-        <Text size="sm" fw={600}>
-          {questions === null ? t("ask.permission", { agent, tool: ask.tool }) : t("ask.question", { agent })}
-        </Text>
+        {questions === null && <Text fw={600}>{t("ask.permission", { tool: ask.tool })}</Text>}
         {questions === null ? (
           <Asked input={ask.input} />
         ) : (
@@ -99,16 +121,7 @@ export const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string;
             </Radio.Group>
           ))
         )}
-        <Group justify="flex-end" gap="xs">
-          <Button size="xs" variant="default" onClick={() => { send(PERMISSION_DECISIONS.deny); }}>
-            {t("ask.deny")}
-          </Button>
-          <Button size="xs" onClick={() => { send(PERMISSION_DECISIONS.allow); }} disabled={questions?.some((question) => chosen[question.question] === undefined) === true}>
-            {questions === null ? t("ask.allow") : t("ask.answer")}
-          </Button>
-        </Group>
-        {error !== null && <StateView state={{ kind: "failed", message: error }} />}
       </Stack>
-    </Paper>
+    </AskFrame>
   );
 };

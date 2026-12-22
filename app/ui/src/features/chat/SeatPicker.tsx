@@ -139,6 +139,7 @@ export const SeatPicker = ({ seat, projectId, onChange }: Readonly<{ seat: ChatS
               disabled={effortSupport === EFFORT_SUPPORT.none}
               clearable
             />
+            <Text size="xs" c="dimmed">{t("seatApart", { agent: title(seat.host) })}</Text>
           </Stack>
         </Popover.Dropdown>
       </Popover>

@@ -13,8 +13,10 @@ import { PageFailed } from "./errors/PageFailed";
 import { LiveUpdates } from "./LiveUpdates";
 import { Preferences } from "./Preferences";
 import { router } from "./router";
+import { ShiftTarget } from "./ShiftTarget";
 import { catalog } from "./catalog";
 import { ApiError, NETWORK_ERROR } from "@shared/api/client";
+import { ShiftTargetProvider } from "@shared/approval/shift-target";
 import { CatalogProvider } from "@shared/catalog/context";
 import { ChatPanelProvider } from "@shared/chat/panel";
 import { LiveCards } from "@shared/decisions/LiveCards";
@@ -50,7 +52,9 @@ export const App = () => (
                 <ChatPanelProvider>
                   <LiveUpdates />
                   <LiveCards />
-                  <RouterProvider router={router} />
+                  <ShiftTargetProvider value={ShiftTarget}>
+                    <RouterProvider router={router} />
+                  </ShiftTargetProvider>
                 </ChatPanelProvider>
               </CatalogProvider>
             </Preferences>
