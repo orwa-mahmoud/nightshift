@@ -6,7 +6,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::process::{pid_alive, Alive};
+use crate::process::may_run;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::{git, revise, write};
@@ -43,8 +43,7 @@ fn read(path: &Path) -> Option<Unfinished> {
     is_plain_file(path).then(|| Unfinished {
         path: path.to_path_buf(),
         record: path.with_file_name(record),
-        writer_runs: pid == std::process::id().to_string()
-            || matches!(pid_alive(pid), Alive::Yes | Alive::Unknown),
+        writer_runs: may_run(pid),
         set_aside,
     })
 }

@@ -197,6 +197,19 @@ fn a_shift_is_not_filed_from_inside_the_sandbox_while_its_agent_may_still_work()
     assert!(!list.exists(), "{said}");
 }
 
+#[test]
+fn clean_leaves_what_the_watchman_at_work_writes() {
+    let n = Night::new("sandbox-clean");
+    n.watched(false);
+    n.f.file("shifts/night/runtime/.watchman-tick", "1\n");
+    for inside in [false, true] {
+        let (said, code) = n.ns(inside, &["clean", "--preview"]);
+        assert_eq!(code, 0, "{said}");
+        let tick = said.lines().find(|l| l.contains(".watchman-tick"));
+        assert!(tick.is_some_and(|l| l.starts_with("skipped")), "{said}");
+    }
+}
+
 /// The folder a conversation of the shift goes on in when it was started in `started`, relative to
 /// the project, and the shift works in the project's `app`.
 fn goes_on_in(name: &str, started: &str) -> PathBuf {

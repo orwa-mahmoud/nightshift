@@ -102,6 +102,12 @@ pub fn hidden(pid: &str, start: &str) -> bool {
         }
 }
 
+/// Whether the process `pid` runs, or may run where this command cannot see it.
+#[must_use]
+pub fn may_run(pid: &str) -> bool {
+    matches!(pid_alive(pid), Alive::Yes | Alive::Unknown) || hidden(pid, "")
+}
+
 /// When a process started, in UNIX seconds, to the second or so; `None` when the system cannot say.
 #[must_use]
 pub fn started(pid: &str) -> Option<i64> {

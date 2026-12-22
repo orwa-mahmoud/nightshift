@@ -15,10 +15,12 @@ use nightshift_domain::cleanup::{judge, Facts, Guard, Standing, Verdict};
 use nightshift_domain::lifecycle::{FileClass, Lifecycle as Kind, Release};
 use nightshift_domain::shift_records::ShiftState;
 use nightshift_infra::checkouts;
-use nightshift_infra::lock::{alive, PidLock};
+use nightshift_infra::lock::PidLock;
+use nightshift_infra::process::may_run;
 use nightshift_infra::rules_loader::{ingest, json_text};
 use nightshift_infra::site::Site;
 use nightshift_infra::unfinished::{self, Unfinished};
+use nightshift_infra::watchman_start::{watching, Watching};
 use nightshift_infra::workspace::workspace_root;
 
 use crate::app::shifts::{self, Shift};
@@ -165,17 +167,19 @@ fn size(path: &Path) -> u64 {
     })
 }
 
-/// Whether the process a lock folder names still runs; `None` when it names none.
+/// Whether the process a lock folder names still runs, or may; `None` when it names none.
 fn holder(path: &Path) -> Option<bool> {
     let pid = fs::read_to_string(path.join("pid")).ok()?;
-    pid.trim().parse::<u32>().ok().map(alive)
+    let pid = pid.trim();
+    pid.parse::<u32>().is_ok().then(|| may_run(pid))
 }
 
+/// Whether the watchman of the site's shift still runs, or may.
 fn watchman_runs(site: &Site) -> bool {
-    site.path("watchman")
-        .and_then(|p| fs::read_to_string(p).ok())
-        .and_then(|t| t.trim().parse::<u32>().ok())
-        .is_some_and(alive)
+    !matches!(
+        watching(site),
+        Watching::Stale(_) | Watching::Unusable | Watching::None
+    )
 }
 
 /// A key's file for one shift: in the shift's own folder, which for a filed shift is in the archive.
@@ -191,6 +195,7 @@ fn run_path(live: &Site, run: &Shift, key: &str) -> Option<PathBuf> {
 /// One pass's scan: what it knows of the site, and what it found so far.
 struct Scan {
     settings: Settings,
+    /// The watchman of the shift looked at still runs.
     watchman: bool,
     provision: bool,
     now: SystemTime,
@@ -204,6 +209,7 @@ impl Scan {
     /// finished or filed.
     fn look_run(&mut self, table: &[FileClass], site: &Site, run: &Shift) {
         let s = standing(run);
+        self.watchman = watchman_runs(site);
         for class in table {
             if let Some(path) = run_path(site, run, &class.key) {
                 self.look(class, path, s, vec![run.live_name.clone()]);
@@ -359,7 +365,7 @@ pub fn find(workspace: &Path, named: Option<&str>) -> Result<Pass, String> {
     }
     let mut scan = Scan {
         settings: Settings::of(&shared_site),
-        watchman: watchman_runs(&shared_site),
+        watchman: false,
         provision: shared_site
             .path("provision-transaction")
             .is_some_and(|p| p.exists()),
@@ -374,6 +380,7 @@ pub fn find(workspace: &Path, named: Option<&str>) -> Result<Pass, String> {
     }
     // What every shift shares is as settled as the least settled shift.
     let every: Vec<Standing> = all.iter().map(standing).collect();
+    scan.watchman = watchman_runs(&shared_site);
     let covered: Vec<String> = chosen.iter().map(|r| r.live_name.clone()).collect();
     scan.look_shared(&table, &shared_site, Standing::of_all(&every), &covered);
     let others: Vec<PathBuf> = all

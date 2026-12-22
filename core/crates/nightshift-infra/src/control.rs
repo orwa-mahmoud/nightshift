@@ -211,10 +211,11 @@ pub fn agent_stop(site: &Site, agent: &str, reason: &str) -> Result<String, Stri
     let Some(lease) = lease else {
         let pid = crate::agents::worker_result(site, agent, "pid").unwrap_or_default();
         let host = crate::agents::worker_result(site, agent, "host").unwrap_or_default();
-        if !pid.is_empty()
-            && !crate::hosts::known(&host)
-            && crate::process::pid_alive(&pid) == Alive::Yes
-        {
+        let own = !pid.is_empty() && !crate::hosts::known(&host);
+        if own && crate::process::hidden(&pid, "") {
+            return Err("unverified".into());
+        }
+        if own && crate::process::pid_alive(&pid) == Alive::Yes {
             if !term_group(&pid) {
                 eprintln!("ns: the agent's process {pid} could not be signalled");
             }
@@ -222,6 +223,9 @@ pub fn agent_stop(site: &Site, agent: &str, reason: &str) -> Result<String, Stri
         }
         return Ok("absent".into());
     };
+    if crate::process::hidden(&lease.pid, &lease.start) {
+        return Err("unverified".into());
+    }
     match recorded(&lease.pid, &lease.start) {
         Alive::No => return Ok("absent".into()),
         Alive::Yes => {}
