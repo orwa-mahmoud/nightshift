@@ -79,7 +79,7 @@ mod tests {
             closest("commit", &names),
             ["shift.commit", "receiptsAutoCommit"]
         );
-        assert!(closest("weather", &names).is_empty());
-        assert!(closest(" ", &names).is_empty());
+        assert_eq!(closest("weather", &names), [] as [&str; 0]);
+        assert_eq!(closest(" ", &names), [] as [&str; 0]);
     }
 }

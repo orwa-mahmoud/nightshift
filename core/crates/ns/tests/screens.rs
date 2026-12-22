@@ -272,8 +272,8 @@ fn screens_replaced_while_the_app_runs_never_meet_a_core_they_were_not_built_for
     let ours = home.contract();
     let named = home.root.join("node_modules/nightshift-ui/dist");
     install(&named, "0.2.0", &ours);
-    let names = [("NIGHTSHIFT_APP_UI_ROOT", named.to_str().unwrap())];
-    let app = App::start_with(&home, &[], &names);
+    let screens = [("NIGHTSHIFT_APP_UI_ROOT", named.to_str().unwrap())];
+    let app = App::start_with(&home, &[], &screens);
     assert_eq!(app.page("/"), "<title>screens 0.2.0</title>");
 
     install(&named, "0.2.1", &ours);
@@ -288,7 +288,7 @@ fn screens_replaced_while_the_app_runs_never_meet_a_core_they_were_not_built_for
     assert_eq!(app.page("/"), "<title>screens 0.2.0</title>");
     drop(app);
 
-    let chosen = App::start_with(&home, &[], &names);
+    let chosen = App::start_with(&home, &[], &screens);
     assert_eq!(chosen.page("/"), "<title>screens 0.3.0</title>");
 }
 

@@ -1736,7 +1736,7 @@ mod tests {
             |roots: &[u32]| -> Vec<u32> { tree(&table, roots).iter().map(|row| row.pid).collect() };
         assert_eq!(ids(&[10]), [10, 11, 12]);
         assert_eq!(ids(&[11, 10, 77]), [10, 11, 12]);
-        assert!(ids(&[77]).is_empty());
+        assert_eq!(ids(&[77]), [] as [u32; 0]);
     }
 
     #[test]

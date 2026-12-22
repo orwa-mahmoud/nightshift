@@ -1578,7 +1578,7 @@ mod tests {
                 .map(|m| m.item_id)
                 .collect()
         };
-        assert!(started(measured.into()).is_empty());
+        assert_eq!(started(measured.into()), [] as [Option<String>; 0]);
         let written = started(format!("{measured}\nThe page is read first.\n"));
         assert!(written.contains(&Some("n2co".into())), "{written:?}");
     }

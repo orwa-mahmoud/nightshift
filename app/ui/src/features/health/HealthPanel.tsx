@@ -34,7 +34,7 @@ const TwoFolders = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   const records = recordsOf(projectById(useProjects().data, projectId));
   const open = useRecordsFolder();
-  if (records === null || records.other === null) return null;
+  if (records?.other == null) return null;
   return (
     <Alert color="blue" variant="light" data-testid="records-differ">
       <Stack gap="xs" align="flex-start">

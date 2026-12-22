@@ -154,22 +154,22 @@ impl Relocation {
     /// each such cell of a value that holds several, written for where that place is now.
     #[must_use]
     pub fn fields(&self, text: &str) -> String {
-        text.split_inclusive('\n')
-            .map(|line| {
-                let body = line.trim_end_matches(['\n', '\r']);
-                let (name, value) = match body.split_once('=') {
-                    Some((name, value)) if self.carried(body).is_none() => {
-                        (&body[..=name.len()], value)
-                    }
-                    _ => ("", body),
-                };
-                let cells: Vec<String> = value
-                    .split('\t')
-                    .map(|cell| self.carried(cell).unwrap_or_else(|| cell.to_owned()))
-                    .collect();
-                format!("{name}{}{}", cells.join("\t"), &line[body.len()..])
-            })
-            .collect()
+        let mut out = String::with_capacity(text.len());
+        for line in text.split_inclusive('\n') {
+            let body = line.trim_end_matches(['\n', '\r']);
+            let (name, value) = match body.split_once('=') {
+                Some((name, value)) if self.carried(body).is_none() => {
+                    (&body[..=name.len()], value)
+                }
+                _ => ("", body),
+            };
+            let cells: Vec<String> = value
+                .split('\t')
+                .map(|cell| self.carried(cell).unwrap_or_else(|| cell.to_owned()))
+                .collect();
+            out.extend([name, &cells.join("\t"), &line[body.len()..]]);
+        }
+        out
     }
 
     /// `text`, a list people run and paste from, with each path into the folder written for where it

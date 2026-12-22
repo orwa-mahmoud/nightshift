@@ -1264,9 +1264,21 @@ mod tests {
         assert_eq!(read.priority, "low");
     }
 
+    /// Each entry reads as its status and who answered.
+    fn reads(entries: &[(&str, &str, &str)]) {
+        for (entry, status, by) in entries {
+            let read = parse(entry);
+            assert_eq!(
+                (read.status.as_str(), read.by.as_str()),
+                (*status, *by),
+                "{entry}"
+            );
+        }
+    }
+
     #[test]
     fn an_answer_counts_wherever_the_entry_holds_it() {
-        for (entry, status, by) in [
+        reads(&[
             (
                 "- Keep the name? · answered: yes · it stays as it is",
                 "approved",
@@ -1341,6 +1353,12 @@ mod tests {
                 "approved",
                 "Ada",
             ),
+        ]);
+    }
+
+    #[test]
+    fn a_word_of_the_question_is_no_answer() {
+        reads(&[
             (
                 "- Move the `· answered` mark? · it is a fixed-width · fixed-width column",
                 "open",
@@ -1360,14 +1378,7 @@ mod tests {
             ),
             ("- Say who (`answered by Ada`) on the page?", "open", ""),
             ("- Which of these?\n```\n- x · fixed\n```", "open", ""),
-        ] {
-            let read = parse(entry);
-            assert_eq!(
-                (read.status.as_str(), read.by.as_str()),
-                (status, by),
-                "{entry}"
-            );
-        }
+        ]);
     }
 
     #[test]

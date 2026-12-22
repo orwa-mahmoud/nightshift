@@ -243,10 +243,15 @@ fn a_list_that_holds_a_project_twice_shows_it_once_and_loses_it_whole() {
     let b = Bench::new("projects-twice");
     set_yard_up(&b);
     b.records("other/.nightshift");
-    let list: String = ["yard", "other", "yard/code"]
-        .iter()
-        .map(|folder| format!("{}\n", typed(&b, folder)))
-        .collect();
+    let list = ["yard", "other", "yard/code", ""]
+        .map(|folder| {
+            if folder.is_empty() {
+                String::new()
+            } else {
+                typed(&b, folder)
+            }
+        })
+        .join("\n");
     let (yard, other) = (b.shown("yard"), b.shown("other"));
     for named in ["yard", "yard/code"] {
         b.list(&list);

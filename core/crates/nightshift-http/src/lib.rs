@@ -265,7 +265,7 @@ fn page_to_open(options: &Options) -> Result<String, String> {
         .or_else(|| waiting.iter().find(|p| p.name == wanted))
         .ok_or_else(|| {
             let there = waiting.iter().map(|p| titled(&p.key, &p.name));
-            format!("in {}, {}", project.name, PLAN.refusal(&wanted, there))
+            format!("in {}, {}", project.name, PLAN.refusal(wanted, there))
         })?;
     Ok(find::plan_path(&project.id, &plan.key))
 }

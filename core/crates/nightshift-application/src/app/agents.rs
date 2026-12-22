@@ -618,8 +618,7 @@ fn connection_refusal(body: &Value) -> &'static str {
     let settings: Vec<&String> = body
         .get("environment")
         .and_then(Value::as_object)
-        .map(|vars| vars.keys().collect())
-        .unwrap_or_default();
+        .map_or_default(|vars| vars.keys().collect());
     if key_variable.is_some_and(|name| !identity::variable_ok(name)) {
         refusal("keyVariable")
     } else if settings.iter().any(|name| !identity::variable_ok(name)) {

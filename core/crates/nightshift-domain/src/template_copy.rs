@@ -257,7 +257,7 @@ mod tests {
         );
         assert_eq!(lines.len(), 9);
         let windows = SHIPPED.replace('\n', "\r\n");
-        assert!(difference(&windows, SHIPPED).is_empty());
+        assert_eq!(difference(&windows, SHIPPED), [] as [super::Line; 0]);
         assert_eq!(difference("", SHIPPED).len(), 8);
     }
 }

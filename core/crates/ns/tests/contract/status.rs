@@ -352,7 +352,7 @@ fn a_finished_shift_names_the_evidence_it_lacks_in_its_status_and_on_its_page() 
 
     f.file("shifts/night/receipts/01-one-aa11/seen.txt", "it ran\n");
     assert!(told(&f).contains("Shift:       finished\n"));
-    assert!(read().evidence_missing.is_empty());
+    assert_eq!(read().evidence_missing, [] as [std::string::String; 0]);
 }
 
 #[test]

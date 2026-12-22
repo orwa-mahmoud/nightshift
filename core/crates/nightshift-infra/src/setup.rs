@@ -237,8 +237,8 @@ pub fn link_records(project: &Path, records: Option<&Path>, shared: bool) -> io:
         };
     };
     if shared {
-        let line = shared_line(&project, &records)?;
-        write::replace(&link, &format!("{line}\n"))?;
+        let named = shared_line(&project, &records)?;
+        write::replace(&link, &format!("{named}\n"))?;
         return show_to_git(&project, LINK_FILE);
     }
     if tracked {

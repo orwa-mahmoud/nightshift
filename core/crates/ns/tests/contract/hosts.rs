@@ -18,20 +18,11 @@ fn run(mut command: Command, path: &str, project: &Path) -> (String, String, i32
     crate::support::execute(command, None)
 }
 
-#[test]
-fn hosts_matches_the_shell_runtime() {
-    let root = std::env::temp_dir().join(format!("ns-hosts-contract-{}", std::process::id()));
-    let bin = root.join("bin");
-    std::fs::create_dir_all(&bin).expect("the folder is created");
-    std::fs::create_dir_all(root.join("project/.nightshift")).expect("the project is created");
-    std::fs::write(
-        root.join("project/.nightshift/rules.json"),
-        "{\"agents\": {\"custom\": {\"my-cli\": {\"command\": \"mycli --shift\"}, \"gone\": {\"command\": \"nope x\"}}}}\n",
-    )
-    .expect("the rules are written");
-    fake_program(&bin, "mycli", &[]);
+/// The agents' programs in `bin`, each answering as its own does.
+fn agents_in(bin: &Path) {
+    fake_program(bin, "mycli", &[]);
     fake_program(
-        &bin,
+        bin,
         "claude",
         &[
             Answer {
@@ -47,7 +38,7 @@ fn hosts_matches_the_shell_runtime() {
         ],
     );
     fake_program(
-        &bin,
+        bin,
         "codex",
         &[
             Answer {
@@ -63,7 +54,7 @@ fn hosts_matches_the_shell_runtime() {
         ],
     );
     fake_program(
-        &bin,
+        bin,
         "agent",
         &[
             Answer {
@@ -89,6 +80,20 @@ fn hosts_matches_the_shell_runtime() {
             },
         ],
     );
+}
+
+#[test]
+fn hosts_matches_the_shell_runtime() {
+    let root = std::env::temp_dir().join(format!("ns-hosts-contract-{}", std::process::id()));
+    let bin = root.join("bin");
+    std::fs::create_dir_all(&bin).expect("the folder is created");
+    std::fs::create_dir_all(root.join("project/.nightshift")).expect("the project is created");
+    std::fs::write(
+        root.join("project/.nightshift/rules.json"),
+        "{\"agents\": {\"custom\": {\"my-cli\": {\"command\": \"mycli --shift\"}, \"gone\": {\"command\": \"nope x\"}}}}\n",
+    )
+    .expect("the rules are written");
+    agents_in(&bin);
     let path = system_path(&bin);
     let project = root.join("project");
     let script =

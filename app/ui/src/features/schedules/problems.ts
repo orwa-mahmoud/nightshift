@@ -49,7 +49,7 @@ const holdsHeading = (text: string): boolean => text.split(/\r?\n/).some((line) 
 const nameProblem = (name: string): ScheduleProblems => {
   const written = name.trim();
   if (written === "") return { name: "name" };
-  return [...written].length > NAME_MAX ? { name: "nameLong" } : {};
+  return Array.from(written).length > NAME_MAX ? { name: "nameLong" } : {};
 };
 
 /** `now` is the time in the schedule's zone as `YYYY-MM-DD HH:MM`; null leaves a day that has passed alone. */

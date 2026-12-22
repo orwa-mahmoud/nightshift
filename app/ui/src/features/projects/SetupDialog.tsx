@@ -79,7 +79,7 @@ export const SetupDialog = ({ project, onClose, onChat }: SetupDialogProps) => {
   const records = recordsOf(project ?? undefined);
   const shownFolder = records?.name;
   const [folder, setFolder] = useState(shownFolder ?? "");
-  const goneFolder = records === null || records.trouble === null ? null : records.folder;
+  const goneFolder = records?.trouble == null ? null : records.folder;
   const typed = folder.trim();
   const isShown = typed === "" || typed === shownFolder;
   const checked = useFolderCheck(project?.id ?? "", RECORDS_WAYS.fresh, project === null || isShown ? null : typed);

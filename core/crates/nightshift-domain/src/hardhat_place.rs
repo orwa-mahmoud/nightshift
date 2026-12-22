@@ -289,7 +289,7 @@ impl<'a> Scan<'a> {
             let end = i + word.len();
             blank(end) && self.text(i, end) == **word
         })?;
-        let start = (i + word.len()..).find(|&at| !blank(at))?;
+        let start = (i + word.len()..=self.signs.len()).find(|&at| !blank(at))?;
         // A `cd` in quotes is a command of the text they hold.
         let nested = self.signs[i].quoted;
         let end = (start..self.signs.len())

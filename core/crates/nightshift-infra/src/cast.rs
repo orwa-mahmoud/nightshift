@@ -313,9 +313,7 @@ pub fn known(site: &Site, name: &str) -> bool {
 /// Every agent the project can name: the hosts, then the custom agents its rules define.
 #[must_use]
 pub fn agents(site: &Site) -> Vec<String> {
-    let custom = worker::custom_rules(site)
-        .map(|rules| worker::custom_names(&rules))
-        .unwrap_or_default();
+    let custom = worker::custom_rules(site).map_or_default(|rules| worker::custom_names(&rules));
     hosts::names()
         .into_iter()
         .map(str::to_owned)

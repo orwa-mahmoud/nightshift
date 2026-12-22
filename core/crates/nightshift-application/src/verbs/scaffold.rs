@@ -32,49 +32,76 @@ fn keep_records_in(project: &Path, folder: &Path) -> Result<(), u8> {
     }
 }
 
+/// What a call of `ns scaffold` asks for.
+struct Asked {
+    project: PathBuf,
+    records: Option<PathBuf>,
+    list: bool,
+    receipts: bool,
+    keys: Vec<String>,
+}
+
+/// What `args` ask for; `Err` is the exit status of a call that ends here, already answered.
+fn asked(args: &[String]) -> Result<Asked, u8> {
+    let mut asked = Asked {
+        project: super::default_project(),
+        records: None,
+        list: false,
+        receipts: false,
+        keys: Vec::new(),
+    };
+    let mut rest = args.iter();
+    while let Some(a) = rest.next() {
+        let mut value = || {
+            rest.next()
+                .map(PathBuf::from)
+                .ok_or_else(|| fail(&format!("{a} needs a value"), 1))
+        };
+        match a.as_str() {
+            "--project" => asked.project = value()?,
+            "--records-folder" => asked.records = Some(value()?),
+            "--list" => asked.list = true,
+            "-h" | "--help" => {
+                print!("{}", super::help(USAGE));
+                return Err(1);
+            }
+            "work-orders" | "opportunity-map" | "product-research" | "plan-record" => {
+                asked.keys.push(a.to_owned());
+            }
+            "product" => asked
+                .keys
+                .extend(["opportunity-map", "product-research"].map(str::to_owned)),
+            "receipts-repo" => asked.receipts = true,
+            "shared" => asked
+                .keys
+                .extend(["gitignore", "gitattributes"].map(str::to_owned)),
+            other if other.starts_with('-') => {
+                return Err(fail(&format!("unknown argument: {other}"), 1));
+            }
+            other => {
+                return Err(fail(
+                    &format!("{other} is not a file scaffold writes on request (work-orders, product, plan-record, shared, receipts-repo)"),
+                    1,
+                ));
+            }
+        }
+    }
+    Ok(asked)
+}
+
 /// `ns scaffold --project <ws> [--records-folder <folder>] [--list] [<file>...]`. Exit 0 done,
 /// 1 usage, 2 refused.
 pub fn run(args: &[String]) -> u8 {
-    let mut project = super::default_project();
-    let (mut list, mut keys) = (false, Vec::<String>::new());
-    let mut receipts = false;
-    let mut records: Option<PathBuf> = None;
-    let mut i = 0;
-    while i < args.len() {
-        let a = args[i].as_str();
-        match a {
-            "--project" | "--records-folder" => {
-                let Some(v) = args.get(i + 1) else {
-                    return fail(&format!("{a} needs a value"), 1);
-                };
-                if a == "--project" {
-                    project = PathBuf::from(v);
-                } else {
-                    records = Some(PathBuf::from(v));
-                }
-                i += 1;
-            }
-            "--list" => list = true,
-            "-h" | "--help" => {
-                print!("{}", super::help(USAGE));
-                return 1;
-            }
-            "work-orders" | "opportunity-map" | "product-research" | "plan-record" => {
-                keys.push(a.to_owned());
-            }
-            "product" => keys.extend(["opportunity-map".to_owned(), "product-research".to_owned()]),
-            "receipts-repo" => receipts = true,
-            "shared" => keys.extend(["gitignore".to_owned(), "gitattributes".to_owned()]),
-            other if other.starts_with('-') => return fail(&format!("unknown argument: {other}"), 1),
-            other => {
-                return fail(
-                    &format!("{other} is not a file scaffold writes on request (work-orders, product, plan-record, shared, receipts-repo)"),
-                    1,
-                )
-            }
-        }
-        i += 1;
-    }
+    let Asked {
+        project,
+        records,
+        list,
+        receipts,
+        keys,
+    } = match asked(args) {
+        Ok(asked) => asked,
+        Err(code) => return code,
+    };
     if list {
         for (_, file, _) in TEMPLATES {
             println!("{file}");

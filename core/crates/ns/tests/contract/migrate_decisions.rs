@@ -176,6 +176,7 @@ fn each_decision_of_a_filed_list_gets_a_file_once_and_only_when_applied() {
 
 #[test]
 fn the_list_stays_the_page_its_links_lead_to_and_leads_on_to_each_file() {
+    let link = Regex::new(r"\]\(((?:inbox/)?decisions/[^)]*)\)").expect("compiles");
     for place in PLACES {
         let f = Fixture::new("filed-page");
         site(&f, place);
@@ -186,7 +187,6 @@ fn the_list_stays_the_page_its_links_lead_to_and_leads_on_to_each_file() {
         let list = shift.join(place);
         let page = std::fs::read_to_string(&list).expect("the list reads");
         assert!(page.contains("Read the plan before you answer."), "{page}");
-        let link = Regex::new(r"\]\(((?:inbox/)?decisions/[^)]*)\)").expect("compiles");
         let led_to: BTreeSet<_> = link
             .captures_iter(&page)
             .map(|found| list.with_file_name(&found[1]))

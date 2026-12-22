@@ -3818,7 +3818,10 @@ fn a_council_whose_second_seat_is_refused_leaves_no_conversation_behind() {
             .contains("no participant is called Zoe: the participants are Ada, Bo"),
         "{nobody:?}"
     );
-    assert!(chat.list().is_empty());
+    assert_eq!(
+        chat.list(),
+        [] as [nightshift_application::app::chat::Summary; 0]
+    );
 }
 
 #[test]
@@ -5960,6 +5963,43 @@ fn six_projects(computer: &Computer) {
     }
 }
 
+/// The projects page's own answer keeps the projects that can be read, and says what a running shift
+/// uses.
+fn projects_page(computer: &Computer) {
+    let night = Site::open(&computer.root.join("harbor"), Some("night".to_owned()));
+    let used = night
+        .expect("a site")
+        .path("computer-use")
+        .expect("a place");
+    std::fs::create_dir_all(&used).unwrap();
+    let now = nightshift_infra::clock::epoch_millis();
+    let sample = format!("{now}\t5000\t150\t-\t2\t0\n");
+    std::fs::write(used.join("samples.tsv"), sample).unwrap();
+    let page = nightshift_application::app::overview::every_project().expect("the list reads");
+    assert_eq!(page["projects"].as_array().unwrap().len(), 5);
+    assert_eq!(page["unreadable"][0]["project"], "wreck");
+    for project in page["projects"].as_array().unwrap() {
+        let expected = if project["project"] == "harbor" {
+            json!({ "memory": 5000, "processor": 1.5, "agents": 2 })
+        } else {
+            Value::Null
+        };
+        assert_eq!(project["computer"], expected, "{project}");
+    }
+    // Settings nobody can read are said on the page, and what waits in the project still is.
+    let settings = computer.root.join("cove/.nightshift/rules.json");
+    std::fs::write(settings, "{ \"shift\": ").unwrap();
+    let page = nightshift_application::app::overview::every_project().expect("the list reads");
+    let damaged: Vec<(&Value, &Value)> = page["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["settingsDamaged"] == true)
+        .map(|p| (&p["project"], &p["openFindings"]["total"]))
+        .collect();
+    assert_eq!(damaged, [(&json!("cove"), &json!(1))]);
+}
+
 #[test]
 fn an_overview_counts_every_project_says_what_matters_most_and_names_the_one_it_cannot_read() {
     use nightshift_application::app::chat::SessionTools;
@@ -6048,39 +6088,7 @@ fn an_overview_counts_every_project_says_what_matters_most_and_names_the_one_it_
     let whole = ask("read", json!({ "link": drafts["drafts"][0]["link"] }));
     assert_eq!(whole["draft"], "Show the tide table");
 
-    // The projects page's own answer keeps the others too, and says what a running shift uses.
-    let night = Site::open(&computer.root.join("harbor"), Some("night".to_owned()));
-    let used = night
-        .expect("a site")
-        .path("computer-use")
-        .expect("a place");
-    std::fs::create_dir_all(&used).unwrap();
-    let now = nightshift_infra::clock::epoch_millis();
-    let sample = format!("{now}\t5000\t150\t-\t2\t0\n");
-    std::fs::write(used.join("samples.tsv"), sample).unwrap();
-    let page = nightshift_application::app::overview::every_project().expect("the list reads");
-    assert_eq!(page["projects"].as_array().unwrap().len(), 5);
-    assert_eq!(page["unreadable"][0]["project"], "wreck");
-    for project in page["projects"].as_array().unwrap() {
-        let uses = if project["project"] == "harbor" {
-            json!({ "memory": 5000, "processor": 1.5, "agents": 2 })
-        } else {
-            Value::Null
-        };
-        assert_eq!(project["computer"], uses, "{project}");
-    }
-    // Settings nobody can read are said on the page, and what waits in the project still is.
-    let settings = computer.root.join("cove/.nightshift/rules.json");
-    std::fs::write(settings, "{ \"shift\": ").unwrap();
-    let page = nightshift_application::app::overview::every_project().expect("the list reads");
-    let damaged: Vec<(&Value, &Value)> = page["projects"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|p| p["settingsDamaged"] == true)
-        .map(|p| (&p["project"], &p["openFindings"]["total"]))
-        .collect();
-    assert_eq!(damaged, [(&json!("cove"), &json!(1))]);
+    projects_page(&computer);
     std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
 }
 

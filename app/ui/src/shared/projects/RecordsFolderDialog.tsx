@@ -27,7 +27,7 @@ const keptRecords = (project: ProjectSummary): ProjectRecords | null => (project
 const waysOf = (project: ProjectSummary): readonly RecordsWay[] => {
   if (project.state === PROJECT_STATES.notSetUp) return [RECORDS_WAYS.use];
   const trouble = recordsOf(project)?.trouble ?? null;
-  return WAYS.filter((way) => way !== RECORDS_WAYS.move || trouble === null || trouble.left !== null);
+  return WAYS.filter((way) => way !== RECORDS_WAYS.move || trouble?.left !== null);
 };
 
 /** The folder in use and what chose it, with the one the project's link names when that is another; or why the chosen one cannot be used. */

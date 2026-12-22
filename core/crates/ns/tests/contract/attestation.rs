@@ -647,6 +647,34 @@ fn grants(s: &Scene) -> (String, String) {
     (by_agent.signed.payload.action_id, late.payload.action_id)
 }
 
+/// An approval whoever holds the lost laptop signs with its key and writes into the record.
+fn planted(
+    ctx: &Context<'_>,
+    alice: &Person,
+    laptop: &nightshift_infra::attestation::HeldKey,
+    original: &Signed,
+) -> Signed {
+    let mut payload = original.payload.clone();
+    payload.action_id = "stolen".into();
+    payload.at = (ctx.clock)();
+    let signature = SshKeygen(&alice.vault)
+        .sign(
+            laptop,
+            nightshift_domain::attestation::NAMESPACE,
+            payload.canonical().as_bytes(),
+        )
+        .expect("signs");
+    let signed = Signed {
+        payload,
+        signature: Some(signature),
+        computer: String::new(),
+        goes_by: None,
+    };
+    nightshift_infra::attestation::append_action(ctx.site, None, "attest-thief", &signed)
+        .expect("planted");
+    signed
+}
+
 /// A lost laptop revoked from Alice's other device, and a clone that has not yet seen it.
 fn lost_device(s: &Scene, original: &Signed, by_agent: &str, late: &str) {
     let (w, alice, alice_desk, bob, a, b, laptop, approvals) = (
@@ -694,25 +722,7 @@ fn lost_device(s: &Scene, original: &Signed, by_agent: &str, late: &str) {
         ));
     });
     let stolen = with(w, alice, a, "attest-alice", |ctx| {
-        let mut payload = original.payload.clone();
-        payload.action_id = "stolen".into();
-        payload.at = (ctx.clock)();
-        let signature = SshKeygen(&alice.vault)
-            .sign(
-                laptop,
-                nightshift_domain::attestation::NAMESPACE,
-                payload.canonical().as_bytes(),
-            )
-            .expect("signs");
-        let signed = Signed {
-            payload,
-            signature: Some(signature),
-            computer: String::new(),
-            goes_by: None,
-        };
-        nightshift_infra::attestation::append_action(ctx.site, None, "attest-thief", &signed)
-            .expect("planted");
-        signed
+        planted(ctx, alice, laptop, original)
     });
 
     let report = with(w, alice, a, "attest-view", |ctx| {

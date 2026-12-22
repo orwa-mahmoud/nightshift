@@ -449,7 +449,7 @@ pub fn run(args: &[String]) -> u8 {
     let belt = Seatbelt {
         target,
         ns: records.clone(),
-        named_records: Some(records).filter(|_| site.records_name() != STATE_FOLDER),
+        named_records: (site.records_name() != STATE_FOLDER).then_some(records),
         base: site.path("provision-baseline").unwrap_or_default(),
         manifest: site.path("provision-surface").unwrap_or_default(),
         tx: site.path("provision-transaction").unwrap_or_default(),

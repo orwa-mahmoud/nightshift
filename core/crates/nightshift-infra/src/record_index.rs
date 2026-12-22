@@ -434,7 +434,7 @@ mod tests {
     }
 
     #[test]
-    fn decisions_are_found_by_state_person_day_and_words_and_come_back_in_order() {
+    fn decisions_are_found_by_state_person_and_day() {
         let dir = std::env::temp_dir().join(format!("ns-index-{}-find", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let (index, _) = filled(&dir);
@@ -483,6 +483,16 @@ mod tests {
             ),
             ["a"]
         );
+        // Windows removes no file a connection still has open.
+        drop(index);
+        std::fs::remove_dir_all(&dir).expect("the folder is removed");
+    }
+
+    #[test]
+    fn decisions_are_found_by_words_and_kind_and_come_back_in_order() {
+        let dir = std::env::temp_dir().join(format!("ns-index-{}-words", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (index, _) = filled(&dir);
         assert_eq!(
             ids(
                 &index,
@@ -535,7 +545,6 @@ mod tests {
             ),
             ["ccc", "bb", "a"]
         );
-        // Windows removes no file a connection still has open.
         drop(index);
         std::fs::remove_dir_all(&dir).expect("the folder is removed");
     }
@@ -576,8 +585,10 @@ mod tests {
         index
             .refresh(&[], |_| Ok(Vec::new()))
             .expect("it refreshes");
-        assert!(ids(&index, &Query::default()).is_empty());
-        // Windows removes no file a connection still has open.
+        assert_eq!(
+            ids(&index, &Query::default()),
+            [] as [std::string::String; 0]
+        );
         drop(index);
         std::fs::remove_dir_all(&dir).expect("the folder is removed");
     }
@@ -639,7 +650,6 @@ mod tests {
                 .expect("it is in step"),
             0
         );
-        // Windows removes no file a connection still has open.
         drop(index);
         std::fs::remove_dir_all(&dir).expect("the folder is removed");
     }

@@ -226,15 +226,12 @@ pub fn write_rules(plugin: &Path, site: &Site, text: &str) -> Result<Saved, Stri
         return Ok(Saved::Same);
     }
     let text = format!("{}\n", text.trim_end());
-    match now.copy.filter(|_| now.source == Source::Copy) {
-        Some(copy) => {
-            templates::rewrite(&copy.file, copy.marker.as_ref(), &text)?;
-            Ok(Saved::Edited(copy.file))
-        }
-        None => {
-            let marker = Marker::of(BUILT_IN, &plugin::version(plugin, None), &now.text);
-            make(site, &template_copy::joined(Some(&marker), &text))
-        }
+    if let Some(copy) = now.copy.filter(|_| now.source == Source::Copy) {
+        templates::rewrite(&copy.file, copy.marker.as_ref(), &text)?;
+        Ok(Saved::Edited(copy.file))
+    } else {
+        let marker = Marker::of(BUILT_IN, &plugin::version(plugin, None), &now.text);
+        make(site, &template_copy::joined(Some(&marker), &text))
     }
 }
 

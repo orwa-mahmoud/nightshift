@@ -181,7 +181,7 @@ pub fn plan(site: &Site, way: Way, to: &Path) -> Result<Planned, Said> {
         return finishing(&old, from, to);
     }
     // Records that were moved by hand hold their shifts in the new place.
-    let new = Some(site.kept_in(to.clone())).filter(|_| way == Way::Use);
+    let new = (way == Way::Use).then(|| site.kept_in(to.clone()));
     if let Some(why) = std::iter::once(&old).chain(&new).find_map(refusal::at_work) {
         return Err(why);
     }
@@ -239,11 +239,13 @@ fn movable(from: &Path) -> Result<(), Said> {
                 folder = place
             ))
         }
-        StateKind::Legacy => return Err(said!(
+        StateKind::Legacy => {
+            return Err(said!(
             "recordsOlder",
             "the records in {folder} are of an earlier layout: run ns migrate-state --apply first",
             folder = place
-        )),
+        ))
+        }
         kind @ StateKind::Future => {
             return Err(said!("recordsNewer", "{why}", why = refuse_message(kind)))
         }
@@ -867,12 +869,12 @@ fn repaired(site: &Site, was: &Path) -> Result<Vec<String>, String> {
 fn furnish(site: &Site, old: &Site, shared: bool) -> Result<(), String> {
     scaffold::scaffold(site, &["drafting-table".to_owned()]).map_err(|(_, why)| why)?;
     scaffold::rules(site)?;
-    let shares: &[&str] = if shared {
+    let git_files: &[&str] = if shared {
         &["gitignore", "gitattributes"]
     } else {
         &[]
     };
-    for key in ["work-mode", "work-target"].iter().chain(shares) {
+    for key in ["work-mode", "work-target"].iter().chain(git_files) {
         let (Some(from), Some(to)) = (old.path(key), site.path(key)) else {
             continue;
         };

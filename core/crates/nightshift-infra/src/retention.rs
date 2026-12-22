@@ -322,8 +322,11 @@ const CONDENSED: &str = "condensed";
 /// What the rule that makes a filed shift's raw data a candidate is called.
 const RAW: &str = "raw";
 
+/// A log by its key in the layout, and what it is to a person.
+type RawLog = (&'static str, fn() -> Said);
+
 /// The logs programs wrote inside a filed shift, by the key of each, and what each is to a person.
-const RAW_LOGS: [(&str, fn() -> Said); 3] = [
+const RAW_LOGS: [RawLog; 3] = [
     ("worker-output", || {
         said!(
             "rawAgentLog",

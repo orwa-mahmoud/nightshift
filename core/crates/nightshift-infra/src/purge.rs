@@ -321,7 +321,7 @@ impl Found {
     /// The links that lead to the records: one in each of the project's folders, and that of a
     /// workspace that keeps its records in a folder of another name.
     fn links(&self) -> Vec<PathBuf> {
-        let own = Some(&self.workspace).filter(|_| self.name != STATE_FOLDER);
+        let own = (self.name != STATE_FOLDER).then_some(&self.workspace);
         let mut all = Vec::new();
         for folder in self.folders.iter().chain(own) {
             let link = folder.join(LINK_FILE);
@@ -688,9 +688,10 @@ fn drop_all(path: &Path, left: &mut Vec<Left>) -> bool {
             return false;
         }
     };
-    let some = all
-        .iter()
-        .fold(false, |some, one| drop_all(one, left) || some);
+    let mut some = false;
+    for one in &all {
+        some |= drop_all(one, left);
+    }
     if left.len() == before {
         return match fs::remove_dir(path) {
             Err(e) if !is_absent(&e) => {

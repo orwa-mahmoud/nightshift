@@ -75,12 +75,11 @@ impl<Z: TimeZone> Zone for Clock<Z> {
 /// # Errors
 /// It does not, and the zones like it.
 pub fn check(name: &str) -> Result<(), String> {
-    match name.parse::<Tz>() {
-        Ok(_) => Ok(()),
-        Err(_) => {
-            let zones: Vec<&str> = TZ_VARIANTS.iter().map(|zone| zone.name()).collect();
-            Err(ZONE.refusal(name, alike(name, &zones, '/')))
-        }
+    if name.parse::<Tz>().is_ok() {
+        Ok(())
+    } else {
+        let zones: Vec<&str> = TZ_VARIANTS.iter().map(|zone| zone.name()).collect();
+        Err(ZONE.refusal(name, alike(name, &zones, '/')))
     }
 }
 

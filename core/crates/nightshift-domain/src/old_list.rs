@@ -268,7 +268,7 @@ Read the plan before you answer.
             now,
             "# Parking lot\n\nDecisions the shift parked.\n\nAnswer a decision in its own file, or with `ns decide`.\n\n| a table |\n\n---\n\n## Answered\n\nRead the plan before you answer.\n"
         );
-        assert!(entries(&now, &night()).is_empty());
+        assert_eq!(entries(&now, &night()), [] as [super::Entry; 0]);
         assert_eq!(page(&now, &[], "| a table |\n\n"), now);
         let part = page(OLD, &filed[1..], "");
         assert!(part.ends_with(

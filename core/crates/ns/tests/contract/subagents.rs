@@ -133,7 +133,7 @@ fn a_silent_conversation_is_there_while_a_subagent_of_it_works_and_gone_once_its
         ),
     );
     let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
-    let yesterday = std::time::SystemTime::now() - std::time::Duration::from_secs(86_400);
+    let yesterday = std::time::SystemTime::now() - std::time::Duration::from_hours(24);
     for silent in [transcript, site.path("armed").expect("its path")] {
         std::fs::File::options()
             .write(true)

@@ -434,8 +434,8 @@ pub(crate) fn unlisted_model(
         (["agents", _], Some(seat)) if rule.is_seat() => {
             (text(seat.get("host")), text(seat.get("model")))
         }
-        (["agents", role, "model"], model) => {
-            let Some(host) = rule_schema::find(schema, &format!("agents.{role}.host")) else {
+        (["agents", seat, "model"], model) => {
+            let Some(host) = rule_schema::find(schema, &format!("agents.{seat}.host")) else {
                 return Ok(None);
             };
             (text(held(&host)?.as_ref()), text(model))

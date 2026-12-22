@@ -7,7 +7,7 @@ use std::time::Duration;
 use std::{fs, io};
 
 /// How often the disk of a shift or of a project is measured at most: walking it is slow.
-pub const EVERY: Duration = Duration::from_secs(10 * 60);
+pub const EVERY: Duration = Duration::from_mins(10);
 
 /// The bytes `folders` take together, each found where its path leads and a folder inside another
 /// counted with it. What is removed while it is being read counts as gone.

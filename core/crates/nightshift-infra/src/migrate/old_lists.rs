@@ -103,12 +103,12 @@ impl Plan<'_> {
             Page::Run
         };
         let tables = tables(&records, page, &Labels::of(Some(self.site), PRIORITIES));
-        let filed: Vec<usize> = entries.iter().map(|entry| entry.line).collect();
+        let told_at: Vec<usize> = entries.iter().map(|entry| entry.line).collect();
         out.push(Record::Page(list.now.to_owned()));
         Ok(Some(Step::Page {
             file: list.now.to_owned(),
             was: digest_bytes(list.text.as_bytes()),
-            text: old_list::page(list.linked, &filed, &tables),
+            text: old_list::page(list.linked, &told_at, &tables),
         }))
     }
 

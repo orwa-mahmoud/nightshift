@@ -51,7 +51,7 @@ const Remedies = ({ project, records, trouble }: Readonly<{ project: ProjectSumm
 /** Why a project's records folder cannot be used, and the buttons that put it right. Its own presses never open the project under it. */
 export const RecordsTrouble = ({ project }: Readonly<{ project: ProjectSummary }>) => {
   const records = recordsOf(project);
-  if (records === null || records.trouble === null) return null;
+  if (records?.trouble == null) return null;
   const { trouble } = records;
   return (
     <Stack gap="xs" align="flex-start" maw="44rem" data-testid="records-trouble" onClick={(event) => { event.stopPropagation(); }}>

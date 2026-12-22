@@ -617,7 +617,7 @@ fn switch_json(mine: Option<bool>, project: Option<&str>, built_in: bool) -> Val
 /// while the plan has none, and `read_at` the revision the edit was made from, when it names one. An
 /// empty revision is that of a part the plan did not have.
 fn unchanged(read_at: Option<String>, part: Option<String>) -> Result<(), PlansError> {
-    let now = part.as_deref().map(revision).unwrap_or_default();
+    let now = part.as_deref().map_or_default(revision);
     match read_at {
         Some(read_at) if read_at != now => Err(PlansError::Changed(part.unwrap_or_default())),
         _ => Ok(()),

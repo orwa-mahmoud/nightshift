@@ -134,7 +134,9 @@ pub(crate) fn is_settings(site: &Site, rel: &str) -> bool {
 
 /// Whether the state file `rel` holds one JSON record a line, as an event stream does.
 fn is_stream(rel: &str) -> bool {
-    rel.ends_with(".jsonl")
+    Path::new(rel)
+        .extension()
+        .is_some_and(|kind| kind.eq_ignore_ascii_case("jsonl"))
 }
 
 /// Why the state file `rel`, which reads `text`, is not one to write again; `None` for one that is.

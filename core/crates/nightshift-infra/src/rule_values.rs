@@ -132,7 +132,7 @@ pub fn usable(site: &Site, rule: &Rule, value: &Value) -> Result<(), String> {
             .iter()
             .enumerate()
             .try_for_each(|(i, one)| stands_by(site, &format!("entry {} of {name}", i + 1), one)),
-        ([AGENTS_BLOCK, role, "host"], Value::String(host)) => worker_known(site, role, host),
+        ([AGENTS_BLOCK, seat, "host"], Value::String(host)) => worker_known(site, seat, host),
         ([AGENTS_BLOCK, _, part @ ("model" | "effort")], Value::String(word)) => {
             word_ok(&name, part, word)
         }

@@ -109,113 +109,79 @@ impl Record {
     pub fn blocks(&self) -> bool {
         matches!(self, Self::Refuse(_) | Self::Conflict(..))
     }
+
+    /// Whether an apply writes, moves or removes something for the record.
+    fn changes(&self) -> bool {
+        !self.blocks()
+            && !matches!(
+                self,
+                Self::State(_)
+                    | Self::Leave(..)
+                    | Self::Stays(..)
+                    | Self::Unknown(_)
+                    | Self::Stray(_)
+                    | Self::Note(_)
+            )
+    }
+}
+
+/// The line an owner reads for `r`; `None` for a record of what is there.
+fn line(r: &Record) -> Option<String> {
+    Some(match r {
+        Record::State(_) => return None,
+        Record::Refuse(why) => format!("refuse    {why}"),
+        Record::Move(a, b) => format!("move      {a} -> {b}"),
+        Record::Sort(a, b) => format!("sort      {a} -> {b}"),
+        Record::Leave(a, b, how) if how == "same" => {
+            format!("leave     {a} (the same content is already at {b})")
+        }
+        Record::Leave(a, b, _) => format!("leave     {a}/ (empty; {b}/ is already there)"),
+        Record::Stays(a, b) => format!("stays     {a} ({b} is another file - keep one by hand, then run this again)"),
+        Record::Conflict(a, _, why) if !why.is_empty() => format!("conflict  {a} {why}"),
+        Record::Conflict(a, b, _) => {
+            format!("conflict  {a} and {b} are both there and differ - keep one by hand")
+        }
+        Record::Rename(a, b, c) => format!("rename    {a}: {b} -> {c}"),
+        Record::Drop(a, b, c) => {
+            format!("drop      {a}: {b} (the same value is already under {c})")
+        }
+        Record::Retire(a, b) => format!("retire    {a}: {b} (no version reads it)"),
+        Record::Link(a, b, c) | Record::Point(a, b, c) => format!("link      {a}: {b} -> {c}"),
+        Record::Path(a, b, c) => format!("path      {a}: {b} -> {c}"),
+        Record::Ignore(a, b) => format!("ignore    {a}: add {b}"),
+        Record::Release(a) => {
+            format!("ignore    {a}: remove the lines an unfinished apply added")
+        }
+        Record::Schema(a, _, c) => format!("schema    {a}: $schema -> {c}"),
+        Record::Write(a, _) => format!("write     {a} (new)"),
+        Record::Decision(a, _) => format!("decision  {a} (new)"),
+        Record::Page(a) => format!("page      {a} (written again: its decisions are in files of their own, and it links to them)"),
+        Record::Line(a, b, c) => format!("line      {a}: {b} -> {c}"),
+        Record::Prune(a) => format!("prune     {a}/ (left empty by the moves above)"),
+        Record::Unknown(a) => format!("unknown   {a} (no Nightshift file has this name; left in place)"),
+        Record::Stray(a) => format!("stray     {a} (an earlier Setup copied a template here and nothing reads it; left in place, safe to delete)"),
+        Record::Note(a) => format!("note      {a}"),
+        Record::Marker(a, b) => format!("marker    state-version {a} -> {b}"),
+    })
 }
 
 /// The plan as lines an owner reads, then the verdict: `apply` after the changes were made.
 #[must_use]
 pub fn render(plan: &[Record], apply: bool) -> String {
     let mut out = String::new();
-    let (mut n, mut stopped, mut stays) = (0, false, false);
-    for r in plan {
-        match r {
-            Record::State(_) => {}
-            Record::Refuse(why) => {
-                put!(out, "  refuse    {why}\n");
-                stopped = true;
-            }
-            Record::Move(a, b) => {
-                put!(out, "  move      {a} -> {b}\n");
-                n += 1;
-            }
-            Record::Sort(a, b) => {
-                put!(out, "  sort      {a} -> {b}\n");
-                n += 1;
-            }
-            Record::Leave(a, b, how) if how == "same" => {
-                put!(out, "  leave     {a} (the same content is already at {b})\n");
-            }
-            Record::Leave(a, b, _) => put!(out, "  leave     {a}/ (empty; {b}/ is already there)\n"),
-            Record::Stays(a, b) => {
-                put!(out, "  stays     {a} ({b} is another file - keep one by hand, then run this again)\n");
-                stays = true;
-            }
-            Record::Conflict(a, _, why) if !why.is_empty() => {
-                put!(out, "  conflict  {a} {why}\n");
-                stopped = true;
-            }
-            Record::Conflict(a, b, _) => {
-                put!(out, "  conflict  {a} and {b} are both there and differ - keep one by hand\n");
-                stopped = true;
-            }
-            Record::Rename(a, b, c) => {
-                put!(out, "  rename    {a}: {b} -> {c}\n");
-                n += 1;
-            }
-            Record::Drop(a, b, c) => {
-                put!(out, "  drop      {a}: {b} (the same value is already under {c})\n");
-                n += 1;
-            }
-            Record::Retire(a, b) => {
-                put!(out, "  retire    {a}: {b} (no version reads it)\n");
-                n += 1;
-            }
-            Record::Link(a, b, c) | Record::Point(a, b, c) => {
-                put!(out, "  link      {a}: {b} -> {c}\n");
-                n += 1;
-            }
-            Record::Path(a, b, c) => {
-                put!(out, "  path      {a}: {b} -> {c}\n");
-                n += 1;
-            }
-            Record::Ignore(a, b) => {
-                put!(out, "  ignore    {a}: add {b}\n");
-                n += 1;
-            }
-            Record::Release(a) => {
-                put!(out, "  ignore    {a}: remove the lines an unfinished apply added\n");
-                n += 1;
-            }
-            Record::Schema(a, _, c) => {
-                put!(out, "  schema    {a}: $schema -> {c}\n");
-                n += 1;
-            }
-            Record::Write(a, _) => {
-                put!(out, "  write     {a} (new)\n");
-                n += 1;
-            }
-            Record::Decision(a, _) => {
-                put!(out, "  decision  {a} (new)\n");
-                n += 1;
-            }
-            Record::Page(a) => {
-                put!(out, "  page      {a} (written again: its decisions are in files of their own, and it links to them)\n");
-                n += 1;
-            }
-            Record::Line(a, b, c) => {
-                put!(out, "  line      {a}: {b} -> {c}\n");
-                n += 1;
-            }
-            Record::Prune(a) => {
-                put!(out, "  prune     {a}/ (left empty by the moves above)\n");
-                n += 1;
-            }
-            Record::Unknown(a) => put!(out, "  unknown   {a} (no Nightshift file has this name; left in place)\n"),
-            Record::Stray(a) => put!(out, "  stray     {a} (an earlier Setup copied a template here and nothing reads it; left in place, safe to delete)\n"),
-            Record::Note(a) => put!(out, "  note      {a}\n"),
-            Record::Marker(a, b) => {
-                put!(out, "  marker    state-version {a} -> {b}\n");
-                n += 1;
-            }
-        }
+    for told in plan.iter().filter_map(line) {
+        put!(out, "  {told}\n");
     }
+    let changes = plan.iter().any(Record::changes);
+    let stays = plan.iter().any(|r| matches!(r, Record::Stays(..)));
     let apart = but_pages(plan);
-    if stopped {
+    if plan.iter().any(Record::blocks) {
         out.push_str("Refused - nothing was changed.\n");
-    } else if n == 0 && stays {
+    } else if !changes && stays {
         out.push_str(
             "Nothing was changed: every other file is where the current layout keeps it.\n",
         );
-    } else if n == 0 {
+    } else if !changes {
         out.push_str("Every file is where the current layout keeps it; nothing to do.\n");
     } else if apply {
         put!(out, "Applied. No file was deleted or overwritten{apart}.\n");

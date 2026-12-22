@@ -6,6 +6,7 @@
 //! path.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -128,11 +129,10 @@ fn spelled(c: char) -> String {
     if c.is_ascii() {
         return format!(r"(?:\\?{}|(?i:{escape}))", regex::escape(&c.to_string()));
     }
-    let json: String = c
-        .encode_utf16(&mut [0; 2])
-        .iter()
-        .map(|unit| format!(r"\\u{unit:04x}"))
-        .collect();
+    let mut json = String::new();
+    for unit in c.encode_utf16(&mut [0; 2]) {
+        put!(json, r"\\u{unit:04x}");
+    }
     format!("(?:{c}|(?i:{escape}|{json}))")
 }
 

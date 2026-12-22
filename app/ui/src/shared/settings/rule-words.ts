@@ -103,7 +103,7 @@ export const useRuleWords = () => {
   /** A setting's name and what it does. */
   const words = (name: string, records: string | undefined): RuleWords | null => {
     const said = wordsAt(`set.${name}`);
-    if (said === null || !said.hint.includes(RECORDS)) return said;
+    if (said?.hint.includes(RECORDS) !== true) return said;
     return { ...said, hint: records === undefined ? "" : said.hint.replaceAll(RECORDS, () => records) };
   };
   /** What a field of a setting's rows or entries is called, and what it is for. */
