@@ -48,7 +48,7 @@ import { breaksOf, COORDINATOR, type FloorState, type FloorWorker, floorAt, span
 import { countBy, TICK_MS, type Timing, untilNext } from "./scene/timing";
 import { stageAt } from "./stage";
 import { storyOf } from "./story";
-import { SECOND_MS } from "@core/time";
+import { MINUTE_MS, SECOND_MS } from "@core/time";
 import { enumOf } from "@shared/catalog/arguments";
 
 /** A step of at most this many moments forward is acted out; a longer jump shows the floor as it stands there. */
@@ -177,6 +177,7 @@ const timesOf = (events: readonly Pick<TimelineEvent, "at">[]): readonly number[
 export const FloorPage = () => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
+  const timeOf = (instant: number): string => format.dateTime(new Date(instant).toISOString());
   const { projectId = "", shiftId = "" } = useParams();
   const trail = useProjectTrail(projectId);
   const navigate = useNavigate();
@@ -492,13 +493,15 @@ export const FloorPage = () => {
                     min={span.from}
                     max={span.to}
                     step={SECOND_MS}
+                    largeStep={MINUTE_MS}
                     value={at}
                     onChange={seek}
-                    label={(value) => format.dateTime(new Date(value).toISOString())}
-                    aria-label={t("floor.moments")}
+                    label={timeOf}
+                    thumbLabel={t("floor.moments")}
+                    thumbValueText={timeOf}
                   />
                   <Text size="xs" className={classes.when}>
-                    {format.dateTime(new Date(at).toISOString())}
+                    {timeOf(at)}
                   </Text>
                   <SegmentedControl size="xs" aria-label={t("floor.speed")} value={speed} onChange={(value) => { setSpeed(value); }} data={(Object.keys(SPEEDS) as Speed[]).map((value) => ({ value, label: t(`floor.speeds.${value}`) }))} />
                   {document.fullscreenEnabled && <FullScreenButton filled={fullscreen} onClick={() => void toggleFullScreen()} />}
