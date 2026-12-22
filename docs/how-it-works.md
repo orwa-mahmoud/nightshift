@@ -323,7 +323,9 @@ acting.
 
 Codex SessionEnd stands the watchman down: closing, archiving, or an idle unload (about 30
 minutes with no client) is pause-recovery. The punch list stays; Start re-arms. A crash that
-never fires SessionEnd still revives. A fresh `.shift-pulse` or a growing rollout keeps
+never fires SessionEnd still revives. Codex cannot be started from inside its own sandbox, where Start
+launches the watchman, so the next hook, which Codex runs outside the sandbox, starts a watchman there
+in its place. A fresh `.shift-pulse` or a growing rollout keeps
 the watchman standing by. A live process that stays quiet for `idleWindowMinutes` (30 when
 that knob is absent) — stale pulse, unchanged transcript, under a second of CPU across its
 process tree, and no build, test, or browser child — is stopped and revived like a dead one.

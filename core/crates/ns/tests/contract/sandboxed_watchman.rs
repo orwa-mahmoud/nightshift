@@ -1,5 +1,6 @@
-//! A watchman and the sandbox an agent runs its commands in: a command inside, which the sandbox lets
-//! see no process outside, takes no watchman for gone.
+//! A watchman and the sandbox an agent runs its commands in: one started inside is replaced by one
+//! outside at the conversation's next hook, and a command inside, which the sandbox lets see no
+//! process outside, takes none for gone.
 
 #![cfg(unix)]
 
@@ -12,7 +13,9 @@ use std::time::{Duration, Instant};
 use nightshift_infra::process::{pid_alive, Alive};
 
 use crate::start_watchman::RULES;
-use crate::support::{end_all_in, execute, plugin_root, system_path, Fixture};
+use crate::support::{
+    end_all_in, execute, native_hook, plugin_root, system_path, Fixture, HookCall,
+};
 
 const SESSION: &str = "0e6b6f0e-1111-4222-8333-444455556666";
 
@@ -87,12 +90,51 @@ impl Night {
         let text = fs::read_to_string(self.f.project.join(file)).ok()?;
         text.lines().next().map(str::to_owned)
     }
+
+    /// What the conversation `session` is told after a tool call, by the hook Codex runs outside
+    /// its sandbox.
+    fn hook(&self, session: &str) -> String {
+        let payload = format!(
+            r#"{{"session_id":"{session}","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{{"command":"true"}},"cwd":"<project>"}}"#
+        );
+        let call = HookCall {
+            host: "codex",
+            hook: "pulse",
+            payload: &payload,
+            env: &|_| {
+                ["CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED"]
+                    .map(|name| (name.to_owned(), String::new()))
+                    .to_vec()
+            },
+        };
+        let (told, err, code) = native_hook(&self.f, &call);
+        assert_eq!(code, 0, "{err}");
+        told
+    }
 }
 
 impl Drop for Night {
     fn drop(&mut self) {
         end_all_in(&self.f.project);
     }
+}
+
+#[test]
+fn the_next_hook_replaces_a_watchman_the_sandbox_holds_with_one_outside() {
+    let n = Night::new("sandbox-moved");
+    let inside = n.watched(true);
+    n.hook("another-conversation");
+    assert_eq!(n.watchman().as_ref(), Some(&inside));
+
+    let told = n.hook(SESSION);
+    assert!(told.contains("outside the sandbox"), "{told}");
+    let outside = n.watchman().expect("one watches");
+    assert_ne!(outside, inside);
+    assert_eq!(pid_alive(&outside), Alive::Yes);
+    assert_ne!(pid_alive(&inside), Alive::Yes, "the first one ended");
+
+    assert!(!n.hook(SESSION).contains("sandbox"), "it is said once");
+    assert_eq!(n.watchman(), Some(outside));
 }
 
 #[test]

@@ -287,6 +287,17 @@ brings it back. If the wrong-host watchman stood down, leave it — the recorded
 the one that should be running. If you pressed Esc and wanted the night to continue, resume that
 session yourself; the watchman will not.
 
+**Codex: the watchman and the sandbox.** Codex cannot be started again from inside its own sandbox, so a
+watchman that Start launches there brings nothing back. The next Nightshift hook, which Codex runs outside
+the sandbox, starts one outside in its place: the shift log says `moves outside it`, and so does the
+conversation. When neither does, Codex does not run the hooks (see §12). Start the watchman in the project
+from a terminal of your own with `ns start-watchman --host codex`, or type `$nightshift:start` after a crash.
+
+A command that Codex runs inside its sandbox cannot see the processes outside it. Status and Doctor then say
+that the watchman `cannot be checked from inside the Codex sandbox`, and when it last woke: that is not a
+stopped watchman. Run `ns status` in a terminal of your own for a certain answer. Stop works from inside:
+the watchman obeys the stop-work order within 15 seconds, and Start can go on after that.
+
 **Claude Code signs out.** Its sign-in ends on a fixed date, and using it does not move that date. The Agents
 page shows the date and asks for a new sign-in in its last days. For a computer that works unattended for
 longer, `claude setup-token` prints a token that lasts a year. Add a connection to Claude Code on the Agents
