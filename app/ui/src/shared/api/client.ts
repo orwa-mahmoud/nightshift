@@ -1,5 +1,6 @@
 import type { ErrorBody, ErrorCode } from "@contracts/api";
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
+import { checkConnection } from "./connection";
 import { sessionHeaders } from "./session";
 
 export const NETWORK_ERROR = "network";
@@ -39,8 +40,12 @@ const send = async (path: string, init: RequestInit): Promise<Response> => {
   try {
     const headers = new Headers({ ...sessionHeaders(), ...Object.fromEntries(new Headers(init.headers)) });
     if (!headers.has("accept")) headers.set("accept", "application/json");
-    return await fetch(path, { credentials: "same-origin", ...init, headers });
+    const response = await fetch(path, { credentials: "same-origin", ...init, headers });
+    if (response.status === HTTP_STATUS.unauthorized) checkConnection();
+    return response;
   } catch (error) {
+    // A read nobody waits for any more was let go by the page itself.
+    if (init.signal?.aborted !== true) checkConnection();
     throw new ApiError(NETWORK_ERROR, 0, path, error);
   }
 };

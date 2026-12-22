@@ -200,5 +200,15 @@
     "change": "Priority: {{name}}. Change it",
     "none": "No priority",
     "noPriority": "No priority"
+  },
+  "connection": {
+    "down": {
+      "title": "Nightshift has stopped",
+      "body": "Start it again the way you opened it. This page waits, and carries on by itself."
+    },
+    "signed-out": {
+      "title": "This browser is not signed in",
+      "body": "Each start of Nightshift prints a new link in the terminal. Open it in this browser, and this page carries on by itself."
+    }
   }
 }

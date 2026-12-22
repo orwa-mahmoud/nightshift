@@ -1,11 +1,15 @@
 import type { AppEvent } from "@contracts/events";
 import { EVENT_TYPES } from "@contracts/events";
 import { NOT_RECORD_KEYS, QUERY_KEYS } from "@core/constants";
-import { useAppEvents } from "@shared/api/use-app-events";
+import { CONNECTION, useConnection } from "@shared/api/connection";
+import { useAppEvents, useAppStreamOpened } from "@shared/api/use-app-events";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
-/** A live event marks what it changed as stale; the screens refetch what they show. */
+/**
+ * A live event marks what it changed as stale; the screens refetch what they show. After a break, in the
+ * stream or in the app itself, everything is read again: what changed meanwhile was not heard.
+ */
 export const LiveUpdates = () => {
   const queryClient = useQueryClient();
   const onEvent = useCallback(
@@ -24,5 +28,13 @@ export const LiveUpdates = () => {
     [queryClient],
   );
   useAppEvents(onEvent);
+  const readAgain = useCallback(() => { void queryClient.invalidateQueries(); }, [queryClient]);
+  useAppStreamOpened(readAgain);
+  const connection = useConnection();
+  const before = useRef(connection);
+  useEffect(() => {
+    if (connection === CONNECTION.up && before.current !== CONNECTION.up) readAgain();
+    before.current = connection;
+  }, [connection, readAgain]);
   return null;
 };

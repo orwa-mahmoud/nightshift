@@ -41,6 +41,9 @@ const AgentCell = ({ entry, children }: Readonly<{ entry: AgentEntry; children: 
   return null;
 };
 
+/** Nothing is known of the agent. One that was read before keeps its facts when a later look fails. */
+const hasFailed = (entry: AgentEntry): boolean => entry.query.isError && entry.query.data === undefined;
+
 /** The failed agent's reason, in the row's first data column; the dialog offers a retry. */
 const AgentFailure = ({ entry }: Readonly<{ entry: AgentEntry }>) => {
   const failure = useFailureText();
@@ -71,7 +74,7 @@ const AgentCard = ({ entry }: Readonly<{ entry: AgentEntry }>) => {
         <IconRobot size={18} color="var(--mantine-primary-color-filled)" style={{ flex: "none" }} />
         <CardTitle fw={600}>{title(entry.host)}</CardTitle>
       </Group>
-      {entry.query.isError ? (
+      {hasFailed(entry) ? (
         <AgentFailure entry={entry} />
       ) : (
         <Text component="div" size="sm" c="dimmed">
@@ -103,7 +106,7 @@ const agentColumns = (t: AgentsT, title: (host: string) => string): ColumnInput<
     key: "version",
     header: t("columns.installed"),
     accessor: (entry) =>
-      entry.query.isError ? (
+      hasFailed(entry) ? (
         <AgentFailure entry={entry} />
       ) : (
         <AgentCell entry={entry}>

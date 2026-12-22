@@ -18,6 +18,11 @@ const kept = (): SignedIn | null => {
   return isSignedIn(value) ? value : null;
 };
 
+/** Hears that another tab of this browser signed in, with the link of the app's latest start. */
+export const onSignedIn = (heard: () => void): void => {
+  window.addEventListener("storage", (event) => { if (event.key === KEPT && event.newValue !== null) heard(); });
+};
+
 /** What every call to the app's own server carries. */
 export const sessionHeaders = (): Readonly<Record<string, string>> => {
   const session = kept();
