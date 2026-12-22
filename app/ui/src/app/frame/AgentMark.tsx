@@ -1,4 +1,6 @@
+import { classNames } from "@core/class-names";
 import { NAMESPACES } from "@core/constants";
+import { inOwnOrder } from "@core/direction";
 import { Anchor, Button, Group, Paper, Text } from "@mantine/core";
 import { useChatPanel } from "@shared/chat/panel";
 import surfaces from "@shared/ui/surfaces.module.css";
@@ -6,6 +8,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import type { AgentMove } from "../CatalogBridge";
+import classes from "./frame.module.css";
 
 /** How long the mark stays on its own. The browser's back button gives the screen back after it too. */
 const STAYS_MS = 12_000;
@@ -25,40 +28,40 @@ export const AgentMark = ({ move, onDone }: Readonly<{ move: AgentMove; onDone: 
   return (
     <Paper
       role="status"
-      className={surfaces.glass}
+      className={classNames(surfaces.glass, classes.moved)}
       px="md"
       py="xs"
       radius="xl"
-      style={{ position: "fixed", bottom: 88, insetInlineStart: "50%", transform: "translateX(-50%)", zIndex: "var(--layer-agent-mark)" }}
       data-testid="agent-mark"
       onMouseEnter={() => { setHeld(true); }}
       onMouseLeave={() => { setHeld(false); }}
       onFocus={() => { setHeld(true); }}
       onBlur={() => { setHeld(false); }}
     >
-      <Group gap="sm" wrap="nowrap">
-        <Text size="sm">
-          {by === null ? (
-            t("marks.movedOutside")
-          ) : (
-            <Anchor component="button" type="button" size="sm" onClick={() => { panel.open({ sessionId: by.sessionId }); }}>
-              {t("marks.moved", { title: by.title })}
-            </Anchor>
-          )}
-        </Text>
-        <Button
-          size="compact-sm"
-          variant="light"
-          onClick={() => {
-            void navigate(move.previous);
-            onDone();
-          }}
-        >
-          {t("marks.takeBack")}
-        </Button>
-        <Button size="compact-sm" variant="subtle" onClick={onDone}>
-          {t("marks.dismiss")}
-        </Button>
+      {/* The words keep a line of their own where the two buttons leave them no room. */}
+      <Group gap="xs" justify="center">
+        {by === null ? (
+          <Text size="sm">{t("marks.movedOutside")}</Text>
+        ) : (
+          <Anchor component="button" type="button" size="sm" ta="start" onClick={() => { panel.open({ sessionId: by.sessionId }); }}>
+            <Text span inherit lineClamp={2}>{t("marks.moved", { title: inOwnOrder(by.title) })}</Text>
+          </Anchor>
+        )}
+        <Group gap="xs" wrap="nowrap">
+          <Button
+            size="compact-sm"
+            variant="light"
+            onClick={() => {
+              void navigate(move.previous);
+              onDone();
+            }}
+          >
+            {t("marks.takeBack")}
+          </Button>
+          <Button size="compact-sm" variant="subtle" onClick={onDone}>
+            {t("marks.dismiss")}
+          </Button>
+        </Group>
       </Group>
     </Paper>
   );

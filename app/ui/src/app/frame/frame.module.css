@@ -38,10 +38,11 @@
 .column[data-dock="left"] { padding-inline-start: var(--side-room); }
 .column[data-dock="right"] { padding-inline-end: var(--side-room); }
 
-/* An agent waits for the person in a conversation that is not on screen: said at the window's foot, clear of the dock. */
-.notice {
+/* What an agent makes the app say over the page: at the window's foot, in its middle and clear of a dock there. */
+.said {
+  --said-foot: 24px;
   position: fixed;
-  inset-block-end: max(var(--assistant-floor), 24px);
+  inset-block-end: var(--said-foot);
   inset-inline: var(--mantine-spacing-md);
   width: fit-content;
   max-width: min(560px, calc(100vw - 2 * var(--mantine-spacing-md)));
@@ -49,8 +50,22 @@
   z-index: var(--layer-agent-mark);
 }
 
+:global(:root):has(nav[data-side="bottom"]) .said { --said-foot: 88px; }
+
+/* An agent waits for the person in a conversation that is not on screen. */
+.notice {
+  composes: said;
+}
+
 /* A conversation on screen has its message box at the foot, so the notice stands below the window's bar. */
 .notice[data-at="top"] { inset-block: calc(var(--top-strip) + 8px) auto; }
+
+/* An agent moved the screen. While another waits too, this stands above that notice's one line. */
+.moved {
+  composes: said;
+}
+
+:global(:root):has(.notice[data-at="foot"]) .moved { inset-block-end: calc(var(--said-foot) + 56px); }
 
 /*
  * The page scrolls in its own area below the strip at the top of the window, so nothing on the
@@ -223,7 +238,8 @@
   /* The assistant's button sits above the dock there, so the page's end clears both; a page that fills the window shows no such button. */
   .content[data-dock="bottom"]:not(:has([data-fill-page])) { padding-block-end: calc(var(--dock-room) + 60px); }
 
-  .notice { inset-block-end: calc(max(var(--assistant-floor), 24px) + 64px); }
+  .said,
+  :global(:root):has(nav[data-side="bottom"]) .said { --said-foot: calc(var(--assistant-floor) + 64px); }
 
   .pageIcon { grid-area: 1 / 1; }
 
