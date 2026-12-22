@@ -275,7 +275,12 @@ fn origin(a: &Args, it: &Item, from: &Path) -> String {
 
 /// Stage the revision of a finished item as a draft for a later shift.
 fn draft(a: &Args, it: &Item, by: &str, folder: &Path) -> Result<(String, String), Stop> {
-    let unwritten = |why: String| refuse(why, "check that .nightshift/ is writable");
+    let unwritten = |why: String| {
+        refuse(
+            format!("draft {why}"),
+            "check that .nightshift/ is writable",
+        )
+    };
     let criteria = done_criteria::of_label(&it.punch, &it.label);
     let origin = origin(a, it, folder);
     let entry = review::revision_item("", &it.label, &origin, by, &a.reason, &criteria);
