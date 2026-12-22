@@ -37,7 +37,7 @@
 
 /* What an agent waits for stands out from what it said, without shouting. */
 .card {
-  border: 1px solid var(--mantine-primary-color-light-color);
+  border: 1px solid var(--mantine-primary-color-filled);
   background: var(--mantine-color-body);
   box-shadow: 0 2px 12px rgb(0 0 0 / 6%);
 }

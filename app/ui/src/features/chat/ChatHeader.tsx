@@ -25,7 +25,7 @@ export const ChatHeader = ({ session, sessionId, place, purpose, working, waits,
   return (
     <Group justify="space-between" gap="xs" wrap="nowrap">
       <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
-        <Text fw={600} size="sm" truncate>
+        <Text fw={600} size="sm" truncate dir="auto">
           {session?.title ?? t(`purpose.${purpose}`)}
         </Text>
         {session !== null && (waits || working) && (
