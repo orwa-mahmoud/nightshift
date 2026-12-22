@@ -485,6 +485,11 @@ fn in_name(c: char) -> bool {
     c.is_ascii_alphanumeric() || "._-".contains(c)
 }
 
+/// Whether a name goes on in `rest`. A dot that no name follows ends the sentence, not the name.
+fn name_goes_on(rest: &str) -> bool {
+    rest.trim_start_matches('.').starts_with(in_name)
+}
+
 /// Whether a path goes on from the end of `before`.
 fn goes_on(before: &str) -> bool {
     before.ends_with(|c: char| in_name(c) || matches!(c, '/' | '\\'))
@@ -632,9 +637,10 @@ fn expand_line(line: &str, home: &Home<'_>, moves: &[(&str, &str)], out: &mut St
         }
         out.push_str(sep);
         s = rest;
-        if let Some((from, to)) = moves.iter().find(|(from, _)| {
-            s.starts_with(from) && !s[from.len()..].chars().next().is_some_and(in_name)
-        }) {
+        if let Some((from, to)) = moves
+            .iter()
+            .find(|(from, _)| s.strip_prefix(from).is_some_and(|rest| !name_goes_on(rest)))
+        {
             out.push_str(to);
             s = &s[from.len()..];
         }
