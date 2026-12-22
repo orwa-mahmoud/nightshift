@@ -527,9 +527,23 @@ pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
 
 /// The key of the waiting plan just written under the title `name`.
 fn key_of(site: &nightshift_infra::site::Site, name: &str) -> Result<String, PlansError> {
-    nightshift_infra::plans::called(site, name)
+    nightshift_infra::plans::taking(site, name)
         .map(|w| w.key)
         .ok_or(PlansError::Refused(None))
+}
+
+/// What the verbs call the plan a person named `name` for something to go into. A new plan whose
+/// name is another plan's folder is started first: by that name a verb would take the other one.
+pub(super) fn destination(project: &Path, name: &str) -> Result<String, PlansError> {
+    use nightshift_infra::plans::{taking, titled};
+    let site = site(project)?;
+    if titled(&site, name).is_some() || taking(&site, name).is_none() {
+        return Ok(name.to_owned());
+    }
+    let mut args = base("plan-new", project);
+    args.extend(["--name".to_owned(), name.to_owned()]);
+    run(project, &args)?;
+    key_of(&site, name)
 }
 
 /// What was done with a whole plan, or with where one of its items is.
@@ -583,7 +597,7 @@ pub fn manage(project: &Path, key: &str, body: &Value) -> Result<Managed, PlansE
             Ok(Managed::Deleted(kept))
         }
         "item" => {
-            let to = word("to")?;
+            let to = destination(project, &word("to")?)?;
             let mut args = base("plan-item", project);
             args.extend([word("item")?, "--from".to_owned(), key.to_owned()]);
             args.extend(["--to".to_owned(), to.clone()]);
@@ -819,6 +833,9 @@ pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansE
     {
         return Err(PlansError::Invalid);
     }
+    let plan_name = plan_name
+        .map(|name| destination(project, &name))
+        .transpose()?;
     let mut args = base("decide", project);
     args.extend([id.to_owned(), answer]);
     for (flag, v) in [

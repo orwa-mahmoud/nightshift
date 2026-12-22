@@ -792,3 +792,35 @@ fn a_shift_goes_on_under_a_title_of_any_script() {
         assert_eq!(code, 0, "{shift}: {said}");
     }
 }
+
+#[test]
+fn a_plan_is_started_by_its_own_name_and_never_in_place_of_another() {
+    let p = Project::new("again-named");
+    let list = |title: &str| PLAN.replace("Night Work", title);
+    for (folder, title) in [("c", "C#"), ("c-2", "C++"), ("old", "Old")] {
+        p.0.file(&format!("plans/{folder}/punch-list.md"), &list(title));
+    }
+    let start = |by: &str, name: &str| p.ns(&["start-shift", by, name, "--host", "claude"], None);
+    let starts = |by: &str, name: &str, shift: &str| {
+        let (said, code) = start(by, name);
+        assert_eq!(code, 0, "{name}: {said}");
+        assert!(
+            said.contains(&format!("ok shift {shift}\n")),
+            "{name}: {said}"
+        );
+    };
+    // The second Start of a plan goes on with its shift, by its folder and by its title.
+    for name in ["c", "c", "C#"] {
+        starts("--plan", name, "c");
+    }
+    assert!(p.0.project.join(".nightshift/plans/c-2").is_dir());
+    for name in ["c-2", "c-2", "C++"] {
+        starts("--plan", name, "c-shift-2");
+    }
+    starts("--plan", "c", "c");
+    // What named a plan by the folder it had, as a schedule does, still starts it.
+    let (said, code) = p.ns(&["plan", "rename", "old", "--to", "Café"], None);
+    assert_eq!(code, 0, "{said}");
+    starts("--plan", "old", "café");
+    starts("--shift", "cafe\u{301}", "café");
+}

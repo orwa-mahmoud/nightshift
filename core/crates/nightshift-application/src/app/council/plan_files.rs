@@ -77,10 +77,9 @@ impl PlanFiles for NsPlans {
         }
         Ok(nightshift_domain::layout::shifts(site.state())
             .iter()
-            .find(|shift| *shift == key)
-            .and_then(|shift| site.for_shift(shift).path("shift-identity"))
-            .and_then(|file| folders::identity_at(&file))
-            .map(|i| i.id))
+            .filter_map(|shift| Some((shift, folders::of_shift(&site, shift)?)))
+            .find(|(shift, plan)| plan.left(key) || plan.folders.is_empty() && *shift == key)
+            .map(|(_, plan)| plan.id))
     }
 
     fn key_of(&self, project: &Path, identity: &str) -> Result<Option<String>, String> {

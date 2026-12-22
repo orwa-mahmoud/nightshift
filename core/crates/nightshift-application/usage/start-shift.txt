@@ -43,11 +43,11 @@ identity finishes that shift instead of making a second one. A project on an ear
 refused with the migration command.
 
 A paused shift goes on in place: the same folder, worktrees, punch list and history. --shift names
-it by its folder. --plan finds it too, by its plan's identity, or by its name when one live shift
-alone has that name; with several the command lists them and starts none. A finished shift, every
-item of it done, is not started again: its plan written anew starts as another shift. A worktree
-whose folder is gone is made again on the shift's own branch; when that branch is gone too, or is
-checked out elsewhere, nothing starts and the refusal says so.
+it by its folder. --plan finds it too, by its plan's identity, or by its name or the folder its plan
+waited in when that means one live shift alone; with several the command lists them and starts none.
+A finished shift, every item of it done, is not started again: its plan written anew starts as
+another shift. A worktree whose folder is gone is made again on the shift's own branch; when that
+branch is gone too, or is checked out elsewhere, nothing starts and the refusal says so.
 
 The length a plan names counts from the shift's first start. A deadline that passed while the shift
 was paused is said and dropped, and the shift goes on without one. --hours, from now, or --until, a

@@ -90,7 +90,13 @@ fn act(a: &Args) -> Result<String, Refusal> {
         .path("lock")
         .and_then(|lock| PidLock::acquire(&lock, LOCK_TRIES))
         .ok_or_else(|| (1, "the lock is busy".to_owned()))?;
-    let plan = plans::find(&site, &a.plan)
+    // What cannot be undone happens only to a plan named as it is now.
+    let named = if a.action == "delete" {
+        plans::exact
+    } else {
+        plans::find
+    };
+    let plan = named(&site, &a.plan)
         .ok_or_else(|| (2, format!("no waiting plan is called {}", a.plan)))?;
     match a.action.as_str() {
         "rename" => rename(&site, &plan, &a.to),
@@ -114,7 +120,7 @@ fn text_of(site: &Site, plan: &Waiting) -> Result<String, Refusal> {
 
 /// The folder's name for a plan to be titled `name`, which no other plan may be called.
 fn free_key(site: &Site, plan: Option<&Waiting>, name: &str) -> Result<String, Refusal> {
-    if plans::called(site, name).is_some_and(|w| plan.is_none_or(|p| p.key != w.key)) {
+    if plans::titled(site, name).is_some_and(|w| plan.is_none_or(|p| p.key != w.key)) {
         return Err((2, format!("another plan is called {name}")));
     }
     plans::free_key(site, name, plan).ok_or_else(|| {

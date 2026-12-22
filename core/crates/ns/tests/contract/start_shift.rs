@@ -223,7 +223,8 @@ fn a_second_start_of_the_same_plan_finishes_its_shift_and_starts_no_other() {
     assert_eq!(shifts, ["night-work"], "{first}{again}");
     assert!(id.starts_with("id="), "{first}");
     assert_eq!(identity(&ns.join("shifts/night-work")), id);
-    let id = id.trim().trim_start_matches("id=").to_owned();
+    let id = id.lines().next().unwrap_or_default();
+    let id = id.trim_start_matches("id=").to_owned();
     let by_id = Command::new(env!("CARGO_BIN_EXE_ns"))
         .arg("start-shift")
         .args([

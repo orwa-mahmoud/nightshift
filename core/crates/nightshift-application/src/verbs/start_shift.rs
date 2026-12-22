@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use nightshift_domain::assignment_places::{Misread, Place, Placed};
-use nightshift_domain::naming::{same_title, slug};
+use nightshift_domain::naming::slug;
 use nightshift_domain::normal_form::composed;
 use nightshift_domain::plan::owner_template;
 use nightshift_domain::plan_records::HostSeat;
@@ -394,14 +394,13 @@ fn locate(site: &Site, o: &Opts) -> Result<Located, u8> {
     }
 }
 
-/// The live shifts of this clone called `name`, by their folder or their title, else those whose
-/// title gives the same folder name: those with work left, else the finished ones. A shift that
-/// shares its receipts with a team is only this clone's when its runtime folder is there.
+/// The live shifts of this clone started from the plan `name`, else those that may be: those with
+/// work left, else the finished ones. A shift that shares its receipts with a team is only this
+/// clone's when its runtime folder is there.
 fn live_copies(site: &Site, name: &str) -> Vec<String> {
-    let (folder, key) = (composed(name), slug(name));
     let shared = archive::site_shares(site, "receipts");
     let ns = site.state().root();
-    let (mut called, mut alike) = (Vec::new(), Vec::new());
+    let (mut started, mut maybe) = (Vec::new(), Vec::new());
     for r in nightshift_domain::layout::shifts(site.state()) {
         let Some(rel) = nightshift_domain::layout::shift_dir(site.state(), &r) else {
             continue;
@@ -420,13 +419,13 @@ fn live_copies(site: &Site, name: &str) -> Vec<String> {
             continue;
         }
         let title = shift_name(&fs::read_to_string(&f).unwrap_or_default());
-        if composed(&r) == folder || same_title(&title, name) {
-            called.push(r);
-        } else if r == key || slug(&title) == key {
-            alike.push(r);
+        match plans::was(site, &r, &title, name) {
+            Some(plans::Was::ThatPlan) => started.push(r),
+            Some(plans::Was::MaybeThatPlan) => maybe.push(r),
+            None => {}
         }
     }
-    let found = if called.is_empty() { alike } else { called };
+    let found = if started.is_empty() { maybe } else { started };
     let (left, done): (Vec<String>, Vec<String>) = found
         .into_iter()
         .partition(|r| !shift_history::done(&site.for_shift(r)));
@@ -437,12 +436,19 @@ fn live_copies(site: &Site, name: &str) -> Vec<String> {
     }
 }
 
+/// The live shift in the folder `name`, as the disk writes it.
+fn live_shift(site: &Site, name: &str) -> Option<String> {
+    nightshift_domain::layout::shifts(site.state())
+        .into_iter()
+        .find(|s| composed(s) == composed(name))
+}
+
 /// The live shift `--shift` names.
 fn named(site: &Site, o: &Opts) -> Result<Located, u8> {
     recover_moves(site)?;
-    let there = nightshift_domain::layout::shifts(site.state()).contains(&o.shift);
-    if there && site.layout().agent_field(&o.shift, "parent").is_none() {
-        return Ok(Located::Started(o.shift.clone()));
+    let there = live_shift(site, &o.shift);
+    if let Some(shift) = there.filter(|s| site.layout().agent_field(s, "parent").is_none()) {
+        return Ok(Located::Started(shift));
     }
     Err(super::refuse(
         &format!("shift no live shift named {}", o.shift),
@@ -645,7 +651,7 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<Option<Begun>, u8> {
     }
     // Chosen again under the lock: another plan of this title may have taken the first choice.
     let (dest, shift) = free_folder(site, &name)?;
-    w.ensure_identity(site).map_err(|e| {
+    w.leave_folder(site).map_err(|e| {
         super::refuse(
             &format!("plan could not give {} its identity: {e}", w.dir.display()),
             Some("check that .nightshift/ is writable, then run this again"),
@@ -1505,7 +1511,7 @@ fn named_list(site: &Site, o: &Opts) -> Option<(Site, String)> {
                 .pop()
         })?
     } else {
-        o.shift.clone()
+        live_shift(site, &o.shift)?
     };
     let own = site.for_shift(&shift);
     let text = own.path("punch-list").and_then(read)?;

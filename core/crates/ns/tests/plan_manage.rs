@@ -79,7 +79,7 @@ fn a_renamed_plan_keeps_its_identity_and_the_schedule_that_starts_it() {
     assert!(!place.at("plans/later").exists());
     assert_eq!(
         place.read("plans/bright-house/.plan-id"),
-        "id=0011223344556677\n"
+        "id=0011223344556677\nfolder=later\n"
     );
     assert_eq!(
         place.read("plans/bright-house/punch-list.md"),
@@ -192,6 +192,8 @@ fn two_titles_never_share_a_folder() {
         // The same title, its accent typed the other way.
         ("Café", "café"),
         ("Cafe\u{301}", "café"),
+        ("发布！", "发布"),
+        ("发布", "发布-2"),
     ] {
         let (code, said) = place.verb("plan-new", &["--name", title]);
         assert_eq!(code, 0, "{said}");
@@ -237,4 +239,47 @@ fn a_plan_an_earlier_release_named_is_found_and_its_links_follow_its_new_folder(
         "[menu](../plans/café-menu/punch-list.md) [plan](../plans/план-2)\n"
     );
     assert!(place.at("plans/план-2/punch-list.md").is_file());
+}
+
+#[test]
+fn a_plan_that_is_gone_never_gives_its_name_to_another() {
+    let place = Place::new("gone");
+    let list = |title: &str| PLAN.replace("Later", title);
+    place.file("plans/c-2/punch-list.md", &list("C++"));
+    place.file("plans/fix-api/punch-list.md", &list("Исправить API"));
+    for name in ["c", "C#", "api"] {
+        let (code, said) = place.ns(&["delete", name]);
+        assert_eq!(code, 2, "{name}: {said}");
+    }
+    assert_eq!(place.read("plans/c-2/punch-list.md"), list("C++"));
+    // By a folder it left, a plan is still found, and is not deleted.
+    let (code, said) = place.ns(&["rename", "fix-api", "--to", "Починить API"]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(place.ns(&["delete", "fix-api"]).0, 2);
+    let (code, said) = place.ns(&["duplicate", "fix-api", "--to", "Copy"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(place.at("plans/copy/punch-list.md").is_file());
+}
+
+#[test]
+fn leaving_the_plan_room_gives_no_plan_a_folder_another_has_just_left() {
+    let place = Place::new("left");
+    let list = |title: &str| PLAN.replace("Later", title);
+    place.file("plans/c/punch-list.md", &list("Rust"));
+    place.file("plans/c-2/punch-list.md", &list("C++"));
+    place.file("plans/a/punch-list.md", &list("B"));
+    place.file("plans/b/punch-list.md", &list("A"));
+    place.file("plans/план/punch-list.md", &list("Другой план"));
+    place.file(
+        "inbox/sketch.md",
+        "[c](../plans/c) [c++](../plans/c-2) [a](../plans/a) [b](../plans/b) [p](../plans/%D0%BF%D0%BB%D0%B0%D0%BD/punch-list.md)\n",
+    );
+    for verb in ["plan-enter", "plan-exit"] {
+        let (code, said) = place.verb(verb, &[]);
+        assert_eq!(code, 0, "{said}");
+    }
+    assert_eq!(
+        place.read("inbox/sketch.md"),
+        "[c](../plans/rust) [c++](../plans/c-2) [a](../plans/b-2) [b](../plans/a-2) [p](../plans/другой-план/punch-list.md)\n"
+    );
 }

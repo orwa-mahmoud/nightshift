@@ -197,7 +197,10 @@ pub fn to_plan(project: &Path, body: &Value) -> Result<Waiting, PlansError> {
     run(
         project,
         &["plan", &ids],
-        vec!["--plan".to_owned(), plan.trim().to_owned()],
+        vec![
+            "--plan".to_owned(),
+            super::plans::destination(project, plan.trim())?,
+        ],
     )?;
     waiting(project)
 }

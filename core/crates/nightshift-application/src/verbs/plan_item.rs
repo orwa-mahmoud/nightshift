@@ -16,7 +16,7 @@ use nightshift_domain::naming::{same_title, slug};
 use nightshift_domain::plan::{insert_items, split_items, Split};
 use nightshift_domain::punch::{item_ids, shift_name};
 use nightshift_infra::lock::PidLock;
-use nightshift_infra::plans::{called, find, start, Source};
+use nightshift_infra::plans::{find, start, taking, was, Source};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::workspace_root;
@@ -118,25 +118,23 @@ pub fn run(args: &[String]) -> u8 {
     }
 }
 
-/// The shift whose live punch list carries the plan's title or key `name`, or `workspace` when the
-/// one punch list does; `None` when the name is no live punch list.
+/// The live shift the plan `name` became, or `workspace` when the one punch list is that plan's;
+/// `None` when the name is no live punch list.
 fn live_run(site: &Site, name: &str) -> Option<String> {
-    let names = |s: &Site| {
+    let title = |s: &Site| {
         s.path("punch-list")
-            .filter(|p| is_plain_file(p))
+            .filter(|p| s.is_live() && is_plain_file(p))
             .and_then(|p| fs::read_to_string(p).ok())
             .map(|t| shift_name(&t))
-            .is_some_and(|title| same_title(&title, name) || slug(&title) == name)
     };
     if site.keeps_shifts() {
         return nightshift_domain::layout::shifts(site.state())
             .into_iter()
-            .find(|r| {
-                let run = site.for_shift(r);
-                run.is_live() && names(&run)
-            });
+            .find(|r| title(&site.for_shift(r)).is_some_and(|t| was(site, r, &t, name).is_some()));
     }
-    (site.is_live() && names(site)).then(|| "workspace".to_owned())
+    title(site)
+        .is_some_and(|t| same_title(&t, name) || slug(&t) == name)
+        .then(|| "workspace".to_owned())
 }
 
 fn refuse_live(name: &str, live: &str) -> Die {
@@ -208,7 +206,7 @@ fn resolve(a: &Args) -> Result<Plans, Die> {
             "list the waiting plans with ns plan-enter",
         ));
     };
-    let to = called(&site, &a.to);
+    let to = taking(&site, &a.to);
     if to.as_ref() == Some(&from) {
         return Err(hint(
             2,

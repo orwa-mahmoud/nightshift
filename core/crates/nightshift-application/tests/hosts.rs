@@ -4976,7 +4976,7 @@ fn a_changed_plan_refuses_dispatch_a_review_only_delegation_starts_nothing_and_a
 /// The project's plan at `key` titled `title`, and its folder's name after.
 fn retitled(computer: &Computer, key: &str, title: &str) -> String {
     let site = nightshift_infra::site::Site::open(&computer.root.join("harbor"), None).unwrap();
-    let plan = nightshift_infra::plans::called(&site, key).expect("the plan waits");
+    let plan = nightshift_infra::plans::exact(&site, key).expect("the plan waits");
     std::fs::write(plan.list(&site), COUNCIL_PLAN.replacen("night", title, 1)).unwrap();
     nightshift_infra::plans::follow_title(&site, &plan)
         .expect("the folder follows")
@@ -5045,11 +5045,36 @@ fn what_the_app_keeps_for_a_plan_goes_with_it_whoever_renames_it() {
         .move_board(&app.project, plan.as_str().unwrap(), &now)
         .unwrap();
     drop(store);
+    let now = retitled(&computer, &now, "रिलीज़ की रात");
     let app = boards_on(&computer, &plans);
     app.councils.load().expect("the councils load");
     app.boards.load().expect("the boards load");
-    let now = retitled(&computer, &now, "रिलीज़ की रात");
     holds(&app, &now);
+    let now = retitled(&computer, &now, "发布之夜");
+    holds(&app, &now);
+}
+
+#[test]
+fn a_started_plan_is_told_from_one_that_waits_under_the_same_words() {
+    let computer = Computer::new("plan-started");
+    computer.install_all();
+    project_with_a_run(&computer);
+    let folder = computer.root.join("harbor");
+    plan_folder(&computer, "c-2");
+    let site = nightshift_infra::site::Site::open(&folder, None).unwrap();
+    let waits = nightshift_infra::plans::exact(&site, "c-2").unwrap();
+    std::fs::write(waits.list(&site), COUNCIL_PLAN.replacen("night", "C++", 1)).unwrap();
+    let shift = folder.join(".nightshift/shifts/c");
+    std::fs::create_dir_all(&shift).unwrap();
+    std::fs::write(
+        shift.join("punch-list.md"),
+        COUNCIL_PLAN.replacen("night", "C#", 1),
+    )
+    .unwrap();
+    std::fs::write(shift.join(".plan-id"), "id=0011223344556677\n").unwrap();
+    let of = |key: &str| NsPlans.identity(&folder, key).unwrap();
+    assert_eq!(of("c").as_deref(), Some("0011223344556677"));
+    assert_eq!(of("c-2"), waits.identity(&site).map(|i| i.id));
 }
 
 #[test]

@@ -189,10 +189,17 @@ fn suggested(
         .map_err(PlansError::Unreadable)?
         .into_iter()
         .collect();
-    // An earlier release kept them by the plan's folder.
-    let kept = rows
-        .remove(&id)
-        .or_else(|| rows.remove(&format!("{project_id}/{key}")));
+    // An earlier release kept them by the plan's folder, which may have another name since.
+    let site = plans::site(project)?;
+    let left = nightshift_infra::plans::exact(&site, key).and_then(|w| w.identity(&site));
+    let folders = left.map_or_default(|i| i.folders);
+    let kept = std::iter::once(id.clone())
+        .chain(
+            std::iter::once(key)
+                .chain(folders.iter().map(String::as_str))
+                .map(|folder| format!("{project_id}/{folder}")),
+        )
+        .find_map(|row| rows.remove(&row));
     let Some(record) = kept else {
         return Ok(Vec::new());
     };
