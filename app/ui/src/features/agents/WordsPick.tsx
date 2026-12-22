@@ -3,6 +3,7 @@ import { AGENT_WORD } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
 import { MultiSelect } from "@mantine/core";
 import { withSaved } from "@shared/ui/choices";
+import { useClearButton } from "@shared/ui/use-clear-button";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -28,6 +29,7 @@ type Props = Readonly<{
 /** Words picked from the ones that are known. One that is not among them is a line of its own to choose, so a misspelled word is never taken for a new one. */
 export const WordsPick = ({ label, description, known, value, onChange, disabled = false }: Props) => {
   const { t } = useTranslation(NAMESPACES.agents);
+  const clearButtonProps = useClearButton({ label });
   const [search, setSearch] = useState("");
   const typed = search.trim();
   const isKnown = [...known, ...value].some((word) => word.toLowerCase() === typed.toLowerCase());
@@ -49,6 +51,7 @@ export const WordsPick = ({ label, description, known, value, onChange, disabled
       selectFirstOptionOnChange
       hidePickedOptions
       clearable
+      clearButtonProps={clearButtonProps}
     />
   );
 };

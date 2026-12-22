@@ -3,6 +3,7 @@ import { Anchor, Select } from "@mantine/core";
 import { MORE_PAGE_PATHS } from "@shared/more-pages";
 import { useSkills } from "@shared/skills/api";
 import { useSkillKeyGroups } from "@shared/skills/choices";
+import { useClearButton } from "@shared/ui/use-clear-button";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
@@ -11,6 +12,7 @@ import { Link } from "react-router";
 export const SkillField = ({ skill, onChange }: Readonly<{ skill: string; onChange: (skill: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   const { t: tCommon } = useTranslation();
+  const clearButtonProps = useClearButton({ label: t("form.skill") });
   const skills = useSkills();
   const groups = useSkillKeyGroups(skills.data);
   const isOther = skill !== "" && !groups.some(({ items }) => items.some((item) => item.value === skill));
@@ -40,6 +42,7 @@ export const SkillField = ({ skill, onChange }: Readonly<{ skill: string; onChan
       searchable
       selectFirstOptionOnChange
       clearable
+      clearButtonProps={clearButtonProps}
     />
   );
 };

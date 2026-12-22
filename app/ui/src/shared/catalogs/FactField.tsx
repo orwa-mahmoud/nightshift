@@ -2,6 +2,7 @@ import { NAMESPACES } from "@core/constants";
 import { ColorInput, NumberInput, Select, TextInput, useMantineTheme } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { type Choice, withSaved } from "../ui/choices";
+import { useClearButton } from "../ui/use-clear-button";
 import { CHECK_FACTS, choicesOf, COLOUR_FACT, isCheckFact, useFactWords } from "./words";
 
 /** The colours offered for a label; any other can be picked. */
@@ -24,6 +25,7 @@ export const FactField = ({ name, value, saved, options, error, onChange }: Read
   const words = useFactWords();
   const theme = useMantineTheme();
   const label = words.name(name);
+  const clearButtonProps = useClearButton({ label });
   if (name === COLOUR_FACT) {
     return <ColorInput label={label} description={t("factHelp.color")} value={theme.colors[value]?.[6] ?? value} onChange={onChange} format="hex" swatches={COLOURS} swatchesPerRow={6} />;
   }
@@ -43,6 +45,7 @@ export const FactField = ({ name, value, saved, options, error, onChange }: Read
       placeholder={t("form.choose")}
       // Only a check can be left out; any other fact is one the entry must have.
       clearable={isCheckFact(name)}
+      clearButtonProps={clearButtonProps}
       allowDeselect={false}
       searchable={options !== null}
       error={error}

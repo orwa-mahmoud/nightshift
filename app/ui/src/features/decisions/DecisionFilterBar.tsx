@@ -8,6 +8,7 @@ import { LabelFilters } from "@shared/labels/LabelFilters";
 import { keysOf, keysText, type Labelled } from "@shared/labels/use-labels";
 import { Button, Chip, Group, Select, SimpleGrid, Stack, TextInput } from "@mantine/core";
 import { type Choice, withSaved } from "@shared/ui/choices";
+import { useClearButtons } from "@shared/ui/use-clear-button";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { IconLayoutGrid, IconTable, IconX } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
@@ -50,6 +51,7 @@ interface Props {
 export const DecisionFilterBar = ({ filters, onChange, onClear, options, showProject }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const { t: tCommon } = useTranslation();
+  const clearButton = useClearButtons();
   const [words, setWords] = useState(filters.words);
   // The box follows the address when that changes under it: Back, a link, or Clear.
   useEffect(() => { setWords(filters.words); }, [filters.words]);
@@ -72,6 +74,7 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
         onChange({ [name]: value ?? "", ...(name === "project" ? { shift: "", item: "" } : {}), ...(name === "shift" ? { item: "" } : {}) });
       }}
       clearable
+      clearButtonProps={clearButton(t(`filters.${name}`))}
       searchable
       comboboxProps={IN_POPOVER}
     />

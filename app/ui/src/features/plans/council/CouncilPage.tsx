@@ -14,6 +14,7 @@ import { PageHeading } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import surfaces from "@shared/ui/surfaces.module.css";
+import { useClearButton } from "@shared/ui/use-clear-button";
 import { IconPencil, IconPlayerStop, IconPlus, IconUserMinus } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -57,6 +58,8 @@ const ParticipantRow = ({ projectId, participant, groups, changes, changing, onC
   const [label, setLabel] = useState(participant.label);
   const present = isPresent(participant);
   const changePress = changing ? tCommon("actions.close") : t("changeRoles");
+  const contextField = t("council.participants.contextOf", { label: participant.label });
+  const clearContext = useClearButton({ "aria-label": contextField });
   const placed = [
     ...(participant.groups.length === 0 ? [] : [t("council.participants.inGroups", { groups: participant.groups.join(", ") })]),
     ...(participant.context === null ? [] : [t("council.participants.told", { what: t(`council.settings.contexts.${participant.context}`) })]),
@@ -142,12 +145,13 @@ const ParticipantRow = ({ projectId, participant, groups, changes, changing, onC
             />
             <Select
               label={t("council.seat.context")}
-              aria-label={t("council.participants.contextOf", { label: participant.label })}
+              aria-label={contextField}
               placeholder={t("council.followsCouncil")}
               data={Object.values(COUNCIL_CONTEXTS).map((value) => ({ value, label: t(`council.settings.contexts.${value}`) }))}
               value={participant.context}
               onChange={(next) => { void call.run(() => changes.participant(participant.id, { context: oneOf(Object.values(COUNCIL_CONTEXTS), next) })); }}
               clearable
+              clearButtonProps={clearContext}
               style={{ flex: 1, minInlineSize: 140 }}
             />
           </Group>

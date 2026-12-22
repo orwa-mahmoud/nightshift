@@ -1,6 +1,7 @@
 import { NAMESPACES } from "@core/constants";
 import { type OptionsFilter, Select, Stack, Text } from "@mantine/core";
 import { withSaved } from "@shared/ui/choices";
+import { useClearButton } from "@shared/ui/use-clear-button";
 import { useTranslation } from "react-i18next";
 import { isZone, ownZone, zoneName, ZONES } from "./zones";
 
@@ -14,6 +15,7 @@ const byPlace: OptionsFilter = ({ options, search, limit }) => {
 export const ZoneField = ({ zone, onChange }: Readonly<{ zone: string; onChange: (zone: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   const { t: tCommon } = useTranslation();
+  const clearButtonProps = useClearButton({ label: t("form.timezone") });
   return (
     <Stack gap={4}>
       <Select
@@ -27,6 +29,7 @@ export const ZoneField = ({ zone, onChange }: Readonly<{ zone: string; onChange:
         searchable
         selectFirstOptionOnChange
         clearable
+        clearButtonProps={clearButtonProps}
       />
       {zone !== "" && !isZone(zone) && (
         <Text size="xs" c="orange" role="status">

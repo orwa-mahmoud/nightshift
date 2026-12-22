@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { seatOf } from "@contracts/agents";
+import { useClearButton } from "../ui/use-clear-button";
 import { ModelFlag } from "./ModelFlag";
 import { AGENTS_PAGE_PATHS } from "./paths";
 import { EFFORT_GAPS, type EffortGap } from "./use-efforts";
@@ -65,10 +66,11 @@ const useSearchable = () => {
 export const AgentSelect = ({ offer, onChange, empty, cannot, ...field }: SeatFieldProps & Readonly<{ empty: string; cannot: string }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const search = useSearchable();
+  const clearButtonProps = useClearButton(field);
   const description = offer.unread || offer.agents.length === 0 ? <NoAgentWords reading={offer.reading} unread={offer.unread} /> : empty;
   return (
     <Stack gap={4}>
-      <Select {...field} {...search} description={description} error={offer.agentFlag === AGENT_FLAGS.cannot ? cannot : undefined} data={offer.agents} value={offer.picked} onChange={(host) => { onChange(offer.withAgent(host ?? "")); }} clearable />
+      <Select {...field} {...search} description={description} error={offer.agentFlag === AGENT_FLAGS.cannot ? cannot : undefined} data={offer.agents} value={offer.picked} onChange={(host) => { onChange(offer.withAgent(host ?? "")); }} clearable clearButtonProps={clearButtonProps} />
       {offer.agentFlag === AGENT_FLAGS.gone && (
         <Flag>
           <WithAgentsPage host={undefined}>{t("seat.gone", { agent: offer.title })}</WithAgentsPage>
@@ -82,6 +84,7 @@ export const AgentSelect = ({ offer, onChange, empty, cannot, ...field }: SeatFi
 export const ModelSelect = ({ offer, onChange, placeholder, ...field }: SeatFieldProps) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const search = useSearchable();
+  const clearButtonProps = useClearButton(field);
   const { seat, modelGap, title } = offer;
   return (
     <Stack gap={4}>
@@ -95,6 +98,7 @@ export const ModelSelect = ({ offer, onChange, placeholder, ...field }: SeatFiel
         onChange={(model) => { onChange(offer.withModel(model ?? "")); }}
         disabled={field.disabled === true || offer.models.length === 0}
         clearable
+        clearButtonProps={clearButtonProps}
       />
       <ModelFlag seat={seat.model === "" ? null : seatOfParts(seat)} />
     </Stack>
@@ -104,6 +108,7 @@ export const ModelSelect = ({ offer, onChange, placeholder, ...field }: SeatFiel
 /** The effort a seat names, from those its model takes. */
 export const EffortSelect = ({ offer, onChange, placeholder, ...field }: SeatFieldProps) => {
   const { t } = useTranslation(NAMESPACES.agents);
+  const clearButtonProps = useClearButton(field);
   const { seat, effortGap, title } = offer;
   const description = (): ReactNode => {
     if (offer.picked === null) return t("seat.model.agentFirst");
@@ -120,6 +125,7 @@ export const EffortSelect = ({ offer, onChange, placeholder, ...field }: SeatFie
         onChange={(effort) => { onChange({ ...seat, effort: effort ?? "" }); }}
         disabled={field.disabled === true || offer.efforts.length === 0}
         clearable
+        clearButtonProps={clearButtonProps}
       />
       {offer.effortGone && <Flag>{t("seat.effort.gone", { effort: seat.effort })}</Flag>}
     </Stack>

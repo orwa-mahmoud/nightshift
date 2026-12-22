@@ -10,6 +10,7 @@ import { fillPath } from "@shared/api/paths";
 import { useFormat } from "@shared/format";
 import { recordFileUrl } from "@shared/records/paths";
 import { withKeys } from "@shared/ui/keys";
+import { useClearButton } from "@shared/ui/use-clear-button";
 import { STRATEGIES, type Strategy } from "@contracts/timeline";
 import classes from "./competitions.module.css";
 import { useSceneWords } from "./floor/floor-words";
@@ -129,6 +130,7 @@ const Choice = ({ projectId, shift, competition }: Readonly<{ projectId: string;
   const failure = useFailureText();
   const seatWords = useSeatWords(projectId);
   const queryClient = useQueryClient();
+  const clearCombined = useClearButton({ label: t("competition.with") });
   const made = competition.candidates.filter(isMade);
   const [open, setOpen] = useState(false);
   const [take, setTake] = useState<string | null>(null);
@@ -181,7 +183,7 @@ const Choice = ({ projectId, shift, competition }: Readonly<{ projectId: string;
       >
         <Stack gap="sm">
           <Select label={t("competition.take")} data={options} value={take} onChange={(value) => { setTake(value); setCombine(combine.filter((other) => other !== value)); }} allowDeselect={false} required autoFocus />
-          {options.length > 1 && <MultiSelect label={t("competition.with")} data={options.filter((option) => option.value !== take)} value={combine} onChange={setCombine} clearable />}
+          {options.length > 1 && <MultiSelect label={t("competition.with")} data={options.filter((option) => option.value !== take)} value={combine} onChange={setCombine} clearable clearButtonProps={clearCombined} />}
           <Textarea label={t("competition.why")} description={t("competition.whyHelp")} value={why} onChange={(event) => { setWhy(event.currentTarget.value); }} autosize minRows={2} required dir="auto" />
           {send.error !== null && (
             <Alert color="red" variant="light" role="alert">

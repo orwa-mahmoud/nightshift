@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import { useSessions } from "@shared/chat/api";
 import { type Choice, withSaved } from "@shared/ui/choices";
 import { IN_POPOVER } from "@shared/ui/in-popover";
+import { useClearButtons } from "@shared/ui/use-clear-button";
 import { ChoiceMenu } from "./ChoiceMenu";
 
 const WIDTH = 280;
@@ -87,6 +88,7 @@ export const SeatPicker = ({ seat, projectId, onChange }: Readonly<{ seat: ChatS
   const sessions = useSessions();
   const { agents } = useAgents();
   const title = useAgentTitle();
+  const clearButton = useClearButtons();
   // The models in the person's order for conversations, without the ones hidden or turned off, save the one in use.
   const offer = useSeatOffer({ host: seatText(seatFrom({ ...seat, model: null, effort: null })), model: seat.model ?? "", effort: seat.effort ?? "" }, { use: "chat", role: MODEL_ROLES.chat, projectId });
   const canChat = (host: string): boolean => {
@@ -128,6 +130,7 @@ export const SeatPicker = ({ seat, projectId, onChange }: Readonly<{ seat: ChatS
             searchable
             nothingFoundMessage={choices.models.length === 0 ? undefined : tCommon("states.noMatch")}
             clearable
+            clearButtonProps={clearButton(t("model"))}
           />
           <Select
             size="xs"
@@ -140,6 +143,7 @@ export const SeatPicker = ({ seat, projectId, onChange }: Readonly<{ seat: ChatS
             onChange={(value) => { move(choices.withEffort(value)); }}
             disabled={choices.efforts.length === 0}
             clearable
+            clearButtonProps={clearButton(t("effort"))}
           />
           {takesOwnEffort && offer.effortGone && <Text size="xs" c="orange" role="status">{tAgents("seat.effort.gone", { effort: offer.seat.effort })}</Text>}
           <Text size="xs" c="dimmed">{t("seatApart", { agent: title(seat.host) })}</Text>

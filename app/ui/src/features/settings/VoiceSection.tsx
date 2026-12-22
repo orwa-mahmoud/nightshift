@@ -7,6 +7,7 @@ import { useUpdateSettings } from "@shared/settings/use-settings";
 import { withSaved } from "@shared/ui/choices";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
+import { useClearButton } from "@shared/ui/use-clear-button";
 import { useSpeechLanguage, useVoiceEngine, useVoiceEngineIds, useVoices } from "@shared/voice/context";
 import { useLanguageName } from "@shared/voice/language-name";
 import { sameLanguage } from "@shared/voice/speech-language";
@@ -38,6 +39,8 @@ export const VoiceSection = ({ voice, call }: Readonly<Props>) => {
   const isGone = picked !== null && voices.length > 0 && !offered.some((candidate) => candidate.id === picked);
   const tags = new Set([...LANGUAGES.map((entry) => entry.code), ...voices.map((candidate) => candidate.language), ...(voice.language === null ? [] : [voice.language])]);
   const languages = [...tags].map((tag) => ({ value: tag, label: languageName(tag) })).sort((a, b) => a.label.localeCompare(b.label));
+  const voiceField = t("voice.settings.voice.label", { language: languageName(language) });
+  const clearVoice = useClearButton({ label: voiceField });
 
   return (
     <Section title={t("voice.settings.title")}>
@@ -95,7 +98,7 @@ export const VoiceSection = ({ voice, call }: Readonly<Props>) => {
           />
         )}
       </SettingRow>
-      <SettingRow label={t("voice.settings.voice.label", { language: languageName(language) })} hint={t("voice.settings.voice.hint")} alignTop>
+      <SettingRow label={voiceField} hint={t("voice.settings.voice.hint")} alignTop>
         {(labelId) => {
           if (engine.synthesizer === null || (offered.length === 0 && picked === null)) {
             return (
@@ -114,6 +117,7 @@ export const VoiceSection = ({ voice, call }: Readonly<Props>) => {
                 nothingFoundMessage={tCommon("states.noMatch")}
                 searchable
                 clearable
+                clearButtonProps={clearVoice}
                 data={withSaved(offered.map((candidate) => ({ value: candidate.id, label: candidate.onDevice ? candidate.name : t("voice.settings.voice.online", { name: candidate.name }) })), [picked], () => t("voice.settings.voice.goneName"))}
               />
               {isGone && (

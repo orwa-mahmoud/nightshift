@@ -9,6 +9,7 @@ import { IconArrowDown, IconArrowUp } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { withSaved } from "@shared/ui/choices";
+import { useClearButton } from "@shared/ui/use-clear-button";
 import { inTurnOrder, isPresent, nameIn, oneOf } from "./requests";
 
 /** The least a count can be; an empty input sets none. */
@@ -75,6 +76,7 @@ export const CouncilSettingsForm = ({ value, participants, capacity, onChange }:
   const { t: tCommon } = useTranslation();
   const title = useAgentTitle();
   const format = useFormat();
+  const clearEditor = useClearButton({ label: t("council.settings.editor") });
   const present = participants.filter(isPresent);
   const people = present.map((participant) => ({ value: participant.id, label: participant.label }));
   const named = present.length > 0;
@@ -181,6 +183,7 @@ export const CouncilSettingsForm = ({ value, participants, capacity, onChange }:
               value={editors[0] ?? null}
               onChange={(next) => { setEditing(COUNCIL_EDITING.one, next === null ? [] : [next]); }}
               clearable
+              clearButtonProps={clearEditor}
             />
           )}
           {editing === COUNCIL_EDITING.named && (

@@ -9,6 +9,7 @@ import { useAgents, useAgentTitle, useModelChoices } from "@shared/agents/use-ag
 import { EFFORT_GAPS, effortsOf } from "@shared/agents/use-efforts";
 import { useCharacters } from "@shared/characters/api";
 import { usePlainView } from "@shared/characters/characters";
+import { useClearButtons } from "@shared/ui/use-clear-button";
 import { useTranslation } from "react-i18next";
 import { GroupsField } from "./GroupsField";
 import { oneOf, type SeatDraft } from "./requests";
@@ -37,6 +38,7 @@ export const SeatFields = ({ projectId, seat, groups, onChange, name, isFirst = 
   const title = useAgentTitle();
   const choices = useModelChoices({ connections: true, needs: "chat", role: MODEL_ROLES.chat, projectId, keep: [seat.choice] });
   const plain = usePlainView();
+  const clearButton = useClearButtons();
   const characters = (useCharacters().data?.characters ?? []).filter((character) => !character.retired);
   const picked = seat.choice === null ? null : seatOf(seat.choice);
   const { efforts, gap } = effortsOf(agents, picked, "chat");
@@ -76,6 +78,7 @@ export const SeatFields = ({ projectId, seat, groups, onChange, name, isFirst = 
           onChange={(effort) => { onChange({ ...seat, effort }); }}
           disabled={efforts.length === 0}
           clearable
+          clearButtonProps={clearButton(t("council.seat.effortOf", place))}
           style={{ flex: 1, minInlineSize: 120 }}
         />
         <TextInput
@@ -102,6 +105,7 @@ export const SeatFields = ({ projectId, seat, groups, onChange, name, isFirst = 
           value={seat.context}
           onChange={(context) => { onChange({ ...seat, context: oneOf(Object.values(COUNCIL_CONTEXTS), context) }); }}
           clearable
+          clearButtonProps={clearButton(t("council.seat.contextOf", place))}
           style={{ flex: 1, minInlineSize: 140 }}
         />
         {!plain && (
@@ -115,6 +119,7 @@ export const SeatFields = ({ projectId, seat, groups, onChange, name, isFirst = 
             searchable
             nothingFoundMessage={characters.length === 0 ? t("council.seat.noCharacters") : tCommon("states.noMatch")}
             clearable
+            clearButtonProps={clearButton(t("council.seat.characterOf", place))}
             style={{ flex: 1, minInlineSize: 140 }}
           />
         )}

@@ -7,6 +7,7 @@ import { useActionClick } from "@shared/catalog/use-action-click";
 import { useLabelWords } from "@shared/labels/use-label-words";
 import { labelChoices } from "@shared/labels/use-labels";
 import { withSaved } from "@shared/ui/choices";
+import { useClearButtons } from "@shared/ui/use-clear-button";
 import { useUnsaved } from "@shared/ui/use-unsaved";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -42,6 +43,7 @@ export const DraftEditor = ({ projectId, draft, drafts, labels, onClose }: Reado
   const { setTyped, done, close, question } = useUnsaved(onClose);
   const saving = useActionClick(DRAFT_ACTIONS.save, done);
   const labelWords = useLabelWords(projectId);
+  const clearButton = useClearButtons();
   const now = JSON.stringify([kind, title, body, priority, tags, after]);
   const [start] = useState(now);
   useEffect(() => { setTyped(now !== start); }, [setTyped, now, start]);
@@ -75,11 +77,11 @@ export const DraftEditor = ({ projectId, draft, drafts, labels, onClose }: Reado
             <TextInput label={t("edit.title")} value={title} onChange={(event) => { setTitle(event.currentTarget.value); }} error={tried && titleNeeded ? t("edit.titleNeeded") : undefined} required dir="auto" data-autofocus />
             <Textarea label={t("edit.body")} description={t(`edit.bodyHint.${kind}`)} value={body} onChange={(event) => { setBody(event.currentTarget.value); }} autosize minRows={5} maxRows={16} dir="auto" />
             <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
-              <Select label={t("edit.priority")} placeholder={t("edit.none")} data={labelChoices(labels.priorities, [priority])} value={priority === "" ? null : priority} onChange={(value) => { setPriority(value ?? ""); }} nothingFoundMessage={labelWords("priorities")} clearable />
-              <MultiSelect label={t("edit.tags")} placeholder={tags.length === 0 ? t("edit.none") : ""} data={labelChoices(labels.tags, tags)} value={tags} onChange={setTags} nothingFoundMessage={labelWords("tags")} clearable searchable />
+              <Select label={t("edit.priority")} placeholder={t("edit.none")} data={labelChoices(labels.priorities, [priority])} value={priority === "" ? null : priority} onChange={(value) => { setPriority(value ?? ""); }} nothingFoundMessage={labelWords("priorities")} clearable clearButtonProps={clearButton(t("edit.priority"))} />
+              <MultiSelect label={t("edit.tags")} placeholder={tags.length === 0 ? t("edit.none") : ""} data={labelChoices(labels.tags, tags)} value={tags} onChange={setTags} nothingFoundMessage={labelWords("tags")} clearable clearButtonProps={clearButton(t("edit.tags"))} searchable />
             </SimpleGrid>
             {choices.length > 0 && (
-              <MultiSelect label={t("edit.after")} description={t("edit.afterHint")} placeholder={after.length === 0 ? t("edit.none") : ""} data={choices} value={after} onChange={setAfter} nothingFoundMessage={tCommon("states.noMatch")} clearable searchable />
+              <MultiSelect label={t("edit.after")} description={t("edit.afterHint")} placeholder={after.length === 0 ? t("edit.none") : ""} data={choices} value={after} onChange={setAfter} nothingFoundMessage={tCommon("states.noMatch")} clearable clearButtonProps={clearButton(t("edit.after"))} searchable />
             )}
             {saving.problem !== null && (
               <Alert color="red" variant="light" role="alert">
