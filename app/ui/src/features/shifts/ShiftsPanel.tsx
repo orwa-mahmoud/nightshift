@@ -97,7 +97,8 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       ),
     [choose, chosen, t],
   );
-  const archiveOne = useCallback((shift: ShiftSummary) => <ArchiveButton shift={shift} size="xs" loading={busy !== null && asked.some((one) => one.id === shift.id)} onArchive={() => { ask([shift]); }} />, [ask, asked, busy]);
+  // A paused shift is there to go on with: its own page and the tick beside it archive it.
+  const archiveOne = useCallback((shift: ShiftSummary) => isPaused(shift) ? null : <ArchiveButton shift={shift} size="xs" loading={busy !== null && asked.some((one) => one.id === shift.id)} onArchive={() => { ask([shift]); }} />, [ask, asked, busy]);
   const columns = useMemo(
     () => [
       { key: "pick", header: t("archiving.pick"), accessor: pick },
@@ -179,7 +180,7 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
     <QueryState isPending={read.isPending} error={read.error} hasData={read.data !== undefined} onRetry={() => void read.refetch()}>
       {shifts.length === 0 ? (
         <Stack gap="xs" align="center">
-          <StateView state={{ kind: "empty", message: whole.length === 0 ? t("empty") : t("emptyArchived") }} />
+          <StateView state={{ kind: "empty", message: whole.length === 0 ? t("empty") : t("emptyArchived"), action: { label: t("openPlans"), onClick: () => void navigate(projectTabPath(projectId, "plans")) } }} />
           {whole.length > 0 && (
             <Anchor component={Link} to={projectTabPath(projectId, "archive")} size="sm">
               {t("openArchive")}

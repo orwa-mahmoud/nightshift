@@ -40,7 +40,8 @@
     "messages": "消息",
     "changes": "更改了什么",
     "gates": "门禁",
-    "settings": "设置"
+    "settings": "设置",
+    "logTab": "发现项和日志"
   },
   "changes": {
     "range": "{{branch}}，自 {{base}} 起",
@@ -277,8 +278,6 @@
     "startToFinish": "从开始到结束"
   },
   "meta": {
-    "crew": "协调者：{{coordinator}}",
-    "agents": "其他智能体：{{hosts}}",
     "decisions_other": "已回答 {{answered}}/{{count}} 个决定",
     "branch": "分支",
     "branchDefault": "默认名称",
@@ -310,7 +309,7 @@
     "parts": {
       "summary": "做法与结果",
       "gates": "门禁结果",
-      "sessions": "会话",
+      "sessions": "时间和词元",
       "ran": "运行了什么",
       "criteria": "完成标准"
     },
@@ -359,7 +358,9 @@
       "interrupted": "被中断",
       "limit": "因用量限制停止",
       "ended": "已结束"
-    }
+    },
+    "morning": "晨间报告",
+    "none": "以下部分没有内容：{{sections}}"
   },
   "checks": {
     "results": {
@@ -399,7 +400,6 @@
     "first": "优先审阅",
     "recordedOrder": "班次自己的顺序",
     "suggestedOrder": "建议的顺序",
-    "nothingYet": "还没有可读的回执。",
     "kinds": {
       "failed": "失败",
       "needs-decision": "需要决定",
@@ -627,7 +627,7 @@
     "retry": "开启看守",
     "why": "原因：{{reason}}",
     "started": "班次已开始，智能体正在工作。",
-    "openShifts": "打开班次"
+    "openShift": "打开该班次"
   },
   "archiving": {
     "label": "归档",
@@ -635,7 +635,6 @@
     "titleMany": "归档所选班次（{{number}}）？",
     "aboutPaused": "你也可以不再继续，直接把这个班次归档。其中的内容不会丢失。",
     "aboutFinished": "这个班次已完成。归档会把它连同全部记录移到归档。",
-    "atWork": "它正在工作。先停止它，才能归档。",
     "before": "移到归档之前，仍未完成的内容会转交给项目：",
     "beforeMany": "移到归档之前，仍未完成的内容会转交给项目：",
     "items": "未完成条目（{{number}}）各自变成一份草稿。",
@@ -685,5 +684,6 @@
     "about": "Nightshift 无法判断谁在处理它，或无法完成停止，所以它既不能继续也不能结束。",
     "title": "重置这个班次？",
     "body": "它会停止，截止时间和临时标记会被删除。事项、回执、决定和工作都会保留，再次启动会从原处继续。"
-  }
+  },
+  "openPlans": "打开计划"
 }

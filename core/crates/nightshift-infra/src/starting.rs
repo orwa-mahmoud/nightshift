@@ -1,7 +1,10 @@
 //! One Start of a shift at a time: whoever prepares and launches it holds its start lock, so
 //! however many Starts come at the same moment, the first works it and the others find it at work.
 
+use std::path::{Path, PathBuf};
+
 use crate::lock::PidLock;
+use crate::process::{pid_alive, Alive};
 use crate::site::Site;
 
 /// How often the lock is tried, a fifth of a second apart: long enough for a Start to prepare the
@@ -23,30 +26,39 @@ pub enum Held {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Busy(pub String);
 
+/// The start lock of the site's shift. A layout without the folder keeps one shift, which its own
+/// lock and lease guard.
+fn lock_of(site: &Site) -> Option<PathBuf> {
+    let shift = site.selected_shift().filter(|s| !s.is_empty())?;
+    Some(site.path("starting")?.join(shift.replace('/', "-")))
+}
+
+/// The process that holds the lock `dir`, empty when none is named.
+fn holder(dir: &Path) -> String {
+    std::fs::read_to_string(dir.join("pid"))
+        .unwrap_or_default()
+        .trim()
+        .to_owned()
+}
+
+/// Whether a Start of the site's shift goes on at this moment.
+#[must_use]
+pub fn under_way(site: &Site) -> bool {
+    lock_of(site).is_some_and(|dir| pid_alive(&holder(&dir)) == Alive::Yes)
+}
+
 /// Take the start lock of the site's shift, after any Start of it that is under way.
 ///
 /// # Errors
 /// Another Start of the shift goes on.
 pub fn hold(site: &Site) -> Result<Held, Busy> {
-    let shift = site.selected_shift().unwrap_or_default();
-    // A layout without the folder keeps one shift, which its own lock and lease guard.
-    let Some(dir) = site
-        .path("starting")
-        .filter(|_| !shift.is_empty())
-        .map(|folder| folder.join(shift.replace('/', "-")))
-    else {
+    let Some(dir) = lock_of(site) else {
         return Ok(Held::ByItsStart);
     };
-    let holder = || {
-        std::fs::read_to_string(dir.join("pid"))
-            .unwrap_or_default()
-            .trim()
-            .to_owned()
-    };
-    if std::env::var(HELD_BY).is_ok_and(|pid| !pid.is_empty() && pid == holder()) {
+    if std::env::var(HELD_BY).is_ok_and(|pid| !pid.is_empty() && pid == holder(&dir)) {
         return Ok(Held::ByItsStart);
     }
     PidLock::acquire_for_long(&dir, TRIES)
         .map(Held::Taken)
-        .ok_or_else(|| Busy(holder()))
+        .ok_or_else(|| Busy(holder(&dir)))
 }

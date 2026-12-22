@@ -42,6 +42,8 @@ export const TeamSettings = () => {
   const seats = builders?.seats ?? [];
   const setAtOnce = (next: number | null) => { atOnce.send({ projectId, planKey: plan.key, atOnce: next }); };
   const { commits } = plan.team;
+  // Whose commits they are is a question only once there are Builders, or someone answered it.
+  const commitsMatter = (builders !== null && builders.atOnce > 0) || commits.source !== BUILT_IN;
   const buildersSay = () => {
     if (builders === null) return t("team.builders.says.contract");
     return builders.atOnce === 0 ? t("team.builders.says.none") : t("team.builders.says.some", { number: builders.atOnce });
@@ -92,9 +94,9 @@ export const TeamSettings = () => {
           <Text size="xs" c="dimmed">{seats.length === 0 ? t("team.models.any") : t("team.models.named")}</Text>
         </Stack>
       )}
-      <SettingRow label={t("team.commits.label")} choice={commits} says={t(`team.commits.says.${commits.value}`)}>
+      {commitsMatter && <SettingRow label={t("team.commits.label")} choice={commits} says={t(`team.commits.says.${commits.value}`)}>
         <Select aria-label={t("team.commits.label")} size="xs" w={280} data={Object.values(COMMIT_POLICIES).map((who) => ({ value: who, label: t(`team.commits.${who}`) }))} value={commits.value} onChange={(value) => { const who = Object.values(COMMIT_POLICIES).find((each) => each === value); if (who !== undefined) committing.send({ projectId, planKey: plan.key, commits: who }); }} allowDeselect={false} disabled={committing.pending} />
-      </SettingRow>
+      </SettingRow>}
       <Stack gap="xs" data-testid="plan-roles">
         <Text size="sm" fw={500}>{t("team.every.label")}</Text>
         <Text size="xs" c="dimmed">{t("team.every.hint")}</Text>

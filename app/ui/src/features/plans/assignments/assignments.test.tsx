@@ -210,7 +210,7 @@ describe("who works on an item of a plan", () => {
   });
 
   it("asks who would work as the start is asked for, so the window says what the start does", async () => {
-    plan = { ...plan, team: { coordinator: { host: "claude", model: "opus" }, builders: null, commits: { value: "builders", source: "built-in" } } };
+    plan = { ...plan, assigned: { ...plan.assigned, builder: 1 }, team: { coordinator: { host: "claude", model: "opus" }, builders: null, commits: { value: "builders", source: "built-in" } } };
     agents = [planAgent("coordinator", "claude", { model: own("opus") })];
     askedAgents = [planAgent("coordinator", "codex", { model: { value: "gpt-5", from: "command" }, problems: [{ kind: "no-plugin", from: "command", host: "codex", why: "codex has no Nightshift plugin" }] })];
     start();

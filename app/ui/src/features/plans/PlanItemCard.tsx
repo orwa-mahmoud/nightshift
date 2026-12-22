@@ -1,4 +1,5 @@
 import type { PlanItem, WorkSuggestion } from "@contracts/plans";
+import { ITEM_STATES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { classNames } from "@core/class-names";
 import { ActionIcon, Badge, Group, Menu, Paper, Spoiler, Stack, Text, Tooltip } from "@mantine/core";
@@ -71,9 +72,12 @@ export const PlanItemCard = ({ item, picked, suggestion }: Readonly<{ item: Plan
             <InlineText text={NUMBERED.test(item.title) ? item.title : `${String(item.number)}. ${item.title}`} />
           </Text>
           <Group gap={4} wrap="nowrap" style={{ flex: "none" }}>
-            <Badge variant="light" color={ITEM_STATE_COLOURS[item.state]}>
-              {tShifts(`item.${item.state}`)}
-            </Badge>
+            {/* A plan's items are to be done; only one that is not says so. */}
+            {item.state !== ITEM_STATES.open && (
+              <Badge variant="light" color={ITEM_STATE_COLOURS[item.state]}>
+                {tShifts(`item.${item.state}`)}
+              </Badge>
+            )}
             <Tooltip label={t("edit.item")}>
               <ActionIcon variant="subtle" size="sm" aria-label={`${t("edit.item")}: ${item.title}`} onClick={() => { setEditing("title"); }}>
                 <IconPencil size={14} />

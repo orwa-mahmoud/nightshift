@@ -1497,6 +1497,20 @@ fn named_list(site: &Site, o: &Opts) -> Option<(Site, String)> {
     Some((own, text))
 }
 
+/// The agent a shift goes on with when nobody names another now: `said`, the one its list names, else
+/// `ran`, the one that worked it. A list that names a host alone leaves that host the model and the
+/// effort it worked on.
+pub(crate) fn goes_on_with(said: Option<HostSeat>, ran: Option<HostSeat>) -> Option<HostSeat> {
+    match (said, ran) {
+        (Some(said), Some(ran))
+            if said.model.is_none() && said.effort.is_none() && said.host == ran.host =>
+        {
+            Some(ran)
+        }
+        (said, ran) => said.or(ran),
+    }
+}
+
 /// The start with the agent the plan's own `Main:` line comes to: the host, the model and the effort
 /// the command leaves out. What the command does say wins.
 fn with_main(mut o: Opts) -> Result<Opts, u8> {
@@ -1505,8 +1519,8 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
     // A shift that goes on goes on where it was worked.
     let ran = named
         .as_ref()
-        .and_then(|(own, _)| shift_records::recorded_host(own))
-        .filter(|host| hosts::known(host));
+        .and_then(|(own, _)| shift_records::coordinator_seat(own))
+        .filter(|seat| hosts::known(&seat.host));
     let is_named = !o.host.is_empty();
     let main = named.map(|(own, text)| {
         let (placed, misread) = cast::places_in(&own, &text);
@@ -1527,15 +1541,15 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
         )),
         Some((own, placed, None)) if is_said(&placed) => (own, placed),
         _ if is_named => return Ok(o),
-        _ if ran.is_some() => {
-            o.host = ran.unwrap_or_default();
-            return Ok(o);
-        }
         _ => {
-            return Err(usage_error(&format!(
-                "--host is required: the plan has no Main line. {}",
-                super::unknown_host()
-            )))
+            let Some(ran) = ran else {
+                return Err(usage_error(&format!(
+                    "--host is required: the plan has no Main line. {}",
+                    super::unknown_host()
+                )));
+            };
+            runs_on(&mut o, ran);
+            return Ok(o);
         }
     };
     let casting = Casting::of(&own).map_err(|why| unread(&why))?;
@@ -1567,10 +1581,22 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
     if !is_named {
         ok(&format!("main {said}"));
     }
-    o.host = seat.host;
-    o.model = seat.model.unwrap_or_default();
-    o.effort = seat.effort.unwrap_or_default();
+    let ran = ran.filter(|_| !is_named);
+    if let Some(seat) = goes_on_with(Some(seat), ran) {
+        o.host = seat.host;
+        o.model = seat.model.unwrap_or_default();
+        o.effort = seat.effort.unwrap_or_default();
+    }
     Ok(o)
+}
+
+/// The start on `seat`, with the model and the effort the command names over the seat's own.
+fn runs_on(o: &mut Opts, seat: HostSeat) {
+    o.host = seat.host;
+    if o.model.is_empty() && o.effort.is_empty() {
+        o.model = seat.model.unwrap_or_default();
+        o.effort = seat.effort.unwrap_or_default();
+    }
 }
 
 /// A shift whose items left are all stopped at their budget has nothing to work until its owner

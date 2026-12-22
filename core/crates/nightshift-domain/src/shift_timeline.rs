@@ -90,6 +90,8 @@ pub struct Records {
     pub pauses: Option<String>,
     pub resumes: Option<String>,
     pub marks: Option<String>,
+    /// The label of the item the shift's own worker has in hand, while it works.
+    pub in_hand: Option<String>,
     pub mornings: Vec<String>,
     /// Each decision's file name and text.
     pub decisions: Vec<(String, String)>,
@@ -317,6 +319,12 @@ impl Index {
         self.by_number(n)
     }
 
+    /// The item a usage record's label names: by its number, else by its title.
+    fn labelled(&self, label: &str) -> Option<&ShiftItem> {
+        self.named_by(label)
+            .or_else(|| self.items.iter().find(|i| i.title == label))
+    }
+
     /// The item an agent's line names; one the punch list no longer holds stands as it is written.
     fn agent_item(&self, line: &AgentLine) -> String {
         self.named_by(&line.item)
@@ -418,9 +426,31 @@ fn from_marks(text: Option<&str>, idx: &Index, into: &mut Vec<Draft>) {
         if kind != "tick" && !kind.is_empty() {
             continue;
         }
-        if let Some(item) = idx.named_by(label) {
+        if let Some(item) = idx.labelled(label) {
             into.push(Draft::at(Kind::ItemFinished, at, None).item(Some(item)));
         }
+    }
+}
+
+/// The item the shift's own worker has in hand, started when the last mark closed the work before
+/// it. While another agent is at work the worker coordinates, and has no item of its own.
+fn from_in_hand(records: &Records, idx: &Index, into: &mut Vec<Draft>) {
+    let agents = |kind| into.iter().filter(|d| d.kind == kind).count();
+    if records.ended.is_some() || agents(Kind::AgentJoined) > agents(Kind::AgentEnded) {
+        return;
+    }
+    let label = lines(records.in_hand.as_deref()).next().unwrap_or_default();
+    let since = lines(records.marks.as_deref())
+        .filter_map(|l| epoch(l.split('\t').next()))
+        .last();
+    let (Some(item), Some(since)) = (idx.labelled(label), since) else {
+        return;
+    };
+    let told = into.iter().any(|d| {
+        d.kind == Kind::ItemStarted && d.item_id.as_ref() == Some(&item.id) && d.epoch >= since
+    });
+    if !told {
+        into.push(Draft::at(Kind::ItemStarted, since, None).item(Some(item)));
     }
 }
 
@@ -751,6 +781,8 @@ pub fn build(records: &Records, kind_word: impl Fn(Kind) -> String) -> Vec<Momen
     from_workers(&records.workers, &idx, &mut drafts);
     from_mornings(&records.mornings, &mut drafts);
     from_ended(records.ended.as_deref(), &mut drafts);
+    let mut drafts = collapse(drafts);
+    from_in_hand(records, &idx, &mut drafts);
     let offset = drafts.iter().find_map(|d| d.offset).unwrap_or(0);
     let number = |d: &Draft| {
         d.item_id
@@ -1430,5 +1462,39 @@ mod tests {
                 (Kind::AgentEnded, Some(AgentRole::Review(1))),
             ]
         );
+    }
+
+    #[test]
+    fn the_item_in_hand_has_started_unless_another_agent_works_or_the_shift_ended() {
+        let list = "## Items\n- [x] **One.** <!-- id: w1ex -->\n- [ ] **Two.** <!-- id: n2co -->\n";
+        let records = Records {
+            punch_list: Some(list.into()),
+            marks: Some("1797924368\tarm\t\t\n1797924404\tOne.\t\ttick\n".into()),
+            in_hand: Some("Two.\n".into()),
+            ..Records::default()
+        };
+        let started = |records: &Records| -> Vec<(Option<String>, String)> {
+            build(records, |k| k.key().to_owned())
+                .iter()
+                .filter(|m| m.kind == Kind::ItemStarted)
+                .map(|m| (m.item_id.clone(), m.at.clone()))
+                .collect()
+        };
+        assert_eq!(
+            started(&records),
+            [(Some("n2co".into()), format_at(1_797_924_404, 0))]
+        );
+        let coordinating = Records {
+            shift_log: Some(
+                "2026-12-22 09:00 (UTC+00:00) · helper night-w1ex started on item w1ex\n".into(),
+            ),
+            ..records.clone()
+        };
+        assert_eq!(started(&coordinating), []);
+        let over = Records {
+            ended: Some("ended=1797924500\n".into()),
+            ..records
+        };
+        assert_eq!(started(&over), []);
     }
 }

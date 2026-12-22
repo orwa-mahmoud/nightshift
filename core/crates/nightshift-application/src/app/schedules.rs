@@ -784,7 +784,7 @@ impl Scheduler {
 /// # Errors
 /// A field is not one, no plugin, or `ns schedule` refused.
 pub fn add(place: &Place, fields: Option<&Value>) -> Result<(), ScheduleError> {
-    check_before_saving(&Wanted::with_fields(None, fields))?;
+    check_before_saving(&Wanted::with_fields(place.project.as_deref(), None, fields))?;
     let mut args = vec!["add".to_owned()];
     args.extend(field_flags(fields)?);
     ns(place, &args).map(drop)
@@ -808,7 +808,11 @@ pub fn act(
                 let at = Place::of(s);
                 s.id == id && at.person == place.person && at.project == place.project
             });
-            check_before_saving(&Wanted::with_fields(kept, body.get("fields")))?;
+            check_before_saving(&Wanted::with_fields(
+                place.project.as_deref(),
+                kept,
+                body.get("fields"),
+            ))?;
             args.extend(field_flags(body.get("fields"))?);
         }
         "pause" => match body.get("until") {

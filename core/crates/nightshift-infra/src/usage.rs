@@ -15,7 +15,7 @@ use crate::write;
 
 const SEGMENTS: &str = nightshift_domain::layout::SEGMENTS_FILE;
 const MARKS: &str = nightshift_domain::layout::MARKS_FILE;
-const ACTIVE: &str = "active";
+const ACTIVE: &str = nightshift_domain::layout::ACTIVE_FILE;
 const ITEM_START: &str = "item-start";
 
 fn missing() -> io::Error {

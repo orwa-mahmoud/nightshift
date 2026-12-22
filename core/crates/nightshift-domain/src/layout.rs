@@ -39,6 +39,8 @@ pub const FINDINGS_FILE: &str = "findings.jsonl";
 pub const SEGMENTS_FILE: &str = "segments.tsv";
 /// The file inside a shift's `usage` folder that holds its tick and arm marks.
 pub const MARKS_FILE: &str = "marks.tsv";
+/// The file inside a shift's `usage` folder that names the item its own worker has in hand.
+pub const ACTIVE_FILE: &str = "active";
 /// The file inside a shift's `usage` folder that holds its pauses and their reasons.
 pub const PAUSES_FILE: &str = "pauses.tsv";
 /// The file inside a shift's `usage` folder that holds the times work resumed.

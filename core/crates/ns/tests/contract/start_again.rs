@@ -8,6 +8,7 @@ use nightshift_infra::clock::epoch_now;
 use nightshift_infra::deadline;
 use nightshift_infra::lease::{claim_initial, Claimant};
 use nightshift_infra::process::{end_group, pid_alive, Alive, Signal};
+use nightshift_infra::shift_records::coordinator_seat;
 use nightshift_infra::site::Site;
 
 use crate::support::{execute, plugin_root, without_worker_marks, Fixture};
@@ -536,6 +537,29 @@ fn a_start_beside_a_running_worker_says_what_it_did_not_apply() {
         .parse()
         .expect("a moment");
     assert!((to - until - 6 * HOUR).abs() < 60, "{to} after {until}");
+    p.end_workers();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_stopped_shift_goes_on_with_the_model_it_was_worked_on() {
+    let p = Project::new("again-model");
+    p.placed();
+    let named = ["--background", "--model", "haiku", "--effort", "low"];
+    let (said, code) = p.start(&named);
+    assert_eq!(code, 0, "{said}");
+    p.stop();
+    p.end_workers();
+    let (said, code) = p.ns(
+        &["start-shift", "--shift", "night-work", "--background"],
+        None,
+    );
+    assert_eq!(code, 0, "{said}");
+    let runs_on = coordinator_seat(&p.site()).expect("who works it");
+    assert_eq!(
+        (runs_on.host.as_str(), runs_on.model, runs_on.effort),
+        ("claude", Some("haiku".to_owned()), Some("low".to_owned()))
+    );
     p.end_workers();
 }
 

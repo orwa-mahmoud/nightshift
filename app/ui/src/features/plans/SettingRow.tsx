@@ -40,7 +40,9 @@ export const SettingRow = ({ label, choice, says, children }: Readonly<{ label: 
       </Text>
       <Group gap="xs">{children}</Group>
       <Text size="xs" c="dimmed">
-        {says} {t(`shift.source.${choice.source}`)}
+        {/* A value nobody set needs no origin. */}
+        {says}
+        {choice.source !== "built-in" && ` ${t(`shift.source.${choice.source}`)}`}
       </Text>
     </Stack>
   );
