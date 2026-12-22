@@ -14,7 +14,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { DECISION_STATES, type DecisionState } from "@contracts/plans";
 import classes from "./decision-view.module.css";
-import { type Answer, AnswerForm, type AnswerFormState, decisionKey, type ProjectDecision, STATE_COLOURS } from "./answer";
+import { type Answer, AnswerForm, type AnswerFormState, decisionKey, itemWords, type ProjectDecision, STATE_COLOURS } from "./answer";
 import { wentTo } from "./went-to";
 
 /** A line a decision writes as `**Label:** text`: its default, how to undo it, any other choice it names. */
@@ -148,7 +148,7 @@ export const DecisionView = ({ decision, onAnswered, initial, form }: Readonly<{
           {t(`state.${decision.state}`)}
         </Badge>
         <Text size="xs" c="dimmed" style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
-          {[decision.projectName, decision.shift, decision.item, decision.created === "" ? "" : t("card.parkedOn", { when: format.dateTime(decision.created) })].filter((part) => part !== "").join(" · ")}
+          {[decision.projectName, decision.shift, itemWords(decision), decision.created === "" ? "" : t("card.parkedOn", { when: format.dateTime(decision.created) })].filter((part) => part !== "").join(" · ")}
         </Text>
       </Group>
       {parts.options.length > 0 && (

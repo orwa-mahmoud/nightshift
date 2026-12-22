@@ -3,10 +3,11 @@ import { DRAFT_PATHS } from "@contracts/drafts";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 
-export const useDrafts = (projectId: string) =>
-  useQuery({ queryKey: QUERY_KEYS.drafts(projectId), queryFn: ({ signal }) => getJson<DraftsResponse>(fillPath(DRAFT_PATHS.drafts, { projectId }), signal) });
+export const draftsQuery = (projectId: string) => queryOptions({ queryKey: QUERY_KEYS.drafts(projectId), queryFn: ({ signal }) => getJson<DraftsResponse>(fillPath(DRAFT_PATHS.drafts, { projectId }), signal) });
+
+export const useDrafts = (projectId: string) => useQuery(draftsQuery(projectId));
 
 /** Writes a draft, or changes the one `draftId` names. */
 export const saveDraft = async (projectId: string, draftId: string | null, fields: DraftFields): Promise<Draft> => {

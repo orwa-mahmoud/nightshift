@@ -114,6 +114,9 @@ const ProjectAttestation = ({ projectId }: Readonly<{ projectId: string }>) => {
   const [disputing, setDisputing] = useState<VerifiedAction | null>(null);
   useAttestationActions(projectId, verification.data, alerts.data, keys.data);
   const data = verification.data;
+  const unused = data?.actions.length === 0 && data.missingHistory.length === 0 && alerts.data?.actions.length === 0 && keys.data?.keys.length === 0;
+  if (verification.isPending || alerts.isPending || keys.isPending) return <StateView state={{ kind: "loading" }} />;
+  if (unused) return <KeysSection projectId={projectId} first />;
   return (
     <Stack gap="lg">
       <Group justify="space-between" wrap="wrap">
@@ -165,7 +168,8 @@ export const AttestationPage = () => {
   };
   return (
     <Stack gap="lg">
-      <PageHeading name={t("title")} trail={trail} info={t("intro")} />
+      <PageHeading name={t("title")} trail={trail} />
+      <Text size="sm">{t("intro")}</Text>
       <QueryState isPending={projects.isPending} error={projects.error} hasData={projects.data !== undefined} onRetry={() => void projects.refetch()}>
         {projectId === undefined ? (
           <StateView state={{ kind: "empty", message: t("noProjects") }} />

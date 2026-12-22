@@ -9,7 +9,7 @@
     "status": "Status",
     "labels": "Priority and tags"
   },
-  "empty": "No decision is waiting.",
+  "empty": "No decision is waiting. When a shift has a question only you can answer, it goes on with a default and leaves the question here.",
   "notices": "Notices",
   "noticesHint": "Information from the watchman. Nothing waits on these.",
   "noticesAll": "Show all {{count}}",
@@ -34,7 +34,7 @@
       "ignore": "Close it without a verdict. Nothing changes.",
       "answer": "Say it in your own words. The shift reads it."
     },
-    "why": "Why (the shift reads this)",
+    "why": "Why (optional, the shift reads this)",
     "do": {
       "approve": "Approve",
       "reject": "Reject the default",
@@ -149,7 +149,12 @@
     "approve": "Approve all",
     "later": "Do all later",
     "ignore": "Ignore all",
-    "failed": "{{number}} could not be answered and stay open. Try again."
+    "failed": "{{number}} could not be answered and stay open. Try again.",
+    "hints": {
+      "approve": "The default the shift chose stands for each of these.",
+      "later": "Each goes into a draft of its own for a later shift. Its default stays for now.",
+      "ignore": "These are closed without a verdict. Nothing else changes."
+    }
   },
   "walk": {
     "start": "Go one by one",
@@ -178,5 +183,8 @@
     },
     "cancel": "Keep the answer",
     "earlier": "Earlier answers"
+  },
+  "answeredHere": {
+    "all": "See all {{number}} answered"
   }
 }

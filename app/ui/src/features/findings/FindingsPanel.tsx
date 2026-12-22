@@ -1,6 +1,6 @@
 import type { ColumnInput } from "@adapttable/mantine";
 import { DESTINATION_KINDS } from "@contracts/delegation";
-import type { OpenFinding } from "@contracts/findings";
+import type { FindingDisposition, OpenFinding } from "@contracts/findings";
 import { NAMESPACES } from "@core/constants";
 import { toggled } from "@core/lists";
 import { Alert, Anchor, Button, Checkbox, Group, Stack, Text } from "@mantine/core";
@@ -61,6 +61,8 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
   const picked = chosen.flatMap((id) => findings.find((finding) => finding.id === id) ?? []);
   /** How many were just kept for later; zero says nothing. */
   const [kept, setKept] = useState(0);
+  /** What was just closed: how many, and what became of them. */
+  const [closed, setClosed] = useState<{ readonly number: number; readonly as: FindingDisposition } | null>(null);
   const keeping = useActionClick(FINDING_ACTIONS.keepMany);
   useNamedRecord((kind, id) => {
     if (kind !== DESTINATION_KINDS.finding || !findings.some((finding) => finding.id === id)) return false;
@@ -72,6 +74,7 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
   const keep = useCallback(
     (ids: readonly string[]) => {
       setKept(0);
+      setClosed(null);
       send({ projectId, findingIds: ids }, { onSuccess: (receipt) => { if (receipt.status === "executed") setKept(ids.length); } });
     },
     [projectId, send],
@@ -192,6 +195,11 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
           </Anchor>
         </Alert>
       )}
+      {closed !== null && (
+        <Alert color="teal" variant="light" role="status" withCloseButton onClose={() => { setClosed(null); }}>
+          {t(closed.number === 1 ? "closed" : "closedMany", { number: closed.number, as: t(`disposition.${closed.as}`) })}
+        </Alert>
+      )}
       {keeping.problem !== null && (
         <Alert color="red" variant="light" role="alert">
           {keeping.problem}
@@ -205,7 +213,18 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
         )}
       </QueryState>
       <RecordReader projectId={projectId} entries={entries} openKey={openKey} onOpen={setOpenKey} surface={READER_SURFACES.dialog} />
-      {closing.length > 0 && <CloseDialog projectId={projectId} findings={closing} onClose={() => { setClosing([]); }} />}
+      {closing.length > 0 && (
+        <CloseDialog
+          projectId={projectId}
+          findings={closing}
+          onClose={() => { setClosing([]); }}
+          onDone={(as) => {
+            setKept(0);
+            setClosed({ number: closing.length, as });
+            setClosing([]);
+          }}
+        />
+      )}
     </Stack>
   );
 };

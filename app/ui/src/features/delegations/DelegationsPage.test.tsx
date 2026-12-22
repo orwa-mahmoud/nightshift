@@ -65,10 +65,10 @@ describe("the delegations page", () => {
 
   it("grants and revokes only from the person's click, each carrying the person's header", async () => {
     open();
-    await userEvent.click(await screen.findByRole("button", { name: "Grant a delegation" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Let an agent act for you" }));
     const form = await screen.findByTestId("delegation-form");
-    await userEvent.click(within(form).getByRole("radio", { name: /Drafts/ }));
-    await userEvent.click(within(form).getByRole("button", { name: "Grant" }));
+    await userEvent.click(within(form).getByRole("radio", { name: /Prepares changes/ }));
+    await userEvent.click(within(form).getByRole("button", { name: "Allow" }));
     await waitFor(() => { expect(sent).toHaveLength(1); });
     expect(sent[0]).toMatchObject({ url: DELEGATION_PATHS.delegations, method: "POST", body: { representative: null, level: "draft", projects: [], actions: [], sessions: [], decisions: false, until: null } });
     expect(sent[0]?.headers.get(PERSON_CLICK_HEADER)).toBe("1");

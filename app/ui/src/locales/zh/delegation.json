@@ -1,6 +1,6 @@
 {
   "title": "委托",
-  "intro": "决定代表可以为你做什么：哪些项目、操作、对话和决定，权限到哪一级，有效到何时。在你授予之前，没有任何委托；撤销会立即生效，对已在排队的操作也是如此。没有委托时，智能体请求的每项更改都会等你处理。",
+  "intro": "与你对话的智能体在应用中做任何更改前都会先询问你。委托可以让某个智能体不经询问就做一部分更改：由谁做、做哪些更改、在哪些项目中、到什么时候，都由你决定。你可以随时撤销。",
   "who": {
     "requester": "请求者",
     "representative": "代表",
@@ -17,39 +17,39 @@
     "discard": "丢弃"
   },
   "form": {
-    "representative": "代表",
-    "level": "权限级别",
+    "representative": "谁可以代你操作",
+    "level": "可以做到什么程度",
     "projects": "项目",
     "everyProject": "所有项目",
-    "actions": "操作",
-    "everyAction": "该级别允许的所有操作",
-    "sessions": "可以转达消息的对话",
+    "actions": "更改",
+    "everyAction": "所有更改",
+    "sessions": "可以写入的对话",
     "everySession": "其项目中的所有对话",
-    "decisions": "可以回答搁置的决定",
+    "decisions": "可以代你回答决定",
     "until": "有效期至",
     "untilHint": "留空则一直有效，直到你撤销。"
   },
   "levels": {
     "read": {
-      "name": "仅指引",
-      "hint": "查找内容并为你指路，不做任何更改。"
+      "name": "只为你指路",
+      "hint": "查找内容并为你打开，不做任何更改。"
     },
     "draft": {
-      "name": "起草",
-      "hint": "准备好更改，由你自己发送。"
+      "name": "准备更改",
+      "hint": "每一项都由你自己发送。"
     },
     "approve": {
-      "name": "经你批准",
-      "hint": "你逐一允许后，执行所选操作。"
+      "name": "每次都询问你",
+      "hint": "你允许后才执行所选的每项更改。"
     },
     "execute": {
-      "name": "执行",
-      "hint": "替你执行所选操作，你可以随时接手。"
+      "name": "不经询问直接操作",
+      "hint": "替你执行所选更改，你可以随时接手。"
     }
   },
   "actions": {
-    "grant": "授予",
-    "grantNew": "授予委托",
+    "grant": "允许",
+    "grantNew": "让智能体代你操作",
     "change": "更改",
     "changeOf": "更改 {{name}} 的委托",
     "revoke": "撤销",
@@ -57,15 +57,15 @@
   },
   "list": {
     "label": "你的委托",
-    "empty": "没有任何委托。智能体请求的每项更改都会等你处理。",
+    "empty": "没有智能体会自行操作。它请求的每项更改都会等你处理。",
     "kept": "已撤销或已结束",
     "revokedAt": "于 {{at}} 撤销",
     "ended": "已结束",
     "projects": "项目：{{list}}",
-    "actions": "操作：{{list}}",
+    "actions": "更改：{{list}}",
     "sessions": "对话：{{list}}",
-    "decisionsYes": "可以回答搁置的决定",
-    "decisionsNo": "不回答搁置的决定",
+    "decisionsYes": "可以代你回答决定",
+    "decisionsNo": "不回答决定",
     "untilRevoked": "有效期到你撤销为止",
     "until": "有效期至 {{at}}",
     "columns": {

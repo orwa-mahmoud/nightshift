@@ -194,6 +194,27 @@ describe("the projects screen", () => {
     expect(screen.queryByTestId("found-projects")).not.toBeInTheDocument();
   });
 
+  it("adds the folder the box names, not the one listed below it", async () => {
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Add a project" }));
+    await screen.findAllByTestId("folder-row");
+    const box = screen.getByRole("textbox", { name: /Folder/ });
+    await userEvent.clear(box);
+    await userEvent.type(box, "/work/pier");
+    await userEvent.click(screen.getByRole("button", { name: "Add this folder" }));
+    await waitFor(() => { expect(posts).toContainEqual({ url: "/api/projects/add", body: { path: "/work/pier" } }); });
+  });
+
+  it("takes a ready project off the list once the person says so", async () => {
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "More for harbor" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Remove from the list" }));
+    const asked = await screen.findByRole("dialog", { name: "Remove harbor from the list?" });
+    expect(posts).toEqual([]);
+    await userEvent.click(within(asked).getByRole("button", { name: "Remove from the list" }));
+    await waitFor(() => { expect(posts).toContainEqual({ url: "/api/projects/remove", body: { projectId: "p1" } }); });
+  });
+
   it("removes a missing project from the list", async () => {
     start();
     await userEvent.click(await screen.findByRole("button", { name: "Remove from the list" }));

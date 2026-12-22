@@ -5174,6 +5174,18 @@ fn an_overview_counts_every_project_says_what_matters_most_and_names_the_one_it_
     let page = nightshift_application::app::overview::every_project().expect("the list reads");
     assert_eq!(page["projects"].as_array().unwrap().len(), 5);
     assert_eq!(page["unreadable"][0]["project"], "wreck");
+    // Settings nobody can read are said on the page, and what waits in the project still is.
+    let settings = computer.root.join("cove/.nightshift/rules.json");
+    std::fs::write(settings, "{ \"shift\": ").unwrap();
+    let page = nightshift_application::app::overview::every_project().expect("the list reads");
+    let damaged: Vec<(&Value, &Value)> = page["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["settingsDamaged"] == true)
+        .map(|p| (&p["project"], &p["openFindings"]["total"]))
+        .collect();
+    assert_eq!(damaged, [(&json!("cove"), &json!(1))]);
     std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
 }
 

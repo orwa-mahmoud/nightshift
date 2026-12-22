@@ -4,6 +4,7 @@ import { Button, Group, MultiSelect, Radio, Stack, Switch, Text, TextInput } fro
 import { useCatalog } from "@shared/catalog/context";
 import { useCharacters } from "@shared/characters/api";
 import { useSessions } from "@shared/chat/api";
+import { useChangeWords } from "@shared/delegation/change-words";
 import { useProjects } from "@shared/projects/use-projects";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -29,7 +30,13 @@ export const DelegationForm = ({ initial, granting, busy, onSave, onCancel }: Re
   const characters = (useCharacters().data?.characters ?? []).filter((character) => !character.retired || character.id === initial.representative);
   const projects = useProjects().data?.projects ?? [];
   const sessions = useSessions().data?.sessions ?? [];
-  const actionKeys = [...new Set([...catalog.list().map((entry) => entry.key), ...draft.actions])].sort((a, b) => a.localeCompare(b));
+  const says = useChangeWords();
+  // Actions that make the same change in a person's eyes are one choice; one the app has no words for is offered only while the delegation holds it.
+  const changes = new Map<string, readonly string[]>();
+  for (const key of new Set([...catalog.list().map((entry) => entry.key), ...draft.actions])) {
+    const words = says(key, draft.actions.includes(key) ? key : "");
+    if (words !== "") changes.set(words, [...(changes.get(words) ?? []), key]);
+  }
   const set = <K extends keyof DelegationDraft>(field: K, value: DelegationDraft[K]) => { setDraft((current) => ({ ...current, [field]: value })); };
   return (
     <Stack gap="sm" data-testid="delegation-form">
@@ -60,9 +67,9 @@ export const DelegationForm = ({ initial, granting, busy, onSave, onCancel }: Re
       <MultiSelect
         label={t("form.actions")}
         placeholder={draft.actions.length === 0 ? t("form.everyAction") : undefined}
-        data={actionKeys}
-        value={[...draft.actions]}
-        onChange={(value) => { set("actions", value); }}
+        data={[...changes.keys()].sort((a, b) => a.localeCompare(b))}
+        value={[...changes].filter(([, keys]) => keys.some((key) => draft.actions.includes(key))).map(([words]) => words)}
+        onChange={(value) => { set("actions", value.flatMap((words) => changes.get(words) ?? [])); }}
         searchable
         comboboxProps={{ withinPortal: false }}
       />

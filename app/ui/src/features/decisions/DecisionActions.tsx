@@ -16,7 +16,7 @@ import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { answerEach } from "./answer-each";
 import { oneByOnePath } from "./paths";
-import { readDecisions } from "./queries";
+import { decisionOf, readDecisions } from "./queries";
 import { toldOf } from "./told";
 import { answeredIn, begin, formOf, keepWalk, leftIn, type Step, stepped, STEPS, type Walk, walkNow } from "./walk";
 
@@ -86,7 +86,7 @@ export const DecisionActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBeha
         const projectId = requiredTextArgument(args, "projectId");
         const decisionId = requiredTextArgument(args, "decisionId");
         const key = `${projectId}-${decisionId}`;
-        const priority = args.priority === undefined ? null : labelKeyOf((await labelsOf(client, projectId)).priorities, textArgument(args.priority), "priority");
+        const priority = args.priority === undefined ? null : labelKeyOf((await labelsOf(client, projectId)).priorities, textArgument(args.priority), "priority", [(await decisionOf(client, projectId, decisionId))?.priority ?? null]);
         const fields: AnswerFields = { answer: args.answer as Answer, note: textArgument(args.note), plan: textArgument(args.plan), priority };
         const before = walkNow();
         if (onBehalf.agent !== null && before?.at === key) {
@@ -162,10 +162,12 @@ export const DecisionActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBeha
       },
       run: async (args) => {
         const projectId = requiredTextArgument(args, "projectId");
+        const decisionId = requiredTextArgument(args, "decisionId");
         const labels = await labelsOf(client, projectId);
-        const result = await setLabels(projectId, requiredTextArgument(args, "decisionId"), {
-          ...(args.priority === undefined ? {} : { priority: labelKeyOf(labels.priorities, textArgument(args.priority), "priority") }),
-          ...(args.tags === undefined ? {} : { tags: textListArgument(args.tags, "tags").map((tag) => labelKeyOf(labels.tags, tag, "tag")) }),
+        const decision = await decisionOf(client, projectId, decisionId);
+        const result = await setLabels(projectId, decisionId, {
+          ...(args.priority === undefined ? {} : { priority: labelKeyOf(labels.priorities, textArgument(args.priority), "priority", [decision?.priority ?? null]) }),
+          ...(args.tags === undefined ? {} : { tags: textListArgument(args.tags, "tags").map((tag) => labelKeyOf(labels.tags, tag, "tag", decision?.tags)) }),
         });
         await changed(projectId);
         return result;
@@ -241,7 +243,7 @@ export const DecisionActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBeha
           const now = shown === undefined ? "no decision" : `the decision ${shown.id}`;
           throw new Error(`the page shows ${now} now; read it with decision.step here`);
         }
-        const priority = args.priority === undefined ? undefined : labelKeyOf((await labelsOf(client, shown.projectId)).priorities, textArgument(args.priority), "priority");
+        const priority = args.priority === undefined ? undefined : labelKeyOf((await labelsOf(client, shown.projectId)).priorities, textArgument(args.priority), "priority", [shown.priority]);
         const walk = walkOpen();
         const key = decisionKey(shown);
         const form: AnswerFields = {

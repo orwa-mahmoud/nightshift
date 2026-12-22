@@ -7,16 +7,17 @@ import { HealthPanel } from "@features/health/HealthPanel";
 import { HistoryCleanup } from "@features/history/HistoryCleanup";
 import { HistoryPanel } from "@features/history/HistoryPanel";
 import { PlansPanel } from "@features/plans/PlansPanel";
+import { useProjectsNow } from "@features/projects/ProjectNow";
 import { ArchivePanel } from "@features/shifts/ArchivePanel";
 import { ShiftsPanel } from "@features/shifts/ShiftsPanel";
-import { Button, Stack } from "@mantine/core";
+import { Alert, Anchor, Button, Group, Stack, Text } from "@mantine/core";
 import { SESSION_PURPOSES, type SessionPurpose } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
 import { useChatPanel } from "@shared/chat/panel";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
 import { InPageBar, PageAction, PageHeading } from "@shared/ui/PageActions";
-import { FORMER_CATALOGS_TAB, isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, projectSetUpPath, PROJECTS_LIST_PATH, type ProjectTab } from "@shared/project-tabs";
+import { FORMER_CATALOGS_TAB, isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, projectSetUpPath, projectTabPath, PROJECTS_LIST_PATH, type ProjectTab } from "@shared/project-tabs";
 import { IconAdjustments, IconArchive, IconBug, IconStethoscope, IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus, IconNotes } from "@tabler/icons-react";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { Section } from "@shared/ui/Section";
@@ -42,6 +43,23 @@ const TAB_ICONS: Readonly<Record<ProjectTab, ReactNode>> = {
   settings: <IconAdjustments size={16} />,
 };
 
+/** What stands above every part of a project whose settings file cannot be used, but its Health, which says how to put it right. */
+const SettingsDamaged = ({ projectId }: Readonly<{ projectId: string }>) => {
+  const { t } = useTranslation(NAMESPACES.projects);
+  const now = useProjectsNow().of(projectId);
+  if (!now?.settingsDamaged) return null;
+  return (
+    <Alert color="orange" variant="light" data-testid="settings-damaged">
+      <Group gap="xs">
+        <Text size="sm">{t("damaged")}</Text>
+        <Anchor component={Link} to={projectTabPath(projectId, "health")} size="sm">
+          {t("damagedGo")}
+        </Anchor>
+      </Group>
+    </Alert>
+  );
+};
+
 /** One project: its shifts, plans, drafts, decisions, open findings, archive, history, health and settings, one view at a time; its catalogs have a page of their own. */
 export const ProjectPage = () => {
   const { t } = useTranslation();
@@ -54,6 +72,7 @@ export const ProjectPage = () => {
   const show = (next: ProjectTab) => { setSearch((current) => ({ ...Object.fromEntries(current), [PROJECT_TAB_PARAM]: next }), { replace: true }); };
   const { t: tHealth } = useTranslation(NAMESPACES.health);
   const { t: tChat } = useTranslation(NAMESPACES.chat);
+  const { t: tProjects } = useTranslation(NAMESPACES.projects);
   const panel = useChatPanel();
   const catalog = useCatalog();
   const purposes = [SESSION_PURPOSES.plan, SESSION_PURPOSES.shift, SESSION_PURPOSES.review] as const;
@@ -123,12 +142,30 @@ export const ProjectPage = () => {
       </Stack>
     );
   }
+  if (project?.state === PROJECT_STATES.missing) {
+    return (
+      <Stack gap="lg">
+        {heading}
+        <Stack gap="sm" align="center" data-testid="project-gone">
+          <StateView state={{ kind: "empty", message: tProjects("gone", { path: project.path }) }} />
+          <Button component={Link} to={PROJECTS_LIST_PATH}>
+            {tProjects("goneGo")}
+          </Button>
+        </Stack>
+      </Stack>
+    );
+  }
   // A saved link to the project's old catalogs tab opens the catalogs page.
   if (requested === FORMER_CATALOGS_TAB) return <Navigate to={CATALOGS_PAGE_PATHS.all} replace />;
   return (
     <QueryState isPending={projects.isPending} error={projects.error} hasData={projects.data !== undefined} onRetry={() => void projects.refetch()}>
       {project === undefined ? (
-        <StateView state={{ kind: "failed", message: t("project.missing") }} />
+        <Stack gap="sm" align="center">
+          <StateView state={{ kind: "empty", message: t("project.missing") }} />
+          <Button component={Link} to={PROJECTS_LIST_PATH}>
+            {tProjects("goneGo")}
+          </Button>
+        </Stack>
       ) : (
         <Stack gap="lg">
           {heading}
@@ -144,6 +181,7 @@ export const ProjectPage = () => {
               onClick={() => { void catalog.execute(clickCall("project.session", { purpose })).catch((error: unknown) => { reportError(error, "project.session"); }); }}
             />
           ))}
+          {tab !== "health" && <SettingsDamaged projectId={projectId} />}
           {tab === "shifts" && <ShiftsPanel projectId={projectId} />}
           {tab === "plans" && <PlansPanel projectId={projectId} />}
           {tab === "drafts" && <DraftsPanel projectId={projectId} />}
