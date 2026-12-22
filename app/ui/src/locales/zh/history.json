@@ -61,7 +61,8 @@
     "noProject": "没有这个名称的项目",
     "teammate": "团队成员",
     "allTeammates": "所有团队成员",
-    "noTeammate": "没有这个名字的人"
+    "noTeammate": "没有这个名字的人",
+    "pickDays": "请选择开始日期和结束日期。"
   },
   "entry": {
     "version": "版本 {{version}}",

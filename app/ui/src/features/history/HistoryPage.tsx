@@ -53,14 +53,14 @@ const useFilteredUsage = () => {
   };
   const any = Object.keys(narrowed).length > 0;
   const chosenOnly = useUsage(bounds !== undefined && any ? { ...bounds, ...narrowed } : undefined);
-  return { filter, choices, projects, teammates, unfiltered: period === PERIODS.all && !any, reversed: period === PERIODS.custom && bounds === undefined, usage: any ? chosenOnly : inPeriod };
+  return { filter, choices, projects, teammates, unfiltered: period === PERIODS.all && !any, noDays: bounds === undefined, reversed: bounds === undefined && from !== null && to !== null, usage: any ? chosenOnly : inPeriod };
 };
 
 /** Usage across every project: the totals, then one view at a time by project, model or teammate, for the period, project, teammate and model chosen. */
 export const HistoryPage = () => {
   const { t } = useTranslation(NAMESPACES.history);
   const format = useFormat();
-  const { filter, choices, projects, teammates: people, unfiltered, reversed, usage } = useFilteredUsage();
+  const { filter, choices, projects, teammates: people, unfiltered, noDays, reversed, usage } = useFilteredUsage();
   const data = usage.data;
   const teammates = people.length > 0;
   const views: View[] = teammates ? [VIEWS.projects, VIEWS.models, VIEWS.teammates] : [VIEWS.projects, VIEWS.models];
@@ -77,8 +77,8 @@ export const HistoryPage = () => {
       <InPageBar slot="sections">
         <ViewSwitch inBar label={t("title")} value={view} onChange={show} options={views.map((value) => ({ value, label: t(`views.${value}`), icon: icons[value] }))} />
       </InPageBar>
-      {reversed ? (
-        <StateView state={{ kind: "empty", message: t("filters.reversed") }} />
+      {noDays ? (
+        <StateView state={{ kind: "empty", message: t(reversed ? "filters.reversed" : "filters.pickDays") }} />
       ) : (
         <QueryState isPending={usage.isPending} error={usage.error} hasData={data !== undefined} onRetry={() => void usage.refetch()}>
           {data !== undefined && unfiltered && entries.length === 0 && <StateView state={{ kind: "empty", message: t("nothingYet") }} />}

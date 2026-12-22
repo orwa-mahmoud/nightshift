@@ -61,7 +61,8 @@
     "noProject": "No project by that name",
     "teammate": "Teammate",
     "allTeammates": "All teammates",
-    "noTeammate": "Nobody by that name"
+    "noTeammate": "Nobody by that name",
+    "pickDays": "Pick the first and the last day."
   },
   "entry": {
     "version": "Version {{version}}",

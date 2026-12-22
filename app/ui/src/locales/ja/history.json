@@ -61,7 +61,8 @@
     "noProject": "その名前のプロジェクトはありません",
     "teammate": "チームメンバー",
     "allTeammates": "すべてのチームメンバー",
-    "noTeammate": "その名前の人はいません"
+    "noTeammate": "その名前の人はいません",
+    "pickDays": "開始日と終了日を選んでください。"
   },
   "entry": {
     "version": "バージョン {{version}}",

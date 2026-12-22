@@ -61,7 +61,8 @@
     "noProject": "इस नाम का कोई प्रोजेक्ट नहीं",
     "teammate": "टीम का सदस्य",
     "allTeammates": "टीम के सभी सदस्य",
-    "noTeammate": "इस नाम का कोई नहीं"
+    "noTeammate": "इस नाम का कोई नहीं",
+    "pickDays": "पहला और आख़िरी दिन चुनें।"
   },
   "entry": {
     "version": "संस्करण {{version}}",

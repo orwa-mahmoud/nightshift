@@ -177,15 +177,13 @@
   display: none;
 }
 
+.barTools > .barGroup { flex: none; }
+
 /* Where the bar is one line, a page's sections give way first: they scroll, and the tools after them stay in view. */
 @media (min-width: 601px) {
-  .barTools { overflow-x: visible; }
-
-  .barTools > .barGroup { flex: none; }
-
   .barTools > .barSections {
     flex: 0 1 auto;
-    min-width: 0;
+    min-width: 10em;
     overflow-x: auto;
     scrollbar-width: none;
   }

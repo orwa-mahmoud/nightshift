@@ -61,7 +61,8 @@
     "noProject": "لا مشروع بهذا الاسم",
     "teammate": "عضو الفريق",
     "allTeammates": "كل أعضاء الفريق",
-    "noTeammate": "لا أحد بهذا الاسم"
+    "noTeammate": "لا أحد بهذا الاسم",
+    "pickDays": "اختر اليوم الأول واليوم الأخير."
   },
   "entry": {
     "version": "الإصدار {{version}}",
