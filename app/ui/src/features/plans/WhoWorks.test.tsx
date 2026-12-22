@@ -110,6 +110,23 @@ describe("who works on what in a plan", () => {
     await waitFor(() => { expect(edits).toEqual([{ op: "agent", at: "any-builder", to: { host: "claude", model: "opus" } }]); });
   });
 
+  it("asks before switching the Builders off takes the ones it names out of the plan", async () => {
+    start();
+    await userEvent.click(await screen.findByRole("radio", { name: "Who works" }));
+    const switchOff = async () => {
+      await userEvent.click(within(await screen.findByTestId("team-settings")).getByRole("combobox", { name: "Builders" }));
+      await userEvent.click(await screen.findByRole("option", { name: "None: the Coordinator builds" }));
+      return screen.findByRole("dialog", { name: "Take named agents out of the plan?" });
+    };
+    const first = await switchOff();
+    expect(first).toHaveTextContent("Builder for any item, 1");
+    await userEvent.click(within(first).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+    expect(edits).toEqual([]);
+    await userEvent.click(within(await switchOff()).getByRole("button", { name: "Take them out" }));
+    await waitFor(() => { expect(edits).toEqual([{ op: "at-once", atOnce: 0 }]); });
+  });
+
   it("keeps an agent to the models that are signed in and on, and reads a team as it says it", async () => {
     const catalog = start();
     await screen.findByTestId("plan-order");

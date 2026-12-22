@@ -13,6 +13,7 @@ import { usePlanInHand } from "./assignments/context";
 import { Fallbacks, numbered } from "./assignments/Fallbacks";
 import { useLine } from "./assignments/use-line";
 import { useReturnFocus } from "./assignments/use-return-focus";
+import { useTakeOut } from "./assignments/use-take-out";
 import { Count, SettingRow } from "./SettingRow";
 
 const [FROM_PLAN, , BUILT_IN] = SHIFT_CHOICE_SOURCES;
@@ -21,7 +22,7 @@ const HELP = { none: "none", some: "some" } as const;
 const FIRST_BUILDERS = 2;
 
 /** Whether a plan asks for Builders, as the picker says it; null while it leaves that to its contract. */
-const helpChosen = (builders: PlanBuilders | null): string | null => {
+const helpChosen = (builders: PlanBuilders | null): (typeof HELP)[keyof typeof HELP] | null => {
   if (builders === null) return null;
   return builders.atOnce === 0 ? HELP.none : HELP.some;
 };
@@ -41,8 +42,21 @@ export const TeamSettings = () => {
   const { list, askFocus } = useReturnFocus(pending);
   const clearBuilders = useClearButton({ "aria-label": t("team.builders.label") });
   const { builders } = plan.team;
+  const help = helpChosen(builders);
+  /** What the field shows: what the plan says, also after a choice that was let go or not written. */
+  const helpWords = help === null ? "" : t(`team.builders.${help}`);
   const seats = builders?.seats ?? [];
+  const { askFirst, question } = useTakeOut(projectId);
   const setAtOnce = (next: number | null) => { atOnce.send({ projectId, planKey: plan.key, atOnce: next }); };
+  const pickHelp = (picked: string | null) => {
+    if (picked === HELP.some) {
+      setAtOnce(Math.max(builders?.atOnce ?? 0, FIRST_BUILDERS));
+      return;
+    }
+    // A plan that asks for no Builders, or leaves them to its contract, names none.
+    const named = numbered(seats.map(({ seat }) => seat)).flatMap(({ said, entry }) => (said === null ? [] : [{ line: { place: PLAN_PLACES.anyBuilder, entry }, said }]));
+    askFirst(named, () => { setAtOnce(picked === HELP.none ? 0 : null); });
+  };
   const { commits } = plan.team;
   // Whose commits they are is a question only once there are Builders, or someone answered it.
   const commitsMatter = (builders !== null && builders.atOnce > 0) || commits.source !== BUILT_IN;
@@ -64,12 +78,10 @@ export const TeamSettings = () => {
           size="xs"
           w={280}
           data={[{ value: HELP.none, label: t("team.builders.none") }, { value: HELP.some, label: t("team.builders.some") }]}
-          value={helpChosen(builders)}
+          value={help}
+          searchValue={helpWords}
           placeholder={t("team.builders.contract")}
-          onChange={(value) => {
-            const next = value === HELP.none ? 0 : Math.max(builders?.atOnce ?? 0, FIRST_BUILDERS);
-            setAtOnce(value === null ? null : next);
-          }}
+          onChange={pickHelp}
           clearable
           clearButtonProps={clearBuilders}
           allowDeselect={false}
@@ -111,6 +123,7 @@ export const TeamSettings = () => {
         <Fallbacks item={null} entries={plan.roles.fallback} />
       </Stack>
       {failed !== null && <StateView state={{ kind: "failed", message: failed }} />}
+      {question}
     </Stack>
   );
 };

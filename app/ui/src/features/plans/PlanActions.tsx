@@ -309,12 +309,12 @@ export const PlanActions = () => {
       ...(args.count === undefined ? {} : { count: Number(args.count) }),
     };
   });
-  useEdit(PLAN_ACTIONS.atOnce, ACTION_KINDS.write, "Set how many Builders of a waiting plan may work at the same time; the named ones stay. 0 is no Builders, and null leaves it to the contract.", { atOnce: { type: ["integer", "null"], minimum: 0 } }, ["atOnce"], (args) => ({ op: "at-once", atOnce: args.atOnce === null ? null : Number(args.atOnce) }));
+  useEdit(PLAN_ACTIONS.atOnce, ACTION_KINDS.write, "Set how many Builders of a waiting plan may work at the same time; the named ones stay. 0 is no Builders, and null leaves it to the contract: both take the named ones out.", { atOnce: { type: ["integer", "null"], minimum: 0 } }, ["atOnce"], (args) => ({ op: "at-once", atOnce: args.atOnce === null ? null : Number(args.atOnce) }));
   useEdit(PLAN_ACTIONS.commits, ACTION_KINDS.write, "Choose who commits what the Builders of a waiting plan make: the Builders as they work, or the Coordinator on the same branches once it reviewed them. Null takes the choice off.", { commits: { type: ["string", "null"], enum: [...Object.values(COMMIT_POLICIES), null] } }, ["commits"], (args) => ({ op: "commits", commits: Object.values(COMMIT_POLICIES).find((who) => who === args.commits) ?? null }));
   useEdit(
     PLAN_ACTIONS.compete,
     ACTION_KINDS.write,
-    "Set an item's competition in a waiting plan: how many candidates are made of it, who builds each, who judges them and how the winner is found. One left out stays; a count of 1 builds the item once.",
+    "Set an item's competition in a waiting plan: how many candidates are made of it, who builds each, who judges them and how the winner is found. One left out stays. A lower count takes the named Builders of the candidates past it out, and a count of 1 builds the item once and takes the Judges out too.",
     {
       item: ITEM,
       count: { type: "integer", minimum: 1, maximum: CANDIDATES_MAX },

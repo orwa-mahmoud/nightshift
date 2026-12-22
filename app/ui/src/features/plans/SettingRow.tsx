@@ -6,13 +6,15 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 /** A whole number that is saved when the person leaves the field or presses Enter. One that cannot be saved stays as it was typed, with what to type. */
-export const Count = ({ label, value, unit, min = 1, max, saving, onSave }: Readonly<{
+export const Count = ({ label, value, unit, min = 1, max, autoFocus = false, saving, onSave }: Readonly<{
   label: string;
   value: number;
   unit: string;
   min?: number;
   /** The most it can be; left out, there is no most. */
   max?: number;
+  /** Takes the focus as it appears, when it stands where another field had it. */
+  autoFocus?: boolean;
   /** A change is on its way. */
   saving: boolean;
   onSave: (value: number) => void;
@@ -27,6 +29,7 @@ export const Count = ({ label, value, unit, min = 1, max, saving, onSave }: Read
       w={120}
       min={min}
       {...(max === undefined ? {} : { max })}
+      autoFocus={autoFocus}
       clampBehavior="none"
       allowDecimal={false}
       allowNegative={false}

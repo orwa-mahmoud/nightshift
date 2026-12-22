@@ -874,11 +874,7 @@
         "person": "When the vote finds no winner, as in a {{half}}–{{half}} tie, the Coordinator compares the evidence and recommends one to you."
       }
     },
-    "takeOut": {
-      "title": "Take named agents out of the plan?",
-      "body": "With this change the plan has no place for: {{who}}.",
-      "go": "Take them out"
-    }
+    "takeOut": {}
   },
   "repositories": {
     "label": "Works in",
@@ -1677,5 +1673,10 @@
   "gone": {
     "body": "This project has no plan waiting under this name. It may have been started as a shift, renamed or deleted.",
     "openPlans": "Open the plans"
+  },
+  "takeOut": {
+    "title": "Take named agents out of the plan?",
+    "body": "With this change the plan has no place for: {{who}}.",
+    "go": "Take them out"
   }
 }
