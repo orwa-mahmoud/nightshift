@@ -9,6 +9,9 @@ use crate::shift_folder::CLAIM;
 use crate::site::Site;
 use crate::write;
 
+/// The field of a claim that names no shift id: the live shift that made it.
+const CLAIMED_FOR: &str = "shift";
+
 /// A nested path under the state folder, refused when any part is empty, hidden or a link, an
 /// existing part is not a folder, or the deepest existing part resolves outside the state folder.
 #[must_use]
@@ -92,17 +95,17 @@ pub(crate) fn unclaimed(dir: &Path) -> bool {
 /// The folder under `root` a shift gets by `layout`, claimed for it with a `.shift-id` record:
 /// a name another shift holds takes `-shift-2`, `-shift-3` and so on, and a shift filed again
 /// comes back to its own, by its id alone: a shift whose id is not known yet never takes a
-/// folder another shift claimed, whatever their names and dates. A candidate that is a link or
-/// not a folder is returned as it is, for the caller to refuse. `tag` ends the name on a site
-/// that shares its records.
+/// folder another shift claimed, whatever their names and dates, and its claim says which live
+/// shift `run` made it. A candidate that is a link or not a folder is returned as it is, for the
+/// caller to refuse. `tag` ends the name on a site that shares its records.
 ///
 /// # Errors
 /// A folder or its record could not be written.
-pub fn named_dir(
+fn named_dir(
     root: &Path,
     layout: &str,
     date: &str,
-    id: &str,
+    (id, run): (&str, Option<&str>),
     name: &str,
     tag: &str,
 ) -> std::io::Result<PathBuf> {
@@ -113,32 +116,44 @@ pub fn named_dir(
     if !tag.is_empty() {
         base = format!("{base}-{tag}");
     }
-    let claim = |dir: &Path| write::replace(&dir.join(CLAIM), &format!("{id}\n"));
+    let text = run.map_or_else(
+        || format!("{id}\n"),
+        |run| format!("{id}\n{CLAIMED_FOR}={run}\n"),
+    );
+    let claim = |dir: &Path| write::replace(&dir.join(CLAIM), &text);
     let mut dir = root.join(&base);
     let mut n = 1;
     loop {
         if is_link(&dir) || (dir.exists() && !dir.is_dir()) {
             return Ok(dir);
         }
-        if !dir.exists() {
+        if !dir.exists() || unclaimed(&dir) {
             fs::create_dir_all(&dir)?;
             claim(&dir)?;
             return Ok(dir);
         }
-        let owner = match shift_id_of(&dir) {
-            Some(o) => Some(o),
-            None if unclaimed(&dir) => {
-                claim(&dir)?;
-                Some(id.to_owned())
-            }
-            None => None,
-        };
-        if id != "unknown" && owner.as_deref() == Some(id) {
+        if id != "unknown" && shift_id_of(&dir).as_deref() == Some(id) {
             return Ok(dir);
         }
         n += 1;
         dir = root.join(format!("{base}-shift-{n}"));
     }
+}
+
+/// The archive folder the live shift `run` took while its records gave no id, as a filing that
+/// stopped before the first record moved leaves it: it holds nothing but that claim.
+fn begun_for(root: &Path, run: &str) -> Option<PathBuf> {
+    let mut dirs: Vec<PathBuf> = fs::read_dir(root)
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .collect();
+    dirs.sort();
+    dirs.into_iter().find(|dir| {
+        !is_link(dir)
+            && crate::records::field(&dir.join(CLAIM), CLAIMED_FOR).as_deref() == Some(run)
+            && !crate::shift_folder::holds_records(dir)
+    })
 }
 
 /// Whether Git shares this record of the site: the site keeps its own `.gitignore`, sits inside a
@@ -194,13 +209,15 @@ pub fn share_tag() -> String {
 }
 
 /// The folder one shift is filed into: the one it claimed at an earlier ending, whatever day that
-/// was and whatever it was called then, else a new one named by the archive layout.
+/// was and whatever it was called then, or at a filing that stopped before anything moved, else a
+/// new one named by the archive layout.
 ///
 /// # Errors
 /// The archive root is refused or the folder could not be claimed.
 pub fn archive_dir(site: &Site, date: &str, id: &str, name: &str) -> Result<PathBuf, String> {
     let root = root(site).ok_or("archive.root must name a directory inside .nightshift/")?;
-    if let Some(own) = folder_of(site, id) {
+    let run = site.selected_shift().filter(|_| id == "unknown");
+    if let Some(own) = folder_of(site, id).or_else(|| begun_for(&root, run.as_deref()?)) {
         return Ok(own);
     }
     let tag = if site_shares(site, "summaries") {
@@ -212,7 +229,8 @@ pub fn archive_dir(site: &Site, date: &str, id: &str, name: &str) -> Result<Path
     } else {
         String::new()
     };
-    named_dir(&root, &layout(site), date, id, name, &tag).map_err(|e| e.to_string())
+    let claimant = (id, run.as_deref());
+    named_dir(&root, &layout(site), date, claimant, name, &tag).map_err(|e| e.to_string())
 }
 
 /// How the site names its archive folders: `archive.layout`, by the plan's name when it says

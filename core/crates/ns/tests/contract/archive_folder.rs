@@ -35,3 +35,38 @@ fn of_two_folders_with_one_claim_the_shift_is_the_one_with_its_list() {
     let found = folder_of(&site, ID).expect("it is found");
     assert!(found.ends_with("2026-12-02-night"), "{}", found.display());
 }
+
+#[test]
+fn a_filing_begun_again_for_a_shift_without_an_id_goes_on_in_the_folder_it_took() {
+    let f = Fixture::new("af-no-id");
+    f.file("state-version", "4\n");
+    let filing = |shift: &str| {
+        let site = Site::open(&f.project, Some(shift.to_owned())).expect("the site opens");
+        archive_dir(&site, "2026-12-01", "unknown", "Night").expect("a folder")
+    };
+    let first = filing("night");
+    assert_eq!(filing("night"), first, "it stopped before a record moved");
+    // Another shift of that title has a folder of its own, and so has a later one of that name.
+    let other = filing("night-2");
+    assert_ne!(other, first);
+    fs::write(first.join("punch-list.md"), "# Night\n").expect("a record");
+    let later = filing("night");
+    assert!(later != first && later != other, "{}", later.display());
+    assert_eq!(
+        fs::read_dir(first.parent().expect("the archive"))
+            .expect("it lists")
+            .count(),
+        3
+    );
+}
+
+#[test]
+fn an_empty_archive_folder_is_taken_by_a_shift_without_an_id() {
+    let f = Fixture::new("af-empty");
+    f.file("state-version", "4\n");
+    let free = f.project.join(".nightshift/archive/night");
+    fs::create_dir_all(&free).expect("the folder");
+    let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
+    let taken = archive_dir(&site, "2026-12-01", "unknown", "Night").expect("a folder");
+    assert_eq!(taken.file_name(), free.file_name());
+}
