@@ -17,12 +17,12 @@ use crate::workspace::git;
 const DECISION: &str = "---\nkind: decision\nstatus: open\ncreated: 2026-12-10 09:00 (UTC+04:00)\n---\n# Which database?\n\nSome context.\n";
 
 /// A punch list with one open item.
-fn list(id: &str) -> String {
+pub fn list(id: &str) -> String {
     format!("# Punch List\n\n## Shift contract\n\nWork it.\n\n## Items\n\n- [ ] **1. One.** <!-- id: {id} -->\n")
 }
 
 /// What Git prints for `args` in `dir`.
-fn git_says(dir: &Path, args: &[&str]) -> String {
+pub fn git_says(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
         .arg("-C")
         .arg(dir)
@@ -39,15 +39,15 @@ fn git_says(dir: &Path, args: &[&str]) -> String {
 }
 
 /// The project `app` of a bench, a repository that keeps its records out of Git.
-struct App(Bench);
+pub struct App(pub Bench);
 
 impl App {
-    fn new(name: &str) -> Self {
+    pub fn new(name: &str) -> Self {
         Self::ignoring(name, ".nightshift/\n")
     }
 
     /// The same with `rules` as its ignore file.
-    fn ignoring(name: &str, rules: &str) -> Self {
+    pub fn ignoring(name: &str, rules: &str) -> Self {
         let b = Bench::new(name);
         b.write("app/read-me.md", "The project.\n");
         b.write("app/.gitignore", rules);
@@ -60,21 +60,21 @@ impl App {
     }
 
     /// `ns args` in the project, which must succeed.
-    fn done(&self, args: &[&str]) -> String {
+    pub fn done(&self, args: &[&str]) -> String {
         let (said, code) = self.0.ns("app", args);
         assert_eq!(code, 0, "{args:?}: {said}");
         said
     }
 
     /// Plan the work `name` with one item in the records folder `records`.
-    fn plan(&self, records: &str, name: &str, id: &str) {
+    pub fn plan(&self, records: &str, name: &str, id: &str) {
         self.done(&["plan-new", "--name", name]);
         let file = format!("app/{records}/plans/{name}/punch-list.md");
         self.0.write(&file, &list(id));
     }
 
     /// Start the plan `name`; the name of its shift.
-    fn start(&self, records: &str, name: &str) -> String {
+    pub fn start(&self, records: &str, name: &str) -> String {
         let shifts = || -> Vec<String> {
             fs::read_dir(self.0.path(&format!("app/{records}/shifts")))
                 .into_iter()
@@ -100,7 +100,7 @@ impl App {
     }
 
     /// The worktrees in the records folder at `records`.
-    fn worktrees(&self, records: &str) -> Vec<PathBuf> {
+    pub fn worktrees(&self, records: &str) -> Vec<PathBuf> {
         let links = files_under(&[self.0.path(records).join("worktrees")], &|f| {
             f.file_name().is_some_and(|name| name == ".git")
         });
@@ -126,14 +126,14 @@ impl App {
     }
 
     /// Add `line` to the person's project list.
-    fn list_too(&self, line: &str) {
+    pub fn list_too(&self, line: &str) {
         let list = self.0.path("person/nightshift/projects.md");
         let there = fs::read_to_string(list).unwrap_or_default();
         self.0.list(&format!("{there}{line}"));
     }
 
     /// Every file of the bench, Git's own left out, with what it holds.
-    fn everything(&self) -> Vec<(PathBuf, Vec<u8>)> {
+    pub fn everything(&self) -> Vec<(PathBuf, Vec<u8>)> {
         contents(&self.0.path(""))
     }
 }

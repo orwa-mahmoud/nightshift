@@ -85,6 +85,7 @@ mod provision_diagnose;
 mod pulse;
 mod punch;
 mod punch_list;
+mod purge;
 mod reading;
 mod receipt_cells;
 mod receipt_files;
