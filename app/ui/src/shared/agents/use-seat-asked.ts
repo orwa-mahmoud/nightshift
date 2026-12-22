@@ -3,7 +3,7 @@ import { EFFORT_SUPPORT } from "@contracts/agents";
 import { useCallback, useEffect, useRef } from "react";
 import { nearestOffered, type Offered, offeredOf, seatOffered } from "./offered-models";
 import { connectionOf, useAgents } from "./use-agents";
-import { EFFORT_GAPS, effortsOf, type EffortUse } from "./use-efforts";
+import { effortsOf, type EffortUse, takesEffort } from "./use-efforts";
 
 /** A seat an agent asked for, as its own agent takes it. */
 export interface AskedSeat {
@@ -27,10 +27,8 @@ export const askedSeat = (agents: readonly AgentInfo[], seat: Seat, use: EffortU
   if (found !== null) return { seat: { ...found, ...(seat.connection === undefined ? {} : { connection: seat.connection }) }, note: null };
   const isListed = models.some((model) => model.id === seat.model) || (offeredOf(offered)[seat.host] ?? []).some((each) => each.model === seat.model);
   const nearest = JSON.stringify(nearestOffered(offered, seat));
-  if (seat.effort !== undefined) {
-    const { efforts, gap } = effortsOf(agents, seat, use);
-    const isTaken = gap === EFFORT_GAPS.unlisted || efforts.includes(seat.effort);
-    if (isListed || !isTaken) throw new Error(`${seat.host} does not run ${seat.model ?? "its default model"} at the effort ${seat.effort}; it offers ${nearest}`);
+  if (seat.effort !== undefined && (isListed || !takesEffort(effortsOf(agents, seat, use), seat.effort))) {
+    throw new Error(`${seat.host} does not run ${seat.model ?? "its default model"} at the effort ${seat.effort}; it offers ${nearest}`);
   }
   return { seat, note: seat.model === undefined || isListed ? null : `${seat.host} does not list the model ${seat.model}. It may still run; those listed nearest to it: ${nearest}` };
 };

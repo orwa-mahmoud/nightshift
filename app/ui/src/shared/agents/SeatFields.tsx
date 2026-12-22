@@ -7,7 +7,7 @@ import { seatOf } from "@contracts/agents";
 import { ModelFlag } from "./ModelFlag";
 import { AGENTS_PAGE_PATHS } from "./paths";
 import { EFFORT_GAPS, type EffortGap } from "./use-efforts";
-import { AGENT_FLAGS, MODEL_GAPS, type SeatOffer, type SeatParts, seatOfParts } from "./use-seat-offer";
+import { AGENT_FLAGS, MODEL_GAPS, type ModelGap, type SeatOffer, type SeatParts, seatOfParts } from "./use-seat-offer";
 
 type SeatFieldProps = Readonly<{
   offer: SeatOffer;
@@ -33,6 +33,13 @@ export const NoAgentWords = ({ reading, unread }: Readonly<{ reading: boolean; u
   const { t } = useTranslation(NAMESPACES.agents);
   if (unread) return t("seat.unread");
   return reading ? t("seat.reading") : <WithAgentsPage host={undefined}>{t("seat.noAgent")}</WithAgentsPage>;
+};
+
+/** Why there is no model of `host`, called `agent`, to pick, and where one is added. */
+export const ModelGapWords = ({ gap, host, agent }: Readonly<{ gap: ModelGap; host: string | undefined; agent: string }>) => {
+  const { t } = useTranslation(NAMESPACES.agents);
+  const said = t(`seat.model.${gap}`, { agent });
+  return gap === MODEL_GAPS.unlisted ? <WithAgentsPage host={host}>{said}</WithAgentsPage> : said;
 };
 
 /** Why the seat of `host`, called `agent`, has no effort to pick, and where its agent's efforts are added. */
@@ -76,18 +83,13 @@ export const ModelSelect = ({ offer, onChange, placeholder, ...field }: SeatFiel
   const { t } = useTranslation(NAMESPACES.agents);
   const search = useSearchable();
   const { seat, modelGap, title } = offer;
-  const description = (): ReactNode => {
-    if (modelGap === null) return undefined;
-    const said = t(`seat.model.${modelGap}`, { agent: title });
-    return modelGap === MODEL_GAPS.unlisted ? <WithAgentsPage host={seatOf(seat.host)?.host}>{said}</WithAgentsPage> : said;
-  };
   return (
     <Stack gap={4}>
       <Select
         {...field}
         {...search}
         placeholder={placeholder ?? (modelGap === null ? t("seat.model.default") : undefined)}
-        description={description()}
+        description={modelGap === null ? undefined : <ModelGapWords gap={modelGap} host={seatOf(seat.host)?.host} agent={title} />}
         data={offer.models}
         value={seat.model === "" ? null : seat.model}
         onChange={(model) => { onChange(offer.withModel(model ?? "")); }}

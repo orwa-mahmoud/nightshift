@@ -1,9 +1,9 @@
-import type { CouncilAction, CouncilDetail, CouncilParticipant, CouncilSeat } from "@contracts/council";
+import type { CouncilAction, CouncilDetail, CouncilParticipant } from "@contracts/council";
 import { COUNCIL_ACTIONS, COUNCIL_CONTEXTS } from "@contracts/council";
-import type { Seat } from "@contracts/agents";
 import { CHARACTER_SCOPES } from "@contracts/characters";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Button, Group, Paper, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import { seatFrom } from "@shared/agents/seat-from";
 import { useSeatName } from "@shared/agents/use-seat-name";
 import { CharacterPicker, EffectiveCharacterTag, usePlainView } from "@shared/characters/characters";
 import { useUnsent } from "@shared/chat/use-unsent";
@@ -36,13 +36,6 @@ const STATE_COLOURS = { idle: "gray", answering: "blue", stopped: "red", left: "
 
 /** The owner's buttons, in the order they are offered; each sends the message with its action. */
 const ACTION_ORDER: readonly CouncilAction[] = [COUNCIL_ACTIONS.ask, COUNCIL_ACTIONS.challenge, COUNCIL_ACTIONS.verify, COUNCIL_ACTIONS.compare, COUNCIL_ACTIONS.apply];
-
-const seatOfCouncil = ({ host, connection, model, effort }: CouncilSeat): Seat => ({
-  host,
-  ...(connection === null ? {} : { connection }),
-  ...(model === null ? {} : { model }),
-  ...(effort === null ? {} : { effort }),
-});
 
 /** One participant: its seat, where it stands, its usage and its conversation; what the owner can change about it opens on demand, so the discussion stays near. */
 const ParticipantRow = ({ projectId, participant, groups, changes, changing, onChanging }: Readonly<{
@@ -89,7 +82,7 @@ const ParticipantRow = ({ projectId, participant, groups, changes, changing, onC
             </Group>
           </Group>
           <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
-            {nameOf(seatOfCouncil(participant.seat))}
+            {nameOf(seatFrom(participant.seat))}
           </Text>
           {placed.length > 0 && <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>{placed.join(" · ")}</Text>}
         </Stack>

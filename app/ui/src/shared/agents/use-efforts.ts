@@ -39,6 +39,9 @@ export const effortsOf = (agents: readonly AgentInfo[], seat: Seat | null, use: 
   return { efforts, gap: efforts.length === 0 ? EFFORT_GAPS.unlisted : null };
 };
 
+/** Whether a seat of this offer can be given `effort`: one its model takes, or any while nothing lists which it does. */
+export const takesEffort = ({ efforts, gap }: EffortOffer, effort: string): boolean => gap === EFFORT_GAPS.unlisted || efforts.includes(effort);
+
 /** The efforts a picked seat's model takes, and whether it can be given one at all, in a conversation or in a shift. */
 export const useEfforts = (choice: string | null, use: EffortUse = "chat"): { efforts: string[]; applies: boolean } => {
   const { agents } = useAgents();

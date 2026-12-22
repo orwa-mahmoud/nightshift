@@ -7,7 +7,7 @@ import { type Choice, withSaved } from "../ui/choices";
 import { pickable } from "./model-choices";
 import { spokenId } from "./model-families";
 import { connectionOf, isSetUp, modelChoiceLabel, useAgentChoices, useAgents, useAgentTitle } from "./use-agents";
-import { EFFORT_GAPS, type EffortGap, type EffortUse, effortsOf } from "./use-efforts";
+import { type EffortGap, type EffortUse, effortsOf, takesEffort } from "./use-efforts";
 
 /** A seat as three fields hold it: the agent as `host` or `host/connection`, its model and its effort. An empty one is not chosen. */
 export interface SeatParts {
@@ -27,7 +27,7 @@ type AgentFlag = (typeof AGENT_FLAGS)[keyof typeof AGENT_FLAGS];
 
 /** Why there is no model to pick. */
 export const MODEL_GAPS = { agentFirst: "agentFirst", reading: "reading", unread: "unread", unlisted: "unlisted" } as const;
-type ModelGap = (typeof MODEL_GAPS)[keyof typeof MODEL_GAPS];
+export type ModelGap = (typeof MODEL_GAPS)[keyof typeof MODEL_GAPS];
 
 /** What each field of a seat offers, as the agents themselves list it, and what to say where one offers nothing. */
 export interface SeatOffer {
@@ -108,11 +108,7 @@ export const useSeatOffer = (seat: SeatParts, { use, role, projectId, connection
     if (overview.isPending || entry?.query.isPending === true) return MODEL_GAPS.reading;
     return entry?.query.isError === true ? MODEL_GAPS.unread : null;
   };
-  const withModel = (model: string): SeatParts => {
-    const next = offerFor(model);
-    const isKept = next.gap === EFFORT_GAPS.unlisted || (next.gap === null && next.efforts.includes(seat.effort));
-    return { ...seat, model, effort: isKept ? seat.effort : "" };
-  };
+  const withModel = (model: string): SeatParts => ({ ...seat, model, effort: takesEffort(offerFor(model), seat.effort) ? seat.effort : "" });
 
   return {
     seat,
