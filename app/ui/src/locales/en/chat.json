@@ -165,7 +165,7 @@
       "needed": "{{agent}} did not answer: it is not signed in, or its sign-in has expired.",
       "guide": "See how to sign {{agent}} in, then send your message again",
       "keyRefused": "{{agent}} did not answer: its API key was refused. Save a valid key, then send your message again.",
-      "openAgents": "Open the agents page",
+      "openAgent": "Open {{agent}} on the Agents page",
       "then": "Then send your message again."
     },
     "trust": {

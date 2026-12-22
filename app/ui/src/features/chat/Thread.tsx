@@ -275,7 +275,7 @@ const CharacterNote = ({ item }: Readonly<{ item: Extract<NoteItem, { note: "cha
 };
 
 /** A quiet line in the thread: something happened to the conversation, and nobody said it. */
-const Note = ({ item, host, connection, onOpenSession }: Readonly<{ item: NoteItem; host: string; connection: string | null; onOpenSession: ((sessionId: string) => void) | undefined }>) => {
+const Note = ({ item, host, connection, links, onOpenSession }: Readonly<{ item: NoteItem; host: string; connection: string | null; links: BlockContext; onOpenSession: ((sessionId: string) => void) | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const agent = useAgentTitle();
   const model = useModelName();
@@ -295,7 +295,7 @@ const Note = ({ item, host, connection, onOpenSession }: Readonly<{ item: NoteIt
       </details>
     );
   }
-  if (item.note === "signIn") return <SignInNote host={host} connection={connection} />;
+  if (item.note === "signIn") return <SignInNote host={host} connection={connection} links={links} />;
   if (item.note === "trust") return <TrustNote host={host} folder={item.folder} command={item.command} />;
   if (item.note === "character") return <CharacterNote item={item} />;
   if (item.note === "approval") return <ApprovalNote item={item} />;
@@ -382,7 +382,7 @@ export const Thread = ({ items, sessionId = null, host, connection = null, showT
       {items.map((item) => {
         if (item.kind === "person") return <Person key={item.key} item={item} sessionId={sessionId} onJump={jump} {...shared} />;
         if (item.kind === "agent") return <Agent key={item.key} block={item} host={host} links={links} showTools={showTools} readKey={readKeyOf?.(item.key)} {...shared} />;
-        return <Note key={item.key} item={item} host={host} connection={connection} onOpenSession={onOpenSession} />;
+        return <Note key={item.key} item={item} host={host} connection={connection} links={links} onOpenSession={onOpenSession} />;
       })}
     </div>
   );

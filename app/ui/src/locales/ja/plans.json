@@ -70,7 +70,7 @@
     "hooksOff": "{{agent}} で Nightshift のフックが動いていません。フックがないと、セッションが終わってもシフトは再開されず、リストの最後まで進める仕組みも働きません。",
     "hooksUnknownTitle": "{{agent}} で Nightshift のフックが動かない可能性があります",
     "hooksUnknown": "{{agent}} でフックが動いているか確認できません。フックがないと監視役が動かないため、セッションが終わってもシフトは再開されません。",
-    "hooksAgents": "エージェントのページを開く",
+    "hooksAgents": "エージェントのページで {{agent}} を開く",
     "hooksAgain": "もう一度確認",
     "hooksInstall": "エージェントのページで設定する",
     "schedule": "スケジュール"
