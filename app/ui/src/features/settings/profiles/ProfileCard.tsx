@@ -210,7 +210,7 @@ export const ProfileCard = ({ entry, catalog, catalogs, projects, asked, onEdit,
             {t("profiles.noProjects")}
           </Text>
         ) : (
-          <Group gap="md">
+          <Group gap="md" align="flex-start">
             {projects.map((project) => (
               <Checkbox
                 key={project.id}
