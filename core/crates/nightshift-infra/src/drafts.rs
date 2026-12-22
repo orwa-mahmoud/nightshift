@@ -208,23 +208,25 @@ fn no_draft(all: &[Kept], said: &str) -> String {
     fits::DRAFT.refusal(said, waiting.into_iter().chain(closed).map(titled))
 }
 
-/// Check what `id` would wait for: every id is a draft, and none of them waits for `id` in turn.
+/// Check what `id` would wait for: every id is a draft, or one `id` waits for already, and none of
+/// them waits for `id` in turn.
 ///
 /// # Errors
 /// An id that is no draft, or the ids that would wait for each other.
 pub fn check_after(site: &Site, id: &str, after: &[String]) -> Result<(), String> {
     let all = all(site);
-    if let Some(unknown) = after
-        .iter()
-        .find(|a| !all.iter().any(|k| k.draft.id == **a))
-    {
-        return Err(no_draft(&all, unknown));
-    }
     let waits = |one: &str| {
         all.iter()
             .find(|k| k.draft.id == one)
             .map_or_default(|k| k.draft.after.clone())
     };
+    let carried = waits(id);
+    if let Some(unknown) = after
+        .iter()
+        .find(|a| !carried.contains(a) && !all.iter().any(|k| k.draft.id == **a))
+    {
+        return Err(no_draft(&all, unknown));
+    }
     match circle(id, after, &waits) {
         Some(path) => Err(format!(
             "these drafts would wait for each other: {}",

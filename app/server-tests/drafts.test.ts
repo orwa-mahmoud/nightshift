@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
@@ -93,6 +93,15 @@ describe("drafts over HTTP", () => {
     expect(planned.drafts.find((draft) => draft.id === lamp.id)).toMatchObject({ state: "planned" });
     expect(await readFile(join(project, ".nightshift/plans/lights/punch-list.md"), "utf8")).toContain("- [ ] **Fix the lamp.**");
     expect((await post("/drafts-to-plan", { drafts: [lamp.id], plan: "Lights" })).status).toBe(409);
+    // A draft named by its title is refused with the drafts there are, each by its id.
+    const byTitle = await post("/drafts-to-plan", { drafts: ["Make it glow"], plan: "Lights" });
+    expect(byTitle.status).toBe(409);
+    expect(((await byTitle.json()) as { detail: string }).detail).toContain(`${glow.id} (Make it glow)`);
+    // One that waits for a draft whose file is gone can still be changed.
+    const orphan = await made({ title: "Dim the hall" });
+    const waiting = await made({ title: "Close the hall", after: [orphan.id] });
+    await rm(join(project, orphan.path));
+    expect((await post(`/drafts/${waiting.id}`, { title: "Close the big hall", after: [orphan.id] })).status).toBe(200);
 
     // The item keeps the draft's priority, and the plan shows it apart from its lines.
     const { plan } = (await (await fetch(`${base}/plans/lights`, { headers })).json()) as PlanResponse;
