@@ -359,6 +359,30 @@ fn a_move_that_was_cut_short_is_finished_by_the_same_move() {
 }
 
 #[test]
+fn doctor_names_a_move_whose_last_step_is_missing_until_it_is_finished() {
+    let app = App::new("move-half-written");
+    let b = &app.0;
+    app.done(&["records-folder", "move", "notes", "--apply"]);
+    let place = |rel: &str| b.path(rel).display().to_string();
+    // The process ended with the folder in its new place, before its records were written for it.
+    b.write(
+        "app/notes/runtime/moves/records-folder",
+        &format!("from={}\nto={}\n", place("app/.nightshift"), place("app/notes")),
+    );
+    b.write(
+        "app/notes/staging/work-orders.md",
+        &format!("Look at {}\n", place("app/.nightshift/plans/first")),
+    );
+    let half_done = "something still names the earlier place";
+    assert!(b.ns("app", &["doctor"]).0.contains(half_done));
+
+    app.done(&["records-folder", "move", "notes", "--apply"]);
+    assert!(!b.ns("app", &["doctor"]).0.contains(half_done));
+    let order = fs::read_to_string(b.path("app/notes/staging/work-orders.md"));
+    assert!(order.is_ok_and(|text| text.contains(&place("app/notes/plans/first"))));
+}
+
+#[test]
 fn a_folder_that_was_moved_by_hand_is_taken_into_use_with_its_worktrees() {
     let app = App::new("move-by-hand");
     app.plan(".nightshift", "first", "aa11");

@@ -38,7 +38,7 @@ mod target;
 mod templates;
 mod versions;
 
-use records::{inbox_lines, policy, provisioning, punch};
+use records::{inbox_lines, moved, policy, provisioning, punch};
 use shift::{deadline, markers, shift_state, state};
 use target::{damaged, tracked, work};
 
@@ -396,6 +396,7 @@ pub fn examine(site: &Site, origin: &Origin) -> (String, Vec<Finding>) {
     let mut r = opening(origin);
     r.shift = site.selected_shift();
     r.area = "records";
+    moved(&mut r, site);
     tracked(&mut r, site);
     let state_kind = kind(site.workspace());
     let mut seen = Seen {

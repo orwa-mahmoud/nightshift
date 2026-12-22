@@ -127,10 +127,10 @@ fn already_uses(host: &Path, records: &Path) -> io::Result<()> {
         return Ok(());
     }
     Err(invalid(format!(
-        "{host} keeps its own records in {}; to work there with the records in {records}, run ns records-folder use \"{records}\" in {host}",
+        "{} keeps its own records in {}, and a project uses one records folder at a time; open the project whose records are in {} to work with those",
+        shown(host),
         shown(&its.records),
-        host = shown(host),
-        records = shown(records)
+        shown(records)
     )))
 }
 
