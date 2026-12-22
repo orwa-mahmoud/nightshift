@@ -2760,7 +2760,7 @@ fn an_attachment_taken_off_before_sending_leaves_nothing_and_one_in_the_line_sta
 }
 
 /// A waiting plan held in memory, written only from its current revision and one writer at a
-/// time, each write slow enough that two editors overlap.
+/// time, each write slow enough that two editors overlap. One with no text is gone.
 struct MemoryPlans {
     text: Mutex<String>,
     decided: Mutex<Vec<String>>,
@@ -2784,6 +2784,9 @@ impl nightshift_application::app::council::PlanFiles for MemoryPlans {
         _: &str,
     ) -> Result<nightshift_application::app::council::PlanText, String> {
         let text = self.text.lock().unwrap().clone();
+        if text.is_empty() {
+            return Err("no such plan".to_owned());
+        }
         Ok(nightshift_application::app::council::PlanText {
             revision: nightshift_infra::plan_record::revision(&text),
             text,
@@ -3377,6 +3380,29 @@ fn the_owners_decision_goes_on_the_plans_record_with_every_position() {
             _
         ))
     ));
+}
+
+#[test]
+fn a_council_goes_by_its_plans_title_as_the_plan_stands_now() {
+    let computer = Computer::new("council-title");
+    let project = project_with_a_run(&computer);
+    let titled = |title: &str| COUNCIL_PLAN.replace("— night", &format!("— {title}"));
+    let plans = MemoryPlans::new(&titled("First thoughts"));
+    let (_chat, councils) = councils_on(&computer, Arc::clone(&plans));
+    let id = councils
+        .start(&project, "night", &[], None)
+        .expect("it starts");
+    let called = |plan: &str| {
+        plan.clone_into(&mut plans.text.lock().unwrap());
+        let shown = councils.detail(&id).expect("it reads")["council"]["title"].clone();
+        assert_eq!(councils.list(None)[0]["title"], shown);
+        shown
+    };
+    assert_eq!(called(&titled("Quiet evenings")), "Quiet evenings");
+    // A plan with no title of its own goes by its folder's name.
+    assert_eq!(called("## Items\n"), "night");
+    // One that is gone leaves the title it had at the start.
+    assert_eq!(called(""), "First thoughts");
 }
 
 use nightshift_application::app::characters::{CharacterError, Characters, Choice};

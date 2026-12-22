@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::naming::slug;
 use nightshift_domain::plan::{self, Split};
-use nightshift_domain::punch::shift_name;
+use nightshift_domain::punch::{shift_name, shift_name_or};
 
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
@@ -130,12 +130,8 @@ impl Waiting {
     /// The plan's title, or its folder's name when the plan names none.
     #[must_use]
     pub fn title(&self, site: &Site) -> String {
-        let name = fs::read_to_string(self.list(site)).map_or_default(|t| shift_name(&t));
-        if name.is_empty() {
-            self.key.clone()
-        } else {
-            name
-        }
+        fs::read_to_string(self.list(site))
+            .map_or_else(|_| self.key.clone(), |t| shift_name_or(&t, &self.key))
     }
 }
 
