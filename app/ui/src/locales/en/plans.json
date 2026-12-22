@@ -529,14 +529,18 @@
       "verify": "What must hold before it counts as done: a command, or a look at the screen.",
       "evidence": "What a reader can look at, such as a screenshot. Optional.",
       "commit": "Optional.",
-      "commands": "One command on each line, as you would type it."
+      "commands": "One command on each line, as you would type it.",
+      "emptied": "Saved with no text, the section is taken out of the contract."
     },
     "changed": {
       "title": "It changed while you were writing",
       "body": "Someone changed this in an editor or in another window. It now says:",
       "theirs": "Take what it says now",
       "mine": "Keep mine"
-    }
+    },
+    "headingTaken": "The plan already has a section called {{heading}}. Change that one, or write another heading.",
+    "ownHeading": "No line can start with \"# \" or \"## \", since that opens another section. Start a heading inside this one with \"### \".",
+    "commandMark": "A command cannot hold the mark {{mark}}. Write it without."
   },
   "lacks": {
     "label": "Plan recommendations",

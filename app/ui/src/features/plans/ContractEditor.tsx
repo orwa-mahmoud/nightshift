@@ -18,7 +18,7 @@ export const ContractEditor = ({ projectId, plan }: Readonly<{ projectId: string
   /** The section being written, by its heading; null for a new one, undefined while none is. */
   const [editing, setEditing] = useState<string | null | undefined>(undefined);
   const close = () => { setEditing(undefined); };
-  if (editing !== undefined) return <TextEditor projectId={projectId} planKey={plan.key} heading={editing} part={editing === null ? NO_SECTION : sectionOf(plan, editing)} onClose={close} />;
+  if (editing !== undefined) return <TextEditor projectId={projectId} planKey={plan.key} heading={editing} part={editing === null ? NO_SECTION : sectionOf(plan, editing)} taken={plan.sections.map((section) => section.heading)} onClose={close} />;
   return (
     <Stack gap="sm">
       <PlanContract plan={plan} onEdit={setEditing} />

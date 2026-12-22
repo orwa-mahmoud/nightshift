@@ -6324,19 +6324,26 @@ fn a_conversation_asks_as_its_own_mode_says_and_an_open_ask_it_no_longer_makes_g
     );
 }
 
+/// A project where the plan "Evening work" waits, and the file that plan is written in.
+fn evening_work(computer: &Computer) -> (PathBuf, PathBuf) {
+    let plugin =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
+    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin);
+    let project = computer.root.join("harbor");
+    std::fs::create_dir_all(project.join(".nightshift")).unwrap();
+    std::fs::write(project.join(".nightshift/state-version"), "4\n").unwrap();
+    nightshift_application::app::plans::create(&project, &json!({ "name": "Evening work" }))
+        .expect("the plan starts");
+    let file = project.join(".nightshift/plans/evening-work/punch-list.md");
+    (project, file)
+}
+
 #[test]
 fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere() {
     use nightshift_application::app::plan_edits::{edit, extras, revision};
     use nightshift_application::app::plans::{self, PlansError};
     let computer = Computer::new("plan-edits");
-    let plugin =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
-    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin);
-    let project = computer.root.join("harbor");
-    let file = project.join(".nightshift/plans/evening-work/punch-list.md");
-    std::fs::create_dir_all(project.join(".nightshift")).unwrap();
-    std::fs::write(project.join(".nightshift/state-version"), "4\n").unwrap();
-    plans::create(&project, &json!({ "name": "Evening work" })).expect("the plan starts");
+    let (project, file) = evening_work(&computer);
     // A second plan of that name is refused, never answered with the first one.
     match plans::create(&project, &json!({ "name": "evening  Work" })) {
         Err(PlansError::Refused(Some(why))) => assert!(why.contains("another name"), "{why}"),
@@ -6425,12 +6432,41 @@ fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere()
     ] {
         assert!(edit(&project, "evening-work", &wrong).is_err(), "{wrong}");
     }
-    // An item its writer gave no id goes to another plan by its place.
-    let left = plans::plan(&project, "evening-work").unwrap().items;
-    let mark = format!(
-        " <!-- id: {} -->",
-        left[0].id.as_deref().expect("it has an id")
-    );
+    std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
+}
+
+#[test]
+fn a_plan_without_a_section_for_its_gates_takes_the_first_one() {
+    use nightshift_application::app::plan_edits::edit;
+    use nightshift_application::app::plans::PlansError;
+    let computer = Computer::new("first-gate");
+    let (project, file) = evening_work(&computer);
+    let no_section = json!({ "op": "section", "heading": "Gates", "text": "" });
+    edit(&project, "evening-work", &no_section).expect("the section goes");
+    let first = json!({ "op": "gates", "commands": ["npm test"], "revision": "" });
+    edit(&project, "evening-work", &first).expect("the first gate is written");
+    let whole = std::fs::read_to_string(&file).unwrap();
+    assert!(whole.contains("## Gates\n\n- `npm test`\n"), "{whole}");
+    // A page that read the plan before the section was there writes nothing over it.
+    match edit(&project, "evening-work", &first) {
+        Err(PlansError::Changed(now)) => assert!(now.contains("npm test"), "{now}"),
+        other => panic!("it was written over: {other:?}"),
+    }
+    std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
+}
+
+#[test]
+fn an_item_its_writer_gave_no_id_goes_to_another_plan_by_its_place() {
+    use nightshift_application::app::plan_edits::edit;
+    use nightshift_application::app::plans;
+    let computer = Computer::new("item-by-place");
+    let (project, file) = evening_work(&computer);
+    let bell = json!({ "op": "add", "title": "Ring the bell" });
+    let id = edit(&project, "evening-work", &bell)
+        .expect("the item is added")
+        .item
+        .expect("it has an id");
+    let mark = format!(" <!-- id: {id} -->");
     let listed = std::fs::read_to_string(&file).unwrap();
     assert!(listed.contains(&mark), "{listed}");
     std::fs::write(&file, listed.replace(&mark, "")).unwrap();

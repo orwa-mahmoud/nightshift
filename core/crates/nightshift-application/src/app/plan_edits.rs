@@ -611,11 +611,13 @@ fn switch_json(mine: Option<bool>, project: Option<&str>, built_in: bool) -> Val
     }
 }
 
-/// Refuses an edit made from words that have changed since: `part` is how they read now, and
-/// `read_at` the revision the edit was made from, when it names one.
-fn unchanged(read_at: Option<String>, part: String) -> Result<(), PlansError> {
+/// Refuses an edit made from words that have changed since: `part` is how they read now, `None`
+/// while the plan has none, and `read_at` the revision the edit was made from, when it names one. An
+/// empty revision is that of a part the plan did not have.
+fn unchanged(read_at: Option<String>, part: Option<String>) -> Result<(), PlansError> {
+    let now = part.as_deref().map(revision).unwrap_or_default();
     match read_at {
-        Some(read_at) if revision(&part) != read_at => Err(PlansError::Changed(part)),
+        Some(read_at) if read_at != now => Err(PlansError::Changed(part.unwrap_or_default())),
         _ => Ok(()),
     }
 }
@@ -712,7 +714,7 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
         let plan = plans::assign_ids(project, key)?;
         let now = read(project, key)?;
         let (edit, part) = asked(project, f, &plan, &now.text)?;
-        unchanged(text(f, "revision")?, part.unwrap_or_default())?;
+        unchanged(text(f, "revision")?, part)?;
         only_words_there(body, &now.text)?;
         let next = plan_edit::apply(&now.text, &edit).map_err(refusal)?;
         let item = item_of(edit);
