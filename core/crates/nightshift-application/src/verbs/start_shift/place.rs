@@ -16,7 +16,7 @@ use nightshift_infra::{
     archive, clock, deadline, fence, plan_choice, scaffold, shared_text, trail, work_target,
 };
 
-use super::{ok, Run};
+use super::{ok, Opts, Run};
 
 /// The plan's punch list in the shift, the scaffold, and the shift's own worktree rule.
 pub(super) fn place(r: &Run) -> Result<(), u8> {
@@ -115,10 +115,7 @@ fn own_rules(r: &Run, text: &str) -> Result<(), u8> {
         )
     })?;
     let choices = Choices::from_rules(&held).or(Choices::of(text));
-    // The plan's length is the shift's first one: a shift that goes on keeps what is left of it, or
-    // what its owner said since.
-    let hours = choices.hours.filter(|h| *h > 0);
-    if let Some(hours) = hours.filter(|_| r.o.length.is_none() && !r.goes_on()) {
+    if let Some(hours) = r.plans_hours(&choices) {
         give_deadline(r, hours)?;
     }
     if r.goes_on() && fs::symlink_metadata(&run_rules).is_ok() {
@@ -181,9 +178,9 @@ fn give_deadline(r: &Run, hours: u64) -> Result<(), u8> {
 
 /// When the shift is to end, as its owner says now: whole hours from this moment, or a time still
 /// to come.
-pub(super) fn until(r: &Run) -> Result<Option<i64>, u8> {
+pub(super) fn until(o: &Opts) -> Result<Option<i64>, u8> {
     let now = clock::epoch_now();
-    let to = match &r.o.length {
+    let to = match &o.length {
         None => return Ok(None),
         Some(Ask::Hours(n)) => n.checked_mul(3600).and_then(|s| now.checked_add(s)),
         Some(Ask::Until(at)) => Some(*at),

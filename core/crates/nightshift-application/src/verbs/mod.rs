@@ -25,6 +25,7 @@ pub mod experience;
 mod export_support;
 mod extend;
 mod files;
+mod fresh_session;
 mod history_rules;
 mod hosts;
 mod integrate;

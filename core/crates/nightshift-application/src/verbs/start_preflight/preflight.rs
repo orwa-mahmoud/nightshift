@@ -32,6 +32,12 @@ use nightshift_infra::{
 
 use super::Opts;
 
+/// What is said of open-ended work that nothing gives an end: the refusal, and its repair.
+pub(crate) const NO_END: [&str; 2] = [
+    "deadline an open-ended item has no clock, and a walkthrough with no clock never ends",
+    "compose the shift through Hunt, which asks for hours; never invent a number",
+];
+
 /// What the sections read and what the earlier ones resolved.
 pub struct Main<'a> {
     pub site: Site,
@@ -180,9 +186,7 @@ impl Main<'_> {
     }
 
     fn deadline(&self, v: &mut Verdicts, text: Option<&str>) {
-        let open_ended = text.is_some_and(|t| {
-            nightshift_domain::punch::items_section(t).any(|l| l.contains("Ending: open-ended"))
-        });
+        let open_ended = text.is_some_and(nightshift_domain::punch::is_open_ended);
         let deadline = self.site.path("deadline").unwrap_or_default();
         let from_file = state_dir::is_plain_file(&deadline)
             .then(|| fs::read_to_string(&deadline).ok())
@@ -211,8 +215,9 @@ impl Main<'_> {
                 "deadline {epoch} (file - keep it and adopt it as the policy deadlineEpoch)"
             ));
         } else if open_ended {
-            v.refuse("deadline an open-ended item has no clock, and a walkthrough with no clock never ends");
-            v.repair("compose the shift through Hunt, which asks for hours; never invent a number");
+            let [refusal, repair] = NO_END;
+            v.refuse(refusal);
+            v.repair(repair);
             let worked = |_: &String| usage::mark_count(&self.site) > 0;
             if let Some(shift) = self.site.selected_shift().filter(worked) {
                 v.repair(&format!(

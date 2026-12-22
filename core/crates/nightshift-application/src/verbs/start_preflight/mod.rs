@@ -8,6 +8,7 @@ mod snapshot;
 mod worktree;
 mod worktrees;
 
+pub(crate) use preflight::NO_END;
 pub(crate) use worktrees::{branches, unready, unready_alone};
 
 use std::path::{Path, PathBuf};

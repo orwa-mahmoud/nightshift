@@ -619,7 +619,7 @@ const CONVERSATION_IDS: [&str; 2] = ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"
 
 /// Leave the ids of the conversation a test may be running inside out of `command`, except those
 /// the test set for itself.
-fn without_conversation_ids(command: &mut Command) {
+pub fn without_conversation_ids(command: &mut Command) {
     let own: Vec<std::ffi::OsString> = command.get_envs().map(|(k, _)| k.to_owned()).collect();
     for id in CONVERSATION_IDS {
         if !own.iter().any(|k| k == std::ffi::OsStr::new(id)) {

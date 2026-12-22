@@ -243,6 +243,18 @@ documented_pages() {
   done
 }
 
+# Schedule makes a plan's shift from the owner's chat without working it there. A start that stops
+# to offer a fresh session would leave that shift unmade.
+@test "Schedule makes a plan's shift with no offer of a fresh session" {
+  local starts
+  starts="$(grep -o '`ns start-shift [^`]*`' "$SKILLS/schedule/SKILL.md")"
+  [ -n "$starts" ]
+  if printf '%s\n' "$starts" | grep -v -- ' --no-offer'; then
+    echo "the Schedule skill's start-shift may stop with an offer"
+    return 1
+  fi
+}
+
 @test "no skill passes --project: the dispatcher resolves the workspace" {
   for f in "$SKILLS"/*/SKILL.md; do
     # Two commands take a path as their subject rather than their location: Setup links a

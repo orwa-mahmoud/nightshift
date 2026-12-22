@@ -75,7 +75,7 @@ pub(super) fn not_applied(r: &Run) -> Vec<String> {
 
 /// Says that the length asked for changed nothing, and what does.
 pub(super) fn length_kept(r: &Run) -> Result<(), u8> {
-    let Some(at) = until(r)? else {
+    let Some(at) = until(r.o)? else {
         return Ok(());
     };
     let now = deadline::in_force(&r.site);
