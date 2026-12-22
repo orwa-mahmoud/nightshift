@@ -2,7 +2,7 @@ import { appendFile, cp, mkdir, readdir, readFile, readlink, writeFile } from "n
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { AUTH } from "../contracts/api.js";
+import { AUTH, ERROR_CODES } from "../contracts/api.js";
 import { type AppEvent, EVENT_TYPES } from "../contracts/events.js";
 import { SETTINGS_PATHS } from "../contracts/settings.js";
 import { DIFF_PROBLEMS, ITEM_STATES, SHIFT_ERROR_CODES, SHIFT_OUTCOMES } from "../contracts/shifts.js";
@@ -500,6 +500,23 @@ describe("run actions", () => {
       expect(response.status).toBe(409);
       expect(await response.json()).toEqual({ error: SHIFT_ERROR_CODES.pluginMissing });
       expect(await listing(right)).toEqual(before);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("names the plugin copy it found and cannot run, instead of saying none is installed", async () => {
+    const { root, right } = await copies();
+    const empty = join(root, "no-plugin-there");
+    const app = await startListed(root, right, { NIGHTSHIFT_PLUGIN_ROOT: empty });
+    try {
+      const response = await fetch(`${app.url}/api/projects/${projectIdOf(right)}/shifts/tidy-logs/stop`, {
+        method: "POST",
+        headers: headers(app),
+        body: "{}",
+      });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ error: ERROR_CODES.nsRefused, words: { key: "copyNoRuntime", values: { path: empty } } });
     } finally {
       await app.close();
     }

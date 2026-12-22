@@ -95,7 +95,9 @@ fn plugin_status() -> Value {
             "root": p.root.display().to_string(),
             "version": p.version,
         }),
-        plugin::Runtime::Unusable { why, .. } => json!({ "installed": false, "detail": why }),
+        plugin::Runtime::Unusable { why, .. } => {
+            json!({ "installed": false, "detail": why.text })
+        }
         plugin::Runtime::Missing => json!({ "installed": false, "detail": null }),
     }
 }
@@ -117,10 +119,19 @@ fn projects_overview() -> Answer {
     }
 }
 
+/// The answer when no copy of the plugin can do what was asked: that none is installed, or what is
+/// wrong with the one there.
+fn no_copy(why: &plugin::NoCopy) -> Answer {
+    match why {
+        plugin::NoCopy::Missing => Answer::error(status("conflict"), error("pluginMissing"), None),
+        plugin::NoCopy::Unfit(what) => {
+            Answer::refusal(status("conflict"), error("nsRefused"), what)
+        }
+    }
+}
+
 fn needs_plugin() -> Option<Answer> {
-    plugin::locate()
-        .is_none()
-        .then(|| Answer::error(status("conflict"), error("pluginMissing"), None))
+    plugin::found().err().map(|why| no_copy(&why))
 }
 
 fn add_project(body: &[u8]) -> Answer {

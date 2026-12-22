@@ -22,7 +22,7 @@ use nightshift_domain::shift_records::{Sender, ShiftState};
 use nightshift_domain::shift_review::{Check, Review};
 use nightshift_infra::owner_request::InApp;
 
-use super::{internal, item_state, Call};
+use super::{internal, item_state, no_copy, Call};
 use crate::Answer;
 
 /// A receipt image opened on its own runs no script and loads nothing.
@@ -40,11 +40,7 @@ pub(super) fn record_error(what: &str, e: RecordError) -> Answer {
 
 fn verb_error(e: &VerbError) -> Answer {
     match e {
-        VerbError::PluginMissing => Answer::error(
-            status("conflict"),
-            value("SHIFT_ERROR_CODES", "pluginMissing"),
-            None,
-        ),
+        VerbError::NoCopy(why) => no_copy(why),
         VerbError::Refused { stderr, .. } => refused(verbs::reason(stderr).as_deref()),
     }
 }

@@ -214,9 +214,7 @@ pub fn migrate(id: &str, apply: bool) -> Result<Migrated, String> {
         args.push("--apply".to_owned());
     }
     let ran = verbs::run(root, &args, &[]).map_err(|e| match e {
-        verbs::VerbError::PluginMissing => {
-            "no Nightshift runtime is installed for the app".to_owned()
-        }
+        verbs::VerbError::NoCopy(why) => why.to_string(),
         verbs::VerbError::Refused { stderr, .. } => stderr,
     })?;
     let able = ran.code == Some(0);
@@ -262,10 +260,7 @@ pub fn setup(id: &str, body: &Value) -> Result<(bool, String, Summary), String> 
             ran.code == Some(0),
             format!("{}{}", ran.stdout, ran.stderr).trim().to_owned(),
         ),
-        Err(verbs::VerbError::PluginMissing) => (
-            false,
-            "no Nightshift runtime is installed for the app".to_owned(),
-        ),
+        Err(verbs::VerbError::NoCopy(why)) => (false, why.to_string()),
         Err(verbs::VerbError::Refused { stderr, .. }) => (false, stderr),
     };
     Ok((done, said, summary(&project.path)))

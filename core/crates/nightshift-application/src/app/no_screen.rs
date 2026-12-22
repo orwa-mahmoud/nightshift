@@ -30,7 +30,7 @@ fn refused(id: &str, e: PlansError) -> String {
         PlansError::Invalid => format!(
             "the answer to {id} leaves something out: a follow-up names its plan, and an answer in words has a note"
         ),
-        PlansError::PluginMissing => "no Nightshift plugin is installed for the app".to_owned(),
+        PlansError::NoCopy(why) => why.to_string(),
         PlansError::Refused(why) => {
             why.unwrap_or_else(|| format!("the records did not take the change to {id}"))
         }

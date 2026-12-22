@@ -161,12 +161,14 @@ fn runtime_json() -> Value {
             json!({
                 "state": if unsupported.is_some() { "incompatible" } else { "usable" },
                 "source": found.source.word(), "root": found.root.display().to_string(),
-                "version": found.version, "detail": unsupported,
+                "version": found.version,
+                "detail": unsupported.as_ref().map(|why| &why.text),
+                "words": unsupported.as_ref().map(|why| why.words.json()),
             })
         }
         super::plugin::Runtime::Unusable { source, root, why } => json!({
             "state": "unusable", "source": source.word(), "root": root.display().to_string(),
-            "version": null, "detail": why,
+            "version": null, "detail": why.text, "words": why.words.json(),
         }),
         super::plugin::Runtime::Missing => json!({
             "state": "missing", "source": null, "root": null, "version": null, "detail": null,

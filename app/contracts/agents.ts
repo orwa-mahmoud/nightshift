@@ -1,3 +1,5 @@
+import type { HealthWords } from "./health.js";
+
 export const SIGN_IN_STATES = { yes: "yes", no: "no", unknown: "unknown" } as const;
 export type SignInState = (typeof SIGN_IN_STATES)[keyof typeof SIGN_IN_STATES];
 
@@ -169,6 +171,8 @@ export interface AppRuntime {
   readonly version: string | null;
   /** Why the runtime cannot be used, and what to do. */
   readonly detail: string | null;
+  /** What a page words `detail` from, when the core sends it. */
+  readonly words?: HealthWords | null;
 }
 
 /** Which agents there are, answered at once; each agent's own facts come from its own request. */

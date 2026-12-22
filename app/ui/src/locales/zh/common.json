@@ -254,6 +254,26 @@
     "watchLate": "看守没有在 15 秒内开始看守，因此已被停止。",
     "watchCoreMissing": "{{folder}} 中缺少 Nightshift 的程序。请安装或更新 Nightshift，然后重试。",
     "watchLastLine": "{{why}}它最后写下的内容：“{{said}}”",
-    "watchQuoted": "无法启动它，给出的说明是：“{{said}}”"
+    "watchQuoted": "无法启动它，给出的说明是：“{{said}}”",
+    "copyOutdated": "{{path}} 处的 Nightshift 版本是 {{version}}，而此应用需要 {{needed}} 或更高版本。请在那里更新 Nightshift，或用应用自带的核心启动。",
+    "copySkillsOnly": "{{path}} 中只有 Nightshift 的技能，没有背后的程序，因此既不能读取记录，也不能控制班次。请安装完整的插件。",
+    "copyNoRuntime": "{{path}} 中没有 Nightshift。请在那里安装或更新，然后重试。",
+    "copyNoCore": "{{path}} 处的 Nightshift 缺少适用于这台电脑的程序。请用这条命令安装：{{command}}",
+    "copyOfAnother": "{{agent}} 中没有安装 Nightshift，而 {{path}} 处的那份只适用于 {{owner}}。请在 {{agent}} 中安装 Nightshift，然后重试。",
+    "historyBusy": "此项目的记录正在被其他操作更改，所以没有做任何更改。请稍后重试。",
+    "historyArmed": "项目的班次正在运行，所以没有移除任何内容。请停止它，或等它结束，然后重试。",
+    "historyArmedShift": "班次 {{shift}} 正在运行，所以没有移除任何内容。请停止它，或等它结束，然后重试。",
+    "historyRulesUnread": "无法读取项目的设置文件，所以没有移除任何内容。此页面上的规则说明了问题所在。",
+    "historyNoArchive": "找不到项目的归档文件夹，无法记录移除操作。没有移除任何内容。",
+    "historyNotLogged": "无法写入移除日志。没有移除任何内容：{{why}}",
+    "historyRemovedNotLogged": "以下内容已移除，但无法写入移除日志：{{paths}}。原因：{{why}}",
+    "historyNotExported": "{{why}} 没有移除任何内容。",
+    "exportFolder": "文件夹 {{folder}} 无法存放导出文件。请换一个。原因：{{why}}",
+    "exportInside": "该文件夹在 {{records}}/ 中，导出文件可能会连同它保存的内容一起被移除。请选择它之外的文件夹。",
+    "exportNoArchive": "找不到项目的归档文件夹，无法记录这次导出。没有导出任何内容。",
+    "exportFailed": "导出没有完成，所以没有任何内容算作已导出：{{why}}",
+    "restoreNotAFile": "{{archive}} 不是导出生成的文件。请给出以 .tar.gz 结尾的文件的完整路径。",
+    "restoreMismatch": "{{archive}} 的内容与它自带的清单不符，所以没有恢复任何内容。请使用它的另一份副本。问题：{{why}}",
+    "restoreFailed": "恢复没有完成。已放回的文件会保留。原因：{{why}}"
   }
 }

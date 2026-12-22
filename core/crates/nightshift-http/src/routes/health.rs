@@ -5,7 +5,7 @@ use serde_json::Value;
 use nightshift_application::app::contract::{error, path_match, status, value};
 use nightshift_application::app::health::{self, HealthError};
 
-use super::{internal, Call};
+use super::{internal, no_copy, Call};
 use crate::Answer;
 
 /// The answer to a health or retention call: its value, or what went wrong in the words the screens read.
@@ -17,6 +17,10 @@ pub(super) fn answer(what: &str, done: Result<Value, HealthError>) -> Answer {
         }
         Err(HealthError::Invalid(why)) => {
             Answer::error(status("badRequest"), error("invalidRequest"), Some(&why))
+        }
+        Err(HealthError::NoCopy(why)) => no_copy(&why),
+        Err(HealthError::Refused { why, words }) => {
+            Answer::explained(status("badRequest"), error("nsRefused"), &why, &words)
         }
         Err(HealthError::Unreadable(why)) => internal(what, &why),
     }

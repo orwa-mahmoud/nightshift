@@ -25,6 +25,7 @@ use nightshift_infra::work_target;
 use nightshift_infra::workspace::{records_folder, workspace_root};
 use nightshift_infra::worktree_cleanup;
 
+use super::plugin::NoCopy;
 use super::records::{
     archive_folder, folder_names, has_extension, in_folder, layout, text, RecordError,
 };
@@ -66,8 +67,8 @@ pub enum PlansError {
     NotFound,
     /// The request cannot be done as asked.
     Invalid,
-    /// No plugin copy is installed.
-    PluginMissing,
+    /// No copy of the plugin can do it.
+    NoCopy(NoCopy),
     /// The plugin's verb refused, with its reason when it gave one a person can read.
     Refused(Option<String>),
     /// The decision already has an answer from someone else; it is carried, as it now stands.
@@ -92,7 +93,7 @@ impl From<RecordError> for PlansError {
 impl From<VerbError> for PlansError {
     fn from(e: VerbError) -> Self {
         match e {
-            VerbError::PluginMissing => Self::PluginMissing,
+            VerbError::NoCopy(why) => Self::NoCopy(why),
             VerbError::Refused { stderr, .. } => Self::Refused(verbs::reason(&stderr)),
         }
     }

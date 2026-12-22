@@ -45,8 +45,16 @@ impl Answer {
     /// English, and what the page words it from.
     #[must_use]
     pub fn refusal(status: u16, code: &str, why: &Said) -> Self {
-        let body = json!({ "error": code, "detail": why.text, "words": why.words.json() });
-        Self::json(status, &body)
+        Self::explained(status, code, &why.text, &why.words.json())
+    }
+
+    /// [`Answer::refusal`] for a command's own answer, which holds the words as it printed them.
+    #[must_use]
+    pub fn explained(status: u16, code: &str, why: &str, words: &Value) -> Self {
+        Self::json(
+            status,
+            &json!({ "error": code, "detail": why, "words": words }),
+        )
     }
 
     /// The contract's answer for a route or a record that is not there.

@@ -7,7 +7,7 @@ use serde_json::Value;
 use nightshift_application::app::attestation::{self, AttestationError};
 use nightshift_application::app::contract::{error, path_match, status, value};
 
-use super::{internal, Call};
+use super::{internal, no_copy, Call};
 use crate::Answer;
 
 /// Why a change that did not come from the person's own click is refused.
@@ -23,6 +23,7 @@ fn answer(what: &str, done: Result<Value, AttestationError>) -> Answer {
         Err(AttestationError::Invalid(why)) => {
             Answer::error(status("badRequest"), error("invalidRequest"), Some(&why))
         }
+        Err(AttestationError::NoCopy(why)) => no_copy(&why),
         Err(AttestationError::Failed(why)) => internal(what, &why),
     }
 }

@@ -398,9 +398,7 @@ impl std::fmt::Display for StartError {
             Self::Untrusted => f.write_str(
                 "the agent works only in folders the person trusts, and this one is not trusted yet",
             ),
-            Self::Verb(VerbError::PluginMissing) => {
-                f.write_str("no Nightshift plugin with a core is installed")
-            }
+            Self::Verb(VerbError::NoCopy(why)) => write!(f, "{why}"),
             Self::Verb(VerbError::Refused { code, stderr }) => {
                 let code =
                     code.map_or_else(|| "no exit status".to_owned(), |c| format!("exit {c}"));

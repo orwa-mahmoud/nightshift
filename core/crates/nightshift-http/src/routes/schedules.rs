@@ -7,7 +7,7 @@ use nightshift_application::app::contract::{error, path_match, status, value};
 use nightshift_application::app::schedules::{self, ScheduleError, Summary};
 use nightshift_domain::scheduled::Start;
 
-use super::{internal, Call};
+use super::{internal, no_copy, Call};
 use crate::{Answer, Shared};
 
 /// The actions the action path takes, as the contract names them.
@@ -19,9 +19,7 @@ fn failed(e: ScheduleError) -> Answer {
         ScheduleError::Invalid(why) | ScheduleError::Refused(why) => {
             Answer::error(status("badRequest"), error("nsRefused"), Some(&why))
         }
-        ScheduleError::PluginMissing => {
-            Answer::error(status("conflict"), error("pluginMissing"), None)
-        }
+        ScheduleError::NoCopy(why) => no_copy(&why),
         ScheduleError::Unreadable(why) => internal("reading schedules", &why),
     }
 }

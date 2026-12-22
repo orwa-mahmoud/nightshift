@@ -14,8 +14,9 @@ use nightshift_domain::retention::Category;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::retention::{
-    self, Applied, Basis, Exported, Judged, Left, Missing, Preview, Refused, Restored, Standing,
+    self, Applied, Basis, Exported, Judged, Left, Missing, Preview, Restored, Standing,
 };
+use nightshift_infra::said;
 use nightshift_infra::said::Said;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::kind;
@@ -25,10 +26,22 @@ use serde_json::{json, Value};
 const USAGE: &str = include_str!("../../usage/retain-history.txt");
 /// How many times a change tries the site lock.
 const LOCK_TRIES: u32 = 20;
+/// The field of a `--json` answer that says in English why nothing was done; `words` holds what a
+/// page words it from.
+pub(crate) const REFUSED: &str = "refused";
 
 fn fail(message: &str, code: u8) -> u8 {
     eprintln!("retain-history: {message}");
     code
+}
+
+/// Says why nothing, or not all, of what was asked was done: on stderr, and as the JSON answer when
+/// one is wanted.
+fn refuse(as_json: bool, why: &Said, code: u8) -> u8 {
+    if as_json {
+        println!("{}", json!({ REFUSED: why.text, "words": why.words.json() }));
+    }
+    fail(&why.text, code)
 }
 
 /// What `ns retain-history` was asked.
@@ -145,7 +158,11 @@ pub fn run(args: &[String]) -> u8 {
         return fail("this workspace keeps no site lock", 2);
     };
     let Some(held) = PidLock::acquire(&lock, LOCK_TRIES) else {
-        return fail("another writer holds the site lock; nothing was changed", 2);
+        let why = said!(
+            "historyBusy",
+            "another writer holds the site lock; nothing was changed"
+        );
+        return refuse(asked.json, &why, 2);
     };
     if let Some(archive) = &asked.restore {
         return restore(&site, &held, archive, asked.json);
@@ -551,14 +568,7 @@ fn apply(site: &Site, held: &PidLock, asked: &Asked) -> u8 {
             }
             u8::from(!done.failed.is_empty()) * 3
         }
-        Err(Refused::Armed(run)) if run == "workspace" => {
-            fail("refuse to delete while the shift is armed", 2)
-        }
-        Err(Refused::Armed(run)) => fail(
-            &format!("refuse to delete while the shift {run} is armed"),
-            2,
-        ),
-        Err(Refused::Unsafe(why)) => fail(&format!("{why}; nothing was removed"), 2),
+        Err(why) => refuse(asked.json, &why, 2),
     }
 }
 
@@ -587,7 +597,7 @@ fn export_only(site: &Site, held: &PidLock, asked: &Asked) -> u8 {
             }
             0
         }
-        Err(why) => fail(&why, 3),
+        Err(why) => refuse(asked.json, &why, 3),
     }
 }
 
@@ -612,6 +622,6 @@ fn restore(site: &Site, held: &PidLock, archive: &Path, as_json: bool) -> u8 {
             }
             0
         }
-        Err(why) => fail(&why, 3),
+        Err(why) => refuse(as_json, &why, 3),
     }
 }

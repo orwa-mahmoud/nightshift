@@ -6,7 +6,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-use super::plugin::{self, Installed, Runtime};
+use super::plugin::{self, Installed, NoCopy, Runtime};
 use crate::dispatch::ARGS_ON_INPUT;
 
 /// How long one verb may run before it is stopped.
@@ -18,8 +18,8 @@ const LOGGED_STDERR: usize = 2_000;
 /// Why a verb did not do what was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VerbError {
-    /// No plugin copy with a core is installed.
-    PluginMissing,
+    /// No copy of the plugin can run it.
+    NoCopy(NoCopy),
     /// The verb ran and refused, or could not run; the log has its words.
     Refused { code: Option<i32>, stderr: String },
 }
@@ -32,49 +32,21 @@ pub struct Ran {
     pub stderr: String,
 }
 
-/// The copy that runs verbs for `host`.
-///
-/// # Errors
-/// No plugin copy is installed, or none that can run for that host, as a verb's own refusal.
-fn copy_for(host: &str) -> Result<Installed, VerbError> {
-    let title = crate::host_registry::title(host);
-    let why = match plugin::runtime_for(host) {
-        Runtime::Usable(copy) => match copy.unsupported() {
-            None => return Ok(copy),
-            Some(why) => why,
-        },
-        Runtime::Unusable { why, .. } => why,
-        Runtime::Missing => {
-            let other = plugin::locate().ok_or(VerbError::PluginMissing)?;
-            format!(
-                "Nightshift is not installed in {title}, and the copy at {} answers only {}",
-                other.root.display(),
-                other
-                    .owner()
-                    .map_or_default(|owner| crate::host_registry::title(&owner)),
-            )
+impl From<NoCopy> for VerbError {
+    fn from(why: NoCopy) -> Self {
+        if let NoCopy::Unfit(what) = &why {
+            eprintln!("ns ui: {}", what.text);
         }
-    };
-    let stderr = format!(
-        "refuse runtime {why}\nrepair install or update Nightshift in {title}, then try again"
-    );
-    eprintln!("ns ui: no runtime for {host}: {stderr}");
-    Err(VerbError::Refused { code: None, stderr })
+        Self::NoCopy(why)
+    }
 }
 
 /// Run `ns <args>` in `project` with `env` added, and answer what it printed whatever its exit.
 ///
 /// # Errors
-/// No plugin copy is installed, or the verb could not start or ran past its time.
+/// No plugin copy can run it, or the verb could not start or ran past its time.
 pub fn run(project: &Path, args: &[String], env: &[(String, String)]) -> Result<Ran, VerbError> {
-    let installed = plugin::locate().ok_or(VerbError::PluginMissing)?;
-    if let Some(why) = installed.unsupported() {
-        eprintln!("ns ui: {why}");
-        return Err(VerbError::Refused {
-            code: None,
-            stderr: why,
-        });
-    }
+    let installed = plugin::found().and_then(Installed::fit)?;
     let owner = installed.owner();
     launch(&installed, owner.as_deref(), project, args, env)
 }
@@ -201,7 +173,7 @@ pub fn run_accepted_for(
     env: &[(String, String)],
     accept: impl Fn(i32) -> bool,
 ) -> Result<String, VerbError> {
-    let ran = launch(&copy_for(host)?, Some(host), project, args, env)?;
+    let ran = launch(&plugin::found_for(host)?, Some(host), project, args, env)?;
     accepted(project, args, ran, accept)
 }
 

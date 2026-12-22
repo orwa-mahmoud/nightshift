@@ -5,6 +5,7 @@ import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Group, Skeleton, Stack, Text } from "@mantine/core";
 import { type AgentEntry, useAgentTitle, useAgents } from "@shared/agents/use-agents";
 import { useFailureText } from "@shared/api/failure";
+import { useReason } from "@shared/api/reason";
 import { AGENT_PARAM, CONNECTION_PARAM } from "@shared/agents/paths";
 import { useAction } from "@shared/catalog/context";
 import { CatalogTable } from "@shared/table/CatalogTable";
@@ -136,13 +137,14 @@ const agentColumns = (t: AgentsT, title: (host: string) => string): ColumnInput<
 /** What the app's own runtime cannot do, said once above the agents; each agent's own facts stand whatever it says. */
 const RuntimeNotice = ({ overview }: Readonly<{ overview: AgentsOverview }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
+  const reason = useReason();
   const { runtime, configProblem } = overview;
   return (
     <>
       {runtime.state !== RUNTIME_STATES.usable && (
         <Alert color={runtime.state === RUNTIME_STATES.missing ? "gray" : "orange"} data-testid="runtime-notice">
           <Text size="sm">{t(`runtime.${runtime.state}`)}</Text>
-          {runtime.detail !== null && <Text size="xs" c="dimmed" dir="ltr">{runtime.detail}</Text>}
+          {runtime.detail !== null && <Text size="xs" c="dimmed" dir="auto">{reason(runtime.detail, runtime.words ?? undefined)}</Text>}
         </Alert>
       )}
       {configProblem !== null && (

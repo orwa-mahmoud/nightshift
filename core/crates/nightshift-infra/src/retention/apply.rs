@@ -4,18 +4,9 @@
 use super::{
     export, fs, is_plain_file, preview_of, rules, state_rel, BTreeMap, Basis, Category, Exported,
     Judged, Left, LogLine, Logged, Path, PidLock, Preview, Site, Standing, Unit, LOG_FILE,
-    LOG_HEADING,
+    LOG_HEADING, WHOLE_WORKSPACE,
 };
 use crate::said::{said, Said};
-
-/// Why nothing at all was done.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Refused {
-    /// A run is armed.
-    Armed(String),
-    /// The rules file cannot be read, the archive root does not resolve, or an export failed.
-    Unsafe(String),
-}
 
 /// What an apply did with each approved candidate.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -61,18 +52,48 @@ pub(super) fn line(what: Logged, path: &str, detail: String) -> LogLine {
 
 /// Refuse what no removal may go past: a run armed, rules that do not read, no archive root to
 /// record the removal in.
-pub(super) fn removal_refusal(p: &Preview) -> Option<Refused> {
-    if let Some(run) = &p.armed {
-        return Some(Refused::Armed(run.clone()));
+pub(super) fn removal_refusal(p: &Preview) -> Option<Said> {
+    if let Some(shift) = &p.armed {
+        return Some(if shift == WHOLE_WORKSPACE {
+            said!("historyArmed", "refuse to delete while the shift is armed")
+        } else {
+            said!(
+                "historyArmedShift",
+                "refuse to delete while the shift {shift} is armed",
+                shift = shift
+            )
+        });
     }
     if p.settings.unreadable {
-        return Some(Refused::Unsafe(
-            "the rules file cannot be read, so retention removes nothing".into(),
+        return Some(said!(
+            "historyRulesUnread",
+            "the rules file cannot be read, so nothing was removed"
         ));
     }
     p.archive.is_none().then(|| {
-        Refused::Unsafe("the archive root does not resolve, so no removal could be recorded".into())
+        said!(
+            "historyNoArchive",
+            "the archive root does not resolve, so no removal could be recorded; nothing was removed"
+        )
     })
+}
+
+/// That the retention log could not be written, `why`, and what `done` removed before that.
+fn not_logged(done: &Applied, why: &str) -> Said {
+    if done.removed.is_empty() {
+        return said!(
+            "historyNotLogged",
+            "the retention log was not written ({why}); nothing was removed",
+            why = why
+        );
+    }
+    let paths: Vec<&str> = done.removed.iter().map(|r| r.0.as_str()).collect();
+    said!(
+        "historyRemovedNotLogged",
+        "the retention log was not written ({why}); removed: {paths}",
+        why = why,
+        paths = paths.join(" ")
+    )
 }
 
 /// Each approved item as it stands under the lock: the ones that still go, and a skip or a
@@ -145,7 +166,7 @@ pub fn apply(
     approved: &[(String, String)],
     basis: Basis,
     export_to: Option<&Path>,
-) -> Result<Applied, Refused> {
+) -> Result<Applied, Said> {
     let asked: BTreeMap<String, String> = approved
         .iter()
         .filter_map(|(path, fp)| Some((state_rel(site, path)?, fp.clone())))
@@ -171,7 +192,8 @@ pub fn apply(
     let mut going = recheck(site, &now, &asked, &mut done, &mut log);
     if let Some(dir) = export_to.filter(|_| !going.is_empty()) {
         let units: Vec<&Unit> = going.iter().map(|j| &j.unit).collect();
-        let exported = export(site, held, &units, dir).map_err(Refused::Unsafe)?;
+        let exported = export(site, held, &units, dir)
+            .map_err(|why| said!("historyNotExported", "{why}; nothing was removed", why = why))?;
         going.retain(|j| exported.items.contains(&j.unit.rel));
         for (rel, why) in &exported.skipped {
             let why = said!("leftNotExported", "not exported: {why}", why = why);
@@ -183,16 +205,7 @@ pub fn apply(
     for j in going {
         expire_one(site, &now, j, &mut done, &mut log);
     }
-    append_log(site, &archive, &log).map_err(|e| {
-        Refused::Unsafe(format!(
-            "the retention log was not written ({e}); removed: {}",
-            done.removed
-                .iter()
-                .map(|r| r.0.as_str())
-                .collect::<Vec<_>>()
-                .join(" ")
-        ))
-    })?;
+    append_log(site, &archive, &log).map_err(|e| not_logged(&done, &e))?;
     Ok(done)
 }
 

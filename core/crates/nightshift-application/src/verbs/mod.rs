@@ -52,7 +52,7 @@ pub(crate) mod repair;
 mod repair_leftovers;
 mod repair_older;
 pub(crate) mod replaced;
-mod retain_history;
+pub(crate) mod retain_history;
 mod review;
 mod review_findings;
 mod room;

@@ -37,7 +37,7 @@ mod records;
 
 use protect::judge;
 
-pub use apply::{apply, Applied, Refused};
+pub use apply::{apply, Applied};
 pub use archive::{export, restore, Exported, Restored};
 use records::{records, target_records, Action, Records};
 
@@ -218,6 +218,9 @@ fn block_list(block: &[&Row], key: &str) -> Vec<String> {
         .collect()
 }
 
+/// What an armed shift is called in a layout that holds one shift, which has no name.
+const WHOLE_WORKSPACE: &str = "workspace";
+
 /// The run that is armed, `workspace` for a single-shift layout, `None` when nothing is.
 #[must_use]
 pub fn armed_shift(site: &Site) -> Option<String> {
@@ -232,7 +235,7 @@ pub fn armed_shift(site: &Site) -> Option<String> {
                 .is_some_and(|d| ns.join(d).join(rest).is_file())
         });
     }
-    ns.join(rel).is_file().then(|| "workspace".to_owned())
+    ns.join(rel).is_file().then(|| WHOLE_WORKSPACE.to_owned())
 }
 
 /// Whether a filed folder still holds work: an armed marker, or, when no shift claimed it, an

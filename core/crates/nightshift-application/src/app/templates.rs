@@ -62,7 +62,7 @@ pub fn rules_json(site: &Site, rules: &InUse) -> Value {
 pub fn history_rules(project: &Path, body: Option<&Value>) -> Result<Value, PlansError> {
     let workspace = workspace_root(project).map_err(|_| PlansError::NotFound)?;
     let site = Site::open(&workspace, None).map_err(|e| PlansError::Unreadable(e.to_string()))?;
-    let plugin = plugin::locate().ok_or(PlansError::PluginMissing)?.root;
+    let plugin = plugin::found().map_err(PlansError::NoCopy)?.root;
     if let Some(body) = body {
         change(&plugin, &site, body)?;
     }

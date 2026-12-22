@@ -32,7 +32,7 @@ const rustFiles = (folder: string): string[] =>
 const coreKeys = (): readonly string[] => {
   const keys = new Set<string>();
   // The macro's own file shows how to call it, with a key of its example.
-  for (const file of rustFiles(join(CORE, "nightshift-infra/src")).filter((path) => !path.endsWith("said.rs"))) {
+  for (const file of ["nightshift-infra/src", "nightshift-application/src"].flatMap((folder) => rustFiles(join(CORE, folder))).filter((path) => !path.endsWith("said.rs"))) {
     for (const [, key] of readFileSync(file, "utf8").matchAll(/said!\(\s*"(\w+)"/g)) if (key !== undefined) keys.add(key);
   }
   for (const [, key] of readFileSync(join(CORE, "nightshift-application/src/verbs/start_watchman.rs"), "utf8").matchAll(/key: "(\w+)"/g)) if (key !== undefined) keys.add(key);
