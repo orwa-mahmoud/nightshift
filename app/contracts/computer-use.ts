@@ -34,3 +34,36 @@ export interface ComputerUse {
   /** The computer's own memory in bytes and its cores, to read the figures against; null when unknown. */
   readonly computer: { readonly memory: number | null; readonly cores: number | null };
 }
+
+/** What all of a project's shifts use of the computer together, and each of them. */
+export const PROJECT_COMPUTER_USE_PATH = "/api/projects/:projectId/computer-use" as const;
+
+/** One shift of the project that has figures, running or not. */
+export interface ShiftComputerUse {
+  readonly shiftId: string;
+  readonly title: string;
+  /** The newest sample, only while it is at work; null otherwise. */
+  readonly now: ComputerSample | null;
+  readonly highest: ComputerFigures | null;
+  /** When its last sample was taken, epoch milliseconds; null when nothing was recorded. */
+  readonly lastAt: number | null;
+}
+
+/** The answer of `PROJECT_COMPUTER_USE_PATH`. */
+export interface ProjectComputerUse {
+  /** The project's setting. */
+  readonly recording: boolean;
+  /**
+   * Its running shifts added together: memory, processor and agents; null when none is running. A figure one of
+   * them could not read is null, never a sum that leaves it out.
+   */
+  readonly now: Omit<ComputerFigures, "disk"> | null;
+  /**
+   * The project's records folder with every worktree of its shifts and agents, in bytes, and when it was measured;
+   * null until it was measured or when it cannot be read.
+   */
+  readonly disk: { readonly bytes: number; readonly at: number } | null;
+  /** Newest first, live and archived. */
+  readonly shifts: readonly ShiftComputerUse[];
+  readonly computer: { readonly memory: number | null; readonly cores: number | null };
+}

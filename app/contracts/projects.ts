@@ -1,3 +1,5 @@
+import type { ComputerFigures } from "./computer-use.js";
+
 export const PROJECT_STATES = {
   ready: "ready",
   /** It holds the records of an earlier version: `ns migrate-state --apply` moves them, and nothing of it is read before. */
@@ -57,6 +59,8 @@ export interface ProjectOverview {
   readonly lastShift: OverviewShift | null;
   /** Its settings file is there and cannot be used, so no shift can start until it is put right. */
   readonly settingsDamaged: boolean;
+  /** What its running shifts use of the computer together, as `ProjectComputerUse.now`; null when none is running. */
+  readonly computer: Omit<ComputerFigures, "disk"> | null;
 }
 
 export interface ProjectsOverview {
