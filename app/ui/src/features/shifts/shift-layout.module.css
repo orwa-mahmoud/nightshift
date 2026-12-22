@@ -1,37 +1,53 @@
-/* The shift's page below its figures: its records beside the review, the review kept in view. */
+/* The shift's page below its figures, one column on a narrow screen: what waits for the person, the work, then the rest. */
 .split {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
-  grid-template-areas: "main aside";
-  gap: var(--mantine-spacing-lg);
-  align-items: start;
-}
-
-.main {
-  grid-area: main;
-  min-width: 0;
-}
-
-.aside {
-  grid-area: aside;
   display: flex;
   flex-direction: column;
   gap: var(--mantine-spacing-lg);
-  position: sticky;
-  top: calc(var(--mantine-spacing-xl) * 2.5);
+}
+
+.main {
   min-width: 0;
 }
 
-/* On a narrow screen the review comes first, above the records. */
-@media (max-width: 75em) {
+.needs,
+.aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-lg);
+  min-width: 0;
+}
+
+.needs:empty,
+.aside:empty {
+  display: none;
+}
+
+/* On a wide screen the work stands beside the other two, and the last of them is kept in view. */
+@media (min-width: 75em) {
   .split {
-    grid-template-columns: minmax(0, 1fr);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    grid-template-rows: auto 1fr;
     grid-template-areas:
-      "aside"
-      "main";
+      "main needs"
+      "main aside";
+    column-gap: var(--mantine-spacing-lg);
+    row-gap: 0;
+    align-items: start;
+  }
+
+  .main {
+    grid-area: main;
+  }
+
+  .needs {
+    grid-area: needs;
+    margin-block-end: var(--mantine-spacing-lg);
   }
 
   .aside {
-    position: static;
+    grid-area: aside;
+    position: sticky;
+    top: calc(var(--mantine-spacing-xl) * 2.5);
   }
 }

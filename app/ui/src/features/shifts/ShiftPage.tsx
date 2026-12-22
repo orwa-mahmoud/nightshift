@@ -293,23 +293,14 @@ export const ShiftPage = () => {
           <FloorButton onClick={() => void navigate(floorPath)} />
           <ShiftHero shift={data} pace={pace} work={work} cast={cast} />
           <div className={layout.split}>
-            <aside className={layout.aside}>
+            {/* What holds the shift until the person acts. */}
+            <div className={layout.needs}>
               <DamagedShift projectId={projectId} shift={data} />
               <DesertedShift shift={data} />
               {data.watch === SHIFT_WATCH.unwatched && data.gone === undefined && <Unwatched projectId={projectId} shiftId={data.id} />}
               <PausedShift projectId={projectId} shift={data} />
-              <BroughtBack shift={data} />
-              <Deadline shift={data} />
               <WaitingChanges shift={data} projectId={projectId} />
-              {/* What a person can say to a running shift stands before what it has done so far; once it is over, what it did comes first. */}
-              {!over && <ShiftActions shift={data} projectId={projectId} work={work} />}
-              {/* Nothing to review, no review; one whose list was opened stays, so the focus can return to it once its last card is gone. */}
-              {(data.review.findings.length > 0 || data.review.first.length > 0 || listedHere !== null) && <ShiftReviewCard projectId={projectId} shift={data} onOpenReceipt={setReceiptId} onList={(kind) => { setListed({ shiftId, kind }); }} />}
-              {over && <ShiftActions shift={data} projectId={projectId} work={work} />}
-              <CarriedWork projectId={projectId} carried={data.carried} />
-              <ArchiveShift projectId={projectId} shift={data} />
-              <PauseHistory history={data.history} />
-            </aside>
+            </div>
             <Stack gap="lg" className={layout.main}>
               <ViewSwitch label={data.title} value={section} onChange={show} options={sections.map((value) => ({ value, label: sectionLabels[value], icon: SECTION_ICONS[value] }))} />
               {section === SECTIONS.items && <ItemCards shift={data} work={work} cast={cast} timeline={timeline.data} pace={pace} onOpen={setReceiptId} />}
@@ -368,6 +359,18 @@ export const ShiftPage = () => {
                 </>
               )}
             </Stack>
+            <aside className={layout.aside}>
+              <BroughtBack shift={data} />
+              <Deadline shift={data} />
+              {/* What a person can say to a running shift stands before what it has done so far; once it is over, what it did comes first. */}
+              {!over && <ShiftActions shift={data} projectId={projectId} work={work} />}
+              {/* Nothing to review, no review; one whose list was opened stays, so the focus can return to it once its last card is gone. */}
+              {(data.review.findings.length > 0 || data.review.first.length > 0 || listedHere !== null) && <ShiftReviewCard projectId={projectId} shift={data} onOpenReceipt={setReceiptId} onList={(kind) => { setListed({ shiftId, kind }); }} />}
+              {over && <ShiftActions shift={data} projectId={projectId} work={work} />}
+              <CarriedWork projectId={projectId} carried={data.carried} />
+              <ArchiveShift projectId={projectId} shift={data} />
+              <PauseHistory history={data.history} />
+            </aside>
           </div>
           <FindingsDialog
             shift={data}
