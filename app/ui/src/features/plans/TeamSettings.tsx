@@ -3,6 +3,7 @@ import { COMMIT_POLICIES, PLAN_PLACES, SHIFT_CHOICE_SOURCES } from "@contracts/p
 import { NAMESPACES } from "@core/constants";
 import { Select, Stack, Text } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
+import { useListFocus } from "@shared/hooks/use-list-focus";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
 import { PLAN_ACTIONS } from "./action-keys";
@@ -11,7 +12,6 @@ import { AssignmentRow } from "./assignments/AssignmentRow";
 import { usePlanInHand } from "./assignments/context";
 import { Fallbacks, numbered } from "./assignments/Fallbacks";
 import { useLine } from "./assignments/use-line";
-import { useReturnFocus } from "./assignments/use-return-focus";
 import { Count, SettingRow } from "./SettingRow";
 
 const [FROM_PLAN, , BUILT_IN] = SHIFT_CHOICE_SOURCES;
@@ -37,7 +37,7 @@ export const TeamSettings = () => {
   const counting = useActionClick(PLAN_ACTIONS.agent);
   const committing = useActionClick(PLAN_ACTIONS.commits);
   const { write, pending, problem } = useLine(projectId, plan);
-  const { list, askFocus } = useReturnFocus(pending);
+  const { list, askFocus } = useListFocus(pending);
   const { builders } = plan.team;
   const seats = builders?.seats ?? [];
   const setAtOnce = (next: number | null) => { atOnce.send({ projectId, planKey: plan.key, atOnce: next }); };

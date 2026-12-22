@@ -6,11 +6,11 @@ import { ModelFlag } from "@shared/agents/ModelFlag";
 import { useSeatName } from "@shared/agents/use-seat-name";
 import { useClick } from "@shared/catalog/use-click";
 import { QueryState } from "@shared/ui/QueryState";
+import { Saved } from "@shared/ui/Saved";
 import { StateView } from "@shared/ui/StateView";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { choiceOfSeat, seatOfChoice, useWorkers } from "./api";
-import { Saved } from "./Saved";
 
 type Choices = { value: string; label: string }[];
 
