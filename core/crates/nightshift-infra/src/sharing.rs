@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::layout::STATE_VERSION_FILE;
 use nightshift_domain::path_text::is_absolute;
 
 use crate::git;
@@ -46,9 +47,13 @@ impl Repo {
     #[must_use]
     pub fn of(workspace: &Path) -> Self {
         let state = records_folder(workspace);
-        if let Some(own) = Self::own(&state) {
-            return own;
-        }
+        Self::own(&state).unwrap_or_else(|| Self::enclosing(workspace, state))
+    }
+
+    /// The repository the folder that holds the state folder `state` is in, whatever that keeps for
+    /// itself; `state` may not be there yet.
+    #[must_use]
+    pub fn enclosing(workspace: &Path, state: PathBuf) -> Self {
         let beside = state
             .ancestors()
             .skip(1)
@@ -129,8 +134,41 @@ impl Repo {
     /// rules of its own.
     #[must_use]
     pub fn shared_under(&self, own_rules: bool) -> bool {
-        let holds_them = !is_absolute(&self.prefix);
-        self.online && holds_them && !self.backup && (own_rules || self.prefix.is_empty())
+        self.holds_state() && !self.backup && (own_rules || self.prefix.is_empty())
+    }
+
+    /// Whether the state folder is in the repository, there or not.
+    #[must_use]
+    pub fn holds_state(&self) -> bool {
+        self.online && !is_absolute(&self.prefix)
+    }
+
+    /// Whether the repository that has the state folder in it lets Git see that folder: no ignore
+    /// rule of the repository keeps it out. The folder's own rules go where it goes, so where it
+    /// has any they do not count.
+    ///
+    /// # Errors
+    /// Git cannot answer.
+    pub fn sees_state(&self) -> Result<bool, String> {
+        let asked = if self.state.join(IGNORE_FILE).is_file() {
+            self.state_rel().to_owned()
+        } else {
+            self.from_top(STATE_VERSION_FILE)
+        };
+        Ok(self.holds_state() && ignored_now(self, &[asked])?.is_empty())
+    }
+
+    /// The ignore rule that keeps the whole state folder out of the repository, and nothing else.
+    #[must_use]
+    pub fn hiding_rule(&self) -> String {
+        let mut rule = String::from("/");
+        for c in self.prefix.chars() {
+            if matches!(c, '\\' | '*' | '?' | '[') {
+                rule.push('\\');
+            }
+            rule.push(c);
+        }
+        rule
     }
 
     /// The state folder as Git names it from the top, with no `/` at its end.

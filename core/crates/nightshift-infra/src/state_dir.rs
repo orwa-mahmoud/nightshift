@@ -91,9 +91,14 @@ fn only_hook_copies(root: &Path) -> bool {
 /// How the state folder of `workspace` stands against this runtime's version.
 #[must_use]
 pub fn kind(workspace: &Path) -> nightshift_domain::state_kind::StateKind {
+    kind_of(&crate::workspace::records_folder(workspace))
+}
+
+/// How the state folder `ns` stands against this runtime's version.
+#[must_use]
+pub fn kind_of(ns: &Path) -> nightshift_domain::state_kind::StateKind {
     use nightshift_domain::state_kind::{classify, StateKind};
-    let ns = crate::workspace::records_folder(workspace);
-    if !ns.is_dir() || only_hook_copies(&ns) {
+    if !ns.is_dir() || only_hook_copies(ns) {
         return StateKind::Absent;
     }
     let marker = ns.join(nightshift_domain::layout::STATE_VERSION_FILE);
