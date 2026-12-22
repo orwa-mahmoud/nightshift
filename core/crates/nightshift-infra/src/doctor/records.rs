@@ -29,7 +29,7 @@ pub(super) fn policy(r: &mut Report, site: &Site) -> Vec<String> {
     policy_view::settings(site)
         .0
         .iter()
-        .map(policy_view::table_line)
+        .map(|s| policy_view::table_line(site, s))
         .collect()
 }
 

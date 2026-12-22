@@ -13,6 +13,7 @@ use nightshift_domain::usage::{field, span_hosts};
 use nightshift_domain::usage_turns::span_fields;
 
 use crate::clock::{local_time, Precision};
+use crate::shared_text::Shared;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::{
@@ -142,12 +143,19 @@ fn commits(site: &Site, start: i64, end: i64) -> String {
     all.join(",")
 }
 
-fn progress_note(receipt: &Path) -> String {
+/// The first line of what the agent wrote in `receipt`, as far as a session's record keeps it. It is
+/// put as shared records are before it is cut, since half a path is no path any more.
+fn progress_note(site: &Site, receipt: &Path) -> String {
     let text = fs::read_to_string(receipt).unwrap_or_default();
-    nightshift_domain::receipt_sessions::model_lines(&text)
+    let written = nightshift_domain::receipt_sessions::model_lines(&text);
+    let Some(line) = written
         .lines()
         .find(|l| !l.starts_with('#') && !l.trim().is_empty())
-        .map_or_default(|l| l.chars().take(160).collect())
+    else {
+        return String::new();
+    };
+    let line = Shared::at(site, receipt).map_or_else(|| line.to_owned(), |mut s| s.text(line));
+    line.chars().take(160).collect()
 }
 
 /// The span the last two marks enclose: its figures, the hosts whose readings moved, its clock
@@ -294,7 +302,7 @@ fn context_extras(
     if !commits.is_empty() {
         put!(extras, " commits={commits}");
     }
-    let note = progress_note(receipt);
+    let note = progress_note(site, receipt);
     if !note.is_empty() {
         put!(extras, " note={}", encode(&note));
     }

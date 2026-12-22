@@ -242,7 +242,8 @@ fn records_shared_through_git_stay_shared_and_a_clone_finds_them() {
     assert!(app.0.uses("app", "app/.nightshift"));
     assert_eq!(app.0.read(&format!("app/{LINK_FILE}")), ".nightshift\n");
     let own = app.0.path("app").display().to_string();
-    let list = app.0.read("person/nightshift/projects.md");
+    let list = app.0.path("person/nightshift/projects.md");
+    let list = fs::read_to_string(list).unwrap_or_default();
     assert!(!list.contains(&format!("records\t{own}")), "{list}");
 }
 
@@ -269,6 +270,10 @@ fn a_change_that_cannot_be_made_changes_nothing() {
         assert!(b.uses("app", "app/.nightshift"), "{args:?}");
     };
     // A shift is started, so nothing about its records changes.
+    b.write(
+        &format!("app/.nightshift/shifts/{shift}/runtime/.shift-armed"),
+        "",
+    );
     for args in [
         ["records-folder", "move", "notes", "--apply"],
         ["records-folder", "fresh", "notes", "--apply"],

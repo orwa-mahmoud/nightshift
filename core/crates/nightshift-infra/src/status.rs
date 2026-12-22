@@ -539,7 +539,7 @@ fn facts(
     }
     out.push_str("\nresolved policy\n");
     for setting in settings(site).0 {
-        put!(out, "{}\n", table_line(&setting));
+        put!(out, "{}\n", table_line(site, &setting));
     }
     put!(
         out,

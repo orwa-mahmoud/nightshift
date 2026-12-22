@@ -237,7 +237,7 @@ fn resolve(site: &Site, table: bool) -> u8 {
     let (settings, why) = policy_view::settings(site);
     if table {
         for s in &settings {
-            println!("{}", policy_view::table_line(s));
+            println!("{}", policy_view::table_line(site, s));
         }
     } else {
         let mut map = serde_json::Map::new();

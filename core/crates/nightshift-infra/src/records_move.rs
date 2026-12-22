@@ -643,6 +643,9 @@ impl Change<'_> {
             });
         if let Err(why) = moved {
             let back = settled(desk).and_then(|()| {
+                if self.arrived() {
+                    return Ok(());
+                }
                 if in_use {
                     before.restore(self.workspace, self.from)?;
                 } else {
@@ -663,10 +666,16 @@ impl Change<'_> {
         Ok(lines)
     }
 
+    /// Whether the new place holds the whole records, which the note of the move that came with
+    /// them says: a complete copy on another disk stays the one in use.
+    fn arrived(&self) -> bool {
+        unfinished(&self.site.kept_in(self.to.to_path_buf())).is_some()
+    }
+
     /// How a move that failed with `why` left the records, once `back` tried to put everything
-    /// back. A copy on another disk that was complete stays the one in use.
+    /// back.
     fn not_moved(&self, why: &str, back: Result<(), String>) -> String {
-        if is_plain_folder(self.to) {
+        if self.arrived() {
             return format!(
                 "{why}. The records are in {} and are used from there; run the same command again to finish the move",
                 shown(self.to)

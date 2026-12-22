@@ -3,11 +3,11 @@
 //! and the other steps. A record that moves keeps its links: one that no longer opens is pointed at
 //! where the record it names is now, found by its id.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::archive::{has_scheme, links, resolve, Relocation};
+use nightshift_domain::archive::{has_scheme, links, resolve};
 use nightshift_domain::migrate::relative;
 use nightshift_domain::naming::keys;
 use nightshift_domain::nav;
@@ -129,13 +129,19 @@ pub fn moved(site: &Site, text: &str, from: &Path, to: &Path) -> String {
     if from == to {
         return text.to_owned();
     }
-    let moved = Relocation {
-        back: "../".repeat(to.components().count()),
-        dir: from.to_string_lossy().replace('\\', "/"),
-        live: from.to_string_lossy().replace('\\', "/"),
-        moved: &HashSet::new(),
-    }
-    .relocate(text);
+    let [from, to] = [from, to].map(|p| p.to_string_lossy().replace('\\', "/"));
+    let moved = links(text, |target| {
+        let (path, fragment) = target
+            .find('#')
+            .map_or((target, ""), |at| target.split_at(at));
+        if path.is_empty() || path_text::is_absolute(path) || has_scheme(path) {
+            return target.to_owned();
+        }
+        match resolve(&from, path) {
+            rel if rel.is_empty() => target.to_owned(),
+            rel => format!("{}{fragment}", relative(&to, &rel)),
+        }
+    });
     if text.ends_with('\n') {
         moved
     } else {

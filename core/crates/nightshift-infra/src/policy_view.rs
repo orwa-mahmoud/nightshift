@@ -4,6 +4,7 @@
 use std::fs;
 
 use nightshift_domain::defaults::{read as read_defaults, Defaults, ShiftBlock};
+use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::resolve::{resolve, Setting};
 
@@ -50,15 +51,15 @@ pub fn settings(site: &Site) -> (Vec<Setting>, Option<String>) {
 }
 
 /// One `name=value (source, expiry)` line per setting, as `shift-policy resolve --table` prints.
+/// A path in the records is named by the folder the project keeps them in.
 #[must_use]
-pub fn table_line(s: &Setting) -> String {
-    format!(
-        "{}={} ({}, {})",
-        s.name,
-        json_text(&s.value),
-        s.source,
-        s.expiry
-    )
+pub fn table_line(site: &Site, s: &Setting) -> String {
+    let value = json_text(&s.value);
+    let value = match value.strip_prefix(STATE_FOLDER) {
+        Some(inside) if inside.starts_with('/') => format!("{}{inside}", site.records_name()),
+        _ => value,
+    };
+    format!("{}={value} ({}, {})", s.name, s.source, s.expiry)
 }
 
 struct RulesShift(Option<Rules>);

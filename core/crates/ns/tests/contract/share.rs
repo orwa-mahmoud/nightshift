@@ -666,6 +666,10 @@ impl Member {
         assert_eq!(code, 0, "{out}{err}");
     }
 
+    fn said_in(&self, file: &str) -> String {
+        fs::read_to_string(self.repository().join(file)).unwrap_or_default()
+    }
+
     /// The files others have of this clone, or get with its next push, that hold one of `words`.
     fn holding(&self, words: &[&str]) -> Vec<String> {
         let shared = [
@@ -678,7 +682,7 @@ impl Member {
         git(&self.repository(), &shared)
             .split('\0')
             .filter(|file| {
-                let text = fs::read_to_string(self.repository().join(file)).unwrap_or_default();
+                let text = self.said_in(file);
                 words.iter().any(|w| file.contains(w) || text.contains(w))
             })
             .map(str::to_owned)
@@ -939,8 +943,12 @@ fn a_shift_worked_ended_and_filed_names_neither_the_home_folder_nor_a_conversati
         let notes = a.home.join("notes.md").display().to_string();
         let resume = format!("claude --resume {CONVERSATION}");
         let nameless = |when: &str| {
-            let named = a.holding(&[&home, &project, CONVERSATION]);
-            assert!(named.is_empty(), "{kept:?} {when}: {named:?}");
+            let named: Vec<String> = a
+                .holding(&[&home, &project, CONVERSATION])
+                .iter()
+                .map(|file| format!("{file}: {}", a.said_in(file)))
+                .collect();
+            assert!(named.is_empty(), "{kept:?} {when}: {named:#?}");
         };
         a.write(&own("runtime/.shift-armed"), "");
         a.write(
