@@ -3,7 +3,7 @@ import { NAMESPACES } from "@core/constants";
 import { Anchor, Select, type SelectProps, Stack, Text } from "@mantine/core";
 import { AGENTS_PAGE_PATHS } from "@shared/agents/paths";
 import { type ModelChoice, useAgents, useAgentTitle } from "@shared/agents/use-agents";
-import { EFFORT_GAPS, effortsOf } from "@shared/agents/use-efforts";
+import { effortsOf, takesEffort } from "@shared/agents/use-efforts";
 import { useClearButton } from "@shared/ui/use-clear-button";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -84,7 +84,6 @@ export const useKeptEffort = (): ((from: Seat | null, to: Seat) => Seat) => {
   const { agents } = useAgents();
   return (from, to) => {
     if (from?.effort === undefined || from.host !== to.host || to.model === undefined) return to;
-    const { efforts, gap } = effortsOf(agents, to, "shift");
-    return gap === EFFORT_GAPS.unlisted || efforts.includes(from.effort) ? { ...to, effort: from.effort } : to;
+    return takesEffort(effortsOf(agents, to, "shift"), from.effort) ? { ...to, effort: from.effort } : to;
   };
 };

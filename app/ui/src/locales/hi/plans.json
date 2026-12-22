@@ -737,7 +737,8 @@
       "effort": "प्रयास का स्तर",
       "effortOf": "{{name}} के प्रयास का स्तर",
       "character": "किरदार",
-      "characterOf": "{{name}} का किरदार"
+      "characterOf": "{{name}} का किरदार",
+      "effortNeeds": "पहले एजेंट और उसका मॉडल चुनें।"
     },
     "from": {
       "character": "किरदार की पसंद: {{agent}}",

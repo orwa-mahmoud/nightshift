@@ -737,7 +737,8 @@
       "effort": "Effort",
       "effortOf": "Effort of {{name}}",
       "character": "Character",
-      "characterOf": "Character of {{name}}"
+      "characterOf": "Character of {{name}}",
+      "effortNeeds": "Pick an agent with its model first."
     },
     "from": {
       "character": "The character prefers {{agent}}",

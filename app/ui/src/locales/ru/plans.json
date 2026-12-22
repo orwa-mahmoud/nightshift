@@ -749,7 +749,8 @@
       "effort": "Глубина рассуждений",
       "effortOf": "Глубина рассуждений: {{name}}",
       "character": "Персонаж",
-      "characterOf": "Персонаж: {{name}}"
+      "characterOf": "Персонаж: {{name}}",
+      "effortNeeds": "Сначала выберите агента и его модель."
     },
     "from": {
       "character": "Предпочтение персонажа: {{agent}}",

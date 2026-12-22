@@ -731,7 +731,8 @@
       "effort": "推理强度",
       "effortOf": "{{name}}的推理强度",
       "character": "角色",
-      "characterOf": "{{name}}的角色"
+      "characterOf": "{{name}}的角色",
+      "effortNeeds": "请先选择智能体及其模型。"
     },
     "from": {
       "character": "角色偏好：{{agent}}",

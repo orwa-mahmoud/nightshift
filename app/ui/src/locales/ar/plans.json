@@ -761,7 +761,8 @@
       "effort": "الجهد",
       "effortOf": "جهد {{name}}",
       "character": "الشخصية",
-      "characterOf": "شخصية {{name}}"
+      "characterOf": "شخصية {{name}}",
+      "effortNeeds": "اختر الوكيل ونموذجه أولًا."
     },
     "from": {
       "character": "تفضّل الشخصية {{agent}}",

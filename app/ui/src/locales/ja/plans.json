@@ -731,7 +731,8 @@
       "effort": "推論強度",
       "effortOf": "{{name}} の推論強度",
       "character": "キャラクター",
-      "characterOf": "{{name}} のキャラクター"
+      "characterOf": "{{name}} のキャラクター",
+      "effortNeeds": "先にエージェントとモデルを選んでください。"
     },
     "from": {
       "character": "キャラクターの好み: {{agent}}",
