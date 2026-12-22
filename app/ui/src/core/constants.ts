@@ -57,6 +57,7 @@ export const QUERY_KEYS = {
   allCatalogs: ["catalogs"],
   catalogs: (place: string) => ["catalogs", place] as const,
   catalogEntry: (place: string, catalog: string, key: string) => ["catalogs", place, catalog, key] as const,
+  catalogFolders: (projectId: string, catalog: string) => ["catalogs", "folders", projectId, catalog] as const,
   /** Under the catalogs, so a change to any catalog reads again which profile each project uses. */
   profileUses: ["catalogs", "profile-uses"] as const,
   usage: ["usage"],

@@ -12,6 +12,8 @@ export const CATALOGS_PATHS = {
   entry: "/api/projects/:projectId/catalogs/:catalog/entry",
   /** POST a `CatalogChange`. */
   changes: "/api/projects/:projectId/catalogs/:catalog/changes",
+  /** GET: what the project's settings add to one catalog, a `CatalogFoldersResponse`. */
+  folders: "/api/projects/:projectId/catalogs/:catalog/folders",
   /** GET: the catalogs every project reads, shipped and the person's own. */
   common: "/api/catalogs",
   /** GET `?key=`: one entry of the catalogs every project reads. */
@@ -136,6 +138,31 @@ export interface Catalog {
 
 export interface CatalogsResponse {
   readonly catalogs: readonly Catalog[];
+}
+
+/** How a folder a project's settings name stands: its entries can be read, nothing is there, or it is no folder that opens. */
+export const CATALOG_FOLDER_STANDINGS = { readable: "readable", missing: "missing", unreadable: "unreadable" } as const;
+export type CatalogFolderStanding = (typeof CATALOG_FOLDER_STANDINGS)[keyof typeof CATALOG_FOLDER_STANDINGS];
+
+/** A folder of a person's own entries, as a project's settings name it. */
+export interface CatalogFolder {
+  /** Its path as the setting holds it: from the project's folder, in full, or from `~`. */
+  readonly folder: string;
+  readonly standing: CatalogFolderStanding;
+  /** The entries in force that come from it. */
+  readonly entries: readonly Pick<CatalogEntry, "key" | "title" | "description">[];
+  /** What its files get wrong; an entry with a problem is not in the catalog. */
+  readonly problems: readonly CatalogProblem[];
+}
+
+/** What a project's settings add to one catalog. */
+export interface CatalogFoldersResponse {
+  /** The setting that holds the folders, by its full name. */
+  readonly setting: string;
+  /** The first wins where two hold an entry at the same key. */
+  readonly folders: readonly CatalogFolder[];
+  /** The file a new entry starts from: the setting that names it, its path there, or null for the built-in one, and whether the file is there. */
+  readonly template: { readonly setting: string; readonly file: string | null; readonly found: boolean };
 }
 
 /** One entry, open: its text as its file holds it, with the fields a form edits. */

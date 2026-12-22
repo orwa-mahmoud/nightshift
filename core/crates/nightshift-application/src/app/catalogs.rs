@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Map, Value};
 
 use nightshift_domain::catalog as cat;
-use nightshift_infra::catalog::{self, hides, Problem, Scope, Survey};
+use nightshift_infra::catalog::{self, hides, Problem, Scope, Source, Survey};
 use nightshift_infra::site::Site;
 
 use super::contract::value;
@@ -160,6 +160,51 @@ pub fn all(project: Option<&Path>) -> Result<Value, CatalogsError> {
         .map(|name| catalog_json(project, name, &catalog::survey(&root, site.as_ref(), name)))
         .collect();
     Ok(json!({ "catalogs": catalogs }))
+}
+
+/// One folder the project's settings name: the entries it has in force, and what its files get
+/// wrong.
+fn folder_json(project: &Path, s: &Survey, source: &Source) -> Value {
+    let holds = |file: &Path| file.starts_with(&source.dir);
+    json!({
+        "folder": source.label,
+        "standing": source.standing().key(),
+        "entries": s.tree.entries.iter()
+            .filter(|e| e.source == source.label && holds(&e.file))
+            .map(|e| json!({ "key": e.key, "title": e.title, "description": e.description }))
+            .collect::<Vec<_>>(),
+        "problems": s.problems.iter()
+            .filter(|p| p.file.as_deref().is_some_and(holds))
+            .map(|p| problem_json(Some(project), p))
+            .collect::<Vec<_>>(),
+    })
+}
+
+/// What the project's settings add to the catalog `name`: the folders of a person's own entries,
+/// the first to answer first, and the file a new entry starts from.
+///
+/// # Errors
+/// No such catalog, or no plugin copy is installed.
+pub fn folders(project: &Path, name: &str) -> Result<Value, CatalogsError> {
+    catalog::row(name).ok_or(CatalogsError::NotFound)?;
+    let (root, site) = ground(Some(project))?;
+    let site = site.as_ref();
+    let s = catalog::survey(&root, site, name);
+    let template = catalog::setting(site, name, "template").map(|(_, file)| file);
+    let found = catalog::template(&root, site, name).is_some_and(|file| file.is_file());
+    Ok(json!({
+        "setting": catalog::setting_name(site, name, "paths"),
+        "folders": s.sources.iter()
+            .rev()
+            .filter(|source| source.report)
+            .map(|source| folder_json(project, &s, source))
+            .collect::<Vec<_>>(),
+        "template": {
+            "setting": catalog::setting_name(site, name, "template"),
+            "file": template,
+            "found": found,
+        },
+    }))
 }
 
 /// One entry, open: the entry in force at `key` with its text, or a broken one with what its

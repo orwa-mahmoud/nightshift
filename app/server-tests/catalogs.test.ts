@@ -2,8 +2,8 @@ import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ERROR_CODES } from "../contracts/api.js";
-import { CATALOG_ACTIONS, CATALOG_REFUSALS, CATALOG_SCOPES, CATALOG_SOURCES, CATALOGS_PATHS } from "../contracts/catalogs.js";
-import type { Catalog, CatalogChange, CatalogChangeResult, CatalogEntryDetail, CatalogRefusedBody, CatalogsResponse, ProfileUsesResponse } from "../contracts/catalogs.js";
+import { CATALOG_ACTIONS, CATALOG_FOLDER_STANDINGS, CATALOG_REFUSALS, CATALOG_SCOPES, CATALOG_SOURCES, CATALOGS_PATHS } from "../contracts/catalogs.js";
+import type { Catalog, CatalogChange, CatalogChangeResult, CatalogEntryDetail, CatalogFoldersResponse, CatalogRefusedBody, CatalogsResponse, ProfileUsesResponse } from "../contracts/catalogs.js";
 import { call, pluginRoot, projectIdOf, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const GATE = "\n## Detect\n\nA lint config at the top level.\n\nMatch: stack\n";
@@ -85,6 +85,24 @@ describe("the catalogs page", () => {
     expect(broken.text).toContain("Match: sometimes");
     expect(broken.problems.map((problem) => problem.line)).toEqual([5]);
     expect((await entryOf("gates", "house/nothing")).status).toBe(404);
+  });
+
+  it("tells what each folder the project's settings name brings, and which of them cannot be read", async () => {
+    await mkdir(join(project, "checks"), { recursive: true });
+    await writeFile(join(project, "checks", "spelling.md"), `# Spelling — the words we use${GATE}`);
+    await writeFile(join(project, "checks", "loose.md"), "# Loose — no match line\n\n## Detect\n\nMatch: sometimes\n");
+    await writeFile(join(project, "notes.md"), "notes\n");
+    const rules = join(project, ".nightshift", "rules.json");
+    await writeFile(rules, JSON.stringify({ ...(JSON.parse(await readFile(rules, "utf8")) as object), catalogs: { gates: { paths: ["checks", "gone", "notes.md"] } } }));
+    const read = (await (await send(CATALOGS_PATHS.folders.replace(":projectId", projectId).replace(":catalog", "gates"))).json()) as CatalogFoldersResponse;
+    expect(read.setting).toBe("catalogs.gates.paths");
+    expect(read.folders.map(({ folder, standing }) => [folder, standing])).toEqual([
+      ["checks", CATALOG_FOLDER_STANDINGS.readable],
+      ["gone", CATALOG_FOLDER_STANDINGS.missing],
+      ["notes.md", CATALOG_FOLDER_STANDINGS.unreadable],
+    ]);
+    expect(read.folders[0]).toMatchObject({ entries: [{ key: "spelling", title: "Spelling", description: "the words we use" }], problems: [{ key: "loose" }] });
+    expect(read.template).toEqual({ setting: "catalogs.gates.template", file: null, found: true });
   });
 
   it("moves an entry to its new folder and copies a shipped one into the team's catalog", async () => {
