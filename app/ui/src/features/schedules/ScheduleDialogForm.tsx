@@ -2,6 +2,7 @@ import { CADENCES, SCHEDULE_ACCESS, SCHEDULE_SCOPES, WEEKDAYS, type Cadence, typ
 import type { AgentInfo, EffortSupport } from "@contracts/agents";
 import { EFFORT_SUPPORT, seatOf, seatText } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
+import { dayKey } from "@core/format";
 import { Anchor, Autocomplete, Button, Chip, Collapse, Group, NumberInput, SegmentedControl, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
 import { connectionOf, isSetUp, useAgents } from "@shared/agents/use-agents";
@@ -203,7 +204,20 @@ const WhenFields = ({ cadence, when, onChange }: Readonly<{ cadence: Cadence; wh
   );
 };
 
-/** The form a schedule is made with. With `schedule` it opens filled in with that one, and changes it. */
+/** The time of day a new schedule starts at until the person says another. */
+const FIRST_TIME = "09:00";
+
+/** The next day on which the clock reaches `time`: today while it is still to come, else tomorrow. */
+const nextDayAt = (time: string): string => {
+  const now = new Date();
+  const isPast = time <= `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  return dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + (isPast ? 1 : 0)));
+};
+
+/**
+ * The form a schedule is made with. With `schedule` it opens filled in with that one, and changes it.
+ * One that starts a plan takes the plan's name and runs once, as a plan is worked.
+ */
 export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = null }: Readonly<{ opened: boolean; onClose: () => void; preset?: PlanPreset | null; schedule?: ScheduleSummary | null }>) => {
   const set = schedule?.fields;
   const { t } = useTranslation(NAMESPACES.schedules);
@@ -211,14 +225,14 @@ export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = 
   const ready = readyProjects(projects.data);
   const { call, error, busy } = useClick();
   const [more, setMore] = useState(false);
-  const [name, setName] = useState(schedule?.name ?? "");
+  const [name, setName] = useState(schedule?.name ?? preset?.plan ?? "");
   const [where, setWhere] = useState<string>(schedule?.projectId ?? preset?.projectId ?? PERSON);
-  const [cadence, setCadence] = useState<Cadence>(schedule?.cadence ?? "daily");
+  const [cadence, setCadence] = useState<Cadence>(schedule?.cadence ?? (preset === null ? "daily" : "once"));
   const [every, setEvery] = useState<number | string>(set?.every ?? 30);
-  const [time, setTime] = useState(set?.time ?? "09:00");
+  const [time, setTime] = useState(set?.time ?? FIRST_TIME);
   const [weekdays, setWeekdays] = useState<string[]>(set === undefined || set.weekdays.length === 0 ? ["mon"] : [...set.weekdays]);
   const [monthday, setMonthday] = useState<number | string>(set?.monthday ?? 1);
-  const [date, setDate] = useState(set?.date ?? "");
+  const [date, setDate] = useState(set?.date ?? nextDayAt(FIRST_TIME));
   const [kind, setKind] = useState<Kind>(schedule?.kind ?? (preset === null ? "prompt" : "plan"));
   const [cleanMode, setCleanMode] = useState<CleanMode>(schedule?.clean ?? "preview");
   const [prompt, setPrompt] = useState(set?.prompt ?? "");

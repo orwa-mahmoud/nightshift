@@ -2,7 +2,7 @@
   "table": "Schedules",
   "onlyWhileOpen": "Schedules run only while this app is running. A time that passes while it is closed is recorded as missed.",
   "problems": "These schedule files could not be read:",
-  "empty": "No schedules yet.",
+  "empty": "No schedules yet. A schedule gives an agent a prompt, or starts a plan, at the times you choose.",
   "add": "Add a schedule",
   "columns": {
     "name": "Schedule",
