@@ -451,6 +451,8 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
                 </Part>
               )}
               {applied !== null && <AppliedView answer={applied} where={where} />}
+              <SensitiveList testId="sharing-sensitive" paths={state.sensitive} where={where} />
+              {preview === null && namingList}
               {state.unfollowable.length > 0 && (
                 <Part title={t("sharing.unfollowable")}>
                   <Folded items={state.unfollowable}>
@@ -482,8 +484,6 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
                   </Folded>
                 </Part>
               )}
-              <SensitiveList testId="sharing-sensitive" paths={state.sensitive} where={where} />
-              {preview === null && namingList}
               {accepted && (
                 <Alert color="teal" variant="light" role="status" data-testid="sharing-accepted">
                   {t("sharing.accepted")}

@@ -1,4 +1,4 @@
-import type { SensitivePath } from "@contracts/sharing";
+import type { SensitiveKind, SensitivePath } from "@contracts/sharing";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Button, Code, Collapse, Group, Paper, Stack, Title, UnstyledButton } from "@mantine/core";
 import { useShownPath } from "@shared/projects/use-shown-path";
@@ -77,22 +77,28 @@ export const Folded = <T,>({ items, children }: Readonly<{ items: readonly T[]; 
   );
 };
 
-/** Paths that would be shared and should not be, each with what it is. */
+/** The files of shifts at work, which matter least of what should not be shared. */
+const LEAST_GRAVE: SensitiveKind = "runtime";
+
+/** Paths that would be shared and should not be, each with what it is: secrets and the like before the files of a shift at work. */
 export const SensitiveList = ({ paths, where, testId }: Readonly<{ paths: readonly SensitivePath[]; where: Where; testId: string }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   if (paths.length === 0) return null;
+  const gravestFirst = [...paths.filter((one) => one.kind !== LEAST_GRAVE), ...paths.filter((one) => one.kind === LEAST_GRAVE)];
   return (
     <Part title={t("sharing.sensitive")}>
-      {paths.map((one) => (
-        <Row key={one.path} testId={testId}>
-          <Group gap="xs" wrap="wrap">
-            <PathText path={where(one.path)} />
-            <Badge size="sm" color="red" variant="light" tt="none">
-              {t(`sharing.sensitiveKinds.${one.kind}`)}
-            </Badge>
-          </Group>
-        </Row>
-      ))}
+      <Folded items={gravestFirst}>
+        {(one) => (
+          <Row key={one.path} testId={testId}>
+            <Group gap="xs" wrap="wrap">
+              <PathText path={where(one.path)} />
+              <Badge size="sm" color="red" variant="light" tt="none">
+                {t(`sharing.sensitiveKinds.${one.kind}`)}
+              </Badge>
+            </Group>
+          </Row>
+        )}
+      </Folded>
     </Part>
   );
 };
