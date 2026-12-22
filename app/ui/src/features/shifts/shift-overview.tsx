@@ -1,6 +1,6 @@
 import { scaledText, TYPE_SCALE } from "@core/theme";
 import type { ItemState, ShiftDetail, ShiftItem } from "@contracts/shifts";
-import { AGENT_ROLES, BRANCH_NAMED_BY, ITEM_STATES, SHIFT_STATES, SHIFT_WATCH } from "@contracts/shifts";
+import { AGENT_ROLES, BRANCH_NAMED_BY, ITEM_STATES, SHIFT_PLACES, SHIFT_STATES, SHIFT_WATCH } from "@contracts/shifts";
 import type { TimelineEvent, TimelineResponse } from "@contracts/timeline";
 import { Inlines } from "@shared/markdown/Blocks";
 import { parseInline, plainText } from "@shared/markdown/parse";
@@ -13,7 +13,7 @@ import { modelColourOf, modelNameOf } from "@shared/models/models";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import surfaces from "@shared/ui/surfaces.module.css";
-import { IconBolt, IconCalendarTime, IconEye, IconEyeOff, IconGavel, IconGitBranch } from "@tabler/icons-react";
+import { IconArchive, IconBolt, IconCalendarTime, IconEye, IconEyeOff, IconGavel, IconGitBranch } from "@tabler/icons-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentsAtWork } from "./AgentsAtWork";
@@ -58,6 +58,12 @@ export const ShiftMeta = ({ shift, pace }: Readonly<{ shift: ShiftDetail; pace: 
           <Text size="sm">
             {format.range(pace.startAt, pace.endAt)}
           </Text>
+        </Group>
+      )}
+      {shift.place === SHIFT_PLACES.filed && (
+        <Group gap={6} data-testid="archived">
+          <IconArchive size={14} />
+          <Text size="sm">{shift.filedOn === null ? t("archived") : t("filed", { date: format.calendarDate(shift.filedOn) })}</Text>
         </Group>
       )}
       {shift.branch !== undefined && (

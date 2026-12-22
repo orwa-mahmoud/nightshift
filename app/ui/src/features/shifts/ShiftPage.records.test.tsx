@@ -330,6 +330,7 @@ describe("a shift's records, opened organised", () => {
     open(`/projects/p1/shifts/${encodeURIComponent("2026-11-28-export-notes-shift-2~export-notes")}?section=receipts`);
     const page = await pageOf("2026-11-28-export-notes-shift-2~export-notes");
     expect(screen.getByText("Harbor export, filed again")).toBeInTheDocument();
+    expect(within(page).getByTestId("archived")).toBeInTheDocument();
     await userEvent.click(within(within(page).getAllByTestId("receipt-row")[0] ?? page).getByRole("button", { name: "1. Write it for Harbor export, filed again." }));
     expect(await screen.findByText(/Written in p1 for 2026-11-28-export-notes-shift-2~export-notes: 01-write-it-a1aa\./)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open the file" })).toHaveAttribute(

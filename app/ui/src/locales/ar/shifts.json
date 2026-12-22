@@ -67,6 +67,7 @@
     "stopTitle": "إيقاف الوردية {{title}}؟",
     "stopsWith": "يتوقف معها: {{agents}}."
   },
+  "archived": "مؤرشفة",
   "filed": "أُرشفت {{date}}",
   "none": "لا شيء",
   "floor": {

@@ -67,6 +67,7 @@
     "stopTitle": "シフト {{title}} を停止しますか？",
     "stopsWith": "一緒に停止するエージェント: {{agents}}。"
   },
+  "archived": "アーカイブ済み",
   "filed": "{{date}} にアーカイブ",
   "none": "なし",
   "floor": {

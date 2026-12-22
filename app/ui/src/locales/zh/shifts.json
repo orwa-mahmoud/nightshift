@@ -67,6 +67,7 @@
     "stopTitle": "停止班次 {{title}}？",
     "stopsWith": "一起停止的有：{{agents}}。"
   },
+  "archived": "已归档",
   "filed": "归档于 {{date}}",
   "none": "无",
   "floor": {

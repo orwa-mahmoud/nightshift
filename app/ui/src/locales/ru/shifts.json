@@ -67,6 +67,7 @@
     "stopTitle": "Остановить смену {{title}}?",
     "stopsWith": "Вместе с ней остановятся: {{agents}}."
   },
+  "archived": "В архиве",
   "filed": "В архиве с {{date}}",
   "none": "Нет",
   "floor": {

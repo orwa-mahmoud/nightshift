@@ -67,6 +67,7 @@
     "stopTitle": "शिफ़्ट {{title}} को रोकें?",
     "stopsWith": "इसके साथ रुकेंगे: {{agents}}।"
   },
+  "archived": "आर्काइव हो चुकी",
   "filed": "{{date}} को आर्काइव हुई",
   "none": "कोई नहीं",
   "floor": {

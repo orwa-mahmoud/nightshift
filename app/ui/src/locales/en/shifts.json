@@ -67,6 +67,7 @@
     "stopTitle": "Stop the shift {{title}}?",
     "stopsWith": "Stops with it: {{agents}}."
   },
+  "archived": "Archived",
   "filed": "Archived {{date}}",
   "none": "None",
   "floor": {
