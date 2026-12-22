@@ -46,6 +46,7 @@
     "deadline": "The deadline",
     "hosts": "The agent that runs it",
     "records": "Its records",
+    "templates": "Its templates",
     "versions": "Versions"
   },
   "counts": "Broken: {{broken}} · Need attention: {{attention}} · Working: {{works}}",
@@ -58,6 +59,8 @@
   "whatToDo": "What to do",
   "fix": "Fix it",
   "fixHint": "Runs this command for the project:",
+  "difference": "How the two differ",
+  "compared": "I have compared them",
   "command": "No button makes this fix. The command to run, or the step to take:",
   "failed": "The fix could not be started.",
   "said": "What the command said",
@@ -245,7 +248,12 @@
       "workTarget": "Work target: {{path}}.",
       "targetScratch": "The work target is a scratch workspace that does not last.",
       "targetAmbiguous": "The work target is unclear: this folder holds several Git checkouts ({{names}}) and none is chosen.",
-      "targetUnresolved": "The work target cannot be found, so the workspace is treated as the code."
+      "targetUnresolved": "The work target cannot be found, so the workspace is treated as the code.",
+      "templateCurrent": "{{what}}: your file {{path}} is up to date with the built-in version.",
+      "templateUnmarked": "{{what}}: your file {{path}} does not say which built-in version it was made from, so the two cannot be compared by version.",
+      "templateChanged": "{{what}}: the built-in version has changed since your copy {{path}} was made from version {{version}}. Your copy is used as it is.",
+      "templateGone": "{{what}}: Nightshift no longer has the built-in file your copy {{path}} was made from. Your copy is used as it is.",
+      "templateMissing": "{{what}}: {{setting}} names {{path}}, which cannot be read in this project."
     },
     "advice": {
       "notSetUp": "Run Nightshift's setup from the project you want to change.",
@@ -327,7 +335,10 @@
       "repositoriesUnusable": "Put the repository back, or choose the repositories again with Setup. Doctor does not change the choice.",
       "artifactOverRepositories": "To work in the repositories, run Setup again and choose the workspace mode with the ones to work on, or the repository mode with one. To keep writing files only, leave it as it is.",
       "receiptsUnusable": "Replace the receipts path with a real folder so receipts can be written. Doctor does not change it.",
-      "targetAmbiguous": "Run Setup and choose one repository as the work target, or the workspace mode with the ones to work on. Doctor does not choose."
+      "targetAmbiguous": "Run Setup and choose one repository as the work target, or the workspace mode with the ones to work on. Doctor does not choose.",
+      "templateCompare": "Put what you want from the built-in version into {{path}}, then say you have compared them with {{command}}.",
+      "templateGone": "Keep {{path}} as it is, or start a new copy from a built-in file. Without its first line it is no longer compared.",
+      "templateMissing": "Put the file back, or use the built-in version again with {{command}}."
     },
     "phrase": {
       "keptLaunchd": "The launchd agent {{path}}",
@@ -438,7 +449,9 @@
         "repository": "one repository",
         "workspace": "several repositories",
         "artifact": "files only"
-      }
+      },
+      "historyRules": "History clean-up rules",
+      "templateOf": "Template of {{setting}}"
     }
   },
   "none": "No project is on your list yet.",

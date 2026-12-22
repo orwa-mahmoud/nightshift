@@ -1,6 +1,7 @@
 import type { HealthFinding, ProjectHealth } from "@contracts/health";
 import { leftToRight } from "@core/direction";
 import { HEALTH_AREAS, HEALTH_LEVELS, HEALTH_STATES, REPAIR_OUTCOMES, type RepairResponse } from "@contracts/health";
+import { LINE_SIDES } from "@contracts/templates";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -161,6 +162,38 @@ describe("the Health page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Decide again" }));
     fireEvent.click(screen.getByRole("button", { name: `File it with ${leftToRight("day")}` }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/repairs", body: { fix: choices[1]?.fix } }]); });
+  });
+
+  it("shows once, with the difference, a template of the project whose built-in version has changed", async () => {
+    const fix = ["templates", "--seen", "--setting", "archive.historyTemplatePath"];
+    const changed = finding({
+      level: HEALTH_LEVELS.attention,
+      area: HEALTH_AREAS.templates,
+      text: "history clean-up rules: the built-in version has changed",
+      words: { key: "templateChanged", values: { what: { key: "historyRules", values: {} }, path: "docs/history.md", version: "0.62.1" } },
+      fix,
+      difference: [{ side: LINE_SIDES.builtIn, text: "- every question;" }],
+    });
+    // The template is the project's, so each shift's report repeats it.
+    const health: ProjectHealth = { ...HARBOR, reports: ["night", "day"].map((shift) => ({ shift, findings: [changed] })) };
+    const sent: unknown[] = [];
+    stubFetch(({ method, url, body }) => {
+      if (method === "POST") {
+        sent.push(body);
+        return Response.json({ done: true, outcome: REPAIR_OUTCOMES.done, heldBy: null, said: "current", health });
+      }
+      return url === "/api/projects/p1/health" ? Response.json(health) : new Response(null, { status: 404 });
+    });
+    renderWithProviders(
+      <MemoryRouter>
+        <HealthPanel projectId="p1" />
+      </MemoryRouter>,
+    );
+    const row = within(await screen.findByTestId("health-finding"));
+    fireEvent.click(row.getByRole("button", { name: "How the two differ" }));
+    expect(row.getByText("- every question;")).toBeInTheDocument();
+    fireEvent.click(row.getByRole("button", { name: "I have compared them" }));
+    await waitFor(() => { expect(sent).toEqual([{ fix }]); });
   });
 
   it("says in the app's words that an open file kept a shift from the archive, and which program has it", async () => {

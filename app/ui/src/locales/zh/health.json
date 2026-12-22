@@ -45,6 +45,7 @@
     "deadline": "截止时间",
     "hosts": "运行它的智能体",
     "records": "它的记录",
+    "templates": "它的模板",
     "versions": "版本"
   },
   "counts": "已损坏 {{broken}} · 需要留意 {{attention}} · 正常 {{works}}",
@@ -57,6 +58,8 @@
   "whatToDo": "处理方法",
   "fix": "修复",
   "fixHint": "在项目中运行以下命令：",
+  "difference": "两者的差异",
+  "compared": "我已比较过",
   "command": "这项修复没有按钮。请运行以下命令，或按以下步骤操作：",
   "failed": "无法开始修复。",
   "said": "命令的输出",
@@ -244,7 +247,12 @@
       "workTarget": "工作目标：{{path}}。",
       "targetScratch": "工作目标是一个不会保留的临时工作区。",
       "targetAmbiguous": "工作目标不明确：此文件夹包含多个 Git 检出（{{names}}），且没有选定任何一个。",
-      "targetUnresolved": "找不到工作目标，因此把工作区当作代码。"
+      "targetUnresolved": "找不到工作目标，因此把工作区当作代码。",
+      "templateCurrent": "{{what}}：你的文件 {{path}} 与内置版本相符。",
+      "templateUnmarked": "{{what}}：你的文件 {{path}} 没有说明它基于哪个内置版本，因此无法按版本比较。",
+      "templateChanged": "{{what}}：你的副本 {{path}} 基于版本 {{version}} 创建，此后内置版本已有变化。你的副本仍按原样使用。",
+      "templateGone": "{{what}}：Nightshift 已不再包含你的副本 {{path}} 所基于的内置文件。你的副本仍按原样使用。",
+      "templateMissing": "{{what}}：{{setting}} 指定了 {{path}}，但在此项目中无法读取。"
     },
     "advice": {
       "notSetUp": "在你想修改的项目中运行 Nightshift 的设置。",
@@ -326,7 +334,10 @@
       "repositoriesUnusable": "把仓库放回原处，或用 Setup 重新选择仓库。Doctor 不会更改选择。",
       "artifactOverRepositories": "若要在仓库中工作，请再次运行 Setup，选择包含所需仓库的工作区模式，或只用一个仓库的仓库模式。若只想继续写文件，保持不变即可。",
       "receiptsUnusable": "把回执路径换成真实的文件夹，以便写入回执。Doctor 不会更改它。",
-      "targetAmbiguous": "运行 Setup，选择一个仓库作为工作目标，或选择包含所需仓库的工作区模式。Doctor 不会替你选择。"
+      "targetAmbiguous": "运行 Setup，选择一个仓库作为工作目标，或选择包含所需仓库的工作区模式。Doctor 不会替你选择。",
+      "templateCompare": "把内置版本中你想要的内容写入 {{path}}，然后用 {{command}} 说明你已比较过。",
+      "templateGone": "让 {{path}} 保持原样，或从内置文件重新创建一份副本。去掉第一行后就不再比较。",
+      "templateMissing": "把文件放回原处，或用 {{command}} 重新使用内置版本。"
     },
     "phrase": {
       "keptLaunchd": "launchd 代理 {{path}}",
@@ -437,7 +448,9 @@
         "repository": "单个仓库",
         "workspace": "多个仓库",
         "artifact": "仅文件"
-      }
+      },
+      "historyRules": "历史清理规则",
+      "templateOf": "{{setting}} 的模板"
     }
   },
   "none": "你的列表中还没有项目。",

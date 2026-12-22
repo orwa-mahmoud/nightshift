@@ -45,6 +45,7 @@
     "deadline": "期限",
     "hosts": "実行するエージェント",
     "records": "記録",
+    "templates": "テンプレート",
     "versions": "バージョン"
   },
   "counts": "問題 {{broken}} · 注意 {{attention}} · 正常 {{works}}",
@@ -57,6 +58,8 @@
   "whatToDo": "対処方法",
   "fix": "修復",
   "fixHint": "プロジェクトで次のコマンドを実行します:",
+  "difference": "2 つの違い",
+  "compared": "比較しました",
   "command": "この修復にはボタンがありません。実行するコマンド、または手順:",
   "failed": "修復を開始できませんでした。",
   "said": "コマンドの出力",
@@ -244,7 +247,12 @@
       "workTarget": "作業対象: {{path}}。",
       "targetScratch": "作業対象は長く残らない一時的なワークスペースです。",
       "targetAmbiguous": "作業対象がはっきりしません: このフォルダーには複数の Git チェックアウト ({{names}}) があり、どれも選ばれていません。",
-      "targetUnresolved": "作業対象が見つからないため、ワークスペースをコードとして扱います。"
+      "targetUnresolved": "作業対象が見つからないため、ワークスペースをコードとして扱います。",
+      "templateCurrent": "{{what}}: ファイル {{path}} は内蔵版の最新に対応しています。",
+      "templateUnmarked": "{{what}}: ファイル {{path}} には、どの内蔵バージョンから作られたかが書かれていないため、バージョンでは比較できません。",
+      "templateChanged": "{{what}}: コピー {{path}} はバージョン {{version}} から作られ、その後、内蔵版が変わりました。コピーはそのまま使われます。",
+      "templateGone": "{{what}}: コピー {{path}} の元になった内蔵ファイルは、もう Nightshift にありません。コピーはそのまま使われます。",
+      "templateMissing": "{{what}}: {{setting}} が示す {{path}} を、このプロジェクトでは読めません。"
     },
     "advice": {
       "notSetUp": "変更したいプロジェクトで Nightshift のセットアップを実行してください。",
@@ -326,7 +334,10 @@
       "repositoriesUnusable": "リポジトリを戻すか、Setup でリポジトリを選び直してください。Doctor は選択を変えません。",
       "artifactOverRepositories": "リポジトリで作業するなら、Setup をもう一度実行し、対象のリポジトリでワークスペースモードを、または 1 つでリポジトリモードを選んでください。ファイルを書くだけでよければ、そのままにしてください。",
       "receiptsUnusable": "レシートが書けるよう、レシートのパスを実際のフォルダーに置き換えてください。Doctor は変更しません。",
-      "targetAmbiguous": "Setup を実行し、作業対象のリポジトリを 1 つ選ぶか、対象のリポジトリでワークスペースモードを選んでください。Doctor は選びません。"
+      "targetAmbiguous": "Setup を実行し、作業対象のリポジトリを 1 つ選ぶか、対象のリポジトリでワークスペースモードを選んでください。Doctor は選びません。",
+      "templateCompare": "内蔵版から取り入れたい内容を {{path}} に書き、{{command}} で比較したことを記録してください。",
+      "templateGone": "{{path}} をそのまま使うか、内蔵ファイルから新しいコピーを作ってください。最初の行がなければ、比較されなくなります。",
+      "templateMissing": "ファイルを元に戻すか、{{command}} で内蔵版に戻してください。"
     },
     "phrase": {
       "keptLaunchd": "launchd エージェント {{path}}",
@@ -437,7 +448,9 @@
         "repository": "1 つのリポジトリ",
         "workspace": "複数のリポジトリ",
         "artifact": "ファイルのみ"
-      }
+      },
+      "historyRules": "履歴の整理ルール",
+      "templateOf": "{{setting}} のテンプレート"
     }
   },
   "none": "一覧にプロジェクトがまだありません。",

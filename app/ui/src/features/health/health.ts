@@ -15,11 +15,11 @@ const LEVEL_ORDER: readonly HealthLevel[] = [HEALTH_LEVELS.broken, HEALTH_LEVELS
 const aboutComputer = (finding: HealthFinding): boolean => finding.area === HEALTH_AREAS.hooks || finding.area === HEALTH_AREAS.versions;
 
 /** Whether every shift's report repeats a finding that is about none of them. */
-const ofNoShift = (finding: HealthFinding): boolean => aboutComputer(finding) || finding.choices.length > 0;
+const ofNoShift = (finding: HealthFinding): boolean => aboutComputer(finding) || finding.area === HEALTH_AREAS.templates || finding.choices.length > 0;
 
 /**
  * Every finding of a project, with its shift, the broken ones first and what works last, each level in Doctor's own order.
- * A finding about the computer, or one the person has to settle for the project, is the same in every shift's report: it is shown once, with no shift.
+ * A finding about the computer, about a template of the project, or one the person has to settle for the project, is the same in every shift's report: it is shown once, with no shift.
  */
 export const findingsOf = (health: ProjectHealth): readonly PlacedFinding[] => {
   const all = health.reports.flatMap((report) => report.findings.map((finding) => ({ shift: ofNoShift(finding) ? null : report.shift, finding })));
