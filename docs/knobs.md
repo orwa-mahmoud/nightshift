@@ -77,7 +77,25 @@ An edit to the rules file applies from the next tool call; the hooks read it eve
 snapshot is frozen for the night. To change your mind during a shift, ask for
 [more time](shift-lifecycle.md#give-a-running-shift-more-time) or
 [another rule](shift-lifecycle.md#change-a-rule-during-a-shift): `ns extend` and `ns set-rule` change the
-snapshot with it.
+snapshot with it. The watchman reads its settings each time it looks at the shift, and `watchMinutes` at
+`0` ends its watch.
+
+### Where a setting counts
+
+A setting can be given to the project, to one plan that waits, or to one running shift, wherever something
+reads it there. The app offers it in those places alone, and `ns set-rule` refuses it in the others and says
+where it belongs.
+
+| It counts for | Settings |
+|---|---|
+| The project alone | `archive.historyTemplatePath`, `archive.root`, `catalogs`, `edgeCases`, `gates`, `planRoom`, `receipts.evidence.kindTemplatePath`, `receipts.evidence.kindsPaths`, `retention`, `schedule`, `shift.execution`, `shifts`, `signing`, and the `host`, `model` and `effort` of `agents.coordinator` |
+| The project, and a plan that waits | `baselineGates`, `shift.hours`, `shift.isolation`, `shift.prepare` |
+| The project, a plan and a running shift | Every other setting of this page |
+
+A plan's own value holds for its shift once it starts. A plan that names no `shift.hours` has no deadline,
+and its shift works in a worktree unless the plan sets `shift.isolation` to `none`: the project's values of
+these two are for shifts composed in a conversation. A value your files already hold stays as it is, and
+`--unset` takes it out.
 
 ## Editor schema
 
@@ -443,7 +461,7 @@ the default in the table.
 | `execution` | `run-direct` | `review-first` shows the composed shift before it runs; `run-direct` starts it. Neither widens what the shift may do |
 | `toolingPolicy` | `auto-add` | `existing-tools`, `review-missing`, or `auto-add`. Artifact mode is always `existing-tools` |
 | `itemBudget` | `""` | The budget every item gets when it names none of its own, in the words of an item's `Budget:` line. Empty means no limit |
-| `isolation` | `none` | For a shift composed in a conversation; one started from a plan has a worktree of its own either way. `none` works in the work target itself, and Start warns when that work target has uncommitted changes. `worktree` gives each shift its own git worktree and branch: the owner's checkout, index and uncommitted edits stay untouched, and ignored files such as `.env` are absent unless listed in `copyIn`. Artifact mode ignores it |
+| `isolation` | `none` | For a shift composed in a conversation; one started from a plan has a worktree of its own unless the plan's own settings say `none`. `none` works in the work target itself, and Start warns when that work target has uncommitted changes. `worktree` gives each shift its own git worktree and branch: the owner's checkout, index and uncommitted edits stay untouched, and ignored files such as `.env` are absent unless listed in `copyIn`. Artifact mode ignores it |
 | `prepare` | `""` | One command run in a new shift worktree before the first item, such as `pnpm install --frozen-lockfile`. A failure stops Start and arms nothing |
 | `prepareBuilder` | `""` | One command run in each Builder's worktree in place of `prepare`. Both run with `NIGHTSHIFT_BUILDER_INDEX` (0 for the Coordinator, a number of its own for each Builder), `NIGHTSHIFT_ASSIGNMENT`, `NIGHTSHIFT_ITEM` and `NIGHTSHIFT_REPOSITORY`, so each can have its own ports, databases and caches, and may name what they made in the file `NIGHTSHIFT_RESOURCES` names, a line for each |
 | `teardown` | `""` | One command that takes away what the preparation made, in the same worktree with the same variables: when the work is integrated, when the shift ends, stops or is archived, and when a start fails part way |
@@ -561,7 +579,7 @@ failure of the night's work. The shift still arms.
 
 ### Shift worktrees
 
-With `isolation` set to `worktree`, and for every shift started from a plan, Start adds `<worktreeRoot>/<shift-id>` on a branch named
+With `isolation` set to `worktree`, and for every plan that does not set it to `none`, Start adds `<worktreeRoot>/<shift-id>` on a branch named
 `shift/<date>-<shift name>` from the work target's current commit, copies the `copyIn` files, runs
 `prepare` there, and records the worktree as the shift's work target, so hooks, gates, receipts,
 Status and a revived session all follow it. A session that already runs in a linked worktree of the

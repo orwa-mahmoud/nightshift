@@ -124,7 +124,7 @@ with your words. A shift with no deadline has nothing to extend, and `ns extend`
 
 ## Change a rule during a shift
 
-While a shift is armed, the agent cannot edit the rules. You can still change any of them by asking:
+While a shift is armed, the agent cannot edit the rules. You can still change them by asking:
 
 ```bash
 ns set-rule elevation.daemons.policy allow --scope shift
@@ -134,6 +134,10 @@ ns set-rule stallMax 4 --scope project
 `--scope shift` holds for that shift and its agents alone. `--scope project` writes the shared
 `rules.json` and stays after the shift. The change holds from the next command, in every agent of the
 shift. `--unset` takes a value out again. With no shift armed, edit the file or ask, as always.
+
+A setting a running shift no longer reads, such as `shift.prepare`, is refused for it, with
+[where it counts](knobs.md#where-a-setting-counts). A plan that waits takes its own with
+`--scope plan --plan <name>`; that changes no running shift, so it needs no request of yours.
 
 ## Which messages count
 

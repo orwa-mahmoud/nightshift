@@ -163,12 +163,14 @@ With no shift armed, write through the existing commands, and nothing else:
   changes the copy in use. `ns history-rules reset` goes back to the built-in rules; ask first, since it
   removes the copy a save made. The extra rules stay.
 - **Who works by default** — `ns agents --role coordinator|builder|reviewer` with `--host`, `--model` and
-  `--effort`; a fallback list is edited in the rules file.
+  `--effort`; a fallback list is a rule, such as `agents.builder.fallback`, set as any other below.
 - **Their name** — `ns person --name "<name>"`, `--computer "<name>"` for the computer, and an empty value to
   take either off. In the app it is in Settings, under The app.
 - **Any other setting** — one rule with `ns set-rule <rule> <value> --scope project`, checked against the
-  schema. For several at once, keep a copy of `$NS/rules.json`, then edit it, changing
-  only the keys the owner named and keeping every other value byte for byte.
+  schema, or for one plan that waits with `--scope plan --plan <name>`. A name that does not exist is
+  answered with the closest ones, and a setting nothing would read in that place with where it belongs:
+  set it there when the owner agrees. For several at once, keep a copy of `$NS/rules.json`, then edit it,
+  changing only the keys the owner named and keeping every other value byte for byte.
 - **Phone questions on Claude Code** — when the host is Claude Code and the change turns
   `askOwner.enabled` on or off, or the owner asks to set up phone questions or their phone, or
   Start printed `warn ask-owner-phone`, follow "Phone questions" in
