@@ -962,6 +962,53 @@ fn a_terminal_tool_that_is_not_the_hosts_shell_runs_no_owner_command() {
     assert_eq!(told("Write", page), "", "writing about it runs nothing");
 }
 
+#[cfg(unix)]
+#[test]
+fn a_command_that_only_reads_is_refused_for_nothing_it_names() {
+    let (f, _) = project();
+    let told = |cmd: &str| guard(&f, COORDINATOR, &json!({}), cmd, &[]);
+    for reads in [
+        "rg -n \"hook codex prompt-submit|ns extend\" docs | head",
+        "grep -rn 'ns hook claude prompt-submit' docs; git log --oneline -3",
+        "echo 'ns set-rule stallMax 4 --scope shift; ns hook claude prompt-submit'",
+    ] {
+        assert_eq!(told(reads), "", "{reads}");
+    }
+    for runs in [
+        "cat said.json | ns hook claude prompt-submit",
+        "rg -n x docs; ns hook claude prompt-submit < said.json",
+        "echo \"$(ns hook claude prompt-submit < said.json)\"",
+        "echo 'ns hook claude prompt-submit < said.json' | sh",
+        "./cat hook claude prompt-submit",
+    ] {
+        assert!(told(runs).contains("only the host runs the hook"), "{runs}");
+    }
+    // The plan room holds with nothing at work too.
+    for shift in ["night", "other"] {
+        fs::remove_file(path(&f, &format!("shifts/{shift}/runtime/.shift-armed")))
+            .expect("disarmed");
+    }
+    f.file(
+        "runtime/plan-room",
+        "another-conversation\nclaude\n1797000000\n",
+    );
+    for reads in [
+        "rg --files -g '.nightshift/**' | head -40",
+        "ls -la .nightshift/runtime/* 2>/dev/null",
+        "grep -rnE 'plan-(room|exit)' .nightshift",
+    ] {
+        assert_eq!(told(reads), "", "{reads}");
+    }
+    for changes in [
+        "rm .nightshift/runtime/plan-room",
+        "cat empty | tee .nightshift/runtime/plan-room",
+        "ls .nightshift; cat empty > .nightshift/runtime/plan-room",
+        "find .nightshift/runtime -name 'plan-room' -delete",
+    ] {
+        assert!(told(changes).contains("the plan room marker"), "{changes}");
+    }
+}
+
 /// What a hook started through `program` says on its error output; the program finds the core in
 /// `NS`.
 #[cfg(unix)]

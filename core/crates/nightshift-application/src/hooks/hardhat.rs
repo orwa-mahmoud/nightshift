@@ -235,7 +235,7 @@ fn plan_room(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Option<Answer> {
         }
         return Some(Answer::Deny(format!("BLOCKED: the plan room is bound to another conversation. Open that conversation to plan, or the owner leaves the plan room with {}.", hosts::typed_skill(host, "plan-exit"))));
     }
-    if guard.targets_plan_room(c.tool, c.raw, &c.scrubbed) {
+    if !guard.only_reads(c.tool, c.cmd) && guard.targets_plan_room(c.tool, c.raw, &c.scrubbed) {
         return Some(Answer::Deny(format!("BLOCKED: the plan room marker is the owner's. Only the owner leaves the plan room, with {} or by typing {}.", hosts::typed_skill(host, "plan-exit"), hosts::typed_skill(host, "start"))));
     }
     if c.session.is_empty() || plan_room::bound(site) != c.session {
@@ -467,6 +467,10 @@ const FORGED_DENY: &str = "BLOCKED: only the host runs the hook that keeps the o
 /// call. A command the owner asked for gets its pass here, where the host says which conversation
 /// and which agent makes the call; any other waits for their yes.
 fn owner_command(c: &Call<'_>, site: &Site, workspace: &Path) -> Option<Answer> {
+    // One that only reads or prints runs nothing it names.
+    if nightshift_domain::hardhat_text::only_reads(c.cmd) {
+        return None;
+    }
     let call = match owner_request::in_shell(c.cmd) {
         Shell::Other => return None,
         Shell::Forged => return Some(Answer::Deny(FORGED_DENY.into())),
