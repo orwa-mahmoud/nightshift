@@ -15,6 +15,7 @@ pub use cursor::{
     cursor_worker_id, cursor_worker_ran, cursor_worker_write, CursorLaunch, CursorStore,
 };
 use nightshift_domain::allowance::Reading;
+use nightshift_domain::conversation_size::ConversationSize;
 
 use crate::hosts::{Listing, Registration};
 use crate::shift_records::session_line;
@@ -210,6 +211,13 @@ pub trait HostAdapter {
     /// Nightshift's own hook scripts inside it: beside an installed copy, such a file runs the
     /// hooks a second time. `None` when the host reads no hooks file from a project.
     fn project_hooks(&self) -> Option<(&'static str, &'static str)> {
+        None
+    }
+
+    /// How big the conversation this command runs in has grown, by the host's own record of it,
+    /// found from the conversation's id in the command's environment. `None` when the host names no
+    /// conversation to a command, or its record gives no reading.
+    fn conversation_size(&self) -> Option<ConversationSize> {
         None
     }
 }

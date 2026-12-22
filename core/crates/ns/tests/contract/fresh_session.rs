@@ -1,0 +1,415 @@
+//! `ns start-preflight` says how big the conversation Start runs in has grown, by its host's own
+//! record of it, beside `shift.freshSessionAboveTokens`: above it, Start offers a fresh session
+//! before anything else. A host whose record gives no reading gets no line, and the line never
+//! changes whether the shift may arm.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::support::{execute, Fixture};
+use crate::workspace::{chosen, workspace};
+
+/// The Claude Code session and the Codex thread the conversations below belong to.
+const SESSION: &str = "0e6b6f0e-1111-4222-8333-444455556666";
+const THREAD: &str = "019b2c3d-4e5f-7a8b-9c0d-1e2f3a4b5c6d";
+
+const TEMPLATE: &str =
+    include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
+
+/// The line a conversation whose last call read 195478 tokens, on claude-opus-5-5 at high effort,
+/// gets above a threshold of 150000.
+const ABOVE_150000: &str =
+    "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: before \
+    anything else, offer to start the shift in a fresh session in the background on model \
+    claude-opus-5-5 at effort high, or to stay in this conversation";
+
+/// The owner's policy for tonight, composed before Start: it froze the `shift` block, with a
+/// threshold of 300000 in it, as a composition that copied the key would.
+const COMPOSED_POLICY: &str = r#"{"schemaVersion":1,"shiftId":"9f2c40ab77e51d63","createdAt":"2026-12-12T00:00:00Z","source":"composition","deadlineEpoch":null,"verificationLevel":"final","toolingPolicy":"existing-tools","shift":{"hours":null,"isolation":"none","freshSessionAboveTokens":300000}}"#;
+
+/// The call after those of the shared rollout in a long conversation, which takes the running total
+/// past the window.
+const PAST_THE_WINDOW: &str = r#"{"timestamp":"2026-12-20T09:05:40.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":283500,"cached_input_tokens":24300,"cache_write_input_tokens":40,"output_tokens":1500,"reasoning_output_tokens":460,"total_tokens":285000},"last_token_usage":{"input_tokens":259000,"cached_input_tokens":12500,"cache_write_input_tokens":0,"output_tokens":1000,"reasoning_output_tokens":300,"total_tokens":260000},"last_usage_includes_reasoning":false,"model_context_window":272000}}}"#;
+/// The count Codex makes up when a request does not fit the window (upstream's
+/// `fill_to_context_window`): every figure of the last call is 0 once the running total has reached
+/// the window, as here.
+const WINDOW_FILL: &str = r#"{"timestamp":"2026-12-20T09:06:00.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":0,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":0,"reasoning_output_tokens":0,"total_tokens":272000},"last_token_usage":{"input_tokens":0,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":0,"reasoning_output_tokens":0,"total_tokens":0},"model_context_window":272000}}}"#;
+/// The count Codex makes up after it compacts the conversation: its estimate of what is left, with
+/// every other figure 0 (upstream's `recompute_token_usage`).
+const COMPACTED: &str = r#"{"timestamp":"2026-12-20T09:06:00.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":24500,"cached_input_tokens":11800,"cache_write_input_tokens":40,"output_tokens":500,"reasoning_output_tokens":160,"total_tokens":25000},"last_token_usage":{"input_tokens":0,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":0,"reasoning_output_tokens":0,"total_tokens":4100},"last_usage_includes_reasoning":true,"model_context_window":272000}}}"#;
+
+/// One of the host records the repository keeps as fixtures, from its folder `folder`.
+fn record(folder: &str, name: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../tests/fixtures")
+        .join(folder)
+        .join(name);
+    fs::read_to_string(&path).unwrap_or_else(|e| panic!("{} reads: {e}", path.display()))
+}
+
+fn git(dir: &Path, args: &[&str]) {
+    let ok = Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .env("GIT_AUTHOR_NAME", "T")
+        .env("GIT_AUTHOR_EMAIL", "t@example.com")
+        .env("GIT_COMMITTER_NAME", "T")
+        .env("GIT_COMMITTER_EMAIL", "t@example.com")
+        .output()
+        .expect("git runs")
+        .status
+        .success();
+    assert!(ok, "git {args:?}");
+}
+
+/// A workspace that is its own repository, with the shipped rules, `shift` set in their `shift`
+/// block, and one shift whose punch list holds `items`.
+fn site_with(name: &str, items: &str, shift: &[(&str, serde_json::Value)]) -> Fixture {
+    let f = Fixture::new(name);
+    f.file("state-version", "4\n");
+    f.file(
+        "shifts/night/punch-list.md",
+        &format!("# Punch List — Bank import\n\n## Items\n\n{items}"),
+    );
+    let mut rules: serde_json::Value = serde_json::from_str(TEMPLATE).expect("the template");
+    for (key, value) in shift {
+        rules["shift"][*key] = value.clone();
+    }
+    f.file("rules.json", &format!("{rules:#}\n"));
+    fs::write(f.project.join(".gitignore"), ".nightshift/\n").expect("an ignore");
+    git(&f.project, &["init", "-q", "-b", "main"]);
+    git(&f.project, &["add", ".gitignore"]);
+    git(&f.project, &["commit", "-q", "-m", "start"]);
+    f
+}
+
+fn site(name: &str, shift: &[(&str, serde_json::Value)]) -> Fixture {
+    site_with(
+        name,
+        "- [ ] **1. Import the bank file.** <!-- id: aa11 -->\n",
+        shift,
+    )
+}
+
+fn home(f: &Fixture) -> PathBuf {
+    f.project.join(".home")
+}
+
+/// Keep `text` as the Claude Code transcript of `SESSION`, where the host keeps it under the home.
+fn claude_transcript(f: &Fixture, text: &str) {
+    let path = home(f).join(format!(".claude/projects/-w-bank-import/{SESSION}.jsonl"));
+    fs::create_dir_all(path.parent().expect("a folder")).expect("the project folder");
+    fs::write(path, text).expect("the transcript");
+}
+
+/// Keep `text` as the Codex rollout of `THREAD`, where the host keeps it under the home.
+fn codex_rollout(f: &Fixture, text: &str) {
+    let path = home(f).join(format!(
+        ".codex/sessions/2026/12/20/rollout-2026-12-20T09-00-00-{THREAD}.jsonl"
+    ));
+    fs::create_dir_all(path.parent().expect("a folder")).expect("the day folder");
+    fs::write(path, text).expect("the rollout");
+}
+
+/// What Start's preflight prints in `f` for `host`, with `named` in its environment, and its exit
+/// status. Nothing else names a conversation, a project or a shift to it.
+fn preflight(f: &Fixture, host: &str, named: &[(&str, &str)]) -> (String, i32) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .args(["start-preflight", "--host", host, "--project"])
+        .arg(&f.project)
+        .current_dir(&f.project)
+        .env("HOME", home(f))
+        .env("XDG_CONFIG_HOME", home(f).join(".config"))
+        .env_remove("NIGHTSHIFT_SHIFT")
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .env_remove("CODEX_PROJECT_DIR")
+        .env_remove("CLAUDE_CONFIG_DIR")
+        .env_remove("CODEX_HOME")
+        .env_remove("CLAUDE_CODE_SESSION_ID")
+        .env_remove("CODEX_THREAD_ID")
+        .envs(named.iter().copied());
+    let (out, _, code) = execute(command, None);
+    (out, code)
+}
+
+/// The size lines among what the preflight printed.
+fn size_lines(said: &str) -> Vec<&str> {
+    said.lines()
+        .filter(|l| l.starts_with("ok conversation-size "))
+        .collect()
+}
+
+/// The size lines a Claude Code conversation with the fixture's transcript gets, in a site whose
+/// rules set `shift` in their `shift` block.
+fn claude_line(name: &str, shift: &[(&str, serde_json::Value)]) -> Vec<String> {
+    let f = site(name, shift);
+    claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+    let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
+    assert_eq!(code, 0, "{said}");
+    size_lines(&said).into_iter().map(str::to_owned).collect()
+}
+
+#[test]
+fn a_conversation_above_the_default_threshold_is_offered_a_fresh_session_before_anything_else() {
+    assert_eq!(
+        claude_line("fresh-above", &[]),
+        [ABOVE_150000],
+        "the transcript's last call read 195478 tokens, on claude-opus-5-5 at high effort"
+    );
+}
+
+#[test]
+fn rules_that_name_no_threshold_offer_a_fresh_session_above_150000() {
+    let f = site("fresh-no-threshold", &[]);
+    let mut rules: serde_json::Value = serde_json::from_str(TEMPLATE).expect("the template");
+    rules["shift"]
+        .as_object_mut()
+        .expect("the shift block")
+        .remove("freshSessionAboveTokens");
+    f.file("rules.json", &format!("{rules:#}\n"));
+    claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+    let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(size_lines(&said), [ABOVE_150000], "{said}");
+}
+
+#[test]
+fn a_conversation_within_the_owners_threshold_is_offered_nothing() {
+    assert_eq!(
+        claude_line(
+            "fresh-within",
+            &[("freshSessionAboveTokens", 300_000.into())]
+        ),
+        ["ok conversation-size 195478 tokens, within shift.freshSessionAboveTokens 300000"]
+    );
+}
+
+#[test]
+fn a_conversation_exactly_at_the_threshold_is_within_it() {
+    assert_eq!(
+        claude_line("fresh-at", &[("freshSessionAboveTokens", 195_478.into())]),
+        ["ok conversation-size 195478 tokens, within shift.freshSessionAboveTokens 195478"]
+    );
+}
+
+#[test]
+fn a_threshold_of_0_never_offers_a_fresh_session() {
+    assert_eq!(
+        claude_line("fresh-zero", &[("freshSessionAboveTokens", 0.into())]),
+        [
+            "ok conversation-size 195478 tokens; shift.freshSessionAboveTokens is 0, so no fresh \
+          session is offered"
+        ]
+    );
+}
+
+/// The threshold is read from the rules when Start runs: the owner lowered it to 100000 after a
+/// policy for tonight froze 300000, and the owner's value is the one that holds.
+#[test]
+fn the_owners_threshold_holds_beside_a_policy_composed_for_tonight() {
+    let f = site(
+        "fresh-composed",
+        &[("freshSessionAboveTokens", 100_000.into())],
+    );
+    f.file("shifts/night/runtime/shift-policy.json", COMPOSED_POLICY);
+    claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+    let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
+    assert_eq!(code, 0, "{said}");
+    assert!(
+        said.contains("ok policy "),
+        "the composed policy is read: {said}"
+    );
+    assert_eq!(
+        size_lines(&said),
+        [
+            "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 100000: \
+          before anything else, offer to start the shift in a fresh session in the background on \
+          model claude-opus-5-5 at effort high, or to stay in this conversation"
+        ],
+        "{said}"
+    );
+}
+
+#[test]
+fn a_shell_that_names_no_conversation_or_one_with_no_record_gets_no_size_line() {
+    let f = site("fresh-unnamed", &[]);
+    claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+    let (said, code) = preflight(&f, "claude", &[]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(
+        size_lines(&said),
+        Vec::<&str>::new(),
+        "no variable names the session"
+    );
+    let other = "4f1d2c3b-1111-4222-8333-444455556666";
+    let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", other)]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(
+        size_lines(&said),
+        Vec::<&str>::new(),
+        "no transcript of that session"
+    );
+}
+
+#[test]
+fn the_size_line_changes_no_exit_status() {
+    let f = site("fresh-status", &[]);
+    claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+    let (said, read) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
+    assert_eq!(size_lines(&said).len(), 1, "{said}");
+    let (said, unread) = preflight(&f, "claude", &[]);
+    assert_eq!(size_lines(&said).len(), 0, "{said}");
+    assert_eq!((read, unread), (0, 0), "with and without a reading");
+}
+
+#[test]
+fn a_codex_conversation_is_read_from_its_rollout() {
+    let f = site("fresh-codex", &[]);
+    codex_rollout(&f, &record("conversation", "codex-conversation.jsonl"));
+    let (said, code) = preflight(&f, "codex", &[("CODEX_THREAD_ID", THREAD)]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(
+        size_lines(&said),
+        ["ok conversation-size 12500 tokens, within shift.freshSessionAboveTokens 150000"],
+        "the rollout's last call read 12500 tokens, its cache included"
+    );
+}
+
+/// The size lines of a Codex conversation whose one call read 200000 tokens, after the turn line
+/// `turn`, or in a rollout that describes no turn.
+fn codex_offer(name: &str, turn: Option<&str>) -> Vec<String> {
+    let f = site(name, &[]);
+    let session = r#"{"timestamp":"2026-12-20T09:00:00.000Z","type":"session_meta","payload":{"id":"019b2c3d-4e5f-7a8b-9c0d-1e2f3a4b5c6d","cwd":"/w/bank-import","originator":"codex_cli_rs"}}"#;
+    let call = r#"{"timestamp":"2026-12-20T09:00:05.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":200000,"cached_input_tokens":180000,"cache_write_input_tokens":0,"output_tokens":900,"reasoning_output_tokens":300,"total_tokens":200900},"last_token_usage":{"input_tokens":200000,"cached_input_tokens":180000,"cache_write_input_tokens":0,"output_tokens":900,"reasoning_output_tokens":300,"total_tokens":200900},"last_usage_includes_reasoning":false,"model_context_window":272000}}}"#;
+    let rollout: Vec<&str> = [Some(session), turn, Some(call)]
+        .into_iter()
+        .flatten()
+        .collect();
+    codex_rollout(&f, &rollout.join("\n"));
+    let (said, code) = preflight(&f, "codex", &[("CODEX_THREAD_ID", THREAD)]);
+    assert_eq!(code, 0, "{said}");
+    size_lines(&said).into_iter().map(str::to_owned).collect()
+}
+
+/// The offer names what the record gives and says to ask the owner for the rest.
+#[test]
+fn an_offer_whose_record_names_no_effort_says_to_ask_the_owner_for_it() {
+    let turn = r#"{"timestamp":"2026-12-20T09:00:01.000Z","type":"turn_context","payload":{"cwd":"/w/bank-import","approval_policy":"on-request","model":"gpt-5.5","summary":"auto"}}"#;
+    assert_eq!(
+        codex_offer("fresh-codex-no-effort", Some(turn)),
+        [
+            "ok conversation-size 200000 tokens, above shift.freshSessionAboveTokens 150000: \
+          before anything else, offer to start the shift in a fresh session in the background on \
+          model gpt-5.5, or to stay in this conversation - ask the owner for the effort, which \
+          the conversation's record does not name"
+        ]
+    );
+}
+
+#[test]
+fn an_offer_whose_record_names_no_model_says_to_ask_the_owner_for_it() {
+    let turn = r#"{"timestamp":"2026-12-20T09:00:01.000Z","type":"turn_context","payload":{"cwd":"/w/bank-import","approval_policy":"on-request","effort":"high","summary":"auto"}}"#;
+    assert_eq!(
+        codex_offer("fresh-codex-no-model", Some(turn)),
+        [
+            "ok conversation-size 200000 tokens, above shift.freshSessionAboveTokens 150000: \
+          before anything else, offer to start the shift in a fresh session in the background at \
+          effort high, or to stay in this conversation - ask the owner for the model, which the \
+          conversation's record does not name"
+        ]
+    );
+}
+
+#[test]
+fn an_offer_whose_record_names_neither_says_to_ask_the_owner_for_both() {
+    assert_eq!(
+        codex_offer("fresh-codex-no-turn", None),
+        [
+            "ok conversation-size 200000 tokens, above shift.freshSessionAboveTokens 150000: \
+          before anything else, offer to start the shift in a fresh session in the background, or \
+          to stay in this conversation - ask the owner for the model and the effort, which the \
+          conversation's record does not name"
+        ]
+    );
+}
+
+/// A rollout with a running total alone, and one whose last count the host made up after a window
+/// fill or a compaction, say nothing of the conversation as it is now.
+#[test]
+fn a_codex_rollout_with_no_call_of_its_own_last_gets_no_size_line() {
+    let whole = record("conversation", "codex-conversation.jsonl");
+    for (name, rollout) in [
+        (
+            "fresh-codex-total",
+            record("usage", "codex-turn-model.jsonl"),
+        ),
+        (
+            "fresh-codex-fill",
+            format!("{whole}{PAST_THE_WINDOW}\n{WINDOW_FILL}\n"),
+        ),
+        ("fresh-codex-compacted", format!("{whole}{COMPACTED}\n")),
+    ] {
+        let f = site(name, &[]);
+        codex_rollout(&f, &rollout);
+        let (said, code) = preflight(&f, "codex", &[("CODEX_THREAD_ID", THREAD)]);
+        assert_eq!(code, 0, "{name}: {said}");
+        assert_eq!(size_lines(&said), Vec::<&str>::new(), "{name}");
+    }
+}
+
+/// A preflight that refused arms nothing, so it offers nothing either, whether it refused an item's
+/// deadline, the Coordinator's character, or, last in the phase, a gate of a workspace that names
+/// none of its repositories.
+#[test]
+fn a_refusing_preflight_offers_no_fresh_session() {
+    let open_ended = site_with(
+        "fresh-refused",
+        "- [ ] **1. Watch the bank feed.** <!-- id: aa11 -->\n  - Ending: open-ended\n",
+        &[],
+    );
+    let no_character = site("fresh-refused-character", &[]);
+    no_character.file(
+        "shifts/night/punch-list.md",
+        "# Punch List — Bank import\n\n## Shift\n\n- Main: claude as \"Rosa\" (r7s2)\n\n## Items\n\n\
+         - [ ] **1. Import the bank file.** <!-- id: aa11 -->\n",
+    );
+    let (gate_unnamed, at) = workspace("fresh-refused-gates");
+    chosen(&gate_unnamed, &at);
+    gate_unnamed.file(
+        "shifts/night/punch-list.md",
+        "# Punch List — Bank import\n\n## Gates\n\n- wbe: `npm test`\n\n## Items\n\n\
+         - [ ] **1. Import the bank file.** <!-- id: aa11 -->\n",
+    );
+    for (f, refusal) in [
+        (open_ended, "refuse deadline "),
+        (
+            no_character,
+            "refuse character Coordinator: there is no character Rosa (r7s2)",
+        ),
+        (gate_unnamed, "refuse gates wbe"),
+    ] {
+        claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+        let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
+        assert_eq!(code, 1, "{said}");
+        assert!(said.contains(refusal), "{said}");
+        assert_eq!(size_lines(&said), Vec::<&str>::new(), "{refusal}: {said}");
+    }
+}
+
+/// Cursor's shell names no conversation, and the core reads no figures of Antigravity's.
+#[test]
+fn cursor_and_antigravity_get_no_size_line() {
+    let f = site("fresh-other-hosts", &[]);
+    claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+    codex_rollout(&f, &record("conversation", "codex-conversation.jsonl"));
+    let named = [
+        ("CLAUDE_CODE_SESSION_ID", SESSION),
+        ("CODEX_THREAD_ID", THREAD),
+    ];
+    for host in ["cursor", "antigravity"] {
+        let (said, _) = preflight(&f, host, &named);
+        assert_eq!(size_lines(&said), Vec::<&str>::new(), "{host}: {said}");
+    }
+}

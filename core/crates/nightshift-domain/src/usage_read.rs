@@ -2,6 +2,9 @@
 //! a Cursor stop payload. A bounded scan for named fields on a line, not a JSON parser, so a line
 //! of an unexpected shape yields nothing rather than a guess.
 
+/// The model Claude Code names on a reply it wrote itself, which no model gave.
+pub(crate) const STAND_IN_MODEL: &str = "<synthetic>";
+
 /// The digits after `"key":` on `line`, or `None`.
 fn num(line: &str, key: &str) -> Option<i64> {
     let at = line.find(&format!("\"{key}\":"))?;
@@ -37,7 +40,8 @@ fn joined(pairs: &[(&str, Option<i64>)]) -> String {
 /// other line.
 fn response_id(line: &str) -> Option<&str> {
     // The stand-in Claude Code writes for a refused request is no reply of a model.
-    if !line.contains("\"usage\"") || !line.ends_with('}') || text(line, "model") == "<synthetic>" {
+    if !line.contains("\"usage\"") || !line.ends_with('}') || text(line, "model") == STAND_IN_MODEL
+    {
         return None;
     }
     let id = match text(line, "requestId") {

@@ -1,5 +1,6 @@
-//! Start on a shift that was started before: one agent works it however many Starts come, it goes on
-//! from its own commits, a passed deadline does not keep it, and a finished one stays finished.
+//! Start on a shift that was started before: one agent works it however many Starts come, no fresh
+//! session is offered while somebody works it, it goes on from its own commits, a passed deadline
+//! does not keep it, and a finished one stays finished.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -11,6 +12,7 @@ use nightshift_infra::process::{end_group, pid_alive, Alive, Signal};
 use nightshift_infra::shift_records::coordinator_seat;
 use nightshift_infra::site::Site;
 
+use crate::app_start::until;
 use crate::support::{execute, plugin_root, without_worker_marks, Fixture};
 
 const RULES: &str =
@@ -20,6 +22,10 @@ const HOUR: i64 = 3_600;
 const PLAN: &str = "# Punch List — Night Work\n\n## Shift contract\n\nWork it.\n\n## Run\n\n- Length: 2 hours\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n- [ ] **2. Two.** <!-- id: bb22 -->\n";
 /// An agent's CLI that names its process and stays at work.
 const AGENT: &str = "#!/bin/sh\necho $$ >> \"$HOME/workers\"\nexec sleep 60\n";
+/// The transcript of the conversation `SESSION`, whose last call read 195478 tokens on
+/// claude-opus-5-5 at high effort: above the template's `shift.freshSessionAboveTokens`.
+const SIZED: &str =
+    include_str!("../../../../../tests/fixtures/conversation/claude-conversation.jsonl");
 
 /// A project in Git with the plan `night-work`, and a stand-in agent.
 struct Project(Fixture);
@@ -149,6 +155,25 @@ impl Project {
         self.0.project.join(".home/t.jsonl")
     }
 
+    /// `args` run in the conversation `SESSION`, as Start runs them there, with the conversation's
+    /// transcript, `SIZED`, where Claude Code keeps it.
+    fn in_conversation(&self, args: &[&str]) -> (String, i32) {
+        let kept = self.0.project.join(format!(
+            ".home/.claude/projects/-w-night-work/{SESSION}.jsonl"
+        ));
+        std::fs::create_dir_all(kept.parent().expect("a folder")).expect("the project folder");
+        std::fs::write(&kept, SIZED).expect("the transcript");
+        let mut command = self.command(args);
+        command
+            .env("CLAUDE_CODE_SESSION_ID", SESSION)
+            .env_remove("CLAUDE_CONFIG_DIR");
+        if args[0] != "start-shift" {
+            command.env("NIGHTSHIFT_SHIFT", "night-work");
+        }
+        let (out, err, code) = execute(command, None);
+        (format!("{out}{err}"), code)
+    }
+
     /// The command `said` gives that opens with `starts`, run word for word.
     fn as_printed(&self, said: &str, starts: &str) -> (String, i32) {
         let from = said
@@ -227,6 +252,13 @@ impl Project {
             .map(str::to_owned)
             .collect();
         (all.lines().count(), alive)
+    }
+
+    /// Waits until one agent has named its process, which can take a while on a busy computer.
+    fn one_worker_is_there(&self) {
+        until("no worker has named its process", || {
+            self.workers().1.len() == 1
+        });
     }
 
     fn end_workers(&self) {
@@ -796,4 +828,142 @@ fn a_shift_stopped_with_every_item_done_is_not_started_again() {
         !p.0.project.join(".nightshift/shifts/night-work").exists(),
         "{said}"
     );
+}
+
+const PREFLIGHT: [&str; 3] = ["start-preflight", "--host", "claude"];
+const BACKGROUND: [&str; 6] = [
+    "start-shift",
+    "--shift",
+    "night-work",
+    "--host",
+    "claude",
+    "--background",
+];
+
+/// The size lines among what a preflight printed.
+fn size_lines(said: &str) -> Vec<&str> {
+    said.lines()
+        .filter(|l| l.starts_with("ok conversation-size "))
+        .collect()
+}
+
+/// A conversation's preflight refuses a shift a live worker works before it says the
+/// conversation's size, so Start offers no fresh session there, and the background Start names the
+/// worker that has it. Once the worker was told to stop and has not left, both refuse.
+#[test]
+fn a_shift_a_live_worker_works_is_offered_no_fresh_session() {
+    let p = Project::new("again-fresh-worker");
+    let (said, code) = p.ns(
+        &[
+            "start-shift",
+            "--plan",
+            "night-work",
+            "--host",
+            "claude",
+            "--background",
+        ],
+        None,
+    );
+    assert_eq!(code, 0, "{said}");
+    let pid: String = said
+        .lines()
+        .find_map(|l| l.strip_prefix("ok worker started for night-work (pid "))
+        .expect("its worker")
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    p.one_worker_is_there();
+
+    let (said, code) = p.in_conversation(&PREFLIGHT);
+    assert!(
+        code == 1
+            && said.contains(&format!(
+                "refuse lease a headless worker works this shift (process {pid})"
+            )),
+        "{said}"
+    );
+    assert_eq!(size_lines(&said), Vec::<&str>::new(), "{said}");
+    let (said, code) = p.in_conversation(&BACKGROUND);
+    assert!(
+        code == 0
+            && said.contains(&format!(
+                "ok worker already running for night-work (pid {pid}"
+            )),
+        "{said}"
+    );
+
+    p.stop();
+    let (said, code) = p.in_conversation(&PREFLIGHT);
+    assert!(
+        code == 1
+            && said.contains(&format!(
+                "refuse fence the on-disk fence does not permit takeover: a headless worker \
+                works this shift (process {pid})"
+            )),
+        "{said}"
+    );
+    assert_eq!(size_lines(&said), Vec::<&str>::new(), "{said}");
+    let (said, code) = p.in_conversation(&BACKGROUND);
+    assert!(
+        code == 1
+            && said.contains(&format!(
+                "refuse worker process {pid} still works night-work, which was told to stop"
+            )),
+        "{said}"
+    );
+    assert_eq!(p.workers().0, 1, "no second worker");
+    p.end_workers();
+}
+
+/// The conversation that holds its shift is at work in it while it runs Start: its preflight
+/// refuses before it says the conversation's size, and its background Start names it. Once the
+/// shift was told to stop, the conversation's own Start may hand it on: the preflight offers a
+/// fresh session, and the background Start launches it.
+#[test]
+fn a_conversation_that_holds_its_shift_is_offered_a_fresh_session_only_once_it_was_told_to_stop() {
+    let p = Project::new("again-fresh-own");
+    p.placed();
+    let open = Open::new();
+    // Its shift records the same transcript, which ends in a call's result: its turn goes on.
+    p.converse_in(&open, SIZED.trim_end());
+    let process = format!("(process {})", open.0.id());
+
+    let (said, code) = p.in_conversation(&PREFLIGHT);
+    assert!(
+        code == 1
+            && said.contains(&format!(
+                "refuse session a conversation on claude works this punch list {process}"
+            )),
+        "{said}"
+    );
+    assert_eq!(size_lines(&said), Vec::<&str>::new(), "{said}");
+    let (said, code) = p.in_conversation(&BACKGROUND);
+    assert!(
+        code == 1
+            && said.contains(&format!(
+                "refuse session a conversation on claude works night-work {process}"
+            )),
+        "{said}"
+    );
+    assert_eq!(p.workers().0, 0);
+
+    p.stop();
+    let (said, code) = p.in_conversation(&PREFLIGHT);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(
+        size_lines(&said),
+        [
+            "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: \
+          before anything else, offer to start the shift in a fresh session in the background on \
+          model claude-opus-5-5 at effort high, or to stay in this conversation"
+        ],
+        "{said}"
+    );
+    let (said, code) = p.in_conversation(&BACKGROUND);
+    assert!(
+        code == 0 && said.contains("ok worker started for night-work (pid "),
+        "{said}"
+    );
+    p.one_worker_is_there();
+    p.end_workers();
 }

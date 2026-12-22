@@ -109,6 +109,21 @@ validate() {
   validate "$f"
 }
 
+@test "the fresh-session threshold is a whole number of tokens from 0, 150000 when absent" {
+  jq -e '.properties.shift.properties.freshSessionAboveTokens
+    | .type == "integer" and .minimum == 0 and (.description | test("Absent means 150000"))' \
+    "$SCHEMA" >/dev/null
+  jq -e '.shift.freshSessionAboveTokens == 150000' "$TEMPLATE" >/dev/null
+  f="$BATS_TEST_TMPDIR/fresh-session.json"
+  jq '.shift.freshSessionAboveTokens = 0' "$TEMPLATE" >"$f"
+  validate "$f"
+  for bad in -1 1.5 '"150000"' null; do
+    jq --argjson v "$bad" '.shift.freshSessionAboveTokens = $v' "$TEMPLATE" >"$f"
+    run validate "$f"
+    [ "$status" -ne 0 ] || { echo "should not validate: $bad"; return 1; }
+  done
+}
+
 @test "a numeric bound applies to numbers and says nothing about null" {
   # A nullable field carrying a bound has to validate when it is unset. Its `type` is what
   # rejects a wrong type; `minimum` is only about numbers.

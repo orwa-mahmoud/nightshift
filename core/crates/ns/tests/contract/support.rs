@@ -612,9 +612,26 @@ pub fn without_worker_marks(command: &mut Command) {
     }
 }
 
+/// What names the conversation a command runs in to the host's own record of it. A test run from
+/// inside a conversation would hand them to every command it starts, which would then read that
+/// conversation's record and not the test's.
+const CONVERSATION_IDS: [&str; 2] = ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"];
+
+/// Leave the ids of the conversation a test may be running inside out of `command`, except those
+/// the test set for itself.
+fn without_conversation_ids(command: &mut Command) {
+    let own: Vec<std::ffi::OsString> = command.get_envs().map(|(k, _)| k.to_owned()).collect();
+    for id in CONVERSATION_IDS {
+        if !own.iter().any(|k| k == std::ffi::OsStr::new(id)) {
+            command.env_remove(id);
+        }
+    }
+}
+
 pub fn execute(mut command: Command, stdin: Option<&[u8]>) -> (String, String, i32) {
     git_identity();
     without_worker_marks(&mut command);
+    without_conversation_ids(&mut command);
     if cfg!(windows) {
         windows_fixture_folders(&mut command);
     }

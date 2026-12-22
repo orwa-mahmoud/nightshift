@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::{fs, io};
 
 use nightshift_domain::allowance::{self as said, Reading};
+use nightshift_domain::conversation_size::ConversationSize;
 
 use super::{cli, record_line, HooksState, HostAdapter, Places, PLUGIN_KEY};
 use crate::hosts::Listing;
@@ -65,6 +66,14 @@ impl HostAdapter for Claude {
         let config = crate::host_checks::claude_config_dir();
         (!claude_grants(&[&project.join(".claude"), &config]))
             .then(crate::host_checks::claude_user_settings)
+    }
+
+    /// The session the descriptor's `SESSION_ENV` names, from its transcript.
+    fn conversation_size(&self) -> Option<ConversationSize> {
+        let session = crate::hosts::field(self.name(), "SESSION_ENV")?
+            .split_whitespace()
+            .find_map(|name| std::env::var(name).ok().filter(|v| !v.is_empty()))?;
+        crate::conversation_size::claude(&crate::host_checks::claude_config_dir(), &session)
     }
 
     fn name(&self) -> &'static str {

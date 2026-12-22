@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::{fs, io};
 
 use nightshift_domain::allowance::{self as said, Reading};
+use nightshift_domain::conversation_size::ConversationSize;
 
 use super::{cli, codex_trust, record_line, HooksState, HostAdapter, Places, PLUGIN_KEY};
 use crate::hosts::Listing;
@@ -39,6 +40,15 @@ impl HostAdapter for Codex {
 
     fn name(&self) -> &'static str {
         "codex"
+    }
+
+    /// A command an agent of Codex runs carries the conversation's thread id, which names its
+    /// rollout. The variable is named here and not in `codex.conf`'s `SESSION_ENV`, which would
+    /// also make it the session a command is bound to (`hosts::bound_session`) and a variable an
+    /// agent started for another conversation goes without (`hosts::conversation_bindings`).
+    fn conversation_size(&self) -> Option<ConversationSize> {
+        let thread = std::env::var("CODEX_THREAD_ID").ok()?;
+        crate::conversation_size::codex(&codex_home(&crate::paths::home()?), &thread)
     }
 
     /// The newest version under `plugins/cache` of each marketplace `config.toml` enables, the

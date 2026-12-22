@@ -1,6 +1,7 @@
 //! The preflight phase: everything before `.shift-armed`. Each section prints its verdicts; a
 //! refusal ends the phase where the shell's does.
 
+mod conversation;
 mod ownership;
 mod policy;
 mod resume;
@@ -414,6 +415,7 @@ pub fn run(site: Site, host_root: PathBuf, o: &Opts, v: &mut Verdicts) -> u8 {
     m.host_notes(v);
     m.gates_named(v);
     m.gate_baseline(v);
+    m.conversation_size(v);
     if v.refused {
         return 1;
     }

@@ -196,7 +196,7 @@ fn transcripts() -> Option<PathBuf> {
 }
 
 /// A session id that is safe as a file name.
-fn named(session: &str) -> bool {
+pub(crate) fn named(session: &str) -> bool {
     !session.is_empty()
         && session
             .chars()
