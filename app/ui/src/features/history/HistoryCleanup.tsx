@@ -15,7 +15,7 @@ export const HISTORY_SKILLS = { organize: "organize-history", cleanup: "history-
 export type HistorySkill = (typeof HISTORY_SKILLS)[keyof typeof HISTORY_SKILLS];
 
 /**
- * History cleanup, beside the Archive it reads: it starts a conversation that summarizes the filed
+ * Summarize history, beside the Archive it reads: it starts a conversation that summarizes the filed
  * shifts for History. Every original stays unless the person asks for the deletion here, and the agent
  * then names the exact files and waits for a yes. Nothing runs until Start.
  */

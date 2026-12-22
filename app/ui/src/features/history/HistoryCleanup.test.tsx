@@ -36,7 +36,7 @@ const openCleanup = async () => {
       <HistoryCleanup projectId="p1" />
     </MemoryRouter>,
   );
-  await userEvent.click(await screen.findByRole("button", { name: "History cleanup" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Summarize history" }));
   return screen.findByRole("dialog");
 };
 
