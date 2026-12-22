@@ -163,6 +163,13 @@ describe("asking before an agent's change", () => {
     expect(card).not.toHaveTextContent("seat-ana");
   });
 
+  it("says a disputed action by what it did, never by its id", async () => {
+    open(held("attestation.dispute", { actionId: "act-7f3", reason: "Nobody approved this" }, { about: { projectId: "p1", records: [], subject: null, names: { "act-7f3": "plan.approved" } } }));
+    const card = await screen.findByTestId("approval");
+    expect(card).toHaveTextContent("Approve a plan");
+    expect(card).not.toHaveTextContent("act-7f3");
+  });
+
   it("says what a change touches when the record's name could not be read", async () => {
     open(held("session.delete", { sessionIds: ["s7"] }, { about: { projectId: null, records: [], subject: null } }));
     expect(await screen.findByTestId("approval")).toHaveTextContent("s7");

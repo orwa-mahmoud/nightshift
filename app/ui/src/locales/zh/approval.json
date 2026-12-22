@@ -208,7 +208,10 @@
     "connection": "连接",
     "file": "文件",
     "role": "职责",
-    "newPlan": "放入新计划"
+    "newPlan": "放入新计划",
+    "issues": "GitHub 议题",
+    "signedAction": "已签名的操作",
+    "target": "适用于"
   },
   "by": {
     "label": "允许者",

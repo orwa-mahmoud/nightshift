@@ -208,7 +208,10 @@
     "connection": "接続",
     "file": "ファイル",
     "role": "役割",
-    "newPlan": "新しい計画に"
+    "newPlan": "新しい計画に",
+    "issues": "GitHub の Issue",
+    "signedAction": "署名済みの操作",
+    "target": "適用先"
   },
   "by": {
     "label": "許可した方法",

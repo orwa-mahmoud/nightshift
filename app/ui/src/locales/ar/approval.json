@@ -208,7 +208,10 @@
     "connection": "الاتصال",
     "file": "الملف",
     "role": "الدور",
-    "newPlan": "في خطة جديدة"
+    "newPlan": "في خطة جديدة",
+    "issues": "مشكلات GitHub",
+    "signedAction": "الإجراء الموقّع",
+    "target": "تُطبَّق على"
   },
   "by": {
     "label": "سمح به",

@@ -4,7 +4,7 @@ import type { CatalogAction } from "@contracts/catalogs";
 import { CATALOG_ACTIONS, CATALOG_SCOPES } from "@contracts/catalogs";
 import { QUEUE_MODES, RECORD_ATTACHMENTS } from "@contracts/chat";
 import type { CharacterScope } from "@contracts/characters";
-import { CHARACTER_SCOPES } from "@contracts/characters";
+import { CHARACTER_EXAMPLES, CHARACTER_SCOPES } from "@contracts/characters";
 import { COUNCIL_ACTIONS, COUNCIL_AUTONOMY, COUNCIL_CONTEXTS, COUNCIL_EDITING, COUNCIL_PACES, COUNCIL_VERIFYING } from "@contracts/council";
 import { DRAFT_KINDS, DRAFT_MOVES } from "@contracts/drafts";
 import { FINDING_DISPOSITIONS } from "@contracts/findings";
@@ -19,11 +19,14 @@ import { seatFrom } from "@shared/agents/seat-from";
 import { useAgentTitle } from "@shared/agents/use-agents";
 import { useAssignmentName } from "@shared/agents/use-assignment-name";
 import { useConnectionLabel, useSeatName } from "@shared/agents/use-seat-name";
+import { useActionName } from "@shared/attestation/action-names";
 import { isRecord, textArgument } from "@shared/catalog/arguments";
 import { useCatalogTitle } from "@shared/catalogs/words";
 import { useCharacterLookup } from "@shared/characters/characters";
+import { EXAMPLE_KEYS } from "@shared/characters/examples";
 import { ANSWERS } from "@shared/decisions/answer";
 import { useFormat } from "@shared/format";
+import { HISTORY_SKILLS } from "@shared/history/skills";
 import { modelNameOf } from "@shared/models/models";
 import { useShiftLines } from "@shared/records/shift-lines";
 import { CLEAN_MODES, MISSED, OVERLAPS } from "@shared/schedules/choices";
@@ -31,11 +34,15 @@ import { useTranslation } from "react-i18next";
 
 type Args = Readonly<Record<string, unknown>>;
 
+/** The arguments the card leaves out: the project is said by its name above the others, and a revision, like what an agent says it read, only guards the change. */
+export const LEFT_OUT: readonly string[] = ["projectId", "revision", "was"];
+
 /** The words the card has for an argument's name. */
 const FACTS = [
   "answer", "note", "plan", "priority", "tags", "title", "what", "verify", "evidence", "commit", "commands", "checks", "questions", "hours", "coordinator", "builders", "seat", "heading", "place", "builder", "review",
   "fallback", "count", "pace", "groupSize", "candidates", "judge", "strategy", "names", "body", "text", "reason", "instructions", "prompt", "branch", "host", "model", "name", "computer", "path", "as", "trustFolder", "kind",
   "effort", "character", "decision", "draft", "finding", "item", "conversation", "council", "participant", "question", "message", "proposal", "schedule", "library", "notice", "shift", "connection", "file", "role", "newPlan",
+  "issues",
 ] as const;
 type FactName = (typeof FACTS)[number];
 const isFact = (name: string): name is FactName => (FACTS as readonly string[]).includes(name);
@@ -274,6 +281,10 @@ const useChatWordings = ({ plainly, seatIn }: ValueWords): Readonly<Record<strin
   const { t: tChat } = useTranslation(NAMESPACES.chat);
   const { t: tCharacters } = useTranslation(NAMESPACES.characters);
   const appliesTo: Readonly<Record<CharacterScope, string>> = { person: tCharacters("choices.person"), project: t("facts.project"), session: t("facts.conversation"), participant: t("facts.participant") };
+  const example = (value: unknown): string | null => {
+    const key = EXAMPLE_KEYS.find((each) => CHARACTER_EXAMPLES[each] === value);
+    return key === undefined ? null : tCharacters(`examples.${key}.name`);
+  };
   const skill = (value: unknown): string => (isRecord(value) ? `${value.enabled === false ? "−" : "+"} ${plainly(value.key)}` : plainly(value));
   return {
     "chat.": {
@@ -291,6 +302,8 @@ const useChatWordings = ({ plainly, seatIn }: ValueWords): Readonly<Record<strin
       instructions: { label: tCharacters("fields.instructions") },
       preferredSeats: { label: tCharacters("fields.seats"), says: each((value) => (isRecord(value) ? seatIn(value) : plainly(value)), "; ") },
       skills: { label: tCharacters("fields.skills"), says: each(skill, ", ") },
+      example: { label: tCharacters("new.fromExample"), says: example },
+      target: { label: t("facts.target") },
       scope: { label: tCharacters("choices.label"), says: oneOf(Object.values(CHARACTER_SCOPES), (scope) => appliesTo[scope]) },
     },
     "skill.": { key: { label: tCharacters("skills.key") }, source: { label: t("facts.library") }, as: { label: tCharacters("skills.copyKey") } },
@@ -298,13 +311,15 @@ const useChatWordings = ({ plainly, seatIn }: ValueWords): Readonly<Record<strin
   };
 };
 
-/** How the changes to the schedules, to an agent's models, to a project's setup and to the catalogs are said. */
-const useAppWordings = ({ seat }: ValueWords): Readonly<Record<string, Wordings>> => {
+/** How the changes to the schedules, to an agent's models, to a project's setup, its history and its signed actions, and to the catalogs are said. */
+const useAppWordings = ({ plainly, seat }: ValueWords): Readonly<Record<string, Wordings>> => {
   const { t } = useTranslation(NAMESPACES.approval);
   const { t: tSchedules } = useTranslation(NAMESPACES.schedules);
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const { t: tProjects } = useTranslation(NAMESPACES.projects);
+  const { t: tHistory } = useTranslation(NAMESPACES.history);
   const { t: tCatalogs } = useTranslation(NAMESPACES.catalogs);
+  const actionName = useActionName();
   const catalogTitle = useCatalogTitle();
   const format = useFormat();
   const weekday = oneOf(WEEKDAYS, (day) => tSchedules(`weekdays.${day}`));
@@ -353,6 +368,8 @@ const useAppWordings = ({ seat }: ValueWords): Readonly<Record<string, Wordings>
       worktree: { label: tProjects("setup.worktree.label") },
       autoRemoveMergedWorktrees: { label: tProjects("setup.autoRemoveMergedWorktrees.label") },
     },
+    "history.organize": { skill: { label: tHistory("cleanup.delete"), says: oneOf(Object.values(HISTORY_SKILLS), (skill) => t(skill === HISTORY_SKILLS.cleanup ? "yes" : "no")) } },
+    "attestation.": { actionId: { label: t("facts.signedAction"), says: (value) => actionName(plainly(value)) } },
     "catalogs.": {
       catalog: { label: tCatalogs("title"), says: text(catalogTitle) },
       action: { label: t("facts.kind"), says: oneOf(Object.values(CATALOG_ACTIONS), (action) => changes[action]) },

@@ -6,11 +6,8 @@ import { useProjectNames } from "@shared/project-names";
 import { useTranslation } from "react-i18next";
 import { recordArguments, shiftOf } from "./about";
 import classes from "./approval.module.css";
-import { useArgumentWords } from "./argument-words";
+import { LEFT_OUT, useArgumentWords } from "./argument-words";
 import { useShiftTarget } from "./shift-target";
-
-/** The arguments the list leaves out: the project is said by its name above it, and a revision, like what an agent says it read, only guards the change. */
-const LEFT_OUT: readonly string[] = ["projectId", "revision", "was"];
 
 /** What a call would change, in the person's words: what it does, the record by its title, its project, and each thing said. */
 export const ChangeDetails = ({ ask }: Readonly<{ ask: Pick<HeldCall, "call" | "descriptor" | "about"> }>) => {

@@ -208,7 +208,10 @@
     "connection": "Connection",
     "file": "File",
     "role": "Role",
-    "newPlan": "In a new plan"
+    "newPlan": "In a new plan",
+    "issues": "GitHub issues",
+    "signedAction": "Signed action",
+    "target": "Applies to"
   },
   "by": {
     "label": "Allowed by",

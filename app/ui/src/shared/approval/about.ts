@@ -23,6 +23,7 @@ import { QUERY_KEYS } from "@core/constants";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { reportError } from "@shared/api/report-error";
+import { readVerification } from "@shared/attestation/verification";
 import type { SessionsResponse } from "@shared/chat/api";
 import { excerptOf, parseMessage } from "@shared/chat/quoting";
 import { decisionsQuery } from "@shared/decisions/use-open-decisions";
@@ -81,6 +82,8 @@ const drafts = inProject(async (projectId) => (await getJson<DraftsResponse>(fil
 const findings = inProject(async (projectId) => (await getJson<FindingsResponse>(fillPath(FINDING_PATHS.findings, { projectId }))).findings.map((finding) => [finding.id, finding.title]));
 const plans = inProject(async (projectId) => (await getJson<PlansResponse>(fillPath(PLAN_PATHS.plans, { projectId }))).plans.map((plan) => [plan.key, plan.name]));
 const shifts = inProject(async (projectId) => (await getJson<ShiftsResponse>(fillPath(SHIFT_PATHS.shifts, { projectId }))).shifts.map((shift) => [shift.id, shift.title]));
+/** What the project's signed actions are, by the name each is signed under. */
+const signed = inProject(async (projectId) => (await readVerification(projectId)).actions.map(({ payload }) => [payload.actionId, payload.action]));
 const items = inPlan(async ({ projectId, planKey }) =>
   (await getJson<PlansResponse>(fillPath(PLAN_PATHS.plans, { projectId }))).plans
     .filter((plan) => plan.key === planKey)
@@ -158,8 +161,9 @@ const RECORDS_OF: Readonly<Record<string, Finders>> = {
   "schedule.": { schedule: schedules },
 };
 
-/** The arguments that mention records a call does not act on, by how their actions' keys begin. */
+/** The arguments that mention records a call does not act on, or that the card words itself from what they are, by how their actions' keys begin. */
 const MENTIONS_OF: Readonly<Record<string, Finders>> = {
+  "attestation.": { actionId: signed },
   "draft.": { after: drafts },
   "council.": { to: participants, turns: participants, editing: participants, verifying: participants },
   "board.add": { target: items },
