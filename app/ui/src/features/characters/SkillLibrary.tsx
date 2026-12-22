@@ -4,6 +4,7 @@ import { NAMESPACES } from "@core/constants";
 import { Badge, Button, Group, Stack, Text, TextInput } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
 import { addSkillLibrary, refreshSkills, removeSkillLibrary, useSkills } from "@shared/skills/api";
+import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
@@ -34,9 +35,7 @@ const SourceRow = ({ source, onForget, busy }: Readonly<{ source: SkillSource; o
             {t(`skills.states.${source.state}`)}
           </Badge>
         </Group>
-        <Text size="xs" c="dimmed" dir="ltr" truncate>
-          {source.path}
-        </Text>
+        {source.kind === SKILL_SOURCE_KINDS.library && <PathText path={source.path} size="xs" c="dimmed" />}
         {source.problem !== null && (
           <Text size="xs" c="orange" dir="ltr">
             {source.problem}
