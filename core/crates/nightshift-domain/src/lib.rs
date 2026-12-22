@@ -58,6 +58,7 @@ pub mod gate;
 pub mod gates;
 pub mod hardhat_heredoc;
 pub mod hardhat_lex;
+pub mod hardhat_place;
 pub mod hardhat_text;
 pub mod history;
 pub mod history_index;
