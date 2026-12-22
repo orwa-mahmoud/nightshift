@@ -294,6 +294,7 @@
   "hero": {
     "items": "項目",
     "allDone": "すべて完了",
+    "noItems": "項目なし",
     "toGo": "残り {{count}} 件",
     "ticked": "{{total}} 件中 {{ticked}} 件完了",
     "rest": "停止 {{stopped}} 件 · 未完了 {{open}} 件",
@@ -325,6 +326,7 @@
   "noDecisions": "このシフトで保留された判断はありません。",
   "decisionMissing": "この判断の記録が見つかりません。移動または削除された可能性があります。",
   "noMoments": "記録された出来事はまだありません。",
+  "noItems": "このシフトのリストには項目がありません。",
   "modelNotRecorded": "モデルの記録なし",
   "receipt": {
     "when": "日時",

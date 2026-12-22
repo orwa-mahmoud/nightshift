@@ -294,6 +294,7 @@
   "hero": {
     "items": "条目",
     "allDone": "全部完成",
+    "noItems": "没有条目",
     "toGo": "还剩 {{count}} 个",
     "ticked": "已完成 {{ticked}} / {{total}}",
     "rest": "已停止 {{stopped}} · 未完成 {{open}}",
@@ -325,6 +326,7 @@
   "noDecisions": "本班次没有搁置任何决定。",
   "decisionMissing": "找不到这个决定的记录。它可能已被移动或删除。",
   "noMoments": "还没有记录任何时刻。",
+  "noItems": "这个班次的清单中没有条目。",
   "modelNotRecorded": "未记录模型",
   "receipt": {
     "when": "时间",

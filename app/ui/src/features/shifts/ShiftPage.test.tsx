@@ -1,5 +1,6 @@
 import type { ShiftDetail } from "@contracts/shifts";
 import { DIFF_PROBLEMS, ITEM_STATES, MESSAGE_SENDERS, RECEIPT_KINDS, SHIFT_PLACES, AGENT_ROLES, SHIFT_STATES, WAITING_CHANGES } from "@contracts/shifts";
+import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import { PERSON_CLICK_HEADER } from "@contracts/delegation";
 import type { TimelineEvent } from "@contracts/timeline";
 import { LEAVE_REASONS, TIMELINE_KINDS } from "@contracts/timeline";
@@ -195,6 +196,26 @@ describe("the shift page", () => {
     expect(card).toHaveFocus();
     await userEvent.keyboard("{Enter}");
     expect(await screen.findByText(/A blank line is no longer kept\./)).toBeInTheDocument();
+  });
+
+  it("says that its moments could not be read, never that there are none, and reads them again", async () => {
+    let answers = false;
+    const started: TimelineEvent = { id: "s", kind: TIMELINE_KINDS.start, at: "2026-12-20T08:00:00Z", itemId: null, decisionId: null, title: null, role: null, number: null, failed: false, left: null, said: null };
+    stubFetch(({ url }) => {
+      if (url.endsWith("/timeline")) {
+        return answers
+          ? json({ projectId: "p1", shiftId: "tidy-logs", events: [started], decisions: { parked: 0, answered: 0 }, after: {}, seats: [], records: [] })
+          : Response.json({ error: ERROR_CODES.internal }, { status: HTTP_STATUS.internalError });
+      }
+      if (url.endsWith("/shifts/tidy-logs")) return json(SHIFT);
+      return new Response(null, { status: 204 });
+    });
+    start("/projects/p1/shifts/tidy-logs?section=timeline");
+    const again = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.queryByText("No moments recorded yet.")).toBeNull();
+    answers = true;
+    await userEvent.click(again);
+    expect(await screen.findByText("Shift started")).toBeInTheDocument();
   });
 
   it("lets an agent read the whole patch a part at a time, none of it cut off", async () => {

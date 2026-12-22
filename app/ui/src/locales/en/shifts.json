@@ -297,6 +297,7 @@
   "hero": {
     "items": "Items",
     "allDone": "All done",
+    "noItems": "No items",
     "toGo": "{{count}} to go",
     "ticked": "{{ticked}} of {{total}} done",
     "rest": "{{stopped}} stopped · {{open}} open",
@@ -329,6 +330,7 @@
   "noDecisions": "No decision was parked in this shift.",
   "decisionMissing": "The record of this decision cannot be found. It may have been moved or deleted.",
   "noMoments": "No moments recorded yet.",
+  "noItems": "This shift's list has no items.",
   "modelNotRecorded": "Model not recorded",
   "receipt": {
     "when": "When",
