@@ -304,14 +304,11 @@ fn read(v: &Value, items: &[PlanItem], text: &str) -> Result<Suggestion, PlansEr
         None | Some(Value::Null) => None,
         Some(v) => {
             let seat = team::seat_of(v).map_err(refused)?;
-            match &seat {
-                Seat::Host { host, .. } if hosts::known(host) => Some(seat),
-                _ => {
-                    return Err(refused(
-                        "the suggestion names an agent Nightshift does not know",
-                    ))
-                }
+            let host = v["host"].as_str().unwrap_or_default();
+            if !hosts::known(host) {
+                return Err(refused(hosts::no_host(host)));
             }
+            Some(seat)
         }
     };
     let files = match f.get("files") {
