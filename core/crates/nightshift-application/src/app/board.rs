@@ -510,15 +510,17 @@ impl Boards {
             .clone();
         if p.state == State::Accepted {
             return Err(BoardError::Invalid(format!(
-                "{} is in the plan already, since revision {}",
-                p.title,
-                p.accepted_revision.unwrap_or_default()
+                "{} is in the plan already",
+                p.title
             )));
         }
         if let Some(into) = &p.combined_into {
+            let into = board
+                .proposal(into)
+                .map_err(|_| BoardError::Unknown(into.clone()))?;
             return Err(BoardError::Invalid(format!(
-                "{} was combined into the proposal {into}; accept that one",
-                p.title
+                "{} was combined into {}; accept that one",
+                p.title, into.title
             )));
         }
         let plan = self.current_plan(key, board, plan, named)?;

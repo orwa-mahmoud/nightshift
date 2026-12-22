@@ -2,6 +2,7 @@
 //! section of its contract. Each leaves every other line as it was, and keeps what an item waits
 //! for pointing at the same item.
 
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::ops::Range;
 use std::sync::LazyLock;
@@ -13,6 +14,7 @@ use crate::competition;
 use crate::competition_edit;
 use crate::draft::Draft;
 use crate::line_ends;
+use crate::plan_records::PlanItem;
 use crate::punch::{self, ItemState};
 use crate::worker_seats::Role;
 use crate::{item_order, plan, plan_records, repositories, shift_choices, side_by_side};
@@ -438,11 +440,13 @@ impl Lines {
         Self { all, items }
     }
 
+    /// The place of the item `id`, from 0.
+    fn place(&self, id: &str) -> Option<usize> {
+        self.items.iter().position(|(i, _)| i == id)
+    }
+
     pub fn find(&self, id: &str) -> Option<Range<usize>> {
-        self.items
-            .iter()
-            .find(|(i, _)| i == id)
-            .map(|(_, range)| range.clone())
+        self.place(id).map(|at| self.items[at].1.clone())
     }
 
     fn text(&self) -> String {
@@ -479,55 +483,66 @@ fn heading(line: &str) -> Option<&str> {
 }
 
 /// The number an item's title opens with, which other items call it by.
-fn written_number(title: &str) -> Option<u64> {
+pub(crate) fn written_number(title: &str) -> Option<u64> {
     NUMBERED.captures(title).and_then(|c| c[1].parse().ok())
 }
 
-/// What each place is called before and after its items move: only where titles carry no numbers,
-/// since a written number stays an item's name wherever it goes.
-fn places(
-    text: &str,
-    before: &[(String, Range<usize>)],
-    after: &[(String, Range<usize>)],
-) -> BTreeMap<u64, Option<u64>> {
-    if plan_records::plan("", text, None)
+/// The item other items call `number`: the one whose title carries it, else the one at that place
+/// when its title carries none.
+pub(crate) fn called(items: &[PlanItem], number: u64) -> Option<&PlanItem> {
+    items
+        .iter()
+        .find(|i| written_number(&i.title) == Some(number))
+        .or_else(|| {
+            items.iter().find(|i| {
+                u64::try_from(i.number) == Ok(number) && written_number(&i.title).is_none()
+            })
+        })
+}
+
+/// The number a new item's title opens with: one past the highest the plan's titles carry, and none
+/// in a plan whose titles carry none.
+pub(crate) fn next_number(text: &str) -> Option<u64> {
+    plan_records::plan("", text, None)
         .items
         .iter()
-        .any(|i| written_number(&i.title).is_some())
-    {
+        .filter_map(|i| written_number(&i.title))
+        .max()
+        .map(|n| n + 1)
+}
+
+/// What each of the plan's `count` places is called once its item is at the place `to` gives, or
+/// gone: only where titles carry no numbers, since a written number stays an item's name wherever
+/// it goes.
+fn places(
+    text: &str,
+    count: usize,
+    to: impl Fn(usize) -> Option<usize>,
+) -> BTreeMap<u64, Option<u64>> {
+    if next_number(text).is_some() {
         return BTreeMap::new();
     }
     let place = |n: usize| u64::try_from(n + 1).unwrap_or(u64::MAX);
-    before
-        .iter()
-        .enumerate()
-        .map(|(n, (id, _))| (place(n), after.iter().position(|(i, _)| i == id).map(place)))
-        .collect()
+    (0..count).map(|n| (place(n), to(n).map(place))).collect()
 }
 
-/// The plan with its items in `order`, each named by its id, and what they wait for following them.
-fn ordered(text: &str, order: &[String]) -> Option<String> {
-    let mut lines = Lines::of(text);
-    let blocks: BTreeMap<String, Vec<String>> = lines
-        .items
-        .iter()
-        .map(|(id, range)| (id.clone(), lines.all[range.clone()].to_vec()))
-        .collect();
-    let before = lines.items.clone();
+/// The plan with its items in `order`, each named by the place it has now, from 0, and what they
+/// wait for following them.
+pub(crate) fn ordered(text: &str, order: &[usize]) -> String {
+    let lines = Lines::of(text);
     // The same places in the file, filled again: what stands between two items stays there.
-    let slots: Vec<Range<usize>> = before.iter().map(|(_, r)| r.clone()).collect();
     let mut all = Vec::with_capacity(lines.all.len());
     let mut at = 0;
-    for (n, slot) in slots.iter().enumerate() {
+    for ((_, slot), &from) in lines.items.iter().zip(order) {
         all.extend_from_slice(&lines.all[at..slot.start]);
-        all.extend(blocks.get(order.get(n)?)?.iter().cloned());
+        all.extend_from_slice(&lines.all[lines.items[from].1.clone()]);
         at = slot.end;
     }
     all.extend_from_slice(&lines.all[at..]);
-    lines = Lines::of(&(all.join("\n") + "\n"));
-    let names = places(text, &before, &lines.items);
+    let names = places(text, order.len(), |n| order.iter().position(|&o| o == n));
+    let mut lines = Lines::of(&(all.join("\n") + "\n"));
     lines.renamed(&names);
-    Some(lines.text())
+    lines.text()
 }
 
 /// Why an edit could not be made.
@@ -618,14 +633,14 @@ pub struct ShiftLine {
 }
 
 /// A title on an item's line, with the full stop and the number the plan's other items carry.
-fn titled(title: &str, number: Option<u64>) -> Result<String, Refused> {
+pub(crate) fn titled(title: &str, number: Option<u64>) -> Result<String, String> {
     let title = title
         .trim()
         .trim_start_matches("**")
         .trim_end_matches("**")
         .trim();
     if title.is_empty() || title.contains('\n') {
-        return Err(Refused::Invalid("an item needs a title on one line".into()));
+        return Err("an item needs a title on one line".to_owned());
     }
     let bare = NUMBERED.replace(title, "").into_owned();
     let ended = crate::draft::ended(&bare);
@@ -652,12 +667,11 @@ fn applied(text: &str, edit: &Edit) -> Result<String, Refused> {
         } => add(text, id, title, parts, *place),
         Edit::Change { id, title, parts } => change(text, id, title.as_deref(), parts),
         Edit::Move { id, place } => {
-            let mut order: Vec<String> =
-                Lines::of(text).items.into_iter().map(|(i, _)| i).collect();
-            let at = order.iter().position(|i| i == id).ok_or(Refused::NoItem)?;
-            let moved = order.remove(at);
-            order.insert(place.saturating_sub(1).min(order.len()), moved);
-            ordered(text, &order).ok_or(Refused::NoItem)
+            let lines = Lines::of(text);
+            let at = lines.place(id).ok_or(Refused::NoItem)?;
+            let mut order: Vec<usize> = (0..lines.items.len()).filter(|n| *n != at).collect();
+            order.insert(place.saturating_sub(1).min(order.len()), at);
+            Ok(ordered(text, &order))
         }
         Edit::Remove { id } => remove(text, id),
         Edit::Touches { id, files } => touches(text, id, files),
@@ -683,20 +697,15 @@ fn add(
     parts: &Parts,
     place: Option<usize>,
 ) -> Result<String, Refused> {
-    let items = plan_records::plan("", text, None).items;
-    let number = items
-        .iter()
-        .filter_map(|i| written_number(&i.title))
-        .max()
-        .map(|n| n + 1);
-    let mut block = format!("\n- [ ] **{}** <!-- id: {id} -->\n", titled(title, number)?);
+    let title = titled(title, next_number(text)).map_err(Refused::Invalid)?;
+    let mut block = format!("\n- [ ] **{title}** <!-- id: {id} -->\n");
     for line in rewritten(&[], parts) {
         block.push_str(&line);
         block.push('\n');
     }
     let next = plan::insert_items(text, &block);
     match place {
-        Some(place) if place <= items.len() => applied(
+        Some(place) if place <= Lines::of(text).items.len() => applied(
             &next,
             &Edit::Move {
                 id: id.to_owned(),
@@ -713,7 +722,7 @@ fn change(text: &str, id: &str, title: Option<&str>, parts: &Parts) -> Result<St
     let mut block = vec![lines.all[range.start].clone()];
     if let Some(title) = title {
         let now = punch::item_line(&block[0]).map_or_default(|(_, _, t)| t);
-        let new = titled(title, written_number(&now))?;
+        let new = titled(title, written_number(&now)).map_err(Refused::Invalid)?;
         if title.trim() != now && title.trim() != NUMBERED.replace(&now, "") {
             block[0] = retitled(&block[0], &now, &new, id);
         }
@@ -906,8 +915,9 @@ pub(crate) fn without_empty_shift(text: &str) -> String {
 
 fn remove(text: &str, id: &str) -> Result<String, Refused> {
     let mut lines = Lines::of(text);
-    let range = lines.find(id).ok_or(Refused::NoItem)?;
-    let before = lines.items.clone();
+    let count = lines.items.len();
+    let at = lines.place(id).ok_or(Refused::NoItem)?;
+    let range = lines.items[at].1.clone();
     let gone =
         punch::item_line(&lines.all[range.start]).and_then(|(_, _, title)| written_number(&title));
     // The blank line that led to it goes with it.
@@ -918,7 +928,11 @@ fn remove(text: &str, id: &str) -> Result<String, Refused> {
     };
     lines.all.drain(start..range.end);
     let mut lines = Lines::of(&lines.text());
-    let mut names = places(text, &before, &lines.items);
+    let mut names = places(text, count, |n| match n.cmp(&at) {
+        Ordering::Less => Some(n),
+        Ordering::Equal => None,
+        Ordering::Greater => Some(n - 1),
+    });
     if let Some(number) = gone {
         names.insert(number, None);
     }
@@ -1109,22 +1123,12 @@ pub fn lacks(text: &str) -> Vec<Lack> {
         .iter()
         .filter(|i| i.state == ItemState::Open)
         .collect();
-    let called = |n: u64| {
-        items
-            .iter()
-            .find(|i| written_number(&i.title) == Some(n))
-            .or_else(|| {
-                items.iter().find(|i| {
-                    u64::try_from(i.number) == Ok(n) && written_number(&i.title).is_none()
-                })
-            })
-    };
     let mut out = Vec::new();
     for item in &open {
         let body: Vec<&str> = item.body.iter().map(String::as_str).collect();
         for waits_for in item_order::in_body(&body) {
             let place = item.number;
-            match called(waits_for) {
+            match called(&items, waits_for) {
                 None => out.push(Lack::Missing { place, waits_for }),
                 Some(i) if i.state == ItemState::Open && i.number >= place => {
                     out.push(Lack::Later { place, waits_for });

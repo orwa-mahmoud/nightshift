@@ -535,6 +535,10 @@ impl Board {
             )));
         }
         p.state = state;
+        // One that is not set aside any more stands for itself again.
+        if state != State::SetAside {
+            p.combined_into = None;
+        }
         Ok(())
     }
 
@@ -1216,6 +1220,46 @@ mod tests {
             .unwrap_err()
             .contains("no open item"));
         assert!(move_item(plan, "b222", 3)
+    #[test]
+    fn an_item_called_by_its_place_is_still_waited_for_once_it_moves() {
+        let plan = "# Punch List — n\n\n## Items\n\n- [ ] **Fetch.** <!-- id: f111 -->\n\n- [ ] **Build.** <!-- id: b222 -->\n\n- [ ] **Unnamed.**\n\n- [ ] **Also unnamed.**\n\n- [ ] **Ship.** <!-- id: s333 -->\n  - After items 1 and 2.\n";
+        let moved = move_item(plan, "b222", 3).expect("moved");
+        assert_eq!(moved, "# Punch List — n\n\n## Items\n\n- [ ] **Fetch.** <!-- id: f111 -->\n\n- [ ] **Unnamed.**\n\n- [ ] **Also unnamed.**\n\n- [ ] **Build.** <!-- id: b222 -->\n\n- [ ] **Ship.** <!-- id: s333 -->\n  - After items 1 and 4.\n");
+    }
+
+    #[test]
+    fn an_idea_joins_a_plan_whose_titles_carry_no_numbers_without_one() {
+        let plan = "# Punch List — n\n\n## Items\n\n- [ ] **Fetch.** <!-- id: f111 -->\n  - Verify: it is there.\n";
+        let mut board = Board::default();
+        add(&mut board, "a", Scope::Idea, "Write the guide.");
+        let next = into_plan(plan, board.proposal("a").unwrap(), "cc33", &markers());
+        assert_eq!(
+            next.expect("written"),
+            format!("{plan}\n- [ ] **Proposal a.** <!-- id: cc33 -->\n  - Write the guide.\n")
+        );
+    }
+
+    #[test]
+    fn a_combined_proposal_opened_again_stands_for_itself() {
+        let mut board = Board::default();
+        add(&mut board, "a", Scope::Idea, "one");
+        add(&mut board, "b", Scope::Idea, "two");
+        let ids = ["a".to_owned(), "b".to_owned()];
+        board
+            .combine(&ids, "Both", "one and two", &made("c"))
+            .expect("combined");
+        assert_eq!(
+            board.proposal("a").unwrap().combined_into.as_deref(),
+            Some("c")
+        );
+        board.set_state("a", State::Open).expect("opened again");
+        assert_eq!(board.proposal("a").unwrap().combined_into, None);
+        assert_eq!(
+            board.proposal("b").unwrap().combined_into.as_deref(),
+            Some("c")
+        );
+    }
+
             .unwrap_err()
             .contains("past them"));
     }

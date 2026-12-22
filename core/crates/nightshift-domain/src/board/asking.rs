@@ -2,7 +2,8 @@
 
 use std::fmt::Write as _;
 
-use super::{plan_records, Proposal, Replace, Scope, Stage};
+use super::{Proposal, Replace, Scope, Stage};
+use crate::plan_edit::{next_number, titled};
 
 /// The closing line an answer ends with to say whether the proposal holds as it stands.
 pub const STANCE_LINE: &str = "Holds:";
@@ -128,11 +129,13 @@ pub fn edits_of(text: &str, markers: &Markers) -> Result<Vec<Replace>, String> {
     Ok(out)
 }
 
-/// The item block an accepted idea becomes: its title as an item line carrying `id`, numbered
-/// after the plan's `count` items, and its text under it. A text that is an item block already
-/// keeps its own line and gets the id when it has none.
-#[must_use]
-pub fn idea_item(title: &str, text: &str, count: usize, id: &str) -> String {
+/// The item block an accepted idea becomes: its title as an item line carrying `id`, with the
+/// `number` the plan's titles go on with, if they carry any, and its text under it. A text that is
+/// an item block already keeps its own line and gets the id when it has none.
+///
+/// # Errors
+/// A title that is empty or takes more than one line.
+pub fn idea_item(title: &str, text: &str, number: Option<u64>, id: &str) -> Result<String, String> {
     let text = text.trim_end();
     let first = text.lines().next().unwrap_or("");
     if crate::punch::box_state(first).is_some() {
@@ -144,15 +147,10 @@ pub fn idea_item(title: &str, text: &str, count: usize, id: &str) -> String {
                 put!(out, "{line}\n");
             }
         }
-        return out;
+        return Ok(out);
     }
-    let title = title.trim();
-    let stop = if title.ends_with(['.', '?', '!']) {
-        ""
-    } else {
-        "."
-    };
-    let mut out = format!("- [ ] **{}. {title}{stop}** <!-- id: {id} -->\n", count + 1);
+    let title = titled(title, number)?;
+    let mut out = format!("- [ ] **{title}** <!-- id: {id} -->\n");
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
         let t = line.trim_start();
         if line.starts_with([' ', '\t']) || t.starts_with("- ") {
@@ -161,7 +159,7 @@ pub fn idea_item(title: &str, text: &str, count: usize, id: &str) -> String {
             put!(out, "  - {}\n", t.trim_end());
         }
     }
-    out
+    Ok(out)
 }
 
 /// The plan with the proposal's latest revision in it: an idea as a new item `id` at the end of
@@ -175,11 +173,8 @@ pub fn into_plan(plan: &str, p: &Proposal, id: &str, markers: &Markers) -> Resul
     let text = p.latest().map_or("", |r| r.text.as_str());
     match p.scope {
         Scope::Idea => {
-            let count = plan_records::plan("", plan, None).items.len();
-            Ok(crate::plan::insert_items(
-                plan,
-                &idea_item(&p.title, text, count, id),
-            ))
+            let item = idea_item(&p.title, text, next_number(plan), id)?;
+            Ok(crate::plan::insert_items(plan, &format!("\n{item}")))
         }
         Scope::Section | Scope::Plan => {
             let edits = edits_of(text, markers)?;
