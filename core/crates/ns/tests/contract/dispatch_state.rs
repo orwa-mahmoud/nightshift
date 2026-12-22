@@ -83,3 +83,19 @@ fn current_state_is_written_as_before() {
     assert_eq!(code, 0, "{out}{err}");
     assert!(out.contains("wrote "), "{out}{err}");
 }
+
+/// A command run in one project for another names the one it wrote to.
+#[test]
+fn a_command_names_the_project_it_acts_on() {
+    let (f, other) = (Fixture::new("stands-in"), Fixture::new("named"));
+    let current = format!("{}\n", nightshift_domain::layout::LAYOUT_VERSION);
+    f.file("state-version", &current);
+    other.file("state-version", &current);
+    let named = other.project.to_string_lossy();
+
+    let (out, err, code) = dispatch(&f, &["plan-new", "--name", "Lamps", "--project", &named]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(out.lines().next(), Some(&*format!("workspace {named}")));
+    assert!(other.project.join(".nightshift/plans/lamps").is_dir());
+    assert!(!f.project.join(".nightshift/plans").exists());
+}

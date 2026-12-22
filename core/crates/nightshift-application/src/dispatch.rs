@@ -284,12 +284,24 @@ fn dispatched(args: &[String]) -> u8 {
     };
     let args = with_defaults(verb, rest, &ws, &host);
     if WRITING.contains(&verb.as_str()) {
-        println!("workspace {}", ws.display());
+        println!("workspace {}", project_of(&args, &ws).display());
         if let Some(code) = refuse_unwritable_state(verb, &args, &ws) {
             return code;
         }
     }
     target(&args)
+}
+
+/// The project a command acts on: the one its `--project` names, else the workspace it runs in.
+fn project_of(args: &[String], ws: &Path) -> PathBuf {
+    args.iter()
+        .take_while(|a| *a != "--")
+        .position(|a| a == "--project")
+        .and_then(|i| args.get(i + 1))
+        .map_or_else(
+            || ws.to_path_buf(),
+            |p| std::path::absolute(p).unwrap_or_else(|_| PathBuf::from(p)),
+        )
 }
 
 /// The refusal of a writing verb whose project keeps state a newer release wrote, or a marker
@@ -299,13 +311,8 @@ fn refuse_unwritable_state(verb: &str, args: &[String], ws: &Path) -> Option<u8>
     if WRITES_ANY_STATE.contains(&verb) {
         return None;
     }
-    let named = args
-        .iter()
-        .take_while(|a| *a != "--")
-        .position(|a| a == "--project")
-        .and_then(|i| args.get(i + 1));
-    let project = named.map_or(ws, |p| Path::new(p));
-    let kind = nightshift_infra::state_dir::kind(project);
+    let project = project_of(args, ws);
+    let kind = nightshift_infra::state_dir::kind(&project);
     if !matches!(kind, StateKind::Future | StateKind::Malformed) {
         return None;
     }
