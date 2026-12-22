@@ -234,39 +234,17 @@ pub enum HooksState {
 }
 
 /// Whether `host` runs the hooks of its copy at `root`: what the host's own record says, and, where
-/// it keeps none this can read, whether a hook of that copy's version has run in a project on the
-/// person's list.
+/// it keeps none this can read, whether a copy of that version was seen to answer one.
 #[must_use]
 pub fn hooks_state(adapter: &dyn HostAdapter, host: &str, home: &Path, root: &Path) -> HooksState {
     match adapter.hooks(home, root) {
-        HooksState::Unknown if seen_running(host, &crate::plugin::version(root, Some(host))) => {
+        HooksState::Unknown
+            if crate::hooks_seen::ran(host, &crate::plugin::version(root, Some(host))) =>
+        {
             HooksState::On
         }
         state => state,
     }
-}
-
-/// Whether a project on the person's list recorded a hook of `host` answered by a copy of
-/// `version`.
-fn seen_running(host: &str, version: &str) -> bool {
-    if version.is_empty() || version == "unknown" {
-        return false;
-    }
-    crate::projects::paths()
-        .unwrap_or_default()
-        .iter()
-        .any(|path| {
-            crate::site::Site::open(Path::new(path), None)
-                .ok()
-                .and_then(|site| site.path("hook-copies"))
-                .and_then(|file| fs::read_to_string(file).ok())
-                .is_some_and(|text| {
-                    text.lines().any(|line| {
-                        let f: Vec<&str> = line.split('\t').collect();
-                        f.get(1) == Some(&host) && f.get(4) == Some(&version)
-                    })
-                })
-        })
 }
 
 impl HooksState {

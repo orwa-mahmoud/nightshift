@@ -173,7 +173,7 @@ fn binding(host_root: &Path, ws: &Path, v: &mut Verdicts) -> Result<(), u8> {
     Err(1)
 }
 
-fn site_check(host_root: &Path, ws: &Path, v: &mut Verdicts) -> Result<Site, u8> {
+fn site_check(host_root: &Path, ws: &Path, o: &Opts, v: &mut Verdicts) -> Result<Site, u8> {
     let ns = ws.join(nightshift_domain::layout::STATE_FOLDER);
     let is_link = std::fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink());
     let site = (!is_link && ns.is_dir())
@@ -197,7 +197,31 @@ fn site_check(host_root: &Path, ws: &Path, v: &mut Verdicts) -> Result<Site, u8>
         v.repair("otherwise run Nightshift setup in this project before starting a shift");
         return Err(1);
     }
+    // A dry run is also made for a plan that is yet to become the shift it names.
+    if !o.dry_run {
+        named_shift_is_there(&site, v)?;
+    }
     Ok(site)
+}
+
+/// Refuses a named shift that is not there, before anything is written under its name: a folder
+/// made for it would stand in the way of the plan of that name.
+fn named_shift_is_there(site: &Site, v: &mut Verdicts) -> Result<(), u8> {
+    let Some(name) = super::named_shift().filter(|n| !n.is_empty() && site.keeps_shifts()) else {
+        return Ok(());
+    };
+    let Err(why) = Site::choose(site.workspace(), Some(name.clone())) else {
+        return Ok(());
+    };
+    v.refuse(&format!("shift {why}"));
+    if nightshift_infra::plans::list_of(site, &name).is_some() {
+        v.repair(&format!(
+            "{name} is a plan that waits: start it with ns start-shift --plan \"{name}\""
+        ));
+    } else {
+        v.repair("set NIGHTSHIFT_SHIFT to one of those shifts, or leave it out to start the plan that waits");
+    }
+    Err(1)
 }
 
 /// The start lock of the site's shift, which a step of `ns start-shift` finds held for it. A dry
@@ -217,7 +241,7 @@ fn held(site: &Site, o: &Opts, v: &mut Verdicts) -> Result<Option<Held>, u8> {
     })
 }
 
-/// `ns start-preflight --project DIR [--host claude|codex|cursor]
+/// `ns start-preflight --project DIR [--host HOST]
 /// [--phase preflight|snapshot|worktree|bind] [--dry-run]`.
 pub fn run(args: &[String]) -> u8 {
     let o = match parse(args) {
@@ -234,7 +258,7 @@ pub fn run(args: &[String]) -> u8 {
     if let Err(code) = binding(&host_root, &ws, &mut v) {
         return code;
     }
-    let site = match site_check(&host_root, &ws, &mut v) {
+    let site = match site_check(&host_root, &ws, &o, &mut v) {
         Ok(s) => s,
         Err(code) => return code,
     };

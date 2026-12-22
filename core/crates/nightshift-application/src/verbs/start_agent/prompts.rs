@@ -1,7 +1,6 @@
 //! What an agent's worker is told when it starts: its item, where it works or reads, who commits,
 //! and for one that goes on, what is asked of it now and what its reviews found.
 
-use std::io::Write as _;
 use std::path::PathBuf;
 
 use nightshift_domain::commit_policy::Commits;
@@ -23,15 +22,13 @@ impl Agent<'_> {
         let Some(file) = self.follow_ups().filter(|_| !self.o.follow_up.is_empty()) else {
             return Ok(());
         };
-        let mut kept = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(file)?;
-        writeln!(
-            kept,
-            "## {}\n\n{}\n",
-            local_now(Precision::Second),
-            self.o.follow_up
+        nightshift_infra::write::append(
+            &file,
+            &format!(
+                "## {}\n\n{}\n\n",
+                local_now(Precision::Second),
+                self.o.follow_up
+            ),
         )
     }
 

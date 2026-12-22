@@ -568,7 +568,7 @@ fn standing(host: &str, title: &str) -> Standing {
                     Level::Attention,
                     said!(
                         "hooksUnseen",
-                        "Nothing shows yet that {agent} runs this copy's Nightshift hooks",
+                        "{agent} has not worked with this version of Nightshift yet, so nothing shows whether its hooks run",
                         agent = title
                     ),
                     hosts::field(host, "HOOKS_TRUST")

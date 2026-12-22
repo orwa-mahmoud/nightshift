@@ -273,6 +273,23 @@ impl Cursor {
     }
 }
 
+fn every_box_ticked(site: &Site) -> bool {
+    let count = |mark| {
+        site.path("punch-list")
+            .and_then(|p| punch_file::count(&p, mark))
+            .unwrap_or(0)
+    };
+    count('x') > 0 && count(' ') == 0
+}
+
+/// Ends the shift whose conversation has just ended with every item ticked, where no stop hook ran.
+/// Called by the session-end hook of the conversation that holds it.
+pub fn session_ended(site: &Site) {
+    if every_box_ticked(site) {
+        end_shift(site, "session end", "ticked", "ended");
+    }
+}
+
 /// Ends the shift whose own background worker has just ended with every item ticked. Called by the
 /// worker's launcher, so nobody waits for the watchman to find the session quiet. A shift that
 /// another process took over meanwhile is left to it.
@@ -286,13 +303,8 @@ pub fn worker_ended(site: &Site, nonce: &str) {
     let launcher = process::parent(&std::process::id().to_string()).unwrap_or_default();
     let mine =
         ours || lease.pid == launcher || process::recorded(&lease.pid, &lease.start) == Alive::No;
-    let count = |mark| {
-        site.path("punch-list")
-            .and_then(|p| punch_file::count(&p, mark))
-            .unwrap_or(0)
-    };
     let armed = site.path("armed").is_some_and(|a| a.exists());
-    if armed && mine && count('x') > 0 && count(' ') == 0 {
+    if armed && mine && every_box_ticked(site) {
         end_shift(site, "worker", "ticked", "ended");
     }
 }

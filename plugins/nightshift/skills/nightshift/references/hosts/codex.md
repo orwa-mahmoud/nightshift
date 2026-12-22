@@ -3,7 +3,9 @@
 Approvals are per launch, and unattended execution and sandbox scope are two separate choices. A
 shift runs unattended under `-a never`. Codex's `workspace-write` sandbox protects `.git`, so a
 contract that commits runs under it with `--add-dir .git`, which makes the project's git folder
-writable too; anything outside the project, the network included, is refused. `-s
+writable too; anything outside the project, the network included, is refused. Start needs that folder
+as well, to make the shift's branch: a session opened without the flag is refused before the plan
+moves, and the owner opens Codex again with `codex --add-dir .git`. `-s
 danger-full-access` lifts the sandbox. The guards remain the fence either way. A scheduled start
 runs `codex exec -s workspace-write -c approval_policy=never --add-dir .git`, or
 `codex exec -s danger-full-access` with `schedule.codexAccess` set to `full` in rules.json or
@@ -11,7 +13,9 @@ runs `codex exec -s workspace-write -c approval_policy=never --add-dir .git`, or
 
 A live conversation is handed back with `codex resume <id>`. Codex SessionEnd (reason `other`) is
 pause-recovery: closing, archiving, or an idle unload stands the watchman down and Start re-arms;
-the punch list stays. A crash that never fires SessionEnd still revives. A resumable id — a UUID
+the punch list stays. A crash that never fires SessionEnd still revives, unless the watchman was
+started inside Codex's sandbox: Codex cannot be started from there, `start-watchman` warns of it, and
+the owner types `$nightshift:start` after a crash. A resumable id — a UUID
 or a long hex token — is passed to `codex exec resume`. A missing id, and a recorded identity that
 cannot be resumed (a ChatGPT thread handle, a rollout path, or anything else that is not that
 shape), starts a fresh session on the same punch list. The shift log says that session is new.

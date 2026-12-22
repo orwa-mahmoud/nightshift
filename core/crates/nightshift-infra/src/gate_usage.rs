@@ -58,25 +58,17 @@ pub fn mark_arm_at(site: &Site, transcripts: &[&Path], at: i64) -> std::io::Resu
         let id = usage::transcript_id(t);
         let table = fs::read_to_string(&segments).unwrap_or_default();
         if !table.lines().any(|l| l.starts_with(&format!("{id}\t"))) {
-            let mut f = fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(&segments)?;
-            std::io::Write::write_all(
-                &mut f,
-                format!("{id}\tclaude\t\ttranscript-incremental\t{bytes}\t\t\t\n").as_bytes(),
+            crate::write::append(
+                &segments,
+                &format!("{id}\tclaude\t\ttranscript-incremental\t{bytes}\t\t\t\n"),
             )?;
         }
     }
     let generation =
         crate::ids::shift_id(site).ok_or_else(|| std::io::Error::other("no shift id"))?;
-    let mut f = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(dir.join(nightshift_domain::layout::MARKS_FILE))?;
-    std::io::Write::write_all(
-        &mut f,
-        format!("{at}\tarm\t\t\t\t{generation}\n").as_bytes(),
+    crate::write::append(
+        &dir.join(nightshift_domain::layout::MARKS_FILE),
+        &format!("{at}\tarm\t\t\t\t{generation}\n"),
     )?;
     crate::events::record(
         site,
@@ -624,13 +616,7 @@ pub fn uncharged_labels(site: &Site, observe: bool) -> std::io::Result<Vec<Strin
         observe,
     );
     if !added.is_empty() {
-        let mut f = fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&reopened)?;
-        for line in added {
-            std::io::Write::write_all(&mut f, format!("{line}\n").as_bytes())?;
-        }
+        crate::write::append(&reopened, &format!("{}\n", added.join("\n")))?;
     }
     Ok(labels)
 }

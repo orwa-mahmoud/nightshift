@@ -2,7 +2,6 @@
 //! archive. Every step finds what an earlier, interrupted attempt already did and goes on from
 //! there, so the same filing can be tried until nothing is left.
 
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use nightshift_infra::archive_files as files;
@@ -345,12 +344,7 @@ impl Whole<'_> {
         if !is_plain_file(&live) {
             back.insert_str(0, "# Parking lot\n\n---\n\n");
         }
-        std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&live)
-            .and_then(|mut f| f.write_all(back.as_bytes()))
-            .map_err(why)?;
+        nightshift_infra::write::append(&live, &back).map_err(why)?;
         match revise(&filed, text.as_bytes(), Some(left.as_bytes())).map_err(why)? {
             Revised::Done => Ok(()),
             Revised::Changed => Err(format!("{} is still being edited", filed.display())),

@@ -82,7 +82,7 @@
       "projectHooks": "ملف خطافات المشروع {{path}} يشغّل سكربتات خطافات Nightshift بينما إضافة {{agent}} مثبّتة.",
       "hooksOn": "يحمّل {{agent}} خطافات Nightshift.",
       "hooksOff": "إضافة Nightshift معطّلة في إعدادات {{agent}} نفسه، فلا تعمل خطافاتها.",
-      "hooksUnseen": "لا شيء يُظهر بعد أن {{agent}} يشغّل خطافات Nightshift من هذه النسخة.",
+      "hooksUnseen": "لم يعمل {{agent}} بهذه النسخة من Nightshift بعد، فلا شيء يُظهر هل تعمل خطافاته.",
       "skillsOnly": "لدى {{agent}} مهارات Nightshift دون بيئة تشغيلها، فلا تعمل خطافاته ولا شيء يشرف على وردية هناك.",
       "runtimeUnusable": "لدى {{agent}} نسخة من Nightshift لا تعمل بيئة تشغيلها ({{why}})، فلا تعمل خطافاتها.",
       "pluginAbsent": "لا توجد إضافة Nightshift في {{agent}}، فلا شيء يحرس أو يسجّل وردية يشغّلها.",

@@ -203,8 +203,21 @@ pub fn run(args: &[String]) -> u8 {
     launch(&site, &core, &host, &run, &extra)
 }
 
+/// What the owner is told when this command, and so the watchman it started, runs inside the
+/// sandbox of `host`, where the host's CLI cannot be started again; `None` outside one.
+fn penned_in(host: &str) -> Option<String> {
+    let inside = hosts::field(host, "SANDBOX_ENV")?
+        .split_whitespace()
+        .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()));
+    hosts::field(host, "SANDBOXED_WATCHMAN").filter(|why| inside && !why.is_empty())
+}
+
 /// Waits until the watchman `id` arms, another start holds the pid file, or it exits; then stops a
-/// watchman that never armed.
+/// watchman that never armed. Answers with the watchman of that other start, or `None` when `id`
+/// watches.
+///
+/// # Errors
+/// The exit code, once why it did not arm is printed.
 fn wait_until_armed(
     child: &mut Child,
     id: &str,
@@ -213,27 +226,25 @@ fn wait_until_armed(
     log_from: u64,
     output: &Path,
     output_from: usize,
-) -> u8 {
+) -> Result<Option<String>, u8> {
     for _ in 0..150 {
         let named = nightshift_infra::control::pidfile(pidfile).is_some_and(|[pid, ..]| pid == id);
         if named && nightshift_infra::watchman_start::armed_since(log, log_from) {
-            println!("watchman started (pid {id})");
-            return 0;
+            return Ok(None);
         }
         if let Ok(Some(status)) = child.try_wait() {
             // Another start came first: its watchman watches the shift.
             if let Some(pid) = holder(pidfile) {
-                println!("watchman already watching (pid {pid})");
-                return 0;
+                return Ok(Some(pid));
             }
             let code = status
                 .code()
                 .map_or_else(|| "signal".to_owned(), |c| c.to_string());
-            return did_not_arm(
+            return Err(did_not_arm(
                 &format!("the watchman exited before it armed (status {code})"),
                 output,
                 output_from,
-            );
+            ));
         }
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -243,11 +254,11 @@ fn wait_until_armed(
     {
         eprintln!("start-watchman: the watchman {id} was not stopped");
     }
-    did_not_arm(
+    Err(did_not_arm(
         "the watchman did not arm within 15 seconds and was stopped",
         output,
         output_from,
-    )
+    ))
 }
 
 fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) -> u8 {
@@ -285,12 +296,7 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
         clock::local_now(clock::Precision::Second),
         ws.display()
     );
-    let appended = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&output)
-        .and_then(|mut f| std::io::Write::write_all(&mut f, line.as_bytes()));
-    if let Err(e) = appended {
+    if let Err(e) = nightshift_infra::write::append(&output, &line) {
         return fail(&format!("{} was not written: {e}", output.display()), 2);
     }
     let output_from = fs::read_to_string(&output).map_or(0, |t| t.lines().count());
@@ -320,7 +326,7 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
         }
     };
     let id = child.id().to_string();
-    wait_until_armed(
+    match wait_until_armed(
         &mut child,
         &id,
         &pidfile,
@@ -328,5 +334,19 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
         log_from,
         &output,
         output_from,
-    )
+    ) {
+        Ok(None) => {
+            // Whoever started this reads the watchman's own line last.
+            if let Some(why) = penned_in(host) {
+                println!("warn recovery {why}");
+            }
+            println!("watchman started (pid {id})");
+            0
+        }
+        Ok(Some(other)) => {
+            println!("watchman already watching (pid {other})");
+            0
+        }
+        Err(code) => code,
+    }
 }

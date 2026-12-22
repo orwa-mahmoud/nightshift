@@ -25,13 +25,13 @@ use crate::app::skills::{Listing, Skills};
 use crate::app::{characters, settings};
 
 /// The person's characters and skills as they stand now.
-struct Own {
-    book: Book,
-    skills: Listing,
+pub(crate) struct Own {
+    pub(crate) book: Book,
+    pub(crate) skills: Listing,
 }
 
 impl Own {
-    fn read() -> Result<Self, String> {
+    pub(crate) fn read() -> Result<Self, String> {
         let folder = settings::folder()?;
         let store = nightshift_infra::app_store::AppStore::open(&folder)?;
         Ok(Self {

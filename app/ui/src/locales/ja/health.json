@@ -77,7 +77,7 @@
       "projectHooks": "{{agent}} プラグインがインストールされているのに、プロジェクトのフックファイル {{path}} が Nightshift のフックスクリプトを実行しています。",
       "hooksOn": "{{agent}} は Nightshift のフックを読み込んでいます。",
       "hooksOff": "{{agent}} 自身の設定で Nightshift プラグインがオフになっているため、フックが動きません。",
-      "hooksUnseen": "{{agent}} がこのコピーの Nightshift フックを実行している形跡はまだありません。",
+      "hooksUnseen": "{{agent}} はこのバージョンの Nightshift でまだ作業していないため、フックが動くかどうかはまだ分かりません。",
       "skillsOnly": "{{agent}} には Nightshift のスキルだけがあり実行環境がないため、フックが動かず、そこでのシフトを見守るものがありません。",
       "runtimeUnusable": "{{agent}} の Nightshift のコピーは実行環境が動かないため ({{why}})、フックが動きません。",
       "pluginAbsent": "{{agent}} に Nightshift プラグインがないため、そこで動くシフトを守ることも記録することもできません。",

@@ -17,7 +17,11 @@ Open **More → Characters** and make one from nothing or from an example. Each 
   conversation; you apply a seat yourself.
 - **Skills** — the skills it has, each switched on or off.
 
-Choose where a character applies on the same page: your default, a project, a conversation or a
+In a conversation with an agent, ask for a character by what it should be like: the agent makes it with
+`ns character new`, and `ns character all` lists the ones you have. They are the same ones the page
+shows.
+
+Choose where a character applies on the page: your default, a project, a conversation or a
 council participant. The narrowest choice applies. Retiring a character keeps it and everything it
 did; it is no longer offered for new work.
 
