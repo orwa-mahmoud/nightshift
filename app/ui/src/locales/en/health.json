@@ -540,7 +540,7 @@
     },
     "naming": {
       "title": "Files that name your computer",
-      "intro": "These files show a path of your computer or the id of one of your conversations. Cleaning writes the path from the project folder or from ~, and gives the conversation a short name that still opens it for you. Only the files you choose change. Copies already committed to Git keep what they say.",
+      "intro": "These files show a path of your computer or the id of one of your conversations. Cleaning writes the path from the project folder or from ~, and gives the conversation a short name that still opens it for you. Only the files you choose change, and a running shift cleans its own files as it works. Copies already committed to Git keep what they say.",
       "path": "A path of your computer",
       "conversations_one": "{{count}} conversation",
       "conversations_other": "{{count}} conversations",

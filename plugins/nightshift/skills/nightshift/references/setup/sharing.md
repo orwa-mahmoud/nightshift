@@ -23,7 +23,8 @@ folder from `~`, and a conversation as `ns conversation <label>`. Write your own
 Records from before sharing began still hold them. `ns share` and every `--set` preview list each
 one that would be shared, as `names <file>: a path and 2 conversations`. Before anything is shared
 for the first time, read that list to the owner and ask which files to clean. Never clean one they
-did not name.
+did not name. A shift that is running cleans its own files at its next ticked item and at its end: say
+so when one is.
 
 - `ns share --clean <file or folder>...` previews; `--apply`, on their yes, writes those files. It
   takes files that are still personal too.

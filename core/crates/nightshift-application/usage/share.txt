@@ -36,6 +36,7 @@ computer: a path in the workspace is written from the workspace root, another in
 from ~, and a conversation's id as a short label, whose id stays in .nightshift/runtime/. --apply
 writes them. It takes files that are still personal too, so they can be cleaned before they are
 shared. Three kinds are never written again: settings Nightshift reads, lines people signed, and raw
-data of a shift. A copy Git already holds keeps what it says.
+data of a shift. A copy Git already holds keeps what it says. A running shift whose records are shared
+writes its own that way by itself, at each ticked item and at its end.
 
 Exit: 0 done · 1 refused · 2 usage
