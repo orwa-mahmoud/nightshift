@@ -5,8 +5,8 @@ use nightshift_domain::outage;
 use nightshift_infra::prompt::Prompt;
 
 use super::{
-    coordinator, disarmed_or_blocked, hold_reason, idle, lease, process, shift_records, usage,
-    watch, Pace, Spawned, Wake, Watch, WatchHost,
+    coordinator, detail, disarmed_or_blocked, hold_reason, idle, lease, process, shift_records,
+    usage, watch, Pace, Spawned, Wake, Watch, WatchHost,
 };
 
 pub(super) fn pause(w: &Watch, why: &str) {
@@ -227,7 +227,7 @@ pub(super) fn rung(
         }
     }
     let label = h.rung_label(w, l.attempt, l.total);
-    w.detail(&format!(
+    detail(&format!(
         "watchman: resume attempt {} of {} ({label})",
         l.attempt, l.total
     ));
@@ -327,7 +327,7 @@ pub(super) fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verd
             &format!("revival after {verdict}"),
         ),
     );
-    w.detail(&format!(
+    detail(&format!(
         "watchman: the session {} — reviving it",
         how_it_stopped(verdict)
     ));

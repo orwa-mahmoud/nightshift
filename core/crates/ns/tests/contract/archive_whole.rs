@@ -370,6 +370,44 @@ fn a_finished_shift_carries_its_open_decisions_and_snags_unasked() {
     assert!(!there(&f, "shifts/night"));
 }
 
+/// Open work written in another script is carried apart, once, and a filing that holds much raw data
+/// says how much.
+#[test]
+fn open_work_in_another_script_is_carried_and_much_raw_data_is_named() {
+    let f = night("whole-script");
+    f.file(
+        "shifts/night/punch-list.md",
+        &LIST.replace("- [ ]", "- [x]").replace("- [-]", "- [x]"),
+    );
+    f.file(
+        "shifts/night/inbox/parking-lot.md",
+        "# Parking lot\n\n- هل نحتفظ بالسجلات القديمة؟\n- هل نحذف الصور؟\n",
+    );
+    f.file(
+        "shifts/night/inbox/snag-log.md",
+        "# Snag log\n\n- صورة مفقودة في الصفحة\n",
+    );
+    f.file(
+        "shifts/night/agents/builder-ab12/runtime/worker-output.log",
+        &"o".repeat(1_200_000),
+    );
+    let (out, code) = ns(&f, &["archive-receipts", "--shift", "night"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("1.2 MB of it is raw data"), "{out}");
+    ns(&f, &["archive-receipts", "--shift", "night"]);
+    let decisions: Vec<String> = fs::read_dir(state(&f).join("inbox/decisions"))
+        .expect("the decisions were carried")
+        .map(|e| fs::read_to_string(e.expect("an entry").path()).expect("it reads"))
+        .collect();
+    for question in ["هل نحتفظ بالسجلات القديمة؟", "هل نحذف الصور؟"]
+    {
+        let holding = decisions.iter().filter(|d| d.contains(question)).count();
+        assert_eq!(holding, 1, "{question}: {decisions:#?}");
+    }
+    let snags = read(&f, "inbox/snag-log.md");
+    assert_eq!(snags.matches("صورة مفقودة").count(), 1, "{snags}");
+}
+
 /// Stands in the way of one destination, then lets it go.
 struct Blocked(PathBuf);
 

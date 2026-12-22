@@ -70,8 +70,9 @@ export const AssignmentSummary = ({ line, said }: Readonly<{ line: LineRef; said
   /** Who it is when neither the line nor a wider one names an agent. */
   const unnamed = (): string => {
     if (item?.competition?.candidates.every((each) => each !== null) === true) return t("competition.everyNamed");
+    if (line.place === PLAN_PLACES.coordinator) return t("agents.startersChoice");
     if (agent !== undefined || own !== null) return t("agents.coordinatorsChoice");
-    if (item === undefined) return t(line.place === PLAN_PLACES.coordinator ? "agents.startersChoice" : "inherit");
+    if (item === undefined) return t("inherit");
     return t(item.assigned.coordinator > 0 ? "agents.coordinatorBuilds" : "agents.oneOfTheBuilders");
   };
   const inherits = agent !== undefined && agent.host?.from !== ASSIGNMENT_ORIGINS.assignment;

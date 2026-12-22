@@ -4,8 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::decision::is_marker;
-use nightshift_domain::inbox::read;
+use nightshift_domain::inbox::read_lot;
 
 use crate::archive;
 use crate::decisions::{store, StoreError};
@@ -46,31 +45,19 @@ fn below_rule(text: &str) -> String {
         })
 }
 
-/// The parking lot's bullets as separate entries, each with its marker lines, and what else is
-/// below the rule.
+/// The parking lot's entries, each with its marker lines, and what else is below the rule.
 fn entries(text: &str) -> (Vec<String>, String) {
-    let inbox = read(&below_rule(text));
-    let (left, filed) = inbox.split("*", false);
-    let mut out: Vec<String> = Vec::new();
-    for line in filed.split_terminator('\n') {
-        let line = line.strip_suffix('\r').unwrap_or(line);
-        let starts = line.starts_with("- ") && !is_marker(line);
-        match out.last_mut() {
-            Some(entry) if !starts => {
-                entry.push('\n');
-                entry.push_str(line);
-            }
-            None if !starts => {}
-            _ => out.push(line.to_owned()),
-        }
-    }
-    (out, left)
+    let lot = read_lot(&below_rule(text));
+    let entries = lot.below().map(str::to_owned).collect();
+    (entries, lot.split("*", false).0)
 }
 
-/// The bullets below the parking lot's rule, each with its marker lines, as the lot files them.
+/// The entries below the parking lot's rule, each as a bullet with its marker lines.
 #[must_use]
 pub fn filed(text: &str) -> String {
-    read(&below_rule(text)).split("*", false).1
+    entries(text).0.iter().fold(String::new(), |out, entry| {
+        out + &nightshift_domain::inbox::as_bullet(entry) + "\n"
+    })
 }
 
 /// Write every bullet below the parking lot's rule as its own decision file. The caller holds the

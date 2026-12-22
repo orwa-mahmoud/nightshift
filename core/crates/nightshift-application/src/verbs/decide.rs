@@ -589,7 +589,7 @@ fn find(ns: &Path, id: &str) -> Option<PathBuf> {
 fn open_ids(ns: &Path) -> String {
     decision_files(ns)
         .iter()
-        .filter(|f| fs::read_to_string(f).is_ok_and(|t| record::get(&t, "status") == "open"))
+        .filter(|f| fs::read_to_string(f).is_ok_and(|t| decision::standing(&t).is_open()))
         .filter_map(|f| id_of(f))
         .fold(String::new(), |out, id| out + " " + &id)
 }

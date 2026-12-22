@@ -12,7 +12,8 @@ use sha2::{Digest, Sha256};
 pub enum Category {
     /// A shift folder under the archive root.
     FiledShifts,
-    /// A historical log the agent's host writes outside any run, kept until the owner clears it.
+    /// A log a program writes: the scheduled starts', kept outside any shift until the owner clears
+    /// it, and those inside a filed shift.
     RuntimeLogs,
     /// One item's evidence inside a filed shift.
     Evidence,

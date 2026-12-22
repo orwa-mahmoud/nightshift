@@ -179,7 +179,7 @@ pub fn park(site: &Site, message: &str) {
     }
 }
 
-/// Park a notice stamped to the minute, the way the watchman's revival and coordinator notices
+/// Park a notice stamped to the minute, the way the watchman's sign-in and coordinator notices
 /// are stamped.
 pub fn park_minute(site: &Site, message: &str) {
     let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M");
@@ -276,15 +276,7 @@ fn hooks_notice(site: &Site, host: &str, since: i64, span: i64, now: i64) {
     if !silent {
         return;
     }
-    let open = crate::shift_page::parking_entries(site)
-        .and_then(|lot| fs::read_to_string(lot).ok())
-        .is_some_and(|t| {
-            nightshift_domain::inbox::read(&t)
-                .open(crate::shift_page::REVIEW_DISPOSITIONS)
-                .iter()
-                .any(|(_, first)| first.contains(HOOKS_SILENT_MARK))
-        });
-    if open {
+    if hooks_notice_stands(site) {
         return;
     }
     let trust = crate::hosts::field(host, "HOOKS_TRUST")
@@ -296,7 +288,36 @@ fn hooks_notice(site: &Site, host: &str, since: i64, span: i64, now: i64) {
     park(site, &format!("The worker {HOOKS_SILENT_MARK}, so the gate, the guards and live receipts were off for that stretch. {trust}"));
 }
 
-/// Mark every open decision that carries the silent-hooks notice ignored, now that hooks run.
+/// Whether the silent-hooks notice `text` still says how things are: one is taken back by the
+/// status hooks give it once they run again.
+fn notice_stands(text: &str) -> bool {
+    nightshift_domain::record::body(text).contains(HOOKS_SILENT_MARK)
+        && matches!(
+            nightshift_domain::record::get(text, "status").as_str(),
+            "" | "open"
+        )
+}
+
+/// Whether the owner has been told that no hook runs, and none has run since.
+fn hooks_notice_stands(site: &Site) -> bool {
+    let Some(dir) = site.path("parked") else {
+        // A layout with no decision files keeps the notice as a bullet of its parking lot.
+        return site
+            .path("parking-lot")
+            .and_then(|lot| fs::read_to_string(lot).ok())
+            .is_some_and(|t| {
+                nightshift_domain::inbox::read(&t)
+                    .open(crate::shift_page::REVIEW_DISPOSITIONS)
+                    .iter()
+                    .any(|(_, first)| first.contains(HOOKS_SILENT_MARK))
+            });
+    };
+    crate::named_files::files(&dir)
+        .iter()
+        .any(|f| fs::read_to_string(f).is_ok_and(|text| notice_stands(&text)))
+}
+
+/// Mark the silent-hooks notice ignored, now that hooks run.
 fn clear_hooks_notice(site: &Site) {
     let Some(dir) = site
         .path("parked")
@@ -320,9 +341,7 @@ fn clear_hooks_notice(site: &Site) {
         let Ok(text) = fs::read_to_string(&f) else {
             continue;
         };
-        if nightshift_domain::record::get(&text, "status") != "open"
-            || !nightshift_domain::record::body(&text).contains(HOOKS_SILENT_MARK)
-        {
+        if !notice_stands(&text) {
             continue;
         }
         if let Some(next) = nightshift_domain::record::set(&text, "status", "ignored") {

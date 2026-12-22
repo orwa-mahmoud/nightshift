@@ -250,11 +250,14 @@ repair; do not begin item work or arm a watchman on an assumed claim.
 
 The first records this workspace on the person's project list; a second time changes nothing. The second
 checks that only one Nightshift copy answers this session and that the recorded identity can be resumed. A
-refused bind takes this start back itself and prints `ok disarmed`: stop there.
+refused bind takes this start back itself and prints `ok disarmed`: stop there. One that passes writes
+`shift started` into the shift log.
 
 - `refuse copies` names each copy and its version: tell the owner to disable the
   extra copy in that host's plugin settings, leave copies installed by another host enabled, and start
   a new conversation.
+- `warn session` — no hook claimed the shift. Say so to the owner in one line with what it says to do, and
+  go on: the watchman still watches.
 - `warn codex-identity missing` — continue with the fresh-session fallback and say plainly that
   same-thread recovery is unavailable until an identity is recorded.
 - `refuse codex-identity` — stop the unattended start. Never pass the value to Codex, print it, or
@@ -263,7 +266,7 @@ refused bind takes this start back itself and prints `ok disarmed`: stop there.
 ## 5. Heads-up
 
 Print, and never wait on, the open decisions in `$SHIFT/inbox/decisions/` and in `$NS/inbox/decisions/`,
-where filed shifts left theirs. Append a `shift started` line to `$SHIFT/runtime/shift-log.md`.
+where filed shifts left theirs.
 
 When the preflight printed an `ask-owner` verdict, tell the owner what it means in one line.
 `ok ask-owner on`: significant owner decisions are sent to their phone, and the default is applied
@@ -282,7 +285,8 @@ host you are on:
 ```
 
 It returns only once the watchman watches: `watchman started (pid N)`, or
-`watchman already watching (pid N)` when one is already running. Any other result means nothing is
+`watchman already watching (pid N)` when one is already running. Tell the owner what a `warn recovery`
+line before it says. Any other result means nothing is
 watching this shift. Do not begin item work: relay its output verbatim — it quotes why the watchman did
 not arm — and stop until the owner has fixed the cause and Start has been run again.
 

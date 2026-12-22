@@ -1,6 +1,6 @@
 ns start-preflight — the Start skill's one preflight. Prints one verdict per line.
 
-  ns start-preflight --project DIR [--host claude|codex|cursor]
+  ns start-preflight --project DIR [--host HOST]
                      [--phase preflight|snapshot|worktree|bind] [--dry-run]
 
 Verdict grammar, one per line. The verdict sentence is byte-identical on POSIX and native

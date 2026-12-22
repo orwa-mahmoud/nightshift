@@ -236,11 +236,23 @@ fn dispatched(args: &[String]) -> u8 {
     match verb.as_str() {
         "help" => {
             println!("ns <verb> [args…] — host {host}\n");
+            let mut plain = Vec::new();
             for name in verbs::names().chain([
                 crate::UI_VERB,
                 crate::INSTALL_CORE_VERB,
                 crate::INSTALL_UI_VERB,
             ]) {
+                let about = verbs::about(name);
+                if about.is_empty() {
+                    plain.push(name);
+                } else {
+                    println!("  {name:<22}{about}");
+                }
+            }
+            println!(
+                "\nns <verb> --help says how to use one. These say nothing more of themselves:\n"
+            );
+            for name in plain {
                 println!("  {name}");
             }
             return 0;

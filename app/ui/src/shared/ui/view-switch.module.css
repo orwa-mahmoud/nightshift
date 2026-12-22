@@ -34,6 +34,8 @@
   color: var(--mantine-color-dimmed);
 }
 
+.bar .label { padding-inline: 8px; }
+
 .icon {
   padding: 6px 8px;
 }

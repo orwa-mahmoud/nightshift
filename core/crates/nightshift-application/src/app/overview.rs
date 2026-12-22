@@ -14,6 +14,8 @@ use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_records::{Sender, ShiftState};
 use nightshift_infra::labels::Labels;
+use nightshift_infra::rules_loader::{load_read_only, NoNotice, Strictness};
+use nightshift_infra::site::Site;
 
 use super::contract::value;
 use super::drafts::{self, Waiting};
@@ -35,6 +37,14 @@ struct Project<'a> {
     staged: Waiting,
     findings: Vec<Listed>,
     priorities: Labels,
+    settings_damaged: bool,
+}
+
+/// Whether the project's settings file is there and cannot be used, as Start would find it.
+fn settings_damaged(folder: &Path) -> Result<bool, String> {
+    let site = Site::open(folder, None).map_err(|e| format!("{e:?}"))?;
+    Ok(site.path("rules").is_some_and(|file| file.is_file())
+        && load_read_only(&site, Strictness::Strict, &NoNotice).is_err())
 }
 
 impl<'a> Project<'a> {
@@ -55,6 +65,8 @@ impl<'a> Project<'a> {
             priorities: drafts::labels(folder)
                 .map_err(|e| unreadable(summary, "labels", e))?
                 .0,
+            settings_damaged: settings_damaged(folder)
+                .map_err(|e| unreadable(summary, "settings", e))?,
             summary,
         })
     }
@@ -102,6 +114,7 @@ impl<'a> Project<'a> {
             "plansWaiting": waiting,
             "lastShift": self.shifts.iter().find(|r| r.state != ShiftState::Armed)
                 .map(|r| shift_json(self.summary, r)),
+            "settingsDamaged": self.settings_damaged,
         })
     }
 

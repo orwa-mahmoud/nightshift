@@ -159,12 +159,6 @@ fn filetime_text(ticks: u64) -> String {
     })
 }
 
-/// The program a process runs, without its folder; `None` when the system cannot say.
-#[must_use]
-pub fn name(pid: &str) -> Option<String> {
-    numeric(pid).then(|| sys::name(pid)).flatten()
-}
-
 /// A process's parent id; `None` when the system cannot say.
 #[must_use]
 pub fn parent(pid: &str) -> Option<String> {
@@ -251,16 +245,21 @@ pub fn commands() -> Option<Vec<(u32, String)>> {
 /// the system cannot say, or when none of them is named that.
 #[must_use]
 pub fn ancestor(wanted: &str, from: u32) -> Option<String> {
+    ancestor_named(&[wanted], from)
+}
+
+/// [`ancestor`], under any of the names `wanted`. The table is read once, however far it climbs.
+#[must_use]
+pub fn ancestor_named(wanted: &[&str], from: u32) -> Option<String> {
     const CLIMB: usize = 6;
-    let mut pid = from.to_string();
+    let rows = table()?;
+    let mut pid = from;
     for _ in 0..CLIMB {
-        if !numeric(&pid) || pid.parse::<u64>().ok()? <= 1 {
-            return None;
+        let row = rows.iter().find(|r| r.pid == pid && pid > 1)?;
+        if wanted.contains(&row.name.as_str()) {
+            return Some(pid.to_string());
         }
-        if name(&pid)? == wanted {
-            return Some(pid);
-        }
-        pid = parent(&pid)?;
+        pid = row.parent;
     }
     None
 }
@@ -658,9 +657,11 @@ mod sys {
         })
     }
 
+    /// The answer is read from what `kill` says, so its language is fixed.
     pub fn alive(pid: &str) -> Alive {
         let Ok(out) = Command::new("kill")
             .args(["-0", pid])
+            .env("LC_ALL", "C")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .output()
@@ -705,10 +706,6 @@ mod sys {
     pub fn started(pid: &str) -> Option<i64> {
         let lived = super::centiseconds(&ps(pid, &["-o", "etime="])?)? / 100;
         Some(crate::clock::epoch_now() - lived)
-    }
-
-    pub fn name(pid: &str) -> Option<String> {
-        ps(pid, &["-o", "comm="]).map(|c| program(&c))
     }
 
     pub fn parent(pid: &str) -> Option<String> {
@@ -1253,10 +1250,6 @@ mod sys {
     fn listed(pid: &str) -> Option<native::Listed> {
         let pid: u32 = pid.parse().ok()?;
         native::snapshot()?.into_iter().find(|p| p.pid == pid)
-    }
-
-    pub fn name(pid: &str) -> Option<String> {
-        listed(pid).map(|p| program(&p.exe))
     }
 
     pub fn parent(pid: &str) -> Option<String> {

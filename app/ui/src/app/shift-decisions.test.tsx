@@ -53,7 +53,8 @@ const cardOf = async (title: string): Promise<HTMLElement> => {
   return card;
 };
 const waitingCount = (): string | null | undefined =>
-  screen.getAllByTestId("review-group").find((tile) => tile.getAttribute("data-kind") === FINDING_KINDS.needsDecision)?.querySelector('[data-part="count"]')?.textContent;
+  // A summary with nothing left to review is gone, and counts no decision.
+  screen.queryAllByTestId("review-group").find((tile) => tile.getAttribute("data-kind") === FINDING_KINDS.needsDecision)?.querySelector('[data-part="count"]')?.textContent ?? "0";
 
 describe("a shift's decisions", () => {
   beforeEach(() => {

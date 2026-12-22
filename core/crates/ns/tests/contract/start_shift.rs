@@ -394,6 +394,40 @@ fn a_start_that_names_no_agent_runs_on_the_one_the_plan_names() {
     assert!(out.contains("ok shift night-work\n"), "{out}");
 }
 
+#[cfg(unix)]
+#[test]
+fn a_plan_waits_where_it_is_while_the_git_folder_is_closed() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let f = Fixture::new("sr-git-closed");
+    site(&f);
+    let ns = f.project.join(".nightshift");
+    let git_folder = f.project.join(".git");
+    let mode = |bits| {
+        std::fs::set_permissions(&git_folder, std::fs::Permissions::from_mode(bits))
+            .expect("the folder's mode");
+    };
+    mode(0o555);
+    let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+        .arg("start-shift")
+        .args(["--project", &f.project.display().to_string()])
+        .args(["--host", "codex", "--plan", "Night Work"])
+        .env_remove("NIGHTSHIFT_SHIFT")
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .env_remove("CODEX_PROJECT_DIR")
+        .output()
+        .expect("ns runs");
+    mode(0o755);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(!out.status.success(), "{text}");
+    assert!(text.contains("--add-dir .git"), "{text}");
+    assert!(
+        ns.join("plans/night-work/punch-list.md").is_file(),
+        "{text}"
+    );
+    assert!(!ns.join("shifts/night-work").exists(), "{text}");
+}
+
 #[test]
 fn a_plan_with_no_open_item_stays_where_it_waits() {
     let f = Fixture::new("sr-empty");

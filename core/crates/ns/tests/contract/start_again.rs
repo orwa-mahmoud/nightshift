@@ -8,6 +8,7 @@ use nightshift_infra::clock::epoch_now;
 use nightshift_infra::deadline;
 use nightshift_infra::lease::{claim_initial, Claimant};
 use nightshift_infra::process::{end_group, pid_alive, Alive, Signal};
+use nightshift_infra::shift_records::coordinator_seat;
 use nightshift_infra::site::Site;
 
 use crate::support::{execute, plugin_root, without_worker_marks, Fixture};
@@ -155,13 +156,17 @@ impl Project {
         self.ns(&args, None)
     }
 
-    fn hook(&self, name: &str) -> String {
-        let say = serde_json::json!({
+    fn payload(&self) -> String {
+        serde_json::json!({
             "session_id": SESSION, "transcript_path": self.transcript(),
             "hook_event_name": "PostToolUse", "tool_name": "Bash",
             "tool_input": { "command": "true" },
         })
-        .to_string();
+        .to_string()
+    }
+
+    fn hook(&self, name: &str) -> String {
+        let say = self.payload();
         let (out, code) = self.ns(&["hook", "claude", name], Some(say.as_bytes()));
         assert_eq!(code, 0, "{out}");
         out
@@ -348,6 +353,63 @@ fn a_shift_worked_in_a_conversation_is_neither_joined_nor_taken() {
     p.end_workers();
 }
 
+/// A host whose process no hook records, as Codex is, ends in the middle of a tool call: nothing
+/// ever says that the call ended.
+#[cfg(unix)]
+#[test]
+fn a_conversation_that_died_in_a_tool_call_leaves_its_shift() {
+    let p = Project::new("again-crashed");
+    p.placed();
+    p.0.file("shifts/night-work/runtime/.shift-armed", "");
+    p.0.file(
+        "shifts/night-work/runtime/.shift-session",
+        &format!("{SESSION}\n\n\n\ncodex\n"),
+    );
+    p.0.file(
+        "shifts/night-work/runtime/.shift-pulse",
+        &format!("{} {SESSION}\n", epoch_now()),
+    );
+    let home = p.0.project.join(".home/host");
+    std::fs::create_dir_all(&home).expect("a folder");
+    std::os::unix::fs::symlink("/bin/sh", home.join("codex")).expect("linked");
+    std::fs::write(home.join("payload"), p.payload()).expect("the payload");
+    let mut host = Command::new(home.join("codex"));
+    host.args([
+        "-c",
+        "\"$NS\" hook codex hardhat < payload; echo done; read wait",
+    ]);
+    for (name, value) in p.command(&[]).get_envs() {
+        match value {
+            Some(value) => host.env(name, value),
+            None => host.env_remove(name),
+        };
+    }
+    let mut host = host
+        .env("NS", env!("CARGO_BIN_EXE_ns"))
+        .env("NIGHTSHIFT_SHIFT", "night-work")
+        .env("CODEX_PROJECT_DIR", &p.0.project)
+        .current_dir(&home)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("the host opens");
+    let mut said = String::new();
+    let out = host.stdout.take().expect("its output");
+    std::io::BufRead::read_line(&mut std::io::BufReader::new(out), &mut said).expect("it says so");
+
+    let (refused, code) = p.start(&["--background"]);
+    assert!(
+        code == 1 && refused.contains("a conversation on codex works night-work"),
+        "{said}{refused}"
+    );
+    host.kill().expect("the host dies");
+    host.wait().expect("it ended");
+    let (started, code) = p.start(&["--background"]);
+    assert_eq!(code, 0, "{started}");
+    assert_eq!(p.workers().1.len(), 1);
+    p.end_workers();
+}
+
 const INTERRUPTED: &str = r#"{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}"#;
 const CALLS: &str = r#"{"type":"assistant","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","name":"Bash"}]}}"#;
 
@@ -475,6 +537,29 @@ fn a_start_beside_a_running_worker_says_what_it_did_not_apply() {
         .parse()
         .expect("a moment");
     assert!((to - until - 6 * HOUR).abs() < 60, "{to} after {until}");
+    p.end_workers();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_stopped_shift_goes_on_with_the_model_it_was_worked_on() {
+    let p = Project::new("again-model");
+    p.placed();
+    let named = ["--background", "--model", "haiku", "--effort", "low"];
+    let (said, code) = p.start(&named);
+    assert_eq!(code, 0, "{said}");
+    p.stop();
+    p.end_workers();
+    let (said, code) = p.ns(
+        &["start-shift", "--shift", "night-work", "--background"],
+        None,
+    );
+    assert_eq!(code, 0, "{said}");
+    let runs_on = coordinator_seat(&p.site()).expect("who works it");
+    assert_eq!(
+        (runs_on.host.as_str(), runs_on.model, runs_on.effort),
+        ("claude", Some("haiku".to_owned()), Some("low".to_owned()))
+    );
     p.end_workers();
 }
 

@@ -116,11 +116,15 @@ const KeyCard = ({ rosterKey, onEdit }: Readonly<{ rosterKey: RosterKey; onEdit:
 
 const TITLE_KEYS = { register: "keys.register", grant: "keys.grantNew", rotate: "keys.rotate", revoke: "keys.revoke", trust: "keys.trust" } as const;
 
+/** The command that signs a record in a terminal. */
+const SIGN_COMMAND = "ns sign";
+
 /**
  * The roster's keys with their whole history, and the person's own trust in each. Registering,
  * rotating, revoking, trusting and granting each open a form, and only its button sends the change.
+ * `first` is a project where nothing is signed: it says what signing is for, and offers the first key alone.
  */
-export const KeysSection = ({ projectId }: Readonly<{ projectId: string }>) => {
+export const KeysSection = ({ projectId, first = false }: Readonly<{ projectId: string; first?: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.attestation);
   const keys = useKeys(projectId);
   const change = usePersonKeyChange(projectId);
@@ -138,17 +142,26 @@ export const KeysSection = ({ projectId }: Readonly<{ projectId: string }>) => {
   return (
     <Section title={t("keys.label")}>
       <Stack gap="sm">
-        <Text size="sm">{t("keys.intro")}</Text>
+        {first ? (
+          <>
+            <Text size="sm">{t("start")}</Text>
+            <Text size="sm">{t("startKey", { command: SIGN_COMMAND })}</Text>
+          </>
+        ) : (
+          <Text size="sm">{t("keys.intro")}</Text>
+        )}
         <Group gap="xs">
           <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => { open({ op: "register" }); }}>
             {t("keys.register")}
           </Button>
-          <Button size="xs" variant="light" leftSection={<IconRobot size={14} />} onClick={() => { open({ op: "grant" }); }}>
-            {t("keys.grantNew")}
-          </Button>
+          {!first && (
+            <Button size="xs" variant="light" leftSection={<IconRobot size={14} />} onClick={() => { open({ op: "grant" }); }}>
+              {t("keys.grantNew")}
+            </Button>
+          )}
         </Group>
         <QueryState isPending={keys.isPending} error={keys.error} hasData={list !== undefined} onRetry={() => void keys.refetch()}>
-          {list !== undefined && (list.length === 0 ? <Text size="sm" c="dimmed">{t("keys.empty")}</Text> : list.map((rosterKey) => <KeyCard key={rosterKey.keyId} rosterKey={rosterKey} onEdit={open} />))}
+          {list !== undefined && !first && (list.length === 0 ? <Text size="sm" c="dimmed">{t("keys.empty")}</Text> : list.map((rosterKey) => <KeyCard key={rosterKey.keyId} rosterKey={rosterKey} onEdit={open} />))}
         </QueryState>
       </Stack>
       <Dialog opened={editing !== null} onClose={close} title={editing === null ? "" : t(TITLE_KEYS[editing.op])}>

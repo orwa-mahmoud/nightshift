@@ -65,13 +65,8 @@ describe("archiving a shift from its page", () => {
     expect(await screen.findByTestId("archive-leaves")).toHaveTextContent("What is left open could not be read.");
   });
 
-  it("shows a shift at work the button disabled, with the reason", async () => {
-    renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={running} /></MemoryRouter>);
-    expect(await screen.findByTestId("archive-section")).toHaveTextContent("It is at work. Stop it first to archive it.");
-    expect(screen.getByRole("button", { name: "Archive" })).toHaveAttribute("aria-disabled", "true");
-  });
-
   it.each<[string, Partial<ShiftDetail>]>([
+    ["a shift at work", { state: SHIFT_STATES.armed }],
     ["an archived shift", { place: SHIFT_PLACES.filed, archive: "day" }],
     ["one of its agents", { role: AGENT_ROLES.reviewer, parentId: "night" }],
     ["a shift that never started", { state: SHIFT_STATES.notArmed, open: 2 }],
@@ -101,11 +96,11 @@ describe("archiving shifts from the Shifts tab", () => {
     await vi.waitFor(() => { expect(sent.toSorted()).toEqual(["/api/projects/p1/shifts/day/file", "/api/projects/p1/shifts/dusk/file"]); });
   });
 
-  it("archives the shifts chosen on their cards, and one from its own card; the one at work stays disabled", async () => {
+  it("archives the shifts chosen on their cards, and one from its own card; the one at work offers neither", async () => {
     const sent = archiving(answered, listed);
     renderWithProviders(<MemoryRouter><ShiftsPanel projectId="p1" /></MemoryRouter>);
     const card = async (id: string) => within((await screen.findAllByTestId("shift-card")).find((one) => one.getAttribute("data-shift") === id) ?? document.body);
-    expect((await card("dawn")).getByRole("button", { name: "Archive" })).toHaveAttribute("aria-disabled", "true");
+    expect((await card("dawn")).queryByRole("button", { name: "Archive" })).toBeNull();
     expect((await card("dawn")).queryByRole("checkbox")).toBeNull();
     await userEvent.click((await card("night")).getByRole("checkbox", { name: "Choose night" }));
     await userEvent.click((await card("dusk")).getByRole("checkbox", { name: "Choose dusk" }));

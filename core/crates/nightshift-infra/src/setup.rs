@@ -7,11 +7,13 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::repositories::{record_line, Repository};
+use nightshift_domain::state_kind::StateKind;
 
 use crate::git;
 use crate::paths::is_scratch;
 use crate::repositories::{self, Chosen};
 use crate::site::Site;
+use crate::state_dir;
 use crate::work_mode::WorkMode;
 use crate::work_target::work_target;
 use crate::workspace::{workspace_root, LINK_FILE};
@@ -38,16 +40,26 @@ pub fn write_state_version(site: &Site, version: u32) -> io::Result<()> {
     write::replace(&marker, &format!("{version}\n"))
 }
 
-/// Create `.nightshift/` with the current layout marker, when it does not exist yet.
+/// Create `.nightshift/` with the current layout marker, when the project has none yet. A folder
+/// that holds only the hooks' own record counts as none, and the record moves to its place.
 ///
 /// # Errors
 /// The folder or marker cannot be written.
 pub fn ensure_state_dir(site: &Site) -> io::Result<()> {
-    if site.state().root().is_dir() {
+    if state_dir::kind(site.workspace()) != StateKind::Absent {
         return Ok(());
     }
-    fs::create_dir_all(site.state().root())?;
-    write_state_version(site, LAYOUT_VERSION)
+    let root = site.state().root();
+    fs::create_dir_all(root)?;
+    write_state_version(site, LAYOUT_VERSION)?;
+    let copies = root.join(state_dir::HOOK_COPIES_AT_TOP);
+    if let Some(place) = site.path("hook-copies").filter(|_| copies.is_file()) {
+        if let Some(parent) = place.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::rename(copies, place)?;
+    }
+    Ok(())
 }
 
 fn record(site: &Site, key: &str, text: &str) -> io::Result<()> {
@@ -106,12 +118,7 @@ pub fn record_workspace_link(host: &Path, target: &Path) -> io::Result<()> {
         let present = fs::read_to_string(&exclude)
             .is_ok_and(|text| text.lines().any(|line| line == LINK_FILE));
         if !present {
-            use std::io::Write as _;
-            let mut file = fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(&exclude)?;
-            writeln!(file, "{LINK_FILE}")?;
+            crate::write::append(&exclude, &format!("{LINK_FILE}\n"))?;
         }
     }
     Ok(())
@@ -207,4 +214,27 @@ pub fn record_work_target(
     record(site, "work-target", &format!("{}\n", top.display())).map_err(fail)?;
     ensure_work_target_link(site).map_err(fail)?;
     Ok(top)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ensure_state_dir, StateKind};
+    use crate::state_dir::kind;
+
+    #[test]
+    fn a_project_whose_hooks_ran_before_setup_starts_with_the_current_layout() {
+        let ws = std::env::temp_dir().join(format!("ns-setup-after-hooks-{}", std::process::id()));
+        let state = ws.join(".nightshift");
+        std::fs::create_dir_all(&state).unwrap();
+        std::fs::write(state.join(".hook-copies"), "row\n").unwrap();
+        assert_eq!(kind(&ws), StateKind::Absent);
+        ensure_state_dir(&crate::site::Site::open(&ws, None).unwrap()).unwrap();
+        let after = kind(&ws);
+        let kept = std::fs::read_to_string(state.join("runtime/hook-copies")).unwrap();
+        let stray = state.join(".hook-copies").exists();
+        std::fs::remove_dir_all(&ws).unwrap();
+        assert_eq!(after, StateKind::Current);
+        assert_eq!(kept, "row\n");
+        assert!(!stray);
+    }
 }

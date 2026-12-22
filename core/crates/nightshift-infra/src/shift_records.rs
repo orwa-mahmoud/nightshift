@@ -302,7 +302,6 @@ pub fn hook_copies(site: &Site, host: &str, window: i64) -> Vec<(String, String)
 /// # Errors
 /// The record cannot be read, appended to or cut back.
 pub fn note_hook_copy(site: &Site, host: &str, session: &str, root: &Path) -> std::io::Result<()> {
-    use std::io::Write as _;
     const ONCE_A: i64 = 60;
     const KEEP_LINES: usize = 500;
     const KEEP_SECONDS: i64 = 86_400;
@@ -345,12 +344,10 @@ pub fn note_hook_copy(site: &Site, host: &str, session: &str, root: &Path) -> st
         std::fs::create_dir_all(parent)?;
     }
     let version = crate::plugin::version(&root, Some(host));
-    let mut out = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&file)?;
-    writeln!(out, "{now}\t{host}\t{session}\t{root_text}\t{version}")?;
-    drop(out);
+    crate::write::append(
+        &file,
+        &format!("{now}\t{host}\t{session}\t{root_text}\t{version}\n"),
+    )?;
     let text = std::fs::read_to_string(&file)?;
     if text.lines().count() > KEEP_LINES {
         let cut = now - KEEP_SECONDS;
@@ -410,4 +407,32 @@ pub fn budget_hard_open(site: &Site) -> Option<String> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn hooks_that_answer_at_once_each_keep_a_whole_line() {
+        let ws = std::env::temp_dir().join(format!("ns-hook-lines-{}", std::process::id()));
+        std::fs::create_dir_all(ws.join(".nightshift/runtime")).unwrap();
+        std::fs::write(ws.join(".nightshift/state-version"), "4\n").unwrap();
+        std::thread::scope(|scope| {
+            for thread in 0..8 {
+                let ws = &ws;
+                scope.spawn(move || {
+                    let site = crate::site::Site::open(ws, None).unwrap();
+                    for n in 0..40 {
+                        super::note_hook_copy(&site, "claude", &format!("s{thread}-{n}"), ws)
+                            .unwrap();
+                    }
+                });
+            }
+        });
+        let kept = std::fs::read_to_string(ws.join(".nightshift/runtime/hook-copies")).unwrap();
+        std::fs::remove_dir_all(&ws).unwrap();
+        assert_eq!(kept.lines().count(), 320);
+        for line in kept.lines() {
+            assert_eq!(line.split('\t').count(), 5, "torn: {line}");
+        }
+    }
 }

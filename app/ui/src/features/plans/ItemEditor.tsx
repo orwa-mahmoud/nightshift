@@ -79,7 +79,7 @@ export const ItemEditor = ({ projectId, planKey, item, fields: template, focus =
             onMine={() => { setFrom({ revision: item.revision, fields: now }); }}
           />
         )}
-        <TextInput label={t("edit.title")} value={fields.title} onChange={(event) => { set("title", event.currentTarget.value); }} required dir="auto" ref={focus === "title" ? (element) => { element?.focus(); } : undefined} />
+        <TextInput label={t("edit.title")} value={fields.title} onChange={(event) => { set("title", event.currentTarget.value); }} required dir="auto" autoFocus={focus === "title"} />
         {parts.map((part) => (
           <Textarea
             key={part}

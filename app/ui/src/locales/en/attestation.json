@@ -1,6 +1,6 @@
 {
   "title": "Signatures",
-  "intro": "Who did what in a project, checked against the keys in its roster and the fingerprints you compared yourself. Every check runs again when you open this page or press Check again.",
+  "intro": "Who answered, approved or changed what in a project, and whether each signature still holds. Everything is checked again when you open this page.",
   "project": "Project",
   "noProjects": "No project is ready yet. Set one up to see its signatures.",
   "checkAgain": "Check again",
@@ -143,5 +143,7 @@
     "until": "Until",
     "untilHint": "Leave empty to keep it until you revoke it.",
     "grantSend": "Grant"
-  }
+  },
+  "start": "Nothing is signed in this project. When several people work on the same records, a signature shows who gave an answer or an approval, and that nobody changed it afterwards. If you work alone, you do not need it.",
+  "startKey": "To sign, first register a key for this device. Then sign a plan or an item in a terminal with {{command}}, and it shows here."
 }

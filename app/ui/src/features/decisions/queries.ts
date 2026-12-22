@@ -55,3 +55,7 @@ export const readDecisions = async (client: QueryClient, projectId: string): Pro
   const lists = await Promise.all(projects.map(async (project) => ofProject(project, await client.query({ ...projectDecisionsQuery(project.id, EVERY_DECISION_QUERY), staleTime: 0 }))));
   return lists.flat();
 };
+
+/** One decision of a project as its record stands now; undefined when the project has none by that id. */
+export const decisionOf = async (client: QueryClient, projectId: string, decisionId: string): Promise<ProjectDecision | undefined> =>
+  (await readDecisions(client, projectId)).find((decision) => decision.id === decisionId);

@@ -3,7 +3,6 @@
   "columns": {
     "name": "الخطة",
     "items": "البنود",
-    "open": "المفتوحة",
     "agents": "الوكلاء"
   },
   "empty": "لا خطط منتظرة في هذا المشروع.",
@@ -73,14 +72,10 @@
     "hooksAgents": "فتح {{agent}} في صفحة الوكلاء",
     "hooksAgain": "تحقّق مجددًا",
     "hooksInstall": "إعداده في صفحة الوكلاء",
-    "schedule": "جدولة"
+    "schedule": "جدولة",
+    "noItems": "لا بنود في هذه الخطة بعد. أضف أولًا ما تريد بناءه."
   },
   "saved": "تم الحفظ",
-  "templates": {
-    "contract": "عقد الخطة: {{title}}",
-    "inUse": "عقد الخطة المستخدم: {{title}}",
-    "failed": "تعذّرت قراءة عقود الخطة."
-  },
   "openOfTotal": "المفتوح: {{open}} من {{total}}",
   "gates": {
     "label": "بوابات الفحص",
@@ -447,13 +442,23 @@
     "needsAgent": "ثبّت وكيلًا فيه إضافة Nightshift لإنشاء خطة.",
     "choose": {
       "title": "بدء خطة جديدة",
-      "hint": "اختر ما تبدأ منه الخطة. المستخدَم حاليًا مختار مسبقًا.",
       "profile": "الملف التعريفي",
       "contract": "عقد الخطة",
       "items": "قالب بند الخطة"
     },
     "picks": "ابدأها بعقد الخطة {{contract}} وقالب بند الخطة {{itemTemplate}}: مرّرهما إلى ns plan-new بالخيارين --contract و--item-template.",
-    "pickedProfile": "وبالملف التعريفي {{profile}}: مرّره إلى ns plan-new بالخيار --profile."
+    "pickedProfile": "وبالملف التعريفي {{profile}}: مرّره إلى ns plan-new بالخيار --profile.",
+    "agent": {
+      "title": "التخطيط مع وكيل",
+      "about": "قل ما تريد بناءه. يقرأ الوكيل المشروع ويسأل عمّا يحتاج إلى معرفته ثم يكتب الخطة معك.",
+      "go": "بدء المحادثة"
+    },
+    "hand": {
+      "title": "كتابتها بنفسك",
+      "about": "سمِّها ثم أضف بنودها واحدًا تلو الآخر. ويمكن لوكيل أن يساعدك لاحقًا.",
+      "name": "اسم الخطة",
+      "go": "إنشاء الخطة"
+    }
   },
   "pick": {
     "placeholder": "اختر خطة أو سمِّ خطة جديدة",
@@ -632,7 +637,6 @@
   },
   "earlier": {
     "label": "البنود السابقة في هذا المشروع",
-    "none": "لا توجد بنود سابقة كافية للحكم.",
     "done": "اكتمل {{done}} من {{items}}",
     "sentBack": "أُعيد: {{count}}",
     "usually": "عادةً {{time}}"
@@ -1593,5 +1597,11 @@
       "host-grant": "كما يمنح الوكيل",
       "host-default": "أذونات الوكيل نفسه"
     }
-  }
+  },
+  "itemCount_one": "بند واحد",
+  "itemCount_other": "{{count}} بند",
+  "itemCount_zero": "لا بنود",
+  "itemCount_two": "بندان",
+  "itemCount_few": "{{count}} بنود",
+  "itemCount_many": "{{count}} بندًا"
 }

@@ -523,7 +523,7 @@ fn every_registered_host_does_what_it_offers_and_refuses_the_rest() {
         );
         let plan = Wanted {
             id: "ab12".into(),
-            plan: true,
+            plan: Some("night".into()),
             host: Some(host.to_owned()),
             ..Wanted::default()
         };
@@ -620,15 +620,12 @@ fn a_host_registered_alone_works_for_what_it_registered_and_nothing_else_breaks(
     );
     let plan = Wanted {
         id: "ab12".into(),
-        plan: true,
+        plan: Some("night".into()),
         host: Some(PROBE.into()),
         ..Wanted::default()
     };
     assert!(schedules::check(&plan).is_err());
-    let prompt = Wanted {
-        plan: false,
-        ..plan
-    };
+    let prompt = Wanted { plan: None, ..plan };
     assert_eq!(
         schedules::check(&prompt).expect("a prompt runs on it").host,
         PROBE
@@ -1025,7 +1022,8 @@ fn a_schedule_that_names_no_agent_runs_on_the_configured_default_or_the_agent_in
     computer.cli("agent", &[("--version", "echo '2026.12.10'")]);
     let unnamed = |plan: bool, effort: Option<&str>| Wanted {
         id: "ab12".into(),
-        plan,
+        plan: plan.then(|| "night".to_owned()),
+        project: None,
         host: None,
         model: None,
         effort: effort.map(str::to_owned),
@@ -5174,6 +5172,18 @@ fn an_overview_counts_every_project_says_what_matters_most_and_names_the_one_it_
     let page = nightshift_application::app::overview::every_project().expect("the list reads");
     assert_eq!(page["projects"].as_array().unwrap().len(), 5);
     assert_eq!(page["unreadable"][0]["project"], "wreck");
+    // Settings nobody can read are said on the page, and what waits in the project still is.
+    let settings = computer.root.join("cove/.nightshift/rules.json");
+    std::fs::write(settings, "{ \"shift\": ").unwrap();
+    let page = nightshift_application::app::overview::every_project().expect("the list reads");
+    let damaged: Vec<(&Value, &Value)> = page["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["settingsDamaged"] == true)
+        .map(|p| (&p["project"], &p["openFindings"]["total"]))
+        .collect();
+    assert_eq!(damaged, [(&json!("cove"), &json!(1))]);
     std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
 }
 

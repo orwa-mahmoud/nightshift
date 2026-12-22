@@ -516,6 +516,43 @@ fn the_finished_project_is_whole() {
     links_open(&tree);
 }
 
+/// A project on the current layout whose filed pages still link to the folder names of layout 3
+/// has those links mended, and a link that opens nowhere under either name stays as it is.
+#[test]
+fn a_migrated_project_has_its_left_over_links_mended() {
+    let p = Project::new("left-over");
+    p.file("state-version", "4\n");
+    p.file("decisions.md", "# Decisions\n");
+    p.file("archive/2026-12-01-day/punch-list.md", "# Day\n");
+    p.file("archive/2026-12-01-day/runtime/shift-log.md", "log\n");
+    p.file(
+        "archive/2026-12-01-day/agents/builder-aa11/handback.md",
+        "done\n",
+    );
+    p.file(
+        "archive/2026-12-01-day/receipts/morning.md",
+        "[all](../../../../../runs/decisions.md) [log](../run/shift-log.md#end)\n\
+         [back](../helpers/builder-aa11/handback.md) [gone](../run/none.md)\n",
+    );
+    assert!(p.apply(usize::MAX), "the migration finishes");
+    let page = &p.tree()["archive/2026-12-01-day/receipts/morning.md"];
+    assert_eq!(
+        page,
+        "[all](../../../decisions.md) [log](../runtime/shift-log.md#end)\n\
+         [back](../agents/builder-aa11/handback.md) [gone](../run/none.md)\n"
+    );
+    let site = p.site();
+    let again = plan(&site).expect("the plan is made");
+    assert!(
+        !again
+            .records
+            .iter()
+            .any(|r| matches!(r, nightshift_domain::migrate::Record::Link(..))),
+        "nothing is left to mend: {:#?}",
+        again.records
+    );
+}
+
 /// Every link of the finished project opens.
 fn links_open(tree: &BTreeMap<String, String>) {
     let link =

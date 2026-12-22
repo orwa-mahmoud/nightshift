@@ -273,7 +273,6 @@ pub trait Launcher: Send + Sync {
 
 struct Running {
     start_id: String,
-    name: String,
     stop: Arc<dyn Fn() + Send + Sync>,
 }
 
@@ -585,16 +584,6 @@ impl Scheduler {
         Ok(())
     }
 
-    /// The names of the scheduled prompts closing the app will stop.
-    #[must_use]
-    pub fn running_names(&self) -> Vec<String> {
-        self.lock()
-            .running
-            .values()
-            .map(|r| r.name.clone())
-            .collect()
-    }
-
     /// Stop the timer and every scheduled prompt, each recorded as stopped.
     pub fn stop(&self) {
         let stopping: Vec<(String, Running)> = {
@@ -635,7 +624,6 @@ impl Scheduler {
             k.clone(),
             Running {
                 start_id: start_id.clone(),
-                name: s.name.clone(),
                 stop,
             },
         );
@@ -796,7 +784,7 @@ impl Scheduler {
 /// # Errors
 /// A field is not one, no plugin, or `ns schedule` refused.
 pub fn add(place: &Place, fields: Option<&Value>) -> Result<(), ScheduleError> {
-    check_before_saving(&Wanted::with_fields(None, fields))?;
+    check_before_saving(&Wanted::with_fields(place.project.as_deref(), None, fields))?;
     let mut args = vec!["add".to_owned()];
     args.extend(field_flags(fields)?);
     ns(place, &args).map(drop)
@@ -820,7 +808,11 @@ pub fn act(
                 let at = Place::of(s);
                 s.id == id && at.person == place.person && at.project == place.project
             });
-            check_before_saving(&Wanted::with_fields(kept, body.get("fields")))?;
+            check_before_saving(&Wanted::with_fields(
+                place.project.as_deref(),
+                kept,
+                body.get("fields"),
+            ))?;
             args.extend(field_flags(body.get("fields"))?);
         }
         "pause" => match body.get("until") {

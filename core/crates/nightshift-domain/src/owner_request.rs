@@ -75,12 +75,6 @@ impl Change {
         .to_string()
     }
 
-    /// Whether the change reaches every shift of the project.
-    #[must_use]
-    pub fn for_project(&self) -> bool {
-        self.shift().is_none()
-    }
-
     /// The shift it changes, `None` for the whole project.
     #[must_use]
     pub fn shift(&self) -> Option<&str> {

@@ -397,16 +397,20 @@ pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
     let after = heading.map_or(0, |at| at + 1);
     let text = body[after.min(body.len())..].join("\n").trim().to_owned();
     let (answered_at, answer) = crate::decision::answered_parts(&field("answered"));
-    let answer = if answer.is_empty() {
-        crate::decision::said_in(&format!("\n{text}\n"))
-    } else {
-        answer
-    };
+    let (written_by, written) = crate::decision::answered_in(markdown);
+    let answer = [
+        answer,
+        crate::decision::said_in(&format!("\n{text}\n")),
+        written,
+    ]
+    .into_iter()
+    .find(|said| !said.is_empty())
+    .unwrap_or_default();
     let notice = crate::decision::is_notice_record(&kind, &title);
     let (title, text) = crate::decision::headline(&title, &text);
     Some(Decision {
         notice,
-        state: crate::decision::State::of(&field("status")),
+        state: crate::decision::standing(markdown),
         archived: path.starts_with(FILED_PREFIX) || path.contains(&format!("/{FILED_PREFIX}")),
         title,
         answered_at,
@@ -417,7 +421,9 @@ pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| field("run")),
         item: field("item"),
-        by: field("by"),
+        by: Some(field("by"))
+            .filter(|by| !by.is_empty())
+            .unwrap_or(written_by),
         created: field("created"),
         answered: field("answered"),
         path: path.to_owned(),

@@ -171,7 +171,7 @@ describe("a shift's records, opened organised", () => {
     open("/projects/p1/shifts/export-notes?section=receipts");
     const page = await pageOf("export-notes");
     // Receipts read in item order, then the morning page, whatever order the files sort in.
-    expect(within(page).getAllByTestId("receipt-row").map((row) => row.textContent)).toEqual(["1. Write it for Harbor export.", "2. Check it for Harbor export.", "morning-2026-11-18-a11ce001"]);
+    expect(within(page).getAllByTestId("receipt-row").map((row) => row.textContent)).toEqual(["1. Write it for Harbor export.", "2. Check it for Harbor export.", "Morning report"]);
     await userEvent.click(within(within(page).getAllByTestId("receipt-row")[0] ?? page).getByRole("button", { name: "1. Write it for Harbor export." }));
     const full = await screen.findByTestId("record-full");
     expect(await within(full).findByText(/Written in p1 for export-notes: 01-write-it-a1aa\./)).toBeInTheDocument();

@@ -75,12 +75,25 @@ impl StateView for StateDir {
     }
 }
 
+/// The record of the plugin copies that answered hooks, as an unmarked state folder names it.
+pub const HOOK_COPIES_AT_TOP: &str = ".hook-copies";
+
+/// Whether a state folder holds nothing but the hooks' own record: a host's hooks ran there, and
+/// nobody set the project up.
+fn only_hook_copies(root: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(root) else {
+        return false;
+    };
+    let names: Vec<_> = entries.map(|e| e.map(|e| e.file_name())).collect();
+    matches!(names.as_slice(), [Ok(name)] if name == HOOK_COPIES_AT_TOP)
+}
+
 /// How the state folder of `workspace` stands against this runtime's version.
 #[must_use]
 pub fn kind(workspace: &Path) -> nightshift_domain::state_kind::StateKind {
     use nightshift_domain::state_kind::{classify, StateKind};
     let ns = workspace.join(nightshift_domain::layout::STATE_FOLDER);
-    if !ns.is_dir() {
+    if !ns.is_dir() || only_hook_copies(&ns) {
         return StateKind::Absent;
     }
     let marker = ns.join("state-version");

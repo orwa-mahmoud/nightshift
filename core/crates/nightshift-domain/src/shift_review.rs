@@ -348,17 +348,29 @@ pub struct Review {
     pub recorded_order: bool,
 }
 
-/// The receipts the morning pages' review sections link, in order, each once.
+/// The time a morning page says its shift ended or stopped at.
+static ENDED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^- (?:Ended|Stopped): ([0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9:]{5,8})")
+        .expect("compiles")
+});
+
+/// The page written at the shift's last stop: each stop leaves one of its own, and an earlier one
+/// says where to start on the work as it stood then.
+fn last_morning(mornings: &[String]) -> Option<&String> {
+    mornings
+        .iter()
+        .max_by_key(|page| ENDED.captures(page).map(|at| at[1].replace('T', " ")))
+}
+
+/// The receipts the last morning page's review section links, in order, each once.
 fn recorded_order(mornings: &[String], receipt_ids: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for page in mornings {
-        let mut inside = false;
-        for line in page.lines() {
-            if line.starts_with("## ") {
-                inside = line.trim_end() == REVIEW_HEADING;
-            } else if inside {
-                push_linked(line, receipt_ids, &mut out);
-            }
+    let mut inside = false;
+    for line in last_morning(mornings).into_iter().flat_map(|p| p.lines()) {
+        if line.starts_with("## ") {
+            inside = line.trim_end() == REVIEW_HEADING;
+        } else if inside {
+            push_linked(line, receipt_ids, &mut out);
         }
     }
     out
@@ -529,7 +541,9 @@ pub fn review(
 
 #[cfg(test)]
 mod tests {
-    use super::{checks, not_verified, review, CheckResult, FindingKind, OpenDecision};
+    use super::{
+        checks, not_verified, recorded_order, review, CheckResult, FindingKind, OpenDecision,
+    };
     use crate::events::Event;
     use crate::punch::ItemState;
     use crate::shift_records::items;
@@ -741,6 +755,21 @@ mod tests {
             r.first,
             ["02-keep-the-heading-n2co", "01-write-the-export-w1ex"]
         );
+    }
+
+    #[test]
+    fn the_review_starts_where_the_last_of_several_stops_says() {
+        let page = |ended: &str, item: &str| {
+            format!("# Morning receipt\n\n## How it ended\n\n- Ended: {ended} (UTC+04:00)\n\n## Review first\n\n- [{item}](./{item}.md) — done\n")
+        };
+        let ids = ["01-a-w1ex", "02-b-n2co", "03-c-n3co"].map(str::to_owned);
+        // The page of the last stop stands first here, as a name's random end may put it.
+        let pages = [
+            page("2026-12-20 16:22:33", "03-c-n3co"),
+            page("2026-12-20 04:10:00", "01-a-w1ex"),
+            page("2026-12-19 23:00:00", "02-b-n2co"),
+        ];
+        assert_eq!(recorded_order(&pages, &ids), ["03-c-n3co"]);
     }
 
     #[test]

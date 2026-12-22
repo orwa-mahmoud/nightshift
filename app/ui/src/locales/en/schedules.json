@@ -2,7 +2,7 @@
   "table": "Schedules",
   "onlyWhileOpen": "Schedules run only while this app is running. A time that passes while it is closed is recorded as missed.",
   "problems": "These schedule files could not be read:",
-  "empty": "No schedules yet.",
+  "empty": "No schedules yet. A schedule gives an agent a prompt, or starts a plan, at the times you choose.",
   "add": "Add a schedule",
   "columns": {
     "name": "Schedule",
@@ -124,7 +124,8 @@
     },
     "changeTitle": "Change {{name}}",
     "saveChanges": "Save the changes",
-    "whereStays": "A schedule stays where it belongs. To move it, add it there and remove this one."
+    "whereStays": "A schedule stays where it belongs. To move it, add it there and remove this one.",
+    "hostOfPlan": "Left empty, it runs on the plan's own Coordinator, else on the schedule default."
   },
   "weekdays": {
     "sun": "Sun",
@@ -147,5 +148,6 @@
     "all": "All runs",
     "empty": "No schedule has run yet.",
     "unread": "The runs of these schedules could not be read: {{names}}"
-  }
+  },
+  "planAgent": "The plan's Coordinator"
 }

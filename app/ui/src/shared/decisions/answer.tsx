@@ -46,6 +46,9 @@ export interface ProjectDecision extends Decision {
 
 export const decisionKey = (decision: ProjectDecision): string => `${decision.projectId}-${decision.id}`;
 
+/** The item a decision came up in, in words; empty when its record holds only the item's id, which names nothing to a person. */
+export const itemWords = (decision: Decision): string => (/\s/.test(decision.item) ? decision.item : "");
+
 /**
  * Answers a decision nobody answered yet: one answered since, in another window or by a conversation, keeps that answer and this one is refused.
  * With `change` it takes the place of the answer the decision has, which stays in its record.

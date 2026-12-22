@@ -12,7 +12,7 @@ use std::path::PathBuf;
 
 use crate::clock::epoch_now;
 use crate::site::Site;
-use crate::{agents, lease, process};
+use crate::{agents, hosts, lease, process, shift_records};
 
 /// Who makes a call, as a hook's payload names it.
 #[derive(Debug, Clone, Copy)]
@@ -36,7 +36,7 @@ struct Call {
     since: i64,
     session: String,
     agent: String,
-    /// The generation of the lease it was made under, and the process that held it.
+    /// The generation of the lease it was made under, and the process it runs under.
     generation: String,
     pid: String,
     start: String,
@@ -105,6 +105,19 @@ fn all(site: &Site) -> Vec<Call> {
     calls
 }
 
+/// The process a call runs under: the one that holds the lease, else the host's own, which the hook
+/// that records the call descends from. Empty where neither is known.
+fn maker(site: &Site, lease: Option<&lease::Lease>) -> (String, String) {
+    if let Some(l) = lease.filter(|l| !l.pid.is_empty()) {
+        return (l.pid.clone(), l.start.clone());
+    }
+    let host = lease.map_or_else(|| shift_records::session_host(site), |l| l.host.clone());
+    hosts::process_above(&host).map_or_default(|pid| {
+        let start = process::start_time(&pid);
+        (pid, start)
+    })
+}
+
 /// The call `id` begins now.
 ///
 /// # Errors
@@ -114,14 +127,15 @@ pub fn begin(site: &Site, id: &str, who: Caller<'_>) -> io::Result<()> {
         return Ok(());
     };
     let lease = lease::load(site);
+    let (pid, start) = maker(site, lease.as_ref());
     let text = format!(
         "{}\t{}\t{}\t{}\t{}\t{}\n",
         epoch_now(),
         who.session,
         who.agent,
         generation(lease.as_ref()),
-        lease.as_ref().map_or("", |l| l.pid.as_str()),
-        lease.as_ref().map_or("", |l| l.start.as_str()),
+        pid,
+        start,
     );
     fs::create_dir_all(&dir)?;
     let name = name_of(id);
@@ -232,6 +246,24 @@ fn running(site: &Site) -> Vec<Call> {
 #[must_use]
 pub fn any(site: &Site) -> bool {
     !running(site).is_empty()
+}
+
+/// When the conversation of `site` made the call its process ended in: nothing told the call's end,
+/// and the conversation went with it.
+#[must_use]
+pub fn broken_off(site: &Site) -> Option<i64> {
+    let now = generation(lease::load(site).as_ref());
+    all(site)
+        .into_iter()
+        .rfind(|c| c.agent.is_empty())
+        .filter(|c| {
+            !c.cut
+                && c.generation == now
+                && crate::pulse::holds(site, &c.session)
+                && !c.pid.is_empty()
+                && process::recorded(&c.pid, &c.start) == process::Alive::No
+        })
+        .map(|c| c.since)
 }
 
 /// Whether a call runs in the conversation of `site` whose turn its transcript says is over. What

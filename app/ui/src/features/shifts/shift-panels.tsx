@@ -16,7 +16,8 @@ import { useRoleCounts } from "./AgentsAtWork";
 import { messageShift, stopShift } from "./api";
 import type { AtWork } from "./at-work";
 import { useAgentPlace } from "./agent-place";
-import { plainText, parseInline } from "@shared/markdown/parse";
+import { Blocks } from "@shared/markdown/Blocks";
+import { parseBlocks, parseInline, plainText } from "@shared/markdown/parse";
 import { withKeys } from "@shared/ui/keys";
 
 /** What the stop button asks before it stops: exactly what stops, and everyone who stops with it. */
@@ -109,10 +110,18 @@ export const ShiftActions = ({ shift, projectId, work }: Readonly<{ shift: Shift
             </Button>
           </Group>
           <Divider />
-          <Group gap="xs" wrap="nowrap">
-            <TextInput size="xs" style={{ flex: 1 }} value={reason} onChange={(event) => { setReason(event.currentTarget.value); }} placeholder={t("actions.stopReason")} />
-            <ConfirmButton size="xs" variant="light" {...stopWords} onConfirm={() => { call("shift.stop", reason === "" ? {} : { reason }, () => { setReason(""); }); }} />
-          </Group>
+          <ConfirmButton
+            size="xs"
+            variant="light"
+            {...stopWords}
+            body={
+              <Stack gap="sm">
+                {stopWords.body}
+                <TextInput label={t("actions.stopReason")} value={reason} onChange={(event) => { setReason(event.currentTarget.value); }} dir="auto" />
+              </Stack>
+            }
+            onConfirm={() => { call("shift.stop", reason === "" ? {} : { reason }, () => { setReason(""); }); }}
+          />
         </>
       )}
       {error !== null && <StateView state={{ kind: "failed", message: error }} />}
@@ -140,9 +149,7 @@ export const MessageThread = ({ messages }: Readonly<{ messages: readonly ShiftM
           <Text size="xs" c="dimmed">
             {t(`from.${message.from}`)} · {format.dateTime(message.time)}
           </Text>
-          <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
-            {message.text}
-          </Text>
+          <Blocks blocks={parseBlocks(message.text)} />
         </Paper>
       ))}
     </Stack>

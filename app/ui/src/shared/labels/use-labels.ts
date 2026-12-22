@@ -19,9 +19,12 @@ const merged = (lists: readonly (readonly Label[])[]): Label[] => {
 
 export const labelsQuery = (projectId: string) => queryOptions({ queryKey: QUERY_KEYS.labels(projectId), queryFn: ({ signal }) => getJson<LabelsResponse>(fillPath(DRAFT_PATHS.labels, { projectId }), signal) });
 
-/** The key of the label `said` names, by its key or its name in any case; one that names none says which there are. */
-export const labelKeyOf = (labels: readonly Label[], said: string, what: string): string => {
-  if (said === "") return "";
+/**
+ * The key of the label `said` names, by its key or its name in any case; one that names none says
+ * which there are. A label the record carries already stays, also once its catalog lost it.
+ */
+export const labelKeyOf = (labels: readonly Label[], said: string, what: string, carried: readonly (string | null)[] = []): string => {
+  if (said === "" || carried.includes(said)) return said;
   const found = labels.find((label) => [label.key, label.name].some((word) => word.toLowerCase() === said.trim().toLowerCase()));
   if (found === undefined) throw new Error(`no ${what} is called ${said}; there are ${labels.map((label) => label.name).join(", ")}`);
   return found.key;

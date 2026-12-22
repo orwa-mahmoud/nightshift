@@ -1,4 +1,4 @@
-import { MINUTE_MS } from "./time";
+import { MINUTE_MS, SECOND_MS } from "./time";
 /** Dates, numbers and durations in the active language, always with the digits 0–9. */
 const LATIN_DIGITS = { numberingSystem: "latn" } as const;
 
@@ -16,13 +16,17 @@ export const parseRecordTime = (value: string): Date => {
   return new Date(day === undefined || time === undefined || offset === undefined ? value : `${day}T${time}${offset}`);
 };
 
-/** A day and time, on the reader's clock or on `timeZone`'s. */
-export const formatDateTime = (language: string, value: Date | string, timeZone?: string): string =>
-  new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short", ...(timeZone === undefined ? {} : { timeZone }), ...LATIN_DIGITS }).format(typeof value === "string" ? parseRecordTime(value) : value);
-
 /** A calendar date written as YYYY-MM-DD, such as Dec 11, 2026; it names a day, not an instant, so no time zone moves it. */
 export const formatCalendarDate = (language: string, value: string): string =>
   new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC", ...LATIN_DIGITS }).format(new Date(`${value}T00:00:00Z`));
+
+const DATE_ALONE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A day and time, on the reader's clock or on `timeZone`'s; the day alone when that is all that was recorded. */
+export const formatDateTime = (language: string, value: Date | string, timeZone?: string): string =>
+  typeof value === "string" && DATE_ALONE.test(value.trim())
+    ? formatCalendarDate(language, value.trim())
+    : new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short", ...(timeZone === undefined ? {} : { timeZone }), ...LATIN_DIGITS }).format(typeof value === "string" ? parseRecordTime(value) : value);
 
 /** A day as a heading reads it, such as Thursday, Dec 11, 2026. */
 export const formatDay = (language: string, value: Date | string): string =>
@@ -47,13 +51,14 @@ export const formatDateRange = (language: string, start: Date | string, end: Dat
 
 const HOUR_MINUTES = 60;
 
-/** A duration as hours and minutes, in the language's own unit words, or its shortest signs for them. */
+/** A duration as hours and minutes, and as seconds within its first minute, in the language's own unit words, or its shortest signs for them. */
 export const formatDuration = (language: string, milliseconds: number, unitDisplay: "short" | "narrow" = "short"): string => {
+  const unit = (value: number, name: "hour" | "minute" | "second") =>
+    formatNumber(language, value, { style: "unit", unit: name, unitDisplay });
+  if (milliseconds > 0 && milliseconds < MINUTE_MS) return unit(Math.floor(milliseconds / SECOND_MS), "second");
   const totalMinutes = Math.round(milliseconds / MINUTE_MS);
   const hours = Math.floor(totalMinutes / HOUR_MINUTES);
   const minutes = totalMinutes % HOUR_MINUTES;
-  const unit = (value: number, name: "hour" | "minute") =>
-    formatNumber(language, value, { style: "unit", unit: name, unitDisplay });
   return hours > 0 ? `${unit(hours, "hour")} ${unit(minutes, "minute")}` : unit(minutes, "minute");
 };
 

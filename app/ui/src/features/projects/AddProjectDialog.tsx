@@ -65,7 +65,7 @@ export const AddProjectDialog = ({ opened, onClose, onAdded }: Readonly<{ opened
     catalog.execute(clickCall("project.add", { path: folder })).then(
       (receipt) => {
         if (receipt.status !== RECEIPT_STATUSES.executed) {
-          setError(problemOf(receipt));
+          setError(receipt.code === ERROR_CODES.invalidRequest ? t("add.unreadable") : problemOf(receipt));
           return;
         }
         const project = (receipt.result as { project?: ProjectSummary } | undefined)?.project;
@@ -107,7 +107,8 @@ export const AddProjectDialog = ({ opened, onClose, onAdded }: Readonly<{ opened
               <IconArrowUp size={16} />
             </ActionIcon>
           </Tooltip>
-          <Button size="xs" ml="auto" disabled={listing === undefined} onClick={() => { if (listing !== undefined) add(listing.path); }}>
+          {/* The folder the box names, opened below or not. */}
+          <Button size="xs" ml="auto" disabled={written.trim() === ""} onClick={() => { add(written.trim()); }}>
             {t("add.here")}
           </Button>
         </Group>
@@ -122,7 +123,7 @@ export const AddProjectDialog = ({ opened, onClose, onAdded }: Readonly<{ opened
           >
             {listing !== undefined && (
               <ScrollArea h="100%">
-                <Stack gap={6}>
+                <Stack gap={6} pe="md">
                   {listing.entries.length === 0 && (
                     <Text size="sm" c="dimmed">
                       {t("add.empty")}

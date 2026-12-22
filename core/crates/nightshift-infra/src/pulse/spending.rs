@@ -121,16 +121,7 @@ pub(super) fn budget_check(site: &Site) -> Option<String> {
         return None;
     }
     let id = punch::item_id_for(&crate::punch_file::text(site), &label);
-    let mut out = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&file)
-        .ok()?;
-    std::io::Write::write_all(
-        &mut out,
-        format!("{label}\t{level}\t{}\t{id}\n", epoch_now()).as_bytes(),
-    )
-    .ok()?;
+    crate::write::append(&file, &format!("{label}\t{level}\t{}\t{id}\n", epoch_now())).ok()?;
     let words = budget_words(st, tk);
     if let Err(e) = shift_log::append(
         site,

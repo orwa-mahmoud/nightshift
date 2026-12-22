@@ -98,97 +98,128 @@ fn version(args: &[String]) -> u8 {
 pub(crate) const WAIT_AGENTS: &str = "wait-agents";
 
 /// Every verb this binary answers, by the name `ns` takes.
-const VERBS: &[(&str, Verb)] = &[
-    ("archive-receipts", archive_receipts::run),
-    ("agents", agents::run),
-    ("competition", competition::run),
-    ("dispute", attest::run_dispute),
-    ("keys", attest::run_keys),
-    ("sign", attest::run_sign),
-    ("verify", attest::run_verify),
-    ("catalog", catalog::run),
-    ("catalog-index", catalog_index::run),
-    ("character", character::run),
-    ("clean", clean::run),
-    ("continuity-handoff", continuity_handoff::run),
-    ("custom-done", worker_done::run_custom),
-    ("ask-owner", ask_owner::run),
-    ("decide", decide::run),
-    ("doctor", doctor::run),
-    ("draft", draft::run),
-    ("snag", snag::run),
-    ("evidence", evidence::run),
-    ("evidence-archive", evidence_archive::run),
-    ("evidence-compare", evidence_compare::run),
-    ("evidence-unavailable", evidence_unavailable::run),
-    ("export-support", export_support::run),
-    ("extend", extend::run),
-    ("files", files::run),
-    ("hook", crate::hooks::run),
-    ("hosts", hosts::run),
-    ("integrate", integrate::run),
-    ("link-workspace", link_workspace::run),
-    ("migrate-state", migrate_state::run),
-    ("morning-receipt", morning_receipt::run),
-    ("pages", pages::run),
-    ("normalize-output", normalize_output::run),
-    ("park-needs", park_needs::run),
-    ("path", path::run),
-    ("plan", plan::run),
-    ("plan-enter", plan_room::run_enter),
-    ("plan-exit", plan_room::run_exit),
-    ("plan-item", plan_item::run),
-    ("plan-new", plan_new::run),
-    ("plan-record", plan_room::run_record),
-    ("plan-settings", plan_settings::run),
-    ("plan-write", plan_room::run_write),
-    ("preflight-needs", preflight_needs::run),
-    ("projects", projects::run),
-    ("provision", provision::run),
-    ("provision-recover", provision::run_recover),
-    ("punch-list", punch_list::run),
-    ("purge-workspace", stop_shift::run_purge),
-    ("reset-shift", stop_shift::run_reset),
-    ("retain-history", retain_history::run),
-    ("sample-projects", sample_projects::run),
-    ("scaffold", scaffold::run),
-    ("schedule", schedule::run),
-    ("recall", recall::run),
-    ("name-branch", name_branch::run),
-    ("release-worktrees", release_worktrees::run),
-    ("repair", repair::run),
-    ("set-rule", set_rule::run),
-    ("setup-project", setup_project::run),
-    ("experience", experience::run),
-    ("review", review::run),
-    ("room", room::run),
-    ("send-message", send_message::run),
-    ("share", share::run),
-    ("shift-estimate", shift_estimate::run),
-    ("shift-policy", shift_policy::run),
-    ("start-agent", start_agent::run),
-    ("start-preflight", start_preflight::run),
-    ("start-shift", start_shift::run),
-    ("start-watchman", start_watchman::run),
-    ("status", status::run),
-    ("time-states", time_states::run),
-    ("version", version),
-    ("stop-shift", stop_shift::run_stop),
-    (WAIT_AGENTS, wait_agents::run),
-    ("watchman", crate::watchman::run),
-    ("work-mode", work_mode::run),
-    ("work-target", work_target::run),
-    ("worker-done", worker_done::run),
+/// A verb with its own help text, which `--help` prints.
+macro_rules! verb {
+    ($name:literal, $run:path) => {
+        (
+            $name,
+            $run,
+            include_str!(concat!("../../usage/", $name, ".txt")),
+        )
+    };
+}
+
+const VERBS: &[(&str, Verb, &str)] = &[
+    verb!("archive-receipts", archive_receipts::run),
+    verb!("agents", agents::run),
+    verb!("competition", competition::run),
+    verb!("dispute", attest::run_dispute),
+    verb!("keys", attest::run_keys),
+    verb!("sign", attest::run_sign),
+    verb!("verify", attest::run_verify),
+    verb!("catalog", catalog::run),
+    verb!("catalog-index", catalog_index::run),
+    verb!("character", character::run),
+    verb!("clean", clean::run),
+    verb!("continuity-handoff", continuity_handoff::run),
+    verb!("ask-owner", ask_owner::run),
+    verb!("decide", decide::run),
+    verb!("doctor", doctor::run),
+    verb!("draft", draft::run),
+    verb!("snag", snag::run),
+    verb!("evidence-archive", evidence_archive::run),
+    verb!("evidence-unavailable", evidence_unavailable::run),
+    verb!("export-support", export_support::run),
+    verb!("extend", extend::run),
+    verb!("files", files::run),
+    verb!("hosts", hosts::run),
+    verb!("integrate", integrate::run),
+    verb!("migrate-state", migrate_state::run),
+    verb!("morning-receipt", morning_receipt::run),
+    verb!("pages", pages::run),
+    verb!("normalize-output", normalize_output::run),
+    verb!("park-needs", park_needs::run),
+    verb!("path", path::run),
+    verb!("plan", plan::run),
+    verb!("plan-enter", plan_room::run_enter),
+    verb!("plan-exit", plan_room::run_exit),
+    verb!("plan-item", plan_item::run),
+    verb!("plan-new", plan_new::run),
+    verb!("plan-record", plan_room::run_record),
+    verb!("plan-settings", plan_settings::run),
+    verb!("plan-write", plan_room::run_write),
+    verb!("preflight-needs", preflight_needs::run),
+    verb!("projects", projects::run),
+    verb!("provision", provision::run),
+    verb!("provision-recover", provision::run_recover),
+    verb!("punch-list", punch_list::run),
+    verb!("purge-workspace", stop_shift::run_purge),
+    verb!("reset-shift", stop_shift::run_reset),
+    verb!("retain-history", retain_history::run),
+    verb!("sample-projects", sample_projects::run),
+    verb!("scaffold", scaffold::run),
+    verb!("schedule", schedule::run),
+    verb!("recall", recall::run),
+    verb!("name-branch", name_branch::run),
+    verb!("release-worktrees", release_worktrees::run),
+    verb!("repair", repair::run),
+    verb!("set-rule", set_rule::run),
+    verb!("setup-project", setup_project::run),
+    verb!("experience", experience::run),
+    verb!("review", review::run),
+    verb!("room", room::run),
+    verb!("send-message", send_message::run),
+    verb!("share", share::run),
+    verb!("shift-estimate", shift_estimate::run),
+    verb!("shift-policy", shift_policy::run),
+    verb!("start-agent", start_agent::run),
+    verb!("start-preflight", start_preflight::run),
+    verb!("start-shift", start_shift::run),
+    verb!("start-watchman", start_watchman::run),
+    verb!("status", status::run),
+    verb!("time-states", time_states::run),
+    verb!("stop-shift", stop_shift::run_stop),
+    verb!("wait-agents", wait_agents::run),
+    verb!("work-mode", work_mode::run),
+    verb!("work-target", work_target::run),
+    // What Nightshift runs itself, and what takes no arguments.
+    ("custom-done", worker_done::run_custom, ""),
+    ("evidence", evidence::run, ""),
+    ("evidence-compare", evidence_compare::run, ""),
+    ("hook", crate::hooks::run, ""),
+    ("link-workspace", link_workspace::run, ""),
+    ("version", version, ""),
+    ("watchman", crate::watchman::run, ""),
+    ("worker-done", worker_done::run, ""),
 ];
 
 /// Every verb's name, in table order.
 pub fn names() -> impl Iterator<Item = &'static str> {
-    VERBS.iter().map(|(n, _)| *n)
+    VERBS.iter().map(|(n, _, _)| *n)
+}
+
+/// What the verb called `name` is for: the first sentence of its help text, empty for a verb that
+/// has none.
+pub fn about(name: &str) -> String {
+    let text = VERBS
+        .iter()
+        .find(|(n, _, _)| *n == name)
+        .map_or_default(|(_, _, usage)| *usage);
+    let opening = text.split("\n\n").next().unwrap_or_default();
+    let said = opening.split_once(" — ").map_or_default(|(_, said)| said);
+    let said = said.split_whitespace().collect::<Vec<_>>().join(" ");
+    said.split_once(". ")
+        .map_or(said.as_str(), |(first, _)| first)
+        .trim_end_matches('.')
+        .to_owned()
 }
 
 /// The verb called `name`.
 pub fn find(name: &str) -> Option<Verb> {
-    VERBS.iter().find(|(n, _)| *n == name).map(|(_, v)| *v)
+    VERBS
+        .iter()
+        .find(|(n, _, _)| *n == name)
+        .map(|(_, v, _)| *v)
 }
 
 /// The project a verb acts on when no `--project` is given: the host's project folder, else the

@@ -40,6 +40,13 @@ const Line = ({ icon, to, strong = false, children }: Readonly<{ icon: ReactNode
   </Group>
 );
 
+/** What is wrong with a project's files, leading to its Health. */
+const NeedsRepair = ({ projectId, children }: Readonly<{ projectId: string; children: ReactNode }>) => (
+  <Line strong icon={<IconAlertTriangle size={ICON} color="var(--mantine-color-orange-6)" style={{ flex: "none" }} />} to={projectTabPath(projectId, "health")}>
+    {children}
+  </Line>
+);
+
 /** The shifts running in a project. */
 export const ProjectShifts = ({ now }: Readonly<{ now: ProjectOverview }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
@@ -102,11 +109,7 @@ export const ProjectNow = ({ projectId }: Readonly<{ projectId: string }>) => {
   const now = projects.of(projectId);
   if (now === undefined) {
     if (projects.unreadable(projectId)) {
-      return (
-        <Line strong icon={<IconAlertTriangle size={ICON} color="var(--mantine-color-orange-6)" style={{ flex: "none" }} />} to={projectTabPath(projectId, "health")}>
-          {t("now.unreadable")}
-        </Line>
-      );
+      return <NeedsRepair projectId={projectId}>{t("now.unreadable")}</NeedsRepair>;
     }
     if (!projects.pending) return null;
     return (
@@ -116,9 +119,10 @@ export const ProjectNow = ({ projectId }: Readonly<{ projectId: string }>) => {
       </Stack>
     );
   }
-  const quiet = now.running.length === 0 && now.openDecisions.total === 0 && now.openFindings.total === 0 && now.plansWaiting.length === 0 && waitingDrafts(now) === 0;
+  const quiet = !now.settingsDamaged && now.running.length === 0 && now.openDecisions.total === 0 && now.openFindings.total === 0 && now.plansWaiting.length === 0 && waitingDrafts(now) === 0;
   return (
     <Stack gap={4} data-testid="project-now">
+      {now.settingsDamaged && <NeedsRepair projectId={projectId}>{t("now.damaged")}</NeedsRepair>}
       <ProjectShifts now={now} />
       <ProjectPlans now={now} />
       <ProjectDecisions now={now} />

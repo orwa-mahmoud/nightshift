@@ -15,10 +15,11 @@ mod subagent_stop;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::state_kind::StateKind;
 use nightshift_infra::hook_io::{self, HookInput};
 use nightshift_infra::host_adapter::{self, HostAdapter};
 use nightshift_infra::site::Site;
-use nightshift_infra::{hosts, open_calls, plugin, turn, workspace};
+use nightshift_infra::{hooks_seen, hosts, open_calls, plugin, state_dir, turn, workspace};
 
 /// What a hook runs with: its host, the payload it read and the plugin copy answering.
 pub struct Hook {
@@ -151,21 +152,24 @@ pub fn run(args: &[String]) -> u8 {
         eprintln!("nightshift: hooks/run.sh has no hook named \"{hook_arg}\" for {host_arg}");
         return 2;
     };
-    if cold(host, *stop) {
+    let pass = || {
         if *stop {
             Hook::say(&hook_io::release(host));
         }
-        return 0;
-    }
+        0
+    };
     let plugin_root = plugin::root();
     if let Some(root) = &plugin_root {
         let owner = hosts::installing_host(root);
-        if owner != "any" && owner != host {
-            if *stop {
-                Hook::say(&hook_io::release(host));
-            }
-            return 0;
+        if owner != hosts::ANY_HOST && owner != host {
+            return pass();
         }
+        if let Err(e) = hooks_seen::note(host, &plugin::version(root, Some(host))) {
+            eprintln!("nightshift: that {host} runs these hooks was not recorded: {e}");
+        }
+    }
+    if cold(host, *stop) {
+        return pass();
     }
     let handed = pulse::detached_payload();
     let input = hook_io::read_input(
@@ -174,12 +178,25 @@ pub fn run(args: &[String]) -> u8 {
             .as_deref()
             .or_else(|| args.get(2).map(String::as_str)),
     );
-    body(&Hook {
+    let hook = Hook {
         host,
         adapter,
         input,
         plugin_root,
-    })
+    };
+    if never_set_up(&hook) {
+        return pass();
+    }
+    body(&hook)
+}
+
+/// Whether the host works in a folder that was never set up for Nightshift. No hook has anything to
+/// guard or keep there, and none makes the folder Nightshift's state lives in.
+fn never_set_up(hook: &Hook) -> bool {
+    !revival()
+        && hook
+            .workspace()
+            .is_some_and(|workspace| state_dir::kind(&workspace) == StateKind::Absent)
 }
 
 /// `plan-exit` or `start` when the owner's prompt is an exit command: its first word is

@@ -63,8 +63,8 @@ interface Props {
 /** What makes a transcript entry itself: when it was, what kind, and what it says. */
 const entryText = (entry: TranscriptEntry): string => `${entry.at ?? ""} ${entry.kind} ${entry.text}`;
 
-/** A conversation's turns, the reply being written, what the agent waits on, and the composer. */
-const Conversation = ({ sessionId, place, purpose = SESSION_PURPOSES.assistant, projectId, shiftId, onStarted, onMove }: Readonly<Props>) => {
+/** One conversation: its turns, the reply being written, what the agent waits on, and the composer. */
+export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistant, projectId, shiftId, onStarted, onMove }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const { t: tApproval } = useTranslation(NAMESPACES.approval);
   const failure = useFailureText();
@@ -405,7 +405,7 @@ const Conversation = ({ sessionId, place, purpose = SESSION_PURPOSES.assistant, 
             )}
             {!fromEvents && legacy.map(({ key, item }) => <Entry key={key} entry={item} host={session?.host ?? ""} {...(sessionId === null ? {} : { readKey: readKeyOf(sessionId, key) })} />)}
             {sessionId !== null && pending.map((ask) => <AskCard key={ask.requestId} sessionId={sessionId} ask={ask} agent={agentTitle(session?.host ?? "")} />)}
-            {/* A request can arrive while the person writes: until its words are read, it alone is not there yet. */}
+            {/* A card loads the words of what it is about, and the rest of the conversation stays in place meanwhile. */}
             <Suspense fallback={null}>
               {asks.map((ask) => <ApprovalCard key={ask.callId} ask={ask} agent={agentTitle(session?.host ?? "")} />)}
             </Suspense>
@@ -497,10 +497,3 @@ const Conversation = ({ sessionId, place, purpose = SESSION_PURPOSES.assistant, 
     </Stack>
   );
 };
-
-/** One conversation. What stands around it stays in place, and keeps the focus, while the words it needs are read. */
-export const ChatView = (props: Readonly<Props>) => (
-  <Suspense fallback={null}>
-    <Conversation {...props} />
-  </Suspense>
-);

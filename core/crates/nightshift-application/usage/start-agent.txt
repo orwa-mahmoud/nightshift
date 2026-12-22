@@ -1,7 +1,7 @@
 ns start-agent — start an agent on one item of a running shift: its Builder, its Reviewer, or a
 Builder or a Judge of its competition.
 
-  ns start-agent --project DIR --item ID [--host claude|codex|cursor] [--shift NAME]
+  ns start-agent --project DIR --item ID [--host HOST] [--shift NAME]
                  [--review | --candidate N | --judge N] [--follow-up TEXT]
                  [--model NAME] [--effort LEVEL] [-- CLI-arg...]
   ns start-agent --project DIR --item ID --custom NAME [--shift NAME]

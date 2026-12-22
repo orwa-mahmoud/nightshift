@@ -56,22 +56,18 @@ const Order = ({ order }: Readonly<{ order: PlanOrder }>) => {
   );
 };
 
-/** How the items each model built went on this project, for the models with enough of them to judge by. */
+/** How the items each model built went on this project, for the models with enough of them to judge by; nothing while there are none. */
 const History = ({ projectId, history }: Readonly<{ projectId: string; history: PlanWork["history"] }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const format = useFormat();
   const nameOf = useSeatName(projectId);
   const known = history.filter((each) => each.enough);
+  if (known.length === 0) return null;
   return (
     <Stack gap={2} data-testid="plan-history">
       <Text size="sm" fw={500}>
         {t("earlier.label")}
       </Text>
-      {known.length === 0 && (
-        <Text size="xs" c="dimmed">
-          {t("earlier.none")}
-        </Text>
-      )}
       {known.map((each) => (
         <Text key={nameOf(each.seat)} size="xs" c="dimmed">
           {[`${nameOf(each.seat)}: ${t("earlier.done", { done: format.number(each.done), items: format.number(each.items) })}`, t("earlier.sentBack", { count: each.sentBack }), each.seconds === null ? undefined : t("earlier.usually", { time: format.duration(each.seconds) })].filter(isText).join(" · ")}

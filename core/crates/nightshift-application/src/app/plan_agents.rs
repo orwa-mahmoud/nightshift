@@ -157,6 +157,23 @@ fn misread_json(m: &Misread) -> Value {
     })
 }
 
+/// The seat the plan `key` gives its Coordinator, from its own line or the project's rules; `None`
+/// when neither names an agent.
+///
+/// # Errors
+/// The plan or the person's characters cannot be read.
+pub fn coordinator(project: &Path, key: &str) -> Result<Option<HostSeat>, String> {
+    let text = NsPlans.read(project, key)?.text;
+    let site = Site::open(project, None)
+        .map_err(|e| format!("the layout table: {e:?}"))?
+        .for_shift("");
+    let (seen, _) = casting::all(&site, &text, None)?;
+    Ok(seen
+        .iter()
+        .find(|s| s.place.place == Place::Coordinator)
+        .and_then(|s| casting::seat_of(&s.who)))
+}
+
 /// Every agent the open work of the plan `key` names, as each would work once the start is asked to
 /// run on `asked`, and every line of it that cannot be read.
 ///

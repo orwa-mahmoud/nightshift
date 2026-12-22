@@ -3,7 +3,6 @@
   "columns": {
     "name": "计划",
     "items": "条目",
-    "open": "未完成",
     "agents": "智能体"
   },
   "empty": "这个项目没有等待中的计划。",
@@ -73,14 +72,10 @@
     "hooksAgents": "在智能体页面打开 {{agent}}",
     "hooksAgain": "重新检查",
     "hooksInstall": "在智能体页面中设置",
-    "schedule": "定时"
+    "schedule": "定时",
+    "noItems": "此计划还没有条目。请先添加要构建的内容。"
   },
   "saved": "已保存",
-  "templates": {
-    "contract": "计划约定：{{title}}",
-    "inUse": "正在使用的计划约定：{{title}}",
-    "failed": "无法读取计划约定。"
-  },
   "openOfTotal": "{{total}} 个条目中有 {{open}} 个未完成",
   "gates": {
     "label": "门禁",
@@ -442,13 +437,23 @@
     "needsAgent": "安装带有 Nightshift 插件的智能体后即可制定计划。",
     "choose": {
       "title": "新建计划",
-      "hint": "选择计划的起点。正在使用的已预先选好。",
       "profile": "配置方案",
       "contract": "计划约定",
       "items": "计划条目模板"
     },
     "picks": "请用计划约定 {{contract}} 和计划条目模板 {{itemTemplate}} 开始：把它们作为 --contract 和 --item-template 传给 ns plan-new。",
-    "pickedProfile": "并使用配置方案 {{profile}}：把它作为 --profile 传给 ns plan-new。"
+    "pickedProfile": "并使用配置方案 {{profile}}：把它作为 --profile 传给 ns plan-new。",
+    "agent": {
+      "title": "和智能体一起制定",
+      "about": "说出你想构建什么。智能体会阅读项目，询问需要了解的内容，并和你一起写出计划。",
+      "go": "开始对话"
+    },
+    "hand": {
+      "title": "自己编写",
+      "about": "先命名，再逐个添加条目。之后仍可让智能体帮忙。",
+      "name": "计划名称",
+      "go": "创建计划"
+    }
   },
   "pick": {
     "placeholder": "选择一个计划，或输入新计划的名称",
@@ -627,7 +632,6 @@
   },
   "earlier": {
     "label": "此项目以往的条目",
-    "none": "以往条目不足，无法判断。",
     "done": "{{items}} 项中完成 {{done}} 项",
     "sentBack": "退回：{{count}}",
     "usually": "通常 {{time}}"
@@ -1558,5 +1562,6 @@
       "host-grant": "按智能体授予",
       "host-default": "智能体自己的权限"
     }
-  }
+  },
+  "itemCount_other": "{{count}} 个条目"
 }

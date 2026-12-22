@@ -3,7 +3,6 @@
   "columns": {
     "name": "Plan",
     "items": "Items",
-    "open": "Open",
     "agents": "Agents"
   },
   "empty": "No plans waiting in this project.",
@@ -73,14 +72,10 @@
     "hooksAgents": "Open {{agent}} on the Agents page",
     "hooksAgain": "Check again",
     "hooksInstall": "Set it up on the Agents page",
-    "schedule": "Schedule"
+    "schedule": "Schedule",
+    "noItems": "This plan has no items yet. Add what to build first."
   },
   "saved": "Saved",
-  "templates": {
-    "contract": "Plan contract: {{title}}",
-    "inUse": "Plan contract in use: {{title}}",
-    "failed": "The plan contracts could not be read."
-  },
   "openOfTotal": "{{open}} open of {{total}} items",
   "gates": {
     "label": "Gates",
@@ -443,13 +438,23 @@
     "needsAgent": "Install an agent with the Nightshift plugin to make a plan.",
     "choose": {
       "title": "Start a new plan",
-      "hint": "Choose what the plan starts from. The ones in use are already chosen.",
       "profile": "Profile",
       "contract": "Plan contract",
       "items": "Plan item template"
     },
     "picks": "Start it with the plan contract {{contract}} and the plan item template {{itemTemplate}}: pass them to ns plan-new as --contract and --item-template.",
-    "pickedProfile": "With the profile {{profile}}: pass it to ns plan-new as --profile."
+    "pickedProfile": "With the profile {{profile}}: pass it to ns plan-new as --profile.",
+    "agent": {
+      "title": "Plan it with an agent",
+      "about": "Say what you want to build. It reads the project, asks what it needs to know and writes the plan with you.",
+      "go": "Start the conversation"
+    },
+    "hand": {
+      "title": "Write it yourself",
+      "about": "Name it, then add its items one by one. An agent can still help later.",
+      "name": "Name of the plan",
+      "go": "Create the plan"
+    }
   },
   "pick": {
     "placeholder": "Pick a plan, or name a new one",
@@ -628,7 +633,6 @@
   },
   "earlier": {
     "label": "Earlier items on this project",
-    "none": "Not enough earlier items to tell.",
     "done": "{{done}} of {{items}} done",
     "sentBack": "sent back: {{count}}",
     "usually": "usually {{time}}"
@@ -1565,5 +1569,7 @@
       "host-grant": "As the agent grants",
       "host-default": "The agent's own"
     }
-  }
+  },
+  "itemCount_one": "{{count}} item",
+  "itemCount_other": "{{count}} items"
 }

@@ -211,7 +211,7 @@ fn plugin_json(host: &str) -> Value {
     let version = found
         .root()
         .map(|root| nightshift_infra::plugin::version(root, Some(host)))
-        .filter(|v| v != "unknown");
+        .filter(|v| v != nightshift_infra::plugin::UNKNOWN_VERSION);
     let installed = matches!(found, Integration::Installed { .. });
     let compatible = installed
         && version

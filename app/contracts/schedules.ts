@@ -32,7 +32,7 @@ export interface ScheduleSummary {
   readonly kind: "prompt" | "plan" | "clean";
   /** For a cleanup schedule: apply removes what Cleaner finds; preview records it. */
   readonly clean: "preview" | "apply" | null;
-  /** The agent it runs on, as `host` or `host/connection`; null runs on the schedule default. */
+  /** The agent it runs on, as `host` or `host/connection`; null runs on its plan's own Coordinator, else on the schedule default. */
   readonly host: string | null;
   readonly model: string | null;
   readonly effort: string | null;
