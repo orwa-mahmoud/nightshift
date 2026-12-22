@@ -354,27 +354,27 @@ fn the_bind_phase_matches_the_shell() {
         }
     };
     let uuid = "0199f0a1-1c2b-7d3e-8f40-a1b2c3d4e5f6";
-    compare_writes_as(
-        "start-preflight",
-        "bind-claude",
-        session("abc", "claude"),
-        args(bind),
-        &normal,
-    );
-    compare_writes_as(
-        "start-preflight",
-        "bind-codex",
-        session(uuid, "codex"),
-        args(bind),
-        &normal,
-    );
-    compare_writes_as(
-        "start-preflight",
-        "bind-codex-missing",
-        session("", "codex"),
-        args(bind),
-        &normal,
-    );
+    // A bind that passes logs the start too, which only the core does.
+    let logged = |sid: &'static str, host: &'static str| {
+        move |f: &Fixture| {
+            session(sid, host)(f);
+            f.file("shifts/night/runtime/shift-log.md", "# Shift Log\n");
+        }
+    };
+    let but_the_start = |t: &str| {
+        normal(t)
+            .split_inclusive('\n')
+            .filter(|l| !l.contains(" · shift started ("))
+            .collect()
+    };
+    for (name, sid, host) in [
+        ("bind-claude", "abc", "claude"),
+        ("bind-codex", uuid, "codex"),
+        ("bind-codex-missing", "", "codex"),
+    ] {
+        let site = logged(sid, host);
+        compare_writes_as("start-preflight", name, site, args(bind), &but_the_start);
+    }
     compare_writes_as(
         "start-preflight",
         "bind-codex-thread",
@@ -416,6 +416,40 @@ fn the_bind_phase_matches_the_shell() {
         args(bind),
         &normal,
     );
+}
+
+#[test]
+fn a_start_that_binds_is_in_the_shift_log_once_with_its_time() {
+    let f = Fixture::new("bind-logged");
+    f.file("state-version", "4\n");
+    f.file(
+        "shifts/night/punch-list.md",
+        "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
+    );
+    f.file("shifts/night/runtime/.shift-armed", "");
+    f.file(
+        "shifts/night/runtime/.shift-session",
+        "abc\n/t.jsonl\n\n\ncursor\n",
+    );
+    for phase in [&["--phase", "bind", "--dry-run"][..], &["--phase", "bind"]] {
+        let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+            .arg("start-preflight")
+            .args(phase)
+            .arg("--project")
+            .arg(&f.project)
+            .env_remove("NIGHTSHIFT_SHIFT")
+            .output()
+            .expect("ns runs");
+        assert!(out.status.success(), "{out:?}");
+    }
+    let log = f
+        .project
+        .join(".nightshift/shifts/night/runtime/shift-log.md");
+    let log = std::fs::read_to_string(log).expect("the shift log");
+    let started =
+        Regex::new(r"(?m)^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \(UTC[^)]*\) · shift started \(cursor\)$")
+            .expect("compiles");
+    assert_eq!(started.find_iter(&log).count(), 1, "{log}");
 }
 
 #[test]
