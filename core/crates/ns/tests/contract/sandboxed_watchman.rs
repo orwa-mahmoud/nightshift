@@ -1,6 +1,6 @@
 //! A watchman and the sandbox an agent runs its commands in: one started inside is replaced by one
-//! outside at the conversation's next hook, and a command inside, which the sandbox lets see no
-//! process outside, takes none for gone.
+//! outside at the conversation's next hook, a command inside, which the sandbox lets see no process
+//! outside, takes none for gone, and a conversation brought back finds the folder its sandbox opened.
 
 #![cfg(unix)]
 
@@ -14,7 +14,8 @@ use nightshift_infra::process::{pid_alive, Alive};
 
 use crate::start_watchman::RULES;
 use crate::support::{
-    end_all_in, execute, native_hook, plugin_root, system_path, Fixture, HookCall,
+    end_all_in, execute, native_hook, native_watchman, plugin_root, system_path, Fixture, HookCall,
+    WatchCall,
 };
 
 const SESSION: &str = "0e6b6f0e-1111-4222-8333-444455556666";
@@ -169,4 +170,61 @@ fn a_stop_from_inside_the_sandbox_is_obeyed_and_start_goes_on() {
     }
     let (goes_on, _) = n.ns(true, &start);
     assert!(!goes_on.contains("refuse watchman"), "{goes_on}");
+}
+
+/// The folder a conversation of the shift goes on in when it was started in `started`, relative to
+/// the project, and the shift works in the project's `app`.
+fn goes_on_in(name: &str, started: &str) -> PathBuf {
+    let n = Night::new(name);
+    let project = &n.f.project;
+    fs::create_dir_all(project.join("app")).expect("the work target is made");
+    n.f.file("runtime/work-target", "app\n");
+    let rollout = project.join("rollout.jsonl");
+    let cwd = project.join(started);
+    let first = serde_json::json!({"type": "session_meta", "payload": {"cwd": cwd}});
+    fs::write(&rollout, format!("{first}\n")).expect("the rollout is written");
+    n.f.file(
+        "shifts/night/runtime/.shift-session",
+        &format!("{SESSION}\n{}\n\n\ncodex\n", rollout.display()),
+    );
+    // Its last tool call was long ago.
+    n.f.file(
+        "shifts/night/runtime/.shift-pulse",
+        &format!("1000000000 {SESSION}\n"),
+    );
+    let cli = project.join(".cli");
+    program(
+        &cli,
+        "codex",
+        "[ \"$2\" = resume ] && pwd -P > \"$HOME/went-on\"\n",
+    );
+    // The whole path of the test: the watchman looks for live sessions with what is on it.
+    let path = format!(
+        "{}:{}",
+        cli.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let env = [
+        ("PATH".to_owned(), path),
+        ("NIGHTSHIFT_WATCH_RETRY".to_owned(), "0".to_owned()),
+    ];
+    let args = ["--shift", "night", "--max-wakes", "1"];
+    let call = WatchCall {
+        host: "codex",
+        args: &args,
+        env: &env,
+    };
+    let (_, err, _) = native_watchman(&n.f, &call);
+    let went_on = fs::read_to_string(project.join(".home/went-on"))
+        .unwrap_or_else(|e| panic!("the conversation is not resumed: {e}: {err}"));
+    Path::new(went_on.trim())
+        .strip_prefix(project)
+        .expect("it goes on in the project")
+        .to_path_buf()
+}
+
+#[test]
+fn a_conversation_brought_back_goes_on_in_the_folder_it_was_started_in() {
+    assert_eq!(goes_on_in("resumed-project", ""), Path::new(""));
+    assert_eq!(goes_on_in("resumed-gone", "gone"), Path::new("app"));
 }

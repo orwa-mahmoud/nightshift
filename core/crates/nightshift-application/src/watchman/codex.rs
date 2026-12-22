@@ -2,7 +2,8 @@
 //! thread first and otherwise starts a fresh `codex exec`, and reads Codex's own usage-limit
 //! errors and resets.
 
-use std::path::Path;
+use std::io::BufRead as _;
+use std::path::{Path, PathBuf};
 
 use nightshift_domain::session_words::codex_identity_kind;
 use nightshift_infra::host_adapter::CODEX_READS_INPUT;
@@ -27,6 +28,23 @@ pub struct Codex {
 
 fn rollout(w: &Watch) -> String {
     session_line(&w.site, 2)
+}
+
+/// The folder the conversation of `rollout` was started in, as the rollout's first line has it.
+fn started_in(rollout: &str) -> Option<PathBuf> {
+    let file = std::fs::File::open(rollout).ok()?;
+    let first = std::io::BufReader::new(file).lines().next()?.ok()?;
+    let meta: serde_json::Value = serde_json::from_str(&first).ok()?;
+    let dir = PathBuf::from(meta.pointer("/payload/cwd")?.as_str()?);
+    dir.is_dir().then_some(dir)
+}
+
+/// How a revival starts Codex.
+struct Launch {
+    argv: Vec<String>,
+    /// Whether it resumes the recorded conversation.
+    resumes: bool,
+    dir: PathBuf,
 }
 
 impl Codex {
@@ -103,26 +121,29 @@ impl Codex {
             return Spawned::Failed;
         }
         let sid = w.session();
-        let (argv, is_resumed) = if w.agent_is_default {
-            let Some(line) = Self::codex_argv(w, rung, &scope, &sid) else {
+        let launch = if w.agent_is_default {
+            let Some(launch) = Self::launch(w, rung, &scope, &sid) else {
                 return Spawned::Failed;
             };
-            line
+            launch
         } else {
-            let words = w.agent.split_whitespace().map(str::to_owned);
-            (words.collect(), rung == 1)
+            Launch {
+                argv: w.agent.split_whitespace().map(str::to_owned).collect(),
+                resumes: rung == 1,
+                dir: w.work_target.clone(),
+            }
         };
         let child = revival::run_child(
             &w.site,
             &Revival {
                 host: "codex",
                 session: &sid,
-                work_target: &w.work_target,
+                work_target: &launch.dir,
                 project_env: "CODEX_PROJECT_DIR",
                 project: &w.project,
-                argv,
+                argv: launch.argv,
                 is_owners: !w.agent_is_default,
-                prompt: if is_resumed {
+                prompt: if launch.resumes {
                     &w.prompt_resume
                 } else {
                     &w.prompt_fresh
@@ -142,8 +163,9 @@ impl Codex {
 
     /// The `codex exec` command for a revival under `scope`: the first rung resumes the
     /// recorded thread `sid` when it is resumable, any other starts a fresh session on the
-    /// project. Says which of the two it is; `None` for a scope that names no sandbox to launch in.
-    fn codex_argv(w: &Watch, rung: usize, scope: &str, sid: &str) -> Option<(Vec<String>, bool)> {
+    /// project. A resumed thread goes on in the folder it was started in, which is the one its
+    /// sandbox opens to it. `None` for a scope that names no sandbox to launch in.
+    fn launch(w: &Watch, rung: usize, scope: &str, sid: &str) -> Option<Launch> {
         let sandbox = scope.strip_prefix("recorded:");
         let kind = codex_identity_kind(sid);
         let resume = rung == 1 && kind == "resumable";
@@ -156,7 +178,11 @@ impl Codex {
             (_, Some(mode)) => Some(mode),
             _ => return None,
         };
-        let outside = nightshift_infra::host_adapter::codex_outside_git(&w.site);
+        let dir = resume
+            .then(|| started_in(&rollout(w)))
+            .flatten()
+            .unwrap_or_else(|| w.work_target.clone());
+        let outside = nightshift_infra::host_adapter::codex_outside_git(&dir);
         let mut argv: Vec<String> = vec!["codex".into(), "exec".into()];
         if resume {
             argv.push("resume".into());
@@ -173,7 +199,11 @@ impl Codex {
             argv.extend(["--add-dir".into(), w.project.display().to_string()]);
         }
         argv.push(CODEX_READS_INPUT.to_owned());
-        Some((argv, resume))
+        Some(Launch {
+            argv,
+            resumes: resume,
+            dir,
+        })
     }
 }
 

@@ -26,7 +26,12 @@ A command inside the sandbox cannot see a process outside it. Status and Doctor 
 watchman cannot be checked, and when it last woke. Stop leaves it to the stop-work order, which it
 obeys within 15 seconds. None of that means that the watchman is gone.
 
-A resumable id — a UUID or a long hex token — is passed to `codex exec resume`. A missing id, and a recorded identity that cannot be resumed (a ChatGPT
+A revived session has the permissions of the owner's Codex settings, not the `--add-dir .git` of the
+session before it. In the `workspace-write` sandbox it commits only when `writable_roots` under
+`[sandbox_workspace_write]` in `~/.codex/config.toml` names the project's git folder.
+
+A resumable id — a UUID or a long hex token — is passed to `codex exec resume`, in the folder that
+conversation was started in. A missing id, and a recorded identity that cannot be resumed (a ChatGPT
 thread handle, a rollout path, or anything else that is not that shape), starts a fresh session on
 the same punch list. The shift log says that session is new. The unusable id is never passed to
 `codex exec resume`, and a conversation that is still live is left alone.

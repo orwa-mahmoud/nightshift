@@ -669,7 +669,8 @@ impl HostAdapter for Codex {
         if let Some(sandbox) = recorded {
             argv.extend(["-s".to_owned(), sandbox.to_owned()]);
         }
-        argv.extend(codex_outside_git(site));
+        let work = crate::work_target::work_target(site).ok();
+        argv.extend(work.and_then(|dir| codex_outside_git(&dir)));
         argv.extend([
             "--add-dir".to_owned(),
             ask.project.display().to_string(),
@@ -778,12 +779,11 @@ impl HostAdapter for Antigravity {
 /// What stands for the prompt of `codex exec` when it reads it from its standard input.
 pub const CODEX_READS_INPUT: &str = "-";
 
-/// The option Codex needs to start in a folder that is in no Git repository, as the one that holds
-/// a workspace's worktrees is; `None` in a repository.
+/// The option Codex needs to start in the folder `dir` when that is in no Git repository, as the one
+/// that holds a workspace's worktrees is; `None` in a repository.
 #[must_use]
-pub fn codex_outside_git(site: &Site) -> Option<String> {
-    let work = crate::work_target::work_target(site).ok()?;
-    crate::git::toplevel(&work)
+pub fn codex_outside_git(dir: &Path) -> Option<String> {
+    crate::git::toplevel(dir)
         .is_none()
         .then(|| "--skip-git-repo-check".to_owned())
 }
