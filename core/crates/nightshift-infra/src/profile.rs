@@ -140,6 +140,19 @@ pub fn project_pick(site: &Site, catalog: &str, prefix: &str) -> Option<String> 
     }
 }
 
+/// The entry the project's profile picks in `catalog`, as [`project_pick`] reads it: its key, and
+/// its file, `None` for a key that catalog does not hold.
+#[must_use]
+pub fn project_entry(
+    site: &Site,
+    catalog: &str,
+    prefix: &str,
+) -> Option<(String, Option<PathBuf>)> {
+    let key = project_pick(site, catalog, prefix)?;
+    let file = catalog::entry_in_force(site, catalog, &key);
+    Some((key, file))
+}
+
 /// The rows the permissions of the profile `rows` choose add to the rules, as one `elevation`
 /// block of policies; `None` when the rows choose no profile, it sets no permission, or it cannot
 /// be read, which the next read of the profile reports. A lookup that reads the rules on its way

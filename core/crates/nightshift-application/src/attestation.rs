@@ -567,29 +567,44 @@ fn revision(ctx: &Context<'_>, req: &ActionRequest) -> Done<String> {
     Ok(req.revision.clone().unwrap_or_default())
 }
 
+/// The key of a grant in this project that lets `session` sign `req` now. A session may hold
+/// several, each for its own actions, delegation and end; with none that does, the reason is the
+/// last one's.
 fn agent_key(
     ctx: &Context<'_>,
     read: &Read,
     session: &str,
-    action: &str,
+    req: &ActionRequest,
     at: i64,
 ) -> Done<HeldKey> {
-    let key = held(ctx)?
-        .into_iter()
-        .find(|h| h.kind == KeyKind::Agent && h.session.as_deref() == Some(session))
-        .ok_or_else(|| {
-            AttestError::Refused(format!(
-                "no grant gave session {session} a key; the person grants one with ns keys grant"
-            ))
-        })?;
-    let listed = roster_key(read, &key.key_id)?;
-    if listed.revoked_by(at) {
-        return Err(AttestError::Refused(format!(
-            "session {session}'s grant was revoked"
-        )));
+    let mut refusal = format!(
+        "no grant in this project gave session {session} a key; the person grants one on the app's signatures page or with ns keys grant"
+    );
+    for key in held(ctx)? {
+        if key.kind != KeyKind::Agent || key.session.as_deref() != Some(session) {
+            continue;
+        }
+        // A key no entry of this roster names is another project's.
+        let Some(listed) = read.roster.key(&key.key_id) else {
+            continue;
+        };
+        if listed.revoked_by(at) {
+            refusal = format!("session {session}'s grant was revoked");
+            continue;
+        }
+        let Authority { held, reason } = granted(listed, session, req, at);
+        if held {
+            return Ok(key);
+        }
+        refusal = reason;
     }
+    Err(AttestError::Refused(refusal))
+}
+
+/// Whether the grant behind `listed` lets `session` sign `req` at `at`.
+fn granted(listed: &Key, session: &str, req: &ActionRequest, at: i64) -> Authority {
     let probe = Payload {
-        action: action.to_owned(),
+        action: req.action.clone(),
         action_id: String::new(),
         workspace: String::new(),
         targets: Vec::new(),
@@ -599,7 +614,7 @@ fn agent_key(
         actor: String::new(),
         role: Role::Executed,
         character: None,
-        delegation: listed.grant.as_ref().and_then(|g| g.delegation.clone()),
+        delegation: req.delegation.clone(),
         agent: Some(Agent {
             session_id: session.to_owned(),
             host: String::new(),
@@ -607,11 +622,7 @@ fn agent_key(
         }),
         key_id: None,
     };
-    let Authority { held, reason } = domain::authority(&probe, listed, at);
-    if !held {
-        return Err(AttestError::Refused(reason));
-    }
-    Ok(key)
+    domain::authority(&probe, listed, at)
 }
 
 /// Record an action, signed as `signer` says. A person signs with one of their own trusted
@@ -662,7 +673,7 @@ pub fn record(ctx: &Context<'_>, signer: Signer<'_>, req: &ActionRequest) -> Don
             (Some(key), person, None)
         }
         Signer::Agent(session) => {
-            let key = agent_key(ctx, &read, session, &req.action, epoch)?;
+            let key = agent_key(ctx, &read, session, req, epoch)?;
             let person = key.person.clone();
             (Some(key), person, None)
         }
@@ -1116,5 +1127,5 @@ pub fn keys(ctx: &Context<'_>) -> Done<Value> {
             })
         })
         .collect();
-    Ok(json!({ "keys": keys }))
+    Ok(json!({ "person": store.person, "keys": keys }))
 }

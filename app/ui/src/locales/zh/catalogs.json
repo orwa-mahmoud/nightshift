@@ -122,6 +122,7 @@
     "move": "移动或重命名",
     "hide": "隐藏",
     "show": "重新显示",
+    "showFolder": "重新显示整个文件夹",
     "delete": "删除",
     "use": "放入计划",
     "hunt": "用它开始 Hunt",
@@ -162,6 +163,7 @@
     "useEntry": "将“{{title}}”放入计划",
     "deleteEntry": "删除“{{title}}”？",
     "deleteEntryBody": "它的文件会从{{scope}}中移除。如果 Nightshift 在同一位置自带条目，会重新使用自带的条目。",
+    "namedBy": "指定它的配置方案：{{profiles}}。在设置中为它们另选之前，会使用推荐的那个，或项目自己的那个。",
     "deleteShipped": "隐藏“{{title}}”？",
     "deleteShippedBody": "这个条目是 Nightshift 自带的，不能删除。可以隐藏，以后再显示。",
     "deleteFolder": "删除文件夹“{{title}}”？",
@@ -187,12 +189,14 @@
     "refused": "Nightshift 没有做这项更改：{{detail}}"
   },
   "done": {
-    "used": "已加入计划 {{plan}}。",
-    "huntStarted": "智能体正在组合班次，对话已在面板中打开。",
-    "needsAgent": "没有安装带有 Nightshift 插件的智能体，无法从应用开始 Hunt。请在智能体页面安装一个。"
+    "used": "已加入计划 {{plan}}。"
   },
   "hunt": {
-    "message": "用 Nightshift Hunt 技能，根据目录条目 `{{key}}` 为这个项目组合一个班次。开始之前先把班次给我看。"
+    "title": "用 {{title}} 开始 Hunt",
+    "go": "开始对话",
+    "message": "用 Nightshift Hunt 技能，根据目录条目 `{{key}}` 为这个项目组合一个班次。开始之前先把班次给我看。",
+    "started": "智能体正在组合班次，对话已在面板中打开。",
+    "needsAgent": "没有安装带有 Nightshift 插件的智能体，无法从应用开始 Hunt。请在智能体页面安装一个。"
   },
   "pluginMissing": "目录随 Nightshift 插件提供，但还没有安装插件。请在智能体页面安装。",
   "page": {

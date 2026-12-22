@@ -13,7 +13,8 @@ itself for your first key, or as a recovery naming its out-of-band confirmation.
 for another key of yours with a trusted device held here. revoke ends a key from now on, from the
 key itself or another of your devices; --uncertain-since marks when control came into doubt.
 rotate replaces a key held here. trust records that you compared a key's fingerprint with its
-holder out of band. grant gives an agent session a key of its own for the named actions only.
+holder out of band. grant gives an agent session a key of its own for the named actions only, by
+the names ns sign takes, such as plan.approved; a session may hold several grants.
 Every change asks you to type yes in a terminal; no agent's call makes one.
 
 Prints, tab separated: <keyId> <person> <kind> <fingerprint> revoked|trusted-by-me|listed

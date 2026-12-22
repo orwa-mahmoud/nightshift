@@ -313,9 +313,17 @@ fn request(args: &Args) -> Result<ActionRequest, String> {
         }),
         _ => return Err("--character, --character-name and --controlled-by go together".into()),
     };
-    let agent = match (args.one("agent-session"), args.one("host")) {
-        (Some(session), host) => Some(Agent {
-            session_id: session.to_owned(),
+    // An agent the app started is its conversation, which is what the person grants a key to.
+    let session = args.one("agent-session").map(str::to_owned).or_else(|| {
+        if args.flag("--unsigned") {
+            None
+        } else {
+            nightshift_infra::owner_request::app_conversation()
+        }
+    });
+    let agent = match (session, args.one("host")) {
+        (Some(session_id), host) => Some(Agent {
+            session_id,
             host: host.unwrap_or_default().to_owned(),
             model: args.one("model").map(str::to_owned),
         }),
@@ -335,7 +343,7 @@ fn request(args: &Args) -> Result<ActionRequest, String> {
         role,
         action_id: args.one("action-id").map(str::to_owned),
         revision: args.one("revision").map(str::to_owned),
-        run: args.one("run").map(str::to_owned),
+        run: args.one("shift").map(str::to_owned),
         actor: args.one("actor").map(str::to_owned),
         character,
         delegation: args.one("delegation").map(str::to_owned),
@@ -358,7 +366,7 @@ pub fn run_sign(raw: &[String]) -> u8 {
         "role",
         "action-id",
         "revision",
-        "run",
+        "shift",
         "actor",
         "character",
         "character-name",

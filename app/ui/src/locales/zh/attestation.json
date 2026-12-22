@@ -73,6 +73,13 @@
     "required": "规则要求这个操作有签名，但它未通过验证。",
     "authorityNotHeld": "已签名，但签名者没有相应权限：{{reason}}"
   },
+  "actionNames": {
+    "planProposed": "提议计划",
+    "planApproved": "批准计划",
+    "planStarted": "开始计划",
+    "planReviewed": "审阅计划",
+    "dispute": "对操作提出异议"
+  },
   "records": {
     "label": "记录上的操作",
     "empty": "这个项目还没有记录任何操作。"
@@ -123,6 +130,8 @@
     "trustedThrough": "通过你信任的密钥获得信任"
   },
   "forms": {
+    "person": "你的名字",
+    "personHint": "在每个项目中，都显示在你签名的内容旁边。之后不再改变。",
     "label": "此设备的名称",
     "labelHint": "例如这台笔记本电脑的名称。密钥在本设备上生成并保存，从不进入项目。",
     "registerSend": "登记",
@@ -140,6 +149,8 @@
     "trustSend": "信任这个密钥",
     "agentSession": "智能体会话",
     "actions": "可以签名的操作",
+    "actionsHint": "也可以输入规则或智能体使用的其他名称。",
+    "actionTyped": "使用名称 {{name}}",
     "until": "有效期至",
     "untilHint": "留空则一直有效，直到你撤销。",
     "grantSend": "授予"

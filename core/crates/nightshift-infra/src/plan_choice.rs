@@ -44,27 +44,39 @@ pub struct Offer {
     pub chosen: bool,
 }
 
-/// The key of the entry in use in `catalog`, the one a person is offered first: the pick of the
-/// project's profile, else the shipped key.
-fn in_use(site: &Site, catalog: &str) -> String {
-    let shipped = if catalog == catalog::PLAN_CONTRACTS {
+/// The key of the entry Nightshift ships for `catalog`, in use when no profile picks another.
+fn shipped_key(catalog: &str) -> &'static str {
+    if catalog == catalog::PLAN_CONTRACTS {
         catalog::PLAN_CONTRACT_IN_USE
     } else {
         catalog::PLAN_ITEM_IN_USE
-    };
-    crate::profile::project_pick(site, catalog, "ns").unwrap_or_else(|| shipped.to_owned())
+    }
 }
 
 /// Every entry of `catalog` a plan can start from, in the catalog's order, exactly one of them
-/// chosen: the one in use, else the first. None without a plugin copy to read the catalog from.
+/// chosen: the pick of the project's profile, else the shipped one, else the first. A pick the
+/// catalog does not offer is said on stderr. None without a plugin copy to read the catalog from.
 #[must_use]
 pub fn offers(site: &Site, catalog: &str) -> Vec<Offer> {
     let Some(plugin) = crate::plugin::root() else {
         return Vec::new();
     };
     let entries = catalog::index("ns", &plugin, Some(site), catalog);
-    let wanted = in_use(site, catalog);
-    let chosen = entries.iter().position(|e| e.key == wanted).unwrap_or(0);
+    let at = |key: &str| entries.iter().position(|e| e.key == key);
+    let picked = crate::profile::project_pick(site, catalog, "ns");
+    let chosen = picked
+        .as_deref()
+        .and_then(at)
+        .or_else(|| at(shipped_key(catalog)))
+        .unwrap_or(0);
+    if let (Some(key), Some(instead)) = (picked, entries.get(chosen)) {
+        if key != instead.key {
+            eprintln!(
+                "ns: the profile names {key}, which the {catalog} catalog does not offer, so {} is used",
+                instead.key
+            );
+        }
+    }
     entries
         .into_iter()
         .enumerate()
@@ -112,10 +124,11 @@ pub fn contract(site: &Site, asked: Option<&str>) -> Result<(String, String), St
             plan::contract_text(SHIPPED_CONTRACT),
         )
     };
-    if asked.is_none() && offers(site, catalog::PLAN_CONTRACTS).is_empty() {
-        return Ok(shipped());
-    }
-    let offer = pick(site, catalog::PLAN_CONTRACTS, asked)?;
+    let offer = match pick(site, catalog::PLAN_CONTRACTS, asked) {
+        Ok(offer) => offer,
+        Err(_) if asked.is_none() => return Ok(shipped()),
+        Err(why) => return Err(why),
+    };
     let text = fs::read_to_string(&offer.file).map_err(|e| {
         format!(
             "the plan contract {} could not be read from {}: {e}",

@@ -23,7 +23,7 @@ const start = (contracts: readonly PlanTemplate[]) => {
   renderWithProviders(
     <>
       <Creates made={told.made} />
-      <NewPlanDialog projectId="p1" onClose={vi.fn()} contracts={contracts} items={ITEMS} onStart={told.onStart} onCreated={told.onCreated} busy={false} failure={null} />
+      <NewPlanDialog projectId="p1" onClose={vi.fn()} contracts={contracts} items={ITEMS} onStart={told.onStart} onFind={vi.fn()} onCreated={told.onCreated} busy={false} failure={null} />
     </>,
   );
   return told;

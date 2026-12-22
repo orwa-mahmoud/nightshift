@@ -1,5 +1,4 @@
-import type { Catalog, CatalogEntry, CatalogGroup, CatalogScope, CatalogSource } from "@contracts/catalogs";
-import { CATALOG_SCOPES, CATALOG_SOURCES } from "@contracts/catalogs";
+import type { Catalog, CatalogEntry, CatalogGroup, CatalogSource } from "@contracts/catalogs";
 
 /** One folder of a catalog as the page shows it: its own entry first, then its entries and its folders. */
 export interface FolderNode {
@@ -35,28 +34,6 @@ export const folderTitle = (catalog: Catalog, key: string): string => {
   const parts = key.split("/");
   return parts.map((part, at) => catalog.groups.find((group) => group.key === parts.slice(0, at + 1).join("/"))?.title ?? part).join(" / ");
 };
-
-const WRITABLE_SCOPES: Readonly<Record<CatalogSource, CatalogScope | null>> = {
-  [CATALOG_SOURCES.shipped]: null,
-  [CATALOG_SOURCES.team]: CATALOG_SCOPES.team,
-  [CATALOG_SOURCES.person]: CATALOG_SCOPES.person,
-  [CATALOG_SOURCES.folder]: null,
-};
-
-/** The scope that owns an entry or a folder from `source`; null for a shipped or configured one, which the page cannot write. */
-export const scopeOf = (source: CatalogSource): CatalogScope | null => WRITABLE_SCOPES[source];
-
-/**
- * Whose catalogs a page reads: a project's id, with its team's entries, or null for the ones every
- * project reads, shipped and the person's own.
- */
-export type CatalogPlace = string | null;
-
-/** The folder a new entry or a change is written to unless the person picks another: their own, read by every project. */
-export const DEFAULT_SCOPE: CatalogScope = CATALOG_SCOPES.person;
-
-/** The folders a place can write: the person's own everywhere, and a project's team folder when a project is named. */
-export const scopesFor = (place: CatalogPlace): readonly CatalogScope[] => (place === null ? [CATALOG_SCOPES.person] : Object.values(CATALOG_SCOPES));
 
 const words = (text: string): readonly string[] => text.toLowerCase().split(/\s+/).filter((word) => word !== "");
 
@@ -115,20 +92,3 @@ export const findFolder = (root: FolderNode, key: string): FolderNode | null => 
   }
   return null;
 };
-
-/** An entry's text as a form edits it: the heading's own line apart from everything around it. */
-export interface SplitText {
-  readonly before: string;
-  readonly after: string;
-}
-
-/** The text around an entry's heading line; a text with no heading is all `after`. */
-export const splitHeading = (text: string): SplitText => {
-  const lines = text.split("\n");
-  const at = lines.findIndex((line) => line.startsWith("# "));
-  if (at < 0) return { before: "", after: text };
-  return { before: lines.slice(0, at).join("\n"), after: lines.slice(at + 1).join("\n") };
-};
-
-/** The entry's whole text again, with a heading line the save fills from the form's title. */
-export const joinHeading = (split: SplitText, title: string): string => [...(split.before === "" ? [] : [split.before]), `# ${title}`, split.after].join("\n");

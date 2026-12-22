@@ -1072,6 +1072,25 @@ pub fn project_args(rest: &'static [&'static str]) -> impl Fn(&Path) -> Vec<Stri
     }
 }
 
+/// The project's own profile, chosen for it, whose four picks are entries no catalog holds.
+pub fn profile_of_missing_entries(f: &Fixture) {
+    f.file(
+        "catalogs/profiles/night.md",
+        "# Night\n\nPlan item: gone-item\nPlan contract: gone-contract\nReceipt: gone-receipt\nMorning report: gone-report\n\n## When to use\n\nLong nights.\n",
+    );
+    f.file("rules.json", "{\"plan\": {\"profile\": \"night\"}}\n");
+}
+
+/// `ns verb args` in `fixture`: its output, its errors and its exit code.
+pub fn native(fixture: &Fixture, verb: &str, args: &[&str]) -> (String, String, i32) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .arg(verb)
+        .args(args)
+        .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root());
+    run(command, fixture, None)
+}
+
 /// The plugin folder of the repository, resolved.
 pub fn plugin_root() -> PathBuf {
     nightshift_infra::paths::resolved(

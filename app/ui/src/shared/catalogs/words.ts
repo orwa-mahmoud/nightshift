@@ -20,6 +20,9 @@ export const FACT_NAMES = [
 export type FactName = (typeof FACT_NAMES)[number];
 export const isFactName = (value: string): value is FactName => (FACT_NAMES as readonly string[]).includes(value);
 
+/** The fact that gives a label its colour. */
+export const COLOUR_FACT = "color";
+
 /** What a profile can say of each permission. */
 const PERMISSION_CHOICES = [PERMISSION_WORDS.allow, PERMISSION_WORDS.deny, PERMISSION_WORDS.project] as const;
 
@@ -42,4 +45,13 @@ export const choicesOf = (name: string): readonly FactChoice[] | null => (name i
 export const useCatalogTitle = () => {
   const { t } = useTranslation(NAMESPACES.catalogs);
   return (name: string): string => (isCatalogName(name) ? t(`names.${name}`) : name);
+};
+
+/** A fact's name and value in the person's words; one the page has no words for shows as written. */
+export const useFactWords = () => {
+  const { t } = useTranslation(NAMESPACES.catalogs);
+  return {
+    name: (name: string): string => (isFactName(name) ? t(`facts.${name}`) : name),
+    value: (value: string): string => (isFactChoice(value) ? t(`factValues.${value}`) : value),
+  };
 };

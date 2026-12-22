@@ -1,18 +1,19 @@
 import type { Catalog, CatalogChange, CatalogEntry, CatalogGroup, CatalogScope } from "@contracts/catalogs";
-import { CATALOG_ACTIONS, CATALOG_SCOPES } from "@contracts/catalogs";
+import { CATALOG_ACTIONS, CATALOG_SCOPES, PROFILE_PICKS, PROFILES_CATALOG } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
 import { shortNameOf } from "@core/short-name";
 import { Button, Group, Select, Stack, Text, TextInput } from "@mantine/core";
+import { useCatalogChange } from "@shared/catalogs/api";
+import { Refusal } from "@shared/catalogs/Refusal";
+import { type CatalogPlace, DEFAULT_SCOPE, scopeOf, scopesFor } from "@shared/catalogs/scopes";
+import { ScopeSelect } from "@shared/catalogs/ScopeSelect";
 import { Dialog } from "@shared/ui/Dialog";
 import { usePlans } from "@shared/plans/use-plans";
-import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useCatalogChange } from "./api";
-import { Refusal } from "./Refusal";
-import { type CatalogPlace, DEFAULT_SCOPE, folderTitle, joinKey, leafOf, parentOf, scopeOf, scopesFor } from "./tree";
-import { ScopeSelect } from "./ScopeSelect";
+import { ProjectSelect, useChosenProject } from "./ProjectSelect";
+import { folderTitle, joinKey, leafOf, parentOf } from "./tree";
 
 /** A change the page asks about before making it. */
 export type Ask =
@@ -31,6 +32,8 @@ const TOP = "/";
 interface Props {
   readonly place: CatalogPlace;
   readonly catalog: Catalog;
+  /** Every catalog the page read, the profiles among them. */
+  readonly catalogs: readonly Catalog[];
   readonly ask: Ask;
   readonly onClose: () => void;
   /** Called once the change is made, with the key the thing now has when it has one. */
@@ -118,14 +121,23 @@ const foldersFor = (t: CatalogsT, catalog: Catalog, ask: Ask, key: string): { va
 /** The confirm button's words: what it does. An entry that comes with Nightshift is hidden, not deleted. */
 const confirmLabelOf = (t: CatalogsT, ask: Ask, shipped: boolean): string => (shipped ? t("dialog.hideInstead") : t(`dialog.confirm.${ask.kind}`));
 
+/** The titles of the profiles that name what `ask` takes from its place, when nothing answers there afterwards. */
+const profilesLeftWithout = (catalogs: readonly Catalog[], catalog: Catalog, ask: Ask, shipped: boolean): readonly string[] => {
+  const pick = PROFILE_PICKS.find((each) => each.catalog === catalog.name);
+  const leaves = ask.kind === "moveFolder" || ((ask.kind === "moveEntry" || (ask.kind === "deleteEntry" && !shipped)) && ask.entry.replaced.length === 0);
+  if (pick === undefined || !leaves) return [];
+  const key = subjectKey(ask);
+  const isTaken = (named: string) => named === key || (ask.kind === "moveFolder" && named.startsWith(`${key}/`));
+  const profiles = catalogs.find((each) => each.name === PROFILES_CATALOG)?.entries ?? [];
+  return profiles.filter((profile) => profile.facts.some((fact) => fact.name === pick.fact && isTaken(fact.value))).map((profile) => profile.title);
+};
+
 /** One question before a change: where a new or moved thing goes, which plan takes an item, or whether to delete. */
-export const ChangeDialog = ({ place, catalog, ask, onClose, onDone }: Readonly<Props>) => {
+export const ChangeDialog = ({ place, catalog, catalogs, ask, onClose, onDone }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
-  const projects = useProjects();
-  const ready = readyProjects(projects.data);
-  // An item goes into a project's plan: the page's project, or, on the catalogs every project reads, the one chosen here.
-  const [chosenProject, setChosenProject] = useState<string | null>(place);
-  const planProject = chosenProject ?? ready[0]?.id ?? null;
+  // An item goes into a project's plan: the page's project, or, on the catalogs every project reads, the one chosen in the dialog.
+  const chosen = useChosenProject(place);
+  const planProject = chosen.projectId;
   const send = useCatalogChange(ask.kind === "use" ? planProject : place, catalog.name);
   const plans = usePlans(planProject, ask.kind === "use");
   const key = subjectKey(ask);
@@ -141,6 +153,7 @@ export const ChangeDialog = ({ place, catalog, ask, onClose, onDone }: Readonly<
   const [plan, setPlan] = useState("");
   const shipped = ask.kind === "deleteEntry" && scopeOf(ask.entry.source) === null;
   const target = joinKey(inside, name.trim());
+  const leftWithout = profilesLeftWithout(catalogs, catalog, ask, shipped);
 
   const placed = ask.kind === "newFolder" || ask.kind === "newEntry" || ask.kind === "moveEntry" || ask.kind === "moveFolder" || ask.kind === "copy";
   const titled = ask.kind === "newFolder" || ask.kind === "newEntry" || ask.kind === "copy";
@@ -189,9 +202,7 @@ export const ChangeDialog = ({ place, catalog, ask, onClose, onDone }: Readonly<
               />
             </>
           )}
-          {ask.kind === "use" && place === null && (
-            <Select label={t("dialog.project")} value={planProject} onChange={setChosenProject} data={ready.map((project) => ({ value: project.id, label: project.name }))} allowDeselect={false} searchable />
-          )}
+          {ask.kind === "use" && place === null && <ProjectSelect label={t("dialog.project")} chosen={chosen} />}
           {ask.kind === "use" && (
             <TextInput
               label={t("dialog.plan")}
@@ -211,6 +222,7 @@ export const ChangeDialog = ({ place, catalog, ask, onClose, onDone }: Readonly<
           )}
           {ask.kind === "deleteEntry" && <Text size="sm">{shipped ? t("dialog.deleteShippedBody") : t("dialog.deleteEntryBody", { scope: t(`scopes.${scopeOf(ask.entry.source) ?? CATALOG_SCOPES.team}`) })}</Text>}
           {ask.kind === "deleteFolder" && <Text size="sm">{t("dialog.deleteFolderBody")}</Text>}
+          {leftWithout.length > 0 && <Text size="sm">{t("dialog.namedBy", { profiles: leftWithout.join(", ") })}</Text>}
           <Refusal error={send.error} />
           <Group justify="flex-end" gap="xs">
             <Button variant="default" onClick={onClose}>

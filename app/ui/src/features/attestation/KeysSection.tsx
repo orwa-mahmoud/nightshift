@@ -13,6 +13,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { refreshAttestation, sendKeyChange, useKeys } from "./api";
 import { useProblemOf } from "./DisputeForm";
+import { useActionName } from "./action-names";
 import { type KeyEditing, KeyForm } from "./KeyForms";
 import { isLive } from "./verification";
 
@@ -44,6 +45,7 @@ const trustOf = (t: AttestationT, rosterKey: RosterKey): string => {
 const KeyCard = ({ rosterKey, onEdit }: Readonly<{ rosterKey: RosterKey; onEdit: (editing: KeyEditing) => void }>) => {
   const { t } = useTranslation(NAMESPACES.attestation);
   const format = useFormat();
+  const nameOf = useActionName();
   const live = isLive(rosterKey);
   const { grant, authorizedBy } = rosterKey;
   const authorization = authorizationOf(t, authorizedBy);
@@ -87,7 +89,7 @@ const KeyCard = ({ rosterKey, onEdit }: Readonly<{ rosterKey: RosterKey; onEdit:
         {rosterKey.replacedBy !== null && <Text size="xs">{t("keys.replacedBy", { keyId: rosterKey.replacedBy })}</Text>}
         {grant !== null && (
           <Text size="xs">
-            {t("keys.grant", { list: grant.actions.join(", ") })} {grant.until === null ? t("keys.grantUntilRevoked") : t("keys.grantUntil", { at: format.dateTime(grant.until) })}
+            {t("keys.grant", { list: grant.actions.map(nameOf).join(", ") })} {grant.until === null ? t("keys.grantUntilRevoked") : t("keys.grantUntil", { at: format.dateTime(grant.until) })}
           </Text>
         )}
         {live && (
@@ -151,7 +153,7 @@ export const KeysSection = ({ projectId, first = false }: Readonly<{ projectId: 
           <Text size="sm">{t("keys.intro")}</Text>
         )}
         <Group gap="xs">
-          <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => { open({ op: "register" }); }}>
+          <Button size="xs" leftSection={<IconPlus size={14} />} disabled={keys.data === undefined} onClick={() => { open({ op: "register" }); }}>
             {t("keys.register")}
           </Button>
           {!first && (
@@ -165,8 +167,8 @@ export const KeysSection = ({ projectId, first = false }: Readonly<{ projectId: 
         </QueryState>
       </Stack>
       <Dialog opened={editing !== null} onClose={close} title={editing === null ? "" : t(TITLE_KEYS[editing.op])}>
-        {editing !== null && (
-          <KeyForm editing={editing} busy={change.isPending} problem={problemOf(change.error)} onSend={(next) => { change.mutate(next, { onSuccess: close }); }} onCancel={close} />
+        {editing !== null && keys.data !== undefined && (
+          <KeyForm editing={editing} projectId={projectId} person={keys.data.person} busy={change.isPending} problem={problemOf(change.error)} onSend={(next) => { change.mutate(next, { onSuccess: close }); }} onCancel={close} />
         )}
       </Dialog>
     </Section>

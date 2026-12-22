@@ -441,7 +441,8 @@
       "title": "Start a new plan",
       "profile": "Profile",
       "contract": "Plan contract",
-      "items": "Plan item template"
+      "items": "Plan item template",
+      "missing": "This profile names a template that is not in the catalog, so the plan takes another."
     },
     "picks": "Start it with the plan contract {{contract}} and the plan item template {{itemTemplate}}: pass them to ns plan-new as --contract and --item-template.",
     "pickedProfile": "With the profile {{profile}}: pass it to ns plan-new as --profile.",
@@ -455,6 +456,20 @@
       "about": "Name it, then add its items one by one. An agent can still help later.",
       "name": "Name of the plan",
       "go": "Create the plan"
+    },
+    "find": {
+      "title": "Let an agent find the work",
+      "about": "It looks through the ready shifts for what suits this project and puts together a shift for the hours you give it. It shows you the shift before starting it.",
+      "ownProfile": "What is chosen above is for a plan: this shift takes the project's own profile.",
+      "sought": "What it looks for",
+      "anything": "Anything that helps",
+      "quality": "Quality only",
+      "hours": "For how many hours",
+      "go": "Find the work",
+      "message": {
+        "anything": "Use the Nightshift Hunt skill to improve this project. Hours: {{hours}}. Show me the shift before you start it.",
+        "quality": "Use the Nightshift Quality skill to clear this project's quality debt. Hours: {{hours}}. Show me the shift before you start it."
+      }
     }
   },
   "pick": {

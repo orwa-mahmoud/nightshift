@@ -7,7 +7,7 @@ use std::path::Path;
 
 use regex::Regex;
 
-use crate::support::{compare_hook, Fixture, HookCall};
+use crate::support::{compare_hook, native_hook, profile_of_missing_entries, Fixture, HookCall};
 
 fn normal(t: &str) -> String {
     let t = Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{5,8}( \(UTC[+-][0-9:]+\))?")
@@ -269,5 +269,40 @@ fn the_pulse_reads_usage_on_each_host() {
             env: &x,
         },
         &normal,
+    );
+}
+
+#[test]
+fn an_item_is_told_when_the_profile_names_a_receipt_template_no_catalog_holds() {
+    let env = claude;
+    let p = payload("s1");
+    let started = |name: &str, item: &str| {
+        let f = Fixture::new(name);
+        armed(&f);
+        profile_of_missing_entries(&f);
+        f.file(
+            "shifts/night/punch-list.md",
+            &format!("# Punch List — night\n\n## Items\n\n- [ ] **1. Open one.** <!-- id: aa11 -->\n{item}"),
+        );
+        let (reply, _, _) = native_hook(
+            &f,
+            &HookCall {
+                host: "claude",
+                hook: "pulse",
+                payload: &p,
+                env: &env,
+            },
+        );
+        reply
+    };
+    let alone = started("pulse-profile-gone", "  - Do it.\n");
+    assert!(
+        alone.contains("the profile names the receipt template gone-receipt, which the receipts catalog does not hold, so sections: "),
+        "{alone}"
+    );
+    let both = started("pulse-both-gone", "  - Receipt: gone-too\n");
+    assert!(
+        both.contains("the item names the receipt template gone-too and the profile names the receipt template gone-receipt, which the receipts catalog does not hold, so sections: "),
+        "{both}"
     );
 }

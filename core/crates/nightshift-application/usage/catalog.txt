@@ -33,6 +33,7 @@ save    checks the text in FILE against what Nightshift reads from an entry of t
         `problem<TAB>line<TAB>what`, the line empty for a part the entry lacks.
 hide    takes KEY, or every entry under the folder KEY, out of what catalog-index lists: for
         the team, or with --for me for you alone. The entry stays where it is; show undoes it.
+        An entry hidden with its folder is shown by showing the folder.
 delete  removes the entry KEY of that folder, after which a shipped entry at the same key is
         in force again; --folder removes the folder KEY once it holds no entry. A shipped entry
         cannot be deleted: hide it.

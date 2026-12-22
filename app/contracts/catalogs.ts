@@ -209,6 +209,8 @@ export interface ProfileUse {
   readonly id: string;
   readonly name: string;
   readonly profile: string | null;
+  /** The profiles the project's own catalog holds, by key. At such a key it uses its own, never the person's or the shipped one. */
+  readonly own: readonly string[];
 }
 
 export interface ProfileUsesResponse {

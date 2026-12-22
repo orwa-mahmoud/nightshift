@@ -1,10 +1,13 @@
 import { ERROR_CODES } from "@contracts/api";
 import type { Catalog, CatalogEntry, CatalogGroup, CatalogsResponse } from "@contracts/catalogs";
 import { CATALOG_REFUSALS, CATALOG_SCOPES, CATALOG_SOURCES } from "@contracts/catalogs";
+import { CHAT_PATHS } from "@contracts/chat";
 import { ActionCatalog } from "@shared/catalog/catalog";
+import { SETTINGS_PATH } from "@shared/more-pages";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { agentOf, overviewOf } from "../../../test/agents";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { CatalogsPage } from "./CatalogsPage";
@@ -48,6 +51,8 @@ const ALL: CatalogsResponse = { catalogs: [SHIFTS, { ...SHIFTS, name: "evidence"
 
 const TEXT = "# House lint — the team's linter\n\n## Detect\n\nA lint config at the top level.\n\nMatch: stack\n";
 
+const SHIFT_TEXT = "# Tidy — finite — clear the bench\n\n## When to use\n\nAfter a release.\n\n## For the agent\n\nNever pick it for a notes folder.\n";
+
 /** Answers the page's reads and records each change it sends; `refuse` answers a change instead of accepting it. */
 const serve = (refuse?: (body: unknown) => Response | null, all: CatalogsResponse = ALL) => {
   const sent: unknown[] = [];
@@ -62,23 +67,35 @@ const serve = (refuse?: (body: unknown) => Response | null, all: CatalogsRespons
     if (url.includes("/entry?")) {
       const key = new URL(url, "http://app").searchParams.get("key") ?? "";
       read.push(key);
-      const found = GATES.entries.find((candidate) => candidate.key === key) ?? SHIFTS.entries.find((candidate) => candidate.key === key);
+      const found = all.catalogs.flatMap((each) => each.entries).find((candidate) => candidate.key === key);
       if (key === "house/broken") {
         return Response.json({ catalog: "gates", entry: entry(key, { source: CATALOG_SOURCES.team, title: "Broken" }), text: "# Broken\n\nMatch: sometimes\n", problems: GATES.problems });
       }
       if (found === undefined) return new Response(JSON.stringify({ error: ERROR_CODES.notFound }), { status: 404 });
-      return Response.json({ catalog: "gates", entry: found, text: TEXT.replace("House lint", found.title), problems: [] });
+      return Response.json({ catalog: "gates", entry: found, text: key === "tidy" ? SHIFT_TEXT : TEXT.replace("House lint", found.title), problems: [] });
     }
     if (url.endsWith("/plans")) return Response.json({ plans: [] });
-    if (url.endsWith("/api/agents")) return Response.json({ hosts: [], titles: {} });
+    if (url.endsWith("/api/agents")) return Response.json(overviewOf(["claude"]));
+    if (url.endsWith("/api/agents/claude")) return Response.json(agentOf("claude"));
+    if (url.startsWith(CHAT_PATHS.sessions)) {
+      if (method === "POST") sent.push(body);
+      return Response.json(method === "POST" ? { id: "s1" } : { hosts: ["claude"], sessions: [] });
+    }
     return new Response(null, { status: 404 });
   });
   return { sent, read };
 };
 
-const show = async (catalog = new ActionCatalog()) => {
-  const router = createMemoryRouter([{ path: "/", element: <CatalogsPage /> }], { initialEntries: ["/?catalog=gates"] });
+/** Stands for the settings page: says which address the app went to. */
+const WentToSettings = () => <p data-testid="went-to">{useLocation().search}</p>;
+
+const showAt = (at: string, catalog = new ActionCatalog()) => {
+  const router = createMemoryRouter([{ path: "/", element: <CatalogsPage /> }, { path: SETTINGS_PATH, element: <WentToSettings /> }], { initialEntries: [at] });
   renderWithProviders(<RouterProvider router={router} />, { catalog });
+};
+
+const show = async (catalog = new ActionCatalog()) => {
+  showAt("/?catalog=gates", catalog);
   await screen.findByTestId("catalog-tree");
   return catalog;
 };
@@ -207,8 +224,31 @@ describe("the catalogs page", () => {
     fireEvent.change(form.getByRole("textbox", { name: "Text of Detect" }), { target: { value: "\nMatch: stack\n" } });
     fireEvent.click(form.getByRole("button", { name: "Save" }));
     await waitFor(() => { expect(sent).toHaveLength(1); });
-    expect(sent[0]).toEqual({ action: "save", scope: CATALOG_SCOPES.team, key: "house/lint", title: "Lint", description: "the team's linter", facts: {}, text: "# Lint\n\n## Detect\n\nMatch: stack\n" });
+    expect(sent[0]).toEqual({ action: "save", scope: CATALOG_SCOPES.team, key: "house/lint", title: "Lint", description: "the team's linter", facts: {}, text: "# House lint — the team's linter\n\n## Detect\n\nMatch: stack\n" });
     await waitFor(() => { expect(screen.queryByTestId("entry-form")).toBeNull(); });
+  });
+
+  it("starts a hunt from a ready shift for the project the person names", async () => {
+    const { sent } = serve();
+    showAt("/?catalog=shifts");
+    const view = await openEntry("Tidy");
+    fireEvent.click(view.getByRole("button", { name: "Start a hunt from it" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Hunt from Tidy" }));
+    await waitFor(() => { expect(dialog.getByRole("combobox", { name: "Project" })).toHaveValue("harbor"); });
+    fireEvent.click(dialog.getByRole("button", { name: "Start the conversation" }));
+    await waitFor(() => { expect(sent).toEqual([{ host: "claude", purpose: "plan", projectId: PROJECT }, { text: expect.stringMatching(/Hunt.*`tidy`/) as string }]); });
+    expect(await view.findByRole("status")).toBeInTheDocument();
+  });
+
+  it("leaves the agent's own lines off a shift's page, and keeps them in its form", async () => {
+    serve();
+    await show();
+    fireEvent.click(screen.getAllByTestId("catalog-kind")[0] ?? document.body);
+    const view = await openEntry("Tidy");
+    expect(view.getByText("After a release.")).toBeInTheDocument();
+    expect(view.queryByText("Never pick it for a notes folder.")).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Edit" }));
+    expect(within(await screen.findByTestId("entry-form")).getByRole("textbox", { name: "Text of For the agent" })).toHaveValue("\nNever pick it for a notes folder.\n");
   });
 
   it("refuses a broken edit with the problem and its line, and keeps the form open", async () => {
@@ -310,5 +350,45 @@ describe("the catalogs page", () => {
     expect(keys.sort()).toEqual(["catalogs.change", "catalogs.delete", "catalogs.list", "catalogs.open"]);
     await catalog.execute({ key: "catalogs.change", args: { catalog: "gates", action: "copy", scope: "me", key: "languages/go" }, idempotencyKey: "t1", byPerson: true });
     expect(sent).toEqual([{ action: "copy", scope: CATALOG_SCOPES.person, key: "languages/go" }]);
+  });
+
+  describe("with profiles, which Settings holds", () => {
+    const RECEIPT = entry("house", { title: "House receipt", source: CATALOG_SOURCES.person });
+    const WITH_PROFILES: CatalogsResponse = {
+      catalogs: [
+        GATES,
+        { ...SHIFTS, name: "receipts", ready: false, entries: [RECEIPT] },
+        { ...SHIFTS, name: "profiles", ready: false, entries: [entry("night-work", { title: "Night work", facts: [{ name: "receipt", value: "house" }] })] },
+      ],
+    };
+
+    it("lists none of them, and a link to them goes to Settings", async () => {
+      serve(undefined, WITH_PROFILES);
+      await show();
+      expect(screen.getAllByTestId("catalog-kind").map((kind) => kind.getAttribute("data-catalog"))).toEqual(["gates", "receipts"]);
+      cleanup();
+      showAt("/?catalog=profiles");
+      expect(await screen.findByTestId("went-to")).toHaveTextContent("?section=profiles");
+    });
+
+    it("finds one by its words, and opens it in Settings for a person and for an agent", async () => {
+      serve(undefined, WITH_PROFILES);
+      await show();
+      fireEvent.change(screen.getByRole("textbox", { name: "Search every catalog" }), { target: { value: "night" } });
+      fireEvent.click(await screen.findByRole("button", { name: "Open Night work" }));
+      expect(await screen.findByTestId("went-to")).toHaveTextContent("?section=profiles&profile=night-work");
+      cleanup();
+      const catalog = await show();
+      await catalog.execute({ key: "catalogs.open", args: { catalog: "profiles", key: "night-work" }, idempotencyKey: "t2", byPerson: true });
+      expect(await screen.findByTestId("went-to")).toHaveTextContent("?section=profiles&profile=night-work");
+    });
+
+    it("says which profiles are left without a template before it is deleted", async () => {
+      serve(undefined, WITH_PROFILES);
+      await show();
+      fireEvent.click(screen.getAllByTestId("catalog-kind")[1] ?? document.body);
+      fireEvent.click(await chooses(await openEntry("House receipt"), "House receipt", "Delete"));
+      expect(await screen.findByRole("dialog", { name: "Delete House receipt?" })).toHaveTextContent("Night work");
+    });
   });
 });

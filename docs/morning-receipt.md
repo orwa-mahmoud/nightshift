@@ -19,8 +19,10 @@ renders it again on demand, and `/nightshift:archive` files it with the shift.
 
 The page opens with a `Receipts:` line linking the index, `[index](./README.md)`. Directly under
 that, a `Policy record:` line names `accepted`, `absent — the shift wrote no policy`, or
-`malformed — the policy file is present but unreadable or fails the schema`. Each section below
-carries its `handoff.sections` id in brackets.
+`malformed — the policy file is present but unreadable or fails the schema`. When the profile in
+force names a morning report its catalog does not hold, a `Morning report:` line follows with the
+name, and the usual sections are shown. Each section below carries its `handoff.sections` id in
+brackets.
 
 1. **How it ended** (`shift`) — the shift id, host, and work target; when it started and ended, in your
    local time with its offset; how it ended (done, a stop-work order, quitting time, or a

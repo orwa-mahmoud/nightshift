@@ -132,7 +132,7 @@ With no shift armed, write through the existing commands, and nothing else:
   `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" set-rule plan.profile <key> --scope project`, or `--unset`
   to go back to the recommended entries and the rules' permissions; a waiting plan takes its own
   with `ns plan-settings --plan <name> --profile <key>`. Make or change one as any catalog entry,
-  below.
+  below; in the app the owner does it in Settings, under Profiles.
 - **A new catalog entry or template** — `ns catalog new --catalog <catalog> --key <key>` starts
   the entry from the template in force in the project's folder (`ns path catalog-<catalog>`), and
   with `--for me` in the user folder for every project. The key is the entry's path below that

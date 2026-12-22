@@ -104,6 +104,8 @@ export interface RosterKey {
 }
 
 export interface KeysResponse {
+  /** The name the person signs with in every project; null until they register a first key. */
+  readonly person: string | null;
   readonly keys: readonly RosterKey[];
 }
 

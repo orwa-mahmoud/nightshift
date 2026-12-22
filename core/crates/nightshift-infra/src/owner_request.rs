@@ -130,13 +130,16 @@ fn read(at: &Path) -> Option<Value> {
     serde_json::from_str(&fs::read_to_string(at).ok()?).ok()
 }
 
+/// The app's conversation this process's agent answers in; `None` when the app did not start it.
+#[must_use]
+pub fn app_conversation() -> Option<String> {
+    std::env::var(CHAT_ENV).ok().filter(|id| !id.is_empty())
+}
+
 /// The conversation a hook or a command of this process belongs to: the app's when the app
 /// started its agent, else the host's `session`.
 fn conversation(session: &str) -> String {
-    std::env::var(CHAT_ENV)
-        .ok()
-        .filter(|id| !id.is_empty())
-        .map_or_else(|| session.to_owned(), |id| chat(&id))
+    app_conversation().map_or_else(|| session.to_owned(), |id| chat(&id))
 }
 
 /// The name the app's conversation `id` is kept under.

@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use crate::support::{compare_writes, project_args, Fixture};
+use crate::support::{compare_writes, native, profile_of_missing_entries, project_args, Fixture};
 
 const T0: i64 = 1_797_000_000;
 
@@ -201,4 +201,28 @@ fn refusals_match_the_shell() {
         |_| {},
         |p| vec!["--project".into(), p.join("gone").display().to_string()],
     );
+}
+
+#[test]
+fn the_page_says_when_the_profile_names_a_report_no_catalog_holds() {
+    let f = Fixture::new("mr-profile-gone");
+    site(&f);
+    profile_of_missing_entries(&f);
+    let project = f.project.display().to_string();
+    let page = |view: &str| {
+        native(
+            &f,
+            "morning-receipt",
+            &["--project", &project, "--view", view],
+        )
+        .0
+    };
+    let artifact = page("artifact");
+    assert!(
+        artifact.contains("- Morning report: the profile names gone-report, "),
+        "{artifact}"
+    );
+    assert!(artifact.contains("\n## How it ended\n"), "{artifact}");
+    // A view with sections of its own takes none from the profile, so there is nothing to say.
+    assert!(!page("reviewer").contains("gone-report"));
 }

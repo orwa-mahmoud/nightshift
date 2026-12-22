@@ -40,6 +40,13 @@ fn source_of(label: &str) -> &'static str {
     }
 }
 
+/// Whether the source called `label` is the project's: its team's folder, or one its rules name.
+pub(super) fn is_projects(label: &str) -> bool {
+    ["team", "folder"]
+        .map(|s| value("CATALOG_SOURCES", s))
+        .contains(&source_of(label))
+}
+
 fn sources_of(labels: &str) -> Vec<&'static str> {
     labels
         .split(", ")

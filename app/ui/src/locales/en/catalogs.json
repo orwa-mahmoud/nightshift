@@ -124,6 +124,7 @@
     "move": "Move or rename",
     "hide": "Hide",
     "show": "Show again",
+    "showFolder": "Show its whole folder again",
     "delete": "Delete",
     "use": "Put into a plan",
     "hunt": "Start a hunt from it",
@@ -164,6 +165,7 @@
     "useEntry": "Put {{title}} into a plan",
     "deleteEntry": "Delete {{title}}?",
     "deleteEntryBody": "Its file is removed from {{scope}}. If Nightshift ships an entry at the same place, that one is used again.",
+    "namedBy": "Profiles that name it: {{profiles}}. Until another is chosen for them in Settings, they use the recommended one, or a project's own.",
     "deleteShipped": "Hide {{title}}?",
     "deleteShippedBody": "This entry comes with Nightshift, so it cannot be deleted. It can be hidden, and shown again later.",
     "deleteFolder": "Delete the folder {{title}}?",
@@ -189,12 +191,14 @@
     "refused": "Nightshift did not make the change: {{detail}}"
   },
   "done": {
-    "used": "Added to the plan {{plan}}.",
-    "huntStarted": "An agent is composing the shift. Its conversation is open in the panel.",
-    "needsAgent": "No agent with the Nightshift plugin is installed, so a hunt cannot start from the app. Install one from the Agents page."
+    "used": "Added to the plan {{plan}}."
   },
   "hunt": {
-    "message": "Use the Nightshift Hunt skill to compose a shift for this project from the catalog entry `{{key}}`. Show me the shift before you start it."
+    "title": "Hunt from {{title}}",
+    "go": "Start the conversation",
+    "message": "Use the Nightshift Hunt skill to compose a shift for this project from the catalog entry `{{key}}`. Show me the shift before you start it.",
+    "started": "An agent is composing the shift. Its conversation is open in the panel.",
+    "needsAgent": "No agent with the Nightshift plugin is installed, so a hunt cannot start from the app. Install one from the Agents page."
   },
   "pluginMissing": "The catalogs come with the Nightshift plugin, and no copy of it is installed. Install it from the Agents page.",
   "page": {

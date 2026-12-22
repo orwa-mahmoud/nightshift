@@ -348,23 +348,24 @@ fn bullet<'a>(block: &'a str, field: &str) -> Option<&'a str> {
 
 /// The receipt template an item that names none follows, and whose it is: the owner's
 /// `receipts.templatePath`, else the receipt the profile in force picks; empty when neither names
-/// one, so the shipped sections are written.
-fn shift_receipt_template(site: &Site) -> (String, &'static str) {
+/// one, so the shipped sections are written. A key the receipts catalog does not hold is named in
+/// `unheld`.
+fn shift_receipt_template(site: &Site, unheld: &mut Vec<String>) -> (String, &'static str) {
     let owner = receipts(site, "templatePath");
     if !owner.is_empty() {
         return (owner, "the owner's template");
     }
-    crate::profile::project_pick(site, "receipts", "ns pulse")
-        .and_then(|key| crate::catalog::entry_in_force(site, "receipts", &key))
-        .map_or_else(
-            || (String::new(), "the owner's template"),
-            |file| {
-                (
-                    file.to_string_lossy().into_owned(),
-                    "the profile's receipt template",
-                )
-            },
-        )
+    match crate::profile::project_entry(site, "receipts", "ns pulse") {
+        Some((_, Some(file))) => (
+            file.to_string_lossy().into_owned(),
+            "the profile's receipt template",
+        ),
+        Some((key, None)) => {
+            unheld.push(format!("the profile names the receipt template {key}"));
+            (String::new(), "the owner's template")
+        }
+        None => (String::new(), "the owner's template"),
+    }
 }
 
 /// The approach clause on an item-start notice: the sections to write, or the template to follow
@@ -393,24 +394,29 @@ fn receipt_sections(site: &Site, label: &str) -> String {
         .as_deref()
         .and_then(|b| bullet(b, "Receipt"))
         .filter(|key| !key.is_empty());
-    let mut out = String::new();
-    let (template, whose) = match named.map(|key| {
-        (
-            key,
-            crate::catalog::entry_in_force(site, "receipts", key)
-                .map(|f| f.to_string_lossy().into_owned()),
-        )
-    }) {
-        Some((_, Some(file))) => (file, "the item's receipt template"),
-        Some((key, None)) => {
-            nightshift_domain::put!(
-                out,
-                "the item names the receipt template {key}, which the receipts catalog does not hold, so "
-            );
-            shift_receipt_template(site)
+    let mut unheld = Vec::new();
+    let held = named.and_then(|key| {
+        let file = crate::catalog::entry_in_force(site, "receipts", key);
+        if file.is_none() {
+            unheld.push(format!("the item names the receipt template {key}"));
         }
-        None => shift_receipt_template(site),
+        file
+    });
+    let (template, whose) = match held {
+        Some(file) => (
+            file.to_string_lossy().into_owned(),
+            "the item's receipt template",
+        ),
+        None => shift_receipt_template(site, &mut unheld),
     };
+    let mut out = String::new();
+    if !unheld.is_empty() {
+        nightshift_domain::put!(
+            out,
+            "{}, which the receipts catalog does not hold, so ",
+            unheld.join(" and ")
+        );
+    }
     if template.is_empty() {
         if folder.is_empty() {
             out.push_str("sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Check it yourself · Outputs · Parked decisions and snags.");

@@ -4,10 +4,11 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::slice;
 
 use nightshift_domain::catalog as cat;
 
-use crate::catalog::{blocked, hidden_in, order_in, HIDDEN_FILE, ORDER_FILE};
+use crate::catalog::{blocked, hidden_in, hides, order_in, HIDDEN_FILE, ORDER_FILE};
 use crate::state_dir::{is_plain_file, is_plain_folder};
 
 /// Why a change was not made.
@@ -232,10 +233,18 @@ pub fn delete(dir: &Path, key: &str, folder: bool) -> Result<PathBuf, Stop> {
 /// Hide `key` in `dir`'s list, or show it again. Answers whether the list changed.
 ///
 /// # Errors
-/// The key is malformed, or the list cannot be written.
+/// The key is malformed, a folder above the key to show is hidden, or the list cannot be written.
 pub fn set_hidden(dir: &Path, key: &str, hide: bool) -> Result<bool, Stop> {
     checked(key)?;
     let mut list = hidden_in(dir);
+    if !hide {
+        if let Some(folder) = list
+            .iter()
+            .find(|h| *h != key && hides(slice::from_ref(h), key))
+        {
+            return refused(format!("the folder {folder} hides {key}; show {folder}"));
+        }
+    }
     let listed = list.iter().any(|k| k == key);
     if listed == hide {
         return Ok(false);

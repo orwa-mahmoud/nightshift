@@ -7,6 +7,8 @@ that list is clear. Quality uses this entry in either launch mode: Review first 
 and waits for an explicit disposition; Run directly composes, arms, and works the findings without
 a second pause.
 
+## For the agent
+
 Write receipts from `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/receipts/cycle-specialist-evidence.md`.
 The model writes the receipt. Unparsed tool output is `unavailable`, never "no findings".
 If present, `ns normalize-output` turns a supported tool format into one compact

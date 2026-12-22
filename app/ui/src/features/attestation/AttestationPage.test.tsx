@@ -1,6 +1,7 @@
 import type { ActionPayload, KeyChange, RosterKey, Verification, VerifiedAction } from "@contracts/attestation";
 import { ATTESTATION_PATHS, VERIFICATIONS } from "@contracts/attestation";
 import { PERSON_CLICK_HEADER, REQUESTER } from "@contracts/delegation";
+import { PLAN_PATHS } from "@contracts/plans";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { fillPath } from "@shared/api/paths";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -66,6 +67,7 @@ let actions: VerifiedAction[];
 let alerts: VerifiedAction[];
 let keys: RosterKey[];
 let missingHistory: string[];
+let required: string[];
 let sent: StubRequest[];
 
 const open = (catalog = new ActionCatalog()) => {
@@ -100,6 +102,7 @@ describe("the signatures page", () => {
     alerts = [];
     keys = [];
     missingHistory = [];
+    required = [];
     sent = [];
     stubFetch((request) => {
       const { url, method } = request;
@@ -116,7 +119,8 @@ describe("the signatures page", () => {
       if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: PROJECT, name: "harbor", path: "/work/harbor", state: "ready" }] });
       if (url === path(ATTESTATION_PATHS.verify)) return json({ actions, missingHistory, incomplete: true });
       if (url === path(ATTESTATION_PATHS.alerts)) return json({ actions: alerts });
-      if (url === path(ATTESTATION_PATHS.keys)) return json({ keys });
+      if (url === path(ATTESTATION_PATHS.keys)) return json({ person: keys.find((key) => key.mine)?.person ?? null, keys });
+      if (url === path(PLAN_PATHS.settings)) return json({ settings: [{ name: "signing.require", value: required }] });
       if (url === "/api/chat/sessions") return json({ hosts: ["claude"], sessions: [{ id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "chat", projectId: null, shiftId: null, title: "Release helper", state: "idle", createdAt: "2026-12-13T08:00:00Z" }] });
       return json({ settings: {}, hasOwnBackground: false });
     });
@@ -226,7 +230,7 @@ describe("the signatures page", () => {
     await waitFor(() => { expect(keyChanges()).toHaveLength(4); });
 
     expect(keyChanges()).toEqual([
-      { op: "register", label: "work laptop" },
+      { op: "register", label: "work laptop", person: keyOf("k1").person },
       { op: "rotate", keyId: "k1" },
       { op: "revoke", keyId: "k1" },
       { op: "revoke", keyId: "k1", uncertainSince: new Date("2026-12-10T08:30").toISOString() },
@@ -237,9 +241,16 @@ describe("the signatures page", () => {
   it("says what signing is for and offers the first key while nothing is signed", async () => {
     open();
     await userEvent.click(await screen.findByRole("button", { name: "Register this device's key" }));
-    expect(await screen.findByTestId("key-form")).toHaveAttribute("data-op", "register");
+    const form = await screen.findByTestId("key-form");
+    expect(form).toHaveAttribute("data-op", "register");
     expect(screen.queryByTestId("alerts")).toBeNull();
     expect(screen.queryByRole("button", { name: "Grant an agent a key" })).toBeNull();
+    // The first key needs the name the person signs with.
+    await userEvent.type(within(form).getByRole("textbox", { name: /Name for this device/ }), "laptop");
+    expect(within(form).getByRole("button", { name: "Register" })).toBeDisabled();
+    await userEvent.type(within(form).getByRole("textbox", { name: /Your name/ }), "Sam");
+    await userEvent.click(within(form).getByRole("button", { name: "Register" }));
+    await waitFor(() => { expect(keyChanges()).toEqual([{ op: "register", label: "laptop", person: "Sam" }]); });
   });
 
   it("offers rotate and revoke only on the person's own keys, and says when trust reaches a key through another", async () => {
@@ -282,8 +293,9 @@ describe("the signatures page", () => {
     expect(sent[0]?.headers.get(PERSON_CLICK_HEADER)).toBe("1");
   });
 
-  it("grants an agent session a scoped key that needs at least one action", async () => {
+  it("grants an agent session a key for the names it signs under: Nightshift's, the rules' and one the person types", async () => {
     actions = [actionOf("a1", "verified")];
+    required = ["release.cut"];
     open();
     await cardOf("a1");
     await userEvent.click(await screen.findByRole("button", { name: "Grant an agent a key" }));
@@ -293,10 +305,13 @@ describe("the signatures page", () => {
     await userEvent.click(await within(form).findByRole("option", { name: "Release helper" }));
     expect(grant).toBeDisabled();
     await userEvent.click(within(form).getByLabelText(/Actions it may sign/, { selector: "input" }));
-    await userEvent.click(await within(form).findByRole("option", { name: "attestation.dispute" }));
+    await userEvent.click(await within(form).findByRole("option", { name: "Approve a plan" }));
     expect(grant).toBeEnabled();
+    await userEvent.click(await within(form).findByRole("option", { name: "release.cut" }));
+    await userEvent.type(within(form).getByLabelText(/Actions it may sign/, { selector: "input" }), "docs.publish");
+    await userEvent.click(await within(form).findByRole("option", { name: /docs\.publish/ }));
     await userEvent.click(grant);
-    await waitFor(() => { expect(keyChanges()).toEqual([{ op: "grant", agentSession: "s1", actions: ["attestation.dispute"], until: null }]); });
+    await waitFor(() => { expect(keyChanges()).toEqual([{ op: "grant", agentSession: "s1", actions: ["plan.approved", "release.cut", "docs.publish"], until: null }]); });
     expect(sent[0]?.headers.get(PERSON_CLICK_HEADER)).toBe("1");
   });
 

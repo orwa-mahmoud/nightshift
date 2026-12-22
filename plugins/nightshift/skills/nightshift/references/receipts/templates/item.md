@@ -2,9 +2,7 @@
 
 ## When to use
 
-The receipt each punch-list item leaves at `$SHIFT/receipts/<NN>-<slug>-<id>.md`, written as the item
-goes. Point `receipts.templatePath` at a copy of this entry, or at any other entry of this catalog,
-to change the shape every receipt takes.
+Every item of every shift, unless the item, its profile or its project names another template.
 
 ## Sections
 
