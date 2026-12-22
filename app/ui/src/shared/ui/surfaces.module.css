@@ -22,8 +22,8 @@
   background: var(--surface-solid);
 }
 
-/* Words in a language of their own, set in their own direction: they are cut at their own end and stay on the side the page is read from. */
+/* Words in a language of their own, set in their own direction: the box is as wide as they are, so it stays on the side the page is read from and the dots of a cut line stay inside it. */
 .ownWords {
-  text-align: -webkit-match-parent;
-  text-align: match-parent;
+  width: fit-content;
+  max-width: 100%;
 }

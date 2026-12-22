@@ -239,7 +239,7 @@ const ItemCompetitionCard = ({ projectId, shift, competition }: Readonly<{ proje
     <Paper withBorder radius="md" p="md" component="section" data-testid="item-competition" data-item={competition.itemId}>
       <Stack gap="sm">
         <Group justify="space-between" wrap="wrap" gap="xs">
-          <Text size="sm" fw={600}>
+          <Text size="sm" fw={600} dir="auto">
             {item === undefined ? competition.itemId : `${String(item.number)}. ${item.title}`}
           </Text>
           <Text size="xs" c="dimmed">
