@@ -315,7 +315,7 @@ fn a_draft_goes_back_on_the_list_only_when_its_plan_no_longer_holds_its_item() {
         out.contains("take the item out of Next week first"),
         "{out}"
     );
-    assert!(place.titles().is_empty());
+    assert_eq!(place.titles(), [] as [String; 0]);
 
     let list = place.read("plans/next-week/punch-list.md");
     let (above, _) = list.split_once("- [ ] **Measure runs.**").unwrap();
