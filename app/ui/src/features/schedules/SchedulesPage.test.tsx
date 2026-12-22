@@ -39,7 +39,7 @@ const SCHEDULES: SchedulesResponse = {
 
 const PROJECTS: ProjectsResponse = {
   listPath: "/home/projects.md",
-  projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }],
+  projects: [{ id: "p1", name: "harbor", path: "/work/harbor", records: ".nightshift", state: "ready" }],
 };
 
 const STARTS: ScheduleStart[] = [

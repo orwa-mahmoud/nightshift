@@ -70,7 +70,7 @@ const PROMOTE_PREVIEW: PromoteAnswer = {
   applied: false,
 };
 
-const PROJECTS: ProjectsResponse = { listPath: "/home/projects.md", projects: [{ id: "p1", name: "harbor", path: ROOT, state: "ready" }] };
+const PROJECTS: ProjectsResponse = { listPath: "/home/projects.md", projects: [{ id: "p1", name: "harbor", path: ROOT, records: ".nightshift", state: "ready" }] };
 
 let posts: { url: string; body: unknown }[];
 /** Whether each POST came as the person's own click. */

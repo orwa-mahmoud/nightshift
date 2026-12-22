@@ -8,10 +8,9 @@ import { SETTINGS_PATHS } from "../contracts/settings.js";
 import { DIFF_PROBLEMS, ITEM_STATES, SHIFT_ERROR_CODES, SHIFT_OUTCOMES } from "../contracts/shifts.js";
 import type { CommandOutput, ReceiptCommands, ReceiptDocument, ReviewResponse, ShiftActionReceipt, ShiftDetail, ShiftDiffResponse, ShiftsResponse } from "../contracts/shifts.js";
 import type { TimelineEvent, TimelineResponse } from "../contracts/timeline.js";
-import { nextEvent, nsChildEnv, nsExit, pluginRoot, projectIdOf, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { nextEvent, nsChildEnv, nsExit, pluginRoot, projectIdOf, removeFolder, startServer, temporaryFolder, WATCH_START_MS, type RunningServer } from "./support/server.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
-const WATCH_START_MS = 300;
 
 const headers = (app: RunningServer): Record<string, string> => ({
   [AUTH.headerName]: app.key,

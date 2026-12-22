@@ -116,14 +116,14 @@ export interface SharingState {
 
 /** A change of sharing, by category or by path; previewed unless `apply`. */
 export interface SharingChange {
-  /** Each target is a `SharingCategory` or a path inside `.nightshift/`. */
+  /** Each target is a `SharingCategory` or a path inside the records folder. */
   readonly set: readonly { readonly target: string; readonly choice: SharingSetChoice }[];
   readonly apply: boolean;
 }
 
 /** What a change would do, or did. */
 export interface SharingChangeAnswer {
-  /** Nightshift's own block of `.nightshift/.gitignore` before and after; the person's lines are kept. */
+  /** Nightshift's own block of the records folder's `.gitignore` before and after; the person's lines are kept. */
   readonly managedBefore: readonly string[];
   readonly managedAfter: readonly string[];
   /** Paths the change newly shares, and newly keeps personal. */

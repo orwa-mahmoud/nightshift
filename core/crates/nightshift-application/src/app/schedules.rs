@@ -21,7 +21,7 @@ use std::time::Duration;
 use serde_json::{Map, Value};
 
 use nightshift_domain::agent_identity::Seat;
-use nightshift_domain::layout::{LAYOUT_VERSION, STATE_FOLDER};
+use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::scheduled::{self, Schedule, Start};
 
 use super::contract::{list, value, values};

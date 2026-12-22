@@ -226,9 +226,10 @@ fn page_to_open(options: &Options) -> Result<String, String> {
         None if options.server != Own::Shared => return home(),
         None => std::env::current_dir().map_err(|e| format!("this folder cannot be read: {e}"))?,
     };
-    let held = workspace::workspace_root(&folder)
+    let held = workspace::folders(&folder)
         .ok()
-        .filter(|root| root.join(nightshift_domain::layout::STATE_FOLDER).is_dir());
+        .filter(|found| found.records.is_dir())
+        .map(|found| found.workspace);
     let Some(root) = held else {
         return if options.project.is_some() || options.plan.is_some() {
             Err(format!("{} holds no Nightshift project", folder.display()))

@@ -4,6 +4,7 @@ use std::path::Path;
 
 use nightshift_domain::state_kind::StateKind;
 use nightshift_infra::projects::{self, Change};
+use nightshift_infra::workspace::records_name;
 use serde_json::Value;
 
 use super::verbs;
@@ -39,6 +40,8 @@ pub struct Summary {
     pub id: String,
     pub name: String,
     pub path: String,
+    /// Its records folder as a message names it.
+    pub records: String,
     pub state: State,
 }
 
@@ -57,6 +60,7 @@ fn summary(path: &str) -> Summary {
         id: nightshift_domain::project::id(path),
         name: nightshift_domain::project::name(path),
         path: path.to_owned(),
+        records: records_name(folder),
         state,
     }
 }
