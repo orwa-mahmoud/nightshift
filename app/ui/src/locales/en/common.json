@@ -216,5 +216,20 @@
     "label": "The two files, line by line",
     "own": "Only in yours",
     "built-in": "Only in the built-in version"
+  },
+  "computer": {
+    "measures": {
+      "memory": "Memory",
+      "processor": "Processor",
+      "disk": "Disk",
+      "agents": "Agents at work"
+    },
+    "cores_one": "{{amount}} core",
+    "cores_other": "{{amount}} cores",
+    "agents_one": "{{count}} agent",
+    "agents_other": "{{count}} agents",
+    "has": "The computer has {{amount}}",
+    "unread": "Could not be read",
+    "openSetting": "Open the setting"
   }
 }

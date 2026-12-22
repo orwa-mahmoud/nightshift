@@ -29,16 +29,6 @@
   gap: var(--mantine-spacing-lg);
 }
 
-.figures {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: end;
-  gap: var(--mantine-spacing-sm);
-  margin: 0;
-}
-
-.value { font-variant-numeric: tabular-nums; }
-
 .plot {
   position: relative;
   height: 72px;

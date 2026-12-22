@@ -28,18 +28,29 @@ export const projectTabPath = (projectId: string, tab: ProjectTab): string =>
 /** The link to one shift's page. */
 export const projectShiftPath = (projectId: string, shiftId: string): string => fillPath(PROJECT_SHIFT_PATH, { projectId, shiftId });
 
+const query = (params: Readonly<Record<string, string>>): string => new URLSearchParams(params).toString();
+
 /** Names the part of its page a shift shows. */
 export const SHIFT_SECTION_PARAM = "section";
-/** The part of a shift's page that holds its settings. */
-export const SHIFT_SETTINGS_SECTION = "settings";
+/** The parts of a shift's page that a link elsewhere leads to. */
+export const SHIFT_SECTIONS = { settings: "settings", computer: "computer" } as const;
+/** The link to what one shift uses of the computer. */
+export const shiftComputerPath = (projectId: string, shiftId: string): string => `${projectShiftPath(projectId, shiftId)}?${query({ [SHIFT_SECTION_PARAM]: SHIFT_SECTIONS.computer })}`;
+
+/** Names the part of its history a project shows. */
+export const HISTORY_VIEW_PARAM = "by";
+/** The part of a project's history that holds what its shifts use of the computer. */
+export const HISTORY_COMPUTER_VIEW = "computer";
+/** The link to what a project's shifts use of the computer. */
+export const projectComputerPath = (projectId: string): string => `${projectTabPath(projectId, "history")}&${query({ [HISTORY_VIEW_PARAM]: HISTORY_COMPUTER_VIEW })}`;
 
 /** Names the setting that a list of settings opens at. */
 export const SETTING_PARAM = "setting";
 /** The link to one setting of a project, by its name in the rules file. */
-export const projectSettingPath = (projectId: string, setting: string): string => `${projectTabPath(projectId, "settings")}&${new URLSearchParams({ [SETTING_PARAM]: setting }).toString()}`;
+export const projectSettingPath = (projectId: string, setting: string): string => `${projectTabPath(projectId, "settings")}&${query({ [SETTING_PARAM]: setting })}`;
 /** The link to one setting of a shift, by its name in the rules file. */
 export const shiftSettingPath = (projectId: string, shiftId: string, setting: string): string =>
-  `${projectShiftPath(projectId, shiftId)}?${new URLSearchParams({ [SHIFT_SECTION_PARAM]: SHIFT_SETTINGS_SECTION, [SETTING_PARAM]: setting }).toString()}`;
+  `${projectShiftPath(projectId, shiftId)}?${query({ [SHIFT_SECTION_PARAM]: SHIFT_SECTIONS.settings, [SETTING_PARAM]: setting })}`;
 
 /** The link to one plan's page. */
 export const projectPlanPath = (projectId: string, planKey: string): string => fillPath(PROJECT_PLAN_PATH, { projectId, planKey });

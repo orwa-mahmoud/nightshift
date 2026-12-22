@@ -1,12 +1,6 @@
-import type { ComputerFigures, ComputerSample, ComputerUse } from "@contracts/computer-use";
+import type { ComputerSample, ComputerUse } from "@contracts/computer-use";
 import type { ShiftPause } from "@contracts/shifts";
-
-/** The setting that turns the recording on and off, by its name in the rules file. */
-export const RECORDING_SETTING = "shift.recordComputerUse";
-
-/** What a shift uses of the computer, in the order its page shows it. */
-export const MEASURES = ["memory", "processor", "disk", "agents"] as const satisfies readonly (keyof ComputerFigures)[];
-export type Measure = (typeof MEASURES)[number];
+import { computerOf, figureOf, type Measure } from "@shared/computer-use/figures";
 
 /** The answer with whatever its core leaves out read as unknown: the screens can be newer than the core that serves them. */
 export const completeUse = (answer: Partial<ComputerUse>): ComputerUse => ({
@@ -14,11 +8,8 @@ export const completeUse = (answer: Partial<ComputerUse>): ComputerUse => ({
   now: answer.now ?? null,
   highest: answer.highest ?? null,
   samples: answer.samples ?? [],
-  computer: { memory: answer.computer?.memory ?? null, cores: answer.computer?.cores ?? null },
+  computer: computerOf(answer),
 });
-
-/** One figure; null when it could not be read. */
-export const figureOf = (figures: Partial<ComputerFigures> | null, measure: Measure): number | null => figures?.[measure] ?? null;
 
 /** A figure that was read, and when. */
 export interface Reading {

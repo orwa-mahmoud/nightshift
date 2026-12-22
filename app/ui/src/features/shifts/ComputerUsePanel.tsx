@@ -3,56 +3,28 @@ import type { ShiftDetail, ShiftPause } from "@contracts/shifts";
 import { SHIFT_STATES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { dayKey } from "@core/format";
-import { scaledText, TYPE_SCALE } from "@core/theme";
 import { MINUTE_MS } from "@core/time";
-import { Anchor, Group, Stack, Text, useDirection } from "@mantine/core";
+import { Group, Stack, Text, useDirection } from "@mantine/core";
+import { Figure, Figures } from "@shared/computer-use/Figure";
+import { MEASURE_ICONS, useFigureWords } from "@shared/computer-use/figure-words";
+import { figureOf, type Measure, MEASURES, RECORDING_SETTING } from "@shared/computer-use/figures";
+import { RecordingOff } from "@shared/computer-use/RecordingOff";
 import { useFormat } from "@shared/format";
 import { projectSettingPath, shiftSettingPath } from "@shared/project-tabs";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
-import { IconCpu, IconDatabase, IconDeviceSdCard, IconUsers } from "@tabler/icons-react";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { memo, type PointerEvent, type ReactNode, useState } from "react";
+import { memo, type PointerEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router";
-import { axisOf, CHART_SIDE, closestTo, drawingOf, figureOf, heightOf, type Measure, MEASURES, peakOf, placeOf, RECORDING_SETTING, type TimeAxis } from "./computer-use";
+import { useNavigate } from "react-router";
+import { axisOf, CHART_SIDE, closestTo, drawingOf, heightOf, peakOf, placeOf, type TimeAxis } from "./computer-use";
 import classes from "./computer-use.module.css";
 import { isOver } from "./standing";
-
-const MEASURE_ICONS: Readonly<Record<Measure, ReactNode>> = {
-  memory: <IconDeviceSdCard size={16} />,
-  processor: <IconCpu size={16} />,
-  disk: <IconDatabase size={16} />,
-  agents: <IconUsers size={16} />,
-};
 
 const NO_PAUSES: readonly ShiftPause[] = [];
 
 /** A sample older than this no longer tells how things stand now, so it is shown with its time. */
 const NOW_FOR_MS = 2 * MINUTE_MS;
-
-/** Cores in use to two decimals below one core, where most of a shift's waiting is, and to one above. */
-const roundedCores = (cores: number): number => {
-  const parts = cores < 1 ? 100 : 10;
-  return Math.round(cores * parts) / parts;
-};
-
-/** Each figure in the unit a person reads it in, and in words when it could not be read. */
-const useFigureWords = () => {
-  const { t } = useTranslation(NAMESPACES.shifts);
-  const format = useFormat();
-  const words: Readonly<Record<Measure, (value: number) => string>> = {
-    memory: format.memory,
-    processor: (value) => {
-      const count = roundedCores(value);
-      return t("computer.cores", { count, amount: format.number(count) });
-    },
-    disk: format.bytes,
-    agents: format.number,
-  };
-  return (measure: Measure, value: number | null): string => (value === null ? t("computer.unread") : words[measure](value));
-};
-type FigureWords = ReturnType<typeof useFigureWords>;
 
 /** The time of a sample, with its day where the shift ran over more than one. */
 const useWhen = ({ from, to }: TimeAxis) => {
@@ -63,26 +35,6 @@ const useWhen = ({ from, to }: TimeAxis) => {
     return ofOneDay ? format.time(time) : format.dateTime(time);
   };
 };
-
-interface FigureProps {
-  readonly label: string;
-  readonly words: string;
-  readonly unread: boolean;
-  /** The figure the eye should meet first. */
-  readonly leads: boolean;
-}
-
-/** One figure under what it is: how things stand now or at a chosen time, or the highest. */
-const Figure = ({ label, words, unread, leads }: FigureProps) => (
-  <div>
-    <Text component="dt" size="xs" c="dimmed">
-      {label}
-    </Text>
-    <Text component="dd" fw={leads ? 600 : 500} className={classes.value} {...(unread ? { size: "sm", c: "dimmed" } : { fz: scaledText(leads ? TYPE_SCALE.heading : TYPE_SCALE.reading) })}>
-      {words}
-    </Text>
-  </div>
-);
 
 /** The line of one measure over the whole shift. */
 const Line = memo(function Line({ samples, measure, pauses }: Readonly<{ samples: readonly ComputerSample[]; measure: Measure; pauses: readonly ShiftPause[] }>) {
@@ -110,7 +62,6 @@ interface MeasureProps {
   readonly pauses: readonly ShiftPause[];
   readonly axis: TimeAxis;
   readonly when: (at: number) => string;
-  readonly say: FigureWords;
   readonly shown: Shown | null;
   /** The sample the person points at; null while they point at none. */
   readonly chosen: ComputerSample | null;
@@ -118,16 +69,17 @@ interface MeasureProps {
 }
 
 /** One measure: its figures beside its line, and what they are read against. */
-const MeasureRow = ({ measure, use, pauses, axis, when, say, shown, chosen, onChoose }: MeasureProps) => {
+const MeasureRow = ({ measure, use, pauses, axis, when, shown, chosen, onChoose }: MeasureProps) => {
   const { t } = useTranslation(NAMESPACES.shifts);
+  const { name, say, ofComputer } = useFigureWords();
   const { dir } = useDirection();
   const peak = peakOf(use.samples, measure);
   const chosenValue = figureOf(chosen, measure);
   // The processor is measured from one sample to the next, so the first of a running shift has no figure of it yet.
   const awaited = measure === "processor" && use.now !== null && use.samples.length === 1;
   const against: Readonly<Record<Measure, string | null>> = {
-    memory: use.computer.memory === null ? null : t("computer.has", { amount: say("memory", use.computer.memory) }),
-    processor: use.computer.cores === null ? null : t("computer.has", { amount: say("processor", use.computer.cores) }),
+    memory: ofComputer("memory", use.computer),
+    processor: ofComputer("processor", use.computer),
     disk: t("computer.folders"),
     agents: use.samples.some((sample) => sample.insideSession) ? t("computer.insideSession") : null,
   };
@@ -148,19 +100,19 @@ const MeasureRow = ({ measure, use, pauses, axis, when, say, shown, chosen, onCh
         <Group gap={6} wrap="nowrap">
           {MEASURE_ICONS[measure]}
           <Text component="h3" size="sm" fw={600}>
-            {t(`computer.measures.${measure}`)}
+            {name(measure)}
           </Text>
         </Group>
         {peak === null ? (
           <Text size="sm" c="dimmed">
-            {t(awaited ? "computer.empty.waiting" : "computer.unread")}
+            {awaited ? t("computer.empty.waiting") : say(measure, null)}
           </Text>
         ) : (
-          <dl className={classes.figures}>
+          <Figures>
             {ordered.map(({ key, label, value }, index) => (
               <Figure key={key} label={label} words={say(measure, value)} unread={value === null} leads={index === 0} />
             ))}
-          </dl>
+          </Figures>
         )}
         {against[measure] !== null && (
           <Text size="xs" c="dimmed">
@@ -196,7 +148,7 @@ interface MeasuresProps {
  */
 const Measures = ({ use, pauses, axis, readAt }: MeasuresProps) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const say = useFigureWords();
+  const { name, say } = useFigureWords();
   const when = useWhen(axis);
   const [chosenAt, setChosenAt] = useState<number | null>(null);
   const { samples, now } = use;
@@ -205,10 +157,7 @@ const Measures = ({ use, pauses, axis, readAt }: MeasuresProps) => {
   const shown = chosen === null ? shownNow : { label: when(chosen.at), sample: chosen };
   const last = samples.length - 1;
   const told = chosen ?? samples[last];
-  const figureWords = (sample: ComputerSample) => (measure: Measure): string => {
-    const name = t(`computer.measures.${measure}`);
-    return `${name}: ${say(measure, figureOf(sample, measure))}`;
-  };
+  const figureWords = (sample: ComputerSample) => (measure: Measure): string => `${name(measure)}: ${say(measure, figureOf(sample, measure))}`;
   return (
     <div className={classes.board}>
       {last > 0 && told !== undefined && (
@@ -225,7 +174,7 @@ const Measures = ({ use, pauses, axis, readAt }: MeasuresProps) => {
         />
       )}
       {MEASURES.map((measure) => (
-        <MeasureRow key={measure} measure={measure} use={use} pauses={pauses} axis={axis} when={when} say={say} shown={shown} chosen={chosen} onChoose={setChosenAt} />
+        <MeasureRow key={measure} measure={measure} use={use} pauses={pauses} axis={axis} when={when} shown={shown} chosen={chosen} onChoose={setChosenAt} />
       ))}
       <div className={classes.row}>
         <Group className={classes.axis} justify={last > 0 ? "space-between" : "center"}>
@@ -253,12 +202,13 @@ const emptyWords = (use: ComputerUse, shift: ShiftDetail): "waiting" | "off" | "
 /** The figures of a shift, or what it says in their place, with the way to the setting that records them. */
 const Recorded = ({ projectId, shift, use, readAt }: Readonly<{ projectId: string; shift: ShiftDetail; use: ComputerUse; readAt: number }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
+  const { t: tCommon } = useTranslation();
   const navigate = useNavigate();
   const axis = axisOf(use.samples);
   // A shift that is over takes no more settings; its project's are what the next one starts from.
   const settingPath = isOver(shift) ? projectSettingPath(projectId, RECORDING_SETTING) : shiftSettingPath(projectId, shift.id, RECORDING_SETTING);
   if (axis === null) {
-    const action = { label: t("computer.openSetting"), onClick: () => void navigate(settingPath) };
+    const action = { label: tCommon("computer.openSetting"), onClick: () => void navigate(settingPath) };
     return <StateView state={{ kind: "empty", message: t(`computer.empty.${emptyWords(use, shift)}`), ...(use.recording ? {} : { action }) }} />;
   }
   return (
@@ -266,14 +216,7 @@ const Recorded = ({ projectId, shift, use, readAt }: Readonly<{ projectId: strin
       <Text size="sm" c="dimmed">
         {t("computer.about")}
       </Text>
-      {!use.recording && !isOver(shift) && (
-        <Group gap="sm">
-          <Text size="sm">{t("computer.stopped")}</Text>
-          <Anchor component={Link} to={settingPath} size="sm">
-            {t("computer.openSetting")}
-          </Anchor>
-        </Group>
-      )}
+      {!use.recording && !isOver(shift) && <RecordingOff words={t("computer.stopped")} to={settingPath} />}
       <Measures use={use} pauses={shift.history?.pauses ?? NO_PAUSES} axis={axis} readAt={readAt} />
     </Stack>
   );

@@ -216,5 +216,20 @@
     "label": "दोनों फ़ाइलें, पंक्ति दर पंक्ति",
     "own": "सिर्फ़ आपकी फ़ाइल में",
     "built-in": "सिर्फ़ अंतर्निहित संस्करण में"
+  },
+  "computer": {
+    "measures": {
+      "memory": "मेमोरी",
+      "processor": "प्रोसेसर",
+      "disk": "डिस्क",
+      "agents": "काम पर एजेंट"
+    },
+    "cores_one": "{{amount}} कोर",
+    "cores_other": "{{amount}} कोर",
+    "agents_one": "{{count}} एजेंट",
+    "agents_other": "{{count}} एजेंट",
+    "has": "कंप्यूटर में {{amount}}",
+    "unread": "पढ़ा नहीं जा सका",
+    "openSetting": "सेटिंग खोलें"
   }
 }

@@ -216,5 +216,18 @@
     "label": "两个文件逐行对照",
     "own": "仅在你的文件中",
     "built-in": "仅在内置版本中"
+  },
+  "computer": {
+    "measures": {
+      "memory": "内存",
+      "processor": "处理器",
+      "disk": "磁盘",
+      "agents": "工作中的智能体"
+    },
+    "cores_other": "{{amount}} 个核心",
+    "agents_other": "{{count}} 个智能体",
+    "has": "电脑共有 {{amount}}",
+    "unread": "无法读取",
+    "openSetting": "打开设置"
   }
 }

@@ -4,6 +4,7 @@ import type { ShiftDetail } from "@contracts/shifts";
 import { SHIFT_STATES } from "@contracts/shifts";
 import { MINUTE_MS } from "@core/time";
 import { ActionCatalog } from "@shared/catalog/catalog";
+import { MEASURES, type Measure, RECORDING_SETTING } from "@shared/computer-use/figures";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -11,7 +12,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { emptyShift } from "../../../test/shift";
-import { MEASURES, type Measure, RECORDING_SETTING } from "./computer-use";
 import { SHIFTS_PAGE_PATHS } from "./paths";
 import { ShiftPage } from "./ShiftPage";
 

@@ -22,7 +22,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
-import { projectShiftPath, SETTING_PARAM, SHIFT_SECTION_PARAM, SHIFT_SETTINGS_SECTION } from "@shared/project-tabs";
+import { projectShiftPath, SETTING_PARAM, SHIFT_SECTION_PARAM, SHIFT_SECTIONS } from "@shared/project-tabs";
 import { SHIFTS_PAGE_PATHS } from "./paths";
 import { readComputerUse, useComputerUse, useShift, useShiftDiff, useTimeline } from "./api";
 import { momentsOfAgent, neverWorked, paceOf, paceOfAgent } from "./shift-insights";
@@ -71,7 +71,7 @@ const NO_SEATS: TimelineResponse["seats"] = [];
 /** The shift's timeline the plugin draws in the shift's receipts folder. */
 const TIMELINE_IMAGE = "timeline.svg";
 
-const SECTIONS = { items: "items", timeline: "timeline", decisions: "decisions", receipts: "receipts", gates: "gates", changes: "changes", computer: "computer", log: "log", settings: SHIFT_SETTINGS_SECTION } as const;
+const SECTIONS = { items: "items", timeline: "timeline", decisions: "decisions", receipts: "receipts", gates: "gates", changes: "changes", computer: SHIFT_SECTIONS.computer, log: "log", settings: SHIFT_SECTIONS.settings } as const;
 type ShiftSection = (typeof SECTIONS)[keyof typeof SECTIONS];
 const SECTION_ICONS: Readonly<Record<ShiftSection, ReactNode>> = {
   [SECTIONS.items]: <IconLayoutGrid size={16} />,

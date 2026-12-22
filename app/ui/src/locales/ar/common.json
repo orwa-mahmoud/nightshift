@@ -216,5 +216,28 @@
     "label": "الملفان سطرًا بسطر",
     "own": "في ملفك فقط",
     "built-in": "في النسخة المدمجة فقط"
+  },
+  "computer": {
+    "measures": {
+      "memory": "الذاكرة",
+      "processor": "المعالج",
+      "disk": "القرص",
+      "agents": "الوكلاء العاملون"
+    },
+    "cores_zero": "{{amount}} نواة",
+    "cores_one": "نواة واحدة",
+    "cores_two": "نواتان",
+    "cores_few": "{{amount}} أنوية",
+    "cores_many": "{{amount}} نواة",
+    "cores_other": "{{amount}} نواة",
+    "agents_zero": "لا وكلاء",
+    "agents_one": "وكيل واحد",
+    "agents_two": "وكيلان",
+    "agents_few": "{{count}} وكلاء",
+    "agents_many": "{{count}} وكيلًا",
+    "agents_other": "{{count}} وكيل",
+    "has": "في الحاسوب {{amount}}",
+    "unread": "تعذّرت القراءة",
+    "openSetting": "فتح الإعداد"
   }
 }
