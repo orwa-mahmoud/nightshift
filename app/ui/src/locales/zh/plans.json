@@ -440,7 +440,8 @@
       "title": "新建计划",
       "profile": "配置方案",
       "contract": "计划约定",
-      "items": "计划条目模板"
+      "items": "计划条目模板",
+      "missing": "这个配置方案指定的模板不在目录中，因此计划会使用另一个模板。"
     },
     "picks": "请用计划约定 {{contract}} 和计划条目模板 {{itemTemplate}} 开始：把它们作为 --contract 和 --item-template 传给 ns plan-new。",
     "pickedProfile": "并使用配置方案 {{profile}}：把它作为 --profile 传给 ns plan-new。",
@@ -454,6 +455,20 @@
       "about": "先命名，再逐个添加条目。之后仍可让智能体帮忙。",
       "name": "计划名称",
       "go": "创建计划"
+    },
+    "find": {
+      "title": "让智能体找活干",
+      "about": "它会在现成的班次中寻找适合这个项目的工作，并按你给的小时数组合一个班次。开始之前会先把班次给你看。",
+      "ownProfile": "上面的选择用于计划：这个班次使用项目自己的配置方案。",
+      "sought": "寻找什么",
+      "anything": "任何有用的工作",
+      "quality": "仅质量",
+      "hours": "几小时",
+      "go": "寻找工作",
+      "message": {
+        "anything": "用 Nightshift Hunt 技能改进这个项目。小时数：{{hours}}。开始之前先把班次给我看。",
+        "quality": "用 Nightshift Quality 技能清理这个项目积累的质量问题。小时数：{{hours}}。开始之前先把班次给我看。"
+      }
     }
   },
   "pick": {

@@ -18,7 +18,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { useContractTemplates } from "./api";
-import { NewPlanDialog, type PlanPicks } from "./NewPlanDialog";
+import { type FindRequest, NewPlanDialog, type PlanPicks } from "./NewPlanDialog";
 import { AssignedAgents, assignedInAll } from "./assignments/AssignedAgents";
 import { planPagePath } from "./paths";
 import { enumOf, projectIdField } from "@shared/catalog/arguments";
@@ -92,14 +92,16 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const itemTemplates = templates.data?.items ?? [];
   const profiles = templates.data?.profiles ?? [];
   const newPlan = useCallback(() => { setChoosing(true); }, []);
+  const say = useCallback((message: string) => { start.mutate(message, { onSuccess: () => { setChoosing(false); } }); }, [start]);
+  const find = useCallback(({ sought, hours }: FindRequest) => { say(t(`new.find.message.${sought}`, { hours })); }, [say, t]);
   const startWith = useCallback((picks: PlanPicks | null) => {
     const said = [
       t("new.message"),
       ...(picks === null ? [] : [t("new.picks", { contract: picks.contract, itemTemplate: picks.itemTemplate })]),
       ...(picks?.profile == null ? [] : [t("new.pickedProfile", { profile: picks.profile })]),
     ];
-    start.mutate(said.join(" "), { onSuccess: () => { setChoosing(false); } });
-  }, [start, t]);
+    say(said.join(" "));
+  }, [say, t]);
   const navigate = useNavigate();
   const keys = (plans.data?.plans ?? []).map((plan) => plan.key);
   const openPlan = useCallback((planKey: string) => void navigate(planPagePath(projectId, planKey)), [navigate, projectId]);
@@ -146,7 +148,7 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   return (
     <Stack gap="md">
       <PagePrimary label={t("new.label")} loading={start.isPending || templates.isPending} onClick={newPlan} />
-      {choosing && <NewPlanDialog projectId={projectId} onClose={() => { setChoosing(false); }} contracts={contracts} items={itemTemplates} profiles={profiles} onStart={startWith} onCreated={openPlan} busy={start.isPending} failure={failure} />}
+      {choosing && <NewPlanDialog projectId={projectId} onClose={() => { setChoosing(false); }} contracts={contracts} items={itemTemplates} profiles={profiles} onStart={startWith} onFind={find} onCreated={openPlan} busy={start.isPending} failure={failure} />}
       <QueryState isPending={plans.isPending} error={plans.error} hasData={plans.data !== undefined} onRetry={() => void plans.refetch()}>
         {plans.data?.plans.length === 0 ? (
           <StateView state={{ kind: "empty", message: t("empty"), action: { label: t("new.label"), onClick: newPlan } }} />
