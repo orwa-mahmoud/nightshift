@@ -7,7 +7,7 @@ use nightshift_infra::process::{signal, Signal};
 
 use crate::support::{compare_writes, execute, plugin_root, project_args, Fixture};
 
-const RULES: &str =
+pub(crate) const RULES: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
 
 fn site(f: &Fixture) {
@@ -100,10 +100,13 @@ fn a_watchman_started_inside_a_sandbox_says_it_revives_nothing() {
             .and_then(|rest| rest.strip_suffix(')'))
             .and_then(|pid| pid.parse().ok())
             .unwrap_or_else(|| panic!("the watchman's own line comes last: {started}"));
-        // The second start finds the first one's watchman, which it says nothing of.
+        // The second start finds the first one's watchman, and says the same of it.
         let found = codex_watchman(&f, true);
         assert!(signal(pid, Signal::Term), "the watchman {pid} is ended");
-        assert_eq!(started.contains("warn recovery "), inside, "{started}");
-        assert_eq!(found, format!("watchman already watching (pid {pid})\n"));
+        for said in [&started, &found] {
+            assert_eq!(said.contains("warn recovery "), inside, "{said}");
+        }
+        let own = format!("watchman already watching (pid {pid})\n");
+        assert!(found.ends_with(&own), "{found}");
     }
 }

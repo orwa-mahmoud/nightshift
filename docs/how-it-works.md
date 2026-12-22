@@ -323,7 +323,9 @@ acting.
 
 Codex SessionEnd stands the watchman down: closing, archiving, or an idle unload (about 30
 minutes with no client) is pause-recovery. The punch list stays; Start re-arms. A crash that
-never fires SessionEnd still revives. A fresh `.shift-pulse` or a growing rollout keeps
+never fires SessionEnd still revives. Codex cannot be started from inside its own sandbox, where Start
+launches the watchman, so the next hook, which Codex runs outside the sandbox, starts a watchman there
+in its place. A fresh `.shift-pulse` or a growing rollout keeps
 the watchman standing by. A live process that stays quiet for `idleWindowMinutes` (30 when
 that knob is absent) — stale pulse, unchanged transcript, under a second of CPU across its
 process tree, and no build, test, or browser child — is stopped and revived like a dead one.
@@ -471,7 +473,8 @@ ns.ps1 stop-shift --project C:\absolute\task\root
 ```
 
 Add `--shift <name>` when several shifts are present. The command writes the shift's `STOP` marker,
-stands down its verified watchman, and stops its verified agents. The gate honors the order at
+stands down its verified watchman, and stops its verified agents. A watchman that the host's sandbox
+hides from the command obeys the marker itself within 15 seconds. The gate honors the order at
 the next stop attempt and writes the shift's `.ended` marker. The deadline and punch list stay.
 Reset (`ns reset-shift`) drops runtime markers and the deadline. Purge
 deletes that project's `.nightshift/` after an exact `--confirm-path`. None of them uninstall the

@@ -184,14 +184,18 @@ fn tick(hook: &Hook, site: &Site, draws: &str, ran: bool) {
         worktree_cleanup::start(site, false);
     }
     // An event whose reply the host drops leaves it to the next one that can tell the outcome.
-    let rearmed = if detached() {
-        String::new()
+    let [rearmed, moved] = if detached() {
+        [String::new(), String::new()]
     } else {
-        super::rearm::after_block(hook, site, session)
+        [
+            super::rearm::after_block(hook, site, session),
+            super::rearm::out_of_sandbox(hook, site, session),
+        ]
     };
     let notices = [
         pulse::notices_for(site, session, hook.host),
         rearmed,
+        moved,
         repeated.clone(),
     ]
     .into_iter()

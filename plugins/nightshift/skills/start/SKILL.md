@@ -285,8 +285,10 @@ host you are on:
 ```
 
 It returns only once the watchman watches: `watchman started (pid N)`, or
-`watchman already watching (pid N)` when one is already running. Tell the owner what a `warn recovery`
-line before it says. Any other result means nothing is
+`watchman already watching (pid N)` when one is already running. `watchman already recorded` means that
+your host's sandbox hides whether it runs, and says when it last woke: relay it and go on. After a
+`warn recovery` line, the hook of the same call may say that the watchman runs outside the sandbox now:
+tell the owner that. Otherwise tell them what the warning says. Any other result means nothing is
 watching this shift. Do not begin item work: relay its output verbatim — it quotes why the watchman did
 not arm — and stop until the owner has fixed the cause and Start has been run again.
 

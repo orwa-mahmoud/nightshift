@@ -123,6 +123,15 @@ pub fn field(host: &str, name: &str) -> Option<String> {
     Some(assigned(source, &format!("NS_HOST_{name}=")).unwrap_or_default())
 }
 
+/// The host whose sandbox holds this command, by the variables it sets there; `None` outside one.
+#[must_use]
+pub fn sandbox() -> Option<&'static str> {
+    let set = |name: &str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+    names()
+        .into_iter()
+        .find(|host| field(host, "SANDBOX_ENV").is_some_and(|all| all.split_whitespace().any(set)))
+}
+
 /// The process of `host` that this one was started by, under any name its CLI has; `None` when none
 /// is near or the system cannot say.
 #[must_use]

@@ -788,6 +788,15 @@ host permission settings or adds bypass flags.
 configuration. Configure that directly in the host before unattended work. A permission prompt
 or denial can require your attention. Nightshift never widens access to make a commit possible.
 
+On Codex, `--add-dir .git` holds for the session it was given to, not for a revived one. For a revived
+session to commit in the `workspace-write` sandbox, name the project's git folder in
+`~/.codex/config.toml`:
+
+```toml
+[sandbox_workspace_write]
+writable_roots = ["/absolute/path/to/project/.git"]
+```
+
 The scope is named in `shift-log.md` on each revival. Failed revivals retry at the same scope.
 `watchAgent` remains the owner-provided override for the whole command; Nightshift adds no
 permission arguments to it.

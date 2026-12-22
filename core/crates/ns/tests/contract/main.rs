@@ -101,6 +101,7 @@ mod review_verdicts;
 mod rules_load;
 mod rules_notice;
 mod rules_read;
+mod sandboxed_watchman;
 mod scaffold;
 mod schedule;
 mod settings_in_force;

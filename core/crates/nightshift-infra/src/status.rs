@@ -570,10 +570,15 @@ fn shift_control(out: &mut String, site: &Site) {
         if held { "held" } else { "absent or unowned" },
     );
     let watching = watchman_start::watching(site);
-    let alive = matches!(watching, Watching::Alive(_));
+    let alive = matches!(
+        watching,
+        Watching::Alive(_) | Watching::Unseen(..) | Watching::Penned(..)
+    );
     fact(out, "watch reason", &watch_reason_fact(site, alive));
     let state = match &watching {
         Watching::Alive(pid) => format!("alive (pid {pid})"),
+        Watching::Unseen(pid, _) => format!("recorded, out of this command's sight (pid {pid})"),
+        Watching::Penned(pid, _) => format!("inside the agent's sandbox (pid {pid})"),
         Watching::Removed(pid, _) => format!("running from a removed install (pid {pid})"),
         Watching::Stale(pid) => format!("stale (pid {pid})"),
         Watching::Unusable => "not a usable file".to_owned(),
@@ -581,13 +586,19 @@ fn shift_control(out: &mut String, site: &Site) {
     };
     fact(out, "watchman", &state);
     let uncovered = matches!(watching, Watching::Stale(_) | Watching::None);
+    let penned = matches!(watching, Watching::Penned(..));
     let mut warnings = match watching {
-        Watching::Removed(_, sentence) => vec![sentence.text],
+        Watching::Removed(_, sentence)
+        | Watching::Unseen(_, sentence)
+        | Watching::Penned(_, sentence) => vec![sentence.text],
         _ => Vec::new(),
     };
     warnings.extend(stuck_sentence(site));
     if uncovered && watchman_start::wanted(site) {
         warnings.push(format!("the shift is armed with open items and nothing is watching it; a crash or usage limit will not be revived until a watchman is back. Run {}", watchman_start::command(site, None)));
+    }
+    if penned && watchman_start::wanted(site) {
+        warnings.push(format!("a watchman started outside the sandbox takes its place and brings the shift back. Run this in a terminal of your own: {}", watchman_start::command(site, None)));
     }
     for warning in warnings {
         fact(out, "watchman warning", &warning);

@@ -1,10 +1,13 @@
 //! Picking up where a shift ended: its punch list, its handover and its accounting.
 
+use nightshift_infra::control::Left;
+
 use super::{
     archive, archive_journal, control, count_boxes, exists_or_link, fence, fs, gate_usage, records,
     restore_continued, shift_history, shift_records, state_dir, targets, usage, Main, PathBuf,
     PauseWhy, Restored, Verdicts,
 };
+use crate::watchman::WAIT_LOOK;
 
 /// The markers a Start clears, in the order it names them.
 pub(super) const CLEARED: [&str; 12] = [
@@ -207,6 +210,31 @@ impl Main<'_> {
         }
     }
 
+    /// Refuses while a recorded watchman runs on, or may: it would bring the shift's worker back
+    /// beside this Start's.
+    fn watchman_left(&self, v: &mut Verdicts, left: &Left) {
+        let stop = fence::shift_command(&self.site, "stop-shift");
+        match left {
+            Left::Unverified => {
+                v.refuse(
+                    "watchman a recorded watchman pid could not be verified, so it was left running",
+                );
+                v.repair("pause the shift with ns stop-shift, then start again");
+            }
+            Left::Unseen(why) => {
+                v.refuse(&format!(
+                    "watchman {why}, and it may be bringing this shift back"
+                ));
+                v.repair(&format!(
+                    "leave the shift to it, or pause the shift with {stop}, wait {WAIT_LOOK} seconds for the watchman to obey, and start again"
+                ));
+                v.repair(&format!(
+                    "if Start still refuses then, the watchman is gone and only its record is left: run {stop} in a terminal of your own, which clears it, and start again"
+                ));
+            }
+        }
+    }
+
     /// Clear what the last shift left, hand its readings over, and reset the lease.
     pub(super) fn reset(&mut self, v: &mut Verdicts) -> Result<(), u8> {
         self.being_filed(v)?;
@@ -221,11 +249,8 @@ impl Main<'_> {
             v.ok("lease dry-run");
             return Ok(());
         }
-        if control::stop_watchman(&self.site).is_err() {
-            v.refuse(
-                "watchman a recorded watchman pid could not be verified, so it was left running",
-            );
-            v.repair("pause the shift with ns stop-shift, then start again");
+        if let Err(left) = control::stop_watchman(&self.site) {
+            self.watchman_left(v, &left);
             return Err(1);
         }
         self.ended_group = archive::group_if_claimed(&self.site, &self.ended_id());

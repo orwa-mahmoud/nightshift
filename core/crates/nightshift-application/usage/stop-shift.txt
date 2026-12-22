@@ -10,6 +10,9 @@ shifts, the stop-work order goes to the one named with --shift, by NIGHTSHIFT_SH
 one; with several and none named, nothing is stopped and the shifts are listed. The shift log line
 is that reason, or "stopped by owner" when none was given.
 
+Run inside a host's sandbox that hides the watchman, this command leaves it to the stop-work order,
+which it obeys within 15 seconds.
+
 The name of one of the shift's agents, as `ns status` prints it, stops that agent alone: its
 process is ended the way a shift ends its agents, and this command waits until it is gone. The
 shift log says why an agent still at work left its item: "stuck" when the reason starts with that

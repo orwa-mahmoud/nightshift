@@ -561,8 +561,8 @@ impl Pace {
     }
 }
 
-/// How often a wait for agents looks whether it is over, in seconds.
-const WAIT_LOOK: u64 = 15;
+/// How often a sleeping watchman looks whether its wait is over, in seconds.
+pub(crate) const WAIT_LOOK: u64 = 15;
 
 /// How much longer than asked a nap may take on a busy computer, in seconds.
 const NAP_OVERRUN: u64 = 120;
@@ -586,15 +586,26 @@ fn slept(w: &Watch, nap: u64, from: i64, to: i64) {
     }
 }
 
-/// Sleep until the next wake. With no session left to be told, a wait for agents ends the sleep
-/// as soon as one of them ends, so the coordinator is brought back for it at once.
-fn sleep_for(w: &Watch, pace: &Pace) {
+/// Whether the watch is over, so the next wake only stands down: an order to stop, the shift no
+/// longer armed as it `was`, or another watchman in this one's place. Whoever could not end this
+/// process, from inside an agent's sandbox say, waits for no more than one look.
+fn is_over(w: &Watch, h: &dyn WatchHost, was_armed: bool) -> bool {
+    (w.exists("stop") && !h.stop_clocks_out())
+        || (was_armed && !w.exists("armed"))
+        || !watch::holds(&w.pidfile)
+}
+
+/// Sleep until the next wake, or until the watch [`is_over`]. With no session left to be told, a
+/// wait for agents ends the sleep as soon as one of them ends, so the coordinator is brought back
+/// for it at once.
+fn sleep_for(w: &Watch, h: &dyn WatchHost, pace: &Pace) {
     let base = std::env::var("NIGHTSHIFT_WATCH_SLEEP")
         .ok()
         .and_then(|s| s.parse::<u64>().ok())
         .unwrap_or(w.interval_min * 60);
     let seconds = base * pace.wait_min / w.interval_min.max(1);
     let mut left = seconds;
+    let was_armed = w.exists("armed");
     while left > 0 {
         // Only the tries are spaced out: what ends the shift or shows it moving is seen in time.
         if seconds - left >= base
@@ -607,7 +618,9 @@ fn sleep_for(w: &Watch, pace: &Pace) {
         std::thread::sleep(std::time::Duration::from_secs(nap));
         left -= nap;
         slept(w, nap, from, nightshift_infra::clock::epoch_now());
-        if pace.standby_prev == WAITS && w.live_pids().is_empty() && waits(w).is_none() {
+        if is_over(w, h, was_armed)
+            || (pace.standby_prev == WAITS && w.live_pids().is_empty() && waits(w).is_none())
+        {
             return;
         }
     }
@@ -671,7 +684,7 @@ fn watch_loop(w: &mut Watch, h: &mut dyn WatchHost) -> u8 {
         if immediate {
             immediate = false;
         } else {
-            sleep_for(w, &pace);
+            sleep_for(w, h, &pace);
         }
         pace.wake += 1;
         if let Wake::Exit(code) = wake(w, h, &mut pace) {
@@ -718,14 +731,7 @@ fn disarmed_or_blocked(w: &Watch, h: &dyn WatchHost) -> Option<Wake> {
 /// The stand-downs every wake checks first. `Some` ends the watch, or this wake alone while a
 /// blocked worker's shift still has agents at work.
 fn stand_downs(w: &Watch, h: &dyn WatchHost) -> Option<Wake> {
-    // An order to stop, an ended shift and a deadline are settled whatever blocked the worker.
-    let over = shift_over(w).is_some() || w.plain("ended");
-    if !over || !w.exists("armed") {
-        if let Some(wake) = disarmed_or_blocked(w, h) {
-            return Some(wake);
-        }
-    }
-    if !watch::holds(&w.pidfile) {
+    if w.exists("armed") && !watch::holds(&w.pidfile) {
         if is_plain_file(&w.pidfile) {
             w.note("stand-down", "watchman pidfile taken over");
             w.log("watchman: another watchman owns this site — standing down");
@@ -734,6 +740,13 @@ fn stand_downs(w: &Watch, h: &dyn WatchHost) -> Option<Wake> {
             w.log("watchman: the watchman pidfile is gone — standing down");
         }
         return Some(Wake::Exit(0));
+    }
+    // An order to stop, an ended shift and a deadline are settled whatever blocked the worker.
+    let over = shift_over(w).is_some() || w.plain("ended");
+    if !over || !w.exists("armed") {
+        if let Some(wake) = disarmed_or_blocked(w, h) {
+            return Some(wake);
+        }
     }
     if w.exists("stop") && !h.stop_clocks_out() {
         w.note("owner-stop", "");

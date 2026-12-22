@@ -71,6 +71,10 @@ pub fn start_time(pid: &str) -> String {
     sys::start_time(pid)
 }
 
+/// Whether an agent's sandbox has process ids of its own on this system, so that a command inside is
+/// told that a process outside is gone. Elsewhere it is told that it may not ask.
+pub const SANDBOX_HAS_OWN_PIDS: bool = cfg!(target_os = "linux");
+
 /// Whether `pid` is alive and, when a start time was recorded and the system can answer, still
 /// the process that started then.
 #[must_use]
