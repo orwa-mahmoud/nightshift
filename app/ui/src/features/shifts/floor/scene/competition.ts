@@ -63,7 +63,7 @@ export interface BoardWords {
 }
 
 /** The board stands behind the Judges on tall posts: it clears their names, and those at the desk behind it. */
-export const BOARD = { width: 3.8, height: 2.6, middle: 4.2, behind: 1.42 } as const;
+export const BOARD = { width: 3.1, height: 2.12, middle: 3.75, behind: 1.42 } as const;
 /** How far a raised paper stands before the board. */
 const BEFORE_BOARD = 0.09;
 /** Where papers without a place of their own lie, from the middle of the desk. */

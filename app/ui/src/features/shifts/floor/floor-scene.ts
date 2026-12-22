@@ -15,7 +15,7 @@ import type { Box, Spot as FloorSpot } from "./scene/energy-route";
 import { Errands, type Spot } from "./scene/errands";
 import type { DirectedFigure } from "./scene/figure";
 import { type FloorPalette, MATERIALS } from "./scene/palette";
-import { type ChairSpot, BETWEEN, DeskPlaces, type FloorPlan, planOf, SITS, workplacesOf } from "./scene/plan";
+import { type ChairSpot, BETWEEN, DeskPlaces, type FloorPlan, planOf, SITS, WIDEST, workplacesOf } from "./scene/plan";
 import { arrange } from "./scene/plates";
 import { type Pose, POSES } from "./scene/poses";
 import { Robot } from "./scene/robot";
@@ -38,6 +38,8 @@ export type FloorPick = { readonly kind: "station"; readonly itemId: string } | 
 const FIELD_OF_VIEW = 32;
 /** Where the camera looks from, as a direction from the middle of the room. */
 const VIEW = new Vector3(0.1, 0.62, 1).normalize();
+/** How much wider than high the picture of the room usually is. */
+const PICTURE = 1.8;
 /** How much of the picture the room may fill. */
 const SPARE_ROOM = 0.97;
 const SHADOW_SIZE = 2048;
@@ -392,12 +394,17 @@ export class FloorScene {
     const judged = this.#activity.competitions.size > 0 ? EDGE + plan + PLAN_GAP - 1 : 0;
     const beside = Math.max(station === 0 ? 0 : station + STATION_GAP, judged);
     const along = EDGE + plan + SHELF + seats + EDGE + 0.9;
-    const room = along - beside - 1;
-    const { width: across, rows } = new DeskPlaces(cast.seating.places, 0, 0, 0, room);
-    const width = Math.max(along, across + beside + 1);
-    const depth = FIRST_ROW + (rows - 1) * BETWEEN.rows + FRONT;
-    this.#places = new DeskPlaces(cast.seating.places, -depth / 2 + FIRST_ROW, -depth / 2 + AISLE, -beside / 2, room);
-    this.#size = { width, depth, height: board.height + OVER_BOARD };
+    const height = board.height + OVER_BOARD;
+    const roomy = along - beside - 1;
+    const layouts = [roomy, (roomy + WIDEST) / 2, WIDEST].map((widest) => {
+      const { width: across, rows } = new DeskPlaces(cast.seating.places, 0, 0, { widest, roomy });
+      const [width, depth] = [Math.max(along, across + beside + 1), FIRST_ROW + (rows - 1) * BETWEEN.rows + FRONT];
+      return { widest, width, depth, far: Math.max(width / PICTURE, depth * VIEW.y + height * Math.hypot(VIEW.x, VIEW.z)) };
+    });
+    // The rows that let the camera stand nearest, so everyone is as large as can be.
+    const { widest, width, depth } = layouts.reduce((best, layout) => (layout.far < best.far ? layout : best));
+    this.#places = new DeskPlaces(cast.seating.places, -depth / 2 + FIRST_ROW, -depth / 2 + AISLE, { middle: -beside / 2, widest, roomy });
+    this.#size = { width, depth, height };
     this.#station = { x: width / 2 - EDGE - station, z: depth / 2 - STATION_AT, width: station };
     const wall = -depth / 2 + WALL_AT;
     this.#room = new Room(this.#size, EDGE + plan + 0.2, width / 2 - EDGE - plan - SHELF / 2);

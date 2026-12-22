@@ -29,8 +29,8 @@ export const BETWEEN = { columns: 1.65, rows: 3.4 } as const;
 const ROOMY = 2.9;
 const MOST_COLUMNS = 4;
 /** As wide as a row of desks may get before the rest stand behind it. */
-const WIDEST = MOST_COLUMNS * (DESK.width + BETWEEN.columns);
-/** How far the way along a column is from its right edge, and the one along a row from the desks' middle. */
+export const WIDEST = MOST_COLUMNS * (DESK.width + BETWEEN.columns);
+/** How far the way beside a desk is from its right edge, and the one along a row from the desks' middle. */
 const WAY = { column: 0.2, row: 1.7 } as const;
 
 /** A chair on the floor and which way it faces. */
@@ -46,55 +46,63 @@ export const chairOf = ({ side, index }: Chair): ChairSpot => ({ x: CHAIRS[side]
 
 /** What two measures of the same thing may differ by. */
 const HARDLY = 1e-6;
-const isLevel = (left: number, right: number): boolean => Math.abs(left - right) < HARDLY;
+/** Where one desk stands: from `left` to `right` with the way beside it, in one of the rows. */
+interface Place {
+  readonly row: number;
+  readonly left: number;
+  readonly right: number;
+  /** Its own width. */
+  readonly desk: number;
+}
 
-/** The places desks stand in: in rows before the wall, each column as wide as its largest desk. */
+interface PlacesOptions {
+  /** The x the rows stand around. */
+  readonly middle?: number;
+  /** As wide as a row may get before the next desk stands behind it. */
+  readonly widest?: number;
+  /** The width there is to spread the desks of a row over. */
+  readonly roomy?: number;
+}
+
+const withWays = (desks: readonly number[], between: number): number => desks.reduce((sum, desk) => sum + desk + between, 0);
+
+/** The places desks stand in: in rows before the wall, each taking as many as fit beside each other. */
 export class DeskPlaces {
   readonly width: number;
   readonly rows: number;
-  readonly #columns: readonly { readonly left: number; readonly right: number; readonly desk: number }[];
-  readonly #sizes: readonly DeskSize[];
+  readonly #places: readonly Place[];
 
-  /** `first` is the z of the first row, `aisle` that of the way before it, `middle` the x the columns stand around. Where `room` is less than a full row takes, there are more rows instead, though two desks always stand beside each other. */
-  constructor(sizes: readonly DeskSize[], private readonly first: number, readonly aisle: number, middle = 0, private readonly room = WIDEST) {
-    this.#sizes = sizes.length === 0 ? [{ near: 1, far: 0 }] : sizes;
-    const widths = this.#fit();
-    const desks = widths.reduce((sum, width) => sum + width, 0);
-    const between = Math.min(ROOMY, Math.max(BETWEEN.columns, (room - desks) / widths.length));
-    this.width = desks + between * widths.length;
-    this.rows = Math.ceil(this.#sizes.length / widths.length);
-    let left = middle - this.width / 2;
-    this.#columns = widths.map((desk) => {
-      const column = { left, right: left + desk + between, desk };
-      left = column.right;
-      return column;
+  /** `first` is the z of the first row, `aisle` that of the way before it. */
+  constructor(sizes: readonly DeskSize[], private readonly first: number, readonly aisle: number, { middle = 0, widest = WIDEST, roomy = 0 }: PlacesOptions = {}) {
+    const rows = DeskPlaces.#fill((sizes.length === 0 ? [{ near: 1, far: 0 }] : sizes).map(widthOf), widest);
+    const between = Math.min(ROOMY, ...rows.map((row) => Math.max(BETWEEN.columns, (roomy - withWays(row, 0)) / row.length)));
+    this.width = Math.max(...rows.map((row) => withWays(row, between)));
+    this.rows = rows.length;
+    this.#places = rows.flatMap((desks, row) => {
+      let left = middle - this.width / 2;
+      return desks.map((desk): Place => {
+        const place = { row, left, right: left + desk + between, desk };
+        left = place.right;
+        return place;
+      });
     });
   }
 
-  /** The widths of as many columns as fit beside each other. */
-  #fit(): readonly number[] {
-    for (let count = Math.min(MOST_COLUMNS, this.#sizes.length); count > 1; count -= 1) {
-      const widths = this.#widths(count);
-      if (widths.reduce((sum, width) => sum + width + BETWEEN.columns, 0) <= (count > 2 ? Math.min(WIDEST, this.room) : WIDEST) + HARDLY) return widths;
+  /** The widths of the desks of each row, in the order of their places. */
+  static #fill(widths: readonly number[], widest: number): readonly (readonly number[])[] {
+    const rows: number[][] = [];
+    for (const width of widths) {
+      const row = rows.at(-1);
+      if (row === undefined || row.length === MOST_COLUMNS || withWays([...row, width], BETWEEN.columns) > widest + HARDLY) rows.push([width]);
+      else row.push(width);
     }
-    return this.#widths(1);
-  }
-
-  #widths(columns: number): readonly number[] {
-    return Array.from({ length: columns }, (_, column) => Math.max(...this.#sizes.filter((_size, place) => place % columns === column).map(widthOf)));
+    return rows;
   }
 
   /** The middle of the first workplace of the desk at a place. */
   at(place: number): Spot {
-    const column = this.#columns[place % this.#columns.length];
-    const size = this.#sizes[place];
-    const middle = column === undefined ? 0 : (column.left + column.right) / 2;
-    return { x: middle - (size === undefined ? 0 : widthOf(size) - DESK.width) / 2, z: this.first + Math.floor(place / this.#columns.length) * BETWEEN.rows };
-  }
-
-  /** The place whose desk stands right before that of `place`, nearer to the person; there may be no desk there. */
-  before(place: number): number {
-    return place + this.#columns.length;
+    const { row, left, right, desk } = this.#places[place] ?? { row: 0, left: 0, right: 0, desk: DESK.width };
+    return { x: (left + right - desk + DESK.width) / 2, z: this.first + row * BETWEEN.rows };
   }
 
   chair(place: number, chair: Chair): ChairSpot {
@@ -105,34 +113,35 @@ export class DeskPlaces {
   /** Behind a chair, on the way along its row. */
   behind(place: number, chair: Chair): Spot {
     const desk = this.at(place);
-    return { x: desk.x + chairOf(chair).x, z: this.#rowWay(desk.z + chairOf(chair).z) };
+    return { x: desk.x + chairOf(chair).x, z: this.#wayAt(this.#lane(desk.z + chairOf(chair).z)) };
   }
 
   /** The way between two places of the room, round the desks and not through them; its last point is `to`. */
   way(from: Spot, to: Spot): readonly Spot[] {
-    const [out, back] = [this.#toAisle(from), this.#toAisle(to)];
-    const [turnsOut, turnsIn] = [out[1], back[1]];
-    // Along one column there is no need for the aisle, and along one row none for the column either.
-    if (turnsOut !== undefined && turnsIn !== undefined && isLevel(turnsOut.x, turnsIn.x)) {
-      const points = isLevel(turnsOut.z, turnsIn.z) ? 1 : 2;
-      out.length = points;
-      back.length = points;
+    const [lane, last] = [this.#lane(from.z), this.#lane(to.z)];
+    const points: Spot[] = [{ x: from.x, z: this.#wayAt(lane) }];
+    const step = Math.sign(last - lane);
+    for (let at = lane; at !== last; at += step) {
+      const x = this.#gap(step > 0 ? at : at - 1, points.at(-1)?.x ?? from.x, to.x);
+      points.push({ x, z: this.#wayAt(at) }, { x, z: this.#wayAt(at + step) });
     }
-    return [...out, ...back.reverse(), { x: to.x, z: to.z }];
+    return [...points, { x: to.x, z: this.#wayAt(last) }, { x: to.x, z: to.z }];
   }
 
-  /** The z of the way behind the chairs that a place among the desks is reached from. */
-  #rowWay(z: number): number {
-    const row = this.first + Math.round((z - this.first) / BETWEEN.rows) * BETWEEN.rows;
-    return Math.max(this.aisle, row + (z < row ? -WAY.row : WAY.row));
+  /** Which of the ways along the rows a spot is reached from: 0 is the aisle, and the others are each behind a row. */
+  #lane(z: number): number {
+    const row = Math.min(this.rows - 1, Math.round((z - this.first) / BETWEEN.rows));
+    return Math.max(0, z < this.first + row * BETWEEN.rows ? row : row + 1);
   }
 
-  #toAisle({ x, z }: Spot): Spot[] {
-    const row = this.#rowWay(z);
-    if (z <= this.first - WAY.row || row <= this.first - WAY.row) return [{ x, z: this.aisle }];
-    const column = this.#columns.find((each) => x < each.right) ?? this.#columns.at(-1);
-    const way = (column?.right ?? x) - WAY.column;
-    return [{ x, z: row }, { x: way, z: row }, { x: way, z: this.aisle }];
+  #wayAt(lane: number): number {
+    return lane === 0 ? this.aisle : this.first + (lane - 1) * BETWEEN.rows + WAY.row;
+  }
+
+  /** Where a row is walked through between its desks: the least way round from `x` on to `toward`. */
+  #gap(row: number, x: number, toward: number): number {
+    const round = (gap: number): number => Math.abs(gap - x) + Math.abs(gap - toward);
+    return this.#places.filter((place) => place.row === row).map(({ right }) => right - WAY.column).reduce((best, gap) => (round(gap) < round(best) ? gap : best));
   }
 }
 

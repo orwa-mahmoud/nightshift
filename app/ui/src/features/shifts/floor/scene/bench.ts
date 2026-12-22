@@ -3,7 +3,7 @@ import { MATERIALS } from "./palette";
 import { at, block, fuse, post } from "./shapes";
 
 /** How much of the bench one figure takes. */
-const PLACE = 1.15;
+const PLACE = 0.98;
 export const SEAT_HEIGHT = 0.46;
 
 export const benchWidth = (seats: number): number => Math.max(2, seats) * PLACE + 0.3;
