@@ -154,7 +154,7 @@ describe("Retention", () => {
     expect(screen.getByRole("button", { name: "Remove approved" })).toBeDisabled();
     await userEvent.click(screen.getByRole("checkbox", { name: "Approve .nightshift/archive/2026-09-01" }));
     await userEvent.click(screen.getByRole("button", { name: "Remove approved" }));
-    const confirm = await screen.findByRole("dialog", { name: "Remove 1 approved candidate (40 kB)?" });
+    const confirm = await screen.findByRole("dialog", { name: "Remove 1 approved item (40 kB)?" });
     expect(within(confirm).getByTestId("retention-confirm-unrecoverable")).toHaveTextContent("1 of them was not exported");
     expect(posts).toEqual([]);
     await userEvent.click(within(confirm).getByRole("button", { name: "Remove them" }));

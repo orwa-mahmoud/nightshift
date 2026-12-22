@@ -147,7 +147,7 @@ describe("Maintenance", () => {
     await userEvent.click(screen.getByRole("combobox", { name: "Shifts" }));
     await userEvent.click(await screen.findByRole("option", { name: "night" }));
     await waitFor(() => { expect(previews).toContain("/api/projects/p1/maintenance/clean?shift=night"); });
-    await userEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove them" }));
     const confirm = await screen.findByRole("dialog", { name: "Remove 2 leftovers (3 kB)?" });
     expect(posts).toEqual([]);
     await userEvent.click(within(confirm).getByRole("button", { name: "Remove them" }));
@@ -164,7 +164,7 @@ describe("Maintenance", () => {
   it("removes nothing when the person cancels", async () => {
     start();
     await screen.findAllByTestId("clean-candidate");
-    await userEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove them" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel" }));
     expect(posts).toEqual([]);
   });

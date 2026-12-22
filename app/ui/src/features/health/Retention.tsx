@@ -171,11 +171,13 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
               )}
               <Part title={t("retention.candidates")}>
                 <Text size="sm" data-testid="retention-summary">
-                  {t("retention.summary", { count: candidates.length, size: format.bytes(bytesOf(candidates)) })}
+                  {candidates.length === 0 ? t("retention.nothing") : t("retention.summary", { count: candidates.length, size: format.bytes(bytesOf(candidates)) })}
                 </Text>
-                <Text size="sm" c="dimmed">
-                  {t("retention.gitNote")}
-                </Text>
+                {candidates.length > 0 && (
+                  <Text size="sm" c="dimmed">
+                    {t("retention.gitNote")}
+                  </Text>
+                )}
                 {candidates.map((candidate) => (
                   <CandidateView
                     key={candidate.path}
