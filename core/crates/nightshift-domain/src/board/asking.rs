@@ -29,7 +29,7 @@ pub fn ask_stance() -> String {
 
 /// What participants are asked at one stage about one revision of a proposal.
 #[must_use]
-pub fn ask(stage: Stage, p: &Proposal, plan_revision: Option<&str>, independent: bool) -> String {
+pub fn ask(stage: Stage, p: &Proposal, independent: bool) -> String {
     let what = match stage {
         Stage::Propose => "Propose how this should go into the plan: what to add, change or leave out, with evidence from the repository.",
         Stage::Review => "Review this proposal against the plan and the repository: what holds, and what is wrong or missing.",
@@ -52,20 +52,13 @@ pub fn ask(stage: Stage, p: &Proposal, plan_revision: Option<&str>, independent:
     let latest = p.latest();
     put!(
         out,
-        "\n\nProposal \"{}\" ({}{}), revision {}",
+        "\n\nProposal \"{}\" ({}{}), revision {}:\n\n{}\n\n{}",
         p.title,
         p.scope.key(),
         p.target
             .as_deref()
             .map_or_else(String::new, |t| format!(" on {t}")),
-        latest.map_or(0, |r| r.number)
-    );
-    if let Some(rev) = plan_revision {
-        put!(out, ", with the plan at revision {rev}");
-    }
-    put!(
-        out,
-        ":\n\n{}\n\n{}",
+        latest.map_or(0, |r| r.number),
         latest.map_or("", |r| r.text.trim()),
         ask_stance()
     );
