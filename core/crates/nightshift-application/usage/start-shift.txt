@@ -1,6 +1,6 @@
 ns start-shift — start a named plan as a shift of its own, or go on with a paused shift.
 
-  ns start-shift --project DIR (--plan NAME | --shift NAME) [--host claude|codex|cursor] [--background] [--settings NAME]
+  ns start-shift --project DIR (--plan NAME | --shift NAME) [--host HOST] [--background] [--settings NAME]
                [--branch NAME | --branch-instruction TEXT] [--model NAME] [--effort LEVEL] [--hours N | --until TIME]
                [-- CLI-arg...]
 

@@ -27,13 +27,14 @@ every key). The working directory persists between calls, so never use a bare re
 
 ## 1. Enter the room
 
-Pass the host you are running on (`claude`, `codex` or `cursor`):
+When the owner's own message says what to build and to start it, there is nothing to discuss: open no
+room. Write the plan with `ns plan-new`, its items as section 6 shapes them, and run Start on it.
+
+Otherwise pass the host you are running on (`claude`, `codex`, `cursor` or `antigravity`):
 
 ```bash
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-enter --host claude
 ```
-
-Native Windows: `& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" plan-enter --host claude`.
 
 The room opens unbound. **The very next tool call is the probe that binds it to this
 conversation** — nothing in between, not even a read:
@@ -148,10 +149,10 @@ An item's own lines, later, only when the owner asks for them on that item.
 **Characters.** When the owner wants an agent to act as one of their characters, or with or without a
 skill, add it to that agent's line, whichever it is (`- Main:`, `- Builders:`, `Builder:`, `Review:`,
 `Fallback:`, a candidate, a Judge): `claude model opus as "Ada" (k3x9) with personal/charts without
-personal/pdf`. The name is for the reader and the id decides; both are on the app's Characters page.
-`as no character` says none. Without a model on the line, the character's preferred one is used. Then
-`ns character list --plan "<name>"` shows who would work as what and names anything missing: show the owner,
-and never replace a missing character or skill with another.
+personal/pdf`. `ns character all` prints their characters and skills in those words, and `ns character new
+--name <name> --text <how it works>` makes one they describe. `as no character` says none. Without a model
+on the line, the character's preferred one is used. Then `ns character list --plan "<name>"` shows who would
+work as what: show the owner anything missing, and never replace it with another.
 
 The same question asks whether any item deserves a competition of several candidates: the ones where the best way is
 not clear ahead of time, or where a wrong result would cost the most. For each item the owner
@@ -185,9 +186,7 @@ at any time. With some picked, read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/plan/menu.md` and apply only those, as the work
 takes shape: evidence and edge-case lines on each item as it is drafted, research when an open
 question needs it, the ordering and risk check once there are several items, and the pre-mortem when
-the item list is nearly complete. The owner keeps, edits or drops every line they propose. Evidence
-shows the work. check off leaves the tick alone, report names a missing file, and block keeps the
-stop open. A review is the owner's to ask for: write no `Review:` line they did not ask for, and take neither the choice of one agent or model for everyone nor a default under `agents.reviewer` as that request. A review the owner picks becomes the `Review:` line, with one contract sentence when they
+the item list is nearly complete. The owner keeps, edits or drops every line they propose. A review is the owner's to ask for: write no `Review:` line they did not ask for, and take neither the choice of one agent or model for everyone nor a default under `agents.reviewer` as that request. A review the owner picks becomes the `Review:` line, with one contract sentence when they
 want evidence before it, for example "Review each finished item with Codex, after its
 evidence, before ticking it".
 
@@ -200,12 +199,10 @@ templates or a checklist while discussing.
   (`git log`, `git show`, `git blame` and every read-only tool are free here). Name paths and lines.
   A question the code already answers is not one to ask the owner.
 - **Lay out real options.** For a decision that matters, give two or three options with what each
-  costs and buys, then say which one you would pick and why. A survey with no recommendation hands
-  the work back.
-- **Draw it.** An ASCII diagram of a flow, a state machine or a component boundary often settles what
-  a paragraph cannot. Use one when it helps, not by default.
-- **Ask freely.** Questions are the point of this room. Ask one at a time when the answer changes what
-  comes next.
+  costs and buys, then say which one you would pick and why.
+- **Draw it.** An ASCII diagram of a flow or a component boundary often settles what a paragraph
+  cannot.
+- **Ask freely**, one question at a time when the answer changes what comes next.
 - **Keep what was decided visible.** When the discussion moves on, restate the decision in one line
   so it is not reopened by accident.
 
@@ -248,15 +245,14 @@ plan's `Record:` line names its discussion and its threads.
 
 ## 6. Draft as you go — each write on the owner's yes
 
-Planning is continuous. Draft an item as soon as the discussion settles it, and keep going to the
+Draft an item as soon as the discussion settles it, and keep going to the
 next. When the owner agrees with an item, write it under `## Items` in the plan's file and say what
 was written. When the discussion changes an item already
 written, edit it in place and say what changed. Agreement with the item itself is the yes; agreement
 with an idea is not. Nothing reaches the plan that the owner has not agreed to.
 
 The ready shifts are items this room can offer, from the same index Hunt uses. Run
-`ns catalog-index` and offer each entry that fits, one line with its ending. An entry in that
-index is offered with the rest; there is no second list. Read an entry in full only when the
+`ns catalog-index` and offer each entry that fits, one line with its ending. Read an entry in full only when the
 owner might take it. On a yes, paste its item under `## Items`, and write into `## Gates` what
 the entry says to write there. A closing item is pasted last, so the plan shows it.
 

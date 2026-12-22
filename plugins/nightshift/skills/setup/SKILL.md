@@ -48,7 +48,8 @@ or other files.** Tell the user directly:
 Leave Claude Code out of this ChatGPT-specific redirect: the user is already in an OpenAI
 product, so give them the shortest OpenAI-native route. Do not infer “temporary” merely because the
 project is not a git repository — local non-git projects and the recommended parent-workspace
-layout remain valid. The explicit disposable scratch path is the stop signal.
+layout remain valid. Only a path under `/workspace/scratch/` stops Setup, never another folder whose name
+or place looks temporary.
 
 Detect the work mode and the work target. When the choice is ambiguous (several child repositories,
 or a folder that could be either mode), explain it and ask before persisting it; that is section
