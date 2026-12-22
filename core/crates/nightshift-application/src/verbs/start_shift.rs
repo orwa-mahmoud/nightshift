@@ -5,6 +5,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use nightshift_domain::assignment_places::{Misread, Place, Placed};
 use nightshift_domain::naming::slug;
@@ -731,6 +732,9 @@ fn at_work(r: &Run) -> Result<Option<String>, u8> {
     }
     let works = by.works(name);
     let what = match (&by, paused) {
+        (Occupant::Worker(pid), true) if !r.site.is_live() => {
+            format!("worker process {pid} has not left {name} yet")
+        }
         (Occupant::Worker(pid), true) => {
             format!("worker process {pid} still works {name}, which was told to stop")
         }
@@ -1622,9 +1626,27 @@ fn find(site: &Site, o: &Opts, key: &str) -> Result<Located, u8> {
     }
 }
 
+/// How long Start waits for the worker of a paused shift to be gone, and how often it looks.
+const LEAVES_WITHIN: Duration = Duration::from_secs(10);
+const LOOKS_EVERY: Duration = Duration::from_millis(200);
+
+/// Waits a short while for a worker that was told to stop, or has just ended the shift, to be gone.
+/// One that stays longer is refused by [`at_work`].
+fn let_leave(site: &Site) {
+    let until = Instant::now() + LEAVES_WITHIN;
+    while Instant::now() < until
+        && fence::site_paused(site)
+        && matches!(fence::occupant(site), Some(Occupant::Worker(_)))
+    {
+        std::thread::sleep(LOOKS_EVERY);
+    }
+}
+
 /// A shift that was started before: the key of its plan, its punch list, and its start lock.
 fn going_on(site: &Site, shift: &str, key: String) -> Result<(String, String, Held), u8> {
     let held = start_lock(&site.for_shift(shift))?;
+    // Before the punch list is read: the worker may still write its last words there.
+    let_leave(&site.for_shift(shift));
     not_finished(site, shift)?;
     let text = site
         .for_shift(shift)
