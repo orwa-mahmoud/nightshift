@@ -969,6 +969,10 @@
         "autoRemoveMergedWorktrees": {
           "name": "マージ済みのフォルダーを削除する",
           "hint": "作業がマージされ確認されたら Builder のフォルダーを消します。ブランチは残ります。"
+        },
+        "recordComputerUse": {
+          "name": "コンピューターの使用量を記録する",
+          "hint": "メモリ、プロセッサ、ディスク、作業中のエージェントをシフトのページに表示します。オフ: 何も記録しません。"
         }
       },
       "baselineGates": {

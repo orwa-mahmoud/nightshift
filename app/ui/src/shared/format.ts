@@ -1,4 +1,4 @@
-import { formatBytes, formatCalendarDate, formatDateRange, formatDateTime, formatDay, formatDuration, formatNumber, formatTime } from "@core/format";
+import { formatBytes, formatCalendarDate, formatDateRange, formatDateTime, formatDay, formatDuration, formatMemory, formatNumber, formatTime } from "@core/format";
 import { formatSpan } from "@core/span";
 import { useTranslation } from "react-i18next";
 import { SECOND_MS } from "@core/time";
@@ -16,6 +16,8 @@ export const useFormat = () => {
     percent: (ratio: number) => formatNumber(language, ratio, { style: "percent", maximumFractionDigits: 0 }),
     /** A size in bytes in the largest unit it fills, such as 2.4 MB. */
     bytes: (value: number) => formatBytes(language, value),
+    /** An amount of memory in bytes, such as 1.2 GB. */
+    memory: (value: number) => formatMemory(language, value),
     duration: (seconds: number | null | undefined) => (seconds === null || seconds === undefined ? "—" : formatDuration(language, seconds * SECOND_MS)),
     dateTime: (value: string | null | undefined) => (value === null || value === undefined || value === "" ? "—" : formatDateTime(language, value)),
     /** From one instant to another, the day said once when both fall on it. */

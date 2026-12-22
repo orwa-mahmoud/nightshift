@@ -13,22 +13,23 @@ import { enumOf, optionalWholeNumberArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { PageHeading } from "@shared/ui/PageActions";
 import { useProjectTrail } from "@shared/projects/project-trail";
-import { IconAdjustments, IconArrowsMaximize, IconChecklist, IconFileText, IconGavel, IconGitCompare, IconLayoutGrid, IconReceipt, IconTimelineEvent } from "@tabler/icons-react";
+import { IconAdjustments, IconArrowsMaximize, IconChecklist, IconDeviceDesktopAnalytics, IconFileText, IconGavel, IconGitCompare, IconLayoutGrid, IconReceipt, IconTimelineEvent } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { StateView } from "@shared/ui/StateView";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useLocation, useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
-import { projectShiftPath } from "@shared/project-tabs";
+import { projectShiftPath, SETTING_PARAM, SHIFT_SECTION_PARAM, SHIFT_SETTINGS_SECTION } from "@shared/project-tabs";
 import { SHIFTS_PAGE_PATHS } from "./paths";
-import { useShift, useShiftDiff, useTimeline } from "./api";
-import { momentsOfAgent, paceOf, paceOfAgent } from "./shift-insights";
+import { readComputerUse, useComputerUse, useShift, useShiftDiff, useTimeline } from "./api";
+import { momentsOfAgent, neverWorked, paceOf, paceOfAgent } from "./shift-insights";
 import { atWork } from "./at-work";
 import { CarriedWork } from "./CarriedWork";
 import { Competitions } from "./Competitions";
+import { ComputerUsePanel } from "./ComputerUsePanel";
 import { castOf } from "./floor/cast";
 import { useCastSeats } from "./floor/characters";
 import { BroughtBack } from "./BroughtBack";
@@ -42,6 +43,7 @@ import { PausedShift } from "./PausedShift";
 import { PauseHistory } from "./PauseHistory";
 import { AgentLine } from "./AgentLine";
 import { StandingBadge } from "./shift-list";
+import { isOver } from "./standing";
 import { WaitingChanges } from "./WaitingChanges";
 import { ItemCards, Moments, ShiftHero, ShiftMeta } from "./shift-overview";
 import { ShiftActions } from "./shift-panels";
@@ -69,7 +71,7 @@ const NO_SEATS: TimelineResponse["seats"] = [];
 /** The shift's timeline the plugin draws in the shift's receipts folder. */
 const TIMELINE_IMAGE = "timeline.svg";
 
-const SECTIONS = { items: "items", timeline: "timeline", decisions: "decisions", receipts: "receipts", gates: "gates", changes: "changes", log: "log", settings: "settings" } as const;
+const SECTIONS = { items: "items", timeline: "timeline", decisions: "decisions", receipts: "receipts", gates: "gates", changes: "changes", computer: "computer", log: "log", settings: SHIFT_SETTINGS_SECTION } as const;
 type ShiftSection = (typeof SECTIONS)[keyof typeof SECTIONS];
 const SECTION_ICONS: Readonly<Record<ShiftSection, ReactNode>> = {
   [SECTIONS.items]: <IconLayoutGrid size={16} />,
@@ -78,6 +80,7 @@ const SECTION_ICONS: Readonly<Record<ShiftSection, ReactNode>> = {
   [SECTIONS.receipts]: <IconReceipt size={16} />,
   [SECTIONS.gates]: <IconChecklist size={16} />,
   [SECTIONS.changes]: <IconGitCompare size={16} />,
+  [SECTIONS.computer]: <IconDeviceDesktopAnalytics size={16} />,
   [SECTIONS.log]: <IconFileText size={16} />,
   [SECTIONS.settings]: <IconAdjustments size={16} />,
 };
@@ -125,7 +128,7 @@ const Changes = ({ projectId, shiftId }: Readonly<{ projectId: string; shiftId: 
 /**
  * One shift: its name and state, then the night at a glance (items done, the time it took, who worked
  * it) and its summary (what failed, what waits, what to read first), then one section at a time: its
- * items, moments, decisions, receipts, gates, changes and log. Receipts and logs open filling the screen, a decision as a dialog.
+ * items, moments, decisions, receipts, gates, changes, use of the computer and log. Receipts and logs open filling the screen, a decision as a dialog.
  */
 export const ShiftPage = () => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -155,9 +158,17 @@ export const ShiftPage = () => {
   // An agent has the one item its shift gave it, and no list of its own.
   const ofAgent = shift.data !== undefined && shift.data.parentId !== null;
   // An agent works under its shift's settings, and a shift that is over has no next step for a change to reach.
-  const over = shift.data !== undefined && (shift.data.archive !== null || shift.data.state === SHIFT_STATES.ended);
-  const sections = useMemo(() => Object.values(SECTIONS).filter((each) => !(ofAgent && each === SECTIONS.items) && !((ofAgent || over) && each === SECTIONS.settings)), [ofAgent, over]);
-  const [section, show] = useViewParam<ShiftSection>("section", sections);
+  const over = shift.data !== undefined && isOver(shift.data);
+  // What a shift uses of the computer is counted for all its agents together, once one has worked.
+  const worked = shift.data !== undefined && !ofAgent && !neverWorked(shift.data);
+  const computer = useComputerUse(projectId, shiftId, { enabled: worked, live: shift.data?.state === SHIFT_STATES.armed });
+  const hasComputer = worked && computer.data !== null;
+  const sections = useMemo(
+    () => Object.values(SECTIONS).filter((each) => !(ofAgent && each === SECTIONS.items) && !((ofAgent || over) && each === SECTIONS.settings) && (hasComputer || each !== SECTIONS.computer)),
+    [ofAgent, over, hasComputer],
+  );
+  const [section, show] = useViewParam<ShiftSection>(SHIFT_SECTION_PARAM, sections, SETTING_PARAM);
+  const [params] = useSearchParams();
   // What is open belongs to the shift it was opened in: another shift starts with nothing open.
   const [opened, setOpened] = useState<{ readonly shiftId: string; readonly receiptId: string | null; readonly log: LogRecord | null }>({ shiftId, receiptId: null, log: null });
   const here = opened.shiftId === shiftId ? opened : { shiftId, receiptId: null, log: null };
@@ -229,6 +240,31 @@ export const ShiftPage = () => {
     }),
     [shift.data !== undefined, projectId, shiftId],
   );
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "shift.computer-use",
+        kind: ACTION_KINDS.navigate,
+        description: "Show what the open shift uses of the computer: memory and disk in bytes, processor as cores in use, and agents at work, now and at their highest. A figure that could not be read is null.",
+        arguments: {
+          type: "object",
+          properties: { samples: { type: "boolean", description: "Whether to return every figure recorded over the shift too, each with its time in epoch milliseconds; no when left out." } },
+          required: [],
+          additionalProperties: false,
+        },
+      },
+      isAvailable: () => hasComputer,
+      run: async (args) => {
+        show(SECTIONS.computer);
+        const use = await readComputerUse(projectId, shiftId);
+        if (use === null) throw new Error("this core does not record what a shift uses of the computer; update Nightshift");
+        const { samples, ...figures } = use;
+        return args.samples === true ? { ...figures, samples } : figures;
+      },
+    }),
+    [hasComputer, projectId, shiftId],
+  );
   // A refresh that is still answering for the shift just left never shows under this shift's address.
   const data = shift.data?.id === shiftId ? shift.data : undefined;
   // The page of one agent tells that agent's moments and time; the timeline it reads is its whole shift's.
@@ -266,6 +302,7 @@ export const ShiftPage = () => {
     [SECTIONS.receipts]: t("sections.receipts"),
     [SECTIONS.gates]: t("sections.gates"),
     [SECTIONS.changes]: t("sections.changes"),
+    [SECTIONS.computer]: t("sections.computer"),
     [SECTIONS.log]: t("sections.logTab"),
     [SECTIONS.settings]: t("sections.settings"),
   };
@@ -331,9 +368,14 @@ export const ShiftPage = () => {
                   <Changes projectId={projectId} shiftId={shiftId} />
                 </Section>
               )}
+              {section === SECTIONS.computer && (
+                <Section title={t("sections.computer")}>
+                  <ComputerUsePanel projectId={projectId} shift={data} query={computer} />
+                </Section>
+              )}
               {section === SECTIONS.settings && (
                 <Section title={t("sections.settings")}>
-                  <RuleSettings projectId={projectId} place={{ kind: "shift", shiftId: data.id }} />
+                  <RuleSettings projectId={projectId} place={{ kind: "shift", shiftId: data.id }} opensAt={params.get(SETTING_PARAM)} />
                 </Section>
               )}
               {section === SECTIONS.log && (

@@ -66,12 +66,21 @@ export const formatDuration = (language: string, milliseconds: number, unitDispl
 export const BYTES_IN = { byte: 1, kilobyte: 1000, megabyte: 1000 ** 2, gigabyte: 1000 ** 3, terabyte: 1000 ** 4 } as const;
 
 /** Those units, smallest first. */
-const BYTE_UNITS = (Object.entries(BYTES_IN) as [keyof typeof BYTES_IN, number][]).map(([unit, bytes]) => ({ unit, bytes }));
+const BYTE_UNITS = Object.keys(BYTES_IN) as (keyof typeof BYTES_IN)[];
+
+/** How many of a unit make the next one: a thousand for what is stored, and 1024 for memory, as computers count their own. */
+const UNIT_STEPS = { stored: BYTES_IN.kilobyte, memory: 1024 } as const;
+
+const formatSize = (language: string, bytes: number, step: number): string => {
+  const power = Math.max(0, BYTE_UNITS.findLastIndex((_unit, index) => step ** index <= Math.abs(bytes)));
+  const unit = BYTE_UNITS[power] ?? "byte";
+  // A count of single bytes takes the unit's word, which the language puts in the plural; larger units keep their short symbol.
+  const display = unit === "byte" ? "long" : "short";
+  return formatNumber(language, bytes / step ** power, { style: "unit", unit, unitDisplay: display, maximumFractionDigits: 1 });
+};
 
 /** A size in bytes in the largest unit it fills, such as 2.4 MB, in the language's own unit words. */
-export const formatBytes = (language: string, bytes: number): string => {
-  const fitting = BYTE_UNITS.findLast((entry) => entry.bytes <= Math.abs(bytes)) ?? { unit: "byte", bytes: BYTES_IN.byte };
-  // A count of single bytes takes the unit's word, which the language puts in the plural; larger units keep their short symbol.
-  const display = fitting.unit === "byte" ? "long" : "short";
-  return formatNumber(language, bytes / fitting.bytes, { style: "unit", unit: fitting.unit, unitDisplay: display, maximumFractionDigits: 1 });
-};
+export const formatBytes = (language: string, bytes: number): string => formatSize(language, bytes, UNIT_STEPS.stored);
+
+/** An amount of memory in the largest unit it fills, so a computer sold with 16 GB reads as 16 GB. */
+export const formatMemory = (language: string, bytes: number): string => formatSize(language, bytes, UNIT_STEPS.memory);

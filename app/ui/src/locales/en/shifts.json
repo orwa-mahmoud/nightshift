@@ -39,6 +39,7 @@
     "log": "Shift log",
     "messages": "Messages",
     "changes": "What changed",
+    "computer": "Computer use",
     "gates": "Gates",
     "settings": "Settings",
     "logTab": "Findings and log"
@@ -48,6 +49,31 @@
     "none": "Nothing changed on the branch.",
     "noBranch": "This shift did not record a branch, so there is nothing to compare.",
     "unreadable": "Git could not read the branch {{branch}} in {{folder}}. Check that the folder is a Git repository and that the branch still exists."
+  },
+  "computer": {
+    "about": "What this shift takes of the computer: its agents, every command they start, and its own folders. Nothing else on the computer is counted.",
+    "measures": {
+      "memory": "Memory",
+      "processor": "Processor",
+      "disk": "Disk",
+      "agents": "Agents at work"
+    },
+    "now": "Now",
+    "highest": "Highest, {{when}}",
+    "has": "The computer has {{amount}}",
+    "cores_one": "{{amount}} core",
+    "cores_other": "{{amount}} cores",
+    "folders": "The shift's folder and its worktrees",
+    "insideSession": "Some work inside one session. They are counted, but their memory cannot be told apart.",
+    "unread": "Could not be read",
+    "moment": "Time in the shift",
+    "stopped": "Recording is turned off, so no new figures are added.",
+    "openSetting": "Open the setting",
+    "empty": {
+      "waiting": "The first figures show within a minute.",
+      "off": "Recording is turned off for this shift.",
+      "nothing": "Nothing was recorded of what this shift used of the computer."
+    }
   },
   "from": {
     "owner": "You",

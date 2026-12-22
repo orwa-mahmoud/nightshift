@@ -39,6 +39,7 @@
     "log": "班次日志",
     "messages": "消息",
     "changes": "更改了什么",
+    "computer": "电脑占用",
     "gates": "门禁",
     "settings": "设置",
     "logTab": "发现项和日志"
@@ -48,6 +49,30 @@
     "none": "这个分支上没有更改。",
     "noBranch": "这个班次没有记录分支，所以没有可比较的内容。",
     "unreadable": "Git 无法读取 {{folder}} 中的分支 {{branch}}。请确认该文件夹是 Git 仓库，且分支仍然存在。"
+  },
+  "computer": {
+    "about": "这个班次占用的电脑资源：它的智能体、智能体启动的所有命令，以及班次自己的文件夹。电脑上的其他内容不计入。",
+    "measures": {
+      "memory": "内存",
+      "processor": "处理器",
+      "disk": "磁盘",
+      "agents": "工作中的智能体"
+    },
+    "now": "现在",
+    "highest": "最高，{{when}}",
+    "has": "电脑共有 {{amount}}",
+    "cores_other": "{{amount}} 个核心",
+    "folders": "班次的文件夹及其工作树",
+    "insideSession": "部分智能体在同一个会话内工作。它们已计入数量，但各自的内存无法区分。",
+    "unread": "无法读取",
+    "moment": "班次中的时间",
+    "stopped": "记录已关闭，不再添加新数据。",
+    "openSetting": "打开设置",
+    "empty": {
+      "waiting": "首批数据会在一分钟内显示。",
+      "off": "这个班次的记录已关闭。",
+      "nothing": "没有记录这个班次占用了多少电脑资源。"
+    }
   },
   "from": {
     "owner": "你",
