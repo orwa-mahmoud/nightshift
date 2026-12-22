@@ -34,4 +34,10 @@ describe("the person's preferences", () => {
     renderWithProviders(<Preferences><Page /></Preferences>);
     expect(await screen.findByText("Projects")).toBeInTheDocument();
   });
+
+  it("draws the page when the settings never answer", async () => {
+    stubFetch(() => new Promise<Response>(() => undefined));
+    renderWithProviders(<Preferences><Page /></Preferences>);
+    expect(await screen.findByText("Projects", {}, { timeout: 4000 })).toBeInTheDocument();
+  });
 });
