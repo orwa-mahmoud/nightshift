@@ -373,6 +373,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
             place={place}
             purpose={purpose}
             working={working}
+            waits={waits > 0}
             onMove={onMove}
             options={session !== null && <ChatOptions><SessionCharacter session={session} onSeat={change} onProblem={(cause) => { setError(failure(cause)); }} /></ChatOptions>}
           />
@@ -441,6 +442,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
           </Alert>
         )}
         <Composer
+          conversation={sessionId ?? ["new", purpose, projectId, shiftId].join(":")}
           onSend={send}
           busy={busy}
           blocked={needsShift}

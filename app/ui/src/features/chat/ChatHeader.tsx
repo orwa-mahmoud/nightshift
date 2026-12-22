@@ -4,30 +4,33 @@ import { ActionIcon, Badge, Group, Text, Tooltip } from "@mantine/core";
 import { IconExternalLink, IconLayoutSidebarRight, IconMaximize } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
-import { SESSION_STATE_COLORS } from "./session-state";
+import { SESSION_STATE_COLORS, WAITS_COLOR } from "./session-state";
 import type { ChatPlace } from "./chat-place";
 
-/** The conversation's name, that its agent is at work, and the ways to move it to another place. */
-export const ChatHeader = ({ session, sessionId, place, purpose, working, onMove, options }: Readonly<{
+/** The conversation's name, that its agent is at work or waits for the person, and the ways to move it to another place. */
+export const ChatHeader = ({ session, sessionId, place, purpose, working, waits, onMove, options }: Readonly<{
   session: ChatSessionSummary | null;
   sessionId: string | null;
   place: ChatPlace;
   purpose: SessionPurpose;
   working: boolean;
+  /** Whether its agent waits for the person. */
+  waits: boolean;
   onMove: ((place: ChatPlace, sessionId: string) => void) | undefined;
   /** The conversation's options, before the ways to move it. */
   options?: ReactNode;
 }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
+  const { t: tApproval } = useTranslation(NAMESPACES.approval);
   return (
     <Group justify="space-between" gap="xs" wrap="nowrap">
       <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
         <Text fw={600} size="sm" truncate>
           {session?.title ?? t(`purpose.${purpose}`)}
         </Text>
-        {session !== null && working && (
-          <Badge size="xs" variant="light" color={SESSION_STATE_COLORS[session.state]}>
-            {t(`state.${session.state}`)}
+        {session !== null && (waits || working) && (
+          <Badge size="xs" variant={waits ? "filled" : "light"} color={waits ? WAITS_COLOR : SESSION_STATE_COLORS[session.state]} style={{ flex: "none" }}>
+            {waits ? tApproval("notice.mark") : t(`state.${session.state}`)}
           </Badge>
         )}
         {session?.shiftId != null && (
