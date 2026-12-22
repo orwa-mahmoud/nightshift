@@ -2,6 +2,10 @@
 //! targets' places, a migration moves.
 
 use super::{carried, relative, resolve, Whole};
+use crate::layout::{
+    AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER, LAYOUT_3_SHIFTS_FOLDER,
+    RUNTIME_FOLDER, SHIFTS_FOLDER,
+};
 use crate::path_text::is_absolute;
 use crate::url_text::{percent_decoded, percent_encoded};
 
@@ -58,6 +62,31 @@ enum Lead {
     Same,
     To(String),
     Lost,
+}
+
+/// The places a state path written with the folder names of layout 3 may have now: with the current
+/// names in it, and, for a record every shift shares, out of the folder of the shifts.
+fn by_current_names(path: &str) -> Vec<String> {
+    let parts: Vec<&str> = path.split('/').collect();
+    let mut named = Vec::with_capacity(parts.len());
+    let mut i = 0;
+    while i < parts.len() {
+        match parts[i] {
+            // `archive/<shift>/runs/<shift>/`: a filed shift is its archive folder itself.
+            LAYOUT_3_SHIFTS_FOLDER if i > 0 && parts.get(i + 1) == Some(&parts[i - 1]) => i += 1,
+            LAYOUT_3_SHIFTS_FOLDER if i == 0 => named.push(SHIFTS_FOLDER),
+            LAYOUT_3_RUNTIME_FOLDER => named.push(RUNTIME_FOLDER),
+            LAYOUT_3_AGENTS_FOLDER => named.push(AGENTS_FOLDER),
+            other => named.push(other),
+        }
+        i += 1;
+    }
+    let mut out = vec![named.join("/")];
+    if parts[0] == LAYOUT_3_SHIFTS_FOLDER && parts.len() == 2 {
+        out.push(parts[1].to_owned());
+    }
+    out.retain(|now| now != path);
+    out
 }
 
 fn split_frag(target: &str) -> (&str, &str) {
@@ -299,6 +328,11 @@ impl Links<'_> {
         self.olds
             .iter()
             .map(|old| carried(self.moves, &resolve(old, path)))
+            .chain(
+                self.olds
+                    .iter()
+                    .flat_map(|old| by_current_names(&resolve(old, path))),
+            )
             .find(|now| (self.exists)(now))
             .map_or(Lead::Same, Lead::To)
     }
