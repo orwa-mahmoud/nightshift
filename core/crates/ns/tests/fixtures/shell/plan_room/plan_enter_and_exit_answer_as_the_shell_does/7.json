@@ -11,7 +11,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "plan-enter: unknown host: nobody\n"
+    "text": "plan-enter: there is no agent named nobody; agents: antigravity, claude, codex, cursor\n"
   },
   "code": 1,
   "changes": []

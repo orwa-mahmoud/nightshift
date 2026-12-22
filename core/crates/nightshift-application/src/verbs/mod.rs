@@ -434,6 +434,18 @@ fn check_model(host: &str, model: &str, effort: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Says that `said` names none of the plans that wait, so what is added goes into a new plan of
+/// that name; nothing while no plan waits, when the name can be no other plan's misspelled.
+fn note_new_plan(site: &nightshift_infra::site::Site, said: &str) {
+    use nightshift_infra::plans;
+    if plans::taking(site, said).is_none() && !plans::waiting(site).is_empty() {
+        eprintln!(
+            "note: {}. It goes into a new plan of that name",
+            plans::no_plan(site, said)
+        );
+    }
+}
+
 /// That `said` is none of the actions a verb takes, and the ones it does.
 fn no_action(said: &str, actions: &[&str]) -> String {
     nightshift_domain::fits::ACTION.refusal(said, actions)

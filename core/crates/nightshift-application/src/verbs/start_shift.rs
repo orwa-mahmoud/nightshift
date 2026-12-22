@@ -373,8 +373,8 @@ fn locate(site: &Site, o: &Opts) -> Result<Located, u8> {
     }
     match live_copies(site, &o.plan).as_slice() {
         [] => Err(super::refuse(
-            &format!("plan no plan named {} in {}", o.plan, site.name("plans")),
-            Some("choose one of the folders there, or write one in the plan room"),
+            &format!("plan {}", plans::no_plan(site, &o.plan)),
+            Some("name one of them, or write one in the plan room"),
         )),
         [only] => Ok(Located::Started(only.clone())),
         // A title is no identity: which of them goes on is for the owner to say.

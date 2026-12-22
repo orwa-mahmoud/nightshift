@@ -14,7 +14,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "refuse plan-item no item zz99 in .nightshift/plans/later/punch-list.md\n"
+    "text": "refuse plan-item there is no item named zz99; items: aa11 (1. Done.), bb22 (2. Open one.), cc33 (3. Open two.)\n"
   },
   "code": 2,
   "changes": [

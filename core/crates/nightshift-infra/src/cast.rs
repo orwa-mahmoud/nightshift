@@ -327,9 +327,7 @@ pub fn no_agent(site: &Site, name: &str) -> Option<String> {
 #[must_use]
 pub fn misnamed(site: &Site, why: &Unreadable) -> String {
     match why {
-        Unreadable::UnknownAgent(name) => {
-            no_agent(site, name).unwrap_or_else(|| why.to_string())
-        }
+        Unreadable::UnknownAgent(name) => no_agent(site, name).unwrap_or_else(|| why.to_string()),
         _ => why.to_string(),
     }
 }

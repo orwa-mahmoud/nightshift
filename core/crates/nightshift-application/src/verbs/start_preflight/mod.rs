@@ -12,6 +12,7 @@ pub(crate) use worktrees::{branches, unready, unready_alone};
 
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::fits;
 use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_infra::site::Site;
 use nightshift_infra::starting::{self, Busy, Held};
@@ -39,6 +40,8 @@ pub enum Phase {
 }
 
 impl Phase {
+    const NAMES: [&str; 4] = ["preflight", "snapshot", "worktree", "bind"];
+
     fn parse(name: &str) -> Option<Self> {
         match name {
             "preflight" => Some(Self::Preflight),
@@ -75,7 +78,7 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
                     "--host" => v.clone_into(&mut o.host),
                     _ => {
                         o.phase = Phase::parse(v)
-                            .ok_or_else(|| usage_error(&format!("unknown phase: {v}")))?;
+                            .ok_or_else(|| usage_error(&fits::PHASE.refusal(v, Phase::NAMES)))?;
                     }
                 }
                 i += 2;
@@ -94,7 +97,7 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
     if o.host.is_empty() {
         o.host = hosts::env_host();
     } else if !hosts::known(&o.host) {
-        return Err(usage_error(&format!("unknown host: {}", o.host)));
+        return Err(usage_error(&hosts::no_host(&o.host)));
     }
     Ok(o)
 }

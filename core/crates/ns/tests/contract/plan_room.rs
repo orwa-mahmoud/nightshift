@@ -266,7 +266,10 @@ fn plan_write_replaces_the_plan_only_from_the_revision_it_was_read_at() {
         ],
     );
     assert_eq!(code, 1, "{out}");
-    assert!(out.starts_with("refuse plan no plan named nope"), "{out}");
+    assert!(
+        out.starts_with("refuse plan there is no waiting plan named nope; plans: "),
+        "{out}"
+    );
     assert_eq!(plan_write(&f, &["--plan", "fast-start"]).1, 2);
 }
 
