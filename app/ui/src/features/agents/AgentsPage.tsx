@@ -30,7 +30,19 @@ const CONNECTION_COLORS: Readonly<Record<AgentInfo["connection"], string>> = {
 };
 
 /** The agent's CLI did not say whether it is signed in, and no key is saved: the app cannot tell how it connects. */
-const connectionUnknown = (agent: AgentInfo) => agent.connection === CONNECTIONS.none && agent.signedIn === SIGN_IN_STATES.unknown;
+const UNKNOWN_CONNECTION = SIGN_IN_STATES.unknown;
+
+/** How the agent is connected, as its badge and the table's filter say it. */
+const connectionSaid = (agent: AgentInfo) => (agent.connection === CONNECTIONS.none && agent.signedIn === SIGN_IN_STATES.unknown ? UNKNOWN_CONNECTION : agent.connection);
+
+const ConnectionBadge = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
+  const { t } = useTranslation(NAMESPACES.agents);
+  return (
+    <Badge variant="light" color={CONNECTION_COLORS[agent.connection]} data-testid="agent-connection">
+      {t(`connection.${connectionSaid(agent)}`)}
+    </Badge>
+  );
+};
 
 /** A cell of an agent's row: its own loading mark until that agent answers, and nothing once it failed. */
 const AgentCell = ({ entry, children }: Readonly<{ entry: AgentEntry; children: (agent: AgentInfo) => ReactNode }>) => {
@@ -81,13 +93,7 @@ const AgentCard = ({ entry }: Readonly<{ entry: AgentEntry }>) => {
         </Text>
       )}
       <Group gap="xs">
-        <AgentCell entry={entry}>
-          {(agent) => (
-            <Badge variant="light" color={CONNECTION_COLORS[agent.connection]} data-testid="agent-connection">
-              {connectionUnknown(agent) ? t("connection.unknown") : t(`connection.${agent.connection}`)}
-            </Badge>
-          )}
-        </AgentCell>
+        <AgentCell entry={entry}>{(agent) => <ConnectionBadge agent={agent} />}</AgentCell>
         {/* An agent that is not on the computer has no Nightshift to speak of. */}
         {entry.query.data?.installed === true && <PluginState agent={entry.query.data} />}
       </Group>
@@ -114,22 +120,14 @@ const agentColumns = (t: AgentsT, title: (host: string) => string): ColumnInput<
     key: "connection",
     header: t("columns.connection"),
     sortable: true,
-    sortValue: (entry) => entry.query.data?.connection ?? "",
+    sortValue: (entry) => (entry.query.data === undefined ? "" : connectionSaid(entry.query.data)),
     filter: {
       type: "select",
       external: true,
-      options: Object.values(CONNECTIONS).map((connection) => ({ value: connection, label: t(`connection.${connection}`) })),
-      getValue: (entry) => entry.query.data?.connection,
+      options: [...Object.values(CONNECTIONS), UNKNOWN_CONNECTION].map((connection) => ({ value: connection, label: t(`connection.${connection}`) })),
+      getValue: (entry) => (entry.query.data === undefined ? undefined : connectionSaid(entry.query.data)),
     },
-    accessor: (entry) => (
-      <AgentCell entry={entry}>
-        {(agent) => (
-          <Badge variant="light" color={CONNECTION_COLORS[agent.connection]} data-testid="agent-connection">
-            {connectionUnknown(agent) ? t("connection.unknown") : t(`connection.${agent.connection}`)}
-          </Badge>
-        )}
-      </AgentCell>
-    ),
+    accessor: (entry) => <AgentCell entry={entry}>{(agent) => <ConnectionBadge agent={agent} />}</AgentCell>,
   },
   { key: "models", header: t("columns.models"), sortable: true, sortValue: (entry) => entry.query.data?.models.length ?? 0, accessor: (entry) => <AgentCell entry={entry}>{(agent) => modelsText(t, agent)}</AgentCell> },
   { key: "plugin", header: t("columns.plugin"), accessor: (entry) => <AgentCell entry={entry}>{(agent) => <PluginState agent={agent} />}</AgentCell> },
