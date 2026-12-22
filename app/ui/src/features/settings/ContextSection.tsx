@@ -1,10 +1,10 @@
 import { CONTEXT_THRESHOLDS, type ContextThresholds } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
-import { NumberInput } from "@mantine/core";
+import { isWholeWithin } from "@shared/hooks/use-saved-number";
 import { useContextThresholds, useUpdateSettings } from "@shared/settings/use-settings";
 import { Section } from "@shared/ui/Section";
 import { useTranslation } from "react-i18next";
-import { SaveProblem } from "./SettingInputs";
+import { SaveProblem, SettingNumber } from "./SettingInputs";
 import { SettingRow } from "./SettingRow";
 
 /** Room in a conversation: the shares of a model's window from which the ring by the composer turns amber, then red. */
@@ -15,19 +15,18 @@ export const ContextSection = () => {
   const field = (name: keyof ContextThresholds, min: number, max: number) => (
     <SettingRow label={t(`context.${name}.label`)} hint={t(`context.${name}.hint`)}>
       {(labelId) => (
-        <NumberInput
-          aria-labelledby={labelId}
+        <SettingNumber
+          labelId={labelId}
           value={thresholds[name]}
+          saving={update.isPending}
+          takes={isWholeWithin(min, max)}
+          needs={t("context.needs", { min, max })}
+          onSave={(value) => { update.mutate({ contextThresholds: { [name]: value } }); }}
           min={min}
           max={max}
           step={5}
           suffix="%"
           allowDecimal={false}
-          clampBehavior="strict"
-          onChange={(value) => {
-            if (typeof value === "number" && value >= min && value <= max && value !== thresholds[name]) update.mutate({ contextThresholds: { [name]: value } });
-          }}
-          w={110}
         />
       )}
     </SettingRow>

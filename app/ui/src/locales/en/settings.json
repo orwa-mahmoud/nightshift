@@ -18,6 +18,7 @@
     "hint": "Shown in light mode only; dark mode keeps a plain dark background. Your own image can be a WebP, PNG or JPEG under 15 MB.",
     "shipped": "Nightshift's image",
     "own": "My own image",
+    "ownFirst": "Choose an image first.",
     "none": "None",
     "upload": "Choose an image",
     "remove": "Remove my image",
@@ -41,6 +42,7 @@
     "secondaryHint": "Used next to the main colour in bars and charts.",
     "custom": "Your own colour",
     "hex": "Hex code",
+    "hexNeeded": "Enter # and six digits or letters from a to f, such as #4c6ef5.",
     "names": {
       "indigo": "Indigo",
       "blue": "Blue",
@@ -111,6 +113,7 @@
   },
   "context": {
     "title": "How full a conversation is",
+    "needs": "Enter a whole number from {{min}} to {{max}}.",
     "amber": {
       "label": "The ring turns amber at",
       "hint": "The ring beside the message box shows how much of the conversation the model can still hold. Amber is the early warning."
@@ -140,6 +143,7 @@
     "connection": "{{agent}} · {{connection}}",
     "none": "This connection has not reported any models.",
     "noAgents": "No agent is installed on this computer yet. Once you install one, its models appear here.",
+    "unread": "{{agent}} could not be read, so its models are not listed. Try again in a moment.",
     "drag": "Drag {{model}} to another place",
     "up": "Move {{model}} up",
     "down": "Move {{model}} down",
@@ -179,12 +183,14 @@
       "label": "Largest attachment",
       "hint": "The largest file or record you can add to a message. With no limit here, only the agent's own limit applies.",
       "placeholder": "No limit",
+      "needs": "Enter a size above 0, or leave the box empty for no limit.",
       "unit": "MB",
       "clear": "Remove the limit"
     }
   },
   "chat": {
     "title": "How a conversation runs",
+    "needs": "Enter a whole number, 0 or more.",
     "idleStopMinutes": {
       "label": "Stop an idle agent after",
       "hint": "An agent with nothing to do is stopped after this long and starts again with your next message. 0 never stops it.",
@@ -276,7 +282,6 @@
     "hint": "A profile names one plan item, plan contract, receipt template and morning report, and the permissions a shift runs with. It holds no text of its own, so a change to a template reaches every profile that names it. A project uses the profile chosen for it; a plan can choose another when it is made. With none chosen, the recommended entries and the project's own permissions are in use.",
     "permissions": "Permissions",
     "projects": "Projects that use it",
-    "noProjects": "No project is set up yet.",
     "shipped": "Comes with Nightshift. Copy it to change what it picks.",
     "newName": "New profile",
     "copyOf": "Copy of",
@@ -294,7 +299,8 @@
   "project": {
     "title": "What a project's shifts start from",
     "pick": "Project",
-    "none": "Add a project first."
+    "none": "No project is set up for Nightshift yet. Add one, or set one up, first.",
+    "open": "Open the projects"
   },
   "scheduleAgent": {
     "title": "Schedules",

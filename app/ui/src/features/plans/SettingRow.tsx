@@ -1,7 +1,8 @@
 import type { ShiftChoice } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Group, NumberInput, Stack, Text } from "@mantine/core";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { isWholeWithin, useSavedNumber } from "@shared/hooks/use-saved-number";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 /** A whole number that is saved when the person leaves the field or presses Enter. One that cannot be saved stays as it was typed, with what to type. */
@@ -15,20 +16,7 @@ export const Count = ({ label, value, unit, min = 1, saving, onSave }: Readonly<
   onSave: (value: number) => void;
 }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const [typed, setTyped] = useState<number | string>(value);
-  const [refused, setRefused] = useState(false);
-  /** The number on its way, so leaving the field after Enter does not send it a second time. */
-  const sent = useRef<number | null>(null);
-  useEffect(() => { setTyped(value); setRefused(false); }, [value]);
-  useEffect(() => { if (!saving) sent.current = null; }, [saving]);
-  const save = () => {
-    const next = typed === "" ? Number.NaN : Number(typed);
-    const isRefused = !Number.isInteger(next) || next < min;
-    setRefused(isRefused);
-    if (isRefused || next === value || next === sent.current) return;
-    sent.current = next;
-    onSave(next);
-  };
+  const { typed, refused, type, save } = useSavedNumber({ value, saving, takes: isWholeWithin(min), onSave });
   return (
     <NumberInput
       aria-label={label}
@@ -41,7 +29,7 @@ export const Count = ({ label, value, unit, min = 1, saving, onSave }: Readonly<
       value={typed}
       suffix={` ${unit}`}
       error={refused ? t("shift.countNeeded", { min }) : undefined}
-      onChange={(next) => { setTyped(next); setRefused(false); }}
+      onChange={type}
       onBlur={save}
       onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); save(); } }}
     />
