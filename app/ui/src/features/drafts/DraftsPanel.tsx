@@ -16,6 +16,7 @@ import { useFormat } from "@shared/format";
 import { LabelFilters } from "@shared/labels/LabelFilters";
 import { keysOf, keysText, type LabelFilter, matchesLabels, priorityRank, useLabels } from "@shared/labels/use-labels";
 import { InlineText } from "@shared/markdown/InlineText";
+import { readableMarkdown } from "@shared/ui/readable-markdown";
 import type { RecordEntry } from "@shared/records/RecordReader";
 import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { CardTitle } from "@shared/table/CardTitle";
@@ -37,6 +38,7 @@ import { ImportIssues } from "./ImportIssues";
 import { Orders } from "./Orders";
 import { ToPlanDialog } from "./ToPlanDialog";
 import { DRAFT_ACTIONS } from "./DraftActions";
+import { type Leaving, Went } from "./Went";
 
 const ALL_STATES = "all";
 type StateChoice = DraftState | typeof ALL_STATES;
@@ -50,6 +52,11 @@ const NOTHING: DraftsResponse = { drafts: [], orders: [], ordersPath: "" };
 
 const titleCell = wordsCell((draft: Draft) => draft.title, 220);
 const badgesCell = (labels: LabelsResponse, rankOf: (draft: Draft) => ((priority: string) => void) | undefined) => (draft: Draft) => <DraftBadges draft={draft} labels={labels} onPriority={rankOf(draft)} />;
+
+const LINE_MARKER = /^\s*(?:[-*+>]|#+|\d+\.)\s+/;
+
+/** The first line of what a draft holds, without the mark of its list or heading; empty when it holds only its title. */
+const firstLine = (body: string): string => readableMarkdown(body).split("\n").map((line) => line.replace(LINE_MARKER, "").trim()).find((line) => line !== "") ?? "";
 
 /** What is open over the list: a draft being written or changed, or drafts on their way to a plan or out of the list. */
 type Over = { readonly kind: "edit"; readonly draft: Draft | null } | { readonly kind: "plan"; readonly drafts: readonly Draft[] } | { readonly kind: "drop"; readonly drafts: readonly Draft[] };
@@ -89,6 +96,8 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const [importing, setImporting] = useState(false);
   const [over, setOver] = useState<Over | null>(null);
   const [chosen, setChosen] = useState<readonly string[]>([]);
+  /** The drafts that just went into a plan or were dropped, until the person closes the line that says so. */
+  const [leaving, setLeaving] = useState<Leaving | null>(null);
   const picked = chosen.flatMap((id) => every.find((draft) => draft.id === id && draft.state === DRAFT_STATES.open) ?? []);
   const { start, failure } = useProjectSession(projectId, SESSION_PURPOSES.plan, t("workOut.needsAgent"));
   const reopening = useActionClick(DRAFT_ACTIONS.move);
@@ -203,6 +212,11 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
           {pick(draft)}
         </Group>
         <DraftBadges draft={draft} labels={labels} onPriority={rankOf(draft)} />
+        {firstLine(draft.body) !== "" && (
+          <Text size="sm" lineClamp={2}>
+            <InlineText text={firstLine(draft.body)} />
+          </Text>
+        )}
         {waits(draft) !== null && (
           <Text size="xs" lineClamp={2} data-testid="waits-for">
             {waits(draft)}
@@ -240,6 +254,10 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   );
   const write = () => { setOver({ kind: "edit", draft: null }); };
   const close = () => { setOver(null); };
+  const left = (to: Leaving["to"], drafts: readonly Draft[]) => {
+    setChosen([]);
+    setLeaving({ to, drafts: drafts.map((draft) => draft.id) });
+  };
 
   return (
     <Stack gap="md">
@@ -280,6 +298,18 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
           </Group>
         )}
       </Group>
+      {leaving !== null && (
+        <Went
+          projectId={projectId}
+          leaving={leaving}
+          drafts={every}
+          onSeeDropped={() => {
+            setLeaving(null);
+            show(DRAFT_STATES.dropped);
+          }}
+          onClose={() => { setLeaving(null); }}
+        />
+      )}
       {[failure, reopening.problem, ranking.problem].filter((problem) => problem !== null).map((problem) => (
         <Alert key={problem} color="red" variant="light" role="alert">
           {problem}
@@ -296,8 +326,8 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       <RecordReader projectId={projectId} entries={entries} openKey={openKey} onOpen={setOpenKey} surface={READER_SURFACES.dialog} />
       {importing && <ImportIssues projectId={projectId} onClose={() => { setImporting(false); }} />}
       {over?.kind === "edit" && <DraftEditor projectId={projectId} draft={over.draft} drafts={every} labels={labels} onClose={close} />}
-      {over?.kind === "plan" && <ToPlanDialog projectId={projectId} chosen={over.drafts} drafts={every} onClose={close} onDone={() => { setChosen([]); }} />}
-      {over?.kind === "drop" && <DropDialog projectId={projectId} drafts={over.drafts} onClose={close} />}
+      {over?.kind === "plan" && <ToPlanDialog projectId={projectId} chosen={over.drafts} drafts={every} onClose={close} onDone={() => { left("planned", over.drafts); }} />}
+      {over?.kind === "drop" && <DropDialog projectId={projectId} drafts={over.drafts} onClose={close} onDone={() => { left("dropped", over.drafts); }} />}
     </Stack>
   );
 };
