@@ -83,6 +83,13 @@ describe("replaying a shift on the floor", () => {
     expect(station(later, "n2co")).toMatchObject({ state: "done", decisionIds: [] });
   });
 
+  it("lists nobody at work once the shift has clocked out, even an agent whose end was never recorded", () => {
+    const events = [at("06:00", "start"), at("06:05", "agent-joined", "w1ex"), at("08:30", "clock-out")];
+    const workersAt = (time: string) => glanceOf(floorAt(ITEMS, events, moment(time))).workers.map((worker) => worker.id);
+    expect(workersAt("06:10")).toContain("builder-w1ex");
+    expect(workersAt("08:30")).toEqual([]);
+  });
+
   it("ends at clock-out, and shows a stopped item as stopped once the shift is over", () => {
     const end = floorAt(ITEMS, EVENTS, moment("08:30"));
     expect(end.ended).toBe(true);
