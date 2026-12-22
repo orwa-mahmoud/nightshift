@@ -1085,8 +1085,9 @@ fn file_closed_records(
     Ok(())
 }
 
-/// Readies the filing: keeps filed raw data out of the receipts repository and, for a shift
-/// that rotates, writes its run page unless a resumed filing has it, and notes the filing began.
+/// Readies the filing: keeps filed raw data out of the receipts repository, writes the records of a
+/// shift that never ended as others may read them and, for a shift that rotates, writes its run page
+/// unless a resumed filing has it, and notes the filing began.
 fn prepare(
     site: &Site,
     run: &str,
@@ -1099,6 +1100,10 @@ fn prepare(
             "{VERB}: {} could not be completed, so the receipts repository may take in the raw data of filed shifts ({e})",
             site.name("gitignore")
         );
+    }
+    // The end of a shift does this too, and a shift can be filed without one.
+    if !site.path("ended").is_some_and(|f| f.is_file()) {
+        nightshift_infra::shared_records::settle(site);
     }
     if !rotate {
         return;

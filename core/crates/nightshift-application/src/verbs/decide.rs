@@ -16,6 +16,7 @@ use nightshift_infra::labels::{self, PRIORITIES, TAGS};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::paths::relative;
 use nightshift_infra::plans::start_named;
+use nightshift_infra::shared_text::kept;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::workspace_root;
@@ -185,7 +186,7 @@ fn give(c: &Call) -> u8 {
     let given = Given {
         status,
         by: &by,
-        note: &c.note,
+        note: &kept(&site, &file, &c.note),
         link: &link,
         submission: &c.submission,
         late,
@@ -652,6 +653,7 @@ fn follow(
         asked.body = trail::moved(site, &asked.body, from, to);
     }
     let added = asked.item(&item, &[format!("Decision: [{id}]({href})")]);
+    let added = kept(site, plan_file, &added);
     write::replace(plan_file, &plan::insert_items(&text, &added))
         .map_err(|e| format!("it cannot be written: {e}"))?;
     Ok(format!("[{name}]({back}#{item})"))

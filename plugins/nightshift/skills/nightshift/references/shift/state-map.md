@@ -103,6 +103,7 @@ order, the deadline, the policy and the other markers below.
 | `shifts/<shift>/runtime/watchman.log` | The watchman | Why it did not arm, each try to revive the session, and any error after |
 | `runtime/scheduled.log` | Scheduled starts | The output of each |
 | `runtime/capabilities.json` | The agent, after a tooling commit | A cache; the manifests decide |
+| `runtime/conversations` | The runtime, while the records are shared | The conversation behind each short label a shared record names. `ns conversation <label>` prints how to open it |
 | `archive/` | Archive | Filed shifts, `history-index.md`, and `history/` from History cleanup. Only `ns retain-history --apply` removes from it |
 
 ### Markers the runtime keeps

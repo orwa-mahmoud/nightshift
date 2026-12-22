@@ -326,6 +326,50 @@ pub fn covers(pattern: &str, path: &str) -> bool {
     pattern.len() <= path.len() && pattern.iter().zip(&path).all(|(p, s)| *p == "*" || p == s)
 }
 
+/// What stays with the person in a filed shift's folder, whatever else of the archive is shared: its
+/// runtime folder and its agents', and what earlier layouts filed beside its receipts, which is raw
+/// usage, logs and private messages. `*` stands for any part of one name; a folder ends in `/`.
+const FILED_PRIVATE: [&str; 7] = [
+    "runtime/",
+    "agents/*/runtime/",
+    "run/",
+    "usage-*/",
+    "shift-log.md",
+    "*.log",
+    "inbox/messages.md",
+];
+
+/// The targets that keep a filed shift's raw data personal, for the archive at `archive`.
+pub fn filed_private(archive: &str) -> impl Iterator<Item = Target> + '_ {
+    FILED_PRIVATE.iter().map(move |inside| Target {
+        path: format!("{archive}/*/{}", inside.trim_end_matches('/')),
+        dir: inside.ends_with('/'),
+        literal: false,
+        choice: Choice::Personal,
+    })
+}
+
+/// Whether the state file `rel` is a filed shift's raw data, for the archive at `archive`.
+#[must_use]
+pub fn is_filed_private(archive: &str, rel: &str) -> bool {
+    let named = |pattern: &str, name: &str| match pattern.split_once('*') {
+        Some((head, tail)) => {
+            name.len() >= head.len() + tail.len() && name.starts_with(head) && name.ends_with(tail)
+        }
+        None => pattern == name,
+    };
+    let path: Vec<&str> = rel.split('/').collect();
+    filed_private(archive).any(|t| {
+        let pattern: Vec<&str> = t.path.split('/').collect();
+        let deep = if t.dir {
+            pattern.len() < path.len()
+        } else {
+            pattern.len() == path.len()
+        };
+        deep && pattern.iter().zip(&path).all(|(p, n)| named(p, n))
+    })
+}
+
 /// `path` as an ignore line that names it and nothing else.
 #[must_use]
 pub fn literal(path: &str) -> String {
@@ -656,6 +700,26 @@ mod tests {
         assert!(choices.paths.is_empty());
         assert!(choices.set("plans", FOLLOW_CATEGORY).is_err());
         assert!(choices.set("../outside", "shared").is_err());
+    }
+
+    #[test]
+    fn a_filed_shifts_raw_data_is_told_from_its_records() {
+        for raw in [
+            "archive/2026-11-02/usage-unknown/segments.tsv",
+            "archive/2026-11-02/shift-log.md",
+            "archive/2026-11-02/run/events/a.jsonl",
+            "archive/2026-11-02/agents/builder-ab12/runtime/agent",
+        ] {
+            assert!(is_filed_private("archive", raw), "{raw}");
+        }
+        for record in [
+            "archive/2026-11-02/receipts/shift-log.md",
+            "archive/2026-11-02/usage-notes.md",
+            "archive/history-index.md",
+            "shifts/a/shift-log.md",
+        ] {
+            assert!(!is_filed_private("archive", record), "{record}");
+        }
     }
 
     #[test]

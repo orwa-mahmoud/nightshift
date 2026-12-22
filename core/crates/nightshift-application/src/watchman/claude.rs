@@ -6,7 +6,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use nightshift_domain::shared_text::BETWEEN;
 use nightshift_infra::host_adapter::CLAUDE_STREAM_ARGS;
+use nightshift_infra::hosts;
 use nightshift_infra::limits;
 use nightshift_infra::process::{self, Alive};
 use nightshift_infra::progress;
@@ -357,11 +359,11 @@ impl WatchHost for Claude {
     }
 
     fn log_revived(&self, w: &Watch, how: &str) {
-        let id = w.session();
-        let next = if id.is_empty() {
+        let ways = hosts::open_conversation(w.host, &w.session(), &w.project);
+        let next = if ways.is_empty() {
             "re-checking next wake".to_owned()
         } else {
-            format!("the night is one thread: claude --resume {id} · cursor://anthropic.claude-code/open?session={id} · vscode://anthropic.claude-code/open?session={id}")
+            format!("the night is one thread: {}", ways.join(BETWEEN))
         };
         w.log(&format!(
             "watchman: resumed session returned after it {how} — {next}"
@@ -375,14 +377,5 @@ impl WatchHost for Claude {
 
     fn transcript(&self, w: &Watch) -> String {
         Self::resolve_transcript(w)
-    }
-
-    fn resume_command(&self, w: &Watch) -> String {
-        let id = w.session();
-        if id.is_empty() {
-            String::new()
-        } else {
-            format!("claude --resume {id}")
-        }
     }
 }

@@ -35,7 +35,9 @@ use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::waiting::{self, Agents, Waiting};
 use nightshift_infra::watch::{self, Growth, Install};
 use nightshift_infra::worker::last_words;
-use nightshift_infra::{coordinator, idle, lease, punch_file, shift_log, shift_records, usage};
+use nightshift_infra::{
+    coordinator, hosts, idle, lease, punch_file, shift_log, shift_records, usage,
+};
 
 /// How a revival attempt ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,8 +107,10 @@ pub(crate) trait WatchHost {
     fn transcript(&self, w: &Watch) -> String {
         shift_records::session_line(&w.site, 2)
     }
-    /// The command that resumes the conversation by hand.
-    fn resume_command(&self, w: &Watch) -> String;
+    /// The command that resumes the conversation by hand; empty when there is none.
+    fn resume_command(&self, w: &Watch) -> String {
+        hosts::resume_command(w.host, &w.session(), &w.project)
+    }
     /// Whether this wake holds without a verdict.
     fn hold(&mut self, _w: &mut Watch) -> bool {
         false

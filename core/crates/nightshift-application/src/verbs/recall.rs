@@ -163,12 +163,13 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
 fn search(site: &Site, asked: &Asked) -> Option<usize> {
     let mut shown = 0;
     let mut kept_here = false;
-    for session in sessions(site) {
-        let Some(transcript) = nightshift_infra::observed::transcript_of(&session)
-            .filter(|t| nightshift_infra::state_dir::is_plain_file(t))
-        else {
-            continue;
-        };
+    // A session may be on record by its id and by its label: its transcript is read once.
+    let transcripts: BTreeSet<PathBuf> = sessions(site)
+        .iter()
+        .filter_map(|session| nightshift_infra::observed::transcript_of(session))
+        .filter(|t| nightshift_infra::state_dir::is_plain_file(t))
+        .collect();
+    for transcript in transcripts {
         kept_here = true;
         let Ok(text) = fs::read_to_string(&transcript) else {
             continue;

@@ -17,6 +17,7 @@ use crate::clock::{local_now, Precision};
 use crate::labels::{Labels, PRIORITIES, TAGS};
 use crate::lock::PidLock;
 use crate::named_files;
+use crate::shared_text::kept;
 use crate::site::Site;
 use crate::state_dir::is_plain_folder;
 use crate::write;
@@ -225,9 +226,14 @@ pub fn park_about(site: &Site, label: &str, bullet: &str) -> Result<(), StoreErr
 
 fn park_one(site: &Site, label: Option<&str>, bullet: &str) -> Result<(), StoreError> {
     let lock = site.path("lock").ok_or_else(|| failed("no lock path"))?;
+    // Git says who gets the record, and is asked before the lock.
+    let bullet = site.path("parked").map_or_else(
+        || bullet.to_owned(),
+        |dir| kept(site, &dir.join("decision.md"), bullet),
+    );
     let stored = {
         let _held = PidLock::acquire(&lock, 10).ok_or_else(|| failed("the site lock is held"))?;
-        store_about(site, label, bullet)
+        store_about(site, label, &bullet)
     };
     match stored {
         Err(StoreError::Kept) => {
@@ -265,6 +271,7 @@ pub fn parking_add(site: &Site, bullet: &str) -> Result<(), StoreError> {
     if fs::symlink_metadata(&lot).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err(failed("the parking lot is a link"));
     }
+    let bullet = kept(site, &lot, bullet);
     crate::write::append(&lot, &format!("{bullet}\n")).map_err(failed)
 }
 

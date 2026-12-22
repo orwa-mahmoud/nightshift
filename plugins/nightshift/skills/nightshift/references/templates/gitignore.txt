@@ -50,5 +50,9 @@
 /archive/history/
 /archive/*/runtime/
 /archive/*/agents/*/runtime/
+/archive/*/run/
+/archive/*/usage-*/
+/archive/*/shift-log.md
+/archive/*/*.log
 /archive/*/receipts/*/
 /archive/*/inbox/messages.md

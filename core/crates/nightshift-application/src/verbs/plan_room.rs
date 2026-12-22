@@ -450,17 +450,19 @@ pub fn run_write(args: &[String]) -> u8 {
             2,
         );
     };
-    let Ok(next) = fs::read_to_string(&from) else {
+    let Ok(given) = fs::read_to_string(&from) else {
         return refuse(
             &format!("from {from} cannot be read as text"),
             Some("pass the file that holds the plan's new text"),
         );
     };
     // The plan is read again under the lock, so the revision it is checked at is the one written over.
-    let site = match open_plan(&pairs, &plan) {
-        Ok(o) => o.site,
+    let was = match open_plan(&pairs, &plan) {
+        Ok(o) => o,
         Err(code) => return code,
     };
+    let site = &was.site;
+    let next = nightshift_infra::shared_text::revised(site, &was.file, &was.text, &given);
     let Some(_held) = site
         .path("lock")
         .and_then(|l| nightshift_infra::lock::PidLock::acquire(&l, LOCK_TRIES))

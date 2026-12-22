@@ -12,6 +12,7 @@ use crate::decisions_table::{paths, rows, Page, Rows, Table};
 use crate::labels::{Labels, PRIORITIES};
 use crate::lock::PidLock;
 use crate::revise::{revise, Revised, ATTEMPTS};
+use crate::shared_text::kept;
 use crate::site::Site;
 use crate::write;
 
@@ -304,5 +305,5 @@ pub fn index_page(site: &Site) -> Result<(), String> {
         "# Decisions\n\n{HEAD}\n\n{}\n",
         table(&["Decision", "Shift", "Status", "Item", "By", "Date"], &all)
     );
-    put(&index, &opened(site, &index, &page))
+    put(&index, &kept(site, &index, &opened(site, &index, &page)))
 }

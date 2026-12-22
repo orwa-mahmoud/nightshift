@@ -149,7 +149,7 @@ fn fill(site: &Site, a: &Args, draft: &mut Draft) -> Result<(), Stop> {
         if title.is_empty() {
             return usage("--title needs words");
         }
-        title.clone_into(&mut draft.title);
+        draft.title = drafts::told(site, title);
     }
     if let Some(kind) = &a.kind {
         draft.kind = Kind::parse(kind)
@@ -159,10 +159,10 @@ fn fill(site: &Site, a: &Args, draft: &mut Draft) -> Result<(), Stop> {
         return usage("pass --body or --text, not both");
     }
     if let Some(from) = &a.body {
-        draft.body = tidy(&body_of(from)?);
+        draft.body = drafts::told(site, &tidy(&body_of(from)?));
     }
     if let Some(text) = &a.text {
-        draft.body = tidy(text);
+        draft.body = drafts::told(site, &tidy(text));
     }
     if let Some(from) = &a.from {
         from.clone_into(&mut draft.from);

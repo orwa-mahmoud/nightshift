@@ -759,11 +759,16 @@ pub fn receipt(
         .into_iter()
         .find(|r| r.id == receipt_id)
         .ok_or(RecordError::NotFound)?;
-    let table = layout()?;
-    let file =
-        in_folder(&table, &shift.dir, "receipts")?.join(format!("{receipt_id}{RECEIPT_SUFFIX}"));
-    let markdown = text(&file)?.ok_or(RecordError::NotFound)?;
+    let markdown = text(&receipt_file(&shift.dir, receipt_id)?)?.ok_or(RecordError::NotFound)?;
     Ok((link, markdown))
+}
+
+/// Where the shift in `dir` keeps the receipt `receipt_id`.
+///
+/// # Errors
+/// The layout table cannot be read.
+pub fn receipt_file(dir: &Path, receipt_id: &str) -> Result<PathBuf, RecordError> {
+    Ok(in_folder(&layout()?, dir, "receipts")?.join(format!("{receipt_id}{RECEIPT_SUFFIX}")))
 }
 
 /// The type a receipts-relative image path is served as; `None` for a path that steps outside its

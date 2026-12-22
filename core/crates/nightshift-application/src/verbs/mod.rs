@@ -12,6 +12,7 @@ mod character;
 pub mod clean;
 mod competition;
 mod continuity_handoff;
+mod conversation;
 mod decide;
 mod doctor;
 mod draft;
@@ -123,6 +124,7 @@ const VERBS: &[(&str, Verb, &str)] = &[
     verb!("character", character::run),
     verb!("clean", clean::run),
     verb!("continuity-handoff", continuity_handoff::run),
+    verb!("conversation", conversation::run),
     verb!("ask-owner", ask_owner::run),
     verb!("decide", decide::run),
     verb!("doctor", doctor::run),

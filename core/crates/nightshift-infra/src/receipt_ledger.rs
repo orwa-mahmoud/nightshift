@@ -13,6 +13,7 @@ use nightshift_domain::usage_section::{section, Context};
 use crate::clock::{local_time, Precision};
 use crate::hosts;
 use crate::receipt_files::rewrite_keeping_time;
+use crate::shared_text::kept;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::write;
@@ -34,12 +35,10 @@ fn run_name_ok(name: &str) -> bool {
     !(name.is_empty() || name.starts_with('.') || name.contains(['/', '\\', '\n']))
 }
 
-/// The ledger file of a live item's receipt, kept under the shift's `item-sessions` folder; `None`
-/// for a receipt anywhere else, such as one already filed.
-#[must_use]
-pub fn session_file(receipt: &Path) -> Option<PathBuf> {
+/// The site of a live item's receipt, on the shift that holds it; `None` for a receipt anywhere
+/// else, such as one already filed.
+fn site_of(receipt: &Path) -> Option<Site> {
     let up = receipt.parent()?.parent()?;
-    let name = receipt.file_name()?.to_string_lossy().into_owned();
     let (ns, run) = if up
         .file_name()
         .is_some_and(|n| n == nightshift_domain::layout::STATE_FOLDER)
@@ -65,8 +64,16 @@ pub fn session_file(receipt: &Path) -> Option<PathBuf> {
         }
         (ns.to_path_buf(), Some(run))
     };
-    let site = Site::open(ns.parent()?, run).ok()?;
-    Some(site.path("item-sessions")?.join(format!("{name}.tsv")))
+    Site::open(ns.parent()?, run).ok()
+}
+
+/// The ledger file of a live item's receipt, kept under the shift's `item-sessions` folder; `None`
+/// for a receipt anywhere else, such as one already filed.
+#[must_use]
+pub fn session_file(receipt: &Path) -> Option<PathBuf> {
+    let name = receipt.file_name()?.to_string_lossy().into_owned();
+    let ledgers = site_of(receipt)?.path("item-sessions")?;
+    Some(ledgers.join(format!("{name}.tsv")))
 }
 
 fn pending(file: &Path) -> PathBuf {
@@ -240,7 +247,12 @@ pub fn redraw(receipt: &Path, label: &str, data: &str) -> io::Result<()> {
         fs::write(receipt, format!("# {label}\n"))?;
     }
     let text = fs::read_to_string(receipt)?;
-    let next = rs::redraw(&text, &usage_section(data));
+    let section = usage_section(data);
+    let section = match site_of(receipt) {
+        Some(site) => kept(&site, receipt, &section),
+        None => section,
+    };
+    let next = rs::redraw(&text, &section);
     if fresh {
         write::replace(receipt, &next)
     } else {

@@ -117,6 +117,7 @@ pub mod scheduled;
 pub mod screens;
 pub mod session_spend;
 pub mod session_words;
+pub mod shared_text;
 pub mod sharing;
 pub mod shift_cast;
 pub mod shift_choices;

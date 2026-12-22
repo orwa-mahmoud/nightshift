@@ -15,6 +15,7 @@ use nightshift_domain::{decision, punch};
 use crate::clock::today;
 use crate::drafts::{self, Kept};
 use crate::paths::relative;
+use crate::shared_text;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::{trail, write};
@@ -88,10 +89,11 @@ pub fn open(site: &Site) -> Result<Vec<Found>, String> {
 }
 
 /// Write `said` and today's day at the end of the finding's bullet. The caller holds the site lock.
-fn write_end(found: &Found, said: &str) -> Result<(), String> {
+fn write_end(site: &Site, found: &Found, said: &str) -> Result<(), String> {
     let file = &found.file;
     let shown = file.display();
     let text = fs::read_to_string(file).map_err(|e| format!("reading {shown}: {e}"))?;
+    let said = shared_text::kept(site, file, said);
     let said = format!("{said}{}{}", decision::SEPARATOR, today());
     let next = finding::closed(&found.shift, &text, &found.finding.id, &said)
         .ok_or_else(|| format!("no open finding {}", found.finding.id))?;
@@ -148,7 +150,7 @@ pub fn close(site: &Site, id: &str, disposition: &str, why: &str) -> Result<(), 
         why,
         found.file.parent().unwrap_or_else(|| Path::new("")),
     );
-    write_end(&found, &finding::disposed(disposition, why))
+    write_end(site, &found, &finding::disposed(disposition, why))
 }
 
 fn one(site: &Site, id: &str) -> Result<Found, String> {
@@ -200,6 +202,7 @@ pub fn to_draft(site: &Site, id: &str) -> Result<Kept, String> {
         },
     )?;
     write_end(
+        site,
         &found,
         &format!(
             "answered: kept for later as the draft [{}]({})",

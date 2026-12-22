@@ -1109,7 +1109,8 @@ pub fn redraw_pages(site: &Site, pages: &[PathBuf]) {
     }
     let md = Page::gather(site, "").markdown();
     for page in pages {
-        if let Err(e) = crate::write::replace(page, &md) {
+        let text = crate::shared_text::kept(site, page, &md);
+        if let Err(e) = crate::write::replace(page, &text) {
             let line = format!("usage: morning page not redrawn ({e})");
             if let Err(log) = crate::shift_log::append(site, &line) {
                 eprintln!("ns: {line}; the shift log was not written either: {log}");

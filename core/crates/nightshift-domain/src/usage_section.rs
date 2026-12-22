@@ -10,7 +10,7 @@ use crate::shift_records::AgentRole;
 use std::fmt::Write as _;
 
 use crate::usage::{add, field};
-use crate::usage_turns::enc;
+use crate::usage_turns::{enc, same_turn};
 
 /// What the section needs from outside: local time for an epoch, and a host's overlap sentence.
 pub struct Context<'a> {
@@ -96,7 +96,7 @@ fn read_turns(line: &str, shared_list: &mut Vec<(String, String, String)>) -> Tu
         };
         if key.starts_with("legacy:") || format!("{key}:{items}").contains(';') {
             t.shared_union = add(&t.shared_union, &fields_);
-            if !shared_list.iter().any(|(k, _, _)| *k == key) {
+            if !shared_list.iter().any(|(k, _, _)| same_turn(k, &key)) {
                 shared_list.push((key, fields_, items));
             }
         } else {

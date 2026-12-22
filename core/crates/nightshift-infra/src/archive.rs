@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::prefs::pref;
-use crate::sharing::Repo;
+use crate::sharing::{Repo, IGNORE_FILE};
 use crate::shift_folder::CLAIM;
 use crate::site::Site;
 use crate::write;
@@ -157,13 +157,36 @@ fn begun_for(root: &Path, run: &str) -> Option<PathBuf> {
     })
 }
 
-/// Whether Git shares this record of the site: others get its records from the repository that
-/// holds them, and Git's rules let the record in.
+/// Whether the site's records could be shared at all, told from its folder alone: it has ignore
+/// rules of its own, or a repository of its own.
 #[must_use]
-pub fn site_shares(site: &Site, record: &str) -> bool {
-    if !Repo::of(site.workspace()).shared() {
+pub fn may_share(site: &Site) -> bool {
+    let state = site.state().root();
+    state.join(IGNORE_FILE).is_file() || crate::git::holds_repository(state)
+}
+
+/// Whether Git shares the record at `path`, there or yet to be written: others get the site's
+/// records from the repository that holds them, and Git's rules let this one in.
+#[must_use]
+pub fn shares(site: &Site, path: &Path) -> bool {
+    let state = site.state().root();
+    if !may_share(site) {
         return false;
     }
+    let Ok(rel) = path.strip_prefix(state) else {
+        return false;
+    };
+    let rel = rel.to_string_lossy().replace('\\', "/");
+    let hidden = crate::git::succeeds(
+        state,
+        &["check-ignore", "-q", "--no-index", "--", &rel],
+    );
+    !hidden && Repo::of(site.workspace()).shared()
+}
+
+/// Whether Git shares this kind of record of the site, by one record of it that may not be there.
+#[must_use]
+pub fn site_shares(site: &Site, record: &str) -> bool {
     let now = |key: &str, instance: &str| {
         site.table()
             .path_at(nightshift_domain::layout::LAYOUT_VERSION, key)
@@ -185,11 +208,7 @@ pub fn site_shares(site: &Site, record: &str) -> bool {
         }
         _ => None,
     };
-    let Some(probe) = probe else { return false };
-    !crate::git::succeeds(
-        site.state().root(),
-        &["check-ignore", "-q", "--no-index", "--", &probe],
-    )
+    probe.is_some_and(|probe| shares(site, &site.state().root().join(probe)))
 }
 
 /// The project's folder as a punch list or a plan writes it: `.` where Git shares `record`, since

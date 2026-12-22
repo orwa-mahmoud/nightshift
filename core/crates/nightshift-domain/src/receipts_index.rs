@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use crate::receipt_cells::time_cell;
 use crate::session_words::{is_count, scale, shift_of, EARLIER_SHIFT_FIELD, SHIFT_FIELD};
 use crate::shift_records::{agent_name_parts, AgentRole};
+use crate::usage_turns::same_turn;
 
 /// The sort key of an item name: numbered items by value, then letter-and-number ids by letters
 /// and value, then the rest by name; tab-separated and compared bytewise.
@@ -436,7 +437,7 @@ pub fn usage_total(tokens: [i128; 5], measured: &str, any_usage: bool, turns: &s
     for line in turns.lines() {
         let words: Vec<&str> = line.split_whitespace().collect();
         let Some(key) = words.first() else { continue };
-        if seen.contains(key) {
+        if seen.iter().any(|k| same_turn(k, key)) {
             continue;
         }
         seen.push(key);
@@ -513,11 +514,30 @@ pub fn totals_row(usage: &str, time: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::span_facts;
+    use super::{span_facts, usage_total};
 
     #[test]
     fn a_model_is_the_segment_after_the_first_slash() {
         let row = "s 10 20 10 0 0 ticked host=claude/claude-opus-5-5;cursor/grok-4.7\n";
         assert_eq!(span_facts(row, "night")[2], "Opus 5.5;cursor");
+    }
+
+    #[test]
+    fn a_turn_two_receipts_share_counts_once_when_one_names_its_conversation_by_label() {
+        let id = "5c0e8a1f-6a2b-4c3d-9e4f-0a1b2c3d4e5f";
+        let total = |turns: &str| usage_total([0; 5], "", false, turns);
+        let once = total(&format!("cursor:{id}:t1 100 0 0 10 0\n"));
+        assert_eq!(
+            total(&format!(
+                "cursor:{id}:t1 100 0 0 10 0\ncursor:5c0e8a1f:t1 100 0 0 10 0\n"
+            )),
+            once
+        );
+        assert_ne!(
+            total(&format!(
+                "cursor:{id}:t1 100 0 0 10 0\ncursor:5c0e8a1f:t2 100 0 0 10 0\n"
+            )),
+            once
+        );
     }
 }

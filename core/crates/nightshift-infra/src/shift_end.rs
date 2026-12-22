@@ -452,6 +452,7 @@ pub fn end(site: &Site, summary: &str) -> bool {
     if !paused {
         file_records(site, &id);
     }
+    crate::shared_records::settle(site);
     receipts_commit(site, summary);
     if site.path("pending-filing").is_some_and(|p| p.is_file()) {
         shift_log::note(

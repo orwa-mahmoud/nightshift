@@ -15,6 +15,7 @@ use nightshift_domain::normal_form::composed;
 use nightshift_domain::plan::{self, Split};
 use nightshift_domain::punch::{shift_name, shift_name_or};
 
+use crate::shared_text::kept;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
 use crate::write;
@@ -341,7 +342,8 @@ pub fn create(site: &Site, key: &str, text: &str, source: Option<String>) -> io:
         let id = path_in(site, "plan-identity", key)
             .ok_or_else(|| io::Error::other("this layout keeps no plan identity"))?;
         write::replace(&id, &Identity::fresh(source).text())?;
-        write::replace(&w.list(site), text)
+        let list = w.list(site);
+        write::replace(&list, &kept(site, &list, text))
     })();
     if let Err(e) = wrote {
         if let Err(cleanup) = fs::remove_dir_all(&dir) {
