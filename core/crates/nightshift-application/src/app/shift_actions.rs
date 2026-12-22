@@ -442,7 +442,8 @@ pub fn parse_watch(body: Option<&Value>) -> Result<Option<String>, Invalid> {
     connection_of(&object(body, &["connection"])?)
 }
 
-/// How the running `shift` is watched, by the contract's word; `None` for any other shift.
+/// How the running `shift` is watched, by the contract's word; `None` for any other shift, and while
+/// a Start is still on its way to arming its watchman.
 #[must_use]
 pub fn watch_state(project: &Path, shift: &Shift) -> Option<&'static str> {
     if shift.role != Role::Shift || shift.state != ShiftState::Armed {
@@ -455,6 +456,8 @@ pub fn watch_state(project: &Path, shift: &Shift) -> Option<&'static str> {
         "watched"
     } else if nightshift_infra::watchman_start::turned_off(&site) {
         "off"
+    } else if nightshift_infra::starting::under_way(&site) {
+        return None;
     } else {
         "unwatched"
     };
