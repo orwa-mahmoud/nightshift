@@ -10,11 +10,14 @@ use crate::record;
 /// The separator between the parts of a parking-lot bullet.
 pub const SEPARATOR: &str = " · ";
 
+/// The disposition of an answer a person gave.
+const ANSWERED: (&str, &str) = ("answered", "approved");
+
 /// The dispositions a bullet may end with, and the status each settles.
 const DISPOSITIONS: &[(&str, &str)] = &[
     ("fixed", "approved"),
     ("ignored", "ignored"),
-    ("answered", "approved"),
+    ANSWERED,
     ("rejected-because", "rejected"),
     ("accepted-tradeoff", "approved"),
 ];
@@ -30,6 +33,11 @@ static JOIN: LazyLock<Regex> =
 /// not, with nothing that makes it part of a longer word.
 static DISPOSED: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?im)(?:^|[ \t])·[ \t]*[*_`]{0,3}(fixed|ignored|answered|rejected-because|accepted-tradeoff)(?:$|[^\w-]|-(?:by|in|on)\b)")
+        .expect("compiles")
+});
+/// A disposition by its date alone, on a line or after a `·`: `· decision 2026-09-07 — keep it`.
+static DATED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?im)(?:^|[ \t])·[ \t]*[*_`]{0,3}(?:resolved|decision|decided) [0-9]{4}-[0-9]{2}-[0-9]{2}[*_`]{0,3}[ \t]*(?:$|[—–:.-])")
         .expect("compiles")
 });
 /// The word a settled entry opens with, in bold: `**Resolved 2026-09-07 — …**`, `**Superseded.**`.
@@ -186,15 +194,13 @@ fn written_in(text: &str) -> Option<Written> {
         .find_iter(text)
         .map(|m| (m.start(), m.end()))
         .collect();
+    let in_code = |at: usize| quoted.iter().any(|(from, to)| (*from..*to).contains(&at));
     DISPOSED
         .captures_iter(text)
         .filter_map(|found| found.get(1))
         .filter(|m| {
             let of_the_default = text[m.end()..].starts_with(" by default");
-            !of_the_default
-                && !quoted
-                    .iter()
-                    .any(|(from, to)| (*from..*to).contains(&m.start()))
+            !of_the_default && !in_code(m.start())
         })
         .filter_map(|m| {
             let (name, status) = DISPOSITIONS
@@ -207,6 +213,18 @@ fn written_in(text: &str) -> Option<Written> {
             })
         })
         .last()
+        .or_else(|| {
+            let dated = DATED
+                .find_iter(text)
+                .filter(|m| !in_code(m.start()))
+                .last()?;
+            let (name, status) = ANSWERED;
+            Some(Written {
+                end: dated.end(),
+                name,
+                status,
+            })
+        })
         .or_else(|| {
             let word = SETTLED_LEAD.captures(text.trim_start())?.get(1)?;
             let status = match word.as_str().to_ascii_lowercase().as_str() {
@@ -924,6 +942,23 @@ mod tests {
                 (status, by),
                 "{entry}"
             );
+        }
+    }
+
+    #[test]
+    fn a_disposition_given_by_its_date_settles_the_entry() {
+        for entry in [
+            "- Keep the name?\n  · decision 2026-09-07 — keep it",
+            "- Keep the name?\n  · 2026-09-07\n  · RESOLVED 2026-09-07 — kept",
+        ] {
+            assert!(settled(entry), "{entry}");
+        }
+        for entry in [
+            "- Keep the name?\n  · decision wanted by 2026-09-07",
+            "- Keep the name? · 2026-09-07",
+            "- Which decision 2026-09-07 made?",
+        ] {
+            assert!(!settled(entry), "{entry}");
         }
     }
 
