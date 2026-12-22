@@ -70,19 +70,19 @@ pub fn leave(site: &Site, how: &str) -> io::Result<Vec<String>> {
         format!(" (conversation {bound})")
     };
     crate::shift_log::append(site, &format!("plan room closed by the owner: {how}{tail}"))?;
-    let (mut renamed, mut moved) = (Vec::new(), false);
+    let (mut renamed, mut moves) = (Vec::new(), Vec::new());
     for w in crate::plans::waiting(site) {
         match crate::plans::follow_title(site, &w) {
             Ok(now) if now.key != w.key => {
-                moved = true;
+                moves.push((w.folder(site), now.folder(site)));
                 renamed.push(format!("{} -> {}", w.key, now.key));
             }
             Ok(_) => {}
             Err(e) => renamed.push(format!("{} kept its name: {e}", w.key)),
         }
     }
-    if moved {
-        if let Err(e) = crate::trail::refresh(site, &[]) {
+    if !moves.is_empty() {
+        if let Err(e) = crate::trail::refresh(site, &moves) {
             renamed.push(format!(
                 "links to the renamed plans still name their old folders until ns pages runs: {e}"
             ));

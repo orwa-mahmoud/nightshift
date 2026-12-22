@@ -773,3 +773,22 @@ fn a_shift_stopped_with_every_item_done_is_not_started_again() {
         "{said}"
     );
 }
+
+#[test]
+fn a_shift_goes_on_under_a_title_of_any_script() {
+    let p = Project::new("again-script");
+    let title = "Исправить вход";
+    let list = PLAN.replace("Night Work", title);
+    p.0.file("plans/waiting/punch-list.md", &list);
+    // One an earlier release named by its date, for it could name no folder after the title.
+    p.0.file(
+        "shifts/2026-11-18/punch-list.md",
+        &list.replace(title, "登录"),
+    );
+    let (said, code) = p.ns(&["start-shift", "--plan", title, "--host", "claude"], None);
+    assert_eq!(code, 0, "{said}");
+    for shift in ["исправить-вход", "2026-11-18"] {
+        let (said, code) = p.ns(&["start-shift", "--shift", shift, "--host", "claude"], None);
+        assert_eq!(code, 0, "{shift}: {said}");
+    }
+}

@@ -384,10 +384,10 @@ fn record_links(
         .path("shift-plan-record")
         .filter(|p| p.is_file())
         .or_else(|| {
-            let key = nightshift_domain::naming::slug(shift);
-            (!shift.is_empty() && !key.is_empty())
-                .then(|| crate::plan_record::staged_file(site, &key))
-                .flatten()
+            nightshift_domain::naming::keys(shift)
+                .iter()
+                .filter_map(|key| crate::plan_record::staged_file(site, key))
+                .find(|p| p.is_file())
         });
     let wanted = [
         (Some(receipts.join("README.md")), "Receipts"),

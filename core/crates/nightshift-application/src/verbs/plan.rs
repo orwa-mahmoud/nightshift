@@ -6,7 +6,6 @@ use std::path::PathBuf;
 
 use nightshift_domain::carry;
 use nightshift_domain::draft::Draft;
-use nightshift_domain::naming::slug;
 use nightshift_domain::punch::{item_ids, titled, ItemState};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::plans::{self, Waiting};
@@ -74,7 +73,7 @@ pub fn run(args: &[String]) -> u8 {
             0
         }
         Err((code, why)) => {
-            eprintln!("plan: {why}");
+            eprintln!("refuse plan {why}");
             code
         }
     }
@@ -113,24 +112,17 @@ fn text_of(site: &Site, plan: &Waiting) -> Result<String, Refusal> {
         .map_err(|e| (1, format!("reading {}: {e}", shown(site, plan))))
 }
 
-/// The folder's name `name` gives, free for a plan to take.
+/// The folder's name for a plan to be titled `name`, which no other plan may be called.
 fn free_key(site: &Site, plan: Option<&Waiting>, name: &str) -> Result<String, Refusal> {
-    let key = slug(name);
-    if key.is_empty() {
-        return Err((
-            1,
-            format!("{name} has no letters or digits to name a folder by"),
-        ));
-    }
-    let own = |w: &Waiting| plan.is_some_and(|p| p.key == w.key);
-    let taken = plans::find(site, name).is_some_and(|w| !own(&w))
-        || plans::root(site).is_some_and(|root| {
-            plan.is_none_or(|p| p.key != key) && fs::symlink_metadata(root.join(&key)).is_ok()
-        });
-    if taken {
+    if plans::called(site, name).is_some_and(|w| plan.is_none_or(|p| p.key != w.key)) {
         return Err((2, format!("another plan is called {name}")));
     }
-    Ok(key)
+    plans::free_key(site, name, plan).ok_or_else(|| {
+        (
+            1,
+            format!("{name} has no letters or digits to name a folder by"),
+        )
+    })
 }
 
 /// The project's schedules that start the plan, each with its file and text.
@@ -175,16 +167,9 @@ fn rename(site: &Site, plan: &Waiting, name: &str) -> Result<String, Refusal> {
         }
     }
     if now.key != plan.key {
-        refresh(site, &[(folder(site, plan), folder(site, &now))]);
+        refresh(site, &[(plan.folder(site), now.folder(site))]);
     }
     Ok(format!("renamed {}", shown(site, &now)))
-}
-
-/// The plan's folder, inside the records folder.
-fn folder(site: &Site, plan: &Waiting) -> String {
-    plan.dir
-        .strip_prefix(site.state().root())
-        .map_or_default(|r| r.to_string_lossy().replace('\\', "/"))
 }
 
 fn refresh(site: &Site, moves: &[(String, String)]) {

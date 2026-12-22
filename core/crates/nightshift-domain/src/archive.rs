@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use crate::fence::Fences;
-use crate::naming::short_name;
+use crate::naming::{is_device, short_name};
 
 /// How a shift's folder is named when the settings name no layout: by the name on its plan's
 /// title line, as `shifts/<name>/` and `archive/<name>/`.
@@ -28,19 +28,15 @@ pub fn folder_layout(setting: &str) -> &str {
 }
 
 /// The first folder name a layout gives a shift, before any `-shift-N`: `shift-<id>`, the name's
-/// slug, `<date>-<slug>`, or the date for a shift with no name.
+/// slug, `<date>-<slug>`, or the date for a shift whose name can name no folder.
 #[must_use]
 pub fn named_base(layout: &str, date: &str, id: &str, name: &str) -> String {
     if layout == "shift" && is_known_id(id) {
         return format!("shift-{id}");
     }
-    let s = if name.is_empty() {
-        String::new()
-    } else {
-        short_name(name)
-    };
+    let s = short_name(name);
     match layout {
-        "name" if !s.is_empty() => s,
+        "name" if !s.is_empty() && !is_device(&s) => s,
         "date-name" if !s.is_empty() => format!("{date}-{s}"),
         _ => date.to_owned(),
     }

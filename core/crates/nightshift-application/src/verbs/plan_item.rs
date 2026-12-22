@@ -12,11 +12,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::naming::slug;
+use nightshift_domain::naming::{same_title, slug};
 use nightshift_domain::plan::{insert_items, split_items, Split};
 use nightshift_domain::punch::{item_ids, shift_name};
 use nightshift_infra::lock::PidLock;
-use nightshift_infra::plans::{start, Source};
+use nightshift_infra::plans::{called, find, start, Source};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::workspace_root;
@@ -108,7 +108,7 @@ pub fn run(args: &[String]) -> u8 {
         }
         Err(Die(code, message, what)) => {
             if !message.is_empty() {
-                eprintln!("plan-item: {message}");
+                eprintln!("refuse plan-item {message}");
             }
             if let Some(what) = what {
                 eprintln!("plan-item: {what}");
@@ -118,14 +118,15 @@ pub fn run(args: &[String]) -> u8 {
     }
 }
 
-/// The shift whose live punch list carries the plan name `key`, or `workspace` when the one punch
-/// list does; `None` when the name is no live punch list.
-fn live_run(site: &Site, key: &str) -> Option<String> {
+/// The shift whose live punch list carries the plan's title or key `name`, or `workspace` when the
+/// one punch list does; `None` when the name is no live punch list.
+fn live_run(site: &Site, name: &str) -> Option<String> {
     let names = |s: &Site| {
         s.path("punch-list")
             .filter(|p| is_plain_file(p))
             .and_then(|p| fs::read_to_string(p).ok())
-            .is_some_and(|t| slug(&shift_name(&t)) == key)
+            .map(|t| shift_name(&t))
+            .is_some_and(|title| same_title(&title, name) || slug(&title) == name)
     };
     if site.keeps_shifts() {
         return nightshift_domain::layout::shifts(site.state())
@@ -153,24 +154,25 @@ fn refuse_live(name: &str, live: &str) -> Die {
     )
 }
 
-fn not_plain(path: &Path) -> bool {
-    path.is_symlink() || (path.exists() && !path.is_file())
-}
-
 fn write(path: &Path, text: &str, what: &str) -> Result<(), Die> {
     nightshift_infra::write::replace(path, text).map_err(|_| die(1, what.to_owned()))
 }
 
-/// The two plans an item moves between, resolved in the workspace's plans folder.
+/// The two plans an item moves between: the source, and the target when it is there already.
 struct Plans {
     site: Site,
-    folder: String,
-    from_key: String,
-    to_key: String,
     src: PathBuf,
-    dst: PathBuf,
-    src_rel: String,
-    dst_rel: String,
+    dst: Option<PathBuf>,
+}
+
+impl Plans {
+    /// A plan's file as a message names it.
+    fn shown(&self, file: &Path) -> String {
+        file.strip_prefix(self.site.state().root()).map_or_else(
+            |_| file.display().to_string(),
+            |r| format!(".nightshift/{}", r.to_string_lossy().replace('\\', "/")),
+        )
+    }
 }
 
 fn resolve(a: &Args) -> Result<Plans, Die> {
@@ -196,70 +198,39 @@ fn resolve(a: &Args) -> Result<Plans, Die> {
     if dir.is_symlink() || (dir.exists() && !dir.is_dir()) {
         return Err(die(2, format!("{plans} is not a folder")));
     }
-    let key = |name: &str| {
-        let k = slug(name);
-        if k.is_empty() {
-            Err(die(
-                1,
-                format!("{name} has no letters or digits to name a file by"),
-            ))
-        } else {
-            Ok(k)
+    let Some(from) = find(&site, &a.from) else {
+        if let Some(live) = live_run(&site, &a.from) {
+            return Err(refuse_live(&a.from, &live));
         }
+        return Err(hint(
+            2,
+            format!("no plan named {} in {plans}", a.from),
+            "list the waiting plans with ns plan-enter",
+        ));
     };
-    let (from_key, to_key) = (key(&a.from)?, key(&a.to)?);
-    if from_key == to_key {
+    let to = called(&site, &a.to);
+    if to.as_ref() == Some(&from) {
         return Err(hint(
             2,
             format!("the item is already in {}", a.from),
             "pass a different plan",
         ));
     }
-    let list = |name: &str, key: &str| {
-        nightshift_infra::plans::list_of(&site, name)
-            .or_else(|| nightshift_infra::plans::path_in(&site, "plan-list", key))
-            .unwrap_or_else(|| dir.join(key).join("punch-list.md"))
-    };
-    let (src, dst) = (list(&a.from, &from_key), list(&a.to, &to_key));
-    let shown = |f: &Path| {
-        f.strip_prefix(site.state().root()).map_or_else(
-            |_| f.display().to_string(),
-            |r| format!(".nightshift/{}", r.to_string_lossy().replace('\\', "/")),
-        )
-    };
     Ok(Plans {
-        src_rel: shown(&src),
-        dst_rel: shown(&dst),
-        src,
-        dst,
+        src: from.list(&site),
+        dst: to.map(|w| w.list(&site)),
         site,
-        folder: plans,
-        from_key,
-        to_key,
     })
 }
 
-/// The source plan's text and the item's block, refused for a plan that is not there, an item
-/// it does not hold, or a ticked one.
+/// The source plan's text and the item's block, refused for an item it does not hold, or a ticked
+/// one.
 fn source(p: &Plans, a: &Args) -> Result<(String, String), Die> {
-    if not_plain(&p.src) {
-        return Err(die(2, format!("{} is not a plain file", p.src_rel)));
-    }
-    if !p.src.is_file() {
-        if let Some(live) = live_run(&p.site, &p.from_key) {
-            return Err(refuse_live(&a.from, &live));
-        }
-        return Err(hint(
-            2,
-            format!("no plan named {} in {}", a.from, p.folder),
-            "list the waiting plans with ns plan-enter",
-        ));
-    }
-    let text =
-        fs::read_to_string(&p.src).map_err(|_| die(1, format!("could not read {}", p.src_rel)))?;
+    let shown = p.shown(&p.src);
+    let text = fs::read_to_string(&p.src).map_err(|_| die(1, format!("could not read {shown}")))?;
     let block = split_items(&text, Split::One(&a.id));
     if block.is_empty() {
-        return Err(die(2, format!("no item {} in {}", a.id, p.src_rel)));
+        return Err(die(2, format!("no item {} in {shown}", a.id)));
     }
     let first = block.lines().next().unwrap_or("").trim_end_matches('\r');
     if first.starts_with("- [x]") || first.starts_with("- [X]") {
@@ -272,25 +243,22 @@ fn source(p: &Plans, a: &Args) -> Result<(String, String), Die> {
     Ok((text, block))
 }
 
-/// The target plan's text, the plan started as plan-new starts one when it is not there.
-fn target(p: &Plans, a: &Args) -> Result<String, Die> {
-    if not_plain(&p.dst) {
-        return Err(die(2, format!("{} is not a plain file", p.dst_rel)));
-    }
-    if !p.dst.is_file() {
-        if let Some(live) = live_run(&p.site, &p.to_key) {
+/// The target plan's file and text, the plan started as plan-new starts one when it is not there.
+fn target(p: &Plans, a: &Args) -> Result<(PathBuf, String), Die> {
+    let file = if let Some(file) = &p.dst {
+        file.clone()
+    } else {
+        if let Some(live) = live_run(&p.site, &a.to) {
             return Err(refuse_live(&a.to, &live));
         }
-        if let Err((code, message)) = start(&p.site, &Source::Name(&a.to)) {
-            // plan-new's own refusal, as plan-new words it.
-            eprintln!("plan-new: {message}");
-            return Err(Die(code, String::new(), None));
-        }
-        if !is_plain_file(&p.dst) {
-            return Err(die(1, format!("could not write {}", p.dst_rel)));
-        }
-    }
-    fs::read_to_string(&p.dst).map_err(|_| die(1, format!("could not read {}", p.dst_rel)))
+        start(&p.site, &Source::Name(&a.to))
+            .map_err(|(code, message)| Die(code, message, None))?
+            .file()
+            .to_path_buf()
+    };
+    let text = fs::read_to_string(&file)
+        .map_err(|_| die(1, format!("could not read {}", p.shown(&file))))?;
+    Ok((file, text))
 }
 
 fn move_item(a: &Args) -> Result<String, Die> {
@@ -301,12 +269,13 @@ fn move_item(a: &Args) -> Result<String, Die> {
         .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
         .ok_or_else(|| die(1, "the lock is busy"))?;
     let (src_text, mut block) = source(&p, a)?;
-    let dst_text = target(&p, a)?;
+    let (dst, dst_text) = target(&p, a)?;
+    let (src_rel, dst_rel) = (p.shown(&p.src), p.shown(&dst));
     let there = split_items(&dst_text, Split::One(&a.id));
     if !a.copy && !there.is_empty() && there != block {
         return Err(hint(
             2,
-            format!("{} already has item {}", p.dst_rel, a.id),
+            format!("{} already has item {}", dst_rel, a.id),
             "copy it with --copy so the new item gets its own id",
         ));
     }
@@ -326,17 +295,17 @@ fn move_item(a: &Args) -> Result<String, Die> {
     if !skip {
         let next = insert_items(&dst_text, &format!("\n{block}"));
         if next.is_empty() {
-            return Err(die(1, format!("could not write {}", p.dst_rel)));
+            return Err(die(1, format!("could not write {dst_rel}")));
         }
-        write(&p.dst, &next, &format!("could not write {}", p.dst_rel))?;
+        write(&dst, &next, &format!("could not write {dst_rel}"))?;
     }
     if a.copy {
-        return Ok(format!("copied {} {new} {}", a.id, p.dst_rel));
+        return Ok(format!("copied {} {new} {}", a.id, dst_rel));
     }
     let both = || {
         hint(
             1,
-            format!("could not update {}; {} is in both plans", p.src_rel, a.id),
+            format!("could not update {}; {} is in both plans", src_rel, a.id),
             "run the move again",
         )
     };
@@ -350,7 +319,7 @@ fn move_item(a: &Args) -> Result<String, Die> {
             "plan-item: the item moved, but links to it were not updated; run ns pages: {why}"
         );
     }
-    Ok(format!("moved {} {}", a.id, p.dst_rel))
+    Ok(format!("moved {} {}", a.id, dst_rel))
 }
 
 /// The block with its first `id: <old>` turned to `id: <new>`; `None` when it carries none.

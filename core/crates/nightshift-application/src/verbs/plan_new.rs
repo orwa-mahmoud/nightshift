@@ -42,7 +42,7 @@ pub fn run(args: &[String]) -> u8 {
             0
         }
         Err((code, message)) => {
-            eprintln!("{message}");
+            eprintln!("refuse plan-new {message}");
             code
         }
     }

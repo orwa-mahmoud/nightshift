@@ -121,7 +121,7 @@ under a working title until the final one is known, with a flag for each key pic
 ```
 
 It makes `$NS/plans/<key>/` with a lasting identity and writes that contract's sections and an empty
-gates block into its `punch-list.md` under `# Punch List — <name>`; a plan that already has that key
+gates block into its `punch-list.md` under `# Punch List — <name>`; a plan that already has that name
 is kept. Use the keys the app chose when it started this conversation. Change the title line when the name settles: leaving the room renames each folder to
 its title, identity and all, and Start moves the whole folder into the shift. Write this plan's own
 contract and gates there from the planning conversation: its branch, what it may commit or push,

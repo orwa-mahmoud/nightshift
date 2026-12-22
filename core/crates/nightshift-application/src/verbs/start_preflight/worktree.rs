@@ -85,26 +85,6 @@ pub(super) fn free_branch(tops: &[PathBuf], base: &str) -> Option<String> {
         .find(|b| all.iter().all(|a| a.find(b).is_none() && !a.clash(b)))
 }
 
-/// The branch name a shift's title gives: lowercase, runs of anything else as one dash, forty
-/// characters at most.
-fn name_slug(title: &str) -> String {
-    let lower = title.to_ascii_lowercase();
-    let mut out = String::new();
-    let mut dash = false;
-    for b in lower.bytes() {
-        if b.is_ascii_lowercase() || b.is_ascii_digit() {
-            out.push(char::from(b));
-            dash = false;
-        } else if !dash {
-            out.push('-');
-            dash = true;
-        }
-    }
-    let out = out.strip_prefix('-').unwrap_or(&out);
-    let out = out.strip_suffix('-').unwrap_or(out);
-    out.chars().take(40).collect()
-}
-
 /// The branch a shift gets when its start names none: `shift/<date>-<name>`, after the punch
 /// list's title, or the shift's id when that has none.
 pub(super) fn default_branch(site: &Site, shift_id: &str) -> String {
@@ -121,7 +101,8 @@ pub(super) fn default_name(list: &str) -> String {
 }
 
 fn named_after(list: &str, shift_id: &str) -> String {
-    let mut name = name_slug(&nightshift_domain::punch::shift_name(list));
+    let mut name =
+        nightshift_domain::naming::branch_words(&nightshift_domain::punch::shift_name(list));
     if name.is_empty() {
         name = shift_id.chars().take(8).collect();
     }

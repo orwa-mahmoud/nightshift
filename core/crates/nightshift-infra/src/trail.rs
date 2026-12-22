@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::archive::{has_scheme, links, resolve, Relocation};
 use nightshift_domain::migrate::relative;
-use nightshift_domain::naming::slug;
+use nightshift_domain::naming::keys;
 use nightshift_domain::nav;
 use nightshift_domain::{carry, decision, path_text, punch, record};
 
@@ -287,9 +287,10 @@ impl Records {
         } else {
             called
         };
-        let plan = slug(&place);
-        if self.lists.get(&plan).is_none_or(|known| known.0 < stage) {
-            self.lists.insert(plan, (stage, page.rel.clone()));
+        for plan in keys(&place) {
+            if self.lists.get(&plan).is_none_or(|known| known.0 < stage) {
+                self.lists.insert(plan, (stage, page.rel.clone()));
+            }
         }
         for id in punch::item_ids(&page.text) {
             if self
@@ -355,7 +356,14 @@ impl Records {
         if let Some(item) = self.items.get(fragment) {
             return Some(item.list.clone());
         }
-        if let Some(rel) = self.named.get(name_of(path)) {
+        // A receipt is found by its item's id when its name followed the item's title.
+        let renamed = || {
+            let id = decision::file_id(name_of(path))?;
+            (name_of(folder_of(path)) == "receipts")
+                .then(|| self.receipt_of(&id))
+                .flatten()
+        };
+        if let Some(rel) = self.named.get(name_of(path)).or_else(renamed) {
             return Some(rel.clone());
         }
         let there = |rel: &String| self.root.join(rel).exists();

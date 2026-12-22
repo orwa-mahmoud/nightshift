@@ -9,7 +9,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::naming::slug;
+use nightshift_domain::naming::{ascii_slug, is_device, same_title, slug};
+use nightshift_domain::normal_form::composed;
 use nightshift_domain::plan::{self, Split};
 use nightshift_domain::punch::shift_name;
 
@@ -106,6 +107,14 @@ impl Waiting {
         path_in(site, "plan-list", &self.key).unwrap_or_else(|| self.dir.join("punch-list.md"))
     }
 
+    /// The plan's folder, inside the records folder.
+    #[must_use]
+    pub fn folder(&self, site: &Site) -> String {
+        self.dir
+            .strip_prefix(site.state().root())
+            .map_or_default(|r| r.to_string_lossy().replace('\\', "/"))
+    }
+
     /// The plan's identity, when it has one.
     #[must_use]
     pub fn identity(&self, site: &Site) -> Option<Identity> {
@@ -171,23 +180,36 @@ pub fn waiting(site: &Site) -> Vec<Waiting> {
     out
 }
 
-/// The waiting plan `name` names: the folder of that name, else the one whose title gives that
-/// name, else the one whose identity it is.
+/// The waiting plan called `name`: the one in the folder of that name, else the one with that
+/// title. A folder's name may come back from the disk with its accents written the other way.
+#[must_use]
+pub fn called(site: &Site, name: &str) -> Option<Waiting> {
+    let all = waiting(site);
+    let name = composed(name);
+    let by = |is: &dyn Fn(&Waiting) -> bool| all.iter().find(|w| is(w)).cloned();
+    by(&|w| composed(&w.key) == name).or_else(|| by(&|w| same_title(&w.title(site), &name)))
+}
+
+/// The waiting plan `name` names: the one called that, else the one whose folder or title gives
+/// that name, else the one whose identity it is.
 #[must_use]
 pub fn find(site: &Site, name: &str) -> Option<Waiting> {
-    let key = slug(name);
+    if let Some(w) = called(site, name) {
+        return Some(w);
+    }
     let all = waiting(site);
-    if let Some(w) = all.iter().find(|w| !key.is_empty() && w.key == key) {
-        return Some(w.clone());
-    }
-    if let Some(w) = all
-        .iter()
-        .find(|w| !key.is_empty() && slug(&w.title(site)) == key)
-    {
-        return Some(w.clone());
-    }
-    all.into_iter()
-        .find(|w| w.identity(site).is_some_and(|i| i.id == name))
+    let first = |is: &dyn Fn(&Waiting) -> bool| all.iter().find(|w| is(w)).cloned();
+    let by_key = |key: &str| {
+        let mut earlier = all.iter().filter(|w| ascii_slug(&w.title(site)) == key);
+        // Several titles may share the name an earlier release gave them, which then tells none.
+        let one = earlier.next().filter(|_| earlier.next().is_none());
+        first(&|w| w.key == key)
+            .or_else(|| first(&|w| slug(&w.title(site)) == key))
+            .or_else(|| one.cloned())
+    };
+    let key = Some(slug(name)).filter(|key| !key.is_empty());
+    key.and_then(|key| by_key(&key))
+        .or_else(|| first(&|w| w.identity(site).is_some_and(|i| i.id == name)))
 }
 
 /// The plan document of the waiting plan `name`, when there is one.
@@ -244,21 +266,36 @@ pub fn create(site: &Site, key: &str, text: &str, source: Option<String>) -> io:
     Ok(w)
 }
 
-/// The waiting plan under the folder name its title gives, renamed when the title changed and
-/// that name is free; its identity and every file inside go with it. The caller refreshes the
-/// records that link to it.
+/// The folder's name for a plan titled `title`: the one the title gives, or that name with the
+/// first number that no other folder has. `own` is the plan's folder when it has one already.
+/// `None` for a title with no letters or digits.
+#[must_use]
+pub fn free_key(site: &Site, title: &str, own: Option<&Waiting>) -> Option<String> {
+    let root = root(site)?;
+    let key = slug(title);
+    let free = |name: &String| {
+        own.is_some_and(|w| composed(&w.key) == *name)
+            || !is_device(name) && fs::symlink_metadata(root.join(name)).is_err()
+    };
+    (!key.is_empty())
+        .then(|| {
+            std::iter::once(key.clone())
+                .chain((2..u32::MAX).map(|n| format!("{key}-{n}")))
+                .find(free)
+        })
+        .flatten()
+}
+
+/// The waiting plan under the folder name its title gives, renamed when the title changed; its
+/// identity and every file inside go with it. The caller refreshes the records that link to it.
 ///
 /// # Errors
 /// The rename failed.
 pub fn follow_title(site: &Site, w: &Waiting) -> io::Result<Waiting> {
-    let key = slug(&w.title(site));
-    if key.is_empty() || key == w.key {
+    let Some(key) = free_key(site, &w.title(site), Some(w)).filter(|key| *key != w.key) else {
         return Ok(w.clone());
-    }
+    };
     let to = w.dir.with_file_name(&key);
-    if fs::symlink_metadata(&to).is_ok() {
-        return Ok(w.clone());
-    }
     w.ensure_identity(site)?;
     fs::rename(&w.dir, &to)?;
     Ok(Waiting { key, dir: to })
@@ -296,7 +333,7 @@ impl Started {
     }
 }
 
-/// Why a plan was not started: the exit status `plan-new` gives and its message.
+/// Why a plan was not started: the exit status `plan-new` gives and the reason.
 pub type Refusal = (u8, String);
 
 /// The catalog entries a new plan from the template asks for, one left out the pick of the profile
@@ -330,7 +367,7 @@ enum Origin {
 }
 
 fn refused(code: u8, message: &str) -> Refusal {
-    (code, format!("plan-new: {message}"))
+    (code, message.to_owned())
 }
 
 /// The shift's punch list, the plan's name, and the identity of the work the plan comes from:
@@ -396,29 +433,20 @@ pub fn start_with(site: &Site, source: &Source<'_>, picks: &Picks) -> Result<Sta
         )
     })?;
     let (origin, name) = origin_of(site, source, picks)?;
-    let key = slug(&name);
-    if key.is_empty() {
-        return Err(refused(
-            1,
-            &format!("{name} has no letters or digits to name a file by"),
-        ));
-    }
     let folder = site.name("plans");
     if fs::symlink_metadata(&root).is_ok_and(|m| m.file_type().is_symlink() || !m.is_dir()) {
         return Err(refused(2, &format!("{folder} is not a folder")));
     }
-    let dir = root.join(&key);
-    if fs::symlink_metadata(&dir).is_ok() {
-        let w = Waiting {
-            key: key.clone(),
-            dir: dir.clone(),
-        };
-        let list = w.list(site);
-        if !is_plain_folder(&dir) || !is_plain_file(&list) {
-            return Err(refused(2, &format!("{folder}/{key} is not a plan folder")));
-        }
-        return Ok(Started::Kept(list));
+    if let Some(w) = called(site, &name) {
+        return Ok(Started::Kept(w.list(site)));
     }
+    let key = free_key(site, &name, None).ok_or_else(|| {
+        refused(
+            1,
+            &format!("{name} has no letters or digits to name a folder by"),
+        )
+    })?;
+    let dir = root.join(&key);
     let text = plan_text(site, &origin, &name, &dir)
         .map_err(|_| refused(1, &format!("could not read the text for {folder}/{key}")))?;
     let came_from = match &origin {
@@ -629,7 +657,7 @@ fn close_drafts(site: &Site, (run, before): (&str, &str), name: &str, file: &Pat
 /// Start the plan `name` from the shipped template; one already under that name is kept.
 ///
 /// # Errors
-/// The refusal message `plan-new` prints.
+/// The reason `plan-new` gives.
 pub fn start_named(site: &Site, name: &str) -> Result<Started, String> {
     start(site, &Source::Name(name)).map_err(|(_, m)| m)
 }

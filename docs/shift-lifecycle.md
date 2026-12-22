@@ -13,7 +13,8 @@ give a running shift more time, and change one of its rules.
 | Filed | `.nightshift/archive/<name>/` | Archive moves the whole folder |
 
 The name comes from the plan's title: a plan titled Night Work uses `plans/night-work/`,
-`shifts/night-work/` and `archive/night-work/`. A plan may begin under a working title; its folder takes
+`shifts/night-work/` and `archive/night-work/`. It keeps the title's letters and digits, of any script, and
+two plans with different titles never share a folder. A plan may begin under a working title; its folder takes
 the title's name when you leave the plan room. A second shift of the same name ends in `-shift-2`. What
 makes a shift itself is the identity kept in its folder, never its name.
 [`shifts.layout` and `archive.layout`](knobs.md#shift-handoff-and-archive) name the folders by date or by

@@ -79,6 +79,7 @@ pub mod model_names;
 pub mod morning_read;
 pub mod naming;
 pub mod nav;
+pub mod normal_form;
 pub mod normalize;
 pub mod observed;
 pub mod outage;

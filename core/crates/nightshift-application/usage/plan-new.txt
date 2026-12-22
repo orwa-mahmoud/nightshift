@@ -3,9 +3,10 @@ ns plan-new — start a named plan: a punch list that waits its turn.
   ns plan-new --project DIR --name NAME [--contract KEY] [--item-template KEY] [--profile KEY]
   ns plan-new --project DIR --from-shift NAME [--profile KEY]
 
-Makes the plan's own folder, `<plans>/<key>/`, where <key> is the name lowercased with every
-other character a hyphen, and gives it an identity (`.plan-id`) that stays with it through
-renames and Start. The plan is `<plans>/<key>/punch-list.md`; its record, its planning
+Makes the plan's own folder, `<plans>/<key>/`, where <key> is the name's letters and digits, of any
+script, in lower case with a hyphen between words, and a number after it when a plan with another
+name has that folder. It gives the plan an identity (`.plan-id`) that stays with it through renames
+and Start. The plan is `<plans>/<key>/punch-list.md`; its record, its planning
 discussion and its decision threads are kept beside it, and Start moves the whole folder into
 the shift. With `--name`, the plan holds a plan contract from the plan-contracts catalog and an
 empty gates block, with the workspace's paths written in as Setup writes them, under the title
@@ -28,7 +29,8 @@ items come out of the shift's list, so the shift files whole; ticked and stopped
 armed shift — the armed marker is present and it has not ended — is refused, and nothing
 is written. Pass one of `--name` or `--from-shift`.
 
-A plan folder that already has the key is kept exactly as it is, and the shift's list is left as it is.
+A plan that already has the name is kept exactly as it is, and the shift's list is left as it is. A
+name with no letter or digit in it is refused.
 
 Prints `wrote <path>` or `kept <path>`, relative to the workspace.
 Exit: 0 done · 1 usage/resolve · 2 refused

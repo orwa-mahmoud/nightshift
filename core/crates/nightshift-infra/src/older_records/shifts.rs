@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 
 use nightshift_domain::layout::{shift_name_ok, LAYOUT_3_SHIFTS_FOLDER, SHIFTS_FOLDER};
-use nightshift_domain::naming::slug;
+use nightshift_domain::naming::keys;
 use nightshift_domain::punch::shift_name;
 
 use super::read::{acts, Act};
@@ -54,7 +54,7 @@ impl ShiftAt {
     /// Whether it is called `name`: by its folder, its title or the start it recorded.
     pub(super) fn called(&self, name: &str) -> bool {
         self.name() == name
-            || slug(&shift_name(&self.list)) == name
+            || keys(&shift_name(&self.list)).iter().any(|k| k == name)
             || self.acts.iter().any(|a| a.run.as_deref() == Some(name))
     }
 }

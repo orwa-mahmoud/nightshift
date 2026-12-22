@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use nightshift_domain::naming::{number, receipt_basename};
+use nightshift_domain::naming::number;
 use nightshift_domain::punch::{items, ItemState};
 
 use crate::agents::held_items;
@@ -29,7 +29,7 @@ fn receipt_of(dir: &Path, label: &str, id: &str) -> Option<PathBuf> {
     }
     let nn = number(label);
     if nn.is_empty() {
-        return Some(dir.join(format!("{}.md", receipt_basename(label))));
+        return receipts::legacy_file(dir, label);
     }
     let exact = format!("{nn}.md");
     let head = format!("{nn}-");
@@ -40,15 +40,8 @@ fn receipt_of(dir: &Path, label: &str, id: &str) -> Option<PathBuf> {
             (name == exact || (name.starts_with(&head) && md)) && e.path().is_file()
         })
     });
-    if !numbered {
-        return None;
-    }
-    let by_label = dir.join(format!("{}.md", receipt_basename(label)));
-    Some(if by_label.is_file() {
-        by_label
-    } else {
-        dir.join(format!("{nn}.md"))
-    })
+    numbered
+        .then(|| receipts::legacy_file(dir, label).unwrap_or_else(|| dir.join(format!("{nn}.md"))))
 }
 
 /// When the current item started, from the `item-start` marker in `usage`, and the item the

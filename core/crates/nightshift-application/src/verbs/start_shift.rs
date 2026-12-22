@@ -8,7 +8,8 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use nightshift_domain::assignment_places::{Misread, Place, Placed};
-use nightshift_domain::naming::slug;
+use nightshift_domain::naming::{same_title, slug};
+use nightshift_domain::normal_form::composed;
 use nightshift_domain::plan::owner_template;
 use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::punch::{shift_name, ItemState};
@@ -367,7 +368,7 @@ fn recover_moves(site: &Site) -> Result<(), u8> {
 
 /// The plan `o.plan` names: waiting in `plans/`, else the live shift it already became, found by
 /// its identity, or by its name when only one live shift has it.
-fn locate(site: &Site, o: &Opts, key: &str) -> Result<Located, u8> {
+fn locate(site: &Site, o: &Opts) -> Result<Located, u8> {
     recover_moves(site)?;
     if let Some(w) = plans::find(site, &o.plan) {
         return Ok(Located::Waiting(w));
@@ -375,7 +376,7 @@ fn locate(site: &Site, o: &Opts, key: &str) -> Result<Located, u8> {
     if let Some(shift) = plans::started(site, &o.plan) {
         return Ok(Located::Started(shift));
     }
-    match live_copies(site, key).as_slice() {
+    match live_copies(site, &o.plan).as_slice() {
         [] => Err(super::refuse(
             &format!("plan no plan named {} in {}", o.plan, site.name("plans")),
             Some("list the waiting plans with ns plan-enter, or open the plan room to write one"),
@@ -393,13 +394,14 @@ fn locate(site: &Site, o: &Opts, key: &str) -> Result<Located, u8> {
     }
 }
 
-/// The live shifts of this clone the name `key` fits, by their folder or their title: those with
-/// work left, else the finished ones. A shift that shares its receipts with a team is only this
-/// clone's when its runtime folder is here.
-fn live_copies(site: &Site, key: &str) -> Vec<String> {
+/// The live shifts of this clone called `name`, by their folder or their title, else those whose
+/// title gives the same folder name: those with work left, else the finished ones. A shift that
+/// shares its receipts with a team is only this clone's when its runtime folder is there.
+fn live_copies(site: &Site, name: &str) -> Vec<String> {
+    let (folder, key) = (composed(name), slug(name));
     let shared = archive::site_shares(site, "receipts");
     let ns = site.state().root();
-    let mut found = Vec::new();
+    let (mut called, mut alike) = (Vec::new(), Vec::new());
     for r in nightshift_domain::layout::shifts(site.state()) {
         let Some(rel) = nightshift_domain::layout::shift_dir(site.state(), &r) else {
             continue;
@@ -417,10 +419,14 @@ fn live_copies(site: &Site, key: &str) -> Vec<String> {
         if shared && !local {
             continue;
         }
-        if r == key || slug(&shift_name(&fs::read_to_string(&f).unwrap_or_default())) == key {
-            found.push(r);
+        let title = shift_name(&fs::read_to_string(&f).unwrap_or_default());
+        if composed(&r) == folder || same_title(&title, name) {
+            called.push(r);
+        } else if r == key || slug(&title) == key {
+            alike.push(r);
         }
     }
+    let found = if called.is_empty() { alike } else { called };
     let (left, done): (Vec<String>, Vec<String>) = found
         .into_iter()
         .partition(|r| !shift_history::done(&site.for_shift(r)));
@@ -673,16 +679,22 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<Option<Begun>, u8> {
         w.key,
         nightshift_domain::layout::SHIFTS_FOLDER
     ));
-    if let Err(why) = trail::refresh(site, &[]) {
-        warn(&format!(
-            "links the records that name this plan still point at its old place until ns pages runs: {why}"
-        ));
-    }
+    links_follow(site, w, &shift);
     Ok(Some(Begun {
         shift,
         snapshot,
         held,
     }))
+}
+
+/// Points the links to the plan `w` at the shift it became.
+fn links_follow(site: &Site, w: &Waiting, shift: &str) {
+    let now = format!("{}/{shift}", nightshift_domain::layout::SHIFTS_FOLDER);
+    if let Err(why) = trail::refresh(site, &[(w.folder(site), now)]) {
+        warn(&format!(
+            "links the records that name this plan still point at its old place until ns pages runs: {why}"
+        ));
+    }
 }
 
 /// The moved folder at `dest` checked against the plan as it was read: a plan that changed while
@@ -1487,9 +1499,8 @@ fn named_list(site: &Site, o: &Opts) -> Option<(Site, String)> {
         return Some((site.for_shift(""), text));
     }
     let shift = if o.shift.is_empty() {
-        let key = slug(&o.plan);
         plans::started(site, &o.plan).or_else(|| {
-            Some(live_copies(site, &key))
+            Some(live_copies(site, &o.plan))
                 .filter(|c| c.len() == 1)?
                 .pop()
         })?
@@ -1618,9 +1629,9 @@ fn something_to_do(shift: &str, list: &str) -> Result<(), u8> {
 }
 
 /// The plan or the shift the command names.
-fn find(site: &Site, o: &Opts, key: &str) -> Result<Located, u8> {
+fn find(site: &Site, o: &Opts) -> Result<Located, u8> {
     if o.shift.is_empty() {
-        locate(site, o, key)
+        locate(site, o)
     } else {
         named(site, o)
     }
@@ -1643,7 +1654,7 @@ fn let_leave(site: &Site) {
 }
 
 /// A shift that was started before: the key of its plan, its punch list, and its start lock.
-fn going_on(site: &Site, shift: &str, key: String) -> Result<(String, String, Held), u8> {
+fn going_on(site: &Site, shift: &str) -> Result<(String, String, Held), u8> {
     let held = start_lock(&site.for_shift(shift))?;
     // Before the punch list is read: the worker may still write its last words there.
     let_leave(&site.for_shift(shift));
@@ -1654,20 +1665,13 @@ fn going_on(site: &Site, shift: &str, key: String) -> Result<(String, String, He
         .and_then(|p| fs::read_to_string(p).ok())
         .unwrap_or_default();
     something_to_do(shift, &text)?;
-    // Found by its identity or its name: the shift's own title is the plan's key.
-    let own = slug(&shift_name(&text));
-    let key = if own.is_empty() { key } else { own };
-    Ok((key, text, held))
+    // Found by its identity or its name: the shift's own title is the plan's key, or is no key.
+    Ok((slug(&shift_name(&text)), text, held))
 }
 
 fn start(o: &Opts) -> Result<(), u8> {
     let site = opening(o)?;
-    let key = slug(if o.shift.is_empty() {
-        &o.plan
-    } else {
-        &o.shift
-    });
-    if key.is_empty() {
+    if o.shift.is_empty() && slug(&o.plan).is_empty() {
         return Err(super::refuse(
             &format!("plan {} has no letters or digits to name it by", o.plan),
             None,
@@ -1675,14 +1679,14 @@ fn start(o: &Opts) -> Result<(), u8> {
     }
     // Held until the shift is at work, or refused.
     let (run, key, moved_from, snapshot, _start) = loop {
-        match find(&site, o, &key)? {
+        match find(&site, o)? {
             Located::Waiting(w) => {
                 if let Some(b) = begin(&site, o, &w)? {
                     break (b.shift, w.key.clone(), Some(w.dir), b.snapshot, b.held);
                 }
             }
             Located::Started(shift) => {
-                let (key, text, held) = going_on(&site, &shift, key)?;
+                let (key, text, held) = going_on(&site, &shift)?;
                 break (shift, key, None, text, held);
             }
         }
