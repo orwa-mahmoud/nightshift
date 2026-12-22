@@ -892,14 +892,15 @@ fn file(site: &Site, o: &Opts) -> Result<(), u8> {
         }
     }
     file_closed(site, o, (&run, &date, rotate), &t)?;
-    if armed {
+    // One that is armed no more and has nothing left to do waits for the same.
+    if armed || (!rotate && shift_history::finished(site)) {
         println!("{VERB}: {}", not_over(site, &run));
     }
     Ok(())
 }
 
-/// Why an armed shift stays where it is, and what files it: one with nothing left to do waits only
-/// for its clock-out, which no session may come back to make.
+/// Why a shift nobody ended stays where it is, and what files it: one with nothing left to do waits
+/// only for its clock-out, which no session may come back to make.
 fn not_over(site: &Site, run: &str) -> String {
     let punch = site.path("punch-list").unwrap_or_default();
     let (name, flag) = if run.is_empty() {

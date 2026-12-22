@@ -6,7 +6,6 @@ use std::path::Path;
 
 use nightshift_domain::computer_use::{self as figures, Figures, Sample, Together};
 use nightshift_domain::layout::LayoutTable;
-use nightshift_domain::shift_records::ShiftState;
 use nightshift_infra::clock;
 use nightshift_infra::computer::Computer;
 use nightshift_infra::computer_use::{self as record, Kept};
@@ -92,7 +91,7 @@ pub fn of(project: &Path, id: &str) -> Result<ComputerUse, RecordError> {
     let Kept { samples, computer } = record::kept(&folder).map_err(|e| unreadable(&folder, &e))?;
     let live = if archive.is_none() {
         Some(opened(project, Some(name))?)
-            .filter(|site| shift_history::state(site) != ShiftState::Ended)
+            .filter(|site| !shift_history::finished(site))
     } else {
         None
     };
@@ -188,11 +187,12 @@ impl ProjectUse {
     }
 }
 
-/// The shift `id` in the folder `dir`, `working` or not; `None` for one that recorded nothing and
-/// is not at work. The others of its project still answer when its record cannot be read.
+/// The shift `id` in the folder `dir`, called `name` while live, `working` or not; `None` for one
+/// that recorded nothing and is not at work. The others of its project still answer when its record
+/// cannot be read.
 fn of_folder(
     table: &LayoutTable,
-    id: String,
+    (id, name): (String, String),
     dir: &Path,
     working: bool,
 ) -> Result<Option<ShiftUse>, RecordError> {
@@ -207,7 +207,7 @@ fn of_folder(
     };
     let newest = samples.last().copied();
     Ok(Some(ShiftUse {
-        title: title_at(table, dir)?.unwrap_or_else(|| id.clone()),
+        title: title_at(table, dir)?.unwrap_or(name),
         id,
         now: newest.filter(|sample| working && sample.is_fresh(clock::epoch_millis())),
         highest: figures::highest(&samples),
@@ -237,10 +237,11 @@ pub fn of_project(project: &Path) -> Result<ProjectUse, RecordError> {
             continue;
         };
         let working = record::at_work(&site.for_shift(&name));
-        shifts.extend(of_folder(&table, name, &dir, working)?);
+        shifts.extend(of_folder(&table, (name.clone(), name), &dir, working)?);
     }
     for filed in filed_shifts(&table, project)? {
-        shifts.extend(of_folder(&table, filed.id(), &filed.dir, false)?);
+        let called = (filed.id(), filed.live_name(&table)?);
+        shifts.extend(of_folder(&table, called, &filed.dir, false)?);
     }
     // One with no sample yet has just begun.
     shifts.sort_by_key(|shift| Reverse(shift.last_at.unwrap_or(i64::MAX)));

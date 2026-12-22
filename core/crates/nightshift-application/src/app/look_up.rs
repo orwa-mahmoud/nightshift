@@ -168,7 +168,7 @@ pub(super) fn shift_json(project: &Summary, shift: &Shift) -> Value {
         .filter(|_| shift.gone.is_none())
         .map(|i| plain(&i.title));
     json!({
-        "shift": plain(&shift.title), "project": project.name, "state": state_word(shift.state),
+        "shift": plain(&shift.title), "project": project.name, "state": state_word(shift.standing()),
         // Armed, and whoever worked it is gone.
         "nobodyAtWork": shift.gone.is_some(),
         "itemsDone": shift.count(ItemState::Ticked), "items": shift.items.len(),
@@ -277,7 +277,7 @@ fn shifts_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value,
     let (mut out, missing) = across(projects, |p| {
         Ok(shifts(p)?
             .iter()
-            .filter(|r| state.is_none_or(|s| r.state == s))
+            .filter(|r| state.is_none_or(|s| r.standing() == s))
             .filter(|r| says(given(args, "words"), &r.title))
             .map(|r| (last_seen(r).map(|(at, _)| at), shift_json(p, r)))
             .collect())

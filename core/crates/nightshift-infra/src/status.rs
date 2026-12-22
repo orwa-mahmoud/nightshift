@@ -8,6 +8,7 @@ use std::path::Path;
 
 use nightshift_domain::inbox;
 use nightshift_domain::punch::{count_boxes, open_boxes_anywhere};
+use nightshift_domain::shift_records::ShiftState;
 use nightshift_domain::status::{
     building, deadline_remaining, entry_titles, open_title, opportunity_counts, parked_line,
     transitions,
@@ -25,7 +26,7 @@ use crate::watchman_start::{self, Watching};
 use crate::work_mode::WorkMode;
 use crate::{
     agents, closing, computer_use, evidence_compare, installs, lease, plugin, prefs, process,
-    receipts, recovery, rules_check, shift_records, work_target, worker,
+    receipts, recovery, rules_check, shift_history, shift_records, work_target, worker,
 };
 
 /// The text of a plain file.
@@ -406,11 +407,14 @@ pub fn report(site: &Site) -> String {
         "Nightshift Status\nWorkspace:   {}\n",
         site.workspace().display()
     );
-    put!(
-        out,
-        "Shift:       {}\n",
-        if armed { "armed" } else { "not armed" }
-    );
+    let stands = if armed {
+        "armed"
+    } else if shift_history::finished(site) {
+        "finished"
+    } else {
+        "not armed"
+    };
+    put!(out, "Shift:       {stands}\n");
     if stopped > 0 {
         put!(
             out,
@@ -445,6 +449,21 @@ pub fn report(site: &Site) -> String {
     out
 }
 
+/// Whether the shift is armed, and for one that is not, what its list says it waits for.
+fn armed_fact(site: &Site, armed: bool, open: usize) -> &'static str {
+    if armed {
+        return "yes";
+    }
+    if open > 0 {
+        return "no (the punch list is a to-do file, not a shift; Start begins one)";
+    }
+    let unended = shift_history::state(site) == ShiftState::NotArmed;
+    if unended && shift_history::finished(site) {
+        return "no (every item is done and nobody ended the shift; Stop ends it, then Archive files it)";
+    }
+    "no"
+}
+
 fn facts(
     out: &mut String,
     site: &Site,
@@ -458,15 +477,7 @@ fn facts(
     if all.len() > 1 {
         fact(out, "shift", &site.selected_shift().unwrap_or_default());
     }
-    if !armed && open > 0 {
-        fact(
-            out,
-            "armed",
-            "no (the punch list is a to-do file, not a shift; Start begins one)",
-        );
-    } else {
-        fact(out, "armed", if armed { "yes" } else { "no" });
-    }
+    fact(out, "armed", armed_fact(site, armed, open));
     fact(out, "open item", &open_title(punch_text));
     parked(out, site);
     staged(out, site, open);

@@ -138,7 +138,7 @@ fn summary(project: &Path, shift: &Shift) -> Value {
         "time": { "workingSeconds": shift.working_seconds, "pausedSeconds": shift.paused_seconds },
         "itemTitles": shift.items.iter().map(|i| &i.title).collect::<Vec<_>>(),
         // A pause that cannot be read leaves the shift readable: it then says no reason.
-        "pause": shifts::standing_pause(project, shift).unwrap_or_default().as_ref().map(pause_json),
+        "pause": shifts::standing_pause(shift).unwrap_or_default().as_ref().map(pause_json),
         "leaves": leaves_json(project, shift),
     });
     if let Some(why) = shift.gone {

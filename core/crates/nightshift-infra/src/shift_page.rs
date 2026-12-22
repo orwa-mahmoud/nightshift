@@ -147,13 +147,17 @@ pub fn parking_entries(site: &Site) -> Option<PathBuf> {
     Some(cache)
 }
 
-/// The shift's state as its markers and its items say it.
+/// The shift's state as its markers and its items say it: one whose work is done says so, also when
+/// nobody ended it.
 #[must_use]
 pub fn shift_state(site: &Site) -> &'static str {
+    let finished = shift_history::finished(site);
     match shift_history::state(site) {
-        ShiftState::Stopped => "stopped",
         ShiftState::Ended => "ended",
         ShiftState::Armed => "armed",
+        ShiftState::Stopped if finished => "finished (stopped)",
+        ShiftState::Stopped => "stopped",
+        ShiftState::NotArmed if finished => "finished (nobody ended it)",
         ShiftState::NotArmed => "not armed",
     }
 }

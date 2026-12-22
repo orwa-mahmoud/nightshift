@@ -53,6 +53,12 @@ pub fn done(site: &Site) -> bool {
         || (unfinished(site) == Some(false) && crate::evidence::hold(site).is_none())
 }
 
+/// Whether the shift's work is done and it is armed no more, whether or not anybody ended it.
+#[must_use]
+pub fn finished(site: &Site) -> bool {
+    state(site) != ShiftState::Armed && done(site)
+}
+
 /// Whether the shift left its work with items still to do: it can be resumed, and nothing of it
 /// is filed until its owner files it for good.
 #[must_use]

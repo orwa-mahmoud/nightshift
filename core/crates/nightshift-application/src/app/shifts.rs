@@ -138,6 +138,9 @@ pub struct Shift {
     pub parent_id: Option<String>,
     pub item_id: Option<String>,
     pub state: ShiftState,
+    /// Whether it was stopped with nothing left to go on with: every item is ticked, and the
+    /// evidence its owner asked for is there.
+    pub stopped_done: bool,
     /// Why nobody works it although it is armed: whoever did is gone.
     pub gone: Option<Why>,
     /// The ids of the items somebody works on now, in list order.
@@ -167,6 +170,25 @@ impl Shift {
     #[must_use]
     pub fn count(&self, state: ItemState) -> usize {
         self.items.iter().filter(|i| i.state == state).count()
+    }
+
+    /// How it stands, as a person reads it, where its markers alone say less: a shift nobody ended
+    /// whose items are all closed has ended, and so has one stopped with its work done; one that
+    /// was worked, has items open and is armed no more, as after a reset, has stopped.
+    #[must_use]
+    pub fn standing(&self) -> ShiftState {
+        let worked = self.role == Role::Shift && self.count(ItemState::Ticked) > 0;
+        match self.state {
+            ShiftState::NotArmed if worked && self.count(ItemState::Open) == 0 => ShiftState::Ended,
+            ShiftState::NotArmed if worked => ShiftState::Stopped,
+            ShiftState::Stopped if self.stopped_done => ShiftState::Ended,
+            state => state,
+        }
+    }
+
+    /// Whether every item it has is ticked.
+    fn is_ticked_off(&self) -> bool {
+        records::unfinished(self.items.iter().map(|i| i.state)) == Some(false)
     }
 
     /// A live shift that never started and holds no item, with nothing to show.
@@ -381,7 +403,7 @@ fn load(
     Ok(Shift {
         title: records::punch_title(punch.as_deref())
             .or_else(|| who.item_id.clone())
-            .unwrap_or_else(|| who.id.clone()),
+            .unwrap_or_else(|| who.live_name.clone()),
         id: who.id,
         archive: who.archive,
         filed_on: who.filed_on,
@@ -389,6 +411,7 @@ fn load(
         parent_id: who.parent_id,
         item_id: who.item_id,
         state,
+        stopped_done: false,
         gone: None,
         in_hand: Vec::new(),
         subagents: 0,
@@ -531,13 +554,19 @@ pub fn no_shift(all: &[Shift], name: &str) -> String {
 }
 
 /// Says of each armed shift and agent whether the one that works it is gone, and of a shift what is
-/// in hand and which subagents work besides its agents, as `ns status` tells it.
+/// in hand and which subagents work besides its agents, as `ns status` tells it; and of a stopped
+/// shift whether its work is done.
 fn tell_now(project: &Path, shifts: &mut [Shift]) {
-    let mut armed = shifts
+    let mut asked = shifts
         .iter_mut()
-        .filter(|s| s.archive.is_none() && s.state == ShiftState::Armed)
+        .filter(|s| s.archive.is_none())
+        .filter(|s| match s.state {
+            ShiftState::Armed => true,
+            ShiftState::Stopped => s.role == Role::Shift && s.is_ticked_off(),
+            ShiftState::Ended | ShiftState::NotArmed => false,
+        })
         .peekable();
-    if armed.peek().is_none() {
+    if asked.peek().is_none() {
         return;
     }
     let site = match Site::open(project, None) {
@@ -550,12 +579,16 @@ fn tell_now(project: &Path, shifts: &mut [Shift]) {
             return;
         }
     };
-    for shift in armed {
+    for shift in asked {
         if let Role::Agent(_) = shift.role {
             shift.gone = agents::gone_why(&site, &shift.live_name);
             continue;
         }
         let own = site.for_shift(&shift.live_name);
+        if shift.state == ShiftState::Stopped {
+            shift.stopped_done = shift_history::done(&own);
+            continue;
+        }
         shift.gone = agents::coordinator_gone(&own).then_some(Why::Crashed);
         shift.in_hand = active::at_work(&own);
         shift.subagents = computer_use::agents_now(&own).untold();
@@ -724,11 +757,8 @@ fn site_of(project: &Path, shift: &Shift) -> Result<Site, RecordError> {
 ///
 /// # Errors
 /// The layout names no place for the records.
-pub fn standing_pause(project: &Path, shift: &Shift) -> Result<Option<Pause>, RecordError> {
-    if shift.archive.is_some() || shift.state != ShiftState::Stopped {
-        return Ok(None);
-    }
-    if shift_history::done(&site_of(project, shift)?) {
+pub fn standing_pause(shift: &Shift) -> Result<Option<Pause>, RecordError> {
+    if shift.archive.is_some() || shift.state != ShiftState::Stopped || shift.stopped_done {
         return Ok(None);
     }
     Ok(history(shift)?
