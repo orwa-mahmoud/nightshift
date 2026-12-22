@@ -27,6 +27,12 @@ pub enum DelegationError {
     Store(String),
 }
 
+impl From<String> for DelegationError {
+    fn from(why: String) -> Self {
+        Self::Invalid(why)
+    }
+}
+
 /// Every delegation of the person.
 pub struct Delegations {
     chat: Arc<Chat>,

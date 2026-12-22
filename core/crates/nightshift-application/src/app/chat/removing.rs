@@ -39,17 +39,17 @@ impl Chat {
     /// # Errors
     /// No such session, its agent is answering, or the copy could not be removed.
     pub fn delete(&self, id: &str) -> Result<(), ChatError> {
-        self.bridge.withdraw(id, true);
-        let agent = {
-            let mut s = self.lock();
+        {
+            let s = self.lock();
             let l = s.get(id).ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
             let state = l.stored.summary.state;
             if matches!(state, State::Working | State::Starting) || !l.pending.is_empty() {
                 return Err(ChatError::Answering);
             }
-            // Off the list first, so nothing its agent still says is kept again.
-            s.remove(id).and_then(|l| l.agent)
-        };
+        }
+        self.bridge.withdraw(id, true);
+        // Off the list first, so nothing its agent still says is kept again.
+        let agent = self.lock().remove(id).and_then(|l| l.agent);
         if let Some(agent) = agent {
             agent.stop();
         }

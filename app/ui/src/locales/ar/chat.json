@@ -216,7 +216,8 @@
     "used_few": "استُخدمت {{count}} أدوات",
     "used_many": "استُخدمت {{count}} أداة",
     "used_other": "استُخدمت {{count}} أداة",
-    "failedCount": "فشل منها {{count}}"
+    "failedCount": "فشل منها {{count}}",
+    "unnamed": "أداة متصلة"
   },
   "shift": {
     "bound": "الوردية {{shift}}",

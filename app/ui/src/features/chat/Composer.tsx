@@ -160,11 +160,14 @@ export const Composer = ({ onSend, busy, blocked = false, aside, seat, mode, onS
             </ActionIcon>
           </Tooltip>
         )}
-        <Tooltip label={t("send")}>
-          <ActionIcon variant="filled" size="lg" radius="xl" aria-label={t("send")} onClick={send} loading={busy} disabled={!sendable}>
-            <IconArrowUp size={18} />
-          </ActionIcon>
-        </Tooltip>
+        {/* While the agent works and nothing is written, stopping it is the one thing to press. */}
+        {(onStop === undefined || sendable || busy) && (
+          <Tooltip label={t("send")}>
+            <ActionIcon variant="filled" size="lg" radius="xl" aria-label={t("send")} onClick={send} loading={busy} disabled={!sendable}>
+              <IconArrowUp size={18} />
+            </ActionIcon>
+          </Tooltip>
+        )}
       </Group>
     </div>
   );

@@ -208,7 +208,8 @@
     "show": "टूल कॉल दिखाएँ",
     "used_one": "{{count}} टूल इस्तेमाल किया",
     "used_other": "{{count}} टूल इस्तेमाल किए",
-    "failedCount": "{{count}} असफल"
+    "failedCount": "{{count}} असफल",
+    "unnamed": "जुड़ा हुआ टूल"
   },
   "shift": {
     "bound": "शिफ़्ट {{shift}}",

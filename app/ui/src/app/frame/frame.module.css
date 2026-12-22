@@ -38,10 +38,10 @@
 .column[data-dock="left"] { padding-inline-start: var(--side-room); }
 .column[data-dock="right"] { padding-inline-end: var(--side-room); }
 
-/* An agent waits for the person in a conversation that is not on screen: said under the strip, over the page's top. */
+/* An agent waits for the person in a conversation that is not on screen: said at the window's foot, clear of the dock. */
 .notice {
   position: fixed;
-  inset-block-start: calc(var(--top-strip) + 8px);
+  inset-block-end: max(var(--assistant-floor), 24px);
   inset-inline: var(--mantine-spacing-md);
   width: fit-content;
   max-width: min(560px, calc(100vw - 2 * var(--mantine-spacing-md)));
@@ -207,6 +207,8 @@
 
   /* The assistant's button sits above the dock there, so the page's end clears both. */
   .content[data-dock="bottom"] { padding-block-end: calc(var(--dock-room) + 60px); }
+
+  .notice { inset-block-end: calc(max(var(--assistant-floor), 24px) + 64px); }
 
   .pageIcon { grid-area: 1 / 1; }
 

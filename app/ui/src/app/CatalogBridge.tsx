@@ -83,6 +83,12 @@ const carryOut = async (catalog: ActionCatalog, held: HeldCall, approved: boolea
     await catalog.decide(idempotencyKey, approved);
     return;
   }
+  // One this page answered already is told again as it ended, never run twice.
+  const answered = catalog.receipt(idempotencyKey);
+  if (answered !== undefined && answered.status !== RECEIPT_STATUSES.awaitingApproval) {
+    await post(catalog, held.callId, answered);
+    return;
+  }
   const origin = held.sessionId === null ? null : await originOf(held.sessionId);
   catalog.hold({ call: held.call, descriptor: held.descriptor, mode: held.mode, origin, forwarded: true });
   await post(catalog, held.callId, await catalog.decide(idempotencyKey, approved));

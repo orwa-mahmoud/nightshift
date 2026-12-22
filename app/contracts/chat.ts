@@ -1,5 +1,6 @@
 import type { ApprovalPolicy, AskAbout, AskAnswer, GivenAnswer } from "./catalog.js";
 import type { EffectiveCharacter } from "./characters.js";
+import type { DelegationChange } from "./delegation.js";
 
 /** What a session is for: the assistant is about the app; the rest are about one project. */
 export const SESSION_PURPOSES = { assistant: "assistant", plan: "plan", shift: "shift", review: "review", setup: "setup" } as const;
@@ -55,6 +56,8 @@ export interface AskBeforeRequest {
 
 export interface AnswerAskRequest {
   readonly answer: GivenAnswer;
+  /** What the person allows from now on, with an answer beyond this once. */
+  readonly delegation?: DelegationChange;
 }
 
 /** A change to a running conversation: another host, connection, model or effort. A part left out stays. */

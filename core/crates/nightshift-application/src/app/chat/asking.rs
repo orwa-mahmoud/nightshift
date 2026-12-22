@@ -54,7 +54,7 @@ impl Chat {
         let waiting = self
             .lock()
             .get(id)
-            .is_some_and(|l| !l.untold.is_empty() && !(l.thread.in_turn && l.agent.is_some()));
+            .is_some_and(|l| !l.untold.is_empty() && (!l.thread.in_turn || l.agent.is_none()));
         if !waiting {
             return false;
         }

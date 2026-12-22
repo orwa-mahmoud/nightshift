@@ -5422,7 +5422,9 @@ fn an_answer_after_the_agent_stopped_waiting_still_counts_and_is_told_to_it() {
     bridge.call(&again, Some(&caller)).expect("it is answered");
     assert_eq!(bridge.held().len(), 1);
 
-    bridge.answer(&id, "once").expect("a screen carries it out");
+    bridge
+        .answer(&id, "once", || Ok::<_, String>(()))
+        .expect("a screen carries it out");
     bridge
         .resolve(&id, receipt("executed"), None)
         .expect("it ran");
@@ -5514,6 +5516,12 @@ fn a_conversation_asks_as_its_own_mode_says_and_an_open_ask_it_no_longer_makes_g
     chat.ask_before(&session, AskBefore::Never)
         .expect("the person chose");
     assert_eq!(heard("catalog-answer")["approved"], json!(true));
+    // The person's own yes, given at the same moment, does not make the change a second time.
+    bridge
+        .answer(&id, "once", || Ok::<_, String>(()))
+        .expect("it is answered already");
+    let answers = |e: &&Value| e["type"] == json!("catalog-answer");
+    assert_eq!(screen.0.lock().unwrap().iter().filter(answers).count(), 1);
     bridge.resolve(&id, said("executed"), None).expect("it ran");
     let receipt = caller.join().unwrap().expect("it is answered");
     assert_eq!(receipt["status"], "executed");

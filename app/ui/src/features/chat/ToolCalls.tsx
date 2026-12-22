@@ -152,6 +152,7 @@ const Fold = ({ line, testId, children, ...data }: Readonly<{ line: ReactNode; t
 
 /** One call: its icon, name and what it worked on, opening to its input and result. */
 const Call = ({ call, now }: Readonly<{ call: ToolCall; now: number }>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
   const kind = toolKind(call);
   const Icon = ICONS[kind];
   return (
@@ -163,7 +164,7 @@ const Call = ({ call, now }: Readonly<{ call: ToolCall; now: number }>) => {
         <>
           <Icon size={ICON} style={{ flex: "none" }} aria-hidden />
           <Text size="xs" fw={600} style={{ flex: "none" }}>
-            {toolName(call.name)}
+            {toolName(call.name) ?? t("tools.unnamed")}
           </Text>
           <Text size="xs" truncate dir="ltr" style={{ minWidth: 0 }}>
             {toolSummary(call)}
@@ -204,7 +205,7 @@ export const ToolCalls = ({ tools }: Readonly<{ tools: readonly ToolCall[] }>) =
           {running !== undefined && (
             <>
               <Text size="xs" truncate>
-                {toolName(running.name)}
+                {toolName(running.name) ?? t("tools.unnamed")}
               </Text>
               <Standing call={running} now={now} />
             </>

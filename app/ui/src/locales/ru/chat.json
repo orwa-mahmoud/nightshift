@@ -212,7 +212,8 @@
     "used_few": "Использовано {{count}} инструмента",
     "used_many": "Использовано {{count}} инструментов",
     "used_other": "Использовано {{count}} инструмента",
-    "failedCount": "не удалось: {{count}}"
+    "failedCount": "не удалось: {{count}}",
+    "unnamed": "Подключённый инструмент"
   },
   "shift": {
     "bound": "Смена {{shift}}",

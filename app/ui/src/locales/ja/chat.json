@@ -206,7 +206,8 @@
     "searched": "検索語",
     "show": "ツール呼び出しを表示",
     "used_other": "ツールを {{count}} 回使用",
-    "failedCount": "失敗 {{count}} 件"
+    "failedCount": "失敗 {{count}} 件",
+    "unnamed": "接続済みのツール"
   },
   "shift": {
     "bound": "シフト {{shift}}",

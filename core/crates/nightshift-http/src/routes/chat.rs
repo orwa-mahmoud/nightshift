@@ -510,12 +510,18 @@ fn catalog_route(shared: &Shared, call: &Call, path: &str) -> Option<Answer> {
     let Some(given) = one_of("ASK_ANSWERS", body(call).get("answer")) else {
         return Some(invalid("answer must be one the person can give"));
     };
+    let allowed = body(call).get("delegation").cloned();
     Some(by_person(call, || {
+        let allow = || {
+            allowed.map_or(Ok(()), |change| {
+                shared.delegations.grant(&change).map(|_| ())
+            })
+        };
         shared
             .chat
             .bridge()
-            .answer(&id, &given)
-            .map_or_else(|e| invalid(&e), |()| Answer::no_content())
+            .answer(&id, &given, allow)
+            .map_or_else(super::delegations::failed, |()| Answer::no_content())
     }))
 }
 

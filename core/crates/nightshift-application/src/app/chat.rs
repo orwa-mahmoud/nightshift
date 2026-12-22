@@ -1269,10 +1269,11 @@ mod tests {
             "id": "s1", "host": "claude", "purpose": "run", "projectId": "p1", "runId": "night",
             "title": "Night", "createdAt": "2026-12-01T20:00:00Z",
         });
-        let read = Summary::from_json(&kept).expect("it reads");
+        let read = Summary::from_json(&kept, AskBefore::Writes).expect("it reads");
         assert_eq!(read.purpose, Purpose::Shift);
         assert_eq!(read.shift_id.as_deref(), Some("night"));
-        let written = Summary::from_json(&read.to_json()).expect("it reads again");
+        let written =
+            Summary::from_json(&read.to_json(), AskBefore::Writes).expect("it reads again");
         assert_eq!(written.shift_id, read.shift_id);
     }
 }

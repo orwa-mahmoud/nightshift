@@ -208,7 +208,8 @@
     "show": "Show tool calls",
     "used_one": "Used {{count}} tool",
     "used_other": "Used {{count}} tools",
-    "failedCount": "{{count}} failed"
+    "failedCount": "{{count}} failed",
+    "unnamed": "A connected tool"
   },
   "shift": {
     "bound": "Shift {{shift}}",

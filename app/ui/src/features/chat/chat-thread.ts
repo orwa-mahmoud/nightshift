@@ -229,8 +229,12 @@ const READ_NAMES = /^(read|read_file|notebookread|webfetch|fetch)/i;
 const MCP_PREFIX = "mcp__";
 const MCP_SEPARATOR = "__";
 
-/** A tool's name as a person reads it: one that a tool server offers names the server, then the tool. */
-export const toolName = (name: string): string => {
+/** What an agent calls a tool server's tool when it does not say which one it is. */
+const UNNAMED = /^mcp: tool$/i;
+
+/** A tool's name as a person reads it: one that a tool server offers names the server, then the tool; null when the agent names none. */
+export const toolName = (name: string): string | null => {
+  if (UNNAMED.test(name)) return null;
   if (!name.startsWith(MCP_PREFIX)) return name;
   const [server = "", ...tool] = name.slice(MCP_PREFIX.length).split(MCP_SEPARATOR);
   const named = tool.join(MCP_SEPARATOR);

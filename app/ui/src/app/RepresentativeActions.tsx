@@ -31,8 +31,8 @@ import { until } from "./FrameActions";
 import { progressOf, reportOf } from "./shift-report";
 import { useBeside } from "./use-beside";
 
-/** The two ways a shift is shown. */
-const SHIFT_VIEWS = { list: "list", floor: "floor" } as const;
+/** What of a shift is shown: its work as a list or on the Floor, or what it came to, which its own page opens with. */
+const SHIFT_VIEWS = { list: "list", floor: "floor", results: "results" } as const;
 
 const PROJECT = { type: "string", description: "The project it acts on, by id. Always named, so the project is never guessed." } as const;
 const SHIFT = { type: "string", description: "The shift, by id." } as const;
@@ -78,7 +78,7 @@ const liveShifts = async (projectId: string): Promise<readonly { readonly projec
 /**
  * What a representative finds, guides and works with, on every page. Each names the project, shift
  * and session it is for, and goes through the same catalog as a click, so the delegations decide an
- * agent's call when it would run. A replay dispatches nothing: there, only finding and guiding stay.
+ * agent's call when it would run. A replay dispatches nothing: there, only finding, reading and guiding stay.
  */
 export const RepresentativeActions = () => {
   const catalog = useCatalog();
@@ -276,10 +276,9 @@ export const RepresentativeActions = () => {
         arguments: schema({ projectId: PROJECT, shiftId: SHIFT }, ["projectId", "shiftId"]),
         projectArgument: "projectId",
       },
-      isAvailable: allowed,
       run: (args) => tellShift(args, progressOf),
     }),
-    [location.pathname],
+    [],
   );
 
   useAction(
@@ -327,14 +326,13 @@ export const RepresentativeActions = () => {
       descriptor: {
         key: REPRESENTATIVE_KEYS.report,
         kind: ACTION_KINDS.read,
-        description: "What one shift of a project actually came to, read from its records: its state, each item's state and who it is meant for, what each agent does or why it left, and each check's result.",
+        description: "What one shift of a project actually came to, read from its records: its state, each item's state and who it is meant for, what each agent does or why it left, and each check's result, with the link to the page that shows it. When the person asked for the result, open that page too, with the show action's results view.",
         arguments: schema({ projectId: PROJECT, shiftId: SHIFT }, ["projectId", "shiftId"]),
         projectArgument: "projectId",
       },
-      isAvailable: allowed,
-      run: (args) => tellShift(args, reportOf),
+      run: async (args) => ({ ...(await tellShift(args, reportOf)), link: shiftPagePath(requiredTextArgument(args, "projectId"), requiredTextArgument(args, "shiftId"), false) }),
     }),
-    [location.pathname],
+    [],
   );
 
   useAction(
@@ -363,8 +361,8 @@ export const RepresentativeActions = () => {
       descriptor: {
         key: REPRESENTATIVE_KEYS.showShift,
         kind: ACTION_KINDS.navigate,
-        description: "Show a shift as its list or on the Floor, the same work in 3D, from any page, when the person asks for either. Left out, the shift is the one on their page, else the only one live; with several live nothing moves and the answer lists them, so ask which one.",
-        arguments: schema({ view: { type: "string", enum: Object.values(SHIFT_VIEWS), description: "list, or floor." }, projectId: { type: "string", description: "The shift's project, by id, when they named one." }, shiftId: SHIFT }, ["view"]),
+        description: "Show a shift from any page, when the person asks to see it: its results, what it came to, also when it is over and they look at its Floor; its list; or the Floor, the same work in 3D. Left out, the shift is the one on their page, else the only one live; with several live nothing moves and the answer lists them, so ask which one.",
+        arguments: schema({ view: { type: "string", enum: Object.values(SHIFT_VIEWS), description: "results for what it came to, list for its work, or floor." }, projectId: { type: "string", description: "The shift's project, by id, when they named one." }, shiftId: SHIFT }, ["view"]),
       },
       run: async (args, _signal, onBehalf) => {
         const floor = args.view === SHIFT_VIEWS.floor;

@@ -341,20 +341,36 @@ impl Bridge {
         all
     }
 
-    /// The person's answer to the held call `id`, by the contract's name: the screen that runs
-    /// calls carries it out.
+    /// The person's answer to the held call `id`, by the contract's name, carried out by the
+    /// screen that runs calls. `allow` keeps what else the answer allows, before the call goes on;
+    /// when it fails, the call waits as before. The first answer counts, and a second changes
+    /// nothing.
     ///
     /// # Errors
-    /// The call is not held, or no screen is open to run it.
-    pub fn answer(&self, id: &str, answer: &str) -> Result<(), String> {
-        let screen = self.screen().ok_or(NO_SCREEN)?;
+    /// The call is not held, no screen is open to run it, or what `allow` says.
+    pub fn answer<E: From<String>>(
+        &self,
+        id: &str,
+        answer: &str,
+        allow: impl FnOnce() -> Result<(), E>,
+    ) -> Result<(), E> {
+        let screen = self.screen().ok_or_else(|| NO_SCREEN.to_owned())?;
         let held = {
             let mut inner = self.lock();
             let waiting = inner.waiting.get_mut(id);
             let waiting = waiting.ok_or_else(|| format!("no call {id} waits for the person"))?;
+            if waiting.answer.is_some() {
+                return Ok(());
+            }
             waiting.answer = Some(answer.to_owned());
             waiting.to_json(id)
         };
+        if let Err(e) = allow() {
+            if let Some(waiting) = self.lock().waiting.get_mut(id) {
+                waiting.answer = None;
+            }
+            return Err(e);
+        }
         self.publish(
             "catalogAnswer",
             json!({
@@ -388,7 +404,7 @@ impl Bridge {
         for (id, request) in asked {
             let decided = delegated.authority(&request, self.kind_of(&request.action))?;
             if decided.authority == Authority::Run {
-                self.answer(&id, value("ASK_ANSWERS", "covered"))?;
+                self.answer(&id, value("ASK_ANSWERS", "covered"), || Ok::<_, String>(()))?;
             }
         }
         Ok(())

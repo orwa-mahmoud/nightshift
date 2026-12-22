@@ -1,4 +1,4 @@
-import type { GivenAnswer, HeldCall, HeldCallsResponse } from "@contracts/catalog";
+import type { HeldCall, HeldCallsResponse } from "@contracts/catalog";
 import { APPROVAL_MODES } from "@contracts/catalog";
 import type { AnswerAskRequest } from "@contracts/chat";
 import { CHAT_PATHS } from "@contracts/chat";
@@ -30,5 +30,5 @@ export const useWaitingSessions = (): readonly string[] => {
   return [...new Set([...(data?.asks ?? NONE).flatMap((ask) => (inConversation(ask) && ask.sessionId !== null ? [ask.sessionId] : [])), ...(data?.sessions ?? [])])];
 };
 
-/** The person's own answer to a held call; the screen that runs calls carries it out. */
-export const answerHeld = (callId: string, answer: GivenAnswer) => sendJson<undefined>(CHAT_PATHS.catalogAsk(callId), "POST", { answer } satisfies AnswerAskRequest, undefined, PERSON_CLICK);
+/** The person's own answer to a held call, with what it allows from now on; the screen that runs calls carries it out. */
+export const answerHeld = (callId: string, answer: AnswerAskRequest) => sendJson<undefined>(CHAT_PATHS.catalogAsk(callId), "POST", answer, undefined, PERSON_CLICK);

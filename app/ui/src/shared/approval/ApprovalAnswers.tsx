@@ -1,11 +1,12 @@
 import type { GivenAnswer, HeldCall } from "@contracts/catalog";
 import { APPROVAL_MODES, ASK_ANSWERS, isLasting } from "@contracts/catalog";
+import type { AnswerAskRequest } from "@contracts/chat";
 import { DELEGATION_LEVELS } from "@contracts/delegation";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Button, Group, Text } from "@mantine/core";
 import { useFailureText } from "@shared/api/failure";
 import { reportError } from "@shared/api/report-error";
-import { grantDelegation, refreshDelegations } from "@shared/delegation/api";
+import { refreshDelegations } from "@shared/delegation/api";
 import { allowableOf, useChangeWords } from "@shared/delegation/change-words";
 import { projectById, useProjects } from "@shared/projects/use-projects";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -13,19 +14,20 @@ import { useTranslation } from "react-i18next";
 import classes from "./approval.module.css";
 import { answerHeld } from "./asks";
 
-/** Answers one held call: a yes beyond this once is granted first, so the call and any other it covers go ahead under it. */
-const useAnswer = (ask: HeldCall, sendAnswer: (answer: GivenAnswer) => Promise<unknown>) => {
+type SendAnswer = (answer: AnswerAskRequest) => Promise<unknown>;
+
+/** Answers one held call; a yes beyond this once goes with what it allows, so any other call it covers goes ahead too. */
+const useAnswer = (ask: HeldCall, sendAnswer: SendAnswer) => {
   const client = useQueryClient();
   const allowable = ask.sessionId === null || ask.mode === APPROVAL_MODES.draft ? null : allowableOf(ask.call, ask.descriptor, ask.projectId);
   const answering = useMutation({
-    mutationFn: async (answer: GivenAnswer) => {
+    mutationFn: (answer: GivenAnswer) => {
+      const lasts = answer === ASK_ANSWERS.conversation || answer === ASK_ANSWERS.always;
+      if (allowable === null || !lasts) return sendAnswer({ answer });
       const conversation = answer === ASK_ANSWERS.conversation ? ask.sessionId : null;
-      if (allowable !== null && (conversation !== null || answer === ASK_ANSWERS.always)) {
-        await grantDelegation({ representative: ask.onBehalf?.representative ?? null, projects: [allowable.projectId], actions: allowable.actions, decisions: allowable.decisions, level: DELEGATION_LEVELS.execute, conversation });
-        refreshDelegations(client);
-      }
-      await sendAnswer(answer);
+      return sendAnswer({ answer, delegation: { representative: ask.onBehalf?.representative ?? null, projects: [allowable.projectId], actions: allowable.actions, decisions: allowable.decisions, level: DELEGATION_LEVELS.execute, conversation } });
     },
+    onSuccess: () => { refreshDelegations(client); },
     onSettled: () => client.invalidateQueries({ queryKey: QUERY_KEYS.asks }),
     onError: (error) => { reportError(error, `approval:${ask.call.key}`); },
   });
@@ -33,7 +35,7 @@ const useAnswer = (ask: HeldCall, sendAnswer: (answer: GivenAnswer) => Promise<u
 };
 
 /** The person's answers to one held call, and what a yes beyond this once would cover. */
-export const useApprovalAnswers = (ask: HeldCall, sendAnswer: (answer: GivenAnswer) => Promise<unknown> = (answer) => answerHeld(ask.callId, answer)) => {
+export const useApprovalAnswers = (ask: HeldCall, sendAnswer: SendAnswer = (answer) => answerHeld(ask.callId, answer)) => {
   const { t } = useTranslation(NAMESPACES.approval);
   const { t: tDelegation } = useTranslation(NAMESPACES.delegation);
   const failureText = useFailureText();

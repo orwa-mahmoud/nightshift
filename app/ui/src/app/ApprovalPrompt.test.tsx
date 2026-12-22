@@ -1,7 +1,7 @@
 import type { ActionDescriptor, HeldCall } from "@contracts/catalog";
 import { ACTION_KINDS, ASK_ANSWERS, NO_ARGUMENTS, RECEIPT_STATUSES } from "@contracts/catalog";
 import { CHAT_PATHS } from "@contracts/chat";
-import type { Delegation, DelegationChange } from "@contracts/delegation";
+import type { Delegation } from "@contracts/delegation";
 import { DELEGATION_PATHS, PERSON_CLICK_HEADER } from "@contracts/delegation";
 import { AGENT_ROLES, ITEM_STATES, SHIFT_STATES } from "@contracts/shifts";
 import { TIMELINE_KINDS } from "@contracts/timeline";
@@ -80,10 +80,6 @@ describe("asking before an agent's change", () => {
         asks = asks.filter((one) => one.callId !== "c1");
         return Response.json({});
       }
-      if (url === DELEGATION_PATHS.delegations && method === "POST") {
-        granted.push({ id: "d1", representative: null, sessions: [], until: null, createdAt: "", revokedAt: null, ...(body as DelegationChange) } as Delegation);
-        return Response.json({});
-      }
       if (url.startsWith(`${DELEGATION_PATHS.delegations}/`)) {
         granted = granted.map((one) => ({ ...one, revokedAt: "2026-12-16T00:00:00Z" }));
         return Response.json({});
@@ -128,12 +124,11 @@ describe("asking before an agent's change", () => {
     await waitFor(() => { expect(screen.queryByTestId("approval")).toBeNull(); });
   });
 
-  it("allows one kind of change in one project for the conversation, before the call goes ahead", async () => {
+  it("allows one kind of change in one project for the conversation, in the one answer it sends", async () => {
     open(DECISION);
     await press("Allow in this conversation");
-    await waitFor(() => { expect(told).toHaveLength(2); });
-    expect(told[0]).toMatchObject({ path: DELEGATION_PATHS.delegations, byPerson: true, body: { conversation: "s1", projects: ["p1"], decisions: true, level: "execute" } });
-    expect(told[1]).toMatchObject({ path: CHAT_PATHS.catalogAsk("c1"), body: { answer: ASK_ANSWERS.conversation } });
+    await waitFor(() => { expect(told).toHaveLength(1); });
+    expect(told[0]).toMatchObject({ path: CHAT_PATHS.catalogAsk("c1"), byPerson: true, body: { answer: ASK_ANSWERS.conversation, delegation: { conversation: "s1", projects: ["p1"], decisions: true, level: "execute" } } });
   });
 
   it("offers no more than this once for starting a shift or what cannot be undone", async () => {

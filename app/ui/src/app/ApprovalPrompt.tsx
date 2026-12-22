@@ -1,5 +1,6 @@
-import type { GivenAnswer, HeldCall } from "@contracts/catalog";
+import type { HeldCall } from "@contracts/catalog";
 import { APPROVAL_MODES, ASK_ANSWERS } from "@contracts/catalog";
+import type { AnswerAskRequest } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
 import { getDefaultZIndex, Group, Stack, Text } from "@mantine/core";
 import { aboutOf } from "@shared/approval/about";
@@ -14,7 +15,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 /** One change asked about over the app: who asks, what it would change, and the answers. */
-const Prompt = ({ ask, sendAnswer }: Readonly<{ ask: HeldCall; sendAnswer: (answer: GivenAnswer) => Promise<unknown> }>) => {
+const Prompt = ({ ask, sendAnswer }: Readonly<{ ask: HeldCall; sendAnswer: (answer: AnswerAskRequest) => Promise<unknown> }>) => {
   const { t } = useTranslation(NAMESPACES.approval);
   const { t: tDelegation } = useTranslation(NAMESPACES.delegation);
   const { answers, foot, decline } = useApprovalAnswers(ask, sendAnswer);
@@ -40,7 +41,7 @@ const LocalPrompt = ({ waiting }: Readonly<{ waiting: PendingApproval }>) => {
   const { call, descriptor, mode } = waiting;
   const about = useQuery({ queryKey: ["approval-about", call.idempotencyKey], queryFn: () => aboutOf(client, call, descriptor, null) });
   const ask: HeldCall = { callId: "", call, descriptor, mode, about: about.data ?? { projectId: null, records: [], subject: null }, sessionId: null, projectId: null, onBehalf: null, at: "" };
-  return <Prompt ask={ask} sendAnswer={(answer) => catalog.decide(call.idempotencyKey, answer !== ASK_ANSWERS.declined)} />;
+  return <Prompt ask={ask} sendAnswer={({ answer }) => catalog.decide(call.idempotencyKey, answer !== ASK_ANSWERS.declined)} />;
 };
 
 /**
