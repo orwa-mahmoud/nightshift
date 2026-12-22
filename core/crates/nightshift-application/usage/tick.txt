@@ -1,0 +1,19 @@
+ns tick — tick one item of the shift's punch list.
+
+  ns tick [--project DIR] <item>   the item named by its number, its id, or its whole label
+
+It reads the selected shift's punch list from `## Items` to its end, as the clock-out gate does,
+and changes only the item's box to `- [x]`: every other byte of the file stays as it was. An item
+already ticked is said to be and left as it is. A stopped item (`- [-]`) is refused: its hard
+budget closed it. An unknown item is refused with the open items' numbers. A name more than one
+item answers to is refused with each one's id, or its whole label when it has no id.
+
+An open item is ticked only once its closing records are there, the check the clock-out gate
+makes too: while receipts are on, its receipt must be there and hold text the worker wrote, not
+only the lines Nightshift writes into it; while the architecture diagram is on too, the shift's
+architecture.md must be there and not empty. Each missing record is refused on its own line with
+its repair, and the box stays open.
+
+The runtime follows a tick made here as it follows one made by hand, from the punch list.
+
+Exit: 0 ticked, or already ticked · 1 usage · 2 refused, with the reason and its repair

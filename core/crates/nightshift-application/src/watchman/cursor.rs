@@ -18,7 +18,7 @@ use nightshift_infra::shift_records::session_line;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::{
-    evidence, idle, lease, list_history, progress, punch_file, shift_end, shift_log, watch,
+    closing, evidence, idle, lease, list_history, progress, punch_file, shift_end, shift_log, watch,
 };
 
 use super::{detail, Baseline, Clocked, Spawned, Watch, WatchHost};
@@ -282,17 +282,17 @@ fn every_box_ticked(site: &Site) -> bool {
     count('x') > 0 && count(' ') == 0
 }
 
-/// Ends the shift whose conversation has just ended with every item ticked, where no stop hook ran.
-/// Called by the session-end hook of the conversation that holds it.
+/// Ends the shift whose conversation has just ended with every item ticked and no closing record
+/// missing, where no stop hook ran. Called by the session-end hook of the conversation that holds it.
 pub fn session_ended(site: &Site) {
     if every_box_ticked(site) {
         end_shift(site, "session end", "ticked", "ended");
     }
 }
 
-/// Ends the shift whose own background worker has just ended with every item ticked. Called by the
-/// worker's launcher, so nobody waits for the watchman to find the session quiet. A shift that
-/// another process took over meanwhile is left to it.
+/// Ends the shift whose own background worker has just ended with every item ticked and no closing
+/// record missing. Called by the worker's launcher, so nobody waits for the watchman to find the
+/// session quiet. A shift that another process took over meanwhile is left to it.
 pub fn worker_ended(site: &Site, nonce: &str) {
     let Some(lease) = lease::load(site).filter(|l| l.host == "cursor") else {
         return;
@@ -309,7 +309,10 @@ pub fn worker_ended(site: &Site, nonce: &str) {
     }
 }
 
-/// The summary and detail of the ending `why`, after the deadline's own notes.
+/// The summary and detail of the ending `why`, after the deadline's own notes. A shift with no
+/// open box and no blocking evidence missing that quitting time ends without its closing records
+/// is done, as at the clock-out gate: the shift log names what is missing, and no stop-work order
+/// is written.
 fn ending_words(
     site: &Site,
     why: &str,
@@ -331,6 +334,15 @@ fn ending_words(
             )
         }
         "deadline" => {
+            let detail = format!("deadline passed, session {how}");
+            let otherwise_done = ticked == total && evidence::hold(site).is_none();
+            let unrecorded = otherwise_done
+                .then(|| closing::quitting_time_line(site))
+                .flatten();
+            if let Some(line) = unrecorded {
+                shift_log::note(site, &line);
+                return (format!("shift done: {ticked}/{total}"), detail);
+            }
             if let Some(stop) = site.path("stop") {
                 if let Err(e) = std::fs::write(&stop, "deadline\n") {
                     eprintln!("nightshift: {} was not written: {e}", stop.display());
@@ -342,7 +354,7 @@ fn ending_words(
             );
             (
                 format!("quitting time: {ticked}/{total} done, items left open"),
-                format!("deadline passed, session {how}"),
+                detail,
             )
         }
         _ => (
@@ -389,6 +401,10 @@ pub(crate) fn end_shift(site: &Site, who: &str, why: &str, how: &str) -> bool {
             Err(e) => log(&e),
         }
         if let Some(hold) = evidence::hold(site) {
+            log(&format!("clock-out refused: {hold}"));
+            return false;
+        }
+        if let Some(hold) = closing::hold(site) {
             log(&format!("clock-out refused: {hold}"));
             return false;
         }

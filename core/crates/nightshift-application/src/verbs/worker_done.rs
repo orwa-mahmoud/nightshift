@@ -23,8 +23,9 @@ fn end(result: &str, rc: i32) -> u8 {
 
 /// After a background worker exits: its usage recorded where its host can read the stream, and
 /// an agent whose worker exited cleanly, and that has not ended, clocked out to its parent. A
-/// shift left with nothing open by a worker that meets no clock-out gate is ended too. `nonce` is
-/// the lease the worker was started under; empty from a launch that did not pass it.
+/// shift left with nothing open and no closing record missing, by a worker that meets no clock-out
+/// gate, is ended too. `nonce` is the lease the worker was started under; empty from a launch that
+/// did not pass it.
 fn after_worker(workspace: &str, run: &str, rc: i32, nonce: &str) {
     let named = (!run.is_empty()).then(|| run.to_owned());
     let site = match Site::open(Path::new(workspace), named) {

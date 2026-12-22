@@ -342,7 +342,7 @@ impl Watch {
     }
 
     fn all_done(&self) -> bool {
-        self.open_boxes() == Some(0) && nightshift_infra::evidence::hold(&self.site).is_none()
+        self.open_boxes() == Some(0) && !nightshift_infra::closing::done_shift_held(&self.site)
     }
 
     fn deadline_passed(&self) -> bool {

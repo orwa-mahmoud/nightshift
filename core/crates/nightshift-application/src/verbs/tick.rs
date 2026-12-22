@@ -1,0 +1,176 @@
+//! `ns tick <number|id|label>`: tick one item of the selected shift's punch list once the closing
+//! check finds its records there. Only its box changes; an item already ticked is said to be and
+//! left, and a stopped or unknown item, a name more than one item answers to, or an item missing
+//! its records, is refused with the repair.
+
+use std::fs;
+use std::path::PathBuf;
+
+use nightshift_domain::punch::{self, Item, ItemState};
+use nightshift_infra::closing;
+use nightshift_infra::site::Site;
+use nightshift_infra::state_dir::is_plain_file;
+use nightshift_infra::workspace::workspace_root;
+
+const USAGE: &str = include_str!("../../usage/tick.txt");
+
+pub fn run(args: &[String]) -> u8 {
+    let (project, want) = match parse(args) {
+        Ok(parsed) => parsed,
+        Err(code) => return code,
+    };
+    let Ok(workspace) = workspace_root(&project) else {
+        eprintln!("tick: invalid .nightshift-link — Nightshift will not guess a workspace");
+        return 2;
+    };
+    let site = match Site::open(&workspace, super::named_shift()) {
+        Ok(site) => site,
+        Err(error) => {
+            eprintln!("tick: {error}");
+            return 2;
+        }
+    };
+    let file = site.path("punch-list").unwrap_or_default();
+    let text = is_plain_file(&file)
+        .then(|| fs::read_to_string(&file).ok())
+        .flatten();
+    let Some(text) = text else {
+        return refuse(
+            &format!("item no punch list at {}", site.name("punch-list")),
+            "start a shift with Start, which writes the shift's punch list",
+        );
+    };
+    let named = punch::items_named(&text, &want);
+    if named.len() > 1 {
+        let each: Vec<String> = named.iter().map(|(_, item)| id_or_label(item)).collect();
+        return refuse(
+            &format!(
+                "item {want} names more than one item in {}: {}",
+                site.name("punch-list"),
+                each.join(", ")
+            ),
+            &format!(
+                "name the one you mean by its id or its whole label: {}",
+                each.join(", ")
+            ),
+        );
+    }
+    let Some((nth, item)) = named.into_iter().next() else {
+        return refuse(
+            &format!("item no item {want} in {}", site.name("punch-list")),
+            &format!(
+                "name an open item by its number, its id or its whole label: {}",
+                open_names(&text)
+            ),
+        );
+    };
+    match item.state {
+        ItemState::Ticked => {
+            println!("already done: {} is already ticked", item.label);
+            0
+        }
+        ItemState::Stopped => refuse(
+            &format!(
+                "stopped {} was closed as stopped at its hard budget",
+                item.label
+            ),
+            "leave it stopped: a spent hard budget closes an item as stopped, never as ticked",
+        ),
+        ItemState::Open => {
+            let lacks = closing::missing(&site, &item);
+            if lacks.is_empty() {
+                return write_tick(&file, &text, nth, &item);
+            }
+            for missing in &lacks {
+                println!("refuse {} {}", missing.topic(), missing.reason());
+                println!("repair {}", missing.repair());
+            }
+            2
+        }
+    }
+}
+
+/// The item named on the command line and the project, or the exit status of a usage error.
+fn parse(args: &[String]) -> Result<(PathBuf, String), u8> {
+    let mut project = super::default_project();
+    let mut want: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--project" => {
+                let Some(value) = args.get(i + 1) else {
+                    eprintln!("tick: --project needs a value");
+                    return Err(1);
+                };
+                project = PathBuf::from(value);
+                i += 2;
+            }
+            "-h" | "--help" => {
+                print!("{USAGE}");
+                return Err(1);
+            }
+            other if want.is_none() => {
+                want = Some(other.to_owned());
+                i += 1;
+            }
+            other => {
+                eprintln!("tick: unknown argument: {other}");
+                return Err(1);
+            }
+        }
+    }
+    // An empty name would match every item that lacks an id or a number.
+    let Some(want) = want.filter(|w| !w.is_empty()) else {
+        eprintln!("tick: name the item by its number, its id or its whole label");
+        return Err(1);
+    };
+    Ok((project, want))
+}
+
+/// Tick the `nth` item and say so.
+fn write_tick(file: &std::path::Path, text: &str, nth: usize, item: &Item) -> u8 {
+    if let Err(e) = nightshift_infra::write::replace(file, &punch::with_item_ticked(text, nth)) {
+        eprintln!("tick: {} was not written: {e}", file.display());
+        return 2;
+    }
+    println!("ticked {}", item.label);
+    0
+}
+
+/// The open items as a person names them: each one's number, else its id, else its label.
+fn open_names(text: &str) -> String {
+    let names: Vec<String> = punch::items(text)
+        .into_iter()
+        .filter(|i| i.state == ItemState::Open)
+        .map(|i| {
+            let number = punch::item_number(&i.label);
+            if !number.is_empty() {
+                number.to_owned()
+            } else if !i.id.is_empty() {
+                i.id
+            } else {
+                i.label
+            }
+        })
+        .collect();
+    if names.is_empty() {
+        "none is open".to_owned()
+    } else {
+        names.join(", ")
+    }
+}
+
+/// The item's id, else its whole label: what tells it from the others, unless a list edited by
+/// hand gives another item the same id, label or number.
+fn id_or_label(item: &Item) -> String {
+    if item.id.is_empty() {
+        item.label.clone()
+    } else {
+        item.id.clone()
+    }
+}
+
+fn refuse(what: &str, repair: &str) -> u8 {
+    println!("refuse {what}\nrepair {repair}");
+    2
+}

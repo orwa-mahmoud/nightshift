@@ -107,7 +107,7 @@ pub fn notice(site: &Site) -> String {
         return String::new();
     }
     format!(
-        "after the commit and before the tick, update {}/architecture.md only if this item changed the structure, then write `Diagram: updated — <what changed>` or `Diagram: unchanged — <why>` in the receipt",
+        "after the commit and before the tick, write {}/architecture.md if it is not there or is empty, otherwise update it only if this item changed the structure, then write `Diagram: updated — <what changed>` or `Diagram: unchanged — <why>` in the receipt",
         site.name("receipts")
     )
 }

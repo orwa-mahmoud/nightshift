@@ -204,6 +204,28 @@ fn owner_rules_refuse_commands_and_tools() {
     );
 }
 
+/// A shift with every box ticked that the clock-out gate still holds keeps the owner's rules, as
+/// its agent works on; once its receipt is written the shift is done and they lift.
+#[test]
+fn the_owners_rules_hold_until_a_done_shift_is_let_go() {
+    let held = |f: &Fixture| {
+        armed(f);
+        f.file(
+            "shifts/night/punch-list.md",
+            "# Punch List — night\n\n## Items\n\n- [x] **1. Done.** <!-- id: aa11 -->\n",
+        );
+    };
+    let finished = |f: &Fixture| {
+        held(f);
+        f.file(
+            "shifts/night/receipts/01-done-aa11.md",
+            "# 1. Done.\n\nShipped the one item.\n",
+        );
+    };
+    case("hh-held-at-done", held, &bash("s1", "git push origin main"));
+    case("hh-done", finished, &bash("s1", "git push origin main"));
+}
+
 #[test]
 fn the_binding_probe_claims_the_shift() {
     let fresh = |f: &Fixture| {

@@ -49,7 +49,15 @@
       "root": 0,
       "path": ".nightshift/shifts/night/README.md",
       "bytes": {
-        "text": "# night\n\n- State: ended\n- Started: 2023-11-15 02:13 (UTC+04:00)\n- Ended: 2026-12-12 18:41 (UTC+04:00)\n- Items: 1 done, 1 total\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| 1. Done one. | ticked |  |\n\n## Records\n\n- [Receipts](receipts/README.md)\n- [Morning page](receipts/morning-2026-12-12.md)\n"
+        "text": "# night\n\n- State: ended\n- Started: 2023-11-15 02:13 (UTC+04:00)\n- Ended: 2026-12-12 18:41 (UTC+04:00)\n- Items: 1 done, 1 total\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| 1. Done one. | ticked | [receipts/01-done-one-aa11.md](receipts/01-done-one-aa11.md) |\n\n## Records\n\n- [Receipts](receipts/README.md)\n- [Morning page](receipts/morning-2026-12-12.md)\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/receipts/01-done-one-aa11.md",
+      "bytes": {
+        "text": "# 1. Done one.\n\n<!-- nightshift:nav -->\n[Index](./README.md) · [Morning page](./morning-2026-12-12.md)\n<!-- /nightshift:nav -->\n\n## What was delivered\n\nThe first item, done.\n"
       },
       "keptTime": false
     },
@@ -57,7 +65,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/receipts/README.md",
       "bytes": {
-        "text": "# Receipts — 2026-12-12\n\nShift summary: [morning-2026-12-12.md](./morning-2026-12-12.md)\n\n| Item | State | Agent | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. Done one. | ticked | — | **—** | **—** | `01-done-one-aa11.md` |\n| **Totals** |  |  | **—** | **—** |  |\n"
+        "text": "# Receipts — 2026-12-12\n\nShift summary: [morning-2026-12-12.md](./morning-2026-12-12.md)\n\n| Item | State | Agent | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. Done one. | ticked | — | **—** | **—** | [./01-done-one-aa11.md](./01-done-one-aa11.md) |\n| **Totals** |  |  | **—** | **—** |  |\n"
       },
       "keptTime": false
     },
@@ -65,7 +73,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/receipts/morning-2026-12-12.md",
       "bytes": {
-        "text": "# Morning receipt\nReceipts:\n- [index](./README.md)\n- Policy record: absent — the shift wrote no policy\n\n## How it ended\n\n- Host: claude\n- Started: 2023-11-15 02:13:20 (UTC+04:00)\n- Ended: 2026-12-12 18:41:14 (UTC+04:00)\n- Ending: done\n- Items: 1 ticked, 0 open\n- Policy: profile fast, verification none, tooling auto-add\n- Verified: none — no shift policy was written\n- Disabled by owner: none\n- Unavailable: none\n\n## Time and tokens\n\n- Span: 2023-11-15 02:13:20 (UTC+04:00) → 2026-12-12 18:41:14 (UTC+04:00)\n- Working: 26968h 27m\n- Paused: none\n- Wall: 26968h 27m\n\n| Tokens | Amount |\n| --- | ---: |\n| input | unavailable |\n| cache write | unavailable |\n| cache read | unavailable |\n| output | unavailable |\n| reasoning | unavailable |\n\nunknown · 0 segments. Overlap between the dimensions is unknown for this host.\n\n## Items\n\n- 1. Done one. — ticked\n"
+        "text": "# Morning receipt\nReceipts:\n- [index](./README.md)\n- Policy record: absent — the shift wrote no policy\n\n## How it ended\n\n- Host: claude\n- Started: 2023-11-15 02:13:20 (UTC+04:00)\n- Ended: 2026-12-12 18:41:14 (UTC+04:00)\n- Ending: done\n- Items: 1 ticked, 0 open\n- Policy: profile fast, verification none, tooling auto-add\n- Verified: none — no shift policy was written\n- Disabled by owner: none\n- Unavailable: none\n\n## Time and tokens\n\n- Span: 2023-11-15 02:13:20 (UTC+04:00) → 2026-12-12 18:41:14 (UTC+04:00)\n- Working: 26968h 27m\n- Paused: none\n- Wall: 26968h 27m\n\n| Tokens | Amount |\n| --- | ---: |\n| input | unavailable |\n| cache write | unavailable |\n| cache read | unavailable |\n| output | unavailable |\n| reasoning | unavailable |\n\nunknown · 0 segments. Overlap between the dimensions is unknown for this host.\n\n## Items\n\n- [1. Done one.](./01-done-one-aa11.md) — ticked\n"
       },
       "keptTime": false
     },
