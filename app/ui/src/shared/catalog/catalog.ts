@@ -1,3 +1,4 @@
+import { argumentProblem } from "@contracts/argument-problem";
 import type {
   ActionCall,
   ActionDescriptor,
@@ -11,7 +12,7 @@ import type {
   ReceiptReason,
   ReceiptStatus,
 } from "@contracts/catalog";
-import { ACTION_KINDS, ALLOWED_BY, APPROVAL_MODES, APPROVAL_POLICIES, checkArguments, needsApproval, RECEIPT_REASONS, RECEIPT_STATUSES } from "@contracts/catalog";
+import { ACTION_KINDS, ALLOWED_BY, APPROVAL_MODES, APPROVAL_POLICIES, needsApproval, RECEIPT_REASONS, RECEIPT_STATUSES } from "@contracts/catalog";
 import type { AuthorityAnswer, AuthorityRequest, OnBehalf } from "@contracts/delegation";
 import { AUTHORITY, REQUESTER } from "@contracts/delegation";
 import { ApiError } from "../api/client";
@@ -75,6 +76,9 @@ export interface CallRecord {
 
 const PERSON_ONLY_DETAIL = "only the person's own click makes this change";
 const TAKEN_OVER_DETAIL = "the person took this call over";
+/** The refusals that say how to call again: nothing ran and nobody was asked, so the same call may come back corrected. */
+const CORRECTABLE: ReadonlySet<ReceiptReason | undefined> = new Set([RECEIPT_REASONS.unknownAction, RECEIPT_REASONS.invalidArguments, RECEIPT_REASONS.staleRevision]);
+const isCorrectable = (receipt: Receipt): boolean => CORRECTABLE.has(receipt.reason);
 const isWrite = (kind: ActionKind): boolean => kind === ACTION_KINDS.write || kind === ACTION_KINDS.destructive;
 
 const textOf = (args: Readonly<Record<string, unknown>>, name: string): string | null => {
@@ -201,7 +205,7 @@ export class ActionCatalog {
   /** Runs a call, or answers how it stands; `origin` names the agent's session behind it, and `forwarded` says the server passed it on. */
   async execute(call: ActionCall, origin?: CallOrigin, forwarded = false): Promise<Receipt> {
     const seen = this.#receipts.get(call.idempotencyKey);
-    if (seen !== undefined) return seen;
+    if (seen !== undefined && !isCorrectable(seen)) return seen;
     // The same call again while it is still being decided or run is answered with that one's receipt.
     const flying = this.#inflight.get(call.idempotencyKey);
     if (flying !== undefined) return flying;
@@ -219,8 +223,7 @@ export class ActionCatalog {
    * read. The same call already answered or under way keeps that answer.
    */
   async fail(call: ActionCall, error: unknown): Promise<Receipt> {
-    if (this.#receipts.has(call.idempotencyKey) || this.#inflight.has(call.idempotencyKey)) return this.execute(call);
-    return this.#fail(call, error);
+    return this.#receipts.get(call.idempotencyKey) ?? this.#inflight.get(call.idempotencyKey) ?? this.#fail(call, error);
   }
 
   #fail(call: ActionCall, error: unknown): Receipt {
@@ -242,7 +245,8 @@ export class ActionCatalog {
    * remembered as running before the caller is checked.
    */
   #refusal(call: ActionCall, action: ActionDefinition, origin: CallOrigin | undefined): Receipt | undefined {
-    const problem = action.descriptor.jsonSchema === undefined ? checkArguments(action.descriptor.arguments, call.args) : undefined;
+    // The person's own click comes from a screen that knows what the action takes.
+    const problem = call.byPerson === true ? undefined : argumentProblem(action.descriptor.jsonSchema ?? action.descriptor.arguments, call.args);
     if (problem !== undefined) return this.#answer(call, RECEIPT_STATUSES.rejected, { reason: RECEIPT_REASONS.invalidArguments, detail: problem });
     if (action.personOnly === true) {
       this.#remember(call, action, origin?.onBehalf ?? BY_PERSON, CALL_STATES.running);

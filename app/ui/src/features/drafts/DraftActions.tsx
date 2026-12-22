@@ -53,7 +53,7 @@ export const DraftActions = () => {
           type: "object",
           properties: {
             projectId: PROJECT,
-            draftId: { ...DRAFT, description: "The id of the draft to change; empty writes a new one." },
+            draftId: { ...DRAFT, description: "The id of the draft to change; left out, a new one is written." },
             title: { type: "string", description: "What it is, in a few words. Needed for a new one." },
             kind: { type: "string", enum: Object.values(DRAFT_KINDS), description: "A draft is ready to become a plan's item; an idea is not yet." },
             body: { type: "string", description: "The Markdown below the title." },
@@ -61,7 +61,7 @@ export const DraftActions = () => {
             tags: { type: "array", items: { type: "string" }, description: "The tags it carries, by name." },
             after: { type: "array", items: { type: "string" }, description: "The ids of the drafts that must be done first." },
           },
-          required: ["projectId", "draftId"],
+          required: ["projectId"],
           additionalProperties: false,
         },
       },

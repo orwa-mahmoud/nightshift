@@ -184,40 +184,6 @@ export interface HeldCallsResponse {
 export const ALLOWED_BY = { person: "person", delegation: "delegation", setting: "setting" } as const;
 export type AllowedBy = (typeof ALLOWED_BY)[keyof typeof ALLOWED_BY];
 
-type FieldOf<T extends ArgumentField["type"]> = Extract<ArgumentField, { type: T }>;
-
-const checkText = (name: string, field: FieldOf<"string">, value: unknown): string | undefined => {
-  if (typeof value !== "string") return `${name} must be text`;
-  if (field.enum !== undefined && !field.enum.includes(value)) return `${name} must be one of ${field.enum.join(", ")}`;
-  return undefined;
-};
-
-const checkNumber = (name: string, field: FieldOf<"number">, value: unknown): string | undefined => {
-  if (typeof value !== "number" || !Number.isFinite(value)) return `${name} must be a number`;
-  if (field.minimum !== undefined && value < field.minimum) return `${name} must be at least ${String(field.minimum)}`;
-  if (field.maximum !== undefined && value > field.maximum) return `${name} must be at most ${String(field.maximum)}`;
-  return undefined;
-};
-
-/** What is wrong with one argument's value for its field, or undefined when it fits. */
-const checkValue = (name: string, field: ArgumentField, value: unknown): string | undefined => {
-  if (field.type === "string") return checkText(name, field, value);
-  if (field.type === "number") return checkNumber(name, field, value);
-  return typeof value === "boolean" ? undefined : `${name} must be true or false`;
-};
-
-/** Checks arguments against an action's schema; returns what is wrong, or undefined when they fit. */
-export const checkArguments = (schema: ArgumentSchema, args: Readonly<Record<string, unknown>>): string | undefined => {
-  for (const name of schema.required) if (!(name in args)) return `${name} is required`;
-  for (const [name, value] of Object.entries(args)) {
-    const field = schema.properties[name];
-    if (field === undefined) return `${name} is not an argument of this action`;
-    const problem = checkValue(name, field, value);
-    if (problem !== undefined) return problem;
-  }
-  return undefined;
-};
-
 export const NO_ARGUMENTS: ArgumentSchema = { type: "object", properties: {}, required: [], additionalProperties: false };
 
 /** Agents see a catalog key as a tool name; tool names cannot hold dots, so `dock.move` is `dock_move`. */

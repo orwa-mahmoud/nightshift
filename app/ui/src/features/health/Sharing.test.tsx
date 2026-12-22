@@ -270,7 +270,7 @@ describe("Sharing", () => {
     const catalog = start();
     await screen.findByTestId("sharing-solo");
     const receipt = await catalog.execute({ key: "sharing.preview", args: { projectId: "p1", set: [{ target: "/etc/passwd", choice: "shared" }] }, idempotencyKey: "agent-bad" });
-    expect(receipt.status).toBe("failed");
+    expect(receipt).toMatchObject({ status: "rejected", reason: "invalid-arguments" });
     expect(posts).toEqual([]);
   });
 });
