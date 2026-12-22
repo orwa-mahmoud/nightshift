@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use nightshift_application::app::contract::{error, path_match, status, value};
 use nightshift_application::app::council::{CouncilError, Joining, Message, Renaming};
 use nightshift_domain::agent_identity::Seat;
-use nightshift_domain::council::{context_of, Action};
+use nightshift_domain::council::{context_of, Action, Context};
 
 use super::{internal, Call};
 use crate::{Answer, Shared};
@@ -35,11 +35,29 @@ fn body(call: &Call) -> Value {
     serde_json::from_slice(call.body).unwrap_or(Value::Null)
 }
 
-fn texts(v: Option<&Value>) -> Option<Vec<String>> {
-    v?.as_array()?
-        .iter()
-        .map(|t| t.as_str().map(str::to_owned))
-        .collect()
+/// The list of text `key` holds, `None` when it is left out.
+fn texts(v: &Value, key: &str) -> Result<Option<Vec<String>>, Answer> {
+    let list = match v.get(key) {
+        None | Some(Value::Null) => return Ok(None),
+        Some(list) => list.as_array(),
+    };
+    list.and_then(|all| {
+        all.iter()
+            .map(|t| t.as_str().map(str::to_owned))
+            .collect::<Option<Vec<_>>>()
+    })
+    .map(Some)
+    .ok_or_else(|| invalid(&format!("{key} is a list of text")))
+}
+
+/// What a participant is told, by its contract key.
+fn context(v: &Value) -> Result<Context, Answer> {
+    v.as_str().and_then(context_of).ok_or_else(|| {
+        invalid(&format!(
+            "context is one of {}",
+            nightshift_application::app::contract::values("COUNCIL_CONTEXTS").join(", ")
+        ))
+    })
 }
 
 /// One participant from a request: a seat, and its optional label, groups and context.
@@ -50,15 +68,10 @@ fn joining(v: &Value) -> Result<Joining, Answer> {
             .filter(|s| !s.is_empty())
             .map(str::to_owned)
     };
-    let host = s("host").ok_or_else(|| invalid("each participant names its host"))?;
+    let host = s("host").ok_or_else(|| invalid("each participant names its agent as host"))?;
     let context = match v.get("context") {
         None | Some(Value::Null) => None,
-        Some(c) => Some(c.as_str().and_then(context_of).ok_or_else(|| {
-            invalid(&format!(
-                "context is one of {}",
-                nightshift_application::app::contract::values("COUNCIL_CONTEXTS").join(", ")
-            ))
-        })?),
+        Some(c) => Some(context(c)?),
     };
     Ok(Joining {
         seat: Seat {
@@ -68,7 +81,7 @@ fn joining(v: &Value) -> Result<Joining, Answer> {
             effort: s("effort"),
         },
         label: s("label"),
-        groups: texts(v.get("groups")).unwrap_or_default(),
+        groups: texts(v, "groups")?.unwrap_or_default(),
         context,
         character: match v.get("character") {
             None | Some(Value::Null) => None,
@@ -131,10 +144,14 @@ fn message(shared: &Shared, id: &str, call: &Call) -> Answer {
             }
         },
     };
+    let to = match texts(&b, "to") {
+        Ok(to) => to,
+        Err(refused) => return refused,
+    };
     let said = Message {
         text: text.to_owned(),
         action,
-        to: texts(b.get("to")),
+        to,
         by: OWNER.to_owned(),
     };
     match shared.councils.say(id, &said) {
@@ -147,11 +164,7 @@ fn participant_change(b: &Value) -> Result<Renaming, Answer> {
     let context = match b.get("context") {
         None => None,
         Some(Value::Null) => Some(None),
-        Some(c) => {
-            Some(Some(c.as_str().and_then(context_of).ok_or_else(|| {
-                invalid("context is changes or transcript")
-            })?))
-        }
+        Some(c) => Some(Some(context(c)?)),
     };
     let character = match b.get("character") {
         None => None,
@@ -161,7 +174,7 @@ fn participant_change(b: &Value) -> Result<Renaming, Answer> {
     };
     Ok(Renaming {
         label: b.get("label").and_then(Value::as_str).map(str::to_owned),
-        groups: texts(b.get("groups")),
+        groups: texts(b, "groups")?,
         context,
         character,
     })

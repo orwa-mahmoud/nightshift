@@ -913,10 +913,39 @@ fn a_scheduled_prompt_works_in_its_project_as_a_conversation_of_its_own() {
     // With no shift at all it starts the same.
     std::fs::remove_dir_all(std::path::Path::new(&path).join(".nightshift/shifts"))
         .expect("the shift is gone");
-    let session = ChatPrompts(Arc::clone(&chat))
+    let session = prompts(&chat, &computer)
         .start_prompt(&record)
         .expect("the prompt starts without a shift");
     (session.stop)();
+}
+
+#[test]
+fn a_scheduled_prompt_is_told_where_a_skill_of_the_persons_library_is() {
+    let computer = Computer::new("schedule-skill");
+    computer.install_all();
+    let (chat, _councils, _characters, skills) = skills_on(&computer);
+    skills
+        .create(&json!({ "key": "weekly-report", "description": "Write the report.", "instructions": "Start with the numbers." }))
+        .expect("the skill is made");
+    let asked = |skill: &str| {
+        let session = prompts(&chat, &computer)
+            .start_prompt(&schedule(
+                "prompt",
+                &format!("host: {PROBE}\nskill: {skill}\n"),
+            ))
+            .expect("the prompt starts");
+        let (_, message) = received(&session.session_id)
+            .into_iter()
+            .next()
+            .expect("the agent is sent the prompt");
+        (session.stop)();
+        message
+    };
+    let library = asked("weekly-report");
+    assert!(library.contains("weekly-report/SKILL.md"), "{library}");
+    // One the library does not hold may be the agent's own: it is named, with no file.
+    let own = asked("organize-history");
+    assert!(own.contains("Follow the organize-history skill."), "{own}");
 }
 
 #[test]
@@ -3193,7 +3222,7 @@ impl nightshift_application::app::council::PlanFiles for MemoryPlans {
 const COUNCIL_PLAN: &str = "# Punch List — night\n\n## Shift contract\n\n- Work.\n\n## Items\n\n- [ ] **1. Keep the heading.** <!-- id: aa11 -->\n";
 
 /// Each participant's agent answers what it is sent with `reply`, reporting `tokens` used after
-/// each turn, until the test ends.
+/// each turn, until the test ends. An empty reply is a turn that failed.
 fn answering(
     sessions: Vec<(String, String)>,
     tokens: u64,
@@ -3215,10 +3244,14 @@ fn answering(
                     let Some(hooks) = hooks_of(session).last().cloned() else {
                         continue;
                     };
-                    (hooks.event)(Event::Message {
-                        assistant: true,
-                        text: reply(label, &prompt),
-                    });
+                    let text = reply(label, &prompt);
+                    let is_error = text.is_empty();
+                    if !is_error {
+                        (hooks.event)(Event::Message {
+                            assistant: true,
+                            text,
+                        });
+                    }
                     (hooks.event)(Event::Context {
                         report: ContextReport {
                             used: Some(tokens),
@@ -3229,7 +3262,7 @@ fn answering(
                         settled: true,
                     });
                     (hooks.event)(Event::TurnEnd {
-                        is_error: false,
+                        is_error,
                         text: String::new(),
                     });
                 }
@@ -3660,6 +3693,85 @@ fn a_verifier_reads_the_edited_plan_back_and_its_report_names_what_was_missed() 
 }
 
 #[test]
+fn a_participant_whose_turn_fails_is_said_to_give_no_answer_and_nobody_waits_for_it() {
+    let computer = Computer::new("council-unanswered");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let (_chat, councils) = councils_on(&computer, MemoryPlans::new(COUNCIL_PLAN));
+    let id = councils
+        .start(
+            &project,
+            "night",
+            &[
+                seated("probe-host model alpha", Some("Ada")),
+                seated("probe-two model gamma", Some("Bo")),
+            ],
+            None,
+        )
+        .expect("the council starts");
+    let done = answering(members(&councils, &id), 10, |label, _| {
+        if label == "Bo" {
+            String::new()
+        } else {
+            "Use one file.".to_owned()
+        }
+    });
+    councils
+        .say(&id, &owner("Which store?"))
+        .expect("it is asked");
+    let detail = settled(&councils, &id);
+    done.store(true, std::sync::atomic::Ordering::SeqCst);
+    let bo = detail["participants"][1]["id"].clone();
+    let missed: Vec<&Value> = detail["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["kind"] == "unanswered")
+        .collect();
+    assert_eq!(missed.len(), 1, "{missed:?}");
+    assert_eq!(missed[0]["participant"], bo);
+    assert_eq!(answers(&detail, true).len(), 1);
+    assert!(
+        answers(&detail, false).is_empty(),
+        "one answer alone leaves nothing to exchange"
+    );
+}
+
+#[test]
+fn a_council_whose_second_seat_is_refused_leaves_no_conversation_behind() {
+    let computer = Computer::new("council-refused");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let (chat, councils) = councils_on(&computer, MemoryPlans::new(COUNCIL_PLAN));
+    let start = |second: &str, settings: Value| {
+        councils.start(
+            &project,
+            "night",
+            &[
+                seated("probe-host model alpha", Some("Ada")),
+                seated("probe-two model gamma", Some(second)),
+            ],
+            Some(&settings),
+        )
+    };
+    let same_name = start("Ada", json!({})).unwrap_err();
+    assert!(
+        format!("{same_name:?}").contains("participant 2: another participant is called Ada"),
+        "{same_name:?}"
+    );
+    let nobody = start(
+        "Bo",
+        json!({ "editing": { "mode": "named", "editors": ["Zoe"] } }),
+    )
+    .unwrap_err();
+    assert!(
+        format!("{nobody:?}").contains("no participant is called Zoe: the participants are Ada, Bo"),
+        "{nobody:?}"
+    );
+    assert!(chat.list().is_empty());
+}
+
+#[test]
 fn a_warning_and_a_budget_apply_only_when_the_owner_sets_them_and_each_without_the_other() {
     let computer = Computer::new("council-usage");
     computer.install_all();
@@ -3678,7 +3790,12 @@ fn a_warning_and_a_budget_apply_only_when_the_owner_sets_them_and_each_without_t
         });
         councils.say(&id, &owner("One?")).expect("asked");
         settled(&councils, &id);
-        councils.say(&id, &owner("Two?")).expect("asked");
+        let asked = councils.say(&id, &owner("Two?"));
+        assert_eq!(
+            asked.is_err(),
+            settings["budgetTokens"].is_u64(),
+            "nobody is left to ask once everyone is past the budget: {asked:?}"
+        );
         let detail = settled(&councils, &id);
         done.store(true, std::sync::atomic::Ordering::SeqCst);
         let usage = detail["entries"]
@@ -3699,16 +3816,30 @@ fn a_warning_and_a_budget_apply_only_when_the_owner_sets_them_and_each_without_t
     assert_eq!(answers(&detail, true).len(), 4, "a warning stops nothing");
     let (spent, detail) = usage_after(json!({ "budgetTokens": 400 }));
     assert!(spent.iter().all(|u| u["budget"] == true) && spent.len() == 2);
+    let id = detail["council"]["id"].as_str().unwrap();
     assert_eq!(
         answers(&detail, true).len(),
         2,
         "past its budget a participant is asked no more"
     );
-    assert!(detail["participants"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .all(|p| p["state"] == "stopped"));
+    let states = || -> Vec<Value> {
+        councils.detail(id).unwrap()["participants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["state"].clone())
+            .collect()
+    };
+    assert_eq!(states(), ["stopped", "stopped"]);
+    // A larger budget lets them take turns again, and a smaller one stops them at once.
+    councils
+        .change(id, &json!({ "budgetTokens": 40_000 }))
+        .expect("raised");
+    assert_eq!(states(), ["idle", "idle"]);
+    councils
+        .change(id, &json!({ "budgetTokens": 400 }))
+        .expect("lowered");
+    assert_eq!(states(), ["stopped", "stopped"]);
 }
 
 #[test]
@@ -3750,9 +3881,8 @@ fn the_owners_decision_goes_on_the_plans_record_with_every_position() {
     );
     assert!(matches!(
         councils.decide(&id, 9, "owner", "x"),
-        Err(nightshift_application::app::council::CouncilError::Unknown(
-            _
-        ))
+        Err(nightshift_application::app::council::CouncilError::Invalid(why))
+            if why.contains("from 1 to 1")
     ));
 }
 
