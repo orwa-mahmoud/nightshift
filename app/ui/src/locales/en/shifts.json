@@ -311,7 +311,7 @@
     "parts": {
       "summary": "Approach and result",
       "gates": "Gate results",
-      "sessions": "Sessions",
+      "sessions": "Time and tokens",
       "ran": "What ran",
       "criteria": "What was promised"
     },
@@ -363,7 +363,8 @@
       "limit": "stopped at a usage limit",
       "ended": "ended"
     },
-    "morning": "Morning report"
+    "morning": "Morning report",
+    "none": "Nothing noted under: {{sections}}"
   },
   "checks": {
     "results": {

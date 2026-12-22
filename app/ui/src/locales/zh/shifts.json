@@ -307,7 +307,7 @@
     "parts": {
       "summary": "做法与结果",
       "gates": "门禁结果",
-      "sessions": "会话",
+      "sessions": "时间和词元",
       "ran": "运行了什么",
       "criteria": "完成标准"
     },
@@ -357,7 +357,8 @@
       "limit": "因用量限制停止",
       "ended": "已结束"
     },
-    "morning": "晨间报告"
+    "morning": "晨间报告",
+    "none": "以下部分没有内容：{{sections}}"
   },
   "checks": {
     "results": {

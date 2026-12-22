@@ -1,7 +1,7 @@
 import type { ItemState, ReceiptDocument, ShiftDetail, TokenCount } from "@contracts/shifts";
 import { EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Badge, Group, Paper, SimpleGrid, Stack, Text, Tooltip } from "@mantine/core";
+import { Badge, Group, Paper, Stack, Text, Tooltip } from "@mantine/core";
 import { RecordSignatures } from "@shared/attestation/RecordSignatures";
 import { useFormat } from "@shared/format";
 import type { BlockContext } from "@shared/markdown/Blocks";
@@ -9,8 +9,7 @@ import { Blocks } from "@shared/markdown/Blocks";
 import type { RecordSection } from "@shared/markdown/parse";
 import { sectionKey } from "@shared/markdown/parse";
 import { modelColourOf, modelNameOf } from "@shared/models/models";
-import { IconAlertTriangle } from "@tabler/icons-react";
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { EvidenceImage } from "./EvidenceImage";
 import { GateChecks } from "./GateChecks";
@@ -18,8 +17,8 @@ import { useReceiptCommands } from "./api";
 import { Fact, RecordPart } from "./RecordPart";
 import { linkedPath, MARKDOWN_FILE, receiptImageUrl, recordFileUrl } from "./paths";
 import type { ReceiptParts, ReceiptSectionKind, ReceiptSession } from "./receipt-parts";
-import { answeredCriteria, RECEIPT_SECTIONS, receiptParts, receiptRelative } from "./receipt-parts";
-import { ReviewBar, SectionComments } from "./ReceiptReview";
+import { answeredCriteria, RECEIPT_SECTIONS, receiptParts, receiptRelative, saysNone } from "./receipt-parts";
+import { CommentedPart, commentsOn, ReviewBar } from "./ReceiptReview";
 import { WhatRan } from "./WhatRan";
 import { isoOfEpoch } from "@core/time";
 import { ReceiptEvidence } from "./ReceiptEvidence";
@@ -79,7 +78,7 @@ const TokenChart = ({ tokens }: Readonly<{ tokens: TokenCount }>) => {
   );
 };
 
-/** The receipt's header: which item it is, how it stands, when and how long, who worked it and what it spent. */
+/** The receipt's header: which item it is, how it stands, when and how long, and who worked it. */
 const Header = ({ parts, projectId, receipt, shift }: Readonly<{ parts: ReceiptParts } & Pick<Props, "projectId" | "receipt" | "shift">>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
@@ -115,27 +114,24 @@ const Header = ({ parts, projectId, receipt, shift }: Readonly<{ parts: ReceiptP
           )}
         </Group>
         <RecordSignatures projectId={projectId} targets={[receipt.id, ...(receipt.itemId === null ? [] : [receipt.itemId])]} />
-        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-          <Stack gap="xs">
-            {start !== null && end !== null && (
-              <Fact label={t("receipt.when")}>
-                {span(start, end)}
-              </Fact>
-            )}
-            {parts.sessions.length > 0 && (
-              <Fact label={t("receipt.time")}>
-                {t("receipt.worked", { time: format.duration(working) })}
-                {paused > 0 && ` · ${t("receipt.paused", { time: format.duration(paused) })}`}
-              </Fact>
-            )}
-            {workers.length > 0 && (
-              <Fact label={t("receipt.agents")}>
-                {workers.map(worker).join(", ")}
-              </Fact>
-            )}
-          </Stack>
-          {parts.tokens !== null && <TokenChart tokens={parts.tokens} />}
-        </SimpleGrid>
+        <Group gap="xl" align="flex-start" style={{ rowGap: "var(--mantine-spacing-xs)" }}>
+          {start !== null && end !== null && (
+            <Fact label={t("receipt.when")}>
+              {span(start, end)}
+            </Fact>
+          )}
+          {parts.sessions.length > 0 && (
+            <Fact label={t("receipt.time")}>
+              {t("receipt.worked", { time: format.duration(working) })}
+              {paused > 0 && ` · ${t("receipt.paused", { time: format.duration(paused) })}`}
+            </Fact>
+          )}
+          {workers.length > 0 && (
+            <Fact label={t("receipt.agents")}>
+              {workers.map(worker).join(", ")}
+            </Fact>
+          )}
+        </Group>
       </Stack>
     </Paper>
   );
@@ -220,7 +216,8 @@ const receiptContext = ({ projectId, shiftId, folder, receiptIds, onOpenReceipt 
 
 /**
  * One item's receipt, laid out by its parts: a header card, then its sections in the order it
- * writes them, each drawn for what it is. A section the app does not know shows as its text.
+ * writes them, each drawn for what it is, then what ran and what it took. A section the app does
+ * not know shows as its text.
  */
 export const ReceiptView = ({ projectId, shiftId, receipt, shift, onOpenReceipt }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -246,71 +243,28 @@ export const ReceiptView = ({ projectId, shiftId, receipt, shift, onOpenReceipt 
   const reviewable = receipt.kind === RECEIPT_KINDS.receipt && item !== null;
   const canWrite = reviewable && shift?.archive === null;
   const target = { projectId, shiftId, receiptId: receipt.id };
-  const hasChecksSection = parts.sections.some((section) => SECTION_KINDS.get(sectionKey(section.heading)) === "checks");
+  const kindOf = (section: RecordSection) => SECTION_KINDS.get(sectionKey(section.heading));
+  const criteria = parts.sections.find((section) => kindOf(section) === "criteria");
+  const hasChecksSection = parts.sections.some((section) => kindOf(section) === "checks");
+  // A section that says none, and that nobody commented on, is named in one line with the others like it.
+  const isEmpty = (section: RecordSection) => saysNone(section.blocks) && commentsOn(review, section.heading).length === 0;
+  const sections = parts.sections.filter((section) => section !== criteria);
+  const empty = sections.filter(isEmpty);
 
-  const draw = (section: RecordSection, index: number) => {
-    const kind = SECTION_KINDS.get(sectionKey(section.heading));
-    const key = `${String(index)}-${section.heading}`;
+  const contentOf = (kind: ReceiptSectionKind | undefined, { blocks }: RecordSection): ReactNode => {
     switch (kind) {
-      case "criteria":
-        // Drawn first, above everything the receipt says.
-        return null;
       case "checks":
-        return [
-          <RecordPart key={key} title={section.heading} part="checks">
-            <StatedChecks blocks={section.blocks} context={context} />
-          </RecordPart>,
-          gates,
-        ];
-      case "notVerified":
-        return unverified ? (
-          <Alert key={key} color="yellow" variant="light" icon={<IconAlertTriangle size={16} />} title={section.heading} data-part="notVerified" role="note">
-            <Blocks blocks={section.blocks} context={context} />
-          </Alert>
-        ) : (
-          <RecordPart key={key} title={section.heading} part="notVerified">
-            <Blocks blocks={section.blocks} context={context} />
-          </RecordPart>
-        );
+        return <StatedChecks blocks={blocks} context={context} />;
       case "evidence":
-        return (
-          <RecordPart key={key} title={section.heading} part="evidence">
-            <ReceiptEvidence blocks={section.blocks} context={context} projectId={projectId} shiftId={shiftId} hasFile={(path) => evidencePaths.has(`${folder}/${path}`)} />
-          </RecordPart>
-        );
+        return <ReceiptEvidence blocks={blocks} context={context} projectId={projectId} shiftId={shiftId} hasFile={(path) => evidencePaths.has(`${folder}/${path}`)} />;
       case "steps":
-        return (
-          <RecordPart key={key} title={section.heading} part="steps">
-            <Steps blocks={section.blocks} context={context} />
-          </RecordPart>
-        );
+        return <Steps blocks={blocks} context={context} />;
       case "outputs":
-        return (
-          <RecordPart key={key} title={section.heading} part="outputs">
-            <Outputs blocks={section.blocks} context={context} />
-          </RecordPart>
-        );
+        return <Outputs blocks={blocks} context={context} />;
       case "parked":
-        return (
-          <RecordPart key={key} title={section.heading} part="parked">
-            <Cards blocks={section.blocks} context={context} />
-          </RecordPart>
-        );
-      case "delivered":
-      case "approach":
-      case "rejected":
-      case "database":
-        return (
-          <RecordPart key={key} title={section.heading} part={kind}>
-            <Blocks blocks={section.blocks} context={context} />
-          </RecordPart>
-        );
-      case undefined:
-        return (
-          <RecordPart key={key} title={section.heading} part="text">
-            <Blocks blocks={section.blocks} context={context} />
-          </RecordPart>
-        );
+        return <Cards blocks={blocks} context={context} />;
+      default:
+        return <Blocks blocks={blocks} context={context} />;
     }
   };
 
@@ -318,9 +272,9 @@ export const ReceiptView = ({ projectId, shiftId, receipt, shift, onOpenReceipt 
     <Stack gap="md" data-testid="receipt-view">
       <Header parts={parts} projectId={projectId} receipt={receipt} shift={shift} />
       {answered.length > 0 && (
-        <RecordPart title={t("receipt.parts.criteria")} part="criteria">
+        <CommentedPart target={target} title={criteria?.heading ?? t("receipt.parts.criteria")} part="criteria" review={review} canWrite={canWrite && criteria !== undefined}>
           <Criteria criteria={answered} context={context} />
-        </RecordPart>
+        </CommentedPart>
       )}
       {parts.lead.length > 0 && (
         <RecordPart title={t("receipt.parts.summary")} part="summary">
@@ -329,12 +283,20 @@ export const ReceiptView = ({ projectId, shiftId, receipt, shift, onOpenReceipt 
       )}
       {reviewable && item.state === ITEM_STATES.ticked && <ReviewBar target={target} review={review} canWrite={canWrite} />}
       {!hasChecksSection && gates}
-      {parts.sections.flatMap((section, index) => {
-        const drawn = draw(section, index);
-        // The criteria are drawn above; what is said about them sits with the rest.
-        if (drawn === null || !reviewable) return [drawn];
-        return [drawn, <SectionComments key={`comments-${String(index)}`} target={target} heading={section.heading} review={review} canWrite={canWrite} />];
+      {sections.filter((section) => !isEmpty(section)).flatMap((section, index) => {
+        const kind = kindOf(section);
+        return [
+          <CommentedPart key={`${String(index)}-${section.heading}`} target={target} title={section.heading} part={kind ?? "text"} warns={kind === "notVerified" && unverified} review={review} canWrite={canWrite}>
+            {contentOf(kind, section)}
+          </CommentedPart>,
+          kind === "checks" && gates,
+        ];
       })}
+      {empty.length > 0 && (
+        <Text size="sm" c="dimmed" data-testid="receipt-none">
+          {t("receipt.none", { sections: empty.map((section) => section.heading).join(" · ") })}
+        </Text>
+      )}
       {commands !== undefined && commands.groups.length > 0 ? (
         <RecordPart title={t("receipt.parts.ran")} part="ran">
           <WhatRan projectId={projectId} shiftId={shiftId} commands={commands} />
@@ -346,9 +308,11 @@ export const ReceiptView = ({ projectId, shiftId, receipt, shift, onOpenReceipt 
           </RecordPart>
         )
       )}
-      {parts.sessions.length > 0 && (
+      {(parts.sessions.length > 0 || parts.tokens !== null) && (
         <RecordPart title={t("receipt.parts.sessions")} part="sessions">
-          <SessionsBar sessions={parts.sessions} />
+          {parts.sessions.length > 0 && <SessionsBar sessions={parts.sessions} />}
+          {parts.tokens !== null && <TokenChart tokens={parts.tokens} />}
+          <Blocks blocks={parts.timeStates} context={context} />
         </RecordPart>
       )}
     </Stack>

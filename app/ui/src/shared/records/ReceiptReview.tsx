@@ -11,8 +11,9 @@ import { useSettings } from "@shared/settings/use-settings";
 import { withKeys } from "@shared/ui/keys";
 import { IconMessagePlus } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { RecordPart } from "./RecordPart";
 
 /** The longest piece of a line a comment quotes as what it is about. */
 const QUOTED_MAX = 120;
@@ -99,68 +100,71 @@ const Comment = ({ comment }: Readonly<{ comment: ReceiptComment }>) => {
 /** Whether a comment is about the section under `heading`: it names the section, alone or before the line it quotes. */
 const isOn = (comment: ReceiptComment, heading: string): boolean => comment.on === heading || comment.on.startsWith(`${heading} — `);
 
-/**
- * The comments on one section of a receipt, and the way to add one: a note, a question or a
- * request, about the section, or about the line selected in it when one is.
- */
-export const SectionComments = ({ target, heading, review, canWrite }: Readonly<{ target: ReviewTarget; heading: string; review: ItemReview | null; canWrite: boolean }>) => {
+/** The comments on the section under `heading`. */
+export const commentsOn = (review: ItemReview | null, heading: string): readonly ReceiptComment[] => (review?.comments ?? []).filter((comment) => isOn(comment, heading));
+
+/** A comment being written on `on`: a section, or a line of it. */
+const CommentForm = ({ target, on, onClose }: Readonly<{ target: ReviewTarget; on: string; onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const settings = useSettings();
   const send = useReviewAction(target);
-  const [draft, setDraft] = useState<{ on: string; text: string; kind: CommentKind | null } | null>(null);
-  const comments = (review?.comments ?? []).filter((comment) => isOn(comment, heading));
-  const defaultKind: CommentKind = settings.data?.settings.commentKind ?? SHIPPED_COMMENT_KIND;
-  if (comments.length === 0 && !canWrite) return null;
+  const [text, setText] = useState("");
+  const [picked, setPicked] = useState<CommentKind | null>(null);
+  const kind = picked ?? settings.data?.settings.commentKind ?? SHIPPED_COMMENT_KIND;
+  return (
+    <Paper withBorder radius="md" p="xs" data-testid="comment-form">
+      <Stack gap="xs">
+        <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
+          {t("itemReview.about", { on })}
+        </Text>
+        <Select
+          size="xs"
+          label={t("itemReview.kind")}
+          value={kind}
+          onChange={(value) => { setPicked(Object.values(COMMENT_KINDS).find((each) => each === value) ?? null); }}
+          data={Object.values(COMMENT_KINDS).map((each) => ({ value: each, label: t(`itemReview.kindChoices.${each}`) }))}
+          allowDeselect={false}
+        />
+        <Textarea aria-label={t("itemReview.text")} placeholder={t("itemReview.text")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} autosize minRows={2} maxRows={8} autoFocus dir="auto" />
+        <Group gap="xs" justify="flex-end">
+          <Button size="compact-xs" variant="default" onClick={onClose}>
+            {t("itemReview.cancel")}
+          </Button>
+          <Button size="compact-xs" loading={send.isPending} disabled={text.trim() === ""} onClick={() => { send.mutate({ action: "comment", kind, on, text: text.trim() }, { onSuccess: onClose }); }}>
+            {t("itemReview.send")}
+          </Button>
+        </Group>
+        <Failure error={send.error} />
+      </Stack>
+    </Paper>
+  );
+};
+
+/**
+ * A section of a receipt as a card, with the comments on it and the way to add one: a note, a
+ * question or a request, about the section, or about the line selected in it when one is.
+ */
+export const CommentedPart = ({ target, title, part, review, canWrite, warns = false, children }: Readonly<{ target: ReviewTarget; title: string; part: string; review: ItemReview | null; canWrite: boolean; warns?: boolean; children: ReactNode }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const [on, setOn] = useState<string | null>(null);
   const begin = () => {
     // A line selected in the receipt is what the comment is about; with none, the section is.
     const picked = (window.getSelection()?.toString() ?? "").replace(/\s+/g, " ").trim().slice(0, QUOTED_MAX);
-    setDraft({ on: picked === "" ? heading : `${heading} — ${picked}`, text: "", kind: null });
+    setOn(picked === "" ? title : `${title} — ${picked}`);
   };
+  const write = canWrite && on === null && (
+    <Button size="compact-xs" variant="subtle" color="gray" style={{ flex: "none" }} leftSection={<IconMessagePlus size={14} />} onClick={begin} aria-label={t("itemReview.commentOn", { section: title })}>
+      {t("itemReview.comment")}
+    </Button>
+  );
   return (
-    <Stack gap="xs" data-testid="section-comments" data-section={heading}>
-      {comments.map((comment) => (
+    <RecordPart title={title} part={part} warns={warns} aside={write}>
+      {children}
+      {commentsOn(review, title).map((comment) => (
         <Comment key={comment.id} comment={comment} />
       ))}
-      {canWrite && draft === null && (
-        <Group justify="flex-end">
-          <Button size="compact-xs" variant="subtle" color="gray" leftSection={<IconMessagePlus size={14} />} onClick={begin} aria-label={t("itemReview.commentOn", { section: heading })}>
-            {t("itemReview.comment")}
-          </Button>
-        </Group>
-      )}
-      {draft !== null && (
-        <Paper withBorder radius="md" p="xs" data-testid="comment-form">
-          <Stack gap="xs">
-            <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
-              {t("itemReview.about", { on: draft.on })}
-            </Text>
-            <Select
-              size="xs"
-              label={t("itemReview.kind")}
-              value={draft.kind ?? defaultKind}
-              onChange={(value) => { setDraft({ ...draft, kind: Object.values(COMMENT_KINDS).find((kind) => kind === value) ?? defaultKind }); }}
-              data={Object.values(COMMENT_KINDS).map((kind) => ({ value: kind, label: t(`itemReview.kindChoices.${kind}`) }))}
-              allowDeselect={false}
-            />
-            <Textarea aria-label={t("itemReview.text")} placeholder={t("itemReview.text")} value={draft.text} onChange={(event) => { setDraft({ ...draft, text: event.currentTarget.value }); }} autosize minRows={2} maxRows={8} />
-            <Group gap="xs" justify="flex-end">
-              <Button size="compact-xs" variant="default" onClick={() => { setDraft(null); }}>
-                {t("itemReview.cancel")}
-              </Button>
-              <Button
-                size="compact-xs"
-                loading={send.isPending}
-                disabled={draft.text.trim() === ""}
-                onClick={() => { send.mutate({ action: "comment", kind: draft.kind ?? defaultKind, on: draft.on, text: draft.text.trim() }, { onSuccess: () => { setDraft(null); } }); }}
-              >
-                {t("itemReview.send")}
-              </Button>
-            </Group>
-            <Failure error={send.error} />
-          </Stack>
-        </Paper>
-      )}
-    </Stack>
+      {on !== null && <CommentForm target={target} on={on} onClose={() => { setOn(null); }} />}
+    </RecordPart>
   );
 };
 

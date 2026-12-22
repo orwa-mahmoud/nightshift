@@ -307,7 +307,7 @@
     "parts": {
       "summary": "進め方と結果",
       "gates": "ゲートの結果",
-      "sessions": "セッション",
+      "sessions": "時間とトークン",
       "ran": "実行したコマンド",
       "criteria": "完了の条件"
     },
@@ -357,7 +357,8 @@
       "limit": "使用量の上限で停止",
       "ended": "終了"
     },
-    "morning": "朝のレポート"
+    "morning": "朝のレポート",
+    "none": "記載なし: {{sections}}"
   },
   "checks": {
     "results": {
