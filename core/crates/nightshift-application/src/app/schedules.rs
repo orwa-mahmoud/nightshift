@@ -273,7 +273,6 @@ pub trait Launcher: Send + Sync {
 
 struct Running {
     start_id: String,
-    name: String,
     stop: Arc<dyn Fn() + Send + Sync>,
 }
 
@@ -585,16 +584,6 @@ impl Scheduler {
         Ok(())
     }
 
-    /// The names of the scheduled prompts closing the app will stop.
-    #[must_use]
-    pub fn running_names(&self) -> Vec<String> {
-        self.lock()
-            .running
-            .values()
-            .map(|r| r.name.clone())
-            .collect()
-    }
-
     /// Stop the timer and every scheduled prompt, each recorded as stopped.
     pub fn stop(&self) {
         let stopping: Vec<(String, Running)> = {
@@ -635,7 +624,6 @@ impl Scheduler {
             k.clone(),
             Running {
                 start_id: start_id.clone(),
-                name: s.name.clone(),
                 stop,
             },
         );
