@@ -13,6 +13,7 @@ import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
 import { useViewParam } from "@shared/hooks/use-view-param";
+import { useProjectNames } from "@shared/project-names";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
@@ -294,10 +295,10 @@ export const SchedulesPage = () => {
   const list = schedules.data?.schedules ?? [];
   const keys = list.map(scheduleKeyOf);
   const readyIds = readyProjects(projects.data).map((project) => project.id);
-  const projectList = projects.data?.projects;
+  const projectNames = useProjectNames();
   const projectName = useCallback(
-    (schedule: Pick<ScheduleSummary, "projectId"> & Partial<Pick<ScheduleSummary, "projectPath">>) => (schedule.projectId === null ? t("person") : (projectList?.find((project) => project.id === schedule.projectId)?.name ?? schedule.projectPath ?? "")),
-    [t, projectList],
+    (schedule: Pick<ScheduleSummary, "projectId"> & Partial<Pick<ScheduleSummary, "projectPath">>) => (schedule.projectId === null ? t("person") : (projectNames.get(schedule.projectId) ?? schedule.projectPath ?? "")),
+    [t, projectNames],
   );
   const scheduleCard = useCallback((schedule: ScheduleSummary) => <ScheduleCard schedule={schedule} where={projectName(schedule)} />, [projectName]);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.schedules });

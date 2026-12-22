@@ -1,5 +1,8 @@
 import type { ProjectSummary } from "@contracts/projects";
 import { leftToRight } from "@core/direction";
+import { useMemo } from "react";
+import { useProjects } from "./projects/use-projects";
+import type { Choice } from "./ui/choices";
 
 type Listed = Pick<ProjectSummary, "id" | "name" | "path">;
 
@@ -29,3 +32,13 @@ export const projectNames = (projects: readonly Listed[]): ReadonlyMap<string, s
       return [project.id, apart === "" ? project.name : `${project.name} · ${leftToRight(apart)}`] as const;
     }),
   );
+
+/** What every project on the person's list is called, by its id; empty while the list is read. */
+export const useProjectNames = (): ReadonlyMap<string, string> => {
+  const { data } = useProjects();
+  return useMemo(() => projectNames(data?.projects ?? []), [data]);
+};
+
+/** The lines of a list to pick one of `projects` from, each by what `names` calls it. */
+export const projectChoices = (projects: readonly Pick<ProjectSummary, "id" | "name">[], names: ReadonlyMap<string, string>): Choice[] =>
+  projects.map(({ id, name }) => ({ value: id, label: names.get(id) ?? name }));

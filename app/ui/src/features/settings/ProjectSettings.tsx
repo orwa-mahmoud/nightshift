@@ -1,5 +1,6 @@
 import { NAMESPACES } from "@core/constants";
 import { Select } from "@mantine/core";
+import { projectChoices, useProjectNames } from "@shared/project-names";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { RuleSettings } from "@shared/settings/RuleSettings";
 import { PROJECT_SETTINGS } from "@shared/settings/rules";
@@ -17,6 +18,7 @@ import { SettingSearch, useFound } from "./search";
 export const ProjectSettings = () => {
   const { t } = useTranslation(NAMESPACES.settings);
   const projects = useProjects();
+  const names = useProjectNames();
   const listed = readyProjects(projects.data);
   const [chosen, setChosen] = useState<string | null>(null);
   const projectId = listed.some((project) => project.id === chosen) ? chosen : (listed[0]?.id ?? null);
@@ -33,7 +35,7 @@ export const ProjectSettings = () => {
       ) : (
         <>
           <div data-setting={named || undefined}>
-            <Select label={t("project.pick")} value={projectId} onChange={setChosen} allowDeselect={false} data={listed.map((project) => ({ value: project.id, label: project.name }))} w={320} maw="100%" mb="md" />
+            <Select label={t("project.pick")} value={projectId} onChange={setChosen} allowDeselect={false} data={projectChoices(listed, names)} w={320} maw="100%" mb="md" />
           </div>
           <RuleSettings key={projectId} projectId={projectId} place={PROJECT_SETTINGS} search={search} />
         </>

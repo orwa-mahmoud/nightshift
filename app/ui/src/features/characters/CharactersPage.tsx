@@ -9,6 +9,7 @@ import { Dialog } from "@shared/ui/Dialog";
 import { useAgentTitle } from "@shared/agents/use-agents";
 import { chooseCharacter, createCharacter, changeCharacter, refreshCharacters, useCharacters } from "@shared/characters/api";
 import { CharacterAvatar, CharacterPicker, useCharacterLookup, usePlainView } from "@shared/characters/characters";
+import { useProjectNames } from "@shared/project-names";
 import { useProjects } from "@shared/projects/use-projects";
 import { PROJECTS_LIST_PATH } from "@shared/project-tabs";
 import { useSettingsTrail } from "@shared/more-pages";
@@ -157,6 +158,7 @@ const characterColumns = (t: TFunction<typeof NAMESPACES.characters>, actions: s
 const Choices = ({ response, changes }: Readonly<{ response: CharactersResponse; changes: CharacterChanges }>) => {
   const { t } = useTranslation(NAMESPACES.characters);
   const projects = useProjects();
+  const projectNames = useProjectNames();
   const lookup = useCharacterLookup();
   const call = useCall("character.choose");
   const personal: EffectiveCharacter = { character: response.personDefault, from: response.personDefault === null ? null : CHARACTER_SCOPES.person };
@@ -202,13 +204,14 @@ const Choices = ({ response, changes }: Readonly<{ response: CharactersResponse;
             </Text>
           )}
           {projects.data?.projects.map((project) => {
+            const name = projectNames.get(project.id) ?? project.name;
             const own = response.projects[project.id] ?? null;
             const effective: EffectiveCharacter = own === null ? personal : { character: own, from: CHARACTER_SCOPES.project };
             return (
               <Group key={project.id} justify="space-between" wrap="nowrap" data-testid="character-choice" data-scope="project" data-project={project.id}>
                 <Stack gap={0} style={{ minInlineSize: 0 }}>
                   <Text size="sm" truncate>
-                    {project.name}
+                    {name}
                   </Text>
                   {own === null && (
                     <Text size="xs" c="dimmed">
@@ -219,8 +222,8 @@ const Choices = ({ response, changes }: Readonly<{ response: CharactersResponse;
                 <CharacterPicker
                   effective={effective}
                   scope={CHARACTER_SCOPES.project}
-                  label={t("choices.projectOf", { project: project.name })}
-                  place={project.name}
+                  label={t("choices.projectOf", { project: name })}
+                  place={name}
                   busy={call.pending}
                   onChoose={(character) => { choose({ scope: CHARACTER_SCOPES.project, target: project.id, character }); }}
                 />

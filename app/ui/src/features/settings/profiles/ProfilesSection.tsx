@@ -7,6 +7,7 @@ import { Problems } from "@shared/catalogs/Problems";
 import { PROFILE_PARAM, profilePath } from "@shared/catalogs/profile-path";
 import { Refusal } from "@shared/catalogs/Refusal";
 import { useCatalogActions } from "@shared/catalogs/use-catalog-actions";
+import { useProjectNames } from "@shared/project-names";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import { useRef, useState } from "react";
@@ -97,6 +98,7 @@ export const ProfilesSection = () => {
   const { t } = useTranslation(NAMESPACES.settings);
   const catalogs = useCatalogs(null);
   const uses = useProfileUses();
+  const projectNames = useProjectNames();
   const all = catalogs.data?.catalogs ?? [];
   const profiles = all.find((catalog) => catalog.name === PROFILES_CATALOG);
   const found = useFound(t("groups.profiles.name"), t("groups.profiles.about"), ...(profiles?.entries ?? []).flatMap((entry) => [entry.title, entry.description]));
@@ -108,7 +110,7 @@ export const ProfilesSection = () => {
           {t("profiles.hint")}
         </Text>
         <QueryState isPending={catalogs.isPending || uses.isPending} error={catalogs.error ?? uses.error} hasData={catalogs.data !== undefined && uses.data !== undefined} onRetry={() => { void catalogs.refetch(); void uses.refetch(); }}>
-          {profiles !== undefined && <Profiles catalog={profiles} catalogs={all} projects={uses.data?.projects ?? []} />}
+          {profiles !== undefined && <Profiles catalog={profiles} catalogs={all} projects={(uses.data?.projects ?? []).map((project) => ({ ...project, name: projectNames.get(project.id) ?? project.name }))} />}
         </QueryState>
       </Stack>
     </Section>

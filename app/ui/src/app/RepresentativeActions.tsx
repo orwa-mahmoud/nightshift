@@ -6,7 +6,7 @@ import { CHAT_PATHS, SESSION_PURPOSES } from "@contracts/chat";
 import type { CouncilDetail } from "@contracts/council";
 import { COUNCIL_PATHS } from "@contracts/council";
 import type { OnBehalf } from "@contracts/delegation";
-import type { ProjectsResponse } from "@contracts/projects";
+import type { ProjectsResponse, ProjectSummary } from "@contracts/projects";
 import { PROJECT_STATES } from "@contracts/projects";
 import type { ShiftDetail, ShiftsResponse } from "@contracts/shifts";
 import { SHIFT_PATHS, AGENT_ROLES, SHIFT_STATES } from "@contracts/shifts";
@@ -26,6 +26,7 @@ import { type SessionsResponse, sendMessage, startSession } from "@shared/chat/a
 import { ASSISTANT, useChatPanel } from "@shared/chat/panel";
 import { findDestinations } from "@shared/delegation/api";
 import { dispatchAllowed, isAppPath, REPRESENTATIVE_KEYS, shiftOnPage, shiftPagePath } from "@shared/delegation/guidance";
+import { projectNames } from "@shared/project-names";
 import { shiftQuery } from "@shared/records/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
@@ -60,10 +61,12 @@ const PARTICIPANT_FIELDS = {
 /** Every shift now at work, of one project or of them all. */
 const liveShifts = async (projectId: string): Promise<readonly { readonly projectId: string; readonly project: string; readonly shiftId: string; readonly title: string }[]> => {
   const { projects } = await getJson<ProjectsResponse>(API_PATHS.projects);
+  const names = projectNames(projects);
+  const nameOf = (project: ProjectSummary): string => names.get(project.id) ?? project.name;
   const ready = projects.filter((project) => project.state === PROJECT_STATES.ready);
   const asked = ready.filter((project) => projectId === "" || project.id === projectId);
-  if (projectId !== "" && asked.length === 0) throw noneNamed("project", projectId, ready.map((project) => titled(project.id, project.name)));
-  const shifts = await Promise.all(asked.map(async (project) => (await getJson<ShiftsResponse>(fillPath(SHIFT_PATHS.shifts, { projectId: project.id }))).shifts.filter((shift) => shift.state === SHIFT_STATES.armed && shift.role === AGENT_ROLES.coordinator).map((shift) => ({ projectId: project.id, project: project.name, shiftId: shift.id, title: shift.title }))));
+  if (projectId !== "" && asked.length === 0) throw noneNamed("project", projectId, ready.map((project) => titled(project.id, nameOf(project))));
+  const shifts = await Promise.all(asked.map(async (project) => (await getJson<ShiftsResponse>(fillPath(SHIFT_PATHS.shifts, { projectId: project.id }))).shifts.filter((shift) => shift.state === SHIFT_STATES.armed && shift.role === AGENT_ROLES.coordinator).map((shift) => ({ projectId: project.id, project: nameOf(project), shiftId: shift.id, title: shift.title }))));
   return shifts.flat();
 };
 

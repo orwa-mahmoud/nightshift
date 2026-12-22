@@ -8,6 +8,7 @@ import { isUnreported, MODEL_STANDINGS, type ModelStanding, moved, ordered, stan
 import { familiesOf } from "@shared/agents/model-families";
 import { AGENTS_PAGE_PATHS } from "@shared/agents/paths";
 import { isSetUp, modelLabel, useAgents, useAgentTitle, useConnectionName } from "@shared/agents/use-agents";
+import { useProjectNames } from "@shared/project-names";
 import { useProjects } from "@shared/projects/use-projects";
 import { useModelPreferences, useUpdateSettings } from "@shared/settings/use-settings";
 import { QueryState } from "@shared/ui/QueryState";
@@ -229,6 +230,7 @@ export const ModelsSection = () => {
   const { overview, entries, agents } = useAgents();
   const agentTitle = useAgentTitle();
   const projects = useProjects();
+  const projectNames = useProjectNames();
   const update = useUpdateSettings();
   const [scopeValue, setScopeValue] = useState(ALL);
   const scope = scopeOf(scopeValue);
@@ -239,7 +241,7 @@ export const ModelsSection = () => {
   const scopes = [
     { value: ALL, label: t("models.scope.all") },
     ...Object.values(MODEL_ROLES).map((role) => ({ value: `${ROLE_PREFIX}${role}`, label: t(`models.scope.roles.${role}`) })),
-    ...(projects.data?.projects ?? []).map((project) => ({ value: `${PROJECT_PREFIX}${project.id}`, label: t("models.scope.project", { name: project.name }) })),
+    ...(projects.data?.projects ?? []).map((project) => ({ value: `${PROJECT_PREFIX}${project.id}`, label: t("models.scope.project", { name: projectNames.get(project.id) ?? project.name }) })),
   ];
   // An order kept for a role or a project names the connection's models as they stand; the general order is never touched by it.
   const save = (patch: ModelPreferencesPatch) => { update.mutate({ models: patch }); };

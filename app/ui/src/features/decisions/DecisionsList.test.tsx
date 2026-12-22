@@ -568,6 +568,15 @@ describe("the decisions page", () => {
     expect(screen.getByTestId("decision-card")).toHaveTextContent("keel");
   });
 
+  it("keeps the decisions of two projects of the same name in groups of their own", async () => {
+    const projects = PROJECTS.projects.map((project) => ({ ...project, name: "harbor", path: `/${project.name}/harbor` }));
+    stubFetch(({ url }) => (url === "/api/projects" ? Response.json({ ...PROJECTS, projects }) : decisionsOf(url)));
+    open("/decisions?group=project", <DecisionsPage />);
+    await waitFor(() => {
+      expect(screen.getAllByTestId("decision-group").map((group) => within(group).getAllByTestId("decision-card").map((card) => within(card).queryAllByRole("button")[0]?.textContent))).toEqual([[DECISION.title], [KEEL.title]]);
+    });
+  });
+
   it("lets a decision create a follow-up in a plan from its own project after retrying the lookup", async () => {
     let plansAvailable = false;
     const planPaths: string[] = [];

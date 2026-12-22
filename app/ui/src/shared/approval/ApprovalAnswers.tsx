@@ -8,7 +8,7 @@ import { useFailureText } from "@shared/api/failure";
 import { reportError } from "@shared/api/report-error";
 import { refreshDelegations } from "@shared/delegation/api";
 import { allowableOf, useChangeWords } from "@shared/delegation/change-words";
-import { projectById, useProjects } from "@shared/projects/use-projects";
+import { useProjectNames } from "@shared/project-names";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import classes from "./approval.module.css";
@@ -40,12 +40,12 @@ export const useApprovalAnswers = (ask: HeldCall, sendAnswer: SendAnswer = (answ
   const { t: tDelegation } = useTranslation(NAMESPACES.delegation);
   const failureText = useFailureText();
   const says = useChangeWords();
-  const projects = useProjects();
+  const projectNames = useProjectNames();
   const { allowable, answering } = useAnswer(ask, sendAnswer);
   const draft = ask.mode === APPROVAL_MODES.draft;
   const busy = answering.isPending;
   const answer = (given: GivenAnswer) => ({ loading: busy && answering.variables === given, disabled: busy, onClick: () => { answering.mutate(given); } });
-  const covers = allowable === null ? "" : t("covers", { kind: allowable.kind === null ? says(ask.call.key, ask.descriptor.description) : t(`kinds.${allowable.kind}`), project: projectById(projects.data, allowable.projectId)?.name ?? "" });
+  const covers = allowable === null ? "" : t("covers", { kind: allowable.kind === null ? says(ask.call.key, ask.descriptor.description) : t(`kinds.${allowable.kind}`), project: projectNames.get(allowable.projectId) ?? "" });
   return {
     decline: () => { if (!busy) answering.mutate(ASK_ANSWERS.declined); },
     answers: (

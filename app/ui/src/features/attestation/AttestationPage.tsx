@@ -3,6 +3,7 @@ import { VERIFICATIONS } from "@contracts/attestation";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Button, Group, Select, Stack, Text } from "@mantine/core";
 import { useSettingsTrail } from "@shared/more-pages";
+import { projectChoices, useProjectNames } from "@shared/project-names";
 import { PROJECTS_LIST_PATH } from "@shared/project-tabs";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { PageHeading } from "@shared/ui/PageActions";
@@ -155,6 +156,7 @@ export const AttestationPage = () => {
   const trail = useSettingsTrail("attestation");
   const navigate = useNavigate();
   const projects = useProjects();
+  const names = useProjectNames();
   const [params, setParams] = useSearchParams();
   const ready = readyProjects(projects.data);
   const asked = params.get(PROJECT_PARAM);
@@ -176,7 +178,7 @@ export const AttestationPage = () => {
           <StateView state={{ kind: "empty", message: t("noProjects"), action: { label: t("openProjects"), onClick: () => { void navigate(PROJECTS_LIST_PATH); } } }} />
         ) : (
           <Stack gap="lg">
-            <Select label={t("project")} data={ready.map((project) => ({ value: project.id, label: project.name }))} value={projectId} onChange={choose} allowDeselect={false} w={320} maw="100%" />
+            <Select label={t("project")} data={projectChoices(ready, names)} value={projectId} onChange={choose} allowDeselect={false} w={320} maw="100%" />
             <ProjectAttestation key={projectId} projectId={projectId} />
           </Stack>
         )}

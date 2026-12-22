@@ -6,6 +6,7 @@ import { useCharacters } from "@shared/characters/api";
 import { useSessions } from "@shared/chat/api";
 import { CHANGES, useChangeWords } from "@shared/delegation/change-words";
 import { useDelegationNames } from "@shared/delegation/use-names";
+import { projectChoices, useProjectNames } from "@shared/project-names";
 import { useProjects } from "@shared/projects/use-projects";
 import { withSaved } from "@shared/ui/choices";
 import { useReading } from "@shared/ui/use-reading";
@@ -35,6 +36,7 @@ export const DelegationForm = ({ initial, granting, busy, onSave, onCancel }: Re
   const [now, setNow] = useState(() => new Date());
   const characters = useCharacters();
   const projects = useProjects();
+  const projectNames = useProjectNames();
   const sessions = useSessions();
   const names = useDelegationNames();
   const says = useChangeWords();
@@ -85,7 +87,7 @@ export const DelegationForm = ({ initial, granting, busy, onSave, onCancel }: Re
         <MultiSelect
           label={t("form.projects")}
           placeholder={draft.projects.length === 0 ? t("form.everyProject") : undefined}
-          data={withSaved((projects.data?.projects ?? []).map((project) => ({ value: project.id, label: project.name })), draft.projects, names.projectName)}
+          data={withSaved(projectChoices(projects.data?.projects ?? [], projectNames), draft.projects, names.projectName)}
           value={[...draft.projects]}
           onChange={setProjects}
           nothingFoundMessage={projects.data?.projects.length === 0 ? t("form.noProjects") : tCommon("states.noMatch")}

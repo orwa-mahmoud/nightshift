@@ -2,7 +2,7 @@ import type { HeldCall } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
 import { ScrollArea, Stack, Text } from "@mantine/core";
 import { useChangeWords } from "@shared/delegation/change-words";
-import { projectById, useProjects } from "@shared/projects/use-projects";
+import { useProjectNames } from "@shared/project-names";
 import { useTranslation } from "react-i18next";
 import { recordArguments, shiftOf } from "./about";
 import classes from "./approval.module.css";
@@ -16,14 +16,14 @@ const LEFT_OUT: readonly string[] = ["projectId", "revision", "was"];
 export const ChangeDetails = ({ ask }: Readonly<{ ask: Pick<HeldCall, "call" | "descriptor" | "about"> }>) => {
   const { t } = useTranslation(NAMESPACES.approval);
   const says = useChangeWords();
-  const projects = useProjects();
+  const projectNames = useProjectNames();
   const ShiftTarget = useShiftTarget();
   const { call, descriptor, about } = ask;
   const { projectId } = about;
   const shiftId = shiftOf(call, descriptor);
   const shift = projectId === null || shiftId === null ? null : { projectId, shiftId };
   const does = says(call.key, descriptor.description, about.records.length > 0);
-  const project = projectId === null ? undefined : projectById(projects.data, projectId)?.name;
+  const project = projectId === null ? undefined : projectNames.get(projectId);
   const argumentWords = useArgumentWords(projectId, about.names ?? {});
   // The shift, and the records whose names could be read, are said by name above the list too.
   const above = new Set([...LEFT_OUT, ...(shift === null ? [] : ["shiftId"]), ...(about.records.length > 0 ? recordArguments(call, descriptor, projectId) : [])]);

@@ -13,6 +13,7 @@ import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useNamedRecord } from "@shared/delegation/use-named-record";
+import { projectChoices, useProjectNames } from "@shared/project-names";
 import { decisionKey, isListed, itemName, itemWords, type ProjectDecision } from "@shared/decisions/answer";
 import { DecisionCard, DecisionStateBadge, FullView, type OpensDecision, QuickAnswers } from "@shared/decisions/DecisionCard";
 import { DecisionLabels } from "@shared/decisions/DecisionLabels";
@@ -117,6 +118,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
   const client = useQueryClient();
   const { filters, set, clear } = useDecisionFilters();
   const found = useProjectDecisions(projectId, filters);
+  const projectNames = useProjectNames();
   const every = useDecisionsOf(projectId, EVERY_DECISION_QUERY);
   const noticed = useDecisionsOf(projectId, NOTICES_QUERY);
   // One dismissed, or filed with its shift, is read on the shift's own page.
@@ -143,14 +145,14 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
   const inProject = (decision: ProjectDecision): boolean => filters.project === "" || decision.projectId === filters.project;
   const options = useMemo<FilterOptions>(
     () => ({
-      projects: found.projects.map((project) => ({ value: project.id, label: project.name })),
+      projects: projectChoices(found.projects, projectNames),
       shifts: named(every.decisions.filter(inProject).map((decision) => decision.shift)),
       items: itemsOf(every.decisions.filter((decision) => inProject(decision) && (filters.shift === "" || decision.shift === filters.shift))),
       people: named(every.decisions.map((decision) => decision.by)),
       labels: labels.all,
       records: every.decisions,
     }),
-    [found.projects, every.decisions, filters.project, filters.shift, labels.all],
+    [found.projects, projectNames, every.decisions, filters.project, filters.shift, labels.all],
   );
   const answerable = shown.filter((decision) => decision.state === DECISION_STATES.open && !isListed(decision));
   const answered = useAnsweredHere(every.decisions);

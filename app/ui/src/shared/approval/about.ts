@@ -27,6 +27,7 @@ import type { SessionsResponse } from "@shared/chat/api";
 import { excerptOf, parseMessage } from "@shared/chat/quoting";
 import { decisionsQuery } from "@shared/decisions/use-open-decisions";
 import { parseInline, plainText } from "@shared/markdown/parse";
+import { projectNames } from "@shared/project-names";
 import { projectsQuery } from "@shared/projects/use-projects";
 import { scheduleKeyOf } from "@shared/schedules/key";
 import type { QueryClient } from "@tanstack/react-query";
@@ -87,7 +88,7 @@ const items = inPlan(async ({ projectId, planKey }) =>
 );
 const proposals = inPlan(async (at) => (await getJson<BoardDetail>(fillPath(BOARD_PATHS.board, at))).proposals.map((proposal) => [proposal.id, proposal.title]));
 
-const projects: Finder = () => async (client) => (await client.query(projectsQuery)).projects.map((project) => [project.id, project.name]);
+const projects: Finder = () => async (client) => [...projectNames((await client.query(projectsQuery)).projects)];
 const conversations: Finder = () => async () => (await getJson<SessionsResponse>(CHAT_PATHS.sessions)).sessions.map((session) => [session.id, session.title]);
 const characters: Finder = () => async () => (await getJson<CharactersResponse>(CHARACTER_PATHS.characters)).characters.map((character) => [character.id, character.name]);
 const libraries: Finder = () => async () => (await getJson<SkillsResponse>(SKILL_PATHS.skills)).sources.map((source) => [source.id, source.name]);

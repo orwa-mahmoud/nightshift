@@ -2,6 +2,7 @@ import { NAMESPACES } from "@core/constants";
 import { useTranslation } from "react-i18next";
 import { useCharacters } from "../characters/api";
 import { useSessions } from "../chat/api";
+import { useProjectNames } from "../project-names";
 import { useProjects } from "../projects/use-projects";
 
 /** What stands for an id whose name is not known: that it is still read, that it could not be read, or that it is gone. */
@@ -31,10 +32,11 @@ export const useCharacterName = (): ((id: string) => string) => {
 export const useDelegationNames = () => {
   const { t } = useTranslation(NAMESPACES.delegation);
   const projects = useProjects();
+  const projectNames = useProjectNames();
   const sessions = useSessions();
   const characterName = useCharacterName();
   const unnamed = useUnnamed();
-  const projectName = (id: string): string => projects.data?.projects.find((project) => project.id === id)?.name ?? unnamed(projects, t("gone.project"));
+  const projectName = (id: string): string => projectNames.get(id) ?? unnamed(projects, t("gone.project"));
   return {
     characterName,
     projectName,

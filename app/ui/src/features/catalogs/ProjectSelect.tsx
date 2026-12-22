@@ -1,6 +1,7 @@
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Select, Skeleton, Text } from "@mantine/core";
 import type { CatalogPlace } from "@shared/catalogs/scopes";
+import { projectChoices, useProjectNames } from "@shared/project-names";
 import { PROJECTS_LIST_PATH } from "@shared/project-tabs";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { QueryState } from "@shared/ui/QueryState";
@@ -21,6 +22,7 @@ export const useChosenProject = (place: CatalogPlace) => {
 /** Asks which project, among the ready ones; where there is none, it says so and where to set one up. */
 export const ProjectSelect = ({ label, chosen: { projects, ready, projectId, choose }, onChange }: Readonly<{ label: string; chosen: ReturnType<typeof useChosenProject>; /** Called after another project is chosen. */ onChange?: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
+  const names = useProjectNames();
   return (
     <QueryState isPending={projects.isPending} error={projects.error} hasData={projects.data !== undefined} onRetry={() => void projects.refetch()} skeleton={<Skeleton height={FIELD_HEIGHT} radius="md" />}>
       {ready.length === 0 ? (
@@ -38,7 +40,7 @@ export const ProjectSelect = ({ label, chosen: { projects, ready, projectId, cho
             choose(next);
             onChange?.();
           }}
-          data={ready.map((project) => ({ value: project.id, label: project.name }))}
+          data={projectChoices(ready, names)}
           allowDeselect={false}
           searchable
         />

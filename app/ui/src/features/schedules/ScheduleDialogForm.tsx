@@ -11,6 +11,7 @@ import { useSeatName } from "@shared/agents/use-seat-name";
 import { MODEL_ROLES } from "@contracts/settings";
 import { useClick } from "@shared/catalog/use-click";
 import { usePlans } from "@shared/plans/use-plans";
+import { projectChoices, useProjectNames } from "@shared/project-names";
 import { projectTabPath } from "@shared/project-tabs";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { CLEAN_MODES, MISSED, OVERLAPS } from "@shared/schedules/choices";
@@ -238,6 +239,7 @@ export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = 
   const { t } = useTranslation(NAMESPACES.schedules);
   const { t: tCommon } = useTranslation();
   const projects = useProjects();
+  const projectNames = useProjectNames();
   const { call, error, busy } = useClick();
   const [more, setMore] = useState(false);
   const [name, setName] = useState(schedule?.name ?? preset?.plan ?? "");
@@ -325,7 +327,7 @@ export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = 
     if (prompt === (set?.prompt ?? "") && context === (set?.context ?? "")) onClose();
     else setLeaving(true);
   };
-  const savedProject = () => projects.data?.projects.find((project) => project.id === where)?.name ?? (schedule?.projectPath == null ? where : folderName(schedule.projectPath));
+  const savedProject = () => projectNames.get(where) ?? (schedule?.projectPath == null ? where : folderName(schedule.projectPath));
   const whereNote = (): string | undefined => {
     if (schedule !== null) return t("form.whereStays");
     if (projects.isPending) return tCommon("states.loading");
@@ -340,7 +342,7 @@ export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = 
             <TextInput label={t("form.name")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} error={problems.name === undefined ? undefined : t(`form.problems.${problems.name}`, { max: NAME_MAX })} required dir="auto" data-autofocus />
             <Select
               label={t("form.where")}
-              data={withSaved([{ value: PERSON, label: t("person") }, ...readyProjects(projects.data).map((project) => ({ value: project.id, label: project.name }))], [where], savedProject)}
+              data={withSaved([{ value: PERSON, label: t("person") }, ...projectChoices(readyProjects(projects.data), projectNames)], [where], savedProject)}
               value={where}
               onChange={(value) => {
                 setWhere(value ?? PERSON);
