@@ -160,7 +160,12 @@ export const ProjectPage = () => {
   return (
     <QueryState isPending={projects.isPending} error={projects.error} hasData={projects.data !== undefined} onRetry={() => void projects.refetch()}>
       {project === undefined ? (
-        <StateView state={{ kind: "failed", message: t("project.missing") }} />
+        <Stack gap="sm" align="center">
+          <StateView state={{ kind: "empty", message: t("project.missing") }} />
+          <Button component={Link} to={PROJECTS_LIST_PATH}>
+            {tProjects("goneGo")}
+          </Button>
+        </Stack>
       ) : (
         <Stack gap="lg">
           {heading}
