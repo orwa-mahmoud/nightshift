@@ -1,5 +1,5 @@
 import { seatText } from "@contracts/agents";
-import { ACTION_KINDS } from "@contracts/catalog";
+import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { CONTEXT_THRESHOLDS, DEFAULT_COMMENT_KINDS, type DefaultCommentKind } from "@contracts/settings";
 import { seatArgument, useSeatAsked } from "@shared/agents/use-seat-asked";
 import { optionalWholeNumberArgument } from "@shared/catalog/arguments";
@@ -140,22 +140,37 @@ export const SettingsActions = () => {
         key: "scheduleAgent.set",
         // Schedules run by themselves, so what they run on is the person's to approve.
         kind: ACTION_KINDS.write,
-        description:
-          "Set what a schedule that names no agent runs on. Leave the seat out to go back to the first installed agent that can do what the schedule asks. The answer says when the agent does not list the model, which may still run.",
+        description: "Set what a schedule that names no agent runs on. The answer says when the agent does not list the model, which may still run.",
         arguments: {
           type: "object",
           properties: { seat: { type: "string", description: "`host` or `host/connection`, then `model <id>` and `effort <level>` for what is not left to the agent." } },
-          required: [],
+          required: ["seat"],
           additionalProperties: false,
         },
       },
       run: async (args) => {
-        const wanted = args.seat === undefined ? null : asked(seatArgument(args, "seat"));
-        const { scheduleDefault } = await saveScheduleAgent(wanted === null ? null : seatText(wanted.seat));
-        return { runsOn: scheduleDefault, ...(wanted === null || wanted.note === null ? {} : { note: wanted.note }) };
+        const { seat, note } = asked(seatArgument(args, "seat"));
+        const { scheduleDefault } = await saveScheduleAgent(seatText(seat));
+        return { runsOn: scheduleDefault, ...(note === null ? {} : { note }) };
       },
     }),
     [saveScheduleAgent, asked],
+  );
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "scheduleAgent.reset",
+        kind: ACTION_KINDS.write,
+        description: "Let a schedule that names no agent run on the first installed agent that can do what the schedule asks.",
+        arguments: NO_ARGUMENTS,
+      },
+      run: async () => {
+        await saveScheduleAgent(null);
+        return { runsOn: "the first installed agent that can do what the schedule asks" };
+      },
+    }),
+    [saveScheduleAgent],
   );
 
   return null;

@@ -122,6 +122,8 @@ const DOES = {
   "schedule.pause": "pauseSchedule",
   "schedule.resume": "resumeSchedule",
   "schedule.remove": "removeSchedule",
+  "scheduleAgent.set": "setScheduleAgent",
+  "scheduleAgent.reset": "resetScheduleAgent",
   "catalogs.change": "changeCatalog",
   "catalogs.delete": "deleteCatalog",
   "character.create": "createCharacter",

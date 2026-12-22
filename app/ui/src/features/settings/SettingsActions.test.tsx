@@ -102,10 +102,10 @@ describe("the settings an agent changes", () => {
     expect(saved).toEqual([{ attachments: { maxBytes: 500_000 } }, { attachments: { maxBytes: null } }]);
   });
 
-  it("sets what schedules run on, back to the first agent that can when no seat is named, and refuses a seat it cannot read in full", async () => {
+  it("sets what schedules run on, takes it back, and refuses a seat it cannot read in full", async () => {
     const call = await start();
     await call("scheduleAgent.set", { seat: "codex model gpt-small" });
-    await call("scheduleAgent.set", {});
+    await call("scheduleAgent.reset", {});
     const refused = await call("scheduleAgent.set", { seat: "codex gpt-small" });
     expect(refused.status).toBe("failed");
     expect(scheduledOn).toEqual(["codex model gpt-small", null]);

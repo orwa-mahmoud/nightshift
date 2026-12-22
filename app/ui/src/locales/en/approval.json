@@ -136,6 +136,8 @@
     "approvePlan": "Approve a plan for launch",
     "dispute": "Dispute an action",
     "changeSchedule": "Change a schedule",
+    "setScheduleAgent": "Change the agent for schedules that name none",
+    "resetScheduleAgent": "Use the first agent that can for schedules that name none",
     "resetShift": "Reset a shift whose state is damaged"
   },
   "facts": {

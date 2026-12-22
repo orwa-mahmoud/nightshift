@@ -136,6 +136,8 @@
     "approvePlan": "計画の開始を承認する",
     "dispute": "操作に異議を出す",
     "changeSchedule": "スケジュールを変更する",
+    "setScheduleAgent": "エージェントを指定していないスケジュールのエージェントを変える",
+    "resetScheduleAgent": "エージェントを指定していないスケジュールを、対応できる最初のエージェントで実行する",
     "resetShift": "状態が壊れたシフトをリセットする"
   },
   "facts": {

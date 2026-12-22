@@ -136,6 +136,8 @@
     "approvePlan": "批准启动计划",
     "dispute": "对操作提出异议",
     "changeSchedule": "更改定时任务",
+    "setScheduleAgent": "更改未指定智能体的定时任务所用的智能体",
+    "resetScheduleAgent": "未指定智能体的定时任务使用第一个能完成任务的智能体",
     "resetShift": "重置状态已损坏的班次"
   },
   "facts": {
