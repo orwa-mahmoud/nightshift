@@ -2,7 +2,7 @@
 //! names, colours and order are the owner's; a record holds only the key.
 
 use nightshift_domain::catalog as cat;
-use nightshift_domain::decision::tags_of;
+use nightshift_domain::decision::{tags_of, Bullet};
 
 use crate::catalog;
 use crate::site::Site;
@@ -106,6 +106,27 @@ impl Labels {
             .filter(|l| !l.hidden)
             .map(|l| l.key.as_str())
             .collect()
+    }
+}
+
+/// Put the keys of the catalogs where the bullet wrote a label's name. A label the catalogs do not
+/// hold stays as written.
+pub fn set_keys(site: &Site, bullet: &mut Bullet) {
+    let keyed = |catalog: &str, said: &str| {
+        Labels::of(Some(site), catalog)
+            .key_of(said)
+            .unwrap_or(said)
+            .to_owned()
+    };
+    if !bullet.priority.is_empty() {
+        bullet.priority = keyed(PRIORITIES, &bullet.priority);
+    }
+    if !bullet.tags.is_empty() {
+        let tags: Vec<String> = tags_of(&bullet.tags)
+            .iter()
+            .map(|t| keyed(TAGS, t))
+            .collect();
+        bullet.tags = tags.join(", ");
     }
 }
 

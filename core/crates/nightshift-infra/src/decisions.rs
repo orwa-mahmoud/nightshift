@@ -5,8 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::decision::{
-    decision_file, is_notice_title, notice_file, parse, prose, standing, tags_of, title, Bullet,
-    Context,
+    decision_file, is_notice_title, notice_file, parse, prose, standing, title, Bullet, Context,
 };
 use nightshift_domain::naming::{number, title as words_of};
 use nightshift_domain::punch::items;
@@ -14,7 +13,7 @@ use nightshift_domain::record;
 
 use crate::active;
 use crate::clock::{local_now, Precision};
-use crate::labels::{Labels, PRIORITIES, TAGS};
+use crate::labels;
 use crate::lock::PidLock;
 use crate::named_files;
 use crate::site::Site;
@@ -107,27 +106,6 @@ fn new_file(site: &Site, dir: &Path, heading: &str) -> Result<PathBuf, StoreErro
     named_files::new_file(site, dir, heading).map_err(failed)
 }
 
-/// Put the keys of the catalogs where the bullet wrote a label's name. A label the catalogs do not
-/// hold stays as written.
-fn set_labels(site: &Site, bullet: &mut Bullet) {
-    let keyed = |catalog: &str, said: &str| {
-        Labels::of(Some(site), catalog)
-            .key_of(said)
-            .unwrap_or(said)
-            .to_owned()
-    };
-    if !bullet.priority.is_empty() {
-        bullet.priority = keyed(PRIORITIES, &bullet.priority);
-    }
-    if !bullet.tags.is_empty() {
-        let tags: Vec<String> = tags_of(&bullet.tags)
-            .iter()
-            .map(|t| keyed(TAGS, t))
-            .collect();
-        bullet.tags = tags.join(", ");
-    }
-}
-
 /// Whether a bullet asks for a decision: it has a title and no answer, and is no notice.
 #[must_use]
 pub fn asks(bullet: &str) -> bool {
@@ -160,7 +138,7 @@ fn store_about(site: &Site, label: Option<&str>, bullet: &str) -> Result<(), Sto
     ) {
         "open".clone_into(&mut parsed.status);
     }
-    set_labels(site, &mut parsed);
+    labels::set_keys(site, &mut parsed);
     let dir = site
         .path("parked")
         .ok_or_else(|| failed("no decisions folder"))?;
@@ -171,6 +149,7 @@ fn store_about(site: &Site, label: Option<&str>, bullet: &str) -> Result<(), Sto
         run: shift_name(site),
         item: label.map_or_else(|| item_label(site), item_words),
         created: local_now(Precision::Minute),
+        ..Context::default()
     };
     if is_notice_title(&parsed.title) {
         fs::create_dir_all(&dir).map_err(failed)?;

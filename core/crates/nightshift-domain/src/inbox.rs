@@ -48,9 +48,13 @@ pub struct Inbox {
 }
 
 /// What opens an entry that stands under a heading of its own in a parking lot.
-const HEADING: &str = "### ";
+pub(crate) const HEADING: &str = "### ";
 /// What parts the clauses of an entry, and opens one added on a line of its own.
 const CLAUSE: char = '·';
+/// What opens the line that stands for the entries of a list that holds none.
+const EMPTY: &str = "(empty";
+/// What a page of decisions opens with.
+pub const PAGE_HEAD: &str = "Answer a decision in its own file, or with `ns decide`.";
 
 /// The line as it is classified: control characters as spaces, trailing spaces gone.
 fn plain(line: &str) -> String {
@@ -101,6 +105,30 @@ pub fn as_bullet(entry: &str) -> Cow<'_, str> {
         out.push_str(line);
     }
     Cow::Owned(out)
+}
+
+/// What a list still holds once entries left it: no `(empty)` line, and one blank line where there
+/// were several. Each line it keeps ends in a newline.
+#[must_use]
+pub fn closed_up(left: &str) -> String {
+    let mut out = String::new();
+    let mut gap = false;
+    for line in left
+        .split_terminator('\n')
+        .filter(|l| !l.starts_with(EMPTY))
+    {
+        if line.trim().is_empty() {
+            gap = true;
+            continue;
+        }
+        if gap && !out.is_empty() {
+            out.push('\n');
+        }
+        gap = false;
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
 }
 
 fn read_with(text: &str, mut reader: Reader) -> Inbox {
@@ -155,7 +183,7 @@ impl Reader {
             self.para = false;
             return;
         }
-        if t.starts_with('#') || POINTER.is_match(&t) || t.starts_with("(empty") {
+        if t.starts_with('#') || POINTER.is_match(&t) || t.starts_with(EMPTY) {
             self.kept(line);
             self.para = false;
             return;
@@ -252,10 +280,15 @@ impl Inbox {
 
     /// The words of every entry below the rule, in order.
     pub fn below(&self) -> impl Iterator<Item = &str> {
+        self.placed().map(|(_, text)| text)
+    }
+
+    /// The words of every entry below the rule, in order, each with the line it starts on.
+    pub fn placed(&self) -> impl Iterator<Item = (usize, &str)> {
         self.entries()
             .filter(|(start, _)| self.below_rule(*start))
-            .map(|(_, text)| text.trim_end())
-            .filter(|text| !text.is_empty())
+            .map(|(start, text)| (start, text.trim_end()))
+            .filter(|(_, text)| !text.is_empty())
     }
 
     /// Split into what stays and what is filed: entries with a disposition are filed; with

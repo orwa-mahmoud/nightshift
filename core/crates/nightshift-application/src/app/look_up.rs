@@ -15,6 +15,7 @@ use nightshift_domain::scheduled::parse_stamp;
 use nightshift_domain::shift_records::ShiftState;
 use nightshift_domain::told_commands;
 
+use nightshift_infra::clock::recorded_at;
 use nightshift_infra::labels::Labels;
 
 use super::chat::{Chat, SessionDoor, SessionTools};
@@ -173,7 +174,7 @@ fn decision_json(project: &Summary, d: &Decision) -> Value {
         "shift": d.shift, "item": plain(d.item_title.as_deref().unwrap_or(&d.item)), "parked": d.created,
         "answer": (!d.answer.is_empty()).then_some(&d.answer),
         "priority": (!d.priority.is_empty()).then_some(&d.priority), "tags": d.tags, "id": d.id, "projectId": project.id,
-        "link": decision_link(&project.id, &d.id),
+        "filedWithItsShift": d.archived, "link": decision_link(&project.id, &d.id),
     })
 }
 
@@ -230,7 +231,7 @@ pub(super) fn decisions_of(project: &Summary) -> Result<Vec<Decision>, String> {
     let mut all = plans::all_decisions(Path::new(&project.path))
         .map_err(|e| unreadable(project, "decisions", e))?;
     all.retain(|d| !d.notice);
-    all.sort_by_key(|d| std::cmp::Reverse(parse_stamp(&d.created)));
+    all.sort_by_key(|d| std::cmp::Reverse(recorded_at(&d.created)));
     Ok(all)
 }
 
@@ -323,7 +324,7 @@ fn decisions_tool(projects: &[Summary], args: &Map<String, Value>) -> Value {
                 let open = d.state == Standing::Open;
                 (
                     (!open, labels.0.rank(&d.priority)),
-                    std::cmp::Reverse(parse_stamp(&d.created)),
+                    std::cmp::Reverse(recorded_at(&d.created)),
                     decision_json(p, d),
                 )
             })
