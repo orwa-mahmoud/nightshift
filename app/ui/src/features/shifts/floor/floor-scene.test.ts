@@ -53,7 +53,7 @@ const GPT = { id: "codex/GPT#1", host: "codex", name: "GPT", colour: "#11aa77", 
 const ITEM = "b2";
 const desk = (id: string, place: number, near = 1, far = 0): StandingDesk => ({ id, itemId: id === LEAD_DESK ? null : id, place, near, far, chairs: new Map() });
 const [LEAD, SHARED] = [desk(LEAD_DESK, 0), desk(ITEM, 1)];
-const CAST: Cast = { figures: [OPUS, GROK], turns: [], seating: { moments: [], places: [{ near: 1, far: 0 }, { near: 3, far: 2 }] } };
+const CAST: Cast = { figures: [OPUS, GROK], turns: [], seating: { moments: [], places: [{ near: 1, far: 0, contested: false }, { near: 3, far: 2, contested: true }] } };
 const chair = (deskId: string) => ({ deskId, side: "near", index: 0, since: 0 }) as const;
 const opus = (papers: readonly string[]): Actor => ({ reads: false, figureId: OPUS.id, workerId: "coordinator", role: "coordinator", number: null, character: null, coordinates: true, seat: chair(papers[0] ?? LEAD_DESK), papers, asleep: papers.length === 0, waits: false });
 const onBench = (figureId: string): Actor => ({ reads: false, figureId, workerId: null, role: null, number: null, character: null, coordinates: false, seat: null, papers: [], asleep: true, waits: false });

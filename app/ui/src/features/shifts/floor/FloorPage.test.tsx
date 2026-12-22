@@ -1,7 +1,7 @@
 import type { ShiftDetail } from "@contracts/shifts";
 import type { TimelineKind, TimelineResponse } from "@contracts/timeline";
 import { ActionCatalog } from "@shared/catalog/catalog";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,7 +12,13 @@ import { TOLD_ITEMS, TOLD_TIMELINE, toldAt } from "./activity.fixture";
 import { DECISION_ID, SIX_ITEMS, SIX_TIMELINE } from "./six-shifts.fixture";
 
 const shown: Stage[] = [];
+/** Whether each of them was acted out from the one before. */
+const acted: boolean[] = [];
 const direct = vi.fn();
+const scenes = vi.fn();
+const heard: ((event: unknown) => void)[] = [];
+
+vi.mock("@shared/api/use-app-events", () => ({ useAppEvents: (listener: (event: unknown) => void) => { heard.push(listener); }, useAppStreamOpened: () => undefined }));
 
 // jsdom has no WebGL: the scene is replaced by one that records what the page asks it to show.
 vi.mock("./floor-scene", () => ({
@@ -20,8 +26,12 @@ vi.mock("./floor-scene", () => ({
     readonly busy = false;
     pace = 1;
     readonly build = vi.fn();
-    show(stage: Stage): void {
+    constructor() {
+      scenes();
+    }
+    show(stage: Stage, moved: boolean): void {
       shown.push(stage);
+      acted.push(moved);
     }
     readonly follow = vi.fn();
     readonly repaint = vi.fn();
@@ -95,6 +105,7 @@ const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200
 describe("the shift floor", () => {
   beforeEach(() => {
     shown.length = 0;
+    acted.length = 0;
     stubFetch(({ url }) => {
       if (url.endsWith("/timeline")) return json(TIMELINE);
       if (url.endsWith("/decisions")) return json({ decisions: [] });
@@ -113,6 +124,28 @@ describe("the shift floor", () => {
     renderWithProviders(<RouterProvider router={router} />, { catalog });
     return catalog;
   };
+
+  it("has an agent that joins a running shift come in from the moment before, in the scene already on show", async () => {
+    const running = { ...SHIFT, place: "current", archive: null, filedOn: null, state: "armed" };
+    const joined = { ...moment("06:20", "agent-joined", "w1ex"), role: "builder" };
+    const events = [moment("06:00", "start"), moment("06:00", "item-started", "w1ex")];
+    let told: readonly unknown[] = events;
+    stubFetch(({ url }) => {
+      if (url.endsWith("/timeline")) return json({ ...TIMELINE, events: told });
+      if (url.endsWith("/decisions")) return json({ decisions: [] });
+      if (url === "/api/projects") return json({ listPath: "/x", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
+      if (url.endsWith("/commands")) return json({ groups: [], discrepancies: [] });
+      return json(running);
+    });
+    start();
+    await waitFor(() => { expect(shown.at(-1)?.actors.filter(({ seat }) => seat !== null)).toHaveLength(1); });
+    const rooms = scenes.mock.calls.length;
+    told = [...events, joined];
+    act(() => { heard.at(-1)?.({ type: "timeline", projectId: "p1", shiftId: SHIFT.id, event: joined }); });
+    await waitFor(() => { expect(shown.at(-1)?.actors.filter(({ seat }) => seat !== null)).toHaveLength(2); });
+    const first = shown.findIndex(({ actors }) => actors.filter(({ seat }) => seat !== null).length === 2);
+    expect([acted[first], shown[first - 1]?.actors.filter(({ seat }) => seat !== null).length, scenes.mock.calls.length]).toEqual([true, 1, rooms]);
+  });
 
   it("can follow the action without changing the selected moment", async () => {
     start();

@@ -1,7 +1,7 @@
 import type { Vector3Like } from "three";
 import type { CharacterTag } from "../cast";
 import type { WorkerRole } from "../replay";
-import { type Chair, type DeskSeat, type DeskSize, SIDES, type StandingDesk } from "../seating";
+import { type Chair, type DeskSeat, type DeskSize, type PlaceSize, SIDES, type StandingDesk } from "../seating";
 import type { Stage } from "../stage";
 import { SEAT_HEIGHT } from "./bench";
 import type { Box, Spot } from "./energy-route";
@@ -66,35 +66,41 @@ interface PlacesOptions {
 
 const withWays = (desks: readonly number[], between: number): number => desks.reduce((sum, desk) => sum + desk + between, 0);
 
-/** The places desks stand in: in rows before the wall, each taking as many as fit beside each other. */
+/**
+ * The places desks stand in: in rows before the wall, each taking as many as fit beside each other.
+ * Those with a board behind them come first, so it stands before the wall and not before another desk.
+ */
 export class DeskPlaces {
   readonly width: number;
   readonly rows: number;
   readonly #places: readonly Place[];
 
   /** `first` is the z of the first row, `aisle` that of the way before it. */
-  constructor(sizes: readonly DeskSize[], private readonly first: number, readonly aisle: number, { middle = 0, widest = WIDEST, roomy = 0 }: PlacesOptions = {}) {
-    const rows = DeskPlaces.#fill((sizes.length === 0 ? [{ near: 1, far: 0 }] : sizes).map(widthOf), widest);
-    const between = Math.min(ROOMY, ...rows.map((row) => Math.max(BETWEEN.columns, (roomy - withWays(row, 0)) / row.length)));
-    this.width = Math.max(...rows.map((row) => withWays(row, between)));
+  constructor(sizes: readonly PlaceSize[], private readonly first: number, readonly aisle: number, { middle = 0, widest = WIDEST, roomy = 0 }: PlacesOptions = {}) {
+    const desks = (sizes.length === 0 ? [{ near: 1, far: 0, contested: false }] : sizes).map((size, place) => ({ place, contested: size.contested, width: widthOf(size) }));
+    const rows = DeskPlaces.#fill(desks.toSorted((one, other) => Number(other.contested) - Number(one.contested)), widest);
+    const widths = rows.map((row) => row.map(({ width }) => width));
+    const between = Math.min(ROOMY, ...widths.map((row) => Math.max(BETWEEN.columns, (roomy - withWays(row, 0)) / row.length)));
+    this.width = Math.max(...widths.map((row) => withWays(row, between)));
     this.rows = rows.length;
-    this.#places = rows.flatMap((desks, row) => {
+    this.#places = rows.flatMap((desksOfRow, row) => {
       let left = middle - this.width / 2;
-      return desks.map((desk): Place => {
-        const place = { row, left, right: left + desk + between, desk };
-        left = place.right;
-        return place;
+      return desksOfRow.map(({ place, width }) => {
+        const right = left + width + between;
+        const stands: Place = { row, left, right, desk: width };
+        left = right;
+        return { place, stands };
       });
-    });
+    }).sort((one, other) => one.place - other.place).map(({ stands }) => stands);
   }
 
-  /** The widths of the desks of each row, in the order of their places. */
-  static #fill(widths: readonly number[], widest: number): readonly (readonly number[])[] {
-    const rows: number[][] = [];
-    for (const width of widths) {
+  /** The desks of each row, in the order they come. */
+  static #fill<Desk extends { readonly width: number }>(desks: readonly Desk[], widest: number): readonly (readonly Desk[])[] {
+    const rows: Desk[][] = [];
+    for (const desk of desks) {
       const row = rows.at(-1);
-      if (row === undefined || row.length === MOST_COLUMNS || withWays([...row, width], BETWEEN.columns) > widest + HARDLY) rows.push([width]);
-      else row.push(width);
+      if (row === undefined || row.length === MOST_COLUMNS || withWays([...row, desk].map(({ width }) => width), BETWEEN.columns) > widest + HARDLY) rows.push([desk]);
+      else row.push(desk);
     }
     return rows;
   }

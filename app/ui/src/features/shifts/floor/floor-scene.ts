@@ -213,11 +213,17 @@ const tripsBetween = (before: Stage, now: Stage): ReadonlyMap<string, Trip> => {
 
 const sameChair = (one: DeskSeat | null, other: DeskSeat | null): boolean => one?.deskId === other?.deskId && one?.side === other?.side && one?.index === other?.index;
 
+/** The desks that go from one item to another with this change, by the new one: nobody sat there any more, and they stay where they stand. */
+const handedOn = (before: Stage, now: Stage): ReadonlyMap<string, string> => new Map(now.desks.flatMap((desk) => {
+  const was = before.desks.find((known) => known.place === desk.place);
+  return was === undefined || was.id === desk.id || before.actors.some((actor) => actor.seat?.deskId === was.id) ? [] : [[desk.id, was.id] as const];
+}));
+
 /** The desks that came with this change and are rolled in, by the figure that does: the first to sit there, if it comes from the bench. */
-const rolledIn = (before: Stage, now: Stage): ReadonlyMap<string, StandingDesk> => {
+const rolledIn = (before: Stage, now: Stage, handed: ReadonlyMap<string, string>): ReadonlyMap<string, StandingDesk> => {
   const rolls = new Map<string, StandingDesk>();
   for (const desk of now.desks) {
-    if (workplacesOf(desk) > 1 || before.desks.some((known) => known.id === desk.id)) continue;
+    if (workplacesOf(desk) > 1 || handed.has(desk.id) || before.desks.some((known) => known.id === desk.id)) continue;
     const first = now.actors.find((actor) => actor.seat?.deskId === desk.id);
     if (first !== undefined && before.actors.find((actor) => actor.figureId === first.figureId)?.seat === null) rolls.set(first.figureId, desk);
   }
@@ -280,10 +286,14 @@ export class FloorScene {
   #lamps = 1;
   /** Whether something on show still waits for an errand to bring it up to date. */
   #behind = false;
+  /** Whether the person has turned the view: it stays where they left it. */
   #moved = false;
+  /** Whether a room has been on show, so the view goes on from there. */
+  #opened = false;
   #frame = 0;
-  readonly #shows: Shows;
+  #shows: Shows;
   #activity: FloorActivity = NO_ACTIVITY;
+  #words: SceneWords | null = null;
   #plan: FloorPlan | null = null;
   /** Counts up each time somebody sits down or gets up. */
   #seated = 0;
@@ -306,7 +316,7 @@ export class FloorScene {
     this.#sun.shadow.bias = -0.0004;
     this.#sun.shadow.normalBias = 0.03;
     this.#sun.shadow.radius = SHADOW_BLUR;
-    this.#shows = new Shows({ figureOf: (agentId) => this.figureOf(agentId), satAt: (agentId) => this.#playerOf(agentId)?.satAt ?? null, deskOf: (deskId) => this.#desks.get(deskId) });
+    this.#shows = this.#newShows();
     this.#scene.add(this.#ambient, this.#sun, this.#sun.target, this.#shows.group);
     this.#controls = new OrbitControls(this.#camera, this.#renderer.domElement);
     this.#director = new Director(this.#controls);
@@ -360,6 +370,10 @@ export class FloorScene {
     return this.#plan;
   }
 
+  #newShows(): Shows {
+    return new Shows({ figureOf: (agentId) => this.figureOf(agentId), satAt: (agentId) => this.#playerOf(agentId)?.satAt ?? null, deskOf: (deskId) => this.#desks.get(deskId) });
+  }
+
   #playerOf(agentId: string): Player | undefined {
     const actor = this.#stage?.actors.find((candidate) => candidate.workerId === agentId);
     return actor === undefined ? undefined : this.#players.get(actor.figureId);
@@ -368,6 +382,7 @@ export class FloorScene {
   /** What is acted at the desks and the energy station from now on. `build` makes the room its dispensers need. */
   follow(activity: FloorActivity, words: SceneWords): void {
     this.#activity = activity;
+    this.#words = words;
     this.#shows.follow(activity, words);
   }
 
@@ -377,8 +392,15 @@ export class FloorScene {
     return player?.sits === null ? undefined : player?.robot.directed;
   }
 
-  /** Builds the room for a shift: its plan on the wall, and a place on the bench for everyone who works it. */
+  /**
+   * Builds the room for a shift: its plan on the wall, and a place on the bench for everyone who
+   * works it. A room built again, for more people, is looked at from where the last one was.
+   */
   build(papers: readonly Paper[], cast: Cast, nameOf: (figure: Figure) => string): void {
+    this.#shows.dispose();
+    this.#shows = this.#newShows();
+    this.#scene.add(this.#shows.group);
+    if (this.#words !== null) this.#shows.follow(this.#activity, this.#words);
     for (const part of this.#built) discard(part);
     for (const [id, desk] of this.#desks) this.#remove(id, desk);
     this.#players.clear();
@@ -430,7 +452,7 @@ export class FloorScene {
       if (parts !== undefined) mark({ kind: "station", itemId: paper.itemId }, parts.face);
     }
     this.#light();
-    this.#moved = false;
+    this.#reach();
   }
 
   /** Shows the floor at one moment: acted out from the moment before where `acted`, else as it stands. */
@@ -443,13 +465,16 @@ export class FloorScene {
     this.#room?.dim(stage.paused ? this.palette.paused : null);
     for (const actor of stage.actors) this.#name(actor);
     this.#frameRoom();
-    if (!this.#moved && (before === null || this.reducedMotion)) this.#openRoom();
+    if (!this.#moved && (!this.#opened || this.reducedMotion)) this.#openRoom();
+    this.#opened = true;
     if (before === null || !acted || this.reducedMotion) {
       this.#settle(stage);
       return;
     }
     const trips = tripsBetween(before, stage);
-    const rolls = rolledIn(before, stage);
+    const handed = handedOn(before, stage);
+    for (const [id, was] of handed) this.#handOn(was, id);
+    const rolls = rolledIn(before, stage, handed);
     for (const desk of stage.desks) this.#stand(desk, rolls.size > 0 && [...rolls.values()].includes(desk));
     const [hung, taken] = [[...trips.values()].flatMap((trip) => trip.hang), [...trips.values()].flatMap((trip) => trip.take)];
     for (const itemId of taken) this.#coming.add(itemId);
@@ -553,6 +578,15 @@ export class FloorScene {
   #pin(decisionId: string): void {
     this.#unwritten.delete(decisionId);
     this.#park();
+  }
+
+  /** Gives a desk nobody sits at any more to another item, with nothing left on it. */
+  #handOn(was: string, id: string): void {
+    const desk = this.#desks.get(was);
+    if (desk === undefined || this.#desks.has(id)) return;
+    this.#desks.delete(was);
+    this.#desks.set(id, desk);
+    desk.empty(this.palette);
   }
 
   /** A desk of the moment, standing in its place or about to be rolled there, with a chair for everyone at it. */
@@ -933,6 +967,7 @@ export class FloorScene {
     this.#renderer.setSize(width, height);
     this.#camera.aspect = width / height;
     this.#camera.updateProjectionMatrix();
+    this.#reach();
     if (!this.#moved) this.#openRoom();
   }
 
@@ -966,12 +1001,16 @@ export class FloorScene {
     this.#director.frame(eye, middle);
   }
 
-  /** Goes to the view of the room at once, and lights all of it. */
+  /** Goes to the view of the room at once. */
   #openRoom(): void {
     this.#frameRoom();
+    this.#director.reset();
+  }
+
+  /** Lights all of the room, and lets the person step back as far as shows it whole. */
+  #reach(): void {
     const { width, depth } = this.#size;
     this.#controls.maxDistance = this.#viewOf(depth / 2).distance * 1.8;
-    this.#director.reset();
     const reach = Math.hypot(width, depth) / 2 + 2;
     this.#sun.position.set(-reach * 0.5, reach * 1.2, reach * 0.8);
     Object.assign(this.#sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.5, far: reach * 4 });

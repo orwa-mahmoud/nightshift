@@ -25,7 +25,7 @@ import type { FloorWorker } from "./floor/replay";
 import { crewOf, neverWorked, type ShiftPace, workersOf } from "./shift-insights";
 import { isDoneUnrecorded } from "./standing";
 import { departuresOf, useDepartureWords } from "./floor/departures";
-import { byDay, MOMENT_MARKS } from "./moments";
+import { byDay, markOfMoment } from "./moments";
 import type { ShiftDecisions } from "./shift-decisions";
 import moments from "./moments.module.css";
 import classes from "./shift.module.css";
@@ -375,7 +375,7 @@ export const Moments = ({ shift, events, decisions, empty, onOpenDecision }: Rea
             <ol className={moments.list}>
               {ofDay.map((event) => {
                 const number = numberOf(event.itemId);
-                const mark = MOMENT_MARKS[event.kind];
+                const mark = markOfMoment(event);
                 const MarkIcon = mark.icon;
                 const about = [event.left === null ? null : t(`floor.left.${event.left}`), event.said, event.title].filter((part) => part !== null).join(" · ");
                 const decision = decisions.decisions.find((candidate) => candidate.id === event.decisionId);

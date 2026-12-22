@@ -1,9 +1,15 @@
-import type { TimelineEvent, TimelineKind } from "@contracts/timeline";
+import type { LeaveReason, TimelineEvent, TimelineKind } from "@contracts/timeline";
 import { TIMELINE_KINDS } from "@contracts/timeline";
-import { type Icon, IconCircleCheck, IconCircleDot, IconFlag, IconGavel, IconHourglass, IconMessageCheck, IconPlayerPlay, IconPlayerStop, IconRefresh, IconUserCheck, IconUserPlus } from "@tabler/icons-react";
+import { type Icon, IconAlertTriangle, IconCircleCheck, IconCircleDot, IconFlag, IconGavel, IconHourglass, IconMessageCheck, IconPlayerPlay, IconPlayerStop, IconRefresh, IconUserCheck, IconUserMinus, IconUserPlus, IconX } from "@tabler/icons-react";
 import { dayKey } from "@core/format";
-/** How each kind of moment is marked: its colour and its picture. */
-export const MOMENT_MARKS: Readonly<Record<TimelineKind, { readonly colour: string; readonly icon: Icon }>> = {
+
+/** How a moment is marked: its colour and its picture. */
+export interface Mark {
+  readonly colour: string;
+  readonly icon: Icon;
+}
+
+const KIND_MARKS: Readonly<Record<TimelineKind, Mark>> = {
   [TIMELINE_KINDS.start]: { colour: "gray", icon: IconPlayerPlay },
   [TIMELINE_KINDS.itemStarted]: { colour: "blue", icon: IconCircleDot },
   [TIMELINE_KINDS.itemFinished]: { colour: "teal", icon: IconCircleCheck },
@@ -15,6 +21,21 @@ export const MOMENT_MARKS: Readonly<Record<TimelineKind, { readonly colour: stri
   [TIMELINE_KINDS.decisionParked]: { colour: "grape", icon: IconGavel },
   [TIMELINE_KINDS.decisionAnswered]: { colour: "grape", icon: IconMessageCheck },
   [TIMELINE_KINDS.clockOut]: { colour: "gray", icon: IconFlag },
+};
+/** An agent that left its item before it was done, by why it left. */
+const LEFT_MARKS: Readonly<Record<LeaveReason, Mark>> = {
+  crashed: { colour: "red", icon: IconAlertTriangle },
+  stuck: { colour: "orange", icon: IconAlertTriangle },
+  "out-of-usage": { colour: "yellow", icon: IconHourglass },
+  "signed-out": { colour: "orange", icon: IconUserMinus },
+  "taken-off": { colour: "gray", icon: IconUserMinus },
+};
+/** One that failed and gave no reason. */
+const FAILED_MARK: Mark = { colour: "red", icon: IconX };
+
+export const markOfMoment = ({ kind, left, failed }: Pick<TimelineEvent, "kind" | "left" | "failed">): Mark => {
+  if (left !== null) return LEFT_MARKS[left];
+  return failed ? FAILED_MARK : KIND_MARKS[kind];
 };
 
 /** The moments grouped under the day each falls on, in the order they came. */
