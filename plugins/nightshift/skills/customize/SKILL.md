@@ -69,6 +69,8 @@ line of meaning. Nothing is asked line by line.
   `agents.coordinator.waitMinutes` (default 20) is how long a usage limit is waited out before the
   Coordinator moves to the next fallback host. `agents.custom` holds the owner's own agent CLIs. A shift's
   own rules file overrides a member settings file, which overrides the team file.
+- **The owner's name** — `ns person`: the name their records carry, the name they give the computer, and
+  the Git name used while none is set. It is theirs for every project and in no project file.
 - **Evidence** — `receipts.evidence`: default, file map, architecture, check, unavailable, review.
 - **Receipts, handoff and archive** — the `receipts`, `handoff` and `archive` blocks, including
   each `templatePath`: the owner's own receipt, morning-page and archive templates, and
@@ -151,6 +153,8 @@ With no shift armed, write through the existing commands, and nothing else:
   tell when the plugin's file has changed.
 - **Who works by default** — `ns agents --role coordinator|builder|reviewer` with `--host`, `--model` and
   `--effort`; a fallback list is edited in the rules file.
+- **Their name** — `ns person --name "<name>"`, `--computer "<name>"` for the computer, and an empty value to
+  take either off. In the app it is in Settings, under The app.
 - **Any other setting** — one rule with `ns set-rule <rule> <value> --scope project`, checked against the
   schema. For several at once, keep a copy of `$NS/rules.json`, then edit it, changing
   only the keys the owner named and keeping every other value byte for byte.
