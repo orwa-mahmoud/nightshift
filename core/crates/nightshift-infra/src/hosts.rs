@@ -123,6 +123,13 @@ pub fn field(host: &str, name: &str) -> Option<String> {
     Some(assigned(source, &format!("NS_HOST_{name}=")).unwrap_or_default())
 }
 
+/// What a person types in `host` to call the Nightshift skill `name`.
+#[must_use]
+pub fn typed_skill(host: &str, name: &str) -> String {
+    let prefix = field(host, "SKILL_PREFIX").unwrap_or_default();
+    format!("{prefix}{name}")
+}
+
 /// Whether the descriptor's `NS_HOST_<FIELD>` list, words separated by spaces, holds `word`.
 #[must_use]
 pub fn listed(host: &str, name: &str, word: &str) -> bool {

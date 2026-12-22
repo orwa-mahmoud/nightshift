@@ -204,8 +204,8 @@ fn is_workspace(project: &str, workspace: &Path) -> bool {
     nightshift_infra::paths::resolved(workspace).is_ok_and(|w| resolved == w)
 }
 
-fn plan_room_message(site: &Site) -> String {
-    format!("BLOCKED: the plan room is open, so nothing is implemented in this conversation. Tell the owner they are in the plan room and that this change was not made. Here you read, explore and write the plan into {}. To build, the owner leaves the plan room: they type /nightshift:plan-exit, or approve the plan and type /nightshift:start.", plan_room::place_name(site))
+fn plan_room_message(host: &str, site: &Site) -> String {
+    format!("BLOCKED: the plan room is open, so nothing is implemented in this conversation. Tell the owner they are in the plan room and that this change was not made. Here you read, explore and write the plan into {}. To build, the owner leaves the plan room: they type {}, or approve the plan and type {}.", plan_room::place_name(site), hosts::typed_skill(host, "plan-exit"), hosts::typed_skill(host, "start"))
 }
 
 fn block_message(site: &Site, list: &str, entry: &str) -> String {
@@ -233,10 +233,10 @@ fn plan_room(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Option<Answer> {
         if plan_room::bind(site, c.session, host) {
             return Some(Answer::Allow);
         }
-        return Some(Answer::Deny("BLOCKED: the plan room is bound to another conversation. Open that conversation to plan, or the owner leaves the plan room with /nightshift:plan-exit.".into()));
+        return Some(Answer::Deny(format!("BLOCKED: the plan room is bound to another conversation. Open that conversation to plan, or the owner leaves the plan room with {}.", hosts::typed_skill(host, "plan-exit"))));
     }
     if guard.targets_plan_room(c.tool, c.raw, &c.scrubbed) {
-        return Some(Answer::Deny("BLOCKED: the plan room marker is the owner's. Only the owner leaves the plan room, with /nightshift:plan-exit or by typing /nightshift:start.".into()));
+        return Some(Answer::Deny(format!("BLOCKED: the plan room marker is the owner's. Only the owner leaves the plan room, with {} or by typing {}.", hosts::typed_skill(host, "plan-exit"), hosts::typed_skill(host, "start"))));
     }
     if c.session.is_empty() || plan_room::bound(site) != c.session {
         return None;
@@ -249,7 +249,7 @@ fn plan_room_denial(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Option<Stri
     if hook_io::listed(host, "WRITE_TOOLS", c.tool) {
         return match guard.plan_write_inside(c.tool, c.raw, &c.scrubbed) {
             Some(true) => None,
-            _ => Some(plan_room_message(site)),
+            _ => Some(plan_room_message(host, site)),
         };
     }
     if shell_tool(host, c.tool) {

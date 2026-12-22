@@ -22,6 +22,7 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_SESSION_LOADER` | The CLI flag that loads a plugin folder for one session, followed by the folder. A headless launch on a host with no Nightshift copy installed passes it with the launching copy's folder. Empty means the host has none, and such a launch is refused until the plugin is installed. |
 | `NS_HOST_MANIFEST_DIR` | The plugin's manifest folder for this host, which carries the version. |
 | `NS_HOST_TITLE` | The host's name as the owner reads it. |
+| `NS_HOST_SKILL_PREFIX` | What a person types before a Nightshift skill's name in this host, as its messages spell it. |
 | `NS_HOST_BIN` | The CLI `ns hosts` looks up on PATH. Empty means this host has no CLI to probe. |
 | `NS_HOST_VERSION_ARGS` | Arguments that print the CLI's version and exit. |
 | `NS_HOST_AUTH_ARGS` | Arguments that print whether the CLI is signed in and exit. Empty means the CLI cannot say, and `ns hosts` reports sign-in as unknown. |
