@@ -866,8 +866,7 @@
         "coordinator": "投票没有决出胜者时（例如 {{half}} 比 {{half}} 平票），协调者比较证据并决定。",
         "person": "投票没有决出胜者时（例如 {{half}} 比 {{half}} 平票），协调者比较证据并向你推荐一个。"
       }
-    },
-    "takeOut": {}
+    }
   },
   "repositories": {
     "label": "工作仓库",

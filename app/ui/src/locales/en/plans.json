@@ -873,8 +873,7 @@
         "coordinator": "When the vote finds no winner, as in a {{half}}–{{half}} tie, the Coordinator compares the evidence and decides.",
         "person": "When the vote finds no winner, as in a {{half}}–{{half}} tie, the Coordinator compares the evidence and recommends one to you."
       }
-    },
-    "takeOut": {}
+    }
   },
   "repositories": {
     "label": "Works in",
