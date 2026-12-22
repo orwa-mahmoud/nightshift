@@ -179,7 +179,7 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
     <QueryState isPending={read.isPending} error={read.error} hasData={read.data !== undefined} onRetry={() => void read.refetch()}>
       {shifts.length === 0 ? (
         <Stack gap="xs" align="center">
-          <StateView state={{ kind: "empty", message: whole.length === 0 ? t("empty") : t("emptyArchived") }} />
+          <StateView state={{ kind: "empty", message: whole.length === 0 ? t("empty") : t("emptyArchived"), action: { label: t("openPlans"), onClick: () => void navigate(projectTabPath(projectId, "plans")) } }} />
           {whole.length > 0 && (
             <Anchor component={Link} to={projectTabPath(projectId, "archive")} size="sm">
               {t("openArchive")}

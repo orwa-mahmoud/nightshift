@@ -637,7 +637,7 @@
     "retry": "Turn the watchman on",
     "why": "Why: {{reason}}",
     "started": "The shift started, and its agent is at work.",
-    "openShifts": "Open the shifts"
+    "openShift": "Open the shift"
   },
   "archiving": {
     "label": "Archive",
@@ -694,5 +694,6 @@
     "about": "Nightshift cannot tell who works on it, or cannot finish stopping it, so it can neither go on nor end.",
     "title": "Reset this shift?",
     "body": "It stops, and its deadline and temporary markers are removed. Its items, receipts, decisions and work stay, and starting it again goes on where it was."
-  }
+  },
+  "openPlans": "Open the plans"
 }

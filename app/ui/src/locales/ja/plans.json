@@ -3,7 +3,6 @@
   "columns": {
     "name": "計画",
     "items": "項目",
-    "open": "未完了",
     "agents": "エージェント"
   },
   "empty": "このプロジェクトに開始待ちの計画はありません。",
@@ -73,14 +72,10 @@
     "hooksAgents": "エージェントのページを開く",
     "hooksAgain": "もう一度確認",
     "hooksInstall": "エージェントのページで設定する",
-    "schedule": "スケジュール"
+    "schedule": "スケジュール",
+    "noItems": "この計画にはまだ項目がありません。まず作るものを追加してください。"
   },
   "saved": "保存しました",
-  "templates": {
-    "contract": "計画の契約: {{title}}",
-    "inUse": "使用中の計画の契約: {{title}}",
-    "failed": "計画の契約を読み取れませんでした。"
-  },
   "openOfTotal": "{{total}} 項目中 {{open}} 件が未完了",
   "gates": {
     "label": "ゲート",
@@ -442,13 +437,23 @@
     "needsAgent": "計画を作るには、Nightshift プラグインの入ったエージェントをインストールしてください。",
     "choose": {
       "title": "新しい計画を始める",
-      "hint": "計画の出発点を選んでください。使用中のものが最初から選ばれています。",
       "profile": "プロファイル",
       "contract": "計画の契約",
       "items": "計画の項目のテンプレート"
     },
     "picks": "計画の契約 {{contract}} と計画の項目のテンプレート {{itemTemplate}} で始めてください。ns plan-new に --contract と --item-template として渡してください。",
-    "pickedProfile": "プロファイルは {{profile}} です。ns plan-new に --profile として渡してください。"
+    "pickedProfile": "プロファイルは {{profile}} です。ns plan-new に --profile として渡してください。",
+    "agent": {
+      "title": "エージェントと一緒に計画する",
+      "about": "作りたいものを伝えてください。エージェントがプロジェクトを読み、必要なことを質問し、一緒に計画を書きます。",
+      "go": "会話を始める"
+    },
+    "hand": {
+      "title": "自分で書く",
+      "about": "名前を付けてから、項目を一つずつ追加します。あとからエージェントに手伝ってもらうこともできます。",
+      "name": "計画の名前",
+      "go": "計画を作成"
+    }
   },
   "pick": {
     "placeholder": "計画を選ぶか、新しい名前を入力",
@@ -627,7 +632,6 @@
   },
   "earlier": {
     "label": "このプロジェクトのこれまでの項目",
-    "none": "判断できるだけの実績がまだありません。",
     "done": "{{items}} 件中 {{done}} 件完了",
     "sentBack": "差し戻し: {{count}}",
     "usually": "通常 {{time}}"
@@ -1558,5 +1562,6 @@
       "host-grant": "エージェントが許す範囲",
       "host-default": "エージェント自身の設定"
     }
-  }
+  },
+  "itemCount_other": "{{count}} 項目"
 }

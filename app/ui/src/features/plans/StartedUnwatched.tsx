@@ -21,7 +21,7 @@ export const StartedUnwatched = ({ projectId, started, onDone }: Readonly<{ proj
         <Unwatched projectId={projectId} shiftId={started.shiftId} reason={started.reason} onWatched={onDone} />
         <Group justify="flex-end">
           <Button variant="default" onClick={onDone}>
-            {tShifts("watch.openShifts")}
+            {tShifts("watch.openShift")}
           </Button>
         </Group>
       </Stack>
