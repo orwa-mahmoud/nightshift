@@ -187,6 +187,7 @@
     "makeCopy": "创建副本",
     "makeCopyOf": "创建 {{key}} 的副本",
     "missing": "缺失",
+    "removedLibrary": "已移除的库",
     "sourceGone": "它的库已被移除。重新添加该库，或移除该技能。",
     "notOffered": "{{source}} 不再提供它。请把该技能放回那里，或将其移除。",
     "enabled": "开启",

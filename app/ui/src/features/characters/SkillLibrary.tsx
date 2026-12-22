@@ -23,7 +23,7 @@ const STATE_COLORS = { [SKILL_SOURCE_STATES.ready]: "teal", [SKILL_SOURCE_STATES
 const SourceRow = ({ source, onForget, busy }: Readonly<{ source: SkillSource; onForget: () => void; busy: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.characters);
   const sourceName = useSourceName();
-  const name = sourceName(source, source.id);
+  const name = sourceName(source);
   return (
     <Group justify="space-between" wrap="nowrap" align="flex-start" data-testid="skill-source" data-source={source.id} data-state={source.state}>
       <Stack gap={0} style={{ minInlineSize: 0 }}>
@@ -95,7 +95,7 @@ const SkillListRow = ({ skill, listing, onOpen }: Readonly<{ skill: SkillSummary
             {skill.key}
           </Text>
           <Text size="xs" c="dimmed" truncate>
-            {sourceName(source, skill.source)}
+            {sourceName(source)}
           </Text>
         </Group>
         <Text size="xs" lineClamp={2}>

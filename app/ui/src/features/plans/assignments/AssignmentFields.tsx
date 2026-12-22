@@ -66,7 +66,7 @@ const SkillSwitches = ({ shown, name, disabled, onSwitch }: Readonly<{ shown: re
     <Stack gap={6} pt={4} data-testid="assignment-skills">
       {shown.map((skill) => {
         const found = listing?.skills.find((each) => sameSkill(each, skill));
-        const source = sourceName(listing?.sources.find((each) => each.id === skill.source), skill.source);
+        const source = sourceName(listing?.sources.find((each) => each.id === skill.source));
         return (
           <Group key={skillValueOf(skill)} gap="sm" wrap="nowrap" align="flex-start">
             <Switch size="xs" mt={2} checked={skill.on} disabled={disabled} aria-label={t("agents.skills.use", { skill: skill.key, source, name })} onChange={(event) => { onSwitch(skill, event.currentTarget.checked); }} />

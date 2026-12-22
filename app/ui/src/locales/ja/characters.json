@@ -187,6 +187,7 @@
     "makeCopy": "コピーを作成",
     "makeCopyOf": "{{key}} のコピーを作成",
     "missing": "見つかりません",
+    "removedLibrary": "外したライブラリ",
     "sourceGone": "ライブラリが外されました。ライブラリを追加し直すか、スキルを削除してください。",
     "notOffered": "{{source}} はもうこのスキルを提供していません。スキルを元に戻すか、削除してください。",
     "enabled": "オン",

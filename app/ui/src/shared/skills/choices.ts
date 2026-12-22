@@ -5,10 +5,10 @@ import { useTranslation } from "react-i18next";
 import { sameSkill } from "./api";
 
 /** A source's name as the person reads it: their own skills by that name, a library by the one they gave it. */
-export const useSourceName = (): ((source: SkillSource | undefined, id: string) => string) => {
+export const useSourceName = (): ((source: SkillSource | undefined) => string) => {
   const { t } = useTranslation(NAMESPACES.characters);
-  return (source, id) => {
-    if (source === undefined) return id;
+  return (source) => {
+    if (source === undefined) return t("skills.removedLibrary");
     return source.kind === SKILL_SOURCE_KINDS.personal ? t("skills.yourOwn") : source.name;
   };
 };
@@ -26,7 +26,7 @@ export const useSkillGroups = (listing: SkillsResponse | undefined, had: readonl
   const offered = (listing?.skills ?? []).filter((candidate) => !had.some((skill) => sameSkill(skill, candidate)));
   return (listing?.sources ?? [])
     .map((source) => ({
-      group: sourceName(source, source.id),
+      group: sourceName(source),
       items: offered.filter((candidate) => candidate.source === source.id).map((candidate) => ({ value: skillValueOf(candidate), label: `${candidate.key} — ${candidate.description}` })),
     }))
     .filter((group) => group.items.length > 0);

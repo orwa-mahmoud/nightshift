@@ -187,6 +187,7 @@
     "makeCopy": "Make copy",
     "makeCopyOf": "Make my copy of {{key}}",
     "missing": "Missing",
+    "removedLibrary": "A removed library",
     "sourceGone": "Its library was removed. Add the library again, or remove the skill.",
     "notOffered": "{{source}} no longer offers it. Put the skill back there, or remove it.",
     "enabled": "On",
