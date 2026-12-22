@@ -25,6 +25,12 @@ export interface AskedSeat {
   readonly note: string | null;
 }
 
+/** What there is to tell the one who asked, each thing once, as an answer to a call carries it; nothing to say is left out. */
+export const noted = (notes: Iterable<string | null>): { readonly notes?: readonly string[] } => {
+  const said = [...new Set(notes)].filter((note) => note !== null);
+  return said.length === 0 ? {} : { notes: said };
+};
+
 /**
  * A seat an agent asks for, checked against what the seat's own agent lists. An effort it does not
  * take is refused with those it does; a model it does not list goes through and is said to be

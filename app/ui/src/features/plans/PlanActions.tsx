@@ -13,7 +13,7 @@ import { useAction } from "@shared/catalog/context";
 import { useQueryClient } from "@tanstack/react-query";
 import { standingOf, useAgents, useCanWork, useModelChoices } from "@shared/agents/use-agents";
 import { nearestOffered, type Offered, offeredOf, seatOffered } from "@shared/agents/offered-models";
-import { useSeatAsked } from "@shared/agents/use-seat-asked";
+import { noted, useSeatAsked } from "@shared/agents/use-seat-asked";
 import { assignItem, assignItemIds, changePlanWork, choiceOfSeat, createPlan, editPlan, readPlan, readPlanAgents, readPlanWork } from "./api";
 import { PLAN_ACTIONS } from "./action-keys";
 import { ITEM, itemIn, refOf } from "./item-ref";
@@ -111,15 +111,15 @@ export const PlanActions = () => {
   );
   const offeredKey = JSON.stringify(offeredOf(offered));
   const seatAsked = useSeatAsked("shift");
-  /** Places the seats of one call, and tells it of every model that its agent does not list. */
+  /** Places the seats of one call, and keeps what to tell it of a model that its agent does not list. */
   const placing = () => {
-    const notes = new Set<string>();
+    const notes: (string | null)[] = [];
     const placed: Placed = (named) => {
       const { seat, note } = seatAsked(named);
-      if (note !== null) notes.add(note);
+      notes.push(note);
       return seat;
     };
-    return { placed, noted: <Told extends object>(told: Told) => (notes.size === 0 ? told : { ...told, notes: [...notes] }) };
+    return { placed, notes };
   };
 
   const changeWork = async (args: Readonly<Record<string, unknown>>, change: PlanWorkChange) => {
@@ -148,10 +148,10 @@ export const PlanActions = () => {
         run: async (args) => {
           const projectId = requiredTextArgument(args, "projectId");
           const planKey = requiredTextArgument(args, "planKey");
-          const { placed, noted } = placing();
+          const { placed, notes } = placing();
           try {
             const { plan, itemId } = await editPlan(projectId, planKey, await editOf(args, planNow(projectId, planKey), placed));
-            return noted(changedIn(projectId, plan, itemId));
+            return { ...changedIn(projectId, plan, itemId), ...noted(notes) };
           } catch (error) {
             throw explained(error);
           } finally {
@@ -476,10 +476,10 @@ export const PlanActions = () => {
     // An item still without an id gets one the way Start gives it; its place in the list finds it again.
     const itemId = item.id ?? itemIn((await assignItemIds(projectId, planKey)).plan, item.number).id;
     if (itemId === null) throw new Error(`the item ${String(named)} got no id of its own`);
-    const { placed, noted } = placing();
+    const { placed, notes } = placing();
     const { plan: assigned } = await assignItem(projectId, planKey, itemId, await rolesGiven(args, item, placed));
     await changed(projectId, planKey);
-    return noted(changedIn(projectId, assigned, itemId));
+    return { ...changedIn(projectId, assigned, itemId), ...noted(notes) };
   };
   useAction(
     () => ({

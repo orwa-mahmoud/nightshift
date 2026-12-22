@@ -5,6 +5,7 @@ import { ACTION_KINDS, type ArgumentField, NO_ARGUMENTS } from "@contracts/catal
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Alert, Anchor, Badge, Button, Group, SimpleGrid, Stack, Text, Title } from "@mantine/core";
 import { useAgentsOverview } from "@shared/agents/use-agents";
+import { noted, useSeatAsked } from "@shared/agents/use-seat-asked";
 import { useSeatName } from "@shared/agents/use-seat-name";
 import { seatOfParts } from "@shared/agents/use-seat-offer";
 import { Dialog } from "@shared/ui/Dialog";
@@ -34,7 +35,7 @@ import { isTimed, MONTH_DAY_MAX } from "./problems";
 import { EveryRun, RunsOf } from "./runs";
 import { whenText } from "./when";
 import { zoneName } from "./zones";
-import { enumOf } from "@shared/catalog/arguments";
+import { enumOf, noneNamed, titled } from "@shared/catalog/arguments";
 
 type SchedulesT = TFunction<typeof NAMESPACES.schedules>;
 type Format = ReturnType<typeof useFormat>;
@@ -258,7 +259,7 @@ const fieldArgumentsOf = (hosts: readonly string[]): Readonly<Record<string, Arg
   skill: { type: "string", description: "For a prompt: a skill to follow, by its name in the person's library, or one the agent has itself." },
   context: { type: "string", description: "For a prompt: background it starts with." },
   host: { type: "string", description: `The agent that runs it. The agents are: ${hosts.join(", ")}. host/connection names another connection than the agent's default. Empty runs a prompt on the schedule default and a plan on its own Coordinator.` },
-  model: { type: "string", description: "A model id the agent lists; it needs host." },
+  model: { type: "string", description: "A model of the agent, by its id; it needs host. The answer says when the agent does not list it, which may still run." },
   effort: { type: "string", description: "An effort the model takes, such as low or high; it needs host." },
   access: { type: "string", enum: ["", ...Object.values(SCHEDULE_ACCESS)], description: "For a prompt: what its agent may reach with no one to answer it. project works in the project and its git history and never asks, and what reaches past them, the network included, is refused; full lifts the sandbox." },
   overlap: { type: "string", enum: ["", ...OVERLAPS], description: "For a prompt: what happens when it is still running as the next time comes." },
@@ -301,8 +302,21 @@ export const SchedulesPage = () => {
   const refresh = () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.schedules });
   const find = (key: unknown) => {
     const schedule = list.find((candidate) => scheduleKeyOf(candidate) === key);
-    if (schedule === undefined) throw new Error(`no schedule ${String(key)}`);
+    if (schedule === undefined) throw noneNamed("schedule", String(key), list.map((each) => titled(scheduleKeyOf(each), each.name)));
     return schedule;
+  };
+  const shiftSeat = useSeatAsked("shift");
+  const chatSeat = useSeatAsked("chat");
+  /** Checks the agent, the model and the effort a call names, over those the schedule has: what to tell it of a model that agent does not list. */
+  const seatNote = (args: Readonly<Record<string, unknown>>, has?: ScheduleSummary): string | null => {
+    const part = (name: "host" | "model" | "effort"): string => {
+      const said = args[name];
+      return typeof said === "string" ? said.trim() : (has?.[name] ?? "");
+    };
+    const seat = seatOfParts({ host: part("host"), model: part("model"), effort: part("effort") });
+    if (seat === null || [args.host, args.model, args.effort].every((said) => said === undefined)) return null;
+    const startsPlan = typeof args.plan === "string" ? args.plan !== "" : has?.kind === "plan";
+    return (startsPlan ? shiftSeat(seat) : chatSeat(seat)).note;
   };
   const scheduleArgument = (description: string) => ({
     type: "object" as const,
@@ -335,12 +349,13 @@ export const SchedulesPage = () => {
       },
       run: async (args) => {
         const { target, fields } = requestOf(args);
+        const note = seatNote(args);
         const result = await addSchedule(target, fields);
         refresh();
-        return result;
+        return { ...result, ...noted([note]) };
       },
     }),
-    [readyIds.join("|"), hosts.join("|")],
+    [readyIds.join("|"), hosts.join("|"), shiftSeat, chatSeat],
   );
 
   useAction(
@@ -363,12 +378,14 @@ export const SchedulesPage = () => {
       },
       isAvailable: () => keys.length > 0,
       run: async (args) => {
-        const result = await changeSchedule(find(args.schedule), changesOf(args));
+        const schedule = find(args.schedule);
+        const note = seatNote(args, schedule);
+        const result = await changeSchedule(schedule, changesOf(args));
         refresh();
-        return result;
+        return { ...result, ...noted([note]) };
       },
     }),
-    [keys.join("|"), list.map((schedule) => schedule.name).join("|"), hosts.join("|")],
+    [keys.join("|"), list.map((schedule) => JSON.stringify([schedule.name, schedule.kind, schedule.host, schedule.model, schedule.effort])).join("|"), hosts.join("|"), shiftSeat, chatSeat],
   );
   useAction(
     () => ({

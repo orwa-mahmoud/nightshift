@@ -140,12 +140,6 @@ export const seatedAs = ({ effort, ...rest }: ParticipantRequest, check: (seat: 
   return { participant: { ...rest, ...seat }, note };
 };
 
-/** What there is to tell the one who asked, as an answer to a call carries it; nothing to say is left out. */
-export const noted = (notes: readonly (string | null)[]): { readonly notes?: readonly string[] } => {
-  const said = notes.filter((note) => note !== null);
-  return said.length === 0 ? {} : { notes: said };
-};
-
 /** Who is in the council as a call may name them, each id with its label. */
 export const whoIsIn = (participants: readonly CouncilParticipant[]): string => participants.filter(isPresent).map((participant) => `${participant.id} is ${participant.label}`).join(", ");
 

@@ -1,10 +1,10 @@
 import type { CouncilDetail } from "@contracts/council";
 import { COUNCIL_ACTIONS, COUNCIL_CONTEXTS, COUNCIL_ENTRY_KINDS } from "@contracts/council";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
-import { useSeatAsked } from "@shared/agents/use-seat-asked";
+import { noted, useSeatAsked } from "@shared/agents/use-seat-asked";
 import { useAction } from "@shared/catalog/context";
 import { useCharacters } from "@shared/characters/api";
-import { actionOf, isPresent, noted, optionalTexts, participantArgument, participantChangeArgument, participantIdArgument, seatedAs, settingsArgument, whoIsIn } from "./requests";
+import { actionOf, isPresent, optionalTexts, participantArgument, participantChangeArgument, participantIdArgument, seatedAs, settingsArgument, whoIsIn } from "./requests";
 import { PARTICIPANT_SCHEMA, SETTINGS_SCHEMA } from "./schemas";
 import { enumOf, requiredTextArgument, wholeNumberArgument } from "@shared/catalog/arguments";
 import type { Changes } from "./use-council-changes";

@@ -2,6 +2,7 @@ import type { ProjectsResponse } from "@contracts/projects";
 import type { ScheduleStart, ScheduleSummary, SchedulesResponse } from "@contracts/schedules";
 import type { SkillsResponse } from "@contracts/skills";
 import { ActionCatalog } from "@shared/catalog/catalog";
+import { clickCall } from "@shared/catalog/context";
 import { useChatPanel } from "@shared/chat/panel";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -349,6 +350,14 @@ describe("the schedules screen", () => {
     const receipt = await catalog.execute({ key: "schedule.add", args: { name: "From chat", cadence: "daily", time: "08:00", prompt: "Hello" }, idempotencyKey: "agent-add" });
     expect(receipt.status).toBe("awaiting-approval");
     expect(posts).toHaveLength(1);
+  });
+
+  it("adds an agent's schedule on a model its agent does not list, and tells it so", async () => {
+    const catalog = start();
+    await screen.findByText("Tidy twice a week");
+    const add = (model: string) => catalog.execute(clickCall("schedule.add", { name: "Nightly", cadence: "daily", time: "08:00", prompt: "Hello", host: "codex", model }));
+    await waitFor(async () => { expect(await add("gpt-9")).toMatchObject({ status: "executed", result: { notes: [expect.stringContaining("codex does not list the model gpt-9") as unknown] } }); });
+    expect(posts.at(-1)?.body).toMatchObject({ fields: { host: "codex", model: "gpt-9" } });
   });
 
   it("says in its dialog where a schedule belongs, what it does, when it runs next and on which agent", async () => {
