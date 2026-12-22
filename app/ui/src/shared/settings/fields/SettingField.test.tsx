@@ -91,13 +91,14 @@ describe("the field of a setting", () => {
   });
 
   it("writes an entry under its name, with the block one of its fields belongs to", async () => {
-    const fields = [field("command", { required: true }), field("usage.format")];
+    const fields = [field("command", { required: true }), field("usage.format", { kind: "choice", choices: ["json-line"] })];
     const saved = open("agents.custom", { kind: "entries", fields, value: { mine: { command: "mine {prompt}" } } });
     await userEvent.click(await screen.findByRole("button", { name: "Add" }));
     const form = within(screen.getByTestId("setting-entry-form"));
     await userEvent.type(form.getByRole("textbox", { name: /^Name/ }), "helper");
     await userEvent.type(form.getByRole("textbox", { name: /^Command/ }), "helper --now");
-    await userEvent.type(form.getByRole("textbox", { name: "How it reports tokens" }), "json-line");
+    await userEvent.click(form.getByRole("combobox", { name: "How it reports tokens" }));
+    await userEvent.click(await screen.findByRole("option", { name: "In JSON, on the last line it prints" }));
     await userEvent.click(form.getByRole("button", { name: "Save" }));
     expect(saved).toEqual([{ mine: { command: "mine {prompt}" }, helper: { command: "helper --now", usage: { format: "json-line" } } }]);
   });

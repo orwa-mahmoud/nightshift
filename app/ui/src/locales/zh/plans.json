@@ -1344,7 +1344,7 @@
             "usage": {
               "format": {
                 "name": "如何报告令牌",
-                "hint": "json-line 读取它输出的最后一行。留空则不记录令牌。"
+                "hint": "留空则不记录令牌。"
               },
               "inputTokens": {
                 "name": "输入令牌的位置",
@@ -1355,6 +1355,9 @@
                 "hint": "该行中的名称，例如 usage.output_tokens。"
               }
             }
+          },
+          "choices": {
+            "json-line": "以 JSON 写在它输出的最后一行"
           }
         },
         "fallbackAfter": {

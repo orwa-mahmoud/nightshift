@@ -1351,7 +1351,7 @@
             "usage": {
               "format": {
                 "name": "How it reports tokens",
-                "hint": "json-line reads the last line it prints. Empty: no tokens are recorded."
+                "hint": "Empty: no tokens are recorded."
               },
               "inputTokens": {
                 "name": "Where it says input tokens",
@@ -1362,6 +1362,9 @@
                 "hint": "The name in that line, such as usage.output_tokens."
               }
             }
+          },
+          "choices": {
+            "json-line": "In JSON, on the last line it prints"
           }
         },
         "fallbackAfter": {

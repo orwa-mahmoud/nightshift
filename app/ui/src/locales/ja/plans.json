@@ -1344,7 +1344,7 @@
             "usage": {
               "format": {
                 "name": "トークンの報告の形",
-                "hint": "json-line は最後に出力した行を読みます。空ならトークンを記録しません。"
+                "hint": "空ならトークンを記録しません。"
               },
               "inputTokens": {
                 "name": "入力トークンの場所",
@@ -1355,6 +1355,9 @@
                 "hint": "その行での名前。例: usage.output_tokens。"
               }
             }
+          },
+          "choices": {
+            "json-line": "最後に出力した行の JSON"
           }
         },
         "fallbackAfter": {

@@ -94,7 +94,7 @@ export const useEntryLine = (setting: Pick<RuleSetting, "name" | "fields">) => {
   return ({ name, value }: Entry): string => {
     const held = setting.fields.flatMap((field) => {
       const said = fieldIn(value, field.name);
-      return said === "" ? [] : [`${wordsOf(setting.name, field.name)?.name ?? field.name}: ${choice(said, setting.name)}`];
+      return said === "" ? [] : [`${wordsOf(setting.name, field.name)?.name ?? field.name}: ${field.kind === "choice" ? choice(said, setting.name) : said}`];
     });
     return [...(name === null ? [] : [name]), ...held].join(" · ");
   };
