@@ -1,3 +1,5 @@
+import type { ComparedLine } from "./templates.js";
+
 /**
  * The health of the projects: what `ns doctor` finds in each, read-only, and the repairs an `ns`
  * command makes. The app runs a repair only when the project's own findings name it.
@@ -96,6 +98,7 @@ export const HEALTH_AREAS = {
   deadline: "deadline",
   hosts: "hosts",
   records: "records",
+  templates: "templates",
   versions: "versions",
 } as const;
 export type HealthArea = (typeof HEALTH_AREAS)[keyof typeof HEALTH_AREAS];
@@ -133,6 +136,8 @@ export interface HealthFinding {
   readonly fix: readonly string[] | null;
   /** What only the person can decide: one choice for each shift the record may be of. Doing nothing leaves it as it is. */
   readonly choices: readonly HealthChoice[];
+  /** What a copy and its built-in file say, line by line, for a finding that they differ. */
+  readonly difference?: readonly ComparedLine[];
 }
 
 /** One way to settle a finding: the shift it is about, and the `ns` command's arguments that do it. */

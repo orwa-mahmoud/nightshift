@@ -1,0 +1,28 @@
+ns templates — say how your own templates stand against the built-in files they were made from.
+
+  ns templates [--setting NAME] [--json] [--project DIR]
+  ns templates --seen --setting NAME [--project DIR]
+
+It covers every template the project's settings name: receipts.templatePath, handoff.templatePath,
+archive.templatePath, archive.historyTemplatePath and each catalogs.<catalog>.template. For each it
+prints the setting and the file, how the file stands, and the lines only one of the two has:
+
+current   the built-in file is still the one the copy was made from, or the two say the same
+changed   the built-in file has changed since; the copy is used as it is
+gone      Nightshift no longer has the file the copy was made from; the copy is used as it is
+unmarked  the copy does not say which built-in version it was made from, so the two cannot be
+          compared by version; the lines that differ are listed where the built-in file is known
+missing   the setting names a file that cannot be read
+
+A copy says what it was made from in its first line:
+<!-- nightshift-template: <path under the plugin root> <plugin version> <sha256> -->
+
+The lines that differ are those between the copy and the built-in file as it is now, so they hold
+the person's own changes too. Nothing here changes a template except --seen, which says that the
+person has compared the two: it writes that first line anew for the built-in file as it is now, and
+every other line stays. The copy is then current until the built-in file changes again.
+
+--json prints the same as a list: setting, named, standing, madeFrom, builtIn, and difference, every
+line of the two with its side (both, own or built-in).
+
+Exit: 0 done · 1 usage or refused

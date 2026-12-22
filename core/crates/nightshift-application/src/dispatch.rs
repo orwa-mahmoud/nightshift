@@ -14,7 +14,7 @@ use nightshift_infra::workspace::workspace_root;
 use crate::verbs;
 
 /// The verbs that change something on disk: each says first which workspace it changes.
-const WRITING: [&str; 39] = [
+const WRITING: [&str; 41] = [
     "extend",
     "set-rule",
     "scaffold",
@@ -54,6 +54,8 @@ const WRITING: [&str; 39] = [
     "room",
     "sign",
     "dispute",
+    "history-rules",
+    "templates",
 ];
 
 /// The writing verbs that still run on state this core cannot write: the stop-work order, which
@@ -75,7 +77,7 @@ const READ_ONLY: [&str; 10] = [
 ];
 
 /// The verbs that act on a project named by `--project`; the dispatcher passes the workspace.
-const TAKE_PROJECT: [&str; 71] = [
+const TAKE_PROJECT: [&str; 73] = [
     "character",
     "extend",
     "set-rule",
@@ -147,6 +149,8 @@ const TAKE_PROJECT: [&str; 71] = [
     "keys",
     "sign",
     "verify",
+    "history-rules",
+    "templates",
 ];
 
 /// The project a host names for this conversation, else the working folder.

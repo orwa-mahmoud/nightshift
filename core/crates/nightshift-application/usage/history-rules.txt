@@ -1,0 +1,26 @@
+ns history-rules — show or change the rules that say what History cleanup keeps and drops.
+
+  ns history-rules [--shift NAME] [--json] [--project DIR]
+  ns history-rules save --from FILE [--project DIR]
+  ns history-rules reset [--project DIR]
+
+With no action it prints where the rules in use come from, built-in or copy, with their file, then
+the rules in full. A copy is the project's own, named by archive.historyTemplatePath, and how it
+stands against the built-in rules is said as `ns templates` says it. A copy that cannot be read, or
+that is outside the project, is said to be missing, and the built-in rules are used. --shift NAME
+prints the rules that shift uses, which can have a setting of its own.
+
+save   takes the rules in full from FILE. The first save writes the project's own copy,
+       .nightshift/settings/history-rules.md, which opens with a line naming the built-in version
+       it was made from, and makes the setting name it. A later one changes the copy in use,
+       wherever in the project it is kept, and leaves that first line as it is.
+reset  takes the copy out of the setting, so the built-in rules are used again. A copy that save
+       made is removed; a file kept anywhere else stays.
+
+The rules decide only what the condensed history keeps. They never approve a deletion, and they
+cannot drop a `Removed:` line.
+
+While a shift is armed, naming the copy or taking it away changes a rule and needs the owner's own
+request, as `ns set-rule --help` says; the refusal names the command that makes the change.
+
+Exit: 0 done · 1 usage or refused

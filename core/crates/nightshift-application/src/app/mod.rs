@@ -39,6 +39,7 @@ pub mod sharing;
 pub mod shift_actions;
 pub mod shifts;
 pub mod skills;
+pub mod templates;
 pub mod timeline;
 pub mod updates;
 pub mod verbs;

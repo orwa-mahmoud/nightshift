@@ -121,6 +121,7 @@ mod start_watchman;
 mod status;
 mod subagent_records;
 mod subagents;
+mod templates;
 mod terminal;
 mod usage;
 mod usage_pauses;

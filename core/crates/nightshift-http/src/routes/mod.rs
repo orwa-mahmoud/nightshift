@@ -24,6 +24,7 @@ mod schedules;
 mod sharing;
 mod shifts;
 mod skills;
+mod templates;
 pub mod timeline;
 mod updates;
 use nightshift_application::app::contract::{error, status, value};
@@ -313,6 +314,7 @@ pub fn route(shared: &Shared, call: &Call) -> Answer {
         .or_else(|| drafts::route(call))
         .or_else(|| findings::route(call))
         .or_else(|| history::route(call))
+        .or_else(|| templates::route(call))
         .or_else(|| catalogs::route(call))
         .or_else(|| health::route(call))
         .or_else(|| retention::route(call))
