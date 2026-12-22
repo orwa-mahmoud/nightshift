@@ -2,12 +2,14 @@ import type { SequencePreview as Sequence } from "@contracts/board";
 import type { PlanItem } from "@contracts/plans";
 import { ITEM_STATES, PLAN_LACKS } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
+import { leftToRight } from "@core/direction";
 import { ActionIcon, Group, List, Stack, Text } from "@mantine/core";
 import { StateView } from "@shared/ui/StateView";
 import { IconArrowDown, IconArrowUp } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { numberedTitle, titleText } from "../item-title";
 import { BoardProblem } from "./BoardProblem";
+import { itemKey } from "./target";
 import type { BoardChanger } from "./use-board";
 import { InlineText } from "@shared/markdown/InlineText";
 import { usePendingCall } from "@shared/hooks/use-pending-call";
@@ -20,20 +22,22 @@ import { usePendingCall } from "@shared/hooks/use-pending-call";
 const WrittenOrder = ({ items, planRevision, change }: Readonly<{ items: readonly PlanItem[]; planRevision: string; change: BoardChanger }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const move = usePendingCall("board.moveItem");
-  const open = items.filter((item): item is PlanItem & { id: string } => item.state === ITEM_STATES.open && item.id !== null);
-  const to = (itemId: string, place: number) => void move.run(() => change({ op: "moveItem", itemId, to: place, planRevision }));
+  const open = items.filter((item) => item.state === ITEM_STATES.open);
+  if (open.length === 0) return null;
+  /** One move at a time: each is made from the order the one before it left. */
+  const to = (itemId: string, place: number) => { if (!move.pending) void move.run(() => change({ op: "moveItem", itemId, to: place, planRevision })); };
   return (
     <Stack gap={4} data-testid="board-written-order">
       <Text size="xs" c="dimmed">{t("board.sequence.written")}</Text>
       {open.map((item, place) => (
-        <Group key={item.id} gap="xs" wrap="nowrap" data-testid="board-written-item" data-item={item.id}>
-          <ActionIcon size="sm" variant="subtle" aria-label={t("board.sequence.earlier", { title: titleText(item.title) })} disabled={place === 0 || move.pending} onClick={() => { to(item.id, place - 1); }}>
+        <Group key={itemKey(item)} gap="xs" wrap="nowrap" data-testid="board-written-item" data-item={itemKey(item)}>
+          <ActionIcon size="sm" variant="subtle" aria-label={t("board.sequence.earlier", { title: titleText(item.title) })} disabled={place === 0} onClick={() => { to(itemKey(item), place - 1); }}>
             <IconArrowUp size={14} />
           </ActionIcon>
-          <ActionIcon size="sm" variant="subtle" aria-label={t("board.sequence.later", { title: titleText(item.title) })} disabled={place === open.length - 1 || move.pending} onClick={() => { to(item.id, place + 1); }}>
+          <ActionIcon size="sm" variant="subtle" aria-label={t("board.sequence.later", { title: titleText(item.title) })} disabled={place === open.length - 1} onClick={() => { to(itemKey(item), place + 1); }}>
             <IconArrowDown size={14} />
           </ActionIcon>
-          <Text size="sm"><InlineText text={numberedTitle(item)} /></Text>
+          <Text size="sm" dir="auto" style={{ overflowWrap: "anywhere" }}><InlineText text={numberedTitle(item)} /></Text>
         </Group>
       ))}
       <BoardProblem error={move.error} />
@@ -53,7 +57,7 @@ export const SequencePreview = ({ sequence, items, planRevision, change }: Reado
           {sequence.order.map((entry) => (
             <List.Item key={entry.itemId} data-testid="board-sequence-item" data-item={entry.itemId}>
               <Group gap="xs" wrap="wrap">
-                <Text size="sm" fw={600}><InlineText text={numberedTitle(entry)} /></Text>
+                <Text size="sm" fw={600} dir="auto" style={{ overflowWrap: "anywhere" }}><InlineText text={numberedTitle(entry)} /></Text>
                 {entry.after.length > 0 && <Text size="xs" c="dimmed">{t("board.sequence.waitsFor", { items: entry.after.join(", ") })}</Text>}
               </Group>
             </List.Item>
@@ -62,7 +66,7 @@ export const SequencePreview = ({ sequence, items, planRevision, change }: Reado
       )}
       {sequence.cycles.map((cycle) => (
         <Text key={cycle.join("|")} size="sm" c="red" data-testid="board-sequence-problem" data-flag="cycle">
-          {t("board.sequence.cycle", { items: [...cycle, cycle[0] ?? ""].join(" → ") })}
+          {t("board.sequence.cycle", { items: leftToRight([...cycle, cycle[0] ?? ""].join(" → ")) })}
         </Text>
       ))}
       {sequence.unmet.map((entry) => (

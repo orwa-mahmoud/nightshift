@@ -20,6 +20,7 @@ import { PlanInHandProvider, usePlanInHand } from "./assignments/context";
 import { PlanProblems, type ProblemPlace } from "./assignments/PlanProblems";
 import { Roster } from "./assignments/Roster";
 import { SeatSelect } from "./assignments/SeatPick";
+import { startSeatHint } from "./assignments/start-seat";
 import { Fold } from "./Fold";
 import { HooksMissing } from "./HooksMissing";
 import { ShiftSettings } from "./ShiftSettings";
@@ -93,10 +94,6 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
   const empty = plan.items.length === 0;
   const chosenSeat = seat ?? namedSeat;
   const chosen = chosenSeat === null ? null : seatOf(chosenSeat);
-  const hostHint = () => {
-    if (planSeat !== null) return t("start.hostFromPlan");
-    return t(projectSeat === null ? "start.hostHint" : "start.hostFromProject");
-  };
   // Left as it is, the agent keeps its effort, which no picker value carries.
   const go = (trustFolder: boolean) => { onStart({ ...(hasBranches ? branchArguments(branch, data) : {}), settings, ...(asked === null ? {} : { seat: asked }), ...(trustFolder ? { trustFolder } : {}) }); };
   return (
@@ -108,7 +105,7 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
             <Stack gap={4}>
               <SeatSelect
                 label={t("start.host")}
-                description={hostHint()}
+                description={t(startSeatHint(planSeat, projectSeat))}
                 choices={choices}
                 lines={withSaved(choices, [namedSeat], (value) => nameOf(startSeatOfChoice(value)))}
                 value={chosenSeat}

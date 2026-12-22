@@ -329,7 +329,8 @@
       "add": "Stage",
       "addTo": "Stage to add to {{name}}",
       "addStage": "Add the stage",
-      "followBoard": "Follow the board's stages"
+      "followBoard": "Follow the board's stages",
+      "pick": "Pick a stage"
     },
     "proposal": {
       "by": "Put on the board by {{by}}",
@@ -376,7 +377,8 @@
       },
       "to": "Participants",
       "orderedHint": "They answer in the order you pick them.",
-      "send": "Send the latest revision"
+      "send": "Send the latest revision",
+      "pick": "Pick who it goes to"
     },
     "compare": {
       "revision": "Revision {{number}}",
@@ -400,7 +402,9 @@
       "hint_other": "{{count}} proposals picked. The originals are set aside once combined.",
       "title": "Title of the combined proposal",
       "text": "Text of the combined proposal",
-      "go": "Combine"
+      "go": "Combine",
+      "another": "Pick one more proposal to combine it with.",
+      "mixed": "Only proposals of one kind are combined: ideas with ideas, sections with sections, whole plans with whole plans. Take out those of another kind."
     },
     "add": {
       "title": "Title",
@@ -458,7 +462,8 @@
         "removed": "Text removed above the items",
         "edited": "The text above the items edited"
       }
-    }
+    },
+    "councilUnread": "The council of this board could not be read, so its participants cannot be picked."
   },
   "new": {
     "label": "New plan",
@@ -1661,5 +1666,9 @@
     "seenHint": "Your rules stay as they are, and this notice returns when the built-in rules change again."
   },
   "itemCount_one": "{{count}} item",
-  "itemCount_other": "{{count}} items"
+  "itemCount_other": "{{count}} items",
+  "gone": {
+    "body": "This project has no plan waiting under this name. It may have been started as a shift, renamed or deleted.",
+    "openPlans": "Open the plans"
+  }
 }

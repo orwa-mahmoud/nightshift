@@ -1,7 +1,6 @@
-import { seatText } from "@contracts/agents";
 import { SHIFT_ERROR_CODES } from "@contracts/shifts";
-import type { Assignment, MisreadLine, Plan, PlanAgent, PlanRoles, Seat, SeatRole } from "@contracts/plans";
-import { ASSIGNMENT_ORIGINS, PLAN_PLACES, SEAT_ROLES } from "@contracts/plans";
+import type { Assignment, MisreadLine, Plan, PlanRoles, Seat, SeatRole } from "@contracts/plans";
+import { SEAT_ROLES } from "@contracts/plans";
 import { HTTP_STATUS } from "@contracts/api";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
@@ -36,11 +35,12 @@ import { AssignedAgents, assignedInAll } from "./assignments/AssignedAgents";
 import { PlanInHandProvider } from "./assignments/context";
 import { reviewerSaid } from "./assignments/lines";
 import { PlanProblems, type ProblemPlace, usePlanProblems } from "./assignments/PlanProblems";
-import { seatSaid } from "./assignments/said";
+import { planSeatOf } from "./assignments/start-seat";
 import { seatOfAgent } from "./assignments/use-words";
 import { ContractEditor, sectionOf } from "./ContractEditor";
 import { ItemEditor } from "./ItemEditor";
 import { ManagePlan } from "./ManagePlan";
+import { PlanGone } from "./PlanGone";
 import { PlanItemCard } from "./PlanItemCard";
 import { ProjectDefaults } from "./ProjectDefaults";
 import { PlanLacks, type PlanPart } from "./PlanLacks";
@@ -50,17 +50,6 @@ import { ShiftSettings } from "./ShiftSettings";
 import { StartDialog } from "./StartDialog";
 import { StartedUnwatched, type UnwatchedStart } from "./StartedUnwatched";
 import { WhoWorks } from "./WhoWorks";
-
-/**
- * The agent a plan's shift starts on, as a picker value: its Coordinator as it would work, so a
- * model its character prefers is the one shown, else the one its contract names for every item.
- */
-const mainOf = (plan: Plan | undefined, agents: readonly PlanAgent[] | undefined): string | null => {
-  const coordinator = agents?.find((agent) => agent.place === PLAN_PLACES.coordinator);
-  const named = coordinator === undefined || coordinator.host?.from === ASSIGNMENT_ORIGINS.project ? null : seatOfAgent(coordinator);
-  const seat = named ?? seatSaid(plan?.team.coordinator) ?? seatSaid(plan?.roles.builder);
-  return seat === null ? null : seatText(seat);
-};
 
 /** What stands in the way of who the plan names, above everything else it says; nothing when nothing does. */
 const ProblemsSection = ({ misread, onPick }: Readonly<{ misread: readonly MisreadLine[]; onPick: (place: ProblemPlace) => void }>) => {
@@ -215,7 +204,7 @@ export const PlanPage = () => {
       },
       isAvailable: () => plan.data !== undefined,
       run: async (args) => {
-        const named = textArgument(args.seat) || (mainOf(plan.data?.plan, assigned.data?.agents) ?? "");
+        const named = textArgument(args.seat) || (planSeatOf(plan.data?.plan, assigned.data?.agents) ?? "");
         const coordinator = named === "" ? (await readStartOptions(projectId, planKey)).coordinator : null;
         if (coordinator?.host === "") throw new Error("the project has no coordinator default; name the seat the shift starts on");
         const seat = withEffort(coordinator ?? startSeatOfChoice(named), args.effort);
@@ -226,13 +215,14 @@ export const PlanPage = () => {
         return result;
       },
     }),
-    [projectId, planKey, plan.data?.plan.name, mainOf(plan.data?.plan, assigned.data?.agents), startValues.join("|")],
+    [projectId, planKey, plan.data?.plan.name, planSeatOf(plan.data?.plan, assigned.data?.agents), startValues.join("|")],
   );
 
   const fullEntries = shown === undefined ? [] : [{ key: shown.key, title: shown.name, filePath: shown.path, render: () => <PlanView plan={shown} /> }];
 
   // A start moves the plan into its shift before the agent is up, so the plan can be gone while the window still waits, or has why the agent did not start.
-  const movedOn = plan.error instanceof ApiError && plan.error.status === HTTP_STATUS.notFound && (start.busy !== null || start.error !== null);
+  const isGone = plan.error instanceof ApiError && plan.error.status === HTTP_STATUS.notFound;
+  const movedOn = isGone && (start.busy !== null || start.error !== null);
   const openShifts = () => void navigate(projectTabPath(projectId, "shifts"));
   const openShift = (shiftId: string) => void navigate(projectShiftPath(projectId, shiftId));
   if (unwatched !== null) return <StartedUnwatched projectId={projectId} started={unwatched} onDone={() => { openShift(unwatched.shiftId); }} />;
@@ -248,6 +238,7 @@ export const PlanPage = () => {
       </Stack>
     );
   }
+  if (isGone) return <PlanGone projectId={projectId} planKey={planKey} />;
 
   return (
     <QueryState isPending={plan.isPending} error={plan.error} hasData={plan.data !== undefined} onRetry={() => void plan.refetch()}>
@@ -262,7 +253,7 @@ export const PlanPage = () => {
             opened={starting}
             onClose={() => { setStarting(false); }}
             plan={plan.data.plan}
-            planSeat={mainOf(plan.data.plan, assigned.data?.agents)}
+            planSeat={planSeatOf(plan.data.plan, assigned.data?.agents)}
             onPick={pickLine}
             choices={startChoices}
             busy={start.busy !== null}

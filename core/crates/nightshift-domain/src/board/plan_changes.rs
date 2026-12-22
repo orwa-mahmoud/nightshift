@@ -25,7 +25,8 @@ impl ChangeKind {
     }
 }
 
-/// One part of the plan that changed: an item by its id, or, with none, the part above its items.
+/// One part of the plan that changed: an item by its id, or its place while it has none; with
+/// neither, the part above its items.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlanChange {
     pub kind: ChangeKind,
@@ -36,7 +37,7 @@ pub struct PlanChange {
 /// What the part above the items is called in a change.
 pub const ABOVE_ITEMS: &str = "the plan above its items";
 
-/// An item's key across two texts: its id, or its number while it has none.
+/// An item's key across two texts: its id, or its place while it has none.
 pub(super) fn item_key(i: &PlanItem) -> String {
     i.id.clone().unwrap_or_else(|| i.number.to_string())
 }
@@ -79,7 +80,7 @@ pub fn changes(before: &str, after: &str) -> Vec<PlanChange> {
         if let Some(kind) = kind {
             out.push(PlanChange {
                 kind,
-                item: i.id.clone(),
+                item: Some(key),
                 title: i.title.clone(),
             });
         }
@@ -87,21 +88,22 @@ pub fn changes(before: &str, after: &str) -> Vec<PlanChange> {
     for i in was.items.iter().filter(|i| !new.contains_key(&item_key(i))) {
         out.push(PlanChange {
             kind: ChangeKind::Removed,
-            item: i.id.clone(),
+            item: Some(item_key(i)),
             title: i.title.clone(),
         });
     }
     out
 }
 
-/// The plan with the open item `id`'s whole block moved to place `to` among the open items, from
-/// 0; every other item, closed ones included, keeps its place. Every line of every block stays as
-/// written, save that an item called by its place is called by its new one where others wait for it.
-/// What stands between items stays where it was.
+/// The plan with the whole block of the open item `named`, by its id or its place while it has
+/// none, moved to place `to` among the open items, from 0; every other item, closed ones included,
+/// keeps its place. Every line of every block stays as written, save that an item called by its
+/// place is called by its new one where others wait for it. What stands between items stays where
+/// it was.
 ///
 /// # Errors
-/// No open item `id`, or a place past the open items.
-pub fn move_item(plan: &str, id: &str, to: usize) -> Result<String, String> {
+/// No such open item, or a place past the open items.
+pub fn move_item(plan: &str, named: &str, to: usize) -> Result<String, String> {
     let items = plan_records::plan("", plan, None).items;
     let open: Vec<usize> = (0..items.len())
         .filter(|&n| items[n].state == ItemState::Open)
@@ -109,8 +111,8 @@ pub fn move_item(plan: &str, id: &str, to: usize) -> Result<String, String> {
     let moving = open
         .iter()
         .copied()
-        .find(|&n| items[n].id.as_deref() == Some(id))
-        .ok_or_else(|| format!("the plan has no open item {id}"))?;
+        .find(|&n| item_key(&items[n]) == named)
+        .ok_or_else(|| format!("the plan has no open item {named}"))?;
     if to >= open.len() {
         return Err(format!(
             "the plan has {} open items; place {to} is past them",

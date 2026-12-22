@@ -12,12 +12,16 @@ import { changeBoard, refusalOf } from "./api";
 import { type BoardEdit, modeArgument, scopeArgument, STAGES, stageArgument, stagesArgument, stateArgument } from "./requests";
 import type { PlanParts } from "./target";
 
+/** The changes that write the plan, or start it as a shift. */
+const PLAN_CHANGES: ReadonlySet<BoardEdit["op"]> = new Set<BoardEdit["op"]>(["accept", "moveItem", "dispatch"]);
+
 /**
  * Sends one change to the board, made from the board revision the screen holds, and keeps the
  * board the answer carries: the board after the change, or the board as it stands when the change
- * was refused for being made from an older one. An accepted proposal changes the plan, and a
- * dispatch the runs, so those are read again too. `byPerson` marks the person's own click; a
- * dispatch without it is a representative's, weighed against the delegations.
+ * was refused for being made from an older one. A change that reaches the plan is done once the plan
+ * is read again, so the next one is made from the plan as it stands; a dispatch reads the shifts
+ * again too. `byPerson` marks the person's own click; a dispatch without it is a representative's,
+ * weighed against the delegations.
  */
 export const useBoardChange = (projectId: string, planKey: string) => {
   const queryClient = useQueryClient();
@@ -38,8 +42,8 @@ export const useBoardChange = (projectId: string, planKey: string) => {
       } finally {
         if (answered === null) void queryClient.invalidateQueries({ queryKey: key });
         else queryClient.setQueryData(key, answered);
-        if (edit.op === "accept") void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.plan(projectId, planKey) });
         if (edit.op === "dispatch") void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.shifts(projectId) });
+        if (PLAN_CHANGES.has(edit.op)) await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.plan(projectId, planKey) });
       }
     },
     [queryClient, projectId, planKey],
@@ -169,7 +173,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
 
   useAction(
     () => ({
-      descriptor: { key: "board.moveItem", kind: write, description: "Move one of the plan's open items to another place among the open items, by its item id. Its id, assignments and links stay as written and what waits for it still does; the proposed order then flags what the new place leaves unmet.", arguments: object({ itemId: { type: "string", description: "The item's id." }, to: { type: "number", minimum: 0, description: "The place it takes among the plan's open items, from 0." } }, ["itemId", "to"]) },
+      descriptor: { key: "board.moveItem", kind: write, description: "Move one of the plan's open items to another place among the open items. Its id, assignments and links stay as written and what waits for it still does; the proposed order then flags what the new place leaves unmet.", arguments: object({ itemId: { type: "string", description: "The item's id, or its place in the list from 1 while it has none." }, to: { type: "number", minimum: 0, description: "The place it takes among the plan's open items, from 0." } }, ["itemId", "to"]) },
       isAvailable: () => planRevision !== null,
       run: (args) => change({ op: "moveItem", itemId: requiredTextArgument(args, "itemId"), to: wholeNumberArgument(args, "to"), planRevision: needsPlan() }),
     }),
@@ -190,7 +194,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
       descriptor: {
         key: "board.combine",
         kind: write,
-        description: "Combine proposals into one new proposal; the originals are set aside.",
+        description: "Combine proposals of one scope into one new proposal; the originals are set aside.",
         ...nested({ ids: { type: "array", items: idArg, minItems: 2 }, title: { type: "string" }, text: { type: "string" } }, ["ids", "title", "text"]),
       },
       isAvailable: () => ids.length > 1,

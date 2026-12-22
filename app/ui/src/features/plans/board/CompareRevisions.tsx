@@ -10,6 +10,7 @@ import surfaces from "@shared/ui/surfaces.module.css";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { nameIn } from "../council/requests";
+import { titleText } from "../item-title";
 import { PositionBadge, positionOf } from "./PositionBadge";
 import { authorIn, disagrees, responsesTo } from "./requests";
 
@@ -26,7 +27,7 @@ const RevisionColumn = ({ proposal, number, planRevision, participants }: Readon
         {t("board.compare.byAt", { number, by: authorIn(participants, revision.by, t("council.entries.owner")), at: format.dateTime(revision.at) })}
         {revision.planRevision !== null && planRevision !== null && revision.planRevision !== planRevision && ` · ${t("board.compare.earlierPlan")}`}
       </Text>
-      <Text size="sm" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+      <Text size="sm" dir="auto" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
         <InlineText text={revision.text} />
       </Text>
       {responses.length === 0 ? (
@@ -69,10 +70,11 @@ export const CompareRevisions = ({ proposal, planRevision, participants }: Reado
           <Select
             size="xs"
             label={t(`board.compare.${side}`)}
-            aria-label={t(`board.compare.${side}Of`, { title: proposal.title })}
+            aria-label={t(`board.compare.${side}Of`, { title: titleText(proposal.title) })}
             data={numbers.map((value) => ({ value: String(value), label: t("board.compare.revision", { number: value }) }))}
             value={number === null ? null : String(number)}
             onChange={(value) => { choose(value === null ? null : Number(value)); }}
+            allowDeselect={false}
           />
           {number !== null && <RevisionColumn proposal={proposal} number={number} planRevision={planRevision} participants={participants} />}
         </Stack>

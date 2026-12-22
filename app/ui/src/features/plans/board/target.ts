@@ -1,4 +1,4 @@
-import type { Plan } from "@contracts/plans";
+import type { Plan, PlanItem } from "@contracts/plans";
 import type { Choice } from "@shared/ui/choices";
 import { itemLabel } from "../item-title";
 
@@ -8,9 +8,12 @@ export interface PlanParts {
   readonly items: Choice[];
 }
 
-/** The parts of a plan by what the board calls them: a heading as written, an item by its id, or its number while it has none. */
+/** What the board calls an item of the plan: its id, or its place in the list while it has none. */
+export const itemKey = (item: Pick<PlanItem, "id" | "number">): string => item.id ?? String(item.number);
+
+/** The parts of a plan by what the board calls them: a heading as written, an item by its key. */
 export const partsOf = (plan: Plan): PlanParts => {
-  const items = new Map(plan.items.map((item) => [item.id ?? String(item.number), itemLabel(item)]));
+  const items = new Map(plan.items.map((item) => [itemKey(item), itemLabel(item)]));
   const headings = new Set(plan.sections.map((section) => section.heading).filter((heading) => !items.has(heading)));
   return { headings: [...headings].map((heading) => ({ value: heading, label: heading })), items: [...items].map(([value, label]) => ({ value, label })) };
 };

@@ -105,7 +105,7 @@ export const BOARD_EDIT_MARKERS = { find: "<<<<<<< find", replace: "=======", en
 export const PLAN_CHANGE_KINDS = { added: "added", removed: "removed", edited: "edited" } as const;
 export type PlanChangeKind = (typeof PLAN_CHANGE_KINDS)[keyof typeof PLAN_CHANGE_KINDS];
 
-/** One part of the plan that changed: an item by its id, or, with none, the plan above its items. */
+/** One part of the plan that changed: an item by its id, or its place in the list while it has none; null for the plan above its items. */
 export interface PlanChange {
   readonly kind: PlanChangeKind;
   readonly itemId: string | null;
@@ -152,10 +152,11 @@ export type BoardChange =
   /** Accept: write the proposal's latest revision into the plan, from the plan revision named. */
   | { readonly op: "accept"; readonly id: string; readonly planRevision: string; readonly boardRevision: number }
   /**
-   * Move the plan's open item `itemId` to place `to` among the plan's open items, from 0, by rewriting
-   * the plan from the plan revision named: its whole block moves, every id, assignment and link stays
-   * as written, what waits for it still does, and closed items keep their places. The sequence
-   * preview after it flags any item now written before one it comes after.
+   * Move the plan's open item `itemId`, its id or its place in the list while it has none, to place
+   * `to` among the plan's open items, from 0, by rewriting the plan from the plan revision named: its
+   * whole block moves, every id, assignment and link stays as written, what waits for it still does,
+   * and closed items keep their places. The sequence preview after it flags any item now written
+   * before one it comes after.
    */
   | { readonly op: "moveItem"; readonly itemId: string; readonly to: number; readonly planRevision: string; readonly boardRevision: number }
   /** Combine proposals into one new proposal; the originals are set aside with a link to it. */

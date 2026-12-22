@@ -1278,6 +1278,21 @@ mod tests {
     }
 
     #[test]
+    fn an_item_without_an_id_is_moved_and_named_by_its_place() {
+        let plan = "# Punch List — n\n\n## Items\n\n- [ ] **Fetch.**\n\n- [ ] **Build.** <!-- id: b222 -->\n";
+        assert_eq!(
+            move_item(plan, "1", 1).expect("moved"),
+            "# Punch List — n\n\n## Items\n\n- [ ] **Build.** <!-- id: b222 -->\n\n- [ ] **Fetch.**\n"
+        );
+        let after = plan.replace("Fetch", "Fetch twice");
+        let got: Vec<(ChangeKind, Option<String>)> = changes(plan, &after)
+            .into_iter()
+            .map(|c| (c.kind, c.item))
+            .collect();
+        assert_eq!(got, [(ChangeKind::Edited, Some("1".into()))]);
+    }
+
+    #[test]
     fn an_idea_joins_a_plan_whose_titles_carry_no_numbers_without_one() {
         let plan = "# Punch List — n\n\n## Items\n\n- [ ] **Fetch.** <!-- id: f111 -->\n  - Verify: it is there.\n";
         let mut board = Board::default();

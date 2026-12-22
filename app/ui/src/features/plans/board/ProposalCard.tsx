@@ -8,8 +8,9 @@ import surfaces from "@shared/ui/surfaces.module.css";
 import { IconArrowDown, IconArrowUp } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { nameIn, oneOf, recipientsOf } from "../council/requests";
+import { isPresent, nameIn, oneOf, recipientsOf } from "../council/requests";
 import { RecipientPicker } from "../council/RecipientPicker";
+import { titleText } from "../item-title";
 
 import { BoardProblem } from "./BoardProblem";
 import { CompareRevisions } from "./CompareRevisions";
@@ -34,7 +35,8 @@ const RouteForm = ({ board, proposal, participants, change }: Readonly<{ board: 
   const [mode, setMode] = useState<RouteMode>(ROUTE_MODES.independent);
   const call = usePendingCall("board.route");
   if (board.councilId === null) return <Text size="xs" c="dimmed">{t("board.route.alone")}</Text>;
-  const place = { title: proposal.title };
+  if (participants.length > 0 && !participants.some(isPresent)) return <Text size="xs" c="dimmed">{t("council.composer.nobody")}</Text>;
+  const place = { title: titleText(proposal.title) };
   return (
     <Stack gap="xs" data-testid="board-route">
       <Group grow align="flex-end">
@@ -45,6 +47,8 @@ const RouteForm = ({ board, proposal, participants, change }: Readonly<{ board: 
           data={STAGES.map((value) => ({ value, label: t(`board.stages.${value}`) }))}
           value={stage}
           onChange={(value) => { setStage(oneOf(STAGES, value)); }}
+          placeholder={t("board.workflow.pick")}
+          allowDeselect={false}
         />
         <Select
           size="xs"
@@ -56,7 +60,7 @@ const RouteForm = ({ board, proposal, participants, change }: Readonly<{ board: 
           allowDeselect={false}
         />
       </Group>
-      <RecipientPicker participants={participants} groups={false} label={t("board.route.to")} description={mode === ROUTE_MODES.ordered ? t("board.route.orderedHint") : undefined} value={picked} onChange={setPicked} />
+      <RecipientPicker participants={participants} groups={false} label={t("board.route.to")} placeholder={t("board.route.pick")} description={mode === ROUTE_MODES.ordered ? t("board.route.orderedHint") : undefined} value={picked} onChange={setPicked} />
       <Button
         size="xs"
         style={{ alignSelf: "flex-start" }}
@@ -74,27 +78,44 @@ const RouteForm = ({ board, proposal, participants, change }: Readonly<{ board: 
   );
 };
 
-/** A new revision of the proposal's text; the earlier ones stay to compare. */
-const ReviseForm = ({ proposal, change, onDone }: Readonly<{ proposal: Proposal; change: BoardChanger; onDone: () => void }>) => {
+/** A new revision of the proposal's text, from its latest one; the earlier ones stay to compare. */
+const ReviseForm = ({ proposal, draft, onDraft, change, onDone }: Readonly<{
+  proposal: Proposal;
+  /** What the person typed and did not save yet; null while the latest revision stands as it is. */
+  draft: string | null;
+  onDraft: (text: string | null) => void;
+  change: BoardChanger;
+  onDone: () => void;
+}>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const [text, setText] = useState(latestRevision(proposal)?.text ?? "");
+  const latest = latestRevision(proposal)?.text ?? "";
+  const text = draft ?? latest;
   const call = usePendingCall("board.revise");
-  const unchanged = text.trim() === "" || text === latestRevision(proposal)?.text;
+  const unchanged = text.trim() === "" || text === latest;
+  const save = () => {
+    void call.run(() => change({ op: "revise", id: proposal.id, text })).then((done) => {
+      if (!done) return;
+      onDraft(null);
+      onDone();
+    });
+  };
   return (
-    <Stack gap="xs">
-      <Textarea label={t("board.revise.label")} aria-label={t("board.revise.labelOf", { title: proposal.title })} value={text} onChange={(event) => { setText(event.currentTarget.value); }} autosize minRows={3} />
-      <Group gap="xs">
-        <Button size="xs" disabled={unchanged} loading={call.pending} onClick={() => { void call.run(() => change({ op: "revise", id: proposal.id, text })).then((done) => { if (done) onDone(); }); }}>
-          {t("board.revise.save")}
-        </Button>
-        {writtenAsEdits(proposal.scope) && (
-          <Button size="xs" variant="subtle" onClick={() => { setText(withEditBlock(text)); }}>
-            {t("board.add.editBlock")}
+    <form onSubmit={(event) => { event.preventDefault(); if (!unchanged) save(); }}>
+      <Stack gap="xs">
+        <Textarea label={t("board.revise.label")} aria-label={t("board.revise.labelOf", { title: titleText(proposal.title) })} value={text} onChange={(event) => { onDraft(event.currentTarget.value); }} autosize minRows={3} dir="auto" />
+        <Group gap="xs">
+          <Button type="submit" size="xs" disabled={unchanged} loading={call.pending}>
+            {t("board.revise.save")}
           </Button>
-        )}
-      </Group>
-      <BoardProblem error={call.error} />
-    </Stack>
+          {writtenAsEdits(proposal.scope) && (
+            <Button size="xs" variant="subtle" onClick={() => { onDraft(withEditBlock(text)); }}>
+              {t("board.add.editBlock")}
+            </Button>
+          )}
+        </Group>
+        <BoardProblem error={call.error} />
+      </Stack>
+    </form>
   );
 };
 
@@ -119,6 +140,8 @@ export const ProposalCard = ({ board, proposal, participants, parts, change, ear
 }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const [panel, setPanel] = useState<Panel | null>(null);
+  /** The revision being written, kept while its panel is closed. */
+  const [draft, setDraft] = useState<string | null>(null);
   const call = usePendingCall("board.proposal");
   const latest = latestRevision(proposal);
   const parted = proposal.disagreement;
@@ -126,13 +149,15 @@ export const ProposalCard = ({ board, proposal, participants, parts, change, ear
   const answers = latestAnswers(proposal);
   const inFlight = proposal.routes.filter((route) => route.waiting.length > 0);
   const combinedInto = proposal.combinedInto === null ? null : (board.proposals.find((other) => other.id === proposal.combinedInto)?.title ?? proposal.combinedInto);
-  const place = { title: proposal.title };
+  const title = titleText(proposal.title);
+  const place = { title };
   const aboutOf = (target: string): string => {
     const name = parts === null ? target : partName(parts, target);
     return name === null ? t("board.proposal.targetGone", { target }) : t("board.proposal.target", { target: name });
   };
   const onTheBoard = proposal.state === PROPOSAL_STATES.open || proposal.state === PROPOSAL_STATES.later;
-  const run = (send: () => Promise<unknown>) => { void call.run(send); };
+  /** One change at a time: each is made from the board the one before it left. */
+  const run = (send: () => Promise<unknown>) => { if (!call.pending) void call.run(send); };
   const toggle = (next: Panel) => { setPanel(panel === next ? null : next); };
   return (
     <Paper p="sm" radius="md" className={surfaces.solid} data-testid="board-proposal" data-proposal={proposal.id} data-state={proposal.state} data-flag={parted ? "disagrees" : undefined}>
@@ -141,7 +166,7 @@ export const ProposalCard = ({ board, proposal, participants, parts, change, ear
           <Group gap="xs" wrap="nowrap" align="flex-start" style={{ flex: "1 1 12rem", minInlineSize: 0 }}>
             {onSelect !== undefined && <Checkbox aria-label={t("board.combine.pick", place)} checked={selected === true} onChange={(event) => { onSelect(event.currentTarget.checked); }} mt={2} />}
             <Stack gap={2} style={{ minInlineSize: 0 }}>
-              <Text fw={600} size="sm" style={{ overflowWrap: "anywhere" }}>
+              <Text fw={600} size="sm" dir="auto" style={{ overflowWrap: "anywhere" }}>
                 <InlineText text={proposal.title} />
               </Text>
               <Text size="xs" c="dimmed">
@@ -168,7 +193,7 @@ export const ProposalCard = ({ board, proposal, participants, parts, change, ear
           </Group>
         </Group>
         {latest !== null && (
-          <Text size="sm" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }} data-testid="board-proposal-text">
+          <Text size="sm" dir="auto" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }} data-testid="board-proposal-text">
             <InlineText text={latest.text} />
           </Text>
         )}
@@ -189,7 +214,7 @@ export const ProposalCard = ({ board, proposal, participants, parts, change, ear
             {proposal.saved.holds ? t("board.proposal.savedHolds") : t("board.proposal.savedMissing", { missing: proposal.saved.missing.join("; ") })}
           </Text>
         )}
-        {combinedInto !== null && <Text size="xs" c="dimmed">{t("board.proposal.combinedInto", { title: combinedInto })}</Text>}
+        {combinedInto !== null && <Text size="xs" c="dimmed">{t("board.proposal.combinedInto", { title: titleText(combinedInto) })}</Text>}
         <Group gap="xs">
           {onTheBoard && (
             <Button size="compact-xs" disabled={board.planRevision === null} loading={call.pending} onClick={() => { const planRevision = board.planRevision; if (planRevision !== null) run(() => change({ op: "accept", id: proposal.id, planRevision })); }}>
@@ -221,13 +246,13 @@ export const ProposalCard = ({ board, proposal, participants, parts, change, ear
           ))}
         </Group>
         {/* A new revision answers what refused the one before it. */}
-        {panel === PANELS.revise && <ReviseForm proposal={proposal} change={change} onDone={call.clear} />}
+        {panel === PANELS.revise && <ReviseForm proposal={proposal} draft={draft} onDraft={setDraft} change={change} onDone={call.clear} />}
         {panel === PANELS.route && <RouteForm board={board} proposal={proposal} participants={participants} change={change} />}
         {panel === PANELS.compare && <CompareRevisions proposal={proposal} planRevision={board.planRevision} participants={participants} />}
         {panel === PANELS.workflow && (
           <WorkflowEditor
             stages={stagesOf(board, proposal)}
-            name={proposal.title}
+            name={title}
             follows={proposal.workflow === null}
             onChange={(stages) => { run(() => change({ op: "workflow", id: proposal.id, stages })); }}
             onFollow={() => { run(() => change({ op: "workflow", id: proposal.id, stages: null })); }}
