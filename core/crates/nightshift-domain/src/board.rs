@@ -247,6 +247,14 @@ impl Proposal {
         let said: BTreeSet<bool> = last.values().filter_map(|a| *a).collect();
         said.len() > 1
     }
+
+    /// Puts it in `state`; one that is not set aside any more stands for itself again.
+    fn now(&mut self, state: State) {
+        self.state = state;
+        if state != State::SetAside {
+            self.combined_into = None;
+        }
+    }
 }
 
 /// The approval of one plan revision for launch, with the plan as it was then.
@@ -515,9 +523,7 @@ impl Board {
             plan_revision: made.plan_revision.clone(),
             at: made.at.clone(),
         });
-        if p.state != State::Open {
-            p.state = State::Open;
-        }
+        p.now(State::Open);
         Ok(())
     }
 
@@ -536,11 +542,7 @@ impl Board {
                 p.title
             )));
         }
-        p.state = state;
-        // One that is not set aside any more stands for itself again.
-        if state != State::SetAside {
-            p.combined_into = None;
-        }
+        p.now(state);
         Ok(())
     }
 
@@ -650,7 +652,7 @@ impl Board {
         let revision = p.latest().map_or(0, |r| r.number);
         p.stage = Some(stage);
         if p.state == State::Later {
-            p.state = State::Open;
+            p.now(State::Open);
         }
         p.routes.push(Route {
             stage,
@@ -720,7 +722,7 @@ impl Board {
     ) -> Result<(), Refusal> {
         let at = self.find(id)?;
         let p = &mut self.proposals[at];
-        p.state = State::Accepted;
+        p.now(State::Accepted);
         p.accepted_revision = Some(plan_revision.to_owned());
         p.item = item;
         self.revision += 1;
@@ -811,12 +813,13 @@ impl Proposal {
                 .map(|n| n.as_str().map(str::to_owned))
                 .collect()
         };
+        let state = State::of(&s("state")?)?;
         Some(Self {
             id: s("id")?,
             title: s("title")?,
             scope: Scope::of(&s("scope")?)?,
             target: s("target"),
-            state: State::of(&s("state")?)?,
+            state,
             stage: s("stage").as_deref().and_then(Stage::of),
             by: s("by")?,
             revisions: list("revisions")?
@@ -867,7 +870,8 @@ impl Proposal {
             position: usize::try_from(v.get("position")?.as_u64()?).ok()?,
             accepted_revision: s("acceptedRevision"),
             item: s("itemId"),
-            combined_into: s("combinedInto"),
+            // Only one set aside is part of another.
+            combined_into: s("combinedInto").filter(|_| state == State::SetAside),
         })
     }
 }
@@ -1222,6 +1226,10 @@ mod tests {
             .unwrap_err()
             .contains("no open item"));
         assert!(move_item(plan, "b222", 3)
+            .unwrap_err()
+            .contains("past them"));
+    }
+
     #[test]
     fn an_item_called_by_its_place_is_still_waited_for_once_it_moves() {
         let plan = "# Punch List — n\n\n## Items\n\n- [ ] **Fetch.** <!-- id: f111 -->\n\n- [ ] **Build.** <!-- id: b222 -->\n\n- [ ] **Unnamed.**\n\n- [ ] **Also unnamed.**\n\n- [ ] **Ship.** <!-- id: s333 -->\n  - After items 1 and 2.\n";
@@ -1260,10 +1268,13 @@ mod tests {
             board.proposal("b").unwrap().combined_into.as_deref(),
             Some("c")
         );
-    }
-
-            .unwrap_err()
-            .contains("past them"));
+        // Kept open while still marked, it reads as standing for itself.
+        let mut kept = board.to_json();
+        kept["proposals"][1]["state"] = json!("open");
+        let read = Board::from_json(&kept).expect("it reads");
+        assert_eq!(read.proposal("b").unwrap().combined_into, None);
+        board.revise("b", "two again", &made("b")).expect("revised");
+        assert_eq!(board.proposal("b").unwrap().combined_into, None);
     }
 
     #[test]
