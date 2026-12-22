@@ -64,9 +64,7 @@ const Profiles = ({ catalog, catalogs, projects }: Readonly<{ catalog: Catalog; 
           entry={entry}
           catalogs={catalogs}
           projects={projects}
-          busy={change.isPending}
           asked={entry.key === asked}
-          onChange={(run) => { change.mutate(run); }}
           onEdit={() => { setEditing(entry.key); }}
           onCopy={() => {
             setFrom(entry.key);
@@ -74,7 +72,6 @@ const Profiles = ({ catalog, catalogs, projects }: Readonly<{ catalog: Catalog; 
           }}
         />
       ))}
-      <Refusal error={change.error} />
       <form onSubmit={(event) => { event.preventDefault(); if (key !== "" && !isTaken) make(); }}>
         <Group align="flex-end" gap="sm" wrap="wrap">
           <TextInput ref={nameField} label={t("profiles.newName")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} error={isTaken ? t("profiles.taken") : undefined} dir="auto" />
@@ -84,6 +81,7 @@ const Profiles = ({ catalog, catalogs, projects }: Readonly<{ catalog: Catalog; 
           </Button>
         </Group>
       </form>
+      <Refusal error={change.error} />
       {editing !== null && <ProfileDialog profileKey={editing} catalog={catalog} catalogs={catalogs} onChange={(run) => { change.mutate(run); }} onClose={() => { setEditing(null); }} />}
     </Stack>
   );

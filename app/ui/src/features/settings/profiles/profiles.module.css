@@ -1,3 +1,8 @@
+/* Scrolled to, a card keeps clear of the bar above it. */
+.card {
+  scroll-margin-top: var(--mantine-spacing-md);
+}
+
 /* The profile the address names is outlined, so the eye finds it among the others. */
 .card[data-asked="true"] {
   border-color: var(--mantine-primary-color-filled);

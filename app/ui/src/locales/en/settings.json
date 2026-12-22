@@ -274,7 +274,7 @@
     "missing": "{{name}} is no longer in the catalog, so the recommended one is used.",
     "deleteBody": "The profile is removed. The templates it names stay.",
     "deleteReplaced": "Your version is removed, and the one that comes with Nightshift is used again.",
-    "deleteUsed": "Used by {{projects}}. After this they have no profile chosen."
+    "deleteUsed": "Used by {{projects}}. No profile is chosen there afterwards."
   },
   "project": {
     "title": "What a project's shifts start from",

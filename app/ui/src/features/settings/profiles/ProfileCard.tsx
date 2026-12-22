@@ -2,6 +2,7 @@ import { CATALOG_ACTIONS, CATALOG_SCOPES, PERMISSION_WORDS, PROFILE_PERMISSIONS,
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Badge, Checkbox, Group, Menu, Paper, SegmentedControl, Select, SimpleGrid, Stack, Text } from "@mantine/core";
 import type { FactOption } from "@shared/catalogs/EntryForm";
+import { Refusal } from "@shared/catalogs/Refusal";
 import { scopeOf } from "@shared/catalogs/scopes";
 import { SourceBadge } from "@shared/catalogs/SourceBadge";
 import { InlineText } from "@shared/markdown/InlineText";
@@ -9,7 +10,7 @@ import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import { IconCopy, IconDots, IconEye, IconEyeOff, IconPencil, IconTrash } from "@tabler/icons-react";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { changeProfiles, chooseFor, deleteProfile, saveProfile } from "./api";
+import { changeProfiles, chooseFor, deleteProfile, saveProfile, useProfileChange } from "./api";
 import classes from "./profiles.module.css";
 
 const ICON = 14;
@@ -29,16 +30,19 @@ interface Props {
   readonly entry: CatalogEntry;
   readonly catalogs: readonly Catalog[];
   readonly projects: readonly ProfileUse[];
-  readonly busy: boolean;
   /** The address names this profile, so the page goes to it. */
   readonly asked: boolean;
-  readonly onChange: (run: () => Promise<unknown>) => void;
   readonly onEdit: () => void;
   readonly onCopy: () => void;
 }
 
+type MenuProps = Pick<Props, "entry" | "projects" | "onEdit" | "onCopy"> & {
+  readonly busy: boolean;
+  readonly onChange: (run: () => Promise<unknown>) => void;
+};
+
 /** What a person can do with a profile besides choosing its parts. One that ships with Nightshift cannot be deleted. */
-const ProfileMenu = ({ entry, projects, busy, onChange, onEdit, onCopy }: Readonly<Omit<Props, "catalogs" | "asked">>) => {
+const ProfileMenu = ({ entry, projects, busy, onChange, onEdit, onCopy }: Readonly<MenuProps>) => {
   const { t } = useTranslation(NAMESPACES.settings);
   const { t: tCatalogs } = useTranslation(NAMESPACES.catalogs);
   const [deleting, setDeleting] = useState(false);
@@ -88,11 +92,14 @@ const ProfileMenu = ({ entry, projects, busy, onChange, onEdit, onCopy }: Readon
 };
 
 /** One profile: its parts, its permissions and the projects that use it. The parts of one that ships with Nightshift are read, and a copy can change them. */
-export const ProfileCard = ({ entry, catalogs, projects, busy, asked, onChange, onEdit, onCopy }: Readonly<Props>) => {
+export const ProfileCard = ({ entry, catalogs, projects, asked, onEdit, onCopy }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.settings);
   const { t: tCatalogs } = useTranslation(NAMESPACES.catalogs);
+  const change = useProfileChange();
+  const busy = change.isPending;
+  const onChange = (run: () => Promise<unknown>) => { change.mutate(run); };
   const own = scopeOf(entry.source) !== null;
-  const goTo = useCallback((card: HTMLElement | null) => { if (asked) card?.scrollIntoView({ block: "center" }); }, [asked]);
+  const goTo = useCallback((card: HTMLElement | null) => { if (asked) card?.scrollIntoView({ block: "start" }); }, [asked]);
   const save = (fact: string, value: string) => {
     onChange(() => saveProfile(entry.key, entry.title, entry.description, { [fact]: value }));
   };
@@ -112,24 +119,24 @@ export const ProfileCard = ({ entry, catalogs, projects, busy, asked, onChange, 
       <Stack gap="sm">
         <Group justify="space-between" wrap="nowrap" align="flex-start">
           <Stack gap={0} miw={0}>
-            <Text fw={600} dir="auto">
-              {entry.title}
-            </Text>
+            <Group gap="xs">
+              <Text fw={600} dir="auto">
+                {entry.title}
+              </Text>
+              <SourceBadge entry={entry} />
+              {entry.hiddenFor.map((scope) => (
+                <Badge key={scope} size="xs" variant="outline" color="orange">
+                  {tCatalogs(`hiddenFor.${scope}`)}
+                </Badge>
+              ))}
+            </Group>
             {entry.description !== "" && (
               <Text size="sm" c="dimmed" dir="auto">
                 <InlineText text={entry.description} />
               </Text>
             )}
           </Stack>
-          <Group gap="xs" wrap="nowrap">
-            {entry.hiddenFor.map((scope) => (
-              <Badge key={scope} size="xs" variant="outline" color="orange">
-                {tCatalogs(`hiddenFor.${scope}`)}
-              </Badge>
-            ))}
-            <SourceBadge entry={entry} />
-            <ProfileMenu entry={entry} projects={projects} busy={busy} onChange={onChange} onEdit={onEdit} onCopy={onCopy} />
-          </Group>
+          <ProfileMenu entry={entry} projects={projects} busy={busy} onChange={onChange} onEdit={onEdit} onCopy={onCopy} />
         </Group>
         {own ? (
           <>
@@ -208,6 +215,7 @@ export const ProfileCard = ({ entry, catalogs, projects, busy, asked, onChange, 
             ))}
           </Group>
         )}
+        <Refusal error={change.error} />
         {!own && (
           <Text size="xs" c="dimmed">
             {t("profiles.shipped")}
