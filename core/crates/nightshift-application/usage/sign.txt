@@ -8,9 +8,10 @@ ns sign — record an attributed action, bound to the revision of the record it 
 A target is plan:<key>, item:<id>, file:<path in the workspace> or action:<id>. The revision is the
 plan's for a plan or its item, a SHA-256 of the file otherwise; --revision refuses when the record
 moved since you read it. With no --agent-session or --unsigned, your own device key signs, and only
-after you type yes in a terminal. An agent signs with the key its grant gave its session, within
-the grant. --unsigned records an ordinary unsigned action, refused for an action the rules'
-signing.require names. Recording the same --action-id again changes nothing.
+after you type yes in a terminal. An agent signs with a key a grant gave its session, within that
+grant; an agent the app started signs as its conversation and needs no --agent-session. --unsigned
+records an ordinary unsigned action, refused for an action the rules' signing.require names.
+Recording the same --action-id again changes nothing.
 
 Prints: recorded|already <actionId> signed|unsigned <revision>   (--json: the payload)
 Exit: 0 recorded · 1 usage or a failure · 2 refused

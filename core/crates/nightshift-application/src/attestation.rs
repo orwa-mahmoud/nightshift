@@ -567,6 +567,9 @@ fn revision(ctx: &Context<'_>, req: &ActionRequest) -> Done<String> {
     Ok(req.revision.clone().unwrap_or_default())
 }
 
+/// The key of a grant in this project that lets `session` sign `action` now. A session may hold
+/// several, each for its own actions and until its own end; with none that does, the reason is the
+/// last one's.
 fn agent_key(
     ctx: &Context<'_>,
     read: &Read,
@@ -574,20 +577,32 @@ fn agent_key(
     action: &str,
     at: i64,
 ) -> Done<HeldKey> {
-    let key = held(ctx)?
-        .into_iter()
-        .find(|h| h.kind == KeyKind::Agent && h.session.as_deref() == Some(session))
-        .ok_or_else(|| {
-            AttestError::Refused(format!(
-                "no grant gave session {session} a key; the person grants one with ns keys grant"
-            ))
-        })?;
-    let listed = roster_key(read, &key.key_id)?;
-    if listed.revoked_by(at) {
-        return Err(AttestError::Refused(format!(
-            "session {session}'s grant was revoked"
-        )));
+    let mut refusal = format!(
+        "no grant in this project gave session {session} a key; the person grants one on the app's signatures page or with ns keys grant"
+    );
+    for key in held(ctx)? {
+        if key.kind != KeyKind::Agent || key.session.as_deref() != Some(session) {
+            continue;
+        }
+        // A key no entry of this roster names is another project's.
+        let Some(listed) = read.roster.key(&key.key_id) else {
+            continue;
+        };
+        if listed.revoked_by(at) {
+            refusal = format!("session {session}'s grant was revoked");
+            continue;
+        }
+        let Authority { held, reason } = granted(listed, session, action, at);
+        if held {
+            return Ok(key);
+        }
+        refusal = reason;
     }
+    Err(AttestError::Refused(refusal))
+}
+
+/// Whether the grant behind `listed` lets `session` sign `action` at `at`.
+fn granted(listed: &Key, session: &str, action: &str, at: i64) -> Authority {
     let probe = Payload {
         action: action.to_owned(),
         action_id: String::new(),
@@ -607,11 +622,7 @@ fn agent_key(
         }),
         key_id: None,
     };
-    let Authority { held, reason } = domain::authority(&probe, listed, at);
-    if !held {
-        return Err(AttestError::Refused(reason));
-    }
-    Ok(key)
+    domain::authority(&probe, listed, at)
 }
 
 /// Record an action, signed as `signer` says. A person signs with one of their own trusted

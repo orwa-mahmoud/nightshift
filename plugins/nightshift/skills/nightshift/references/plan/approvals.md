@@ -29,3 +29,6 @@ a line written without a name as `unknown`. A record gates nothing.
   its signature verifies, and report what you find: an unsigned line may not be who it says.
 - An owner who wants signed records sets their key up with `ns keys` and signs with `ns sign`; `ns dispute`
   contests an action somebody recorded. Each says how with `--help`.
+- An owner may grant an agent's conversation a key for named actions, such as `plan.approved`. That
+  agent signs those itself with `ns sign`; a refusal names what no grant covers, and only the owner
+  widens it.

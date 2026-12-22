@@ -62,6 +62,29 @@ describe("attributed actions over HTTP", () => {
     await removeFolder(root);
   });
 
+  it("lets a conversation's agent sign what any of its grants from the app covers, and nothing else", async () => {
+    await change({ op: "register", label: "laptop", person: "alice" });
+    const grant = (actions: readonly string[]) => change({ op: "grant", agentSession: "chat-1", actions, until: null });
+    const sign = (action: string) =>
+      nsExit(["sign", "--action", action, "--target", "plan:night", "--outcome", "done", "--shift", "night"], { cwd: project, env: { ...env(), NIGHTSHIFT_CHAT: "chat-1" } });
+
+    const ungranted = await sign("plan.approved");
+    expect(ungranted.code).toBe(2);
+    expect(ungranted.stderr).toContain("chat-1");
+
+    for (const action of ["plan.proposed", "plan.approved", "plan.started"]) expect((await grant([action])).status).toBe(HTTP_STATUS.ok);
+    const [first] = (await keys()).keys.filter((k) => k.grant?.actions.includes("plan.proposed"));
+    expect((await change({ op: "revoke", keyId: first?.keyId })).status).toBe(HTTP_STATUS.ok);
+
+    for (const action of ["plan.approved", "plan.started"]) {
+      const signed = await sign(action);
+      expect(signed.code, signed.stderr).toBe(0);
+    }
+    for (const action of ["plan.proposed", "plan.reviewed"]) expect((await sign(action)).code).toBe(2);
+    const signed = (await verified()).actions.filter((a) => a.payload.agent?.sessionId === "chat-1");
+    expect(signed.map((a) => [a.payload.action, a.verification, a.authority?.held]).sort()).toEqual([["plan.approved", "verified", true], ["plan.started", "verified", true]]);
+  });
+
   it("changes keys only on the person's own click, and the screens, the command line and the alerts agree", async () => {
     for (const headers of [{}, { [PERSON_CLICK_HEADER]: "1" }, FROM_THE_APP]) {
       const refused = await change({ op: "register", label: "laptop", person: "alice" }, headers);
