@@ -322,6 +322,8 @@ describe("the catalogs page", () => {
     fireEvent.click(view.getByRole("button", { name: "Start a hunt from it" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Hunt from Tidy" }));
     await waitFor(() => { expect(dialog.getByRole("combobox", { name: "Project" })).toHaveValue("harbor"); });
+    // It waits for the agents to say which of them can run it.
+    await waitFor(() => { expect(dialog.getByRole("button", { name: "Start the conversation" })).toBeEnabled(); });
     fireEvent.click(dialog.getByRole("button", { name: "Start the conversation" }));
     await waitFor(() => { expect(sent).toEqual([{ host: "claude", purpose: "plan", projectId: PROJECT }, { text: expect.stringMatching(/Hunt.*`tidy`/) as string }]); });
     expect(await view.findByRole("status")).toBeInTheDocument();

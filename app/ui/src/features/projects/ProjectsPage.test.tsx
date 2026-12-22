@@ -379,6 +379,7 @@ describe("the projects screen", () => {
       await userEvent.click(within(dialog).getByRole("button", { name: "Delete its Nightshift files" }));
       expect(await within(dialog).findByTestId("removal-left")).toHaveTextContent(left);
       expect(screen.queryByTestId("projects-notice")).toBeNull();
+      await waitFor(() => { expect(within(dialog).getByRole("button", { name: "Delete what is left" })).toBeEnabled(); });
       await userEvent.click(within(dialog).getByRole("button", { name: "Delete what is left" }));
       await waitFor(() => { expect(posts).toHaveLength(2); });
       expect(posts[1]).toEqual(posts[0]);
@@ -556,6 +557,7 @@ describe("the projects screen", () => {
       await waitFor(() => { expect(posts).toEqual([{ url: PROJECT_PATHS.setup, body: { projectId: "p1" } }]); });
       await userEvent.clear(folder);
       await userEvent.type(folder, "night-notes");
+      await waitFor(() => { expect(within(dialog).getByRole("button", { name: "Set up" })).toBeEnabled(); });
       await userEvent.click(within(dialog).getByRole("button", { name: "Set up" }));
       await waitFor(() => { expect(posts).toContainEqual({ url: PROJECT_PATHS.setup, body: { projectId: "p1", recordsFolder: "night-notes" } }); });
     });

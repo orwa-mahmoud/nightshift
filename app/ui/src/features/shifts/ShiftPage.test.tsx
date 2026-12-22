@@ -2,8 +2,10 @@ import type { ShiftDetail } from "@contracts/shifts";
 import { DIFF_PROBLEMS, ITEM_STATES, MESSAGE_SENDERS, RECEIPT_KINDS, SHIFT_PLACES, AGENT_ROLES, SHIFT_STATES, WAITING_CHANGES } from "@contracts/shifts";
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import { PERSON_CLICK_HEADER } from "@contracts/delegation";
+import { PLAN_PATHS } from "@contracts/plans";
 import type { TimelineEvent } from "@contracts/timeline";
 import { LEAVE_REASONS, TIMELINE_KINDS } from "@contracts/timeline";
+import { fillPath } from "@shared/api/paths";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -11,6 +13,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
 import { stubFetch } from "../../../test/fetch-stub";
+import { ruleSetting } from "../../../test/rule-settings";
 import { SHIFTS_PAGE_PATHS } from "./paths";
 import { ShiftPage } from "./ShiftPage";
 
@@ -165,6 +168,7 @@ describe("the shift page", () => {
         return json({ outcome: "waiting", shiftId: "tidy-logs" });
       }
       if (url.endsWith("/shifts/tidy-logs")) return json({ ...SHIFT, waitingChanges: waiting });
+      if (url === fillPath(PLAN_PATHS.settings, { projectId: "p1" })) return json({ settings: [ruleSetting("elevation.daemons.policy", { kind: "choice", choices: ["allow", "deny"], value: "deny" })], first: [], ended: false });
       return new Response(null, { status: 204 });
     });
     const catalog = start();
@@ -177,7 +181,7 @@ describe("the shift page", () => {
     expect(asked).toEqual([{ url: "/api/projects/p1/shifts/tidy-logs/rule", body: { rule: "elevation.daemons.policy", scope: "shift", value: "allow" }, person: false }]);
     const card = await screen.findByTestId("waiting-changes");
     // The setting and its value as the settings call them.
-    expect(card).toHaveTextContent('Set "Background services" to "Yes" for this shift only');
+    await waitFor(() => { expect(card).toHaveTextContent('Set "Background services" to "Yes" for this shift only'); });
 
     const byAgent = await catalog.execute({ key: "shift.change.answer", args: { changeId: "c1", accept: true }, idempotencyKey: "agent-2" });
     expect(byAgent.status).toBe("rejected");

@@ -146,7 +146,7 @@ describe("a project's drafts", () => {
     await userEvent.click((await card(LAMP)).getByRole("button", { name: "More actions: Fix the lamp" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
     const editor = within(await screen.findByTestId("draft-editor"));
-    expect(editor.getByText("A draft that is gone")).toBeInTheDocument();
+    expect(editor.getAllByText("A draft that is gone")).not.toHaveLength(0);
     await userEvent.click(editor.getByRole("combobox", { name: /Waits for/ }));
     expect(await screen.findByRole("option", { name: "Dim the hall" })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: GLOW.title })).toBeNull();

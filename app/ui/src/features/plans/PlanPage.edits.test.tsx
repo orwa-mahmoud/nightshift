@@ -170,7 +170,7 @@ describe("writing a plan on its page", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Start this plan" }));
     await userEvent.click(within(await screen.findByTestId("start-dialog")).getByRole("button", { name: "Change: How the shift works" }));
     const settings = await screen.findByTestId("shift-settings");
-    const hours = within(settings).getByRole("textbox", { name: "Hours" });
+    const hours = await within(settings).findByRole("textbox", { name: "Hours" });
     await userEvent.clear(hours);
     await userEvent.tab();
     expect(await within(settings).findByText("Enter a whole number, 1 or more.")).toBeInTheDocument();

@@ -14,7 +14,7 @@ describe("comparing a fingerprint read out of band", () => {
 describe("an agent's dispute", () => {
   it("names an action verification listed and says why", () => {
     expect(disputeArgument({ actionId: "a1", reason: " replayed " }, ["a1"])).toEqual({ actionId: "a1", reason: "replayed" });
-    expect(() => disputeArgument({ actionId: "a9", reason: "x" }, ["a1"])).toThrow(/a9 is not an action/);
+    expect(() => disputeArgument({ actionId: "a9", reason: "x" }, ["a1"])).toThrow(/there is no recorded action named a9; there are a1/);
     expect(() => disputeArgument({ actionId: "a1", reason: " " }, ["a1"])).toThrow(/reason must be non-empty/);
   });
 });

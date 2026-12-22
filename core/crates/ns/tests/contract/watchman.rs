@@ -270,6 +270,8 @@ fn a_rule_changed_while_the_watch_runs_holds_from_its_next_look() {
 fn an_outage_takes_two_lines_and_its_tries_come_further_apart_until_the_shift_moves() {
     let f = Fixture::new("watch-outage");
     site(&f, "claude", "## Items\n- [ ] **1.**\n- [ ] **2.**\n");
+    closing_records(&f);
+    f.file("receipts/2.md", "# 2.\n\nShipped the other item.\n");
     for (name, body) in [
         ("outage.sh", [OUTAGE, TICK].concat()),
         ("outage.ps1", [OUTAGE_PS, TICK_PS].concat()),

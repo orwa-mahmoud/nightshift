@@ -149,7 +149,8 @@ describe("the characters page", () => {
     // The other library's skill of the same name is offered on its own.
     await userEvent.type(within(form).getByRole("combobox", { name: "Add a skill" }), "aloud");
     await userEvent.click(await screen.findByRole("option", { name: "pdf — Read PDFs aloud." }));
-    expect(within(form).getByRole("combobox", { name: "Add a skill" })).toHaveValue("");
+    expect(within(form).queryByRole("combobox", { name: "Add a skill" })).toBeNull();
+    expect(within(form).getByText("Every skill is already added")).toBeInTheDocument();
     await userEvent.click(within(form).getByRole("switch", { name: "Use pdf (Team)" }));
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
     await waitFor(() => {

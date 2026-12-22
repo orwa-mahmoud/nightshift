@@ -1173,7 +1173,10 @@ fn the_candidates_there_are_go_to_the_judges_when_a_builder_cannot_start() {
     for built in ["2=", "3="] {
         let (out, code) = competition(&f, &["start"]);
         assert_eq!(code, 1, "{out}");
-        assert!(out.contains("refuse candidate 1 did not start"), "{out}");
+        assert!(
+            out.contains("refuse candidate 1 there is no agent named missing"),
+            "{out}"
+        );
         wait_for(&f, |shown| {
             let offered = shown.lines().find_map(|l| l.strip_prefix("examined "));
             !shown.contains(" running on ") && offered.is_some_and(|l| l.contains(built))
