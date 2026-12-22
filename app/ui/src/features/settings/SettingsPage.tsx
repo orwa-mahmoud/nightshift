@@ -25,6 +25,7 @@ import { StateView } from "@shared/ui/StateView";
 import { InPageBar, PageHeading } from "@shared/ui/PageActions";
 import { SearchField } from "@shared/table/TableTools";
 import { useViewParam } from "@shared/hooks/use-view-param";
+import { SETTINGS_GROUP_PARAM } from "@shared/more-pages";
 import { Section } from "@shared/ui/Section";
 import { IconPhotoUp, IconRestore } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -94,7 +95,7 @@ export const SettingsPage = () => {
   const removeBackground = useRemoveBackground();
   const current = settings.data?.settings;
   const bodyPixels = useFontPixels();
-  const [group, show] = useViewParam<SettingsGroup>("section", Object.values(GROUPS));
+  const [group, show] = useViewParam<SettingsGroup>(SETTINGS_GROUP_PARAM, Object.values(GROUPS));
   const [search, setSearch] = useState("");
   const searching = search.trim() !== "";
 

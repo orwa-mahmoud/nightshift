@@ -35,6 +35,11 @@ describe("the dock", () => {
     expect(projects).toHaveAttribute("aria-current", "page");
   });
 
+  it("shows Settings as the section of a page Settings leads to", async () => {
+    renderDock("bottom", "shown", "ltr", "/characters");
+    expect(await screen.findByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "location");
+  });
+
   it("collapses in one click", async () => {
     const { onChange } = renderDock("bottom", "shown");
     await userEvent.click(await screen.findByRole("button", { name: "Collapse" }));

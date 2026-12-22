@@ -3,6 +3,7 @@ import { VERIFICATIONS } from "@contracts/attestation";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Button, Group, Select, Stack, Text } from "@mantine/core";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
+import { useSettingsTrail } from "@shared/more-pages";
 import { PageHeading } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
@@ -148,6 +149,7 @@ const ProjectAttestation = ({ projectId }: Readonly<{ projectId: string }>) => {
  */
 export const AttestationPage = () => {
   const { t } = useTranslation(NAMESPACES.attestation);
+  const trail = useSettingsTrail("attestation");
   const projects = useProjects();
   const [params, setParams] = useSearchParams();
   const ready = readyProjects(projects.data);
@@ -163,7 +165,7 @@ export const AttestationPage = () => {
   };
   return (
     <Stack gap="lg">
-      <PageHeading name={t("title")} info={t("intro")} />
+      <PageHeading name={t("title")} trail={trail} info={t("intro")} />
       <QueryState isPending={projects.isPending} error={projects.error} hasData={projects.data !== undefined} onRetry={() => void projects.refetch()}>
         {projectId === undefined ? (
           <StateView state={{ kind: "empty", message: t("noProjects") }} />
