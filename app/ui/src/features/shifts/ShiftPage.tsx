@@ -43,7 +43,7 @@ import { PausedShift } from "./PausedShift";
 import { PauseHistory } from "./PauseHistory";
 import { AgentLine } from "./AgentLine";
 import { StandingBadge } from "./shift-list";
-import { isOver } from "./standing";
+import { isOver } from "@shared/shifts/standing";
 import { WaitingChanges } from "./WaitingChanges";
 import { ItemCards, Moments, ShiftHero, ShiftMeta } from "./shift-overview";
 import { ShiftActions } from "./shift-panels";

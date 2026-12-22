@@ -189,7 +189,7 @@ describe("a session about a shift", () => {
       if (url === "/api/agents/claude") return json(CLAUDE);
       if (url === "/api/agents/codex") return json(agentOf("codex"));
       if (url === "/api/settings") return json({ settings: { voice: DEFAULT_VOICE, showToolCalls: true }, hasOwnBackground: false });
-      if (url === "/api/projects/p1/shifts") return json({ shifts: [shift("export-notes", "Export notes"), shift("tidy-logs", "Tidy logs"), { ...shift("old", "Old"), state: "ended" }] });
+      if (url === "/api/projects/p1/shifts") return json({ shifts: [shift("export-notes", "Export notes"), shift("tidy-logs", "Tidy logs"), { ...shift("old", "Old"), state: "ended" }, { ...shift("by-hand", "Closed by hand"), state: "not-armed", open: 0, ticked: 3 }] });
       return json(DETAIL);
     });
     renderWithProviders(
@@ -204,7 +204,7 @@ describe("a session about a shift", () => {
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
     await user.click(screen.getByRole("combobox", { name: "Which shift is this about?" }));
     await user.click(await screen.findByRole("option", { name: "Tidy logs" }));
-    expect(screen.queryByRole("option", { name: "Old" })).toBeNull();
+    for (const over of ["Old", "Closed by hand"]) expect(screen.queryByRole("option", { name: over })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => { expect(started).toHaveLength(1); });
     expect(started[0]).toMatchObject({ purpose: "shift", projectId: "p1", shiftId: "tidy-logs" });

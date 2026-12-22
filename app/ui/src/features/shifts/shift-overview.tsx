@@ -23,7 +23,7 @@ import type { Cast } from "./floor/cast";
 import { useWorkerName } from "./floor/FloorGlance";
 import type { FloorWorker } from "./floor/replay";
 import { crewOf, neverWorked, type ShiftPace, workersOf } from "./shift-insights";
-import { isDoneUnrecorded } from "./standing";
+import { isDoneUnrecorded } from "@shared/shifts/standing";
 import { departuresOf, useDepartureWords } from "./floor/departures";
 import { byDay, markOfMoment } from "./moments";
 import type { ShiftDecisions } from "./shift-decisions";

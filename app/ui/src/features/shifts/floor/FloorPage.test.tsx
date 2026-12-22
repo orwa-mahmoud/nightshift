@@ -237,6 +237,22 @@ describe("the shift floor", () => {
     expect(screen.queryByTestId("floor-pause")).not.toBeInTheDocument();
   });
 
+  it("has nobody at work and every item done once the last items of a shift were closed by hand", async () => {
+    const events = [moment("06:00", "start"), moment("06:00", "item-started", "w1ex"), moment("07:00", "item-finished", "w1ex"), moment("07:05", "item-started", "n2co")];
+    stubFetch(({ url }) => {
+      if (url.endsWith("/timeline")) return json({ ...TIMELINE, events });
+      if (url.endsWith("/decisions")) return json({ decisions: [] });
+      if (url === "/api/projects") return json({ listPath: "/x", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
+      return json({ ...SHIFT, place: "live", archive: null, filedOn: null, state: "not-armed" });
+    });
+    start();
+    await waitFor(() => { expect(shown.at(-1)?.papers.map((paper) => paper.state)).toEqual(["done", "done"]); });
+    expect(shown.at(-1)?.actors.filter(({ seat }) => seat !== null)).toEqual([]);
+    expect(screen.queryByTestId("floor-glance-workers")).not.toBeInTheDocument();
+    await userEvent.click(screen.getAllByTestId("floor-moment")[0] ?? document.body);
+    expect(shown.at(-1)?.papers.map((paper) => paper.state)).not.toContain("done");
+  });
+
   it("says nothing of reviews' findings, votes or allowances a shift did not record", async () => {
     start();
     await screen.findAllByTestId("floor-moment");

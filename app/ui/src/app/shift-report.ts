@@ -3,7 +3,7 @@ import { ITEM_STATES, SHIFT_STATES } from "@contracts/shifts";
 import type { TimelineEvent } from "@contracts/timeline";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { atWork } from "@features/shifts/at-work";
-import { isDoneUnrecorded, standingOf } from "@features/shifts/standing";
+import { isDoneUnrecorded, standingOf } from "@shared/shifts/standing";
 
 /** Where a shift stands, in words an agent can repeat to a person. */
 const STANDS = { [SHIFT_STATES.armed]: "running", [SHIFT_STATES.stopped]: "stopped", [SHIFT_STATES.ended]: "ended", [SHIFT_STATES.notArmed]: "not started" } as const;

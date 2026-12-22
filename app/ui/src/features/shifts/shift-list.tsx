@@ -9,7 +9,7 @@ import { useFormat } from "@shared/format";
 import type { TFunction } from "i18next";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { isDoneUnrecorded, standingKey, STANDING_COLOURS, standingOf } from "./standing";
+import { isDoneUnrecorded, standingKey, STANDING_COLOURS, standingOf } from "@shared/shifts/standing";
 
 type Words = TFunction<typeof NAMESPACES.shifts>;
 type Format = ReturnType<typeof useFormat>;

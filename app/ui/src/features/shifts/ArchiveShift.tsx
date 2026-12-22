@@ -17,7 +17,7 @@ import { useNavigate } from "react-router";
 import { useRoleCounts } from "./AgentsAtWork";
 import { fileShift } from "./api";
 import { type AtWork, headcount } from "./at-work";
-import { isArchivable, isPaused, isUnended } from "./standing";
+import { isArchivable, isPaused, isUnended } from "@shared/shifts/standing";
 import { StopShift } from "./StopShift";
 
 /** The catalog action that archives the shift whose page is open. */

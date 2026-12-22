@@ -20,7 +20,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { resumeShift } from "./api";
-import { isPaused, isSetBack, isUnstarted, standingKey } from "./standing";
+import { isPaused, isSetBack, isUnstarted, standingKey } from "@shared/shifts/standing";
 
 /** Since when a shift is paused and why, in one line for a list. */
 export const PauseLine = ({ pause }: Readonly<{ pause: ShiftPause | null }>) => {

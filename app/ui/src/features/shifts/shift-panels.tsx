@@ -14,7 +14,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { messageShift, stopShift } from "./api";
 import type { AtWork } from "./at-work";
-import { isUnended } from "./standing";
+import { isUnended } from "@shared/shifts/standing";
 import { STOP_KEY, StopShift } from "./StopShift";
 import { Blocks } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";

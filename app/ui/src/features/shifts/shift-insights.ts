@@ -5,7 +5,7 @@ import { TIMELINE_KINDS } from "@contracts/timeline";
 import { parseRecordTime } from "@core/format";
 import { modelColourOf, modelNameOf } from "@shared/models/models";
 import { SECOND_MS } from "@core/time";
-import { placeInList } from "./standing";
+import { placeInList } from "@shared/shifts/standing";
 
 
 /** How a shift's night went, read from its timeline. */

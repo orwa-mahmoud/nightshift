@@ -11,7 +11,7 @@ import { useTranslation } from "react-i18next";
 import { useAgentPlace } from "./agent-place";
 import { useRoleCounts } from "./AgentsAtWork";
 import { type AtWork, headcount } from "./at-work";
-import { isUnended } from "./standing";
+import { isUnended } from "@shared/shifts/standing";
 
 /** The catalog action that stops the shift whose page is open. */
 export const STOP_KEY = "shift.stop";

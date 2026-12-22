@@ -1,7 +1,7 @@
 import { HTTP_STATUS } from "@contracts/api";
 import type { ChangeSessionRequest, SessionPurpose, TranscriptEntry } from "@contracts/chat";
 import { ATTACHMENT_KINDS, CHAT_PATHS, RECORD_ATTACHMENTS, SESSION_PURPOSES, SESSION_STATES } from "@contracts/chat";
-import { AGENT_ROLES, SHIFT_STATES } from "@contracts/shifts";
+import { AGENT_ROLES } from "@contracts/shifts";
 import { DEFAULT_SHOW_TOOL_CALLS } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { leftToRight } from "@core/direction";
@@ -15,6 +15,7 @@ import { useProjectShifts } from "@shared/decisions/ask-owner";
 import { useFormat } from "@shared/format";
 import { EffectiveCharacterTag, usePlainView } from "@shared/characters/characters";
 import { useAskBefore, useSettings } from "@shared/settings/use-settings";
+import { isOver } from "@shared/shifts/standing";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
@@ -105,7 +106,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   // A shift session is about one shift. A project alone does not say which, so with several going the person picks.
   const choosesShift = sessionId === null && purpose === SESSION_PURPOSES.shift && shiftId === undefined;
   const projectShifts = useProjectShifts(choosesShift ? (projectId ?? null) : null);
-  const going = (projectShifts.data?.shifts ?? []).filter((shift) => shift.role === AGENT_ROLES.coordinator && shift.archive === null && shift.state !== SHIFT_STATES.ended);
+  const going = (projectShifts.data?.shifts ?? []).filter((shift) => shift.role === AGENT_ROLES.coordinator && !isOver(shift));
   const [pickedShift, setPickedShift] = useState<string | null>(null);
   const forShift = shiftFor(shiftId, going, pickedShift);
   const follow = useFollowEnd(sessionId);

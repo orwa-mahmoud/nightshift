@@ -27,7 +27,7 @@ import { SHIFTS_PAGE_PATHS } from "./paths";
 import { PauseLine } from "./PausedShift";
 import { byStanding, withAgents } from "./shift-insights";
 import { ShiftCard, shiftColumns } from "./shift-list";
-import { isArchivable, isPaused, isUnended, LIVE_STANDINGS, placeInList, standingKey, STANDING_COLOURS, standingOf } from "./standing";
+import { isArchivable, isPaused, isUnended, LIVE_STANDINGS, placeInList, standingKey, STANDING_COLOURS, standingOf } from "@shared/shifts/standing";
 import { enumOf, projectIdField, textListArgument } from "@shared/catalog/arguments";
 
 /** The catalog action that archives shifts of the Shifts tab, one or several. */
