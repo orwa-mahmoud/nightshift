@@ -1,11 +1,11 @@
-import type { AgentConnection, AgentInfo } from "@contracts/agents";
+import type { AgentInfo } from "@contracts/agents";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import type { ModelPreferences, SettingsPatch, SettingsResponse } from "@contracts/settings";
 import { MODEL_ROLES, modelConnectionKey } from "@contracts/settings";
 import { toggled } from "@core/lists";
 import { ordered, standingOf } from "@shared/agents/model-choices";
-import { nearestTo } from "@shared/agents/offered-models";
-import { connectionOf, isSetUp, useAgents } from "@shared/agents/use-agents";
+import { agentNamed, checkListed, checkSetUp, connectionNamed } from "@shared/agents/named-agent";
+import { useAgents } from "@shared/agents/use-agents";
 import { enumOf, noneNamed, projectIdField, requiredTextArgument, textListArgument, titled } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { projectsQuery } from "@shared/projects/use-projects";
@@ -16,26 +16,12 @@ import { choicesOf, contextOf, orderPatch, type Scope } from "./model-scope";
 
 type Args = Readonly<Record<string, unknown>>;
 
-/** The agent's connection a call names, or the default one when it names none; one that is not set up is refused with those that are. */
-const connectionNamed = (agents: readonly AgentInfo[], args: Args): { readonly key: string; readonly connection: AgentConnection } => {
-  const host = requiredTextArgument(args, "host");
-  const agent = agents.find((each) => each.host === host);
-  if (agent === undefined) throw new Error(`${host} has not said yet which models it has; try again in a moment`);
-  const named = args.connection === undefined ? agent.defaultConnection : requiredTextArgument(args, "connection");
-  const connection = connectionOf(agent, named);
-  if (connection === undefined || !isSetUp(connection)) {
-    const setUp = agent.connections.filter(isSetUp).map((each) => each.id).join(", ");
-    throw new Error(`${host} has no connection ${named} that is set up; those set up are ${setUp}`);
-  }
-  return { key: modelConnectionKey(host, connection.id), connection };
-};
-
-/** Refuses a model the connection does not list, with those that could be meant. */
-const checkListed = (key: string, { models }: AgentConnection, named: readonly string[]): void => {
-  const unlisted = named.find((id) => !models.some((model) => model.id === id));
-  if (unlisted === undefined) return;
-  if (models.length === 0) throw new Error(`${key} lists no models`);
-  throw new Error(`${key} does not list the model ${unlisted}; those listed nearest to it: ${nearestTo(models, unlisted, (model) => model.id).map((model) => model.id).join(", ")}`);
+/** The agent's connection a call names, with its key among the person's choices; the default one when it names none, and only one that is ready, as the Settings page lists them. */
+const readyConnection = (agents: readonly AgentInfo[], args: Args) => {
+  const agent = agentNamed(agents, requiredTextArgument(args, "host"));
+  const connection = connectionNamed(agent, args.connection === undefined ? undefined : requiredTextArgument(args, "connection"));
+  checkSetUp(agent, connection);
+  return { agent, connection, key: modelConnectionKey(agent.host, connection.id) };
 };
 
 /** Whose order a call is about: one role's, one project's, or every picker's when it names neither. */
@@ -92,9 +78,9 @@ export const useModelActions = (save: (patch: SettingsPatch) => Promise<Settings
       },
       isAvailable: () => isKnown,
       run: async (args) => {
-        const { key, connection: own } = connectionNamed(latest.current.agents, args);
+        const { agent, connection: own, key } = readyConnection(latest.current.agents, args);
         const first = [...new Set(textListArgument(args.models, "models"))];
-        checkListed(key, own, first);
+        checkListed(agent, own, first);
         const scope = await scopeNamed(client, args);
         const context = contextOf(scope);
         const idsIn = (choices: ModelPreferences) => ordered(own.models, choices, key, context).map((model) => model.id);
@@ -129,9 +115,9 @@ export const useModelActions = (save: (patch: SettingsPatch) => Promise<Settings
       isAvailable: () => isKnown,
       run: async (args) => {
         if (args.shown === undefined && args.offered === undefined) throw new Error("say whether the model is shown, offered, or both");
-        const { key, connection: own } = connectionNamed(latest.current.agents, args);
+        const { agent, connection: own, key } = readyConnection(latest.current.agents, args);
         const model = requiredTextArgument(args, "model");
-        checkListed(key, own, [model]);
+        checkListed(agent, own, [model]);
         const { hidden, disabled } = choicesOf(chosen(), key);
         const { settings } = await save({
           models: {
