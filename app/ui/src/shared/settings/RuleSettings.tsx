@@ -3,7 +3,7 @@ import { NAMESPACES } from "@core/constants";
 import { Accordion, Badge, Button, Checkbox, Group, NumberInput, Select, Stack, Switch, Text, Textarea, TextInput } from "@mantine/core";
 import { useFailureText } from "@shared/api/failure";
 import { QueryState } from "@shared/ui/QueryState";
-import { useEffect, useMemo, useState } from "react";
+import { memo, useDeferredValue, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { groupOf, RULE_GROUPS, useRuleWords } from "./rule-words";
 import { type SettingsPlace, useRuleSettings, useSetRuleSetting } from "./rules";
@@ -120,7 +120,7 @@ const standsAnyway = (value: unknown, otherwise: unknown): boolean => {
 };
 
 /** One setting: its name, what it does, whose value it is, its control, and the way back to the value it would otherwise have. */
-const Row = ({ projectId, place, setting }: Readonly<{ projectId: string; place: SettingsPlace; setting: RuleSetting }>) => {
+const Row = memo(function Row({ projectId, place, setting }: Readonly<{ projectId: string; place: SettingsPlace; setting: RuleSetting }>) {
   const { t } = useTranslation(NAMESPACES.plans);
   const shown = useShown();
   const said = useRuleWords().words(setting.name);
@@ -185,85 +185,107 @@ const Row = ({ projectId, place, setting }: Readonly<{ projectId: string; place:
       )}
     </Stack>
   );
-};
+});
 
 /** The names a catalog's folders and template had before the catalogs block: shown only where a rules file still uses one. */
 const OLDER_NAMES = ["edgeCases.", "gates.", "receipts.evidence.kind"] as const;
 const isOlderName = (name: string): boolean => OLDER_NAMES.some((older) => name.startsWith(older));
 
+interface RuleGroupsProps {
+  readonly projectId: string;
+  readonly place: SettingsPlace;
+  readonly settings: readonly RuleSetting[];
+  /** The words to look for; empty finds them all. */
+  readonly search: string;
+  readonly onlyDiffering: boolean;
+}
+
+/** The settings a search finds, in their groups. The groups stand open while it looks for some of them. */
+const RuleGroups = memo(function RuleGroups({ projectId, place, settings, search, onlyDiffering }: RuleGroupsProps) {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const [open, setOpen] = useState<string[]>([]);
+  const words = search.trim().toLowerCase();
+  const { words: wordsOf } = useRuleWords();
+  const said = (setting: RuleSetting): string => [setting.name, wordsOf(setting.name)?.name, wordsOf(setting.name)?.hint ?? setting.description].join(" ").toLowerCase();
+  const shownSettings = settings.filter((setting) => (!onlyDiffering || setting.differs) && (words === "" || said(setting).includes(words)) && !(isOlderName(setting.name) && setting.source === "built-in"));
+  const groups = RULE_GROUPS.filter((group) => shownSettings.some((setting) => groupOf(setting.name) === group));
+  const filtering = words !== "" || onlyDiffering;
+  if (shownSettings.length === 0) {
+    return (
+      <Text size="sm" c="dimmed">
+        {t(onlyDiffering && words === "" ? "rules.noneDiffer" : "rules.noMatch")}
+      </Text>
+    );
+  }
+  return (
+    // Without an animation, a search that opens every group lays the page out once.
+    <Accordion multiple variant="separated" transitionDuration={0} keepMounted keepMountedMode="display-none" value={filtering ? [...groups] : open} onChange={setOpen}>
+      {groups.map((group) => {
+        const inGroup = shownSettings.filter((setting) => groupOf(setting.name) === group);
+        const changed = inGroup.filter((setting) => setting.differs).length;
+        return (
+          <Accordion.Item key={group} value={group}>
+            <Accordion.Control>
+              <Group gap="xs">
+                <Text size="sm" fw={600}>
+                  {t(`rules.groups.${group}`)}
+                </Text>
+                <Text size="xs" c="dimmed">
+                  {t("rules.count", { number: inGroup.length })}
+                </Text>
+                {changed > 0 && (
+                  <Badge size="xs" variant="light" color="orange">
+                    {t("rules.differingCount", { number: changed })}
+                  </Badge>
+                )}
+              </Group>
+            </Accordion.Control>
+            <Accordion.Panel>
+              <Stack gap={0}>
+                {inGroup.map((setting) => (
+                  <Row key={setting.name} projectId={projectId} place={place} setting={setting} />
+                ))}
+              </Stack>
+            </Accordion.Panel>
+          </Accordion.Item>
+        );
+      })}
+    </Accordion>
+  );
+});
+
 /**
  * Every setting of the rules file at one place: the project's own, or a waiting plan's or a shift's,
  * which start from the project's and hold a change for themselves alone. Each shows its value, whose
  * it is and a way back; a plan or a shift also shows which differ from the project. A screen that
- * has a search of its own passes its words as `search`, and no second field is drawn.
+ * has a search of its own passes its words as `search`, and no second field is drawn. A letter shows
+ * as it is typed, and the settings follow once the computer has time for them.
  */
 export const RuleSettings = ({ projectId, place, search }: Readonly<{ projectId: string; place: SettingsPlace; search?: string }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const settings = useRuleSettings(projectId, place);
   const [typed, setTyped] = useState("");
+  const found = useDeferredValue(typed);
   const [onlyDiffering, setOnlyDiffering] = useState(false);
-  const [open, setOpen] = useState<string[]>([]);
-  const all = useMemo(() => settings.data?.settings ?? [], [settings.data]);
-  const differing = all.filter((setting) => setting.differs).length;
-  const words = (search ?? typed).trim().toLowerCase();
-  const { words: wordsOf } = useRuleWords();
-  const said = (setting: RuleSetting): string => [setting.name, wordsOf(setting.name)?.name, wordsOf(setting.name)?.hint ?? setting.description].join(" ").toLowerCase();
-  const shownSettings = all.filter((setting) => (!onlyDiffering || setting.differs) && (words === "" || said(setting).includes(words)) && !(isOlderName(setting.name) && setting.source === "built-in"));
-  const groups = RULE_GROUPS.filter((group) => shownSettings.some((setting) => groupOf(setting.name) === group));
-  const filtering = words !== "" || onlyDiffering;
+  const all = settings.data?.settings;
   return (
-    <QueryState isPending={settings.isPending} error={settings.error} hasData={settings.data !== undefined} onRetry={() => void settings.refetch()}>
-      <Stack gap="sm" data-testid="rule-settings" data-place={place.kind}>
-        <Text size="sm" c="dimmed">
-          {t(`rules.intro.${place.kind}`)}
-        </Text>
-        {(search === undefined || place.kind !== "project") && (
-          <Group gap="md" align="center" wrap="wrap">
-            {search === undefined && <TextInput size="xs" w={260} placeholder={t("rules.search")} aria-label={t("rules.search")} value={typed} onChange={(event) => { setTyped(event.currentTarget.value); }} />}
-            {place.kind !== "project" && (
-              <Checkbox size="xs" label={t("rules.onlyDiffering", { number: differing })} checked={onlyDiffering} onChange={(event) => { setOnlyDiffering(event.currentTarget.checked); }} />
-            )}
-          </Group>
-        )}
-        {shownSettings.length === 0 ? (
+    <QueryState isPending={settings.isPending} error={settings.error} hasData={all !== undefined} onRetry={() => void settings.refetch()}>
+      {all !== undefined && (
+        <Stack gap="sm" data-testid="rule-settings" data-place={place.kind}>
           <Text size="sm" c="dimmed">
-            {t(onlyDiffering && words === "" ? "rules.noneDiffer" : "rules.noMatch")}
+            {t(`rules.intro.${place.kind}`)}
           </Text>
-        ) : (
-          <Accordion multiple variant="separated" value={filtering ? [...groups] : open} onChange={setOpen}>
-            {groups.map((group) => {
-              const inGroup = shownSettings.filter((setting) => groupOf(setting.name) === group);
-              const changed = inGroup.filter((setting) => setting.differs).length;
-              return (
-                <Accordion.Item key={group} value={group}>
-                  <Accordion.Control>
-                    <Group gap="xs">
-                      <Text size="sm" fw={600}>
-                        {t(`rules.groups.${group}`)}
-                      </Text>
-                      <Text size="xs" c="dimmed">
-                        {t("rules.count", { number: inGroup.length })}
-                      </Text>
-                      {changed > 0 && (
-                        <Badge size="xs" variant="light" color="orange">
-                          {t("rules.differingCount", { number: changed })}
-                        </Badge>
-                      )}
-                    </Group>
-                  </Accordion.Control>
-                  <Accordion.Panel>
-                    <Stack gap={0}>
-                      {inGroup.map((setting) => (
-                        <Row key={setting.name} projectId={projectId} place={place} setting={setting} />
-                      ))}
-                    </Stack>
-                  </Accordion.Panel>
-                </Accordion.Item>
-              );
-            })}
-          </Accordion>
-        )}
-      </Stack>
+          {(search === undefined || place.kind !== "project") && (
+            <Group gap="md" align="center" wrap="wrap">
+              {search === undefined && <TextInput size="xs" w={260} placeholder={t("rules.search")} aria-label={t("rules.search")} value={typed} onChange={(event) => { setTyped(event.currentTarget.value); }} />}
+              {place.kind !== "project" && (
+                <Checkbox size="xs" label={t("rules.onlyDiffering", { number: all.filter((setting) => setting.differs).length })} checked={onlyDiffering} onChange={(event) => { setOnlyDiffering(event.currentTarget.checked); }} />
+              )}
+            </Group>
+          )}
+          <RuleGroups projectId={projectId} place={place} settings={all} search={search ?? found} onlyDiffering={onlyDiffering} />
+        </Stack>
+      )}
     </QueryState>
   );
 };

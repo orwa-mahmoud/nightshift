@@ -173,6 +173,13 @@ const within = (span: ReturnType<typeof spanOf>, time: number): number => (span 
 /** Every time something is recorded, once each and in order. */
 const timesOf = (events: readonly Pick<TimelineEvent, "at">[]): readonly number[] => [...new Set(events.map((event) => Date.parse(event.at)).filter((time) => !Number.isNaN(time)))].sort((left, right) => left - right);
 
+/** What the scene shows: the moments up to an instant, and whether the shift's own agent was gone by then. */
+interface ShownStory {
+  readonly events: readonly TimelineEvent[];
+  readonly at: number;
+  readonly deserted: boolean;
+}
+
 /** A shift on the 3D floor: replayed from its timeline at any moment, or followed live while it runs. */
 export const FloorPage = () => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -191,8 +198,8 @@ export const FloorPage = () => {
   const [holder, setHolder] = useState<HTMLDivElement | null>(null);
   const scene = useRef<FloorScene | null>(null);
   const shownMoments = useRef(0);
-  /** The moments the scene shows, up to an instant; null while it shows none. */
-  const shownStory = useRef<{ readonly events: readonly TimelineEvent[]; readonly at: number } | null>(null);
+  /** Null while the scene shows none. */
+  const shownStory = useRef<ShownStory | null>(null);
   const shownCast = useRef<Cast | null>(null);
   const [noWebgl, setNoWebgl] = useState(false);
   const [extra, setExtra] = useState<readonly TimelineEvent[]>([]);
@@ -230,10 +237,11 @@ export const FloorPage = () => {
   const beside = useMemo(() => ({ pauses, reviews: activity.reviews }), [pauses, activity]);
   // Nobody writes down that the shift's own agent died: the app finds it gone, so the newest moment shows its desk empty.
   const deserted = live && shift.data?.gone !== undefined && at >= (span?.to ?? 0);
-  const state = useMemo(() => {
-    const told = floorAt(items, events, at, order, beside);
-    return deserted ? withoutCoordinator(told) : told;
-  }, [items, events, at, order, beside, deserted]);
+  const floorOf = (story: ShownStory): FloorState => {
+    const told = floorAt(items, story.events, story.at, order, beside);
+    return story.deserted ? withoutCoordinator(told) : told;
+  };
+  const state = useMemo(() => floorOf({ events, at, deserted }), [items, events, at, order, beside, deserted]);
   const ownModel = shift.data?.models[0];
   const cast = useMemo(() => castOf(events, seats, ownModel), [events, seats, ownModel?.host, ownModel?.model]);
   const stage = useMemo(() => stageAt(state, cast, at), [state, cast, at]);
@@ -312,13 +320,13 @@ export const FloorPage = () => {
     if (scene.current === null) return;
     scene.current.follow(activity, words);
     scene.current.build(stageRef.current.papers, cast, figureName);
-    // A running shift needs a larger room for whoever has just joined it. Everyone stands in it as a
-    // moment ago, and the new moment is acted out from there.
+    // A running shift needs a larger room for whoever has just joined it. Everyone moves to their place
+    // in it as of a moment ago, and the new moment is acted out from there.
     const before = following ? shownStory.current : null;
-    scene.current.show(before === null ? stageRef.current : stageAt(floorAt(items, before.events, before.at, order, beside), cast, before.at), false);
+    scene.current.show(before === null ? stageRef.current : stageAt(floorOf(before), cast, before.at), before !== null);
     if (before === null) {
       shownMoments.current = countBy(times, at);
-      shownStory.current = { events, at };
+      shownStory.current = { events, at, deserted };
     }
     scene.current.setTime(at);
   }, [holder, ready, reducedMotion, palette.labels?.plan, palette.labels?.parking, items.map((item) => item.id).join("|"), cast.figures.map((figure) => `${figure.id}${String(figure.twin)}`).join("|"), JSON.stringify([cast.seating.places, allowanceSizes(activity)])]);
@@ -332,7 +340,7 @@ export const FloorPage = () => {
     const moments = countBy(times, at);
     const forward = moments - shownMoments.current;
     shownMoments.current = moments;
-    shownStory.current = { events, at };
+    shownStory.current = { events, at, deserted };
     // The same moment is shown again once more is known of who they are.
     if (forward === 0 && !following && shownCast.current === cast) return;
     shownCast.current = cast;

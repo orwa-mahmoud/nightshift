@@ -30,9 +30,11 @@ export interface ShowHost {
   /** When an agent was seen to sit down, in the shift's time; null when it sat there from the start. */
   readonly satAt: (agentId: string) => number | null;
   readonly deskOf: (deskId: string) => Desk | undefined;
+  /** Whether a desk is on its way to its place: nothing is acted there before it stands. */
+  readonly rolls: (deskId: string) => boolean;
 }
 
-/** One frame of the floor. `seated` is another number each time somebody sits down or gets up. */
+/** One frame of the floor. `seated` is another number each time somebody sits down or gets up, or a desk comes to its place. */
 export interface Frame {
   readonly plan: FloorPlan;
   readonly clock: SceneClock;
@@ -234,7 +236,7 @@ export class Shows {
   }
 
   #playAt(desk: DeskPlan, clock: SceneClock, moved: boolean): void {
-    const kind = desk.itemId === null ? null : sceneAt(this.#activity, desk.itemId, clock.at);
+    const kind = desk.itemId === null || this.host.rolls(desk.id) ? null : sceneAt(this.#activity, desk.itemId, clock.at);
     let scene = this.#scenes.get(desk.id);
     if ((scene?.kind ?? null) !== kind) {
       scene?.dispose();

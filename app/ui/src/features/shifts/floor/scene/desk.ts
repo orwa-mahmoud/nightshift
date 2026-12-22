@@ -1,8 +1,9 @@
-import { Color, Group, Mesh, MeshBasicMaterial, type Object3D } from "three";
+import { Color, Group, Mesh, MeshBasicMaterial, type Object3D, Vector3 } from "three";
 import { STATION_STATES } from "../replay";
 import { type Chair, type DeskSize, SIDES } from "../seating";
 import type { Paper } from "../stage";
 import { SEAT_HEIGHT } from "./bench";
+import { PACE } from "./errands";
 import { type FloorPalette, MATERIALS } from "./palette";
 import { chairOf, DESK, PAPER, SCREEN, widthOf, WORKPLACE } from "./plan";
 import { at, badge, block, discard, drawing, FONT, fuse, named, nameTag, post, shadowless, type Solid, writeLines } from "./shapes";
@@ -296,10 +297,10 @@ export class Desk {
     if (there) this.group.visible = true;
   }
 
-  /** Rolls to the place it stands in, or is there at once where `still`. */
+  /** Rolls to the place it stands in, no faster than somebody walks, or is there at once where `still`. */
   place(x: number, z: number, still = false): void {
     this.#place = { x, z };
-    if (still) this.live(0, 1);
+    if (still) this.live(0, Infinity);
   }
 
   /** Lays its item's paper on the desk and the work on its screens. */
@@ -351,8 +352,7 @@ export class Desk {
     this.group.visible = this.#there || size > 0.02;
     if (this.#place !== null) {
       const { position, rotation } = this.group;
-      position.x += (this.#place.x - position.x) * share;
-      position.z += (this.#place.z - position.z) * share;
+      position.add(new Vector3(this.#place.x - position.x, 0, this.#place.z - position.z).multiplyScalar(share).clampLength(0, PACE * passed));
       rotation.y += Math.atan2(Math.sin(-rotation.y), Math.cos(-rotation.y)) * share;
     }
     if (!this.bubble.visible) return;
