@@ -274,8 +274,8 @@ Stand-down is success when the night already reached a declared ending. Matching
 | `a claude session is live in this project` | Claude Code | Another Claude process in the project; revival refused to avoid two writers. |
 | Codex process or rollout still growing | Codex | Alive; stood by. A live-but-errored Codex session is **not** revived. |
 | `watchMinutes missing` / `cannot arm` | both | Unreadable rules. See §4. |
-| `all N attempts failed` | Claude Code | Revival failed; the next knock comes at the interval. |
-| `backing off, knocking again in Mm` | Claude Code | The last error named a limit. The wait doubles, up to an hour; a pulse or a revival puts it back to the interval. |
+| `outage started` | all | The session stopped and no try brought it back, for the cause the line names. The watchman keeps trying, waiting twice as long each time the cause is the same, up to an hour. A stop-work order, the deadline and a session that works again are still seen in time. |
+| `outage over` | all | The outage's start, end, number of tries and cause, and how it ended. The tries themselves are in `runtime/watchman.log`. |
 | `is signed out, so the shift waits` | all | The agent's CLI is signed out. The watchman says it once and only asks the CLI until it is signed in, then goes on. |
 | `the armed marker is gone` | both | `.shift-armed` is no longer there. Nothing is armed, so nothing is watched. Start re-arms. |
 | `the watchman pidfile is gone` / `another watchman owns this site` | Claude Code | `.nightshift/shifts/night-work/runtime/.watchman` was removed or claimed by another loop. |
@@ -302,15 +302,15 @@ with sanitized markers only.
 **Check.** An already-open Claude Code or Codex conversation panel may not reload turns appended by
 a headless resume. The unchanged error screen therefore does not prove recovery failed, and the
 owner does not need to watch the recovery. The headless session continues against the punch list; if
-you want confirmation, see the shift's page in the app, or `shift-log.md` for the watchman's
-revival attempt. If the stale process later reports that the shift continued
+you want confirmation, see the shift's page in the app, or `runtime/watchman.log` for the watchman's
+tries. If the stale process later reports that the shift continued
 in a recovered process, the process lease is working: its tool call was rejected before execution.
 
 **Repair.** Close and reopen the recorded conversation from the IDE's conversation history. When a
 Claude session ID was recorded, Nightshift writes its `claude --resume <session-id>` command and
 IDE deep links to `parking-lot.md` after the headless subprocess exits successfully. That may not
-happen until the revived session finishes. `shift-log.md` provides an optional live receipt through its
-`resume attempt` entry. Codex records its recovery in the shift log; reopen the durable thread from
+happen until the revived session finishes. Until then `runtime/watchman.log` shows the try under way.
+Codex records its recovery in the shift log; reopen the durable thread from
 history only when you want to inspect or interact with it.
 
 To take over from the stale panel, write in it: the shift is handed to that conversation and the

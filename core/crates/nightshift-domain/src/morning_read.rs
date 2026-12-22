@@ -90,7 +90,7 @@ pub enum LogLines {
 
 static INTERRUPTION: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"resume attempt|reviv|resumed session|wedge|api down|(^|[^a-z])stall|stop-work|stopped by|pressed esc|quitting time|past the deadline|silent too long|usage limit|moved the coordinator",
+        r"resume attempt|outage (?:started|over)|reviv|resumed session|wedge|api down|(^|[^a-z])stall|stop-work|stopped by|pressed esc|quitting time|past the deadline|silent too long|usage limit|moved the coordinator",
     )
     .expect("the interruption pattern compiles")
 });

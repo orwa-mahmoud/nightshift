@@ -1026,17 +1026,20 @@ pub fn custom_done(site: &Site, parent: &str, custom: &Custom, log: &Path, rc: i
     );
 }
 
-/// The last non-blank line the shift's worker output holds, cut to 200 characters: what a revival
-/// child said before it returned; of a stream, the last line of its result.
+/// The last non-blank line of the shift's worker output past its first `from` bytes, cut to 200
+/// characters: what a revival child said before it returned; of a stream, the last line of its result.
 #[must_use]
-pub fn child_last_line(site: &Site) -> String {
+pub fn last_words(site: &Site, from: u64) -> String {
     let Some(log) = site
         .path("worker-output")
         .filter(|p| crate::state_dir::is_plain_file(p))
     else {
         return String::new();
     };
-    let text = fs::read(&log).map_or_default(|b| String::from_utf8_lossy(&b).into_owned());
+    let from = usize::try_from(from).unwrap_or(usize::MAX);
+    let text = fs::read(&log).map_or_default(|b| {
+        String::from_utf8_lossy(b.get(from..).unwrap_or_default()).into_owned()
+    });
     let last = text
         .lines()
         .map(|l| l.trim_end_matches('\r'))

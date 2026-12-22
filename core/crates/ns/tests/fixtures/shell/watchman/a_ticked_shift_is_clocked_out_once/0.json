@@ -15,7 +15,7 @@
     "text": ""
   },
   "stderr": {
-    "text": ""
+    "text": "2026-12-12 18:42 · watchman: reviving under launch scope host-default\n"
   },
   "code": 0,
   "changes": [
@@ -55,7 +55,15 @@
       "root": 0,
       "path": ".nightshift/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 18:42 · watchman armed · every 20m\n2026-12-12 18:42 · watchman: every box ticked but the shift never clocked out — spawning the clock-out (attempt 1/1)\n2026-12-12 18:42 · watchman: reviving under launch scope host-default\n"
+        "text": "2026-12-12 18:42 · watchman armed · every 20m\n2026-12-12 18:42 · watchman: every box ticked but the shift never clocked out — spawning the clock-out (attempt 1/1)\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/worker-output.log",
+      "bytes": {
+        "text": ""
       },
       "keptTime": false
     },

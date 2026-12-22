@@ -2,7 +2,7 @@
 //! recorded conversation with `agy --conversation` first and starts a fresh `agy` otherwise.
 
 use nightshift_infra::progress;
-use nightshift_infra::revival::{self, Child, Revival};
+use nightshift_infra::revival::{self, Revival};
 use nightshift_infra::shift_records::session_line;
 use nightshift_infra::watch;
 
@@ -29,13 +29,13 @@ impl Antigravity {
         let before = progress::read(&w.site).snapshot;
         let scope = nightshift_infra::recovery::effective_scope(&w.site, "antigravity");
         if scope != "host-default" {
-            w.refuse_scope(&scope, true);
+            w.refuse_scope(&scope);
             return Spawned::Failed;
         }
         let sid = w.session();
         let is_resumed = rung == 1 && !(w.agent_is_default && sid.is_empty());
         let argv: Vec<String> = if w.agent_is_default {
-            w.log(&format!("watchman: reviving under launch scope {scope}"));
+            w.detail(&format!("watchman: reviving under launch scope {scope}"));
             let mut argv = vec!["agy".to_owned()];
             if is_resumed {
                 argv.extend(["--conversation".to_owned(), sid.clone()]);
@@ -62,19 +62,13 @@ impl Antigravity {
                 },
             },
         );
-        if child == Child::HandedOver {
-            return Spawned::Aborted;
-        }
-        if child == Child::LeaseRefused {
-            w.log(
-                "watchman: process lease transfer failed — not spawning beside an unfenced session",
-            );
-            return Spawned::Failed;
+        if let Some(ended) = w.cut_short(child) {
+            return ended;
         }
         if watch::revival_proved(&w.site, w.interval_min, &before, false) {
             return Spawned::Revived;
         }
-        w.log("watchman: revival child returned without moving the shift — not counting it as a resume");
+        w.detail("watchman: revival child returned without moving the shift — not counting it as a resume");
         Spawned::Failed
     }
 }

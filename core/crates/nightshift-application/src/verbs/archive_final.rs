@@ -256,6 +256,7 @@ impl Whole<'_> {
         // The Builders' first: what they made is looked for in the shift's own branch.
         release_agents(self.site, &self.live);
         release_shift_worktree(self.site);
+        nightshift_infra::shift_log::fold_outages(self.site);
         let mut left = self
             .site
             .path("receipts")

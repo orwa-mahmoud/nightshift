@@ -1,5 +1,7 @@
 //! Starting the watchman: reading its arguments, opening the project's site, the knobs it runs by, and arming it on the host.
 
+use std::cell::RefCell;
+
 use super::{
     refuse_message, rule, shift_log, watch, watch_loop, ExitCode, Growth, Path, PathBuf, Site,
     StateKind, Watch, WatchHost,
@@ -256,6 +258,8 @@ fn start(args: &[String]) -> Result<u8, u8> {
         root,
         started: nightshift_infra::clock::epoch_now(),
         recovery_refused: false,
+        told: RefCell::default(),
+        last_try: RefCell::default(),
         transcripts: PathBuf::new(),
         growth: Growth::default(),
     };

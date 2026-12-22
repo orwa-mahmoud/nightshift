@@ -19,17 +19,22 @@ pub(crate) use start::shipped;
 use blocked::Block;
 use revival::{pause, revive, switch_coordinator};
 
+use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use nightshift_domain::outage::{self, Outage};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::process::{self, Alive};
 use nightshift_infra::prompt::Prompt;
+use nightshift_infra::revival::Child;
 use nightshift_infra::shift_end::rule;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::waiting::{self, Agents, Waiting};
 use nightshift_infra::watch::{self, Growth, Install};
+use nightshift_infra::worker::last_words;
 use nightshift_infra::{coordinator, idle, lease, punch_file, shift_log, shift_records, usage};
 
 /// How a revival attempt ended.
@@ -50,6 +55,15 @@ pub enum Clocked {
     Failed,
     /// Failed, and the host already said why.
     FailedQuiet,
+}
+
+/// What is known of why a try failed.
+#[derive(Default)]
+struct Try {
+    /// Why it started no session; empty when it did.
+    unstarted: String,
+    /// Where in the worker's output its own words begin.
+    output_from: u64,
 }
 
 /// What a host's watchman does differently.
@@ -83,7 +97,7 @@ pub(crate) trait WatchHost {
     fn rebaseline(&mut self, w: &Watch) {
         touch(&w.tick);
     }
-    /// Whether failed revivals back off (an API limit in the transcript).
+    /// Whether the last failure was an API limit in the transcript.
     fn backoff_due(&self, _w: &Watch) -> bool {
         false
     }
@@ -122,6 +136,9 @@ pub struct Watch {
     /// When this watchman started: a pulse older than that is not this watch's evidence.
     pub started: i64,
     pub recovery_refused: bool,
+    /// What [`Watch::tell`] said since the shift last moved.
+    told: RefCell<BTreeSet<String>>,
+    last_try: RefCell<Try>,
     pub transcripts: PathBuf,
     growth: Growth,
 }
@@ -244,6 +261,61 @@ impl Watch {
         shift_log::note(&self.site, line);
     }
 
+    /// Say `line` in the shift log once: a try that fails the same way again adds nothing to it
+    /// until the shift moves.
+    pub fn tell(&self, line: &str) {
+        if self.told.borrow_mut().insert(line.to_owned()) {
+            self.log(line);
+        } else {
+            self.detail(line);
+        }
+    }
+
+    /// One step of a try, kept in the watchman's own log for whoever looks into it.
+    pub fn detail(&self, line: &str) {
+        eprintln!(
+            "{} · {line}",
+            nightshift_infra::clock::local_now(nightshift_infra::clock::Precision::Second)
+        );
+    }
+
+    /// The try ends before a session starts, because of `why`.
+    pub fn did_not_start(&self, why: &str) {
+        self.detail(&format!("watchman: no session was started: {why}"));
+        why.clone_into(&mut self.last_try.borrow_mut().unstarted);
+    }
+
+    /// What a try comes to whose session did not run to its end; `None` for one that did.
+    pub fn cut_short(&self, child: Child) -> Option<Spawned> {
+        match child {
+            Child::Exited(_) => return None,
+            Child::HandedOver => return Some(Spawned::Aborted),
+            Child::LeaseRefused => {
+                self.did_not_start("the shift's lease could not be handed over");
+            }
+            Child::NotStarted(why) => self.did_not_start(&why),
+        }
+        Some(Spawned::Failed)
+    }
+
+    fn begin_try(&self) {
+        let output = self.path("worker-output").and_then(|p| p.metadata().ok());
+        *self.last_try.borrow_mut() = Try {
+            unstarted: String::new(),
+            output_from: output.map_or(0, |m| m.len()),
+        };
+    }
+
+    /// Why the last try failed.
+    fn cause(&self) -> String {
+        let last = self.last_try.borrow();
+        if last.unstarted.is_empty() {
+            outage::cause(&last_words(&self.site, last.output_from))
+        } else {
+            last.unstarted.clone()
+        }
+    }
+
     pub fn note(&self, code: &str, detail: &str) {
         watch::note(&self.site, code, detail);
     }
@@ -325,20 +397,19 @@ impl Watch {
         pids
     }
 
-    /// Refuse a revival under `scope`, saying why and what the owner can do. `stop_retries`
-    /// ends the retry ladder too.
-    pub fn refuse_scope(&mut self, scope: &str, stop_retries: bool) {
-        if stop_retries {
-            self.recovery_refused = true;
-        }
+    /// Refuse a revival under `scope`, saying why and what the owner can do. It ends the round of
+    /// tries: the next one would be refused the same.
+    pub fn refuse_scope(&mut self, scope: &str) {
+        self.recovery_refused = true;
         let refusal = nightshift_infra::recovery::refusal(scope).unwrap_or_default();
-        self.log(&format!(
+        self.tell(&format!(
             "watchman: {refusal}. Recovery cannot restore this configured scope."
         ));
-        self.log(&format!(
+        self.tell(&format!(
             "watchman: the work is untouched. {}",
             nightshift_infra::recovery::repair(&self.site, scope)
         ));
+        self.did_not_start(&refusal);
         self.note("recovery-scope-unavailable", "");
     }
 
@@ -410,21 +481,83 @@ struct Pace {
     limit_far_reset: Option<i64>,
     wait_min: u64,
     clock_wait_said: bool,
+    /// When the round of tries under way began.
+    round_from: i64,
+    outage: Option<Trying>,
+}
+
+/// An outage under way.
+struct Trying {
+    since: i64,
+    rounds: u32,
+    tries: usize,
+    cause: String,
 }
 
 impl Pace {
     fn standby(&mut self, w: &Watch, verdict: &str, code: &str, line: &str, detail: &str) {
         w.note(code, detail);
         if self.standby_prev != verdict {
-            w.log(&format!("watchman: {line}"));
+            w.tell(&format!("watchman: {line}"));
         }
         verdict.clone_into(&mut self.standby_prev);
         self.down_notified = false;
+        // Looking starts no session, so the wait between tries does not hold it back.
+        self.wait_min = w.interval_min;
     }
 
-    fn back_off(&mut self, interval: u64) {
-        let cap = 60.max(interval);
-        self.wait_min = (self.wait_min * 2).min(cap);
+    /// A round of `tries` failed for `cause`: the first one starts an outage, which the shift log
+    /// is told as `started` unless it was told already, and each one after it for the same cause
+    /// only makes the next wait longer.
+    fn failed(&mut self, w: &Watch, cause: &str, tries: usize, started: Option<&str>) {
+        let is_same = |o: &Trying| outage::is_same_cause(&o.cause, cause);
+        if !self.outage.as_ref().is_some_and(is_same) {
+            self.outage_over(w, &outage::changed_to(cause));
+            if let Some(line) = started {
+                w.log(line);
+            }
+        }
+        let o = self.outage.get_or_insert_with(|| Trying {
+            since: self.round_from,
+            rounds: 0,
+            tries: 0,
+            cause: cause.to_owned(),
+        });
+        o.rounds += 1;
+        o.tries += tries;
+        self.wait_min = outage::wait_minutes(w.interval_min, o.rounds);
+        w.detail(&format!(
+            "watchman: {} tries failed ({cause}) — next look in {}m",
+            o.tries, self.wait_min
+        ));
+    }
+
+    /// The outage under way ended as `ended` says; nothing when there is none.
+    fn outage_over(&mut self, w: &Watch, ended: &str) {
+        let Some(o) = self.outage.take() else {
+            return;
+        };
+        let at = |seconds| {
+            nightshift_infra::clock::local_time(seconds, nightshift_infra::clock::Precision::Minute)
+                .unwrap_or_default()
+        };
+        let over = Outage {
+            from: at(o.since),
+            to: at(nightshift_infra::clock::epoch_now()),
+            tries: o.tries,
+            cause: o.cause,
+            ended: ended.to_owned(),
+        };
+        w.log(&over.line());
+    }
+
+    /// The shift moves again: what held it is forgotten, and the watch looks at its own pace.
+    fn moved(&mut self, w: &Watch, ended: &str) {
+        self.outage_over(w, ended);
+        self.down_notified = false;
+        self.signed_out = false;
+        self.wait_min = w.interval_min;
+        w.told.borrow_mut().clear();
     }
 }
 
@@ -463,6 +596,12 @@ fn sleep_for(w: &Watch, pace: &Pace) {
     let seconds = base * pace.wait_min / w.interval_min.max(1);
     let mut left = seconds;
     while left > 0 {
+        // Only the tries are spaced out: what ends the shift or shows it moving is seen in time.
+        if seconds - left >= base
+            && (!w.exists("armed") || shift_over(w).is_some() || w.pulse_alive())
+        {
+            return;
+        }
         let nap = left.min(WAIT_LOOK);
         let from = nightshift_infra::clock::epoch_now();
         std::thread::sleep(std::time::Duration::from_secs(nap));
@@ -524,6 +663,8 @@ fn watch_loop(w: &mut Watch, h: &mut dyn WatchHost) -> u8 {
         limit_far_reset: None,
         wait_min: w.interval_min,
         clock_wait_said: false,
+        round_from: 0,
+        outage: None,
     };
     let mut immediate = std::env::var("NIGHTSHIFT_WATCH_IMMEDIATE").as_deref() == Ok("1");
     loop {
@@ -534,6 +675,7 @@ fn watch_loop(w: &mut Watch, h: &mut dyn WatchHost) -> u8 {
         }
         pace.wake += 1;
         if let Wake::Exit(code) = wake(w, h, &mut pace) {
+            pace.outage_over(w, stood_down(w));
             return code;
         }
         let record = h.transcript(w);
@@ -543,6 +685,19 @@ fn watch_loop(w: &mut Watch, h: &mut dyn WatchHost) -> u8 {
         if w.max_wakes > 0 && pace.wake >= w.max_wakes {
             return 7;
         }
+    }
+}
+
+/// How an outage ended that the end of the watch cut short.
+fn stood_down(w: &Watch) -> &'static str {
+    if w.plain("ended") {
+        "the shift clocked out"
+    } else if w.exists("stop") {
+        "the shift was stopped"
+    } else if shift_records::session_host(&w.site) != w.host || !is_plain_file(&w.pidfile) {
+        "another watchman took over"
+    } else {
+        "the watchman stood down"
     }
 }
 
@@ -627,7 +782,7 @@ fn reexec(w: &Watch, root: &Path) -> Option<u8> {
     match cmd.status() {
         Ok(s) => Some(u8::try_from(s.code().unwrap_or(1)).unwrap_or(1)),
         Err(e) => {
-            w.log(&format!(
+            w.tell(&format!(
                 "watchman: could not re-run {}: {e}",
                 program.display()
             ));
@@ -637,11 +792,12 @@ fn reexec(w: &Watch, root: &Path) -> Option<u8> {
 }
 
 /// Which copy runs this watch: `Some` ends this process's watch.
-fn settle(w: &Watch) -> Result<(), Option<u8>> {
+fn settle(w: &Watch, pace: &mut Pace) -> Result<(), Option<u8>> {
     match watch::install_plan(&w.site, w.host, &w.root) {
         Install::Stay => Ok(()),
         Install::Reexec { root, message } => {
-            w.log(&message);
+            w.tell(&message);
+            pace.outage_over(w, "another watchman took over");
             reexec(w, &root).map_or(Ok(()), |code| Err(Some(code)))
         }
         Install::Pending { reason, message } => {
@@ -721,7 +877,7 @@ fn wake(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace) -> Wake {
     if let Some(done) = stand_downs(w, h) {
         return done;
     }
-    match settle(w) {
+    match settle(w, pace) {
         Ok(()) => {}
         Err(Some(code)) => return Wake::Exit(code),
         Err(None) => return Wake::Next,
@@ -845,9 +1001,7 @@ fn stand_by(w: &Watch, pace: &mut Pace, verdict: &str, detail: String) -> Wake {
         "gone" => return Wake::Exit(0),
         "alive" => {
             pace.standby_prev.clear();
-            pace.down_notified = false;
-            pace.signed_out = false;
-            pace.wait_min = w.interval_min;
+            pace.moved(w, "the shift moves again");
         }
         "esc" => {
             w.note("esc-standby", "");

@@ -97,7 +97,7 @@ impl Cursor {
             return true;
         }
         let Ok(minted) = nightshift_infra::worker::mint_cursor_chat("agent") else {
-            w.log("watchman: could not mint a CLI worker — not passing the IDE conversation to agent --resume");
+            w.did_not_start("Cursor opened no CLI conversation for it");
             if self.mint_failed.is_symlink() {
                 if let Err(e) = std::fs::remove_file(&self.mint_failed) {
                     eprintln!(
@@ -144,7 +144,7 @@ impl Cursor {
         self.model_gone = true;
         if !self.said.model {
             self.said.model = true;
-            w.log(&format!("watchman: recorded model {model} is not in the Cursor model list — using the CLI default"));
+            w.tell(&format!("watchman: recorded model {model} is not in the Cursor model list — using the CLI default"));
             watch::park(&w.site, &format!("the Cursor model {model} is not available; the revival uses the host default and does not name another model"));
         }
         true
@@ -156,7 +156,7 @@ impl Cursor {
         let launch = host_adapter::cursor_launch(&w.site);
         if (launch.model.is_none() || launch.force.is_none()) && !self.said.launch {
             self.said.launch = true;
-            w.log("watchman: launch options that could not be read use the CLI default");
+            w.tell("watchman: launch options that could not be read use the CLI default");
         }
         let mut argv = vec![
             "agent".to_owned(),
@@ -209,7 +209,7 @@ impl Cursor {
         }
         let scope = recovery::effective_scope(&w.site, "cursor");
         if scope.starts_with("unavailable:") {
-            w.refuse_scope(&scope, false);
+            w.refuse_scope(&scope);
             return None;
         }
         Some(scope)
@@ -249,13 +249,9 @@ impl Cursor {
                 self.worker
             ));
             let prompt = w.prompt_resume.clone();
-            match self.launch_worker(w, &prompt) {
-                Child::LeaseRefused => {
-                    w.log("watchman: process lease transfer failed — not spawning beside an unfenced session");
-                    break;
-                }
-                Child::HandedOver => break,
-                Child::Exited(_) | Child::NotStarted => {}
+            let child = self.launch_worker(w, &prompt);
+            if w.cut_short(child).is_some() {
+                break;
             }
         }
     }
@@ -480,24 +476,15 @@ impl WatchHost for Cursor {
             }
         }
         if w.agent_is_default {
-            w.log(&format!("watchman: reviving under launch scope {scope}"));
+            w.detail(&format!("watchman: reviving under launch scope {scope}"));
         }
-        match self.launch_worker(w, &prompt) {
-            Child::LeaseRefused => {
-                w.log(
-                    "watchman: process lease transfer failed — not spawning beside an unfenced session",
-                );
-                self.forget_fresh_worker(w);
-                return Spawned::Failed;
-            }
-            Child::HandedOver => {
-                self.forget_fresh_worker(w);
-                return Spawned::Aborted;
-            }
-            Child::Exited(_) | Child::NotStarted => {}
+        let child = self.launch_worker(w, &prompt);
+        if let Some(ended) = w.cut_short(child) {
+            self.forget_fresh_worker(w);
+            return ended;
         }
         if !watch::revival_proved(&w.site, w.interval_min, &before, false) {
-            w.log("watchman: revival child returned without moving the shift — not counting it as a resume");
+            w.detail("watchman: revival child returned without moving the shift — not counting it as a resume");
             self.forget_fresh_worker(w);
             lease::report("restored", lease::restore_interactive(&w.site));
             return Spawned::Failed;

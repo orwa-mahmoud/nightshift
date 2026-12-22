@@ -434,8 +434,9 @@ open does not reload turns written by that external process. Close and reopen th
 from conversation history to see the current transcript. When a recorded session ID exists, the
 watchman writes `claude --resume <session-id>` plus Cursor and VS Code deep links to
 `parking-lot.md` after the headless subprocess exits successfully—which may not be until that session
-finishes. The recovered session needs no owner monitoring: it continues against the punch list, and
-`shift-log.md` records the `resume attempt` for optional inspection.
+finishes. The recovered session needs no owner monitoring: it continues against the punch list. For
+optional inspection, `shift-log.md` says when an outage started and how it ended, and
+`runtime/watchman.log` has each try.
 
 Writing in the unchanged panel takes the shift back: the message hands the shift to that conversation,
 the background session ends, and the agent starts by saying so and reading what that session left. The

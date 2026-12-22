@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use nightshift_domain::draft::State;
+use nightshift_domain::outage::Outage;
 use nightshift_infra::drafts;
 use nightshift_infra::site::Site;
 
@@ -1000,4 +1001,44 @@ fn an_item_taken_into_a_plan_from_a_half_filed_shift_leaves_no_open_draft_beside
     // Its stopped item stays in the shift, and so does that one's draft.
     assert_eq!((taken.len(), open()), (1, before - 1), "{taken:?}");
     assert!(taken[0].ends_with("punch-list.md#bb22)"), "{taken:?}");
+}
+
+#[test]
+fn an_older_log_is_filed_with_each_outage_in_two_lines_and_all_else_kept() {
+    let kept = [
+        "# Shift Log",
+        "- 01:00 shift started",
+        "2026-12-12 01:30:00 (UTC+04:00) · cleaner: removed 2 leftover(s), reclaimed 9 bytes, skipped 0, failed 0",
+        "2026-12-12 05:00:00 (UTC+04:00) · watchman: resumed session returned — the night is one thread: claude --resume s1",
+        "2026-12-12 05:10:00 (UTC+04:00) · item 1 ticked · abc",
+    ];
+    let mut log: Vec<String> = kept[..3].iter().map(ToString::to_string).collect();
+    for hour in 2..5 {
+        for n in 1..4 {
+            let at = format!("2026-12-12 0{hour}:0{n}:00 (UTC+04:00) · watchman:");
+            log.push(format!(
+                "{at} site quiet 20m+ with open boxes — resume attempt {n} (--continue fallback)"
+            ));
+            log.push(format!("{at} reviving under launch scope host-default"));
+            log.push(format!("{at} revival child returned without moving the shift — not counting it as a resume"));
+        }
+        log.push(format!("2026-12-12 0{hour}:09:00 (UTC+04:00) · watchman: all 3 attempts failed (Connection refused) — knocking again in 20m"));
+    }
+    log.extend(kept[3..].iter().map(ToString::to_string));
+    let f = night("outages-filed");
+    f.file(
+        "shifts/night/runtime/shift-log.md",
+        &(log.join("\n") + "\n"),
+    );
+    let (said, code) = archive(&f);
+    assert_eq!(code, 0, "{said}");
+    let filed = read(&f, "archive/night/runtime/shift-log.md");
+    for line in kept {
+        assert!(filed.lines().any(|l| l == line), "{line} is gone: {filed}");
+    }
+    assert_eq!(filed.lines().count(), kept.len() + 2, "{filed}");
+    let over = filed.lines().find_map(Outage::of_line).expect("one outage");
+    assert_eq!(over.tries, 9);
+    assert!(over.cause.contains("Connection refused"));
+    assert!(over.from.starts_with("2026-12-12 02:01") && over.to.starts_with("2026-12-12 04:09"));
 }

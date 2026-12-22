@@ -6,7 +6,7 @@ use std::path::Path;
 
 use nightshift_domain::session_words::codex_identity_kind;
 use nightshift_infra::host_adapter::CODEX_READS_INPUT;
-use nightshift_infra::revival::{self, Child, Revival};
+use nightshift_infra::revival::{self, Revival};
 use nightshift_infra::shift_records::session_line;
 use nightshift_infra::{limits, progress, watch};
 
@@ -74,9 +74,9 @@ impl Codex {
         ) {
             eprintln!("nightshift: the pause was not recorded: {e}");
         }
-        w.log(&format!("watchman: the last turn ended on an API error ({error}) — the session is wedged, not working"));
+        w.tell(&format!("watchman: the last turn ended on an API error ({error}) — the session is wedged, not working"));
         if reset_unknown {
-            w.log("watchman: Codex usage limit reset time is unknown");
+            w.tell("watchman: Codex usage limit reset time is unknown");
         }
     }
 
@@ -99,7 +99,7 @@ impl Codex {
         let before = progress::read(&w.site).snapshot;
         let scope = nightshift_infra::recovery::effective_scope(&w.site, "codex");
         if nightshift_infra::recovery::refusal(&scope).is_some() {
-            w.refuse_scope(&scope, true);
+            w.refuse_scope(&scope);
             return Spawned::Failed;
         }
         let sid = w.session();
@@ -129,20 +129,14 @@ impl Codex {
                 },
             },
         );
-        if child == Child::HandedOver {
-            return Spawned::Aborted;
-        }
-        if child == Child::LeaseRefused {
-            w.log(
-                "watchman: process lease transfer failed — not spawning beside an unfenced session",
-            );
-            return Spawned::Failed;
+        if let Some(ended) = w.cut_short(child) {
+            return ended;
         }
         let limited = limits::codex_turn_error(Path::new(&rollout(w))) == "usage_limit_exceeded";
         if watch::revival_proved(&w.site, w.interval_min, &before, limited) {
             return Spawned::Revived;
         }
-        w.log("watchman: revival child returned without moving the shift — not counting it as a resume");
+        w.detail("watchman: revival child returned without moving the shift — not counting it as a resume");
         Spawned::Failed
     }
 
@@ -154,9 +148,9 @@ impl Codex {
         let kind = codex_identity_kind(sid);
         let resume = rung == 1 && kind == "resumable";
         if !resume && kind != "resumable" && kind != "missing" {
-            w.log(&format!("watchman: recorded Codex identity is {kind} — starting a fresh session; the punch list is the handover"));
+            w.tell(&format!("watchman: recorded Codex identity is {kind} — starting a fresh session; the punch list is the handover"));
         }
-        w.log(&format!("watchman: reviving under launch scope {scope}"));
+        w.detail(&format!("watchman: reviving under launch scope {scope}"));
         let mode = match (scope, sandbox) {
             ("host-default", _) => None,
             (_, Some(mode)) => Some(mode),

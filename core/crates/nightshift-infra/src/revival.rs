@@ -68,7 +68,7 @@ fn cursor_model_recorded(site: &Site) -> bool {
 }
 
 /// How a revival child ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Child {
     /// It ran and exited with this status.
     Exited(i32),
@@ -76,8 +76,8 @@ pub enum Child {
     LeaseRefused,
     /// A person wrote in the conversation meanwhile, and the shift is theirs.
     HandedOver,
-    /// The program could not be started; the shift log says why.
-    NotStarted,
+    /// The program could not be started, and why.
+    NotStarted(String),
 }
 
 /// What to run for a revival.
@@ -121,13 +121,8 @@ fn worker_output(site: &Site) -> Result<(Stdio, Stdio), String> {
 /// Run a revival child to its end and report how it ended.
 #[must_use]
 pub fn run_child(site: &Site, r: &Revival<'_>) -> Child {
-    let not_started = |why: &str| {
-        crate::shift_log::note(
-            site,
-            &format!("the {} CLI could not be started: {why}", r.host),
-        );
-        Child::NotStarted
-    };
+    let not_started =
+        |why: &str| Child::NotStarted(format!("the {} CLI could not be started: {why}", r.host));
     let (flags, model, effort) = revival_choice(site, r.host, &r.argv);
     let mut argv = r.argv.clone();
     argv.extend(flags);
@@ -148,16 +143,11 @@ pub fn run_child(site: &Site, r: &Revival<'_>) -> Child {
         return Child::LeaseRefused;
     };
     crate::progress::mark_launch(site, &nonce);
-    // What a stream says is kept: no other record of the host has all of it.
-    let cli_worker = crate::hosts::field(r.host, "CLI_WORKER").as_deref() == Some("1");
-    let streams = cli_worker || argv.iter().any(|a| a == "stream-json");
-    let (out, err) = if streams {
-        match worker_output(site) {
-            Ok(both) => both,
-            Err(why) => return not_started(&why),
-        }
-    } else {
-        (Stdio::null(), Stdio::null())
+    // What it says is kept: it tells why a revival failed, and no other record of a host that
+    // streams has all of it.
+    let (out, err) = match worker_output(site) {
+        Ok(both) => both,
+        Err(why) => return not_started(&why),
     };
     let Some((program, rest)) = argv.split_first() else {
         return not_started("no command names it");
@@ -190,7 +180,7 @@ pub fn run_child(site: &Site, r: &Revival<'_>) -> Child {
     if lease::load(site).is_some_and(|l| l.nonce != nonce) {
         return Child::HandedOver;
     }
-    if cli_worker {
+    if crate::hosts::field(r.host, "CLI_WORKER").as_deref() == Some("1") {
         crate::host_adapter::worker_usage_record(site);
     } else if code == 0 {
         lease::report(

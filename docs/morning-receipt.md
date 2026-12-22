@@ -60,7 +60,7 @@ carries its `handoff.sections` id in brackets.
    `git log --stat <first>^..<last>`, left out only when the shift has no commits. In artifact mode
    it states that it does not apply.
 5. **Interruptions** (`interruptions`) — what the runtime wrote into the shift log since the shift
-   started: watchman revivals and resume attempts, API failures, stalls, usage-limit waits, and
+   started: outages and the watchman's revivals, API failures, stalls, usage-limit waits, and
    how the shift was stopped.
 6. **Decisions for you** (`parked`) — every decision still waiting in the parking lot, in full:
    wrapped lines are joined, never cut, with the default chosen so work could continue and how to

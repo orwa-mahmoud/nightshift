@@ -5,10 +5,13 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Write as _};
 use std::path::Path;
 
+use nightshift_domain::outage;
 use nightshift_domain::progress::digest;
 
 use crate::clock::{local_now, Precision};
+use crate::revise::revise;
 use crate::site::Site;
+use crate::state_dir::is_plain_file;
 
 /// Append `line` to the shift log, creating its folder. Nothing when the workspace has no state
 /// folder any more: a removed workspace ends the shift.
@@ -52,6 +55,24 @@ fn append_to(path: &Path, text: &str) -> io::Result<()> {
 pub fn note_stamped(site: &Site, line: &str) {
     if let Err(e) = append_stamped(site, line) {
         eprintln!("nightshift: the shift log was not written ({line}): {e}");
+    }
+}
+
+/// Tell each outage in the log in its two lines, where an older log has several for every try. A
+/// log that cannot be rewritten, or that somebody is writing to, stays as it is.
+pub fn fold_outages(site: &Site) {
+    let Some(log) = site.path("shift-log").filter(|p| is_plain_file(p)) else {
+        return;
+    };
+    let folded = fs::read_to_string(&log).and_then(|text| {
+        let short = outage::fold(&text);
+        if short != text {
+            revise(&log, text.as_bytes(), Some(short.as_bytes()))?;
+        }
+        Ok(())
+    });
+    if let Err(e) = folded {
+        eprintln!("nightshift: {} was not shortened: {e}", log.display());
     }
 }
 

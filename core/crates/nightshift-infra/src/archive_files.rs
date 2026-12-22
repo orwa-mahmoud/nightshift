@@ -168,6 +168,7 @@ fn punch_list_once(site: &Site, group: &Path) -> Result<Attempt<Option<PathBuf>>
 /// # Errors
 /// A write failed.
 pub fn journal(site: &Site, group: &Path) -> Result<Option<PathBuf>, Failure> {
+    crate::shift_log::fold_outages(site);
     attempted(2, || journal_once(site, group))
 }
 

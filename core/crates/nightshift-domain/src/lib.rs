@@ -81,6 +81,7 @@ pub mod naming;
 pub mod nav;
 pub mod normalize;
 pub mod observed;
+pub mod outage;
 pub mod owner_request;
 pub mod owner_words;
 pub mod path_text;

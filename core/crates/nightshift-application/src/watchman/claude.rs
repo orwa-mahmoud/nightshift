@@ -11,7 +11,7 @@ use nightshift_infra::limits;
 use nightshift_infra::process::{self, Alive};
 use nightshift_infra::progress;
 use nightshift_infra::prompt::Prompt;
-use nightshift_infra::revival::{self, Child, Revival};
+use nightshift_infra::revival::{self, Revival};
 use nightshift_infra::shift_records::session_line;
 use nightshift_infra::watch;
 
@@ -230,10 +230,10 @@ impl Claude {
         w.link_work_target();
         let scope = nightshift_infra::recovery::effective_scope(&w.site, "claude");
         if nightshift_infra::recovery::refusal(&scope).is_some() {
-            w.refuse_scope(&scope, true);
+            w.refuse_scope(&scope);
             return Spawned::Failed;
         }
-        w.log(&format!("watchman: reviving under launch scope {scope}"));
+        w.detail(&format!("watchman: reviving under launch scope {scope}"));
         let before = progress::read(&w.site).snapshot;
         let mut argv: Vec<String> = agent.split_whitespace().map(str::to_owned).collect();
         if w.agent_is_default {
@@ -258,14 +258,8 @@ impl Claude {
                 prompt: order,
             },
         );
-        if child == Child::HandedOver {
-            return Spawned::Aborted;
-        }
-        if child == Child::LeaseRefused {
-            w.log(
-                "watchman: process lease transfer failed — not spawning beside an unfenced session",
-            );
-            return Spawned::Failed;
+        if let Some(ended) = w.cut_short(child) {
+            return ended;
         }
         let t = Self::resolve_transcript(w);
         let limited = limits::claude_limit_turn(Path::new(&t), false)
@@ -273,7 +267,7 @@ impl Claude {
         if watch::revival_proved(&w.site, w.interval_min, &before, limited) {
             return Spawned::Revived;
         }
-        w.log("watchman: revival child returned without moving the shift — not counting it as a resume");
+        w.detail("watchman: revival child returned without moving the shift — not counting it as a resume");
         Spawned::Failed
     }
 }

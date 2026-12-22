@@ -5,6 +5,7 @@
 
 use std::path::Path;
 
+use nightshift_domain::outage::{self, Outage};
 use regex::Regex;
 
 use crate::support::{compare_watchman, native_watchman, set_modified, Fixture, WatchCall};
@@ -58,6 +59,27 @@ if (-not $open.IsMatch($text)) {
 [IO.File]::WriteAllText($list, $open.Replace($text, '- [x]', 1))
 "#;
 const FAIL_PS: &str = "[IO.File]::AppendAllText((Join-Path (Get-Location) '.nightshift/agent-calls'), \"called`n\")\nexit 1\n";
+
+/// The start of an agent that fails twelve times, does its work once, fails three more times and
+/// then works, each time for the same cause with another request id.
+const OUTAGE: &str = r#"#!/usr/bin/env bash
+before=$(grep -c called .nightshift/agent-calls 2>/dev/null)
+before=${before:-0}
+if [ "$before" -lt 12 ] || { [ "$before" -gt 12 ] && [ "$before" -lt 16 ]; }; then
+  echo called >>.nightshift/agent-calls
+  echo "model not found (request req_$before)"
+  exit 1
+fi
+"#;
+const OUTAGE_PS: &str = r#"$calls = Join-Path (Get-Location) '.nightshift/agent-calls'
+$before = 0
+if (Test-Path $calls) { $before = [IO.File]::ReadAllLines($calls).Length }
+if ($before -lt 12 -or ($before -gt 12 -and $before -lt 16)) {
+  [IO.File]::AppendAllText($calls, "called`n")
+  "model not found (request req_$before)"
+  exit 1
+}
+"#;
 
 fn rules() -> String {
     let template = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -183,6 +205,39 @@ fn a_failing_agent_is_retried_every_wake() {
             &normal,
         );
     }
+}
+
+#[test]
+fn an_outage_takes_two_lines_and_its_tries_come_further_apart_until_the_shift_moves() {
+    let f = Fixture::new("watch-outage");
+    site(&f, "claude", "## Items\n- [ ] **1.**\n- [ ] **2.**\n");
+    for (name, body) in [
+        ("outage.sh", [OUTAGE, TICK].concat()),
+        ("outage.ps1", [OUTAGE_PS, TICK_PS].concat()),
+    ] {
+        std::fs::write(f.project.join(name), body).expect("the agent is written");
+    }
+    let args = ["--agent", "bash <project>/outage.sh", "--max-wakes", "9"];
+    let (_, err, _) = native_watchman(&f, &call("claude", &args));
+    let log = std::fs::read_to_string(f.project.join(".nightshift/shift-log.md")).expect("reads");
+    let over: Vec<Outage> = log.lines().filter_map(Outage::of_line).collect();
+    let tries: Vec<usize> = over.iter().map(|o| o.tries).collect();
+    assert_eq!(tries, [13, 4], "{log}\n{err}");
+    assert!(over
+        .iter()
+        .all(|o| o.cause.contains("model not found") && o.ended == outage::BROUGHT_BACK));
+    assert_eq!(log.matches("outage started").count(), 2, "{log}");
+    assert_eq!(log.matches("resumed session returned").count(), 2, "{log}");
+    assert_eq!(
+        log.lines().count(),
+        8,
+        "armed, two outages and a clock-out: {log}"
+    );
+    let waits: Vec<&str> = err
+        .lines()
+        .filter_map(|l| l.split_once("next look in ").map(|(_, wait)| wait))
+        .collect();
+    assert_eq!(waits, ["20m", "40m", "60m", "60m", "20m"], "{err}");
 }
 
 #[test]

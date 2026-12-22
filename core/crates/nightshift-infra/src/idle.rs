@@ -444,8 +444,8 @@ fn examine(site: &Site, transcript: &str, fresh: bool, pids: &[u32], purpose: Pu
     }
 }
 
-/// An idle worker that is due stopped: a clock-out only stops it, a revival logs it first and
-/// marks the episode. [`Idle::Unstoppable`] when it would not stop.
+/// An idle worker that is due stopped: a clock-out only stops it, a revival logs it and marks the
+/// episode. [`Idle::Unstoppable`] when it would not stop.
 fn stop_idle(site: &Site, r: &mut Record, pids: &[u32], purpose: Purpose, now: i64) -> Idle {
     if purpose == Purpose::ClockOut {
         return if stop_tree(pids) {
@@ -454,19 +454,19 @@ fn stop_idle(site: &Site, r: &mut Record, pids: &[u32], purpose: Purpose, now: i
             Idle::Unstoppable
         };
     }
-    shift_log::note(
-        site,
-        &format!(
-            "watchman: worker alive but idle for {} min — {} — stopping it and reviving",
-            quiet_minutes(r, now),
-            r.evidence
-        ),
-    );
     if stop_tree(pids) {
+        shift_log::note(
+            site,
+            &format!(
+                "watchman: worker alive but idle for {} min — {} — stopped it, reviving",
+                quiet_minutes(r, now),
+                r.evidence
+            ),
+        );
         start_episode(site, r);
         return Idle::Revive;
     }
-    shift_log::note(
+    shift_log::note_once(
         site,
         "watchman: idle worker could not be stopped — not reviving beside it",
     );
