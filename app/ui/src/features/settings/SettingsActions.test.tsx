@@ -50,9 +50,10 @@ describe("the settings an agent changes", () => {
       if (url === AGENT_PATHS.scheduleDefault) {
         const { seat } = body as { readonly seat: string | null };
         scheduledOn.push(seat);
-        return json(overviewOf(["codex"], { scheduleDefault: seat }));
+        return json(overviewOf(["codex", "claude"], { scheduleDefault: seat }));
       }
-      if (url === AGENT_PATHS.agents) return json(overviewOf(["codex"]));
+      if (url === AGENT_PATHS.agents) return json(overviewOf(["codex", "claude"]));
+      if (url === AGENT_PATHS.agent("claude")) return json(agentOf("claude", [], { installed: false }));
       if (url === AGENT_PATHS.agent("codex")) return json(agentOf("codex", ["gpt-large", "gpt-small", "gpt-tiny"]));
       if (url.includes("/api/settings") && method === "PUT") {
         const patch = body as SettingsPatch;
@@ -102,12 +103,14 @@ describe("the settings an agent changes", () => {
     expect(saved).toEqual([{ attachments: { maxBytes: 500_000 } }, { attachments: { maxBytes: null } }]);
   });
 
-  it("sets what schedules run on, takes it back, and refuses a seat it cannot read in full", async () => {
+  it("sets what schedules run on, takes it back, and refuses a seat it cannot read in full or that is not there to run on", async () => {
     const call = await start();
     await call("scheduleAgent.set", { seat: "codex model gpt-small" });
     await call("scheduleAgent.reset", {});
     const refused = await call("scheduleAgent.set", { seat: "codex gpt-small" });
     expect(refused.status).toBe("failed");
+    const missing = await call("scheduleAgent.set", { seat: "claude" });
+    expect(missing.detail).toContain("codex/sign-in");
     expect(scheduledOn).toEqual(["codex model gpt-small", null]);
   });
 });

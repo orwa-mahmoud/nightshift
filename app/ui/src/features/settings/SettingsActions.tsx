@@ -7,13 +7,14 @@ import { useAction } from "@shared/catalog/context";
 import { useUpdateSettings } from "@shared/settings/use-settings";
 import { bytesOf, isLimit } from "./attachment-limit";
 import { useModelActions } from "./use-model-actions";
-import { useSaveScheduleAgent } from "./use-schedule-agent";
+import { useSaveScheduleAgent, useScheduleSeatCheck } from "./use-schedule-agent";
 
 /** The settings an agent changes for the person, on every page: one action for each, with the checks its section makes. */
 export const SettingsActions = () => {
   const { mutateAsync: save } = useUpdateSettings();
   const { mutateAsync: saveScheduleAgent } = useSaveScheduleAgent();
   const asked = useSeatAsked("chat");
+  const checkSeat = useScheduleSeatCheck();
   useModelActions(save);
 
   useAction(
@@ -167,12 +168,14 @@ export const SettingsActions = () => {
         },
       },
       run: async (args) => {
-        const { seat, note } = asked(seatArgument(args, "seat"));
+        const named = seatArgument(args, "seat");
+        checkSeat(named);
+        const { seat, note } = asked(named);
         const { scheduleDefault } = await saveScheduleAgent(seatText(seat));
         return { runsOn: scheduleDefault, ...(note === null ? {} : { note }) };
       },
     }),
-    [saveScheduleAgent, asked],
+    [saveScheduleAgent, asked, checkSeat],
   );
 
   useAction(
