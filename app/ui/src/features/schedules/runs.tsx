@@ -4,6 +4,7 @@ import { START_OUTCOMES } from "@contracts/schedules";
 import { NAMESPACES } from "@core/constants";
 import { SECOND_MS } from "@core/time";
 import { Alert, Anchor, Badge, Group, Stack, Text } from "@mantine/core";
+import { useChatPanel } from "@shared/chat/panel";
 import { useFormat } from "@shared/format";
 import { projectShiftPath } from "@shared/project-tabs";
 import { CardTitle } from "@shared/table/CardTitle";
@@ -42,9 +43,11 @@ const RunOutcome = ({ run }: Readonly<{ run: ScheduleStart }>) => {
   );
 };
 
-/** Where a run led: its shift in the project, or the conversation it held. */
-const RunLink = ({ run, projectId }: Readonly<{ run: ScheduleStart; projectId: string | null }>) => {
+/** Where a run led: its shift in the project, or the conversation it held, which opens beside the page. */
+const RunLink = ({ run, projectId, onLeave }: Readonly<{ run: ScheduleStart; projectId: string | null; onLeave: (() => void) | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
+  const panel = useChatPanel();
+  const { session } = run;
   if (run.shift !== null && projectId !== null) {
     return (
       <Anchor component={Link} to={projectShiftPath(projectId, run.shift)} size="sm" onClick={(event) => { event.stopPropagation(); }}>
@@ -52,11 +55,25 @@ const RunLink = ({ run, projectId }: Readonly<{ run: ScheduleStart; projectId: s
       </Anchor>
     );
   }
-  return run.session === null ? "—" : t("starts.session", { id: run.session });
+  if (session === null) return "—";
+  return (
+    <Anchor
+      component="button"
+      type="button"
+      size="sm"
+      onClick={(event) => {
+        event.stopPropagation();
+        onLeave?.();
+        panel.open({ sessionId: session });
+      }}
+    >
+      {t("starts.session")}
+    </Anchor>
+  );
 };
 
-/** The columns every list of runs has. */
-const runColumnsOf = <Run extends ScheduleStart>(t: SchedulesT, format: Format, projectOf: (run: Run) => string | null): ColumnInput<Run>[] => [
+/** The columns every list of runs has. `onLeave` closes what covers the page before a run's conversation opens beside it. */
+const runColumnsOf = <Run extends ScheduleStart>(t: SchedulesT, format: Format, projectOf: (run: Run) => string | null, onLeave?: () => void): ColumnInput<Run>[] => [
   { key: "started", header: t("starts.started"), sortable: true, accessor: (run) => format.dateTime(run.started) },
   {
     key: "outcome",
@@ -66,15 +83,15 @@ const runColumnsOf = <Run extends ScheduleStart>(t: SchedulesT, format: Format, 
   },
   { key: "took", header: t("starts.took"), accessor: (run) => format.duration(tookSeconds(run)) },
   { key: "tokens", header: t("starts.tokens"), accessor: (run) => format.number(run.tokens) },
-  { key: "link", header: t("starts.link"), accessor: (run) => <RunLink run={run} projectId={projectOf(run)} /> },
+  { key: "link", header: t("starts.link"), accessor: (run) => <RunLink run={run} projectId={projectOf(run)} onLeave={onLeave} /> },
 ];
 
-/** The runs of one schedule, newest first. */
-export const RunsOf = ({ schedule }: Readonly<{ schedule: ScheduleSummary }>) => {
+/** The runs of one schedule, newest first. `onLeave` closes the dialog they are in. */
+export const RunsOf = ({ schedule, onLeave }: Readonly<{ schedule: ScheduleSummary; onLeave: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   const format = useFormat();
   const runs = useScheduleStarts(schedule);
-  const columns = useMemo(() => runColumnsOf<ScheduleStart>(t, format, () => schedule.projectId), [t, format, schedule.projectId]);
+  const columns = useMemo(() => runColumnsOf<ScheduleStart>(t, format, () => schedule.projectId, onLeave), [t, format, schedule.projectId, onLeave]);
   return (
     <QueryState isPending={runs.isPending} error={runs.error} hasData={runs.data !== undefined} onRetry={() => void runs.refetch()}>
       {(runs.data?.starts.length ?? 0) === 0 ? (
@@ -111,7 +128,7 @@ const RunCard = ({ run, where }: Readonly<{ run: ScheduleRun; where: string }>) 
       <Text size="sm" c="dimmed">{[format.dateTime(run.started), where].join(" · ")}</Text>
       <Group justify="space-between" wrap="nowrap">
         <Text size="xs" c="dimmed">{[t("starts.took"), format.duration(tookSeconds(run))].join(" ")}{run.tokens === null ? "" : ` · ${format.compact(run.tokens)} ${t("starts.tokens")}`}</Text>
-        <RunLink run={run} projectId={run.schedule.projectId} />
+        <RunLink run={run} projectId={run.schedule.projectId} onLeave={undefined} />
       </Group>
     </Stack>
   );

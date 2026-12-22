@@ -1,9 +1,12 @@
 import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import type { ScheduleSummary } from "@contracts/schedules";
 import { CADENCES, WEEKDAYS, SCHEDULE_ACCESS } from "@contracts/schedules";
-import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
+import { ACTION_KINDS, type ArgumentField, NO_ARGUMENTS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Alert, Anchor, Badge, Button, Group, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { useAgentsOverview } from "@shared/agents/use-agents";
+import { useSeatName } from "@shared/agents/use-seat-name";
+import { seatOfParts } from "@shared/agents/use-seat-offer";
 import { Dialog } from "@shared/ui/Dialog";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
@@ -21,40 +24,83 @@ import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { TFunction } from "i18next";
-import { useCallback, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import { actOnSchedule, addSchedule, changeSchedule, scheduleKeyOf, useSchedules } from "./api";
 import { SCHEDULE_PRESET_PARAMS } from "@shared/schedules/paths";
 import { changesOf, CLEAN_MODES, MISSED, OVERLAPS, PERSON, requestOf, ScheduleDialogForm } from "./ScheduleDialogForm";
+import { isTimed, MONTH_DAY_MAX } from "./problems";
 import { EveryRun, RunsOf } from "./runs";
+import { whenText } from "./when";
+import { zoneName } from "./zones";
 import { enumOf } from "@shared/catalog/arguments";
 
 type SchedulesT = TFunction<typeof NAMESPACES.schedules>;
 type Format = ReturnType<typeof useFormat>;
+
+/** Lines of a prompt a schedule's dialog shows; the form that changes it holds the rest. */
+const PROMPT_LINES = 6;
+
+const Fact = ({ label, children }: Readonly<{ label: string; children: ReactNode }>) => (
+  <Stack gap={0}>
+    <Text size="xs" c="dimmed">
+      {label}
+    </Text>
+    {children}
+  </Stack>
+);
+
+/** The agent a schedule runs on, by the names the pickers show; what stands in for one it does not name. */
+const useAgentText = () => {
+  const { t } = useTranslation(NAMESPACES.schedules);
+  const seatName = useSeatName();
+  return ({ kind, host, model, effort }: ScheduleSummary): string => {
+    const seat = seatOfParts({ host: host ?? "", model: model ?? "", effort: effort ?? "" });
+    if (seat !== null) return seatName(seat);
+    return [t(kind === "plan" ? "planAgent" : "defaultAgent"), model, effort].filter((part) => part !== null && part !== "").join(" · ");
+  };
+};
+
 /** What a schedule is, as the person set it: where it belongs, what it does, how often, when next, and on which agent. */
 const ScheduleFacts = ({ schedule, where }: Readonly<{ schedule: ScheduleSummary; where: string }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   const format = useFormat();
-  const agent = [schedule.host, schedule.model, schedule.effort].filter((part) => part !== null && part !== "").join(" · ");
+  const agentText = useAgentText();
+  const { plan, prompt, skill, timezone } = schedule.fields;
   const facts = [
     { label: t("columns.where"), value: where },
     { label: t("columns.kind"), value: kindText(t, schedule) },
-    { label: t("columns.repeats"), value: t(`cadence.${schedule.cadence}`) },
+    ...(schedule.kind === "plan" && plan !== null ? [{ label: t("form.planLabel"), value: plan }] : []),
+    { label: t("columns.repeats"), value: whenText(t, format, schedule) },
+    ...(timezone !== null && isTimed(schedule.cadence) ? [{ label: t("form.timezone"), value: zoneName(timezone) }] : []),
     { label: t("columns.next"), value: nextDueText(t, format, schedule) },
-    { label: t("columns.agent"), value: agent === "" ? t(schedule.kind === "plan" ? "planAgent" : "defaultAgent") : agent },
+    // Cleaner runs with no agent.
+    ...(schedule.kind === "clean" ? [] : [{ label: t("columns.agent"), value: agentText(schedule) }]),
+    ...(schedule.kind === "prompt" && skill !== null ? [{ label: t("form.skill"), value: skill }] : []),
   ];
   return (
-    <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" data-testid="schedule-facts">
-      {facts.map((fact) => (
-        <Stack key={fact.label} gap={0}>
-          <Text size="xs" c="dimmed">
-            {fact.label}
+    <Stack gap="xs" data-testid="schedule-facts">
+      <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
+        <Fact label={t("columns.state")}>
+          <ScheduleState schedule={schedule} />
+        </Fact>
+        {facts.map((fact) => (
+          <Fact key={fact.label} label={fact.label}>
+            <Text size="sm" dir="auto" style={{ overflowWrap: "anywhere" }}>
+              {fact.value}
+            </Text>
+          </Fact>
+        ))}
+      </SimpleGrid>
+      {schedule.kind === "prompt" && prompt !== null && (
+        <Fact label={t("form.promptLabel")}>
+          <Text size="sm" dir="auto" lineClamp={PROMPT_LINES} style={{ overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>
+            {prompt}
           </Text>
-          <Text size="sm">{fact.value}</Text>
-        </Stack>
-      ))}
-    </SimpleGrid>
+        </Fact>
+      )}
+    </Stack>
   );
 };
 
@@ -102,7 +148,7 @@ const ScheduleDetails = ({ schedule, where, onClose, onEdit, onEveryRun }: Reado
           {t("runs.all")}
         </Anchor>
       </Group>
-      <RunsOf schedule={schedule} />
+      <RunsOf schedule={schedule} onLeave={onClose} />
     </Stack>
   );
 };
@@ -163,7 +209,7 @@ const ScheduleCard = ({ schedule, where }: Readonly<{ schedule: ScheduleSummary;
         <Group gap={6} wrap="nowrap">
           <IconCalendarRepeat size={14} />
           <Text size="xs">
-            {t(`cadence.${schedule.cadence}`)} · {kindText(t, schedule)}
+            {whenText(t, format, schedule)} · {kindText(t, schedule)}
           </Text>
         </Group>
         <Group gap={6} wrap="nowrap">
@@ -185,7 +231,7 @@ const scheduleColumnsOf = (t: SchedulesT, format: Format, projectName: (schedule
   { key: "name", header: t("columns.name"), sortable: true },
   { key: "where", header: t("columns.where"), sortable: true, sortValue: projectName, accessor: projectName },
   { key: "kind", header: t("columns.kind"), accessor: (schedule) => kindText(t, schedule) },
-  { key: "cadence", header: t("columns.repeats"), accessor: (schedule) => t(`cadence.${schedule.cadence}`) },
+  { key: "cadence", header: t("columns.repeats"), accessor: (schedule) => whenText(t, format, schedule) },
   { key: "nextDue", header: t("columns.next"), sortable: true, sortValue: (schedule) => schedule.nextDue ?? "9999", accessor: (schedule) => nextDueText(t, format, schedule) },
   {
     key: "state",
@@ -196,6 +242,30 @@ const scheduleColumnsOf = (t: SchedulesT, format: Format, projectName: (schedule
     accessor: (schedule) => <ScheduleState schedule={schedule} />,
   },
 ];
+
+/** What an agent sets on a schedule, by field, with the values that fit; adding one and changing one take the same. */
+const fieldArgumentsOf = (hosts: readonly string[]): Readonly<Record<string, ArgumentField>> => ({
+  name: { type: "string", description: "What the schedule is called." },
+  cadence: { type: "string", enum: [...CADENCES], description: "How often it runs." },
+  every: { type: "number", minimum: 1, description: "For minutes or hours: how many between runs." },
+  time: { type: "string", description: "The time of day it runs, HH:MM." },
+  weekdays: { type: "string", description: `For weekly: the days, comma-separated, from ${WEEKDAYS.join(", ")}.` },
+  monthday: { type: "number", minimum: 1, maximum: MONTH_DAY_MAX, description: "For monthly: the day of the month. A shorter month runs it on its last day." },
+  date: { type: "string", description: "For once: the day, YYYY-MM-DD." },
+  prompt: { type: "string", description: "What the agent does each time." },
+  plan: { type: "string", description: "For a project schedule: the waiting plan it starts as a shift, by name." },
+  clean: { type: "string", enum: ["", ...CLEAN_MODES], description: "For a project schedule: run Cleaner, recording what it finds (preview) or removing it (apply)." },
+  skill: { type: "string", description: "For a prompt: a skill to follow, by its name in the person's library, or one the agent has itself." },
+  context: { type: "string", description: "For a prompt: background it starts with." },
+  host: { type: "string", description: `The agent that runs it. The agents are: ${hosts.join(", ")}. host/connection names another connection than the agent's default. Empty runs a prompt on the schedule default and a plan on its own Coordinator.` },
+  model: { type: "string", description: "A model id the agent lists; it needs host." },
+  effort: { type: "string", description: "An effort the model takes, such as low or high; it needs host." },
+  access: { type: "string", enum: ["", ...Object.values(SCHEDULE_ACCESS)], description: "For a prompt: what its agent may reach with no one to answer it. project works in the project and its git history and never asks, and what reaches past them, the network included, is refused; full lifts the sandbox." },
+  overlap: { type: "string", enum: ["", ...OVERLAPS], description: "For a prompt: what happens when it is still running as the next time comes." },
+  missed: { type: "string", enum: ["", ...MISSED], description: "If a time passes while the app is closed." },
+  limit: { type: "number", minimum: 1, description: "For a prompt: the longest one run may take, in minutes." },
+  timezone: { type: "string", description: "The time zone its times are in, by its IANA name such as Europe/Berlin. Empty is the computer's own." },
+});
 
 /** What the page shows: the schedules set up, or every run they had. */
 const VIEWS = ["schedules", "runs"] as const;
@@ -217,6 +287,8 @@ export const SchedulesPage = () => {
   const [editing, setEditing] = useState<ScheduleSummary | null>(null);
   useReturnFocus(editing !== null);
   const [view, show] = useViewParam<(typeof VIEWS)[number]>("view", VIEWS);
+  const hosts = useAgentsOverview().data?.hosts ?? [];
+  const fieldArguments = fieldArgumentsOf(hosts);
   const list = schedules.data?.schedules ?? [];
   const keys = list.map(scheduleKeyOf);
   const readyIds = readyProjects(projects.data).map((project) => project.id);
@@ -254,27 +326,8 @@ export const SchedulesPage = () => {
         arguments: {
           type: "object",
           properties: {
-            name: { type: "string", description: "What the schedule is called." },
-            cadence: { type: "string", enum: [...CADENCES], description: "How often it runs." },
             projectId: { type: "string", enum: [PERSON, ...readyIds], description: "The project it belongs to, or empty for the person." },
-            every: { type: "number", minimum: 1, description: "For minutes or hours: how many between runs." },
-            time: { type: "string", description: "The local time it runs, HH:MM." },
-            weekdays: { type: "string", description: `For weekly: the days, comma-separated, from ${WEEKDAYS.join(", ")}.` },
-            monthday: { type: "number", minimum: 1, maximum: 31, description: "For monthly: the day of the month." },
-            date: { type: "string", description: "For once: the day, YYYY-MM-DD." },
-            prompt: { type: "string", description: "What the agent does each time." },
-            plan: { type: "string", description: "For a project schedule: the plan it starts as a shift." },
-            clean: { type: "string", enum: ["", ...CLEAN_MODES], description: "For a project schedule: run Cleaner, recording what it finds (preview) or removing it (apply)." },
-            skill: { type: "string", description: "A skill it works with." },
-            context: { type: "string", description: "Background it starts with." },
-            host: { type: "string", description: "The agent that runs it." },
-            model: { type: "string", description: "The agent's model." },
-            effort: { type: "string", description: "The model's effort." },
-            access: { type: "string", enum: ["", ...Object.values(SCHEDULE_ACCESS)], description: "For a prompt: what its agent may reach with no one to answer it. project works in the project and its git history and never asks, and what reaches past them, the network included, is refused; full lifts the sandbox." },
-            overlap: { type: "string", enum: ["", ...OVERLAPS], description: "If it is still running when the next time comes." },
-            missed: { type: "string", enum: ["", ...MISSED], description: "If a time passes while the app is closed." },
-            limit: { type: "number", minimum: 1, description: "The longest one run may take, in minutes." },
-            timezone: { type: "string", description: "The time zone its times are in." },
+            ...fieldArguments,
           },
           required: ["name", "cadence"],
           additionalProperties: false,
@@ -287,7 +340,7 @@ export const SchedulesPage = () => {
         return result;
       },
     }),
-    [readyIds.join("|")],
+    [readyIds.join("|"), hosts.join("|")],
   );
 
   useAction(
@@ -301,8 +354,8 @@ export const SchedulesPage = () => {
           type: "object",
           properties: {
             schedule: { type: "string", enum: enumOf(keys), description: "The schedule." },
-            ...Object.fromEntries(["name", "cadence", "time", "date", "weekdays", "timezone", "prompt", "plan", "clean", "skill", "context", "host", "model", "effort", "access", "overlap", "missed"].map((field) => [field, { type: "string" }])),
-            ...Object.fromEntries(["every", "monthday", "limit"].map((field) => [field, { type: ["number", "string"] }])),
+            // A number is taken off by an empty text, as every other field is.
+            ...Object.fromEntries(Object.entries(fieldArguments).map(([field, argument]) => [field, argument.type === "number" ? { ...argument, type: ["number", "string"] } : argument])),
           },
           required: ["schedule"],
           additionalProperties: false,
@@ -315,7 +368,7 @@ export const SchedulesPage = () => {
         return result;
       },
     }),
-    [keys.join("|"), list.map((schedule) => schedule.name).join("|")],
+    [keys.join("|"), list.map((schedule) => schedule.name).join("|"), hosts.join("|")],
   );
   useAction(
     () => ({

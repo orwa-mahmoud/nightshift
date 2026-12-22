@@ -2,8 +2,10 @@ import type { ProjectsResponse } from "@contracts/projects";
 import type { ScheduleStart, ScheduleSummary, SchedulesResponse } from "@contracts/schedules";
 import type { SkillsResponse } from "@contracts/skills";
 import { ActionCatalog } from "@shared/catalog/catalog";
+import { useChatPanel } from "@shared/chat/panel";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentOf, connectionOf, modelOf, overviewOf } from "../../../test/agents";
@@ -89,11 +91,18 @@ const pick = async (field: string | RegExp, option: string | RegExp) => {
   await userEvent.click(await screen.findByRole("option", { name: option }));
 };
 
-const start = (entry = "/schedules") => {
+/** Says which conversation the screen has opened. */
+const OpenConversation = () => {
+  const { opened, target } = useChatPanel();
+  return opened ? <p>open: {target.sessionId}</p> : null;
+};
+
+const start = (entry = "/schedules", beside: ReactNode = null) => {
   const catalog = new ActionCatalog();
   renderWithProviders(
     <MemoryRouter initialEntries={[entry]}>
       <SchedulesPage />
+      {beside}
     </MemoryRouter>,
     { catalog },
   );
@@ -347,11 +356,24 @@ describe("the schedules screen", () => {
     await userEvent.click(await screen.findByText("Tidy twice a week"));
     const facts = await screen.findByTestId("schedule-facts");
     expect(facts).toHaveTextContent("harbor");
-    expect(facts).toHaveTextContent("Weekly");
+    expect(facts).toHaveTextContent("Mon and Thu");
+    expect(facts).toHaveTextContent("Tidy up.");
     expect(facts).toHaveTextContent("codex · gpt-5.5");
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
     await userEvent.click(await screen.findByText("Morning summary"));
     expect(await screen.findByTestId("schedule-facts")).toHaveTextContent("The schedule default");
+  });
+
+  it("opens the conversation a run held, and closes the dialog that covered it", async () => {
+    stubFetch(({ url, method }) => {
+      if (url === "/api/schedules/starts") return json({ starts: [{ ...STARTS[1], shift: null, session: "s-9" }] });
+      return method === "POST" ? json({}) : readOf(url);
+    });
+    start("/schedules", <OpenConversation />);
+    await userEvent.click(await screen.findByText("Tidy twice a week"));
+    await userEvent.click(await screen.findByRole("button", { name: "Conversation" }));
+    expect(await screen.findByText("open: s-9")).toBeInTheDocument();
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
   });
 
   it("pauses an active schedule, and removes one once the person confirms", async () => {

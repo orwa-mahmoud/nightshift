@@ -23,6 +23,13 @@
     "monthly": "Monthly",
     "once": "Once"
   },
+  "when": {
+    "every": "Every {{span}}",
+    "daily": "Daily at {{time}}",
+    "weekly": "Weekly on {{days}} at {{time}}",
+    "monthly": "Monthly on day {{day}} at {{time}}",
+    "once": "Once, {{date}} at {{time}}"
+  },
   "state": {
     "running": "Running",
     "active": "Active",
@@ -48,7 +55,7 @@
     "took": "Took",
     "tokens": "Tokens",
     "link": "Opened",
-    "session": "Conversation {{id}}",
+    "session": "Conversation",
     "shift": "Shift {{id}}",
     "unfinished": "Still running"
   },

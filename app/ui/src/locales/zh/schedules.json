@@ -23,6 +23,13 @@
     "monthly": "每月",
     "once": "一次"
   },
+  "when": {
+    "every": "每隔 {{span}}",
+    "daily": "每天 {{time}}",
+    "weekly": "每周（{{days}}）{{time}}",
+    "monthly": "每月 {{day}} 日 {{time}}",
+    "once": "一次，{{date}} {{time}}"
+  },
   "state": {
     "running": "正在运行",
     "active": "已启用",
@@ -44,11 +51,11 @@
     "title": "最近的运行",
     "none": "还没有运行过。",
     "started": "时间",
-    "outcome": "结束",
+    "outcome": "结果",
     "took": "用时",
     "tokens": "词元",
     "link": "打开的内容",
-    "session": "对话 {{id}}",
+    "session": "对话",
     "shift": "班次 {{id}}",
     "unfinished": "仍在运行"
   },

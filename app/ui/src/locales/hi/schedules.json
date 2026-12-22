@@ -23,6 +23,13 @@
     "monthly": "मासिक",
     "once": "एक बार"
   },
+  "when": {
+    "every": "हर {{span}}",
+    "daily": "रोज़, {{time}}",
+    "weekly": "साप्ताहिक: {{days}}, {{time}}",
+    "monthly": "मासिक: दिन {{day}}, {{time}}",
+    "once": "एक बार: {{date}}, {{time}}"
+  },
   "state": {
     "running": "चल रहा है",
     "active": "सक्रिय",
@@ -44,11 +51,11 @@
     "title": "पिछले रन",
     "none": "यह अभी तक नहीं चला।",
     "started": "कब",
-    "outcome": "समाप्त",
+    "outcome": "नतीजा",
     "took": "लगा समय",
     "tokens": "टोकन",
     "link": "क्या खुला",
-    "session": "बातचीत {{id}}",
+    "session": "बातचीत",
     "shift": "शिफ़्ट {{id}}",
     "unfinished": "अभी चल रहा है"
   },
