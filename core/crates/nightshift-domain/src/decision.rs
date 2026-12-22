@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::person::{Actor, COMPUTER};
 use crate::record;
 
 /// The separator between the parts of a parking-lot bullet.
@@ -176,6 +177,26 @@ pub fn answered_in(text: &str) -> (String, String) {
         .map_or(after, |(_, said)| said)
         .trim_matches([' ', '*', '_', '—', '–', '-', '.', '\t']);
     (answered_by(after), said.to_owned())
+}
+
+/// The header field that names who answered.
+const BY: &str = "by";
+
+/// Who answered the decision file `text`, as its header says.
+#[must_use]
+pub fn answerer(text: &str) -> Actor {
+    Actor::new(record::get(text, BY), record::get(text, COMPUTER))
+}
+
+/// The decision file `text` with `who` as the one who answered, in place of an earlier one. The
+/// computer's field stands only in a record that has named one. `None` when it has no header.
+#[must_use]
+pub fn with_answerer(text: &str, who: &Actor) -> Option<String> {
+    let text = record::set(text, BY, &who.person)?;
+    if who.computer.is_empty() && record::get(&text, COMPUTER).is_empty() {
+        return Some(text);
+    }
+    record::set(&text, COMPUTER, &who.computer)
 }
 
 /// An answer written into the words of an entry.
@@ -630,7 +651,7 @@ pub fn decision_file(bullet: &Bullet, context: &Context) -> String {
         }
     }
     if !open && !bullet.by.is_empty() {
-        fields.push(("by", &bullet.by));
+        fields.push((BY, &bullet.by));
     }
     fields.push(("created", &context.created));
     if !open {
@@ -724,7 +745,7 @@ pub fn bullet(text: &str) -> String {
     } else {
         disposition_suffix(
             &record::get(text, "status"),
-            &record::get(text, "by"),
+            &answerer(text).to_string(),
             &record::get(text, "answered"),
         )
     };

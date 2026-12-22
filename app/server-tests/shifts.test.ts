@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { AUTH } from "../contracts/api.js";
 import { type AppEvent, EVENT_TYPES } from "../contracts/events.js";
+import { SETTINGS_PATHS } from "../contracts/settings.js";
 import { DIFF_PROBLEMS, ITEM_STATES, SHIFT_ERROR_CODES, SHIFT_OUTCOMES } from "../contracts/shifts.js";
 import type { CommandOutput, ReceiptCommands, ReceiptDocument, ReviewResponse, ShiftActionReceipt, ShiftDetail, ShiftDiffResponse, ShiftsResponse } from "../contracts/shifts.js";
 import type { TimelineEvent, TimelineResponse } from "../contracts/timeline.js";
@@ -101,6 +102,18 @@ describe("runs over HTTP", () => {
     expect(draft).toContain("1. Blank lines at the end are still kept.");
     // An item still open has nothing to accept, and an action the route does not know is refused.
     expect((await fetch(`${base}/receipts/01-drop-empty-log-lines-t1dy/review`, { method: "POST", headers: headers(server), body: JSON.stringify({ action: "applaud" }) })).status).toBe(400);
+  });
+
+  it("names whoever reviews in the app as they set, with their computer", async () => {
+    root = await temporaryFolder("nightshift-reviewer-");
+    const project = join(root, "harbor");
+    await cp(harbor, project, { recursive: true });
+    const server = await startListed(root, project, { NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
+    app = server;
+    const named = await fetch(`${server.url}${SETTINGS_PATHS.person}`, { method: "PUT", headers: headers(server), body: JSON.stringify({ name: "Ada", computer: "laptop" }) });
+    expect(named.status).toBe(200);
+    const accepted = await fetch(`${server.url}/api/projects/${projectIdOf(project)}/shifts/tidy-logs/receipts/01-drop-empty-log-lines-t1dy/review`, { method: "POST", headers: headers(server), body: JSON.stringify({ action: "accept" }) });
+    expect(((await accepted.json()) as ReviewResponse).review).toMatchObject({ verdicts: [{ verdict: "accepted", by: "Ada", computer: "laptop" }] });
   });
 
   it("lists what an item's host reported ran, and reads one command's output from its session on request", async () => {

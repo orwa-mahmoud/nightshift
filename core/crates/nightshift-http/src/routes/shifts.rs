@@ -421,16 +421,20 @@ fn item_review_json(r: &shifts::ItemReview) -> Value {
         "standing": r.review.standing().word(),
         "open": r.review.open(),
         "comments": r.review.comments.iter().map(|c| json!({
-            "id": c.id, "kind": c.kind.word(), "by": c.by, "at": c.at, "on": c.on, "text": c.text,
+            "id": c.id, "kind": c.kind.word(), "by": c.by.person, "computer": c.by.computer, "at": c.at,
+            "on": c.on, "text": c.text,
             "open": c.open(),
             "replies": c.replies.iter().map(|reply| json!({
                 "at": reply.at, "commit": reply.commit, "text": reply.text,
             })).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
         "verdicts": r.review.verdicts.iter().map(|v| match v {
-            Verdict::Accepted { by, at } => json!({ "verdict": "accepted", "by": by, "at": at }),
+            Verdict::Accepted { by, at } => json!({
+                "verdict": "accepted", "by": by.person, "computer": by.computer, "at": at,
+            }),
             Verdict::SentBack { by, at, reason, to, revision } => json!({
-                "verdict": "sent-back", "by": by, "at": at, "reason": reason, "to": to, "revision": revision,
+                "verdict": "sent-back", "by": by.person, "computer": by.computer, "at": at,
+                "reason": reason, "to": to, "revision": revision,
             }),
         }).collect::<Vec<_>>(),
     })

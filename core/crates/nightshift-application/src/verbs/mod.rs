@@ -33,6 +33,7 @@ mod normalize_output;
 mod pages;
 mod park_needs;
 mod path;
+mod person;
 mod plan;
 mod plan_item;
 mod plan_new;
@@ -140,6 +141,7 @@ const VERBS: &[(&str, Verb, &str)] = &[
     verb!("normalize-output", normalize_output::run),
     verb!("park-needs", park_needs::run),
     verb!("path", path::run),
+    verb!("person", person::run),
     verb!("plan", plan::run),
     verb!("plan-enter", plan_room::run_enter),
     verb!("plan-exit", plan_room::run_exit),
@@ -331,6 +333,16 @@ fn refuse(verdict: &str, repair: Option<&str>) -> u8 {
         println!("repair {r}");
     }
     1
+}
+
+/// Who acts in the project of `site`: `by` when the call names somebody, else the person who runs
+/// it. The exit status of the refusal, already printed, when no name can go on the record.
+fn acting(
+    site: &nightshift_infra::site::Site,
+    by: &str,
+) -> Result<nightshift_domain::person::Actor, u8> {
+    nightshift_infra::person::acting(site, by)
+        .map_err(|nameless| refuse(&nameless.what(), Some(nameless.repair())))
 }
 
 /// How the Coordinator goes on while an agent of `shift` is still at work: it never waits in its turn.

@@ -14,6 +14,7 @@ use nightshift_domain::attestation::{
     Verdict, Verification, ACTION_TARGET, DISPUTE,
 };
 use nightshift_domain::calendar::utc_epoch;
+use nightshift_domain::person::Actor;
 use nightshift_domain::roster::{
     self, Authorization, Entry, HandTrust, Key, KeyKind, Line, Op, Roster,
 };
@@ -21,6 +22,7 @@ use nightshift_infra::attestation::{
     self as infra, HeldKey, Introduced, Revision, SigningRules, TrustStore, Vault,
 };
 use nightshift_infra::older_records::ShiftAt;
+use nightshift_infra::person::{self, Nameless, Setting};
 use nightshift_infra::site::Site;
 
 use crate::ports::Signatures;
@@ -123,13 +125,48 @@ fn trust(ctx: &Context<'_>) -> Done<TrustStore> {
     infra::trust_store(ctx.vault).map_err(failed)
 }
 
-fn me(trust: &TrustStore) -> Done<String> {
-    trust.person.clone().ok_or_else(|| {
-        AttestError::Refused(
-            "this user folder has no key yet: register one with ns keys register --person <name>"
+fn unnamed(n: Nameless) -> AttestError {
+    match n {
+        Nameless::Nobody => AttestError::Refused(
+            "nobody is named: set your name in the app's settings or with ns person --name \"Your Name\""
                 .into(),
-        )
-    })
+        ),
+        Nameless::Splits(_) => AttestError::Invalid(format!("{}; {}", n.what(), n.repair())),
+        Nameless::Failed(why) => failed(why),
+    }
+}
+
+fn setting(ctx: &Context<'_>) -> Done<Setting> {
+    person::read(ctx.vault.folder()).map_err(failed)
+}
+
+/// Who acts through the context's user folder: `by` when it names somebody, else the person.
+fn acting(ctx: &Context<'_>, by: &str) -> Done<Actor> {
+    person::acting_as(Some(ctx.vault.folder()), ctx.site, by).map_err(unnamed)
+}
+
+/// The name the person's records carry now; `None` when they have none.
+fn own_name(ctx: &Context<'_>) -> Done<Option<String>> {
+    match acting(ctx, "") {
+        Ok(who) => Ok(Some(who.person)),
+        Err(e @ AttestError::Failed(_)) => Err(e),
+        Err(_) => Ok(None),
+    }
+}
+
+/// Every name that is the person's in this user folder: the one they set, and each one a device
+/// key held here was registered under, which stays theirs after they change it.
+///
+/// # Errors
+/// The setting or the index of held keys cannot be read.
+pub fn own_names(ctx: &Context<'_>) -> Done<BTreeSet<String>> {
+    let set = Some(setting(ctx)?.name).filter(|name| !name.is_empty());
+    Ok(held(ctx)?
+        .into_iter()
+        .filter(|k| k.kind == KeyKind::Device)
+        .map(|k| k.person)
+        .chain(set)
+        .collect())
 }
 
 /// Now, as the context's clock tells it: the UTC moment and its epoch.
@@ -182,20 +219,51 @@ fn held(ctx: &Context<'_>) -> Done<Vec<HeldKey>> {
     ctx.signatures.held().map_err(failed)
 }
 
-/// One of the person's own trusted device keys held here and standing now, other than `besides`.
-fn own_device(
+/// The device keys held here that are trusted and stand now, oldest first.
+fn standing_devices(ctx: &Context<'_>, read: &Read) -> Done<Vec<HeldKey>> {
+    let at = now(ctx)?.1;
+    let stands = |k: &HeldKey| {
+        k.kind == KeyKind::Device
+            && read
+                .roster
+                .key(&k.key_id)
+                .is_some_and(|listed| listed.trusted_at(at))
+    };
+    Ok(held(ctx)?.into_iter().filter(stands).collect())
+}
+
+/// One of `person`'s standing device keys, other than `besides`: what may vouch for another key of
+/// theirs or revoke it.
+fn device_of(
     ctx: &Context<'_>,
     read: &Read,
     person: &str,
     besides: &str,
 ) -> Done<Option<HeldKey>> {
-    let at = now(ctx)?.1;
-    let held = held(ctx)?;
-    Ok(read
-        .roster
-        .trusted_devices(person)
-        .filter(|k| k.key_id != besides && k.trusted_at(at))
-        .find_map(|k| held.iter().find(|h| h.key_id == k.key_id).cloned()))
+    Ok(standing_devices(ctx, read)?
+        .into_iter()
+        .find(|k| k.person == person && k.key_id != besides))
+}
+
+/// The device key the person signs with now: one registered under the name they go by, else the
+/// latest under an earlier one, since a key keeps the name it was registered under.
+fn signing_device(ctx: &Context<'_>, read: &Read) -> Done<HeldKey> {
+    let mut devices = standing_devices(ctx, read)?;
+    let name = own_name(ctx)?;
+    let place = devices
+        .iter()
+        .position(|k| Some(&k.person) == name.as_ref())
+        .or_else(|| devices.len().checked_sub(1));
+    if let Some(i) = place {
+        return Ok(devices.swap_remove(i));
+    }
+    let any = held(ctx)?.iter().any(|k| k.kind == KeyKind::Device);
+    Err(AttestError::Refused(if any {
+        "no device key held in this user folder is trusted and unrevoked: register a new one with ns keys register"
+            .into()
+    } else {
+        "this user folder has no key yet: register one with ns keys register".into()
+    }))
 }
 
 /// Sign `entry` with `key` and append it to the roster.
@@ -240,10 +308,9 @@ fn key_entry(ctx: &Context<'_>, op: Op, key: &HeldKey) -> Done<Entry> {
     })
 }
 
-fn trust_own(ctx: &Context<'_>, mut store: TrustStore, person: &str, key: &HeldKey) -> Done<()> {
+fn trust_own(ctx: &Context<'_>, mut store: TrustStore, key: &HeldKey) -> Done<()> {
     let fingerprint = roster::fingerprint(&key.public_key)
         .ok_or_else(|| failed(format!("the new key {} cannot be read", key.key_id)))?;
-    store.person = Some(person.to_owned());
     store.keys.push(HandTrust {
         key_id: key.key_id.clone(),
         fingerprint,
@@ -251,54 +318,50 @@ fn trust_own(ctx: &Context<'_>, mut store: TrustStore, person: &str, key: &HeldK
     infra::save_trust(ctx.vault, &store).map_err(failed)
 }
 
-/// Register a new device key for the person: signed by another of their trusted devices held
-/// here when there is one, by itself otherwise, and as a recovery when `recovery` names the
-/// out-of-band confirmation. The person's own trust store trusts it, since they made it.
+/// Register a new device key for the person, under the name they go by: signed by another of
+/// their trusted devices of that name held here when there is one, by itself otherwise, and as a
+/// recovery when `recovery` names the out-of-band confirmation. The person's own trust store
+/// trusts it, since they made it. A name given before one is set becomes the person's name.
 ///
 /// # Errors
-/// A name other than the one this user folder signs as, or the key cannot be made or kept.
+/// A name other than the one the person set, or the key cannot be made or kept.
 pub fn register(
     ctx: &Context<'_>,
     _presence: Presence,
-    person: Option<&str>,
+    named: Option<&str>,
     label: &str,
     recovery: Option<&str>,
 ) -> Done<HeldKey> {
     let store = trust(ctx)?;
-    let person = match (person, &store.person) {
-        (Some(named), Some(own)) if named != own => {
+    let named = named.map(str::trim).filter(|name| !name.is_empty());
+    let name = acting(ctx, named.unwrap_or_default())?.person;
+    let is_set = !setting(ctx)?.name.is_empty();
+    if is_set {
+        let own = acting(ctx, "")?.person;
+        if name != own {
             return Err(AttestError::Invalid(format!(
-                "this user folder signs as {own}, not {named}"
-            )))
+                "your name is set to {own}, not {name}; change it first, in the app's settings or with ns person --name"
+            )));
         }
-        (Some(named), _) => named.to_owned(),
-        (None, Some(own)) => own.clone(),
-        (None, None) => {
-            return Err(AttestError::Invalid(
-                "name the person the key is for with --person".into(),
-            ))
-        }
-    };
-    if person.trim().is_empty() {
-        return Err(AttestError::Invalid(
-            "a person's name cannot be empty".into(),
-        ));
     }
     let read = read_roster(ctx, &store)?;
     workspace(ctx, &read)?;
     let voucher = if recovery.is_some() {
         None
     } else {
-        own_device(ctx, &read, &person, "")?
+        device_of(ctx, &read, &name, "")?
     };
     let key = ctx
         .signatures
-        .generate(&person, KeyKind::Device, label, None)
+        .generate(&name, KeyKind::Device, label, None)
         .map_err(failed)?;
     let mut entry = key_entry(ctx, Op::Register, &key)?;
     entry.recovery = recovery.map(str::to_owned);
     append_entry(ctx, entry, voucher.as_ref().unwrap_or(&key))?;
-    trust_own(ctx, store, &person, &key)?;
+    if named.is_some() && !is_set {
+        person::change(ctx.vault.folder(), Some(&name), None).map_err(unnamed)?;
+    }
+    trust_own(ctx, store, &key)?;
     Ok(key)
 }
 
@@ -308,9 +371,9 @@ fn roster_key<'a>(read: &'a Read, key_id: &str) -> Done<&'a Key> {
         .ok_or_else(|| AttestError::Unknown(format!("the roster holds no key {key_id}")))
 }
 
-fn own_key<'a>(read: &'a Read, key_id: &str, person: &str) -> Done<&'a Key> {
+fn own_key<'a>(ctx: &Context<'_>, read: &'a Read, key_id: &str) -> Done<&'a Key> {
     let key = roster_key(read, key_id)?;
-    if key.person != person {
+    if !own_names(ctx)?.contains(&key.person) {
         return Err(AttestError::Invalid(format!(
             "{key_id} is {}'s key, not yours",
             key.person
@@ -325,13 +388,12 @@ fn own_key<'a>(read: &'a Read, key_id: &str, person: &str) -> Done<&'a Key> {
 /// # Errors
 /// The key is not the person's, or no trusted device of theirs is held here.
 pub fn endorse(ctx: &Context<'_>, _presence: Presence, key_id: &str) -> Done<Entry> {
-    let store = trust(ctx)?;
-    let person = me(&store)?;
-    let read = read_roster(ctx, &store)?;
-    let subject = own_key(&read, key_id, &person)?.clone();
-    let voucher = own_device(ctx, &read, &person, key_id)?.ok_or_else(|| {
+    let read = read_roster(ctx, &trust(ctx)?)?;
+    let subject = own_key(ctx, &read, key_id)?.clone();
+    let voucher = device_of(ctx, &read, &subject.person, key_id)?.ok_or_else(|| {
         AttestError::Refused(format!(
-            "no other trusted device of {person}'s is held in this user folder to vouch for {key_id}"
+            "no other trusted device registered for {} is held in this user folder to vouch for {key_id}",
+            subject.person
         ))
     })?;
     let mut entry = key_entry(ctx, Op::Endorse, &voucher)?;
@@ -354,8 +416,6 @@ pub fn revoke(
     uncertain_since: Option<&str>,
     replaced_by: Option<&str>,
 ) -> Done<Entry> {
-    let store = trust(ctx)?;
-    let person = me(&store)?;
     if let Some(since) = uncertain_since {
         if utc_epoch(since).is_none() {
             return Err(AttestError::Invalid(format!(
@@ -363,13 +423,14 @@ pub fn revoke(
             )));
         }
     }
-    let read = read_roster(ctx, &store)?;
-    let subject = own_key(&read, key_id, &person)?.clone();
+    let read = read_roster(ctx, &trust(ctx)?)?;
+    let subject = own_key(ctx, &read, key_id)?.clone();
     let signer = match held(ctx)?.into_iter().find(|h| h.key_id == key_id) {
         Some(own) => own,
-        None => own_device(ctx, &read, &person, key_id)?.ok_or_else(|| {
+        None => device_of(ctx, &read, &subject.person, key_id)?.ok_or_else(|| {
             AttestError::Refused(format!(
-                "neither {key_id} nor another trusted device of {person}'s is held in this user folder"
+                "neither {key_id} nor another trusted device registered for {} is held in this user folder",
+                subject.person
             ))
         })?,
     };
@@ -382,16 +443,15 @@ pub fn revoke(
     append_entry(ctx, entry, &signer)
 }
 
-/// Replace one of the person's held keys: a new key registered under the old one's signature,
-/// and the old one revoked in its favour.
+/// Replace one of the person's held keys: a new key registered under the old one's signature and
+/// for the same name, and the old one revoked in its favour.
 ///
 /// # Errors
 /// The key is not held here, or a step fails.
 pub fn rotate(ctx: &Context<'_>, presence: Presence, key_id: &str) -> Done<HeldKey> {
     let store = trust(ctx)?;
-    let person = me(&store)?;
     let read = read_roster(ctx, &store)?;
-    let old_key = own_key(&read, key_id, &person)?;
+    let old_key = own_key(ctx, &read, key_id)?;
     if old_key.revoked.is_some() {
         return Err(AttestError::Refused(format!("{key_id} is already revoked")));
     }
@@ -405,10 +465,10 @@ pub fn rotate(ctx: &Context<'_>, presence: Presence, key_id: &str) -> Done<HeldK
         })?;
     let new = ctx
         .signatures
-        .generate(&person, KeyKind::Device, &old.label, None)
+        .generate(&old.person, KeyKind::Device, &old.label, None)
         .map_err(failed)?;
     append_entry(ctx, key_entry(ctx, Op::Register, &new)?, &old)?;
-    trust_own(ctx, store, &person, &new)?;
+    trust_own(ctx, store, &new)?;
     revoke(ctx, presence, key_id, None, Some(&new.key_id))?;
     Ok(new)
 }
@@ -482,18 +542,12 @@ pub fn grant(ctx: &Context<'_>, _presence: Presence, g: &GrantRequest<'_>) -> Do
             }
         }
     }
-    let store = trust(ctx)?;
-    let person = me(&store)?;
-    let read = read_roster(ctx, &store)?;
-    let voucher = own_device(ctx, &read, &person, "")?.ok_or_else(|| {
-        AttestError::Refused(format!(
-            "no trusted device of {person}'s is held in this user folder to grant from"
-        ))
-    })?;
+    let read = read_roster(ctx, &trust(ctx)?)?;
+    let voucher = signing_device(ctx, &read)?;
     let key = ctx
         .signatures
         .generate(
-            &person,
+            &voucher.person,
             KeyKind::Agent,
             &format!("agent {}", g.session),
             Some(g.session),
@@ -625,6 +679,20 @@ fn granted(listed: &Key, session: &str, req: &ActionRequest, at: i64) -> Authori
     domain::authority(&probe, listed, at)
 }
 
+/// Who a key signs as: the name it was registered under, on the person's computer.
+fn signed_by(ctx: &Context<'_>, key: &HeldKey) -> Done<Actor> {
+    Ok(Actor::new(key.person.as_str(), setting(ctx)?.computer))
+}
+
+/// Who an unsigned action says acted: `by` when it names somebody, else the person; nobody when
+/// neither has a name.
+fn unsigned_by(ctx: &Context<'_>, by: &str) -> Done<Actor> {
+    match person::acting_as(Some(ctx.vault.folder()), ctx.site, by) {
+        Err(Nameless::Nobody) => Ok(Actor::default()),
+        said => said.map_err(unnamed),
+    }
+}
+
 /// Record an action, signed as `signer` says. A person signs with one of their own trusted
 /// device keys; an agent with its session's granted key, within the grant; an unsigned action is
 /// refused when the rules require a signature for it.
@@ -642,7 +710,7 @@ pub fn record(ctx: &Context<'_>, signer: Signer<'_>, req: &ActionRequest) -> Don
     let read = read_roster(ctx, &store)?;
     let (at, epoch) = now(ctx)?;
     let revision = revision(ctx, req)?;
-    let (key, actor, warning) = match signer {
+    let (key, who, warning) = match signer {
         Signer::Unsigned => {
             if rules.require.contains(&req.action) {
                 return Err(AttestError::Refused(format!(
@@ -650,32 +718,24 @@ pub fn record(ctx: &Context<'_>, signer: Signer<'_>, req: &ActionRequest) -> Don
                     req.action
                 )));
             }
-            let actor = req
-                .actor
-                .clone()
-                .or_else(|| store.person.clone())
-                .unwrap_or_else(|| nightshift_infra::git::user_name(ctx.site));
+            let who = unsigned_by(ctx, req.actor.as_deref().unwrap_or_default())?;
             let warning = rules.warn.then(|| {
                 format!(
                     "{} is recorded unsigned: nothing proves who did it",
                     req.action
                 )
             });
-            (None, actor, warning)
+            (None, who, warning)
         }
         Signer::Person(_) => {
-            let person = me(&store)?;
-            let key = own_device(ctx, &read, &person, "")?.ok_or_else(|| {
-                AttestError::Refused(format!(
-                    "no trusted, unrevoked device key of {person}'s is held in this user folder"
-                ))
-            })?;
-            (Some(key), person, None)
+            let key = signing_device(ctx, &read)?;
+            let who = signed_by(ctx, &key)?;
+            (Some(key), who, None)
         }
         Signer::Agent(session) => {
             let key = agent_key(ctx, &read, session, req, epoch)?;
-            let person = key.person.clone();
-            (Some(key), person, None)
+            let who = signed_by(ctx, &key)?;
+            (Some(key), who, None)
         }
     };
     let agent = match signer {
@@ -697,7 +757,7 @@ pub fn record(ctx: &Context<'_>, signer: Signer<'_>, req: &ActionRequest) -> Don
         revision,
         outcome: req.outcome.clone(),
         at,
-        actor,
+        actor: who.person,
         role: req.role.unwrap_or(Role::Executed),
         character: req.character.clone(),
         delegation: req.delegation.clone(),
@@ -712,7 +772,16 @@ pub fn record(ctx: &Context<'_>, signer: Signer<'_>, req: &ActionRequest) -> Don
         ),
         None => None,
     };
-    let action = Signed { payload, signature };
+    let goes_by = match &key {
+        Some(k) => own_name(ctx)?.filter(|name| *name != k.person),
+        None => None,
+    };
+    let action = Signed {
+        payload,
+        signature,
+        computer: who.computer,
+        goes_by,
+    };
     let new =
         infra::append_action(ctx.site, req.run.as_deref(), &ctx.writer, &action).map_err(failed)?;
     Ok(Recorded {
@@ -760,6 +829,8 @@ pub fn dispute(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Checked {
     pub payload: Payload,
+    /// The computer it was recorded on; empty when it had no name.
+    pub computer: String,
     pub verdict: Verdict,
     pub introduced: Option<Introduced>,
     pub conflicts: Vec<String>,
@@ -780,6 +851,7 @@ impl Checked {
     pub fn to_json(&self) -> Value {
         json!({
             "payload": self.payload.to_json(),
+            "computer": self.computer,
             "verification": self.verdict.verification.word(),
             "reason": self.verdict.reason,
             "uncertainTiming": self.verdict.uncertain_timing,
@@ -888,8 +960,24 @@ fn plan_records(site: &Site, filed: &[ShiftAt]) -> Vec<PlanRecord> {
     out
 }
 
+/// Whether `name`, which no signature covers, can be what the person who made `p` goes by. It is
+/// not when it is somebody else's: the reader's own, or one a key in the roster had by then.
+fn can_go_by(name: &str, p: &Payload, roster: &Roster, mine: &BTreeSet<String>) -> bool {
+    if mine.contains(name) {
+        return mine.contains(&p.actor);
+    }
+    let made = utc_epoch(&p.at);
+    !roster
+        .keys
+        .iter()
+        .any(|k| k.person == name && made.is_none_or(|at| k.added <= at))
+}
+
 /// The plan records' action lines no signed action already records: legacy and unsigned work.
-fn record_lines(site: &Site, filed: &[ShiftAt], signed: &[&Payload]) -> Vec<Payload> {
+///
+/// An action is found under the name its person goes by too: a record names them by it while their
+/// key keeps the name it was registered under.
+fn record_lines(site: &Site, filed: &[ShiftAt], signed: &[(Signed, bool)]) -> Vec<Signed> {
     let id_of = |path: &str, n: usize| {
         let digest = nightshift_domain::punch::digest_bytes(format!("{path}:{n}").as_bytes());
         format!("record-{}", &digest[..16])
@@ -898,15 +986,17 @@ fn record_lines(site: &Site, filed: &[ShiftAt], signed: &[&Payload]) -> Vec<Payl
     let mut out = Vec::new();
     for record in plan_records(site, filed) {
         let target = format!("plan:{}", record.plan);
-        for (n, (action, name, rev)) in nightshift_infra::plan_record::lines(&record.file)
+        for (n, line) in nightshift_infra::plan_record::lines(&record.file)
             .into_iter()
             .enumerate()
         {
-            let word = format!("plan.{action}");
-            let recorded = signed.iter().any(|p| {
+            let word = format!("plan.{}", line.action);
+            let name = &line.who.person;
+            let recorded = signed.iter().any(|(s, _)| {
+                let p = &s.payload;
                 p.action == word
-                    && p.actor == name
-                    && p.revision == rev
+                    && (p.actor == *name || s.goes_by.as_ref() == Some(name))
+                    && p.revision == line.revision
                     && p.targets.contains(&target)
             });
             if recorded {
@@ -924,24 +1014,30 @@ fn record_lines(site: &Site, filed: &[ShiftAt], signed: &[&Payload]) -> Vec<Payl
                 );
                 taken.insert(action_id.clone());
             }
-            out.push(Payload {
+            let payload = Payload {
                 action_id,
                 workspace: String::new(),
                 targets: vec![target.clone()],
-                revision: rev,
-                outcome: action.clone(),
+                revision: line.revision,
                 at: String::new(),
-                actor: name,
-                role: match action.as_str() {
+                actor: line.who.person,
+                role: match line.action.as_str() {
                     "approved" => Role::Approved,
                     "proposed" => Role::Proposed,
                     _ => Role::Executed,
                 },
+                outcome: line.action,
                 action: word,
                 character: None,
                 delegation: None,
                 agent: None,
                 key_id: None,
+            };
+            out.push(Signed {
+                payload,
+                signature: None,
+                computer: line.who.computer,
+                goes_by: None,
             });
         }
     }
@@ -979,7 +1075,7 @@ fn disputes(
         for t in &s.payload.targets {
             if let Some(id) = t.strip_prefix(ACTION_TARGET) {
                 out.entry(id.to_owned()).or_default().push(Dispute {
-                    by: s.payload.actor.clone(),
+                    by: s.who().to_string(),
                     outcome: s.payload.outcome.clone(),
                 });
             }
@@ -996,6 +1092,7 @@ pub fn verify(ctx: &Context<'_>) -> Done<Report> {
     let rules = rules(ctx)?;
     let store = trust(ctx)?;
     let read = read_roster(ctx, &store)?;
+    let mine = own_names(ctx)?;
     let (merged, streams) = infra::actions(ctx.site).map_err(failed)?;
     let mut missing: Vec<String> = merged
         .unreadable
@@ -1007,26 +1104,20 @@ pub fn verify(ctx: &Context<'_>) -> Done<Report> {
     let mut signed: Vec<(Signed, bool)> = Vec::new();
     for event in &merged.events {
         match Signed::from_event(event) {
-            Some(Ok(s)) => {
+            Some(Ok(mut s)) => {
                 let holds = signature_holds(ctx, &read.roster, &s)?;
+                let theirs =
+                    |name: &String| holds && can_go_by(name, &s.payload, &read.roster, &mine);
+                s.goes_by = s.goes_by.take().filter(theirs);
                 signed.push((s, holds));
             }
             Some(Err(why)) => missing.push(format!("action {} does not read: {why}", event.id)),
             None => {}
         }
     }
-    let payloads: Vec<&Payload> = signed.iter().map(|(s, _)| &s.payload).collect();
     let targets = infra::Targets::of(ctx.site);
-    let legacy = record_lines(ctx.site, targets.filed(), &payloads);
-    signed.extend(legacy.into_iter().map(|payload| {
-        (
-            Signed {
-                payload,
-                signature: None,
-            },
-            false,
-        )
-    }));
+    let legacy = record_lines(ctx.site, targets.filed(), &signed);
+    signed.extend(legacy.into_iter().map(|s| (s, false)));
     let currents: Vec<Current> = signed
         .iter()
         .map(|(s, _)| targets.current(&s.payload.targets, &s.payload.revision))
@@ -1057,6 +1148,9 @@ pub fn verify(ctx: &Context<'_>) -> Done<Report> {
             );
             verdict.authority = None;
         }
+        if let Some(name) = &s.goes_by {
+            verdict.reason = format!("{}; their records name them {name}", verdict.reason);
+        }
         if let Current::Missing = currents[i] {
             missing.push(format!(
                 "{id}: the record {} names is not in this clone",
@@ -1072,6 +1166,7 @@ pub fn verify(ctx: &Context<'_>) -> Done<Report> {
         });
         actions.push(Checked {
             payload: s.payload.clone(),
+            computer: s.computer.clone(),
             verdict,
             introduced: from,
             conflicts: conflicts.get(id).cloned().unwrap_or_default(),
@@ -1090,22 +1185,14 @@ pub fn alerts_for(person: &str, c: &Checked) -> bool {
     domain::alerts(person, &c.payload, c.verdict.verification)
 }
 
-/// The person's name in this user folder, when they have registered a key.
+/// The roster's keys as the person sees them, and the name a new one of theirs would carry.
 ///
 /// # Errors
-/// The trust store cannot be read.
-pub fn person(ctx: &Context<'_>) -> Done<Option<String>> {
-    Ok(trust(ctx)?.person)
-}
-
-/// The roster's keys as the person sees them.
-///
-/// # Errors
-/// The roster or the trust store cannot be read.
+/// The roster, the trust store or the person's setting cannot be read.
 pub fn keys(ctx: &Context<'_>) -> Done<Value> {
     let store = trust(ctx)?;
     let read = read_roster(ctx, &store)?;
-    let me = store.person.clone().unwrap_or_default();
+    let mine = own_names(ctx)?;
     let held = held(ctx)?;
     let is_here = |k: &Key| held.iter().any(|h| h.key_id == k.key_id);
     let keys: Vec<Value> = read
@@ -1124,12 +1211,12 @@ pub fn keys(ctx: &Context<'_>) -> Done<Value> {
                 },
                 "trustedByMe": k.trusted_by_me,
                 "trusted": k.trusted_from.is_some(),
-                "mine": !me.is_empty() && k.person == me,
+                "mine": mine.contains(&k.person),
                 "label": k.label,
                 "here": is_here(k),
                 "grant": k.grant.as_ref().map(|g| json!({ "actions": g.actions, "until": g.until })),
             })
         })
         .collect();
-    Ok(json!({ "person": store.person, "keys": keys }))
+    Ok(json!({ "person": own_name(ctx)?, "keys": keys }))
 }

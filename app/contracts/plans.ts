@@ -535,7 +535,10 @@ export interface Decision {
   readonly item: string;
   /** The number and the title of that item in the shift's list; null when the list holds no such item. */
   readonly itemTitle: string | null;
+  /** Who answered it; empty while nobody has. */
   readonly by: string;
+  /** The computer they answered on; empty when it had no name. */
+  readonly computer: string;
   readonly created: string;
   /** The answer field as written. */
   readonly answered: string;

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::naming::slug;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{archive, git, hosts, plan_record, plan_room, scaffold, shift_log};
+use nightshift_infra::{archive, hosts, plan_record, plan_room, scaffold, shift_log};
 
 const ENTER_USAGE: &str = include_str!("../../usage/plan-enter.txt");
 const EXIT_USAGE: &str = include_str!("../../usage/plan-exit.txt");
@@ -358,13 +358,13 @@ pub fn run_record(args: &[String]) -> u8 {
     let rev = plan_record::revision(&text);
     if action.is_empty() {
         println!("revision {rev}");
-        for (a, name, at) in plan_record::lines(&record_file) {
-            let at = if at.is_empty() {
-                "unknown".to_owned()
+        for line in plan_record::lines(&record_file) {
+            let at: &str = if line.revision.is_empty() {
+                plan_record::UNKNOWN
             } else {
-                at
+                &line.revision
             };
-            println!("record {a} by {name} at {at}");
+            println!("record {} by {} at {at}", line.action, line.who);
         }
         return 0;
     }
@@ -390,24 +390,12 @@ struct Plan<'a> {
     record: &'a Path,
 }
 
-/// Append one attributed line for `p`, the name from `--by` or the Git user.
+/// Append one attributed line for `p`, in the name of `--by` or of the person who runs it.
 fn add(site: &Site, pairs: &[(String, String)], p: &Plan<'_>) -> u8 {
-    let by = value(pairs, "--by")
-        .filter(|b| !b.is_empty())
-        .unwrap_or_else(|| git::user_name(site));
-    let by: String = by.chars().filter(|c| *c != '\r' && *c != '\n').collect();
-    if by.trim().is_empty() {
-        return refuse(
-            "name no --by and no Git user name to record",
-            Some("pass --by with the name to put on the record"),
-        );
-    }
-    if by.contains(" · ") {
-        return refuse(
-            &format!("name {by} holds the record's separator"),
-            Some("pass a name without ' · '"),
-        );
-    }
+    let who = match super::acting(site, &value(pairs, "--by").unwrap_or_default()) {
+        Ok(who) => who,
+        Err(code) => return code,
+    };
     let mut extras = Vec::new();
     if let Some(run) = value(pairs, "--shift").filter(|r| !r.is_empty()) {
         extras.push(plan_record::shift_field(&run));
@@ -416,7 +404,7 @@ fn add(site: &Site, pairs: &[(String, String)], p: &Plan<'_>) -> u8 {
         let note: String = note.chars().filter(|c| *c != '\r' && *c != '\n').collect();
         extras.push(format!("note {note}"));
     }
-    if plan_record::append(p.record, p.text, p.action, &by, &extras).is_err() {
+    if plan_record::append(p.record, p.text, p.action, &who, &extras).is_err() {
         return refuse(
             &format!(
                 "record could not write {}/{}.md",
@@ -426,7 +414,7 @@ fn add(site: &Site, pairs: &[(String, String)], p: &Plan<'_>) -> u8 {
             Some("check that .nightshift/ is writable, then run this again"),
         );
     }
-    println!("ok record {} by {by} at revision {}", p.action, p.rev);
+    println!("ok record {} by {who} at revision {}", p.action, p.rev);
     0
 }
 

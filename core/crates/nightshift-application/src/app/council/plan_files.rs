@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use nightshift_infra::person::{self, Nameless};
 use nightshift_infra::plans as folders;
 
 use super::super::{plans, records, verbs};
@@ -148,12 +149,12 @@ impl PlanFiles for NsPlans {
     }
 
     fn decide(&self, project: &Path, key: &str, by: &str, note: &str) -> Result<(), String> {
-        // The person at the app is the project's Git user when it has one.
-        let named = nightshift_infra::git::user_name(&site(project)?);
-        let by = if named.trim().is_empty() {
-            by.to_owned()
-        } else {
-            named
+        let by = match person::acting(&site(project)?, "") {
+            Ok(who) => who.person,
+            Err(Nameless::Nobody) => by.to_owned(),
+            Err(nameless) => {
+                return Err(format!("{}; {}", nameless.what(), nameless.repair()));
+            }
         };
         let args = [
             "plan-record".to_owned(),

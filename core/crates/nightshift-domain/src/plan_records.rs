@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::assignment::Assignment;
+use crate::person::{Actor, COMPUTER};
 use crate::punch::{item_line, ItemState};
 use crate::worker_seats::{self, Seat, EARLIER_BUILDER};
 
@@ -319,7 +320,8 @@ pub struct Decision {
     /// The number and the title of that item in its shift's list; `None` until it is looked up, and
     /// when the list holds no such item.
     pub item_title: Option<String>,
-    pub by: String,
+    /// Who answered.
+    pub by: Actor,
     pub created: String,
     /// The `answered` field as written.
     pub answered: String,
@@ -424,9 +426,12 @@ pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| field("run")),
         item: field("item"),
-        by: Some(field("by"))
-            .filter(|by| !by.is_empty())
-            .unwrap_or(written_by),
+        by: Actor::new(
+            Some(field("by"))
+                .filter(|by| !by.is_empty())
+                .unwrap_or(written_by),
+            field(COMPUTER),
+        ),
         created: field("created"),
         answered: field("answered"),
         path: path.to_owned(),

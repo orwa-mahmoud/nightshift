@@ -5,12 +5,13 @@
 
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::person::Actor;
 use nightshift_domain::plan_records::Decision;
 use rusqlite::{params, params_from_iter, Connection};
 
 /// The version of the tables below and of how a record is read into them, such as the title a
 /// decision is shown under; a file written by another version is rebuilt.
-const SCHEMA: i64 = 5;
+const SCHEMA: i64 = 6;
 
 /// A decision record as the index is told about it: its path below the records folder, and when
 /// and how large the file was.
@@ -165,7 +166,7 @@ impl Index {
                 answer TEXT NOT NULL, notice INTEGER NOT NULL, archived INTEGER NOT NULL,
                 text TEXT NOT NULL, ask_until INTEGER, ask_on_timeout TEXT NOT NULL,
                 ask_state TEXT NOT NULL, follow_up INTEGER NOT NULL,
-                priority TEXT NOT NULL, tags TEXT NOT NULL
+                priority TEXT NOT NULL, tags TEXT NOT NULL, computer TEXT NOT NULL
             );
             CREATE VIRTUAL TABLE IF NOT EXISTS decisions_fts USING fts5(path UNINDEXED, title, text);",
         )
@@ -224,15 +225,15 @@ impl Index {
                 continue;
             };
             tx.execute(
-                "INSERT INTO decisions VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
+                "INSERT INTO decisions VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)",
                 params![
                     stamp.path, stamp.modified_ns, stamp.size, d.id, d.title, d.kind, d.status,
-                    d.state.word(), d.shift, d.item, d.by, d.created, d.answered, d.answered_at,
+                    d.state.word(), d.shift, d.item, d.by.person, d.created, d.answered, d.answered_at,
                     d.answer, d.notice, d.archived, d.text,
                     d.card.map(|c| c.until),
                     d.card.map_or("", |c| c.on_timeout.word()),
                     d.card.map_or("", |c| c.state.word()),
-                    d.follow_up, d.priority, d.tags.join(", ")
+                    d.follow_up, d.priority, d.tags.join(", "), d.by.computer
                 ],
             )
             .and_then(|_| {
@@ -299,7 +300,8 @@ impl Index {
         let sql = format!(
             "SELECT d.path, d.id, d.title, d.kind, d.status, d.state, d.run, d.item, d.by, d.created,
                     d.answered, d.answered_at, d.answer, d.notice, d.archived, d.text,
-                    d.ask_until, d.ask_on_timeout, d.ask_state, d.follow_up, d.priority, d.tags
+                    d.ask_until, d.ask_on_timeout, d.ask_state, d.follow_up, d.priority, d.tags,
+                    d.computer
              FROM decisions d {filter} ORDER BY d.{} {direction}, d.id ASC, d.path ASC",
             query.sort.column()
         );
@@ -331,7 +333,7 @@ impl Index {
                     shift: r.get(6)?,
                     item: r.get(7)?,
                     item_title: None,
-                    by: r.get(8)?,
+                    by: Actor::new(r.get::<_, String>(8)?, r.get::<_, String>(22)?),
                     created: r.get(9)?,
                     answered: r.get(10)?,
                     answered_at: r.get(11)?,
@@ -375,7 +377,7 @@ mod tests {
                 record(
                     "bb",
                     "approved",
-                    "by: Mina\nanswered: 2026-12-05 09:00 (UTC+04:00) — ship it\n",
+                    "by: Mina\ncomputer: laptop\nanswered: 2026-12-05 09:00 (UTC+04:00) — ship it\n",
                     "Ship the export",
                     "The export is ready.",
                 ),
@@ -446,6 +448,8 @@ mod tests {
             ),
             ["bb"]
         );
+        let all = index.decisions(&Query::default()).expect("it answers");
+        assert_eq!(all[1].by, Actor::new("Mina", "laptop"));
         assert_eq!(
             ids(
                 &index,

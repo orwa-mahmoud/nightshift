@@ -27,6 +27,7 @@ mod skills;
 pub mod timeline;
 mod updates;
 use nightshift_application::app::contract::{error, status, value};
+use nightshift_application::app::person::{self, PersonError};
 use nightshift_application::app::{folders, overview, plugin, projects, settings};
 use nightshift_domain::punch::ItemState;
 
@@ -249,6 +250,16 @@ fn update_settings(body: &[u8]) -> Answer {
     }
 }
 
+fn person_answer(what: &str, result: Result<Value, PersonError>) -> Answer {
+    match result {
+        Ok(setting) => Answer::json(status("ok"), &setting),
+        Err(PersonError::Invalid(why)) => {
+            Answer::error(status("badRequest"), error("invalidSettings"), Some(&why))
+        }
+        Err(PersonError::Failed(why)) => internal(what, &why),
+    }
+}
+
 fn own_background() -> Answer {
     match settings::background() {
         Ok(Some(image)) => Answer::bytes(status("ok"), &image.content_type, image.bytes)
@@ -348,6 +359,13 @@ pub fn route(shared: &Shared, call: &Call) -> Answer {
             settings_answer("reading settings", settings::read())
         }
         ("PUT", p) if p == value("SETTINGS_PATHS", "settings") => update_settings(body),
+        ("GET", p) if p == value("SETTINGS_PATHS", "person") => {
+            person_answer("reading the person's names", person::read())
+        }
+        ("PUT", p) if p == value("SETTINGS_PATHS", "person") => person_answer(
+            "saving the person's names",
+            person::change(&serde_json::from_slice(body).unwrap_or(Value::Null)),
+        ),
         ("GET", p) if p == value("SETTINGS_PATHS", "background") => own_background(),
         ("PUT", p) if p == value("SETTINGS_PATHS", "background") => set_background(call),
         ("DELETE", p) if p == value("SETTINGS_PATHS", "background") => {

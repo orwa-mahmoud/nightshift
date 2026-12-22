@@ -10,6 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::ask::{self, Card};
+use nightshift_domain::person::Actor;
 use nightshift_domain::{decision, draft, plan, punch, record};
 use nightshift_infra::clock::{epoch_now, local_now, Precision};
 use nightshift_infra::labels::{self, PRIORITIES, TAGS};
@@ -145,7 +146,7 @@ fn give(c: &Call) -> u8 {
         Ok(status) => status,
         Err(code) => return code,
     };
-    let (site, ns, by) = match resolve(c) {
+    let (site, ns, by) = match answering(c) {
         Ok(found) => found,
         Err(code) => return code,
     };
@@ -170,7 +171,7 @@ fn give(c: &Call) -> u8 {
         println!(
             "ok answer {status} {} by {}",
             c.id,
-            record::get(&text, "by")
+            decision::answerer(&text)
         );
         return 0;
     }
@@ -241,7 +242,7 @@ fn title_of(text: &str, id: &str) -> String {
 /// Put a notice aside: its record stays, and no list shows it as open again. A second time changes
 /// nothing. A question is refused, since a dismissal would leave it without an answer.
 fn dismiss(c: &Call) -> u8 {
-    let (site, ns, by) = match resolve(c) {
+    let (site, ns, by) = match answering(c) {
         Ok(found) => found,
         Err(code) => return code,
     };
@@ -259,14 +260,9 @@ fn dismiss(c: &Call) -> u8 {
     };
     let text = fs::read_to_string(&file).unwrap_or_default();
     if decision::State::of(&record::get(&text, "status")).is_open() {
-        let given = [
-            ("status", "ignored".to_owned()),
-            ("by", by.clone()),
-            ("answered", local_now(Precision::Minute)),
-        ];
-        let set = given
-            .iter()
-            .try_fold(text, |text, (key, value)| record::set(&text, key, value));
+        let set = record::set(&text, "status", "ignored")
+            .and_then(|text| decision::with_answerer(&text, &by))
+            .and_then(|text| record::set(&text, "answered", &local_now(Precision::Minute)));
         if set.is_none_or(|text| write::replace(&file, &text).is_err()) {
             return refuse(
                 &format!("notice {} was not updated", c.id),
@@ -290,12 +286,7 @@ fn label(c: &Call) -> u8 {
     if c.priority.is_none() && c.tags.is_none() {
         return usage_error("label needs --priority or --tags");
     }
-    let (site, ns, _) = match resolve(&Call {
-        by: "label".to_owned(),
-        project: c.project.clone(),
-        id: c.id.clone(),
-        ..Call::default()
-    }) {
+    let (site, ns) = match resolve(c) {
         Ok(found) => found,
         Err(code) => return code,
     };
@@ -446,7 +437,7 @@ fn settled(text: &str, c: &Call) -> Option<u8> {
     if c.submission.is_empty() {
         return None;
     }
-    let (was, who) = (record::get(text, "status"), record::get(text, "by"));
+    let (was, who) = (record::get(text, "status"), decision::answerer(text));
     if record::get(text, ask::SUBMISSION) == c.submission {
         // The same submission again, after a lost acknowledgement: it already took effect.
         println!("ok answer {was} {} by {who}", c.id);
@@ -460,8 +451,15 @@ fn settled(text: &str, c: &Call) -> Option<u8> {
     Some(ANSWERED)
 }
 
-/// The site, its state folder and the name to put on the answer, or the refusal already printed.
-fn resolve(c: &Call) -> Result<(Site, PathBuf, String), u8> {
+/// The site, its state folder and who answers, or the refusal already printed.
+fn answering(c: &Call) -> Result<(Site, PathBuf, Actor), u8> {
+    let (site, ns) = resolve(c)?;
+    let by = super::acting(&site, &c.by)?;
+    Ok((site, ns, by))
+}
+
+/// The site and its state folder, or the refusal already printed.
+fn resolve(c: &Call) -> Result<(Site, PathBuf), u8> {
     let Ok(workspace) = workspace_root(&c.project) else {
         return Err(refuse(
             &format!("workspace no workspace at {}", c.project.display()),
@@ -487,25 +485,7 @@ fn resolve(c: &Call) -> Result<(Site, PathBuf, String), u8> {
             "preview the move to the current layout with ns migrate-state, make it with --apply",
         ));
     }
-    let by = if c.by.is_empty() {
-        nightshift_infra::git::user_name(&site)
-    } else {
-        c.by.clone()
-    };
-    let by = one_line(&by);
-    if by.trim().is_empty() {
-        return Err(refuse(
-            "name no --by and no Git user name",
-            "set the name to put on the answer with git config --global user.name \"Your Name\", or pass --by",
-        ));
-    }
-    if by.contains(" · ") {
-        return Err(refuse(
-            &format!("name {by} holds the record's separator"),
-            "pass a name without ' · '",
-        ));
-    }
-    Ok((site, ns, by))
+    Ok((site, ns))
 }
 
 /// The id `ns decide` matches: the header's, when an older file carries one, else the one at the
@@ -582,7 +562,7 @@ fn open_ids(ns: &Path) -> String {
 /// One answer as it is written into a decision file.
 struct Given<'a> {
     status: &'a str,
-    by: &'a str,
+    by: &'a Actor,
     note: &'a str,
     link: &'a str,
     /// The id of the submission that carries it; empty for an answer given at the command line.
@@ -599,12 +579,11 @@ fn answer(file: &Path, given: &Given<'_>) -> Result<(), ()> {
         link,
         ..
     } = *given;
-    let mut text = fs::read_to_string(file).map_err(|_| ())?;
-    let mut fields = vec![
-        ("status", status.to_owned()),
-        ("by", by.to_owned()),
-        ("answered", local_now(Precision::Minute)),
-    ];
+    let text = fs::read_to_string(file).map_err(|_| ())?;
+    let mut text = record::set(&text, "status", status)
+        .and_then(|text| decision::with_answerer(&text, by))
+        .ok_or(())?;
+    let mut fields = vec![("answered", local_now(Precision::Minute))];
     if !given.submission.is_empty() {
         fields.push((ask::SUBMISSION, given.submission.to_owned()));
     }
@@ -614,7 +593,8 @@ fn answer(file: &Path, given: &Given<'_>) -> Result<(), ()> {
     for (key, value) in fields {
         text = record::set(&text, key, &value).ok_or(())?;
     }
-    for part in ["\n## Answer\n\n", status, " by ", by, "\n"] {
+    let who = by.to_string();
+    for part in ["\n## Answer\n\n", status, " by ", &who, "\n"] {
         text.push_str(part);
     }
     if given.late {
@@ -660,12 +640,7 @@ fn follow(
 /// `ns decide <id> wait`: return once the decision has an answer, or after `--seconds`, saying
 /// which. The answer, when there is one, is printed with its note.
 fn wait(c: &Call) -> u8 {
-    let (_site, ns, _) = match resolve(&Call {
-        by: "wait".to_owned(),
-        project: c.project.clone(),
-        id: c.id.clone(),
-        ..Call::default()
-    }) {
+    let (_, ns) = match resolve(c) {
         Ok(found) => found,
         Err(code) => return code,
     };
@@ -683,7 +658,7 @@ fn wait(c: &Call) -> u8 {
             println!(
                 "ok answer {status} {} by {}",
                 c.id,
-                record::get(&text, "by")
+                decision::answerer(&text)
             );
             let body = record::body(&text);
             if let Some((_, said)) = body.rsplit_once("\n## Answer\n") {

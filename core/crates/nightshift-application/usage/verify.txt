@@ -17,4 +17,6 @@ Prints, tab separated:
   missing <what this clone cannot account for>
   enforced <actionId> <why>      an action the rules' signing.require names that does not verify
   incomplete <note>
+The actor's computer follows in brackets when it was named, as in `Ada (laptop)`; a signature covers
+the person, never the computer.
 Exit: 0 checked · 1 usage or a failure · 3 an action signing.require names does not verify

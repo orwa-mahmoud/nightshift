@@ -69,8 +69,8 @@ fn kept<T: Default>(what: &str, read: Result<T, RecordError>) -> T {
     })
 }
 
-/// The person who last started the shift whose folder is `dir`, by the Git user name its record
-/// keeps; `None` when no name was recorded.
+/// The person who last started the shift whose folder is `dir`, as its record names them, on
+/// whichever computer; `None` when no name was recorded.
 fn started_by(table: &LayoutTable, dir: &Path) -> Option<String> {
     let record = kept(
         "a shift's record",
@@ -79,8 +79,8 @@ fn started_by(table: &LayoutTable, dir: &Path) -> Option<String> {
     plan_record::lines(&record)
         .into_iter()
         .rev()
-        .find(|(action, name, _)| action == "started" && name != "unknown")
-        .map(|(_, name, _)| name)
+        .find(|line| line.action == "started" && line.who.person != plan_record::UNKNOWN)
+        .map(|line| line.who.person)
 }
 
 /// The session lines of the receipt file `name`: its ledger once the shift keeps one, which the

@@ -293,6 +293,8 @@ export interface ReceiptComment {
   readonly id: string;
   readonly kind: CommentKind;
   readonly by: string;
+  /** The computer it was written on; empty when it had no name. */
+  readonly computer: string;
   readonly at: string;
   /** What it is about: the receipt's section, and the line in it when one was picked. */
   readonly on: string;
@@ -303,10 +305,11 @@ export interface ReceiptComment {
 }
 
 export type ReviewVerdict =
-  | { readonly verdict: "accepted"; readonly by: string; readonly at: string }
+  | { readonly verdict: "accepted"; readonly by: string; readonly computer: string; readonly at: string }
   | {
       readonly verdict: "sent-back";
       readonly by: string;
+      readonly computer: string;
       readonly at: string;
       readonly reason: string;
       /** Where the revision went, in words. */
@@ -326,7 +329,7 @@ export interface ItemReview {
   readonly verdicts: readonly ReviewVerdict[];
 }
 
-/** One review action on a receipt's item. `by` names who acts; left out, the Git user name does. */
+/** One review action on a receipt's item. `by` names who acts; left out, the person's own name does. */
 export type ReviewAction =
   | { readonly action: "comment"; readonly kind: CommentKind; readonly on: string; readonly text: string; readonly by?: string }
   | { readonly action: "accept"; readonly by?: string }

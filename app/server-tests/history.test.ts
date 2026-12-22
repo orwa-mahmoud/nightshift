@@ -45,6 +45,16 @@ describe("history and usage over HTTP", () => {
     ]);
   });
 
+  it("counts a person who works on two computers once", async () => {
+    const started = (computer: string, shift: string) => `# Record — ${shift}\n\n- started · mina · 2026-11-20 09:00 (UTC+04:00) · revision 6f5e4d3c2b1a · computer ${computer} · shift ${shift}\n`;
+    await writeFile(join(project, ".nightshift", "archive", "export-notes", "plan-record.md"), started("laptop", "export-notes"));
+    await writeFile(join(project, ".nightshift", "shifts", "tidy-logs", "plan-record.md"), started("desk", "tidy-logs"));
+    const { usage } = (await (await call(app, API_PATHS.projectHistory.replace(":projectId", projectIdOf(project)))).json()) as ProjectHistory;
+    expect(usage.teammates).toEqual(["mina"]);
+    expect(usage.byTeammate.map((each) => each.teammate)).toEqual(["mina"]);
+    expect(usage.byShift.map((run) => run.teammate)).toEqual(["mina", "mina"]);
+  });
+
   it("shows the shifts a project files in a folder of its own choice, and opens one", async () => {
     const state = join(project, ".nightshift");
     const at = (path: string) => path.replace(":projectId", projectIdOf(project));

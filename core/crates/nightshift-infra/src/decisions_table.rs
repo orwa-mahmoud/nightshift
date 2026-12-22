@@ -15,6 +15,7 @@ use nightshift_domain::decision::{
     PRIORITY,
 };
 use nightshift_domain::inbox;
+use nightshift_domain::person::{Actor, COMPUTER};
 use nightshift_domain::record;
 
 use crate::labels::Labels;
@@ -317,7 +318,8 @@ impl Builder<'_> {
             );
             return;
         }
-        let (item, by) = (get("item"), get("by"));
+        let item = get("item");
+        let by = Actor::new(get("by"), get(COMPUTER)).to_string();
         // An answer written into the words of an open record counts, as everywhere else.
         let status = match get("status") {
             status if status == "open" => standing(&text).word().to_owned(),
