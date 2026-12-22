@@ -7,7 +7,9 @@ use std::fmt::Write as _;
 mod links;
 mod whole;
 
+pub(crate) use links::{encoded, parts, relative_path, spelled, split_frag, written};
 pub use links::{Change, Links};
+pub(crate) use whole::{ends_before, slashed, starts_after};
 pub use whole::{ordered_homes, Whole};
 
 /// One record of a migration plan, one line each, tab separated.

@@ -31,10 +31,15 @@ confirms that exact path. Then:
   --confirm-path "$NS"
 ```
 
-The command first performs Reset, then deletes only that validated `.nightshift/` directory and a
-local `.nightshift-link` on the opened task root when present. It refuses symlinks, malformed
-links, workspace roots, home directories, `/`, and other broad paths. It never deletes repository
-files outside that Nightshift state. A second Purge with the same confirmation is safe.
+The command first resets every shift, then deletes only that validated records folder, a local
+`.nightshift-link` on the opened task root when present, and the folder's name in the person's project
+list. The worktrees in the folder go with it, and off Git's list of worktrees; every branch stays. Changes
+in them that are not committed are lost, so look for those before the owner confirms, and name them.
+What stays it names: a link Git tracks, another folder that holds records of the project, a worktree
+outside the folder, and the owner's own room. It refuses symlinks, malformed links, workspace roots, home
+directories, `/`, other broad paths, and a folder that another project on the owner's list needs. It never
+deletes repository files outside that Nightshift state. When it says something could not be removed,
+nothing else is forgotten: run it again with the same confirmation once that is cleared.
 
 If the task root is linked, pass the folder you opened as `--project "$TASK_ROOT"`. This is the
 one command whose target is the task root rather than the workspace, so it is the one place the

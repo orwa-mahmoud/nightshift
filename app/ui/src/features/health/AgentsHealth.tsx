@@ -5,6 +5,7 @@ import { FIXES, FixSteps } from "@shared/agents/FixSteps";
 import { AGENTS_PAGE_PATHS } from "@shared/agents/paths";
 import { SignInAgent } from "@shared/agents/SignInAgent";
 import { AGENT_STANDINGS, type AgentEntry, standingOf } from "@shared/agents/use-agents";
+import { useFormat } from "@shared/format";
 import { StateView } from "@shared/ui/StateView";
 import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -64,6 +65,7 @@ const AgentRow = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
 /** The agents on this computer. One that is not installed is only named: nobody needs them all. */
 export const AgentsHealth = ({ entries, titleOf }: Readonly<{ entries: readonly AgentEntry[]; titleOf: (host: string) => string }>) => {
   const { t } = useTranslation(NAMESPACES.health);
+  const format = useFormat();
   const missing = entries.filter(({ query }) => query.data?.installed === false);
   return (
     <Stack gap="md">
@@ -73,7 +75,7 @@ export const AgentsHealth = ({ entries, titleOf }: Readonly<{ entries: readonly 
         }
         return query.data.installed ? <AgentRow key={host} agent={query.data} /> : null;
       })}
-      {missing.length > 0 && <Text size="xs" c="dimmed">{t("agents.missing", { names: missing.map(({ host }) => titleOf(host)).join(", ") })}</Text>}
+      {missing.length > 0 && <Text size="xs" c="dimmed">{t("agents.missing", { names: format.list(missing.map(({ host }) => titleOf(host))) })}</Text>}
     </Stack>
   );
 };

@@ -8,17 +8,18 @@ use std::io::Read as _;
 use std::path::Path;
 
 use nightshift_domain::layout::{
-    filed_rel, shift_dir, AGENTS_FOLDER, LAYOUT_VERSION, RUNTIME_FOLDER, SHIFTS_FOLDER,
+    filed_rel, shift_dir, AGENTS_FOLDER, LAYOUT_VERSION, RUNTIME_FOLDER,
 };
 use nightshift_domain::sharing::{covers, is_filed_private, Category};
 
+use crate::list_history::rewriting_paths;
 use crate::receipt_files::revise_keeping_time;
 use crate::revise::Revised;
 use crate::shared_text::Shared;
 use crate::sharing::{ignored_now, tree, Repo};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
-use crate::{archive, list_history, shift_log};
+use crate::{archive, shift_log};
 
 /// How much of a file says whether it is text.
 const OPENING: u64 = 8192;
@@ -120,7 +121,7 @@ fn is_raw(site: &Site, rel: &str) -> bool {
 }
 
 /// Whether Nightshift reads the state file `rel` as settings.
-fn is_settings(site: &Site, rel: &str) -> bool {
+pub(crate) fn is_settings(site: &Site, rel: &str) -> bool {
     let at = |key: &str| site.table().path_at(LAYOUT_VERSION, key);
     // A plan's rules and a shift's have the name of the project's.
     at("rules").is_some_and(|rules| name(rules) == name(rel))
@@ -218,26 +219,6 @@ fn write(site: &Site, shared: &mut Shared<'_>, rel: &str) -> Result<bool, String
     Ok(true)
 }
 
-/// [`write`], for a file that may be the punch list of a shift whose list is followed: what else
-/// changed in it is told before its paths are written again, and they are no change of what it asks.
-fn write_any(site: &Site, shared: &mut Shared<'_>, rel: &str) -> Result<bool, String> {
-    let shift = rel
-        .strip_prefix(SHIFTS_FOLDER)
-        .and_then(|below| below.strip_prefix('/')?.split_once('/'))
-        .map(|(shift, _)| site.for_shift(shift))
-        .filter(|shift| shift.path("punch-list") == Some(site.state().root().join(rel)))
-        .filter(|shift| shift.path("list-seen").is_some_and(|seen| seen.is_file()));
-    let Some(shift) = shift else {
-        return write(site, shared, rel);
-    };
-    let _ = list_history::note(&shift);
-    let changed = write(site, shared, rel)?;
-    if changed {
-        list_history::settle(&shift);
-    }
-    Ok(changed)
-}
-
 /// Whether every one of `files` is a record to write again.
 ///
 /// # Errors
@@ -256,7 +237,7 @@ pub fn clean(site: &Site, files: &[Holding]) -> Result<(), String> {
     check(files)?;
     let mut shared = Shared::of(site);
     for file in files {
-        write_any(site, &mut shared, &file.path)?;
+        rewriting_paths(site, &file.path, || write(site, &mut shared, &file.path))?;
     }
     Ok(())
 }
@@ -322,7 +303,8 @@ pub fn settle(site: &Site) {
     }
     let mut shared = Shared::of(site);
     for rel in files {
-        if let Err(why) = write_any(site, &mut shared, &rel) {
+        let written = rewriting_paths(site, &rel, || write(site, &mut shared, &rel));
+        if let Err(why) = written {
             left(site, &why);
         }
     }

@@ -45,13 +45,20 @@ impl Site {
     #[must_use]
     pub(crate) fn default_left(&self) -> Option<Self> {
         let root = self.workspace.join(STATE_FOLDER);
-        (self.records_name() != STATE_FOLDER && root.is_dir()).then(|| Self {
+        (self.records_name() != STATE_FOLDER && root.is_dir()).then(|| self.kept_in(root))
+    }
+
+    /// The same project with its records read from the folder `root`, no shift of them named and
+    /// nothing of them in the person's room.
+    #[must_use]
+    pub(crate) fn kept_in(&self, root: PathBuf) -> Self {
+        Self {
             workspace: self.workspace.clone(),
             state: StateDir::new(root),
             table: self.table.clone(),
             named_shift: None,
             moved: Vec::new(),
-        })
+        }
     }
 
     #[must_use]
@@ -116,6 +123,20 @@ impl Site {
                     && self.for_shift(name).parent_shift().is_none()
             })
             .collect()
+    }
+
+    /// The site once for every shift a person planned, with that shift named; this one alone where the
+    /// layout keeps no shift folders.
+    #[must_use]
+    pub fn each_shift(&self) -> Vec<Self> {
+        if self.keeps_shifts() {
+            self.planned_shifts()
+                .iter()
+                .map(|name| self.for_shift(name))
+                .collect()
+        } else {
+            vec![self.clone()]
+        }
     }
 
     /// Whether the shift `name` holds no work: no item in its punch list, no start and no ending, and

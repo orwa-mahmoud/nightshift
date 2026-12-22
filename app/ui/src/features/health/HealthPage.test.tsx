@@ -115,6 +115,25 @@ describe("the Health page", () => {
     expect(screen.getByText("Not installed: cursor")).toBeInTheDocument();
   });
 
+  it("keeps every other project when one could not be asked for, and does not call everything fine", async () => {
+    stubFetch(({ url }) => {
+      if (url === "/api/projects") return Response.json({ listPath: "/list", projects: [HARBOR, LOST].map(({ projectId, name }) => ({ id: projectId, name, path: `/work/${name}`, state: "ready" })) });
+      if (url === "/api/projects/p1/health") return Response.json({ ...HARBOR, reports: [] });
+      if (url === "/api/projects/p3/health") return Response.json({ error: "invalid-request" }, { status: 400 });
+      if (url === "/api/agents") return Response.json(overviewOf([]));
+      if (url === "/api/updates") return Response.json(UP_TO_DATE);
+      return new Response(null, { status: 404 });
+    });
+    renderWithProviders(
+      <MemoryRouter>
+        <HealthPage />
+      </MemoryRouter>,
+    );
+    await waitFor(() => { expect(screen.getAllByTestId("health-project").map((line) => line.textContent)).toEqual(["lostCould not be read", "harborFine"]); });
+    expect(screen.getByRole("link", { name: "lost" })).toHaveAttribute("href", "/projects/p3?tab=health");
+    expect(screen.queryByTestId("health-calm")).toBeNull();
+  });
+
   it("runs a broken hook's fix from its button, shows the command it runs, and then the findings as they stand", async () => {
     const sent = serve();
     renderWithProviders(

@@ -10,7 +10,8 @@ first. Nothing here is loaded because it might come up.
 - `shift/` — read by the shift that is working: other agents, parking and drafting, direct-mode decisions,
   the cited-research contract, the state map, item budgets, the owner's questions and changes while it is
   armed, and filing as it ends.
-- `setup/` — read by Setup only: sharing by category or path, and a site that already exists.
+- `setup/` — read by Setup: where the records are kept, sharing by category or path, and a site that
+  already exists. Customize opens the first of these when the owner changes the records folder.
 - `history/` — read by Archive and History cleanup: the history index, records that moved, an
   filing that stopped part way, and what to keep or drop.
 - `plan/` — read by Plan and Hunt only after the owner picks a planning option: each option's

@@ -10,6 +10,7 @@ use crate::clock::{local_now, Precision};
 use crate::process::{recorded, Alive};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
+use crate::workspace::{workspace_root, WorkspaceError};
 use nightshift_domain::agent_line;
 
 fn is_link(path: &Path) -> bool {
@@ -404,17 +405,10 @@ pub struct Resolved {
 /// Resolve `--project`: the host folder, and the workspace it links to or itself.
 ///
 /// # Errors
-/// 1 when the folder is not there, 2 when its link is invalid.
-pub fn resolve(project: &Path) -> Result<Resolved, u8> {
-    if project.as_os_str().is_empty() {
-        return Err(1);
-    }
-    let host = crate::paths::resolved(project).map_err(|_| 1_u8)?;
-    let link = host.join(nightshift_domain::layout::LINK_FILE);
-    let workspace = if link.exists() || is_link(&link) {
-        crate::workspace::workspace_root(&host).map_err(|_| 2_u8)?
-    } else {
-        host.clone()
-    };
+/// The folder is not there, or its choice of a records folder cannot be followed.
+pub fn resolve(project: &Path) -> Result<Resolved, WorkspaceError> {
+    let host =
+        crate::paths::resolved(project).map_err(|_| WorkspaceError::Project(project.into()))?;
+    let workspace = workspace_root(&host)?;
     Ok(Resolved { host, workspace })
 }

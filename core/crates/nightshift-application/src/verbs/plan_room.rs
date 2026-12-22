@@ -24,13 +24,7 @@ fn fail(verb: &str, message: &str, code: u8) -> u8 {
 
 /// The site of `project`'s workspace, or the message that says why there is none.
 fn site_of(verb: &str, project: &Path, setup_hint: &str) -> Result<Site, u8> {
-    let Ok(ws) = workspace_root(project) else {
-        return Err(fail(
-            verb,
-            &format!("no workspace at {}", project.display()),
-            1,
-        ));
-    };
+    let ws = workspace_root(project).map_err(|e| fail(verb, &e.to_string(), 1))?;
     let ns = records_folder(&ws);
     let link = fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink());
     if !ns.is_dir() || link {
@@ -268,12 +262,10 @@ struct Opened {
 fn open_plan(pairs: &[(String, String)], plan: &str) -> Result<Opened, u8> {
     let project: PathBuf =
         value(pairs, "--project").map_or_else(super::host_project, PathBuf::from);
-    let Ok(ws) = workspace_root(&project) else {
-        return Err(refuse(
-            &format!("workspace no workspace at {}", project.display()),
-            Some("run Setup in the project first"),
-        ));
-    };
+    let ws = workspace_root(&project).map_err(|e| {
+        let (what, repair) = super::unusable(&e);
+        refuse(&what, Some(&repair))
+    })?;
     let site = match Site::open(&ws, super::named_shift()) {
         Ok(site) => site,
         Err(e) => {

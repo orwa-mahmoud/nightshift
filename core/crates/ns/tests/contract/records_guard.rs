@@ -210,6 +210,51 @@ fn the_link_to_the_records_stays_as_it_is_during_a_shift() {
 }
 
 #[test]
+fn the_persons_list_stays_as_it_is_while_it_can_name_the_records() {
+    for kept in Kept::BOTH {
+        let p = armed(kept);
+        let config = p.at.project.join(".home/.config/nightshift");
+        fs::create_dir_all(&config).expect("the person's own folder");
+        let list = fixture_path(&config.join("projects.md"));
+        for command in ["rm <list>", "echo x > <list>", "sed -i s/a/b/ <list>"] {
+            let command = command.replace("<list>", &list);
+            assert!(stopped(&p, &command), "{kept:?}: {command}");
+        }
+        for command in [format!("cat {list}"), "echo x > docs/projects.md".into()] {
+            assert!(!stopped(&p, &command), "{kept:?}: {command}");
+        }
+    }
+}
+
+#[test]
+fn a_shift_does_not_change_where_a_project_keeps_its_records() {
+    for kept in Kept::ALL {
+        let p = armed(kept);
+        for asked in [
+            "move notes --apply",
+            "fresh notes --apply",
+            "use notes",
+            "accept",
+        ] {
+            for command in [
+                format!("ns records-folder {asked}"),
+                format!("cd src && \"/opt/nightshift/runtime/ns\" records-folder {asked}"),
+                format!("ns records-folder; ns records-folder {asked}"),
+            ] {
+                assert!(stopped(&p, &command), "{kept:?}: {command}");
+            }
+        }
+        for command in [
+            "ns records-folder",
+            "ns records-folder move notes",
+            "grep -rn 'ns records-folder accept' docs",
+        ] {
+            assert!(!stopped(&p, command), "{kept:?}: {command}");
+        }
+    }
+}
+
+#[test]
 fn the_default_folder_stays_protected_while_the_records_are_elsewhere() {
     for kept in Kept::BOTH {
         let p = armed(kept);

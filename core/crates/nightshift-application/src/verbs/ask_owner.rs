@@ -241,8 +241,7 @@ fn shown(site: &Site, shared: &Path, run: Option<&Path>, for_run: bool) -> Strin
 
 fn work(a: &Args) -> Result<String, String> {
     let project = a.project.clone().unwrap_or_else(super::host_project);
-    let workspace =
-        workspace_root(&project).map_err(|_| format!("no workspace at {}", project.display()))?;
+    let workspace = workspace_root(&project).map_err(|e| e.to_string())?;
     let named = (!a.run.is_empty()).then(|| a.run.clone());
     let site = if named.is_some() {
         Site::choose(&workspace, named)?

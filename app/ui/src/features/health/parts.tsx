@@ -1,6 +1,7 @@
 import type { SensitivePath } from "@contracts/sharing";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Button, Code, Collapse, Group, Paper, Stack, Title, UnstyledButton } from "@mantine/core";
+import { useShownPath } from "@shared/projects/use-shown-path";
 import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,12 +9,15 @@ import { useTranslation } from "react-i18next";
 /** Where a path the server names shows on screen: its place in the project, as the person reads it. */
 export type Where = (path: string) => string;
 
-/** A path, read left to right in every language, wrapped anywhere. */
-export const PathText = ({ path }: Readonly<{ path: string }>) => (
-  <Code dir="ltr" style={{ overflowWrap: "anywhere" }}>
-    {path}
-  </Code>
-);
+/** A path, read left to right in every language, wrapped anywhere, with the person's home folder as `~`. */
+export const PathText = ({ path }: Readonly<{ path: string }>) => {
+  const { shown, whole } = useShownPath(path);
+  return (
+    <Code dir="ltr" style={{ overflowWrap: "anywhere" }} {...whole}>
+      {shown}
+    </Code>
+  );
+};
 
 /** One listed thing, on its own bordered row. */
 export const Row = ({ testId, children }: Readonly<{ testId: string; children: ReactNode }>) => (

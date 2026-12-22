@@ -119,23 +119,37 @@ fn known(folder: &Path) -> Known {
 
 /// The records folder and every worktree that a live or a filed shift, or one of its agents, names.
 fn folders(site: &Site) -> io::Result<Vec<PathBuf>> {
-    let mut all: Vec<PathBuf> = shifts(site.state())
+    let worktrees = worktree_records(site)?;
+    let worktrees = worktrees
         .iter()
-        .flat_map(|name| checkouts::records(&site.for_shift(name)))
-        .map(|(_, record)| record)
-        .collect();
+        .filter_map(|record| worktree_aside::named_by(record));
+    Ok(std::iter::once(site.state().root().to_path_buf())
+        .chain(worktrees)
+        .collect())
+}
+
+/// Every record of a worktree that a live or a filed shift, or one of its agents, works or worked
+/// in.
+///
+/// # Errors
+/// A folder of the archive cannot be read.
+pub fn worktree_records(site: &Site) -> io::Result<Vec<PathBuf>> {
+    let live: Vec<(String, PathBuf)> = if site.keeps_shifts() {
+        shifts(site.state())
+            .iter()
+            .flat_map(|name| checkouts::records(&site.for_shift(name)))
+            .collect()
+    } else {
+        checkouts::records(site)
+    };
+    let mut all: Vec<PathBuf> = live.into_iter().map(|(_, record)| record).collect();
     for dir in filed(site)? {
         // Every record of a worktree is in one folder, the one that holds the only one's.
         let only = filed_shift::in_folder(site.table(), &dir, "shift-worktree");
         let runtime = only.as_deref().and_then(Path::parent);
         all.extend(runtime.map_or_default(checkouts::records_in));
     }
-    let worktrees = all
-        .iter()
-        .filter_map(|record| worktree_aside::named_by(record));
-    Ok(std::iter::once(site.state().root().to_path_buf())
-        .chain(worktrees)
-        .collect())
+    Ok(all)
 }
 
 /// The folder of every shift filed in the project's archive, and of each of its agents.

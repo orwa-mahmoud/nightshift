@@ -47,6 +47,7 @@ mod projects;
 mod provision;
 mod punch_list;
 mod recall;
+mod records_folder;
 mod release_worktrees;
 pub(crate) mod repair;
 mod repair_leftovers;
@@ -122,6 +123,12 @@ fn help(usage: &str) -> String {
             )
         })
         .replace(RECORDS, &records)
+}
+
+/// What is refused, and what puts it right, when the folders of a project cannot be told.
+pub(crate) fn unusable(error: &nightshift_infra::workspace::WorkspaceError) -> (String, String) {
+    let told = nightshift_infra::workspace::explained(error);
+    (format!("workspace {}", told.wrong.text), told.fix.text)
 }
 
 /// The repair of a refusal whose record in the project of `site` could not be written.
@@ -227,6 +234,7 @@ const VERBS: &[(&str, Verb, &str)] = &[
     verb!("scaffold", scaffold::run),
     verb!("schedule", schedule::run),
     verb!("recall", recall::run),
+    verb!("records-folder", records_folder::run),
     verb!("name-branch", name_branch::run),
     verb!("release-worktrees", release_worktrees::run),
     verb!("repair", repair::run),

@@ -27,6 +27,7 @@ follows that folder.
 |---|---|---|
 | **punch list** | `.nightshift/shifts/<shift>/punch-list.md` | the approved work and its checkboxes, under the shift's own contract |
 | **state workspace** | `.nightshift/` | the folder that holds the shifts, the rules and the project's records; may sit beside or above the work target |
+| **records folder** | `.nightshift/`, or [the folder you chose](setup.md#keep-the-records-in-another-folder) | the folder a project's shifts, rules and records are in; its name and place are yours to set |
 | **work target** | `.nightshift/runtime/work-target` | where the work happens: a Git repository in repository mode, the chosen repositories in workspace mode, a persistent folder without Git in artifact mode |
 | **work mode** | `.nightshift/runtime/work-mode` | `repository`, `workspace` or `artifact`; a folder without Git needs Setup to record its mode |
 | **clock-out gate** | Stop hook + `.shift-armed` | the bound session can't clock out while the armed punch list has open Items, or a receipt or the diagram your rules ask for is missing |

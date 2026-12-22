@@ -17,6 +17,8 @@ pub const EXTEND: &str = "extend";
 pub const SET_RULE: &str = "set-rule";
 /// The commands that need the owner's request while a shift is armed.
 pub const VERBS: [&str; 2] = [EXTEND, SET_RULE];
+/// The command that says where a project keeps its records, and changes it.
+pub const RECORDS_FOLDER: &str = "records-folder";
 
 /// How long the owner's latest message allows the change it asks for, in seconds.
 pub const HEARD_FOR: i64 = 60 * 60;
@@ -603,6 +605,21 @@ fn calls(words: &[&str]) -> Option<usize> {
 /// words only stand in another command or in quoted text.
 #[must_use]
 pub fn arguments(cmd: &str, verb: &str) -> Option<Vec<String>> {
+    runs(cmd, verb).into_iter().next()
+}
+
+/// Whether `cmd` runs the command that changes which records folder a project uses, or accepts its
+/// link. One that says which folder is in use, or what a change would do, changes nothing.
+#[must_use]
+pub fn changes_records_folder(cmd: &str) -> bool {
+    runs(cmd, RECORDS_FOLDER)
+        .iter()
+        .flatten()
+        .any(|word| ["use", "accept", "--apply"].contains(&word.as_str()))
+}
+
+/// The arguments of each command of `cmd` that runs the launcher's `verb`.
+fn runs(cmd: &str, verb: &str) -> Vec<Vec<String>> {
     let (mut commands, mut quote) = (vec![String::new()], None);
     for c in cmd.chars() {
         if quote.is_none() && matches!(c, ';' | '&' | '|' | '(' | ')' | '\n' | '\r') {
@@ -614,9 +631,11 @@ pub fn arguments(cmd: &str, verb: &str) -> Option<Vec<String>> {
         } else if quote.is_none() && matches!(c, '\'' | '"') {
             quote = Some(c);
         }
-        commands.last_mut()?.push(c);
+        if let Some(command) = commands.last_mut() {
+            command.push(c);
+        }
     }
-    commands.iter().find_map(|command| {
+    let given = |command: &String| {
         let words = crate::hardhat_text::split_tokens(command)?;
         let is_variable = |word: &&String| {
             word.split_once('=')
@@ -624,7 +643,8 @@ pub fn arguments(cmd: &str, verb: &str) -> Option<Vec<String>> {
         };
         let mut words = words.iter().skip_while(is_variable);
         (launcher(words.next()?) && words.next()? == verb).then(|| words.cloned().collect())
-    })
+    };
+    commands.iter().filter_map(given).collect()
 }
 
 /// Whether a shell would do more with `cmd` than run its words: an operator or a line break outside

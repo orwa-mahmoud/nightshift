@@ -343,5 +343,6 @@
     "pick": "Choose {{title}}",
     "more": "More for {{title}}"
   },
-  "seatApart": "{{agent}} asks you in the conversation before it uses files or commands its own settings do not already allow."
+  "seatApart": "{{agent}} asks you in the conversation before it uses files or commands its own settings do not already allow.",
+  "offList": "The project of this conversation is no longer on your list. What was said stays here. To attach the project's records again, add it on the Projects page."
 }

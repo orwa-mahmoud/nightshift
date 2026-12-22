@@ -17,6 +17,7 @@ use nightshift_infra::app_store::{AppStore, CharacterChoice, Lazy};
 use super::chat::{CharacterSource, Chat, ChatError};
 use super::contract::values;
 use super::council::{CouncilError, Councils, Renaming};
+use super::projects::Ids;
 use super::skills::{SkillError, Skills};
 
 /// Why a characters request did not do what was asked.
@@ -133,13 +134,20 @@ pub fn book_in(store: &AppStore) -> Result<Book, String> {
         person: None,
         projects: BTreeMap::new(),
     };
+    let ids = Ids::read();
     for c in store.character_choices()? {
         let character = c.character.clone().unwrap_or_default();
         match Scope::from_key(&c.scope) {
             Some(Scope::Person) => book.person = Some(character),
-            Some(Scope::Project) => {
-                book.projects.insert(c.target, character);
-            }
+            Some(Scope::Project) => match ids.replaced(&c.target) {
+                // The project's own choice stands before one made for another folder of it.
+                Some(project) => {
+                    book.projects.entry(project).or_insert(character);
+                }
+                None => {
+                    book.projects.insert(c.target, character);
+                }
+            },
             _ => {
                 return Err(format!(
                     "a choice of character in the scope {} is not one the app keeps",
@@ -350,28 +358,33 @@ impl Characters {
                 ))
             })
         };
-        let kept = |target: String| {
+        // What `replaced` names gives way: the project's choice as another folder of it had it.
+        let kept = |target: String, replaced: &[String]| {
             if let Some(c) = &choice.character {
                 self.book()?.usable(c).map_err(CharacterError::Invalid)?;
             }
+            let choice_for = |target: String, character: Option<String>| CharacterChoice {
+                scope: choice.scope.key().to_owned(),
+                target,
+                council: String::new(),
+                character,
+            };
             self.with_store(|store| {
-                store.choose_character(&CharacterChoice {
-                    scope: choice.scope.key().to_owned(),
-                    target,
-                    council: String::new(),
-                    character: choice.character.clone(),
-                })
+                for other in replaced {
+                    store.choose_character(&choice_for(other.clone(), None))?;
+                }
+                store.choose_character(&choice_for(target, choice.character.clone()))
             })?;
             self.chat.refresh_characters().map_err(from_chat)
         };
         match choice.scope {
-            Scope::Person => kept(String::new()),
+            Scope::Person => kept(String::new(), &[]),
             Scope::Project => {
-                let project = target()?;
-                super::projects::by_id(&project)
+                let named = target()?;
+                let project = super::projects::by_id(&named)
                     .map_err(CharacterError::Store)?
-                    .ok_or_else(|| CharacterError::Unknown(project.clone()))?;
-                kept(project)
+                    .ok_or(CharacterError::Unknown(named))?;
+                kept(project.id, &project.other_ids)
             }
             Scope::Session => self
                 .chat

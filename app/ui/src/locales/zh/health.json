@@ -9,7 +9,8 @@
     "plugin": "插件",
     "core": "核心",
     "screens": "应用界面",
-    "unknown": "目前无法查询新版本。"
+    "unknown": "目前无法查询新版本。",
+    "noVersion": "未知"
   },
   "agents": {
     "title": "这台计算机上的智能体",
@@ -74,7 +75,16 @@
     "found": {
       "notSetUp": "{{workspace}} 中没有 {{records}}/ 文件夹。",
       "linked": "文件夹 {{host}} 链接到工作区 {{workspace}}。",
-      "linkInvalid": ".nightshift-link 文件无效，Nightshift 不会猜测工作区。",
+      "projectGone": "无法打开项目文件夹 {{folder}}。",
+      "linkInvalid": "链接 {{link}} 没有指明一个存有 Nightshift 记录的文件夹，也没有指明一个有记录的项目。",
+      "linkWaits": "链接 {{link}} 是随项目通过 Git 得到的，指向项目之外的 {{records}}。在你接受这个链接之前，不会使用那个文件夹中的任何内容。",
+      "recordsLeft": "这个项目的记录文件夹是 {{records}}，它不在了。记录仍在 {{left}}。",
+      "recordsUnfinished": "记录已从 {{was}} 移到 {{records}}，但仍有内容指向原来的位置。",
+      "linkLeadsNowhere": "这个项目的链接 {{link}} 指向 {{records}}，那个文件夹不在了。",
+      "recordsGone": "这个项目的记录文件夹是 {{records}}，它不在了。",
+      "recordsLinked": "记录在 {{records}}，由项目的链接指定。",
+      "recordsListed": "记录在 {{records}}，这是你在这台计算机上选择的文件夹。",
+      "recordsListedOverLink": "记录在 {{records}}，这是你在这台计算机上选择的文件夹。项目的链接指定了 {{other}}，它没有被使用。",
       "unlinked": "文件夹 {{host}} 本身就是工作区。",
       "transcriptUnreadable": "记录的对话无法作为文件读取。",
       "projectHooks": "已安装 {{agent}} 插件，但项目的钩子文件 {{path}} 仍在运行 Nightshift 的钩子脚本。",
@@ -256,7 +266,12 @@
     },
     "advice": {
       "notSetUp": "在你想修改的项目中运行 Nightshift 的设置。",
-      "linkInvalid": "使用 {{command}}，把 .nightshift-link 换成一个已包含 {{records}}/ 的文件夹的完整路径。",
+      "projectGone": "请指定一个存在的项目文件夹。",
+      "linkInvalid": "使用 {{command}} 指定存有记录的文件夹。",
+      "linkWaits": "先查看那个文件夹，再用 {{command}} 接受链接。",
+      "recordsLeft": "如果更改文件夹时中断了，请重新做一次同样的更改来完成它。要让记录留在原处，请使用 {{command}}。",
+      "recordsUnfinished": "用 {{command}} 完成移动。",
+      "recordsGone": "把那个文件夹放回原处，或用 {{command}} 在原处建立一个新的。",
       "supportBundle": "用 {{command}} 导出支持包；它写在 {{path}}/ 下，从不上传。",
       "doctorRepairsNothing": "查看不会改变任何东西：Doctor 从不修复、启动、停止、唤回或删除。",
       "projectHooks": "删除 {{path}}：已安装的 {{agent}} 插件已经在运行这些钩子。Doctor 不会删除该文件。",
@@ -483,7 +498,27 @@
     "removed_other": "已移除 {{count}} 项残留，{{size}}。",
     "failed_other": "{{count}} 项未能移除：",
     "changed_other": "保留了 {{count}} 项，因为它们在预览后有变化。",
-    "history": "以往的清理"
+    "history": "以往的清理",
+    "keyHint": "在设置中排除这类文件时使用的名称。",
+    "why": {
+      "shiftFinished": "它所属的班次已结束。",
+      "shiftFiled": "它所属的班次已归档。",
+      "holderExited": "使用它的程序已经结束。",
+      "noInstall": "没有正在进行的安装。",
+      "noWatchman": "没有看守在运行。",
+      "shiftResumable": "它所属的班次停下时还有未完成的工作，可以继续。",
+      "shiftWorking": "它所属的班次正在工作。",
+      "linked": "它是一个链接，而清理从不跟随链接。",
+      "excluded": "你的设置把它排除在外。",
+      "notCleaners": "只有你或创建它的程序才能移除它。",
+      "holderRuns": "使用它的程序仍在运行。",
+      "holderUnknown": "无法得知谁在使用它，因此保留。",
+      "installOpen": "安装仍在进行中。",
+      "watchmanRuns": "看守仍在运行。",
+      "young": "你的设置将临时文件保留 {{days}}。"
+    },
+    "looked": "仅查看。可移除：{{number}} 项，{{size}}。",
+    "notRemoved": "未能移除：{{number}} 项。"
   },
   "sharing": {
     "title": "共享",
@@ -571,7 +606,9 @@
     "accept": "接受所选",
     "noPulled": "没有来自他人的更改在等待。",
     "accepted": "已接受，从现在起生效。",
-    "files_other": "{{count}} 个文件和文件夹"
+    "files_other": "{{count}} 个文件和文件夹",
+    "noRepository": "该项目的记录不在任何 Git 仓库中，因此其他人不会得到它们。",
+    "noChange": "更改上方的某个选择，先看看它会带来什么。"
   },
   "room": {
     "title": "你的个人空间",
@@ -593,7 +630,8 @@
     "dependencies": "它链接到的你自己的记录；除非你也共享它们，否则他人无法打开",
     "noDependencies": "它没有链接到你的其他记录。",
     "promoteApply": "复制到项目中",
-    "promoted": "已复制到项目中。你提交并推送后，他人就能得到它。"
+    "promoted": "已复制到项目中。你提交并推送后，他人就能得到它。",
+    "empty": "你的个人空间里还没有记录。该文件夹中有文件后，就可以把它复制到项目中。"
   },
   "retention": {
     "title": "旧历史",
@@ -679,7 +717,26 @@
     "expiredOn": "已于 {{date}} 按保留策略过期。",
     "armed": "班次 {{shift}} 正在运行，结束之前不会移除任何内容。",
     "rules": "规则与保留内容",
-    "exportRestore": "导出与恢复"
+    "exportRestore": "导出与恢复",
+    "policy": {
+      "archiveDays": "你对已归档班次的设置",
+      "runtimeLogDays": "你对运行日志的设置",
+      "listed": "你列表中的第 {{number}} 条规则"
+    },
+    "byRule": "{{policy}}：{{limit}}",
+    "past": {
+      "age": "保留 {{limit}}，而它已超过这个时间。",
+      "newest": "只保留最新的内容，最多 {{limit}}，而它已超出。"
+    },
+    "repositories": {
+      "receipts": "回执仓库",
+      "project": "项目仓库"
+    },
+    "exportsAll": "上方没有批准任何项目，因此会写入所有超出上限的内容。",
+    "exportsApproved": "只写入你在上方批准的内容。",
+    "exportHint": "项目记录之外某个文件夹的完整路径，例如 ~/exports。不存在时会创建。",
+    "restoreHint": "由“导出”写入的归档的完整路径，文件名以 .tar.gz 结尾。",
+    "wholePath": "请填写以 / 或 ~ 开头的完整路径。"
   },
   "choice": {
     "choose": "它属于哪个班次？",
@@ -721,8 +778,10 @@
       "locked": "Git 已将其锁定。",
       "otherBranch": "其中检出的是另一个分支。",
       "unknown": "无法检查。"
-    }
+    },
+    "removed": "已移除 {{folder}}。它的分支 {{branch}} 会保留。"
   },
   "notSetUp": "这个项目还没有设置。",
-  "setUp": "设置项目"
+  "setUp": "设置项目",
+  "unread": "无法读取这个项目的健康状况。请重试；如果仍然如此，可能是无法访问项目的文件夹。"
 }

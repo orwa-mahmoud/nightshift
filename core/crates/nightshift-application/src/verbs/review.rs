@@ -119,11 +119,9 @@ struct Item {
 
 fn item(a: &Args) -> Result<Item, Stop> {
     let project = a.project.clone().unwrap_or_else(super::host_project);
-    let workspace = workspace_root(&project).map_err(|_| {
-        refuse(
-            format!("workspace no workspace at {}", project.display()),
-            "run Setup in the project first",
-        )
+    let workspace = workspace_root(&project).map_err(|e| {
+        let (what, repair) = super::unusable(&e);
+        refuse(what, repair)
     })?;
     let site = Site::choose(&workspace, Some(a.run.clone())).map_err(|e| {
         refuse(

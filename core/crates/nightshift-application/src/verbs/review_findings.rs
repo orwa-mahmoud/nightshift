@@ -114,11 +114,9 @@ struct Review {
 
 fn open(a: &Args) -> Result<Review, u8> {
     let project = a.project.clone().unwrap_or_else(super::host_project);
-    let workspace = workspace_root(&project).map_err(|_| {
-        super::refuse(
-            &format!("workspace no workspace at {}", project.display()),
-            Some("run Setup in the project first"),
-        )
+    let workspace = workspace_root(&project).map_err(|e| {
+        let (what, repair) = super::unusable(&e);
+        super::refuse(&what, Some(&repair))
     })?;
     let named = Some(a.shift.clone()).filter(|s| !s.is_empty());
     let own = Site::choose(&workspace, named).map_err(|e| {

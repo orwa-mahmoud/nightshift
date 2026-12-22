@@ -47,6 +47,7 @@
     "addProject": "プロジェクトを追加する",
     "setupProject": "プロジェクトをセットアップする",
     "removeProject": "プロジェクトを一覧から外す",
+    "changeRecordsFolder": "プロジェクトの記録フォルダーを変更する",
     "cleanUp": "古いファイルを整理する",
     "exportHistory": "履歴を書き出す",
     "restoreHistory": "履歴を復元する",
@@ -133,7 +134,11 @@
     "names": "リポジトリ",
     "kind": "種類",
     "effort": "推論強度",
-    "character": "キャラクター"
+    "character": "キャラクター",
+    "way": "何が起こるか",
+    "folder": "フォルダー",
+    "shareLink": "共有",
+    "recordsFolder": "記録を置くフォルダー"
   },
   "by": {
     "label": "許可した方法",

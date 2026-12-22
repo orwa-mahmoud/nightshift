@@ -1,6 +1,7 @@
 import { ACTION_KINDS } from "@contracts/catalog";
 import { type MigrateRequest, type MigrateResponse, PROJECT_PATHS, type ProjectSummary } from "@contracts/projects";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { leftToRight } from "@core/direction";
 import { Alert, Button, Code, Group, List, Stack, Text } from "@mantine/core";
 import { sendJson } from "@shared/api/client";
 import { useAction } from "@shared/catalog/context";
@@ -11,6 +12,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { recordsRefused } from "./records";
 
 const migrateProject = (request: MigrateRequest) => sendJson<MigrateResponse>(PROJECT_PATHS.migrate, "POST", request);
 
@@ -23,7 +25,7 @@ const Preview = ({ preview }: Readonly<{ preview: MigrateResponse }>) => {
     <Stack gap="sm">
       {preview.atWork.length > 0 && (
         <Alert color="orange" variant="light" data-testid="migrate-at-work">
-          {preview.atWork.map((name) => <Text key={name} size="sm">{name === "" ? t("migrate.atWorkUnnamed") : t("migrate.atWork", { name })}</Text>)}
+          {preview.atWork.map((name) => <Text key={name} size="sm">{name === "" ? t("migrate.atWorkUnnamed") : t("migrate.atWork", { name: leftToRight(name) })}</Text>)}
         </Alert>
       )}
       {preview.able && (
@@ -67,7 +69,7 @@ export const MigrateRecords = ({ project, description, onDone }: Readonly<Props>
       },
       run: async () => {
         const answer = await migrateProject({ projectId: project.id, apply: true });
-        if (!answer.done) throw new Error(answer.said);
+        if (!answer.done) throw recordsRefused(PROJECT_PATHS.migrate, answer.said);
         await onDone();
         return { migrated: project.name };
       },

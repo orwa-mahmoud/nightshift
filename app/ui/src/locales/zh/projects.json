@@ -12,7 +12,9 @@
     "ready": "就绪",
     "older": "需要迁移",
     "missing": "文件夹缺失",
-    "not-set-up": "尚未设置"
+    "not-set-up": "尚未设置",
+    "records-gone": "记录文件夹缺失",
+    "link-waits": "等待你的同意"
   },
   "older": "这个项目由较早版本的 Nightshift 设置。迁移后即可在这里打开。",
   "migrate": {
@@ -31,6 +33,102 @@
     "hide": "隐藏完整列表",
     "again": "再次检查",
     "notNow": "暂不"
+  },
+  "records": {
+    "open": "记录文件夹",
+    "title": "{{name}} 的记录存放位置",
+    "holds": "这个项目的计划、班次和回执都在这个文件夹中：",
+    "chosenBy": {
+      "list": "这是你在这台计算机上选择的。",
+      "link": "由项目的链接文件 .nightshift-link 指定。",
+      "default": "这是默认的文件夹，没有选择过其他文件夹。"
+    },
+    "differs": "项目的链接文件 .nightshift-link 指定了另一个文件夹：{{other}}。以你在这台计算机上的选择为准。",
+    "what": "你想做什么？",
+    "ways": {
+      "move": {
+        "label": "重命名或移动这个文件夹",
+        "hint": "其中的所有内容都会一起移动：计划、班次、回执和历史。",
+        "folder": "新名称或新位置",
+        "does": "{{from}} 中的所有内容会移到 {{to}}，此后项目使用那里的记录。",
+        "go": "移动记录"
+      },
+      "fresh": {
+        "label": "在空文件夹中重新开始",
+        "hint": "现有的记录不受影响，你可以随时换回来。",
+        "folder": "空文件夹的名称或位置",
+        "does": "Nightshift 会在 {{to}} 建立一个新的空记录文件夹，此后使用它。",
+        "go": "重新开始"
+      },
+      "use": {
+        "label": "使用已有记录的文件夹",
+        "hint": "例如这个项目以前用过的文件夹。不会移动任何内容。",
+        "folder": "存有记录的文件夹",
+        "does": "此后项目使用 {{to}} 中已有的记录。不会移动任何内容。",
+        "go": "使用这个文件夹"
+      }
+    },
+    "stays": "{{from}} 保持原样，你可以随时换回它。",
+    "folderHint": "只写名称表示项目内的文件夹；以 / 或 ~ 开头的完整路径可以在任何位置。",
+    "before": "这个项目以前用过的文件夹",
+    "share": {
+      "label": "告知所有通过 Git 共享这个项目的人",
+      "hint": "把文件夹写入项目的链接文件 .nightshift-link，由你提交。不开启时，更改只在这台计算机上有效。"
+    },
+    "shares": "项目的链接文件 .nightshift-link 会告诉其他人使用哪个文件夹。请提交它，让他们收到。",
+    "nothingYet": "现在还不会更改任何内容。你会先看到将发生什么。",
+    "look": "查看将发生什么",
+    "blocked": "无法这样做，也没有更改任何内容。原因：",
+    "done": "{{name}} 的记录现在存放在 {{folder}}。",
+    "commit": "如果团队通过 Git 共享这些记录，请提交这次移动。",
+    "inUse": "这个项目使用 {{folder}} 中的记录，这是你在这台计算机上选择的文件夹。项目的链接文件指定了另一个：{{other}}。",
+    "change": "更改文件夹",
+    "trouble": {
+      "badLink": "项目的链接文件 .nightshift-link 没有指向存有记录的文件夹，因此 Nightshift 不知道记录在哪里。请选择存有记录的文件夹。",
+      "unaccepted": "这个项目自带一个链接，指向项目外的记录文件夹：{{folder}}。在你同意之前，不会使用那个文件夹中的任何内容。",
+      "left": "为这个项目的记录选择的文件夹不在了：{{folder}}。记录仍在 {{left}}。",
+      "linkGone": "这个项目的链接指向的记录文件夹不在了：{{folder}}。",
+      "gone": "为这个项目的记录选择的文件夹不在了：{{folder}}。",
+      "goneHelp": "如果它在一个未连接的硬盘上，请连接硬盘。如果它被移动或重命名了，请选择它现在的位置。",
+      "earlier": "这个项目以前用过的一个文件夹里仍有记录，你可以换回它：{{folder}}。",
+      "choose": "选择文件夹",
+      "accept": "使用这个文件夹",
+      "move": "把记录移到那里",
+      "keep": "就在原处使用",
+      "setUp": "建立那个文件夹"
+    },
+    "place": "完整路径：{{folder}}",
+    "refused": {
+      "recordsUnnamed": "请先填写文件夹的名称或路径。",
+      "recordsNameUnusable": "记录文件夹的名称不能包含制表符或换行。请换一个名称。",
+      "recordsAlreadyThere": "记录已经在 {{folder}} 中。请换一个名称或位置。",
+      "recordsShiftAtWork": "班次 {{shift}} 正在使用这些记录。请先停止它，然后再次检查。",
+      "recordsShiftAtWorkUnnamed": "有班次正在使用这些记录。请先停止它，然后再次检查。",
+      "recordsWatchmanAtWork": "这个项目的看守仍在运行。请停止它的班次，稍等片刻让看守退出，然后再次检查。",
+      "recordsBeingWritten": "现在有其他操作正在写入这些记录。请稍后再次检查。",
+      "recordsInWorktree": "{{folder}} 位于 Git 工作树 {{worktree}} 中，这个工作树可能会连同其中的内容一起被移除。请选择它以外的位置。",
+      "recordsOfAnother": "{{folder}} 中存放着另一个项目 {{project}} 的记录。请换一个文件夹。",
+      "recordsNeedOwnFolder": "{{folder}} 是项目本身的文件夹，或包含项目的文件夹。请为记录选择单独的文件夹。",
+      "recordsInGit": "{{folder}} 位于 Git 自用的文件夹中。请换一个位置。",
+      "recordsInScratch": "{{folder}} 位于临时文件夹中，计算机会清空它。请换一个位置。",
+      "recordsInRecords": "{{folder}} 位于记录文件夹 {{records}} 中。请选择它以外的位置。",
+      "recordsAroundRecords": "{{folder}} 已经包含记录文件夹 {{records}}。请选择不包含它的文件夹。",
+      "recordsNameTaken": "名为 {{name}} 的文件夹存放其所在文件夹的记录，因此 {{folder}} 会属于另一个项目。请换一个名称。",
+      "recordsLinkName": "{{name}} 是项目链接文件的名称。请换一个名称。",
+      "recordsFolderTaken": "{{folder}} 已经存在，不会有内容移过去覆盖它。请选择未被使用的名称。",
+      "recordsFolderHeld": "{{folder}} 中已有记录。要继续使用它们，请选择“使用已有记录的文件夹”。要重新开始，请换一个文件夹。",
+      "recordsFolderNotEmpty": "{{folder}} 不是空文件夹。请选择空文件夹或未被使用的名称。",
+      "recordsFolderMissing": "{{folder}} 不存在。请检查名称，或连接它所在的硬盘。",
+      "recordsFolderHasNone": "{{folder}} 中没有 Nightshift 记录。请选择记录本身所在的文件夹。",
+      "recordsNotThere": "{{folder}} 不存在，因此没有可移动的内容。如果它在一个未连接的硬盘上，请连接硬盘。",
+      "recordsOlder": "{{folder}} 中的记录由较早版本的 Nightshift 写入。请先在这个项目上按“迁移”，然后再移动它们。",
+      "recordsNewer": "这些记录由较新版本的 Nightshift 写入。请先更新 Nightshift。",
+      "recordsUnreadable": "Nightshift 无法判断这些记录由哪个版本写入，因此不会移动它们。请在这个项目的“健康状况”中查看问题所在。",
+      "recordsFolderIsLink": "{{folder}} 只是指向记录文件夹的链接，而链接不能移动。请将记录留在原处，或在另一个文件夹中重新开始。",
+      "recordsSubmodules": "工作树 {{worktree}} 包含 Git 子模块，Git 无法移动这样的工作树。请先移除该工作树，然后再次检查。",
+      "recordsIgnoredByGit": "其他人通过 Git 获取这些记录，而 Git 被设置为忽略 {{folder}}。请换一个名称，或先从 .gitignore 中删除这条规则。",
+      "recordsUnchecked": "Nightshift 无法检查这项更改，因此不会执行。原因：{{why}}"
+    }
   },
   "plugin": {
     "installed": "找到 Nightshift {{version}}",
@@ -66,13 +164,24 @@
     "settingUp": "用于设置 {{name}} 的对话已在面板中打开。",
     "needsPlugin": "你的智能体都没有安装 Nightshift 插件，无法设置这个项目。请先到智能体页面安装。",
     "toAgents": "打开智能体页面",
-    "setUpDone": "{{name}} 已设置完成，可以使用。"
+    "setUpDone": "{{name}} 已设置完成，可以使用。",
+    "pickNamed": "添加 {{name}}",
+    "notAdded": "未添加：{{name}}。请确认文件夹仍然存在，然后用“添加项目”添加。",
+    "already": "{{name}} 已在你的列表中。",
+    "inside": "此文件夹位于 {{name}} 中，该项目已有 Nightshift。",
+    "inList": "已在列表中",
+    "openProject": "打开项目",
+    "openNamed": "打开项目 {{name}}",
+    "own": "作为单独的项目添加"
   },
-  "remove": "从列表移除",
-  "removeHint": "它的文件夹和记录仍留在原处，你可以随时重新添加。",
   "setup": {
     "title": "在 {{name}} 中设置 Nightshift",
-    "intro": "在下面两项中选择，也可以保持原样。所有选项以后都能更改。",
+    "intro": "在下面选择，也可以保持原样。所有选项以后都能更改。",
+    "recordsFolder": {
+      "label": "存放记录的文件夹",
+      "hint": "计划、班次和回执都保存在这里。只写名称表示项目内的文件夹；以 / 或 ~ 开头的完整路径可以在任何位置。",
+      "gone": "为这个项目的记录选择的文件夹不在了：{{folder}}。设置会重新创建一个空文件夹。如果你的记录在一个未连接的硬盘上，请改为连接那个硬盘。"
+    },
     "mode": {
       "label": "这个文件夹的类型",
       "hint": "代码仓库：每完成一个条目提交一次。笔记文件夹：每个条目留一份回执，不提交。",
@@ -128,8 +237,8 @@
     "more": "更多选项"
   },
   "now": {
-    "running": "{{shift}} 正在运行 · 已完成 {{done}}/{{total}}",
-    "deserted": "无人工作：{{shift}} · 已完成 {{done}}/{{total}}",
+    "running": "{{shift}} 正在运行",
+    "deserted": "无人工作：{{shift}}",
     "decisions_other": "{{count}} 个决定等待你处理",
     "findings_other": "{{count}} 个未关闭的发现项",
     "plans_other": "{{count}} 个已计划的班次等待开始",
@@ -137,12 +246,71 @@
     "nothing": "这里还没有内容",
     "unreadable": "无法读取它的记录。请查看“健康状况”",
     "idle": "没有等待处理的内容",
-    "damaged": "它的设置文件已损坏。请查看“健康状况”"
+    "damaged": "它的设置文件已损坏。请查看“健康状况”",
+    "failed": "无法读取各项目的当前情况，因此没有显示它们的班次、计划和决定。",
+    "itemsDone": "已完成 {{done}}/{{total}}"
   },
-  "removeTitle": "从列表移除 {{name}}？",
   "more": "{{name}} 的更多操作",
   "damaged": "此项目的设置文件无法使用，因此这里无法启动任何班次。",
   "damagedGo": "在“健康状况”中查看处理方法",
   "gone": "Nightshift 找不到此项目的文件夹：{{path}}。请将文件夹放回原处，或从列表移除该项目。",
-  "goneGo": "打开项目列表"
+  "goneGo": "打开项目列表",
+  "removal": {
+    "open": "移除项目…",
+    "title": "移除 {{name}}",
+    "what": "移除什么",
+    "list": {
+      "label": "从列表移除",
+      "hint": "所有文件都留在原处，你可以随时重新添加这个项目。"
+    },
+    "files": {
+      "label": "同时删除它的 Nightshift 文件",
+      "hint": "删除保存其班次、计划、草稿、决定和回执的文件夹。",
+      "go": "删除它的 Nightshift 文件"
+    },
+    "reading": "正在查看它的 Nightshift 文件…",
+    "unread": "Nightshift 无法查看它的文件，因此现在不能删除。",
+    "older": "这些界面背后的 Nightshift 还不能删除它们。请先更新。",
+    "whyNot": {
+      "missing": "项目的文件夹不存在，因此没有可删除的内容。",
+      "not-set-up": "它还没有 Nightshift 文件。",
+      "records-gone": "保存其记录的文件夹不存在。它已被删除，或位于未连接的磁盘上。",
+      "bad-link": "它的链接文件 .nightshift-link 没有指明一个文件夹，因此 Nightshift 无法判断哪些文件属于它。",
+      "link-waits": "它的链接指向项目之外的文件夹，而你还没有接受它。",
+      "used-by-others": "{{projects}} 也需要同一个文件夹。",
+      "not-records": "为其记录选择的文件夹里是其他文件，因此不会删除其中任何内容。",
+      "unsafe": "保存其记录的文件夹只是指向另一个文件夹的链接，或包含记录之外的内容，因此应用不会删除它。",
+      "install-open": "某个班次开始安装某项内容，但尚未完成。撤销安装所需的内容就在这个文件夹里，请先完成或撤销安装；项目的健康状况页面说明了做法。"
+    },
+    "atWork": "这个项目正在工作。要删除它的文件，请先停止：",
+    "folder": "将删除此文件夹及其中的所有内容：",
+    "count": "{{kind}}：{{number}}",
+    "uncounted": "无法统计",
+    "counts": {
+      "shifts": "班次",
+      "archived": "已归档的班次",
+      "plans": "计划",
+      "drafts": "草稿",
+      "decisions": "等待你处理的决定",
+      "receipts": "回执"
+    },
+    "folders": "这些文件夹属于该项目，会一起从列表移除：",
+    "unsaved": "这些工作没有保存在其他任何地方，将会丢失：",
+    "unsavedOn": "在分支 {{branch}} 上",
+    "unsavedNoBranch": "不在任何分支上",
+    "shared": "其他人通过 Git 获得这些文件。它们只在这台计算机上删除，Git 会一直把它们显示为已删除，直到有人提交这一更改或恢复它们。",
+    "stays": "保留的内容：项目自己的文件、它的 Git 分支和提交、此应用中关于它的对话，以及 Nightshift 插件。",
+    "kept": "这些文件夹也会保留：",
+    "confirm": "输入项目名称 {{name}} 以启用按钮",
+    "left": "未能删除全部内容。剩余：",
+    "leftNext": "项目仍在列表中。请关闭仍在使用这些文件的程序，然后删除剩余内容。",
+    "again": "删除剩余内容",
+    "refused": {
+      "changed": "自你打开此窗口后，这个项目保存的内容有变化，因此没有删除任何内容。请查看现在会删除什么，再作决定。",
+      "at-work": "这个项目有班次正在运行，因此没有删除任何内容。请先停止它。",
+      "busy": "现在有程序正在写入这个项目的记录，因此没有删除任何内容。请稍后重试。"
+    },
+    "removed": "{{name}} 已从你的列表移除。它的文件仍在原处。",
+    "purged": "{{name}} 已从你的列表移除，{{folder}} 中的 Nightshift 文件已删除。"
+  }
 }

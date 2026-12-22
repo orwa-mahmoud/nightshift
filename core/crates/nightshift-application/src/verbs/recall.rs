@@ -92,8 +92,9 @@ pub fn run(args: &[String]) -> u8 {
     if asked.find.trim().is_empty() {
         return usage("--find is required");
     }
-    let Ok(workspace) = workspace_root(&asked.project) else {
-        return usage(&format!("no workspace at {}", asked.project.display()));
+    let workspace = match workspace_root(&asked.project) {
+        Ok(root) => root,
+        Err(e) => return usage(&e.to_string()),
     };
     let named = (!asked.run.is_empty())
         .then_some(asked.run.clone())

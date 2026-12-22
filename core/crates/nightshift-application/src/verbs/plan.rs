@@ -81,9 +81,9 @@ pub fn run(args: &[String]) -> u8 {
 
 fn act(a: &Args) -> Result<String, Refusal> {
     let project = a.project.clone().unwrap_or_else(super::default_project);
-    let site = workspace_root(&project)
+    let workspace = workspace_root(&project).map_err(|e| (1, e.to_string()))?;
+    let site = Site::open(&workspace, None)
         .ok()
-        .and_then(|w| Site::open(&w, None).ok())
         .filter(|s| s.state().root().is_dir())
         .ok_or_else(|| (1, format!("no workspace at {}", project.display())))?;
     let _held = site

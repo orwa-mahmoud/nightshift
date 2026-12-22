@@ -1,12 +1,14 @@
 import type { RetentionApplied, RetentionCandidate, RetentionExported, RetentionPolicy, RetentionPreview, RetentionRestored } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
 import { leftToRight } from "@core/direction";
+import { isWholePath } from "@core/home";
 import { Alert, Badge, Button, Checkbox, Code, Group, Stack, Table, Text, TextInput } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { bytesOf } from "./clean";
 import { Folded, Part, PathText, Row, type Where } from "./parts";
+import { rulePartsOf, useRetentionWords } from "./retention-words";
 
 /** A path and the reason given for it, as an apply, export or restore answers. */
 interface Reasoned {
@@ -69,8 +71,8 @@ export const StorageView = ({ preview }: Readonly<{ preview: RetentionPreview }>
           {held.map((one) => (
             <Table.Tr key={one.category} data-testid="retention-storage-row">
               <Table.Td>{t(`retention.categories.${one.category}`)}</Table.Td>
-              <Table.Td>{one.items}</Table.Td>
-              <Table.Td>{one.files}</Table.Td>
+              <Table.Td>{format.number(one.items)}</Table.Td>
+              <Table.Td>{format.number(one.files)}</Table.Td>
               <Table.Td>{format.bytes(one.bytes)}</Table.Td>
             </Table.Tr>
           ))}
@@ -83,25 +85,29 @@ export const StorageView = ({ preview }: Readonly<{ preview: RetentionPreview }>
   );
 };
 
+/** The scope of a policy that covers its whole category. */
+const WHOLE_CATEGORY = "*";
+
 /** One policy's limits; a limit of zero, or none, keeps everything. */
 const PolicyView = ({ policy }: Readonly<{ policy: RetentionPolicy }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const format = useFormat();
+  const { policyName } = useRetentionWords();
   const limit = (value: number | undefined, shown: (set: number) => string) => (value === undefined || value === 0 ? t("retention.noLimit") : shown(value));
   return (
     <Row testId="retention-policy">
       <Group gap="xs" wrap="wrap">
-        <Code dir="ltr">{policy.name}</Code>
+        <Text size="sm" fw={500}>
+          {policyName(policy.name)}
+        </Text>
         <Badge size="sm" variant="default" tt="none">
           {t(`retention.categories.${policy.category}`)}
         </Badge>
-        <Text size="xs" c="dimmed" dir="ltr">
-          {policy.scope}
-        </Text>
+        {policy.scope !== WHOLE_CATEGORY && <Code dir="ltr">{policy.scope}</Code>}
       </Group>
       <Text size="sm">
         {t("retention.maxAge", { value: limit(policy.maxAgeDays, (days) => t("retention.days", { count: days })) })} · {t("retention.maxBytes", { value: limit(policy.maxBytes, format.bytes) })} ·{" "}
-        {t("retention.maxCount", { value: limit(policy.maxCount, String) })}
+        {t("retention.maxCount", { value: limit(policy.maxCount, format.number) })}
       </Text>
     </Row>
   );
@@ -130,13 +136,20 @@ export const PoliciesView = ({ preview }: Readonly<{ preview: RetentionPreview }
   );
 };
 
+/** The repositories that keep history, by the names the preview gives them. */
+const REPOSITORIES = { "the receipts repository": "receipts", "the project repository": "project" } as const;
+const isKnownRepository = (name: string): name is keyof typeof REPOSITORIES => name in REPOSITORIES;
+
 /** One candidate with everything the person weighs before approving it. */
 export const CandidateView = ({ candidate, where, approved, onApprove }: Readonly<{ candidate: RetentionCandidate; where: Where; approved: boolean; onApprove: (on: boolean) => void }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const format = useFormat();
+  const { ruleText } = useRetentionWords();
+  const rules = rulePartsOf(candidate.rule);
+  const repositories = candidate.trackedIn.map((name) => (isKnownRepository(name) ? t(`retention.repositories.${REPOSITORIES[name]}`) : name));
   return (
     <Row testId="retention-candidate">
-      <Checkbox label={t("retention.approve", { path: where(candidate.path) })} checked={approved} onChange={(event) => { onApprove(event.currentTarget.checked); }} />
+      <Checkbox label={t("retention.approve", { path: leftToRight(where(candidate.path)) })} checked={approved} onChange={(event) => { onApprove(event.currentTarget.checked); }} />
       <Group gap="xs" wrap="wrap">
         <Badge size="sm" variant="default" tt="none">
           {t(`retention.categories.${candidate.category}`)}
@@ -150,23 +163,23 @@ export const CandidateView = ({ candidate, where, approved, onApprove }: Readonl
           </Text>
         )}
       </Group>
-      <Text size="sm">
-        {t("retention.rule")} <Code dir="ltr">{candidate.rule}</Code>
-      </Text>
-      <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-        {candidate.reason}
-      </Text>
+      {rules === null ? (
+        <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+          {t("retention.rule")} <Code dir="ltr">{candidate.rule}</Code> {candidate.reason}
+        </Text>
+      ) : (
+        rules.map((part) => (
+          <Text key={`${part.policy} ${part.limit}`} size="sm" data-testid="retention-rule">
+            {ruleText(part)}
+          </Text>
+        ))
+      )}
       <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }} data-testid="retention-dependencies">
-        {candidate.dependencies.length === 0 ? t("retention.noDependencies") : t("retention.dependencies", { paths: candidate.dependencies.map(where).join(", ") })}
+        {candidate.dependencies.length === 0 ? t("retention.noDependencies") : t("retention.dependencies", { paths: format.list(candidate.dependencies.map((path) => leftToRight(where(path)))) })}
       </Text>
-      <Stack gap={2} data-testid="retention-tracked">
-        <Text size="xs" c={candidate.tracked ? "orange" : "dimmed"}>
-          {candidate.tracked ? t("retention.tracked", { repositories: candidate.trackedIn.join(", ") }) : t("retention.untracked")}
-        </Text>
-        <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
-          {candidate.collaborators}
-        </Text>
-      </Stack>
+      <Text size="xs" c={candidate.tracked ? "orange" : "dimmed"} data-testid="retention-tracked">
+        {candidate.tracked ? t("retention.tracked", { repositories: format.list(repositories) }) : t("retention.untracked")}
+      </Text>
       <Group gap="xs" wrap="wrap">
         <Badge size="sm" variant="light" color={candidate.exported ? "teal" : "red"} tt="none" data-testid="retention-recoverable">
           {candidate.exported ? t("retention.recoverable") : t("retention.notRecoverable")}
@@ -180,6 +193,7 @@ export const CandidateView = ({ candidate, where, approved, onApprove }: Readonl
 /** What the preview keeps and why: protections, exclusions, folders it does not read, and links whose target is gone. */
 export const KeptView = ({ preview, where }: Readonly<{ preview: RetentionPreview; where: Where }>) => {
   const { t } = useTranslation(NAMESPACES.health);
+  const format = useFormat();
   return (
     <>
       <Part title={t("retention.protected")}>
@@ -236,7 +250,7 @@ export const KeptView = ({ preview, where }: Readonly<{ preview: RetentionPrevie
                 <PathText path={where(one.to)} />
               </Group>
               <Text size="sm" c={one.expiredOn === null ? "red" : "dimmed"}>
-                {one.expiredOn === null ? t("retention.evidenceMissing") : t("retention.expiredOn", { date: leftToRight(one.expiredOn) })}
+                {one.expiredOn === null ? t("retention.evidenceMissing") : t("retention.expiredOn", { date: format.span(one.expiredOn) })}
               </Text>
             </Row>
           )}
@@ -275,16 +289,29 @@ export const AppliedView = ({ applied, where }: Readonly<{ applied: RetentionApp
   );
 };
 
-/** A path field and its button, for export and restore. */
-export const PathAction = ({ label, button, busy, onRun }: Readonly<{ label: string; button: string; busy: boolean; onRun: (path: string) => void }>) => {
-  const [path, setPath] = useState("");
+/** The widest a field for a path grows. */
+const PATH_FIELD = 480;
+
+/** A path field and its button, for export and restore; a path that does not say where it starts is told beside the field. */
+export const PathAction = ({ label, hint, button, busy, onRun }: Readonly<{ label: string; hint: string; button: string; busy: boolean; onRun: (path: string) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.health);
+  const [typed, setTyped] = useState("");
+  const path = typed.trim();
+  const isWhole = isWholePath(path);
   return (
-    <Group gap="sm" align="flex-end" wrap="wrap">
-      <TextInput label={label} value={path} dir="ltr" onChange={(event) => { setPath(event.currentTarget.value); }} />
-      <Button variant="default" loading={busy} disabled={path.trim() === ""} onClick={() => { onRun(path.trim()); }}>
-        {button}
-      </Button>
-    </Group>
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (isWhole && !busy) onRun(path);
+      }}
+    >
+      <Stack gap="xs" align="flex-start">
+        <TextInput label={label} description={hint} required w="100%" maw={PATH_FIELD} value={typed} dir="ltr" error={path === "" || isWhole ? null : t("retention.wholePath")} onChange={(event) => { setTyped(event.currentTarget.value); }} />
+        <Button type="submit" variant="default" loading={busy} disabled={!isWhole}>
+          {button}
+        </Button>
+      </Stack>
+    </form>
   );
 };
 

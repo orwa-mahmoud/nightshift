@@ -1,8 +1,11 @@
 //! `ns projects`: the person's Nightshift projects, one absolute path per line.
 
-use nightshift_infra::projects::{change, found, list, Change};
+use nightshift_infra::projects::{change, found, list, Change, Did};
 
 const USAGE: &str = include_str!("../../usage/projects.txt");
+
+/// Lists a folder inside a project as a project of its own.
+const OWN: &str = "--own";
 
 fn fail(message: &str, code: u8) -> u8 {
     eprintln!("{message}");
@@ -14,11 +17,13 @@ pub fn run(args: &[String]) -> u8 {
         project,
         command,
         folder,
+        own,
     } = match parse(args) {
         Ok(asked) => asked,
         Err(code) => return code,
     };
     let command = command.unwrap_or_else(|| "list".to_owned());
+    let is_named = folder.is_some();
     let folder = match folder_for(&command, folder, project) {
         Ok(folder) => folder,
         Err(code) => return code,
@@ -28,33 +33,61 @@ pub fn run(args: &[String]) -> u8 {
         "found" => print_all(found()),
         "import" => import(),
         op => {
-            let op = if op == "add" {
-                Change::Add
-            } else {
-                Change::Remove
-            };
-            match change(op, folder.as_deref().unwrap_or_default()) {
-                Ok(line) => {
-                    println!("{line}");
-                    0
-                }
-                Err(e) => fail(&e, 2),
+            let folder = folder.unwrap_or_default();
+            match op {
+                "add" if own => changed(Change::AddAsOwn, &folder),
+                "add" if is_named => changed(Change::Add, &folder),
+                "add" => add_project_of(&folder),
+                _ => changed(Change::Remove, &folder),
             }
         }
     }
 }
 
-/// What `ns projects` is asked: the project, the command and the folder, each when named.
+/// Adds the project the folder `folder` belongs to: itself, or the one it is inside. It is where the
+/// verb runs, and nobody named it as the project.
+fn add_project_of(folder: &str) -> u8 {
+    match change(Change::Add, folder) {
+        Ok(done) if done.did == Did::Inside => changed(Change::Add, &done.path),
+        Ok(done) => {
+            println!("{done}");
+            0
+        }
+        Err(e) => fail(&e, 2),
+    }
+}
+
+/// Does `op` with `folder` and prints what it came to.
+fn changed(op: Change, folder: &str) -> u8 {
+    match change(op, folder) {
+        Ok(done) if done.did == Did::Inside => fail(
+            &format!(
+                "projects: {folder} is inside the project {}: add that folder, or list this one as a project of its own with add {OWN}",
+                done.path
+            ),
+            2,
+        ),
+        Ok(done) => {
+            println!("{done}");
+            0
+        }
+        Err(e) => fail(&e, 2),
+    }
+}
+
+/// What `ns projects` is asked: the project, the command and the folder, each when named, and
+/// whether a folder inside a project is added as one of its own.
 struct Asked {
     project: Option<String>,
     command: Option<String>,
     folder: Option<String>,
+    own: bool,
 }
 
 /// What the arguments ask; the exit status when they ask for the usage or are not ones the verb
 /// takes.
 fn parse(args: &[String]) -> Result<Asked, u8> {
-    let (mut project, mut command, mut folder) = (None, None, None);
+    let (mut project, mut command, mut folder, mut own) = (None, None, None, false);
     let mut i = 0;
     while i < args.len() {
         let arg = args[i].as_str();
@@ -66,6 +99,7 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
                 project = Some(value.clone());
                 i += 1;
             }
+            OWN => own = true,
             "list" | "add" | "remove" | "found" | "import" => {
                 once(&mut command, arg)?;
             }
@@ -80,10 +114,14 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
         }
         i += 1;
     }
+    if own && command.as_deref() != Some("add") {
+        return Err(fail(&format!("projects: {OWN} goes with add"), 1));
+    }
     Ok(Asked {
         project,
         command,
         folder,
+        own,
     })
 }
 
@@ -145,13 +183,7 @@ fn import() -> u8 {
     };
     let mut code = 0;
     for folder in folders {
-        match change(Change::Add, &folder) {
-            Ok(line) => println!("{line}"),
-            Err(e) => {
-                eprintln!("{e}");
-                code = 2;
-            }
-        }
+        code = code.max(changed(Change::AddAsOwn, &folder));
     }
     code
 }

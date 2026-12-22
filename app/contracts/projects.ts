@@ -1,4 +1,5 @@
 import type { ComputerFigures } from "./computer-use.js";
+import type { HealthWords } from "./health.js";
 
 export const PROJECT_STATES = {
   ready: "ready",
@@ -6,16 +7,62 @@ export const PROJECT_STATES = {
   older: "older",
   missing: "missing",
   notSetUp: "not-set-up",
+  /** The folder chosen for its records cannot be used: `records.trouble` says why. Nothing is read, and no folder is made in its place. */
+  recordsGone: "records-gone",
+  /** Its own link, which came through Git, leads outside it and waits for the person to accept it. */
+  linkWaits: "link-waits",
 } as const;
 
 export type ProjectState = (typeof PROJECT_STATES)[keyof typeof PROJECT_STATES];
 
+/** What chose a project's records folder, the first of these that is set: the person's own project list, the project's link, the default. */
+export const RECORDS_CHOSEN_BY = { list: "list", link: "link", default: "default" } as const;
+export type RecordsChosenBy = (typeof RECORDS_CHOSEN_BY)[keyof typeof RECORDS_CHOSEN_BY];
+
+/** Why the folder chosen for a project's records cannot be used. */
+export const RECORDS_TROUBLES = {
+  /** It is not there. When `left` names a folder, a move to the chosen one was cut short, and the records are still in that one. */
+  gone: "gone",
+  /** The project's link does not name one folder. */
+  badLink: "bad-link",
+  /** The project's own link leads outside it, and the person has not accepted it. */
+  unaccepted: "unaccepted",
+} as const;
+export type RecordsTroubleKind = (typeof RECORDS_TROUBLES)[keyof typeof RECORDS_TROUBLES];
+
+export interface RecordsTrouble {
+  readonly kind: RecordsTroubleKind;
+  /** What is wrong, in the core's English. */
+  readonly said: string;
+  /** The command that puts it right. */
+  readonly command: string;
+  /** Where the records still are after a move to the folder was cut short; the same move finishes it. */
+  readonly left: string | null;
+}
+
+/** Where a project keeps its records. */
+export interface ProjectRecords {
+  /** The whole path of the folder; for a link that names no folder, of the link. */
+  readonly folder: string;
+  /** The folder as a person reads it: its path in the project, or in full when it is outside. No `/` ends it. */
+  readonly name: string;
+  readonly chosenBy: RecordsChosenBy;
+  /** The folder the project's link names, when the person's list names a different one. */
+  readonly other: string | null;
+  /** The project's other folders that still hold records, such as one left by starting fresh; the last one left first. */
+  readonly before: readonly string[];
+  /** Null while the folder can be used. */
+  readonly trouble: RecordsTrouble | null;
+}
+
 export interface ProjectSummary {
   readonly id: string;
+  /** The ids of the project's other folders on the list, such as a repository whose link names it. A core that does not tell sends none. */
+  readonly otherIds?: readonly string[];
   readonly name: string;
   readonly path: string;
-  /** Its records folder as a person reads it: its path in the project, or in full when it is outside. No `/` ends it. */
-  readonly records: string;
+  /** Where its records are. A core that does not tell sends the folder's name alone, or nothing. */
+  readonly records?: ProjectRecords | string;
   readonly state: ProjectState;
 }
 
@@ -31,6 +78,10 @@ export const PROJECT_PATHS = {
   setup: "/api/projects/setup",
   /** POST a `MigrateRequest`: preview the migration of a project's records, or do it, by `ns migrate-state`. */
   migrate: "/api/projects/migrate",
+  /** POST a `RecordsRequest`: preview a change of a project's records folder, or do it. */
+  records: "/api/projects/records",
+  /** POST an `AcceptLinkRequest`: accept the project's own link that leads outside it. Only the person's own click does. */
+  acceptLink: "/api/projects/records/accept-link",
 } as const;
 
 /** One shift, as an overview names it. */
@@ -94,6 +145,8 @@ export interface SetupRequest {
   readonly worktree?: boolean;
   /** A Builder's worktree goes by itself once its work is merged and nobody uses it; true when left out. */
   readonly autoRemoveMergedWorktrees?: boolean;
+  /** Where the records are kept, as `RecordsRequest.folder` names it; the default folder when left out. */
+  readonly recordsFolder?: string;
 }
 
 export interface SetupResponse {
@@ -128,12 +181,63 @@ export interface MigrateResponse {
   readonly project: ProjectSummary;
 }
 
+/** How a project's records folder changes. */
+export const RECORDS_WAYS = {
+  /** The whole folder goes to the new name or place. */
+  move: "move",
+  /** A new folder is set up as for a new project, and the old one is left untouched. */
+  fresh: "fresh",
+  /** A folder that already holds records is used, such as one left by starting fresh. */
+  use: "use",
+} as const;
+export type RecordsWay = (typeof RECORDS_WAYS)[keyof typeof RECORDS_WAYS];
+
+export interface RecordsRequest {
+  readonly projectId: string;
+  readonly way: RecordsWay;
+  /** A name, or a path without its top, is a folder in the project; a whole path, or one from `~`, is a folder anywhere. */
+  readonly folder: string;
+  /** Write the project's link relative and leave it for the person to commit, so whoever clones the project finds the same folder. */
+  readonly shareLink?: boolean;
+  /** False previews and changes nothing. */
+  readonly apply: boolean;
+}
+
+/** What changing a project's records folder does, or did. */
+export interface RecordsResponse {
+  /** The project uses the folder now. */
+  readonly done: boolean;
+  /** Nothing stands in the way. */
+  readonly able: boolean;
+  /** The shifts at work that stand in the way, by name. */
+  readonly atWork: readonly string[];
+  readonly from: string;
+  readonly to: string;
+  /** What changes, or changed, line by line; or what stands in the way, in the core's English. */
+  readonly said: string;
+  /** What a page words `said` from while something stands in the way; null for a change that failed on the way, and left out by a core that has no words for it. */
+  readonly why?: HealthWords | null;
+  readonly project: ProjectSummary;
+}
+
+export interface AcceptLinkRequest {
+  readonly projectId: string;
+  /** The folder the person was shown; a link that leads elsewhere by now is not accepted. */
+  readonly folder: string;
+}
+
+export interface AcceptLinkResponse {
+  readonly project: ProjectSummary;
+}
+
 /** One folder a person can pick as a project. */
 export interface FolderEntry {
   readonly name: string;
   readonly path: string;
   /** The folder already holds Nightshift's records. */
   readonly hasNightshift: boolean;
+  /** The id of the listed project the folder is; null, or nothing from a core that does not tell, when it is none. */
+  readonly projectId?: string | null;
 }
 
 /** A folder's subfolders, where to go up, and the person's projects to jump to. */
@@ -141,11 +245,31 @@ export interface FolderListing {
   readonly path: string;
   readonly parent: string | null;
   readonly home: string;
+  /** The id of the listed project the folder itself is, as an entry's. */
+  readonly projectId?: string | null;
   readonly entries: readonly FolderEntry[];
+}
+
+/** What adding a folder came to. */
+export const ADD_OUTCOMES = {
+  added: "added",
+  /** The folder is a project that was on the list before, under this folder or another. */
+  already: "already",
+  /** The folder is inside a project that has records, and was not added: `project` is that one, listed or not. */
+  inside: "inside",
+} as const;
+export type AddOutcome = (typeof ADD_OUTCOMES)[keyof typeof ADD_OUTCOMES];
+
+export interface AddProjectRequest {
+  readonly path: string;
+  /** Add a folder inside a project as a project of its own. */
+  readonly own?: boolean;
 }
 
 export interface AddProjectResponse {
   readonly project: ProjectSummary;
+  /** A core that does not tell adds every folder. */
+  readonly outcome?: AddOutcome;
 }
 
 /** A Nightshift project an agent has worked in that the person's list does not hold yet. */
@@ -160,5 +284,7 @@ export interface FoundProjectsResponse {
 
 export interface ProjectsResponse {
   readonly listPath: string;
+  /** The person's home folder, which a path shows as `~`; null when there is none, and nothing from a core that does not say. */
+  readonly home?: string | null;
   readonly projects: readonly ProjectSummary[];
 }

@@ -19,6 +19,7 @@ use nightshift_domain::state_kind::StateKind;
 use nightshift_infra::hook_io::{self, HookInput};
 use nightshift_infra::host_adapter::{self, HostAdapter};
 use nightshift_infra::site::Site;
+use nightshift_infra::workspace::WorkspaceError;
 use nightshift_infra::{hooks_seen, hosts, open_calls, plugin, state_dir, turn, workspace};
 
 /// What a hook runs with: its host, the payload it read and the plugin copy answering.
@@ -38,6 +39,23 @@ impl Hook {
     /// The workspace the host's folder belongs to, following its link.
     pub fn workspace(&self) -> Option<PathBuf> {
         workspace::workspace_root(Path::new(&self.host_dir())).ok()
+    }
+
+    /// The workspace the host's folder belongs to, for a hook that can stop the work. `None` when its
+    /// chosen records folder is not there or its link waits for the person: no shift can be at work
+    /// there, so the work goes on, as in a project that has never used Nightshift.
+    ///
+    /// # Errors
+    /// The link names no folder, or a recovered worker cannot reach the records of its shift; the
+    /// words say what is wrong and how to put it right.
+    pub fn guarded(&self) -> Result<Option<PathBuf>, String> {
+        match workspace::workspace_root(Path::new(&self.host_dir())) {
+            Ok(root) => Ok(Some(root)),
+            Err(WorkspaceError::Gone { .. } | WorkspaceError::Unaccepted { .. }) if !revival() => {
+                Ok(None)
+            }
+            Err(e) => Err(e.to_string()),
+        }
     }
 
     /// The workspace's site, resolved for this conversation's shift.
@@ -107,8 +125,7 @@ fn cold(host: &str, stop: bool) -> bool {
         return false;
     };
     let dir = PathBuf::from(dir);
-    let link = dir.join(nightshift_domain::layout::LINK_FILE);
-    if std::fs::symlink_metadata(&link).is_ok() {
+    if workspace::is_chosen(&dir) {
         return false;
     }
     let Ok(site) = Site::open(&dir, crate::verbs::named_shift()) else {

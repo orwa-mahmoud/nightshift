@@ -80,6 +80,7 @@ describe("quoting, replying to and rewinding messages", () => {
       if (url === "/api/agents") return Response.json(overviewOf(["claude"], { titles: { claude: "Claude Code" } }));
       if (url === "/api/settings") return Response.json({ settings: { voice: DEFAULT_VOICE, showToolCalls: true }, hasOwnBackground: false });
       if (url.startsWith("/api/agents/")) return new Response(null, { status: 404 });
+      if (url === "/api/projects") return Response.json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
       const detail: SessionDetail = { session, entries: [], pending: [], events: TALK, lastSeq: 12, turn: 4, partial: "", thinking: "", queue: { revision: 0, mode: "each", messages: [] } };
       return Response.json(detail);
     });

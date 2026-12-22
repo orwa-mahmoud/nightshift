@@ -158,8 +158,7 @@ fn check_flags(a: &Args) -> Result<(), Die> {
 
 fn dispatch(a: &Args) -> Result<String, Die> {
     let project = a.project.clone().unwrap_or_else(super::host_project);
-    let workspace = workspace_root(&project)
-        .map_err(|_| die(1, format!("no workspace at {}", project.display())))?;
+    let workspace = workspace_root(&project).map_err(|e| die(1, e.to_string()))?;
     let ns = records_folder(&workspace);
     if !ns.is_dir() || ns.is_symlink() {
         return Err(die(1, format!("{} — run Setup first", no_records(&workspace))));

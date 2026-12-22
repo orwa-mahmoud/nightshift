@@ -550,13 +550,13 @@ impl Councils {
         };
         let mut members = Vec::new();
         for j in joining {
-            let m = self.member(project_id, j, &members)?;
+            let m = self.member(&project.id, j, &members)?;
             members.push(m);
         }
         let id = nightshift_infra::ids::random_id();
         let council = Council {
             id: id.clone(),
-            project_id: project_id.to_owned(),
+            project_id: project.id,
             project: project_path,
             plan_key: plan_key.to_owned(),
             plan: identity,

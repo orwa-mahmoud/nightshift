@@ -47,6 +47,7 @@
     "addProject": "Add a project",
     "setupProject": "Set up a project",
     "removeProject": "Take a project off the list",
+    "changeRecordsFolder": "Change the folder a project keeps its records in",
     "cleanUp": "Clean up old files",
     "exportHistory": "Export the history",
     "restoreHistory": "Restore history",
@@ -133,7 +134,11 @@
     "names": "Repositories",
     "kind": "Kind",
     "effort": "Effort",
-    "character": "Character"
+    "character": "Character",
+    "way": "What happens",
+    "folder": "Folder",
+    "shareLink": "Shared",
+    "recordsFolder": "Folder for the records"
   },
   "by": {
     "label": "Allowed by",

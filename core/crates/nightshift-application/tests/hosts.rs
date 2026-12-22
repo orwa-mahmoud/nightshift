@@ -2333,9 +2333,46 @@ fn project_with_a_run(computer: &Computer) -> String {
     )
     .unwrap();
     std::fs::write(state.join("shifts/night/runtime/.shift-armed"), "").unwrap();
-    nightshift_application::app::projects::add(&project.display().to_string())
+    nightshift_application::app::projects::add(&project.display().to_string(), true)
         .expect("the project is listed")
+        .1
         .id
+}
+
+#[test]
+fn a_conversation_begun_in_a_linked_folder_is_one_of_the_project_the_link_names() {
+    use nightshift_application::app::projects;
+    let computer = Computer::new("linked-project");
+    computer.install_all();
+    let code = computer.root.join("harbor/code");
+    std::fs::create_dir_all(&code).unwrap();
+    let (_, listed) = projects::add(&code.display().to_string(), true)
+        .expect("the repository is listed");
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let seat = Seat::parse("probe-host").expect("a seat");
+    let session = chat
+        .start(&seat, Purpose::Plan, Some(listed.id))
+        .expect("a session");
+
+    // The folder around the repository becomes a project, and the repository's link names it.
+    let harbor = project_with_a_run(&computer);
+    std::fs::write(
+        code.join(".nightshift-link"),
+        format!("{}\n", computer.root.join("harbor").display()),
+    )
+    .unwrap();
+    let project_in = |chat: &Chat| {
+        chat.session(&session.id)
+            .expect("the session is kept")
+            .project_id
+    };
+    chat.follow_projects().expect("the sessions follow");
+    assert_eq!(project_in(&chat), Some(harbor.clone()));
+    let (again_spawner, _) = recording_spawner();
+    let again = chat_with(again_spawner, &computer);
+    again.load().expect("the sessions load");
+    assert_eq!(project_in(&again), Some(harbor));
 }
 
 #[test]
@@ -5655,7 +5692,7 @@ fn six_projects(computer: &Computer) {
     );
     for name in ["pier", "cove", "reef", "dune", "wreck"] {
         let path = computer.root.join(name).display().to_string();
-        nightshift_application::app::projects::add(&path).expect("the project is listed");
+        nightshift_application::app::projects::add(&path, true).expect("the project is listed");
     }
 }
 

@@ -14,11 +14,12 @@ use nightshift_infra::worktree_cleanup;
 
 const USAGE: &str = include_str!("../../usage/setup-project.txt");
 const PREFIX: &str = "setup-project";
-const TEMPLATE: &str = "config/nightshift-rules-template.json";
 
 #[derive(Default)]
 struct Opts {
     project: PathBuf,
+    /// The folder a new project keeps its records in, as `ns scaffold` takes it.
+    records: String,
     mode: String,
     /// The repositories a workspace works on, as `ns work-target` takes each.
     repositories: Vec<String>,
@@ -55,6 +56,7 @@ fn parse(args: &[String]) -> Result<Opts, String> {
             .ok_or_else(|| format!("{flag} needs a value"))?;
         match flag {
             "--project" => o.project = value.into(),
+            "--records-folder" => o.records = value,
             "--mode" => o.mode = value,
             "--repository" => o.repositories.push(value),
             "--verificationProfile" => o.profile = value,
@@ -119,22 +121,9 @@ fn step(verb: &str, args: &[String]) -> Result<(), String> {
 /// Write the rules file from the shipped template when the project has none. Whether this command
 /// wrote it.
 fn rules(site: &Site) -> Result<bool, String> {
-    let file = site
-        .path("rules")
-        .ok_or_else(|| "the layout keeps no rules file".to_owned())?;
-    if fs::symlink_metadata(&file).is_ok() {
-        println!("kept rules.json");
-        return Ok(false);
-    }
-    let template = nightshift_infra::plugin::root()
-        .map(|root| root.join(TEMPLATE))
-        .filter(|t| t.is_file())
-        .ok_or_else(|| "the shipped rules template was not found".to_owned())?;
-    let text = fs::read_to_string(&template).map_err(|e| format!("{}: {e}", template.display()))?;
-    nightshift_infra::write::replace(&file, &text)
-        .map_err(|e| format!("{}: {e}", file.display()))?;
-    println!("wrote rules.json");
-    Ok(true)
+    let wrote = nightshift_infra::scaffold::rules(site)?;
+    println!("{} rules.json", if wrote { "wrote" } else { "kept" });
+    Ok(wrote)
 }
 
 /// Turn the shift's own worktree on in a rules file this command just wrote from the template.
@@ -177,7 +166,11 @@ fn work(o: &Opts) -> Result<PathBuf, String> {
         let chosen: Vec<Chosen> = o.repositories.iter().map(|r| Chosen::parse(r)).collect();
         choose(&project, &chosen).map_err(|wrong| wrong.join("; "))?;
     }
-    step("scaffold", &own(&["--project", &at]))?;
+    let mut scaffold = own(&["--project", &at]);
+    if !o.records.is_empty() {
+        scaffold.extend(own(&["--records-folder", &o.records]));
+    }
+    step("scaffold", &scaffold)?;
     let site = Site::open(&project, None).map_err(|e| e.to_string())?;
     let wrote_rules = rules(&site)?;
     let mut target = own(&["--project", &at, "--mode", &mode]);

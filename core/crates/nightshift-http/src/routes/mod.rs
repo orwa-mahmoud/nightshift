@@ -20,6 +20,7 @@ mod findings;
 mod health;
 mod history;
 mod plans;
+mod removal;
 mod retention;
 mod schedules;
 mod sharing;
@@ -80,8 +81,18 @@ pub(crate) fn internal(what: &str, e: &str) -> Answer {
 
 fn summary_json(p: &projects::Summary) -> Value {
     json!({
-        "id": p.id, "name": p.name, "path": p.path, "records": p.records,
-        "state": p.state.word(),
+        "id": p.id, "otherIds": p.other_ids, "name": p.name, "path": p.path,
+        "records": records_json(&p.records), "state": p.state.word(),
+    })
+}
+
+fn records_json(r: &projects::Records) -> Value {
+    json!({
+        "folder": r.folder, "name": r.name, "chosenBy": r.chosen_by.word(), "other": r.other,
+        "before": r.before,
+        "trouble": r.trouble.as_ref().map(|t| json!({
+            "kind": t.kind.word(), "said": t.said, "command": t.command, "left": t.left,
+        })),
     })
 }
 
@@ -98,11 +109,22 @@ fn plugin_status() -> Value {
     }
 }
 
+/// The person's home folder as the paths on the list spell it: every link in it followed.
+fn home_folder() -> Option<String> {
+    let home = nightshift_infra::paths::home()?;
+    let real = nightshift_infra::paths::resolved(&home).unwrap_or(home);
+    Some(real.display().to_string())
+}
+
 fn projects_list() -> Answer {
     match projects::list() {
         Ok((list_path, all)) => Answer::json(
             status("ok"),
-            &json!({ "listPath": list_path, "projects": all.iter().map(summary_json).collect::<Vec<_>>() }),
+            &json!({
+                "listPath": list_path,
+                "home": home_folder(),
+                "projects": all.iter().map(summary_json).collect::<Vec<_>>(),
+            }),
         ),
         Err(e) => internal("reading the project list", &e),
     }
@@ -137,8 +159,16 @@ fn add_project(body: &[u8]) -> Answer {
     if !folder.is_dir() {
         return refused(&format!("there is no folder at {}", folder.display()));
     }
-    match projects::add(&folder.display().to_string()) {
-        Ok(p) => Answer::json(status("ok"), &json!({ "project": summary_json(&p) })),
+    let own = serde_json::from_slice::<Value>(body)
+        .is_ok_and(|v| v.get("own").and_then(Value::as_bool) == Some(true));
+    match projects::add(&folder.display().to_string(), own) {
+        Ok((did, p)) => Answer::json(
+            status("ok"),
+            &json!({
+                "outcome": value("ADD_OUTCOMES", did.word()),
+                "project": summary_json(&p),
+            }),
+        ),
         Err(e) => refused(&e),
     }
 }
@@ -199,6 +229,60 @@ fn migrate_project(body: &[u8]) -> Answer {
     }
 }
 
+/// The answer to a change of a project's records folder that was not even looked into.
+fn records_refused(why: &str) -> Answer {
+    Answer::error(status("conflict"), error("nsRefused"), Some(why))
+}
+
+/// Preview a change of a project's records folder, or make it.
+fn change_records(body: &[u8]) -> Answer {
+    let id = match text_field(body, "projectId") {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    if let Some(a) = needs_plugin() {
+        return a;
+    }
+    let request = serde_json::from_slice::<Value>(body).unwrap_or(Value::Null);
+    match projects::change_records(&id, &request) {
+        Ok(r) => Answer::json(
+            status("ok"),
+            &json!({
+                "done": r.done, "able": r.able, "atWork": r.at_work, "from": r.from, "to": r.to,
+                "said": r.said, "why": r.why.map(|why| why.json()),
+                "project": summary_json(&r.project),
+            }),
+        ),
+        Err(e) => records_refused(&e),
+    }
+}
+
+/// Why accepting a link that did not come from the person's own click is refused.
+const ACCEPTED_BY_PERSON: &str =
+    "only the person's own click in the app accepts a link that leads outside the project";
+
+/// Accept a project's own link that leads outside it, when the person clicked it themselves.
+fn accept_link(call: &Call) -> Answer {
+    if !call.by_person {
+        return Answer::error(
+            status("forbidden"),
+            error("forbiddenOrigin"),
+            Some(ACCEPTED_BY_PERSON),
+        );
+    }
+    let (id, folder) = match (
+        text_field(call.body, "projectId"),
+        text_field(call.body, "folder"),
+    ) {
+        (Ok(id), Ok(folder)) => (id, folder),
+        (Err(a), _) | (_, Err(a)) => return a,
+    };
+    match projects::accept_link(&id, &folder) {
+        Ok(p) => Answer::json(status("ok"), &json!({ "project": summary_json(&p) })),
+        Err(e) => records_refused(&e),
+    }
+}
+
 fn found_projects() -> Answer {
     match projects::found() {
         Ok(all) => Answer::json(
@@ -221,7 +305,8 @@ fn folder_listing(url: &str) -> Answer {
                 "path": l.path,
                 "parent": l.parent,
                 "home": l.home,
-                "entries": l.entries.iter().map(|e| json!({ "name": e.name, "path": e.path, "hasNightshift": e.has_nightshift })).collect::<Vec<_>>(),
+                "projectId": l.project,
+                "entries": l.entries.iter().map(|e| json!({ "name": e.name, "path": e.path, "hasNightshift": e.has_nightshift, "projectId": e.project })).collect::<Vec<_>>(),
             }),
         ),
         Err(e) => refused(&e),
@@ -332,6 +417,7 @@ pub fn route(shared: &Shared, call: &Call) -> Answer {
         .or_else(|| templates::route(call))
         .or_else(|| catalogs::route(call))
         .or_else(|| health::route(call))
+        .or_else(|| removal::route(call))
         .or_else(|| retention::route(call))
         .or_else(|| attestation::route(call))
         .or_else(|| sharing::route(call))
@@ -361,6 +447,8 @@ pub fn route(shared: &Shared, call: &Call) -> Answer {
         ("POST", p) if p == value("PROJECT_PATHS", "remove") => remove_project(body),
         ("POST", p) if p == value("PROJECT_PATHS", "setup") => setup_project(body),
         ("POST", p) if p == value("PROJECT_PATHS", "migrate") => migrate_project(body),
+        ("POST", p) if p == value("PROJECT_PATHS", "records") => change_records(body),
+        ("POST", p) if p == value("PROJECT_PATHS", "acceptLink") => accept_link(call),
         ("GET", p) if p == value("SETTINGS_PATHS", "settings") => {
             settings_answer("reading settings", settings::read())
         }

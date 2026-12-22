@@ -2,24 +2,22 @@
 //! reset that drops a shift's runtime, and the purge that deletes a project's Nightshift state.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
-use super::is_link;
 use crate::watchman::WAIT_LOOK;
 use nightshift_domain::agent_line;
-use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_domain::leaving::Why;
 use nightshift_domain::punch;
 use nightshift_domain::shift_history::PauseWhy;
 use nightshift_infra::control::{self, Left, Resolved};
 use nightshift_infra::process::{self, pid_alive, recorded, Alive};
+use nightshift_infra::purge::{self, Found, Purge, Refused};
+use nightshift_infra::records_move::shifts_at_work;
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{
-    no_records, records_folder, records_name, workspace_root, LINK_FILE,
-};
+use nightshift_infra::workspace::{no_records, records_folder, records_name};
 use nightshift_infra::{
-    gate_usage, lock, resources, shift_history, shift_log, shift_records, shifts, usage,
+    gate_usage, lock, provision, resources, shift_history, shift_log, shift_records, shifts, usage,
 };
 
 fn fail(verb: &str, message: &str, code: u8) -> u8 {
@@ -93,8 +91,9 @@ fn leave_work(site: &Site, reason: &str, at: i64) {
 /// The stop-work order. Returns the exit status: 0 stopped, 1 refused, 2 a watchman or agent could
 /// not be verified (the order is still written).
 fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resolved, Site)>) {
-    let Ok(r) = control::resolve(project) else {
-        return (1, None);
+    let r = match control::resolve(project) {
+        Ok(r) => r,
+        Err(e) => return (fail("stop-shift", &e.to_string(), 1), None),
     };
     let ns = records_folder(&r.workspace);
     if !ns.is_dir() {
@@ -339,18 +338,24 @@ pub fn run_stop(argv: &[String]) -> u8 {
     rc
 }
 
+/// Refuses while an install that was begun for the site's shift is not settled: its record tells how
+/// to undo it.
+fn settled(site: &Site) -> Result<(), u8> {
+    if provision::is_open(site) {
+        return Err(fail("reset-shift", "refuse while provision-transaction.json is open; run provision recover or rollback first", 1));
+    }
+    Ok(())
+}
+
 /// Stop, then drop the runtime markers, the deadline, a leftover stop order and tonight's policy.
 fn reset(project: &Path, run: Option<String>) -> (u8, Option<Site>) {
     let r = match control::resolve(project) {
         Ok(r) => r,
-        Err(code) => return (code, None),
+        Err(e) => return (fail("reset-shift", &e.to_string(), 1), None),
     };
-    if let Ok(site) = Site::open(&r.workspace, None) {
-        if site
-            .path("provision-transaction")
-            .is_some_and(|t| t.exists())
-        {
-            return (fail("reset-shift", "refuse while provision-transaction.json is open; run provision recover or rollback first", 1), None);
+    if let Ok(site) = Site::open(&r.workspace, run.clone()) {
+        if let Err(code) = settled(&site) {
+            return (code, None);
         }
     }
     let (rc, done) = stop(project, "reset by owner", run);
@@ -388,89 +393,6 @@ pub fn run_reset(argv: &[String]) -> u8 {
     reset(Path::new(&project), value(&pairs, "--shift")).0
 }
 
-/// A canonical absolute path; the folder need not exist.
-fn canon(path: &str) -> Option<PathBuf> {
-    let raw = path.strip_suffix('/').unwrap_or(path);
-    if !nightshift_domain::path_text::is_absolute(raw) {
-        return None;
-    }
-    if raw.is_empty() {
-        return Some(PathBuf::from("/"));
-    }
-    let p = Path::new(raw);
-    if p.is_dir() && !fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()) {
-        return nightshift_infra::paths::resolved(p).ok();
-    }
-    let parent = nightshift_infra::paths::resolved(p.parent().unwrap_or(Path::new("/"))).ok()?;
-    Some(parent.join(p.file_name()?))
-}
-
-fn broad(ws: &Path) -> bool {
-    let w = ws.display().to_string();
-    let w = w.trim_end_matches('/');
-    if w.is_empty() {
-        return true;
-    }
-    let home =
-        nightshift_infra::paths::home().and_then(|h| nightshift_infra::paths::resolved(h).ok());
-    [
-        "/Users", "/home", "/etc", "/usr", "/bin", "/sbin", "/var", "/opt", "/private", "/System",
-        "/tmp",
-    ]
-    .contains(&w)
-        || home.is_some_and(|h| h == Path::new(w))
-        || windows_broad(ws)
-}
-
-/// A drive's root, or a folder Windows itself owns: its system, program, shared-data, temporary
-/// and users folders.
-fn windows_broad(ws: &Path) -> bool {
-    if !cfg!(windows) {
-        return false;
-    }
-    if ws.parent().is_none() {
-        return true;
-    }
-    let own = [
-        "SystemRoot",
-        "ProgramFiles",
-        "ProgramFiles(x86)",
-        "ProgramData",
-        "TEMP",
-        "PUBLIC",
-    ]
-    .into_iter()
-    .filter_map(std::env::var_os)
-    .map(PathBuf::from)
-    .chain(nightshift_infra::paths::home().and_then(|h| h.parent().map(Path::to_path_buf)));
-    let same = |p: &Path| nightshift_infra::paths::resolved(p).is_ok_and(|c| c == ws) || p == ws;
-    own.into_iter().any(|p| same(&p))
-}
-
-/// The folder the link in `host` names, there or not.
-fn read_link(host: &Path) -> Option<PathBuf> {
-    let link = host.join(LINK_FILE);
-    let text = fs::read_to_string(&link).ok()?;
-    let lines: Vec<&str> = text.split_terminator('\n').collect();
-    if lines.len() != 1
-        || !nightshift_domain::path_text::is_absolute(lines[0])
-        || fs::symlink_metadata(&link).is_ok_and(|m| m.file_type().is_symlink())
-    {
-        return None;
-    }
-    nightshift_infra::paths::resolved(lines[0])
-        .ok()
-        .or_else(|| canon(lines[0]))
-}
-
-/// The workspace of `host`: itself, or the one its link names, whose records can be gone already.
-fn purged_workspace(host: &Path) -> Option<PathBuf> {
-    if fs::symlink_metadata(host.join(LINK_FILE)).is_err() {
-        return Some(host.to_path_buf());
-    }
-    workspace_root(host).ok().or_else(|| read_link(host))
-}
-
 pub fn run_purge(argv: &[String]) -> u8 {
     let pairs = match args(
         "purge-workspace",
@@ -497,103 +419,102 @@ pub fn run_purge(argv: &[String]) -> u8 {
                 ),
                 1,
             ),
-            Err(_) => fail("purge-workspace", "--confirm-path is required", 1),
+            Err(e) => fail("purge-workspace", &e.to_string(), 1),
         };
     };
-    match Purge::confirmed(&project, &confirm) {
-        Ok(purge) => purge.run(),
-        Err(code) => code,
+    match confirmed(Path::new(&project), &confirm) {
+        Ok(purge) => purge_records(Path::new(&project), purge),
+        Err(why) => fail("purge-workspace", &why, 1),
     }
 }
 
-/// A workspace's records the owner confirmed for deletion.
-struct Purge {
-    /// The project folder, and the links that lead from it to the records.
-    host: PathBuf,
-    links: Vec<PathBuf>,
-    /// The workspace's records folder, as named and resolved, and as a message names it.
-    ns: PathBuf,
-    ns_canon: PathBuf,
-    records: String,
+/// The records of the project in the folder `project`, when `confirm` is exactly their path and they
+/// are safe to delete.
+fn confirmed(project: &Path, confirm: &str) -> Result<Purge, String> {
+    let found = Found::of(project, &[]).map_err(|e| e.to_string())?;
+    found.confirmed(confirm).map_err(|why| match why {
+        Refused::Another(records) => {
+            format!("--confirm-path must be exactly {}", records.display())
+        }
+        why => why.to_string(),
+    })
 }
 
-impl Purge {
-    /// The records `project` names, when `confirm` is exactly their path and they are safe to
-    /// delete: not a broad folder, not one that holds the workspace, not reached through a link.
-    fn confirmed(project: &str, confirm: &str) -> Result<Self, u8> {
-        let Ok(host) = nightshift_infra::paths::resolved(project) else {
-            return Err(1);
-        };
-        let workspace = purged_workspace(&host).ok_or(1_u8)?;
-        let ns = records_folder(&workspace);
-        let (Some(ns_canon), Some(confirm)) = (canon(&ns.display().to_string()), canon(confirm))
-        else {
-            return Err(1);
-        };
-        if confirm != ns_canon {
-            return Err(fail(
-                "purge-workspace",
-                &format!("--confirm-path must be exactly {}", ns_canon.display()),
-                1,
-            ));
-        }
-        let allowed = !broad(&workspace)
-            && !broad(&ns_canon)
-            && !workspace.starts_with(&ns_canon)
-            && !is_link(&ns_canon)
-            && (!ns_canon.is_dir()
-                || nightshift_infra::paths::resolved(&ns_canon).is_ok_and(|r| r == ns_canon));
-        if !allowed {
-            return Err(fail(
-                "purge-workspace",
-                &format!("refusing to delete {}", ns_canon.display()),
-                1,
-            ));
-        }
-        let records = records_name(&workspace);
-        let mut links = vec![host.join(LINK_FILE)];
-        // A workspace that keeps its records in another folder names it with a link of its own.
-        if workspace != host && records != STATE_FOLDER {
-            links.push(workspace.join(LINK_FILE));
-        }
-        Ok(Self {
-            host,
-            links,
-            ns,
-            ns_canon,
-            records,
-        })
+/// Resets the shifts, deletes the records and the links to them, and says what was purged.
+fn purge_records(project: &Path, purge: Purge) -> u8 {
+    let (records, name) = (
+        purge.found().records().to_path_buf(),
+        purge.found().name().to_owned(),
+    );
+    let rc = if purge.found().is_there() {
+        reset_every(project, purge.found().workspace())
+    } else {
+        0
+    };
+    if rc != 0 && rc != 2 {
+        return rc;
     }
-
-    /// Resets the shift, deletes the records and the links to them, and says what was purged.
-    fn run(&self) -> u8 {
-        let mut rc = 0;
-        if self.ns.is_dir() && !is_link(&self.ns) {
-            let (code, _) = reset(&self.host, None);
-            if code != 0 && code != 2 {
-                return code;
-            }
-            rc = code;
-        }
-        if is_link(&self.ns_canon) {
-            return fail(
-                "purge-workspace",
-                &format!("{} path is a symlink", self.records),
-                1,
-            );
-        }
-        if self.ns_canon.exists() && fs::remove_dir_all(&self.ns_canon).is_err() {
-            return 1;
-        }
-        for link in self.links.iter().filter(|l| l.is_file() || is_link(l)) {
-            if let Err(e) = fs::remove_file(link) {
-                eprintln!("purge-workspace: could not remove {}: {e}", link.display());
-            }
-        }
-        println!(
-            "purged {}\nplugin install was not touched",
-            self.ns_canon.display()
+    let Ok(done) = purge.delete() else {
+        return fail("purge-workspace", &format!("{name} path is a symlink"), 1);
+    };
+    let not_removed = |one: &purge::Left| {
+        eprintln!(
+            "purge-workspace: could not remove {}: {}",
+            one.path.display(),
+            one.why
         );
-        rc
+    };
+    if !done.left.is_empty() {
+        done.left.iter().for_each(not_removed);
+        let why = format!(
+            "{} is not purged; run this again once what is left can be removed",
+            records.display()
+        );
+        return fail("purge-workspace", &why, 1);
     }
+    println!(
+        "purged {}\nplugin install was not touched",
+        records.display()
+    );
+    done.links.iter().for_each(not_removed);
+    for kept in &done.kept {
+        println!("{kept}");
+    }
+    match done.listed {
+        Some(why) => fail("purge-workspace", &why, 1),
+        None => rc,
+    }
+}
+
+/// Resets every shift of `workspace`, the workspace of `project`, but one that came from another clone
+/// and that nothing works on: it goes on there. The exit status is the first one that stops a purge,
+/// else 0, or 2 when something could not be verified.
+fn reset_every(project: &Path, workspace: &Path) -> u8 {
+    let Ok(site) = Site::open(workspace, None) else {
+        // It says what is wrong with them.
+        return reset(project, None).0;
+    };
+    let mut every = site.each_shift();
+    if let Some(code) = every.iter().find_map(|shift| settled(shift).err()) {
+        return code;
+    }
+    let at_work = shifts_at_work(&site);
+    let is_at_work = |name: &str| {
+        let mut names = at_work.iter().filter_map(|(shift, _)| shift.selected_shift());
+        names.any(|working| working == name)
+    };
+    every.retain(|shift| {
+        shift.selected_shift().is_none_or(|name| {
+            is_at_work(&name) || !shifts::from_another_clone(&site, &name)
+        })
+    });
+    let mut rc = 0;
+    for shift in &every {
+        let (code, _) = reset(project, shift.selected_shift());
+        if code != 0 && code != 2 {
+            return code;
+        }
+        rc = rc.max(code);
+    }
+    rc
 }

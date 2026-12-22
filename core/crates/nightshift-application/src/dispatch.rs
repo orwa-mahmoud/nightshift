@@ -6,15 +6,14 @@
 
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_infra::hosts;
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{project_of, records_folder, workspace_root, LINK_FILE};
+use nightshift_infra::workspace::{project_of, records_folder, workspace_root, WorkspaceError};
 
 use crate::verbs;
 
 /// The verbs that change something on disk: each says first which workspace it changes.
-const WRITING: [&str; 42] = [
+const WRITING: [&str; 43] = [
     "extend",
     "set-rule",
     "scaffold",
@@ -51,6 +50,7 @@ const WRITING: [&str; 42] = [
     "agents",
     "work-target",
     "share",
+    "records-folder",
     "room",
     "sign",
     "dispute",
@@ -60,8 +60,9 @@ const WRITING: [&str; 42] = [
 ];
 
 /// The writing verbs that still run on state this core cannot write: the stop-work order, which
-/// every release honours where it is, and the migration, which answers for such state itself.
-const WRITES_ANY_STATE: [&str; 2] = ["stop-shift", "migrate-state"];
+/// every release honours where it is, and the migration and the change of the records folder, which
+/// answer for such state themselves.
+const WRITES_ANY_STATE: [&str; 3] = ["stop-shift", "migrate-state", "records-folder"];
 
 /// The verbs any copy answers, whichever host it was installed for.
 const READ_ONLY: [&str; 12] = [
@@ -80,7 +81,7 @@ const READ_ONLY: [&str; 12] = [
 ];
 
 /// The verbs that act on a project named by `--project`; the dispatcher passes the workspace.
-const TAKE_PROJECT: [&str; 76] = [
+const TAKE_PROJECT: [&str; 77] = [
     "character",
     "computer-use",
     "extend",
@@ -130,6 +131,7 @@ const TAKE_PROJECT: [&str; 76] = [
     "reset-shift",
     "retain-history",
     "review",
+    "records-folder",
     "room",
     "scaffold",
     "schedule",
@@ -159,17 +161,32 @@ const TAKE_PROJECT: [&str; 76] = [
     "templates",
 ];
 
+/// The verbs that run in a project whose records folder cannot be used: each says what is wrong
+/// with it, puts it right, or needs no records.
+const WITHOUT_RECORDS: [&str; 10] = [
+    "doctor",
+    "help",
+    "hosts",
+    "link-workspace",
+    "projects",
+    "purge-workspace",
+    "records-folder",
+    "scaffold",
+    "setup-project",
+    "status",
+];
+
 /// The project a host names for this conversation, else the working folder.
 fn task_root() -> PathBuf {
     project_of(&verbs::host_project())
 }
 
-fn invalid_link(at: &Path) -> u8 {
-    println!(
-        "refuse workspace invalid {LINK_FILE} at {}",
-        at.display()
-    );
-    println!("repair Fix or remove {LINK_FILE} so it holds one absolute path to a folder containing {STATE_FOLDER}/, then run the command again.");
+/// The refusal of a verb whose project's folders cannot be told: what is wrong, and what puts it
+/// right.
+fn refuse_workspace(error: &WorkspaceError) -> u8 {
+    let (what, repair) = verbs::unusable(error);
+    println!("refuse {what}");
+    println!("repair {repair}");
     2
 }
 
@@ -177,16 +194,23 @@ fn canonical(p: &Path) -> PathBuf {
     nightshift_infra::paths::resolved(p).unwrap_or_else(|_| p.to_path_buf())
 }
 
-/// The workspace and whether it was bound by the caller or derived from the task root.
-fn workspace(task: &Path) -> Result<(PathBuf, &'static str), u8> {
-    let derived = workspace_root(task).map_err(|_| invalid_link(task))?;
+/// The workspace `verb` runs in, and whether it was bound by the caller or derived from the task
+/// root. A verb that needs no records runs in the task root when its records folder cannot be used.
+fn workspace(verb: &str, task: &Path) -> Result<(PathBuf, &'static str), u8> {
+    let derived = match workspace_root(task) {
+        Ok(root) => root,
+        Err(_) if task.is_dir() && WITHOUT_RECORDS.contains(&verb) => {
+            return Ok((task.to_path_buf(), "derived"))
+        }
+        Err(e) => return Err(refuse_workspace(&e)),
+    };
     let Some(bound) = std::env::var_os("NIGHTSHIFT_WORKSPACE")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
     else {
         return Ok((derived, "derived"));
     };
-    let bound_root = workspace_root(&project_of(&bound)).map_err(|_| invalid_link(&bound))?;
+    let bound_root = workspace_root(&project_of(&bound)).map_err(|e| refuse_workspace(&e))?;
     if canonical(&bound_root) != canonical(&derived) {
         println!(
             "refuse workspace bound {} differs from derived {}",
@@ -238,7 +262,7 @@ fn dispatched(args: &[String]) -> u8 {
         return verbs::replaced::USAGE;
     }
     let task = task_root();
-    let (ws, source) = match workspace(&task) {
+    let (ws, source) = match workspace(verb, &task) {
         Ok(found) => found,
         Err(code) => return code,
     };

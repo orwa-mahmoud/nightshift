@@ -24,6 +24,7 @@ import { type SessionsResponse, sendMessage, startSession } from "@shared/chat/a
 import { ASSISTANT, useChatPanel } from "@shared/chat/panel";
 import { findDestinations } from "@shared/delegation/api";
 import { dispatchAllowed, isAppPath, REPRESENTATIVE_KEYS, shiftOnPage, shiftPagePath } from "@shared/delegation/guidance";
+import { requiredProject } from "@shared/projects/use-projects";
 import { shiftQuery } from "@shared/records/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
@@ -43,7 +44,7 @@ const schema = (properties: ArgumentSchema["properties"], required: readonly str
 const sessionIn = async (projectId: string, sessionId: string): Promise<ChatSessionSummary> => {
   const { sessions } = await getJson<SessionsResponse>(CHAT_PATHS.sessions);
   const session = sessions.find((candidate) => candidate.id === sessionId);
-  if (session === undefined) throw new Error(`no session ${sessionId}`);
+  if (session === undefined) throw new Error(`no session has the id ${sessionId}; ${REPRESENTATIVE_KEYS.find} finds the ones there are`);
   if ((session.projectId ?? "") !== projectId) throw new Error(`the session ${sessionId} belongs to ${session.projectId ?? "no project"}, not ${projectId === "" ? "no project" : projectId}`);
   return session;
 };
@@ -69,8 +70,8 @@ const PARTICIPANT_FIELDS = {
 
 /** Every shift now at work, of one project or of them all. */
 const liveShifts = async (projectId: string): Promise<readonly { readonly projectId: string; readonly project: string; readonly shiftId: string; readonly title: string }[]> => {
-  const { projects } = await getJson<ProjectsResponse>(API_PATHS.projects);
-  const asked = projects.filter((project) => project.state === PROJECT_STATES.ready && (projectId === "" || project.id === projectId));
+  const list = await getJson<ProjectsResponse>(API_PATHS.projects);
+  const asked = (projectId === "" ? list.projects : [requiredProject(list, projectId)]).filter((project) => project.state === PROJECT_STATES.ready);
   const shifts = await Promise.all(asked.map(async (project) => (await getJson<ShiftsResponse>(fillPath(SHIFT_PATHS.shifts, { projectId: project.id }))).shifts.filter((shift) => shift.state === SHIFT_STATES.armed && shift.role === AGENT_ROLES.coordinator).map((shift) => ({ projectId: project.id, project: project.name, shiftId: shift.id, title: shift.title }))));
   return shifts.flat();
 };

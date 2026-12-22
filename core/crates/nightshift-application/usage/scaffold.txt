@@ -1,6 +1,6 @@
 ns scaffold — copy the state templates into the workspace, never over an existing file.
 
-  ns scaffold --project <ws> [--list] [<file>...]
+  ns scaffold --project <ws> [--records-folder <folder>] [--list] [<file>...]
 
 With no file named it writes what every shift uses: the punch list, the parking lot, the snag
 log, the drafting table, and the shift log's header, and records the workspace once on the
@@ -14,6 +14,11 @@ receipts repository leaves out: raw data of live and filed shifts. It adds the l
 says nothing about, keeps every other line, and does nothing without that repository. Each file
 lands where the workspace's layout keeps it, and a `{records}/` this command creates gets the
 current state-version first.
+
+--records-folder makes a new project keep its records in <folder>: a name or path from the project's
+folder, or a whole path. The choice goes into your project list and into a private link in the
+project. In a project that has its records elsewhere already it is refused: ns records-folder
+changes that.
 
 Copying a file does not require its text: the model reads none of the templates, and what that
 saves in context it also saves in fidelity — a copy cannot paraphrase.

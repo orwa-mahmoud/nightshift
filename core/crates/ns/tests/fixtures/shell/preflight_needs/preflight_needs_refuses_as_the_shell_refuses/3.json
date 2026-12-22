@@ -9,7 +9,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "preflight-needs: invalid .nightshift-link — Nightshift will not guess a workspace\n"
+    "text": "preflight-needs: This project's link, .nightshift-link, leads to <root0.c>/relative/path, and that folder is not there. Bring that folder back, or set a new one up in its place with ns records-folder fresh \"<root0.c>/relative/path\" --apply.\n"
   },
   "code": 1,
   "changes": []

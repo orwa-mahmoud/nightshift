@@ -31,23 +31,34 @@ export const HEALTH_PATHS = {
 /** The query parameter of the retention preview: `condensed`, with any value. */
 export const RETENTION_QUERY = { condensed: "condensed" } as const;
 
+/** Why Cleaner may take a leftover, or leaves it. */
+export const CLEAN_WHYS = ["shiftFinished", "shiftFiled", "holderExited", "noInstall", "noWatchman", "shiftResumable", "shiftWorking", "linked", "excluded", "notCleaners", "holderRuns", "holderUnknown", "installOpen", "watchmanRuns", "young"] as const;
+export type CleanWhy = (typeof CLEAN_WHYS)[number];
+
+/** Why one leftover goes or stays. */
+export interface CleanReason {
+  /** In the core's English. */
+  readonly reason: string;
+  /** What a page words `reason` from; missing from an older core. */
+  readonly why?: CleanWhy;
+  /** The days the settings keep temporary files for, when they are why it stays. */
+  readonly keepDays?: number | null;
+}
+
 /** A leftover Cleaner may take: a temporary file whose release, as the lifecycle table declares it, now holds. */
-export interface CleanCandidate {
+export interface CleanCandidate extends CleanReason {
   readonly path: string;
   /** The layout key it is. */
   readonly key: string;
   readonly bytes: number;
-  /** Why it may go now. */
-  readonly reason: string;
   /** The keys it is made from. */
   readonly depends: readonly string[];
 }
 
 /** A leftover Cleaner leaves, and why: a working or resumable shift, a held lock, a link, an exclusion, a setting. */
-export interface CleanSkip {
+export interface CleanSkip extends CleanReason {
   readonly path: string;
   readonly key: string;
-  readonly reason: string;
 }
 
 /** A worktree a finished shift left, for the owner to review: Cleaner never removes one. */
@@ -76,12 +87,26 @@ export interface CleanRequest {
   readonly shift?: string;
 }
 
+/** What one recorded pass did. */
+export interface CleanDid {
+  /** Whether it took what it found; a pass that only looked says what could go. */
+  readonly removed: boolean;
+  readonly files: number;
+  readonly bytes: number;
+  /** Leftovers left because they changed since they were found. */
+  readonly changed: number;
+  readonly failed: number;
+}
+
 /** One pass a shift's log recorded. */
 export interface CleanHistoryEntry {
   readonly shift: string;
   /** When the shift log says it happened, as written. */
   readonly at: string;
+  /** The line of the log, in English. */
   readonly text: string;
+  /** What a page words the pass from; null when the line does not say it all, and missing from an older core. */
+  readonly did?: CleanDid | null;
 }
 
 /** How one thing Doctor looked at stands. */

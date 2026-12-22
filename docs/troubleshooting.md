@@ -37,8 +37,10 @@ Native Windows PowerShell: `Get-Location` and
 | You see | Meaning |
 |---|---|
 | `.nightshift/` directory | This folder holds the project's shifts and records. |
-| `.nightshift-link` file, no directory | This task root points at another workspace. |
-| neither | Nightshift is not set up here. |
+| `.nightshift-link` file | The records are in the folder it names, or in the workspace there. |
+| neither | Nightshift is not set up in this folder, or your own project list names the place of its records. |
+
+`ns records-folder` prints the folder in use, what chose it, and what is wrong when it cannot be used.
 
 An absent `.nightshift/` is not a crash. Run setup from the project you want Nightshift to change
 (`/nightshift:setup`). ChatGPT scratch paths
@@ -55,8 +57,7 @@ ns link-workspace \
 
 Native Windows runs the same verb: `ns.ps1 link-workspace --host-root <path> --workspace <path>`.
 
-The target must already contain `.nightshift/`. Relative, missing, multiline, and symlink pointers
-are rejected.
+Both paths are absolute, and the target must already hold records.
 
 ## 1. A command says the project is in an earlier layout
 
@@ -89,12 +90,22 @@ wc -l .nightshift-link
 cat .nightshift-link
 ```
 
-A valid link is a regular file (not a symlink) with **exactly one absolute path** to a directory
-that contains `.nightshift/`. Anything else fails closed: hooks and skills will not guess.
+A valid link is a regular file (not a symlink) with **exactly one path**: the records folder itself, or a
+workspace that has one. The path is absolute, or relative to the folder the link is in, with `/` between
+folders on every system. Anything else fails closed: hooks and skills will not guess.
 
-**Repair.** Remove the broken file and run `ns link-workspace --host-root <path> --workspace <path>`
-again (native Windows: `ns.ps1 link-workspace`, same flags), or work from the workspace
-that already owns `.nightshift/`. Do not hand-write a relative path.
+**Repair.** `ns records-folder` says what is wrong and names the command that puts it right:
+
+| It says | What to do |
+|---|---|
+| The folder is not there | Connect its drive, or bring it back. `ns records-folder use <folder>` when it is somewhere else by now, `ns records-folder fresh <folder> --apply` to set a new, empty one up in its place. |
+| Its records are still in the earlier folder | A move was cut short: run the same `ns records-folder move <folder> --apply` again. `ns records-folder use <earlier folder>` keeps them where they are. |
+| The link came through Git and leads outside the project | Look at that folder, then `ns records-folder accept`. |
+| The link names no folder with records | `ns records-folder use <folder>` names the right one. |
+
+To work with another workspace's records again, remove the broken file and run
+`ns link-workspace --host-root <path> --workspace <path>` (native Windows: `ns.ps1 link-workspace`, same
+flags), or work from that workspace.
 
 ## 3. Wrong workspace or work target
 

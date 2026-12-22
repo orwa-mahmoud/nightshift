@@ -1,4 +1,5 @@
 import type { ProjectsResponse } from "@contracts/projects";
+import { leftToRight } from "@core/direction";
 import type { CleaningAnswer, NamingRecord, PromoteAnswer, Room, SharingChangeAnswer, SharingState } from "@contracts/sharing";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { PERSON_CLICK_HEADER } from "@contracts/delegation";
@@ -195,7 +196,7 @@ describe("Sharing", () => {
     expect(refused.status).toBe("rejected");
     const clean = screen.getByRole("button", { name: "Clean the selected" });
     expect(clean).toBeDisabled();
-    await userEvent.click(screen.getByRole("checkbox", { name: "Clean .nightshift/shifts/night/receipts/item-1.md" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: `Clean ${leftToRight(".nightshift/shifts/night/receipts/item-1.md")}` }));
     expect(posts).toHaveLength(1);
     await userEvent.click(clean);
     await screen.findByTestId("sharing-cleaned");
@@ -208,11 +209,11 @@ describe("Sharing", () => {
   it("binds a pulled change only once the person accepts it, and accepts only what they picked", async () => {
     start();
     const rows = await screen.findAllByTestId("sharing-pulled");
-    expect(rows[0]).toHaveTextContent("Revision b2c3 · accepted: a1b2");
+    expect(rows[0]).toHaveTextContent(`Revision ${leftToRight("b2c3")} · accepted: ${leftToRight("a1b2")}`);
     expect(rows[1]).toHaveTextContent("never accepted");
     const accept = screen.getByRole("button", { name: "Accept the selected" });
     expect(accept).toBeDisabled();
-    await userEvent.click(screen.getByRole("checkbox", { name: "Accept .nightshift/rules.md" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: `Accept ${leftToRight(".nightshift/rules.md")}` }));
     expect(posts).toEqual([]);
     await userEvent.click(accept);
     await screen.findByTestId("sharing-accepted");

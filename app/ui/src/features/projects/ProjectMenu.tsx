@@ -1,15 +1,16 @@
-import type { ProjectSummary } from "@contracts/projects";
+import { PROJECT_STATES, type ProjectSummary } from "@contracts/projects";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Box, Menu } from "@mantine/core";
-import { ConfirmDialog } from "@shared/ui/ConfirmButton";
-import { IconDots, IconFolderMinus } from "@tabler/icons-react";
-import { useState } from "react";
+import { useRecordsFolder } from "@shared/projects/RecordsFolder";
+import { recordsOf } from "@shared/projects/use-projects";
+import { IconDots, IconFolderMinus, IconFolderSymlink } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
-/** What a person does to a project on the list itself, whatever its state: takes it off. Its own presses never open the project under it. */
+/** What a person does to a project on the list itself: changes the folder its records are in, once it has them, or removes it. Its own presses never open the project under it. */
 export const ProjectMenu = ({ project, onRemove }: Readonly<{ project: ProjectSummary; onRemove: (project: ProjectSummary) => void }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
-  const [asking, setAsking] = useState(false);
+  const openRecords = useRecordsFolder();
+  const hasRecords = project.state !== PROJECT_STATES.notSetUp && recordsOf(project) !== null;
   return (
     <Box style={{ flex: "none" }} onClick={(event) => { event.stopPropagation(); }}>
       <Menu position="bottom-end" withinPortal>
@@ -19,12 +20,16 @@ export const ProjectMenu = ({ project, onRemove }: Readonly<{ project: ProjectSu
           </ActionIcon>
         </Menu.Target>
         <Menu.Dropdown>
-          <Menu.Item leftSection={<IconFolderMinus size={16} />} onClick={() => { setAsking(true); }}>
-            {t("remove")}
+          {hasRecords && openRecords !== null && (
+            <Menu.Item leftSection={<IconFolderSymlink size={16} />} onClick={() => { openRecords(project.id); }}>
+              {t("records.open")}
+            </Menu.Item>
+          )}
+          <Menu.Item leftSection={<IconFolderMinus size={16} />} onClick={() => { onRemove(project); }}>
+            {t("removal.open")}
           </Menu.Item>
         </Menu.Dropdown>
       </Menu>
-      <ConfirmDialog opened={asking} title={t("removeTitle", { name: project.name })} body={t("removeHint")} action={t("remove")} onClose={() => { setAsking(false); }} onConfirm={() => { onRemove(project); }} />
     </Box>
   );
 };

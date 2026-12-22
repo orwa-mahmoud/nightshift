@@ -27,10 +27,10 @@ every key). The working directory persists between calls, so never use a bare re
 When the core this copy runs is not installed, `ns` says so and names the plugin's README: relay its
 lines to the user and stop; the user installs the core as the README says, then runs setup again.
 
-If the user explicitly identifies a different existing workspace containing `.nightshift/`, show
-both absolute paths and ask for confirmation. On yes, run
-`"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" link-workspace --host-root "$TASK_ROOT" --workspace "$PROPOSED_WORKSPACE"`.
-The pointer is local-only and state remains in the authoritative workspace; never copy it.
+The records go into `.nightshift/` in the project unless the owner chose otherwise. When they name another
+folder, or another workspace whose records to use, or when a command says the project's records folder or
+link cannot be used, read `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/setup/records-folder.md`
+first. Never make `.nightshift/` beside a folder that was chosen.
 
 ## 0. Reject disposable ChatGPT scratch workspaces
 
@@ -100,16 +100,13 @@ bare `.nightshift/` mentions at injection time.
 
 ## 2. Where the site lives, and what Git sees
 
-For a new setup, recommend the site at `<repo>/.nightshift/`, beside the code it plans, and let the
-owner choose another folder instead: a parent folder outside every repository keeps the site
-private to the owner's own computer. An existing site is reused where it is; never move one.
+An existing site is used where it is. Only the owner moves it, on the defaults screen (section 3).
 
 Whether the team shares its project records through Git is a line on the defaults screen
-(section 3). With sharing, run `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" scaffold shared`: it writes
-the shipped `$NS/.gitignore` and `$NS/.gitattributes` and keeps either file the site already has.
-They let Git see
-the plans, decisions, rules, receipts and filed shifts, and keep private what belongs to each
-person: raw evidence, private messages, STOP, leases, watchman files and the runtime's own folders.
+(section 3). With sharing, run `ns scaffold shared`: it writes the shipped `$NS/.gitignore` and
+`$NS/.gitattributes` and keeps either file the site already has. They let Git see the plans, decisions,
+rules, receipts and filed shifts, and keep private what belongs to each person: raw evidence, private
+messages, STOP, leases, watchman files and the runtime's own folders.
 They are the owner's files from then on. Take out a `.nightshift/`
 line Setup wrote to the repository's `.gitignore`, unless the records get a repository of their own in
 `$NS/`: shared once it has a remote, it works the same. The owner adds that remote, stages, commits and
@@ -180,6 +177,7 @@ that turn; do not ask a second round.
 
 | Line | Shipped value | Meaning |
 | --- | --- | --- |
+| Records folder | `.nightshift` | the folder that holds the project's records: a name in the project, or a path outside it; `records-folder.md` says how a change is applied |
 | Share through Git | no; with the site inside the repository, offer yes | the team sees the plans, decisions, rules, receipts and filed shifts through Git, under the shipped `.nightshift/.gitignore` the owner can edit; `ns share` changes it by category or path, with a preview first |
 | Receipts repo | no | a private backup: a local-only git repo inside `$NS/`, so every punch-list change has history; never pushed, never touches the project's history. Not offered when sharing |
 | Shift worktree | no | a shift composed in a conversation also works in its own git worktree and branch, as one started from a plan always does, so the owner's checkout and uncommitted edits stay untouched; show the proposed `shift.prepare` command beside it |
@@ -207,7 +205,7 @@ host gets one.
 
 Present the receipts repo neutrally: never describe the repo as recommended; the default is no.
 
-**Artifact mode** shows only the lines valid there: receipts repo, typical hours, execution,
+**Artifact mode** shows only the lines valid there: records folder, receipts repo, typical hours, execution,
 recovery and evidence. It persists `fast` and existing-tools without showing them: a notes folder
 has no repository toolchain to add, and repository-tool policies (`auto-add` and
 `review-missing`) are invalid there.
@@ -307,7 +305,7 @@ applied without an explicit yes.
 
 ## 7. Summarize
 
-Print where `.nightshift/` is, the work target or the chosen repositories, what was scaffolded, whether a receipts
+Print where the records folder is, the work target or the chosen repositories, what was scaffolded, whether a receipts
 repo was created, the gates that were written (or that none were), and the defaults now in
 `$NS/rules.json`. Close that summary with the one sentence that starts a shift, for example:
 say *"improve this project for 5 hours"*. Hunt composes it from the catalog and starts.

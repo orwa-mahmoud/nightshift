@@ -363,12 +363,12 @@ fn redraw(a: &Args) {
     let mut sites: Vec<Site> = site_of(a).into_iter().collect();
     if Scope::named(&a.scope) == Some(Scope::Person) {
         // With no list there is no other project to bring up to date.
-        let listed = nightshift_infra::projects::paths().unwrap_or_default();
+        let listed = nightshift_infra::projects::Listed::read().unwrap_or_default();
         let here = sites.first().map(|s| s.workspace().to_path_buf());
         sites.extend(
             listed
-                .iter()
-                .map(PathBuf::from)
+                .projects()
+                .map(|project| PathBuf::from(&project.path))
                 .filter(|p| here.as_ref() != Some(p))
                 .filter_map(|p| Site::open(&p, None).ok())
                 .filter(|s| s.state().root().is_dir()),

@@ -1,15 +1,19 @@
-import { appendFile, cp, mkdir, readFile, realpath, rename, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { appendFile, cp, mkdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { API_PATHS, HTTP_STATUS } from "../contracts/api.js";
-import type { ChatAttachment, ChatSessionSummary } from "../contracts/chat.js";
-import { CHAT_PATHS } from "../contracts/chat.js";
+import { API_PATHS, AUTH, HTTP_STATUS } from "../contracts/api.js";
+import type { ChatAttachment, ChatSessionSummary, QueueResponse } from "../contracts/chat.js";
+import { CHAT_PATHS, QUEUE_OPS } from "../contracts/chat.js";
+import { PERSON_CLICK_HEADER } from "../contracts/delegation.js";
 import { EVENT_TYPES } from "../contracts/events.js";
 import type { ProjectHistory } from "../contracts/history.js";
 import type { DecisionsResponse, PlansResponse } from "../contracts/plans.js";
 import { PLAN_PATHS } from "../contracts/plans.js";
-import type { ProjectsResponse } from "../contracts/projects.js";
+import type { ProjectRecords, ProjectsResponse, ProjectSummary, RecordsResponse, RecordsWay, SetupResponse } from "../contracts/projects.js";
+import { PROJECT_PATHS } from "../contracts/projects.js";
 import type { ShiftDetail, ShiftsResponse } from "../contracts/shifts.js";
 import { SHIFT_PATHS } from "../contracts/shifts.js";
 import { call, fakeAgentPath, nextEvent, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, WATCH_START_MS, type RunningServer } from "./support/server.js";
@@ -17,6 +21,14 @@ import { call, fakeAgentPath, nextEvent, pluginRoot, projectIdOf, registerProjec
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
 const RECEIPT = "shifts/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md";
 const LOG = "shifts/tidy-logs/runtime/shift-log.md";
+/** What the sample project's shift leaves while it is at work. */
+const AT_WORK = "shifts/tidy-logs/runtime/.shift-armed";
+const LINK = ".nightshift-link";
+const run = promisify(execFile);
+
+/** The folder at `path` as the app names it. */
+const shown = (path: string) => path.split(sep).join("/");
+const exists = (path: string) => stat(path).then(() => true, () => false);
 
 const PLACES: readonly { where: string; folder: string; inProject: string | null }[] = [
   { where: "under another name in the project", folder: "harbor/notes/night", inProject: "notes/night" },
@@ -39,11 +51,11 @@ describe.each(PLACES)("a project that keeps its records $where", ({ folder, inPr
     root = await realpath(await temporaryFolder("nightshift-elsewhere-"));
     project = join(root, "harbor");
     records = join(root, folder);
-    name = inProject ?? records.split(sep).join("/");
+    name = inProject ?? shown(records);
     await cp(harbor, project, { recursive: true });
     await mkdir(dirname(records), { recursive: true });
     await rename(join(project, ".nightshift"), records);
-    await writeFile(join(project, ".nightshift-link"), `${records}\n`);
+    await writeFile(join(project, LINK), `${records}\n`);
     await writeFile(join(dirname(records), "secret.md"), "# Not a record\n");
     const config = await registerProjects(root, [project]);
     app = await startServer({ HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot, ...(await fakeAgentPath(join(root, "bin"), "claude", join(root, "args.json"))) });
@@ -56,7 +68,7 @@ describe.each(PLACES)("a project that keeps its records $where", ({ folder, inPr
 
   it("shows its plans, shifts, decisions and history, and names the folder they are in", async () => {
     const { projects } = (await read(API_PATHS.projects)) as ProjectsResponse;
-    expect(projects).toMatchObject([{ path: project, records: name, state: "ready" }]);
+    expect(projects).toMatchObject([{ path: project, records: { folder: shown(records), name, chosenBy: "link", other: null, before: [], trouble: null }, state: "ready" }]);
 
     const { plans } = (await read(PLAN_PATHS.plans)) as PlansResponse;
     expect(plans.map((plan) => plan.path)).toEqual([`${name}/plans/label-the-folders/punch-list.md`, `${name}/plans/retry-a-failed-export/punch-list.md`]);
@@ -88,7 +100,7 @@ describe.each(PLACES)("a project that keeps its records $where", ({ folder, inPr
       expect(attached.status, path).toBe(HTTP_STATUS.created);
       expect((await attached.json()) as ChatAttachment).toMatchObject({ kind: "record", name: "01-drop-empty-log-lines-t1dy.md", present: true });
     }
-    const beside = join(dirname(records), "secret.md").split(sep).join("/");
+    const beside = shown(join(dirname(records), "secret.md"));
     for (const path of ["../secret.md", ".nightshift/../secret.md", `${name}/../secret.md`, beside]) {
       expect((await openFile(path)).status, path).toBe(HTTP_STATUS.notFound);
       expect((await attach(path)).status, path).toBe(HTTP_STATUS.notFound);
@@ -104,5 +116,186 @@ describe.each(PLACES)("a project that keeps its records $where", ({ folder, inPr
     changed.close();
     expect(await moment.event).toMatchObject({ projectId: projectIdOf(project), shiftId: "tidy-logs", event: { kind: "revival" } });
     moment.close();
+  });
+});
+
+describe("the folder a project keeps its records in, from the app", () => {
+  let root: string;
+  let project: string;
+  let app: RunningServer;
+
+  const start = async () => {
+    const config = await registerProjects(root, [project]);
+    app = await startServer({ HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot, ...(await fakeAgentPath(join(root, "bin"), "claude", join(root, "args.json"))) });
+  };
+  const listed = async (): Promise<ProjectSummary> => {
+    const { projects } = (await (await call(app, API_PATHS.projects)).json()) as ProjectsResponse;
+    const [only] = projects;
+    if (only === undefined) throw new Error("the project is not listed");
+    return only;
+  };
+  const recordsOf = (summary: ProjectSummary): ProjectRecords => {
+    if (typeof summary.records !== "object") throw new Error("the core does not say where the records are");
+    return summary.records;
+  };
+  const plans = async () => {
+    const answer = (await (await call(app, PLAN_PATHS.plans.replace(":projectId", projectIdOf(project)))).json()) as PlansResponse;
+    return answer.plans.map((plan) => plan.path);
+  };
+  const change = async (way: RecordsWay, folder: string, apply: boolean) =>
+    (await (await call(app, PROJECT_PATHS.records, { projectId: projectIdOf(project), way, folder, apply })).json()) as RecordsResponse;
+
+  beforeEach(async () => {
+    root = await realpath(await temporaryFolder("nightshift-rehome-"));
+    project = join(root, "harbor");
+  });
+
+  afterEach(async () => {
+    await app.close();
+    await removeFolder(root);
+  });
+
+  describe("of a project with records", () => {
+    const [labels, retry] = ["plans/label-the-folders/punch-list.md", "plans/retry-a-failed-export/punch-list.md"];
+
+    beforeEach(async () => {
+      await cp(harbor, project, { recursive: true });
+      await rm(join(project, ".nightshift", AT_WORK));
+      await start();
+    });
+
+    it("says what a move does and changes nothing, then moves the records under an open screen", async () => {
+      const preview = await change("move", "night-notes", false);
+      expect(preview, preview.said).toMatchObject({ able: true, done: false, from: shown(join(project, ".nightshift")), to: shown(join(project, "night-notes")) });
+      expect(await listed()).toMatchObject({ state: "ready", records: { name: ".nightshift", chosenBy: "default" } });
+      expect(await exists(join(project, "night-notes"))).toBe(false);
+
+      const heard = await nextEvent(app, (event) => event.type === EVENT_TYPES.recordsChanged && event.paths.includes("night-notes"));
+      await new Promise((resolve) => setTimeout(resolve, WATCH_START_MS));
+      const moved = await change("move", "night-notes", true);
+      expect(moved.done, moved.said).toBe(true);
+      expect(await heard.event).toMatchObject({ projectId: projectIdOf(project) });
+      heard.close();
+      expect(await listed()).toMatchObject({ state: "ready", records: { folder: shown(join(project, "night-notes")), name: "night-notes", chosenBy: "list", trouble: null } });
+      expect(await plans()).toEqual([`night-notes/${labels}`, `night-notes/${retry}`]);
+      expect(await exists(join(project, ".nightshift"))).toBe(false);
+    });
+
+    it("keeps a record attached to a waiting message once its folder has moved", async () => {
+      const session = (await (await call(app, CHAT_PATHS.sessions, { host: "claude", purpose: "plan", projectId: projectIdOf(project) })).json()) as ChatSessionSummary;
+      const attached = (await (await call(app, CHAT_PATHS.attachments(session.id), { record: "receipt", path: RECEIPT })).json()) as ChatAttachment;
+      const moved = await change("move", "night-notes", true);
+      expect(moved.done, moved.said).toBe(true);
+      const { queue } = (await (await call(app, CHAT_PATHS.queue(session.id), { op: QUEUE_OPS.add, text: "Read this.", attachments: [attached.id] })).json()) as QueueResponse;
+      expect(queue.messages.map((message) => message.attachments)).toMatchObject([[{ id: attached.id, present: true, path: join(project, "night-notes", RECEIPT) }]]);
+    });
+
+    it("starts fresh in another folder and goes back to the records it left", async () => {
+      const fresh = await change("fresh", "second", true);
+      expect(fresh.done, fresh.said).toBe(true);
+      expect(await listed()).toMatchObject({ state: "ready", records: { name: "second", before: [shown(join(project, ".nightshift"))] } });
+      expect(await plans()).toEqual([]);
+
+      const back = await change("use", shown(join(project, ".nightshift")), true);
+      expect(back.done, back.said).toBe(true);
+      expect(await listed()).toMatchObject({ state: "ready", records: { name: ".nightshift", before: [shown(join(project, "second"))] } });
+      expect(await plans()).toEqual([`.nightshift/${labels}`, `.nightshift/${retry}`]);
+    });
+
+    it("names the earlier folder to go back to when the one in use since is not there, and no move to finish", async () => {
+      expect((await change("fresh", "second", true)).done).toBe(true);
+      await rm(join(project, "second"), { recursive: true });
+      const first = shown(join(project, ".nightshift"));
+      expect(await listed()).toMatchObject({ state: "records-gone", records: { folder: shown(join(project, "second")), before: [first], trouble: { kind: "gone", left: null } } });
+
+      const back = await change("use", first, true);
+      expect(back.done, back.said).toBe(true);
+      expect(await listed()).toMatchObject({ state: "ready", records: { name: ".nightshift", before: [], trouble: null } });
+    });
+
+    it("names what speaks against a folder, for a page to word, and changes nothing", async () => {
+      const own = await change("fresh", ".", false);
+      expect(own).toMatchObject({ able: false, done: false, atWork: [], why: { key: "recordsNeedOwnFolder", values: { folder: shown(project) } } });
+      const missing = await change("use", "not-there", true);
+      expect(missing).toMatchObject({ able: false, done: false, why: { key: "recordsFolderMissing", values: { folder: shown(join(project, "not-there")) } } });
+      expect((await change("move", "night-notes", false)).why).toBeNull();
+    });
+
+    it("names the shift at work that a change waits for, and leaves the records where they are", async () => {
+      await writeFile(join(project, ".nightshift", AT_WORK), "");
+      const refused = await change("move", "night-notes", true);
+      expect(refused).toMatchObject({ able: false, done: false, atWork: ["tidy-logs"] });
+      expect(refused.said).not.toBe("");
+      expect(recordsOf(await listed()).name).toBe(".nightshift");
+      expect(await exists(join(project, "night-notes"))).toBe(false);
+    });
+  });
+
+  it("says which folder a clone's link leads to when it is not there, and sets that one up and no other", async () => {
+    await mkdir(project, { recursive: true });
+    await writeFile(join(project, LINK), "night-notes\n");
+    await start();
+    const before = await listed();
+    expect(before.state).toBe("records-gone");
+    expect(recordsOf(before)).toMatchObject({ folder: shown(join(project, "night-notes")), chosenBy: "link", trouble: { kind: "gone", left: null } });
+
+    const answer = (await (await call(app, PROJECT_PATHS.setup, { projectId: projectIdOf(project) })).json()) as SetupResponse;
+    expect(answer.done, answer.said).toBe(true);
+    expect(answer.project).toMatchObject({ state: "ready", records: { name: "night-notes" } });
+    expect(await exists(join(project, "night-notes", "state-version"))).toBe(true);
+    expect(await exists(join(project, ".nightshift"))).toBe(false);
+  });
+
+  it("sets a project up with its records in the folder the setup screen names", async () => {
+    await mkdir(project, { recursive: true });
+    await start();
+    const kept = join(root, "kept", "harbor");
+    const answer = (await (await call(app, PROJECT_PATHS.setup, { projectId: projectIdOf(project), recordsFolder: "~/kept/harbor" })).json()) as SetupResponse;
+    expect(answer.done, answer.said).toBe(true);
+    expect(answer.project).toMatchObject({ state: "ready", records: { folder: shown(kept) } });
+    expect(await exists(join(kept, "state-version"))).toBe(true);
+    expect(await exists(join(project, ".nightshift"))).toBe(false);
+  });
+
+  it("uses the folder a link that came through Git leads to once the person accepts that folder", async () => {
+    const outside = join(root, "shared", "harbor");
+    await cp(join(harbor, ".nightshift"), outside, { recursive: true });
+    await mkdir(project, { recursive: true });
+    await writeFile(join(project, LINK), "../shared/harbor\n");
+    await run("git", ["init", "-q"], { cwd: project });
+    await run("git", ["add", LINK], { cwd: project });
+    await start();
+    const waiting = await listed();
+    expect(waiting).toMatchObject({ state: "link-waits", records: { folder: shown(outside), trouble: { kind: "unaccepted" } } });
+
+    const accept = (folder: string, headers: Record<string, string>) =>
+      fetch(`${app.url}${PROJECT_PATHS.acceptLink}`, {
+        method: "POST",
+        headers: { [AUTH.headerName]: app.key, "content-type": "application/json", ...headers },
+        body: JSON.stringify({ projectId: projectIdOf(project), folder }),
+      });
+    const byPerson = { [PERSON_CLICK_HEADER]: "1", "sec-fetch-site": "same-origin" };
+    expect((await accept(shown(outside), {})).status).toBe(HTTP_STATUS.forbidden);
+    // The link was changed since the person looked: what they said yes to is not what it leads to.
+    expect((await accept(shown(join(root, "shared", "other")), byPerson)).status).toBe(HTTP_STATUS.conflict);
+    expect((await listed()).state).toBe("link-waits");
+
+    expect((await accept(shown(outside), byPerson)).status, app.log()).toBe(HTTP_STATUS.ok);
+    expect(await listed()).toMatchObject({ state: "ready", records: { folder: shown(outside), trouble: null } });
+  });
+
+  it("tells an open screen when the folder a project waits for is there again", async () => {
+    const [kept, aside] = [join(root, "kept", "harbor"), join(root, "kept", "aside")];
+    await cp(join(harbor, ".nightshift"), aside, { recursive: true });
+    await mkdir(project, { recursive: true });
+    await writeFile(join(project, LINK), `${kept}\n`);
+    await start();
+    expect((await listed()).state).toBe("records-gone");
+    const heard = await nextEvent(app, (event) => event.type === EVENT_TYPES.projectsChanged);
+    await new Promise((resolve) => setTimeout(resolve, WATCH_START_MS));
+    await rename(aside, kept);
+    await heard.event;
+    heard.close();
+    expect((await listed()).state).toBe("ready");
   });
 });

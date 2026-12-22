@@ -19,6 +19,7 @@ use regex::Regex;
 use serde_json::Value;
 
 use crate::evidence::glob;
+use crate::projects::{list_file, LIST_FILE};
 use crate::site::Site;
 
 /// The control files a shift guards, by layout key.
@@ -39,6 +40,8 @@ pub const CONTROL_KEYS: &[&str] = &[
 ];
 /// The folders a shift guards with everything in them, by layout key.
 const CONTROL_FOLDERS: [&str; 2] = ["item-sessions", "owner-requests"];
+/// The files that can say where a project keeps its records: its link, and the person's list.
+const POINTERS: [&str; 2] = [LINK_FILE, LIST_FILE];
 /// Tools that only read.
 pub const READONLY_TOOLS: &[&str] = &[
     "Read",
@@ -571,10 +574,12 @@ impl<'a> Guard<'a> {
         if let Some(left) = &elsewhere.left {
             self.site_control(left, &mut c);
         }
-        // Without the link the project has no records to guard.
-        let link = self.site.workspace().join(LINK_FILE);
-        if let Some(canon) = self.canon(&link.display().to_string()) {
-            c.files.push((LINK_FILE.to_owned(), canon));
+        // Without the file that names them the project has no records to guard.
+        let link = Some(self.site.workspace().join(LINK_FILE));
+        for (name, file) in POINTERS.into_iter().zip([link, list_file()]) {
+            if let Some(canon) = file.and_then(|f| self.canon(&f.display().to_string())) {
+                c.files.push((name.to_owned(), canon));
+            }
         }
         c
     }
@@ -671,7 +676,7 @@ impl<'a> Guard<'a> {
     fn control_prefilter(&self, cmd: &str) -> bool {
         CONTROL_PREFILTER.is_match(cmd)
             || (self.control_dir_word_in(cmd) && DELETE_VERB.is_match(cmd))
-            || (self.elsewhere.is_some() && cmd.contains(LINK_FILE))
+            || (self.elsewhere.is_some() && POINTERS.iter().any(|name| cmd.contains(name)))
     }
 
     fn candidate_hits(&self, cand: &str, full: &str) -> bool {

@@ -6,6 +6,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
+use nightshift_domain::layout::SHIFTS_FOLDER;
 use nightshift_domain::punch::{list_changes, list_view};
 
 use crate::site::Site;
@@ -34,6 +35,35 @@ pub fn settle(site: &Site) {
     if let Err(e) = kept {
         eprintln!("ns: {} was not written: {e}", seen.display());
     }
+}
+
+/// Let `write` write the paths in the record `rel`, named from the records folder, another way, and
+/// answer whether it changed it. When that is the punch list of a shift whose list is followed,
+/// what else changed in it is told first, and its paths written another way are no change of what
+/// it asks.
+///
+/// # Errors
+/// What `write` answers.
+pub fn rewriting_paths<E>(
+    site: &Site,
+    rel: &str,
+    write: impl FnOnce() -> Result<bool, E>,
+) -> Result<bool, E> {
+    let shift = rel
+        .strip_prefix(SHIFTS_FOLDER)
+        .and_then(|below| below.strip_prefix('/')?.split_once('/'))
+        .map(|(shift, _)| site.for_shift(shift))
+        .filter(|shift| shift.path("punch-list") == Some(site.state().root().join(rel)))
+        .filter(|shift| shift.path("list-seen").is_some_and(|seen| seen.is_file()));
+    let Some(shift) = shift else {
+        return write();
+    };
+    let _ = note(&shift);
+    let changed = write()?;
+    if changed {
+        settle(&shift);
+    }
+    Ok(changed)
 }
 
 /// Note how the list moved since the recorded view. Returns whether anything moved; with no view

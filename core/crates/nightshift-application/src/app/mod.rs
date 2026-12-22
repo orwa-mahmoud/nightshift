@@ -34,6 +34,7 @@ pub mod plugin;
 pub mod profiles;
 pub mod projects;
 pub mod records;
+pub mod removal;
 pub mod retention;
 pub mod schedules;
 pub mod settings;

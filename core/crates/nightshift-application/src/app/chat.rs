@@ -458,6 +458,22 @@ impl Chat {
         self.with_store(|store| store.transcript(id))
     }
 
+    /// Name each session's project by the id it goes by now: a session begun in another folder of a
+    /// project is one of that project. Which character applies is looked at again with it.
+    ///
+    /// # Errors
+    /// The characters cannot be read.
+    pub fn follow_projects(&self) -> Result<(), ChatError> {
+        let ids = projects::Ids::read();
+        for l in self.lock().values_mut() {
+            let named = l.stored.summary.project_id.as_deref();
+            if let Some(now) = named.and_then(|id| ids.replaced(id)) {
+                l.stored.summary.project_id = Some(now);
+            }
+        }
+        self.refresh_characters()
+    }
+
     /// Load the sessions kept from earlier runs of the app; none has a running agent yet.
     ///
     /// # Errors
@@ -512,7 +528,7 @@ impl Chat {
                 l.thread.turn = turn;
             }
         }
-        self.refresh_characters()?;
+        self.follow_projects()?;
         // A message that was going out when the app last stopped is settled before anything else.
         self.settle_lines()?;
         self.look_at_left_open();
@@ -731,6 +747,7 @@ impl Chat {
         project: Option<String>,
         shift: Option<String>,
     ) -> Result<Summary, ChatError> {
+        let project = project.map(|id| projects::Ids::read().replaced(&id).unwrap_or(id));
         let (cwd, name) = match project.as_deref() {
             None => (self.own_folder()?, None),
             Some(id) => folder_for(Some(id)).ok_or_else(|| {

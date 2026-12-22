@@ -87,9 +87,15 @@ pub fn run(args: &[String]) -> u8 {
             return 2;
         }
     };
-    let site = workspace_root(&a.project)
+    let workspace = match workspace_root(&a.project) {
+        Ok(root) => root,
+        Err(e) => {
+            eprintln!("conversation: {e}");
+            return 1;
+        }
+    };
+    let site = Site::open(&workspace, None)
         .ok()
-        .and_then(|w| Site::open(&w, None).ok())
         .filter(|s| s.state().root().is_dir());
     let Some(site) = site else {
         eprintln!(

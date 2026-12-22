@@ -31,8 +31,7 @@ fn parse(args: &[String]) -> Result<Site, String> {
         *slot = Some(rest.next().ok_or_else(|| format!("{flag} needs a value"))?);
     }
     let project = project.map_or_else(super::host_project, PathBuf::from);
-    let workspace =
-        workspace_root(&project).map_err(|_| format!("no workspace at {}", project.display()))?;
+    let workspace = workspace_root(&project).map_err(|e| e.to_string())?;
     Site::choose(&workspace, named.cloned())
 }
 

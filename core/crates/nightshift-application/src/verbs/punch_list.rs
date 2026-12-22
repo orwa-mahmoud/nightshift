@@ -11,7 +11,7 @@ use nightshift_domain::shift_choices::Checks;
 use nightshift_infra::pulse::checks::checks_of;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::workspace::{invalid_link, workspace_root, LINK_FILE};
+use nightshift_infra::workspace::workspace_root;
 
 const USAGE: &str = include_str!("../../usage/punch-list.txt");
 
@@ -59,14 +59,13 @@ pub fn run(args: &[String]) -> u8 {
         eprintln!("punch-list: cannot cd to {}", project.display());
         return 1;
     };
-    let mut workspace = host.clone();
-    if fs::symlink_metadata(host.join(LINK_FILE)).is_ok() {
-        let Ok(root) = workspace_root(&host) else {
-            eprintln!("punch-list: {}", invalid_link());
+    let workspace = match workspace_root(&host) {
+        Ok(root) => root,
+        Err(e) => {
+            eprintln!("punch-list: {e}");
             return 2;
-        };
-        workspace = root;
-    }
+        }
+    };
     let site = match Site::open(&workspace, super::named_shift()) {
         Ok(site) => site,
         Err(error) => {

@@ -1,7 +1,12 @@
+/** How long after the last key something a person types is looked up, in milliseconds. */
+export const CHECK_AFTER_MS = 250;
+
 /** Every key the query cache uses, so a live event can mark exactly what it changed as stale. */
 export const QUERY_KEYS = {
   projects: ["projects"],
   projectsOverview: ["projects", "overview"],
+  /** What deleting a project's Nightshift files takes. */
+  removal: (projectId: string) => ["projects", projectId, "removal"] as const,
   plugin: ["plugin"],
   settings: ["settings"],
   person: ["settings", "person"],
@@ -65,6 +70,8 @@ export const QUERY_KEYS = {
   timeline: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "timeline"] as const,
   computerUse: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "computer-use"] as const,
   chatSessions: ["chat", "sessions"],
+  /** Every folder read so far, which says of each whether it is on the list. */
+  everyFolder: ["folders"],
   folders: (path: string | null) => ["folders", path ?? "~"] as const,
   foundProjects: ["projects", "found"],
   chatSession: (sessionId: string) => ["chat", "sessions", sessionId] as const,

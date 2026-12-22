@@ -47,6 +47,7 @@
     "addProject": "添加项目",
     "setupProject": "设置项目",
     "removeProject": "从列表中移除项目",
+    "changeRecordsFolder": "更改项目存放记录的文件夹",
     "cleanUp": "清理旧文件",
     "exportHistory": "导出历史",
     "restoreHistory": "恢复历史",
@@ -133,7 +134,11 @@
     "names": "仓库",
     "kind": "类型",
     "effort": "推理强度",
-    "character": "角色"
+    "character": "角色",
+    "way": "将发生什么",
+    "folder": "文件夹",
+    "shareLink": "共享",
+    "recordsFolder": "存放记录的文件夹"
   },
   "by": {
     "label": "允许者",

@@ -23,7 +23,7 @@ and hook from `core/crates/ns/tests/fixtures/shell/`: what each prints, exits wi
 | Permission preflight and parking | `core/crates/nightshift-application/src/verbs/preflight_needs.rs`, `core/crates/nightshift-application/src/verbs/park_needs.rs` | `core/crates/ns/tests/contract/preflight_needs.rs` |
 | Auto-add seatbelt | `core/crates/nightshift-application/src/verbs/provision.rs`, `core/crates/nightshift-infra/src/provision.rs` | `core/crates/ns/tests/contract/provision.rs`, `core/crates/ns/tests/contract/provision_diagnose.rs` |
 | State version and migration | `core/crates/nightshift-domain/src/migrate.rs`, `core/crates/nightshift-infra/src/migrate.rs`, `core/crates/nightshift-application/src/verbs/migrate_state.rs` | `core/crates/ns/tests/contract/migrate_state.rs` |
-| Stop, reset, purge, control | `core/crates/nightshift-infra/src/control.rs`, `core/crates/nightshift-application/src/verbs/stop_shift.rs` | `core/crates/ns/tests/contract/control.rs` |
+| Stop, reset, purge, control | `core/crates/nightshift-infra/src/control.rs`, `core/crates/nightshift-infra/src/purge.rs`, `core/crates/nightshift-application/src/verbs/stop_shift.rs` | `core/crates/ns/tests/contract/control.rs`, `core/crates/ns/tests/contract/purge.rs` |
 
 ## Evidence and receipts
 

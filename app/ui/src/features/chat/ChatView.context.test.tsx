@@ -72,6 +72,7 @@ describe("how much room a conversation has left, by its composer", () => {
       if (url === "/api/agents/claude") return Response.json(CLAUDE);
       if (url === "/api/agents/codex") return Response.json(CODEX);
       if (url === "/api/settings") return Response.json({ settings: { voice: DEFAULT_VOICE, contextThresholds: { amber: 60, red: 80 } }, hasOwnBackground: false });
+      if (url === "/api/projects") return Response.json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
       return Response.json(detail);
     });
   });

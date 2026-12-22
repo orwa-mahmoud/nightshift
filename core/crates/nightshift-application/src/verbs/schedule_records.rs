@@ -26,7 +26,7 @@ use nightshift_infra::lock::PidLock;
 use nightshift_infra::schedule_starts;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::workspace::{records_folder, records_name, workspace_root, LINK_FILE};
+use nightshift_infra::workspace::{records_folder, records_name, workspace_root};
 
 const COMMANDS: [&str; 7] = ["add", "list", "show", "change", "pause", "resume", "remove"];
 const VALUED: [&str; 37] = [
@@ -372,17 +372,7 @@ impl Ctx {
             .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
         let host = nightshift_infra::paths::resolved(&given)
             .map_err(|_| format!("cannot cd to {}", given.display()))?;
-        let link = host.join(LINK_FILE);
-        let ws = if link.exists() || link.is_symlink() {
-            workspace_root(&host).map_err(|_| {
-                format!(
-                    "invalid {LINK_FILE} at {} — Nightshift will not guess a workspace",
-                    host.display()
-                )
-            })?
-        } else {
-            host
-        };
+        let ws = workspace_root(&host).map_err(|e| e.to_string())?;
         self.ws = Some(ws.clone());
         Ok(ws)
     }

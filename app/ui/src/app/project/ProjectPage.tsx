@@ -9,6 +9,7 @@ import { HistoryCleanup } from "@features/history/HistoryCleanup";
 import { HistoryPanel } from "@features/history/HistoryPanel";
 import { PlansPanel } from "@features/plans/PlansPanel";
 import { useProjectsNow } from "@features/projects/ProjectNow";
+import { RemoveProjectAction } from "@features/projects/RemoveProjectAction";
 import { ArchivePanel } from "@features/shifts/ArchivePanel";
 import { ShiftsPanel } from "@features/shifts/ShiftsPanel";
 import { Alert, Anchor, Button, Group, Stack, Text } from "@mantine/core";
@@ -32,6 +33,8 @@ import { useTranslation } from "react-i18next";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 import { PROJECT_STATES } from "@contracts/projects";
 import { OlderProject } from "@shared/projects/OlderProject";
+import { RecordsFolder } from "@shared/projects/RecordsFolder";
+import { RecordsTrouble } from "@shared/projects/RecordsTrouble";
 import { projectById, useProjects } from "@shared/projects/use-projects";
 
 const TAB_ICONS: Readonly<Record<ProjectTab, ReactNode>> = {
@@ -70,7 +73,7 @@ const ProjectHistory = ({ projectId }: Readonly<{ projectId: string }>) => {
 };
 
 /** One project: its shifts, plans, drafts, decisions, open findings, archive, history, health and settings, one view at a time; its catalogs have a page of their own. */
-export const ProjectPage = () => {
+const OpenProject = () => {
   const { t } = useTranslation();
   const { projectId = "" } = useParams();
   const navigate = useNavigate();
@@ -79,6 +82,8 @@ export const ProjectPage = () => {
   const tab: ProjectTab = isProjectTab(requested) ? requested : "shifts";
   const projects = useProjects();
   const project = projectById(projects.data, projectId);
+  // A project added a moment ago is on the list only once it is read again.
+  const isLookedFor = project === undefined && projects.isFetching;
   const show = (next: ProjectTab) => {
     setSearch(
       (current) => {
@@ -121,7 +126,7 @@ export const ProjectPage = () => {
       descriptor: {
         key: "project.tab",
         kind: ACTION_KINDS.navigate,
-        description: "Show one part of the open project: its shifts (those not filed yet), plans, drafts, decisions, open findings, archive of filed shifts, history or health. Its catalogs open on the catalogs page.",
+        description: "Show one part of the open project: its shifts (those not filed yet), plans, drafts, decisions, open findings, archive of filed shifts, history, health or settings. Its catalogs open on the catalogs page.",
         arguments: {
           type: "object",
           properties: { tab: { type: "string", enum: [...PROJECT_TABS], description: "The part to show." } },
@@ -155,17 +160,28 @@ export const ProjectPage = () => {
   );
 
   const heading = project !== undefined && (
-    <PageHeading
-      name={project.name}
-      trail={[{ label: t("nav.projects"), to: PROJECTS_LIST_PATH }]}
-      info={<span dir="ltr" style={{ fontFamily: "var(--mantine-font-family-monospace)" }}>{project.path}</span>}
-    />
+    <>
+      <PageHeading
+        name={project.name}
+        trail={[{ label: t("nav.projects"), to: PROJECTS_LIST_PATH }]}
+        info={<span dir="ltr" style={{ fontFamily: "var(--mantine-font-family-monospace)" }}>{project.path}</span>}
+      />
+      <RemoveProjectAction project={project} />
+    </>
   );
   if (project?.state === PROJECT_STATES.older) {
     return (
       <Stack gap="lg">
         {heading}
         <OlderProject project={project} />
+      </Stack>
+    );
+  }
+  if (project?.state === PROJECT_STATES.recordsGone || project?.state === PROJECT_STATES.linkWaits) {
+    return (
+      <Stack gap="lg">
+        {heading}
+        <RecordsTrouble project={project} />
       </Stack>
     );
   }
@@ -198,7 +214,7 @@ export const ProjectPage = () => {
   // A saved link to the project's old catalogs tab opens the catalogs page.
   if (requested === FORMER_CATALOGS_TAB) return <Navigate to={CATALOGS_PAGE_PATHS.all} replace />;
   return (
-    <QueryState isPending={projects.isPending} error={projects.error} hasData={projects.data !== undefined} onRetry={() => void projects.refetch()}>
+    <QueryState isPending={projects.isPending || isLookedFor} error={projects.error} hasData={projects.data !== undefined && !isLookedFor} onRetry={() => void projects.refetch()}>
       {project === undefined ? (
         <NotFound message={t("project.missing")} />
       ) : (
@@ -240,3 +256,6 @@ export const ProjectPage = () => {
     </QueryState>
   );
 };
+
+/** One project's page, with the dialog that changes where it keeps its records. */
+export const ProjectPage = () => <RecordsFolder><OpenProject /></RecordsFolder>;

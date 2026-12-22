@@ -1,3 +1,4 @@
+import { classNames } from "@core/class-names";
 import { NAMESPACES } from "@core/constants";
 import { inOwnOrder } from "@core/direction";
 import { SESSIONS_PAGE_PATHS } from "@features/chat/paths";
@@ -24,13 +25,13 @@ export const ApprovalNotice = () => {
   const waiting = useWaitingSessions().filter((id) => id !== shown);
   const [first] = waiting;
   if (first === undefined) return null;
-  const title = sessions.data?.sessions.find((session) => session.id === first)?.title ?? "";
+  const title = sessions.data?.sessions.find((session) => session.id === first)?.title;
   return (
-    <Paper role="status" className={`${surfaces.glass ?? ""} ${classes.notice ?? ""}`} px="md" py="xs" radius="xl" data-at={shown === null ? "foot" : "top"} data-testid="approval-notice">
+    <Paper role="status" className={classNames(surfaces.glass, classes.notice)} px="md" py="xs" radius="xl" data-at={shown === null ? "foot" : "top"} data-testid="approval-notice">
       <Group gap="sm" wrap="nowrap">
         <IconMessageQuestion size={18} aria-hidden style={{ flex: "none" }} />
         <Text size="sm" truncate style={{ minWidth: 0 }}>
-          {waiting.length === 1 ? t("notice.one", { title: inOwnOrder(title) }) : t("notice.many", { count: waiting.length })}
+          {waiting.length === 1 && title !== undefined ? t("notice.one", { title: inOwnOrder(title) }) : t("notice.many", { count: waiting.length })}
         </Text>
         <Button size="compact-sm" style={{ flex: "none" }} onClick={() => { panel.open({ sessionId: first }); }}>
           {t("notice.open")}

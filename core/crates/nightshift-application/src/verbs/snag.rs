@@ -115,9 +115,15 @@ pub fn run(args: &[String]) -> u8 {
         }
     };
     let project = a.project.clone().unwrap_or_else(super::host_project);
-    let site = workspace_root(&project)
+    let workspace = match workspace_root(&project) {
+        Ok(root) => root,
+        Err(e) => {
+            let (what, repair) = super::unusable(&e);
+            return super::refuse(&what, Some(&repair));
+        }
+    };
+    let site = Site::open(&workspace, None)
         .ok()
-        .and_then(|w| Site::open(&w, None).ok())
         .filter(|s| s.state().root().is_dir());
     let Some(site) = site else {
         return super::refuse(

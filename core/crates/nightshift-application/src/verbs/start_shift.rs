@@ -844,12 +844,10 @@ fn opening(o: &Opts) -> Result<Site, u8> {
             ));
         }
     }
-    let Ok(ws) = workspace::workspace_root(&o.project) else {
-        return Err(super::refuse(
-            &format!("workspace no workspace at {}", o.project.display()),
-            Some("run Setup in the project first"),
-        ));
-    };
+    let ws = workspace::workspace_root(&o.project).map_err(|e| {
+        let (what, repair) = super::unusable(&e);
+        super::refuse(&what, Some(&repair))
+    })?;
     let ns = workspace::records_folder(&ws);
     let link = fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink());
     let site = (!link && ns.is_dir())

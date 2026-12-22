@@ -110,7 +110,7 @@ fn name(o: &Opts) -> Result<(), u8> {
         1
     };
     let site = workspace_root(&o.project)
-        .map_err(|_| format!("no workspace at {}", o.project.display()))
+        .map_err(|e| e.to_string())
         .and_then(|workspace| Site::choose(&workspace, o.shift.clone()))
         .map_err(failed)?;
     let own = checkouts::recorded(&site).map_err(failed)?;
