@@ -916,6 +916,15 @@ impl Councils {
                     )
                 })
             })?;
+        if let Err(why) = self.plans.read(&council.project, council.plan_name()) {
+            eprintln!(
+                "ns ui: the plan of the planning council {id} could not be read to decide on it: {why}"
+            );
+            return Err(CouncilError::Invalid(
+                "the plan this council works on no longer waits: it was started, moved or deleted, so there is no record to put the decision on"
+                    .to_owned(),
+            ));
+        }
         let mut positions: Vec<String> = Vec::new();
         for m in &council.members {
             let latest = council.entries.iter().rev().find_map(|(e, _)| match e {

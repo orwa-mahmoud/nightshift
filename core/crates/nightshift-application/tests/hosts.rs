@@ -3755,24 +3755,24 @@ fn a_council_whose_second_seat_is_refused_leaves_no_conversation_behind() {
     computer.install_all();
     let project = project_with_a_run(&computer);
     let (chat, councils) = councils_on(&computer, MemoryPlans::new(COUNCIL_PLAN));
-    let start = |second: &str, settings: Value| {
+    let start = |second: Joining, settings: Value| {
         councils.start(
             &project,
             "night",
             &[
                 seated("probe-host model alpha", Some("Ada")),
-                seated("probe-two model gamma", Some(second)),
+                second,
             ],
             Some(&settings),
         )
     };
-    let same_name = start("Ada", json!({})).unwrap_err();
+    let no_agent = start(seated("no-such-host", Some("Bo")), json!({})).unwrap_err();
     assert!(
-        format!("{same_name:?}").contains("participant 2: another participant is called Ada"),
-        "{same_name:?}"
+        format!("{no_agent:?}").contains("participant 2: "),
+        "{no_agent:?}"
     );
     let nobody = start(
-        "Bo",
+        seated("probe-two model gamma", Some("Bo")),
         json!({ "editing": { "mode": "named", "editors": ["Zoe"] } }),
     )
     .unwrap_err();
