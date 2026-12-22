@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::ask::{self, Card};
 use nightshift_domain::{decision, draft, naming, plan, punch, record};
 use nightshift_infra::clock::{epoch_now, local_now, Precision};
-use nightshift_infra::labels::{Labels, PRIORITIES, TAGS};
+use nightshift_infra::labels::{self, PRIORITIES, TAGS};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::paths::relative;
 use nightshift_infra::plans::start_named;
@@ -317,9 +317,10 @@ fn label(c: &Call) -> u8 {
         (decision::TAGS, TAGS, &c.tags),
     ] {
         let Some(said) = said else { continue };
-        let keys = match keys_of(&site, catalog, said) {
+        let carried = decision::tags_of(&record::get(&text, field));
+        let keys = match labels::named(&site, catalog, said, &carried) {
             Ok(keys) => keys,
-            Err(code) => return code,
+            Err((what, repair)) => return refuse(&what, &repair),
         };
         if field == decision::PRIORITY && keys.len() > 1 {
             return usage_error("a decision has one priority");
@@ -347,22 +348,6 @@ fn label(c: &Call) -> u8 {
     }
     println!("ok label {}", c.id);
     0
-}
-
-/// The keys `said` names in `catalog`, or the refusal that lists what it holds.
-fn keys_of(site: &Site, catalog: &str, said: &str) -> Result<Vec<String>, u8> {
-    let labels = Labels::of(Some(site), catalog);
-    decision::tags_of(said)
-        .iter()
-        .map(|one| {
-            labels.key_of(one).map(str::to_owned).ok_or_else(|| {
-                refuse(
-                    &format!("{one} is none of the {catalog}"),
-                    &format!("use one of: {}", labels.offered().join(", ")),
-                )
-            })
-        })
-        .collect()
 }
 
 /// What takes the question up after an answer that leaves it for later, as the answer's own words:

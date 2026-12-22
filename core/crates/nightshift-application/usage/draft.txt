@@ -30,7 +30,8 @@ drop    closes a draft and keeps its file, with the reason.
 reopen  puts a planned or dropped one back on the list. One that is still an open item of the plan
         that took it is refused: take the item out of the plan first.
 
-A priority or a tag is the key or the name ns catalog-index --catalog priorities (or tags) lists.
+A priority or a tag is the key or the name ns catalog-index --catalog priorities (or tags) lists, or
+one the draft has already.
 
 Prints one verdict per line: `ok new ID PATH`, `ok set ID`, `ok plan ID ITEM PATH`, `ok drop ID`,
 `ok reopen ID`, or `refuse` followed by its `repair`.

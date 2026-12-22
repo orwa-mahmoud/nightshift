@@ -325,6 +325,22 @@ fn a_draft_goes_back_on_the_list_only_when_its_plan_no_longer_holds_its_item() {
 }
 
 #[test]
+fn a_tag_its_catalog_lost_stays_while_another_is_added() {
+    let place = Place::new("lost-tag");
+    place.file(
+        "staging/drafts/hash-the-tokens-hadj.md",
+        "---\nkind: draft\nstatus: open\ntags: night-owl\ncreated: 2026-12-01 09:00:00 (UTC+04:00)\n---\n# Hash the tokens\n",
+    );
+    place.done(&["draft", "set", "hadj", "--tags", "night-owl, Security"]);
+    assert!(place
+        .read("staging/drafts/hash-the-tokens-hadj.md")
+        .contains("tags: night-owl, security\n"));
+    let (code, out) = place.ns(&["draft", "set", "hadj", "--tags", "night-owl, day-owl"]);
+    assert_eq!(code, 1);
+    assert!(out.contains("day-owl is none of the tags"), "{out}");
+}
+
+#[test]
 fn drafts_go_straight_into_the_run_in_hand_when_asked() {
     let place = Place::new("in-hand");
     let id = place.draft(&["--title", "Fix the resolver"]);

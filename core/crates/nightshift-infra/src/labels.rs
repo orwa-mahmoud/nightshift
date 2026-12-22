@@ -2,6 +2,7 @@
 //! names, colours and order are the owner's; a record holds only the key.
 
 use nightshift_domain::catalog as cat;
+use nightshift_domain::decision::tags_of;
 
 use crate::catalog;
 use crate::site::Site;
@@ -106,6 +107,31 @@ impl Labels {
             .map(|l| l.key.as_str())
             .collect()
     }
+}
+
+/// The keys `said` names in the catalog `name`, parted by commas. One of `carried`, which the record
+/// holds already, stays whatever the catalog holds now.
+///
+/// # Errors
+/// What names no label, and the way on.
+pub fn named(
+    site: &Site,
+    name: &str,
+    said: &str,
+    carried: &[String],
+) -> Result<Vec<String>, (String, String)> {
+    let labels = Labels::of(Some(site), name);
+    tags_of(said)
+        .into_iter()
+        .map(|one| match labels.key_of(&one) {
+            Some(key) => Ok(key.to_owned()),
+            None if carried.contains(&one) => Ok(one),
+            None => Err((
+                format!("{one} is none of the {name}"),
+                format!("use one of: {}", labels.offered().join(", ")),
+            )),
+        })
+        .collect()
 }
 
 #[cfg(test)]
