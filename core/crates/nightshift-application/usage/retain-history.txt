@@ -11,18 +11,26 @@ summary of, whatever the policies say. One whose summary leaves out an item it c
 with the items named. Links from the condensed history keep no original; every other protection,
 pin and exclusion holds.
 
-  ns retain-history [--project DIR] [--condensed] [--json]
-  ns retain-history --apply --approve FINGERPRINT:PATH ... [--condensed] [--export DIR] [--json]
-  ns retain-history --export DIR [--approve FINGERPRINT:PATH ...] [--json]
+With --raw the candidates are the raw data inside the filed shifts, the biggest first: what the
+agents' programs printed, the event logs, the watchman's logs, and the screenshots and other
+evidence beside a receipt. The preview opens with what takes room. Receipts, lists, decisions and
+shift logs are written records and are never among them, and neither is evidence that holds a
+written page. A receipt that links to evidence is named beside it, since its link will lead nowhere.
+
+  ns retain-history [--project DIR] [--condensed | --raw] [--json]
+  ns retain-history --apply --approve FINGERPRINT:PATH ... [--condensed | --raw] [--export DIR] [--json]
+  ns retain-history --export DIR [--approve FINGERPRINT:PATH ...] [--condensed | --raw] [--json]
   ns retain-history --restore ARCHIVE [--json]
 
 --apply removes only the candidates named with --approve, as the preview prints them, while no
 shift is armed. Under the site lock each is judged again; one that changed, is protected now or is
 no longer eligible is skipped with its reason. Every removal, skip and already-missing candidate
-is recorded in the archive's retention log. Removal is local: it never runs git rm and never
-rewrites Git history, so tracked copies stay in history and in other clones.
---export writes the candidates to a .tar.gz with a SHA-256 manifest, reads it back and verifies
-it before it counts as an export; with --apply nothing is removed unless that export verifies.
+is recorded in the archive's retention log. Each candidate says whether it can come back: from a
+checked copy, by hand from a commit that holds it as it is now, or not at all. Removal is local: it
+never runs git rm and never rewrites Git history.
+--export writes the candidates to a .tar.gz with a SHA-256 manifest in a folder outside the
+workspace, reads it back and verifies it before it counts as an export; with --apply nothing is
+removed unless that export verifies.
 --restore checks an export against its manifest and puts its files back, never overwriting one.
 
 Exit: 0 done · 1 usage · 2 armed / refused · 3 a removal failed or an export or restore did not verify

@@ -76,6 +76,7 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
             "--apply" => asked.apply = true,
             "--json" => asked.json = true,
             "--condensed" => asked.basis = Basis::Condensed,
+            "--raw" => asked.basis = Basis::Raw,
             "-h" | "--help" => {
                 print!("{USAGE}");
                 return Err(1);
@@ -125,7 +126,7 @@ fn open_site(project: &Path) -> Result<Site, u8> {
         .map_err(|e| fail(&format!("the layout table cannot be read: {e}"), 2))
 }
 
-/// `ns retain-history [--project DIR] [--json] [--condensed] [--apply --approve FINGERPRINT:PATH ...]
+/// `ns retain-history [--project DIR] [--json] [--condensed | --raw] [--apply --approve FINGERPRINT:PATH ...]
 /// [--export DIR] [--restore ARCHIVE]`.
 pub fn run(args: &[String]) -> u8 {
     let asked = match parse(args) {
@@ -139,7 +140,7 @@ pub fn run(args: &[String]) -> u8 {
     if asked.restore.is_none() && !asked.apply && asked.export.is_none() {
         let preview = retention::preview(&site, asked.basis);
         if asked.json {
-            println!("{}", preview_json(&site, &preview));
+            println!("{}", preview_json(&site, &preview, asked.basis));
         } else {
             print_preview(&site, &preview, asked.basis);
         }
@@ -162,6 +163,32 @@ pub fn run(args: &[String]) -> u8 {
 
 fn abs(site: &Site, rel: &str) -> String {
     site.state().root().join(rel).display().to_string()
+}
+
+/// The candidates in the order they are offered: by path, and raw data the biggest first.
+fn offered(p: &Preview, basis: Basis) -> Vec<&Judged> {
+    let mut all: Vec<&Judged> = p.candidates().collect();
+    if basis == Basis::Raw {
+        all.sort_by_key(|j| std::cmp::Reverse(j.unit.bytes));
+    }
+    all
+}
+
+/// A size as a person reads it: `133.4 MB`, `512 bytes`.
+fn size(bytes: u64) -> String {
+    const STEP: u64 = 1_000;
+    let units = [
+        (STEP * STEP * STEP, "GB"),
+        (STEP * STEP, "MB"),
+        (STEP, "KB"),
+    ];
+    units.iter().find(|(unit, _)| bytes >= *unit).map_or_else(
+        || format!("{bytes} bytes"),
+        |(unit, name)| {
+            let tenths = bytes / (unit / 10);
+            format!("{}.{} {name}", tenths / 10, tenths % 10)
+        },
+    )
 }
 
 fn category_of(j: &Judged) -> &'static str {
@@ -190,12 +217,13 @@ fn candidate_json(site: &Site, p: &Preview, j: &Judged) -> Value {
         "tracked": !repos.is_empty(),
         "trackedIn": repos.iter().map(|r| r.name).collect::<Vec<_>>(),
         "collaborators": p.collaborators(&j.unit),
+        "recoverable": p.recoverable(&j.unit),
         "exported": held.is_some(),
         "exportedTo": held.map(|h| h.archive.clone()),
     })
 }
 
-fn preview_json(site: &Site, p: &Preview) -> Value {
+fn preview_json(site: &Site, p: &Preview, basis: Basis) -> Value {
     let s = &p.settings;
     let policies: Vec<Value> = s
         .policies
@@ -246,7 +274,8 @@ fn preview_json(site: &Site, p: &Preview) -> Value {
         },
         "problems": s.problems,
         "storage": storage,
-        "candidates": p.candidates().map(|j| candidate_json(site, p, j)).collect::<Vec<_>>(),
+        "room": p.room(site).iter().map(|(what, files, bytes)| json!({ "what": what, "files": files, "bytes": bytes })).collect::<Vec<_>>(),
+        "candidates": offered(p, basis).into_iter().map(|j| candidate_json(site, p, j)).collect::<Vec<_>>(),
         "protected": protected,
         "excluded": excluded,
         "skipped": p.skipped.iter().map(|(rel, reason)| json!({ "path": abs(site, rel), "reason": reason })).collect::<Vec<_>>(),
@@ -292,6 +321,12 @@ fn print_settings(site: &Site, p: &Preview) {
 fn print_preview(site: &Site, p: &Preview, basis: Basis) {
     let s = &p.settings;
     print_settings(site, p);
+    if basis == Basis::Raw {
+        println!("\nWhat takes room in the filed shifts, the biggest first");
+        for (what, files, bytes) in p.room(site) {
+            println!("  {:>10}  {files} file(s)  {what}", size(bytes));
+        }
+    }
     println!("\nStorage");
     for c in Category::ALL {
         let of: Vec<&Judged> = p.judged.iter().filter(|j| j.unit.category == c).collect();
@@ -303,11 +338,14 @@ fn print_preview(site: &Site, p: &Preview, basis: Basis) {
             of.iter().map(|j| j.unit.bytes).sum::<u64>()
         );
     }
-    let candidates: Vec<&Judged> = p.candidates().collect();
+    let candidates = offered(p, basis);
     println!();
     if candidates.is_empty() {
         println!("Eligible: none");
-        if s.policies
+        if basis == Basis::Raw {
+            println!("No filed shift holds raw data that can go; the written records stay.");
+        } else if s
+            .policies
             .iter()
             .all(|p| p.max_age_days == 0 && p.max_bytes == 0 && p.max_count == 0)
         {
@@ -333,9 +371,10 @@ fn print_preview(site: &Site, p: &Preview, basis: Basis) {
         let flag = match basis {
             Basis::Policies => "",
             Basis::Condensed => "--condensed ",
+            Basis::Raw => "--raw ",
         };
         println!("  ns retain-history {flag}--apply {}", approvals.join(" "));
-        println!("Add --export DIR to write them to a verified archive first.");
+        println!("Add --export DIR, a folder outside the workspace, to keep a copy: it is written and checked first, and nothing is removed unless the copy is whole.");
     }
 }
 
@@ -359,13 +398,7 @@ fn print_candidate(p: &Preview, j: &Judged) {
         println!("    linked from: {}", j.dependencies.join(" "));
     }
     println!("    git:        {}", p.collaborators(&j.unit));
-    println!(
-        "    recoverable: {}",
-        p.export_of(&j.unit).map_or_else(
-            || "no: not exported; removal cannot be undone from Nightshift".to_owned(),
-            |h| format!("yes: exported to {}", h.archive)
-        )
-    );
+    println!("    can come back: {}", p.recoverable(&j.unit));
 }
 
 fn print_kept(p: &Preview) {
@@ -474,10 +507,14 @@ fn print_applied(done: &Applied, approved: usize) {
         println!("failed\t{rel}\t{error}");
     }
     println!(
-        "removed {} of {approved} approved; skipped {}, failed {}; each is recorded in the retention log. Git history and other clones keep what they tracked.",
+        "removed {} of {approved} approved; skipped {}, failed {}; each is recorded in the retention log. {}",
         done.removed.iter().filter(|r| !r.3).count(),
         done.skipped.len(),
-        done.failed.len()
+        done.failed.len(),
+        done.exported.as_ref().filter(|e| !e.archive.is_empty()).map_or_else(
+            || "No copy was made, so what no commit and no earlier copy holds is gone for good.".to_owned(),
+            |e| format!("The checked copy is at {}; ns retain-history --restore brings it back.", e.archive)
+        )
     );
 }
 

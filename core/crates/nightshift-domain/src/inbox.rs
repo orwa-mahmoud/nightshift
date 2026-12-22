@@ -74,7 +74,7 @@ pub fn read_lot(text: &str) -> Inbox {
     read_with(
         text,
         Reader {
-            headed: true,
+            headed: Headed::Outside,
             ..Reader::default()
         },
     )
@@ -111,6 +111,18 @@ fn read_with(text: &str, mut reader: Reader) -> Inbox {
     reader.inbox
 }
 
+/// How a `### ` heading reads.
+#[derive(Default, PartialEq, Eq)]
+enum Headed {
+    /// As any other heading: it groups the entries below it.
+    #[default]
+    Groups,
+    /// It opens an entry, and none is being gathered under one.
+    Outside,
+    /// The entry being gathered stands under one.
+    Within,
+}
+
 /// A file being read line by line: the entry being gathered, whether a blank line just passed,
 /// and whether a paragraph is open.
 #[derive(Default)]
@@ -119,9 +131,7 @@ struct Reader {
     buf: Option<(usize, String)>,
     blank: bool,
     para: bool,
-    /// Whether a `### ` heading opens an entry, and whether the one being gathered has one.
-    headed: bool,
-    under_heading: bool,
+    headed: Headed,
 }
 
 impl Reader {
@@ -137,11 +147,11 @@ impl Reader {
             self.inbox.rule.get_or_insert(number);
             return;
         }
-        if self.headed && t.starts_with(HEADING) {
+        if self.headed != Headed::Groups && t.starts_with(HEADING) {
             self.flush();
             self.blank = false;
             self.buf = Some((number, line.to_owned()));
-            self.under_heading = true;
+            self.headed = Headed::Within;
             self.para = false;
             return;
         }
@@ -150,7 +160,7 @@ impl Reader {
             self.para = false;
             return;
         }
-        let goes_on = MARKER.is_match(&t) || t.starts_with(CLAUSE) || self.under_heading;
+        let goes_on = MARKER.is_match(&t) || t.starts_with(CLAUSE) || self.headed == Headed::Within;
         if self.buf.is_some() && goes_on {
             self.append(line);
             return;
@@ -175,7 +185,9 @@ impl Reader {
 
     /// Ends the entry being gathered.
     fn flush(&mut self) {
-        self.under_heading = false;
+        if self.headed == Headed::Within {
+            self.headed = Headed::Outside;
+        }
         if let Some((start, text)) = self.buf.take() {
             self.inbox.pieces.push(Piece::Entry { start, text });
         }

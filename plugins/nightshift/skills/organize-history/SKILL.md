@@ -16,8 +16,9 @@ the path of the record it came from. Organizing keeps every original: nothing is
 
 - **Organize History** (this skill) connects what the records say; it writes the two layers and
   keeps every original.
-- **History Cleanup** organizes exactly as this skill does, then deletes the condensed originals
-  on the owner's yes and records each deletion.
+- **History Cleanup** offers the raw data of filed shifts first, which is nearly all of their size.
+  When the owner asks for the records too, it organizes exactly as this skill does, then deletes the
+  condensed originals on the owner's yes and records each deletion.
 - **Archive** files a finished shift into its archive folder.
 - **Cleaner** (`ns clean`) removes leftovers of temporary files; it never touches records and never
   applies retention.

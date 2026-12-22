@@ -288,7 +288,7 @@ do. Everything defaults to keeping: `0` or no limit keeps indefinitely.
 
 | Key | Default | Values |
 |---|---|---|
-| `runtimeLogDays` | `0` | Whole days the logs the agent's host writes outside any shift are kept; today that is the log of scheduled starts. `NIGHTSHIFT_RETENTION_RUNTIME_LOG_DAYS` overrides it for a session |
+| `runtimeLogDays` | `0` | Whole days the logs programs write are kept: the log of scheduled starts, and in each filed shift what its agents' programs printed, its event log and its watchman's log. `NIGHTSHIFT_RETENTION_RUNTIME_LOG_DAYS` overrides it for a session |
 | `archiveDays` | `0` | Whole days a filed shift folder under the current `archive.root` is kept, counted from the shift's recorded end, else the date the folder is named for, else its last change. `NIGHTSHIFT_RETENTION_ARCHIVE_DAYS` overrides it for a session |
 | `policies` | none | More limits: `{ "category", "scope", "maxAgeDays", "maxBytes", "maxCount" }`. `category` is `filedShifts`, `runtimeLogs`, `evidence` (one item's evidence in a filed shift), `receipts` (one receipt in a filed shift) or `historyDetail` (one condensed-history file). `scope` is a path pattern under `.nightshift/`, `*` matching any run of characters. `maxBytes` and `maxCount` keep the newest items within the limit |
 | `exclude` | none | Path patterns no policy considers |

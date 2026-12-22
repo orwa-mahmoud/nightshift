@@ -11,8 +11,9 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::attestation::{ACTION_TARGET, DISPUTE};
 use nightshift_domain::events::Kind as EventKind;
 use nightshift_domain::layout::{
-    shifts, HISTORY_DELIVERY_FOLDER, HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER,
-    LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, LEGACY_HISTORY_INDEX_FILE, STATE_FOLDER,
+    shifts, AGENTS_FOLDER, HISTORY_DELIVERY_FOLDER, HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER,
+    LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, LEGACY_HISTORY_INDEX_FILE,
+    RECEIPTS_FOLDER, STATE_FOLDER,
 };
 use nightshift_domain::lifecycle::{Lifecycle, Writer};
 use nightshift_domain::punch::count_boxes;
@@ -232,9 +233,12 @@ fn filed_name(dir: &Path, name: &str) -> bool {
         return true;
     }
     if name.len() > 17 && date(&name[..10]) {
-        if let Some(n) = name[10..].strip_prefix("-shift-") {
-            return n.starts_with(|c: char| ('1'..='9').contains(&c))
-                && n.bytes().all(|b| b.is_ascii_digit());
+        let numbered = name[10..].strip_prefix("-shift-").is_some_and(|n| {
+            n.starts_with(|c: char| ('1'..='9').contains(&c))
+                && n.bytes().all(|b| b.is_ascii_digit())
+        });
+        if numbered {
+            return true;
         }
     }
     let claimed = |shift: &Path| is_plain_file(&shift.join(".shift-id"));
@@ -253,10 +257,72 @@ pub enum Basis {
     /// A delivery summary in the condensed history that can be checked against the filed shift's
     /// own list, whatever the policies say.
     Condensed,
+    /// What programs wrote while a filed shift was worked, whatever the policies say: it is nearly
+    /// all of an archive's size, and no written record is among it.
+    Raw,
 }
 
 /// What the rule that makes a condensed shift a candidate is called.
 const CONDENSED: &str = "condensed";
+/// What the rule that makes a filed shift's raw data a candidate is called.
+const RAW: &str = "raw";
+
+/// The logs programs wrote inside a filed shift, by the key of each, and what each is to a person.
+const RAW_LOGS: [(&str, &str); 3] = [
+    (
+        "worker-output",
+        "what an agent's program printed while it worked; its receipt says what came of it",
+    ),
+    (
+        "events",
+        "the event log a replay of the shift is drawn from; without it the shift cannot be replayed",
+    ),
+    (
+        "watchman-log",
+        "what the watchman printed while it looked after the shift",
+    ),
+];
+/// What the rest of a filed shift is to a person.
+const WRITTEN: &str =
+    "the written records: receipts, lists, decisions, shift logs and what the shift used";
+/// What a filed shift's evidence is to a person.
+const RAW_EVIDENCE: &str =
+    "files kept as evidence beside a receipt, such as screenshots and what a check printed";
+
+/// Whether the evidence `u` was filed beside a receipt and holds no page a person or an agent
+/// wrote: findings, notes and reports are written records.
+fn raw_evidence(u: &Unit) -> bool {
+    let beside_a_receipt = u
+        .path
+        .parent()
+        .and_then(Path::file_name)
+        .is_some_and(|n| n == RECEIPTS_FOLDER);
+    beside_a_receipt && !u.files.iter().any(|(rel, _, _)| has_extension(rel, "md"))
+}
+
+/// Why `u` is a candidate as raw data: it is part of a filed shift, and a program wrote it.
+fn raw_expiry(site: &Site, u: &Unit) -> Option<rules::Expiry> {
+    let said = match u.category {
+        Category::Evidence if raw_evidence(u) => RAW_EVIDENCE,
+        Category::RuntimeLogs => {
+            let (_, said) = RAW_LOGS.iter().find(|(key, _)| {
+                site.table()
+                    .rows()
+                    .iter()
+                    .filter(|row| row.key == *key)
+                    .filter_map(|row| row.path.rsplit('/').next())
+                    .any(|name| u.path.file_name().is_some_and(|n| n == name))
+            })?;
+            said
+        }
+        _ => return None,
+    };
+    u.shift.as_ref()?;
+    Some(rules::Expiry {
+        rules: vec![RAW.to_owned()],
+        reasons: vec![said.to_owned()],
+    })
+}
 
 /// Where the condensed history keeps its summaries and details, under the archive root `root`.
 fn condensed_folder(root: &Path) -> PathBuf {
@@ -463,6 +529,30 @@ fn grouped_shifts(dir: &Path) -> Vec<PathBuf> {
 /// holds: the newest row of the layout that names a present path there, a shift's own record
 /// directly in its folder, as it was live.
 fn filed_paths(site: &Site, dir: &Path, key: &str) -> Vec<PathBuf> {
+    let mut homes = grouped_shifts(dir);
+    homes.insert(0, dir.to_path_buf());
+    paths_in(site, &homes, key)
+}
+
+/// The folders of a filed shift that keep records laid out as a shift's: its own, each shift a
+/// group folder still holds, and each of their agents'.
+fn record_homes(dir: &Path) -> Vec<PathBuf> {
+    let mut homes = grouped_shifts(dir);
+    homes.insert(0, dir.to_path_buf());
+    let agents: Vec<PathBuf> = homes
+        .iter()
+        .flat_map(|home| {
+            [AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER].map(|name| sorted_entries(&home.join(name)))
+        })
+        .flatten()
+        .filter(|p| is_plain_folder(p))
+        .collect();
+    homes.extend(agents);
+    homes
+}
+
+/// Where a key resolves inside each of `homes`.
+fn paths_in(site: &Site, homes: &[PathBuf], key: &str) -> Vec<PathBuf> {
     let mut rows: Vec<&nightshift_domain::layout::Row> = site
         .table()
         .rows()
@@ -475,8 +565,8 @@ fn filed_paths(site: &Site, dir: &Path, key: &str) -> Vec<PathBuf> {
         .map(|r| nightshift_domain::layout::shift_tail(&r.path).unwrap_or(&r.path))
         .filter(|p| !p.contains('*'))
         .collect();
-    std::iter::once(dir.to_path_buf())
-        .chain(grouped_shifts(dir))
+    homes
+        .iter()
         .filter_map(|shift| {
             inside
                 .iter()
@@ -650,11 +740,13 @@ fn history_detail(ns: &Path, dir: &Path, out: &mut Vec<Unit>) {
     }
 }
 
-/// The evidence and receipts inside one filed shift, each its own item, as old as the shift.
+/// The evidence, the receipts and the logs inside one filed shift and its agents, each its own item,
+/// as old as the shift.
 fn parts_of(site: &Site, dir: &Path, shift: &Unit, indexes: &BTreeSet<String>) -> Vec<Unit> {
     let ns = site.state().root();
+    let homes = record_homes(dir);
     let mut found: Vec<(PathBuf, Category)> = Vec::new();
-    for folder in filed_paths(site, dir, "receipts")
+    for folder in paths_in(site, &homes, "receipts")
         .into_iter()
         .filter(|f| is_plain_folder(f))
     {
@@ -664,7 +756,15 @@ fn parts_of(site: &Site, dir: &Path, shift: &Unit, indexes: &BTreeSet<String>) -
                 .filter_map(|path| receipt_part(&path, indexes).map(|c| (path, c))),
         );
     }
-    for folder in filed_paths(site, dir, "evidence")
+    for (key, _) in RAW_LOGS {
+        found.extend(
+            paths_in(site, &homes, key)
+                .into_iter()
+                .filter(|log| is_plain_file(log) || is_plain_folder(log))
+                .map(|log| (log, Category::RuntimeLogs)),
+        );
+    }
+    for folder in paths_in(site, &homes, "evidence")
         .into_iter()
         .filter(|f| is_plain_folder(f))
     {
@@ -786,6 +886,8 @@ pub struct Repo {
     pub remote: bool,
     /// The files it tracks, under the state folder.
     pub files: BTreeSet<String>,
+    /// The ones among them its last commit holds as they are now: Git can give these back.
+    pub committed: BTreeSet<String>,
 }
 
 /// What Git tracks of the state folder: the receipts repository inside it, and the project's own.
@@ -803,18 +905,33 @@ fn repositories(site: &Site, problems: &mut Vec<String>) -> Vec<Repo> {
                 return;
             }
         };
-        let files: BTreeSet<String> = text
-            .split('\0')
-            .filter_map(|f| f.strip_prefix(prefix))
-            .filter(|f| !f.is_empty())
-            .map(str::to_owned)
-            .collect();
+        let named = |text: &str| -> BTreeSet<String> {
+            text.split('\0')
+                .filter_map(|f| f.strip_prefix(prefix))
+                .filter(|f| !f.is_empty())
+                .map(str::to_owned)
+                .collect()
+        };
+        let files = named(&text);
+        // With no commit yet, or none that can be compared with, Git holds nothing to give back.
+        let changed = [
+            "diff",
+            "--name-only",
+            "-z",
+            "--no-relative",
+            "HEAD",
+            "--",
+            pathspec,
+        ];
+        let committed = crate::git::read(root, &changed, usize::MAX)
+            .map_or_default(|(t, _)| files.difference(&named(&t)).cloned().collect());
         let remote = crate::git::read(root, &["remote"], usize::MAX)
             .is_ok_and(|(t, _)| !t.trim().is_empty());
         out.push(Repo {
             name,
             remote,
             files,
+            committed,
         });
     };
     if site
@@ -927,6 +1044,65 @@ impl Preview {
             })
             .collect::<Vec<_>>()
             .join("; ")
+    }
+
+    /// What takes room in the filed shifts, the biggest first: each kind of raw data, and the
+    /// written records, as what it is, its files and its bytes.
+    #[must_use]
+    pub fn room(&self, site: &Site) -> Vec<(String, usize, u64)> {
+        let mut kinds: Vec<(String, usize, u64)> = Vec::new();
+        let mut written = (0, 0);
+        for j in &self.judged {
+            let (files, bytes) = (j.unit.files.len(), j.unit.bytes);
+            if j.unit.category == Category::FiledShifts {
+                written = (written.0 + files, written.1 + bytes);
+            }
+            let Some(said) = raw_expiry(site, &j.unit).and_then(|e| e.reasons.into_iter().next())
+            else {
+                continue;
+            };
+            written = (written.0 - files, written.1 - bytes);
+            match kinds.iter_mut().find(|(kind, _, _)| *kind == said) {
+                Some(kind) => {
+                    kind.1 += files;
+                    kind.2 += bytes;
+                }
+                None => kinds.push((said, files, bytes)),
+            }
+        }
+        if written.0 > 0 {
+            kinds.push((WRITTEN.to_owned(), written.0, written.1));
+        }
+        kinds.sort_by_key(|(_, _, bytes)| std::cmp::Reverse(*bytes));
+        kinds
+    }
+
+    /// How many of the files of `unit` a commit holds as they are now.
+    #[must_use]
+    pub fn in_history(&self, unit: &Unit) -> usize {
+        unit.files
+            .iter()
+            .filter(|(rel, _, _)| self.repos.iter().any(|r| r.committed.contains(rel)))
+            .count()
+    }
+
+    /// Whether `unit` can be brought back once it is removed, and from where, in words a person
+    /// reads.
+    #[must_use]
+    pub fn recoverable(&self, unit: &Unit) -> String {
+        if let Some(held) = self.export_of(unit) {
+            return format!("yes: a checked copy is at {}", held.archive);
+        }
+        let (held, all) = (self.in_history(unit), unit.files.len());
+        if all > 0 && held == all {
+            return "only from a commit, by hand and for as long as Git keeps it".to_owned();
+        }
+        if held > 0 {
+            return format!(
+                "{held} of its {all} files only from a commit, by hand; the rest not at all"
+            );
+        }
+        "no: nothing else holds it, so it is gone for good unless a copy is made first".to_owned()
     }
 
     /// The verified export that holds `unit` as it is now.

@@ -729,7 +729,7 @@
         "runtimeLogDays": {
           "type": "integer",
           "minimum": 0,
-          "description": "Expire the historical logs the agent's host writes outside any shift (today the log of scheduled starts) once they are this many whole days old. 0 keeps forever."
+          "description": "Expire the logs programs write once they are this many whole days old: the log of scheduled starts, and in each filed shift what its agents' programs printed, its event log and its watchman's log. 0 keeps forever."
         },
         "archiveDays": {
           "type": "integer",

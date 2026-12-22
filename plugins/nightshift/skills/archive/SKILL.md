@@ -127,8 +127,12 @@ interactive session, run the apply line the preview prints, with an `--approve F
 each candidate the owner approved and no other. To keep a copy, add
 `--export <folder outside .nightshift>`; nothing is removed when the export does not verify, and
 `ns retain-history --restore <archive>` puts one back. If any shift is armed or the owner does not confirm,
-stop after the preview. Removal is local: it never runs `git rm` and never rewrites Git history, so a
-tracked copy stays in history and in every other clone.
+stop after the preview. Before asking, say what each candidate's "can come back" line says: from a checked
+copy, by hand from a commit, or not at all. Removal is local: it never runs `git rm` and never rewrites
+Git history.
+
+The raw data of filed shifts (what programs printed, event logs, screenshots) is Cleanup's to offer:
+`/nightshift:history-cleanup`.
 
 Never call `ns retain-history` from start, hooks, status, Doctor, recovery, Cleaner or Organize History.
 Never call `ns archive-receipts` from start, hooks, status, Doctor, or recovery. Never delete
