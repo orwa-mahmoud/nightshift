@@ -21,8 +21,9 @@
 /* The views in that glass show it through. */
 .plain { background: none; }
 
-/* Inside the page bar, which is glass already: a flat well. */
+/* Inside the page bar, which is glass already: a flat well, as wide as its views, so the bar can tell when they do not fit. */
 .bar {
+  flex: none;
   padding: 3px;
   border-radius: calc(12px * var(--app-corner-scale, 1));
   background: var(--bar-well);
@@ -50,6 +51,7 @@
 
 /* A name keeps its own room, so an icon on its own is as narrow as an icon. */
 .label:has(.name) { padding-inline: 8px; }
+.bar .label:has(.name) { padding-inline: 7px; }
 
 .name { padding-inline: 6px 4px; }
 
@@ -60,7 +62,11 @@
   white-space: nowrap;
 }
 
-/* On a phone the icons sit closer, so every view of a page fits beside the chosen one's name. */
+/* On a tablet and a phone the icons sit closer, so every view of a page fits beside the chosen one's name. */
+@media (max-width: 1100px) {
+  .bar .label:has(.name) { padding-inline: 4px; }
+}
+
 @media (max-width: 600px) {
   .bar .label:has(.name) { padding-inline: 5px; }
 }

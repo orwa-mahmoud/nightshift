@@ -208,7 +208,13 @@
 
 .barTools > .barGroup { flex: none; }
 
-/* Where the bar is one line, a page's sections give way first: they scroll, and the tools after them stay in view. */
+/* An open search field gives way before anything beside it does. */
+.barTools > .barGroup:last-child:has(input) {
+  flex: 0 1000 auto;
+  min-width: min(9em, 100%);
+}
+
+/* Where the bar is one line, a page's sections give way next: they scroll, and the tools after them stay in view. */
 @media (min-width: 601px) {
   .barTools > .barSections {
     flex: 0 1 auto;
@@ -257,11 +263,5 @@
     grid-area: 2 / 1 / auto / -1;
     padding-inline-start: 0;
     border-inline-start: none;
-  }
-
-  /* The search gives way before the tools beside it start to scroll. */
-  .barTools > .barGroup:last-child:not(:empty) {
-    flex: 0 1 auto;
-    min-width: min(9em, 100%);
   }
 }
