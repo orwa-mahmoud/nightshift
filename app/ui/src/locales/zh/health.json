@@ -474,6 +474,7 @@
   "sharing": {
     "title": "共享",
     "intro": "选择哪些 Nightshift 记录随项目一起交给他人，哪些只留给你自己。Nightshift 只更改它自己的那份“不进入 Git”的列表，并保留你写的每一行。提交和推送始终由你来做。",
+    "repository": "Git 仓库",
     "solo": "单人使用：除默认内容外不共享任何内容，也不需要远程仓库。",
     "categories": {
       "plans": "计划",

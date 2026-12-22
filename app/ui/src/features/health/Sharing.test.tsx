@@ -25,7 +25,7 @@ const STATE: SharingState = {
   ],
   unfollowable: [{ from: PLAN, to: `${ROOT}/.nightshift/shifts/night/evidence/shot.png`, why: "missing" }],
   reconstructable: [RULES],
-  repository: ROOT,
+  repository: `${ROOT}/.nightshift`,
   sensitive: [{ path: `${ROOT}/.nightshift/.env`, kind: "environment" }],
   pulled: [
     { path: RULES, category: "rules", revision: "b2c3", accepted: "a1b2" },
@@ -118,6 +118,7 @@ describe("Sharing", () => {
   it("shows each category and path with what Git holds, the links others cannot follow, and what should not be shared", async () => {
     start();
     expect(await screen.findByTestId("sharing-solo")).toBeInTheDocument();
+    expect(within(screen.getByTestId("sharing-repository")).getByText(`${ROOT}/.nightshift`)).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Where Plans lives" })).toHaveValue("shared");
     expect(screen.getByRole("combobox", { name: "Where Receipts lives" })).toHaveValue("personal");
     const note = screen.getByRole("combobox", { name: "Where .nightshift/plans/notes.md lives" });
