@@ -39,6 +39,7 @@ impl Chat {
     /// # Errors
     /// No such session, its agent is answering, or the copy could not be removed.
     pub fn delete(&self, id: &str) -> Result<(), ChatError> {
+        self.bridge.withdraw(id, true);
         let agent = {
             let mut s = self.lock();
             let l = s.get(id).ok_or_else(|| ChatError::Unknown(id.to_owned()))?;

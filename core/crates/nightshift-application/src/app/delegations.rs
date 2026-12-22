@@ -37,6 +37,11 @@ fn record(d: &Delegation) -> Result<String, DelegationError> {
     serde_json::to_string(&d.to_json()).map_err(|e| DelegationError::Store(e.to_string()))
 }
 
+/// Whether the catalog action `key` starts or stops a shift.
+fn moves_shift(key: &str) -> bool {
+    list("SHIFT_ACTIONS").iter().any(|a| a == key)
+}
+
 /// Whether the catalog action `key` answers one of the owner's decisions.
 fn answers_decision(key: &str) -> bool {
     list("DECISION_ACTIONS").iter().any(|a| a == key)
@@ -166,6 +171,10 @@ impl Delegations {
         .map_err(DelegationError::Invalid)?;
         self.check(&granted)?;
         self.keep(&granted)?;
+        // What already waits for the person goes ahead when this covers it.
+        if let Err(e) = self.chat.bridge().reconsider() {
+            eprintln!("ns ui: what a new delegation covers still waits for the person: {e}");
+        }
         Ok(granted)
     }
 
@@ -223,13 +232,21 @@ impl Delegations {
         request: &Request,
         kind: Option<ActionKind>,
     ) -> Result<Answer, DelegationError> {
-        Ok(domain::decide(
+        let decided = domain::decide(
             &self.list()?,
             request,
             kind,
             answers_decision(&request.action),
             nightshift_infra::clock::epoch_now(),
-        ))
+        );
+        let conversation = request
+            .conversation
+            .as_ref()
+            .and_then(|id| self.chat.session(id).ok());
+        Ok(match conversation {
+            Some(asks) => decided.in_mode(asks.ask_before, kind, moves_shift(&request.action)),
+            None => decided,
+        })
     }
 
     /// Every kept receipt of a call an agent made for the person, each with who stood behind it
@@ -263,7 +280,7 @@ impl Delegated for Delegations {
 
 #[cfg(test)]
 mod tests {
-    use nightshift_domain::delegation::{ActionKind, Authority, Level};
+    use nightshift_domain::delegation::{ActionKind, AskBefore, Authority, Level};
 
     use super::super::contract::values;
 
@@ -272,6 +289,10 @@ mod tests {
         assert_eq!(values("DELEGATION_LEVELS"), Level::ALL.map(Level::key));
         assert_eq!(values("AUTHORITY"), Authority::ALL.map(Authority::key));
         assert_eq!(values("ACTION_KINDS"), ActionKind::ALL.map(ActionKind::key));
+        assert_eq!(
+            values("APPROVAL_POLICIES"),
+            AskBefore::ALL.map(AskBefore::key)
+        );
         assert_eq!(
             values("DESTINATION_KINDS"),
             nightshift_domain::find::Kind::ALL.map(nightshift_domain::find::Kind::key)

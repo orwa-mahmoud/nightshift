@@ -127,6 +127,35 @@ pub enum Event {
     Attached(Vec<crate::attachment::Going>),
     /// From here the agent acts as this character, or as none, on the host and model it had then.
     Character(crate::character::Acting),
+    /// A change the agent asked to make was put to the person, and this came of it.
+    Approval(ApprovalAnswered),
+}
+
+/// What came of one change the person was asked about.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ApprovalAnswered {
+    /// The catalog action, and what it does in a sentence.
+    pub key: String,
+    pub description: String,
+    /// What it acts on, as the contract's `AskAbout` shapes it.
+    pub about: Value,
+    /// How the person answered, by the contract's name.
+    pub answer: String,
+    /// Whether the change was made.
+    pub done: bool,
+    /// Why an allowed change was not made, in the words the server gave.
+    pub said: Option<String>,
+}
+
+impl ApprovalAnswered {
+    /// The answer as the contract shapes its event.
+    #[must_use]
+    pub fn to_json(&self) -> Value {
+        json!({
+            "kind": "approval", "key": self.key, "description": self.description,
+            "about": self.about, "answer": self.answer, "done": self.done, "said": self.said,
+        })
+    }
 }
 
 /// The room a conversation takes in its model's window, as far as the host says. A figure the
@@ -251,6 +280,7 @@ impl Event {
                 "items": items.iter().map(going_json).collect::<Vec<_>>(),
             }),
             Self::Character(acting) => acting.to_json(),
+            Self::Approval(answered) => answered.to_json(),
         }
     }
 
@@ -500,6 +530,12 @@ pub fn transcript_lines(event: &Event, at: &str, host: &str) -> String {
         Event::Character(acting) => format!(
             "- acting as {} · {at}\n",
             acting.name.as_deref().unwrap_or("no character")
+        ),
+        Event::Approval(answered) => format!(
+            "- asked to: {} · {at}: {}{}\n",
+            answered.description,
+            answered.answer,
+            if answered.done { "" } else { ", not made" }
         ),
         Event::Interrupted { text } => {
             let partial = if text.trim().is_empty() {

@@ -132,9 +132,12 @@ impl Chat {
             return;
         }
         self.keep_event(id, event, &summary, seq, turn, &at);
-        // The turn is over: what waits in the line goes next, unless the person has to act
+        // The turn is over: the person's late answers go next, then what waits in the line, unless the person has to act
         // first; those messages would be refused as this one was, so they keep waiting.
-        if matches!(event, Event::TurnEnd { .. }) && !self.let_held_back_go(id) {
+        if matches!(event, Event::TurnEnd { .. })
+            && !self.let_held_back_go(id)
+            && !self.tell_answers(id)
+        {
             self.send_waiting(id);
         }
     }

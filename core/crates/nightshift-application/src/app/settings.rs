@@ -7,6 +7,8 @@ use std::path::PathBuf;
 
 use serde_json::{json, Map, Value};
 
+use nightshift_domain::delegation::AskBefore;
+
 use super::contract::{list, number, number_in, pattern, value, values};
 
 /// The app's own folder inside the person's Nightshift folder.
@@ -285,11 +287,13 @@ fn field(key: &str, v: &Value) -> Result<Value, Invalid> {
     }
 }
 
-/// Whether the person chose never to be asked about an agent's changes. Settings that cannot be
-/// read ask.
+/// Which of an agent's changes a new conversation asks the person about first.
 #[must_use]
-pub fn never_asks() -> bool {
-    read().is_ok_and(|now| now.settings[ASK_BEFORE] == json!(value("APPROVAL_POLICIES", "never")))
+pub fn ask_before(settings: &Value) -> AskBefore {
+    settings[ASK_BEFORE]
+        .as_str()
+        .and_then(AskBefore::from_key)
+        .unwrap_or_default()
 }
 
 /// A change, checked field by field; anything unknown or out of range is refused by its name.

@@ -41,7 +41,7 @@ fn one(status_key: &str, done: Result<Delegation, DelegationError>) -> Answer {
 }
 
 /// A grant, change or revoke, done only when the person clicked it themselves.
-fn by_person(call: &Call, change: impl FnOnce() -> Answer) -> Answer {
+pub(super) fn by_person(call: &Call, change: impl FnOnce() -> Answer) -> Answer {
     if call.by_person {
         change()
     } else {
