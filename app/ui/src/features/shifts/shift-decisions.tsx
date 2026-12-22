@@ -62,7 +62,7 @@ export const useShiftDecisions = (projectId: string, shift: ShiftDetail | undefi
 /** What the watchman noted while the shift ran. Nothing waits on it; nothing shows when it noted nothing. */
 export const ShiftNotices = ({ projectId, shift }: Readonly<{ projectId: string; shift: ShiftDetail }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
-  const notices = useShiftNotices(projectId, shift.archive ?? `shifts/${shift.id}`);
+  const notices = useShiftNotices(projectId, shift);
   if (notices.length === 0) return null;
   return (
     <Section title={t("notices")}>

@@ -1,5 +1,6 @@
 import type { DecisionsResponse } from "@contracts/plans";
 import { PLAN_PATHS } from "@contracts/plans";
+import type { ShiftDetail } from "@contracts/shifts";
 import { QUERY_KEYS } from "@core/constants";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -12,14 +13,17 @@ import type { ProjectDecision } from "./answer";
 export const decisionsQuery = (projectId: string) =>
   queryOptions({ queryKey: QUERY_KEYS.decisions(projectId), queryFn: ({ signal }) => getJson<DecisionsResponse>(fillPath(PLAN_PATHS.decisions, { projectId }), signal) });
 
-/** The notices kept with one shift's own records, dismissed ones included, newest first. `folder` is the shift's folder under `.nightshift/`. */
-export const useShiftNotices = (projectId: string, folder: string): readonly ProjectDecision[] => {
+/** Whether the record at `path`, named from the records folder, is one of the shift's own. A filed shift can have the name of a live one. */
+const isKeptWith = ({ id, archive }: Pick<ShiftDetail, "id" | "archive">, path: string): boolean => (archive === null ? path.startsWith(`shifts/${id}/`) : path.includes(`/${archive}/`));
+
+/** The notices kept with one shift's own records, dismissed ones included, newest first. */
+export const useShiftNotices = (projectId: string, { id, archive }: Pick<ShiftDetail, "id" | "archive">): readonly ProjectDecision[] => {
   const projects = useProjects();
   const name = projectById(projects.data, projectId)?.name ?? "";
   const decisions = useQuery(decisionsQuery(projectId));
   return useMemo(
-    () => (decisions.data?.decisions ?? []).filter((decision) => decision.notice && decision.path.includes(`/${folder}/`)).map((decision) => ({ ...decision, projectId, projectName: name })).sort((left, right) => right.created.localeCompare(left.created)),
-    [decisions.data, projectId, name, folder],
+    () => (decisions.data?.decisions ?? []).filter((decision) => decision.notice && isKeptWith({ id, archive }, decision.path)).map((decision) => ({ ...decision, projectId, projectName: name })).sort((left, right) => right.created.localeCompare(left.created)),
+    [decisions.data, projectId, name, id, archive],
   );
 };
 
