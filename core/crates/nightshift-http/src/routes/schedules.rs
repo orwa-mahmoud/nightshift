@@ -13,10 +13,11 @@ use crate::{Answer, Shared};
 /// The actions the action path takes, as the contract names them.
 const ACTIONS: [&str; 5] = ["change", "pause", "resume", "remove", "run"];
 
+/// Why a schedule was not saved or run: a refusal carries its reason, which says what to change.
 fn failed(e: ScheduleError) -> Answer {
     match e {
         ScheduleError::Invalid(why) | ScheduleError::Refused(why) => {
-            Answer::error(status("badRequest"), error("invalidRequest"), Some(&why))
+            Answer::error(status("badRequest"), error("nsRefused"), Some(&why))
         }
         ScheduleError::PluginMissing => {
             Answer::error(status("conflict"), error("pluginMissing"), None)
