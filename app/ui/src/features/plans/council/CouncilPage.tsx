@@ -13,7 +13,7 @@ import { PageHeading } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import surfaces from "@shared/ui/surfaces.module.css";
-import { IconMessages, IconPlayerStop, IconUserMinus } from "@tabler/icons-react";
+import { IconMessages, IconPlayerStop, IconPlus, IconUserMinus } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router";
@@ -144,12 +144,20 @@ const ParticipantRow = ({ projectId, participant, groups, changes }: Readonly<{ 
   );
 };
 
-/** A new participant, seated while the discussion goes on. */
+/** A new participant, seated while the discussion goes on; its fields open on demand, so the discussion stays near. */
 const JoinForm = ({ projectId, groups, changes }: Readonly<{ projectId: string; groups: readonly string[]; changes: Changes }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
+  const [adding, setAdding] = useState(false);
   const [seat, setSeat] = useState<SeatDraft>(EMPTY_SEAT);
   const call = usePendingCall("council.join");
   const request = participantRequestOf(seat);
+  if (!adding) {
+    return (
+      <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} style={{ alignSelf: "flex-start" }} onClick={() => { setAdding(true); }}>
+        {t("council.start.addSeat")}
+      </Button>
+    );
+  }
   return (
     <Stack gap="xs" data-testid="council-join">
       <SeatFields projectId={projectId} seat={seat} groups={groups} name={t("council.participants.newSeat")} onChange={setSeat} />
@@ -161,7 +169,11 @@ const JoinForm = ({ projectId, groups, changes }: Readonly<{ projectId: string; 
         style={{ alignSelf: "flex-start" }}
         onClick={() => {
           if (request === null) return;
-          void call.run(() => changes.join(request)).then((done) => { if (done) setSeat(EMPTY_SEAT); });
+          void call.run(() => changes.join(request)).then((done) => {
+            if (!done) return;
+            setSeat(EMPTY_SEAT);
+            setAdding(false);
+          });
         }}
       >
         {t("council.participants.add")}

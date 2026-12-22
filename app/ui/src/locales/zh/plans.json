@@ -178,7 +178,8 @@
       "turns": "发言顺序",
       "ownOrder": "使用评议会的默认顺序",
       "earlier": "将{{label}}提前",
-      "later": "将{{label}}推后"
+      "later": "将{{label}}推后",
+      "changed": "已更改：{{number}}"
     },
     "actions": {
       "ask": "提问",

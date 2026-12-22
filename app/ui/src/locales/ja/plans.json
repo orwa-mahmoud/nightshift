@@ -178,7 +178,8 @@
       "turns": "発言の順序",
       "ownOrder": "評議会の既定の順序を使う",
       "earlier": "{{label}} を前へ",
-      "later": "{{label}} を後へ"
+      "later": "{{label}} を後へ",
+      "changed": "変更: {{number}}"
     },
     "actions": {
       "ask": "質問",

@@ -190,6 +190,7 @@ describe("a planning council", () => {
   it("seats a participant mid-discussion, takes one out, and changes one's context", async () => {
     detail = { ...BASE, entries: EVERY_KIND.slice(0, 3) };
     start();
+    await userEvent.click(await screen.findByRole("button", { name: "Add a participant" }));
     const join = await screen.findByTestId("council-join");
     await waitFor(async () => { await pick("Agent and model of the new participant", "codex · gpt-5"); });
     await userEvent.type(within(join).getByRole("textbox", { name: "Label of the new participant" }), "Cy");

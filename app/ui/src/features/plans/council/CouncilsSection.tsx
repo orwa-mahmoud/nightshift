@@ -2,7 +2,7 @@ import type { CouncilSettingsChange, ParticipantRequest } from "@contracts/counc
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { toggled } from "@core/lists";
-import { ActionIcon, Anchor, Badge, Button, Checkbox, Divider, Group, Stack, Text } from "@mantine/core";
+import { ActionIcon, Anchor, Badge, Button, Checkbox, Group, Stack, Text } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
@@ -16,6 +16,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
+import { Fold } from "../Fold";
 import { councilPagePath } from "../paths";
 import { deleteCouncil, refreshCouncil, startCouncil, useCouncils } from "./api";
 import { CouncilSettingsForm } from "./CouncilSettingsForm";
@@ -52,6 +53,7 @@ const StartCouncilDialog = ({ projectId, opened, onClose, onStart }: Readonly<{
   const [seats, setSeats] = useState<readonly { key: number; seat: SeatDraft }[]>([{ key: 0, seat: EMPTY_SEAT }]);
   const [nextKey, setNextKey] = useState(1);
   const [settings, setSettings] = useState<CouncilSettingsChange>({});
+  const changed = Object.keys(settings).length;
   const call = usePendingCall("council.start");
   const requests = seats.flatMap(({ seat }) => {
     const request = participantRequestOf(seat);
@@ -89,8 +91,9 @@ const StartCouncilDialog = ({ projectId, opened, onClose, onStart }: Readonly<{
         <Button variant="light" leftSection={<IconPlus size={16} />} onClick={() => { setSeats([...seats, { key: nextKey, seat: EMPTY_SEAT }]); setNextKey(nextKey + 1); }} style={{ alignSelf: "flex-start" }}>
           {t("council.start.addSeat")}
         </Button>
-        <Divider label={t("council.settings.label")} labelPosition="left" />
-        <CouncilSettingsForm value={settings} participants={[]} onChange={(change) => { setSettings({ ...settings, ...change }); }} />
+        <Fold label={t("council.settings.label")} says={changed === 0 ? t("council.settings.councilDefault") : t("council.settings.changed", { number: changed })}>
+          <CouncilSettingsForm value={settings} participants={[]} onChange={(change) => { setSettings({ ...settings, ...change }); }} />
+        </Fold>
         <Button
           fullWidth
           loading={call.pending}

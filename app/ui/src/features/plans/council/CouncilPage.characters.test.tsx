@@ -115,6 +115,7 @@ describe("characters in a planning council", () => {
 
   it("seats a new participant as a character", async () => {
     start();
+    await userEvent.click(await screen.findByRole("button", { name: "Add a participant" }));
     const join = await screen.findByTestId("council-join");
     await waitFor(async () => { await pick("Agent and model of the new participant", "claude · opus"); });
     await pick("Character of the new participant", "Ana");
@@ -129,6 +130,8 @@ describe("characters in a planning council", () => {
     await waitFor(() => { expect(screen.queryByTestId("council-character")).toBeNull(); });
     expect(rows[0]).toHaveTextContent("claude · opus");
     expect(screen.queryByTestId("character-avatar")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Add a participant" }));
+    expect(screen.getByRole("combobox", { name: "Agent and model of the new participant" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Character of the new participant" })).toBeNull();
   });
 });

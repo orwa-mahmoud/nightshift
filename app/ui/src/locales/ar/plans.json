@@ -178,7 +178,8 @@
       "turns": "ترتيب الأدوار",
       "ownOrder": "استخدام ترتيب المجلس نفسه",
       "earlier": "تقديم {{label}}",
-      "later": "تأخير {{label}}"
+      "later": "تأخير {{label}}",
+      "changed": "ما تغيّر: {{number}}"
     },
     "actions": {
       "ask": "سؤال",

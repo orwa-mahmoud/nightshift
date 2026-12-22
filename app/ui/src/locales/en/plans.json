@@ -178,7 +178,8 @@
       "turns": "Order of turns",
       "ownOrder": "Use the council's own order",
       "earlier": "Move {{label}} earlier",
-      "later": "Move {{label}} later"
+      "later": "Move {{label}} later",
+      "changed": "Changed: {{number}}"
     },
     "actions": {
       "ask": "Ask",
