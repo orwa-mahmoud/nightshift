@@ -28,5 +28,18 @@ export const projectTabPath = (projectId: string, tab: ProjectTab): string =>
 /** The link to one shift's page. */
 export const projectShiftPath = (projectId: string, shiftId: string): string => fillPath(PROJECT_SHIFT_PATH, { projectId, shiftId });
 
+/** Names the part of its page a shift shows. */
+export const SHIFT_SECTION_PARAM = "section";
+/** The part of a shift's page that holds its settings. */
+export const SHIFT_SETTINGS_SECTION = "settings";
+
+/** Names the setting that a list of settings opens at. */
+export const SETTING_PARAM = "setting";
+/** The link to one setting of a project, by its name in the rules file. */
+export const projectSettingPath = (projectId: string, setting: string): string => `${projectTabPath(projectId, "settings")}&${new URLSearchParams({ [SETTING_PARAM]: setting }).toString()}`;
+/** The link to one setting of a shift, by its name in the rules file. */
+export const shiftSettingPath = (projectId: string, shiftId: string, setting: string): string =>
+  `${projectShiftPath(projectId, shiftId)}?${new URLSearchParams({ [SHIFT_SECTION_PARAM]: SHIFT_SETTINGS_SECTION, [SETTING_PARAM]: setting }).toString()}`;
+
 /** The link to one plan's page. */
 export const projectPlanPath = (projectId: string, planKey: string): string => fillPath(PROJECT_PLAN_PATH, { projectId, planKey });

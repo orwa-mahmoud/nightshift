@@ -17,7 +17,7 @@ import { useChatPanel } from "@shared/chat/panel";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
 import { InPageBar, PageAction, PageHeading } from "@shared/ui/PageActions";
-import { FORMER_CATALOGS_TAB, isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, projectSetUpPath, projectTabPath, PROJECTS_LIST_PATH, type ProjectTab } from "@shared/project-tabs";
+import { FORMER_CATALOGS_TAB, isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, projectSetUpPath, projectTabPath, PROJECTS_LIST_PATH, SETTING_PARAM, type ProjectTab } from "@shared/project-tabs";
 import { IconAdjustments, IconArchive, IconBug, IconStethoscope, IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus, IconNotes } from "@tabler/icons-react";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { Section } from "@shared/ui/Section";
@@ -71,7 +71,17 @@ export const ProjectPage = () => {
   const tab: ProjectTab = isProjectTab(requested) ? requested : "shifts";
   const projects = useProjects();
   const project = projectById(projects.data, projectId);
-  const show = (next: ProjectTab) => { setSearch((current) => ({ ...Object.fromEntries(current), [PROJECT_TAB_PARAM]: next }), { replace: true }); };
+  const show = (next: ProjectTab) => {
+    setSearch(
+      (current) => {
+        const updated = new URLSearchParams(current);
+        updated.set(PROJECT_TAB_PARAM, next);
+        updated.delete(SETTING_PARAM);
+        return updated;
+      },
+      { replace: true },
+    );
+  };
   const { t: tHealth } = useTranslation(NAMESPACES.health);
   const { t: tChat } = useTranslation(NAMESPACES.chat);
   const { t: tProjects } = useTranslation(NAMESPACES.projects);
@@ -194,7 +204,7 @@ export const ProjectPage = () => {
           {tab === "health" && <HealthPanel projectId={projectId} />}
           {tab === "settings" && (
             <Section title={t("project.tabs.settings")}>
-              <RuleSettings projectId={projectId} place={PROJECT_SETTINGS} />
+              <RuleSettings projectId={projectId} place={PROJECT_SETTINGS} opensAt={search.get(SETTING_PARAM)} />
             </Section>
           )}
         </Stack>
