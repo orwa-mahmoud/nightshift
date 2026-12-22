@@ -65,7 +65,7 @@ const BOARD: BoardDetail = {
   workflow: ["propose", "review", "revise", "approve", "dispatch"],
   proposals: [CACHE, SEARCH],
   planRevision: "rev-1",
-  sequence: { order: [{ itemId: "aa11", title: "Keep this.", reason: "no dependency: plan order" }], cycles: [], unmet: [] },
+  sequence: { order: [{ itemId: "aa11", number: 1, title: "Keep this.", after: [] }], cycles: [], unmet: [] },
   approved: null,
   dispatched: null,
 };
@@ -317,9 +317,9 @@ describe("the plan's proposal board", () => {
       planRevision: "rev-3",
       approved: { revision: "rev-1", by: "owner", at: AT },
       sequence: {
-        order: [{ itemId: "aa11", title: "Keep this.", reason: "after items 3 and 4" }],
-        cycles: [["n3", "n4"]],
-        unmet: [{ itemId: "n5", missing: "n9" }],
+        order: [{ itemId: "aa11", number: 1, title: "Keep this.", after: [3, 4] }],
+        cycles: [[3, 4]],
+        unmet: [{ item: 5, waitsFor: 9, later: false }, { item: 3, waitsFor: 4, later: true }],
       },
     };
     const changesSince: PlanChange[] = [{ kind: "added", itemId: "n6", title: "Ship the export" }, { kind: "edited", itemId: "aa11", title: "Keep this." }];
@@ -336,9 +336,10 @@ describe("the plan's proposal board", () => {
     expect(within(columns[1] ?? document.body).getAllByTestId("board-response").map((response) => response.dataset.flag)).toEqual(["agrees", "disagrees"]);
 
     const problems = screen.getAllByTestId("board-sequence-problem");
-    expect(problems[0]).toHaveTextContent("These items wait on one another in a circle: n3 → n4 → n3");
-    expect(problems[1]).toHaveTextContent("Item n5 waits on n9, which the plan does not have.");
-    expect(screen.getByTestId("board-sequence")).toHaveTextContent("after items 3 and 4");
+    expect(problems[0]).toHaveTextContent("These items wait on one another in a circle: 3 → 4 → 3");
+    expect(problems[1]).toHaveTextContent("Item 5 waits for item 9, which is not in the plan.");
+    expect(problems[2]).toHaveTextContent("Item 3 waits for item 4, which comes after it.");
+    expect(screen.getByTestId("board-sequence-item")).toHaveTextContent("1. Keep this.waits for 3, 4");
 
     expect(screen.getByTestId("board-changed-scope")).toHaveTextContent("You approved revision rev-1; the plan is now at revision rev-3.");
     await pick("Agent the shift starts on", "claude · opus");

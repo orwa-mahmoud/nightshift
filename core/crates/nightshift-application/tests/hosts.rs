@@ -4901,29 +4901,23 @@ fn the_sequence_flags_a_cycle_and_an_unmet_dependency_and_reordering_rewrites_no
     }
     let d = app.detail();
     let seq = &d["sequence"];
-    let order: Vec<(&str, &str)> = seq["order"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|s| (s["itemId"].as_str().unwrap(), s["reason"].as_str().unwrap()))
-        .collect();
     assert_eq!(
-        order,
-        [
-            ("bb22", "no dependency: plan order"),
-            ("aa11", "after item 2"),
-            ("cc33", "in a cycle: items 3 and 4"),
-            ("dd44", "in a cycle: items 3 and 4"),
-        ]
+        seq["order"],
+        json!([
+            { "itemId": "bb22", "number": 2, "title": "2. Fetch.", "after": [] },
+            { "itemId": "aa11", "number": 1, "title": "1. Build.", "after": [2] },
+            { "itemId": "cc33", "number": 3, "title": "3. Ship.", "after": [4] },
+            { "itemId": "dd44", "number": 4, "title": "4. Sign.", "after": [3] },
+        ])
     );
-    assert_eq!(seq["cycles"], json!([["cc33", "dd44"]]));
+    assert_eq!(seq["cycles"], json!([[3, 4]]));
     // Build is written before Fetch, which it comes after; Ship before Sign; Sign names no item 7.
     assert_eq!(
         seq["unmet"],
         json!([
-            { "itemId": "aa11", "missing": "2" },
-            { "itemId": "cc33", "missing": "4" },
-            { "itemId": "dd44", "missing": "7" },
+            { "item": 1, "waitsFor": 2, "later": true },
+            { "item": 3, "waitsFor": 4, "later": true },
+            { "item": 4, "waitsFor": 7, "later": false },
         ])
     );
     let c = proposal(&d, "C")["id"].clone();
@@ -4958,7 +4952,10 @@ fn the_sequence_flags_a_cycle_and_an_unmet_dependency_and_reordering_rewrites_no
     assert_eq!(lines, was, "every line is kept as written");
     assert_eq!(
         fetched["sequence"]["unmet"],
-        json!([{ "itemId": "cc33", "missing": "4" }, { "itemId": "dd44", "missing": "7" }]),
+        json!([
+            { "item": 3, "waitsFor": 4, "later": true },
+            { "item": 4, "waitsFor": 7, "later": false },
+        ]),
         "Build no longer waits on an item written after it"
     );
     assert_eq!(

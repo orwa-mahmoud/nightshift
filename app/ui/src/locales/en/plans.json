@@ -394,10 +394,10 @@
       "label": "Proposed order",
       "none": "The plan has no open items to order.",
       "cycle": "These items wait on one another in a circle: {{items}}",
-      "unmet": "Item {{item}} waits on {{missing}}, which the plan does not have.",
-      "written": "As written in the plan. Move an item to change its place; its id and what it waits on stay as they are.",
+      "written": "As written in the plan. Move an item to change its place; each item still waits for the same ones.",
       "earlier": "Move {{title}} one place earlier",
-      "later": "Move {{title}} one place later"
+      "later": "Move {{title}} one place later",
+      "waitsFor": "waits for {{items}}"
     },
     "launch": {
       "label": "Approval and launch",

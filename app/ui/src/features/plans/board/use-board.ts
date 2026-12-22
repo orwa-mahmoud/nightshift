@@ -167,7 +167,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
 
   useAction(
     () => ({
-      descriptor: { key: "board.moveItem", kind: write, description: "Move one of the plan's open items to another place among the open items, by its item id. Its id, what it waits on, its assignments and links stay as written; the proposed order then flags what the new place leaves unmet.", arguments: object({ itemId: { type: "string", description: "The item's id." }, to: { type: "number", minimum: 0, description: "The place it takes among the plan's open items, from 0." } }, ["itemId", "to"]) },
+      descriptor: { key: "board.moveItem", kind: write, description: "Move one of the plan's open items to another place among the open items, by its item id. Its id, assignments and links stay as written and what waits for it still does; the proposed order then flags what the new place leaves unmet.", arguments: object({ itemId: { type: "string", description: "The item's id." }, to: { type: "number", minimum: 0, description: "The place it takes among the plan's open items, from 0." } }, ["itemId", "to"]) },
       isAvailable: () => planRevision !== null,
       run: (args) => change({ op: "moveItem", itemId: requiredTextArgument(args, "itemId"), to: wholeNumberArgument(args, "to"), planRevision: needsPlan() }),
     }),

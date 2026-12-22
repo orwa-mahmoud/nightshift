@@ -1,12 +1,12 @@
 import type { SequencePreview as Sequence } from "@contracts/board";
 import type { PlanItem } from "@contracts/plans";
-import { ITEM_STATES } from "@contracts/plans";
+import { ITEM_STATES, PLAN_LACKS } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Badge, Group, List, Stack, Text } from "@mantine/core";
+import { ActionIcon, Group, List, Stack, Text } from "@mantine/core";
 import { StateView } from "@shared/ui/StateView";
 import { IconArrowDown, IconArrowUp } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
-
+import { numberedTitle } from "../item-title";
 import { BoardProblem } from "./BoardProblem";
 import type { BoardChanger } from "./use-board";
 import { InlineText } from "@shared/markdown/InlineText";
@@ -14,8 +14,8 @@ import { usePendingCall } from "@shared/hooks/use-pending-call";
 
 /**
  * The plan's open items in the order they are written, each moved by hand one place at a time. A
- * move rewrites only the item's place through the plan write: its id, `After` lines, assignments
- * and links stay as written, and the proposed order above flags what the new place leaves unmet.
+ * move changes only the item's place: what waits for it still does, and the proposed order above
+ * flags what the new place leaves unmet.
  */
 const WrittenOrder = ({ items, planRevision, change }: Readonly<{ items: readonly PlanItem[]; planRevision: string; change: BoardChanger }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
@@ -33,8 +33,7 @@ const WrittenOrder = ({ items, planRevision, change }: Readonly<{ items: readonl
           <ActionIcon size="sm" variant="subtle" aria-label={t("board.sequence.later", { title: item.title })} disabled={place === open.length - 1 || move.pending} onClick={() => { to(item.id, place + 1); }}>
             <IconArrowDown size={14} />
           </ActionIcon>
-          <Text size="sm"><InlineText text={item.title} /></Text>
-          <Badge size="xs" variant="outline" color="gray">{item.id}</Badge>
+          <Text size="sm"><InlineText text={numberedTitle(item)} /></Text>
         </Group>
       ))}
       <BoardProblem error={move.error} />
@@ -42,7 +41,7 @@ const WrittenOrder = ({ items, planRevision, change }: Readonly<{ items: readonl
   );
 };
 
-/** The order the plan's open items would run in, each with why, and the items that wait on one another in a circle or on one the plan does not have. Nothing here rewrites an item. */
+/** The order the plan's open items would run in, each with the items it waits for, and the ones that wait on one another in a circle, on one written later or on one the plan does not have. Nothing here rewrites an item. */
 export const SequencePreview = ({ sequence, items, planRevision, change }: Readonly<{ sequence: Sequence; items: readonly PlanItem[]; planRevision: string | null; change: BoardChanger }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   return (
@@ -50,13 +49,12 @@ export const SequencePreview = ({ sequence, items, planRevision, change }: Reado
       {sequence.order.length === 0 ? (
         <StateView state={{ kind: "empty", message: t("board.sequence.none") }} />
       ) : (
-        <List type="ordered" size="sm" spacing={4}>
+        <List listStyleType="none" size="sm" spacing={4}>
           {sequence.order.map((entry) => (
             <List.Item key={entry.itemId} data-testid="board-sequence-item" data-item={entry.itemId}>
               <Group gap="xs" wrap="wrap">
-                <Text size="sm" fw={600}><InlineText text={entry.title} /></Text>
-                <Badge size="xs" variant="outline" color="gray">{entry.itemId}</Badge>
-                <Text size="xs" c="dimmed"><InlineText text={entry.reason} /></Text>
+                <Text size="sm" fw={600}><InlineText text={numberedTitle(entry)} /></Text>
+                {entry.after.length > 0 && <Text size="xs" c="dimmed">{t("board.sequence.waitsFor", { items: entry.after.join(", ") })}</Text>}
               </Group>
             </List.Item>
           ))}
@@ -68,8 +66,8 @@ export const SequencePreview = ({ sequence, items, planRevision, change }: Reado
         </Text>
       ))}
       {sequence.unmet.map((entry) => (
-        <Text key={`${entry.itemId}-${entry.missing}`} size="sm" c="red" data-testid="board-sequence-problem" data-flag="unmet">
-          {t("board.sequence.unmet", { item: entry.itemId, missing: entry.missing })}
+        <Text key={`${String(entry.item)}-${String(entry.waitsFor)}`} size="sm" c="red" data-testid="board-sequence-problem" data-flag="unmet">
+          {t(`lacks.${entry.later ? PLAN_LACKS.later : PLAN_LACKS.missing}`, { item: entry.item, other: entry.waitsFor })}
         </Text>
       ))}
       {planRevision !== null && <WrittenOrder items={items} planRevision={planRevision} change={change} />}

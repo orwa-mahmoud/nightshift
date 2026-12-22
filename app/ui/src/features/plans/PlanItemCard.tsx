@@ -26,10 +26,8 @@ import { ItemAgents } from "./assignments/ItemAgents";
 import { ItemRepositories, unknownRepositories } from "./assignments/ItemRepositories";
 import classes from "./plan-item.module.css";
 import { PLAN_ACTIONS } from "./action-keys";
+import { numberedTitle } from "./item-title";
 import { useFresh } from "./use-fresh";
-
-/** A title its writer already numbered, as a punch list's are. */
-const NUMBERED = /^\d+[.)]\s/;
 
 /** A long item folds to its first lines, so the plan can be read down. */
 const BODY_FOLD = 150;
@@ -69,7 +67,7 @@ export const PlanItemCard = ({ item, picked, suggestion }: Readonly<{ item: Plan
       <Stack gap="sm">
         <Group justify="space-between" wrap="nowrap" align="flex-start">
           <Text fw={600} style={{ overflowWrap: "anywhere" }}>
-            <InlineText text={NUMBERED.test(item.title) ? item.title : `${String(item.number)}. ${item.title}`} />
+            <InlineText text={numberedTitle(item)} />
           </Text>
           <Group gap={4} wrap="nowrap" style={{ flex: "none" }}>
             {/* A plan's items are to be done; only one that is not says so. */}
