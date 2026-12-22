@@ -98,8 +98,16 @@ fn seats(said: &str) -> Result<Value, String> {
     }
     said.split(',')
         .map(|one| match Seat::parse(one) {
-            Some(seat) if hosts::known(&seat.host) => Ok(seat.to_json()),
-            Some(seat) => Err(Unreadable::UnknownAgent(seat.host).to_string()),
+            Some(seat) if hosts::known(&seat.host) => {
+                let (model, effort) = (seat.model.as_deref(), seat.effort.as_deref());
+                super::super::check_model(
+                    &seat.host,
+                    model.unwrap_or_default(),
+                    effort.unwrap_or_default(),
+                )?;
+                Ok(seat.to_json())
+            }
+            Some(seat) => Err(hosts::no_host(&seat.host)),
             None => Err(format!(
                 "{:?} names no agent: write its name, then model NAME and effort LEVEL",
                 one.trim()
@@ -149,22 +157,20 @@ fn named(character: &Character) -> String {
     .to_string()
 }
 
-fn unknown_character(id: &str) -> String {
-    format!("no character has the id {id}; ns character all prints each id")
-}
-
-fn why_not(e: CharacterError) -> String {
+fn why_not(store: &AppStore, e: CharacterError) -> String {
     match e {
-        CharacterError::Unknown(id) => unknown_character(&id),
+        CharacterError::Unknown(id) => characters::book_in(store)
+            .map_or_else(|unread| unread, |book| book.no_character(&id, |_| true)),
         CharacterError::Invalid(why) | CharacterError::Store(why) => why,
     }
 }
 
-fn why_no_library(e: SkillError) -> String {
+fn why_no_library(skills: &Skills, e: SkillError) -> String {
     match e {
-        SkillError::Unknown(id) => {
-            format!("no library has the id {id}; ns character all prints each id")
-        }
+        SkillError::Unknown(id) => skills.listing().map_or_else(
+            |unread| why_no_library(skills, unread),
+            |listing| listing.no_library(&id),
+        ),
         SkillError::Invalid(why) | SkillError::Store(why) => why,
     }
 }
@@ -223,7 +229,9 @@ fn all() -> Result<String, String> {
 fn show(id: &str) -> Result<String, String> {
     let (store, _) = open()?;
     let book = characters::book_in(&store)?;
-    let c = book.find(id).ok_or_else(|| unknown_character(id))?;
+    let c = book
+        .find(id)
+        .ok_or_else(|| book.no_character(id, |_| true))?;
     let or_none = |said: String| {
         if said.is_empty() {
             NONE.to_owned()
@@ -256,14 +264,16 @@ fn show(id: &str) -> Result<String, String> {
 
 fn new(given: &Given) -> Result<String, String> {
     let (store, skills) = open()?;
-    let made = characters::create_in(&store, &skills, &given.change()?).map_err(why_not)?;
+    let made = characters::create_in(&store, &skills, &given.change()?)
+        .map_err(|e| why_not(&store, e))?;
     Ok(format!("ok {NEW} {}\n", named(&made)))
 }
 
 /// Change the character `id`, and say `word` was done to it.
 fn change(word: &str, id: &str, change: &Value) -> Result<String, String> {
     let (store, skills) = open()?;
-    let changed = characters::change_in(&store, &skills, id, change).map_err(why_not)?;
+    let changed =
+        characters::change_in(&store, &skills, id, change).map_err(|e| why_not(&store, e))?;
     Ok(format!("ok {word} {}\n", named(&changed)))
 }
 
@@ -272,8 +282,8 @@ fn add_library(name: &str, path: &str) -> Result<String, String> {
     let (_, skills) = open()?;
     let id = skills
         .add_library(&json!({ "name": name, "path": path }))
-        .map_err(why_no_library)?;
-    let listing = skills.listing().map_err(why_no_library)?;
+        .map_err(|e| why_no_library(&skills, e))?;
+    let listing = skills.listing().map_err(|e| why_no_library(&skills, e))?;
     Ok(format!(
         "ok {LIBRARY} {ADD} {id}\n{}",
         sources(&listing, Some(&id))
@@ -283,7 +293,9 @@ fn add_library(name: &str, path: &str) -> Result<String, String> {
 /// Forget the library `id`, and name each character that still has a skill of it.
 fn remove_library(id: &str) -> Result<String, String> {
     let (store, skills) = open()?;
-    skills.remove_library(id).map_err(why_no_library)?;
+    skills
+        .remove_library(id)
+        .map_err(|e| why_no_library(&skills, e))?;
     let mut out = format!("ok {LIBRARY} {REMOVE} {id}\n");
     for c in &characters::book_in(&store)?.characters {
         for s in c.skills.iter().filter(|s| s.skill.source == id) {

@@ -53,13 +53,18 @@ fn skill(folder: &Path, key: &str, body: &str) {
     fs::write(folder.join("refs/more.md"), format!("more of {key}\n")).expect("a file of it");
 }
 
-struct Person {
+pub struct Person {
     app: PathBuf,
 }
 
 impl Person {
     fn of(f: &Fixture) -> Self {
-        let app = f.project.join(".home/.config/nightshift/app");
+        Self::at(&f.project.join(".home"))
+    }
+
+    /// The person whose home is `home`, with the characters Mo, Ada and Bo.
+    pub fn at(home: &Path) -> Self {
+        let app = home.join(".config/nightshift/app");
         fs::create_dir_all(&app).expect("the app folder");
         let person = Self { app };
         person.character("m0m0", "Mo", "Mo keeps the plan in view.", &json!([]));

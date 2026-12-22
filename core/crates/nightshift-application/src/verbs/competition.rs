@@ -328,7 +328,8 @@ fn seat_args(said: &Assignment) -> Vec<String> {
 /// Refuses words that a line of the plan cannot give a seat, such as an agent the project does not
 /// have. A model its host did not list is taken, and said to be unlisted.
 fn check_seat(site: &Site, spec: &str) -> Result<(), String> {
-    super::check_seat(&read_seat(site, spec)?)
+    let said = read_seat(site, spec)?;
+    super::check_seats(site, [&said])
 }
 
 /// Start the Builder of candidate `number`, or Judge `number`, as `flag` says; its own verdict lines

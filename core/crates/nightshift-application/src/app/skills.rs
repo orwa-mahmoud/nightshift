@@ -11,7 +11,7 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 
 use nightshift_domain::character::Offered;
-use nightshift_domain::fits::SKILL;
+use nightshift_domain::fits::{titled, LIBRARY, SKILL};
 use nightshift_domain::skill::{Package, SkillRef, SKILL_FILE};
 use nightshift_infra::app_store::{AppStore, Lazy};
 use nightshift_infra::skills::{self as files, Unreadable};
@@ -154,6 +154,12 @@ impl Listing {
     pub fn no_skill(&self, r: &SkillRef) -> String {
         let named = |r: &SkillRef| format!("{}/{}", r.source, r.key);
         SKILL.refusal(&named(r), self.skills.iter().map(|s| named(&s.skill)))
+    }
+
+    /// That no library has the id `said`, and the ones the person added.
+    #[must_use]
+    pub fn no_library(&self, said: &str) -> String {
+        LIBRARY.refusal(said, self.libraries().map(|(id, name, _)| titled(id, name)))
     }
 
     /// The skill `key` names without its source: the person's own before a library's, and the

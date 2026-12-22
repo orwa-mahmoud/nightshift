@@ -393,11 +393,12 @@ fn refusal(who: &str, why: &str, hint: Option<&'static str>) -> Die {
     Die(2, format!("{who}: {why}"), hint)
 }
 
-/// Checks the model and the effort of every agent `said` names by what its host lists.
-fn check_models<'a>(said: impl IntoIterator<Item = &'a Assignment>) -> Result<(), Die> {
-    said.into_iter()
-        .try_for_each(super::check_seat)
-        .map_err(|why| die(2, why))
+/// Refuses what an agent `said` names cannot be given, with the ones that fit.
+fn check_seats<'a>(
+    site: &Site,
+    said: impl IntoIterator<Item = &'a Assignment>,
+) -> Result<(), Die> {
+    super::check_seats(site, said).map_err(|why| die(2, why))
 }
 
 /// A role's spec in its written form; empty when it takes the line off.
@@ -433,7 +434,7 @@ fn canon(site: &Site, role: Role, spec: &str) -> Result<String, Die> {
         let why = misread.map_or_else(|| otherwise.to_owned(), |e| cast::misnamed(site, &e));
         return Err(refusal(role.word(), &why, hint));
     };
-    check_models(read.iter().flatten())?;
+    check_seats(site, read.iter().flatten())?;
     Ok(canon)
 }
 
@@ -451,7 +452,7 @@ fn shift_change(site: &Site, a: &Args) -> Result<Change, Die> {
                 };
                 refusal("coordinator", &why, None)
             })?;
-            check_models([&said])?;
+            check_seats(site, [&said])?;
             Some(Some(said))
         }
     };
@@ -471,7 +472,7 @@ fn shift_change(site: &Site, a: &Args) -> Result<Change, Die> {
                     Some("for example: at most 3 at once: 2 × claude model opus; 1 × codex"),
                 )
             })?;
-            check_models(read.seats.iter().map(|(_, said)| said))?;
+            check_seats(site, read.seats.iter().map(|(_, said)| said))?;
             Some(Some(read))
         }
     };

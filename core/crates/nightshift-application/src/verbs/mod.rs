@@ -434,16 +434,29 @@ fn check_model(host: &str, model: &str, effort: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// [`check_model`] for the agent `said` names; nothing for words that leave it to a wider line.
-fn check_seat(said: &nightshift_domain::assignment::Assignment) -> Result<(), String> {
-    let Some(seat) = &said.seat else {
+/// Checks each agent `said` names for the project of `site`: its model and effort as
+/// [`check_model`] does, its character and its skills by the ones there are.
+///
+/// # Errors
+/// What one of them cannot be given, with the ones that fit.
+fn check_seats<'a>(
+    site: &nightshift_infra::site::Site,
+    said: impl IntoIterator<Item = &'a nightshift_domain::assignment::Assignment>,
+) -> Result<(), String> {
+    let said: Vec<_> = said.into_iter().collect();
+    for seat in said.iter().filter_map(|one| one.seat.as_ref()) {
+        check_model(
+            &seat.host,
+            seat.model.as_deref().unwrap_or_default(),
+            seat.effort.as_deref().unwrap_or_default(),
+        )?;
+    }
+    let mut shaped = said.iter().filter(|one| one.shapes_its_agent()).peekable();
+    if shaped.peek().is_none() {
         return Ok(());
-    };
-    check_model(
-        &seat.host,
-        seat.model.as_deref().unwrap_or_default(),
-        seat.effort.as_deref().unwrap_or_default(),
-    )
+    }
+    let casting = crate::casting::Casting::of(site)?;
+    shaped.try_for_each(|one| casting.check_named(one))
 }
 
 /// What opens a line that tells the caller something and refuses nothing.

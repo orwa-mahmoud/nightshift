@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use crate::character::Person;
 use crate::support::{compare_writes, Fixture};
 
 fn rules() -> String {
@@ -146,6 +147,7 @@ fn ns(f: &Fixture, verb: &str, rest: &[&str]) -> (String, Option<i32>) {
 fn a_plans_agents_characters_and_competition_are_set_read_back_and_cleared() {
     let f = Fixture::new("agents-characters");
     site(&f);
+    Person::at(&f.project);
     let run = |verb: &str, rest: &[&str]| ns(&f, verb, rest);
     let file = f.project.join(".nightshift/plans/later/punch-list.md");
     let before = std::fs::read_to_string(&file).expect("the plan");
@@ -196,6 +198,7 @@ fn a_plans_agents_characters_and_competition_are_set_read_back_and_cleared() {
     for rest in [
         &["--plan", "later", "--coordinator", "claude as Ada"][..],
         &["--plan", "later", "--builder", "vim"],
+        &["--plan", "later", "--builder", "codex with personal/xls"],
         &["--plan", "later", "--builders", "2 × claude modle opus"],
     ] {
         let (said, code) = run("agents", rest);
@@ -204,6 +207,13 @@ fn a_plans_agents_characters_and_competition_are_set_read_back_and_cleared() {
     assert!(run("agents", &["--plan", "later", "--builder", "vim"])
         .0
         .contains("there is no agent named vim; agents: antigravity, claude, codex, cursor"));
+    let zed = ["--plan", "later", "--builder", "codex as \"Zed\" (z9z9)"];
+    let (said, code) = run("agents", &zed);
+    assert!(
+        code == Some(2) && said.contains("there is no character named z9z9; characters: "),
+        "{said}"
+    );
+    assert!(said.contains("k3x9 (Ada)"), "{said}");
     assert_eq!(std::fs::read_to_string(&file).expect("the plan"), held);
     run(
         "competition",
