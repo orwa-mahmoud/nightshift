@@ -172,6 +172,22 @@ impl Project {
         out
     }
 
+    /// The worker that holds the shift ends its turn: its host runs the stop hook in its name.
+    fn worker_ends_its_turn(&self) {
+        let lease = nightshift_infra::lease::load(&self.site()).expect("a worker holds it");
+        let mut hook = self.command(&["hook", "claude", "clock-out-gate"]);
+        hook.env("NIGHTSHIFT_SHIFT", "night-work")
+            .env("NIGHTSHIFT_REVIVAL", "1")
+            .env("NIGHTSHIFT_LEASE_GENERATION", lease.generation.to_string())
+            .env("NIGHTSHIFT_LEASE_NONCE", &lease.nonce);
+        let (out, err, code) = execute(hook, Some(self.payload().as_bytes()));
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(
+            nightshift_infra::lease::load(&self.site()).is_none(),
+            "the shift is let go: {out}{err}"
+        );
+    }
+
     fn stop(&self) {
         let (out, code) = self.ns(&["stop-shift", "--project", &self.named()], None);
         assert_eq!(code, 0, "{out}");
@@ -317,6 +333,38 @@ fn starts_at_the_same_instant_leave_one_agent_and_say_who_it_is() {
     p.end_workers();
     let said = p.at_once(4, ["--shift", "night-work"]);
     one_works_it(&p, 1, &said);
+    p.end_workers();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_worker_that_ended_its_turn_is_gone_before_another_starts() {
+    let p = Project::new("again-leaving");
+    let (said, code) = p.ns(
+        &[
+            "start-shift",
+            "--plan",
+            "night-work",
+            "--host",
+            "claude",
+            "--background",
+        ],
+        None,
+    );
+    assert_eq!(code, 0, "{said}");
+    p.stop();
+    p.worker_ends_its_turn();
+    assert_eq!(p.workers().1.len(), 1, "its process goes on for a moment");
+    std::thread::scope(|s| {
+        let next = s.spawn(|| p.start(&["--background"]));
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        assert_eq!(p.workers().0, 1, "nobody starts beside it");
+        p.end_workers();
+        let (said, code) = next.join().expect("the Start ends");
+        assert_eq!(code, 0, "{said}");
+    });
+    let (launched, alive) = p.workers();
+    assert_eq!((launched, alive.len()), (2, 1));
     p.end_workers();
 }
 

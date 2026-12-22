@@ -777,6 +777,14 @@ impl<'a> Guard<'a> {
         }
     }
 
+    /// Whether a tool call only reads, and so changes no marker, whatever it names: a reading tool, or
+    /// the shell command `cmd` when it does nothing else.
+    #[must_use]
+    pub fn only_reads(&self, tool: &str, cmd: &str) -> bool {
+        READONLY_TOOLS.contains(&tool)
+            || (self.shell_tool(tool) && !cmd.trim().is_empty() && text::only_reads(cmd))
+    }
+
     /// Whether a tool call touches the plan room's marker or its exit.
     #[must_use]
     pub fn targets_plan_room(&self, tool: &str, raw: &str, cmd: &str) -> bool {

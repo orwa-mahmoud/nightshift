@@ -415,6 +415,85 @@ pub fn command_allowed(cmd: &str, mode: &str) -> bool {
         .all(|seg| segment_allowed(seg, mode))
 }
 
+/// Whether `cmd` is made only of commands that read or print, each called by its plain name, and
+/// written so that no shell runs or writes anything else for it: without an assignment, a variable,
+/// a group, a block, a substitution, a here-document or a comment.
+#[must_use]
+pub fn only_reads(cmd: &str) -> bool {
+    // The shells of Windows disagree on what quotes, so there a sign in quotes counts as a sign.
+    if cfg!(windows) {
+        runs_readers(&with_every_sign(cmd))
+    } else {
+        without_quotes(cmd).is_some_and(|cmd| runs_readers(&cmd))
+    }
+}
+
+/// [`only_reads`] of a command whose quotes are gone.
+fn runs_readers(cmd: &str) -> bool {
+    !cmd.contains(['(', '{', '$', '`', '#'])
+        && !cmd.contains("<<")
+        && !re(r"(^|[;|&\n])[[:space:]]*[A-Za-z_][A-Za-z0-9_]*=").is_match(cmd)
+        && command_allowed(cmd, ONLY_READS)
+}
+
+/// `cmd` without the marks any shell quotes or escapes with, and with every sign they held.
+fn with_every_sign(cmd: &str) -> String {
+    cmd.replace(
+        |c| matches!(c, '"' | '\'' | '\\' | '^' | '\u{2018}'..='\u{201F}'),
+        "",
+    )
+}
+
+/// The mode of a command judged by itself: nothing but reading, whatever the shift is at.
+const ONLY_READS: &str = "read";
+
+/// `cmd` as a POSIX shell acts on it: its quotes gone, and each space or sign they held a plain
+/// `_`. `None` where the quotes alone do not tell: one left open, one escaped, a line that goes on
+/// in the next, a here-document, a comment, or a variable or substitution outside single quotes.
+fn without_quotes(cmd: &str) -> Option<String> {
+    let plain = |c: char| {
+        let sign = c.is_whitespace() || "|;&<>(){}$`#'\"\\".contains(c);
+        if sign {
+            '_'
+        } else {
+            c
+        }
+    };
+    let (mut out, mut quote) = (String::new(), None::<char>);
+    let mut rest = cmd.chars().peekable();
+    while let Some(c) = rest.next() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (Some('\''), c) => out.push(plain(c)),
+            (_, '$' | '`') | (None, '#') => return None,
+            (_, '\\') => match rest.next()? {
+                '\'' | '"' | '\n' | '$' | '`' => return None,
+                next => out.push(plain(next)),
+            },
+            (Some(_), c) => out.push(plain(c)),
+            (None, '\'' | '"') => quote = Some(c),
+            (None, '<') if rest.peek() == Some(&'<') => return None,
+            (None, c) => out.push(c),
+        }
+    }
+    quote.is_none().then_some(out)
+}
+
+/// Whether `rest` holds one of the options `long`, however far it is shortened, or a cluster of
+/// short ones with one of `short`.
+fn has_option(rest: &str, short: &[char], long: &[&str]) -> bool {
+    let rest = rest.replace(['"', '\'', '\\'], "");
+    let found = rest.split_whitespace().any(|word| {
+        if let Some(name) = word.strip_prefix("--") {
+            let name = name.split('=').next().unwrap_or("");
+            return !name.is_empty() && long.iter().any(|l| l.starts_with(name));
+        }
+        word.strip_prefix('-')
+            .is_some_and(|cluster| cluster.contains(short))
+    });
+    found
+}
+
 /// Whether one list segment, leading assignments dropped, runs a command the mode allows.
 fn segment_allowed(seg: &str, mode: &str) -> bool {
     let assignment = re(r"^[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+");
@@ -446,13 +525,23 @@ fn command_word(seg: &str) -> (String, String) {
 fn program_allowed(word: &str, rest: &str, mode: &str) -> bool {
     let padded = format!(" {rest} ");
     let base = word.rsplit('/').next().unwrap_or("");
+    // A program named by its path may be any program under a known name.
+    if mode == ONLY_READS && (word.contains(['/', '\\']) || base == "ns") {
+        return false;
+    }
     match base {
-        "cat" | "head" | "tail" | "wc" | "grep" | "egrep" | "fgrep" | "ag" | "ls" | "tree"
-        | "file" | "stat" | "du" | "df" | "pwd" | "cd" | "echo" | "printf" | "true" | "false"
-        | "test" | "[" | "which" | "type" | "basename" | "dirname" | "realpath" | "readlink"
-        | "cut" | "tr" | "nl" | "column" | "diff" | "cmp" | "comm" | "jq" => true,
-        "sort" => !padded.contains(" -o") && !padded.contains(" --output"),
-        "rg" => !rest.contains("--pre") && !rest.contains("--hostname-bin"),
+        "cat" | "head" | "tail" | "wc" | "grep" | "egrep" | "fgrep" | "ls" | "stat" | "du"
+        | "df" | "pwd" | "cd" | "echo" | "printf" | "true" | "false" | "test" | "[" | "which"
+        | "type" | "basename" | "dirname" | "realpath" | "readlink" | "cut" | "tr" | "nl"
+        | "column" | "diff" | "cmp" | "comm" | "jq" => true,
+        "sort" => {
+            !has_option(rest, &['o'], &["output", "compress-program"])
+                && !padded.to_ascii_lowercase().contains(" /o")
+        }
+        "tree" => !has_option(rest, &['o'], &["output"]),
+        "file" => !has_option(rest, &['C'], &["compile"]),
+        "ag" => !has_option(rest, &[], &["pager"]),
+        "rg" => !has_option(rest, &[], &["pre", "hostname-bin"]),
         "date" => !padded.contains(" -s") && !padded.contains(" --set"),
         "find" => ![" -delete", " -exec", " -ok", " -fprint", " -fls"]
             .iter()
@@ -471,7 +560,14 @@ fn program_allowed(word: &str, rest: &str, mode: &str) -> bool {
 
 /// Whether a git command only reads, or in wrap-up adds or commits.
 fn git_allowed(rest: &str, padded: &str, mode: &str) -> bool {
-    match git_subcommand(rest).as_deref() {
+    let subcommand = git_subcommand(rest);
+    // `git grep` hands what it finds to the program this option names.
+    let pager =
+        subcommand.as_deref() == Some("grep") && has_option(rest, &['O'], &["open-files-in-pager"]);
+    if pager || has_option(rest, &[], &["output", "ext-diff"]) {
+        return false;
+    }
+    match subcommand.as_deref() {
         Some(
             "status" | "diff" | "log" | "show" | "rev-parse" | "ls-files" | "grep" | "blame"
             | "describe",
@@ -629,6 +725,51 @@ mod tests {
         assert!(!command_allowed("git commit -m x", "plan"));
         assert!(!command_allowed("rm -rf build", "wrapup"));
         assert!(!command_allowed("echo x > f", "wrapup"));
+        for reads in [
+            "rg --files -g '.nightshift/**' | head -40",
+            "ls -la .nightshift/* && cat .nightshift/runtime/plan-room",
+            "git log --oneline -5 -- .nightshift; git diff --stat",
+            "sort -k2 -u names.txt",
+        ] {
+            assert!(only_reads(reads), "{reads}");
+        }
+        #[cfg(not(windows))]
+        for reads in [
+            "rg -n \"plan-room|plan_room\" .nightshift 2>&1 | head",
+            "grep -rnE '(runtime|$HOME)/plan-(room|exit)' .nightshift --include='*.{md,json}'",
+        ] {
+            assert!(only_reads(reads), "{reads}");
+        }
+        for more in [
+            "cat x | tee .nightshift/runtime/plan-room",
+            "sort -uo .nightshift/runtime/plan-room x",
+            "sort x --outp=.nightshift/runtime/plan-room",
+            "sort x --out\"put\"=.nightshift/runtime/plan-room",
+            "sort --compress-program=./x.sh y",
+            "sort x /O .nightshift/runtime/plan-room",
+            "tree -ao .nightshift/runtime/plan-room",
+            "git diff --outpu=.nightshift/runtime/plan-room",
+            "git grep -nO./x.sh word",
+            "git grep --open-files=./x.sh word",
+            "cat =(rm .nightshift/runtime/plan-room)",
+            "ls | sort { rm .nightshift/runtime/plan-room }",
+            "O=-o; sort $O .nightshift/runtime/plan-room x",
+            "GIT_PAGER=./x.sh git log",
+            "find .nightshift -name 'plan-*' -delete",
+            "cat x\nrm .nightshift/runtime/plan-room",
+            "./cat .nightshift/runtime/plan-room",
+            "r''m .nightshift/runtime/plan-room",
+            "find .nightshift -dele'te'",
+            "rg --p\"re\" ./x.sh word",
+            "cat <<A\n'\nA\nrm .nightshift/runtime/plan-room\ncat '",
+            "cat x # it's\nrm .nightshift/runtime/plan-room\ncat 's",
+            "cat \"a\\\"; rm .nightshift/runtime/plan-room; cat \\\"\"",
+            "cat \"$(rm .nightshift/runtime/plan-room)\"",
+        ] {
+            assert!(!only_reads(more), "{more}");
+            assert!(!runs_readers(&with_every_sign(more)), "{more}");
+        }
+        assert!(without_quotes("cat 'x").is_none(), "a quote left open");
     }
 
     #[test]

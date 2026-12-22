@@ -91,10 +91,15 @@ impl Occupant {
     }
 }
 
-/// Who works the site's shift now; `None` when nobody does, or the shift is not live.
+/// Who works the site's shift now; `None` when nobody does. Of a shift that ended it is the worker
+/// that ended it, until its process is gone.
 #[must_use]
 pub fn occupant(site: &Site) -> Option<Occupant> {
-    site.is_live().then(|| holder(site)).flatten()
+    if site.is_live() {
+        holder(site)
+    } else {
+        crate::shift_end::still_leaving(site).map(Occupant::Worker)
+    }
 }
 
 /// Who holds the site's shift and is at work on it, whatever its markers say. The recorded

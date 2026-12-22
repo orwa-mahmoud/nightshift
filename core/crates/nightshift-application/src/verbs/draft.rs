@@ -302,7 +302,7 @@ fn plan(site: &Site, a: &Args) -> Result<String, Stop> {
         .collect::<Result<Vec<Kept>, Stop>>()?;
     if let Some(Kept { draft, .. }) = all.iter().find(|k| k.draft.state == State::Planned) {
         return Err(refuse(
-            format!("draft {} is in {} already", draft.id, draft.plan),
+            format!("{} is in {} already", draft.id, draft.plan),
             format!(
                 "open that plan, or put the draft back first with ns draft reopen {}",
                 draft.id
@@ -404,6 +404,8 @@ pub fn run(args: &[String]) -> u8 {
             eprintln!("draft: {why}");
             2
         }
-        Err(Stop::Refused { what, repair }) => super::refuse(&what, Some(&repair)),
+        Err(Stop::Refused { what, repair }) => {
+            super::refuse(&format!("draft {what}"), Some(&repair))
+        }
     }
 }

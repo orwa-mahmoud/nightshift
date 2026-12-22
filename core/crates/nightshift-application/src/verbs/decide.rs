@@ -153,11 +153,11 @@ fn give(c: &Call) -> u8 {
         .path("lock")
         .and_then(|lock| PidLock::acquire(&lock, 10))
     else {
-        return refuse("the lock is busy", "wait, then run ns decide again");
+        return refuse("lock the lock is busy", "wait, then run ns decide again");
     };
     let Some(file) = find(&ns, &c.id) else {
         return refuse(
-            &format!("no decision {}", c.id),
+            &format!("decision no decision {}", c.id),
             &format!("open decisions:{}", open_ids(&ns)),
         );
     };
@@ -209,7 +209,7 @@ fn give(c: &Call) -> u8 {
     }
     if !listed(&pages_site, status == ask::PUT_OFF) {
         return refuse(
-            "the answer is saved, but the pages that list it were not rewritten",
+            "pages the answer is saved, but the pages that list it were not rewritten",
             "run ns pages",
         );
     }
@@ -249,11 +249,11 @@ fn dismiss(c: &Call) -> u8 {
         .path("lock")
         .and_then(|lock| PidLock::acquire(&lock, 10))
     else {
-        return refuse("the lock is busy", "wait, then run ns decide again");
+        return refuse("lock the lock is busy", "wait, then run ns decide again");
     };
     let Some(file) = find_notice(&ns, &c.id) else {
         return refuse(
-            &format!("no notice {}", c.id),
+            &format!("notice no notice {}", c.id),
             "a decision is answered: approve, reject, answer, follow-up, later or ignore",
         );
     };
@@ -277,7 +277,7 @@ fn dismiss(c: &Call) -> u8 {
     drop(held);
     if !listed(&pages_site(site, &ns, &file), false) {
         return refuse(
-            "the notice is dismissed, but the pages that list it were not rewritten",
+            "pages the notice is dismissed, but the pages that list it were not rewritten",
             "run ns pages",
         );
     }
@@ -303,11 +303,11 @@ fn label(c: &Call) -> u8 {
         .path("lock")
         .and_then(|lock| PidLock::acquire(&lock, 10))
     else {
-        return refuse("the lock is busy", "wait, then run ns decide again");
+        return refuse("lock the lock is busy", "wait, then run ns decide again");
     };
     let Some(file) = find(&ns, &c.id) else {
         return refuse(
-            &format!("no decision {}", c.id),
+            &format!("decision no decision {}", c.id),
             &format!("open decisions:{}", open_ids(&ns)),
         );
     };
@@ -341,7 +341,7 @@ fn label(c: &Call) -> u8 {
     drop(held);
     if decision_pages::build(&pages_site(site, &ns, &file)).is_err() {
         return refuse(
-            "the labels are saved, but the decision pages were not rewritten",
+            "pages the labels are saved, but the decision pages were not rewritten",
             "run ns pages",
         );
     }
@@ -357,7 +357,7 @@ fn keys_of(site: &Site, catalog: &str, said: &str) -> Result<Vec<String>, u8> {
         .map(|one| {
             labels.key_of(one).map(str::to_owned).ok_or_else(|| {
                 refuse(
-                    &format!("{one} is none of the {catalog}"),
+                    &format!("label {one} is none of the {catalog}"),
                     &format!("use one of: {}", labels.offered().join(", ")),
                 )
             })
@@ -378,7 +378,7 @@ fn taken_up(c: &Call, site: &Site, file: &Path, text: &str) -> Result<String, u8
         }),
         "later" => hold_for_later(site, file, text).map_err(|why| {
             refuse(
-                &format!("no draft was written: {why}"),
+                &format!("draft no draft was written: {why}"),
                 "check that .nightshift/ is writable, then run this again",
             )
         }),
@@ -695,7 +695,7 @@ fn wait(c: &Call) -> u8 {
     };
     let Some(file) = find(&ns, &c.id) else {
         return refuse(
-            &format!("no decision {}", c.id),
+            &format!("decision no decision {}", c.id),
             &format!("open decisions:{}", open_ids(&ns)),
         );
     };

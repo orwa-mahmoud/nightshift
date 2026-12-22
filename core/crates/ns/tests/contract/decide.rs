@@ -178,3 +178,41 @@ fn decisions_are_answered_as_the_shell_answers_them() {
         "the shell's plan: {plan}"
     );
 }
+
+#[test]
+fn the_app_tells_a_refusal_whole() {
+    let f = Fixture::new("refusals");
+    site(&f);
+    let told = |args: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+        command
+            .args(args)
+            .arg("--project")
+            .arg(&f.project)
+            .current_dir(&f.project)
+            .env("HOME", f.project.join(".home"))
+            .env("NIGHTSHIFT_PLUGIN_ROOT", crate::support::plugin_root());
+        let (out, err, code) = crate::support::execute(command, None);
+        assert_eq!(code, 1, "{args:?}: {out}{err}");
+        nightshift_application::app::verbs::reason(&out).unwrap_or_default()
+    };
+    for (args, opens) in [
+        (
+            &["draft", "new", "--title", "Faster start", "--tags", "zz"][..],
+            "Zz is none of the tags. Use one of: ",
+        ),
+        (&["draft", "show", "zz00"], "No draft zz00. "),
+        (
+            &["decide", "qq11", "label", "--tags", "zz"],
+            "Zz is none of the tags. Use one of: ",
+        ),
+        (
+            &["decide", "zz00", "approve", "--by", "Ana"],
+            "No decision zz00. ",
+        ),
+        (&["snag", "draft", "zz00"], "No "),
+    ] {
+        let said = told(args);
+        assert!(said.starts_with(opens), "{args:?}: {said}");
+    }
+}
