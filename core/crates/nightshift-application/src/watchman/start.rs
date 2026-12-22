@@ -6,8 +6,8 @@ use super::{
     refuse_message, rule, shift_log, watch, watch_loop, ExitCode, Growth, Path, PathBuf, Site,
     StateKind, Watch, WatchHost,
 };
-use nightshift_infra::cast;
 use nightshift_infra::prompt::Prompt;
+use nightshift_infra::{cast, computer_use};
 
 fn usage_error(message: &str) -> ExitCode {
     eprintln!("watchman: {message}");
@@ -268,6 +268,8 @@ fn start(args: &[String]) -> Result<u8, u8> {
         eprintln!("{m}");
         return Err(1);
     }
+    // The watch waits for a session it brought back for as long as that one works.
+    computer_use::keep_sampling(&w.site, &w.pidfile);
     let code = watch_loop(&mut w, adapter.as_mut());
     if watch::holds(&w.pidfile) {
         if let Err(e) = std::fs::remove_file(&w.pidfile) {

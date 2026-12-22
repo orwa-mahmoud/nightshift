@@ -7,8 +7,8 @@ use std::path::Path;
 use nightshift_domain::state_kind::StateKind;
 use nightshift_infra::site::Site;
 use nightshift_infra::{
-    agent_edits, allowance, hook_io, hosts, open_calls, plan_room, process, pulse, state_dir,
-    subagent_work, usage, worktree_cleanup,
+    agent_edits, allowance, computer_use, hook_io, hosts, open_calls, plan_room, process, pulse,
+    state_dir, subagent_work, usage, worktree_cleanup,
 };
 
 use super::Hook;
@@ -213,6 +213,7 @@ fn tick(hook: &Hook, site: &Site, draws: &str, ran: bool) {
     if site.is_live() && pulse::owner_ok(site, session) {
         agent_edits::note(site, hook.host, &hook.input);
         worktree_cleanup::start(site, false);
+        computer_use::start(site);
     }
     // An event whose reply the host drops leaves it to the next one that can tell the outcome.
     let [rearmed, moved] = if detached() {

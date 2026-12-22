@@ -9,6 +9,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::bytes::size;
 use nightshift_domain::retention::Category;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::lock::PidLock;
@@ -175,23 +176,6 @@ fn offered(p: &Preview, basis: Basis) -> Vec<&Judged> {
         all.sort_by_key(|j| std::cmp::Reverse(j.unit.bytes));
     }
     all
-}
-
-/// A size as a person reads it: `133.4 MB`, `512 bytes`.
-pub(super) fn size(bytes: u64) -> String {
-    const STEP: u64 = 1_000;
-    let units = [
-        (STEP * STEP * STEP, "GB"),
-        (STEP * STEP, "MB"),
-        (STEP, "KB"),
-    ];
-    units.iter().find(|(unit, _)| bytes >= *unit).map_or_else(
-        || format!("{bytes} bytes"),
-        |(unit, name)| {
-            let tenths = bytes / (unit / 10);
-            format!("{}.{} {name}", tenths / 10, tenths % 10)
-        },
-    )
 }
 
 fn category_of(j: &Judged) -> &'static str {

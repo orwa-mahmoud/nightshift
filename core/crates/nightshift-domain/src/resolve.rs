@@ -85,6 +85,7 @@ pub const GROUP_KEYS: &[&str] = &[
     "shift.itemBudget",
     "shift.prepare",
     "shift.prepareBuilder",
+    "shift.recordComputerUse",
     "shift.teardown",
     "shift.toolingPolicy",
     "shift.verificationEvery",
@@ -105,6 +106,7 @@ const FROZEN: &[(&str, &[&str])] = &[
             "itemBudget",
             "prepare",
             "prepareBuilder",
+            "recordComputerUse",
             "teardown",
             "toolingPolicy",
             "verificationEvery",
@@ -216,7 +218,10 @@ pub fn builtin(name: &str) -> Option<&'static str> {
         "archive.layout" => "\"name\"",
         "archive.root" => "\"archive\"",
         "handoff.detail" => "\"concise\"",
-        "handoff.enabled" | "receipts.enabled" | "shift.autoRemoveMergedWorktrees" => "true",
+        "handoff.enabled"
+        | "receipts.enabled"
+        | "shift.autoRemoveMergedWorktrees"
+        | "shift.recordComputerUse" => "true",
         "shift.commit" => json_bool(crate::shift_choices::DEFAULT_COMMIT),
         "shift.push" => json_bool(crate::shift_choices::DEFAULT_PUSH),
         "handoff.language" => "\"auto\"",

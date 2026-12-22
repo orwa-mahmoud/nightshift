@@ -191,13 +191,22 @@ fn agents_at_work(site: &Site, host: &str, session: &str) -> bool {
     {
         return true;
     }
+    live_subagents(site, host, session) > 0
+}
+
+/// How many subagents of the conversation `session` on `host` are at work: each wrote something
+/// within the idle window and has not ended. 0 on a host that keeps no record of them.
+#[must_use]
+pub fn live_subagents(site: &Site, host: &str, session: &str) -> usize {
     let window = u64::try_from(crate::idle::window(site)).unwrap_or(0) * 60;
     let since = std::time::SystemTime::now()
         .checked_sub(std::time::Duration::from_secs(window))
         .unwrap_or(std::time::UNIX_EPOCH);
     hosts::adapter(host)
         .zip(turn::transcript(site, session))
-        .is_some_and(|(adapter, transcript)| adapter.live_subagents(&transcript, since) > 0)
+        .map_or(0, |(adapter, transcript)| {
+            adapter.live_subagents(&transcript, since)
+        })
 }
 
 /// The first word of the watchman's last reason.

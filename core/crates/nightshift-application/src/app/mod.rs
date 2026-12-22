@@ -10,6 +10,7 @@ pub mod catalogs;
 pub mod characters;
 pub mod chat;
 pub mod commands;
+pub mod computer_use;
 pub mod connectors;
 pub mod contract;
 pub mod council;

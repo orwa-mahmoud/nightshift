@@ -70,6 +70,7 @@
       "prepareBuilder": "",
       "teardown": "",
       "autoRemoveMergedWorktrees": true,
+      "recordComputerUse": true,
       "copyIn": [],
       "worktreeRoot": ".nightshift/worktrees"
     },

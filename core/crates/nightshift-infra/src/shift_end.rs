@@ -460,6 +460,7 @@ pub fn end(site: &Site, summary: &str) -> bool {
         );
     }
     end_watchman(site);
+    crate::computer_use::start_last(site);
     crate::worktree_cleanup::start(site, true);
     whistle(site, summary);
     is_plain_file(&ended) && !armed.exists()

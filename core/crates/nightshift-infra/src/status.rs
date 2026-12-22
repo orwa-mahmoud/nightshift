@@ -24,8 +24,8 @@ use crate::state_dir::{is_plain_file, is_plain_folder, version_text};
 use crate::watchman_start::{self, Watching};
 use crate::work_mode::WorkMode;
 use crate::{
-    agents, closing, evidence_compare, installs, lease, plugin, prefs, process, receipts, recovery,
-    rules_check, shift_records, work_target, worker,
+    agents, closing, computer_use, evidence_compare, installs, lease, plugin, prefs, process,
+    receipts, recovery, rules_check, shift_records, work_target, worker,
 };
 
 /// The text of a plain file.
@@ -485,6 +485,7 @@ fn facts(
     );
     shift_control(out, site);
     work(out, site);
+    computer(out, site);
     receipt_facts(out, site);
     for line in transitions(&plain_text(site.path("shift-log")).unwrap_or_default(), 3) {
         fact(out, "transition", &line);
@@ -625,6 +626,24 @@ fn work(out: &mut String, site: &Site) {
         for line in crate::worktree_cleanup::lines(site, &agent) {
             fact(out, "worktree of", &line);
         }
+    }
+}
+
+/// What the shift uses of the computer, while it is at work and once a sample of it was taken.
+fn computer(out: &mut String, site: &Site) {
+    let Some(folder) = site
+        .path(computer_use::RECORD)
+        .filter(|_| computer_use::at_work(site))
+    else {
+        return;
+    };
+    match computer_use::kept(&folder) {
+        Ok(kept) => {
+            if let Some(newest) = kept.samples.last() {
+                fact(out, "computer use", &computer_use::words(newest));
+            }
+        }
+        Err(e) => fact(out, "computer use", &format!("could not be read: {e}")),
     }
 }
 

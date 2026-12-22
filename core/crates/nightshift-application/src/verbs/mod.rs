@@ -11,6 +11,7 @@ mod catalog_index;
 mod character;
 pub mod clean;
 mod competition;
+mod computer_use;
 mod continuity_handoff;
 mod decide;
 mod doctor;
@@ -125,6 +126,7 @@ const VERBS: &[(&str, Verb, &str)] = &[
     verb!("catalog-index", catalog_index::run),
     verb!("character", character::run),
     verb!("clean", clean::run),
+    verb!("computer-use", computer_use::run),
     verb!("continuity-handoff", continuity_handoff::run),
     verb!("ask-owner", ask_owner::run),
     verb!("decide", decide::run),
@@ -191,6 +193,7 @@ const VERBS: &[(&str, Verb, &str)] = &[
     verb!("work-mode", work_mode::run),
     verb!("work-target", work_target::run),
     // What Nightshift runs itself, and what takes no arguments.
+    ("computer-use-sample", computer_use::run_sample, ""),
     ("custom-done", worker_done::run_custom, ""),
     ("evidence", evidence::run, ""),
     ("evidence-compare", evidence_compare::run, ""),

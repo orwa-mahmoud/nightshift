@@ -29,6 +29,7 @@ mod catalog_tree;
 mod character;
 mod clean;
 mod clock_out_gate;
+mod computer_use;
 mod continuity_handoff;
 mod control;
 mod coordinator;

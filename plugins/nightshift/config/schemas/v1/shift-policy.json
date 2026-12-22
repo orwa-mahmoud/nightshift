@@ -238,6 +238,10 @@
           "type": "boolean",
           "description": "Remove a Builder's worktree by itself once its item is ticked, its work reviewed, merged in every repository and checked, and nobody uses it. Branches, commits, receipts, reviews and votes stay, and so does a worktree that holds anything not committed. false keeps every Builder's worktree, also when the shift is archived; what prepare made is still torn down. Absent means true."
         },
+        "recordComputerUse": {
+          "type": "boolean",
+          "description": "Record what the shift uses of the computer while it works: the memory and processor of its own processes, the disk of its folder and worktrees, and its agents at work, sampled about every half minute into one small file that is filed with the shift. The shift's page in the app and ns computer-use show it. false records nothing. Absent means true."
+        },
         "copyIn": {
           "type": "array",
           "items": { "type": "string" },

@@ -169,6 +169,7 @@ usage-shift	0	usage-*	dir
 usage-shift	2	run/usage-*	dir
 usage-shift	3	runs/*/run/usage-*	dir
 usage-shift	4	shifts/*/runtime/usage-*	dir
+computer-use	4	shifts/*/runtime/computer-use	dir
 evidence	0	evidence	dir
 evidence	2	run/evidence	dir
 evidence	3	runs/*/run/evidence	dir	parent
