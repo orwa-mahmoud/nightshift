@@ -483,6 +483,17 @@ fn a_coordinator_in_the_background_is_told_who_it_acts_as() {
         told.contains("act as Mo") && told.contains("Mo keeps the plan in view."),
         "{told}"
     );
+    // The list it reads lies in the owner's folder, so it is told where its own copy is.
+    let record = fs::read_to_string(
+        f.project
+            .join(".nightshift/shifts/later/runtime/shift-worktree"),
+    )
+    .expect("the shift's worktree");
+    let own = record
+        .lines()
+        .find_map(|l| l.strip_prefix("path="))
+        .expect("where it is");
+    assert!(told.contains(&format!("Work in {own}")), "{told}");
     assert!(!home(&f, "args.later").contains("codex-only"));
     let shown = home(&f, "shown.later");
     assert!(
