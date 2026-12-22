@@ -49,6 +49,9 @@
   z-index: var(--layer-agent-mark);
 }
 
+/* A conversation on screen has its message box at the foot, so the notice stands below the window's bar. */
+.notice[data-at="top"] { inset-block: calc(var(--top-strip) + 8px) auto; }
+
 /*
  * The page scrolls in its own area below the strip at the top of the window, so nothing on the
  * page ever passes under the page card in that strip.
