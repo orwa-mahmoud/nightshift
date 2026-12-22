@@ -19,7 +19,8 @@ const OLD_SHIFT: RetentionCandidate = {
   category: "filedShifts",
   rule: "archiveDays=90",
   dependencies: [],
-  reason: "filed 103 days ago",
+  reason: "103 days old; archiveDays keeps 90 days",
+  reasonWords: [{ key: "pastAge", values: { days: "103", policy: "archiveDays", keeps: "90" } }],
   bytes: 40 * KB,
   files: 9, contents: [],
   ageDays: 103,
@@ -27,7 +28,8 @@ const OLD_SHIFT: RetentionCandidate = {
   fingerprint: "f-shift",
   tracked: true,
   trackedIn: ["the receipts repository"],
-  collaborators: "Anyone who pulled the receipts repository keeps their copy.",
+  collaborators: "tracked in the receipts repository, which has a remote: other clones keep it",
+  collaboratorWords: [{ key: "gitTrackedShared", values: { repository: { key: "repositoryReceipts", values: {} } } }],
   exported: false,
   exportedTo: null,
 };
@@ -37,7 +39,8 @@ const OLD_LOG: RetentionCandidate = {
   category: "runtimeLogs",
   rule: "runtimeLogDays=14",
   dependencies: [`${ROOT}/.nightshift/history/index.md`],
-  reason: "last written 30 days ago",
+  reason: "a reason this app has no wording for",
+  reasonWords: [{ key: "fromALaterCore", values: {} }],
   bytes: 2 * KB,
   files: 1, contents: [],
   ageDays: 30,
@@ -45,7 +48,8 @@ const OLD_LOG: RetentionCandidate = {
   fingerprint: "f-log",
   tracked: false,
   trackedIn: [],
-  collaborators: "No other clone has it.",
+  collaborators: "not tracked in Git: no other clone has it",
+  collaboratorWords: [{ key: "gitUntracked", values: {} }],
   exported: false,
   exportedTo: null,
 };
@@ -66,7 +70,8 @@ const PREVIEW: RetentionPreview = {
     exclude: ["archive/keep*"],
     pin: ["archive/2026-08-01"],
   },
-  problems: [],
+  problems: ["retention.archiveDays is soon, not a whole number of days; it keeps everything"],
+  problemWords: [{ key: "rulesDays", values: { setting: "retention.archiveDays", value: "soon" } }],
   candidates: [OLD_SHIFT, OLD_LOG],
   protected: [
     { path: `${ROOT}/.nightshift/archive/2026-08-01`, category: "filedShifts", why: "signed", detail: "a sentence this app has no wording for", words: { key: "fromALaterCore", values: {} } },
@@ -135,11 +140,13 @@ describe("Retention", () => {
       "archiveDaysArchived shifts*Age: no limit · Size: no limit · Count: no limit",
       "policies[0]Evidenceshifts/*Age: 30 days · Size: no limit · Count: no limit",
     ]);
+    expect(screen.getByTestId("retention-problem")).toHaveTextContent(`${leftToRight("retention.archiveDays")} is ${leftToRight("soon")}, not a whole number of days, so it keeps everything.`);
     const shift = within(candidates[0] ?? document.body);
     expect(shift.getByText("archiveDays=90")).toBeInTheDocument();
     expect(shift.getByTestId("retention-age")).toHaveTextContent("103 days since its shift ended");
-    expect(shift.getByText("filed 103 days ago")).toBeInTheDocument();
-    expect(shift.getByTestId("retention-tracked")).toHaveTextContent("Tracked in Git (the receipts repository): removing it here does not remove it from Git history or from other clones.Anyone who pulled the receipts repository keeps their copy.");
+    expect(shift.getByText(`Its age in days is ${leftToRight("103")}, and ${leftToRight("archiveDays")} keeps ${leftToRight("90")}.`)).toBeInTheDocument();
+    expect(shift.getByTestId("retention-tracked")).toHaveTextContent("Tracked in Git (the receipts repository): removing it here does not remove it from Git history or from other clones. It leaves the clones only when somebody commits the removal and they pull it. Nightshift never commits it.");
+    expect(within(candidates[1] ?? document.body).getByText("a reason this app has no wording for")).toBeInTheDocument();
     expect(shift.getByTestId("retention-recoverable")).toHaveTextContent("Not exported");
     expect(within(candidates[1] ?? document.body).getByTestId("retention-dependencies")).toHaveTextContent("Linked from: .nightshift/history/index.md");
     const preview = await catalog.execute({ key: "retention.preview", args: { projectId: "p1" }, idempotencyKey: "agent-preview" });

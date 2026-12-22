@@ -3,7 +3,7 @@ import { NAMESPACES } from "@core/constants";
 import { leftToRight } from "@core/direction";
 import { Alert, Badge, Button, Checkbox, Code, Group, Stack, Table, Text, TextInput } from "@mantine/core";
 import { useFormat } from "@shared/format";
-import { useLeftReason } from "@shared/records/left-reason";
+import { useLeftReason, useLeftReasons } from "@shared/records/left-reason";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { bytesOf } from "./clean";
@@ -107,7 +107,12 @@ const PolicyView = ({ policy }: Readonly<{ policy: RetentionPolicy }>) => {
 /** The policies in force, the order they apply in, and the settings that could not be applied. */
 export const PoliciesView = ({ preview }: Readonly<{ preview: RetentionPreview }>) => {
   const { t } = useTranslation(NAMESPACES.health);
+  const reasonOf = useLeftReason();
   const { settings } = preview;
+  const problems = preview.problems.map((problem, at) => {
+    const words = preview.problemWords[at];
+    return words === undefined ? problem : reasonOf(words, problem);
+  });
   return (
     <Part title={t("retention.policies")}>
       <Text size="sm" data-testid="retention-precedence">
@@ -118,7 +123,7 @@ export const PoliciesView = ({ preview }: Readonly<{ preview: RetentionPreview }
       ))}
       <PatternList title={t("retention.pins")} patterns={settings.pin} testId="retention-pin" />
       <PatternList title={t("retention.exclusions")} patterns={settings.exclude} testId="retention-exclude" />
-      {preview.problems.map((problem) => (
+      {problems.map((problem) => (
         <Alert key={problem} color="orange" variant="light" data-testid="retention-problem">
           {problem}
         </Alert>
@@ -131,6 +136,7 @@ export const PoliciesView = ({ preview }: Readonly<{ preview: RetentionPreview }
 export const CandidateView = ({ candidate, where, approved, onApprove }: Readonly<{ candidate: RetentionCandidate; where: Where; approved: boolean; onApprove: (on: boolean) => void }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const format = useFormat();
+  const reasonsOf = useLeftReasons();
   return (
     <Row testId="retention-candidate">
       <Checkbox label={t("retention.approve", { path: where(candidate.path) })} checked={approved} onChange={(event) => { onApprove(event.currentTarget.checked); }} />
@@ -150,19 +156,20 @@ export const CandidateView = ({ candidate, where, approved, onApprove }: Readonl
       <Text size="sm">
         {t("retention.rule")} <Code dir="ltr">{candidate.rule}</Code>
       </Text>
-      <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-        {candidate.reason}
-      </Text>
+      {reasonsOf(candidate.reasonWords, candidate.reason).map((reason) => (
+        <Text key={reason} size="sm" style={{ overflowWrap: "anywhere" }}>
+          {reason}
+        </Text>
+      ))}
       <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }} data-testid="retention-dependencies">
         {candidate.dependencies.length === 0 ? t("retention.noDependencies") : t("retention.dependencies", { paths: candidate.dependencies.map(where).join(", ") })}
       </Text>
       <Stack gap={2} data-testid="retention-tracked">
-        <Text size="xs" c={candidate.tracked ? "orange" : "dimmed"}>
-          {candidate.tracked ? t("retention.tracked", { repositories: candidate.trackedIn.join(", ") }) : t("retention.untracked")}
-        </Text>
-        <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
-          {candidate.collaborators}
-        </Text>
+        {reasonsOf(candidate.collaboratorWords, candidate.collaborators).map((held) => (
+          <Text key={held} size="xs" c={candidate.tracked ? "orange" : "dimmed"} style={{ overflowWrap: "anywhere" }}>
+            {held}
+          </Text>
+        ))}
       </Stack>
       <Group gap="xs" wrap="wrap">
         <Badge size="sm" variant="light" color={candidate.exported ? "teal" : "red"} tt="none" data-testid="retention-recoverable">

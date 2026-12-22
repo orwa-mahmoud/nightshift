@@ -6,8 +6,8 @@ use nightshift_domain::delivery;
 
 use super::{
     condensed_expiry, condensed_folder, expiries, filed_paths, index_names, inside, live_folders,
-    matching, raw_expiry, records, rel_of, rules, shift_open_work, summary_of, target_records,
-    Action, BTreeSet, Basis, Category, Judged, Records, Settings, Site, Standing, Unit, Why,
+    matching, raw_expiry, records, rel_of, shift_open_work, summary_of, target_records, Action,
+    BTreeSet, Basis, Category, Expiry, Judged, Records, Settings, Site, Standing, Unit, Why,
     ACTION_TARGET, DISPUTE,
 };
 use crate::said::{said, Said};
@@ -366,7 +366,7 @@ fn protect_needed(
 }
 
 /// An eligible unit's standing: protected for the reason it is kept, else a candidate.
-fn judged_standing(e: rules::Expiry, protected: Option<(Why, Said)>) -> Standing {
+fn judged_standing(e: Expiry, protected: Option<(Why, Said)>) -> Standing {
     match protected {
         Some((why, detail)) => Standing::Protected {
             why,

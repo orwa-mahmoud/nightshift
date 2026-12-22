@@ -16,6 +16,7 @@ use nightshift_infra::lock::PidLock;
 use nightshift_infra::retention::{
     self, Applied, Basis, Exported, Judged, Left, Missing, Preview, Refused, Restored, Standing,
 };
+use nightshift_infra::said::Said;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::kind;
 use nightshift_infra::workspace::{invalid_link, no_records, workspace_root, LINK_FILE};
@@ -172,18 +173,31 @@ fn category_of(j: &Judged) -> &'static str {
     j.unit.category.word()
 }
 
+/// Several sentences as one line of English.
+fn line_of(said: &[Said]) -> String {
+    let all: Vec<&str> = said.iter().map(|one| one.text.as_str()).collect();
+    all.join("; ")
+}
+
+/// What a page words each of several sentences from.
+fn words_of(said: &[Said]) -> Vec<Value> {
+    said.iter().map(|one| one.words.json()).collect()
+}
+
 fn candidate_json(site: &Site, p: &Preview, j: &Judged) -> Value {
-    let (rules, reasons) = match &j.standing {
-        Standing::Candidate { rules, reasons } => (rules.join(", "), reasons.join("; ")),
-        _ => (String::new(), String::new()),
+    let (rules, reasons): (&[String], &[Said]) = match &j.standing {
+        Standing::Candidate { rules, reasons } => (rules, reasons),
+        _ => (&[], &[]),
     };
     let repos = p.tracked_in(&j.unit);
+    let collaborators = p.collaborators(&j.unit);
     let held = p.export_of(&j.unit);
     json!({
         "path": abs(site, &j.unit.rel),
         "category": category_of(j),
-        "rule": rules,
-        "reason": reasons,
+        "rule": rules.join(", "),
+        "reason": line_of(reasons),
+        "reasonWords": words_of(reasons),
         "bytes": j.unit.bytes,
         "files": j.unit.files.len(),
         "contents": j.unit.files.iter().map(|(rel, _, _)| abs(site, rel)).collect::<Vec<_>>(),
@@ -192,8 +206,9 @@ fn candidate_json(site: &Site, p: &Preview, j: &Judged) -> Value {
         "fingerprint": j.unit.fingerprint,
         "dependencies": j.dependencies.iter().map(|d| abs(site, d)).collect::<Vec<_>>(),
         "tracked": !repos.is_empty(),
-        "trackedIn": repos.iter().map(|r| r.name).collect::<Vec<_>>(),
-        "collaborators": p.collaborators(&j.unit),
+        "trackedIn": repos.iter().map(|r| r.name.text.as_str()).collect::<Vec<_>>(),
+        "collaborators": line_of(&collaborators),
+        "collaboratorWords": words_of(&collaborators),
         "recoverable": p.recoverable(&j.unit),
         "exported": held.is_some(),
         "exportedTo": held.map(|h| h.archive.clone()),
@@ -250,7 +265,8 @@ fn preview_json(site: &Site, p: &Preview, basis: Basis) -> Value {
             "exclude": s.exclude,
             "pin": s.pin,
         },
-        "problems": s.problems,
+        "problems": s.problems.iter().map(|problem| problem.text.as_str()).collect::<Vec<_>>(),
+        "problemWords": words_of(&s.problems),
         "storage": storage,
         "room": p.room(site).iter().map(|(what, files, bytes)| json!({ "what": what, "files": files, "bytes": bytes })).collect::<Vec<_>>(),
         "candidates": offered(p, basis).into_iter().map(|j| candidate_json(site, p, j)).collect::<Vec<_>>(),
@@ -299,7 +315,7 @@ fn print_settings(site: &Site, p: &Preview) {
     }
     println!("Precedence:     pins and protections, then exclusions, then the strictest policy; 0 or none keeps everything");
     for problem in &s.problems {
-        println!("Problem:        {problem}");
+        println!("Problem:        {}", problem.text);
     }
 }
 
@@ -380,11 +396,11 @@ fn print_candidate(p: &Preview, j: &Judged) {
         rules.join(","),
         j.unit.bytes
     );
-    println!("    why:        {}", reasons.join("; "));
+    println!("    why:        {}", line_of(reasons));
     if !j.dependencies.is_empty() {
         println!("    linked from: {}", j.dependencies.join(" "));
     }
-    println!("    git:        {}", p.collaborators(&j.unit));
+    println!("    git:        {}", line_of(&p.collaborators(&j.unit)));
     println!("    can come back: {}", p.recoverable(&j.unit));
 }
 

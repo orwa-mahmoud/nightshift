@@ -280,6 +280,8 @@ export interface RetentionCandidate {
   /** Each limit that expires it, as `archiveDays=30` or `policies[0].maxCount=3`. */
   readonly rule: string;
   readonly reason: string;
+  /** What a page words each sentence of `reason` from. */
+  readonly reasonWords: readonly HealthWords[];
   readonly bytes: number;
   readonly files: number;
   /** The absolute path of every file that goes with it. */
@@ -296,6 +298,8 @@ export interface RetentionCandidate {
   readonly trackedIn: readonly string[];
   /** What removing it means for other clones, in words a person reads. */
   readonly collaborators: string;
+  /** What a page words each sentence of `collaborators` from. */
+  readonly collaboratorWords: readonly HealthWords[];
   /** Whether a verified export holds it as it is now. */
   readonly exported: boolean;
   /** The export that holds it, when one does. */
@@ -343,6 +347,8 @@ export interface RetentionPreview {
   readonly settings: RetentionSettings;
   /** Settings that cannot be read or are not applied, each saying what retention does instead. */
   readonly problems: readonly string[];
+  /** What a page words each of `problems` from, in the same order. */
+  readonly problemWords: readonly HealthWords[];
   readonly storage: readonly RetentionStorage[];
   readonly candidates: readonly RetentionCandidate[];
   readonly protected: readonly RetentionProtected[];
