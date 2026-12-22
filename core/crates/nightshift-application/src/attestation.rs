@@ -259,10 +259,10 @@ fn signing_device(ctx: &Context<'_>, read: &Read) -> Done<HeldKey> {
     }
     let any = held(ctx)?.iter().any(|k| k.kind == KeyKind::Device);
     Err(AttestError::Refused(if any {
-        "no device key held in this user folder is trusted and unrevoked: register a new one with ns keys register"
+        "no device key held in this user folder is trusted and unrevoked: register a new one on the app's Signatures page, or with ns keys register"
             .into()
     } else {
-        "this user folder has no key yet: register one with ns keys register".into()
+        "this user folder has no key yet: register one on the app's Signatures page, or with ns keys register".into()
     }))
 }
 
@@ -417,10 +417,18 @@ pub fn revoke(
     replaced_by: Option<&str>,
 ) -> Done<Entry> {
     if let Some(since) = uncertain_since {
-        if utc_epoch(since).is_none() {
-            return Err(AttestError::Invalid(format!(
-                "{since} is not a UTC moment such as 2026-12-01T08:00:00Z"
-            )));
+        match utc_epoch(since) {
+            Some(start) if start <= now(ctx)?.1 => {}
+            Some(_) => {
+                return Err(AttestError::Invalid(format!(
+                    "the key would be uncertain since {since}, which has not come yet"
+                )))
+            }
+            None => {
+                return Err(AttestError::Invalid(format!(
+                    "{since} is not a UTC moment such as 2026-12-01T08:00:00Z"
+                )))
+            }
         }
     }
     let read = read_roster(ctx, &trust(ctx)?)?;
