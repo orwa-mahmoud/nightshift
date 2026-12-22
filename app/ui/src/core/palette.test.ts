@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { hexToOklch, oklchToHex, shadesOf } from "./palette";
+import { DEFAULT_THEME } from "@mantine/core";
+import { contrastOf, hexToOklch, oklchToHex, READABLE_CONTRAST, readableOn, shadesOf } from "./palette";
 
 describe("a palette from one picked colour", () => {
   it("turns a colour into OKLCH and back without drifting", () => {
@@ -18,5 +19,16 @@ describe("a palette from one picked colour", () => {
   it("puts a very pale or very dark pick at the matching end", () => {
     expect(shadesOf("#f8f0ff").index).toBe(0);
     expect(shadesOf("#1a1030").index).toBe(9);
+  });
+});
+
+describe("a text on a tint of its own colour", () => {
+  it("can be read in every ready-made colour and in a picked one", () => {
+    const scales = [...Object.values(DEFAULT_THEME.colors), shadesOf("#e8c20c").shades, shadesOf("#f8f0ff").shades];
+    for (const shades of scales) expect(contrastOf(readableOn(shades[9], shades[1]), shades[1])).toBeGreaterThanOrEqual(READABLE_CONTRAST);
+  });
+
+  it("keeps a colour that can be read already", () => {
+    expect(readableOn("#364fc7", "#dbe4ff")).toBe("#364fc7");
   });
 });

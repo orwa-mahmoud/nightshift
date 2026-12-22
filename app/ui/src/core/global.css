@@ -103,6 +103,14 @@ body {
   unicode-bidi: plaintext;
 }
 
+/* On the tint of an alert a link takes the alert's own text colour, and its line marks it. */
+.mantine-Alert-root .mantine-Anchor-root {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.mantine-Slider-root .mantine-Slider-markLabel { color: var(--mantine-color-dimmed); }
+
 /* High contrast: solid panels with a clear edge, brighter quiet text and stronger borders. */
 :root[data-contrast="high"][data-mantine-color-scheme="light"] {
   --surface-glass: var(--mantine-color-body);
