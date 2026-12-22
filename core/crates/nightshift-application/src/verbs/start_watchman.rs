@@ -200,7 +200,22 @@ pub fn run(args: &[String]) -> u8 {
         );
         return 0;
     }
-    launch(&site, &core, &host, &run, &extra)
+    let ended = launch(&site, &core, &host, &run, &extra);
+    if ended == 0 {
+        if let Some(why) = penned_in(&host) {
+            println!("warn recovery {why}");
+        }
+    }
+    ended
+}
+
+/// What the owner is told when this command, and so the watchman it started, runs inside the
+/// sandbox of `host`, where the host's CLI cannot be started again; `None` outside one.
+fn penned_in(host: &str) -> Option<String> {
+    let inside = hosts::field(host, "SANDBOX_ENV")?
+        .split_whitespace()
+        .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()));
+    hosts::field(host, "SANDBOXED_WATCHMAN").filter(|why| inside && !why.is_empty())
 }
 
 /// Waits until the watchman `id` arms, another start holds the pid file, or it exits; then stops a

@@ -285,7 +285,8 @@ host you are on:
 ```
 
 It returns only once the watchman watches: `watchman started (pid N)`, or
-`watchman already watching (pid N)` when one is already running. Any other result means nothing is
+`watchman already watching (pid N)` when one is already running. Tell the owner what a `warn recovery`
+line beside it says. Any other result means nothing is
 watching this shift. Do not begin item work: relay its output verbatim — it quotes why the watchman did
 not arm — and stop until the owner has fixed the cause and Start has been run again.
 

@@ -79,6 +79,7 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_SCOPE_ENV`, `NS_HOST_SCOPE_FROM_ARGS` | Where the session's launch scope is read: variables the host sets with it, or the ancestor process arguments when one of the listed variables is set. |
 | `NS_HOST_LAUNCH_SCOPES` | The recorded scopes a revival may name on the host's command line. |
 | `NS_HOST_UNRECORDED_SCOPE` | What Start says when the host records no launch scope at all, so inheriting one cannot work. |
+| `NS_HOST_SANDBOX_ENV`, `NS_HOST_SANDBOXED_WATCHMAN` | Variables set in a command the host's sandbox holds, and what Start says of a watchman started there, which cannot start the host's CLI again. Left out where the host has no such sandbox. |
 | `NS_HOST_GIT_CLOSED` | What Start tells the person when the host's sandbox keeps the project's git folder from being written. Left out where the host has no such sandbox. |
 | `NS_HOST_SCHEDULE_AGENT` | The headless command a scheduled entry runs. Empty means the host has no scheduled entry. |
 | `NS_HOST_SCHEDULE_AGENT_FULL` | The scheduled entry's command with full access, for `schedule.codexAccess` `full`. Empty means the host has one access only. |

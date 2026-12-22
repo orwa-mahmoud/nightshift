@@ -13,7 +13,9 @@ runs `codex exec -s workspace-write -c approval_policy=never --add-dir .git`, or
 
 A live conversation is handed back with `codex resume <id>`. Codex SessionEnd (reason `other`) is
 pause-recovery: closing, archiving, or an idle unload stands the watchman down and Start re-arms;
-the punch list stays. A crash that never fires SessionEnd still revives. A resumable id — a UUID
+the punch list stays. A crash that never fires SessionEnd still revives, unless the watchman was
+started inside Codex's sandbox: Codex cannot be started from there, `start-watchman` warns of it, and
+the owner types `$nightshift:start` after a crash. A resumable id — a UUID
 or a long hex token — is passed to `codex exec resume`. A missing id, and a recorded identity that
 cannot be resumed (a ChatGPT thread handle, a rollout path, or anything else that is not that
 shape), starts a fresh session on the same punch list. The shift log says that session is new.
