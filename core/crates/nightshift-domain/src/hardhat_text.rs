@@ -465,14 +465,13 @@ fn without_quotes(cmd: &str) -> Option<String> {
         match (quote, c) {
             (Some(q), c) if c == q => quote = None,
             (Some('\''), c) => out.push(plain(c)),
-            (_, '$' | '`') => return None,
+            (_, '$' | '`') | (None, '#') => return None,
             (_, '\\') => match rest.next()? {
                 '\'' | '"' | '\n' | '$' | '`' => return None,
                 next => out.push(plain(next)),
             },
             (Some(_), c) => out.push(plain(c)),
             (None, '\'' | '"') => quote = Some(c),
-            (None, '#') => return None,
             (None, '<') if rest.peek() == Some(&'<') => return None,
             (None, c) => out.push(c),
         }
