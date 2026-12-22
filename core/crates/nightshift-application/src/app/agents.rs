@@ -791,7 +791,7 @@ pub fn schedule_default(fits: impl Fn(&str) -> bool, need: &str) -> Result<Seat,
         .map(|host| Seat::legacy(host, None, None))
         .ok_or_else(|| {
             format!(
-                "the schedule names no agent, no default is configured, and no installed agent can {need}: name an agent on the schedule, or set the schedule default on the Agents page"
+                "the schedule names no agent, no default is configured, and no installed agent can {need}: name an agent on the schedule, or set the schedule default in the app's Settings, under Schedules"
             )
         })
 }
