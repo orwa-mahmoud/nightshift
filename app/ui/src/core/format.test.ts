@@ -15,6 +15,8 @@ describe("formats", () => {
     expect(formatDuration("en", 95 * 60_000)).toBe("1 hr 35 min");
     expect(formatDuration("en", 41_000)).toBe("41 sec");
     expect(formatDateTime("ru", "2026-12-06T04:31:00Z")).toMatch(/дек/);
+    // One a person wrote by hand is shown as it is, and takes no page down.
+    expect(formatDateTime("en", "last spring")).toBe("last spring");
   });
 
   it("reads a record's local time with its offset as the instant it names", () => {
