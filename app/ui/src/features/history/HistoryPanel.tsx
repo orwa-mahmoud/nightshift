@@ -61,6 +61,8 @@ export const HistoryPanel = ({ projectId, running = false }: Readonly<{ projectI
   const nothingUsed = nothingCondensed && data.usage.byShift.length === 0;
   // A first shift that has only just begun can have figures of the computer before anything else.
   const undecided = nothingUsed && computer.isPending;
+  const board = (title: string, nameHeader: string, unnamed: string, entries: readonly UsageEntry[]) =>
+    entries.length === 0 ? <StateView state={{ kind: "empty", message: t("noUsage") }} /> : <UsageBoard title={title} nameHeader={nameHeader} unnamed={unnamed} entries={entries} />;
   if (nothingUsed && !undecided && (computer.data?.shifts.length ?? 0) === 0) return <StateView state={{ kind: "empty", message: t("nothingYet") }} />;
   return (
     <QueryState isPending={history.isPending || undecided} error={history.error} hasData={data !== undefined && !undecided} onRetry={() => void history.refetch()}>
@@ -83,15 +85,8 @@ export const HistoryPanel = ({ projectId, running = false }: Readonly<{ projectI
               <CondensedSubjects projectId={projectId} history={data} />
             </>
           )}
-          {view === VIEWS.time && (
-            <UsageBoard
-              title={t("board.shifts")}
-              nameHeader={t("board.shift")}
-              unnamed={t("unnamed")}
-              entries={shiftEntries(data)}
-            />
-          )}
-          {view === VIEWS.models && <UsageBoard title={t("board.models")} nameHeader={t("board.model")} unnamed={t("modelNotRecorded")} entries={modelEntries(data.usage.byModel)} />}
+          {view === VIEWS.time && board(t("board.shifts"), t("board.shift"), t("unnamed"), shiftEntries(data))}
+          {view === VIEWS.models && board(t("board.models"), t("board.model"), t("modelNotRecorded"), modelEntries(data.usage.byModel))}
           {view === VIEWS.computer && (
             <QueryState isPending={computer.isPending} error={computer.error} hasData={computer.data !== undefined} onRetry={() => void computer.refetch()}>
               {computer.data != null && <ComputerShifts projectId={projectId} use={computer.data} />}

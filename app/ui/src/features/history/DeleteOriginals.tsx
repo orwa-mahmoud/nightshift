@@ -2,10 +2,10 @@ import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import type { RetentionApplied, RetentionCandidate, RetentionPreview } from "@contracts/health";
 import type { DeliverySummary } from "@contracts/history";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { leftToRight } from "@core/direction";
 import { Alert, Button, Checkbox, Group, List, ScrollArea, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
+import { useProjectShifts } from "@shared/decisions/ask-owner";
 import { InlineText } from "@shared/markdown/InlineText";
 import { Dialog } from "@shared/ui/Dialog";
 import { PathText } from "@shared/ui/PathText";
@@ -55,7 +55,7 @@ const Original = ({ summary, preview, chosen, onChoose }: Readonly<{ summary: De
         </Text>
       )}
       {summary.missing.length === 0 && kept !== undefined && kept.detail !== "" && (
-        <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
+        <Text size="xs" c="dimmed" dir="auto" style={{ overflowWrap: "anywhere" }}>
           {kept.detail}
         </Text>
       )}
@@ -81,6 +81,17 @@ const Files = ({ going }: Readonly<{ going: readonly RetentionCandidate[] }>) =>
   );
 };
 
+/** Why nothing can be deleted now: the shift that runs, by its title where the project still lists it. */
+const RunningShift = ({ projectId, shiftId }: Readonly<{ projectId: string; shiftId: string }>) => {
+  const { t } = useTranslation(NAMESPACES.history);
+  const title = useProjectShifts(projectId).data?.shifts.find((shift) => shift.id === shiftId)?.title;
+  return (
+    <Alert color="orange" variant="light">
+      {title === undefined ? t("originals.armedUnnamed") : t("originals.armed", { shift: title })}
+    </Alert>
+  );
+};
+
 /** What a deletion did: each folder that went, and each left with why. */
 const Outcome = ({ applied }: Readonly<{ applied: RetentionApplied }>) => {
   const { t } = useTranslation(NAMESPACES.history);
@@ -90,7 +101,16 @@ const Outcome = ({ applied }: Readonly<{ applied: RetentionApplied }>) => {
       {applied.removed.length > 0 && <Text size="sm">{t("originals.removed")}</Text>}
       <List size="sm">{applied.removed.map(({ path }) => <List.Item key={path}><bdi>{folderOf(path)}</bdi></List.Item>)}</List>
       {left.length > 0 && <Text size="sm">{t("originals.skipped")}</Text>}
-      <List size="sm">{left.map(({ path, reason }) => <List.Item key={path}><bdi>{folderOf(path)}</bdi>: {reason}</List.Item>)}</List>
+      <List size="sm">
+        {left.map(({ path, reason }) => (
+          <List.Item key={path}>
+            <bdi>{folderOf(path)}</bdi>
+            <Text size="xs" c="dimmed" dir="auto" style={{ overflowWrap: "anywhere" }}>
+              {reason}
+            </Text>
+          </List.Item>
+        ))}
+      </List>
     </Alert>
   );
 };
@@ -162,7 +182,7 @@ export const DeleteOriginals = ({ projectId, summaries }: Readonly<{ projectId: 
           <QueryState isPending={originals.isPending} error={originals.error} hasData={originals.data !== undefined} onRetry={() => void originals.refetch()}>
             {originals.data !== undefined && (
               <>
-                {armed !== null && <Alert color="orange" variant="light">{t("originals.armed", { shift: leftToRight(armed) })}</Alert>}
+                {armed !== null && <RunningShift projectId={projectId} shiftId={armed} />}
                 {there.length === 0 && <Text size="sm" c="dimmed">{t("originals.nothing")}</Text>}
                 {reviewing ? (
                   <Files going={going} />
@@ -175,15 +195,20 @@ export const DeleteOriginals = ({ projectId, summaries }: Readonly<{ projectId: 
             )}
           </QueryState>
           <Group justify="flex-end" gap="xs">
+            {!reviewing && armed === null && paths.length > 0 && going.length === 0 && (
+              <Text size="xs" c="dimmed">
+                {t("originals.chooseFirst")}
+              </Text>
+            )}
             <Button variant="default" onClick={reviewing ? () => { setReviewing(false); } : close}>
-              {reviewing ? t("originals.back") : tCommon("actions.cancel")}
+              {reviewing ? t("originals.back") : tCommon(applied === null ? "actions.cancel" : "actions.close")}
             </Button>
             {reviewing ? (
-              <Button color="red" loading={busy !== null} disabled={going.length === 0} onClick={() => { call(DELETE_KEY, { paths: going.map(({ path }) => path) }); }}>
+              <Button color="red" loading={busy !== null} disabled={going.length === 0 || armed !== null} onClick={() => { call(DELETE_KEY, { paths: going.map(({ path }) => path) }); }}>
                 {t("originals.confirm")}
               </Button>
             ) : (
-              <Button disabled={going.length === 0} onClick={() => { setReviewing(true); }}>
+              <Button disabled={going.length === 0 || armed !== null} onClick={() => { setReviewing(true); }}>
                 {t("originals.review")}
               </Button>
             )}

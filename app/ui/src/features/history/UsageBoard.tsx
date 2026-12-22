@@ -11,7 +11,19 @@ import { Link } from "react-router";
 import classes from "./history.module.css";
 import type { UsageEntry } from "./usage-views";
 
-/** One ranked view of usage: each row's share of working time as a bar, then its figures. */
+/** One figure of a row, named beside it where the columns' heads have no room. */
+const Figure = ({ label, dimmed = false, children }: Readonly<{ label: string; dimmed?: boolean; children: ReactNode }>) => (
+  <td className={classes.figure}>
+    <span className={classes.label} aria-hidden>
+      {label}
+    </span>
+    <Text span c={dimmed ? "dimmed" : "inherit"}>
+      {children}
+    </Text>
+  </td>
+);
+
+/** One ranked view of usage: each row's working time as a bar against the longest, then its figures. */
 export const UsageBoard = ({ title, nameHeader, unnamed, entries, footer }: Readonly<{ title: string; nameHeader: string; unnamed: string; entries: readonly UsageEntry[]; footer?: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.history);
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
@@ -27,44 +39,50 @@ export const UsageBoard = ({ title, nameHeader, unnamed, entries, footer }: Read
           {t("board.order")}
         </Text>
       </Group>
-      <div className={classes.head}>
-        <span>{nameHeader}</span>
-        <span>{t("board.share")}</span>
-        <span className={classes.figure}>{t("columns.working")}</span>
-        <span className={classes.figure}>{t("columns.paused")}</span>
-        <span className={classes.figure}>{t("columns.input")}</span>
-        <span className={classes.figure}>{t("columns.output")}</span>
-      </div>
-      {entries.map((entry) => (
-        <div key={entry.key} className={classes.row} data-testid="usage-row">
-          <Group gap={8} wrap="nowrap">
-            {entry.colour !== null && <span className={classes.dot} style={{ background: entry.colour }} />}
-            {entry.to === undefined ? (
-              <Text fw={600} truncate>
-                {entry.name ?? unnamed}
-              </Text>
-            ) : (
-              <Anchor component={Link} to={entry.to} fw={600} c="inherit" truncate>
-                {entry.name ?? unnamed}
-              </Anchor>
-            )}
-            {entry.hosts.length > 0 && (
-              <Text size="xs" c="dimmed" truncate>
-                {entry.hosts.map((host) => tAgents(`hosts.${host}`, { defaultValue: host })).join(", ")}
-              </Text>
-            )}
-          </Group>
-          <div className={classes.track}>
-            <div className={classes.fill} style={{ width: `${String(((entry.totals.workingSeconds ?? 0) / longest) * 100)}%`, background: entry.colour ?? undefined }} />
-          </div>
-          <Text className={classes.figure}>{format.duration(entry.totals.workingSeconds)}</Text>
-          <Text className={classes.figure} c="dimmed">
-            {format.duration(entry.totals.pausedSeconds)}
-          </Text>
-          <Text className={classes.figure}>{figure(entry.totals.input)}</Text>
-          <Text className={classes.figure}>{figure(entry.totals.output)}</Text>
-        </div>
-      ))}
+      <table className={classes.table} aria-label={title}>
+        <thead>
+          <tr className={classes.head}>
+            <th scope="col">{nameHeader}</th>
+            <th scope="col">{t("board.share")}</th>
+            <th scope="col" className={classes.figure}>{t("columns.working")}</th>
+            <th scope="col" className={classes.figure}>{t("columns.paused")}</th>
+            <th scope="col" className={classes.figure}>{t("columns.input")}</th>
+            <th scope="col" className={classes.figure}>{t("columns.output")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.map((entry) => (
+            <tr key={entry.key} className={classes.row} data-testid="usage-row">
+              <th scope="row" className={classes.name}>
+                <Group gap={8} wrap="nowrap">
+                  {entry.colour !== null && <span className={classes.dot} style={{ background: entry.colour }} />}
+                  {entry.to === undefined ? (
+                    <Text fw={600} truncate dir="auto" title={entry.name ?? unnamed}>
+                      {entry.name ?? unnamed}
+                    </Text>
+                  ) : (
+                    <Anchor component={Link} to={entry.to} fw={600} c="inherit" truncate dir="auto" title={entry.name ?? unnamed}>
+                      {entry.name ?? unnamed}
+                    </Anchor>
+                  )}
+                  {entry.hosts.length > 0 && (
+                    <Text size="xs" c="dimmed" truncate>
+                      {entry.hosts.map((host) => tAgents(`hosts.${host}`, { defaultValue: host })).join(", ")}
+                    </Text>
+                  )}
+                </Group>
+              </th>
+              <td className={classes.track}>
+                <div className={classes.fill} style={{ width: `${String(((entry.totals.workingSeconds ?? 0) / longest) * 100)}%`, background: entry.colour ?? undefined }} />
+              </td>
+              <Figure label={t("columns.working")}>{format.duration(entry.totals.workingSeconds)}</Figure>
+              <Figure label={t("columns.paused")} dimmed>{format.duration(entry.totals.pausedSeconds)}</Figure>
+              <Figure label={t("columns.input")}>{figure(entry.totals.input)}</Figure>
+              <Figure label={t("columns.output")}>{figure(entry.totals.output)}</Figure>
+            </tr>
+          ))}
+        </tbody>
+      </table>
       {footer}
     </Paper>
   );
