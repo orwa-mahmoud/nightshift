@@ -1,5 +1,6 @@
 import type { CharacterChange, CharacterChoice, CharacterScope, CharacterSeat, CharacterSkill } from "@contracts/characters";
 import { CHARACTER_EXAMPLES, CHARACTER_SCOPES } from "@contracts/characters";
+import { fitsMark } from "@core/text-mark";
 import { isRecord, nullableTextArgument } from "@shared/catalog/arguments";
 
 // What the assistant's calls carry, read loudly: a wrong shape says which argument and why.
@@ -26,6 +27,7 @@ export const characterChangeArgument = (args: Readonly<Record<string, unknown>>)
     if (typeof value !== "string") throw new Error(`${field} must be text`);
     change[field] = value;
   }
+  if (typeof args.avatar === "string" && !fitsMark(args.avatar)) throw new Error("avatar must be one emoji or one or two letters");
   const skills = args.skills;
   if (skills !== undefined) {
     if (!Array.isArray(skills)) throw new Error("skills must be a list of skills");

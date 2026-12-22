@@ -5,8 +5,6 @@
   "list": {
     "label": "你的角色",
     "empty": "还没有角色。可以从头创建，或从示例开始。",
-    "retired": "已停用",
-    "retiredHint": "已停用的角色不再用于新的工作。它们完成的工作仍保留原来的名称。",
     "columns": {
       "name": "角色",
       "instructions": "工作方式",
@@ -77,13 +75,19 @@
     "skillsHint": "智能体会获知每个已开启的技能，以及在哪里阅读说明。即使取消，你从库中技能创建的副本也会保留在你的技能中。",
     "seats": "偏好的智能体和模型",
     "seatsHint": "仅作建议。选择这个角色不会移动任何对话，需要由你自己应用。",
-    "seat": "智能体和模型",
     "seatOf": "偏好 {{number}}",
     "effort": "推理强度",
     "effortOf": "偏好 {{number}} 的推理强度",
-    "defaultEffort": "模型默认",
     "addSeat": "添加智能体和模型",
-    "removeSeat": "移除偏好 {{number}}"
+    "removeSeat": "移除偏好 {{number}}",
+    "agent": "智能体",
+    "agentOf": "偏好 {{number}} 的智能体",
+    "agentHint": "选择最适合它的智能体。",
+    "agentCannot": "{{agent}} 不支持在应用中对话。请另选一个智能体。",
+    "model": "模型",
+    "modelOf": "偏好 {{number}} 的模型",
+    "seatNeeded": "请为这项偏好选择智能体，或将它删除。",
+    "avatarLong": "请使用一个表情符号，或一两个字母。"
   },
   "form": {
     "save": "保存",
@@ -124,14 +128,17 @@
     "followsDefault": "使用你的默认角色：{{name}}",
     "noProjects": "还没有项目。",
     "none": "有了角色后，在这里选择它的适用范围：作为默认，或用于某个项目。",
-    "projectOf": "{{project}} 的角色"
+    "projectOf": "{{project}} 的角色",
+    "addProject": "到项目页面添加"
   },
   "pick": {
     "none": "无角色",
     "placeholder": "选择角色",
     "reset": "重置",
     "resetOf": "重置{{place}}的角色",
-    "retiredName": "{{name}}（已停用）"
+    "retiredName": "{{name}}（已停用）",
+    "noneYet": "还没有角色。请到设置中的“角色”里创建。",
+    "gone": "已不存在的角色"
   },
   "from": {
     "person": "你的默认角色",
@@ -171,11 +178,11 @@
     "read": "阅读",
     "readOf": "阅读技能 {{key}}",
     "key": "短名称",
-    "keyHint": "小写英文字母和数字，单词用连字符连接。以后无法更改。",
+    "keyHint": "小写英文字母和数字，单词用连字符连接，最多 {{max}} 个字符。以后无法更改。",
     "keyFixed": "技能的短名称无法更改。",
-    "keyNeeded": "请填写技能的短名称：小写英文字母和数字，单词用连字符连接。",
+    "keyNeeded": "请填写技能的短名称：小写英文字母和数字，单词用连字符连接，最多 {{max}} 个字符。",
     "description": "用途",
-    "descriptionHint": "一行。智能体据此决定何时使用该技能。",
+    "descriptionHint": "一行，最多 {{max}} 个字符。智能体据此决定何时使用该技能。",
     "descriptionNeeded": "用一行说明这个技能的用途。",
     "instructions": "说明",
     "instructionsHint": "智能体使用该技能前阅读的内容。可以用路径指明技能文件夹中的文件。",
@@ -195,6 +202,16 @@
     "removeOf": "移除技能 {{key}}",
     "add": "添加技能",
     "noneToAdd": "所有技能都已添加",
-    "unreadable": "无法读取技能。"
+    "unreadable": "无法读取技能。",
+    "keyTaken": "你已有同名的技能。请换一个短名称。",
+    "search": "查找技能",
+    "stateHints": {
+      "missing": "文件夹不在原处。请放回去，或移除这个库。",
+      "unreadable": "无法读取该文件夹。请确认你可以打开它。"
+    },
+    "forgetBody": "它的文件夹保持原样。拥有其中技能的角色会保留该技能并标记为缺失，直到你重新添加这个库。",
+    "libraryNameNeeded": "请填写库的名称。",
+    "libraryNameTaken": "已有同名的库。请换一个名称。",
+    "libraryPathNeeded": "请填写文件夹的完整路径，例如 /Users/me/skills。"
   }
 }

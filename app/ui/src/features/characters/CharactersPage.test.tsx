@@ -210,19 +210,42 @@ describe("the characters page", () => {
     expect(within(read).getByRole("textbox", { name: /Instructions/ })).toHaveAttribute("readonly");
   });
 
-  it("adds a preferred seat picked from the agents' models", async () => {
+  it("adds a preferred seat by its agent and one of that agent's models, and none without an agent", async () => {
     open();
     await userEvent.click(await screen.findByRole("button", { name: "Change Bo" }));
     const form = await screen.findByTestId("character-form");
     await userEvent.click(within(form).getByRole("button", { name: "Add a seat" }));
-    await waitFor(async () => {
-      await userEvent.click(within(form).getByRole("combobox", { name: "Preferred seat 1" }));
-      await userEvent.click(await screen.findByRole("option", { name: "claude · sonnet" }));
-    });
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(await within(form).findByText("Pick an agent for this seat, or remove it.")).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    await userEvent.click(within(form).getByRole("combobox", { name: "Agent of preferred seat 1" }));
+    await userEvent.click(await screen.findByRole("option", { name: "claude" }));
+    await userEvent.click(within(form).getByRole("combobox", { name: "Model of preferred seat 1" }));
+    await userEvent.click(await screen.findByRole("option", { name: "sonnet" }));
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
     await waitFor(() => {
       expect(lastSent()).toMatchObject({ method: "PATCH", body: { preferredSeats: [{ host: "claude", connection: null, model: "sonnet", effort: null }] } });
     });
+  });
+
+  it("asks before closing a form that holds typed text, and keeps it when the person stays", async () => {
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Change Ana" }));
+    const form = await screen.findByTestId("character-form");
+    await userEvent.type(within(form).getByRole("textbox", { name: /How it thinks and works/ }), " Be brief.");
+    await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+    const question = await screen.findByRole("dialog", { name: "Close without saving?" });
+    await userEvent.click(within(question).getByRole("button", { name: "Cancel" }));
+    expect(within(screen.getByTestId("character-form")).getByRole("textbox", { name: /How it thinks and works/ })).toHaveValue("Reads closely.\n\nStyle: Plain. Be brief.");
+  });
+
+  it("forgets a library only once the person says so", async () => {
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Forget the library Team" }));
+    const question = await screen.findByRole("dialog");
+    expect(sent).toEqual([]);
+    await userEvent.click(within(question).getByRole("button", { name: "Forget" }));
+    await waitFor(() => { expect(lastSent()).toMatchObject({ url: SKILL_PATHS.library("lib1"), method: "DELETE" }); });
   });
 
   it("retires a character: it leaves the pickers and stays, with its history, under Retired", async () => {

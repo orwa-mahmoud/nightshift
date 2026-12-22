@@ -1,23 +1,17 @@
-import type { Seat } from "@contracts/agents";
-import { seatOf, seatText } from "@contracts/agents";
+import { seatText } from "@contracts/agents";
 import type { Character, CharacterScope, CharacterSeat, EffectiveCharacter } from "@contracts/characters";
 import { NAMESPACES } from "@core/constants";
 import { Avatar, Button, Group, Select, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
+import { errorCodeOf } from "../api/client";
 import { useCharacterSettings } from "../settings/use-settings";
+import { withSaved } from "../ui/choices";
 import { IN_POPOVER } from "../ui/in-popover";
 import { useCharacters } from "./api";
 
 /** A preferred seat as a model picker's value. */
 export const seatChoiceOf = (seat: CharacterSeat): string =>
   seatText({ host: seat.host, ...(seat.connection === null ? {} : { connection: seat.connection }), ...(seat.model === null ? {} : { model: seat.model }) });
-
-/** A preferred seat from a model picker's value and an effort; null when the value names no agent. */
-export const characterSeatOf = (choice: string, effort: string | null): CharacterSeat | null => {
-  const seat: Seat | null = seatOf(choice);
-  if (seat === null) return null;
-  return { host: seat.host, connection: seat.connection ?? null, model: seat.model ?? null, effort };
-};
 
 /** Every character by its id, retired ones included, so a name already chosen somewhere still reads. */
 export const useCharacterLookup = (): ((id: string | null) => Character | undefined) => {
@@ -38,6 +32,8 @@ export const usePlainView = (): boolean => useCharacterSettings().plain;
 /** The character that applies somewhere and where it was chosen. A place in plain view leaves it out. */
 export const EffectiveCharacterTag = ({ effective }: Readonly<{ effective: EffectiveCharacter }>) => {
   const { t } = useTranslation(NAMESPACES.characters);
+  const { t: tCommon } = useTranslation();
+  const isRead = useCharacters().data !== undefined;
   const character = useCharacterLookup()(effective.character);
   if (effective.character === null) {
     return (
@@ -46,7 +42,7 @@ export const EffectiveCharacterTag = ({ effective }: Readonly<{ effective: Effec
       </Text>
     );
   }
-  const name = character?.name ?? effective.character;
+  const name = character?.name ?? (isRead ? t("pick.gone") : tCommon("states.loading"));
   return (
     <Group gap={6} wrap="nowrap" data-testid="effective-character" data-character={effective.character} style={{ minInlineSize: 0 }}>
       <CharacterAvatar character={{ name, avatar: character?.avatar ?? "" }} />
@@ -81,19 +77,28 @@ export const CharacterPicker = ({ effective, scope, label, place, onChoose, busy
   inPopover?: boolean;
 }>) => {
   const { t } = useTranslation(NAMESPACES.characters);
-  const characters = useCharacters().data?.characters ?? [];
+  const { t: tCommon } = useTranslation();
+  const read = useCharacters();
+  const characters = read.data?.characters ?? [];
   const own = effective.from === scope ? effective.character : null;
   const offered = characters.filter((character) => !character.retired || character.id === own);
   const data = offered.map((character) => ({ value: character.id, label: character.retired ? t("pick.retiredName", { name: character.name }) : character.name }));
+  /** Why the list has nothing to pick: it is read, could not be read, holds no character yet, or none of that name. */
+  const nothing = (): string => {
+    if (read.data === undefined) return read.isPending ? tCommon("states.loading") : tCommon(`errors.${errorCodeOf(read.error)}`);
+    return data.length === 0 ? t("pick.noneYet") : tCommon("states.noMatch");
+  };
   return (
     <Group gap={4} wrap="nowrap">
       <Select
         size="xs"
         aria-label={label}
         placeholder={t("pick.placeholder")}
-        data={data}
+        data={withSaved(data, [own], () => (read.data === undefined ? tCommon("states.loading") : t("pick.gone")))}
         value={own}
         onChange={(value) => { if (value !== null && value !== own) onChoose(value); }}
+        nothingFoundMessage={nothing()}
+        searchable
         allowDeselect={false}
         disabled={busy}
         comboboxProps={inPopover ? IN_POPOVER : {}}

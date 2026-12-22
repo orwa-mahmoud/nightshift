@@ -236,5 +236,10 @@
     "has": "The computer has {{amount}}",
     "unread": "Could not be read",
     "openSetting": "Open the setting"
+  },
+  "unsaved": {
+    "title": "Close without saving?",
+    "body": "What you changed here is not saved, and will be lost.",
+    "action": "Close without saving"
   }
 }
