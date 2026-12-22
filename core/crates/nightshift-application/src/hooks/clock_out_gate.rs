@@ -8,6 +8,7 @@
 use std::fs;
 use std::path::Path;
 
+use nightshift_domain::gate::DEFAULT_REMINDER_LIMIT;
 use nightshift_domain::punch;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::lock::PidLock;
@@ -25,8 +26,6 @@ use nightshift_infra::{
 
 use super::Hook;
 
-/// Short reminders in a row before the whole contract is sent again, when nothing sets it.
-const REMINDER_LIMIT_DEFAULT: u64 = 10;
 /// How long the gate waits for the site lock before deciding unlocked.
 const LOCK_TRIES: u32 = 20;
 
@@ -368,7 +367,7 @@ impl Gate<'_> {
             .parse::<u64>()
             .ok()
             .filter(|l| *l > 0)
-            .unwrap_or(REMINDER_LIMIT_DEFAULT);
+            .unwrap_or(DEFAULT_REMINDER_LIMIT);
         let short = self.rule("clockOutReminder", "NIGHTSHIFT_CLOCKOUT_REMINDER");
         if count >= limit || short.is_empty() {
             self.remember(fingerprint, 0);

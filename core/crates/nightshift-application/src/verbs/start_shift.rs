@@ -15,6 +15,7 @@ use nightshift_domain::person::Actor;
 use nightshift_domain::plan::owner_template;
 use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::punch::{shift_name, ItemState};
+use nightshift_domain::rule_effect;
 use nightshift_domain::shift_choices::Choices;
 use nightshift_domain::worker_choice::launch_choice;
 use nightshift_infra::branches::Branches;
@@ -1174,7 +1175,7 @@ fn own_rules(r: &Run, text: &str) -> Result<(), u8> {
     if work_target::work_mode(&r.site) != Some(WorkMode::Artifact) {
         rules.insert(
             "shift".to_owned(),
-            serde_json::json!({ "isolation": "worktree" }),
+            serde_json::json!({ "isolation": rule_effect::of_a_plan("shift.isolation") }),
         );
     }
     choices.into_rules(&mut rules);

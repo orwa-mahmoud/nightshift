@@ -20,7 +20,7 @@ static WORK: LazyLock<Regex> = LazyLock::new(|| {
 /// CPU a tree must spend between samples to count as working, in centiseconds.
 const CPU_MIN: i64 = 100;
 /// The idle window when nothing sets it, in minutes.
-const WINDOW_DEFAULT: i64 = 30;
+pub(crate) const WINDOW_DEFAULT: i64 = 30;
 
 /// The run's idle record.
 #[derive(Debug, Default, Clone)]

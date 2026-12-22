@@ -17,6 +17,12 @@ use crate::state_dir::is_plain_file;
 /// The actions a plan's record holds, in the order a plan goes through them.
 pub const ACTIONS: [&str; 4] = ["proposed", "approved", "started", "reviewed"];
 
+/// The key a plan's `action` is signed and disputed by.
+#[must_use]
+pub fn action_key(action: &str) -> String {
+    format!("plan.{action}")
+}
+
 /// The revision a plan is at, `<contract>.<gates>.<items>`: twelve hex digits of each part's
 /// digest. Ticking a box changes no part.
 #[must_use]

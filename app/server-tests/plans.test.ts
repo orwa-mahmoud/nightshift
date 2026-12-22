@@ -385,7 +385,7 @@ describe("plans and decisions", () => {
       push: { value: false, source: "built-in" },
     });
 
-    // Every setting of the plan starts from the project's; one of its own holds for it alone and says it differs.
+    // A setting of the plan starts from the project's; one of its own holds for it alone and says it differs.
     const settingsOf = async (query: string) => {
       const answer = await call("GET", `/api/projects/${projectId}/settings${query}`);
       expect(answer.status).toBe(200);
@@ -405,6 +405,29 @@ describe("plans and decisions", () => {
     expect((await settingsOf("?plan=delta"))("shift.commit")).toMatchObject({ value: true, source: "built-in", differs: false });
     expect((await call("POST", `${projectSettings}?plan=delta`, { name: "shift.isolation", value: "sideways" })).status).toBe(409);
     expect((await call("POST", projectSettings, { name: "shift.push", reset: true })).status).toBe(200);
+
+    // What has no effect for one plan is not offered there, and setting it there says where it belongs.
+    expect((await settingsOf(""))("catalogs.gates.paths")).toMatchObject({ kind: "paths", path: "folder", ordered: true, value: [] });
+    expect(ofPlan("catalogs.gates.paths")).toBeUndefined();
+    const elsewhere = await call("POST", `${projectSettings}?plan=delta`, { name: "catalogs.gates.paths", value: ["gates"] });
+    expect(elsewhere.status).toBe(409);
+    expect(await elsewhere.text()).toContain("for the project");
+
+    // An agent is given with its model and effort together, and a list names the entry it refuses.
+    const seat = { host: "claude", model: "opus", effort: "" };
+    expect((await call("POST", `${projectSettings}?plan=delta`, { name: "agents.builder", value: seat })).status).toBe(200);
+    expect((await settingsOf("?plan=delta"))("agents.builder")).toMatchObject({ kind: "seat", value: seat, source: "own" });
+    const copied = await call("POST", `${projectSettings}?plan=delta`, { name: "shift.copyIn", value: [".env", "../secret"] });
+    expect(copied.status).toBe(409);
+    expect(await copied.text()).toContain("entry 2");
+
+    // A setting that depends on another says so, and counts once that choice is made.
+    expect((await settingsOf("?plan=delta"))("receipts.progressTokens")).toMatchObject({ counts: false, needs: [{ name: "receipts.progressMode", values: ["tokens", "either"], except: false }] });
+    expect((await call("POST", `${projectSettings}?plan=delta`, { name: "receipts.progressMode", value: "either" })).status).toBe(200);
+    expect((await settingsOf("?plan=delta"))("receipts.progressTokens")).toMatchObject({ counts: true });
+    for (const name of ["agents.builder", "receipts.progressMode"]) {
+      expect((await call("POST", `${projectSettings}?plan=delta`, { name, reset: true })).status).toBe(200);
+    }
 
     // A plan written earlier says them in lines of its own: they are read, and leave its text once it is changed.
     const alpha = join(project, ".nightshift/plans/alpha/punch-list.md");

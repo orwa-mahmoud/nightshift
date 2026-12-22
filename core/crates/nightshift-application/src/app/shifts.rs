@@ -14,6 +14,7 @@ use nightshift_domain::shift_records::{
 };
 use nightshift_domain::shift_review as review;
 use nightshift_infra::checkouts;
+use nightshift_infra::settings_view::Place;
 use nightshift_infra::shift_branch::{self, NamedBy};
 use nightshift_infra::work_target::Worktree;
 use nightshift_infra::workspace::records_folder;
@@ -995,6 +996,24 @@ pub fn action_name(project: &Path, shift_id: &str) -> Result<String, RecordError
         return Err(RecordError::NotFound);
     }
     Ok(shift.live_name)
+}
+
+/// Where the settings of the shift `shift_id`, or of the shift an agent's id belongs to, are read: by
+/// its name while it works or can go on, and in its folder once it is done or filed.
+///
+/// # Errors
+/// No such shift, or its records cannot be read.
+pub fn settings_place(project: &Path, shift_id: &str) -> Result<Place, RecordError> {
+    let (mut shift, _) = one(project, shift_id)?;
+    if let Some(parent) = shift.parent_id.take() {
+        shift = one(project, &parent)?.0;
+    }
+    let over = shift.archive.is_some() || shift.state == ShiftState::Ended;
+    Ok(if over {
+        Place::Over(shift.dir)
+    } else {
+        Place::Shift(shift.live_name)
+    })
 }
 
 /// The Builder of one candidate, or one Judge, as the shift's page shows it.

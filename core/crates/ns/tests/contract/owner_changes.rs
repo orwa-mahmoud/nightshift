@@ -550,8 +550,11 @@ fn a_choice_the_policy_froze_follows_the_rule_and_a_spent_allowance_goes() {
     );
     assert_eq!(policy(&f, "other")["verificationLevel"], "none");
 
-    let unknown = set("elevation.daemon.policy", "allow").expect_err("no such rule");
-    assert!(unknown.contains("is not a rule"), "{unknown}");
+    let unknown = set("elevation.sudos.policy", "allow").expect_err("no such rule");
+    assert!(
+        unknown.contains("elevation.sudo.policy"),
+        "the closest rule: {unknown}"
+    );
     assert!(set("elevation.daemons.policy", "maybe").is_err());
     assert!(
         set("elevation.daemons.pattern", "(").is_err(),

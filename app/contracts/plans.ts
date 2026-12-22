@@ -628,21 +628,59 @@ export const ASK_OWNER_SHIFT = "shift";
 /** The query parameter that names the waiting plan whose settings are asked for. */
 export const SETTINGS_PLAN = "plan";
 
-/** How a setting's value is given: a switch, a whole number, one of its choices, words, or a list or block written as JSON. */
-export const RULE_SETTING_KINDS = ["switch", "number", "choice", "text", "json"] as const;
+/**
+ * How a setting's value is given: a switch, a whole number, one of its `choices`, words; a list of the
+ * person's own words, of words picked from `choices`, or of folders or files; an agent with its model
+ * and effort, or a list of them; a list of rows, or of entries each under a name, with the `fields` of one.
+ */
+export const RULE_SETTING_KINDS = ["switch", "number", "choice", "text", "words", "picks", "paths", "seat", "seats", "rows", "entries"] as const;
 export type RuleSettingKind = (typeof RULE_SETTING_KINDS)[number];
 
-/** Whose value a setting has: the plan's or the shift's own, the project's rules, or the value Nightshift ships with. */
-export const RULE_SETTING_SOURCES = ["own", "project", "built-in"] as const;
+/** Whose value a setting has: the plan's or the shift's own, the profile in force, the project's rules, or the value Nightshift ships with. */
+export const RULE_SETTING_SOURCES = ["own", "profile", "project", "built-in"] as const;
 export type RuleSettingSource = (typeof RULE_SETTING_SOURCES)[number];
+
+/** What a path names on the disk. */
+export const RULE_SETTING_PATHS = ["folder", "file"] as const;
+export type RuleSettingPath = (typeof RULE_SETTING_PATHS)[number];
+
+/** One field of a row or of a named entry. */
+export interface RuleSettingField {
+  /** Its name in the entry; a dot leads into a block of it, as in `usage.format`. */
+  readonly name: string;
+  readonly kind: Extract<RuleSettingKind, "number" | "choice" | "text">;
+  readonly choices: readonly string[];
+  readonly minimum: number | null;
+  /** An entry without it is refused. An optional field left empty is left out of the entry. */
+  readonly required: boolean;
+  readonly description: string;
+}
+
+/** A choice that makes another setting count: the setting `name` has one of `values`, or, with `except`, any value but these. */
+export interface RuleSettingNeed {
+  readonly name: string;
+  readonly values: readonly unknown[];
+  readonly except: boolean;
+}
+
+/** The value of a setting of the kind `seat`; an empty part names none. A `seats` list holds the same parts, each left out when empty, and may name a provider `connection`. */
+export type RuleSettingSeat = AgentSeat;
 
 /** One setting of the rules file, for the project, a waiting plan or a shift. */
 export interface RuleSetting {
   /** Its full name, as `ns set-rule` takes it, such as `shift.commit`. */
   readonly name: string;
   readonly kind: RuleSettingKind;
-  /** For a choice, the words it takes. */
+  /** For a choice and for picks, the words it takes. */
   readonly choices: readonly string[];
+  /** For picks, whether a word that is not among `choices` is taken too. */
+  readonly open: boolean;
+  /** For a list, whether its order counts. */
+  readonly ordered: boolean;
+  /** For words and for a list of paths, what each path names; null for what is no path. */
+  readonly path: RuleSettingPath | null;
+  /** For rows and entries, what one of them holds. */
+  readonly fields: readonly RuleSettingField[];
   /** For a number, the least it takes; null when it names none. */
   readonly minimum: number | null;
   /** For a number, whether it may be left empty. */
@@ -652,18 +690,27 @@ export interface RuleSetting {
   /** The value in force there; null when nothing says one. */
   readonly value: unknown;
   readonly source: RuleSettingSource;
-  /** What the project's rules say of it; null when they say nothing. */
+  /** What a plan or a shift with no value of its own follows, and for the project what its rules say; null when they say nothing. */
   readonly project: unknown;
   /** The value Nightshift ships with; null when it has none. */
   readonly builtIn: unknown;
   /** A plan's or a shift's own value that is not the project's. */
   readonly differs: boolean;
-  /** False for what is changed elsewhere: a running shift's length is its deadline. */
+  /** False where it cannot change: every setting of a shift that has ended, and a permission the project's profile decides. */
   readonly changeable: boolean;
+  /** The choices it counts together with, any one of them enough; empty for a setting that counts by itself. Each names a setting of the same answer. */
+  readonly needs: readonly RuleSettingNeed[];
+  /** Whether it counts as the settings stand: one of its `needs` is met, or it has none. */
+  readonly counts: boolean;
 }
 
 export interface RuleSettingsResponse {
+  /** Every setting that has an effect at this place, and no other. */
   readonly settings: readonly RuleSetting[];
+  /** The names of those people change most, in the order to show them. */
+  readonly first: readonly string[];
+  /** The shift has ended: these are the values that were in force, and none can change. */
+  readonly ended: boolean;
 }
 
 /** A change to one setting: its new value, JSON null included where it takes one, or `reset`, which takes the place's own value off so the project's, or for the project the built-in one, answers. */

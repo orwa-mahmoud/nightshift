@@ -137,6 +137,7 @@ pub mod revision;
 pub mod revival;
 pub mod room;
 pub mod rule_change;
+pub mod rule_values;
 pub mod rules_check;
 pub mod rules_loader;
 pub mod said;

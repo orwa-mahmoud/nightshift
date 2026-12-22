@@ -1068,7 +1068,7 @@ pub fn worktrees(
     Ok((on, by))
 }
 
-/// Every setting of the project, of one waiting plan or of one shift, after the change `body` asks
+/// The settings of the project, of one waiting plan or of one shift, after the change `body` asks
 /// for, when it asks for one: `name`, the setting's full name, and either `value`, its new value,
 /// or `reset` true, which takes the place's own value off so the next one answers.
 ///
@@ -1079,7 +1079,7 @@ pub fn settings(
     project: &Path,
     place: &settings_view::Place,
     body: Option<&Value>,
-) -> Result<Vec<settings_view::Row>, PlansError> {
+) -> Result<settings_view::View, PlansError> {
     let workspace = workspace_root(project).map_err(|_| PlansError::NotFound)?;
     let site = Site::open(&workspace, None).map_err(|e| PlansError::Unreadable(e.to_string()))?;
     if let settings_view::Place::Plan(key) = place {

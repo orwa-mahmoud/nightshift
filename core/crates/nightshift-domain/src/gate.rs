@@ -4,6 +4,9 @@
 
 use crate::punch;
 
+/// Short reminders in a row before the whole contract is sent again, when no rule says.
+pub const DEFAULT_REMINDER_LIMIT: u64 = 10;
+
 /// Every closed item's label, in list order; one whose label cannot be read is `item <n>`, n its
 /// place among the closed.
 #[must_use]
