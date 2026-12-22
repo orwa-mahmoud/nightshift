@@ -4,13 +4,14 @@ import { NAMESPACES } from "@core/constants";
 import { Button, Group, Paper, Stack, Text, Textarea } from "@mantine/core";
 import { useFailureText } from "@shared/api/failure";
 import { PathText } from "@shared/ui/PathText";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHistoryRulesChange } from "./history-rules";
 
 /**
  * The project's extra history rules, in a box of their own: a person adds one without copying the
  * rules they are followed on top of. The box is saved whole, and saving it empty takes them away.
+ * What is typed and not saved stays when the saved rules change from another place.
  */
 export const ExtraHistoryRules = ({ projectId, extra }: Readonly<{ projectId: string; extra: Extra | null }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
@@ -18,10 +19,15 @@ export const ExtraHistoryRules = ({ projectId, extra }: Readonly<{ projectId: st
   const failure = useFailureText();
   const change = useHistoryRulesChange(projectId);
   const saved = (extra?.text ?? "").trimEnd();
-  const [typed, setTyped] = useState(saved);
-  useEffect(() => { setTyped(saved); }, [saved]);
-  const wanted = typed.trimEnd();
-  const save = () => { change.mutate(wanted === "" ? { action: HISTORY_RULES_ACTIONS.removeExtra } : { action: HISTORY_RULES_ACTIONS.saveExtra, text: wanted }); };
+  /** What the box holds once something is typed in it; null while it shows the saved rules. */
+  const [typed, setTyped] = useState<string | null>(null);
+  const wanted = (typed ?? saved).trimEnd();
+  const save = () => {
+    change.mutate(wanted === "" ? { action: HISTORY_RULES_ACTIONS.removeExtra } : { action: HISTORY_RULES_ACTIONS.saveExtra, text: wanted }, {
+      // Words typed while it was being saved stay.
+      onSuccess: () => { setTyped((now) => (now === typed ? null : now)); },
+    });
+  };
   return (
     <Paper withBorder radius="md" p="sm" data-testid="extra-history-rules">
       <Stack gap="sm">
@@ -33,7 +39,7 @@ export const ExtraHistoryRules = ({ projectId, extra }: Readonly<{ projectId: st
           aria-label={t("historyRules.extra.title")}
           description={t("historyRules.extra.hint")}
           placeholder={t("historyRules.extra.example")}
-          value={typed}
+          value={typed ?? saved}
           onChange={(event) => { setTyped(event.currentTarget.value); }}
           autosize
           minRows={2}

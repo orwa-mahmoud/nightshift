@@ -1643,6 +1643,7 @@
     "limits": "These rules only decide what the history keeps. They never approve a deletion, and the line that says what was removed always stays.",
     "edit": "Edit",
     "copyNote": "Saving writes a copy for this project, which is used from then on.",
+    "nothing": "There is nothing to save yet. Write the rules, or cancel to keep the ones in use.",
     "reset": "Reset to built-in",
     "resetAsk": {
       "gone": "The built-in rules are used again, and your copy is deleted.",
