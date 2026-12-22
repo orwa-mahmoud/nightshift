@@ -3,15 +3,15 @@ import type { Catalog } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Stack, Text, ThemeIcon, UnstyledButton } from "@mantine/core";
 import { ApiError } from "@shared/api/client";
+import { useCatalogs } from "@shared/catalogs/api";
+import { CATALOG_NAMES, useCatalogTitle } from "@shared/catalogs/words";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { PageHeading } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { useTranslation } from "react-i18next";
-import { useCatalogs } from "./api";
 import { CatalogBrowser } from "./CatalogBrowser";
 import classes from "./catalogs.module.css";
 import { kindColour, kindIcon } from "./kinds";
-import { CATALOG_NAMES, useCatalogTitle } from "./words";
 
 /** How many entries of a catalog show without the hidden ones. */
 const shownCount = (catalog: Catalog): number => catalog.entries.filter((entry) => entry.hiddenFor.length === 0).length;

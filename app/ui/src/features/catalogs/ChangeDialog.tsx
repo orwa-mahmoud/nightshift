@@ -3,16 +3,17 @@ import { CATALOG_ACTIONS, CATALOG_SCOPES } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
 import { shortNameOf } from "@core/short-name";
 import { Button, Group, Select, Stack, Text, TextInput } from "@mantine/core";
+import { useCatalogChange } from "@shared/catalogs/api";
+import { Refusal } from "@shared/catalogs/Refusal";
+import { type CatalogPlace, DEFAULT_SCOPE, scopeOf, scopesFor } from "@shared/catalogs/scopes";
+import { ScopeSelect } from "@shared/catalogs/ScopeSelect";
 import { Dialog } from "@shared/ui/Dialog";
 import { usePlans } from "@shared/plans/use-plans";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useCatalogChange } from "./api";
-import { Refusal } from "./Refusal";
-import { type CatalogPlace, DEFAULT_SCOPE, folderTitle, joinKey, leafOf, parentOf, scopeOf, scopesFor } from "./tree";
-import { ScopeSelect } from "./ScopeSelect";
+import { folderTitle, joinKey, leafOf, parentOf } from "./tree";
 
 /** A change the page asks about before making it. */
 export type Ask =

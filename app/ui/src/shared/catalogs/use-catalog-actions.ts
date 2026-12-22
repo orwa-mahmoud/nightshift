@@ -5,8 +5,7 @@ import { enumOf, textArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useQueryClient } from "@tanstack/react-query";
 import { changeCatalog, refreshCatalogs } from "./api";
-import type { CatalogPlace } from "./tree";
-import { scopesFor } from "./tree";
+import { type CatalogPlace, scopesFor } from "./scopes";
 
 /** Lets an agent browse and shape the catalogs through the app's actions, as the page does. */
 export const useCatalogActions = (place: CatalogPlace, catalogs: readonly Catalog[], show: (name: string) => void, open: (key: string | null) => void): void => {

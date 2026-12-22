@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fencedBlock, joinSections, splitSections } from "./sections";
+import { fencedBlock, joinHeading, joinSections, splitHeading, splitSections } from "./sections";
 
 const SHIFT = [
   "",
@@ -34,5 +34,14 @@ describe("an entry's sections", () => {
   it("reads the ready item from its fence", () => {
     const item = splitSections(SHIFT).sections[1]?.body ?? "";
     expect(fencedBlock(item)).toBe("- [ ] **Docs pass.**\n  ## not a section, inside the fence");
+  });
+
+  it("takes an entry's heading line out for the form and puts one back", () => {
+    const text = "<!-- note -->\n# Go — go.mod\n\n## Detect\n\nMatch: stack\n";
+    const split = splitHeading(text);
+    expect(split).toEqual({ before: "<!-- note -->", after: "\n## Detect\n\nMatch: stack\n" });
+    expect(joinHeading(split, "Golang")).toBe("<!-- note -->\n# Golang\n\n## Detect\n\nMatch: stack\n");
+    expect(joinHeading(splitHeading("# Only\nbody"), "New")).toBe("# New\nbody");
+    expect(splitHeading("no heading")).toEqual({ before: "", after: "no heading" });
   });
 });

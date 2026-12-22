@@ -5,7 +5,7 @@ import { QUERY_KEYS } from "@core/constants";
 import { ApiError, getJson, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CatalogPlace } from "./tree";
+import type { CatalogPlace } from "./scopes";
 
 /** The key the catalogs every project reads are cached under. */
 const COMMON = "common";

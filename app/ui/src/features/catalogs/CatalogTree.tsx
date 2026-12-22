@@ -1,15 +1,16 @@
-import type { Catalog, CatalogEntry, CatalogProblem, CatalogScope, CatalogSource } from "@contracts/catalogs";
+import type { Catalog, CatalogEntry, CatalogScope, CatalogSource } from "@contracts/catalogs";
 import { CATALOG_SCOPES, CATALOG_SOURCES } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Alert, Badge, Button, Group, Menu, Paper, Stack, Text, ThemeIcon, Title, UnstyledButton } from "@mantine/core";
+import { ActionIcon, Badge, Button, Group, Menu, Paper, Stack, Text, ThemeIcon, Title, UnstyledButton } from "@mantine/core";
+import { SourceBadge } from "@shared/catalogs/SourceBadge";
+import { COLOUR_FACT, useFactWords } from "@shared/catalogs/words";
 import { InlineText } from "@shared/markdown/InlineText";
-import { withKeys } from "@shared/ui/keys";
 import { IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconClipboardPlus, IconDots, IconFolder } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import classes from "./catalogs.module.css";
 import type { Ask } from "./ChangeDialog";
-import { SourceBadge, useFactWords, withoutEnding } from "./EntryView";
-import { COLOUR_FACT, kindColour, kindIcon, ownColour, typicalHours } from "./kinds";
+import { withoutEnding } from "./EntryView";
+import { kindColour, kindIcon, ownColour, typicalHours } from "./kinds";
 import type { FolderNode } from "./tree";
 import { entriesUnder } from "./tree";
 
@@ -216,31 +217,5 @@ export const FolderBody = ({ node, ...rest }: Readonly<FolderProps>) => {
         <FolderSection key={child.key} {...rest} node={child} depth={rest.depth + 1} />
       ))}
     </Stack>
-  );
-};
-
-/** The entries the plugin could not read, each with what is wrong and where. */
-export const Problems = ({ problems, onOpen }: Readonly<{ problems: readonly CatalogProblem[]; onOpen: (key: string) => void }>) => {
-  const { t } = useTranslation(NAMESPACES.catalogs);
-  const brokenKeys = [...new Set(problems.flatMap((problem) => (problem.key === null ? [] : [problem.key])))];
-  if (problems.length === 0) return null;
-  return (
-    <Alert color="orange" variant="light" title={brokenKeys.length > 0 ? t("problems.title", { count: brokenKeys.length }) : undefined} data-testid="catalog-problems">
-      <Stack gap={6}>
-        {withKeys(problems, (problem) => `${problem.location ?? problem.key ?? ""} ${String(problem.line)} ${problem.text}`).map(({ key, item: problem }) => (
-          <Group key={key} gap="xs" wrap="wrap" data-testid="catalog-problem-row">
-            <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-              <span dir="ltr">{problem.location ?? problem.key ?? ""}</span>
-              {problem.line === null ? "" : ` · ${t("problems.line", { line: problem.line })}`}: {problem.text}
-            </Text>
-            {problem.key !== null && (
-              <Button size="compact-xs" variant="subtle" onClick={() => { if (problem.key !== null) onOpen(problem.key); }}>
-                {t("problems.open")}
-              </Button>
-            )}
-          </Group>
-        ))}
-      </Stack>
-    </Alert>
   );
 };

@@ -47,3 +47,20 @@ export const fencedBlock = (body: string): string | null => {
   const end = lines.findIndex((line, index) => index > start && FENCE.test(line.trimStart()));
   return lines.slice(start + 1, end < 0 ? undefined : end).join("\n");
 };
+
+/** An entry's text as a form edits it: the heading's own line apart from everything around it. */
+export interface SplitText {
+  readonly before: string;
+  readonly after: string;
+}
+
+/** The text around an entry's heading line; a text with no heading is all `after`. */
+export const splitHeading = (text: string): SplitText => {
+  const lines = text.split("\n");
+  const at = lines.findIndex((line) => line.startsWith("# "));
+  if (at < 0) return { before: "", after: text };
+  return { before: lines.slice(0, at).join("\n"), after: lines.slice(at + 1).join("\n") };
+};
+
+/** The entry's whole text again, with a heading line the save fills from the form's title. */
+export const joinHeading = (split: SplitText, title: string): string => [...(split.before === "" ? [] : [split.before]), `# ${title}`, split.after].join("\n");

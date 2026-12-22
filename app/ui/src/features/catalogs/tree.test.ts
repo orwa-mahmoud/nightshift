@@ -1,7 +1,7 @@
 import type { Catalog, CatalogEntry, CatalogGroup } from "@contracts/catalogs";
 import { CATALOG_SCOPES, CATALOG_SOURCES } from "@contracts/catalogs";
 import { describe, expect, it } from "vitest";
-import { buildTree, entriesUnder, joinHeading, NO_FILTER, splitHeading } from "./tree";
+import { buildTree, entriesUnder, NO_FILTER } from "./tree";
 
 const entry = (key: string, over: Partial<CatalogEntry> = {}): CatalogEntry => ({
   key,
@@ -63,14 +63,5 @@ describe("a catalog's tree", () => {
     const team = buildTree(catalog, { text: "", sources: [CATALOG_SOURCES.team], showHidden: true });
     expect(keys(entriesUnder(team))).toEqual(["house/lint"]);
     expect(team.folders.map((folder) => folder.key)).toEqual(["house"]);
-  });
-
-  it("takes an entry's heading line out for the form and puts one back", () => {
-    const text = "<!-- note -->\n# Go — go.mod\n\n## Detect\n\nMatch: stack\n";
-    const split = splitHeading(text);
-    expect(split).toEqual({ before: "<!-- note -->", after: "\n## Detect\n\nMatch: stack\n" });
-    expect(joinHeading(split, "Golang")).toBe("<!-- note -->\n# Golang\n\n## Detect\n\nMatch: stack\n");
-    expect(joinHeading(splitHeading("# Only\nbody"), "New")).toBe("# New\nbody");
-    expect(splitHeading("no heading")).toEqual({ before: "", after: "no heading" });
   });
 });
