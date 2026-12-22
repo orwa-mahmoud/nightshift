@@ -31,7 +31,7 @@ const TALK: readonly KeptEvent[] = [
   kept(12, 4, { kind: "turn-end", isError: false, text: "" }),
 ];
 
-const SESSION: SessionDetail["session"] = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Four questions", state: "idle", createdAt: AT, character: { character: null, from: null } };
+const SESSION: SessionDetail["session"] = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Four questions", state: "idle", askBefore: "writes", createdAt: AT, character: { character: null, from: null } };
 
 let session: SessionDetail["session"];
 let posts: { url: string; body: unknown }[];

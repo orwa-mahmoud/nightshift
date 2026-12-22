@@ -1,14 +1,16 @@
 import type { AppEvent } from "@contracts/events";
 import { EVENT_TYPES } from "@contracts/events";
-import type { ActionCall, Receipt } from "@contracts/catalog";
+import type { ActionCall, HeldAs, HeldCall, Receipt } from "@contracts/catalog";
 import { CHAT_PATHS } from "@contracts/chat";
 import { getJson, sendJson } from "@shared/api/client";
 import { reportError } from "@shared/api/report-error";
 import { useAppEvents } from "@shared/api/use-app-events";
 import { REQUESTER } from "@contracts/delegation";
+import { aboutOf, projectOf } from "@shared/approval/about";
 import type { ActionCatalog, CallOrigin } from "@shared/catalog/catalog";
 import type { SessionsResponse } from "@shared/chat/api";
 import { useCatalog } from "@shared/catalog/context";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { RECEIPT_STATUSES } from "@contracts/catalog";
 
@@ -44,7 +46,7 @@ export const originOf = async (sessionId: string): Promise<CallOrigin> => {
 
 /** Runs a forwarded call: a session's call with who stands behind it, an outside agent's as it is. */
 const runForwarded = async (catalog: ActionCatalog, call: ActionCall, sessionId: string | undefined) => {
-  if (sessionId === undefined) return catalog.execute(call);
+  if (sessionId === undefined) return catalog.execute(call, undefined, true);
   let origin: CallOrigin;
   try {
     origin = await originOf(sessionId);
@@ -52,6 +54,38 @@ const runForwarded = async (catalog: ActionCatalog, call: ActionCall, sessionId:
     return catalog.fail(call, error);
   }
   return catalog.execute(call, origin);
+};
+
+/** How the person is shown a call this page holds: its action, how it waits, and what it acts on by name. */
+const heldAs = async (catalog: ActionCatalog, client: QueryClient, idempotencyKey: string): Promise<HeldAs | undefined> => {
+  const waiting = catalog.pending().find((each) => each.call.idempotencyKey === idempotencyKey);
+  if (waiting === undefined) return undefined;
+  const { call, descriptor, mode, origin } = waiting;
+  const projectId = origin?.projectId ?? null;
+  try {
+    return { descriptor, mode, about: await aboutOf(client, call, descriptor, projectId) };
+  } catch (error) {
+    // A record that cannot be read is still asked about, without its name.
+    reportError(error, `approval:${call.key}`);
+    return { descriptor, mode, about: { projectId: projectOf(call, descriptor, projectId), records: [], subject: null } };
+  }
+};
+
+/** Tells the server how a forwarded call stands; one the person is asked about goes with how they are shown it. */
+const post = (catalog: ActionCatalog, callId: string, receipt: Receipt, held?: HeldAs) =>
+  sendJson(CHAT_PATHS.catalogReceipts, "POST", { callId, receipt: { ...receipt, onBehalf: catalog.behind(receipt.idempotencyKey) }, ...(held === undefined ? {} : { held }) });
+
+/** Carries out the person's answer to a call: the one this page holds, or one it takes up from the server. */
+const carryOut = async (catalog: ActionCatalog, held: HeldCall, approved: boolean): Promise<void> => {
+  const { idempotencyKey } = held.call;
+  if (catalog.pending().some((each) => each.call.idempotencyKey === idempotencyKey)) {
+    // The call that is waiting on it posts the receipt.
+    await catalog.decide(idempotencyKey, approved);
+    return;
+  }
+  const origin = held.sessionId === null ? null : await originOf(held.sessionId);
+  catalog.hold({ call: held.call, descriptor: held.descriptor, mode: held.mode, origin, forwarded: true });
+  await post(catalog, held.callId, await catalog.decide(idempotencyKey, approved));
 };
 
 const placeNow = (): string => `${window.location.pathname}${window.location.search}`;
@@ -63,6 +97,7 @@ const placeNow = (): string => `${window.location.pathname}${window.location.sea
  */
 export const CatalogBridge = ({ onMoved }: Readonly<{ onMoved?: (move: AgentMove) => void }>) => {
   const catalog = useCatalog();
+  const client = useQueryClient();
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
@@ -82,19 +117,24 @@ export const CatalogBridge = ({ onMoved }: Readonly<{ onMoved?: (move: AgentMove
 
   const onEvent = useCallback(
     (event: AppEvent) => {
+      if (event.type === EVENT_TYPES.catalogAnswer && event.screenId === SCREEN_ID) {
+        carryOut(catalog, event.held, event.approved).catch((error: unknown) => { reportError(error, `catalog:${event.held.call.key}`); });
+        return;
+      }
       if (event.type !== EVENT_TYPES.catalogCall || event.screenId !== SCREEN_ID) return;
       // A forwarded call comes from an agent, so it always goes through approval.
       const previous = placeNow();
-      const post = (callId: string, receipt: Receipt) => sendJson(CHAT_PATHS.catalogReceipts, "POST", { callId, receipt: { ...receipt, onBehalf: catalog.behind(receipt.idempotencyKey) } });
       runForwarded(catalog, { ...event.call, byPerson: false }, event.by?.sessionId)
-        .then((receipt) => {
+        .then(async (receipt) => {
           if (receipt.status === RECEIPT_STATUSES.executed && placeNow() !== previous) onMoved?.({ by: event.by ?? null, previous });
+          if (receipt.status !== RECEIPT_STATUSES.awaitingApproval) return post(catalog, event.callId, receipt);
           // The agent waits while the person is asked, and hears their answer.
-          return receipt.status === RECEIPT_STATUSES.awaitingApproval ? post(event.callId, receipt).then(() => catalog.settled(receipt.idempotencyKey)).then((answered) => post(event.callId, answered)) : post(event.callId, receipt);
+          await post(catalog, event.callId, receipt, await heldAs(catalog, client, receipt.idempotencyKey));
+          return post(catalog, event.callId, await catalog.settled(receipt.idempotencyKey));
         })
         .catch((error: unknown) => { reportError(error, `catalog:${event.call.key}`); });
     },
-    [catalog, onMoved],
+    [catalog, client, onMoved],
   );
   useAppEvents(onEvent);
   return null;

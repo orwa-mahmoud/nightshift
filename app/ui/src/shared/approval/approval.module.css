@@ -34,3 +34,32 @@
   padding-top: var(--mantine-spacing-xs);
   border-top: 1px solid var(--mantine-color-default-border);
 }
+
+/* What an agent waits for stands out from what it said, without shouting. */
+.card {
+  border: 1px solid var(--mantine-primary-color-light-color);
+  background: var(--mantine-color-body);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 6%);
+}
+
+.covers {
+  color: var(--mantine-primary-color-light-color);
+}
+
+/* On a narrow card each answer takes its own line, so none is cut. */
+.answers {
+  container-type: inline-size;
+}
+
+.answers > * {
+  flex: 0 1 auto;
+}
+
+@container (max-width: 320px) {
+  .answers > * { flex: 1 1 100%; }
+}
+
+.reachText {
+  flex: 1 1 180px;
+  min-width: 0;
+}

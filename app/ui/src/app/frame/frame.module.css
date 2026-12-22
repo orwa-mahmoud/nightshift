@@ -38,6 +38,17 @@
 .column[data-dock="left"] { padding-inline-start: var(--side-room); }
 .column[data-dock="right"] { padding-inline-end: var(--side-room); }
 
+/* An agent waits for the person in a conversation that is not on screen: said under the strip, over the page's top. */
+.notice {
+  position: fixed;
+  inset-block-start: calc(var(--top-strip) + 8px);
+  inset-inline: var(--mantine-spacing-md);
+  width: fit-content;
+  max-width: min(560px, calc(100vw - 2 * var(--mantine-spacing-md)));
+  margin-inline: auto;
+  z-index: var(--layer-agent-mark);
+}
+
 /*
  * The page scrolls in its own area below the strip at the top of the window, so nothing on the
  * page ever passes under the page card in that strip.

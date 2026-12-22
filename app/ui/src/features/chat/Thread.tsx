@@ -14,6 +14,7 @@ import { IconArrowBackUp, IconPencil, IconQuote } from "@tabler/icons-react";
 import { type ReactNode, type Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
+import { ApprovalNote } from "./ApprovalNote";
 import { AttachmentChip } from "./attachments";
 import classes from "./chat.module.css";
 import type { AgentBlock, ThreadItem } from "./chat-thread";
@@ -237,7 +238,7 @@ interface Names {
 }
 
 /** What a plain note says: the part that switched, that the turn was interrupted or failed, or its own text. */
-const noteText = (t: ChatT, item: Exclude<NoteItem, { note: "compaction" | "character" | "rewind" | "signIn" | "trust" }>, names: Names): string => {
+const noteText = (t: ChatT, item: Exclude<NoteItem, { note: "compaction" | "character" | "rewind" | "signIn" | "trust" | "approval" }>, names: Names): string => {
   const named = (value: string) => {
     if (value === "") return t("thread.theDefault");
     if (item.note === "switch" && item.what === "host") return names.agent(value);
@@ -297,6 +298,7 @@ const Note = ({ item, host, connection, onOpenSession }: Readonly<{ item: NoteIt
   if (item.note === "signIn") return <SignInNote host={host} connection={connection} />;
   if (item.note === "trust") return <TrustNote host={host} folder={item.folder} command={item.command} />;
   if (item.note === "character") return <CharacterNote item={item} />;
+  if (item.note === "approval") return <ApprovalNote item={item} />;
   if (item.note === "rewind") {
     return (
       <Text size="xs" c="dimmed" data-testid="chat-note" data-note="rewind" data-how={item.how} style={{ overflowWrap: "anywhere" }}>

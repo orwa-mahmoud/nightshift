@@ -3,6 +3,7 @@ import type {
   ActionDescriptor,
   ActionKind,
   AllowedBy,
+  ApprovalMode,
   AppState,
   ApprovalPolicy,
   CatalogEntry,
@@ -10,7 +11,7 @@ import type {
   ReceiptReason,
   ReceiptStatus,
 } from "@contracts/catalog";
-import { ACTION_KINDS, ALLOWED_BY, APPROVAL_POLICIES, checkArguments, needsApproval, RECEIPT_REASONS, RECEIPT_STATUSES } from "@contracts/catalog";
+import { ACTION_KINDS, ALLOWED_BY, APPROVAL_MODES, APPROVAL_POLICIES, checkArguments, needsApproval, RECEIPT_REASONS, RECEIPT_STATUSES } from "@contracts/catalog";
 import type { AuthorityAnswer, AuthorityRequest, OnBehalf } from "@contracts/delegation";
 import { AUTHORITY, REQUESTER } from "@contracts/delegation";
 import { ApiError } from "../api/client";
@@ -44,18 +45,14 @@ export type AuthorityCheck = (request: AuthorityRequest) => Promise<AuthorityAns
 export const ASK_AS_POLICY: AuthorityCheck = (request) =>
   Promise.resolve({ authority: AUTHORITY.ask, delegation: null, reason: `no delegation is consulted for ${request.action}` });
 
-/** How a held call waits: for the person's approval, or as a draft the person sends themselves. */
-export const APPROVAL_MODES = { approve: "approve", draft: "draft" } as const;
-export type ApprovalMode = (typeof APPROVAL_MODES)[keyof typeof APPROVAL_MODES];
-
 export interface PendingApproval {
   readonly call: ActionCall;
   readonly descriptor: ActionDescriptor;
   readonly mode: ApprovalMode;
+  /** The server forwarded it, and asks the person on every screen; otherwise this page alone holds it. */
+  readonly forwarded: boolean;
   /** The agent's session behind it; null for an agent outside the app. */
   readonly origin: CallOrigin | null;
-  /** Why the delegations asked or drafted, when they were consulted. */
-  readonly reason: string | null;
 }
 
 /** Where a call that someone acted on stands: waiting its turn, running, or answered. */
@@ -85,8 +82,8 @@ const textOf = (args: Readonly<Record<string, unknown>>, name: string): string |
   return typeof value === "string" && value !== "" ? value : null;
 };
 
-/** Who let a call run that the delegations were asked about: one of them, or the person's setting. */
-const allowedBy = (answer: AuthorityAnswer): AllowedBy => (answer.authority === AUTHORITY.run ? ALLOWED_BY.delegation : ALLOWED_BY.setting);
+/** Who let a call run without asking: a delegation, or what its conversation asks about. */
+const allowedBy = (answer: AuthorityAnswer): AllowedBy => (answer.delegation === null ? ALLOWED_BY.setting : ALLOWED_BY.delegation);
 
 type Listener = () => void;
 
@@ -131,7 +128,7 @@ export class ActionCatalog {
     private readonly onError: (error: unknown, key: string) => void = () => undefined,
   ) {}
 
-  /** Which changes the person is asked about first, as they chose. */
+  /** Which changes of an agent outside the app the person is asked about first, as they chose; a conversation has its own choice, which its authority follows. */
   setPolicy(policy: ApprovalPolicy): void {
     this.policy = policy;
   }
@@ -201,14 +198,14 @@ export class ActionCatalog {
     };
   }
 
-  /** Runs a call, or answers how it stands; `origin` names the agent's session behind it. */
-  async execute(call: ActionCall, origin?: CallOrigin): Promise<Receipt> {
+  /** Runs a call, or answers how it stands; `origin` names the agent's session behind it, and `forwarded` says the server passed it on. */
+  async execute(call: ActionCall, origin?: CallOrigin, forwarded = false): Promise<Receipt> {
     const seen = this.#receipts.get(call.idempotencyKey);
     if (seen !== undefined) return seen;
     // The same call again while it is still being decided or run is answered with that one's receipt.
     const flying = this.#inflight.get(call.idempotencyKey);
     if (flying !== undefined) return flying;
-    const answer = this.#execute(call, origin);
+    const answer = this.#execute(call, origin, forwarded);
     this.#inflight.set(call.idempotencyKey, answer);
     try {
       return await answer;
@@ -231,12 +228,12 @@ export class ActionCatalog {
     return this.#answer(call, RECEIPT_STATUSES.failed, this.#failure(error));
   }
 
-  async #execute(call: ActionCall, origin: CallOrigin | undefined): Promise<Receipt> {
+  async #execute(call: ActionCall, origin: CallOrigin | undefined, forwarded: boolean): Promise<Receipt> {
     const action = this.#actions.get(call.key);
     if (action === undefined || !(action.isAvailable?.() ?? true)) {
       return this.#answer(call, RECEIPT_STATUSES.rejected, { reason: action === undefined ? RECEIPT_REASONS.unknownAction : RECEIPT_REASONS.notAvailable });
     }
-    return this.#refusal(call, action, origin) ?? this.#dispatch(call, action, origin);
+    return this.#refusal(call, action, origin) ?? this.#dispatch(call, action, origin, forwarded);
   }
 
   /**
@@ -259,11 +256,11 @@ export class ActionCatalog {
   }
 
   /** Runs a call the action accepts: the person's at once, an unattributed one unless the policy holds it, an agent's on its behalf. */
-  async #dispatch(call: ActionCall, action: ActionDefinition, origin: CallOrigin | undefined): Promise<Receipt> {
+  async #dispatch(call: ActionCall, action: ActionDefinition, origin: CallOrigin | undefined, forwarded: boolean): Promise<Receipt> {
     if (call.byPerson === true) return this.#run(action, call);
     if (origin === undefined) {
       if (!needsApproval(action.descriptor, this.policy)) return this.#run(action, call, isWrite(action.descriptor.kind) ? ALLOWED_BY.setting : undefined);
-      this.#hold({ call, descriptor: action.descriptor, mode: APPROVAL_MODES.approve, origin: null, reason: null });
+      this.hold({ call, descriptor: action.descriptor, mode: APPROVAL_MODES.approve, origin: null, forwarded });
       return this.#answer(call, RECEIPT_STATUSES.awaitingApproval);
     }
     this.#remember(call, action, origin.onBehalf, CALL_STATES.queued);
@@ -300,11 +297,11 @@ export class ActionCatalog {
     this.#update(call.idempotencyKey, { authority: answer, onBehalf: { ...origin.onBehalf, delegation: answer.delegation } });
     if (answer.authority === AUTHORITY.refuse) return this.#answer(call, RECEIPT_STATUSES.rejected, { reason: RECEIPT_REASONS.notAvailable, detail: answer.reason });
     if (answer.authority === AUTHORITY.draft) {
-      this.#hold({ call, descriptor: action.descriptor, mode: APPROVAL_MODES.draft, origin, reason: answer.reason });
+      this.hold({ call, descriptor: action.descriptor, mode: APPROVAL_MODES.draft, origin, forwarded: true });
       return this.#answer(call, RECEIPT_STATUSES.awaitingApproval, { detail: answer.reason });
     }
-    if (answer.authority === AUTHORITY.ask && needsApproval(action.descriptor, this.policy)) {
-      this.#hold({ call, descriptor: action.descriptor, mode: APPROVAL_MODES.approve, origin, reason: answer.reason });
+    if (answer.authority === AUTHORITY.ask && isWrite(action.descriptor.kind)) {
+      this.hold({ call, descriptor: action.descriptor, mode: APPROVAL_MODES.approve, origin, forwarded: true });
       return this.#answer(call, RECEIPT_STATUSES.awaitingApproval, { detail: answer.reason });
     }
     return this.#run(action, call, isWrite(action.descriptor.kind) ? allowedBy(answer) : undefined);
@@ -324,7 +321,8 @@ export class ActionCatalog {
     return call.expectedRevision !== undefined && call.expectedRevision !== this.#revision;
   }
 
-  #hold(waiting: PendingApproval): void {
+  /** Holds a call until the person answers it; one another page held, or this page before it was loaded again, is taken up here. */
+  hold(waiting: PendingApproval): void {
     this.#pending.set(waiting.call.idempotencyKey, waiting);
   }
 
@@ -348,21 +346,10 @@ export class ActionCatalog {
       }
       this.#update(idempotencyKey, { authority: answer, onBehalf: { ...waiting.origin.onBehalf, delegation: answer.delegation } });
       if (answer.authority === AUTHORITY.refuse) return this.#answer(waiting.call, RECEIPT_STATUSES.rejected, { reason: RECEIPT_REASONS.notAvailable, detail: answer.reason });
+      // Something the person allowed since covers it: it runs under that.
+      if (answer.authority === AUTHORITY.run) return this.#run(action, waiting.call, allowedBy(answer));
     }
     return this.#run(action, waiting.call, ALLOWED_BY.person);
-  }
-
-  /** Runs the held calls that what the person allowed since covers, each in its turn. */
-  async reconsider(): Promise<void> {
-    for (const waiting of this.pending()) {
-      const { call, origin } = waiting;
-      const action = this.#actions.get(call.key);
-      if (action === undefined || origin === null || waiting.mode !== APPROVAL_MODES.approve) continue;
-      const answer = await this.#ask(action, call, origin);
-      if (answer.authority !== AUTHORITY.run || !this.#pending.delete(call.idempotencyKey)) continue;
-      this.#update(call.idempotencyKey, { authority: answer, onBehalf: { ...origin.onBehalf, delegation: answer.delegation } });
-      await this.#run(action, call, ALLOWED_BY.delegation);
-    }
   }
 
   /** What became of a call the person is asked about, once they answered or it ran. */

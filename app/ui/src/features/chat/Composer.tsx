@@ -1,5 +1,5 @@
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Box, FileButton, Group, Stack, Text, Textarea, Tooltip } from "@mantine/core";
+import { ActionIcon, FileButton, Group, Stack, Text, Textarea, Tooltip } from "@mantine/core";
 import { IconArrowUp, IconPaperclip, IconPlayerStopFilled, IconX } from "@tabler/icons-react";
 import { type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -41,6 +41,8 @@ interface ComposerProps {
   readonly aside?: ReactNode;
   /** What the conversation runs on, and the way to change it. */
   readonly seat?: ReactNode;
+  /** When the conversation asks before a change, and the way to change it. */
+  readonly mode?: ReactNode;
   /** Stops the agent; given while it is at work. */
   readonly onStop?: () => void;
   readonly attached: Attached;
@@ -60,7 +62,7 @@ interface ComposerProps {
  * a way to take it off, and goes out as the opening of the message. Files dropped on it, pasted
  * into it or picked join the message as they are attached, each shown with how it goes.
  */
-export const Composer = ({ onSend, busy, blocked = false, aside, seat, onStop, attached, onAttached, files, sessionId, onFiles, records }: Readonly<ComposerProps>) => {
+export const Composer = ({ onSend, busy, blocked = false, aside, seat, mode, onStop, attached, onAttached, files, sessionId, onFiles, records }: Readonly<ComposerProps>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const [text, setText] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -145,7 +147,10 @@ export const Composer = ({ onSend, busy, blocked = false, aside, seat, onStop, a
           )}
         </FileButton>
         {records}
-        <Box style={{ flex: 1, minWidth: 0 }}>{seat}</Box>
+        <Group gap={2} className={classes.runs}>
+          {seat}
+          {mode}
+        </Group>
         {aside}
         <DictationButton dictation={dictation} />
         {onStop !== undefined && (

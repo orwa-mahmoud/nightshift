@@ -17,7 +17,7 @@ const SAID: readonly ChatEvent[] = [
 ];
 
 const detailOf = (over: Partial<SessionDetail["session"]>, events: readonly ChatEvent[]): SessionDetail => ({
-  session: { id: "s1", host: "claude", connection: null, model: "small-200k", effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "The export", state: "idle", createdAt: "2026-12-13T10:00:00Z", character: { character: null, from: null }, ...over },
+  session: { id: "s1", host: "claude", connection: null, model: "small-200k", effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "The export", state: "idle", askBefore: "writes", createdAt: "2026-12-13T10:00:00Z", character: { character: null, from: null }, ...over },
   entries: [],
   pending: [],
   events: kept(events),

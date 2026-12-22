@@ -10,7 +10,7 @@ import { stubFetch } from "../../../test/fetch-stub";
 import { ChatView } from "./ChatView";
 
 const DETAIL: SessionDetail = {
-  session: { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Which shifts ended?", state: "working", createdAt: "2026-12-06T05:00:00Z", character: { character: null, from: null } },
+  session: { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Which shifts ended?", state: "working", askBefore: "writes", createdAt: "2026-12-06T05:00:00Z", character: { character: null, from: null } },
   entries: [
     { kind: "message", role: "person", host: null, at: "2026-12-06T05:00:00Z", text: "Which shifts ended?" },
     { kind: "message", role: "agent", host: "codex", at: "2026-12-06T05:00:05Z", text: "Two shifts ended." },

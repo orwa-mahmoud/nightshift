@@ -47,11 +47,13 @@
     "ended": "Stopped"
   },
   "ask": {
-    "permission": "{{agent}} asks to use {{tool}}",
+    "permission": "Use {{tool}}",
     "question": "{{agent}} asks",
     "allow": "Allow",
     "deny": "Deny",
-    "answer": "Answer"
+    "answer": "Answer",
+    "covers": "{{agent}} asks for its own permission, for files and commands",
+    "skip": "Do not answer"
   },
   "columns": {
     "title": "Conversation",
@@ -337,5 +339,6 @@
     "deleteBody": "Only the app's copy goes, with the files sent in it. What the agent's own program kept stays, and so does every shift's record. This cannot be undone.",
     "pick": "Choose {{title}}",
     "more": "More for {{title}}"
-  }
+  },
+  "seatApart": "{{agent}} asks you in the conversation before it uses files or commands its own settings do not already allow."
 }

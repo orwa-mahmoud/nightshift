@@ -1,6 +1,5 @@
 {
   "title": "この変更を許可しますか？",
-  "asked": "{{agent}} が「{{conversation}}」で求めています。許可するまで何も変わりません。",
   "askedOutside": "アプリの外のエージェントが求めています。許可するまで何も変わりません。",
   "decline": "拒否",
   "once": "今回だけ許可",
@@ -121,7 +120,10 @@
     "candidates": "各候補のビルダー",
     "judge": "ジャッジ",
     "strategy": "勝者の決め方",
-    "names": "リポジトリ"
+    "names": "リポジトリ",
+    "kind": "種類",
+    "effort": "推論強度",
+    "character": "キャラクター"
   },
   "by": {
     "label": "許可した方法",
@@ -130,10 +132,35 @@
     "delegation": "自分の委任",
     "setting": "自分の設定"
   },
-  "allowed": "許可済み: {{what}}",
   "target": {
     "agent": "項目 {{number}} の{{who}} · シフト {{title}}",
     "only": "停止するのはこのエージェントだけです。シフトとほかのエージェントは作業を続けます。",
     "agents_other": "作業中のエージェント {{count}} 件も一緒に停止します: {{names}}。"
+  },
+  "coversRecords": "{{agent}} が Nightshift の内容の変更を求めています",
+  "takeBackWhat": "許可を取り消す: {{what}}",
+  "answered": {
+    "once": "今回だけ許可しました: {{what}}",
+    "conversation": "この会話で許可しました: {{what}}",
+    "always": "常に許可しました: {{what}}",
+    "covered": "許可済みのため実行しました: {{what}}",
+    "declined": "拒否しました: {{what}}",
+    "withdrawn": "回答前にエージェントが停止しました: {{what}}",
+    "notMade": "完了しませんでした。",
+    "notMadeWhy": "完了しませんでした: {{why}}"
+  },
+  "notice": {
+    "one": "「{{title}}」でエージェントが回答を待っています",
+    "many_other": "{{count}} 件の会話でエージェントが回答を待っています",
+    "open": "開く",
+    "mark": "回答待ち"
+  },
+  "mode": {
+    "label": "Nightshift の変更: {{mode}}",
+    "writes": "先に確認",
+    "destructive": "重要なときに確認",
+    "never": "直接実行",
+    "title": "このエージェントが Nightshift の内容を変更する前の確認",
+    "apart": "対象は Nightshift の計画、下書き、判断、シフト、設定です。ファイルやコマンドの扱いは {{agent}} 自身の権限で決まり、別に確認されます。"
   }
 }

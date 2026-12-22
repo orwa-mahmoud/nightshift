@@ -47,11 +47,13 @@
     "ended": "已停止"
   },
   "ask": {
-    "permission": "{{agent}} 请求使用 {{tool}}",
+    "permission": "使用 {{tool}}",
     "question": "{{agent}} 询问",
     "allow": "允许",
     "deny": "拒绝",
-    "answer": "回答"
+    "answer": "回答",
+    "covers": "{{agent}} 请求它自己的权限，用于文件和命令",
+    "skip": "不回答"
   },
   "columns": {
     "title": "对话",
@@ -333,5 +335,6 @@
     "deleteBody": "只会删除应用中的副本以及其中发送的文件。智能体自身程序保存的内容和所有班次的记录都会保留。此操作无法撤销。",
     "pick": "选择{{title}}",
     "more": "{{title}}的更多操作"
-  }
+  },
+  "seatApart": "如果 {{agent}} 自己的设置尚未允许某些文件或命令，它会在对话中先问你。"
 }
