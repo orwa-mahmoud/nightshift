@@ -31,7 +31,7 @@ tradeoffs.
 
 Select when release or marketing surfaces must match shipped behavior: website pages, README,
 manifests, directory listings, examples, install commands, version strings, privacy/security copy,
-released package contents, and observed runtime behavior. Run
+released package contents, and observed runtime behavior.
 Extend the same claim matrix across those surfaces (in addition to
 the in-repo matrix below when local docs are in scope). Fix mechanical drift only; park
 positioning, legal, and brand decisions as decision files. Never publish or deploy from this shift.

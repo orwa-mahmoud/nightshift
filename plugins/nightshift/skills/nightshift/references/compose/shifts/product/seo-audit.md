@@ -65,7 +65,7 @@ host-native fetch is allowed only when supported and explicitly authorized.
 
 ### Connected (owner-supplied exports)
 
-Begin with owner-supplied Search Console and analytics CSV/JSON exports. Run
+Begin with owner-supplied Search Console and analytics CSV/JSON exports.
 Record `mode: connected` with each export as `ok` or `unavailable`, keep metrics separate, compare
 periods, segment by query, page, device, country, and search appearance where useful, and never
 claim clicks equal sessions.
