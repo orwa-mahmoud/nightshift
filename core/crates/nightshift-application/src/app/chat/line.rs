@@ -113,7 +113,7 @@ impl Chat {
     }
 
     /// Whether the conversation's agent is in the middle of a turn.
-    fn in_turn(&self, id: &str) -> bool {
+    pub(super) fn in_turn(&self, id: &str) -> bool {
         self.lock()
             .get(id)
             .is_some_and(|l| l.thread.in_turn && l.agent.is_some())
@@ -140,7 +140,9 @@ impl Chat {
         attachments: &[String],
     ) -> Result<bool, ChatError> {
         Self::has_content(text, attachments)?;
-        if !self.in_turn(id) && !self.answers_elsewhere(id)? {
+        let in_turn = self.in_turn(id);
+        let elsewhere = !in_turn && self.answers_elsewhere(id)?;
+        if !in_turn && !elsewhere {
             self.send_with(id, text, attachments)?;
             return Ok(false);
         }
@@ -152,6 +154,9 @@ impl Chat {
             },
             None,
         )?;
+        if elsewhere {
+            self.waits_for_another(id);
+        }
         Ok(true)
     }
 

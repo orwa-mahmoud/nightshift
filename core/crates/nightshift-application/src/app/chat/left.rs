@@ -1,13 +1,14 @@
-//! Turns another app on the same store began and left without an end. An app that ends while its
-//! agent answers writes no end, and its agent still finishes the command in its hands; an app that
-//! runs beside this one may be in the middle of its turn. A turn is closed here only when neither
-//! its app nor that app's agents run any more.
+//! Turns another app on the same store holds. The store says which app runs a conversation's turn,
+//! from before the turn's message is kept until its end is. An app that ends while its agent
+//! answers writes no end, and its agent still finishes the command in its hands; an app that runs
+//! beside this one may be in the middle of its turn. A turn is closed here only when neither its
+//! app nor that app's agents run any more, and only while that app still holds it.
 
-use nightshift_infra::agent_process;
+use nightshift_infra::agent_process::{agent_at_work, app_runs, this_app};
 use nightshift_infra::app_store::KeptEvent;
 use serde_json::Value;
 
-use super::{now, Chat, ChatError, Event};
+use super::{now, AppStore, Chat, ChatError, Event};
 
 /// Whether the turn of the last of `events` has ended.
 fn ended(events: &[KeptEvent]) -> bool {
@@ -21,90 +22,149 @@ fn ended(events: &[KeptEvent]) -> bool {
 }
 
 impl Chat {
-    /// Note which of the conversations kept as `working` hold a turn without an end, and look at
-    /// each.
-    pub(super) fn find_left_open(&self, working: &[String]) -> Result<(), ChatError> {
-        for id in working {
-            let events = self.with_store(|store| store.events(id, 0))?;
-            if let Some(l) = self.lock().get_mut(id) {
-                l.left_open = !events.is_empty() && !ended(&events);
-            }
+    /// Take the conversation's turn for this app, up to date with what others kept of it.
+    pub(super) fn take_turn(&self, id: &str) -> Result<(), ChatError> {
+        if self.answers_elsewhere(id)?
+            || !self.with_store(|store| store.take_turn(id, this_app()))?
+        {
+            return Err(ChatError::Answering);
         }
-        self.look_at_left_open();
         Ok(())
     }
 
-    /// Follow every turn another app left open, and close those nothing works on any more.
+    /// Give back a turn this app took whose agent could not start: it has no end to keep.
+    pub(super) fn let_turn_go(&self, id: &str) {
+        if let Err(e) = self.with_store(|store| store.end_turn(id, this_app(), None)) {
+            eprintln!("ns ui: the turn of {id} that did not start is still held: {e:?}");
+        }
+    }
+
+    /// Follow every turn another app holds, and carry on from those that are over.
     pub(super) fn look_at_left_open(&self) {
-        let left: Vec<(String, Option<String>)> = self
+        let held = match self.with_store(AppStore::held_turns) {
+            Ok(held) => held,
+            Err(e) => {
+                eprintln!("ns ui: the turns other apps hold could not be read: {e:?}");
+                return;
+            }
+        };
+        let elsewhere: Vec<String> = self
             .lock()
             .iter()
-            .filter(|(_, l)| l.left_open)
-            .map(|(id, l)| (id.clone(), l.stored.app.clone()))
+            .filter(|(id, l)| {
+                l.elsewhere.is_some()
+                    || l.wrote_meanwhile
+                    || held.get(*id).is_some_and(|app| app != this_app())
+            })
+            .map(|(id, _)| id.clone())
             .collect();
-        for (id, app) in left {
-            // Asked before the events are read: once neither runs, nothing more is kept.
-            let at_work = app.as_deref().is_some_and(agent_process::app_runs)
-                || agent_process::agent_at_work(app.as_deref());
+        for id in elsewhere {
             match self.follow(&id) {
-                Ok(true) if !at_work => self.close_left_open(&id),
-                Ok(_) => {}
+                Ok(true) => {}
+                Ok(false) => self.carry_on(&id),
                 Err(e) => eprintln!("ns ui: the open turn of {id} could not be followed: {e:?}"),
             }
         }
     }
 
-    /// Bring a conversation whose turn another app left open up to date with what that app has
-    /// kept since; whether that turn is open still.
+    /// The turn another app held is over: what the person wrote here meanwhile goes now.
+    fn carry_on(&self, id: &str) {
+        let wrote = self
+            .lock()
+            .get_mut(id)
+            .is_some_and(|l| std::mem::take(&mut l.wrote_meanwhile));
+        if wrote && !self.in_turn(id) {
+            self.send_waiting(id);
+        }
+    }
+
+    /// Whether a message has to wait for another app: one holds the conversation's turn, or what
+    /// the person wrote while one did has not gone yet.
+    pub(super) fn answers_elsewhere(&self, id: &str) -> Result<bool, ChatError> {
+        Ok(self.follow(id)? || self.lock().get(id).is_some_and(|l| l.wrote_meanwhile))
+    }
+
+    /// The person's message went into the line because another app holds the turn.
+    pub(super) fn waits_for_another(&self, id: &str) {
+        if let Some(l) = self.lock().get_mut(id) {
+            l.wrote_meanwhile = true;
+        }
+    }
+
+    /// Bring the conversation up to date with what other apps kept, closing a turn nothing works
+    /// on any more. Whether another app holds its turn still.
     fn follow(&self, id: &str) -> Result<bool, ChatError> {
-        let seen = match self.lock().get(id) {
-            Some(l) if l.left_open => l.thread.seq,
-            _ => return Ok(false),
+        let holder = self
+            .with_store(AppStore::held_turns)?
+            .remove(id)
+            .filter(|app| app != this_app());
+        // Asked before the events are read: once nothing works on the turn, nothing more is kept.
+        let at_work = match &holder {
+            Some(app) => self.works_on(id, app)?,
+            None => false,
+        };
+        if let Some(app) = holder.as_deref().filter(|_| !at_work) {
+            self.close(id, app)?;
+        }
+        self.catch_up(id)?;
+        if let Some(l) = self.lock().get_mut(id) {
+            let held = std::mem::replace(&mut l.elsewhere, holder.filter(|_| at_work));
+            // An app that runs sends what waits itself, once its turn is over.
+            if !at_work && held.is_some_and(|app| app_runs(&app)) {
+                l.wrote_meanwhile = false;
+            }
+        }
+        Ok(at_work)
+    }
+
+    /// Whether `app` still works on the turn it holds, itself or through an agent it started. A
+    /// turn whose app no record names is over once it has its end.
+    fn works_on(&self, id: &str, app: &str) -> Result<bool, ChatError> {
+        if app.is_empty() {
+            let events = self.with_store(|store| store.events(id, 0))?;
+            return Ok(!ended(&events) && agent_at_work(&self.folder, None));
+        }
+        Ok(app_runs(app) || agent_at_work(&self.folder, Some(app)))
+    }
+
+    /// Close the turn `app` left, unless another look did: its reply broke off.
+    fn close(&self, id: &str, app: &str) -> Result<(), ChatError> {
+        let events = self.with_store(|store| store.events(id, 0))?;
+        let at = now();
+        let broke_off = Event::Interrupted {
+            text: String::new(),
+        };
+        let end = events
+            .last()
+            .filter(|_| !ended(&events))
+            .map(|last| Self::kept(&broke_off, last.seq + 1, last.turn, &at));
+        if self.with_store(|store| store.end_turn(id, app, end.as_ref()))? && end.is_some() {
+            self.transcribe(id, &broke_off, &at);
+        }
+        Ok(())
+    }
+
+    /// Take up what other apps kept of the conversation since this one last looked.
+    fn catch_up(&self, id: &str) -> Result<(), ChatError> {
+        let Some(seen) = self.lock().get(id).map(|l| l.thread.seq) else {
+            return Ok(());
         };
         let new = self.with_store(|store| store.events(id, seen))?;
         let Some(last) = new.last() else {
-            return Ok(true);
+            return Ok(());
         };
-        let (summary, open) = {
+        let summary = {
             let mut s = self.lock();
-            let Some(l) = s.get_mut(id).filter(|l| l.left_open) else {
-                return Ok(false);
+            // Its own agent may have moved it on since.
+            let Some(l) = s.get_mut(id).filter(|l| l.thread.seq < last.seq) else {
+                return Ok(());
             };
             l.thread.seq = last.seq;
             l.thread.turn = last.turn;
-            l.left_open = !ended(&new);
-            (l.stored.summary.clone(), l.left_open)
+            l.stored.summary.clone()
         };
         // The other app's events never reached this one's screens: they read the conversation again.
         self.publish(&summary, &Event::State(summary.state), None, &now());
-        Ok(open)
-    }
-
-    /// Whether another app that runs now is in the middle of the conversation's turn.
-    pub(super) fn answers_elsewhere(&self, id: &str) -> Result<bool, ChatError> {
-        if !self.follow(id)? {
-            return Ok(false);
-        }
-        let app = self.lock().get(id).and_then(|l| l.stored.app.clone());
-        Ok(app.as_deref().is_some_and(agent_process::app_runs))
-    }
-
-    /// Close the turn another app left open, when the conversation holds one: its reply broke off.
-    pub(super) fn close_left_open(&self, id: &str) {
-        let event = Event::Interrupted {
-            text: String::new(),
-        };
-        let at = now();
-        let (summary, seq, turn) = {
-            let mut s = self.lock();
-            let Some(l) = s.get_mut(id).filter(|l| l.left_open) else {
-                return;
-            };
-            l.left_open = false;
-            l.thread.advance(&event);
-            (l.stored.summary.clone(), l.thread.seq, l.thread.turn)
-        };
-        self.publish(&summary, &event, Some((seq, turn)), &at);
-        self.keep_event(id, &event, &summary, seq, turn, &at);
+        Ok(())
     }
 }

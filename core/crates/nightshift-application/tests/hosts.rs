@@ -1837,20 +1837,48 @@ fn send_now_goes_into_a_running_turn_where_the_agent_takes_it_and_next_where_it_
     assert_eq!(said, ["one", "stop, do this instead"]);
 }
 
-/// An app that is gone, as a conversation's record names one.
+/// An app that is gone, as the store names one.
 const GONE_APP: &str = "999999 Thu Jan  1 00:00:00 1970";
 
-/// Say in the conversation's record that `app` worked on it last, as if another process had.
-fn worked_on_by(computer: &Computer, id: &str, app: &str) {
-    use nightshift_infra::app_store::AppStore;
-    let store = AppStore::open(&computer.root.join("app")).expect("the store opens");
-    let sessions = store.sessions().expect("the records read");
-    let (_, text) = sessions.iter().find(|(s, _)| s == id).expect("its record");
-    let mut record: Value = serde_json::from_str(text).expect("it is JSON");
-    record["app"] = json!(app);
-    store
-        .put_session(id, &record.to_string())
-        .expect("the record is kept");
+/// Name `app` as the one that holds every turn this process holds, as if it had run them.
+fn run_by(app_folder: &std::path::Path, app: &str) {
+    use nightshift_infra::{agent_process::this_app, app_store::AppStore};
+    let store = AppStore::open(app_folder).expect("the store opens");
+    for (id, holder) in store.held_turns().expect("the turns read") {
+        if holder == this_app() {
+            assert!(store.end_turn(&id, &holder, None).expect("it is let go"));
+            assert!(store.take_turn(&id, app).expect("it is taken"));
+        }
+    }
+}
+
+/// A process that runs until it is ended, and its name as a record gives it.
+fn another_process() -> (std::process::Child, String) {
+    let other = std::process::Command::new("sleep")
+        .arg("60")
+        .spawn()
+        .expect("another process");
+    let pid = other.id().to_string();
+    let named = format!("{pid} {}", nightshift_infra::process::start_time(&pid));
+    (other, named)
+}
+
+/// An agent the app that is gone started, still at work.
+fn agent_left_at_work(app_folder: &std::path::Path) -> std::process::Child {
+    let (agent, named) = another_process();
+    let roll = app_folder.join("agents");
+    std::fs::create_dir_all(&roll).expect("the roll");
+    let record = roll.join(agent.id().to_string());
+    std::fs::write(record, format!("{named}\n{GONE_APP}\n")).expect("the agent is on it");
+    agent
+}
+
+/// An app on this computer's store, with the conversations it finds there.
+fn opened(computer: &Computer) -> Arc<Chat> {
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, computer);
+    chat.load().expect("the sessions load");
+    chat
 }
 
 /// The app's store as a stop in the middle of handing messages over leaves it: of a session's
@@ -1917,7 +1945,7 @@ fn a_restart_keeps_the_line_and_never_resends_a_message_it_cannot_vouch_for() {
     // one the conversation never took, one it took with nothing after, one the agent answered.
     drop(chat);
     stopped_while_handing_over(&computer, &id);
-    worked_on_by(&computer, &id, GONE_APP);
+    run_by(&computer.root.join("app"), GONE_APP);
 
     let (again_spawner, _) = recording_spawner();
     let again = chat_with(again_spawner, &computer);
@@ -2010,13 +2038,7 @@ fn comes_to_hold(chat: &Chat, id: &str, expected: &[(i64, String)]) {
 fn a_reply_the_app_ended_in_the_middle_of_is_closed_once_when_it_opens_again() {
     let computer = Computer::new("left-open");
     computer.install_all();
-    let opened = || {
-        let (spawner, _) = recording_spawner();
-        let chat = chat_with(spawner, &computer);
-        chat.load().expect("the sessions load");
-        chat
-    };
-    let chat = opened();
+    let chat = opened(&computer);
     let id = probe_session(&chat);
     chat.say(&id, "Build it.").expect("it is sent");
     begins_a_command(&id);
@@ -2024,12 +2046,10 @@ fn a_reply_the_app_ended_in_the_middle_of_is_closed_once_when_it_opens_again() {
     chat.say(&whole, "one").expect("it is sent");
     turn_ends(&hooks_of(&whole)[0]);
     drop(chat);
-    for conversation in [&id, &whole] {
-        worked_on_by(&computer, conversation, GONE_APP);
-    }
+    run_by(&computer.root.join("app"), GONE_APP);
 
     for _ in 0..2 {
-        let again = opened();
+        let again = opened(&computer);
         let closed = events([(1, "message"), (1, "tool-call"), (1, "interrupted")]);
         assert_eq!(kept(&again, &id), closed);
         assert_eq!(
@@ -2038,39 +2058,46 @@ fn a_reply_the_app_ended_in_the_middle_of_is_closed_once_when_it_opens_again() {
         );
     }
     // The next agent is told what it was asked when it was stopped.
-    let again = opened();
+    let again = opened(&computer);
     again.say(&id, "Go on.").expect("it is sent");
     let handed = received(&id).last().expect("a message").1.clone();
     assert!(handed.contains("Build it."), "{handed}");
     assert!(handed.ends_with("Go on."), "{handed}");
 }
 
+/// One event of the person's or the agent's as the store keeps it.
+fn stored_event(seq: i64, turn: i64, event: &Value) -> nightshift_infra::app_store::KeptEvent {
+    nightshift_infra::app_store::KeptEvent {
+        seq,
+        turn,
+        at: "2026-12-13T02:00:00Z".into(),
+        json: event.to_string(),
+    }
+}
+
 #[test]
 fn a_turn_another_app_is_in_the_middle_of_is_followed_and_not_closed() {
     use nightshift_application::app::chat::line::{LineChange, Went};
+    use nightshift_infra::app_store::{AppStore, Line};
     let computer = Computer::new("left-elsewhere");
     computer.install_all();
-    let opened = || {
-        let (spawner, _) = recording_spawner();
-        let chat = chat_with(spawner, &computer);
-        chat.load().expect("the sessions load");
-        chat
-    };
-    let first = opened();
+    let first = opened(&computer);
     let id = probe_session(&first);
     first.say(&id, "one").expect("it is sent");
     begins_a_command(&id);
+    let (mut other, named) = another_process();
+    run_by(&computer.root.join("app"), &named);
 
-    let beside = opened();
+    let beside = opened(&computer);
     assert_eq!(kept(&beside, &id), kept(&first, &id));
-    // A message written in the other app waits for the turn, and the app that runs it sends it.
+    // A message written in this app waits for the turn, and the app that runs it sends it.
     assert!(beside.say(&id, "two").expect("it waits"));
     assert!(matches!(
         beside.send(&id, "at once"),
         Err(ChatError::Answering)
     ));
     let line = beside.line(&id).expect("the line reads");
-    let (_, went) = beside
+    let (line, went) = beside
         .change_line(
             &id,
             LineChange::SendNow {
@@ -2080,49 +2107,186 @@ fn a_turn_another_app_is_in_the_middle_of_is_followed_and_not_closed() {
         )
         .expect("it stays in the line");
     assert_eq!(went, Some(Went::Next));
-    assert_eq!(received(&id).len(), 1);
-    turn_ends(&hooks_of(&id)[0]);
-    assert_eq!(received(&id).last(), Some(&("send", "two".to_owned())));
-    turn_ends(&hooks_of(&id)[0]);
-    let whole = events([
+    let store = AppStore::open(&computer.root.join("app")).expect("the store opens");
+    let (seq, _) = store.last_event(&id).expect("its last event");
+    let end = json!({ "kind": "turn-end", "isError": false });
+    assert!(store
+        .end_turn(&id, &named, Some(&stored_event(seq + 1, 1, &end)))
+        .expect("the turn ends"));
+    assert!(store.take_turn(&id, &named).expect("the next begins"));
+    let emptied = Line {
+        messages: Vec::new(),
+        ..line
+    };
+    store.put_line(&id, &emptied).expect("the line is kept");
+    let two = json!({ "kind": "message", "role": "user", "text": "two" });
+    store
+        .append_event(&id, &stored_event(seq + 2, 2, &two))
+        .expect("it is kept");
+    let mut whole = events([
         (1, "message"),
         (1, "tool-call"),
         (1, "turn-end"),
         (2, "message"),
-        (2, "turn-end"),
     ]);
     comes_to_hold(&beside, &id, &whole);
+    assert!(store
+        .end_turn(&id, &named, Some(&stored_event(seq + 3, 2, &end)))
+        .expect("the turn ends"));
+    whole.extend(events([(2, "turn-end")]));
+    comes_to_hold(&beside, &id, &whole);
+    assert_eq!(received(&id).len(), 1, "the app beside it sent nothing");
     // Its turn is over, so the app beside it may answer now.
     assert!(!beside.say(&id, "three").expect("it is sent"));
+    other.kill().expect("it ends");
+    other.wait().expect("it is gone");
 }
 
 #[test]
-fn a_turn_whose_app_ends_later_is_closed_then() {
+fn a_turn_whose_app_ends_later_is_closed_then_whatever_was_changed_beside_it() {
+    use nightshift_domain::delegation::AskBefore;
     let computer = Computer::new("left-later");
     computer.install_all();
-    let (spawner, _) = recording_spawner();
-    let chat = chat_with(spawner, &computer);
+    let chat = opened(&computer);
+    let id = probe_session(&chat);
+    let beside = opened(&computer);
+    chat.say(&id, "one").expect("it is sent");
+    begins_a_command(&id);
+    drop(chat);
+    let (mut other, named) = another_process();
+    run_by(&computer.root.join("app"), &named);
+    // What the person changes in the app beside it says nothing of the turn.
+    beside.rename(&id, "Harbor").expect("it is renamed");
+    beside
+        .ask_before(&id, AskBefore::Never)
+        .expect("it is kept");
+    beside.choose_character(&id, None).expect("it is kept");
+
+    let mut thread = events([(1, "message"), (1, "tool-call")]);
+    let again = opened(&computer);
+    assert_eq!(kept(&again, &id), thread);
+    other.kill().expect("it ends");
+    other.wait().expect("it is gone");
+    thread.extend(events([(1, "interrupted")]));
+    for app in [&beside, &again] {
+        comes_to_hold(app, &id, &thread);
+    }
+}
+
+#[test]
+fn a_turn_is_closed_when_its_app_ended_while_its_agent_was_being_started() {
+    let computer = Computer::new("left-starting");
+    computer.install_all();
+    let app = computer.root.join("app");
+    let claude = Seat {
+        host: "claude".into(),
+        connection: None,
+        model: None,
+        effort: None,
+    };
+    let ends_while_starting = |ends: bool| {
+        let folder = app.clone();
+        let spawner: Spawner = Arc::new(move |_, _, _, _| {
+            if ends {
+                run_by(&folder, GONE_APP);
+            }
+            Err("it did not start".to_owned())
+        });
+        let chat = chat_with(spawner, &computer);
+        let id = chat
+            .start(&claude, Purpose::Assistant, None)
+            .expect("a session")
+            .id;
+        assert!(chat.say(&id, "one").is_err());
+        drop(chat);
+        run_by(&app, GONE_APP);
+        kept(&opened(&computer), &id)
+    };
+    let mut thread = events([(1, "message"), (1, "error")]);
+    assert_eq!(ends_while_starting(false), thread, "it said why itself");
+    thread.extend(events([(1, "interrupted")]));
+    assert_eq!(ends_while_starting(true), thread);
+}
+
+#[test]
+fn a_turn_another_app_began_after_a_gone_one_is_not_closed_in_its_middle() {
+    use nightshift_infra::app_store::AppStore;
+    let computer = Computer::new("left-taken-over");
+    computer.install_all();
+    let app = computer.root.join("app");
+    let chat = opened(&computer);
     let id = probe_session(&chat);
     chat.say(&id, "one").expect("it is sent");
     begins_a_command(&id);
     drop(chat);
-    let mut other = std::process::Command::new("sleep")
-        .arg("60")
-        .spawn()
-        .expect("another app");
-    let pid = other.id().to_string();
-    let named = format!("{pid} {}", nightshift_infra::process::start_time(&pid));
-    worked_on_by(&computer, &id, &named);
+    run_by(&app, GONE_APP);
+    let mut agent = agent_left_at_work(&app);
+    let beside = opened(&computer);
 
-    let (spawner, _) = recording_spawner();
-    let beside = chat_with(spawner, &computer);
-    beside.load().expect("the sessions load");
-    let mut thread = events([(1, "message"), (1, "tool-call")]);
-    assert_eq!(kept(&beside, &id), thread);
+    // Another app closed the turn and began the next one before this one saw the agent leave.
+    let (mut other, named) = another_process();
+    let store = AppStore::open(&app).expect("the store opens");
+    let (seq, _) = store.last_event(&id).expect("its last event");
+    let broke_off = json!({ "kind": "interrupted", "text": "" });
+    assert!(store
+        .end_turn(&id, GONE_APP, Some(&stored_event(seq + 1, 1, &broke_off)))
+        .expect("it is closed"));
+    assert!(store.take_turn(&id, &named).expect("the next begins"));
+    let two = json!({ "kind": "message", "role": "user", "text": "two" });
+    store
+        .append_event(&id, &stored_event(seq + 2, 2, &two))
+        .expect("it is kept");
+    agent.kill().expect("it ends");
+    agent.wait().expect("it is gone");
+    let mut thread = events([
+        (1, "message"),
+        (1, "tool-call"),
+        (1, "interrupted"),
+        (2, "message"),
+    ]);
+    comes_to_hold(&beside, &id, &thread);
+    assert!(beside.say(&id, "three").expect("it waits"));
+    let answer = json!({ "kind": "message", "role": "assistant", "text": "Done." });
+    store
+        .append_event(&id, &stored_event(seq + 3, 2, &answer))
+        .expect("it is kept");
+    thread.extend(events([(2, "message")]));
+    comes_to_hold(&beside, &id, &thread);
+    assert_eq!(received(&id).len(), 1, "no second agent was given anything");
     other.kill().expect("it ends");
     other.wait().expect("it is gone");
-    thread.extend(events([(1, "interrupted")]));
-    comes_to_hold(&beside, &id, &thread);
+}
+
+#[test]
+fn a_message_sent_while_the_agent_of_a_gone_app_still_works_goes_once_it_has_left() {
+    let computer = Computer::new("left-at-work");
+    computer.install_all();
+    let app = computer.root.join("app");
+    let chat = opened(&computer);
+    let id = probe_session(&chat);
+    chat.say(&id, "one").expect("it is sent");
+    begins_a_command(&id);
+    drop(chat);
+    run_by(&app, GONE_APP);
+    let mut agent = agent_left_at_work(&app);
+
+    let again = opened(&computer);
+    for text in ["two", "three"] {
+        assert!(again.say(&id, text).expect("it waits"));
+    }
+    assert_eq!(hooks_of(&id).len(), 1, "no agent starts beside it");
+    let mut thread = events([(1, "message"), (1, "tool-call")]);
+    assert_eq!(kept(&again, &id), thread);
+    agent.kill().expect("it ends");
+    agent.wait().expect("it is gone");
+    thread.extend(events([(1, "interrupted"), (2, "message")]));
+    comes_to_hold(&again, &id, &thread);
+    let last = received(&id).last().expect("a message").1.clone();
+    assert!(last.ends_with("two"), "{last}");
+    assert_eq!(
+        waiting(&again, &id),
+        [("three".to_owned(), "waiting".to_owned())]
+    );
 }
 
 /// A project with one shift going, on the person's list; answers its id.
@@ -2733,7 +2897,7 @@ fn a_queued_attachment_waits_with_its_message_through_a_restart_and_a_missing_on
         .expect("it waits"));
     assert!(chat.say(&id, "four").expect("it waits"));
     drop(chat);
-    worked_on_by(&computer, &id, GONE_APP);
+    run_by(&computer.root.join("app"), GONE_APP);
 
     let (again_spawner, _) = recording_spawner();
     let again = chat_with(again_spawner, &computer);
