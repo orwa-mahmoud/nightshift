@@ -1,7 +1,7 @@
 ns sign — record an attributed action, bound to the revision of the record it acts on.
 
   ns sign --action KEY --target ID [--target ID ...] --outcome TEXT [--role ROLE]
-          [--shift NAME] [--action-id ID] [--revision REV] [--delegation ID]
+          [--project DIR] [--shift NAME] [--action-id ID] [--revision REV] [--delegation ID]
           [--character ID --character-name NAME --controlled-by PERSON]
           [--agent-session SESSION [--host HOST] [--model MODEL] | --unsigned [--actor NAME]]
 

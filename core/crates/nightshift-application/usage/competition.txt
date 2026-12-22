@@ -11,6 +11,8 @@ ns competition — several candidates for one item, and the verdict that takes t
   ns competition judge   --item ID --candidate N [--with N,N...] [--by WHO] --why TEXT
                          [--recommend] [--shift NAME]
 
+Each takes --project DIR too, for a project other than the one it runs in.
+
 An item asks for a competition in its own lines:
 
   - Candidates: 3, one after the other
