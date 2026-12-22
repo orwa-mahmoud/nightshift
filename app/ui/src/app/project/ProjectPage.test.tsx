@@ -1,4 +1,5 @@
 import { fireEvent, screen, within } from "@testing-library/react";
+import { PROJECTS_LIST_PATH } from "@shared/project-tabs";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
@@ -47,5 +48,23 @@ describe("a project that is not set up", () => {
     renderWithProviders(<RouterProvider router={router} />);
     expect(await screen.findByRole("link", { name: "Set it up" })).toHaveAttribute("href", "/?setup=p1");
     expect(asked.filter((url) => url.startsWith("/api/projects/p1"))).toEqual([]);
+  });
+});
+
+describe("an address of a project that is not there", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("leads back to the projects", async () => {
+    stubFetch(() => Response.json({ listPath: "/l", projects: [] }));
+    const router = createMemoryRouter(
+      [
+        { path: "/projects/:projectId", element: <ProjectPage /> },
+        { path: PROJECTS_LIST_PATH, element: <p>The list</p> },
+      ],
+      { initialEntries: ["/projects/gone"] },
+    );
+    renderWithProviders(<RouterProvider router={router} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Back to projects" }));
+    expect(await screen.findByText("The list")).toBeInTheDocument();
   });
 });

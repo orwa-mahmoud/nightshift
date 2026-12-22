@@ -127,7 +127,11 @@
     "hunt": "これから Hunt を始める",
     "failed": "エントリを読み取れませんでした。",
     "preview": "計画での項目",
-    "receiptUse": "すべてのレシートをこの形式にするには、ファイルをプロジェクトの rules.json に指定します:",
+    "receiptUse": "プロジェクトのすべてのレシートを、この形にできます。",
+    "receiptProject": "プロジェクト",
+    "receiptUseIt": "すべてのレシートに使う",
+    "receiptInUse": "このプロジェクトのすべてのレシートが、この形になります。",
+    "receiptSettings": "プロジェクトの設定で確認",
     "more": "{{title}} のその他の操作"
   },
   "form": {

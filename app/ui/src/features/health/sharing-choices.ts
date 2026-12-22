@@ -38,10 +38,6 @@ export const withChoice = (state: SharingState, draft: readonly SharingSetting[]
   return setNow(state, target) === choice ? others : [...others, { target, choice }];
 };
 
-/** The paths kept personal now, which the room may promote. */
-export const personalPaths = (state: SharingState): string[] =>
-  state.categories.flatMap((category) => category.paths.filter((path) => path.choice === SHARING_CHOICES.personal).map((path) => path.path));
-
 /** The choices an assistant's call carries, read loudly: each names a known category or path and a known choice. */
 export const sharingSetArgument = (value: unknown, state: SharingState): SharingSetting[] => {
   const targets = targetsOf(state);

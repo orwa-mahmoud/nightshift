@@ -134,7 +134,7 @@ const Row = ({ projectId, place, setting }: Readonly<{ projectId: string; place:
   const canReset = !stands && setting.source === (own ? "own" : "project");
   const disabled = change.isPending || !setting.changeable;
   return (
-    <Stack gap={4} py={6} data-testid="rule-setting" data-name={setting.name} data-source={setting.source} data-differs={setting.differs}>
+    <Stack gap={4} py={6} data-setting data-testid="rule-setting" data-name={setting.name} data-source={setting.source} data-differs={setting.differs}>
       <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
         <Stack gap={2} style={{ flex: "1 1 280px", minWidth: 0 }}>
           {/* The name in the rules file stays at hand, for whoever writes it there. */}
@@ -194,17 +194,18 @@ const isOlderName = (name: string): boolean => OLDER_NAMES.some((older) => name.
 /**
  * Every setting of the rules file at one place: the project's own, or a waiting plan's or a shift's,
  * which start from the project's and hold a change for themselves alone. Each shows its value, whose
- * it is and a way back; a plan or a shift also shows which differ from the project.
+ * it is and a way back; a plan or a shift also shows which differ from the project. A screen that
+ * has a search of its own passes its words as `search`, and no second field is drawn.
  */
-export const RuleSettings = ({ projectId, place }: Readonly<{ projectId: string; place: SettingsPlace }>) => {
+export const RuleSettings = ({ projectId, place, search }: Readonly<{ projectId: string; place: SettingsPlace; search?: string }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const settings = useRuleSettings(projectId, place);
-  const [search, setSearch] = useState("");
+  const [typed, setTyped] = useState("");
   const [onlyDiffering, setOnlyDiffering] = useState(false);
   const [open, setOpen] = useState<string[]>([]);
   const all = useMemo(() => settings.data?.settings ?? [], [settings.data]);
   const differing = all.filter((setting) => setting.differs).length;
-  const words = search.trim().toLowerCase();
+  const words = (search ?? typed).trim().toLowerCase();
   const { words: wordsOf } = useRuleWords();
   const said = (setting: RuleSetting): string => [setting.name, wordsOf(setting.name)?.name, wordsOf(setting.name)?.hint ?? setting.description].join(" ").toLowerCase();
   const shownSettings = all.filter((setting) => (!onlyDiffering || setting.differs) && (words === "" || said(setting).includes(words)) && !(isOlderName(setting.name) && setting.source === "built-in"));
@@ -216,12 +217,14 @@ export const RuleSettings = ({ projectId, place }: Readonly<{ projectId: string;
         <Text size="sm" c="dimmed">
           {t(`rules.intro.${place.kind}`)}
         </Text>
-        <Group gap="md" align="center" wrap="wrap">
-          <TextInput size="xs" w={260} placeholder={t("rules.search")} aria-label={t("rules.search")} value={search} onChange={(event) => { setSearch(event.currentTarget.value); }} />
-          {place.kind !== "project" && (
-            <Checkbox size="xs" label={t("rules.onlyDiffering", { number: differing })} checked={onlyDiffering} onChange={(event) => { setOnlyDiffering(event.currentTarget.checked); }} />
-          )}
-        </Group>
+        {(search === undefined || place.kind !== "project") && (
+          <Group gap="md" align="center" wrap="wrap">
+            {search === undefined && <TextInput size="xs" w={260} placeholder={t("rules.search")} aria-label={t("rules.search")} value={typed} onChange={(event) => { setTyped(event.currentTarget.value); }} />}
+            {place.kind !== "project" && (
+              <Checkbox size="xs" label={t("rules.onlyDiffering", { number: differing })} checked={onlyDiffering} onChange={(event) => { setOnlyDiffering(event.currentTarget.checked); }} />
+            )}
+          </Group>
+        )}
         {shownSettings.length === 0 ? (
           <Text size="sm" c="dimmed">
             {t(onlyDiffering && words === "" ? "rules.noneDiffer" : "rules.noMatch")}

@@ -162,7 +162,7 @@ describe("the characters page", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Change Ana" }));
     const form = await screen.findByTestId("character-form");
     await userEvent.click(await within(form).findByRole("button", { name: "Make my own copy of pdf" }));
-    const key = within(form).getByRole("textbox", { name: /Key of your copy/ });
+    const key = within(form).getByRole("textbox", { name: /Short name of your copy/ });
     await userEvent.clear(key);
     await userEvent.type(key, "my-pdf");
     await userEvent.click(within(form).getByRole("button", { name: "Make my copy of pdf" }));
@@ -185,13 +185,13 @@ describe("the characters page", () => {
     await waitFor(() => { expect(lastSent()).toMatchObject({ method: "PATCH", body: { skills: [] } }); });
   });
 
-  it("makes a skill of the person's own and says plainly when its key is taken", async () => {
+  it("makes a skill of the person's own and says plainly when its short name is taken", async () => {
     open();
     const library = await screen.findByTestId("skill-library");
     expect(within(library).getAllByTestId("skill-source").find((row) => row.dataset.source === "lib3")).toHaveTextContent("Folder missing");
     await userEvent.click(within(library).getByRole("button", { name: "New skill" }));
     const form = await screen.findByTestId("skill-form");
-    await userEvent.type(within(form).getByRole("textbox", { name: /^Key/ }), "pdf-taken");
+    await userEvent.type(within(form).getByRole("textbox", { name: /^Short name/ }), "pdf-taken");
     await userEvent.type(within(form).getByRole("textbox", { name: /What it is for/ }), "Fill forms.");
     await userEvent.type(within(form).getByRole("textbox", { name: /Instructions/ }), "Use forms.md.");
     await userEvent.click(within(form).getByRole("button", { name: "Make skill" }));

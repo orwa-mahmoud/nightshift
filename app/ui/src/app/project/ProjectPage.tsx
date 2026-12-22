@@ -22,6 +22,7 @@ import { IconAdjustments, IconArchive, IconBug, IconStethoscope, IconClipboardLi
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { Section } from "@shared/ui/Section";
 import { RuleSettings } from "@shared/settings/RuleSettings";
+import { NotFound } from "../errors/NotFound";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import type { ReactNode } from "react";
@@ -160,12 +161,7 @@ export const ProjectPage = () => {
   return (
     <QueryState isPending={projects.isPending} error={projects.error} hasData={projects.data !== undefined} onRetry={() => void projects.refetch()}>
       {project === undefined ? (
-        <Stack gap="sm" align="center">
-          <StateView state={{ kind: "empty", message: t("project.missing") }} />
-          <Button component={Link} to={PROJECTS_LIST_PATH}>
-            {tProjects("goneGo")}
-          </Button>
-        </Stack>
+        <NotFound message={t("project.missing")} />
       ) : (
         <Stack gap="lg">
           {heading}

@@ -1,7 +1,7 @@
 import type { PromoteAnswer } from "@contracts/sharing";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Autocomplete, Badge, Button, Group, Stack, Text } from "@mantine/core";
+import { Alert, Badge, Button, Group, Select, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -49,20 +49,20 @@ const PromoteView = ({ answer, where }: Readonly<{ answer: PromoteAnswer; where:
 
 /**
  * The person's room: where it is, whether it keeps its own history, the personal paths its layout
- * moves, and promoting one record into the shared tree after its preview. Nothing is staged.
+ * moves, and promoting one of its records into the shared tree after its preview. Nothing is staged.
  */
-export const RoomPanel = ({ projectId, personal, where }: Readonly<{ projectId: string; personal: readonly string[]; where: (path: string) => string }>) => {
+export const RoomPanel = ({ projectId, where }: Readonly<{ projectId: string; where: (path: string) => string }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const queryClient = useQueryClient();
   const room = useRoom(projectId);
   const { click, busy, error } = useClick();
-  const [path, setPath] = useState("");
+  const [path, setPath] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ path: string; answer: PromoteAnswer } | null>(null);
   const [promoted, setPromoted] = useState<PromoteAnswer | null>(null);
   const project = projectIdField(projectId);
   const promoteSchema = {
     type: "object",
-    properties: { projectId: project, path: { type: "string", description: "The personal record to promote, as the project names it." } },
+    properties: { projectId: project, path: { type: "string", description: "The record to promote, by its path inside the room." } },
     required: ["projectId", "path"],
     additionalProperties: false,
   };
@@ -131,8 +131,9 @@ export const RoomPanel = ({ projectId, personal, where }: Readonly<{ projectId: 
     [projectId, queryClient],
   );
 
-  // A preview stands only for the path it was asked for; editing the path asks for a new one.
+  // A preview stands only for the record it was asked for; picking another asks for a new one.
   const previewed = preview !== null && preview.path === path ? preview : null;
+  const records = room.data?.records ?? [];
 
   return (
     <Part title={t("room.title")}>
@@ -177,43 +178,49 @@ export const RoomPanel = ({ projectId, personal, where }: Readonly<{ projectId: 
             </Stack>
           )}
         </QueryState>
-        <Part title={t("room.promote")}>
-          <Text size="sm" c="dimmed">
-            {t("room.promoteIntro")}
-          </Text>
-          <Group gap="sm" align="flex-end" wrap="wrap">
-            <Autocomplete
-              label={t("room.promotePath")}
-              data={personal.map((one) => ({ value: one, label: where(one) }))}
-              value={path}
-              onChange={(value) => {
-                setPath(value);
-                setPromoted(null);
-              }}
-            />
-            <Button variant="default" loading={busy === PROMOTE_PREVIEW_KEY} disabled={path.trim() === ""} onClick={() => void click(PROMOTE_PREVIEW_KEY, { projectId, path })}>
-              {t("room.promotePreview")}
-            </Button>
-          </Group>
-          {previewed !== null && (
-            <>
-              <PromoteView answer={previewed.answer} where={where} />
-              <Group>
-                <Button loading={busy === PROMOTE_KEY} onClick={() => void click(PROMOTE_KEY, { projectId, path: previewed.path })}>
-                  {t("room.promoteApply")}
-                </Button>
-              </Group>
-            </>
-          )}
-          {promoted !== null && (
-            <Alert color="teal" variant="light" role="status" data-testid="room-promoted">
-              <Stack gap="xs">
-                <Text size="sm">{t("room.promoted")}</Text>
-                <PromoteView answer={promoted} where={where} />
-              </Stack>
-            </Alert>
-          )}
-        </Part>
+        {records.length > 0 && (
+          <Part title={t("room.promote")}>
+            <Text size="sm" c="dimmed">
+              {t("room.promoteIntro")}
+            </Text>
+            <Group gap="sm" align="flex-end" wrap="wrap">
+              <Select
+                label={t("room.promotePath")}
+                placeholder={t("room.promotePick")}
+                nothingFoundMessage={t("room.promoteNone")}
+                searchable
+                data={records}
+                value={path}
+                onChange={(picked) => {
+                  setPath(picked);
+                  setPromoted(null);
+                }}
+                style={{ flex: "0 1 24rem" }}
+              />
+              <Button variant="default" loading={busy === PROMOTE_PREVIEW_KEY} disabled={path === null} onClick={() => void click(PROMOTE_PREVIEW_KEY, { projectId, path })}>
+                {t("room.promotePreview")}
+              </Button>
+            </Group>
+            {previewed !== null && (
+              <>
+                <PromoteView answer={previewed.answer} where={where} />
+                <Group>
+                  <Button loading={busy === PROMOTE_KEY} onClick={() => void click(PROMOTE_KEY, { projectId, path: previewed.path })}>
+                    {t("room.promoteApply")}
+                  </Button>
+                </Group>
+              </>
+            )}
+            {promoted !== null && (
+              <Alert color="teal" variant="light" role="status" data-testid="room-promoted">
+                <Stack gap="xs">
+                  <Text size="sm">{t("room.promoted")}</Text>
+                  <PromoteView answer={promoted} where={where} />
+                </Stack>
+              </Alert>
+            )}
+          </Part>
+        )}
       </Stack>
     </Part>
   );

@@ -129,7 +129,11 @@
     "hunt": "Start a hunt from it",
     "failed": "The entry could not be read.",
     "preview": "Its item in a plan",
-    "receiptUse": "To make this the shape every receipt takes, put its file in the project's rules.json:",
+    "receiptUse": "Every receipt of a project can take this shape.",
+    "receiptProject": "Project",
+    "receiptUseIt": "Use it for every receipt",
+    "receiptInUse": "Every receipt of this project takes this shape.",
+    "receiptSettings": "See it in the project's settings",
     "more": "More for {{title}}"
   },
   "form": {
