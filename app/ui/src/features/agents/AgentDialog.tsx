@@ -190,7 +190,16 @@ const OffersSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
   );
 };
 
-const AgentDetails = ({ agent, keychainAvailable, focusKey }: Readonly<{ agent: AgentInfo; keychainAvailable: boolean; focusKey: boolean }>) => {
+/** What the page asks of the dialog as it opens: the key's field, or the form of a connection, empty for a new one. */
+interface Asked {
+  readonly keychainAvailable: boolean;
+  readonly focusKey: boolean;
+  readonly askedConnection: string | null;
+  /** The form asked for is open. */
+  readonly onConnectionOpen: () => void;
+}
+
+const AgentDetails = ({ agent, ...asked }: Readonly<{ agent: AgentInfo } & Asked>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const name = agent.title;
   return (
@@ -213,7 +222,7 @@ const AgentDetails = ({ agent, keychainAvailable, focusKey }: Readonly<{ agent: 
         <OffersSection agent={agent} />
       </Section>
       <Section title={t("connections.title")}>
-        <ConnectionsSection agent={agent} keychainAvailable={keychainAvailable} focusKey={focusKey} />
+        <ConnectionsSection agent={agent} {...asked} />
       </Section>
     </Stack>
   );
@@ -223,7 +232,7 @@ const AgentDetails = ({ agent, keychainAvailable, focusKey }: Readonly<{ agent: 
  * One agent: what it needs next, Nightshift in it, what it can do, then its connections with their
  * keys and models. It asks before it closes over a form that holds something unsaved.
  */
-export const AgentDialog = ({ entry, keychainAvailable, focusKey, onClose }: Readonly<{ entry: AgentEntry | null; keychainAvailable: boolean; focusKey: boolean; onClose: () => void }>) => {
+export const AgentDialog = ({ entry, onClose, ...asked }: Readonly<{ entry: AgentEntry | null; onClose: () => void } & Asked>) => {
   const title = useAgentTitle();
   const { setTyped, close, question } = useUnsaved(onClose);
   const tell = useTypedForms(setTyped);
@@ -234,7 +243,7 @@ export const AgentDialog = ({ entry, keychainAvailable, focusKey, onClose }: Rea
       <Dialog opened onClose={close} size="lg" title={title(entry.host)}>
         <TypedForms.Provider value={tell}>
           <QueryState isPending={query.isPending} error={query.error} hasData={query.data !== undefined} onRetry={() => void query.refetch()}>
-            {query.data !== undefined && <AgentDetails key={entry.host} agent={query.data} keychainAvailable={keychainAvailable} focusKey={focusKey} />}
+            {query.data !== undefined && <AgentDetails key={entry.host} agent={query.data} {...asked} />}
           </QueryState>
         </TypedForms.Provider>
       </Dialog>

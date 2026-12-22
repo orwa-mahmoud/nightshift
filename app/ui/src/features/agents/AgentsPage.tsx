@@ -5,7 +5,7 @@ import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Group, Skeleton, Stack, Text } from "@mantine/core";
 import { type AgentEntry, useAgentTitle, useAgents } from "@shared/agents/use-agents";
 import { useFailureText } from "@shared/api/failure";
-import { AGENT_PARAM } from "@shared/agents/paths";
+import { AGENT_PARAM, CONNECTION_PARAM } from "@shared/agents/paths";
 import { useAction } from "@shared/catalog/context";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
@@ -173,6 +173,9 @@ export const AgentsPage = () => {
     setFocusKey(withKey);
     setParams((current) => { const next = new URLSearchParams(current); next.set(AGENT_PARAM, host); return next; });
   };
+  const forget = (...names: readonly string[]) => {
+    setParams((current) => { const next = new URLSearchParams(current); for (const name of names) next.delete(name); return next; }, { replace: true });
+  };
 
   useAction(
     () => ({
@@ -276,7 +279,14 @@ export const AgentsPage = () => {
           card={agentCard}
         />
       </QueryState>
-      <AgentDialog entry={opened} keychainAvailable={overview.data?.keychainAvailable ?? false} focusKey={focusKey} onClose={() => { setParams((current) => { const next = new URLSearchParams(current); next.delete(AGENT_PARAM); return next; }, { replace: true }); }} />
+      <AgentDialog
+        entry={opened}
+        keychainAvailable={overview.data?.keychainAvailable ?? false}
+        focusKey={focusKey}
+        askedConnection={params.get(CONNECTION_PARAM)}
+        onConnectionOpen={() => { forget(CONNECTION_PARAM); }}
+        onClose={() => { forget(AGENT_PARAM, CONNECTION_PARAM); }}
+      />
     </Stack>
   );
 };

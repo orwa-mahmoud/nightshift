@@ -100,6 +100,7 @@ export const ConnectionForm = ({ agent, connection, onDone }: Readonly<{ agent: 
       <Stack gap="xs">
         <TextInput
           ref={startHere}
+          data-autofocus
           label={t("connections.label")}
           maxLength={AGENT_TEXT_MAX}
           value={written.label}

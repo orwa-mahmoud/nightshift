@@ -17,6 +17,7 @@ import { ApprovalPrompt } from "../ApprovalPrompt";
 import { FrameActions } from "../FrameActions";
 import { useBeside } from "../use-beside";
 import { AgentActions } from "@features/agents/AgentActions";
+import { ManageAgentActions } from "@features/agents/ManageAgentActions";
 import { DecisionActions } from "@features/decisions/DecisionActions";
 import { DraftActions } from "@features/drafts/DraftActions";
 import { FindingActions } from "@features/findings/FindingActions";
@@ -97,6 +98,7 @@ export const Frame = () => {
       <PlanActions />
       <ManagePlanActions />
       <AgentActions />
+      <ManageAgentActions />
       <DraftActions />
       <FindingActions />
       <SettingsActions />

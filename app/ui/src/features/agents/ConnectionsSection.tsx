@@ -7,11 +7,12 @@ import { familiesOf, type ModelFamily } from "@shared/agents/model-families";
 import { isSetUp, modelLabel, useConnectionName } from "@shared/agents/use-agents";
 import { useFormat } from "@shared/format";
 import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { removeConnection, removeKey, removeModel, saveKey, setDefaultConnection } from "./api";
 import { ConnectionForm } from "./ConnectionForm";
 import { ModelForm } from "./ModelForm";
+import { isWritten } from "./model-rules";
 import { Failure, Section, useAgentChange } from "./parts";
 import { useTypedForm } from "./typed-forms";
 
@@ -58,13 +59,23 @@ const KeyField = ({ agent, connection, keychainAvailable, focusKey }: Readonly<{
   );
 };
 
+/** Whether a form is open. One the page's address asks for opens once: `onOpen` then takes it out of the address, so the same request opens it again later. */
+const useAskedForm = (isAsked: boolean, onOpen: () => void) => {
+  const [open, setOpen] = useState(isAsked);
+  useEffect(() => {
+    if (!isAsked) return;
+    setOpen(true);
+    onOpen();
+  }, [isAsked]);
+  return [open, setOpen] as const;
+};
+
 /** One model of a connection: its id, what the person calls it, its window and where it came from. */
 const ModelRow = ({ agent, connection, model }: Readonly<{ agent: AgentInfo; connection: AgentConnection; model: AgentModel }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const format = useFormat();
   const change = useAgentChange();
   const [editing, setEditing] = useState(false);
-  const written = model.origin === ORIGINS.configured || model.alias !== null;
   const name = modelLabel(model);
   return (
     <Stack gap={4} data-testid="agent-model">
@@ -84,7 +95,7 @@ const ModelRow = ({ agent, connection, model }: Readonly<{ agent: AgentInfo; con
           <Button size="compact-xs" variant="subtle" aria-label={t("models.editOne", { model: name })} aria-expanded={editing} onClick={() => { setEditing((open) => !open); }}>
             {t("models.edit")}
           </Button>
-          {written && (
+          {isWritten(model) && (
             <ConfirmButton
               size="compact-xs"
               variant="subtle"
@@ -188,13 +199,24 @@ const ModelList = ({ agent, connection }: Readonly<{ agent: AgentInfo; connectio
   );
 };
 
+interface CardProps {
+  readonly agent: AgentInfo;
+  readonly connection: AgentConnection;
+  readonly isDefault: boolean;
+  readonly keychainAvailable: boolean;
+  readonly focusKey: boolean;
+  /** The page's address asks for this connection's form. */
+  readonly isAsked: boolean;
+  readonly onOpen: () => void;
+}
+
 /** One connection: how it reaches its provider, its key, and its models. */
-const ConnectionCard = ({ agent, connection, isDefault, keychainAvailable, focusKey }: Readonly<{ agent: AgentInfo; connection: AgentConnection; isDefault: boolean; keychainAvailable: boolean; focusKey: boolean }>) => {
+const ConnectionCard = ({ agent, connection, isDefault, keychainAvailable, focusKey, isAsked, onOpen }: Readonly<CardProps>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const change = useAgentChange();
   const connectionName = useConnectionName();
   const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useAskedForm(isAsked, onOpen);
   const name = connectionName(connection);
   const settings = Object.keys(connection.environment);
   return (
@@ -240,12 +262,21 @@ const ConnectionCard = ({ agent, connection, isDefault, keychainAvailable, focus
   );
 };
 
+interface SectionProps {
+  readonly agent: AgentInfo;
+  readonly keychainAvailable: boolean;
+  readonly focusKey: boolean;
+  /** The connection of the person's own whose form the page's address asks for, empty for a new one; null asks for none. */
+  readonly askedConnection: string | null;
+  readonly onConnectionOpen: () => void;
+}
+
 /** The agent's connections, the one a launch that names none runs on, and a form for another. */
-export const ConnectionsSection = ({ agent, keychainAvailable, focusKey }: Readonly<{ agent: AgentInfo; keychainAvailable: boolean; focusKey: boolean }>) => {
+export const ConnectionsSection = ({ agent, keychainAvailable, focusKey, askedConnection, onConnectionOpen }: Readonly<SectionProps>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const change = useAgentChange();
   const connectionName = useConnectionName();
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useAskedForm(askedConnection === "", onConnectionOpen);
   const usable = agent.connections.filter((connection) => isSetUp(connection) || connection.id === agent.defaultConnection);
   /** With one connection there is nothing to choose between, so none is called the default. */
   const several = usable.length > 1;
@@ -262,7 +293,16 @@ export const ConnectionsSection = ({ agent, keychainAvailable, focusKey }: Reado
       />}
       {change.failed !== null && <Failure cause={change.failed} />}
       {agent.connections.map((connection) => (
-        <ConnectionCard key={connection.id} agent={agent} connection={connection} isDefault={several && connection.id === agent.defaultConnection} keychainAvailable={keychainAvailable} focusKey={focusKey} />
+        <ConnectionCard
+          key={connection.id}
+          agent={agent}
+          connection={connection}
+          isDefault={several && connection.id === agent.defaultConnection}
+          keychainAvailable={keychainAvailable}
+          focusKey={focusKey}
+          isAsked={connection.kind === CONNECTION_KINDS.custom && connection.id === askedConnection}
+          onOpen={onConnectionOpen}
+        />
       ))}
       {adding ? (
         <Section title={t("connections.addTitle")}>

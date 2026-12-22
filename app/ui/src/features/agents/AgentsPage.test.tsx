@@ -1,8 +1,9 @@
 import type { AgentInfo, AgentsOverview } from "@contracts/agents";
+import { APPROVAL_POLICIES } from "@contracts/catalog";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UpdatesReport } from "@contracts/updates";
 import { UP_TO_DATE } from "../../../test/updates";
@@ -12,6 +13,7 @@ import { stubFetch } from "../../../test/fetch-stub";
 import { UpdateActions } from "@shared/updates/UpdateActions";
 import { AgentActions } from "./AgentActions";
 import { AgentsPage } from "./AgentsPage";
+import { ManageAgentActions } from "./ManageAgentActions";
 
 const TITLES: Readonly<Record<string, string>> = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", antigravity: "Antigravity", chatty: "Chatty" };
 
@@ -77,6 +79,7 @@ const start = (at = "/agents") => {
     <MemoryRouter initialEntries={[at]}>
       <UpdateActions />
       <AgentActions />
+      <ManageAgentActions />
       <AgentsPage />
     </MemoryRouter>,
     { catalog },
@@ -158,9 +161,11 @@ describe("the agents screen", () => {
     await userEvent.type(await screen.findByLabelText("API key for Cursor"), "  typed by hand  ");
     await userEvent.click(screen.getByRole("button", { name: "Save the key" }));
     await waitFor(() => { expect(calls).toEqual([{ method: "PUT", url: "/api/agents/cursor/key", body: { key: "typed by hand" } }]); });
-    // Every action about an agent names it, or its seat, and none has a place for a key.
+    // Every action about an agent names it, its seat, its connection or what a model of it can do, and none has a place for a key.
     for (const entry of catalog.list().filter((candidate) => candidate.key.startsWith("agent."))) {
-      expect(["host", "seat"]).toEqual(expect.arrayContaining(Object.keys(catalog.describe(entry.key)?.arguments.properties ?? {})));
+      const described = catalog.describe(entry.key);
+      const { properties } = (described?.jsonSchema ?? described?.arguments ?? { properties: {} }) as { readonly properties: Readonly<Record<string, unknown>> };
+      expect(["host", "seat", "connection", "model", "alias", "contextWindow", "capabilities", "efforts"]).toEqual(expect.arrayContaining(Object.keys(properties)));
     }
   });
 
@@ -441,5 +446,88 @@ describe("the agents screen", () => {
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
     await userEvent.click(await screen.findByText("Cursor"));
     expect(within(await screen.findByTestId("agent-offers")).queryByText("Needs Nightshift")).toBeNull();
+  });
+
+  describe("what an agent changes of the agents", () => {
+    const Address = () => {
+      const { pathname, search } = useLocation();
+      return <p data-testid="address">{`${pathname}${search}`}</p>;
+    };
+
+    /** The actions as an agent calls them, each run at once, with every agent read. */
+    const open = async () => {
+      const catalog = new ActionCatalog(APPROVAL_POLICIES.never);
+      renderWithProviders(
+        <MemoryRouter initialEntries={["/agents"]}>
+          <Address />
+          <ManageAgentActions />
+          <AgentsPage />
+        </MemoryRouter>,
+        { catalog },
+      );
+      expect(await within(await rowOf("Claude Code")).findByTestId("agent-connection")).toBeInTheDocument();
+      let made = 0;
+      return (key: string, args: Readonly<Record<string, unknown>>) => {
+        made += 1;
+        return catalog.execute({ key, args: { host: "claude", ...args }, idempotencyKey: `made-${String(made)}` });
+      };
+    };
+
+    it("adds a model with what the call says of it, and refuses one that is there or an effort no model takes", async () => {
+      const call = await open();
+      const there = await call("agent.model.add", { model: "opus" });
+      expect(there.detail).toContain("opus already");
+      const effort = await call("agent.model.add", { model: "opus-next", efforts: ["low", "hihg"] });
+      expect(effort.detail).toContain("low, high");
+      expect(calls).toEqual([]);
+      await call("agent.model.add", { model: "opus-next", connection: "work", efforts: ["low"] });
+      expect(calls).toEqual([{ method: "PUT", url: "/api/agents/claude/connections/work/models/opus-next", body: { efforts: ["low"] } }]);
+    });
+
+    it("changes only what the call names of a model, and refuses one the connection does not list", async () => {
+      const call = await open();
+      const unlisted = await call("agent.model.change", { model: "opsu", alias: "Big" });
+      expect(unlisted.detail).toContain("opus");
+      const nothing = await call("agent.model.change", { model: "opus" });
+      expect(nothing.status).toBe("failed");
+      expect(calls).toEqual([]);
+      await call("agent.model.change", { model: "by-hand", alias: null });
+      expect(calls).toEqual([{ method: "PUT", url: "/api/agents/claude/connections/sign-in/models/by-hand", body: { alias: null } }]);
+    });
+
+    it("takes off a model the person added, and refuses one that is only the agent's", async () => {
+      const call = await open();
+      const listed = await call("agent.model.remove", { model: "opus" });
+      expect(listed.detail).toContain("by-hand (Mine)");
+      expect(calls).toEqual([]);
+      await call("agent.model.remove", { model: "by-hand" });
+      expect(calls).toEqual([{ method: "DELETE", url: "/api/agents/claude/connections/sign-in/models/by-hand", body: undefined }]);
+    });
+
+    it("chooses the default connection, and refuses one that has no key saved or is not there", async () => {
+      const call = await open();
+      const keyless = await call("agent.connection.setDefault", { connection: "api-key" });
+      expect(keyless.detail).toContain("sign-in, work (Work Bedrock)");
+      const missing = await call("agent.connection.setDefault", { connection: "wrok" });
+      expect(missing.detail).toContain("work (Work Bedrock)");
+      expect(calls).toEqual([]);
+      await call("agent.connection.setDefault", { connection: "work" });
+      expect(calls).toEqual([{ method: "PUT", url: "/api/agents/claude/default-connection", body: { connection: "work" } }]);
+    });
+
+    it("opens the form of a connection for the person each time it is asked, and stays where it is for one that is not theirs", async () => {
+      const call = await open();
+      const signIn = await call("agent.connection.ask", { connection: "sign-in" });
+      expect(signIn.detail).toContain("work (Work Bedrock)");
+      expect(screen.getByTestId("address")).toHaveTextContent(/^\/agents$/);
+      await call("agent.connection.ask", { connection: "work" });
+      const dialog = await screen.findByRole("dialog", { name: "Claude Code" });
+      expect(await within(dialog).findByLabelText("Name")).toHaveValue("Work Bedrock");
+      await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      expect(within(dialog).queryByLabelText("Name")).toBeNull();
+      await call("agent.connection.ask", { connection: "work" });
+      expect(await within(dialog).findByLabelText("Name")).toHaveValue("Work Bedrock");
+      expect(calls).toEqual([]);
+    });
   });
 });

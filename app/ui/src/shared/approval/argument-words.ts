@@ -298,10 +298,11 @@ const useChatWordings = ({ plainly, seatIn }: ValueWords): Readonly<Record<strin
   };
 };
 
-/** How the changes to the schedules, to a project's setup and to the catalogs are said. */
+/** How the changes to the schedules, to an agent's models, to a project's setup and to the catalogs are said. */
 const useAppWordings = ({ seat }: ValueWords): Readonly<Record<string, Wordings>> => {
   const { t } = useTranslation(NAMESPACES.approval);
   const { t: tSchedules } = useTranslation(NAMESPACES.schedules);
+  const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const { t: tProjects } = useTranslation(NAMESPACES.projects);
   const { t: tCatalogs } = useTranslation(NAMESPACES.catalogs);
   const catalogTitle = useCatalogTitle();
@@ -336,6 +337,12 @@ const useAppWordings = ({ seat }: ValueWords): Readonly<Record<string, Wordings>
       timezone: { label: tSchedules("form.timezone") },
       context: { label: tSchedules("form.context") },
       access: { label: tSchedules("form.access"), says: oneOf(Object.values(SCHEDULE_ACCESS), (access) => tSchedules(`access.${access}`)) },
+    },
+    "agent.model.": {
+      alias: { label: tAgents("models.alias") },
+      contextWindow: { label: tAgents("models.window") },
+      capabilities: { label: tAgents("models.capabilities") },
+      efforts: { label: tAgents("models.efforts") },
     },
     "project.": {
       mode: { label: tProjects("setup.mode.label"), says: oneOf(SETUP_CHOICES.mode, (mode) => tProjects(`setup.mode.options.${mode}`)) },

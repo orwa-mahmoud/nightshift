@@ -1,5 +1,5 @@
 import type { AgentConnection, AgentInfo, AgentModel, ModelSettings } from "@contracts/agents";
-import { AGENT_REFUSALS, AGENT_TEXT_MAX, EFFORT_SUPPORT } from "@contracts/agents";
+import { AGENT_REFUSALS, AGENT_TEXT_MAX } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
 import { thousandsMark } from "@core/format";
 import { Button, Group, NumberInput, Stack, TextInput } from "@mantine/core";
@@ -8,6 +8,7 @@ import { isWholeWithin } from "@shared/hooks/use-saved-number";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { saveModel } from "./api";
+import { takesEfforts } from "./model-rules";
 import { Failure, refusalOf, startHere, useAgentChange } from "./parts";
 import { useTypedForm } from "./typed-forms";
 import { knownWords, WordsPick } from "./WordsPick";
@@ -61,8 +62,7 @@ export const ModelForm = ({ agent, connection, model, onDone }: Readonly<{ agent
   };
   const effortNote = (): string | undefined => {
     if (model !== null && model.carriedEffort !== null) return t("seat.effort.carried");
-    const isTaken = agent.capabilities.chatEffort !== EFFORT_SUPPORT.none || agent.capabilities.shiftEffort !== EFFORT_SUPPORT.none;
-    return isTaken ? undefined : t("seat.effort.none", { agent: agent.title });
+    return takesEfforts(agent) ? undefined : t("seat.effort.none", { agent: agent.title });
   };
   const note = effortNote();
   const save = () => {
