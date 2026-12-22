@@ -166,33 +166,39 @@ fn read(file: &Path) -> Result<String, Stop> {
         .map_err(|e| Stop::Refused(format!("reading {} failed: {e}", file.display())))
 }
 
+/// The text of `file` with the heading and the facts the call gives; what it leaves out stays.
+fn with_given(a: &Args, g: &Ground, file: &Path) -> Result<String, Stop> {
+    let text = read(file)?;
+    if a.title.is_none() && a.description.is_none() && a.set.is_empty() {
+        return Ok(text);
+    }
+    let allowed = cat::fact_names(&g.row.rule);
+    if let Some((name, _)) = a.set.iter().find(|(n, _)| !allowed.contains(&n.as_str())) {
+        return Err(Stop::Refused(format!(
+            "the {} catalog reads no {name}; it reads: {}",
+            a.catalog,
+            if allowed.is_empty() {
+                "the heading alone".to_owned()
+            } else {
+                allowed.join(", ")
+            }
+        )));
+    }
+    let (title, description) = cat::heading(&text).unwrap_or_default();
+    Ok(cat::revised(
+        &text,
+        &g.row.rule,
+        a.title.as_deref().unwrap_or(&title),
+        a.description.as_deref().unwrap_or(&description),
+        &a.set,
+    ))
+}
+
 fn save(a: &Args, g: &Ground) -> Result<String, Stop> {
     if a.from.is_empty() {
         return Err(Stop::Refused("save needs --from FILE".into()));
     }
-    let mut text = read(Path::new(&a.from))?;
-    if a.title.is_some() || a.description.is_some() || !a.set.is_empty() {
-        let allowed = cat::fact_names(&g.row.rule);
-        if let Some((name, _)) = a.set.iter().find(|(n, _)| !allowed.contains(&n.as_str())) {
-            return Err(Stop::Refused(format!(
-                "the {} catalog reads no {name}; it reads: {}",
-                a.catalog,
-                if allowed.is_empty() {
-                    "the heading alone".to_owned()
-                } else {
-                    allowed.join(", ")
-                }
-            )));
-        }
-        let (title, description) = cat::heading(&text).unwrap_or_default();
-        text = cat::revised(
-            &text,
-            &g.row.rule,
-            a.title.as_deref().unwrap_or(&title),
-            a.description.as_deref().unwrap_or(&description),
-            &a.set,
-        );
-    }
+    let text = with_given(a, g, Path::new(&a.from))?;
     let file = shape::save(&g.dir, &a.key, &text, &g.row.rule)?;
     Ok(format!("wrote {}", file.display()))
 }
@@ -296,7 +302,7 @@ fn work(a: &Args) -> Result<String, Stop> {
             need_key()?;
             let entry = in_force(a, &g)?;
             let to = if a.to.is_empty() { &entry.key } else { &a.to };
-            let file = shape::create(&g.dir, to, &read(&entry.file)?)?;
+            let file = shape::create(&g.dir, to, &with_given(a, &g, &entry.file)?)?;
             Ok(format!("wrote {}", file.display()))
         }
         "new" => {
@@ -304,7 +310,7 @@ fn work(a: &Args) -> Result<String, Stop> {
             let template = catalog::template(&g.root, g.site.as_ref(), &a.catalog)
                 .filter(|t| t.is_file())
                 .ok_or_else(|| Stop::Refused("the catalog's template is not a file".into()))?;
-            let file = shape::create(&g.dir, &a.key, &read(&template)?)?;
+            let file = shape::create(&g.dir, &a.key, &with_given(a, &g, &template)?)?;
             Ok(format!("wrote {}", file.display()))
         }
         "save" => {
