@@ -39,9 +39,9 @@ describe("history and usage over HTTP", () => {
     expect(history.usage.total).toMatchObject({ workingSeconds: 8100, pausedSeconds: 1200, input: 2300, output: 900 });
     expect(history.usage.total.pauses).toEqual([{ reason: "usage limit", seconds: 1200 }]);
     // What its agents spent is the shift's, and each shift stands once.
-    expect(history.usage.byShift.map((run) => [run.shift, run.filed, run.teammate])).toEqual([
-      ["export-notes", true, "mina"],
-      ["tidy-logs", false, "jules"],
+    expect(history.usage.byShift.map((run) => [run.shift, run.id, run.title, run.filed, run.teammate])).toEqual([
+      ["export-notes", "export-notes~export-notes", "Export notes to a folder", true, "mina"],
+      ["tidy-logs", "tidy-logs", "Tidy the logs", false, "jules"],
     ]);
   });
 

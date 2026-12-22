@@ -23,7 +23,12 @@ export interface ProjectUsage {
 
 export interface ShiftUsage {
   readonly projectId: string;
+  /** The name it had while it was live. */
   readonly shift: string;
+  /** Its id in the app, which its page opens at, live or filed. */
+  readonly id: string;
+  /** What its list is headed with; null when its records hold no list. */
+  readonly title: string | null;
   readonly filed: boolean;
   readonly teammate: string | null;
   readonly totals: UsageTotals;
