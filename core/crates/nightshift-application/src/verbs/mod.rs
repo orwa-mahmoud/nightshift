@@ -268,6 +268,21 @@ pub fn names() -> impl Iterator<Item = &'static str> {
     VERBS.iter().map(|(n, _, _)| *n)
 }
 
+/// Every command a person can give `ns`: the verbs, and the three answered outside the table.
+pub fn commands() -> impl Iterator<Item = &'static str> {
+    names().chain([
+        crate::UI_VERB,
+        crate::INSTALL_CORE_VERB,
+        crate::INSTALL_UI_VERB,
+    ])
+}
+
+/// That no command is named `said`, and the ones like it.
+pub fn no_command(said: &str) -> String {
+    use nightshift_domain::fits::{alike, VERB};
+    VERB.refusal(said, alike(said, &commands().collect::<Vec<_>>(), '-'))
+}
+
 /// What the verb called `name` is for: the first sentence of its help text, empty for a verb that
 /// has none.
 pub fn about(name: &str) -> String {

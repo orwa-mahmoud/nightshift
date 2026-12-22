@@ -14,6 +14,7 @@ use nightshift_domain::attestation::{
     Verdict, Verification, ACTION_TARGET, DISPUTE,
 };
 use nightshift_domain::calendar::utc_epoch;
+use nightshift_domain::fits::{titled, RECORDED_ACTION, SIGNING_KEY};
 use nightshift_domain::person::Actor;
 use nightshift_domain::roster::{
     self, Authorization, Entry, HandTrust, Key, KeyKind, Line, Op, Roster,
@@ -366,9 +367,11 @@ pub fn register(
 }
 
 fn roster_key<'a>(read: &'a Read, key_id: &str) -> Done<&'a Key> {
-    read.roster
-        .key(key_id)
-        .ok_or_else(|| AttestError::Unknown(format!("the roster holds no key {key_id}")))
+    read.roster.key(key_id).ok_or_else(|| {
+        let keys = read.roster.keys.iter();
+        let named = keys.map(|k| titled(&k.key_id, &format!("{}, {}", k.person, k.label)));
+        AttestError::Unknown(SIGNING_KEY.refusal(key_id, named))
+    })
 }
 
 fn own_key<'a>(ctx: &Context<'_>, read: &'a Read, key_id: &str) -> Done<&'a Key> {
@@ -818,7 +821,13 @@ pub fn dispute(
         .iter()
         .find(|e| e.id == action_id)
         .and_then(Signed::from_event)
-        .ok_or_else(|| AttestError::Unknown(format!("no action {action_id} in this clone")))?
+        .ok_or_else(|| {
+            let latest = merged.events.iter().rev().filter_map(Signed::from_event);
+            let named = latest
+                .flatten()
+                .map(|s| titled(&s.payload.action_id, &s.payload.action));
+            AttestError::Unknown(RECORDED_ACTION.refusal(action_id, named))
+        })?
         .map_err(AttestError::Invalid)?;
     let req = ActionRequest {
         action: DISPUTE.to_owned(),

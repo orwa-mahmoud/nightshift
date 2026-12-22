@@ -887,6 +887,30 @@ fn enforced(s: &Scene, fresh: &Path) {
     assert!(err.contains("warn"), "{err}");
 }
 
+/// A record keeps the names it was given for good, and a shift's stream is a folder of that name.
+#[test]
+fn an_action_names_a_shift_and_an_agent_the_project_has() {
+    let w = World::new("named-wrong");
+    let alice = Person::new(&w.root, "alice");
+    let clone = w.clone("clone-a");
+    let sign = |more: &[&str]| {
+        let noted = ["--action", "item.note", "--target", "item:aa01"];
+        let args = [&["sign"][..], &noted, &["--outcome", "noted"], more].concat();
+        ns(&alice, &clone, &args)
+    };
+    let (_, err, code) = sign(&["--unsigned", "--shift", "nihgt"]);
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("nihgt"), "{err}");
+    assert!(!clone.join(".nightshift/shifts/nihgt").exists());
+    let (_, err, code) = sign(&["--agent-session", "s9", "--host", "claud"]);
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("codex"), "it names the agents: {err}");
+    // A change of a key that is misspelled asks nobody to confirm it.
+    let (_, err, code) = ns(&alice, &clone, &["keys", "endrose", "k1"]);
+    assert_eq!(code, 1, "{err}");
+    assert!(err.contains("endorse"), "{err}");
+}
+
 #[test]
 fn signed_work_is_attributed_and_verified_across_clones() {
     let scene = shared_approvals();

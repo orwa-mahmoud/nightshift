@@ -213,6 +213,26 @@ pub const NOTICE: Kind = Kind::new("notice", "open notices", "no notice waits");
 pub const ACTION: Kind = Kind::fixed("action", "actions");
 pub const PHASE: Kind = Kind::fixed("phase", "phases");
 pub const FORMAT: Kind = Kind::fixed("format", "formats");
+/// A command of `ns`.
+pub const VERB: Kind = Kind::new("command", "commands like it", "ns help lists every one");
+/// A file of the state folder, by its key in the layout.
+pub const STATE_KEY: Kind = Kind::new(
+    "state key",
+    "state keys like it",
+    "ns path --list prints every one this layout has",
+);
+/// A signing key of the workspace's roster.
+pub const SIGNING_KEY: Kind = Kind::new(
+    "key",
+    "keys",
+    "the roster holds none yet; register one first",
+);
+/// An action somebody recorded, signed or not.
+pub const RECORDED_ACTION: Kind = Kind::new(
+    "recorded action",
+    "recorded actions, the latest first",
+    "this clone holds none yet",
+);
 /// A setting that names a template, by its full name.
 pub const TEMPLATE_SETTING: Kind = Kind::fixed("template setting", "template settings");
 /// A rule, a plan or a catalog entry others wrote, which binds a shift once the person accepts it.
