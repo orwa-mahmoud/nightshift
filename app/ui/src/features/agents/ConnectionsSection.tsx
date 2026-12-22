@@ -194,20 +194,27 @@ const ConnectionCard = ({ agent, connection, isDefault, keychainAvailable, focus
   const change = useAgentChange();
   const connectionName = useConnectionName();
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const name = connectionName(connection);
   const settings = Object.keys(connection.environment);
   return (
     <Paper withBorder p="sm" radius="md" data-testid="agent-connection-card">
       <Stack gap="xs">
         <Group justify="space-between" wrap="nowrap">
-          <Group gap={6} wrap="wrap">
+          <Group gap={6} wrap="wrap" style={{ minWidth: 0 }}>
             <Text fw={600} size="sm">
-              {connectionName(connection)}
+              {name}
             </Text>
             {(connection.label !== null || connection.kind === CONNECTION_KINDS.custom) && <Badge size="xs" variant="light" color="gray">{t(`connections.kind.${connection.kind}`)}</Badge>}
             {isDefault && <Badge size="xs" variant="light">{t("connections.isDefault")}</Badge>}
           </Group>
           {connection.kind === CONNECTION_KINDS.custom && (
-            <ConfirmButton size="compact-xs" variant="subtle" loading={change.busy} label={t("connections.remove")} body={t("connections.removeBody", { connection: connectionName(connection) })} onConfirm={() => { change.run(() => removeConnection(agent.host, connection.id)); }} />
+            <Group gap={4} wrap="nowrap" style={{ flex: "none" }}>
+              <Button size="compact-xs" variant="subtle" aria-label={t("connections.editOne", { connection: name })} aria-expanded={editing} onClick={() => { setEditing((open) => !open); }}>
+                {t("models.edit")}
+              </Button>
+              <ConfirmButton size="compact-xs" variant="subtle" loading={change.busy} label={t("connections.remove")} body={t("connections.removeBody", { connection: name })} onConfirm={() => { change.run(() => removeConnection(agent.host, connection.id)); }} />
+            </Group>
           )}
         </Group>
         <Text size="xs" c="dimmed">
@@ -215,6 +222,7 @@ const ConnectionCard = ({ agent, connection, isDefault, keychainAvailable, focus
           {connection.keyVariable !== null && ` · ${t("connections.keyVariable", { variable: connection.keyVariable })}`}
           {settings.length > 0 && ` · ${t("connections.settings", { names: settings.join(", ") })}`}
         </Text>
+        {editing && <ConnectionForm agent={agent} connection={connection} onDone={() => { setEditing(false); }} />}
         {agent.installed && <KeyField agent={agent} connection={connection} keychainAvailable={keychainAvailable} focusKey={focusKey && connection.id === CONNECTION_IDS.apiKey} />}
         <ModelList agent={agent} connection={connection} />
         {adding ? (
@@ -258,7 +266,7 @@ export const ConnectionsSection = ({ agent, keychainAvailable, focusKey }: Reado
       ))}
       {adding ? (
         <Section title={t("connections.addTitle")}>
-          <ConnectionForm agent={agent} onDone={() => { setAdding(false); }} />
+          <ConnectionForm agent={agent} connection={null} onDone={() => { setAdding(false); }} />
         </Section>
       ) : (
         <Group>

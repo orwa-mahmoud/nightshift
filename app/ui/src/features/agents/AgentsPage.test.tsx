@@ -241,6 +241,38 @@ describe("the agents screen", () => {
     await waitFor(() => { expect(calls).toEqual([{ method: "PUT", url: "/api/agents/claude/connections/work-in-zurich", body: { label: "Work in Zürich", environment: {} } }]); });
   });
 
+  describe("a connection of the person's own", () => {
+    const work = connection("work", { label: "Work Bedrock", provider: "Amazon", keyVariable: "WORK_TOKEN", hasKey: true, origin: "configured", environment: { AWS_REGION: "eu-west-1" } });
+    const openWork = async () => {
+      agents = agents.map((entry) => (entry.host === "claude" ? { ...entry, connections: [connection("sign-in"), work] } : entry));
+      start();
+      await userEvent.click(await screen.findByText("Claude Code"));
+      const agent = within(await screen.findByRole("dialog", { name: "Claude Code" }));
+      await userEvent.click(agent.getByRole("button", { name: "Edit Work Bedrock" }));
+      return agent;
+    };
+
+    it("changes with what it held kept, under the name plans and schedules know it by, and leaves its key alone", async () => {
+      const agent = await openWork();
+      expect(agent.getByLabelText("Short name")).toBeDisabled();
+      expect(agent.getByLabelText("New key")).toHaveValue("");
+      const name = agent.getByLabelText("Name");
+      await userEvent.clear(name);
+      await userEvent.type(name, "Work EU");
+      await userEvent.clear(agent.getByLabelText("Provider"));
+      await userEvent.click(agent.getByRole("button", { name: "Save the connection" }));
+      await waitFor(() => { expect(calls).toEqual([{ method: "PUT", url: "/api/agents/claude/connections/work", body: { label: "Work EU", keyVariable: "WORK_TOKEN", environment: { AWS_REGION: "eu-west-1" } } }]); });
+      await waitFor(() => { expect(agent.queryByLabelText("Short name")).toBeNull(); });
+    });
+
+    it("takes a new key in place of the saved one, sent on its own and never with the settings", async () => {
+      const agent = await openWork();
+      await userEvent.type(agent.getByLabelText("New key"), "replacement-value");
+      await userEvent.click(agent.getByRole("button", { name: "Save the connection" }));
+      await waitFor(() => { expect(calls.slice(1)).toEqual([{ method: "PUT", url: "/api/agents/claude/connections/work/key", body: { key: "replacement-value" } }]); });
+    });
+  });
+
   it("installs Nightshift into an agent after a yes", async () => {
     start();
     await userEvent.click(await screen.findByText("Claude Code"));
