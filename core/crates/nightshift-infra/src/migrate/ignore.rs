@@ -212,20 +212,23 @@ impl Plan<'_> {
     }
 
     /// Whether Git shares any of `paths` under the state folder's own ignore file, an unfinished
-    /// apply's hold aside. A state folder with no ignore file, or a repository of its own, is
-    /// shared with nobody.
+    /// apply's hold aside.
     ///
     /// # Errors
     /// Git cannot answer.
     pub(super) fn shares(&self, paths: &[String]) -> Result<bool, String> {
         let repo = self.repo();
-        let file = self.ns.join(sharing::IGNORE_FILE);
-        if !repo.online || paths.is_empty() || !is_plain_file(&file) {
+        if !repo.online || paths.is_empty() {
             return Ok(false);
         }
-        let text = fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+        let file = self.ns.join(sharing::IGNORE_FILE);
+        let text = if is_plain_file(&file) {
+            fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?
+        } else {
+            String::new()
+        };
         let own = released(&text);
-        if own.is_empty() {
+        if !repo.shared_under(!own.is_empty()) {
             return Ok(false);
         }
         let probes: Vec<String> = paths.iter().map(|p| repo.from_top(p)).collect();
@@ -233,17 +236,17 @@ impl Plan<'_> {
         Ok(probes.iter().any(|p| !ignored.contains(p)))
     }
 
-    /// The repository that sees the records: the state folder's own when it keeps one, which the
-    /// project's cannot look into.
+    /// The repository that sees the records; none does beside a private backup, which the project's
+    /// cannot look into.
     pub(super) fn repo(&self) -> Repo {
         let mut repo = Repo::of(self.site.workspace());
-        repo.online &= !repo.nested();
+        repo.online &= !repo.backup;
         repo
     }
 
     /// Whether a Git repository reads the state folder's ignore rules, or would.
     fn git_reads(&self, repo: &Repo) -> bool {
-        repo.online || repo.nested() || entry(&self.ns.join(sharing::IGNORE_FILE))
+        repo.online || repo.backup || entry(&self.ns.join(sharing::IGNORE_FILE))
     }
 
     fn placed_files<'m>(&self, map: &'m Moves) -> Result<Placed<'m>, String> {
@@ -387,7 +390,7 @@ impl Plan<'_> {
 }
 
 /// Whether other clones read the ignore file `file`, which reads `text` without an unfinished
-/// apply's hold: the project's repository carries it. Their private files are where they were
+/// apply's hold: the repository they share carries it. Their private files are where they were
 /// until each of them migrates, so every line that covers an earlier place stays. One Git
 /// cannot be asked about is taken for shared.
 fn read_by_clones(repo: &Repo, file: &str, text: &str) -> bool {

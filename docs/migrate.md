@@ -91,7 +91,7 @@ ns repair archive --file <record> --shift <name>               # file one that o
 ```
 
 A record that shares only a name with a shift, and a discussion nobody closed, are listed for you with the
-command that files them. The records of a waiting plan stay, and so do those your project's own repository
+command that files them. The records of a waiting plan stay, and so do those the repository your team shares
 tracks: they are the team's.
 
 ---

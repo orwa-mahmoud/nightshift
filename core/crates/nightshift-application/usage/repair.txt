@@ -27,8 +27,8 @@ archive  finishes a filing that was started and cut short. Filing an ended shift
          original goes. What belongs to a waiting plan or names no shift stays and is listed. What
          only a name or a topic ties to a shift, and a discussion nobody closed, is listed with
          the command that files it, --file with the name shown and --shift, and nothing is done
-         with it until you run that. A record the project's own repository holds is its team's:
-         it stays, with --file too, until somebody edits it and commits that.
+         with it until you run that. A record held by the repository your team shares is the
+         team's: it stays, with --file too, until somebody edits it and commits that.
          Before all that it settles what a stopped command left half written beside a record: an
          unfinished copy goes, and a record that was set aside is put back whole.
          Refused while the shift is armed or a process still holds its lease. --check prints what

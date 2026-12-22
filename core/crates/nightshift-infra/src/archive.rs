@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::prefs::pref;
+use crate::sharing::Repo;
 use crate::shift_folder::CLAIM;
 use crate::site::Site;
 use crate::write;
@@ -156,21 +157,11 @@ fn begun_for(root: &Path, run: &str) -> Option<PathBuf> {
     })
 }
 
-/// Whether Git shares this record of the site: the site keeps its own `.gitignore`, sits inside a
-/// Git repository, and Git's rules let the record in.
+/// Whether Git shares this record of the site: others get its records from the repository that
+/// holds them, and Git's rules let the record in.
 #[must_use]
 pub fn site_shares(site: &Site, record: &str) -> bool {
-    let ns = site.state().root();
-    if !ns.is_dir() || !ns.join(".gitignore").is_file() || ns.join(".git").exists() {
-        return false;
-    }
-    let inside = std::process::Command::new("git")
-        .arg("-C")
-        .arg(ns)
-        .args(["rev-parse", "--is-inside-work-tree"])
-        .output()
-        .is_ok_and(|o| o.status.success());
-    if !inside {
+    if !Repo::of(site.workspace()).shared() {
         return false;
     }
     let now = |key: &str, instance: &str| {
@@ -183,6 +174,7 @@ pub fn site_shares(site: &Site, record: &str) -> bool {
         "decisions" => now("plan-threads", "plan").map(|p| format!("{p}/thread.md")),
         "drafts" => now("drafts", "").map(|p| format!("{p}/draft.md")),
         "rules" => now("rules", ""),
+        "punch-list" => now("punch-list", "shift"),
         "receipts" => now("receipts", "shift").map(|p| format!("{p}/receipt.md")),
         "summaries" => {
             let mut archive = pref(site, "archive", "root");
@@ -194,12 +186,21 @@ pub fn site_shares(site: &Site, record: &str) -> bool {
         _ => None,
     };
     let Some(probe) = probe else { return false };
-    !std::process::Command::new("git")
-        .arg("-C")
-        .arg(ns)
-        .args(["check-ignore", "-q", "--no-index", "--", &probe])
-        .status()
-        .is_ok_and(|s| s.success())
+    !crate::git::succeeds(
+        site.state().root(),
+        &["check-ignore", "-q", "--no-index", "--", &probe],
+    )
+}
+
+/// The project's folder as a punch list or a plan writes it: `.` where Git shares `record`, since
+/// each clone of the project is somewhere else, else its place on the disk.
+#[must_use]
+pub fn written_home(site: &Site, record: &str) -> String {
+    if site_shares(site, record) {
+        ".".to_owned()
+    } else {
+        site.workspace().display().to_string()
+    }
 }
 
 /// Six random hex digits naming one run or filed shift on a shared site.

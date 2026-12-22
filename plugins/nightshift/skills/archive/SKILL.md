@@ -99,8 +99,9 @@ These belong to the project, not to one shift. After filing, when no shift is at
   folder's `product/opportunity-map.md`, with their evidence and reasons. `candidate`, `building` and
   `parked` stay live. Never change a status while filing.
 
-When the receipts repository exists (`$NS/.git`) and `receiptsAutoCommit` is true in the rules, commit
-after filing, so the move itself has history. The default is false: leave the tree to the owner.
+When the records have a repository of their own (`$NS/.git`), a private backup or one the team shares, and
+`receiptsAutoCommit` is true in the rules, commit after filing, so the move itself has history. The default
+is false: leave the tree to the owner.
 
 ```bash
 git -C "$NS" add -A
@@ -108,7 +109,8 @@ git -C "$NS" -c user.name=nightshift -c user.email=nightshift@localhost \
   -c commit.gpgsign=false commit -q -m "archive"
 ```
 
-Nothing to commit is success. Never add a remote, never push.
+Nothing to commit is success. Never push, to either. One with no remote is the owner's private backup:
+never add a remote to it.
 
 ## Filing asked for at clock-out
 
@@ -144,10 +146,10 @@ the live punch list, drafting table, parking lot, rules, current shift files, or
 
 ## Shared records
 
-When Git sees the project's records (`$NS/.gitignore` lets them in), filing works the same and never
-touches the plans waiting under `plans/`, nor planning records the project's repository tracks: they are
-the team's. Each filed folder then ends in a tag of its own, so teammates' clones never file into the same
-folder.
+The records are shared when `$NS/.gitignore` lets them into the project's repository, or when `$NS/` has a
+repository of its own with a remote. Filing works the same in both, and never touches the plans waiting under
+`plans/`, nor planning records that repository tracks: they are the team's. Each filed folder then ends in a
+tag of its own, so teammates' clones never file into the same folder.
 
 Raw evidence stays private until the owner chooses to share it. After filing a shift whose receipts
 carry evidence folders, list those files and ask the owner which, if any, the team should see. Copy

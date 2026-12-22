@@ -359,6 +359,11 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
         <QueryState isPending={sharing.isPending} error={sharing.error} hasData={state !== undefined} onRetry={() => void sharing.refetch()}>
           {state !== undefined && (
             <Stack gap="md">
+              {state.repository !== null && (
+                <Text size="sm" data-testid="sharing-repository">
+                  {t("sharing.repository")}: <PathText path={state.repository} />
+                </Text>
+              )}
               {state.solo && (
                 <Badge variant="light" color="teal" tt="none" data-testid="sharing-solo">
                   {t("sharing.solo")}

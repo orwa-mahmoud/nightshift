@@ -838,13 +838,14 @@ as warnings.
 |---|---|---|
 | `layout` | `name` | The same choices as `archive.layout`: `name` uses the name on the plan's title line (`# Punch List — Export CSV` works in `shifts/export-csv/`), `date` the day, `shift` the shift id, and `date-name` both. A shift with no name works under the date, and a second one with the same name under `-shift-2` |
 
-A team shares its project records through Git by keeping `.nightshift/` in the repository. Git's
+A team shares its project records through Git by keeping `.nightshift/` in the project's repository, or in
+[a repository of its own](setup.md#share-the-records-from-a-repository-of-their-own) that has a remote. Git's
 ignore rules decide what is shared: Setup copies a commented default `.nightshift/.gitignore` that
 lets in the plans, decision threads, rules, receipts and filed shifts and keeps raw evidence,
 private messages, STOP, leases and each shift's `runtime/` folder with the person who runs it, plus a
 `.nightshift/.gitattributes` that merges plan records line by line. Edit both like any Git file;
-Nightshift reads what Git sees. Where Git shares the receipts, each shift's folder ends in a tag of its
-own (`shifts/export-csv-3f9a1c/`), and where it shares the filed shifts, so does each filed shift's
+Nightshift reads what Git sees. Where Git shares the punch lists or the receipts, each shift's folder ends in
+a tag of its own (`shifts/export-csv-3f9a1c/`), and where it shares the filed shifts, so does each filed shift's
 folder, so teammates' shifts of the same plan never meet. A started plan is shared from its shift's folder,
 whose punch list names its paths from the workspace root (`./.nightshift/...`).
 

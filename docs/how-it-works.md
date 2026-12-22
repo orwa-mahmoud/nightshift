@@ -489,12 +489,19 @@ Open boxes remain open, preserving the exact stopping point, and Start
 ## Receipts
 
 Nightshift leaves receipts, timestamps, cycle logs, parked decisions, and snag dispositions under
-`.nightshift/`; work-target commits live in the project's own Git history. The state folder is
+`.nightshift/`; work-target commits live in the project's own Git history. As shipped, the state folder is
 ignored by the project repository. Setup can
-optionally version it in a separate local-only Git repository. That repository is off by default;
+optionally version it in a separate local-only Git repository, a private backup that is off by default:
 Nightshift gives it no remote and never pushes it. Clock-out and Archive commit it with `git -C`,
 identity `nightshift@localhost`, and `commit.gpgsign=false` so a global signing requirement cannot
 stall a headless snapshot.
+
+A team can share the records instead, from either of two places: the project's repository, or a repository
+of the records' own inside `.nightshift/`. The second is shared once it has a remote, which you add and push
+to yourself. Both behave the same: rules and plans a pull changed wait for your yes, a shift a teammate
+started stays theirs, each shift's folder ends in a code of its own, punch lists hold no full path of
+anyone's computer, Doctor names tracked files that should stay private, and `ns share` works in the
+repository that holds the records.
 
 The gate blocks every turn that ends with work still open, and the reason it returns is the owner's `clockOutMessage`. With `clockOutReminderMode` set to `changed-only` it sends that message when something actually moved and one short line when nothing did — and anything it cannot be sure about, including a compacted conversation, counts as moved. The block never becomes optional and its reason is never empty.
 
@@ -596,7 +603,8 @@ repo/                  ← state workspace and work target
 ```
 
 Setup may create an optional local receipts repository inside `.nightshift/`; it never adds a
-remote.
+remote. Give that repository a remote yourself and its records are [shared with your
+team](setup.md#share-the-records-from-a-repository-of-their-own).
 
 ### Parent with one repository (supported)
 

@@ -25,19 +25,33 @@ pub fn common_dir(dir: &Path) -> Option<PathBuf> {
     located(dir, Place::Shared).map(|said| dir.join(said))
 }
 
-/// A question about where a repository is.
+/// Whether the repository that holds `dir` has a remote: another place its commits come from and
+/// go to.
+#[must_use]
+pub fn has_remote(dir: &Path) -> bool {
+    located(dir, Place::Remotes).is_some_and(|names| !names.is_empty())
+}
+
+/// A question about a repository that one command asks again and again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Place {
     Top,
     Shared,
+    Remotes,
 }
 
 impl Place {
-    fn flag(self) -> &'static str {
+    fn args(self) -> &'static [&'static str] {
         match self {
-            Self::Top => "--show-toplevel",
-            Self::Shared => "--git-common-dir",
+            Self::Top => &["rev-parse", "--show-toplevel"],
+            Self::Shared => &["rev-parse", "--git-common-dir"],
+            Self::Remotes => &["remote"],
         }
+    }
+
+    /// Whether Git may answer with nothing: a repository can have no remote.
+    fn may_be_none(self) -> bool {
+        self == Self::Remotes
     }
 }
 
@@ -45,7 +59,7 @@ impl Place {
 const NAMED_ELSEWHERE: [&str; 3] = ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR"];
 
 /// What makes a folder part of a repository, as it stands on the disk: while it is the same, so is
-/// Git's answer about where that repository is.
+/// Git's answer about that repository.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Marks {
     /// The folder asked about, resolved.
@@ -92,9 +106,9 @@ impl Marks {
     }
 }
 
-/// Git's answer to where the repository that holds `dir` is. Starting a program is slow, on Windows
-/// above all, and one command asks this about the same few folders again and again: an answer
-/// serves until what it was read from changes. "In no repository" is asked anew, except where no
+/// Git's answer to `place` for the repository that holds `dir`. Starting a program is slow, on
+/// Windows above all, and one command asks this about the same few folders again and again: an
+/// answer serves until what it was read from changes. "In no repository" is asked anew, except where no
 /// folder above names one.
 fn located(dir: &Path, place: Place) -> Option<String> {
     type Answers = std::collections::HashMap<(PathBuf, Place), (Marks, String)>;
@@ -132,7 +146,7 @@ fn ask_place(dir: &Path, place: Place) -> Option<String> {
     let out = Command::new("git")
         .arg("-C")
         .arg(dir)
-        .args(["rev-parse", place.flag()])
+        .args(place.args())
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
@@ -142,7 +156,7 @@ fn ask_place(dir: &Path, place: Place) -> Option<String> {
     }
     let text = String::from_utf8(out.stdout).ok()?;
     let said = text.trim_end_matches(['\n', '\r']);
-    (!said.is_empty()).then(|| said.to_owned())
+    (place.may_be_none() || !said.is_empty()).then(|| said.to_owned())
 }
 
 /// The Git command that was begun in the checkout `dir` and is not finished, such as a merge with

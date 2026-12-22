@@ -255,18 +255,18 @@ impl Plan<'_> {
         homes
     }
 
-    /// The project's folder as Start writes it in a punch list: `.` in one Git shares, where each
-    /// clone is somewhere else, else its place on the disk.
+    /// The project's folder as [`written_home`](crate::archive::written_home) gives it for a punch
+    /// list, an unfinished apply's hold aside.
     ///
     /// # Errors
     /// Git cannot say what it shares.
     pub(super) fn written_home(&self) -> Result<String, String> {
-        let receipts: Vec<String> = self
+        let lists: Vec<String> = self
             .shift_folders()
             .iter()
-            .map(|f| format!("{f}/receipts/receipt.md"))
+            .map(|f| format!("{f}/punch-list.md"))
             .collect();
-        Ok(if self.shares(&receipts)? {
+        Ok(if self.shares(&lists)? {
             ".".to_owned()
         } else {
             self.site.workspace().display().to_string()

@@ -961,11 +961,9 @@ fn repositories(site: &Site, problems: &mut Vec<String>) -> Vec<Repo> {
         ];
         let committed = crate::git::read(root, &changed, usize::MAX)
             .map_or_default(|(t, _)| files.difference(&named(&t)).cloned().collect());
-        let remote = crate::git::read(root, &["remote"], usize::MAX)
-            .is_ok_and(|(t, _)| !t.trim().is_empty());
         out.push(Repo {
             name,
-            remote,
+            remote: crate::git::has_remote(root),
             files,
             committed,
         });

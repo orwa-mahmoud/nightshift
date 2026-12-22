@@ -7,6 +7,7 @@ use super::{
 };
 use crate::receipts_ignore;
 use crate::said::said;
+use crate::sharing::{self, Repo};
 use nightshift_domain::repositories::names;
 
 /// The archives that were cut short and the primary records of the shift that cannot be read as
@@ -112,38 +113,27 @@ fn tracked_raw(r: &mut Report, ns: &Path) -> Vec<String> {
 }
 
 /// Files Git tracks under `.nightshift/` that its ignore rules keep private, and the raw data of
-/// filed shifts whatever its rules say.
-pub(super) fn tracked(r: &mut Report, ns: &Path) {
+/// filed shifts whatever its rules say. A private backup answers for its raw data alone.
+pub(super) fn tracked(r: &mut Report, site: &Site) {
+    let ns = site.state().root();
     let raw = tracked_raw(r, ns);
-    if fs::symlink_metadata(ns.join(".git")).is_ok() {
+    let repo = Repo::of(site.workspace());
+    if repo.backup {
         return;
     }
-    let inside = std::process::Command::new("git")
-        .arg("-C")
-        .arg(ns)
-        .args(["rev-parse", "--is-inside-work-tree"])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success());
-    if !inside {
-        return;
-    }
-    let out = std::process::Command::new("git")
-        .arg("-C")
-        .arg(ns)
-        .args(["ls-files", "-ci", "--exclude-standard", "--", "."])
-        .stderr(std::process::Stdio::null())
-        .output()
-        .map_or_default(|o| String::from_utf8_lossy(&o.stdout).into_owned());
-    for file in out
-        .lines()
-        .filter(|l| !l.is_empty() && !raw.iter().any(|f| f == l))
-    {
+    let private = sharing::tracked_ignored(&repo).unwrap_or_else(|why| {
+        eprintln!("doctor: the private files Git tracks could not be listed: {why}");
+        std::collections::BTreeSet::new()
+    });
+    for file in private.iter().filter(|f| !raw.contains(f)) {
         r.warn(said!(
             "trackedPrivate",
-            "Git tracks .nightshift/{path}, which .nightshift/.gitignore keeps private; untrack it with git rm --cached",
-            path = file
+            "Git tracks .nightshift/{path}, which .nightshift/.gitignore keeps private. To stop tracking it, run {command} and commit; the file stays on disk, and what is already committed stays in Git's history",
+            path = file,
+            command = format!(
+                "git -C \"{}\" rm --cached --quiet -- \"{file}\"",
+                ns.display()
+            )
         ));
     }
 }

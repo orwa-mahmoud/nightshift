@@ -1,6 +1,7 @@
 //! `ns share`: what the project shares through Git and what stays the person's, and the one way
 //! Nightshift changes it. Each category of records is a set of layout keys; whether a path is
-//! shared is what Git's ignore rules make of it, asked of Git itself. A change rewrites only
+//! shared is what Git's ignore rules make of it, asked of Git itself, in the repository that holds
+//! the records: the project's, or `.nightshift/`'s own. A change rewrites only
 //! Nightshift's own block of `.nightshift/.gitignore`, keeps every line the person wrote, and
 //! checks the index again afterwards. Nothing here stages, untracks, commits, pushes or touches a
 //! remote. Shared rules, plans and catalogs that changed since the person accepted them are data
@@ -198,10 +199,9 @@ impl Project {
     }
 
     fn strip(&self, from_top: &BTreeSet<String>) -> BTreeSet<String> {
-        let prefix = format!("{}/", self.repo.state_rel);
         from_top
             .iter()
-            .filter_map(|p| p.strip_prefix(&prefix).map(str::to_owned))
+            .filter_map(|p| self.repo.in_state(p).map(str::to_owned))
             .collect()
     }
 
@@ -304,11 +304,19 @@ fn tidy(path: &Path) -> PathBuf {
 enum Resolved {
     Outside,
     Missing,
-    /// A path inside the workspace, named from the repository's top.
-    Inside(String),
+    /// A record, named from the state folder.
+    Record(String),
+    /// Another file of the workspace, named from the top of the repository the workspace is in.
+    Beside(String),
 }
 
-fn resolve_link(p: &Project, record: &str, target: &str) -> Resolved {
+/// `path` as Git spells it.
+fn slashed(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
+/// What the link `target` of `record` names; `around` is the repository the workspace is in.
+fn resolve_link(p: &Project, around: &Repo, record: &str, target: &str) -> Resolved {
     let workspace = nightshift_infra::paths::resolved(p.site.workspace())
         .unwrap_or_else(|_| p.site.workspace().to_path_buf());
     let state = workspace.join(nightshift_domain::layout::STATE_FOLDER);
@@ -332,11 +340,14 @@ fn resolve_link(p: &Project, record: &str, target: &str) -> Resolved {
             Resolved::Outside
         };
     };
-    let top = &p.repo.top;
-    Resolved::Inside(found.strip_prefix(top).map_or_else(
-        |_| found.display().to_string(),
-        |r| r.to_string_lossy().replace('\\', "/"),
-    ))
+    if let Ok(rel) = found.strip_prefix(&state) {
+        return Resolved::Record(slashed(rel));
+    }
+    Resolved::Beside(
+        found
+            .strip_prefix(&around.top)
+            .map_or_else(|_| found.display().to_string(), slashed),
+    )
 }
 
 /// One category's sharing as it stands: every path its patterns reach, each path the person
@@ -430,6 +441,7 @@ fn links(
     visible: &[&String],
     ignored: &BTreeSet<String>,
 ) -> Result<(Vec<Value>, Vec<String>), String> {
+    let around = Repo::around(p.site.workspace());
     let mut found: Vec<(String, String, Resolved)> = Vec::new();
     let mut records = Vec::new();
     for rel in visible.iter().filter(|f| {
@@ -442,22 +454,21 @@ fn links(
             .map_err(|e| format!("{} cannot be read: {e}", path.display()))?;
         records.push((*rel).clone());
         for target in sharing::links(&text) {
-            let resolved = resolve_link(p, rel, &target);
+            let resolved = resolve_link(p, &around, rel, &target);
             found.push(((*rel).clone(), target, resolved));
         }
     }
-    let state_prefix = format!("{}/", p.repo.state_rel);
-    let outside_state: Vec<String> = found
+    let beside: Vec<String> = found
         .iter()
         .filter_map(|(_, _, r)| match r {
-            Resolved::Inside(t) if !t.starts_with(&state_prefix) => Some(t.clone()),
+            Resolved::Beside(t) => Some(t.clone()),
             _ => None,
         })
         .collect();
-    let ignored_outside = if p.repo.online {
-        git_sharing::ignored_now(&p.repo, &outside_state)?
+    let ignored_beside = if around.online {
+        git_sharing::ignored_now(&around, &beside)?
     } else {
-        outside_state.iter().cloned().collect()
+        beside.iter().cloned().collect()
     };
     let mut unfollowable = Vec::new();
     let mut broken: BTreeSet<String> = BTreeSet::new();
@@ -465,12 +476,8 @@ fn links(
         let why = match resolved {
             Resolved::Outside => Some("outside"),
             Resolved::Missing => Some("missing"),
-            Resolved::Inside(t) => {
-                let personal = t
-                    .strip_prefix(&state_prefix)
-                    .map_or_else(|| ignored_outside.contains(&t), |rel| hidden(ignored, rel));
-                personal.then_some("personal")
-            }
+            Resolved::Record(rel) => hidden(ignored, &rel).then_some("personal"),
+            Resolved::Beside(t) => ignored_beside.contains(&t).then_some("personal"),
         };
         if let Some(why) = why {
             broken.insert(from.clone());
@@ -583,8 +590,8 @@ pub(super) fn accept(p: &Project, named: &[String]) -> Result<Value, String> {
 /// What setting `asked` would do, or did with `apply`, as the contract's `SharingChangeAnswer`.
 ///
 /// # Errors
-/// A target or choice that does not read, a state folder that keeps its own repository, or Git or
-/// the ignore file that cannot be read or written.
+/// A target or choice that does not read, a state folder that keeps a private backup, or Git or the
+/// ignore file that cannot be read or written.
 pub(super) fn change(
     p: &Project,
     asked: &[(String, String)],
@@ -636,9 +643,9 @@ pub(super) fn change(
         .collect();
     let mut unexpected: Vec<String> = Vec::new();
     if apply {
-        if p.repo.nested() {
+        if p.repo.backup {
             return Err(format!(
-                "{} keeps a repository of its own, so the project's Git cannot see into it; nothing was changed",
+                "{} keeps a repository of its own with no remote, a private backup the project's Git cannot see into; nothing was changed",
                 p.site.state().root().display()
             ));
         }

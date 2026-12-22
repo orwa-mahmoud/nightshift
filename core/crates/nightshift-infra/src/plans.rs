@@ -283,12 +283,16 @@ pub fn of_shift(site: &Site, shift: &str) -> Option<Identity> {
         .and_then(|f| identity_at(&f))
 }
 
-/// The live shift a plan with identity `id` moved into.
+/// The live shift a plan with identity `id` moved into: the one of this clone, when a pull brought
+/// one that another clone started from the same plan.
 #[must_use]
 pub fn started(site: &Site, id: &str) -> Option<String> {
-    nightshift_domain::layout::shifts(site.state())
-        .into_iter()
-        .find(|s| of_shift(site, s).is_some_and(|i| i.id == id))
+    let mut all = nightshift_domain::layout::shifts(site.state());
+    all.retain(|s| of_shift(site, s).is_some_and(|i| i.id == id));
+    let own = all
+        .iter()
+        .position(|s| !crate::shifts::from_another_clone(site, s));
+    (!all.is_empty()).then(|| all.swap_remove(own.unwrap_or(0)))
 }
 
 /// How sure it is that a live shift was started from the plan somebody names.
@@ -681,7 +685,7 @@ fn plan_text(site: &Site, origin: &Origin, name: &str, dir: &Path) -> io::Result
                 name,
                 &plan::owner_template(
                     &plan::with_contract(&t, &contract.1),
-                    &site.workspace().display().to_string(),
+                    &crate::archive::written_home(site, "plans"),
                     None,
                 ),
             )

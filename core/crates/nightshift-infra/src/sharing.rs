@@ -1,5 +1,6 @@
-//! What Git makes of a project's `.nightshift/` folder: the repository that holds it, the files
-//! it tracks, and which paths its ignore rules keep out, now or under another `.gitignore` text.
+//! What Git makes of a project's `.nightshift/` folder: the repository that holds its records and
+//! whether others get them through it, the files it tracks, and which paths its ignore rules keep
+//! out, now or under another `.gitignore` text.
 //! Only Git answers whether a path is ignored: another text is tried in a scratch repository that
 //! carries the same ignore files and folders, never by writing the person's own. Nothing here
 //! stages, untracks, commits or touches a remote.
@@ -8,56 +9,122 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::layout::STATE_FOLDER;
+
 use crate::git;
 use crate::state_dir::is_plain_folder;
 
 /// The ignore file Git reads in a folder.
 pub const IGNORE_FILE: &str = ".gitignore";
-/// The repository a workspace's state folder is seen by.
+
+/// The repository that holds a workspace's records: the state folder's own once it has a remote,
+/// else the one the workspace is in.
 #[derive(Debug, Clone)]
 pub struct Repo {
     /// The repository's top folder; the workspace itself when it is in none.
     pub top: PathBuf,
-    /// The state folder, as Git names it from the top: `/`-separated.
-    pub state_rel: String,
     pub state: PathBuf,
-    /// Whether the workspace is in a Git repository at all.
+    /// Whether the workspace, or its state folder, is in a Git repository at all.
     pub online: bool,
+    /// Whether the state folder keeps a private backup: a repository of its own with no remote,
+    /// which the project's Git sees as a folder it cannot look into.
+    pub backup: bool,
+    /// What a path inside the state folder opens with when Git names it from the top:
+    /// `/`-separated with its last `/`, and empty when the state folder is the top itself.
+    prefix: String,
+}
+
+/// `path` as the disk spells it, or as given when it cannot be resolved.
+fn canonical(path: &Path) -> PathBuf {
+    crate::paths::resolved(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 impl Repo {
-    /// The repository of the workspace at `workspace`, or the workspace alone when it is in none.
+    /// The repository that holds the records of the workspace at `workspace`, or the workspace
+    /// alone when it is in none.
     #[must_use]
     pub fn of(workspace: &Path) -> Self {
-        let state = workspace.join(nightshift_domain::layout::STATE_FOLDER);
-        let canonical = |p: &Path| crate::paths::resolved(p).unwrap_or_else(|_| p.to_path_buf());
+        Self::own(&workspace.join(STATE_FOLDER)).unwrap_or_else(|| Self::around(workspace))
+    }
+
+    /// The repository the state folder `state` keeps for itself, when it has a remote.
+    fn own(state: &Path) -> Option<Self> {
+        if !git::holds_repository(state) {
+            return None;
+        }
+        let top = canonical(state);
+        let its_own = git::toplevel(state).is_some_and(|t| canonical(&t) == top);
+        (its_own && git::has_remote(state)).then(|| Self {
+            top,
+            state: state.to_path_buf(),
+            online: true,
+            backup: false,
+            prefix: String::new(),
+        })
+    }
+
+    /// The repository the workspace itself is in, whatever its state folder keeps: the one that
+    /// answers for the project's other files.
+    #[must_use]
+    pub fn around(workspace: &Path) -> Self {
+        let state = workspace.join(STATE_FOLDER);
         let found = git::toplevel(workspace).map(|t| canonical(&t));
         let online = found.is_some();
         let top = found.unwrap_or_else(|| canonical(workspace));
-        let at = canonical(workspace).join(nightshift_domain::layout::STATE_FOLDER);
+        let at = canonical(workspace).join(STATE_FOLDER);
         let state_rel = at.strip_prefix(&top).map_or_else(
-            |_| nightshift_domain::layout::STATE_FOLDER.to_owned(),
+            |_| STATE_FOLDER.to_owned(),
             |r| r.to_string_lossy().replace('\\', "/"),
         );
         Self {
             top,
-            state_rel,
-            state,
             online,
+            backup: git::holds_repository(&state),
+            state,
+            prefix: format!("{state_rel}/"),
         }
     }
 
     /// `rel` (inside the state folder) as Git names it from the top.
     #[must_use]
     pub fn from_top(&self, rel: &str) -> String {
-        format!("{}/{rel}", self.state_rel)
+        format!("{}{rel}", self.prefix)
     }
 
-    /// Whether the state folder keeps a repository of its own, which the project's Git sees as a
-    /// folder it cannot look into.
+    /// `path`, which Git names from the top, as the state folder names it; `None` for one that is
+    /// not inside it.
     #[must_use]
-    pub fn nested(&self) -> bool {
-        git::holds_repository(&self.state)
+    pub fn in_state<'a>(&self, path: &'a str) -> Option<&'a str> {
+        path.strip_prefix(self.prefix.as_str())
+    }
+
+    /// Whether others get the records through Git, as far as its ignore rules let them in: from
+    /// the state folder's own repository, or from the project's once the state folder has an
+    /// ignore file.
+    #[must_use]
+    pub fn shared(&self) -> bool {
+        self.shared_under(self.state.join(IGNORE_FILE).is_file())
+    }
+
+    /// As [`shared`](Self::shared), for a caller that knows whether the state folder has ignore
+    /// rules of its own.
+    #[must_use]
+    pub fn shared_under(&self, own_rules: bool) -> bool {
+        self.online && !self.backup && (own_rules || self.prefix.is_empty())
+    }
+
+    /// The state folder as Git names it from the top, with no `/` at its end.
+    fn state_rel(&self) -> &str {
+        self.prefix.trim_end_matches('/')
+    }
+
+    /// What names every file of the state folder to a Git command run at the top.
+    fn pathspec(&self) -> &str {
+        if self.prefix.is_empty() {
+            "."
+        } else {
+            self.state_rel()
+        }
     }
 }
 
@@ -132,12 +199,7 @@ fn nul_list(bytes: &[u8], strip: &str) -> BTreeSet<String> {
         .collect()
 }
 
-fn state_prefix(repo: &Repo) -> String {
-    format!("{}/", repo.state_rel)
-}
-
-/// The files under the state folder Git tracks, relative to it; none when the workspace is in no
-/// repository.
+/// The files under the state folder Git tracks, relative to it; none when no repository holds it.
 ///
 /// # Errors
 /// Git cannot list them.
@@ -147,11 +209,11 @@ pub fn tracked(repo: &Repo) -> Result<BTreeSet<String>, String> {
     }
     let (_, out) = git::exchange(
         &repo.top,
-        &["ls-files", "-z", "--full-name", "--", &repo.state_rel],
+        &["ls-files", "-z", "--full-name", "--", repo.pathspec()],
         &[],
         |c| c == 0,
     )?;
-    Ok(nul_list(&out, &state_prefix(repo)))
+    Ok(nul_list(&out, &repo.prefix))
 }
 
 /// The tracked files under the state folder that the ignore rules now keep out: what the index
@@ -172,12 +234,12 @@ pub fn tracked_ignored(repo: &Repo) -> Result<BTreeSet<String>, String> {
             "-ci",
             "--exclude-standard",
             "--",
-            &repo.state_rel,
+            repo.pathspec(),
         ],
         &[],
         |c| c == 0,
     )?;
-    Ok(nul_list(&out, &state_prefix(repo)))
+    Ok(nul_list(&out, &repo.prefix))
 }
 
 /// Which of `paths` (named from the repository's top) Git's ignore rules keep out, asked with
@@ -201,7 +263,7 @@ fn check(dir: &Path, paths: &[String], config: &[String]) -> Result<BTreeSet<Str
     Ok(nul_list(&out, ""))
 }
 
-/// Which of `paths` (inside the workspace, named from the repository's top) Git ignores now.
+/// Which of `paths` (named from the repository's top) Git ignores now.
 ///
 /// # Errors
 /// Git cannot answer.
@@ -317,7 +379,7 @@ impl Mirror {
         }
         // The ignore files of every folder from the top down to the state folder, and inside it.
         let mut folder = PathBuf::new();
-        let state_rel = PathBuf::from(&repo.state_rel);
+        let state_rel = PathBuf::from(repo.state_rel());
         let mut chain: Vec<PathBuf> = vec![PathBuf::new()];
         for part in state_rel.components() {
             folder.push(part);

@@ -4,8 +4,10 @@
 use std::fs;
 use std::path::PathBuf;
 
+use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_domain::plan::owner_template;
 
+use crate::shifts;
 use crate::site::Site;
 
 macro_rules! template {
@@ -60,14 +62,18 @@ pub type Line = String;
 /// what gives it work, a plan that starts or a caller that names it, never by a file on its own.
 ///
 /// # Errors
-/// The caller named no shift folder, or named none where there is no single one.
+/// The caller named no shift folder, named one another clone started, or named none where there is
+/// no single one.
 fn own_shift(site: &Site) -> Result<Site, Refusal> {
-    if let Some(run) = site.selected_shift() {
+    if let Some(run) = selected_here(site) {
         return Ok(site.for_shift(&run));
     }
-    let runs = site.planned_shifts();
+    let runs = started_here(site);
     let why = if let Some(named) = named() {
-        format!("NIGHTSHIFT_SHIFT cannot name a shift: {named}")
+        site.selected_shift().map_or_else(
+            || format!("NIGHTSHIFT_SHIFT cannot name a shift: {named}"),
+            |s| shifts::started_elsewhere(&s),
+        )
     } else if runs.is_empty() {
         "there are no shifts yet - set NIGHTSHIFT_SHIFT to the name of the new one".to_owned()
     } else {
@@ -77,6 +83,19 @@ fn own_shift(site: &Site) -> Result<Site, Refusal> {
         )
     };
     Err((2, format!("scaffold: {why}")))
+}
+
+/// The shift named or the only one, unless another clone started it.
+fn selected_here(site: &Site) -> Option<String> {
+    site.selected_shift()
+        .filter(|s| !shifts::from_another_clone(site, s))
+}
+
+/// The shifts a person planned in this clone: none that a pull brought.
+fn started_here(site: &Site) -> Vec<String> {
+    let mut all = site.planned_shifts();
+    all.retain(|s| !shifts::from_another_clone(site, s));
+    all
 }
 
 /// The shift the caller names, when it names one.
@@ -97,7 +116,7 @@ fn is_per_shift(site: &Site, key: &str) -> bool {
 /// shift yet only what its shifts share.
 fn unnamed(site: &Site) -> Vec<String> {
     let none_yet =
-        named().is_none() && site.selected_shift().is_none() && site.planned_shifts().is_empty();
+        named().is_none() && selected_here(site).is_none() && started_here(site).is_empty();
     DEFAULT
         .iter()
         .filter(|key| !(none_yet && is_per_shift(site, key)))
@@ -107,13 +126,14 @@ fn unnamed(site: &Site) -> Vec<String> {
 
 fn write(site: &Site, key: &str, body: Option<&str>) -> Result<Line, Refusal> {
     let mut site = site.clone();
-    let mut home = site.state().root().to_path_buf();
+    let workspace = crate::archive::written_home(&site, "punch-list");
+    let mut home = format!("{workspace}/{STATE_FOLDER}");
     if is_per_shift(&site, key) {
         site = own_shift(&site)?;
         if let Some(run) = site.selected_shift() {
             let rel = nightshift_domain::layout::shift_dir(site.state(), &run)
                 .unwrap_or_else(|| format!("{}/{run}", nightshift_domain::layout::SHIFTS_FOLDER));
-            home = site.state().root().join(rel);
+            home = format!("{home}/{rel}");
         }
     }
     let (Some(dest), Some(rel)) = (site.path(key), site.layout().relative(key, "")) else {
@@ -127,11 +147,7 @@ fn write(site: &Site, key: &str, body: Option<&str>) -> Result<Line, Refusal> {
             .map_err(|_| (2, format!("scaffold: cannot create {}", dir.display())))?;
     }
     let text = match body {
-        Some(template) => owner_template(
-            template,
-            &site.workspace().display().to_string(),
-            Some(&home.display().to_string()),
-        ),
+        Some(template) => owner_template(template, &workspace, Some(&home)),
         None => "# Shift Log\n".to_owned(),
     };
     if fs::write(&dest, text).is_err() {
