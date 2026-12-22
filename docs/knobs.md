@@ -451,6 +451,7 @@ the default in the table.
 | `commit` | `true` | `true`: the agent commits its work, as many commits as it judges unless the contract says. `false` leaves every change uncommitted in the work tree for you to review |
 | `push` | `false` | `false` keeps every commit local; the agent pushes only where an item says to. `true` pushes the shift's commits to the branch's remote as they are made, never with force |
 | `autoRemoveMergedWorktrees` | `true` | `true` removes a Builder's worktree by itself once its item is ticked, its work is reviewed, merged in every repository and checked, and nobody uses it. `false` keeps every Builder's worktree, also at Archive. Branches, commits, receipts, reviews and votes stay either way, and `teardown` runs either way |
+| `recordComputerUse` | `true` | Records what the shift [uses of the computer](app.md#what-a-shift-uses-of-the-computer): its memory, processor, disk and agents at work. `false` records nothing, for the project or for one shift with `ns set-rule shift.recordComputerUse false --scope shift`. A change holds from the next sample |
 | `worktreeRoot` | `.nightshift/worktrees` | The folder that holds shift worktrees, relative to the workspace |
 
 A new workspace verifies nothing, because the gates a new owner has not written yet should not fail

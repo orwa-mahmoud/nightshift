@@ -30,8 +30,9 @@ every key). The working directory persists between calls, so never use a bare re
 
 `ns status` prints a `shift <name>` line per shift (its state, open item and deadline), then every fact of
 one: its items, parked decisions, snags, deadline, whether a watchman watches it, its branch and worktree,
-and a line for each agent with its role, its item, how far it is, what still waits to be merged, and why a
-worktree stays. With several shifts and none named it stops after the list: run
+what a shift at work uses of the computer, and a line for each agent with its role, its item, how far it is,
+what still waits to be merged, and why a worktree stays. `ns computer-use --shift <name>` adds the highest
+figures, of a finished shift too. With several shifts and none named it stops after the list: run
 `ns status --shift <name>` for the one the owner means, or for each that is at work. `ns doctor` adds the
 checks Status cannot make safely on its own, and every Warning about a path that is not a usable file.
 
