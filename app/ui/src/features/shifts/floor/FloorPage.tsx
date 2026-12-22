@@ -455,7 +455,7 @@ export const FloorPage = () => {
             <Stack ref={theatre} gap="sm" className={classes.theatre}>
               <Group align="stretch" gap="sm" className={classes.panes}>
                 <Paper withBorder radius="lg" className={classes.stage}>
-                  {noWebgl ? <StateView state={{ kind: "failed", message: t("floor.noWebgl") }} /> : <Box ref={setHolder} h="100%" role="img" aria-label={t("floor.scene")} data-testid="floor-canvas" />}
+                  {noWebgl ? <StateView state={{ kind: "failed", message: t("floor.noWebgl") }} /> : <Box ref={setHolder} className={classes.scene} role="img" aria-label={t("floor.scene")} data-testid="floor-canvas" />}
                   <FloorNow line={story[countBy(storyTimes, at) - 1] ?? null} numberOf={numberOf} />
                   <FloorDepartures stage={stage} cast={cast} />
                 </Paper>
@@ -474,7 +474,7 @@ export const FloorPage = () => {
                   <FloorMoments story={story} at={at} numberOf={numberOf} onSeek={seek} />
                 </Paper>
               </Group>
-              <Paper withBorder radius="lg" p="sm">
+              <Paper withBorder radius="lg" p="sm" className={classes.bar}>
                 <Group gap="sm" className={classes.controls}>
                   <PlayButton playing={playing} onClick={togglePlay} />
                   {!reducedMotion && !noWebgl && (
@@ -497,7 +497,7 @@ export const FloorPage = () => {
                     label={(value) => format.dateTime(new Date(value).toISOString())}
                     aria-label={t("floor.moments")}
                   />
-                  <Text size="xs" w={150} ta="end">
+                  <Text size="xs" className={classes.when}>
                     {format.dateTime(new Date(at).toISOString())}
                   </Text>
                   <SegmentedControl size="xs" aria-label={t("floor.speed")} value={speed} onChange={(value) => { setSpeed(value); }} data={(Object.keys(SPEEDS) as Speed[]).map((value) => ({ value, label: t(`floor.speeds.${value}`) }))} />

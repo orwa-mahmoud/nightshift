@@ -36,6 +36,10 @@
   overflow: hidden;
 }
 
+.scene {
+  block-size: 100%;
+}
+
 .lists {
   display: flex;
   flex-direction: column;
@@ -51,22 +55,45 @@
   flex: 1;
 }
 
+.when {
+  inline-size: 150px;
+  text-align: end;
+}
+
 @media (max-width: 48em) {
   .page {
     block-size: auto;
   }
 
+  /* The scene, its controls, then the lists: what plays the scene stays beside it. */
   .panes {
+    display: contents;
+  }
+
+  .bar {
+    order: 1;
+  }
+
+  /* The scene is small: who left is told under it, not over it. */
+  .stage {
+    display: flex;
+    flex: none;
     flex-direction: column;
   }
 
-  .stage {
+  .scene {
     flex: none;
-    block-size: 60vw;
+    block-size: 64vw;
     min-block-size: 220px;
   }
 
+  .theatre:fullscreen .scene {
+    flex: 1;
+    min-block-size: 0;
+  }
+
   .lists {
+    order: 2;
     inline-size: auto;
     block-size: 60vh;
   }
@@ -77,6 +104,12 @@
 
   .slider {
     flex: 1 0 100%;
+  }
+
+  .when {
+    flex: 1;
+    inline-size: auto;
+    text-align: start;
   }
 }
 
@@ -155,6 +188,19 @@
   color: var(--mantine-color-text);
   text-align: center;
   animation: departure-in 400ms ease-out;
+}
+
+@media (max-width: 48em) {
+  .departures {
+    position: static;
+    padding: 8px 12px;
+  }
+
+  .departure {
+    max-inline-size: 100%;
+    padding: 0;
+    background: none;
+  }
 }
 
 @keyframes departure-in {
