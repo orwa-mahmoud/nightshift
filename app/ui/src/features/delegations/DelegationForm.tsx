@@ -62,7 +62,6 @@ export const DelegationForm = ({ initial, granting, busy, onSave, onCancel }: Re
         value={[...draft.projects]}
         onChange={(value) => { set("projects", value); }}
         searchable
-        comboboxProps={{ withinPortal: false }}
       />
       <MultiSelect
         label={t("form.actions")}
@@ -71,7 +70,6 @@ export const DelegationForm = ({ initial, granting, busy, onSave, onCancel }: Re
         value={[...changes].filter(([, keys]) => keys.some((key) => draft.actions.includes(key))).map(([words]) => words)}
         onChange={(value) => { set("actions", value.flatMap((words) => changes.get(words) ?? [])); }}
         searchable
-        comboboxProps={{ withinPortal: false }}
       />
       {/* Changes picked one by one say it themselves: answering a decision is one of them. */}
       {draft.actions.length === 0 && <Switch label={t("form.decisions")} description={t("form.decisionsHint")} checked={draft.decisions} onChange={(event) => { set("decisions", event.currentTarget.checked); }} />}
@@ -82,7 +80,6 @@ export const DelegationForm = ({ initial, granting, busy, onSave, onCancel }: Re
         value={[...draft.sessions]}
         onChange={(value) => { set("sessions", value); }}
         searchable
-        comboboxProps={{ withinPortal: false }}
       />
       <Stack gap={2}>
         <TextInput type="datetime-local" label={t("form.until")} value={draft.until} onChange={(event) => { set("until", event.currentTarget.value); }} />

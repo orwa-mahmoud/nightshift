@@ -62,7 +62,7 @@ export const BranchChoice = ({ options, draft, problem, onChange }: Readonly<{ o
         )}
         <Radio size="sm" value={BRANCH_CHOICES.name} label={t("start.branch.name")} description={t("start.branch.nameSays")} />
         {draft.choice === BRANCH_CHOICES.name && (
-          <Autocomplete ms={30} size="sm" label={t("start.branch.field")} data={[...options.branches]} value={draft.name ?? options.branch ?? ""} error={problem} onChange={(name) => { onChange({ ...draft, name }); }} comboboxProps={{ withinPortal: false }} />
+          <Autocomplete ms={30} size="sm" label={t("start.branch.field")} data={[...options.branches]} value={draft.name ?? options.branch ?? ""} error={problem} onChange={(name) => { onChange({ ...draft, name }); }} />
         )}
       </Stack>
     </Radio.Group>

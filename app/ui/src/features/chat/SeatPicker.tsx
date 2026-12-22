@@ -11,11 +11,10 @@ import { familiesOf, startingMember } from "@shared/agents/model-families";
 import { useModelPreferences } from "@shared/settings/use-settings";
 import { useTranslation } from "react-i18next";
 import { useSessions } from "@shared/chat/api";
+import { IN_POPOVER } from "@shared/ui/in-popover";
 import { ChoiceMenu } from "./ChoiceMenu";
 
 const WIDTH = 280;
-/** The lists open inside the popover, so choosing in one does not count as a click outside it. */
-const INSIDE = { withinPortal: false } as const;
 
 /** What a conversation runs on: its agent, the connection it reaches a provider through, its model and its effort. */
 export interface ChatSeat {
@@ -102,7 +101,7 @@ export const SeatPicker = ({ seat, projectId, onChange }: Readonly<{ seat: ChatS
         <Stack gap="xs">
           <Select
             size="xs"
-            comboboxProps={INSIDE}
+            comboboxProps={IN_POPOVER}
             label={t("host")}
             data={usable.map((value) => ({ value, label: title(value) }))}
             value={seat.host}
@@ -113,7 +112,7 @@ export const SeatPicker = ({ seat, projectId, onChange }: Readonly<{ seat: ChatS
           />
           <Select
             size="xs"
-            comboboxProps={INSIDE}
+            comboboxProps={IN_POPOVER}
             label={t("model")}
             placeholder={t("defaultModel")}
             data={choices.models}
@@ -124,7 +123,7 @@ export const SeatPicker = ({ seat, projectId, onChange }: Readonly<{ seat: ChatS
           />
           <Select
             size="xs"
-            comboboxProps={INSIDE}
+            comboboxProps={IN_POPOVER}
             label={t("effort")}
             placeholder={effortSupport === EFFORT_SUPPORT.none ? t("effortInModel") : t("defaultEffort")}
             data={choices.efforts}

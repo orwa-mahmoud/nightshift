@@ -42,11 +42,11 @@ export const ShiftSettings = ({ projectId, planKey, shift }: Readonly<{ projectI
   return (
     <Stack gap="md" data-testid="shift-settings">
       <SettingRow label={t("shift.checks.label")} choice={shift.checks} says={lines.checks(checks)}>
-        <Select aria-label={t("shift.checks.label")} size="xs" w={240} data={TIMES.map((time) => ({ value: time, label: t(`shift.checks.${time}`) }))} value={checks?.kind ?? null} placeholder={t("shift.checks.plan")} onChange={pickChecks} allowDeselect={false} disabled={saving.pending} comboboxProps={{ withinPortal: false }} />
+        <Select aria-label={t("shift.checks.label")} size="xs" w={240} data={TIMES.map((time) => ({ value: time, label: t(`shift.checks.${time}`) }))} value={checks?.kind ?? null} placeholder={t("shift.checks.plan")} onChange={pickChecks} allowDeselect={false} disabled={saving.pending} />
         {checks?.count != null && <Count label={t("shift.checks.count")} value={checks.count} unit={t(checks.kind === CHECK_TIMES.items ? "shift.units.items" : "shift.units.minutes")} onSave={(count) => { set({ checks: { kind: checks.kind, count } }); }} />}
       </SettingRow>
       <SettingRow label={t("shift.questions.label")} choice={shift.questions} says={lines.questions(questions)}>
-        <Select aria-label={t("shift.questions.label")} size="xs" w={240} data={[{ value: GO_ON, label: t("shift.questions.go-on") }, ...ASK_TIMEOUTS.map((rule) => ({ value: rule, label: t(`shift.questions.${rule}`) }))]} value={questions.ask ? questions.onTimeout : GO_ON} onChange={pickQuestions} allowDeselect={false} disabled={saving.pending} comboboxProps={{ withinPortal: false }} />
+        <Select aria-label={t("shift.questions.label")} size="xs" w={240} data={[{ value: GO_ON, label: t("shift.questions.go-on") }, ...ASK_TIMEOUTS.map((rule) => ({ value: rule, label: t(`shift.questions.${rule}`) }))]} value={questions.ask ? questions.onTimeout : GO_ON} onChange={pickQuestions} allowDeselect={false} disabled={saving.pending} />
         {questions.ask && <Count label={t("shift.questions.waitMinutes")} value={questions.minutes ?? WAIT_MINUTES} unit={t("shift.units.minutes")} onSave={(minutes) => { set({ questions: { ...questions, minutes } }); }} />}
       </SettingRow>
       <SettingRow label={t("shift.hours.label")} choice={shift.hours} says={lines.hours(hours)}>
@@ -59,7 +59,6 @@ export const ShiftSettings = ({ projectId, planKey, shift }: Readonly<{ projectI
           onChange={(value) => { set({ hours: value === "some" ? Math.max(hours, 1) : NO_LIMIT }); }}
           allowDeselect={false}
           disabled={saving.pending}
-          comboboxProps={{ withinPortal: false }}
         />
         {hours !== NO_LIMIT && <Count label={t("shift.hours.count")} value={hours} unit={t("shift.units.hours")} onSave={(next) => { set({ hours: next }); }} />}
       </SettingRow>

@@ -41,7 +41,6 @@ export const SeatFields = ({ projectId, seat, groups, onChange, name }: Readonly
         value={seat.choice}
         onChange={(choice) => { onChange({ ...seat, choice, effort: null }); }}
         searchable
-        comboboxProps={{ withinPortal: false }}
         style={{ flex: 2, minInlineSize: 200 }}
       />
       <Select
@@ -53,7 +52,6 @@ export const SeatFields = ({ projectId, seat, groups, onChange, name }: Readonly
         onChange={(effort) => { onChange({ ...seat, effort }); }}
         disabled={!applies || seat.choice === null}
         clearable
-        comboboxProps={{ withinPortal: false }}
         style={{ flex: 1, minInlineSize: 120 }}
       />
       <TextInput
@@ -70,7 +68,6 @@ export const SeatFields = ({ projectId, seat, groups, onChange, name }: Readonly
         data={[...groups]}
         value={[...seat.groups]}
         onChange={(next) => { onChange({ ...seat, groups: next }); }}
-        comboboxProps={{ withinPortal: false }}
         style={{ flex: 1, minInlineSize: 140 }}
       />
       <Select
@@ -81,7 +78,6 @@ export const SeatFields = ({ projectId, seat, groups, onChange, name }: Readonly
         value={seat.context}
         onChange={(context) => { onChange({ ...seat, context: oneOf(Object.values(COUNCIL_CONTEXTS), context) }); }}
         clearable
-        comboboxProps={{ withinPortal: false }}
         style={{ flex: 1, minInlineSize: 140 }}
       />
       {!plain && (
@@ -93,7 +89,6 @@ export const SeatFields = ({ projectId, seat, groups, onChange, name }: Readonly
           value={seat.character}
           onChange={(character) => { onChange({ ...seat, character }); }}
           clearable
-          comboboxProps={{ withinPortal: false }}
           style={{ flex: 1, minInlineSize: 140 }}
         />
       )}

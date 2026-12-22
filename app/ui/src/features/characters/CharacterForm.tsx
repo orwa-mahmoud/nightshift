@@ -26,7 +26,6 @@ const SeatFields = ({ row, number, onChange, onRemove }: Readonly<{ row: SeatRow
         value={row.choice}
         onChange={(choice) => { onChange({ ...row, choice, effort: null }); }}
         searchable
-        comboboxProps={{ withinPortal: false }}
         style={{ flex: 2, minInlineSize: 0 }}
       />
       <Select
@@ -38,7 +37,6 @@ const SeatFields = ({ row, number, onChange, onRemove }: Readonly<{ row: SeatRow
         onChange={(effort) => { onChange({ ...row, effort }); }}
         disabled={!applies || row.choice === null}
         clearable
-        comboboxProps={{ withinPortal: false }}
         style={{ flex: 1, minInlineSize: 0 }}
       />
       <ActionIcon variant="subtle" color="red" aria-label={t("fields.removeSeat", place)} onClick={onRemove} mb={4}>

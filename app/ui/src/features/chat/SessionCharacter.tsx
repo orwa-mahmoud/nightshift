@@ -8,6 +8,7 @@ import { useAgentTitle } from "@shared/agents/use-agents";
 import { useAction } from "@shared/catalog/context";
 import { chooseCharacter, refreshCharacters } from "@shared/characters/api";
 import { CharacterPicker, useCharacterLookup, usePlainView } from "@shared/characters/characters";
+import { IN_POPOVER } from "@shared/ui/in-popover";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
@@ -106,6 +107,7 @@ export const SessionCharacter = ({ session, onSeat, onProblem }: Readonly<{
           label={tChat("character.label")}
           place={tChat("character.place")}
           onChoose={(picked) => { choose(picked).catch(onProblem); }}
+          inPopover
         />
         {only !== undefined && (
           <Button size="compact-xs" variant="light" aria-label={t("seat.useOf", name)} onClick={() => { takeSeat(only); }}>
@@ -113,7 +115,7 @@ export const SessionCharacter = ({ session, onSeat, onProblem }: Readonly<{
           </Button>
         )}
         {seats.length > 1 && (
-          <Menu position="bottom-end" withinPortal={false}>
+          <Menu position="bottom-end" {...IN_POPOVER}>
             <Menu.Target>
               <Button size="compact-xs" variant="light" aria-label={t("seat.choose", name)}>
                 {t("seat.use")}

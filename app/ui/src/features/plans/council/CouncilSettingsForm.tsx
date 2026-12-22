@@ -105,7 +105,6 @@ export const CouncilSettingsForm = ({ value, participants, capacity, onChange }:
           value={value.context ?? null}
           onChange={(next) => { const context = oneOf(Object.values(COUNCIL_CONTEXTS), next); if (context !== null) onChange({ context }); }}
           allowDeselect={false}
-          comboboxProps={{ withinPortal: false }}
         />
         <Select
           label={t("council.settings.autonomy")}
@@ -115,7 +114,6 @@ export const CouncilSettingsForm = ({ value, participants, capacity, onChange }:
           value={value.autonomy ?? null}
           onChange={(next) => { const autonomy = oneOf(Object.values(COUNCIL_AUTONOMY), next); if (autonomy !== null) onChange({ autonomy }); }}
           allowDeselect={false}
-          comboboxProps={{ withinPortal: false }}
         />
         <Checkbox
           label={t("council.settings.independentFirst")}
@@ -133,7 +131,6 @@ export const CouncilSettingsForm = ({ value, participants, capacity, onChange }:
             value={value.pace ?? null}
             onChange={(next) => { const pace = oneOf(Object.values(COUNCIL_PACES), next); if (pace !== null) onChange({ pace }); }}
             allowDeselect={false}
-            comboboxProps={{ withinPortal: false }}
           />
           {capacity !== undefined && (
             <Text size="xs" c="dimmed" data-testid="council-capacity">
@@ -166,7 +163,6 @@ export const CouncilSettingsForm = ({ value, participants, capacity, onChange }:
               setEditing(mode, []);
             }}
             allowDeselect={false}
-            comboboxProps={{ withinPortal: false }}
           />
           {editing === COUNCIL_EDITING.one && named && (
             <Select
@@ -176,7 +172,6 @@ export const CouncilSettingsForm = ({ value, participants, capacity, onChange }:
               value={editors[0] ?? null}
               onChange={(next) => { setEditing(COUNCIL_EDITING.one, next === null ? [] : [next]); }}
               clearable
-              comboboxProps={{ withinPortal: false }}
             />
           )}
           {editing === COUNCIL_EDITING.named && (
@@ -185,7 +180,6 @@ export const CouncilSettingsForm = ({ value, participants, capacity, onChange }:
               data={people}
               value={[...editors]}
               onChange={(next) => { setEditing(COUNCIL_EDITING.named, next); }}
-              comboboxProps={{ withinPortal: false }}
             />
           )}
         </Stack>
@@ -202,7 +196,6 @@ export const CouncilSettingsForm = ({ value, participants, capacity, onChange }:
               setVerifying(mode, null, []);
             }}
             allowDeselect={false}
-            comboboxProps={{ withinPortal: false }}
           />
           {verifying === COUNCIL_VERIFYING.others && (
             <CountField
@@ -218,7 +211,6 @@ export const CouncilSettingsForm = ({ value, participants, capacity, onChange }:
               data={people}
               value={[...verifiers]}
               onChange={(next) => { setVerifying(COUNCIL_VERIFYING.named, null, next); }}
-              comboboxProps={{ withinPortal: false }}
             />
           )}
         </Stack>

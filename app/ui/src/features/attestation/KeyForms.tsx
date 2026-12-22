@@ -123,7 +123,6 @@ const GrantForm = ({ busy, problem, onSend, onCancel }: Readonly<FormProps>) => 
         onChange={setSession}
         searchable
         required
-        comboboxProps={{ withinPortal: false }}
       />
       <MultiSelect
         label={t("forms.actions")}
@@ -132,7 +131,6 @@ const GrantForm = ({ busy, problem, onSend, onCancel }: Readonly<FormProps>) => 
         value={actions}
         onChange={setActions}
         searchable
-        comboboxProps={{ withinPortal: false }}
       />
       <TextInput type="datetime-local" label={t("forms.until")} description={t("forms.untilHint")} value={until} onChange={(event) => { setUntil(event.currentTarget.value); }} />
       <Problem problem={problem} />
