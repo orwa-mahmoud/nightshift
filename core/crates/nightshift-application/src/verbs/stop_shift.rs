@@ -88,42 +88,40 @@ fn leave_work(site: &Site, reason: &str, at: i64) {
     }
 }
 
-/// The stop-work order. Returns the exit status: 0 stopped, 1 refused, 2 a watchman or agent could
-/// not be verified (the order is still written).
-fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resolved, Site)>) {
-    let r = match control::resolve(project) {
-        Ok(r) => r,
-        Err(e) => return (fail("stop-shift", &e.to_string(), 1), None),
-    };
+/// The shift a stop-work order is for, or why there is none it could reach.
+fn stoppable(project: &Path, run: Option<String>) -> Result<(Resolved, Site), String> {
+    let r = control::resolve(project).map_err(|e| e.to_string())?;
     let ns = records_folder(&r.workspace);
     if !ns.is_dir() {
-        return (fail("stop-shift", &no_records(&r.workspace), 1), None);
+        return Err(no_records(&r.workspace));
     }
     if fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink()) {
-        return (
-            fail(
-                "stop-shift",
-                &format!(
-                    "{} path is not a usable directory",
-                    records_name(&r.workspace)
-                ),
-                1,
-            ),
-            None,
-        );
+        return Err(format!(
+            "{} path is not a usable directory",
+            records_name(&r.workspace)
+        ));
     }
-    let site = match Site::choose(&r.workspace, run) {
-        Ok(s) => s,
-        Err(why) => return (fail("stop-shift", &why, 1), None),
-    };
+    let site = Site::choose(&r.workspace, run)?;
     // An order written here would not reach the clone that works it.
     if let Some(shift) = site
         .selected_shift()
         .filter(|s| shifts::from_another_clone(&site, s))
     {
-        let why = format!("{}; stop it there", shifts::started_elsewhere(&shift));
-        return (fail("stop-shift", &why, 1), None);
+        return Err(format!(
+            "{}; stop it there",
+            shifts::started_elsewhere(&shift)
+        ));
     }
+    Ok((r, site))
+}
+
+/// The stop-work order. Returns the exit status: 0 stopped, 1 refused, 2 a watchman or agent could
+/// not be verified (the order is still written).
+fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resolved, Site)>) {
+    let (r, site) = match stoppable(project, run) {
+        Ok(found) => found,
+        Err(why) => return (fail("stop-shift", &why, 1), None),
+    };
     let mut rc = 0;
     let at = nightshift_infra::clock::epoch_now();
     let Ok(first) = control::write_stop(&site, reason) else {
@@ -173,7 +171,7 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
         .map_or(0, |t| punch::count_boxes(&t, ' '));
-    println!("stopped {}", ns.display());
+    println!("stopped {}", records_folder(&r.workspace).display());
     if let Some(name) = agent {
         println!("agent {name}: {}", agent_line::words(&name));
     } else if site.keeps_shifts() {

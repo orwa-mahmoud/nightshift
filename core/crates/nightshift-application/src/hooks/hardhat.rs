@@ -223,6 +223,17 @@ pub(super) fn works_shift(site: &Site, session: &str) -> bool {
     !session.is_empty() && active(site) && session == shift_records::session_line(site, 1)
 }
 
+/// The refusal of a conversation that works the shift and would enter the plan room. A room its
+/// `probe` opened is closed again.
+fn refuse_shift_conversation(c: &Call<'_>, site: &Site, probe: bool) -> Answer {
+    if probe {
+        if let Err(e) = plan_room::withdraw(site, c.session) {
+            eprintln!("nightshift: the plan room was not withdrawn: {e}");
+        }
+    }
+    Answer::Deny("BLOCKED: this conversation is working the shift, so it cannot enter the plan room, and the plan room was not opened. Plan in another conversation, or stop the shift first.".into())
+}
+
 /// What the plan room says to this call: `Some(Deny)`, `Some(Allow)` for a probe that bound the
 /// room, `None` to carry on. The room holds whether or not a shift is armed.
 fn plan_room(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Option<Answer> {
@@ -232,12 +243,7 @@ fn plan_room(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Option<Answer> {
     let probe = open && c.hook.input.agent_id.is_empty() && plan_probe(host, c.tool, c.cmd);
     let bound = plan_room::bound(site);
     if (enters || probe) && bound.is_empty() && works_shift(site, c.session) {
-        if probe {
-            if let Err(e) = plan_room::withdraw(site, c.session) {
-                eprintln!("nightshift: the plan room was not withdrawn: {e}");
-            }
-        }
-        return Some(Answer::Deny("BLOCKED: this conversation is working the shift, so it cannot enter the plan room, and the plan room was not opened. Plan in another conversation, or stop the shift first.".into()));
+        return Some(refuse_shift_conversation(c, site, probe));
     }
     if !open {
         return None;

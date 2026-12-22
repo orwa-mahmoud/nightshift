@@ -903,6 +903,25 @@ struct Asked {
     paths: Option<(PathsVerb, Vec<String>)>,
 }
 
+impl Asked {
+    /// Why what was asked does not go together, when it does not.
+    fn conflict(&self) -> Option<&'static str> {
+        match &self.paths {
+            Some((PathsVerb::Accept, _)) if !self.set.is_empty() || self.apply => {
+                Some("--accept takes no --set or --apply")
+            }
+            Some((PathsVerb::Clean, _)) if !self.set.is_empty() => Some("--clean takes no --set"),
+            Some((PathsVerb::Clean, paths)) if paths.is_empty() => {
+                Some("--clean needs the files or folders to clean")
+            }
+            None if self.apply && self.set.is_empty() => {
+                Some("--apply needs a --set or a --clean to carry out")
+            }
+            _ => None,
+        }
+    }
+}
+
 /// The two requests that take paths.
 enum PathsVerb {
     Accept,
@@ -959,20 +978,10 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
         }
         i += 1;
     }
-    let wrong = match &asked.paths {
-        Some((PathsVerb::Accept, _)) if !asked.set.is_empty() || asked.apply => {
-            Some("--accept takes no --set or --apply")
-        }
-        Some((PathsVerb::Clean, _)) if !asked.set.is_empty() => Some("--clean takes no --set"),
-        Some((PathsVerb::Clean, paths)) if paths.is_empty() => {
-            Some("--clean needs the files or folders to clean")
-        }
-        None if asked.apply && asked.set.is_empty() => {
-            Some("--apply needs a --set or a --clean to carry out")
-        }
-        _ => None,
-    };
-    wrong.map_or(Ok(asked), |why| Err(fail(why, 2)))
+    match asked.conflict() {
+        Some(why) => Err(fail(why, 2)),
+        None => Ok(asked),
+    }
 }
 
 /// Says of each path `set` names that the records folder holds nothing there: the choice waits for

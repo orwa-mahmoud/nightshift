@@ -227,6 +227,8 @@ pub struct Offer {
 #[must_use]
 pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<Offer> {
     let (mut moves, mut other, mut marker) = (Vec::new(), String::new(), String::new());
+    // What goes without saying where there is none of it.
+    let some = |n: usize, said: String| if n > 0 { said } else { String::new() };
     let (mut settings, mut links, mut paths, mut sorted, mut n) = (0, 0, 0, 0, 0);
     let (mut written, mut pruned, mut decisions, mut pages) = (0, 0, 0, 0);
     for r in plan {
@@ -262,44 +264,45 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<Offer> {
         put!(out, ": {}", moves.join(", "));
     }
     out.push_str(&other);
-    if settings > 0 {
-        put!(out, "; {} removed", plural(settings, "retired setting"));
-    }
-    if links > 0 {
-        put!(
-            out,
-            "; {} written again so they still resolve",
-            plural(links, "link")
-        );
-    }
-    if paths > 0 {
-        put!(out, "; {} written again", plural(paths, "plain-text path"));
-    }
-    if written > 0 {
-        let what = if written == 1 {
-            "line or file"
-        } else {
-            "lines or files"
-        };
-        put!(out, "; {written} record {what} written");
-    }
-    if pages > 0 && !only_decisions {
-        put!(out, "; {of_shifts} put into files of their own");
-    }
-    if pruned > 0 {
-        put!(
-            out,
-            "; {} the moves leave empty removed",
-            plural(pruned, "folder")
-        );
-    }
-    if sorted > 0 {
-        put!(
-            out,
-            "; {} moved into the catalog's folders",
-            catalog_entries(sorted)
-        );
-    }
+    let holders = if written == 1 {
+        "line or file"
+    } else {
+        "lines or files"
+    };
+    let beside = if only_decisions { 0 } else { pages };
+    out.extend([
+        some(
+            settings,
+            format!("; {} removed", plural(settings, "retired setting")),
+        ),
+        some(
+            links,
+            format!(
+                "; {} written again so they still resolve",
+                plural(links, "link")
+            ),
+        ),
+        some(
+            paths,
+            format!("; {} written again", plural(paths, "plain-text path")),
+        ),
+        some(written, format!("; {written} record {holders} written")),
+        some(beside, format!("; {of_shifts} put into files of their own")),
+        some(
+            pruned,
+            format!(
+                "; {} the moves leave empty removed",
+                plural(pruned, "folder")
+            ),
+        ),
+        some(
+            sorted,
+            format!(
+                "; {} moved into the catalog's folders",
+                catalog_entries(sorted)
+            ),
+        ),
+    ]);
     put!(
         out,
         "{marker}; no file is deleted or overwritten{}. Preview it with {command}, then run it again with --apply",

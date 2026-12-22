@@ -59,15 +59,15 @@ fn fail(message: &str) -> u8 {
     1
 }
 
-/// `ns shift-estimate --project DIR [--items N]`.
-pub fn run(args: &[String]) -> u8 {
+/// What `ns shift-estimate` was asked: the project, and how many items when it names a number.
+fn asked(args: &[String]) -> Result<(PathBuf, Option<i128>), u8> {
     let (mut project, mut items) = (String::new(), String::new());
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             a @ ("--project" | "--items") => {
                 let Some(v) = args.get(i + 1) else {
-                    return fail(&format!("{a} needs a value"));
+                    return Err(fail(&format!("{a} needs a value")));
                 };
                 if a == "--project" {
                     v.clone_into(&mut project);
@@ -78,26 +78,30 @@ pub fn run(args: &[String]) -> u8 {
             }
             "-h" | "--help" => {
                 print!("{USAGE}");
-                return 1;
+                return Err(1);
             }
-            other => return fail(&format!("unknown argument: {other}")),
+            other => return Err(fail(&format!("unknown argument: {other}"))),
         }
     }
     if project.is_empty() {
-        return fail("--project is required");
+        return Err(fail("--project is required"));
     }
-    let count = if items.is_empty() {
-        None
-    } else {
-        let ok = (1..=3).contains(&items.len())
-            && !items.starts_with('0')
-            && items.bytes().all(|b| b.is_ascii_digit());
-        if !ok {
-            return fail("--items takes a whole number from 1 to 999");
-        }
-        items.parse::<i128>().ok()
+    let is_number = (1..=3).contains(&items.len())
+        && !items.starts_with('0')
+        && items.bytes().all(|b| b.is_ascii_digit());
+    if !items.is_empty() && !is_number {
+        return Err(fail("--items takes a whole number from 1 to 999"));
+    }
+    Ok((project.into(), items.parse().ok()))
+}
+
+/// `ns shift-estimate --project DIR [--items N]`.
+pub fn run(args: &[String]) -> u8 {
+    let (project, count) = match asked(args) {
+        Ok(asked) => asked,
+        Err(code) => return code,
     };
-    let ws = match workspace_root(Path::new(&project)) {
+    let ws = match workspace_root(&project) {
         Ok(root) => root,
         Err(e) => return fail(&e.to_string()),
     };

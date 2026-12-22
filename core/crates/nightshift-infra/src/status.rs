@@ -581,17 +581,42 @@ fn staged(out: &mut String, site: &Site, open: usize) {
     }
 }
 
-fn shift_control(out: &mut String, site: &Site) {
-    if site.path("stop").is_some_and(|p| p.is_file()) {
-        let reason = line_of(site.path("stop").filter(|p| is_plain_file(p)), 0);
-        if reason.is_empty() {
-            fact(out, "stop", "present");
-        } else {
-            fact(out, "stop", &format!("present ({reason})"));
-        }
-    } else {
-        fact(out, "stop", "absent");
+/// Whether a stop-work order stands, with its reason.
+fn stop_fact(site: &Site) -> String {
+    if !site.path("stop").is_some_and(|p| p.is_file()) {
+        return "absent".to_owned();
     }
+    let reason = line_of(site.path("stop").filter(|p| is_plain_file(p)), 0);
+    if reason.is_empty() {
+        "present".to_owned()
+    } else {
+        format!("present ({reason})")
+    }
+}
+
+/// What to know of the shift's watchman: what is wrong with it, and that none keeps a shift that
+/// wants one.
+fn watchman_warnings(site: &Site, watching: Watching) -> Vec<String> {
+    let uncovered = matches!(watching, Watching::Stale(_) | Watching::None);
+    let penned = matches!(watching, Watching::Penned(..));
+    let mut warnings = match watching {
+        Watching::Removed(_, sentence)
+        | Watching::Unseen(_, sentence)
+        | Watching::Penned(_, sentence) => vec![sentence.text],
+        _ => Vec::new(),
+    };
+    warnings.extend(stuck_sentence(site));
+    if uncovered && watchman_start::wanted(site) {
+        warnings.push(format!("the shift is armed with open items and nothing is watching it; a crash or usage limit will not be revived until a watchman is back. Run {}", watchman_start::command(site, None)));
+    }
+    if penned && watchman_start::wanted(site) {
+        warnings.push(format!("a watchman started outside the sandbox takes its place and brings the shift back. Run this in a terminal of your own: {}", watchman_start::command(site, None)));
+    }
+    warnings
+}
+
+fn shift_control(out: &mut String, site: &Site) {
+    fact(out, "stop", &stop_fact(site));
     let session = site.path("session").is_some_and(|p| p.is_file());
     fact(out, "session", if session { "bound" } else { "none" });
     let held = lease::load(site).is_some();
@@ -616,22 +641,7 @@ fn shift_control(out: &mut String, site: &Site) {
         Watching::None => "none".to_owned(),
     };
     fact(out, "watchman", &state);
-    let uncovered = matches!(watching, Watching::Stale(_) | Watching::None);
-    let penned = matches!(watching, Watching::Penned(..));
-    let mut warnings = match watching {
-        Watching::Removed(_, sentence)
-        | Watching::Unseen(_, sentence)
-        | Watching::Penned(_, sentence) => vec![sentence.text],
-        _ => Vec::new(),
-    };
-    warnings.extend(stuck_sentence(site));
-    if uncovered && watchman_start::wanted(site) {
-        warnings.push(format!("the shift is armed with open items and nothing is watching it; a crash or usage limit will not be revived until a watchman is back. Run {}", watchman_start::command(site, None)));
-    }
-    if penned && watchman_start::wanted(site) {
-        warnings.push(format!("a watchman started outside the sandbox takes its place and brings the shift back. Run this in a terminal of your own: {}", watchman_start::command(site, None)));
-    }
-    for warning in warnings {
+    for warning in watchman_warnings(site, watching) {
         fact(out, "watchman warning", &warning);
     }
 }

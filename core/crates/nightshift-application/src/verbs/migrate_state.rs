@@ -2,7 +2,7 @@
 //! `--apply` performs exactly what the preview lists. Exit 0 previewed, applied or nothing to do, 1
 //! refused, 2 unsupported state, 3 a move or write failed, 4 usage, 5 conflict.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::migrate::{render, Record};
@@ -24,15 +24,15 @@ fn list_decisions(workspace: &Path) -> Result<(), String> {
     decision_pages::index_page(&site)
 }
 
-/// `ns migrate-state [--project DIR] [--apply]`.
-pub fn run(args: &[String]) -> u8 {
+/// What `ns migrate-state` was asked: the project, and whether to make the changes.
+fn asked(args: &[String]) -> Result<(PathBuf, bool), u8> {
     let (mut project, mut apply) = (super::default_project(), false);
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--project" => {
                 let Some(v) = args.get(i + 1) else {
-                    return fail("--project needs a value", 4);
+                    return Err(fail("--project needs a value", 4));
                 };
                 project = v.into();
                 i += 2;
@@ -43,11 +43,20 @@ pub fn run(args: &[String]) -> u8 {
             }
             "-h" | "--help" => {
                 print!("{USAGE}");
-                return 4;
+                return Err(4);
             }
-            other => return fail(&format!("unknown argument: {other}"), 4),
+            other => return Err(fail(&format!("unknown argument: {other}"), 4)),
         }
     }
+    Ok((project, apply))
+}
+
+/// `ns migrate-state [--project DIR] [--apply]`.
+pub fn run(args: &[String]) -> u8 {
+    let (project, apply) = match asked(args) {
+        Ok(asked) => asked,
+        Err(code) => return code,
+    };
     let workspace = match workspace_root(&project) {
         Ok(w) => w,
         Err(WorkspaceError::Project(_)) => {

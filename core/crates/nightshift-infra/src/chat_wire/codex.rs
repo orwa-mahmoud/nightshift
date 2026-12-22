@@ -192,48 +192,51 @@ pub struct Ask {
     pub reply: Reply,
 }
 
+/// What a refusal says: the person's own words, or that they declined.
+fn declined(answer: &Answer) -> String {
+    match answer {
+        Answer::Deny(m) => m.clone(),
+        Answer::Allow(_) => "The person declined.".to_owned(),
+    }
+}
+
+/// The answers to `questions`, by the question's id: what was chosen for each, or the refusal. A
+/// question without an answer is left out.
+fn answers_to(questions: &[(String, Question)], answer: &Answer) -> Map<String, Value> {
+    let chosen = answer.chosen().unwrap_or_default();
+    let answered = |asked: &Question| -> Option<Vec<String>> {
+        if matches!(answer, Answer::Deny(_)) {
+            return Some(declined(answer))
+                .filter(|said| !said.is_empty())
+                .map(|said| vec![said]);
+        }
+        let (_, said) = chosen.iter().find(|(q, _)| *q == asked.question)?;
+        (!said.is_empty()).then(|| answer_list(asked, said.clone()))
+    };
+    questions
+        .iter()
+        .filter_map(|(id, asked)| Some((id.clone(), json!({ "answers": answered(asked)? }))))
+        .collect()
+}
+
 impl Ask {
     /// The JSON-RPC reply that carries `answer`.
     #[must_use]
     pub fn reply_for(&self, answer: &Answer) -> Value {
         let allowed = matches!(answer, Answer::Allow(_));
-        let declined = || match answer {
-            Answer::Deny(m) => m.clone(),
-            Answer::Allow(_) => "The person declined.".to_owned(),
-        };
         let result = match &self.reply {
             Reply::Decision { allow, deny } => {
                 json!({ "decision": if allowed { allow } else { deny } })
             }
             Reply::Legacy if allowed => json!({ "decision": "approved" }),
-            Reply::Legacy => json!({ "decision": { "denied": { "rejection": declined() } } }),
+            Reply::Legacy => {
+                json!({ "decision": { "denied": { "rejection": declined(answer) } } })
+            }
             Reply::Permissions(asked) if allowed => {
                 json!({ "permissions": asked, "scope": "turn" })
             }
             Reply::Permissions(_) => json!({ "permissions": {} }),
-            Reply::Questions(questions) => {
-                let chosen = answer.chosen().unwrap_or_default();
-                let mut answers = Map::new();
-                for (id, asked) in questions {
-                    let said = if allowed {
-                        chosen
-                            .iter()
-                            .find(|(q, _)| *q == asked.question)
-                            .map(|(_, a)| a.clone())
-                    } else {
-                        Some(declined())
-                    };
-                    if let Some(said) = said.filter(|s| !s.is_empty()) {
-                        let list = if allowed {
-                            answer_list(asked, said)
-                        } else {
-                            vec![said]
-                        };
-                        answers.insert(id.clone(), json!({ "answers": list }));
-                    }
-                }
-                json!({ "answers": answers })
-            }
+            Reply::Questions(questions) => json!({ "answers": answers_to(questions, answer) }),
             Reply::Elicitation => json!({ "action": if allowed { "accept" } else { "decline" } }),
         };
         json!({ "id": self.id, "result": result })

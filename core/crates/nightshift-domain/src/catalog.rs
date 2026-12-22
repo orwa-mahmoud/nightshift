@@ -680,6 +680,23 @@ fn read_lines(text: &str) -> Vec<(usize, String)> {
         .collect()
 }
 
+/// Set the line that `opens` with a fact's name to `given`: written over the one `headed` holds, or
+/// added below the heading. With nothing given it stays, and goes when `goes` says so.
+fn set_line(lines: &mut Vec<String>, headed: &str, opens: &str, given: Option<String>, goes: bool) {
+    let held = read_lines(headed)
+        .iter()
+        .find(|(_, l)| l.starts_with(opens))
+        .map(|(n, _)| *n);
+    match (given, held) {
+        (Some(v), Some(n)) => lines[n] = format!("{opens} {v}"),
+        (Some(v), None) => lines
+            .splice(1..1, [String::new(), format!("{opens} {v}")])
+            .for_each(drop),
+        (None, Some(n)) if goes => drop(lines.remove(n)),
+        (None, _) => {}
+    }
+}
+
 /// `text` with its heading and the facts its rule reads set from a form: the title and the
 /// description go into the first H1 (with a shift's `ending` between them), a gate stack's
 /// `match` into its `Match:` line, a label's `color` into its `Color:` line, and an evidence entry's `files`, `min` and `type` into its
@@ -721,22 +738,10 @@ pub fn revised(
         None => lines.splice(0..0, [h1, String::new()]).for_each(drop),
     }
     let headed = lines.join("\n");
-    for (of, name, opens) in [("match", "match", "Match:"), ("label", "color", COLOR)] {
-        if rule != of {
-            continue;
-        }
-        let held = read_lines(&headed)
-            .iter()
-            .find(|(_, l)| l.starts_with(opens))
-            .map(|(n, _)| *n);
-        match (fact(name), held) {
-            (Some(v), Some(n)) => lines[n] = format!("{opens} {v}"),
-            (Some(v), None) => lines
-                .splice(1..1, [String::new(), format!("{opens} {v}")])
-                .for_each(drop),
-            (None, Some(n)) if of == "label" && emptied(name) => drop(lines.remove(n)),
-            (None, _) => {}
-        }
+    match rule {
+        "match" => set_line(&mut lines, &headed, "Match:", fact("match"), false),
+        "label" => set_line(&mut lines, &headed, COLOR, fact("color"), emptied("color")),
+        _ => {}
     }
     if let Some(lang) = rule.strip_prefix("fence:") {
         if CHECK_KEYS.iter().all(|name| emptied(name)) {

@@ -2,7 +2,6 @@
 //! taken is the owner's, whatever it holds, so running this twice is safe and makes it a repair.
 
 use std::fs;
-use std::path::PathBuf;
 
 use nightshift_domain::plan::owner_template;
 
@@ -172,6 +171,17 @@ fn kept(site: &Site, key: &str) -> bool {
         .is_some_and(|dest| fs::symlink_metadata(dest).is_ok())
 }
 
+/// Make the folder of the shift's runtime files, for the shift a new punch list is in.
+fn make_runtime_folder(site: &Site) {
+    let Some(armed) = site.path("armed") else {
+        return;
+    };
+    let folder = armed.parent().unwrap_or(&armed);
+    if let Err(e) = fs::create_dir_all(folder) {
+        eprintln!("scaffold: {} was not created: {e}", folder.display());
+    }
+}
+
 /// Write the named keys, or with none named what every shift uses, and note the project on the
 /// person's list. Returns one line per file.
 ///
@@ -197,18 +207,12 @@ pub fn scaffold(site: &Site, keys: &[String]) -> Result<Vec<Line>, Refusal> {
             lines.push(write(site, key, Some(template))?);
         }
     }
-    if keys.iter().any(|k| k == "punch-list") {
+    let of_a_shift = keys.iter().any(|k| k == "punch-list");
+    if of_a_shift {
         lines.push(write(site, "shift-log", None)?);
-        if let Some(parent) = site
-            .path("armed")
-            .and_then(|a| a.parent().map(PathBuf::from))
-        {
-            if let Err(e) = fs::create_dir_all(&parent) {
-                eprintln!("scaffold: {} was not created: {e}", parent.display());
-            }
-        }
+        make_runtime_folder(site);
     }
-    if !asked || keys.iter().any(|k| k == "punch-list") {
+    if !asked || of_a_shift {
         if let Err(e) = crate::projects::remember(site.workspace()) {
             eprintln!("{e}");
         }

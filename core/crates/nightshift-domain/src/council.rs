@@ -176,6 +176,61 @@ fn tokens(v: Option<&Value>) -> Result<Option<u64>, ()> {
     }
 }
 
+/// How many answer at once, by its word.
+fn pace_of(v: &Value) -> Option<Pace> {
+    match v.as_str()? {
+        "together" => Some(Pace::Together),
+        "groups" => Some(Pace::Groups),
+        "sequential" => Some(Pace::Sequential),
+        _ => None,
+    }
+}
+
+/// How far a council goes without the owner, by its word.
+fn autonomy_of(v: &Value) -> Option<Autonomy> {
+    match v.as_str()? {
+        "manual" => Some(Autonomy::Manual),
+        "collaborative" => Some(Autonomy::Collaborative),
+        "autonomous" => Some(Autonomy::Autonomous),
+        _ => None,
+    }
+}
+
+/// Who may edit, or what the field that cannot take its value takes.
+fn editing_of(v: &Value) -> Result<Editing, String> {
+    let editors = match v.get("editors") {
+        None | Some(Value::Null) => Vec::new(),
+        some => names(some).ok_or_else(|| takes("editing.editors"))?,
+    };
+    match v.get("mode").and_then(Value::as_str) {
+        Some("one") => Ok(Editing::One(editors.into_iter().next())),
+        Some("named") if editors.is_empty() => Err(takes("editing.editors")),
+        Some("named") => Ok(Editing::Named(editors)),
+        Some("owner") => Ok(Editing::Owner),
+        Some("all") => Ok(Editing::All),
+        _ => Err(takes("editing.mode")),
+    }
+}
+
+/// Who verifies an edit, or what the field that cannot take its value takes.
+fn verifying_of(v: &Value) -> Result<Verifying, String> {
+    match v.get("mode").and_then(Value::as_str) {
+        Some("off") => Ok(Verifying::Off),
+        Some("others") => v
+            .get("count")
+            .and_then(Value::as_u64)
+            .filter(|n| *n > 0)
+            .and_then(|n| usize::try_from(n).ok())
+            .map(Verifying::Others)
+            .ok_or_else(|| takes("verifying.count")),
+        Some("named") => names(v.get("verifiers"))
+            .filter(|n| !n.is_empty())
+            .map(Verifying::Named)
+            .ok_or_else(|| takes("verifying.verifiers")),
+        _ => Err(takes("verifying.mode")),
+    }
+}
+
 impl Settings {
     /// As the contract shapes it.
     #[must_use]
@@ -221,57 +276,11 @@ impl Settings {
                 "context" => next.context = v.as_str().and_then(context_of).ok_or_else(wrong)?,
                 "independentFirst" => next.independent_first = v.as_bool().ok_or_else(wrong)?,
                 "turns" => next.turns = names(Some(v)).ok_or_else(wrong)?,
-                "pace" => {
-                    next.pace = match v.as_str() {
-                        Some("together") => Pace::Together,
-                        Some("groups") => Pace::Groups,
-                        Some("sequential") => Pace::Sequential,
-                        _ => return Err(wrong()),
-                    }
-                }
-                "autonomy" => {
-                    next.autonomy = match v.as_str() {
-                        Some("manual") => Autonomy::Manual,
-                        Some("collaborative") => Autonomy::Collaborative,
-                        Some("autonomous") => Autonomy::Autonomous,
-                        _ => return Err(wrong()),
-                    }
-                }
+                "pace" => next.pace = pace_of(v).ok_or_else(wrong)?,
+                "autonomy" => next.autonomy = autonomy_of(v).ok_or_else(wrong)?,
                 "ownerDecides" => next.owner_decides = names(Some(v)).ok_or_else(wrong)?,
-                "editing" => {
-                    let editors = match v.get("editors") {
-                        None | Some(Value::Null) => Vec::new(),
-                        some => names(some).ok_or_else(|| takes("editing.editors"))?,
-                    };
-                    next.editing = match v.get("mode").and_then(Value::as_str) {
-                        Some("one") => Editing::One(editors.into_iter().next()),
-                        Some("named") if editors.is_empty() => {
-                            return Err(takes("editing.editors"))
-                        }
-                        Some("named") => Editing::Named(editors),
-                        Some("owner") => Editing::Owner,
-                        Some("all") => Editing::All,
-                        _ => return Err(takes("editing.mode")),
-                    }
-                }
-                "verifying" => {
-                    next.verifying = match v.get("mode").and_then(Value::as_str) {
-                        Some("off") => Verifying::Off,
-                        Some("others") => Verifying::Others(
-                            v.get("count")
-                                .and_then(Value::as_u64)
-                                .filter(|n| *n > 0)
-                                .and_then(|n| usize::try_from(n).ok())
-                                .ok_or_else(|| takes("verifying.count"))?,
-                        ),
-                        Some("named") => Verifying::Named(
-                            names(v.get("verifiers"))
-                                .filter(|n| !n.is_empty())
-                                .ok_or_else(|| takes("verifying.verifiers"))?,
-                        ),
-                        _ => return Err(takes("verifying.mode")),
-                    }
-                }
+                "editing" => next.editing = editing_of(v)?,
+                "verifying" => next.verifying = verifying_of(v)?,
                 "warnAtTokens" => next.warn_at_tokens = tokens(Some(v)).map_err(|()| wrong())?,
                 "budgetTokens" => next.budget_tokens = tokens(Some(v)).map_err(|()| wrong())?,
                 _ => return Err(wrong()),

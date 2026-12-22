@@ -89,74 +89,72 @@ fn asked(args: &[String]) -> Result<Asked, u8> {
     Ok(asked)
 }
 
+/// Bring the project's ignore lines up to date, and say whether they changed.
+fn complete_ignores(site: &Site) -> Result<(), u8> {
+    let file = site.name("gitignore");
+    match receipts_ignore::complete(site) {
+        Ok(wrote) => {
+            println!("{} {file}", if wrote { "wrote" } else { "kept" });
+            Ok(())
+        }
+        Err(e) => Err(fail(&format!("{file} was not written: {e}"), 2)),
+    }
+}
+
+/// The project at `project` with its records folder made, in the folder `records` when it names one.
+fn opened(project: &Path, records: Option<&Path>) -> Result<Site, u8> {
+    if !project.is_dir() {
+        return Err(fail(&format!("cannot cd to {}", project.display()), 1));
+    }
+    if let Some(folder) = records {
+        keep_records_in(project, folder)?;
+    }
+    let workspace = control::resolve(project)
+        .map_err(|e| match e {
+            WorkspaceError::Project(_) => fail(&format!("cannot cd to {}", project.display()), 1),
+            e => fail(&e.to_string(), 2),
+        })?
+        .workspace;
+    let site = Site::open(&workspace, super::named_shift()).map_err(|_| {
+        let records =
+            super::records_in(&workspace.display().to_string(), &records_name(&workspace));
+        fail(&format!("cannot create {records}"), 2)
+    })?;
+    setup::ensure_state_dir(&site).map_err(|_| {
+        fail(
+            &format!("cannot create {}", site.state().root().display()),
+            2,
+        )
+    })?;
+    Ok(site)
+}
+
 /// `ns scaffold --project <ws> [--records-folder <folder>] [--list] [<file>...]`. Exit 0 done,
 /// 1 usage, 2 refused.
 pub fn run(args: &[String]) -> u8 {
-    let Asked {
-        project,
-        records,
-        list,
-        receipts,
-        keys,
-    } = match asked(args) {
+    let asked = match asked(args) {
         Ok(asked) => asked,
         Err(code) => return code,
     };
-    if list {
+    if asked.list {
         for (_, file, _) in TEMPLATES {
             println!("{file}");
         }
         return 0;
     }
-    if !project.is_dir() {
-        return fail(&format!("cannot cd to {}", project.display()), 1);
-    }
-    if let Some(folder) = &records {
-        if let Err(code) = keep_records_in(&project, folder) {
+    let site = match opened(&asked.project, asked.records.as_deref()) {
+        Ok(site) => site,
+        Err(code) => return code,
+    };
+    if asked.receipts {
+        if let Err(code) = complete_ignores(&site) {
             return code;
         }
-    }
-    let workspace = match control::resolve(&project) {
-        Ok(r) => r.workspace,
-        Err(WorkspaceError::Project(_)) => {
-            return fail(&format!("cannot cd to {}", project.display()), 1)
-        }
-        Err(e) => return fail(&e.to_string(), 2),
-    };
-    let Ok(site) = Site::open(&workspace, super::named_shift()) else {
-        return fail(
-            &format!(
-                "cannot create {}",
-                super::records_in(&workspace.display().to_string(), &records_name(&workspace))
-            ),
-            2,
-        );
-    };
-    if setup::ensure_state_dir(&site).is_err() {
-        return fail(
-            &format!("cannot create {}", site.state().root().display()),
-            2,
-        );
-    }
-    if receipts {
-        match receipts_ignore::complete(&site) {
-            Ok(wrote) => println!(
-                "{} {}",
-                if wrote { "wrote" } else { "kept" },
-                site.name("gitignore")
-            ),
-            Err(e) => {
-                return fail(
-                    &format!("{} was not written: {e}", site.name("gitignore")),
-                    2,
-                )
-            }
-        }
-        if keys.is_empty() {
+        if asked.keys.is_empty() {
             return 0;
         }
     }
-    match scaffold(&site, &keys) {
+    match scaffold(&site, &asked.keys) {
         Ok(lines) => {
             for l in lines {
                 println!("{l}");

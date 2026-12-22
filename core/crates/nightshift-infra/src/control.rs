@@ -82,6 +82,13 @@ pub enum Left {
     Unseen(String),
 }
 
+/// Whether `pid` names a process a signal may go to: a number, and neither 0 nor the first process.
+fn names_a_process(pid: &str) -> bool {
+    !pid.is_empty()
+        && pid.bytes().all(|b| b.is_ascii_digit())
+        && !pid.parse::<u64>().is_ok_and(|p| p <= 1)
+}
+
 /// Stand the watchman down: `stopped`, or empty when there was none.
 ///
 /// # Errors
@@ -105,10 +112,7 @@ pub fn stop_watchman(site: &Site) -> Result<String, Left> {
         clear();
         return Ok(String::new());
     };
-    if pid.is_empty()
-        || !pid.bytes().all(|b| b.is_ascii_digit())
-        || pid.parse::<u64>().is_ok_and(|p| p <= 1)
-    {
+    if !names_a_process(&pid) {
         clear();
         return Ok(String::new());
     }
@@ -190,39 +194,57 @@ fn place_stop(written: &Path, stop: &Path, reason: &str) -> std::io::Result<bool
     }
 }
 
+/// Write the stop-work order `stop` with its `reason`, unless one stands there already.
+fn order_stop(stop: &Path, reason: &str) {
+    if stop.exists() && !is_link(stop) {
+        return;
+    }
+    if let Err(e) = crate::write::drop_path(stop) {
+        eprintln!("ns: could not remove {}: {e}", stop.display());
+    }
+    if let Err(e) = fs::write(
+        stop,
+        format!("{reason} · {}\n", local_now(Precision::Second)),
+    ) {
+        eprintln!("ns: the agent's stop-work order was not written: {e}");
+    }
+}
+
+/// TERM to the agent's process, said when it cannot be sent.
+fn end_agent(pid: &str) {
+    if !term_group(pid) {
+        eprintln!("ns: the agent's process {pid} could not be signalled");
+    }
+}
+
+/// Stop the worker of an agent without a lease, whose host is none Nightshift knows: its process is
+/// the one its worker recorded.
+fn stop_unleased(site: &Site, agent: &str) -> Result<String, String> {
+    let recorded = |key| crate::agents::worker_result(site, agent, key).unwrap_or_default();
+    let pid = recorded("pid");
+    if pid.is_empty() || crate::hosts::known(&recorded("host")) {
+        return Ok("absent".into());
+    }
+    if crate::process::hidden(&pid, "") {
+        return Err("unverified".into());
+    }
+    if crate::process::pid_alive(&pid) != Alive::Yes {
+        return Ok("absent".into());
+    }
+    end_agent(&pid);
+    Ok("stopped".into())
+}
+
 /// Stop an agent's worker: `stopped`, `absent`, or `Err` when it cannot be verified.
 ///
 /// # Errors
 /// The recorded worker could not be shown to be the agent's.
 pub fn agent_stop(site: &Site, agent: &str, reason: &str) -> Result<String, String> {
     let one = site.for_shift(agent);
-    let stop = one.path("stop").ok_or("no stop path")?;
-    if !stop.exists() || is_link(&stop) {
-        if let Err(e) = crate::write::drop_path(&stop) {
-            eprintln!("ns: could not remove {}: {e}", stop.display());
-        }
-        if let Err(e) = fs::write(
-            &stop,
-            format!("{reason} · {}\n", local_now(Precision::Second)),
-        ) {
-            eprintln!("ns: the agent's stop-work order was not written: {e}");
-        }
-    }
+    order_stop(&one.path("stop").ok_or("no stop path")?, reason);
     let lease = crate::lease::load(&one).filter(|l| !l.pid.is_empty());
     let Some(lease) = lease else {
-        let pid = crate::agents::worker_result(site, agent, "pid").unwrap_or_default();
-        let host = crate::agents::worker_result(site, agent, "host").unwrap_or_default();
-        let own = !pid.is_empty() && !crate::hosts::known(&host);
-        if own && crate::process::hidden(&pid, "") {
-            return Err("unverified".into());
-        }
-        if own && crate::process::pid_alive(&pid) == Alive::Yes {
-            if !term_group(&pid) {
-                eprintln!("ns: the agent's process {pid} could not be signalled");
-            }
-            return Ok("stopped".into());
-        }
-        return Ok("absent".into());
+        return stop_unleased(site, agent);
     };
     if crate::process::hidden(&lease.pid, &lease.start) {
         return Err("unverified".into());
@@ -232,12 +254,7 @@ pub fn agent_stop(site: &Site, agent: &str, reason: &str) -> Result<String, Stri
         Alive::Yes => {}
         _ => return Err("unverified".into()),
     }
-    if !term_group(&lease.pid) {
-        eprintln!(
-            "ns: the agent's process {} could not be signalled",
-            lease.pid
-        );
-    }
+    end_agent(&lease.pid);
     Ok("stopped".into())
 }
 

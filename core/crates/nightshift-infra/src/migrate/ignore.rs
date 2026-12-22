@@ -35,6 +35,17 @@ pub(super) struct Swap {
     pub(super) keep: bool,
 }
 
+impl Swap {
+    /// The record of this swap in the ignore file `file`.
+    fn record(&self, file: &str) -> Record {
+        if self.keep {
+            Record::Ignore(file.to_owned(), self.new.clone())
+        } else {
+            Record::Line(file.to_owned(), self.old.clone(), self.new.clone())
+        }
+    }
+}
+
 /// Whether `text` holds every record out of Git for an apply under way.
 pub(super) fn held(text: &str) -> bool {
     text.lines().any(|l| l == HOLD[0])
@@ -166,22 +177,20 @@ impl Plan<'_> {
         if kept && swaps.iter().any(|s| s.keep) {
             add.push(CARRIED.to_owned());
         }
-        if !(map.is_empty() && new.is_empty()) && self.git_reads(&placed.repo) {
-            match exposed(&placed, &text, &swapped(&text, &swaps, &add)) {
-                Ok(lines) => add.extend(lines),
-                Err(why) if !placed.repo.online => out.push(Record::Note(format!(
-                    "Git could not check which records {file} keeps private, so only the lines that name a moved folder changed: {why}"
-                ))),
-                Err(why) => return Err(why),
-            }
+        let changes = !(map.is_empty() && new.is_empty());
+        let shown = if changes && self.git_reads(&placed.repo) {
+            exposed(&placed, &text, &swapped(&text, &swaps, &add))
+        } else {
+            Ok(Vec::new())
+        };
+        match shown {
+            Ok(lines) => add.extend(lines),
+            Err(why) if !placed.repo.online => out.push(Record::Note(format!(
+                "Git could not check which records {file} keeps private, so only the lines that name a moved folder changed: {why}"
+            ))),
+            Err(why) => return Err(why),
         }
-        for s in &swaps {
-            out.push(if s.keep {
-                Record::Ignore(file.clone(), s.new.clone())
-            } else {
-                Record::Line(file.clone(), s.old.clone(), s.new.clone())
-            });
-        }
+        out.extend(swaps.iter().map(|s| s.record(&file)));
         out.extend(add.iter().map(|l| Record::Ignore(file.clone(), l.clone())));
         Ok((!swaps.is_empty() || !add.is_empty()).then_some(Step::Ignore { file, swaps, add }))
     }

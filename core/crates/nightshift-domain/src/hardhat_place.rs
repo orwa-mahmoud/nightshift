@@ -36,6 +36,16 @@ struct Sign {
     escaped: bool,
 }
 
+/// The character a sign stands for: the one behind its backslash, or its own. On Windows a
+/// backslash stands between two folders.
+fn sign_of(c: char, escaped: Option<char>) -> char {
+    match escaped {
+        Some(c) => c,
+        None if cfg!(windows) && c == '\\' => '/',
+        None => c,
+    }
+}
+
 /// The characters of `text` without the quotes around them and the backslashes in front of them. A
 /// quote that is never closed is a character like any other.
 fn signs(text: &str) -> Vec<Sign> {
@@ -56,18 +66,18 @@ fn signs(text: &str) -> Vec<Sign> {
         // On Windows a backslash stands between two folders.
         let escapes = c == '\\' && !cfg!(windows) && quote != Some('\'');
         let next = all.get(i + 1).filter(|_| escapes).map(|(_, next)| *next);
-        let to = begins(i + if next.is_some() { 2 } else { 1 });
+        let after = i + 1 + usize::from(next.is_some());
         // A line that goes on in the next is one line.
         if next != Some('\n') {
             out.push(Sign {
-                c: next.unwrap_or(if cfg!(windows) && c == '\\' { '/' } else { c }),
+                c: sign_of(c, next),
                 from,
-                to,
+                to: begins(after),
                 quoted: quote.is_some(),
                 escaped: next.is_some(),
             });
         }
-        i += if next.is_some() { 2 } else { 1 };
+        i = after;
     }
     out
 }
@@ -256,9 +266,10 @@ impl<'a> Scan<'a> {
                 now = once_each(now);
                 all.push((i, now.clone()));
             }
-            if sign.c == '(' && !sign.quoted {
+            let bracket = (!sign.quoted).then_some(sign.c);
+            if bracket == Some('(') {
                 outer.push(now.clone());
-            } else if sign.c == ')' && !sign.quoted {
+            } else if bracket == Some(')') {
                 if let Some(back) = outer.pop().filter(|back| *back != now) {
                     now = back;
                     all.push((next, now.clone()));

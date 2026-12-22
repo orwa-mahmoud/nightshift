@@ -376,22 +376,20 @@ fn shift_receipt_template(site: &Site, unheld: &mut Vec<String>) -> (String, &'s
 /// large evidence goes when the item or the shift asks for evidence.
 fn receipt_sections(site: &Site, label: &str) -> String {
     let base = receipt_paths::base(site, label, None);
-    let folder_for = || format!("{}/{base}/", site.name("receipts"));
     let block = punch::item_text(&crate::punch_file::text(site), Some(label));
     let asked = block
         .as_deref()
         .and_then(|b| bullet(b, "Evidence"))
         .is_some();
-    let mut shift_default = String::new();
-    let folder = if asked {
-        folder_for()
+    let shift_default = if asked {
+        String::new()
     } else {
-        shift_default = receipts(site, "evidence.default");
-        if shift_default.is_empty() {
-            String::new()
-        } else {
-            folder_for()
-        }
+        receipts(site, "evidence.default")
+    };
+    let folder = if asked || !shift_default.is_empty() {
+        format!("{}/{base}/", site.name("receipts"))
+    } else {
+        String::new()
     };
     let named = block
         .as_deref()
@@ -420,18 +418,20 @@ fn receipt_sections(site: &Site, label: &str) -> String {
             unheld.join(" and ")
         );
     }
-    if template.is_empty() {
-        if folder.is_empty() {
+    match (template.is_empty(), folder.is_empty()) {
+        (true, true) => {
             out.push_str("sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Check it yourself · Outputs · Parked decisions and snags.");
             return out;
         }
-        out.push_str("sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Evidence · Check it yourself · Outputs · Parked decisions and snags");
-    } else {
-        nightshift_domain::put!(out, "follow {whose} at {template}");
-        if folder.is_empty() {
+        (true, false) => out.push_str("sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Evidence · Check it yourself · Outputs · Parked decisions and snags"),
+        (false, true) => {
+            nightshift_domain::put!(out, "follow {whose} at {template}");
             return out;
         }
-        out.push_str(", linking the evidence wherever that template puts it");
+        (false, false) => nightshift_domain::put!(
+            out,
+            "follow {whose} at {template}, linking the evidence wherever that template puts it"
+        ),
     }
     if !shift_default.is_empty() {
         nightshift_domain::put!(

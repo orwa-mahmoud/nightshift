@@ -880,16 +880,17 @@ fn file(site: &Site, o: &Opts) -> Result<(), u8> {
     }
     rebuild(site);
     let t = target(site, &date, rotate, begun.as_ref())?;
-    if rotate {
-        if let Err(why) = nightshift_infra::resources::release_all(site, &run) {
-            eprintln!("{VERB}: {why}");
-        }
+    let released = if rotate {
+        nightshift_infra::resources::release_all(site, &run)
+    } else {
+        Ok(())
+    };
+    if let Err(why) = released {
+        eprintln!("{VERB}: {why}");
     }
     let whole = whole_shift(site, &run, &t, begun.as_ref(), &date);
-    if rotate {
-        if let Some(whole) = whole {
-            return file_whole(&whole, &t, o);
-        }
+    if let Some(whole) = whole.filter(|_| rotate) {
+        return file_whole(&whole, &t, o);
     }
     file_closed(site, o, (&run, &date, rotate), &t)?;
     // One that is armed no more and has nothing left to do waits for the same.

@@ -61,6 +61,16 @@ impl Args {
     }
 }
 
+/// The scope `--scope` names.
+fn scope_of(value: &str) -> Result<Holds, String> {
+    match value {
+        "shift" => Ok(Holds::Now(Scope::Shift)),
+        "project" => Ok(Holds::Now(Scope::Project)),
+        "plan" => Ok(Holds::Plan),
+        _ => Err("--scope is shift, plan or project".to_owned()),
+    }
+}
+
 fn parse(args: &[String]) -> Result<Args, String> {
     let mut a = Args::default();
     let mut rest = args.iter();
@@ -73,14 +83,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
                     "--project" => a.project = Some(value.into()),
                     "--shift" => value.clone_into(&mut a.shift),
                     "--plan" => value.trim().clone_into(&mut a.plan),
-                    _ => {
-                        a.scope = Some(match value.as_str() {
-                            "shift" => Holds::Now(Scope::Shift),
-                            "project" => Holds::Now(Scope::Project),
-                            "plan" => Holds::Plan,
-                            _ => return Err("--scope is shift, plan or project".to_owned()),
-                        });
-                    }
+                    _ => a.scope = Some(scope_of(value)?),
                 }
             }
             flag if flag.starts_with("--") => return Err(format!("unknown argument: {flag}")),

@@ -469,6 +469,31 @@ impl Following {
         })
     }
 
+    /// Whether a change is to the project list, or to a records folder that went or that a project
+    /// waits for, so the projects are to be read again.
+    fn moves_projects(list: &Watched, list_file: Option<&Path>, changed: &[PathBuf]) -> bool {
+        let is_list = |p: &PathBuf| {
+            list_file.is_some_and(|f| {
+                p.file_name() == f.file_name() && p.parent() == list.list_folder.as_deref()
+            })
+        };
+        changed.iter().any(is_list)
+            || one_waits(list)
+            || list.ready.iter().any(|(_, state)| changed.contains(state))
+    }
+
+    /// Reads again what a change to the person's own files brings: their schedules, and their
+    /// characters.
+    fn reload_own(shared: &Shared, list: &Watched, changed: &[PathBuf]) {
+        let schedules = list.person.as_ref();
+        if schedules.is_some_and(|person| changed.iter().any(|p| p.starts_with(person))) {
+            reload_schedules(shared);
+        }
+        if list.app.is_some() && changed.iter().any(|p| p.parent() == list.app.as_deref()) {
+            look_at_characters(shared);
+        }
+    }
+
     /// Sends what each change brings until the notifications end.
     fn follow(self, shared: &Shared) {
         let Self {
@@ -485,27 +510,12 @@ impl Following {
         }
         while let Some(paths) = batch(&changes) {
             let changed = real_paths(&paths);
-            let list_touched = list_file.as_ref().is_some_and(|f| {
-                changed.iter().any(|p| {
-                    p.file_name() == f.file_name() && p.parent() == list.list_folder.as_deref()
-                })
-            });
-            // A records folder that went, or came to a project that waits for it, moved.
-            let moved =
-                one_waits(&list) || list.ready.iter().any(|(_, state)| changed.contains(state));
-            if (list_touched || moved) && read_projects(&mut list) {
+            if Self::moves_projects(&list, list_file.as_deref(), &changed)
+                && read_projects(&mut list)
+            {
                 projects_changed(shared, &list, &mut sent);
             }
-            if list
-                .person
-                .as_ref()
-                .is_some_and(|person| changed.iter().any(|p| p.starts_with(person)))
-            {
-                reload_schedules(shared);
-            }
-            if list.app.is_some() && changed.iter().any(|p| p.parent() == list.app.as_deref()) {
-                look_at_characters(shared);
-            }
+            Self::reload_own(shared, &list, &changed);
             for (p, state) in &list.ready {
                 project_changes(
                     shared,

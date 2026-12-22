@@ -201,13 +201,12 @@ pub fn lease_metadata_only(cmd: &str, cwd: &str, ns: &str, run_rel: Option<&str>
             .filter_map(|after| after.split_whitespace().next())
             .any(named)
     };
+    let enters = |seg: &str| {
+        ["cd ", "pushd "].iter().any(|v| seg.starts_with(v)) && in_state_dir(seg, cwd, ns)
+    };
     let split = re(r"[&;]|\|\|").replace_all(cmd, "\n").into_owned();
     let mut in_ns = false;
-    for seg in split.lines() {
-        let seg = seg.trim();
-        if seg.is_empty() {
-            continue;
-        }
+    for seg in split.lines().map(str::trim).filter(|seg| !seg.is_empty()) {
         let probe = if in_ns {
             format!("{STATE_FOLDER}/{seg}")
         } else {
@@ -216,9 +215,7 @@ pub fn lease_metadata_only(cmd: &str, cwd: &str, ns: &str, run_rel: Option<&str>
         if named(&probe) && (!lists_or_tests(seg) || written(seg)) {
             return false;
         }
-        if (seg.starts_with("cd ") || seg.starts_with("pushd ")) && in_state_dir(seg, cwd, ns) {
-            in_ns = true;
-        }
+        in_ns |= enters(seg);
     }
     true
 }

@@ -243,6 +243,33 @@ pub fn run(args: &[String]) -> u8 {
     }
 }
 
+/// `ns help`: every verb with what it does, then those that say nothing more of themselves.
+fn print_help(host: &str) {
+    println!("ns <verb> [args…] — host {host}\n");
+    let mut plain = Vec::new();
+    for name in verbs::commands() {
+        let about = verbs::about(name);
+        if about.is_empty() {
+            plain.push(name);
+        } else {
+            println!("  {name:<22}{about}");
+        }
+    }
+    println!("\nns <verb> --help says how to use one. These say nothing more of themselves:\n");
+    for name in plain {
+        println!("  {name}");
+    }
+}
+
+/// Whether the install at `root` belongs to another host than `host`, for a verb that writes.
+fn is_foreign(verb: &str, root: &Path, host: &str) -> bool {
+    if READ_ONLY.contains(&verb) {
+        return false;
+    }
+    let owner = hosts::installing_host(root);
+    owner != "any" && owner != host
+}
+
 fn dispatched(args: &[String]) -> u8 {
     let Some((verb, rest)) = args.split_first() else {
         eprintln!("ns: usage: ns <verb> [args…] — run ns help for this host's verbs");
@@ -250,12 +277,9 @@ fn dispatched(args: &[String]) -> u8 {
     };
     let root = nightshift_infra::plugin::root().unwrap_or_default();
     let host = hosts::env_host();
-    if !READ_ONLY.contains(&verb.as_str()) {
-        let owner = hosts::installing_host(&root);
-        if owner != "any" && owner != host {
-            print!("{}", hosts::ownership_refusal(&root, &host));
-            return 2;
-        }
+    if is_foreign(verb, &root, &host) {
+        print!("{}", hosts::ownership_refusal(&root, &host));
+        return 2;
     }
     if let Some(line) = verbs::replaced::line(verb, rest) {
         eprintln!("{line}");
@@ -268,22 +292,7 @@ fn dispatched(args: &[String]) -> u8 {
     };
     match verb.as_str() {
         "help" => {
-            println!("ns <verb> [args…] — host {host}\n");
-            let mut plain = Vec::new();
-            for name in verbs::commands() {
-                let about = verbs::about(name);
-                if about.is_empty() {
-                    plain.push(name);
-                } else {
-                    println!("  {name:<22}{about}");
-                }
-            }
-            println!(
-                "\nns <verb> --help says how to use one. These say nothing more of themselves:\n"
-            );
-            for name in plain {
-                println!("  {name}");
-            }
+            print_help(&host);
             return 0;
         }
         "bind" => {

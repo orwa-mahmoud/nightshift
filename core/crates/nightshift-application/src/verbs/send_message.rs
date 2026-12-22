@@ -16,8 +16,9 @@ fn fail(message: &str) -> u8 {
     1
 }
 
-/// `ns send-message --project DIR [--shift NAME] [--text TEXT]`.
-pub fn run(args: &[String]) -> u8 {
+/// What `ns send-message` was asked: the project, the shift when one is named, and the message
+/// when it is not to be read from stdin.
+fn asked(args: &[String]) -> Result<(PathBuf, String, Option<String>), u8> {
     let mut project: PathBuf = super::host_project();
     let (mut run, mut text) = (String::new(), None);
     let mut i = 0;
@@ -25,7 +26,7 @@ pub fn run(args: &[String]) -> u8 {
         match args[i].as_str() {
             a @ ("--project" | "--shift" | "--text") => {
                 let Some(v) = args.get(i + 1) else {
-                    return fail(&format!("{a} needs a value"));
+                    return Err(fail(&format!("{a} needs a value")));
                 };
                 match a {
                     "--project" => project = v.into(),
@@ -36,11 +37,20 @@ pub fn run(args: &[String]) -> u8 {
             }
             "-h" | "--help" => {
                 print!("{USAGE}");
-                return 1;
+                return Err(1);
             }
-            other => return fail(&format!("unknown argument: {other}")),
+            other => return Err(fail(&format!("unknown argument: {other}"))),
         }
     }
+    Ok((project, run, text))
+}
+
+/// `ns send-message --project DIR [--shift NAME] [--text TEXT]`.
+pub fn run(args: &[String]) -> u8 {
+    let (project, run, text) = match asked(args) {
+        Ok(asked) => asked,
+        Err(code) => return code,
+    };
     let text = if let Some(t) = text {
         t
     } else {

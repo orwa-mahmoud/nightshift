@@ -1,6 +1,7 @@
 //! `ns time-states`: where a shift's time went, per item and worker, with the shift's totals.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use crate::ports::Events as _;
 use nightshift_domain::time_states::{self, Claim, State, Stretch};
@@ -54,15 +55,15 @@ fn local(at: i64) -> String {
     local_time(at, Precision::Second).unwrap_or_else(|| at.to_string())
 }
 
-/// `ns time-states [--project DIR] [--shift NAME]`.
-pub fn run(args: &[String]) -> u8 {
+/// What `ns time-states` was asked: the project and the shift.
+fn asked(args: &[String]) -> Result<(PathBuf, Option<String>), u8> {
     let (mut project, mut named) = (super::default_project(), super::named_shift());
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             a @ ("--project" | "--shift") => {
                 let Some(v) = args.get(i + 1) else {
-                    return fail(&format!("{a} needs a value"));
+                    return Err(fail(&format!("{a} needs a value")));
                 };
                 if a == "--project" {
                     project = v.into();
@@ -73,11 +74,20 @@ pub fn run(args: &[String]) -> u8 {
             }
             "-h" | "--help" => {
                 print!("{USAGE}");
-                return 1;
+                return Err(1);
             }
-            other => return fail(&format!("unknown argument: {other}")),
+            other => return Err(fail(&format!("unknown argument: {other}"))),
         }
     }
+    Ok((project, named))
+}
+
+/// `ns time-states [--project DIR] [--shift NAME]`.
+pub fn run(args: &[String]) -> u8 {
+    let (project, named) = match asked(args) {
+        Ok(asked) => asked,
+        Err(code) => return code,
+    };
     let Ok(host) = nightshift_infra::paths::resolved(&project) else {
         return fail(&format!("cannot cd to {}", project.display()));
     };

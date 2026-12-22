@@ -80,62 +80,11 @@ impl Councils {
             return None;
         };
         self.keep(id);
-        let heard = self.chat.watch(&session);
-        let mut why = None;
-        let reply = match self.chat.send(&session, &text) {
-            Ok(()) => match heard.recv() {
-                Ok("done") => self.chat.last_reply(&session).ok(),
-                Ok(outcome) => {
-                    eprintln!("ns ui: council {id}: {participant}'s turn ended {outcome}");
-                    None
-                }
-                Err(e) => {
-                    eprintln!("ns ui: council {id}: {participant}'s turn was not heard: {e}");
-                    None
-                }
-            },
-            Err(e) => {
-                eprintln!("ns ui: council {id}: {participant} could not be asked: {e:?}");
-                if let ChatError::Invalid(said) = e {
-                    why = Some(said);
-                }
-                None
-            }
-        };
-        let reply = reply.filter(|r| !r.trim().is_empty());
+        let (reply, why) = self.heard(id, participant, &session, &text);
         if let (None, Some(told)) = (&reply, told) {
             self.unanswered(id, participant, told, why);
         }
-        let used = self.chat.used_tokens(&session);
-        let crossed = self
-            .with_council(id, |l| {
-                l.answering.remove(participant);
-                self.freed.notify_all();
-                let settings = l.council.settings.clone();
-                let m = l
-                    .council
-                    .members
-                    .iter_mut()
-                    .find(|m| m.p.id == participant)
-                    .ok_or_else(|| CouncilError::Unknown(participant.to_owned()))?;
-                m.used = used.or(m.used);
-                let check = m
-                    .used
-                    .and_then(|t| {
-                        domain::usage_check(t, &settings, m.warned).map(|budget| (t, budget))
-                    })
-                    .filter(|(_, budget)| !(*budget && m.spent));
-                if let Some((_, budget)) = check {
-                    if budget {
-                        m.spent = true;
-                    } else {
-                        m.warned = true;
-                    }
-                }
-                Ok(check)
-            })
-            .ok()
-            .flatten();
+        let crossed = self.weighed(id, participant, self.chat.used_tokens(&session));
         if let Some((tokens, budget)) = crossed {
             self.record(
                 id,
@@ -149,6 +98,69 @@ impl Councils {
             self.keep(id);
         }
         reply
+    }
+
+    /// What `participant` replies to `text`, or `None` with why it could not be asked, when that
+    /// is something a person reads.
+    fn heard(
+        &self,
+        id: &str,
+        participant: &str,
+        session: &str,
+        text: &str,
+    ) -> (Option<String>, Option<String>) {
+        let heard = self.chat.watch(session);
+        if let Err(e) = self.chat.send(session, text) {
+            eprintln!("ns ui: council {id}: {participant} could not be asked: {e:?}");
+            let why = match e {
+                ChatError::Invalid(said) => Some(said),
+                _ => None,
+            };
+            return (None, why);
+        }
+        let reply = match heard.recv() {
+            Ok("done") => self.chat.last_reply(session).ok(),
+            Ok(outcome) => {
+                eprintln!("ns ui: council {id}: {participant}'s turn ended {outcome}");
+                None
+            }
+            Err(e) => {
+                eprintln!("ns ui: council {id}: {participant}'s turn was not heard: {e}");
+                None
+            }
+        };
+        (reply.filter(|r| !r.trim().is_empty()), None)
+    }
+
+    /// Ends `participant`'s turn with the tokens it has `used`: the figure that crossed a limit
+    /// for the first time, and whether that limit is its budget.
+    fn weighed(&self, id: &str, participant: &str, used: Option<u64>) -> Option<(u64, bool)> {
+        self.with_council(id, |l| {
+            l.answering.remove(participant);
+            self.freed.notify_all();
+            let settings = l.council.settings.clone();
+            let m = l
+                .council
+                .members
+                .iter_mut()
+                .find(|m| m.p.id == participant)
+                .ok_or_else(|| CouncilError::Unknown(participant.to_owned()))?;
+            m.used = used.or(m.used);
+            let check = m
+                .used
+                .and_then(|t| domain::usage_check(t, &settings, m.warned).map(|budget| (t, budget)))
+                .filter(|(_, budget)| !(*budget && m.spent));
+            if let Some((_, budget)) = check {
+                if budget {
+                    m.spent = true;
+                } else {
+                    m.warned = true;
+                }
+            }
+            Ok(check)
+        })
+        .ok()
+        .flatten()
     }
 
     /// Keep that `participant` was asked and gave no answer, unless it left or its round was
