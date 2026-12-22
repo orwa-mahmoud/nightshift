@@ -69,11 +69,11 @@ const PREVIEW: RetentionPreview = {
   problems: [],
   candidates: [OLD_SHIFT, OLD_LOG],
   protected: [
-    { path: `${ROOT}/.nightshift/archive/2026-08-01`, category: "filedShifts", why: "signed", detail: "approval of item 37 by its signer" },
-    { path: `${ROOT}/.nightshift/shifts/night`, category: "receipts", why: "active", detail: "" },
+    { path: `${ROOT}/.nightshift/archive/2026-08-01`, category: "filedShifts", why: "signed", detail: "a sentence this app has no wording for", words: { key: "fromALaterCore", values: {} } },
+    { path: `${ROOT}/.nightshift/shifts/night`, category: "receipts", why: "active", detail: "it holds open work", words: { key: "keptOpenWork", values: {} } },
   ],
   excluded: [],
-  skipped: [{ path: `${ROOT}/.nightshift/archive/not-a-shift`, reason: "it holds no filed shift" }],
+  skipped: [{ path: `${ROOT}/.nightshift/archive/not-a-shift`, reason: "a link: retention never follows one", words: { key: "unreadLink", values: {} } }],
   missing: [
     { from: `${ROOT}/.nightshift/history/index.md`, to: `${ROOT}/.nightshift/archive/2026-06-01`, expiredOn: "2026-11-02" },
     { from: `${ROOT}/.nightshift/history/index.md`, to: `${ROOT}/.nightshift/archive/2026-06-09/evidence.png`, expiredOn: null },
@@ -85,7 +85,7 @@ const APPLIED: RetentionApplied = {
     { path: OLD_SHIFT.path, bytes: OLD_SHIFT.bytes, missing: false },
     { path: `${ROOT}/.nightshift/archive/2026-09-02/evidence.png`, bytes: 0, missing: true },
   ],
-  skipped: [{ path: OLD_LOG.path, reason: "it changed after the preview" }],
+  skipped: [{ path: OLD_LOG.path, reason: "it changed since the preview", words: { key: "leftChanged", values: {} } }],
   failed: [],
 };
 
@@ -166,9 +166,10 @@ describe("Retention", () => {
     start();
     const kept = await screen.findAllByTestId("retention-protected");
     expect(within(kept[0] ?? document.body).getByText("It is needed to verify a signed action.")).toBeInTheDocument();
-    expect(within(kept[0] ?? document.body).getByText("approval of item 37 by its signer")).toBeInTheDocument();
+    expect(within(kept[0] ?? document.body).getByText("a sentence this app has no wording for")).toBeInTheDocument();
     expect(within(kept[1] ?? document.body).getByText("It belongs to an active shift.")).toBeInTheDocument();
-    expect(within(screen.getByTestId("retention-unread")).getByText("it holds no filed shift")).toBeInTheDocument();
+    expect(within(kept[1] ?? document.body).getByText("It holds open work.")).toBeInTheDocument();
+    expect(within(screen.getByTestId("retention-unread")).getByText("It is a link, and links are never followed.")).toBeInTheDocument();
     expect(screen.getAllByTestId("retention-missing").map((row) => within(row).getByText(/Expired by|Missing/).textContent)).toEqual([`Expired by retention on ${leftToRight("2026-11-02")}.`, "Missing: retention never expired it."]);
     await userEvent.click(screen.getByRole("button", { name: "Approve all" }));
     await userEvent.click(screen.getByRole("button", { name: "Remove approved" }));
@@ -180,7 +181,7 @@ describe("Retention", () => {
     expect(screen.getAllByTestId("retention-removed").map((row) => within(row).getByText(/Expired|Already missing/).textContent)).toEqual(["Expired", "Already missing"]);
     const skip = within(screen.getByTestId("retention-skipped"));
     expect(skip.getByText(".nightshift/scheduled.log")).toBeInTheDocument();
-    expect(skip.getByText("it changed after the preview")).toBeInTheDocument();
+    expect(skip.getByText(/^It changed after the list was shown/)).toBeInTheDocument();
   });
 
   it("removes nothing while a shift is armed", async () => {

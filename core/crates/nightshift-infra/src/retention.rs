@@ -25,6 +25,7 @@ use nightshift_domain::rules::{Kind, Row};
 use serde_json::Value;
 
 use crate::lock::PidLock;
+use crate::said::{said, Said};
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
 
@@ -38,6 +39,9 @@ use protect::judge;
 pub use apply::{apply, Applied, Refused};
 pub use archive::{export, restore, Exported, Restored};
 use records::{records, target_records, Action, Records};
+
+/// A path retention left as it was, and why.
+pub type Left = (String, Said);
 
 const DAY_SECONDS: i64 = 86_400;
 /// The file inside an export that names each item it holds: its path, category and fingerprint.
@@ -668,7 +672,7 @@ fn index_names(site: &Site) -> BTreeSet<String> {
 /// What the archive root and the categories hold.
 struct Found {
     units: Vec<Unit>,
-    skipped: Vec<(String, String)>,
+    skipped: Vec<Left>,
     /// The archive root under the state folder, when it resolves.
     archive: Option<String>,
 }
@@ -724,23 +728,28 @@ fn find(site: &Site) -> Found {
         let dir = root.join(&name);
         let rel = rel_of(ns, &dir).unwrap_or_default();
         if name.chars().any(char::is_control) {
-            found
-                .skipped
-                .push((rel, "its name holds a control character".into()));
+            found.skipped.push((
+                rel,
+                said!("unreadControl", "its name holds a control character"),
+            ));
             continue;
         }
         let meta = fs::symlink_metadata(&dir);
         if meta.as_ref().is_ok_and(|m| m.file_type().is_symlink()) {
-            found
-                .skipped
-                .push((rel, "a link: retention never follows one".into()));
+            found.skipped.push((
+                rel,
+                said!("unreadLink", "a link: retention never follows one"),
+            ));
             continue;
         }
         if !is_plain_folder(&dir) {
             if !indexes.contains(&name) {
                 found.skipped.push((
                     rel,
-                    "a file, not a filed shift: retention leaves it to the owner".into(),
+                    said!(
+                        "unreadFile",
+                        "a file, not a filed shift: retention leaves it to the owner"
+                    ),
                 ));
             }
             continue;
@@ -752,7 +761,10 @@ fn find(site: &Site) -> Found {
         if !filed_name(&dir, &name) {
             found.skipped.push((
                 rel,
-                "its name is not one a shift is filed as, and no shift claimed it".into(),
+                said!(
+                    "unreadUnclaimed",
+                    "its name is not one a shift is filed as, and no shift claimed it"
+                ),
             ));
             continue;
         }
@@ -898,7 +910,7 @@ pub enum Standing {
     /// A policy expires it, and retention keeps it.
     Protected {
         why: Why,
-        detail: String,
+        detail: Said,
         rules: Vec<String>,
     },
     /// It is inside a filed shift that is a candidate, and goes with it.
@@ -1014,7 +1026,7 @@ pub struct Preview {
     pub armed: Option<String>,
     pub archive: Option<String>,
     pub judged: Vec<Judged>,
-    pub skipped: Vec<(String, String)>,
+    pub skipped: Vec<Left>,
     pub missing: Vec<Missing>,
     pub repos: Vec<Repo>,
     /// The export holding each item, by path and fingerprint.

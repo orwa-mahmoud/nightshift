@@ -7,6 +7,7 @@ import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useProjectShifts } from "@shared/decisions/ask-owner";
 import { InlineText } from "@shared/markdown/InlineText";
+import { useLeftReason } from "@shared/records/left-reason";
 import { Dialog } from "@shared/ui/Dialog";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
@@ -29,6 +30,7 @@ const below = (candidate: RetentionCandidate, file: string): string => `${folder
 const Original = ({ summary, preview, chosen, onChoose }: Readonly<{ summary: DeliverySummary; preview: RetentionPreview; chosen: readonly string[]; onChoose: (path: string, on: boolean) => void }>) => {
   const { t } = useTranslation(NAMESPACES.history);
   const { t: tHealth } = useTranslation(NAMESPACES.health);
+  const reasonOf = useLeftReason();
   const ofFolder = ({ path }: { readonly path: string }) => folderOf(path) === summary.folder;
   const candidate = preview.candidates.find(ofFolder);
   const title = <InlineText text={summary.title === "" ? summary.folder : summary.title} />;
@@ -56,7 +58,7 @@ const Original = ({ summary, preview, chosen, onChoose }: Readonly<{ summary: De
       )}
       {summary.missing.length === 0 && kept !== undefined && kept.detail !== "" && (
         <Text size="xs" c="dimmed" dir="auto" style={{ overflowWrap: "anywhere" }}>
-          {kept.detail}
+          {reasonOf(kept.words, kept.detail)}
         </Text>
       )}
     </Stack>
@@ -95,18 +97,19 @@ const RunningShift = ({ projectId, shiftId }: Readonly<{ projectId: string; shif
 /** What a deletion did: each folder that went, and each left with why. */
 const Outcome = ({ applied }: Readonly<{ applied: RetentionApplied }>) => {
   const { t } = useTranslation(NAMESPACES.history);
-  const left = [...applied.skipped, ...applied.failed.map(({ path, error }) => ({ path, reason: error }))];
+  const reasonOf = useLeftReason();
+  const left = [...applied.skipped, ...applied.failed.map(({ path, error, words }) => ({ path, reason: error, words }))];
   return (
     <Alert color={left.length === 0 ? "teal" : "orange"} variant="light" role="status" data-testid="originals-outcome">
       {applied.removed.length > 0 && <Text size="sm">{t("originals.removed")}</Text>}
       <List size="sm">{applied.removed.map(({ path }) => <List.Item key={path}><bdi>{folderOf(path)}</bdi></List.Item>)}</List>
       {left.length > 0 && <Text size="sm">{t("originals.skipped")}</Text>}
       <List size="sm">
-        {left.map(({ path, reason }) => (
+        {left.map(({ path, reason, words }) => (
           <List.Item key={path}>
             <bdi>{folderOf(path)}</bdi>
             <Text size="xs" c="dimmed" dir="auto" style={{ overflowWrap: "anywhere" }}>
-              {reason}
+              {reasonOf(words, reason)}
             </Text>
           </List.Item>
         ))}

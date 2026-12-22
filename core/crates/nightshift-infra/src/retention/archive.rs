@@ -10,8 +10,9 @@ use std::process::{Command, Stdio};
 use nightshift_domain::retention::{self as rules, LogLine, Logged, MANIFEST_FILE};
 
 use super::apply::{append_log, line};
-use super::{inside, rel_of, walk, Unit, ITEMS_FILE};
+use super::{inside, rel_of, walk, Left, Unit, ITEMS_FILE};
 use crate::lock::PidLock;
+use crate::said::said;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 
@@ -22,7 +23,7 @@ pub struct Exported {
     pub files: usize,
     /// The items it holds, by path under the state folder.
     pub items: Vec<String>,
-    pub skipped: Vec<(String, String)>,
+    pub skipped: Vec<Left>,
 }
 
 fn tar(args: &[&std::ffi::OsStr]) -> Result<(), String> {
@@ -176,7 +177,11 @@ pub fn export(
         if let Some(l) = u.links.first() {
             done.skipped.push((
                 u.rel.clone(),
-                format!("it holds the link {l}, which an export never carries"),
+                said!(
+                    "leftHoldsLink",
+                    "it holds the link {link}, which an export never carries",
+                    link = l
+                ),
             ));
             continue;
         }
@@ -243,7 +248,7 @@ pub struct Restored {
     pub archive: String,
     pub files: usize,
     pub restored: Vec<String>,
-    pub skipped: Vec<(String, String)>,
+    pub skipped: Vec<Left>,
 }
 
 /// Put an export back into this workspace's state folder: the whole archive is read and checked
@@ -333,17 +338,20 @@ fn restore_file(
     let dest = ns.join(rel);
     if let Ok(have) = fs::read(&dest) {
         let why = if rules::sha256_hex(&have) == digest {
-            "already there, unchanged"
+            said!("leftSame", "already there, unchanged")
         } else {
-            "a different file is there; restore never overwrites one"
+            said!(
+                "leftDifferent",
+                "a different file is there; restore never overwrites one"
+            )
         };
-        done.skipped.push((rel.to_owned(), why.into()));
+        done.skipped.push((rel.to_owned(), why));
         return Ok(());
     }
     if fs::symlink_metadata(&dest).is_ok() {
         done.skipped.push((
             rel.to_owned(),
-            "something other than a file is there".into(),
+            said!("leftNotFile", "something other than a file is there"),
         ));
         return Ok(());
     }

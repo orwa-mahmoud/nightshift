@@ -1,29 +1,26 @@
-import type { RetentionApplied, RetentionCandidate, RetentionExported, RetentionPolicy, RetentionPreview, RetentionRestored } from "@contracts/health";
+import type { RetentionApplied, RetentionCandidate, RetentionExported, RetentionPolicy, RetentionPreview, RetentionRestored, RetentionSkipped } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
 import { leftToRight } from "@core/direction";
 import { Alert, Badge, Button, Checkbox, Code, Group, Stack, Table, Text, TextInput } from "@mantine/core";
 import { useFormat } from "@shared/format";
+import { useLeftReason } from "@shared/records/left-reason";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { bytesOf } from "./clean";
 import { Folded, Part, PathText, Row, type Where } from "./parts";
 
-/** A path and the reason given for it, as an apply, export or restore answers. */
-interface Reasoned {
-  readonly path: string;
-  readonly reason: string;
-}
-
 /** Paths with the reason each was left, or nothing when none was. */
-const ReasonList = ({ items, where, testId }: Readonly<{ items: readonly Reasoned[]; where: Where; testId: string }>) =>
-  items.map((one) => (
+const ReasonList = ({ items, where, testId }: Readonly<{ items: readonly RetentionSkipped[]; where: Where; testId: string }>) => {
+  const reasonOf = useLeftReason();
+  return items.map((one) => (
     <Stack key={one.path} gap={2} data-testid={testId}>
       <PathText path={where(one.path)} />
       <Text size="xs" c="orange" style={{ overflowWrap: "anywhere" }}>
-        {one.reason}
+        {reasonOf(one.words, one.reason)}
       </Text>
     </Stack>
   ));
+};
 
 /** Path patterns from the rules file, as written. */
 const PatternList = ({ title, patterns, testId }: Readonly<{ title: string; patterns: readonly string[]; testId: string }>) => {
@@ -180,6 +177,7 @@ export const CandidateView = ({ candidate, where, approved, onApprove }: Readonl
 /** What the preview keeps and why: protections, exclusions, folders it does not read, and links whose target is gone. */
 export const KeptView = ({ preview, where }: Readonly<{ preview: RetentionPreview; where: Where }>) => {
   const { t } = useTranslation(NAMESPACES.health);
+  const reasonOf = useLeftReason();
   return (
     <>
       <Part title={t("retention.protected")}>
@@ -199,7 +197,7 @@ export const KeptView = ({ preview, where }: Readonly<{ preview: RetentionPrevie
               <Text size="sm">{t(`retention.why.${one.why}`)}</Text>
               {one.detail !== "" && (
                 <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
-                  {one.detail}
+                  {reasonOf(one.words, one.detail)}
                 </Text>
               )}
             </Row>
@@ -269,7 +267,7 @@ export const AppliedView = ({ applied, where }: Readonly<{ applied: RetentionApp
         ))}
         {partial && <Text size="sm">{t("retention.partial", { count: applied.skipped.length + applied.failed.length })}</Text>}
         <ReasonList items={applied.skipped} where={where} testId="retention-skipped" />
-        <ReasonList items={applied.failed.map((one) => ({ path: one.path, reason: one.error }))} where={where} testId="retention-failed" />
+        <ReasonList items={applied.failed.map((one) => ({ path: one.path, reason: one.error, words: one.words }))} where={where} testId="retention-failed" />
       </Stack>
     </Alert>
   );
@@ -289,7 +287,7 @@ export const PathAction = ({ label, button, busy, onRun }: Readonly<{ label: str
 };
 
 /** What an export or restore answered: verified or not, what it holds, and what it left with why. */
-const ArchiveResult = ({ verified, text, archive, skipped, where, testId }: Readonly<{ verified: boolean; text: string; archive: string; skipped: readonly Reasoned[]; where: Where; testId: string }>) => (
+const ArchiveResult = ({ verified, text, archive, skipped, where, testId }: Readonly<{ verified: boolean; text: string; archive: string; skipped: readonly RetentionSkipped[]; where: Where; testId: string }>) => (
   <Alert color={verified ? "teal" : "red"} variant="light" role="status" data-testid={testId}>
     <Stack gap={4}>
       <Text size="sm">{text}</Text>

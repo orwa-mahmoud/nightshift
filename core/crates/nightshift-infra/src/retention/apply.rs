@@ -3,8 +3,10 @@
 
 use super::{
     export, fs, is_plain_file, preview_of, rules, state_rel, BTreeMap, Basis, Category, Exported,
-    Judged, LogLine, Logged, Path, PidLock, Preview, Site, Standing, Unit, LOG_FILE, LOG_HEADING,
+    Judged, Left, LogLine, Logged, Path, PidLock, Preview, Site, Standing, Unit, LOG_FILE,
+    LOG_HEADING,
 };
+use crate::said::{said, Said};
 
 /// Why nothing at all was done.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,8 +22,8 @@ pub enum Refused {
 pub struct Applied {
     /// `(path, bytes, category, missing)`: missing when it was already gone, which is not expiry.
     pub removed: Vec<(String, u64, Option<Category>, bool)>,
-    pub skipped: Vec<(String, String)>,
-    pub failed: Vec<(String, String)>,
+    pub skipped: Vec<Left>,
+    pub failed: Vec<Left>,
     pub exported: Option<Exported>,
 }
 
@@ -93,23 +95,34 @@ pub(super) fn recheck<'a>(
                     "approved, and already gone before the apply: missing, not expired".into(),
                 ));
             } else {
-                let why = "it is no longer an item retention governs".to_owned();
-                log.push(line(Logged::Skipped, rel, why.clone()));
+                let why = said!(
+                    "leftNotGoverned",
+                    "it is no longer an item retention governs"
+                );
+                log.push(line(Logged::Skipped, rel, why.text.clone()));
                 done.skipped.push((rel.clone(), why));
             }
             continue;
         };
         let skip = match &j.standing {
             Standing::Candidate { .. } if j.unit.fingerprint != *fp => {
-                Some("it changed since the preview".to_owned())
+                Some(said!("leftChanged", "it changed since the preview"))
             }
             Standing::Candidate { .. } | Standing::GoesWith(_) => None,
-            Standing::Protected { detail, .. } => Some(format!("it is protected now: {detail}")),
-            Standing::Excluded(p) => Some(format!("the exclusion {p} keeps it now")),
-            Standing::Kept => Some("nothing expires it now".to_owned()),
+            Standing::Protected { detail, .. } => Some(said!(
+                "leftProtected",
+                "it is protected now: {why}",
+                why = detail
+            )),
+            Standing::Excluded(p) => Some(said!(
+                "leftExcluded",
+                "the exclusion {pattern} keeps it now",
+                pattern = p
+            )),
+            Standing::Kept => Some(said!("leftNotExpired", "nothing expires it now")),
         };
         if let Some(why) = skip {
-            log.push(line(Logged::Skipped, rel, why.clone()));
+            log.push(line(Logged::Skipped, rel, why.text.clone()));
             done.skipped.push((rel.clone(), why));
         } else {
             going.push(j);
@@ -148,7 +161,11 @@ pub fn apply(
         .iter()
         .filter(|(p, _)| state_rel(site, p).is_none())
     {
-        let why = format!("not a path inside {}/", site.records_name());
+        let why = said!(
+            "leftOutside",
+            "not a path inside {records}/",
+            records = site.records_name()
+        );
         done.skipped.push((path.clone(), why));
     }
     let mut going = recheck(site, &now, &asked, &mut done, &mut log);
@@ -157,9 +174,9 @@ pub fn apply(
         let exported = export(site, held, &units, dir).map_err(Refused::Unsafe)?;
         going.retain(|j| exported.items.contains(&j.unit.rel));
         for (rel, why) in &exported.skipped {
-            log.push(line(Logged::Skipped, rel, format!("not exported: {why}")));
-            done.skipped
-                .push((rel.clone(), format!("not exported: {why}")));
+            let why = said!("leftNotExported", "not exported: {why}", why = why);
+            log.push(line(Logged::Skipped, rel, why.text.clone()));
+            done.skipped.push((rel.clone(), why));
         }
         done.exported = Some(exported);
     }
@@ -209,7 +226,7 @@ pub(super) fn expire_one(
         Ok(())
     } else {
         removable(site, u)
-            .and_then(|()| crate::write::drop_path(&u.path).map_err(|e| e.to_string()))
+            .and_then(|()| crate::write::drop_path(&u.path).map_err(|e| system(&e)))
     };
     match result {
         Ok(()) => {
@@ -218,26 +235,41 @@ pub(super) fn expire_one(
             log.push(line(Logged::Expired, &u.rel, detail));
         }
         Err(e) => {
-            log.push(line(Logged::Skipped, &u.rel, format!("not removed: {e}")));
+            log.push(line(
+                Logged::Skipped,
+                &u.rel,
+                format!("not removed: {}", e.text),
+            ));
             done.failed.push((u.rel.clone(), e));
         }
     }
 }
 
+/// What the system said when it would not do it.
+fn system(error: &std::io::Error) -> Said {
+    said!("leftSystem", "{error}", error = error)
+}
+
 /// Whether the item is still a plain file or folder inside the state folder, reached through no
 /// link.
-pub(super) fn removable(site: &Site, u: &Unit) -> Result<(), String> {
-    let ns = crate::paths::resolved(site.state().root()).map_err(|e| e.to_string())?;
-    let meta = fs::symlink_metadata(&u.path).map_err(|e| e.to_string())?;
+pub(super) fn removable(site: &Site, u: &Unit) -> Result<(), Said> {
+    let ns = crate::paths::resolved(site.state().root()).map_err(|e| system(&e))?;
+    let meta = fs::symlink_metadata(&u.path).map_err(|e| system(&e))?;
     if meta.file_type().is_symlink() {
-        return Err("it is a link now".into());
+        return Err(said!("leftLink", "it is a link now"));
     }
     let parent = u
         .path
         .parent()
         .and_then(|p| crate::paths::resolved(p).ok())
-        .ok_or("its folder does not resolve")?;
+        .ok_or_else(|| said!("leftNoFolder", "its folder does not resolve"))?;
     (parent.starts_with(&ns) && parent.join(u.path.file_name().unwrap_or_default()) != ns)
         .then_some(())
-        .ok_or_else(|| format!("it is not inside {}/ now", site.records_name()))
+        .ok_or_else(|| {
+            said!(
+                "leftMoved",
+                "it is not inside {records}/ now",
+                records = site.records_name()
+            )
+        })
 }

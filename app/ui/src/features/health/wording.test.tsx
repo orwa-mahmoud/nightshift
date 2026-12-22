@@ -16,7 +16,7 @@ const CORE = join(REPOSITORY, "core/crates");
 const HOSTS = join(REPOSITORY, "plugins/nightshift/hosts");
 const LEFT_TO_RIGHT = "\u2066";
 const END_ISOLATE = "\u2069";
-const english = JSON.parse(readFileSync(join(import.meta.dirname, "../../locales/en/health.json"), "utf8")) as { doctor: Record<string, unknown> };
+const english = JSON.parse(readFileSync(join(import.meta.dirname, "../../locales/en/health.json"), "utf8")) as { doctor: Record<string, unknown>; retention: Record<string, unknown> };
 
 const rustFiles = (folder: string): string[] =>
   readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
@@ -48,9 +48,9 @@ const coreKeys = (): readonly string[] => {
 };
 
 const has = (path: string): boolean => {
-  const places = english.doctor;
-  return ["found", "advice", "phrase"].some((place) => {
-    const value = path.split(".").reduce<unknown>((node, part) => (typeof node === "object" && node !== null ? (node as Record<string, unknown>)[part] : undefined), places[place]);
+  const { doctor, retention } = english;
+  return [doctor.found, doctor.advice, doctor.phrase, retention.reason].some((place) => {
+    const value = path.split(".").reduce<unknown>((node, part) => (typeof node === "object" && node !== null ? (node as Record<string, unknown>)[part] : undefined), place);
     return typeof value === "string";
   });
 };
