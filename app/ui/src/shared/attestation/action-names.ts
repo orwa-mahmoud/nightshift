@@ -1,7 +1,7 @@
 import { NAMESPACES } from "@core/constants";
-import { useVerification } from "@shared/attestation/verification";
 import { PROJECT_SETTINGS, useRuleSettings } from "@shared/settings/rules";
 import { useTranslation } from "react-i18next";
+import { useVerification } from "./verification";
 
 /** The actions Nightshift itself records or weighs, by the name each is signed under, with its words. */
 const WORDS = {

@@ -1,6 +1,7 @@
 import type { ActionDispute, VerifiedAction } from "@contracts/attestation";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Stack, Text, Textarea } from "@mantine/core";
+import { useActionName } from "@shared/attestation/action-names";
 import { Dialog } from "@shared/ui/Dialog";
 import { ApiError } from "@shared/api/client";
 import { StateView } from "@shared/ui/StateView";
@@ -8,7 +9,6 @@ import { useUnsaved } from "@shared/ui/use-unsaved";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type SyntheticEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useActionName } from "./action-names";
 import { refreshAttestation, sendDispute } from "./api";
 
 /** The person's own dispute: sent with their header, then everything is read again; the original stays. */

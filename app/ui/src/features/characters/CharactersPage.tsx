@@ -9,6 +9,7 @@ import { Dialog } from "@shared/ui/Dialog";
 import { useAgentTitle } from "@shared/agents/use-agents";
 import { chooseCharacter, createCharacter, changeCharacter, refreshCharacters, useCharacters } from "@shared/characters/api";
 import { CharacterAvatar, CharacterPicker, useCharacterLookup, usePlainView } from "@shared/characters/characters";
+import { EXAMPLE_KEYS, type ExampleKey } from "@shared/characters/examples";
 import { useProjectNames } from "@shared/project-names";
 import { useProjects } from "@shared/projects/use-projects";
 import { PROJECTS_LIST_PATH } from "@shared/project-tabs";
@@ -29,9 +30,6 @@ import { useCharacterActions } from "./use-character-actions";
 import { SkillLibrary } from "./SkillLibrary";
 import { useCall } from "./use-call";
 import { WorkHistory } from "./WorkHistory";
-
-type ExampleKey = keyof typeof CHARACTER_EXAMPLES;
-const EXAMPLE_KEYS = Object.keys(CHARACTER_EXAMPLES) as ExampleKey[];
 
 /** Every change the page makes, each the same for a click and for the assistant, followed by reading the characters again. */
 export const useCharacterChanges = () => {

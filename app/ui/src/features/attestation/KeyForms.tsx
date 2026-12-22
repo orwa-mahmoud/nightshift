@@ -1,13 +1,13 @@
 import type { KeyChange, RosterKey } from "@contracts/attestation";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Code, Group, MultiSelect, Select, Stack, Text, TextInput } from "@mantine/core";
+import { useActionName, useSignableActions } from "@shared/attestation/action-names";
 import { useSessions } from "@shared/chat/api";
 import { StateView } from "@shared/ui/StateView";
 import { useReading } from "@shared/ui/use-reading";
 import { type ReactNode, type SyntheticEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isAhead, isoTimeOf, isPast } from "@shared/local-time";
-import { useActionName, useSignableActions } from "./action-names";
 import { useKeyName } from "./key-names";
 import { sameFingerprint } from "./verification";
 
