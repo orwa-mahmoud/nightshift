@@ -28,6 +28,7 @@
 }
 
 .label {
+  position: relative;
   padding: 6px 12px;
   font-size: var(--mantine-font-size-sm);
   font-weight: 500;
@@ -36,6 +37,23 @@
 
 .icon {
   padding: 6px 8px;
+}
+
+/* A name keeps its own room, so an icon on its own is as narrow as an icon. */
+.label:has(.name) { padding-inline: 8px; }
+
+.name { padding-inline: 6px 4px; }
+
+/* No room for it in the bar: out of sight, still read aloud, and as wide as it would be. */
+.away {
+  position: absolute;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* On a phone the icons sit closer, so every view of a page fits beside the chosen one's name. */
+@media (max-width: 600px) {
+  .bar .label:has(.name) { padding-inline: 5px; }
 }
 
 .label[data-active] { color: var(--mantine-color-text); }
