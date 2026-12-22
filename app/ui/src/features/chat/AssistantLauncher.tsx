@@ -39,7 +39,7 @@ export const AssistantLauncher = ({ place, opened, hidden, onToggle, onMove }: R
   const { t } = useTranslation(NAMESPACES.chat);
   const { dir } = useDirection();
   const press = useRef<Press | null>(null);
-  /** Whether the press that just ended moved the button, so the click it also makes does not open it. */
+  /** Whether the press in hand was a drag, so the one click its release makes does not open the assistant. */
   const dragged = useRef(false);
   const [drag, setDrag] = useState<Drag | null>(null);
   /** The drag as it stands right now; a release can arrive before the last move's render. */
@@ -55,6 +55,7 @@ export const AssistantLauncher = ({ place, opened, hidden, onToggle, onMove }: R
     if (!dragging) return undefined;
     const onKey = (event: KeyboardEvent): void => {
       if (event.key !== "Escape") return;
+      dragged.current = true;
       press.current = null;
       trackDrag(null);
     };
@@ -104,7 +105,10 @@ export const AssistantLauncher = ({ place, opened, hidden, onToggle, onMove }: R
         onPointerUp={onPointerUp}
         onPointerCancel={cancel}
         onClick={() => {
-          if (dragged.current) return;
+          if (dragged.current) {
+            dragged.current = false;
+            return;
+          }
           onToggle();
         }}
       >

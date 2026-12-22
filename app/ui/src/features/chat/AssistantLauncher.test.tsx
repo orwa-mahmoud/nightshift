@@ -49,6 +49,26 @@ describe("the assistant's button", () => {
     expect(onToggle).not.toHaveBeenCalled();
   });
 
+  it("opens from the keyboard right after it was dragged", async () => {
+    const { onToggle } = renderLauncher();
+    const button = await grab();
+    fireEvent.pointerUp(button, { clientX: 300, clientY: 200, pointerId: 1 });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays where it was and closed when Escape drops the drag", async () => {
+    const { onToggle, onMove } = renderLauncher();
+    const button = await grab();
+    fireEvent.pointerMove(button, { clientX: 300, clientY: 200, pointerId: 1 });
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.pointerUp(button, { clientX: 300, clientY: 200, pointerId: 1 });
+    fireEvent.click(button);
+    expect(onMove).not.toHaveBeenCalled();
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
   it("measures from the reading direction's sides, and never closer to an edge than its room", () => {
     expect(placeOf(900, 700, 1000, 800, "ltr")).toEqual({ inline: "end", inlineOffset: 74, block: "bottom", blockOffset: 74 });
     expect(placeOf(900, 700, 1000, 800, "rtl")).toMatchObject({ inline: "start", inlineOffset: 74 });
