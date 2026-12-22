@@ -54,6 +54,7 @@ const ROOM: Room = {
     { key: "scratchpad", path: "/home/me/scratch", refused: null },
     { key: "plan", path: "/home/me/plans", refused: "the project shares it" },
   ],
+  records: ["plans/draft.md", "plans/notes.md"],
 };
 
 const PROMOTE_PREVIEW: PromoteAnswer = {
@@ -79,6 +80,12 @@ const start = () => {
     { catalog },
   );
   return catalog;
+};
+
+/** Picks one of the records the room holds. */
+const pickRecord = async (record: string) => {
+  await userEvent.click(screen.getByRole("combobox", { name: "Record" }));
+  await userEvent.click(await screen.findByRole("option", { name: record }));
 };
 
 const bodyOf = (body: unknown): Record<string, unknown> => (typeof body === "object" && body !== null ? Object.fromEntries(Object.entries(body)) : {});
@@ -118,8 +125,8 @@ describe("Sharing", () => {
     // The files of a category that all follow it stay folded until asked for.
     for (const files of screen.getAllByRole("button", { name: /files? (or|and) folders?/, expanded: false })) fireEvent.click(files);
     const noteRow = within(note.closest("[data-testid='sharing-path']") ?? document.body);
-    expect(noteRow.getByText("Ignored")).toBeInTheDocument();
-    expect(screen.getAllByTestId("sharing-git").map((badge) => badge.textContent)).toEqual(["Tracked in Git", "Ignored", "Tracked in Git", "Not tracked"]);
+    expect(noteRow.getByText("Left out of Git")).toBeInTheDocument();
+    expect(screen.getAllByTestId("sharing-git").map((badge) => badge.textContent)).toEqual(["In Git", "Left out of Git", "In Git", "Not in Git yet"]);
     const link = within(screen.getByTestId("sharing-unfollowable"));
     expect(link.getByText(".nightshift/shifts/night/evidence/shot.png")).toBeInTheDocument();
     expect(link.getByText("It points at a path that does not exist.")).toBeInTheDocument();
@@ -149,7 +156,7 @@ describe("Sharing", () => {
     expect(within(screen.getByTestId("sharing-will-share")).getByText(".nightshift/shifts/night/receipts/item-1.md")).toBeInTheDocument();
     const tracked = within(screen.getByTestId("sharing-still-tracked"));
     expect(tracked.getByText(".nightshift/plans/harbor.md")).toBeInTheDocument();
-    expect(tracked.getByText(/Ignoring a tracked path cannot withdraw it/)).toBeInTheDocument();
+    expect(tracked.getByText(/Leaving a file out from now on does not take it back/)).toBeInTheDocument();
     expect(within(screen.getByTestId("sharing-unshareable")).getByText(".nightshift/rules.md")).toBeInTheDocument();
     expect(screen.queryByTestId("sharing-applied")).toBeNull();
   });
@@ -165,8 +172,8 @@ describe("Sharing", () => {
     // The preview goes as a plain request; the apply, the person's own click, says so.
     expect(clicked).toEqual([false, true]);
     expect(unexpected.getByText(".nightshift/shifts/night/shift.log")).toBeInTheDocument();
-    expect(unexpected.getByText(/Untrack them yourself/)).toBeInTheDocument();
-    expect(screen.getByTestId("sharing-applied")).toHaveTextContent("nothing was staged");
+    expect(unexpected.getByText(/Take them out of Git yourself/)).toBeInTheDocument();
+    expect(screen.getByTestId("sharing-applied")).toHaveTextContent("Others see the change once you commit and push it.");
   });
 
   it("binds a pulled change only once the person accepts it, and accepts only what they picked", async () => {
@@ -200,27 +207,26 @@ describe("Sharing", () => {
   it("previews a promote with its links and sensitive content before anything is copied", async () => {
     start();
     await screen.findByTestId("room-location");
-    await userEvent.type(screen.getByRole("combobox", { name: "Personal record" }), "plans/notes.md");
-    expect(screen.queryByRole("button", { name: "Copy it into the shared tree" })).toBeNull();
+    await pickRecord("plans/notes.md");
+    expect(screen.queryByRole("button", { name: "Copy it into the project" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Preview" }));
     const preview = within(await screen.findByTestId("room-promote-preview"));
     expect(posts).toEqual([{ url: "/api/projects/p1/room/promote", body: { path: "plans/notes.md", apply: false } }]);
     expect(preview.getByText("/home/me/.nightshift/rooms/p1/plans/draft.md")).toBeInTheDocument();
     expect(preview.getByText("A secret")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Copy it into the shared tree" }));
+    await userEvent.click(screen.getByRole("button", { name: "Copy it into the project" }));
     await screen.findByTestId("room-promoted");
     expect(posts.at(-1)).toEqual({ url: "/api/projects/p1/room/promote", body: { path: "plans/notes.md", apply: true } });
   });
 
-  it("asks for a new promote preview once the path changes", async () => {
+  it("asks for a new promote preview once another record is picked", async () => {
     start();
     await screen.findByTestId("room-location");
-    const field = screen.getByRole("combobox", { name: "Personal record" });
-    await userEvent.type(field, "plans/notes.md");
+    await pickRecord("plans/notes.md");
     await userEvent.click(screen.getByRole("button", { name: "Preview" }));
     await screen.findByTestId("room-promote-preview");
-    await userEvent.type(field, "x");
-    expect(screen.queryByRole("button", { name: "Copy it into the shared tree" })).toBeNull();
+    await pickRecord("plans/draft.md");
+    expect(screen.queryByRole("button", { name: "Copy it into the project" })).toBeNull();
   });
 
   it("previews for an agent without asking, and refuses every change an agent asks for: only the person's click applies one", async () => {

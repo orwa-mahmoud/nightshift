@@ -15,7 +15,7 @@ import { acceptPulled, changeSharing, readSharing, useSharing } from "./api";
 import { pathInProject } from "./clean";
 import { Fold, Folded, Part, PathText, Row, SensitiveList, type Where } from "./parts";
 import { RoomPanel } from "./Room";
-import { type SharingSetting, pathsArgument, personalPaths, sharingSetArgument, shownChoice, targetsOf, withChoice } from "./sharing-choices";
+import { type SharingSetting, pathsArgument, sharingSetArgument, shownChoice, targetsOf, withChoice } from "./sharing-choices";
 import { useClick } from "@shared/catalog/use-click";
 import { projectArguments } from "./health";
 import { projectIdField } from "@shared/catalog/arguments";
@@ -113,15 +113,11 @@ const Block = ({ title, lines }: Readonly<{ title: string; lines: readonly strin
   );
 };
 
-/** What a change would do, or did: the managed block before and after, what it shares and keeps, what Git still holds. */
+/** What a change would do, or did: what it shares and keeps, what Git still holds, and the managed block before and after. */
 const ChangeView = ({ answer, where }: Readonly<{ answer: SharingChangeAnswer; where: Where }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   return (
     <Stack gap="sm" data-testid="sharing-change">
-      <Group grow align="flex-start">
-        <Block title={t("sharing.managedBefore")} lines={answer.managedBefore} />
-        <Block title={t("sharing.managedAfter")} lines={answer.managedAfter} />
-      </Group>
       <Part title={t("sharing.willShare")}>
         <PathList paths={answer.sharing} where={where} testId="sharing-will-share" />
       </Part>
@@ -145,6 +141,12 @@ const ChangeView = ({ answer, where }: Readonly<{ answer: SharingChangeAnswer; w
         </Alert>
       )}
       <SensitiveList testId="sharing-sensitive" paths={answer.sensitive} where={where} />
+      <Fold title={t("sharing.managed")}>
+        <Group grow align="flex-start">
+          <Block title={t("sharing.managedBefore")} lines={answer.managedBefore} />
+          <Block title={t("sharing.managedAfter")} lines={answer.managedAfter} />
+        </Group>
+      </Fold>
     </Stack>
   );
 };
@@ -430,7 +432,7 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
             </Stack>
           )}
         </QueryState>
-        <RoomPanel projectId={projectId} personal={state === undefined ? [] : personalPaths(state)} where={where} />
+        <RoomPanel projectId={projectId} where={where} />
       </Stack>
     </Section>
   );
