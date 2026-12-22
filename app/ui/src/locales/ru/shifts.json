@@ -548,6 +548,7 @@
   },
   "competition": {
     "title": "Конкурсы",
+    "itemGone": "Пункт, которого больше нет в списке",
     "asked": "Кандидатов: {{count}}, {{pace}}. {{strategy}}, судейство: {{judge}}.",
     "askedPlain": "Кандидатов: {{count}}, {{pace}}. Судейство: {{judge}}.",
     "pace": {
@@ -558,7 +559,8 @@
     "judge": {
       "person": "вы",
       "coordinator": "координатор",
-      "personAfter": "вы, после {{others}}"
+      "personAfter": "вы, после {{others}}",
+      "vote": "голосование"
     },
     "candidate": "Кандидат {{number}}",
     "judgeNumber": "Судья {{number}}",
@@ -602,7 +604,11 @@
       "ranked": "Рейтинговое голосование"
     },
     "votes": "Голоса и раунды",
-    "advice": "Что рекомендуют судьи"
+    "advice": "Что рекомендуют судьи",
+    "lacks": {
+      "take": "Сначала выберите кандидата.",
+      "why": "Сначала укажите причину."
+    }
   },
   "waitingChanges": {
     "title": "Агент просит об изменении",

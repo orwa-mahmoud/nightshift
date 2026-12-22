@@ -532,6 +532,7 @@
   },
   "competition": {
     "title": "Competitions",
+    "itemGone": "An item that is no longer in the list",
     "asked": "{{count}} candidates, {{pace}}. {{strategy}}, judged by {{judge}}.",
     "askedPlain": "{{count}} candidates, {{pace}}. Judged by {{judge}}.",
     "pace": {
@@ -542,7 +543,8 @@
     "judge": {
       "person": "you",
       "coordinator": "the Coordinator",
-      "personAfter": "you, after {{others}}"
+      "personAfter": "you, after {{others}}",
+      "vote": "the vote"
     },
     "candidate": "Candidate {{number}}",
     "judgeNumber": "Judge {{number}}",
@@ -586,7 +588,11 @@
       "ranked": "Ranked voting"
     },
     "votes": "Votes and rounds",
-    "advice": "What the Judges recommend"
+    "advice": "What the Judges recommend",
+    "lacks": {
+      "take": "Pick the candidate to take first.",
+      "why": "Say why first."
+    }
   },
   "waitingChanges": {
     "title": "An agent asks for a change",

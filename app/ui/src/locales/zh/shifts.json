@@ -524,6 +524,7 @@
   },
   "competition": {
     "title": "竞赛",
+    "itemGone": "已不在列表中的条目",
     "asked": "{{count}} 个候选方案，{{pace}}。{{strategy}}，评委：{{judge}}。",
     "askedPlain": "{{count}} 个候选方案，{{pace}}。评委：{{judge}}。",
     "pace": {
@@ -534,7 +535,8 @@
     "judge": {
       "person": "你",
       "coordinator": "协调者",
-      "personAfter": "你（在 {{others}} 之后）"
+      "personAfter": "你（在 {{others}} 之后）",
+      "vote": "投票"
     },
     "candidate": "候选方案 {{number}}",
     "judgeNumber": "评委 {{number}}",
@@ -578,7 +580,11 @@
       "ranked": "排序投票"
     },
     "votes": "投票和轮次",
-    "advice": "评委的推荐"
+    "advice": "评委的推荐",
+    "lacks": {
+      "take": "请先选择要采用的候选方案。",
+      "why": "请先写明原因。"
+    }
   },
   "waitingChanges": {
     "title": "有智能体请求更改",

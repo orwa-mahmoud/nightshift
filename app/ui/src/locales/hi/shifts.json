@@ -532,6 +532,7 @@
   },
   "competition": {
     "title": "प्रतियोगिताएँ",
+    "itemGone": "आइटम जो अब सूची में नहीं है",
     "asked": "{{count}} उम्मीदवार, {{pace}}। {{strategy}}, निर्णायक: {{judge}}।",
     "askedPlain": "{{count}} उम्मीदवार, {{pace}}। निर्णायक: {{judge}}।",
     "pace": {
@@ -542,7 +543,8 @@
     "judge": {
       "person": "आप",
       "coordinator": "समन्वयक",
-      "personAfter": "आप, {{others}} के बाद"
+      "personAfter": "आप, {{others}} के बाद",
+      "vote": "मतदान"
     },
     "candidate": "उम्मीदवार {{number}}",
     "judgeNumber": "निर्णायक {{number}}",
@@ -586,7 +588,11 @@
       "ranked": "क्रम से मतदान"
     },
     "votes": "वोट और दौर",
-    "advice": "निर्णायकों के सुझाव"
+    "advice": "निर्णायकों के सुझाव",
+    "lacks": {
+      "take": "पहले उम्मीदवार चुनें।",
+      "why": "पहले कारण लिखें।"
+    }
   },
   "waitingChanges": {
     "title": "एक एजेंट बदलाव माँग रहा है",

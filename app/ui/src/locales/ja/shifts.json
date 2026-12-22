@@ -524,6 +524,7 @@
   },
   "competition": {
     "title": "コンペ",
+    "itemGone": "リストにない項目",
     "asked": "候補 {{count}} 件、{{pace}}。{{strategy}}、判定は{{judge}}。",
     "askedPlain": "候補 {{count}} 件、{{pace}}。判定は{{judge}}。",
     "pace": {
@@ -534,7 +535,8 @@
     "judge": {
       "person": "あなた",
       "coordinator": "コーディネーター",
-      "personAfter": "あなた（{{others}} の後）"
+      "personAfter": "あなた（{{others}} の後）",
+      "vote": "投票"
     },
     "candidate": "候補 {{number}}",
     "judgeNumber": "ジャッジ {{number}}",
@@ -578,7 +580,11 @@
       "ranked": "順位投票"
     },
     "votes": "投票とラウンド",
-    "advice": "ジャッジの推奨"
+    "advice": "ジャッジの推奨",
+    "lacks": {
+      "take": "先に採用する候補を選んでください。",
+      "why": "先に理由を書いてください。"
+    }
   },
   "waitingChanges": {
     "title": "エージェントが変更を求めています",

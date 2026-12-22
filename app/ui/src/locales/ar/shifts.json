@@ -564,6 +564,7 @@
   },
   "competition": {
     "title": "المنافسات",
+    "itemGone": "بند لم يعد في القائمة",
     "asked": "عدد المرشّحين {{count}}، {{pace}}. {{strategy}}، والتحكيم: {{judge}}.",
     "askedPlain": "عدد المرشّحين {{count}}، {{pace}}. التحكيم: {{judge}}.",
     "pace": {
@@ -574,7 +575,8 @@
     "judge": {
       "person": "أنت",
       "coordinator": "المنسّق",
-      "personAfter": "أنت، بعد {{others}}"
+      "personAfter": "أنت، بعد {{others}}",
+      "vote": "التصويت"
     },
     "candidate": "المرشّح {{number}}",
     "judgeNumber": "القاضي {{number}}",
@@ -618,7 +620,11 @@
       "ranked": "تصويت بالترتيب"
     },
     "votes": "الأصوات والجولات",
-    "advice": "ما يوصي به القضاة"
+    "advice": "ما يوصي به القضاة",
+    "lacks": {
+      "take": "اختر المرشّح الذي تأخذه أولًا.",
+      "why": "اذكر السبب أولًا."
+    }
   },
   "waitingChanges": {
     "title": "وكيل يطلب تغييرًا",
