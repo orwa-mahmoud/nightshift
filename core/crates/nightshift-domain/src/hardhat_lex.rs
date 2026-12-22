@@ -53,14 +53,8 @@ struct Touched {
     taken: Vec<String>,
 }
 
-/// A `sed` operand that is the program, not a file.
-fn sed_program(w: &str) -> bool {
-    let first = w.chars().next();
-    let rest = w.len() > 1;
-    matches!(w, "}" | "d" | "p" | "q" | "n")
-        || matches!(first, Some('0'..='9' | '/' | '{'))
-        || (rest && matches!(first, Some('s' | 'y' | 'a' | 'c')))
-}
+/// The options of `sed` that take no value.
+const SED_FLAGS: &str = "nErsuz";
 
 /// The path-shaped pieces of an interpreter script: a word with a slash or backslash. A word
 /// with neither is prose.
@@ -119,7 +113,10 @@ struct Verb<'a> {
     out: &'a mut Touched,
     next: Next,
     inplace: bool,
+    /// Whether the word that names the target, or the program of `sed`, was read.
     seen: bool,
+    /// The files `sed` reads, until an option says it writes them.
+    sed_files: Vec<String>,
 }
 
 impl Verb<'_> {
@@ -162,23 +159,41 @@ impl Verb<'_> {
         }
     }
 
-    /// A word of `sed`: with in-place editing on, every word that is not the program is a target.
+    /// A word of `sed`: the first plain word is the program, unless an option gave one, and with
+    /// in-place editing on every other is a target.
     fn sed_word(&mut self, w: &str) {
-        match w {
-            "-e" | "-f" | "--expression" | "--file" => self.next = Next::Skip,
-            t if t == "-i"
-                || t == "--in-place"
-                || t.starts_with("-i.")
-                || t.starts_with("--in-place=") =>
-            {
-                self.inplace = true;
+        if let Some(long) = w.strip_prefix("--") {
+            let (name, value) = long.split_once('=').unwrap_or((long, ""));
+            match name {
+                "in-place" => self.inplace = true,
+                "expression" | "file" => self.sed_script(value),
+                _ => {}
             }
-            t if t.starts_with('-') => {}
-            _ => {
-                if self.inplace && !sed_program(w) {
-                    self.out.written.push(w.to_owned());
-                }
+        } else if let Some(short) = w.strip_prefix('-') {
+            let rest = short.trim_start_matches(|c| SED_FLAGS.contains(c));
+            let mut rest = rest.chars();
+            match rest.next() {
+                // What follows in the word is the ending of the copy it keeps.
+                Some('i') => self.inplace = true,
+                Some('e' | 'f') => self.sed_script(rest.as_str()),
+                _ => {}
             }
+        } else if self.seen {
+            self.sed_files.push(w.to_owned());
+        } else if !(w.is_empty() || w.starts_with('.') && !w.contains(['/', '\\'])) {
+            // An empty word, or one like `.bak`, is the ending the `-i` of macOS takes apart.
+            self.seen = true;
+        }
+        if self.inplace {
+            self.out.written.append(&mut self.sed_files);
+        }
+    }
+
+    /// An option gave the program: `value` of its own word, or the next word.
+    fn sed_script(&mut self, value: &str) {
+        self.seen = true;
+        if value.is_empty() {
+            self.next = Next::Skip;
         }
     }
 
@@ -311,6 +326,7 @@ fn command_targets(depth: usize, words: &[String], out: &mut Touched) {
         next: Next::Word,
         inplace: false,
         seen: false,
+        sed_files: Vec::new(),
     };
     for w in &words[i + 1..] {
         reader.word(w);
