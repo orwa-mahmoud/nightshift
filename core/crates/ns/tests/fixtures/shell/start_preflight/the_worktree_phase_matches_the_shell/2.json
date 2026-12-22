@@ -10,7 +10,7 @@
     "worktree"
   ],
   "stdout": {
-    "text": "ok host claude\nok workspace <root0.c>\nwarn worktree copyIn entry ../escape leaves the work target - not copied\nwarn worktree copyIn entry missing.txt is not a regular file in <root0.c> - not copied\nok worktree <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63 branch shift/2026-12-12-night-work-n-code-more from 98e69d1 - work there; the owner's checkout stays untouched\nok branch-name Before the first commit and before starting any agent, name this shift's branch, now shift/2026-12-12-night-work-n-code-more: choose a short name from the plan that follows how this repository names its branches, and run ns name-branch --name <name>. If it cannot be named, go on with shift/2026-12-12-night-work-n-code-more.\n"
+    "text": "ok host claude\nok workspace <root0.c>\nwarn worktree copyIn entry ../escape leaves the work target - not copied\nwarn worktree copyIn entry missing.txt is not a regular file in <root0.c> - not copied\nok worktree <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63 branch shift/2026-12-12-night-work-ünïcode-more from 98e69d1 - work there; the owner's checkout stays untouched\nok branch-name Before the first commit and before starting any agent, name this shift's branch, now shift/2026-12-12-night-work-ünïcode-more: choose a short name from the plan that follows how this repository names its branches, and run ns name-branch --name <name>. If it cannot be named, go on with shift/2026-12-12-night-work-ünïcode-more.\n"
   },
   "stderr": {
     "text": ""
@@ -55,7 +55,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/shift-worktree",
       "bytes": {
-        "text": "path=<root0.c>/.nightshift/worktrees/9f2c40ab77e51d63\nbranch=shift/2026-12-12-night-work-n-code-more\nbase=98e69d11b9374020a440234e17d25ad88c1cd017\ncheckout=<root0.c>\nshift=9f2c40ab77e51d63\ncopied=[\"env.local\"]\n"
+        "text": "path=<root0.c>/.nightshift/worktrees/9f2c40ab77e51d63\nbranch=shift/2026-12-12-night-work-ünïcode-more\nbase=98e69d11b9374020a440234e17d25ad88c1cd017\ncheckout=<root0.c>\nshift=9f2c40ab77e51d63\ncopied=[\"env.local\"]\n"
       }
     },
     {

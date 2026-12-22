@@ -124,7 +124,7 @@ fn the_worktree_phase_matches_the_shell() {
             let today = nightshift_infra::clock::today();
             git(
                 &f.project,
-                &["branch", &format!("shift/{today}-night-work-n-code-more")],
+                &["branch", &format!("shift/{today}-night-work-ünïcode-more")],
             );
             std::fs::create_dir_all(f.project.join(".nightshift/worktrees/9f2c40ab77e51d63"))
                 .expect("a folder in the way");
