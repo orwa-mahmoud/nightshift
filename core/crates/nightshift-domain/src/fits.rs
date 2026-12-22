@@ -11,7 +11,9 @@ const TITLE_SHOWN: usize = 60;
 /// `id` with what it is called, cut to one short line, as a refusal lists it.
 #[must_use]
 pub fn titled(id: &str, title: &str) -> String {
-    let shown: String = title.chars().take(TITLE_SHOWN).collect();
+    let title = title.trim();
+    let line = title.lines().next().unwrap_or_default();
+    let shown: String = line.chars().take(TITLE_SHOWN).collect();
     let cut = if shown.len() < title.len() { "…" } else { "" };
     format!("{id} ({}{cut})", shown.trim_end())
 }
@@ -87,6 +89,18 @@ pub const OPEN_ITEM: Kind = Kind::new(
 pub const CANDIDATE: Kind = Kind::new("candidate", "candidates", "none has been built yet");
 /// A Judge of an item's competition, by its number.
 pub const JUDGE: Kind = Kind::new("Judge", "Judges", "the item names no Judge");
+/// A review of an item, by its number.
+pub const REVIEW: Kind = Kind::new("review", "reviews", "none has been started yet");
+/// A finding of one review, by its number.
+pub const REVIEW_FINDING: Kind = Kind::new("finding", "findings", "the review found nothing");
+/// A comment on an item's receipt.
+pub const COMMENT: Kind = Kind::new("comment", "comments", "nobody has commented yet");
+/// A repository of the workspace where an agent changed something.
+pub const WORKED_REPOSITORY: Kind = Kind::new(
+    "repository with work",
+    "repositories with work",
+    "nothing was changed in any",
+);
 pub const CATALOG: Kind = Kind::fixed("catalog", "catalogs");
 pub const ENTRY: Kind = Kind::new(
     "entry",
