@@ -2,6 +2,9 @@ import { type BufferGeometry, CanvasTexture, CapsuleGeometry, CylinderGeometry, 
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
+/** The order in which what can be seen through is drawn, from the far end of the room: the later is over the earlier. */
+export const DRAWN = { outside: -1, flow: 1, glass: 2, names: 3 } as const;
+
 /** What is smaller than this is seen from too far away for a fine edge. */
 const SMALL = 0.05;
 const cornerSteps = (radius: number): number => (radius < SMALL ? 1 : 3);

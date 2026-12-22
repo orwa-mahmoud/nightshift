@@ -1,7 +1,7 @@
 import { Color, Group, Mesh, MeshBasicMaterial, PlaneGeometry, PointLight, RepeatWrapping, SphereGeometry } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { MATERIALS } from "./palette";
-import { at, ball, block, fuse, picture, post, type Solid } from "./shapes";
+import { at, ball, block, DRAWN, fuse, picture, post, type Solid } from "./shapes";
 
 /** How much of the floor one picture of its boards covers. */
 const BOARDS_SPAN = 4.5;
@@ -91,6 +91,9 @@ class Outside {
     const [day, night] = [TOWNS.day, TOWNS.night].map((town) => new Mesh(new PlaneGeometry(width, height), new MeshBasicMaterial({ map: skyline(town), transparent: true, depthWrite: false })));
     if (day === undefined || night === undefined) throw new Error("there is no town outside");
     this.#night = at(night, 0, 0, 0.01);
+    // It is behind everything in the room, wherever the camera stands.
+    day.renderOrder = DRAWN.outside;
+    night.renderOrder = DRAWN.outside;
     this.group.add(day, night);
   }
 

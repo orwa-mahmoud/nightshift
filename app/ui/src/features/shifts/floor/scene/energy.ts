@@ -5,7 +5,7 @@ import { type Box, cupPlace, routeBetween, type Spot } from "./energy-route";
 import { type ConnectionState, type DispenserState, type EnergyInput, type EnergyState, energyState, type GaugeState, pulseAt, settledAt, type UnreadState } from "./energy-state";
 import type { EnergyWords } from "./energy-words";
 import { MATERIALS } from "./palette";
-import { at, badge, ball, block, discard, drawing, FONT, fuse, named, nameTag, post, type Solid, writeLines } from "./shapes";
+import { at, badge, ball, block, discard, DRAWN, drawing, FONT, fuse, named, nameTag, post, type Solid, writeLines } from "./shapes";
 
 /** A dispenser: a cabinet with a readout for each window, large enough to read across the room, and a glass over each. */
 const CABINET = { height: 1.6, depth: 0.55, margin: 0.14 } as const;
@@ -29,7 +29,7 @@ const glass = (top: number, bottom: number, height: number): Solid => {
   const pane = post(top, bottom, height, COLORS.glass, { transparent: true, opacity: 0.24, roughness: 0.08, depthWrite: false, side: DoubleSide });
   pane.castShadow = false;
   // Drawn after what it holds, so the liquid shows through.
-  pane.renderOrder = 2;
+  pane.renderOrder = DRAWN.glass;
   return pane;
 };
 
@@ -249,7 +249,7 @@ class Connection {
     this.#halo = new Mesh(along(TUBE.radius * 2.1), new MeshBasicMaterial({ color: accent, transparent: true, depthWrite: false }));
     this.#pulse.repeat.set(Math.max(1, Math.round(length / PULSE_LENGTH)), 1);
     this.#flow = named("flow", new Mesh(along(TUBE.radius * 1.15), new MeshBasicMaterial({ map: this.#pulse, transparent: true, depthWrite: false })));
-    this.#flow.renderOrder = 1;
+    this.#flow.renderOrder = DRAWN.flow;
 
     const stand = at(named("cup", new Group()), cup.x, CUP.stands, cup.z);
     this.#drink = new Drink("drink", CUP.radius - 0.018, CUP.height, 0, accent);

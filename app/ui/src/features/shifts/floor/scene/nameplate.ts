@@ -1,6 +1,6 @@
 import { Sprite, SpriteMaterial, Vector3 } from "three";
 import { MATERIALS } from "./palette";
-import { drawing, FONT } from "./shapes";
+import { DRAWN, drawing, FONT } from "./shapes";
 
 /** How wide a plate gets, in the pixels it is drawn with; longer words are written narrower. */
 const MOST_WIDE = 512;
@@ -68,6 +68,7 @@ export class Nameplate {
   #size = 1;
 
   constructor(private readonly color: string) {
+    this.sprite.renderOrder = DRAWN.names;
     this.hang(false);
   }
 
