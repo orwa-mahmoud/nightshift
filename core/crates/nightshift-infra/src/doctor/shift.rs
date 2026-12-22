@@ -2,8 +2,8 @@
 //! the deadline, and a stop-work order.
 
 use super::{
-    command, fs, is_link, layout_note, migrate, offer, policy_view, Act, Offer, Origin, Record,
-    Report, Seen, ShiftPolicy, Site, StateKind, LAYOUT_VERSION,
+    command, fs, is_link, migrate, offer, policy_view, Act, Offer, Origin, Record, Report, Seen,
+    ShiftPolicy, Site, StateKind, LAYOUT_VERSION,
 };
 use super::{Listed, Said, Value, Words};
 use crate::said::said;
@@ -76,7 +76,7 @@ pub(super) fn markers(r: &mut Report, site: &Site, seen: &mut Seen) -> Markers {
 pub(super) fn state(r: &mut Report, site: &Site, seen: &Seen, m: &Markers) {
     match seen.kind {
         StateKind::Current | StateKind::Legacy => {
-            version_fact(r, seen);
+            version_fact(r, seen, &site.records_name());
             if let Ok(plan) = migrate::plan(site) {
                 migrate_offer(r, &plan.records);
             }
@@ -117,8 +117,27 @@ pub(super) fn state(r: &mut Report, site: &Site, seen: &Seen, m: &Markers) {
     marker_facts(r, seen, m);
 }
 
-/// The state version of a current or legacy workspace.
-pub(super) fn version_fact(r: &mut Report, seen: &Seen) {
+/// What an older layout version keeps where, in the folder `records`.
+fn layout_note(version: &str, records: &str) -> Said {
+    match version {
+        "0" | "1" => said!(
+            "layoutNote.top",
+            "keeps every state file at the top of {records}/",
+            records = records
+        ),
+        "3" => said!(
+            "layoutNote.runs",
+            "keeps its shifts under runs/ and its plans as files under staging/plans/"
+        ),
+        _ => said!(
+            "layoutNote.beside",
+            "keeps the shift's own files beside the shared ones, not in a shift folder"
+        ),
+    }
+}
+
+/// The state version of a current or legacy workspace, whose records folder is called `records`.
+pub(super) fn version_fact(r: &mut Report, seen: &Seen, records: &str) {
     if seen.kind == StateKind::Current {
         r.fact(said!(
             "stateCurrent",
@@ -128,22 +147,15 @@ pub(super) fn version_fact(r: &mut Report, seen: &Seen) {
     } else if seen.version.is_empty() || seen.version == "0" {
         r.fact(said!(
             "stateUnmarked",
-            "state version 0 (legacy — no state-version marker; every state file sits at the top of .nightshift/)"
+            "state version 0 (legacy — no state-version marker; every state file sits at the top of {records}/)",
+            records = records
         ));
     } else {
-        let note = match seen.version.as_str() {
-            "0" | "1" => "top",
-            "3" => "runs",
-            _ => "beside",
-        };
         r.fact(said!(
             "stateEarlier",
             "state version {version} ({layout})",
             version = seen.version,
-            layout = super::keyed(
-                format!("layoutNote.{note}"),
-                layout_note(&seen.version).to_owned()
-            )
+            layout = layout_note(&seen.version, records)
         ));
     }
 }

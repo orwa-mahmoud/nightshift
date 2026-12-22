@@ -138,19 +138,19 @@ pub fn records_folder(workspace: &Path) -> PathBuf {
 }
 
 /// The records folder of `workspace` as a message names it: from the workspace, with `/` between its
-/// folders, or in full when it is outside.
+/// folders, or in full when it is outside or the workspace itself.
 #[must_use]
 pub fn records_name(workspace: &Path) -> String {
     name_from(workspace, &records_folder(workspace))
 }
 
-/// `records` as a message names it from `workspace`; `.` for a workspace that is its own records
-/// folder.
+/// `records` as a message names it from `workspace`; in full also for a workspace that is its own
+/// records folder.
 pub(crate) fn name_from(workspace: &Path, records: &Path) -> String {
     let below = |folder: &Path| {
         let rel = records.strip_prefix(folder).ok()?;
         let rel = rel.to_string_lossy().replace('\\', "/");
-        Some(if rel.is_empty() { ".".to_owned() } else { rel })
+        (!rel.is_empty()).then_some(rel)
     };
     below(workspace)
         .or_else(|| below(&resolved(workspace).ok()?))

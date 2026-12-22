@@ -76,16 +76,6 @@ pub fn refuse_message(kind: StateKind) -> String {
     }
 }
 
-/// What an older layout version keeps where, as Doctor and Start describe it.
-#[must_use]
-pub fn layout_note(version: &str) -> &'static str {
-    match version {
-        "0" | "1" => "keeps every state file at the top of .nightshift/",
-        "3" => "keeps its shifts under runs/ and its plans as files under staging/plans/",
-        _ => "keeps the shift's own files beside the shared ones, not in a shift folder",
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::{classify, StateKind};
