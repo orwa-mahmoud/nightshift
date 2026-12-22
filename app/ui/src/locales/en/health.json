@@ -309,6 +309,7 @@
       "stateNewer": "Update Nightshift. Never rewrite or lower a newer layout version.",
       "stateMalformed": "Look at {{path}} and replace it with one whole number while no shift is armed. Never guess.",
       "migrateOffer": "Move the records into layout {{version}}: preview it with {{command}}, then run it again with --apply.",
+      "decisionsOffer": "Archived shifts hold decisions in one list. To give each decision a file of its own, preview it with {{command}}, then run it again with --apply.",
       "earlierLayoutWaits": "Once that is settled, preview the move with `ns migrate-state`, then run it again with --apply. No file is deleted or overwritten.",
       "moveBlocked": "Keep one copy of each file in conflict by hand, then preview the move with {{command}}.",
       "deadlineDiffers": "Make the deadline file and the policy agree before the shift is armed again. Doctor changes neither.",

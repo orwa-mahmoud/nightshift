@@ -308,6 +308,7 @@
       "stateNewer": "更新 Nightshift。切勿改写或降低更新的布局版本。",
       "stateMalformed": "在没有已启动班次时查看 {{path}}，并将其替换为一个整数。切勿猜测。",
       "migrateOffer": "把记录迁移到布局 {{version}}：先用 {{command}} 预览，再加上 --apply 运行一次。",
+      "decisionsOffer": "已归档的班次把决定写在一个列表里。要让每个决定有自己的文件，先用 {{command}} 预览，再加上 --apply 运行一次。",
       "earlierLayoutWaits": "解决之后，用 `ns migrate-state` 预览迁移，再加上 --apply 运行一次。不会删除或覆盖任何文件。",
       "moveBlocked": "手动为每个冲突文件只保留一份，然后用 {{command}} 预览迁移。",
       "deadlineDiffers": "在再次启动班次之前，让截止时间文件与策略一致。Doctor 两者都不会改。",

@@ -4,6 +4,7 @@
 use nightshift_domain::migrate::{carried, ordered_homes, relative, resolve, Whole};
 use nightshift_domain::punch::digest_bytes;
 
+use super::old_lists::{List, NewFiles};
 use super::place::{is_evidence, samples};
 use super::steps::{Line, Step};
 use super::{
@@ -134,8 +135,18 @@ impl Plan<'_> {
     /// `line` records of `out`, and each link, plain-text path of a live shift's own lists and
     /// symbolic link that names a place the moves of `map` empty. Evidence, and a project saved in
     /// a record, stay as they were found, and are named when a link of theirs no longer opens.
-    /// `home` is the project's folder as a punch list writes it.
-    pub(super) fn rewrites(&self, map: &Moves, home: &str, out: &mut Vec<Record>) -> Vec<Step> {
+    /// `home` is the project's folder as a punch list writes it. A filed shift's list that holds
+    /// decisions as entries becomes their page, and `new` holds their files.
+    ///
+    /// # Errors
+    /// The records of a shift such a list belongs to cannot be read.
+    pub(super) fn rewrites(
+        &self,
+        map: &Moves,
+        home: &str,
+        new: &mut NewFiles,
+        out: &mut Vec<Record>,
+    ) -> Result<Vec<Step>, String> {
         let landing = self.landing(map, out);
         let archive = self.archive_root();
         // A link to a copy that stays follows the record at the current place, the one in use.
@@ -178,7 +189,14 @@ impl Plan<'_> {
                 }
                 continue;
             }
-            steps.extend(edit(&now, &text, &written));
+            let list = List {
+                rel,
+                now: &now,
+                text: &text,
+                linked: &written,
+            };
+            let page = self.old_list(&list, &landing.files, new, out)?;
+            steps.extend(page.or_else(|| edit(&now, &text, &written)));
             out.extend(changes.into_iter().map(|c| match c {
                 Change::Plain(a, b) => Record::Path(now.clone(), a, b),
                 Change::Link(a, b) => Record::Link(now.clone(), a, b),
@@ -192,7 +210,7 @@ impl Plan<'_> {
             steps.extend(edit(&now, &text, &with_lines(&text, &named)));
         }
         steps.extend(self.points(&landing, &archive, out));
-        steps
+        Ok(steps)
     }
 
     /// The text of the Markdown file at `rel`, which the moves take to `now`, with its links

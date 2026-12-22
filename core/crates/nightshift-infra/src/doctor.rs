@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::inbox;
 use nightshift_domain::layout::LAYOUT_VERSION;
-use nightshift_domain::migrate::{offer, Record};
+use nightshift_domain::migrate::{offer, Offer, Record};
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch::{count_boxes, open_boxes_anywhere};
 use nightshift_domain::state_kind::{layout_note, StateKind};

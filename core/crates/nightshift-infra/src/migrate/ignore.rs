@@ -120,6 +120,8 @@ struct Placed<'a> {
     repo: Repo,
     map: &'a Moves,
     files: Vec<String>,
+    /// Each file the migration adds, after the record it is made from.
+    new: &'a [(String, String)],
     /// Every file and folder once the moves are made.
     after: BTreeSet<String>,
 }
@@ -128,13 +130,15 @@ impl Plan<'_> {
     /// The ignore file once the moves of `map` are made, as a step and the records that name its
     /// changes: each line that names an earlier place written for the current one, the old line
     /// kept while records stay at its place, the lines a shared project's plans need, and a line
-    /// for every private file no other line would keep private.
+    /// for every private file no other line would keep private. Each file of `new` is as private as
+    /// the record before it, which it is made from.
     ///
     /// # Errors
     /// Git, which says what is private, cannot answer.
     pub(super) fn ignores(
         &self,
         map: &Moves,
+        new: &[(String, String)],
         out: &mut Vec<Record>,
     ) -> Result<Option<Step>, String> {
         let Some(file) = self.cur("gitignore") else {
@@ -148,7 +152,7 @@ impl Plan<'_> {
             return Ok(None);
         }
         let text = released(&fs::read_to_string(&path).unwrap_or_default());
-        let placed = self.placed_files(map)?;
+        let placed = self.placed_files(map, new)?;
         let kept = !map.is_empty() && read_by_clones(&placed.repo, &file, &text);
         let swaps = self.swaps(&text, (map, &placed.after), kept);
         let mut add = Vec::new();
@@ -162,7 +166,7 @@ impl Plan<'_> {
         if kept && swaps.iter().any(|s| s.keep) {
             add.push(CARRIED.to_owned());
         }
-        if !map.is_empty() && self.git_reads(&placed.repo) {
+        if !(map.is_empty() && new.is_empty()) && self.git_reads(&placed.repo) {
             match exposed(&placed, &text, &swapped(&text, &swaps, &add)) {
                 Ok(lines) => add.extend(lines),
                 Err(why) if !placed.repo.online => out.push(Record::Note(format!(
@@ -246,7 +250,11 @@ impl Plan<'_> {
         repo.online || repo.nested() || entry(&self.ns.join(sharing::IGNORE_FILE))
     }
 
-    fn placed_files<'m>(&self, map: &'m Moves) -> Result<Placed<'m>, String> {
+    fn placed_files<'m>(
+        &self,
+        map: &'m Moves,
+        new: &'m [(String, String)],
+    ) -> Result<Placed<'m>, String> {
         let tree = sharing::tree(&self.ns)?;
         let after = tree
             .files
@@ -258,6 +266,7 @@ impl Plan<'_> {
             repo: self.repo(),
             map,
             files: tree.files,
+            new,
             after,
         })
     }
@@ -411,20 +420,22 @@ enum Named {
 /// at its new place under `now`: the topmost folder that holds only private files, or the file.
 fn exposed(placed: &Placed<'_>, was: &str, now: &str) -> Result<Vec<String>, String> {
     let repo = &placed.repo;
-    let paths: Vec<String> = placed.files.iter().map(|f| repo.from_top(f)).collect();
-    let private = sharing::ignored_with(repo, was, &paths, &[])?;
     let place = |p: &str| carried(placed.map, p);
-    let moved: Vec<String> = placed
+    let files: Vec<(&String, String)> = placed
         .files
         .iter()
-        .map(|f| repo.from_top(&place(f)))
+        .map(|file| (file, place(file)))
+        .chain(placed.new.iter().map(|(from, file)| (from, file.clone())))
         .collect();
+    let paths: Vec<String> = files.iter().map(|(from, _)| repo.from_top(from)).collect();
+    let private = sharing::ignored_with(repo, was, &paths, &[])?;
+    let moved: Vec<String> = files.iter().map(|(_, at)| repo.from_top(at)).collect();
     let still = sharing::ignored_moved(repo, now, &moved, &place)?;
     // Each folder once the moves are made, with whether every file below it is private.
     let mut closed: BTreeMap<String, bool> = BTreeMap::new();
     let mut shown: Vec<String> = Vec::new();
-    for ((file, path), moved) in placed.files.iter().zip(&paths).zip(&moved) {
-        let (at, kept) = (place(file), private.contains(path));
+    for (((_, at), path), moved) in files.into_iter().zip(&paths).zip(&moved) {
+        let kept = private.contains(path);
         let mut dir = at.as_str();
         while let Some(cut) = dir.rfind('/') {
             dir = &dir[..cut];

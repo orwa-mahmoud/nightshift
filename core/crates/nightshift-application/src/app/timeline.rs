@@ -10,11 +10,12 @@ use nightshift_domain::layout::{
 use nightshift_domain::shift_records::{self as records, AgentRole};
 use nightshift_domain::shift_timeline::{self, Moment, Records};
 use nightshift_infra::allowance;
+use nightshift_infra::filed_shift::MORNING;
 
 use super::contract::value;
 use super::records::{
     agents_of, archive_folder, current_id, file_names, filed_shift, filed_shifts, has_extension,
-    head, in_folder, in_shift, layout, shared, shift_dir, Filed, RecordError, MORNING,
+    head, in_folder, in_shift, layout, listed_decisions, shared, shift_dir, Filed, RecordError,
 };
 
 /// A receipt file the timeline reads: a Markdown receipt that is not an index, a morning page, a
@@ -142,6 +143,7 @@ fn read_shift(
     let own: Vec<(String, String)> = read_all(&own_dir, file_names(&own_dir, is_decision)?)?
         .into_iter()
         .filter(|(_, text)| !nightshift_domain::carry::is_reference(text))
+        .chain(listed_decisions(project, dir)?)
         .collect();
     let carried_dir = project
         .join(STATE_FOLDER)

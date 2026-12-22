@@ -37,7 +37,7 @@ const coreKeys = (): readonly string[] => {
   for (const state of ["fresh", "stale", "absent"]) keys.add(`liveness.${state}`);
   for (const mode of ["repository", "workspace", "artifact"]) keys.add(`workMode.${mode}`);
   for (const note of ["top", "runs", "beside"]) keys.add(`layoutNote.${note}`);
-  keys.add("migrateOffer");
+  for (const offer of ["migrateOffer", "decisionsOffer"]) keys.add(offer);
   // A host's own sentences, keyed by the host, for each field its settings file fills.
   const fields = { HOOKS_TRUST: "hooksTrust", PLUGIN_INSTALL_STEPS: "installSteps", PLUGIN_UPDATE_STEPS: "updateSteps" } as const;
   for (const file of readdirSync(HOSTS).filter((name) => name.endsWith(".conf"))) {

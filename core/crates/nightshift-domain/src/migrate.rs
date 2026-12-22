@@ -45,6 +45,11 @@ pub enum Record {
     Release(String),
     /// A new file and the text it holds: an identity a plan's folder did not have yet.
     Write(String, String),
+    /// A new file for one decision a filed shift's list held, and the text it holds.
+    Decision(String, String),
+    /// A filed shift's list written again as the page that links to its decisions, each of which
+    /// has a file of its own.
+    Page(String),
     /// One line of a file written again, `(file, old line, new line)`: a Git ignore line, a field of
     /// an agent's record or a row of a competition's record that names an old path or role.
     Line(String, String, String),
@@ -85,6 +90,8 @@ impl Record {
             Self::Ignore(a, b) => f(&["ignore", a, b]),
             Self::Release(a) => f(&["release", a]),
             Self::Write(a, _) => f(&["write", a]),
+            Self::Decision(a, _) => f(&["decision", a]),
+            Self::Page(a) => f(&["page", a]),
             Self::Line(a, b, c) => f(&["line", a, b, c]),
             Self::Prune(a) => f(&["prune", a]),
             Self::Schema(a, b, c) => f(&["schema", a, b, c]),
@@ -174,6 +181,14 @@ pub fn render(plan: &[Record], apply: bool) -> String {
                 put!(out, "  write     {a} (new)\n");
                 n += 1;
             }
+            Record::Decision(a, _) => {
+                put!(out, "  decision  {a} (new)\n");
+                n += 1;
+            }
+            Record::Page(a) => {
+                put!(out, "  page      {a} (written again: its decisions are in files of their own, and it links to them)\n");
+                n += 1;
+            }
             Record::Line(a, b, c) => {
                 put!(out, "  line      {a}: {b} -> {c}\n");
                 n += 1;
@@ -191,18 +206,30 @@ pub fn render(plan: &[Record], apply: bool) -> String {
             }
         }
     }
-    out.push_str(if stopped {
-        "Refused - nothing was changed.\n"
+    let apart = but_pages(plan);
+    if stopped {
+        out.push_str("Refused - nothing was changed.\n");
     } else if n == 0 && stays {
-        "Nothing was changed: every other file is where the current layout keeps it.\n"
+        out.push_str(
+            "Nothing was changed: every other file is where the current layout keeps it.\n",
+        );
     } else if n == 0 {
-        "Every file is where the current layout keeps it; nothing to do.\n"
+        out.push_str("Every file is where the current layout keeps it; nothing to do.\n");
     } else if apply {
-        "Applied. No file was deleted or overwritten.\n"
+        put!(out, "Applied. No file was deleted or overwritten{apart}.\n");
     } else {
-        "Preview only - nothing was changed. Run it again with --apply to make these changes; no file is deleted or overwritten.\n"
-    });
+        put!(out, "Preview only - nothing was changed. Run it again with --apply to make these changes; no file is deleted or overwritten{apart}.\n");
+    }
     out
+}
+
+/// What the promise that no file is overwritten leaves out: the lists `plan` writes again.
+fn but_pages(plan: &[Record]) -> &'static str {
+    if plan.iter().any(|r| matches!(r, Record::Page(_))) {
+        ", apart from each list that becomes a page of links to its decisions"
+    } else {
+        ""
+    }
 }
 
 fn plural(n: usize, one: &str) -> String {
@@ -218,13 +245,22 @@ fn catalog_entries(count: usize) -> String {
     }
 }
 
-/// The move a plan makes, in one line for Doctor and Setup, ending with the command that previews
-/// it; `None` when the plan changes nothing.
+/// What a plan does, as Doctor and Setup offer it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Offer {
+    /// In one line, ending with the command that previews it.
+    pub text: String,
+    /// Whether all it does is give the decisions of filed shifts files of their own, so every file
+    /// is where the current layout keeps it.
+    pub only_decisions: bool,
+}
+
+/// The move a plan makes; `None` when the plan changes nothing.
 #[must_use]
-pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<String> {
+pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<Offer> {
     let (mut moves, mut other, mut marker) = (Vec::new(), String::new(), String::new());
     let (mut settings, mut links, mut paths, mut sorted, mut n) = (0, 0, 0, 0, 0);
-    let (mut written, mut pruned) = (0, 0);
+    let (mut written, mut pruned, mut decisions, mut pages) = (0, 0, 0, 0);
     for r in plan {
         match r {
             Record::Move(a, b) => moves.push(format!("{a} -> {b}")),
@@ -235,6 +271,8 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<String> {
             Record::Path(..) => paths += 1,
             Record::Ignore(a, b) => put!(other, "; {a} leaves {b} out"),
             Record::Write(..) | Record::Line(..) | Record::Release(..) => written += 1,
+            Record::Decision(..) => decisions += 1,
+            Record::Page(..) => pages += 1,
             Record::Prune(..) => pruned += 1,
             Record::Schema(a, _, c) => put!(other, "; {a} $schema -> {c}"),
             Record::Marker(a, b) => marker = format!("; state-version {a} -> {b}"),
@@ -245,7 +283,13 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<String> {
     if n == 0 {
         return None;
     }
-    let mut out = format!("move the state files into layout {version}");
+    let only_decisions = n == decisions + pages;
+    let of_shifts = format!("the decisions of {}", plural(pages, "filed shift"));
+    let mut out = if only_decisions {
+        format!("give {of_shifts} files of their own")
+    } else {
+        format!("move the state files into layout {version}")
+    };
     if !moves.is_empty() {
         put!(out, ": {}", moves.join(", "));
     }
@@ -271,6 +315,9 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<String> {
         };
         put!(out, "; {written} record {what} written");
     }
+    if pages > 0 && !only_decisions {
+        put!(out, "; {of_shifts} put into files of their own");
+    }
     if pruned > 0 {
         put!(
             out,
@@ -287,9 +334,13 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<String> {
     }
     put!(
         out,
-        "{marker}; no file is deleted or overwritten. Preview it with {command}, then run it again with --apply"
+        "{marker}; no file is deleted or overwritten{}. Preview it with {command}, then run it again with --apply",
+        but_pages(plan)
     );
-    Some(out)
+    Some(Offer {
+        text: out,
+        only_decisions,
+    })
 }
 
 /// A path relative to the state directory, from `path` written against `base`.

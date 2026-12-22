@@ -2,8 +2,8 @@
 //! the deadline, and a stop-work order.
 
 use super::{
-    command, fs, is_link, layout_note, migrate, offer, policy_view, Act, Origin, Record, Report,
-    Seen, ShiftPolicy, Site, StateKind, LAYOUT_VERSION,
+    command, fs, is_link, layout_note, migrate, offer, policy_view, Act, Offer, Origin, Record,
+    Report, Seen, ShiftPolicy, Site, StateKind, LAYOUT_VERSION,
 };
 use super::{Listed, Said, Value, Words};
 use crate::said::said;
@@ -179,21 +179,41 @@ pub(super) fn migrate_offer(r: &mut Report, plan: &[Record]) {
             ));
         }
     }
-    let Some(text) = offer(plan, &command("migrate-state"), LAYOUT_VERSION) else {
+    let Some(Offer {
+        text,
+        only_decisions,
+    }) = offer(plan, &command("migrate-state"), LAYOUT_VERSION)
+    else {
         return;
     };
     // The page says what to do in a line of its own; the text report lists each move.
+    let key = if only_decisions {
+        "decisionsOffer"
+    } else {
+        "migrateOffer"
+    };
     let offered = Said {
         text,
         words: Words {
-            key: "migrateOffer".to_owned(),
+            key: key.to_owned(),
             values: vec![
                 ("version", Value::Text(LAYOUT_VERSION.to_string())),
                 ("command", Value::Text(command("migrate-state"))),
             ],
         },
     };
-    if let Some(Record::Refuse(why)) = plan.iter().find(|p| matches!(p, Record::Refuse(_))) {
+    let refused = plan.iter().find_map(|p| match p {
+        Record::Refuse(why) => Some(why),
+        _ => None,
+    });
+    if only_decisions {
+        // The lists read well as they are, so nothing is said while the change cannot be made.
+        if refused.is_none() {
+            r.act(Act::Confirm, offered);
+        }
+        return;
+    }
+    if let Some(why) = refused {
         r.warn(said!(
             "moveWaits",
             "the move into layout {version} waits: {why}",

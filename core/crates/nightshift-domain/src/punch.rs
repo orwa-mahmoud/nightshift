@@ -501,6 +501,13 @@ pub fn id_from_bytes(bytes: [u8; 4]) -> String {
     id
 }
 
+/// The id that `words` give, the same one every time they are read.
+#[must_use]
+pub fn id_from_words(words: &str) -> String {
+    let digest = Sha256::digest(words.as_bytes());
+    id_from_bytes([digest[0], digest[1], digest[2], digest[3]])
+}
+
 static TITLE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
     regex::Regex::new(r"^#\s+Punch\s+List\s*(—|–|-|:)\s*(.*\S)\s*$").expect("compiles")
 });
