@@ -27,7 +27,7 @@ import { SHIFTS_PAGE_PATHS } from "./paths";
 import { PauseLine } from "./PausedShift";
 import { byStanding, withAgents } from "./shift-insights";
 import { ShiftCard, shiftColumns } from "./shift-list";
-import { isArchivable, isPaused, LIVE_STANDINGS, placeInList, standingKey, STANDING_COLOURS, standingOf } from "./standing";
+import { isArchivable, isPaused, isUnended, LIVE_STANDINGS, placeInList, standingKey, STANDING_COLOURS, standingOf } from "./standing";
 import { enumOf, projectIdField, textListArgument } from "@shared/catalog/arguments";
 
 /** The catalog action that archives shifts of the Shifts tab, one or several. */
@@ -35,13 +35,13 @@ const ARCHIVE_MANY_KEY = "shifts.archive";
 
 const NO_ITEMS: ReadonlyMap<string, AtWork> = new Map();
 
-/** What a shift that is not filed does now: who works on it, why it is paused, or that it is finished and waits to be filed. */
+/** What a shift that is not filed does now: who works on it, why it is paused, or that it is finished and waits to be ended or filed. */
 const NowLine = ({ shift, work }: Readonly<{ shift: ShiftSummary; work: AtWork | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   if (isPaused(shift)) return <PauseLine pause={shift.pause} />;
   if (shift.state === SHIFT_STATES.armed) return work === undefined ? null : <AgentsAtWork work={work} />;
-  if (shift.state !== SHIFT_STATES.ended) return null;
-  return <Text size="xs" c="dimmed">{t("notFiled")}</Text>;
+  if (standingOf(shift) !== SHIFT_STATES.ended) return null;
+  return <Text size="xs" c="dimmed">{t(isUnended(shift) ? "notEnded" : "notFiled")}</Text>;
 };
 
 /** A shift's standing, with what it is doing now under it. */
@@ -83,7 +83,7 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const queryClient = useQueryClient();
   const { call, busy, error } = useClick();
   const archivable = shifts.filter(isArchivable);
-  const finished = archivable.filter((shift) => shift.state === SHIFT_STATES.ended);
+  const finished = archivable.filter((shift) => standingOf(shift) === SHIFT_STATES.ended);
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const picked = archivable.filter((shift) => chosen.includes(shift.id));
   /** The shifts the archive dialog asks about, kept while it closes so its words do not change under it. */

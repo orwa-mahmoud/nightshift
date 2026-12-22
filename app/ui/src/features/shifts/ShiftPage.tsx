@@ -412,7 +412,7 @@ export const ShiftPage = () => {
               {(data.review.findings.length > 0 || data.review.first.length > 0 || listedHere !== null) && <ShiftReviewCard projectId={projectId} shift={data} onOpenReceipt={setReceiptId} onList={(kind) => { setListed({ shiftId, kind }); }} />}
               {over && <ShiftActions shift={data} projectId={projectId} work={work} />}
               <CarriedWork projectId={projectId} carried={data.carried} />
-              <ArchiveShift projectId={projectId} shift={data} />
+              <ArchiveShift projectId={projectId} shift={data} work={work} />
               <PauseHistory history={data.history} />
             </aside>
           </div>

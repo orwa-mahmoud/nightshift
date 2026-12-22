@@ -128,6 +128,17 @@ describe("a project's filed, paused and condensed shifts over HTTP", () => {
     expect(detail.carried.map((record) => record.kind)).toEqual([CARRIED_KINDS.snag]);
   });
 
+  it("archives a shift whose items are all done and that nobody ended once it is stopped, which leaves it no pause to go on from", async () => {
+    await file("shifts/dusk/punch-list.md", LIST.replace("- [ ] **3.", "- [x] **3."));
+    await file("shifts/dusk/runtime/.shift-armed", "");
+    expect((await call(app, `${shifts()}/dusk/file`, {})).status).toBe(409);
+    expect((await call(app, `${shifts()}/dusk/stop`, {})).status).toBe(200);
+    const stopped = (await read<ShiftsResponse>(shifts())).shifts.find((shift) => shift.id === "dusk");
+    expect(stopped).toMatchObject({ state: SHIFT_STATES.stopped, open: 0, pause: null, leaves: { items: 0 } });
+    const filed = await call(app, `${shifts()}/dusk/file`, {});
+    expect([filed.status, await filed.json()]).toEqual([200, { outcome: "filed", shiftId: "dusk~dusk" }]);
+  });
+
   it("offers a summarized shift's originals only once its summary covers every completed item", async () => {
     const path = HEALTH_PATHS.retention.replace(":projectId", projectIdOf(project));
     const preview = () => read<RetentionPreview>(`${path}?${RETENTION_QUERY.condensed}=1`);

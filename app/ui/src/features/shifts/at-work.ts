@@ -14,7 +14,7 @@ export interface AtWork {
   readonly dropped: ReadonlySet<string>;
 }
 
-const NOBODY: AtWork = { agents: [], subagents: 0, waits: false, dropped: new Set() };
+export const NOBODY: AtWork = { agents: [], subagents: 0, waits: false, dropped: new Set() };
 
 /** The Coordinator of a running shift whose records tell no moment of its own yet. */
 const DIRECTING: FloorWorker = { id: COORDINATOR, role: COORDINATOR, number: null, itemId: null, state: WORKER_STATES.working };

@@ -309,3 +309,45 @@ describe("a shift no agent has worked yet", () => {
     expect(screen.queryByText("No agent has worked on it yet.")).toBeNull();
   });
 });
+
+describe("a shift with every item done that nobody ended", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const done: ShiftDetail = { ...SHIFT, ticked: SHIFT.items.length, open: 0, openItemId: null, items: SHIFT.items.map((item) => ({ ...item, state: ITEM_STATES.ticked })), messages: null };
+
+  it.each([
+    ["one no session is on record for", SHIFT_STATES.notArmed],
+    ["one whose session never clocked out", SHIFT_STATES.armed],
+  ])("is stopped where it is archived, and then archived as a finished one: %s", async (_, state) => {
+    const asked: string[] = [];
+    let shift: ShiftDetail = { ...done, state };
+    stubFetch(({ url, method }) => {
+      if (method === "POST") {
+        asked.push(url);
+        shift = { ...done, state: SHIFT_STATES.stopped, leaves: { items: 0, decisions: 0, findings: 0 } };
+        return json({ outcome: "stopped", shiftId: "tidy-logs" });
+      }
+      return url.endsWith("/shifts/tidy-logs") ? json(shift) : new Response(null, { status: 204 });
+    });
+    start();
+    const panel = within(await screen.findByTestId("end-first"));
+    expect(screen.queryByTestId("archive-shift")).toBeNull();
+    await userEvent.click(panel.getByRole("button", { name: "Stop the shift" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Stop the shift" }));
+    expect(await screen.findByTestId("archive-shift")).toBeInTheDocument();
+    expect(asked).toEqual(["/api/projects/p1/shifts/tidy-logs/stop"]);
+    expect(screen.getByText("Finished")).toBeInTheDocument();
+    // A start of a shift with nothing left to do is refused, so none is offered.
+    expect(screen.queryByTestId("paused-shift")).toBeNull();
+  });
+
+  it("names who is still at work on it, and is not called finished meanwhile", async () => {
+    stubFetch(({ url }) => {
+      if (url.endsWith("/timeline")) return json({ projectId: "p1", shiftId: "tidy-logs", events: [], decisions: { parked: 0, answered: 0 }, after: {}, seats: [], records: [] });
+      return url.endsWith("/shifts/tidy-logs") ? json({ ...done, subagents: 2 }) : new Response(null, { status: 204 });
+    });
+    start();
+    await waitFor(() => { expect(screen.getByTestId("end-first")).toHaveTextContent("1 Coordinator · 2 other subagents"); });
+    expect(screen.queryByText("Finished")).toBeNull();
+  });
+});

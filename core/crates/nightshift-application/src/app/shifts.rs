@@ -16,6 +16,7 @@ use nightshift_domain::shift_records::{
 use nightshift_domain::shift_review as review;
 use nightshift_infra::checkouts;
 use nightshift_infra::shift_branch::{self, NamedBy};
+use nightshift_infra::site::Site;
 use nightshift_infra::work_target::Worktree;
 use nightshift_infra::workspace::records_folder;
 use nightshift_infra::{active, agents, computer_use, record_files, shift_history};
@@ -539,7 +540,7 @@ fn tell_now(project: &Path, shifts: &mut [Shift]) {
     if armed.peek().is_none() {
         return;
     }
-    let site = match nightshift_infra::site::Site::open(project, None) {
+    let site = match Site::open(project, None) {
         Ok(site) => site,
         Err(e) => {
             eprintln!(
@@ -625,9 +626,7 @@ pub fn checking(project: &Path, shift: &Shift) -> Result<Option<Value>, RecordEr
     let table = layout()?;
     let punch = text(&in_folder(&table, &shift.dir, "punch-list")?)?.unwrap_or_default();
     let gates = nightshift_domain::morning_read::gate_commands(&punch);
-    let site = nightshift_infra::site::Site::open(project, None)
-        .map_err(|e| RecordError::Unreadable(format!("the layout table: {e:?}")))?
-        .for_shift(&shift.live_name);
+    let site = site_of(project, shift)?;
     let Some(checks) = nightshift_infra::pulse::checks::checks_of(&site, &punch) else {
         return Ok(None);
     };
@@ -713,12 +712,23 @@ pub fn history(shift: &Shift) -> Result<Option<History>, RecordError> {
     })))
 }
 
-/// The pause a live shift stands in; `None` for one that is not paused, and for an agent.
+/// The live `shift` where its own records are.
+fn site_of(project: &Path, shift: &Shift) -> Result<Site, RecordError> {
+    Site::open(project, None)
+        .map(|site| site.for_shift(&shift.live_name))
+        .map_err(|e| RecordError::Unreadable(format!("the layout table: {e:?}")))
+}
+
+/// The pause a live shift stands in; `None` for one that is not paused, for one stopped with all of
+/// its work done, and for an agent.
 ///
 /// # Errors
 /// The layout names no place for the records.
-pub fn standing_pause(shift: &Shift) -> Result<Option<Pause>, RecordError> {
+pub fn standing_pause(project: &Path, shift: &Shift) -> Result<Option<Pause>, RecordError> {
     if shift.archive.is_some() || shift.state != ShiftState::Stopped {
+        return Ok(None);
+    }
+    if shift_history::done(&site_of(project, shift)?) {
         return Ok(None);
     }
     Ok(history(shift)?

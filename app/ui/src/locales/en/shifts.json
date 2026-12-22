@@ -28,6 +28,7 @@
   },
   "itemCount": "{{ticked}} of {{total}} done",
   "notFiled": "Not archived yet",
+  "notEnded": "Nobody has ended it yet",
   "timeAndTokens": "{{time}} working · {{tokens}} tokens",
   "timeNoTokens": "{{time}} working · tokens not recorded",
   "empty": "No shift in this project yet. Start a plan and its shift shows here.",
@@ -76,6 +77,7 @@
     "send": "Send",
     "openReceipt": "Open the receipt",
     "stopBody": "Each agent finishes the step it is on and stops. Open items stay open, and you can resume the shift from here.",
+    "stopClosedBody": "No item is open any more. Once the shift is stopped, you can archive it.",
     "stopAgent": "Stop this agent",
     "stopAgentTitle": "Stop the {{who}}?",
     "stopAgentBody": "Only this agent stops. The shift and its other agents go on, and the Coordinator decides who takes the item up.",
@@ -663,7 +665,8 @@
   "goneCard": {
     "why": "The shift should be running, but its Coordinator is gone: it crashed, or its session was closed. Finished items and receipts are safe.",
     "next": "Its watchman brings it back by itself. To go on yourself, stop the shift and then resume it.",
-    "unwatched": "Nothing watches this shift, so nothing brings it back by itself. To go on, stop the shift and then resume it."
+    "unwatched": "Nothing watches this shift, so nothing brings it back by itself. To go on, stop the shift and then resume it.",
+    "closed": "No item is open any more, so there is nothing to go on with. Stop the shift under Archive, and then you can archive it."
   },
   "pauses": {
     "title": "Pauses",
@@ -706,6 +709,8 @@
     "titleMany": "Archive the chosen shifts ({{number}})?",
     "aboutPaused": "Instead of resuming it, you can archive this shift. Nothing in it is lost.",
     "aboutFinished": "This shift is finished. Archiving moves it to the Archive with everything it recorded.",
+    "unended": "No item is open any more, but nobody has ended this shift yet. Stop it, and you can archive it here.",
+    "stillAtWork": "Still at work on it: {{agents}}.",
     "before": "Before it moves to the Archive, what is still open goes to the project:",
     "beforeMany": "Before they move to the Archive, what is still open goes to the project:",
     "items": "Unfinished items ({{number}}) become drafts, one each.",
