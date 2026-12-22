@@ -1,8 +1,10 @@
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
+import { RECEIPT_STATUSES } from "@contracts/catalog";
 import { type Decision, DECISION_QUERY, DECISION_STATES } from "@contracts/plans";
 import { type MigrateRequest, PROJECT_PATHS, type ProjectsResponse } from "@contracts/projects";
 import type { ConversationWays } from "@contracts/sharing";
 import { ActionCatalog } from "@shared/catalog/catalog";
+import { clickCall } from "@shared/catalog/context";
 import { tableActionKey } from "@shared/table/CatalogTable";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -439,7 +441,25 @@ describe("the decisions list", () => {
     expect(catalog.describe(tableActionKey("decisions-p1", "rows.read"))?.jsonSchema).toBeDefined();
   });
 
-  it("opens another decision with a fresh answer form after closing a draft", async () => {
+  it("refuses to narrow the list to a shift no decision came up in, and names the ones there are", async () => {
+    const catalog = new ActionCatalog();
+    const router = open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />, catalog);
+    await screen.findByText("Keep the column name");
+    const find = (args: Record<string, unknown>) => catalog.execute(clickCall("decision.find", args));
+    expect(await find({ shift: "export-note" })).toMatchObject({ status: RECEIPT_STATUSES.failed, detail: expect.stringContaining("export-notes, tidy-logs") as unknown });
+    expect(await find({ priorities: "Hihg" })).toMatchObject({ status: RECEIPT_STATUSES.failed, detail: expect.stringContaining("Critical, High, Low") as unknown });
+    expect(await find({ state: "all", shift: "Tidy-Logs" })).toMatchObject({ status: RECEIPT_STATUSES.executed });
+    await waitFor(() => { expect(new URLSearchParams(router.state.location.search).get("shift")).toBe("tidy-logs"); });
+  });
+
+  it("says that the filters leave nothing, and clears them with one press", async () => {
+    open("/decisions?q=nothing-like-it", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    expect(await screen.findByText("No decision matches what you chose.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Clear the filters" }));
+    await waitFor(() => { expect(titles()).toHaveLength(2); });
+  });
+
+  it("opens another decision with a fresh answer form, and keeps the words typed for the first", async () => {
     stubFetch(serve([DECISION, SECOND]));
     open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     await userEvent.click(await screen.findByText(DECISION.title));
@@ -450,6 +470,13 @@ describe("the decisions list", () => {
     await userEvent.click(screen.getByText(SECOND.title));
     const secondDialog = await decisionDialog(SECOND.title);
     expect(within(secondDialog).getByLabelText("Note (optional)")).toHaveValue("");
+    await userEvent.keyboard("{Escape}");
+
+    // Its Reject button opens the first one on that answer, with the words still there.
+    const card = screen.getAllByTestId("decision-card").find((candidate) => candidate.textContent.includes(DECISION.title));
+    if (card === undefined) throw new Error("the first decision's card is missing");
+    await userEvent.click(within(card).getByRole("button", { name: "Reject" }));
+    expect(within(await decisionDialog(DECISION.title)).getByLabelText("Why (optional, the shift reads this)")).toHaveValue("A note for the first decision.");
   });
 
   it("reaches every card by Tab, past the buttons of the card before it, opens it with Enter and comes back to it on Escape", async () => {
@@ -563,16 +590,37 @@ describe("the decisions page", () => {
     await userEvent.click(await screen.findByText(KEEL.title));
     const dialog = await decisionDialog(KEEL.title);
     await userEvent.click(within(dialog).getByRole("button", { name: "Add a follow-up to a plan" }));
-    expect(await within(dialog).findByRole("button", { name: "Add the follow-up" })).toBeDisabled();
-
     const alert = await within(dialog).findByRole("alert");
     plansAvailable = true;
     await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
-    await userEvent.click(await within(dialog).findByRole("combobox", { name: "Plan for the follow-up" }));
+    await within(dialog).findByRole("combobox", { name: "Plan for the follow-up" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add the follow-up" }));
+    expect(await within(dialog).findByText("Pick a plan, or name a new one.")).toBeInTheDocument();
+    expect(answers).toEqual([]);
+    await userEvent.click(within(dialog).getByRole("combobox", { name: "Plan for the follow-up" }));
     await userEvent.click(await screen.findByRole("option", { name: "Keel maintenance" }));
     expect(planPaths).toEqual(["/api/projects/p2/plans", "/api/projects/p2/plans"]);
     await userEvent.click(await within(dialog).findByRole("button", { name: "Add the follow-up" }));
     await waitFor(() => { expect(answers).toEqual([{ url: "/api/projects/p2/decisions/k2aa", body: expect.objectContaining({ answer: "follow-up", plan: "Keel maintenance" }) as unknown }]); });
+  });
+
+  it("dismisses the notices of every project with one press, and says why one of them stayed", async () => {
+    const dismissed: string[] = [];
+    stubFetch(({ url, method }) => {
+      if (url === "/api/projects") return Response.json(PROJECTS);
+      if (method === "POST" && url.includes("/p1/")) return Response.json({ error: ERROR_CODES.nsRefused, detail: "The lock is busy." }, { status: HTTP_STATUS.conflict });
+      if (method === "POST") {
+        dismissed.push(url);
+        return Response.json({ decision: DISMISSED });
+      }
+      return answered([{ ...NOTICE, id: url.includes("/p1/") ? "n1aa" : "n2bb" }], url);
+    });
+    open("/decisions", <DecisionsPage />);
+    const notices = await screen.findByTestId("decision-notices");
+    await userEvent.click(within(notices).getByRole("button", { name: /Notices/ }));
+    await userEvent.click(await within(notices).findByRole("button", { name: "Dismiss all" }));
+    expect(await within(notices).findByRole("alert")).toHaveTextContent("The lock is busy.");
+    expect(dismissed).toEqual(["/api/projects/p2/decisions/n2bb"]);
   });
 
   it("starts a new plan with a follow-up when the project has none", async () => {

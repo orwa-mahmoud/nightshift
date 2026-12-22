@@ -9,6 +9,7 @@ import { projectIdField, requiredTextArgument, textArgument, textListArgument } 
 import { useAction } from "@shared/catalog/context";
 import { type Answer, answerDecision, type AnswerFields, ANSWERS, decisionKey, isListed, type ProjectDecision } from "@shared/decisions/answer";
 import { LABEL_ACTION } from "@shared/decisions/DecisionLabels";
+import { decisionTitle } from "@shared/decisions/DecisionView";
 import { refreshDecisions } from "@shared/decisions/refresh";
 import { labelKeyOf, labelsQuery, priorityRank } from "@shared/labels/use-labels";
 import { NEW_PLAN_ARGUMENT, planMeant } from "@shared/plans/plan-argument";
@@ -59,7 +60,11 @@ const told = async (client: QueryClient, walk: Walk, decisions: readonly Project
  */
 const wantedOf = async (client: QueryClient, decisions: readonly ProjectDecision[], named: readonly string[]): Promise<readonly ProjectDecision[]> => {
   const open = decisions.filter((decision) => decision.state === DECISION_STATES.open && !isListed(decision));
-  if (named.length > 0) return named.flatMap((name) => open.filter((decision) => decision.id === name || decisionKey(decision) === name));
+  const isNamed = (decision: ProjectDecision, name: string) => decision.id === name || decisionKey(decision) === name;
+  // One answered since is passed by; a name no decision has is a mistake, and says which wait.
+  const unknown = named.filter((name) => !decisions.some((decision) => isNamed(decision, name)));
+  if (unknown.length > 0) throw new Error(`no decision has the id ${unknown.join(", ")}; ${open.length === 0 ? "none is open" : `the open ones are ${open.map((decision) => `${decision.id} (${decisionTitle(decision)})`).join(", ")}`}`);
+  if (named.length > 0) return named.flatMap((name) => open.filter((decision) => isNamed(decision, name)));
   const held = new Set(walkNow()?.order);
   const waiting = open.filter((decision) => !decision.archived || held.has(decisionKey(decision)));
   const ranks = new Map(await Promise.all([...new Set(waiting.map((decision) => decision.projectId))].map(async (projectId) => [projectId, (await labelsOf(client, projectId)).priorities] as const)));
@@ -91,6 +96,7 @@ export const DecisionActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBeha
       run: async (args, signal, onBehalf) => {
         const projectId = requiredTextArgument(args, "projectId");
         const decisionId = requiredTextArgument(args, "decisionId");
+        if (args.answer === "answer" && textArgument(args.note).trim() === "") throw new Error("an answer in words needs them in note");
         const key = `${projectId}-${decisionId}`;
         const priority = args.priority === undefined ? null : labelKeyOf((await labelsOf(client, projectId)).priorities, textArgument(args.priority), "priority", [(await decisionOf(client, projectId, decisionId))?.priority ?? null]);
         const plan = args.answer === "follow-up" ? await planMeant(client, projectId, textArgument(args.plan), args.newPlan) : "";
@@ -241,7 +247,7 @@ export const DecisionActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBeha
         key: WALK_ACTIONS.fill,
         kind: ACTION_KINDS.navigate,
         description: "While going one by one, fill in the page's form as the person speaks, without saving: what they lean to, their note, the plan, the priority. A field left out stays. Save it with decision.answer once they are sure.",
-        arguments: { type: "object", properties: { decisionId: DECISION, ...FIELDS }, required: ["decisionId"], additionalProperties: false },
+        arguments: { type: "object", properties: { decisionId: DECISION, ...FIELDS, newPlan: NEW_PLAN_ARGUMENT }, required: ["decisionId"], additionalProperties: false },
       },
       run: async (args) => {
         const { projectId, at } = walkOpen();
@@ -251,13 +257,16 @@ export const DecisionActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBeha
           throw new Error(`the page shows ${now} now; read it with decision.step here`);
         }
         const priority = args.priority === undefined ? undefined : labelKeyOf((await labelsOf(client, shown.projectId)).priorities, textArgument(args.priority), "priority", [shown.priority]);
+        // An empty plan takes the one filled in out again; any other is one that waits, unless a new one is asked for.
+        const named = args.plan === undefined ? undefined : textArgument(args.plan);
+        const plan = named === undefined || named === "" ? named : await planMeant(client, shown.projectId, named, args.newPlan);
         const walk = walkOpen();
         const key = decisionKey(shown);
         const form: AnswerFields = {
           ...formOf(walk, key),
           ...(args.answer === undefined ? {} : { answer: args.answer as Answer }),
           ...(args.note === undefined ? {} : { note: textArgument(args.note) }),
-          ...(args.plan === undefined ? {} : { plan: textArgument(args.plan) }),
+          ...(plan === undefined ? {} : { plan }),
           ...(priority === undefined ? {} : { priority }),
         };
         keepWalk({ ...walk, forms: { ...walk.forms, [key]: form } });

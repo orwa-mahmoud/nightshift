@@ -15,7 +15,9 @@ export const LabelFilters = ({ labels, records, filter, onChange }: Readonly<{ l
       data={[...labelChoices(labels[name], [...carried[name], ...filter[name]]), { value: NOT_SET, label: t("labels.notSet") }]}
       value={[...filter[name]]}
       onChange={(keys) => { onChange({ ...filter, [name]: keys }); }}
+      nothingFoundMessage={t("states.noMatch")}
       clearable
+      searchable
       comboboxProps={IN_POPOVER}
     />
   );

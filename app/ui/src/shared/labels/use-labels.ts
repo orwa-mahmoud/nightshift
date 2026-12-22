@@ -17,6 +17,9 @@ const merged = (lists: readonly (readonly Label[])[]): Label[] => {
   return [...all.values()];
 };
 
+/** The labels of several projects together, each once, in their catalogs' order. */
+export const allLabels = (read: readonly LabelsResponse[]): LabelsResponse => ({ priorities: merged(read.map((labels) => labels.priorities)), tags: merged(read.map((labels) => labels.tags)) });
+
 export const labelsQuery = (projectId: string) => queryOptions({ queryKey: QUERY_KEYS.labels(projectId), queryFn: ({ signal }) => getJson<LabelsResponse>(fillPath(DRAFT_PATHS.labels, { projectId }), signal) });
 
 /**
@@ -37,7 +40,7 @@ export const useLabelsOf = (projectIds: readonly string[]) => {
   });
   const read = results.map((result) => result.data);
   const byProject = useMemo(() => new Map(projectIds.map((projectId, index) => [projectId, read[index] ?? NONE])), [projectIds.join("|"), ...read]);
-  const all = useMemo<LabelsResponse>(() => ({ priorities: merged([...byProject.values()].map((labels) => labels.priorities)), tags: merged([...byProject.values()].map((labels) => labels.tags)) }), [byProject]);
+  const all = useMemo(() => allLabels([...byProject.values()]), [byProject]);
   const of = useCallback((projectId: string): LabelsResponse => byProject.get(projectId) ?? NONE, [byProject]);
   return { of, all };
 };

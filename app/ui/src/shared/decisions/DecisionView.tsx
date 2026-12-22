@@ -10,12 +10,12 @@ import type { RecordEntry, ReaderSurface } from "@shared/records/RecordReader";
 import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { useWho } from "@shared/who";
 import { IconPencil } from "@tabler/icons-react";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import { DECISION_STATES, type DecisionState } from "@contracts/plans";
+import { DECISION_STATES } from "@contracts/plans";
 import classes from "./decision-view.module.css";
-import { type Answer, AnswerForm, type AnswerFormState, decisionKey, isListed, itemWords, type ProjectDecision, STATE_COLOURS } from "./answer";
+import { type Answer, type AnswerFields, AnswerForm, type AnswerFormState, decisionKey, isListed, itemWords, type ProjectDecision, startFields, STATE_COLOURS } from "./answer";
 import { InOldList } from "./InOldList";
 import { wentTo } from "./went-to";
 
@@ -33,18 +33,8 @@ const askedIn = (text: string): string => (partsOf(text)[0] ?? "").slice(1);
 /** The answers a later one took the place of, the latest first. */
 const earlierAnswersIn = (text: string): readonly string[] => partsOf(text).slice(1, -1).map((said) => said.trim()).reverse();
 
-/** The answer that leaves a decision in each state, for a form that changes it. */
-const ANSWER_OF: Readonly<Partial<Record<DecisionState, Answer>>> = {
-  [DECISION_STATES.approved]: "approve",
-  [DECISION_STATES.rejected]: "reject",
-  [DECISION_STATES.answered]: "answer",
-  [DECISION_STATES.later]: "later",
-  [DECISION_STATES.followUp]: "follow-up",
-  [DECISION_STATES.ignored]: "ignore",
-};
-
 /** What an answered decision holds: its answer, a way to change it, and the answers before it. */
-const Answered = ({ decision, onAnswered }: Readonly<{ decision: ProjectDecision; onAnswered: () => void }>) => {
+const Answered = ({ decision, onAnswered, form }: Readonly<{ decision: ProjectDecision; onAnswered: () => void; form: AnswerFormState | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const format = useFormat();
   const who = useWho();
@@ -75,7 +65,7 @@ const Answered = ({ decision, onAnswered }: Readonly<{ decision: ProjectDecision
       {changing && (
         <Stack gap="sm" data-testid="decision-change">
           <Text size="sm">{went === null ? t("change.about") : t(`change.stays.${went.kind}`, { title: went.title })}</Text>
-          <AnswerForm decision={decision} change initial={ANSWER_OF[decision.state]} onAnswered={() => { setChanging(false); onAnswered(); }} />
+          <AnswerForm decision={decision} change form={form} onAnswered={() => { setChanging(false); onAnswered(); }} />
           <Button variant="subtle" color="gray" size="xs" style={{ alignSelf: "flex-start" }} onClick={() => { setChanging(false); }}>
             {t("change.cancel")}
           </Button>
@@ -129,7 +119,7 @@ export const askedStart = (text: string): string => parseBlocks(askedIn(text)).f
  * its answer. Its title is the question, so it leads the card; the reader's heading stays short. An open one carries the controls that answer it,
  * or without a file of its own, the way to one.
  */
-export const DecisionView = ({ decision, onAnswered, initial, form }: Readonly<{ decision: ProjectDecision; onAnswered: () => void; initial?: Answer | undefined; form?: AnswerFormState | undefined }>) => {
+export const DecisionView = ({ decision, onAnswered, form }: Readonly<{ decision: ProjectDecision; onAnswered: () => void; form?: AnswerFormState | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const format = useFormat();
   const parts = useMemo(() => decisionParts(askedIn(decision.text)), [decision.text]);
@@ -138,7 +128,7 @@ export const DecisionView = ({ decision, onAnswered, initial, form }: Readonly<{
   const answering = isListed(decision) ? (
     <InOldList decision={decision} />
   ) : (
-    <AnswerForm key={decisionKey(decision)} decision={decision} onAnswered={onAnswered} initial={initial} form={form} />
+    <AnswerForm key={decisionKey(decision)} decision={decision} onAnswered={onAnswered} form={form} />
   );
   return (
     <Stack gap="md" data-testid="decision-view">
@@ -174,7 +164,7 @@ export const DecisionView = ({ decision, onAnswered, initial, form }: Readonly<{
         </RecordPart>
       )}
       <RecordPart title={t("card.answer")} part="answer">
-        {open ? answering : <Answered key={decisionKey(decision)} decision={decision} onAnswered={onAnswered} />}
+        {open ? answering : <Answered key={decisionKey(decision)} decision={decision} onAnswered={onAnswered} form={form} />}
       </RecordPart>
     </Stack>
   );
@@ -204,15 +194,48 @@ const useDecisionHeading = () => {
 
 /**
  * One decision as an entry of the reader. In full view, answering it goes on to `next`; otherwise it
- * closes the reader. `initial` is the answer its form opens on.
+ * closes the reader. `form` is what its answer holds so far.
  */
-const decisionEntry = (decision: ProjectDecision, next: ProjectDecision | undefined, onAnswered: (decision: ProjectDecision, next: string | null) => void, initial: Answer | undefined, heading: string): RecordEntry => ({
+const decisionEntry = (decision: ProjectDecision, next: ProjectDecision | undefined, onAnswered: (decision: ProjectDecision, next: string | null) => void, form: AnswerFormState, heading: string): RecordEntry => ({
   key: decisionKey(decision),
   title: decisionTitle(decision),
   heading,
   filePath: decision.path,
-  render: ({ full }) => <DecisionView decision={decision} initial={initial} onAnswered={() => { onAnswered(decision, full && next !== undefined ? decisionKey(next) : null); }} />,
+  render: ({ full }) => <DecisionView decision={decision} form={form} onAnswered={() => { onAnswered(decision, full && next !== undefined ? decisionKey(next) : null); }} />,
 });
+
+/** What was filled in for a decision and not sent, with the answer its form had opened on. */
+interface Unsent {
+  readonly fields: AnswerFields;
+  readonly openedOn: Answer | undefined;
+}
+
+/**
+ * The answers being given in one reader: what is typed for a decision stays while the page does, so closing the reader or
+ * moving to another decision loses none of it. `startAnswer` is the answer the decision `openKey` was opened on.
+ */
+const useUnsentAnswers = (openKey: string | null, startAnswer: Answer | undefined) => {
+  const [unsent, setUnsent] = useState<Readonly<Record<string, Unsent>>>({});
+  // Closing it ends what a form was opened on, so the same button opens it on its answer again.
+  useEffect(() => {
+    if (openKey === null) setUnsent((all) => Object.fromEntries(Object.entries(all).map(([key, { fields }]) => [key, { fields, openedOn: undefined }])));
+  }, [openKey]);
+  const formOf = useCallback(
+    (decision: ProjectDecision): AnswerFormState => {
+      const key = decisionKey(decision);
+      const openedOn = key === openKey ? startAnswer : undefined;
+      const { fields, openedOn: before } = unsent[key] ?? { fields: startFields(decision), openedOn: undefined };
+      return {
+        // Opened again on another answer, it takes that one and keeps the words.
+        fields: openedOn === undefined || openedOn === before ? fields : { ...fields, answer: openedOn },
+        onChange: (next) => { setUnsent((all) => ({ ...all, [key]: { fields: next, openedOn } })); },
+      };
+    },
+    [unsent, openKey, startAnswer],
+  );
+  const sent = useCallback((key: string) => { setUnsent((all) => Object.fromEntries(Object.entries(all).filter(([of]) => of !== key))); }, []);
+  return { formOf, sent };
+};
 
 /** Whether a decision still waits for an answer. */
 const waits = (decision: ProjectDecision): boolean => decision.state === DECISION_STATES.open;
@@ -239,12 +262,14 @@ export const DecisionReader = ({
   const opened = found ?? held.current;
   const shown = found === undefined && opened !== undefined ? [...decisions, opened] : decisions;
   const headingOf = useDecisionHeading();
+  const { formOf, sent } = useUnsentAnswers(openKey, startAnswer);
   const openNow = useRef(openKey);
   useLayoutEffect(() => { openNow.current = openKey; });
   const answered = useCallback((decision: ProjectDecision, next: string | null) => {
+    sent(decisionKey(decision));
     // An answer saved after the person moved on leaves what is open now as it is.
     if (openNow.current === decisionKey(decision)) onOpen(next);
-  }, [onOpen]);
-  const entries = useMemo<readonly RecordEntry[]>(() => shown.map((decision, index) => decisionEntry(decision, shown.slice(index + 1).find(waits) ?? shown.slice(0, index).findLast(waits), answered, decisionKey(decision) === openKey ? startAnswer : undefined, headingOf(decision))), [shown, answered, openKey, startAnswer, headingOf]);
+  }, [onOpen, sent]);
+  const entries = useMemo<readonly RecordEntry[]>(() => shown.map((decision, index) => decisionEntry(decision, shown.slice(index + 1).find(waits) ?? shown.slice(0, index).findLast(waits), answered, formOf(decision), headingOf(decision))), [shown, answered, formOf, headingOf]);
   return <RecordReader projectId={opened?.projectId ?? ""} entries={entries} openKey={openKey} onOpen={onOpen} surface={surface} focusInstead={focusInstead} />;
 };

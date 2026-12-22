@@ -1,7 +1,7 @@
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Paper, Progress, Stack, Text, Title } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
-import { decisionKey, NEW_ANSWER, type ProjectDecision, STATE_COLOURS } from "@shared/decisions/answer";
+import { decisionKey, type ProjectDecision, startFields, STATE_COLOURS } from "@shared/decisions/answer";
 import { DecisionView, decisionTitle } from "@shared/decisions/DecisionView";
 import { type RecordEntry, RecordReader } from "@shared/records/RecordReader";
 import { StateView } from "@shared/ui/StateView";
@@ -14,7 +14,7 @@ import { decisionsPath, ONE_BY_ONE } from "./paths";
 import type { useDecisionsOf } from "./queries";
 import { Came, Saved } from "./Saved";
 import { outcomesOf } from "./told";
-import { formOf, keepWalk, leftIn, movedTo, queueOf, useWalk, type Walk } from "./walk";
+import { keepWalk, leftIn, movedTo, queueOf, useWalk, type Walk } from "./walk";
 
 const PERCENT = 100;
 
@@ -139,7 +139,7 @@ export const OneByOne = ({ projectId, found }: Readonly<{ projectId: string; fou
         key,
         title: decisionTitle(decision),
         filePath: null,
-        render: () => <DecisionView decision={decision} onAnswered={() => undefined} form={{ fields: mine === null ? NEW_ANSWER : formOf(mine, key), onChange: (fields) => { if (mine !== null) keepWalk({ ...mine, forms: { ...mine.forms, [key]: fields } }); } }} />,
+        render: () => <DecisionView decision={decision} onAnswered={() => undefined} form={{ fields: mine?.forms[key] ?? startFields(decision), onChange: (fields) => { if (mine !== null) keepWalk({ ...mine, forms: { ...mine.forms, [key]: fields } }); } }} />,
       };
     }),
     { key: SUMMARY, title: t("walk.title"), filePath: null, render: end },

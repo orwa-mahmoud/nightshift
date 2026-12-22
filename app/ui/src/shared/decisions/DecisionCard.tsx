@@ -1,16 +1,12 @@
-import type { Receipt } from "@contracts/catalog";
-import { RECEIPT_STATUSES } from "@contracts/catalog";
+import { ANSWER_ACTION } from "@contracts/delegation";
 import type { LabelsResponse } from "@contracts/drafts";
 import { DECISION_STATES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Anchor, Badge, Button, Group, Menu, Stack, Text, Tooltip } from "@mantine/core";
 import { IconArrowsMaximize, IconCheck, IconClockPause, IconDots, IconEyeOff, IconGavel, IconListCheck, IconX } from "@tabler/icons-react";
-import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import { reportError } from "../api/report-error";
-import { clickCall, useCatalog } from "../catalog/context";
-import { useReceiptProblem } from "../catalog/receipt-problem";
+import { useActionClick } from "../catalog/use-action-click";
 import { useFormat } from "../format";
 import { Inlines } from "../markdown/Blocks";
 import { parseInline } from "../markdown/parse";
@@ -25,26 +21,14 @@ import { wentTo } from "./went-to";
 /** The answers a card sends in one click; a rejection asks why and a follow-up names a plan, so both open the decision. */
 type QuickAnswer = Extract<Answer, "approve" | "later" | "ignore">;
 
-/** What went wrong with a one-click answer: it failed to go, or the catalog refused it; null while nothing did. */
-const answeringProblem = (error: Error | null, receipt: Receipt | undefined, problemOf: (receipt: Receipt) => string, failed: string): string | null => {
-  if (error !== null) return failed;
-  return receipt !== undefined && receipt.status !== RECEIPT_STATUSES.executed ? problemOf(receipt) : null;
-};
-
 /** Opens a decision to read and answer, on the answer already chosen when there is one. */
 export type OpensDecision = (decision: ProjectDecision, answer?: Answer) => void;
 
 /** The answers an open decision takes where it is shown, on its card and, on one line, in its row; nothing for an answered one, or one without a file. */
 export const QuickAnswers = ({ decision, onOpen, oneLine = false }: Readonly<{ decision: ProjectDecision; onOpen: OpensDecision; oneLine?: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
-  const { t: tCommon } = useTranslation();
-  const catalog = useCatalog();
-  const problemOf = useReceiptProblem();
-  const answering = useMutation({
-    mutationFn: (answer: QuickAnswer) => catalog.execute(clickCall("decision.answer", { projectId: decision.projectId, decisionId: decision.id, answer, note: "", plan: "" })),
-    onError: (error) => { reportError(error, "decision.answer"); },
-  });
-  const problem = answeringProblem(answering.error, answering.data, problemOf, tCommon("errors.internal"));
+  const { send, pending, sent, problem } = useActionClick(ANSWER_ACTION);
+  const answer = (given: QuickAnswer) => { send({ projectId: decision.projectId, decisionId: decision.id, answer: given, note: "", plan: "" }); };
   if (decision.state !== DECISION_STATES.open || isListed(decision)) return null;
   return (
     <Stack gap={4}>
@@ -54,14 +38,14 @@ export const QuickAnswers = ({ decision, onOpen, oneLine = false }: Readonly<{ d
           px="xs"
           color={ANSWER_COLOURS.approve}
           leftSection={<IconCheck size={14} />}
-          loading={answering.isPending && answering.variables === "approve"}
-          disabled={answering.isPending}
-          onClick={() => { answering.mutate("approve"); }}
+          loading={pending && sent?.answer === "approve"}
+          disabled={pending}
+          onClick={() => { answer("approve"); }}
         >
           {t("quick.approve")}
         </Button>
         <Tooltip label={t("quick.rejectHint")} openDelay={300}>
-          <Button size="xs" px="xs" variant="light" color={ANSWER_COLOURS.reject} leftSection={<IconX size={14} />} disabled={answering.isPending} onClick={() => { onOpen(decision, "reject"); }}>
+          <Button size="xs" px="xs" variant="light" color={ANSWER_COLOURS.reject} leftSection={<IconX size={14} />} disabled={pending} onClick={() => { onOpen(decision, "reject"); }}>
             {t("quick.reject")}
           </Button>
         </Tooltip>
@@ -72,9 +56,9 @@ export const QuickAnswers = ({ decision, onOpen, oneLine = false }: Readonly<{ d
             variant="light"
             color={ANSWER_COLOURS.later}
             leftSection={<IconClockPause size={14} />}
-            loading={answering.isPending && answering.variables === "later"}
-            disabled={answering.isPending}
-            onClick={() => { answering.mutate("later"); }}
+            loading={pending && sent?.answer === "later"}
+            disabled={pending}
+            onClick={() => { answer("later"); }}
           >
             {t("quick.later")}
           </Button>
@@ -82,7 +66,7 @@ export const QuickAnswers = ({ decision, onOpen, oneLine = false }: Readonly<{ d
         <Menu position="bottom-start" width={260} withinPortal>
           <Menu.Target>
             <Tooltip label={t("quick.more")} openDelay={300}>
-              <ActionIcon variant="default" size={30} radius="md" aria-label={t("quick.more")} disabled={answering.isPending}>
+              <ActionIcon variant="default" size={30} radius="md" aria-label={t("quick.more")} disabled={pending}>
                 <IconDots size={16} />
               </ActionIcon>
             </Tooltip>
@@ -92,7 +76,7 @@ export const QuickAnswers = ({ decision, onOpen, oneLine = false }: Readonly<{ d
               <Text size="sm" fw={500}>{t("answer.follow-up")}</Text>
               <Text size="xs" c="dimmed">{t("answer.hints.follow-up")}</Text>
             </Menu.Item>
-            <Menu.Item leftSection={<IconEyeOff size={16} />} onClick={() => { answering.mutate("ignore"); }}>
+            <Menu.Item leftSection={<IconEyeOff size={16} />} onClick={() => { answer("ignore"); }}>
               <Text size="sm" fw={500}>{t("answer.ignore")}</Text>
               <Text size="xs" c="dimmed">{t("answer.hints.ignore")}</Text>
             </Menu.Item>
