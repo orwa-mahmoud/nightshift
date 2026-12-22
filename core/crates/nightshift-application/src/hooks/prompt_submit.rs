@@ -8,7 +8,7 @@
 
 use nightshift_infra::handover::{self, HandedOver};
 use nightshift_infra::open_calls::Over;
-use nightshift_infra::{hook_io, plan_room, pulse, punch_file, state_dir, turn};
+use nightshift_infra::{closing, hook_io, plan_room, pulse, punch_file, state_dir, turn};
 
 use super::{plan_room_exit_word, plan_room_left_context, Hook};
 
@@ -60,7 +60,9 @@ pub fn run(hook: &Hook) -> u8 {
     if !armed.is_file() || !punch.is_file() || state_dir::is_plain_file(&ended) {
         return 0;
     }
-    if punch_file::count(&punch, ' ').unwrap_or(1) == 0 {
+    // A done shift that lacks what the clock-out gate holds it for is still worked, as open work
+    // is.
+    if punch_file::count(&punch, ' ').unwrap_or(1) == 0 && !closing::done_shift_held(&site) {
         return 0;
     }
     if let Some(over) = handover::to_person(&site, &super::caller(hook, &site)) {

@@ -1,9 +1,9 @@
 //! The clock-out gate: the stop hook for every host. The punch list is the only truth. On every
 //! stop attempt, in order: a stop-work order releases (open boxes stay open); done, with no
-//! ticked item still missing blocking evidence, releases; quitting time writes `STOP` and
-//! releases; otherwise the stop is held and the contract re-injected. A stalled shift is held by
-//! default and warned about; only the owner's `stallMax` ends it. Every ending runs the one
-//! terminal sequence.
+//! ticked item still missing blocking evidence, nor its closing records before quitting time,
+//! releases; quitting time writes `STOP` and releases; otherwise the stop is held and the contract
+//! re-injected. A stalled shift is held by default and warned about; only the owner's `stallMax`
+//! ends it. Every ending runs the one terminal sequence.
 
 use std::fs;
 use std::path::Path;
@@ -19,7 +19,7 @@ use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::waiting::{self, Agents};
 use nightshift_infra::{
-    allowance, clock, evidence, gate_usage, hook_io, hosts, list_history, progress, pulse,
+    allowance, clock, closing, evidence, gate_usage, hook_io, hosts, list_history, progress, pulse,
     shift_log, status, usage, worker_block, worktree_cleanup,
 };
 
@@ -397,10 +397,10 @@ impl Gate<'_> {
     }
 
     /// Ends a shift that made no progress over `attempts` stop attempts, the order written for
-    /// the watchman.
-    fn end_stalled(&self, attempts: u64) -> Answer {
+    /// the watchman; `left` names what it leaves undone.
+    fn end_stalled(&self, attempts: u64, left: &str) -> Answer {
         self.log(&format!(
-            "stalled — auto-ended, {attempts} attempts no progress, {}/{} done, items left open",
+            "stalled — auto-ended, {attempts} attempts no progress, {}/{} done, {left}",
             self.ticked,
             self.total()
         ));
@@ -424,13 +424,15 @@ impl Gate<'_> {
     /// The stall guard: consecutive stop attempts with no progress, as [`progress::Stops`] counts
     /// them. An attempt whose progress could not be read in full is never held against the shift:
     /// what failed, and what to do about it, goes to the shift log once. Held by default and warned about every `stallWarnEvery` stuck attempts;
-    /// ended only on the owner's `stallMax`. `Some` answers the stop; `None` carries on, with
-    /// `blocked` set for a headless worker that moved nothing since its launch.
+    /// ended only on the owner's `stallMax`, the shift log naming what it leaves undone, `left`.
+    /// `Some` answers the stop; `None` carries on, with `blocked` set for a headless worker that
+    /// moved nothing since its launch.
     fn stall_guard(
         &self,
         stops: &progress::Stops,
         max: &str,
         warn: &str,
+        left: &str,
         blocked: &mut bool,
     ) -> Option<Answer> {
         let (Ok(max), Some(warn)) = (
@@ -449,7 +451,7 @@ impl Gate<'_> {
         let mut attempts = stops.attempts;
         if max > 0 {
             if stops.stuck && attempts >= max {
-                return Some(self.end_stalled(attempts));
+                return Some(self.end_stalled(attempts, left));
             }
         } else if stops.stuck && attempts >= warn {
             self.log(&format!("stall warning — session active, no progress since the last {attempts} stop attempts, {}/{} done; keeping shift open", self.ticked, self.total()));
@@ -709,7 +711,7 @@ fn catch_up_usage(gate: &Gate<'_>) {
 }
 
 /// The done clock-out: notes the list, parks unreadable evidence, and ends the shift unless named
-/// evidence is missing.
+/// evidence is missing, or a ticked item's closing records are missing before quitting time.
 fn clock_out_done(gate: &Gate<'_>) -> Answer {
     // Whether the list moved only decides the shift-log line the note writes itself.
     let _ = list_history::note(&gate.site);
@@ -724,7 +726,40 @@ fn clock_out_done(gate: &Gate<'_>) -> Answer {
         );
         return Answer::Hold(hold);
     }
+    if let Some(answer) = closing_hold(gate) {
+        return answer;
+    }
     gate.end_and_stop(&format!("shift done: {}/{}", gate.ticked, gate.total()))
+}
+
+/// The hold for a done shift whose ticked items' closing records are not all there, `None` when
+/// none is missing. It goes through the stall guard, so the owner's `stallMax` still ends a shift
+/// that stays stuck here. Past quitting time it is `None` too: the shift ends, and the shift log
+/// names what is missing, as the morning page's interruptions show.
+fn closing_hold(gate: &Gate<'_>) -> Option<Answer> {
+    let hold = closing::hold(&gate.site)?;
+    if gate.deadline_passed() {
+        if let Some(line) = closing::quitting_time_line(&gate.site) {
+            gate.log(&line);
+        }
+        return None;
+    }
+    // Only the guard's count and the owner's `stallMax` apply here: its blocked-worker
+    // instruction is for a shift with open items.
+    let stops = progress::Stops::at(&gate.site);
+    let mut blocked = false;
+    let left = "closing records missing";
+    if let Some(answer) = gate.stall_guard(
+        &stops,
+        &gate.stall_max,
+        &gate.stall_warn,
+        left,
+        &mut blocked,
+    ) {
+        return Some(answer);
+    }
+    gate.log("closing records missing — the done clock-out stays held until each ticked item's receipt and diagram are written");
+    Some(Answer::Hold(hold))
 }
 
 /// A headless worker told to park what blocks it is let go at its next stop, unless the shift
@@ -901,7 +936,13 @@ fn keep_working(gate: &Gate<'_>) -> Answer {
     let (stall_warn, long_unit) = (&gate.stall_warn, &gate.long_unit);
     let stops = progress::Stops::at(&gate.site);
     let mut blocked = false;
-    if let Some(a) = gate.stall_guard(&stops, &gate.stall_max, stall_warn, &mut blocked) {
+    if let Some(a) = gate.stall_guard(
+        &stops,
+        &gate.stall_max,
+        stall_warn,
+        "items left open",
+        &mut blocked,
+    ) {
         return a;
     }
     if gate.long_unit_warn_due(long_unit, &stops) {

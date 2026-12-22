@@ -408,8 +408,9 @@ it, then run the command again. [Open it](app.md#open-it) has the options.
 
 ## Known limitations
 
-- **A tick is the agent's claim.** The clock-out gate checks that every box is ticked, not that
-  the work behind it is right. Receipts and evidence are there for your review.
+- **A tick is the agent's claim.** The clock-out gate checks that every box is ticked and that the
+  receipts and the diagram your rules ask for are written, not that the work behind a tick is right.
+  Receipts and evidence are there for your review.
 - **The guards are hardening, not a sandbox.** They see the tool calls the host passes to its hooks.
   A shift can do what the host session allows, minus the rules you set in
   [Owner knobs](knobs.md#owner-knobs).

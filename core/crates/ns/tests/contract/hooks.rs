@@ -305,6 +305,11 @@ fn only_the_owner_ends_the_session() {
             "shifts/night/punch-list.md",
             "# Punch List — night\n\n## Items\n\n- [x] **1. Done.**\n",
         );
+        // Finished: its ticked item's receipt holds what the worker wrote.
+        f.file(
+            "shifts/night/receipts/1-done.md",
+            "# 1. Done.\n\nShipped the one item.\n",
+        );
     };
     compare_hook(
         "end-all-ticked",
@@ -315,6 +320,50 @@ fn only_the_owner_ends_the_session() {
             r#"{"session_id":"s1","reason":"clear"}"#,
             &c,
         ),
+        &normal,
+    );
+}
+
+/// A shift with every box ticked that the clock-out gate still holds, for a ticked item's receipt
+/// or for its blocking evidence, is not over: its owner's close is recorded as for open work, so
+/// the watchman stands down.
+#[test]
+fn the_owners_close_of_a_shift_held_at_done_is_recorded() {
+    let c = claude;
+    let held_for_its_receipt = |f: &Fixture| {
+        armed(f);
+        f.file(
+            "shifts/night/punch-list.md",
+            "# Punch List — night\n\n## Items\n\n- [x] **1. Done.** <!-- id: aa11 -->\n",
+        );
+    };
+    let held_for_its_evidence = |f: &Fixture| {
+        armed(f);
+        f.file(
+            "shifts/night/punch-list.md",
+            "# Punch List — night\n\n## Items\n\n- [x] **1. Done.** <!-- id: aa11 -->\n  - Evidence: `ledger.csv` check: block\n",
+        );
+        f.file(
+            "shifts/night/receipts/01-done-aa11.md",
+            "# 1. Done.\n\nShipped the one item.\n",
+        );
+    };
+    let close = call(
+        "claude",
+        "session-end",
+        r#"{"session_id":"s1","reason":"clear"}"#,
+        &c,
+    );
+    compare_hook(
+        "end-held-for-receipt",
+        held_for_its_receipt,
+        &close,
+        &normal,
+    );
+    compare_hook(
+        "end-held-for-evidence",
+        held_for_its_evidence,
+        &close,
         &normal,
     );
 }

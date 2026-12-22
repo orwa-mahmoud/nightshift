@@ -371,9 +371,20 @@ fn a_shift_paused_twice_goes_on_in_place_and_is_filed_once_it_is_done() {
     assert!(n.there("shifts/night/runtime/.shift-armed"));
     assert_eq!(n.id(), id);
 
-    // An hour later it is done, and the whole of it is filed as one shift.
+    // An hour later it is done, its receipts and diagram written, and the whole of it is filed as
+    // one shift.
     n.later(HOUR);
     n.set_item("- [ ] **3.", "- [x] **3.");
+    for (record, text) in [
+        ("receipts/02-two-bb22.md", "# 2. Two\n\nDone.\n"),
+        ("receipts/03-three-cc33.md", "# 3. Three\n\nDone.\n"),
+        (
+            "receipts/architecture.md",
+            "# Architecture\n\nOne module.\n",
+        ),
+    ] {
+        n.0.file(&format!("shifts/night/{record}"), text);
+    }
     n.hook("pulse");
     n.hook("clock-out-gate");
     let (elapsed, paused) = n.history().seconds(epoch_now()).expect("it started");
@@ -600,6 +611,16 @@ fn what_a_budget_stopped_waits_whole_until_its_owner_opens_it_again_or_files_it_
     n.work();
     n.set_item("- [ ] **2.", "- [x] **2.");
     n.set_item("- [ ] **3.", "- [-] **3.");
+    // Item 2 is finished: its receipt and the diagram are written.
+    for (record, text) in [
+        ("receipts/02-two-bb22.md", "# 2. Two\n\nDone.\n"),
+        (
+            "receipts/architecture.md",
+            "# Architecture\n\nOne module.\n",
+        ),
+    ] {
+        n.0.file(&format!("shifts/night/{record}"), text);
+    }
     n.hook("pulse");
     n.hook("clock-out-gate");
     assert_eq!(n.history().open().map(|p| p.why), Some(PauseWhy::Budget));

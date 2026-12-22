@@ -234,7 +234,7 @@ pub(super) fn rung(
         ));
     } else {
         w.log(&format!(
-            "watchman: site quiet {}m+ with open boxes — resume attempt {} ({label})",
+            "watchman: site quiet {}m+ with work left — resume attempt {} ({label})",
             w.interval_min, l.attempt
         ));
     }
