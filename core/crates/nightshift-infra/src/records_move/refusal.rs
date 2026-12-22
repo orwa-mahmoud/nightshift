@@ -9,6 +9,7 @@ use nightshift_domain::layout::{shift_dir, STATE_FOLDER, STATE_VERSION_FILE};
 use super::Way;
 use crate::git::{holds_repository, GIT_FOLDER};
 use crate::paths::{is_scratch, shown};
+use crate::said::{said, Said};
 use crate::site::Site;
 use crate::state_dir::is_plain_folder;
 use crate::workspace::{holds_records, link_target, owner_of, records_folder, LINK_FILE};
@@ -31,25 +32,46 @@ pub fn shifts_at_work(site: &Site) -> Vec<(Site, String)> {
 /// nothing does.
 #[must_use]
 pub fn in_use_besides(site: &Site) -> Option<String> {
+    besides(site).map(String::from)
+}
+
+fn besides(site: &Site) -> Option<Said> {
     if let Some(pid) = watchman_start::live_for_project(site.workspace(), "") {
-        return Some(format!(
-            "a watchman of this project still runs (process {pid}). Stop its shift with {}, and run this again once it has left",
-            fence::shift_command(site, "stop-shift")
+        return Some(said!(
+            "recordsWatchmanAtWork",
+            "a watchman of this project still runs (process {pid}). Stop its shift with {command}, and run this again once it has left",
+            pid = pid,
+            command = fence::shift_command(site, "stop-shift")
         ));
     }
     let held = site.path("lock").is_some_and(|dir| lock::held(&dir));
-    held.then(|| "another command is writing these records. Run this again in a moment".to_owned())
+    held.then(|| {
+        said!(
+            "recordsBeingWritten",
+            "another command is writing these records. Run this again in a moment"
+        )
+    })
 }
 
 /// What works in the records of `site` now, said with what lets it stop; `None` when nothing does.
-pub(super) fn at_work(site: &Site) -> Option<String> {
+pub(super) fn at_work(site: &Site) -> Option<Said> {
     let on_a_shift = shifts_at_work(site).first().map(|(shift, who)| {
-        format!(
+        let name = shift.selected_shift().unwrap_or_default();
+        let said = if name.is_empty() {
+            said!("recordsShiftAtWorkUnnamed", "a shift is at work")
+        } else {
+            said!(
+                "recordsShiftAtWork",
+                "the shift {shift} is at work",
+                shift = name
+            )
+        };
+        said.with_text(format!(
             "{who}. Stop it with {}, and run this again once nothing works on it",
             fence::shift_command(shift, "stop-shift")
-        )
+        ))
     });
-    on_a_shift.or_else(|| in_use_besides(site))
+    on_a_shift.or_else(|| besides(site))
 }
 
 /// Who works on the shift `site` selects, or that it waits to be worked on.
@@ -77,20 +99,22 @@ fn works_on(site: &Site) -> Option<String> {
 ///
 /// # Errors
 /// The reason, with the place it is about.
-pub(super) fn place(workspace: &Path, way: Way, from: &Path, to: &Path) -> Result<(), String> {
+pub(super) fn place(workspace: &Path, way: Way, from: &Path, to: &Path) -> Result<(), Said> {
     on_its_own(workspace, from, to)?;
     if let Some(checkout) = checkout_around(workspace, to) {
-        return Err(format!(
-            "{} is inside {}, a Git worktree that can be removed with everything in it",
-            shown(to),
-            shown(&checkout)
+        return Err(said!(
+            "recordsInWorktree",
+            "{folder} is inside {worktree}, a Git worktree that can be removed with everything in it",
+            folder = shown(to),
+            worktree = shown(&checkout)
         ));
     }
     if let Some(other) = kept_by_another(workspace, way, to) {
-        return Err(format!(
-            "{} holds the records of another project, {}",
-            shown(to),
-            shown(&other)
+        return Err(said!(
+            "recordsOfAnother",
+            "{folder} holds the records of another project, {project}",
+            folder = shown(to),
+            project = shown(&other)
         ));
     }
     if from == to && way == Way::Use {
@@ -100,45 +124,63 @@ pub(super) fn place(workspace: &Path, way: Way, from: &Path, to: &Path) -> Resul
 }
 
 /// Whether `to` is a folder apart from the project's own and from the records.
-fn on_its_own(workspace: &Path, from: &Path, to: &Path) -> Result<(), String> {
+fn on_its_own(workspace: &Path, from: &Path, to: &Path) -> Result<(), Said> {
     let place = shown(to);
     let name = to.file_name().unwrap_or_default();
     if workspace.starts_with(to) {
-        return Err(format!(
-            "{place} is the project's own folder, or holds it; name a folder for the records alone"
+        return Err(said!(
+            "recordsNeedOwnFolder",
+            "{folder} is the project's own folder, or holds it; name a folder for the records alone",
+            folder = place
         ));
     }
     if to.components().any(|part| part.as_os_str() == GIT_FOLDER) {
-        return Err(format!("{place} is inside {GIT_FOLDER}, which is Git's own"));
+        return Err(said!(
+            "recordsInGit",
+            "{folder} is inside {git}, which is Git's own",
+            folder = place,
+            git = GIT_FOLDER
+        ));
     }
     if is_scratch(to) && !is_scratch(workspace) {
-        return Err(format!(
-            "{place} is in a scratch folder, which does not last"
+        return Err(said!(
+            "recordsInScratch",
+            "{folder} is in a scratch folder, which does not last",
+            folder = place
         ));
     }
     let around = to.ancestors().skip(1).find(|above| {
         !workspace.starts_with(above) && (*above == from || holds_records(above))
     });
     if let Some(records) = around {
-        return Err(format!(
-            "{place} is inside the records folder {} itself",
-            shown(records)
+        return Err(said!(
+            "recordsInRecords",
+            "{folder} is inside the records folder {records} itself",
+            folder = place,
+            records = shown(records)
         ));
     }
     if from != to && from.starts_with(to) {
-        return Err(format!(
-            "{place} holds the records folder {}",
-            shown(from)
+        return Err(said!(
+            "recordsAroundRecords",
+            "{folder} holds the records folder {records}",
+            folder = place,
+            records = shown(from)
         ));
     }
     if name == STATE_FOLDER && to != workspace.join(STATE_FOLDER) {
-        return Err(format!(
-            "a folder called {STATE_FOLDER} holds the records of the folder it is in, so {place} would belong to another one; choose another name"
+        return Err(said!(
+            "recordsNameTaken",
+            "a folder called {name} holds the records of the folder it is in, so {folder} would belong to another one; choose another name",
+            name = STATE_FOLDER,
+            folder = place
         ));
     }
     if name == LINK_FILE {
-        return Err(format!(
-            "{LINK_FILE} is the name of the project's link; choose another name"
+        return Err(said!(
+            "recordsLinkName",
+            "{name} is the name of the project's link; choose another name",
+            name = LINK_FILE
         ));
     }
     Ok(())
@@ -179,20 +221,38 @@ fn kept_by_another(workspace: &Path, way: Way, to: &Path) -> Option<PathBuf> {
 }
 
 /// Whether what is at `to` lets `way` put the records there.
-fn taken(way: Way, to: &Path) -> Result<(), String> {
+fn taken(way: Way, to: &Path) -> Result<(), Said> {
     let place = shown(to);
     let is_there = fs::symlink_metadata(to).is_ok();
     match way {
-        Way::Move if is_there => Err(format!(
-            "{place} is there already, and nothing is moved over it"
+        Way::Move if is_there => Err(said!(
+            "recordsFolderTaken",
+            "{folder} is there already, and nothing is moved over it",
+            folder = place
         )),
         Way::Fresh if is_there && !unused(to) => Err(if holds_records(to) {
-            format!("{place} holds records already; ns records-folder use \"{place}\" takes them into use")
+            said!(
+                "recordsFolderHeld",
+                "{folder} holds records already; ns records-folder use \"{folder}\" takes them into use",
+                folder = place
+            )
         } else {
-            format!("{place} is there already, and is not empty")
+            said!(
+                "recordsFolderNotEmpty",
+                "{folder} is there already, and is not empty",
+                folder = place
+            )
         }),
-        Way::Use if !is_there => Err(format!("{place} is not there")),
-        Way::Use if !holds_records(to) => Err(format!("{place} holds no Nightshift records")),
+        Way::Use if !is_there => Err(said!(
+            "recordsFolderMissing",
+            "{folder} is not there",
+            folder = place
+        )),
+        Way::Use if !holds_records(to) => Err(said!(
+            "recordsFolderHasNone",
+            "{folder} holds no Nightshift records",
+            folder = place
+        )),
         Way::Move | Way::Fresh | Way::Use => Ok(()),
     }
 }

@@ -213,6 +213,14 @@ describe("the folder a project keeps its records in, from the app", () => {
       expect(await listed()).toMatchObject({ state: "ready", records: { name: ".nightshift", before: [], trouble: null } });
     });
 
+    it("names what speaks against a folder, for a page to word, and changes nothing", async () => {
+      const own = await change("fresh", ".", false);
+      expect(own).toMatchObject({ able: false, done: false, atWork: [], why: { key: "recordsNeedOwnFolder", values: { folder: shown(project) } } });
+      const missing = await change("use", "not-there", true);
+      expect(missing).toMatchObject({ able: false, done: false, why: { key: "recordsFolderMissing", values: { folder: shown(join(project, "not-there")) } } });
+      expect((await change("move", "night-notes", false)).why).toBeNull();
+    });
+
     it("names the shift at work that a change waits for, and leaves the records where they are", async () => {
       await writeFile(join(project, ".nightshift", AT_WORK), "");
       const refused = await change("move", "night-notes", true);

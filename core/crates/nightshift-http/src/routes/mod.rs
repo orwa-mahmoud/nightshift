@@ -249,7 +249,8 @@ fn change_records(body: &[u8]) -> Answer {
             status("ok"),
             &json!({
                 "done": r.done, "able": r.able, "atWork": r.at_work, "from": r.from, "to": r.to,
-                "said": r.said, "project": summary_json(&r.project),
+                "said": r.said, "why": r.why.map(|why| why.json()),
+                "project": summary_json(&r.project),
             }),
         ),
         Err(e) => records_refused(&e),

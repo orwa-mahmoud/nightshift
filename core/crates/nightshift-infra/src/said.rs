@@ -109,6 +109,20 @@ impl Said {
             words: self.words.map_text(map),
         }
     }
+
+    /// The same words beside another English sentence, such as one that names a command a page has
+    /// no use for.
+    #[must_use]
+    pub fn with_text(self, text: String) -> Self {
+        Self { text, ..self }
+    }
+}
+
+/// The English of a sentence, for what tells it in no other language.
+impl From<Said> for String {
+    fn from(said: Said) -> Self {
+        said.text
+    }
 }
 
 /// Phrases a sentence names as one list, joined in English by `joint`, and the last two by

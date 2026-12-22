@@ -16,7 +16,10 @@ const CORE = join(REPOSITORY, "core/crates");
 const HOSTS = join(REPOSITORY, "plugins/nightshift/hosts");
 const LEFT_TO_RIGHT = "\u2066";
 const END_ISOLATE = "\u2069";
-const english = JSON.parse(readFileSync(join(import.meta.dirname, "../../locales/en/health.json"), "utf8")) as { doctor: Record<string, unknown> };
+const englishOf = (file: string): unknown => JSON.parse(readFileSync(join(import.meta.dirname, "../../locales/en", file), "utf8"));
+const { doctor } = englishOf("health.json") as { doctor: Record<string, unknown> };
+/** The reasons against a records folder, which the Projects page words. */
+const { refused } = (englishOf("projects.json") as { records: { refused: Record<string, unknown> } }).records;
 
 const rustFiles = (folder: string): string[] =>
   readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
@@ -47,13 +50,11 @@ const coreKeys = (): readonly string[] => {
   return [...keys].toSorted();
 };
 
-const has = (path: string): boolean => {
-  const places = english.doctor;
-  return ["found", "advice", "phrase"].some((place) => {
-    const value = path.split(".").reduce<unknown>((node, part) => (typeof node === "object" && node !== null ? (node as Record<string, unknown>)[part] : undefined), places[place]);
+const has = (path: string): boolean =>
+  [doctor.found, doctor.advice, doctor.phrase, refused].some((place) => {
+    const value = path.split(".").reduce<unknown>((node, part) => (typeof node === "object" && node !== null ? (node as Record<string, unknown>)[part] : undefined), place);
     return typeof value === "string";
   });
-};
 
 const finding = (over: Partial<HealthFinding>): HealthFinding => ({ level: HEALTH_LEVELS.works, area: HEALTH_AREAS.shifts, text: "shift is armed", words: { key: "armed", values: {} }, action: null, advice: null, fix: null, choices: [], ...over });
 

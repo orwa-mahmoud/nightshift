@@ -6,6 +6,7 @@ use nightshift_domain::state_kind::StateKind;
 use nightshift_infra::paths::shown;
 use nightshift_infra::projects::{self, Change, Did, Listed, Project};
 use nightshift_infra::records_move::{self, Way};
+use nightshift_infra::said::Words;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{self, records_name, ChosenBy, WorkspaceError};
 use serde_json::Value;
@@ -480,6 +481,8 @@ pub struct Rehomed {
     pub to: String,
     /// What changes or changed, line by line, or what stands in the way.
     pub said: String,
+    /// What a page words `said` from while something stands in the way.
+    pub why: Option<Words>,
     pub project: Summary,
 }
 
@@ -534,7 +537,8 @@ pub fn change_records(id: &str, body: &Value) -> Result<Rehomed, String> {
                 at_work: working(&site),
                 from: project.records.folder.clone(),
                 to,
-                said: why,
+                said: why.text,
+                why: Some(why.words),
                 project,
             })
         }
@@ -561,6 +565,7 @@ pub fn change_records(id: &str, body: &Value) -> Result<Rehomed, String> {
         from,
         to,
         said,
+        why: None,
         project: standing(&project.path)?,
     })
 }

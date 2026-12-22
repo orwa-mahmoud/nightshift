@@ -19,6 +19,7 @@ use crate::lock::PidLock;
 use crate::paths::{resolved, resolved_as_far, shown, tidy};
 use crate::projects::{keep_records, records_before, records_of};
 use crate::records::field;
+use crate::said::{said, Said};
 use crate::setup::{hide_from_git, link_records, make_records_folder, show_to_git};
 use crate::sharing::Repo;
 use crate::site::Site;
@@ -119,15 +120,22 @@ fn workspace_of(site: &Site) -> Result<PathBuf, String> {
         .map_err(|_| WorkspaceError::Project(site.workspace().to_path_buf()).to_string())
 }
 
+/// That a change could not be looked into, for the reason `why`, which only the core words.
+fn unchecked(why: &str) -> Said {
+    said!("recordsUnchecked", "{why}", why = why)
+}
+
 /// The place `named` means: from the project's folder, so a name alone is a folder in it.
-fn placed(workspace: &Path, named: &Path) -> Result<PathBuf, String> {
+fn placed(workspace: &Path, named: &Path) -> Result<PathBuf, Said> {
     let text = named.to_string_lossy();
     if text.trim().is_empty() {
-        return Err("name a folder for the records".to_owned());
+        return Err(said!("recordsUnnamed", "name a folder for the records"));
     }
     if text.contains(['\t', '\n', '\r']) {
-        return Err(format!(
-            "{text:?} has a tab or a line break in it, and no record can name such a folder"
+        return Err(said!(
+            "recordsNameUnusable",
+            "{name} has a tab or a line break in it, and no record can name such a folder",
+            name = format!("{text:?}")
         ));
     }
     Ok(tidy(&resolved_as_far(&workspace.join(named))))
@@ -164,10 +172,10 @@ fn standing(site: &Site, workspace: &Path, way: Way) -> Result<PathBuf, String> 
 ///
 /// # Errors
 /// Why it cannot be done; nothing is changed.
-pub fn plan(site: &Site, way: Way, to: &Path) -> Result<Planned, String> {
-    let workspace = workspace_of(site)?;
+pub fn plan(site: &Site, way: Way, to: &Path) -> Result<Planned, Said> {
+    let workspace = workspace_of(site).map_err(|why| unchecked(&why))?;
     let to = placed(&workspace, to)?;
-    let from = standing(site, &workspace, way)?;
+    let from = standing(site, &workspace, way).map_err(|why| unchecked(&why))?;
     let old = site.kept_in(from.clone());
     if way == Way::Move && from == to {
         return finishing(&old, from, to);
@@ -186,7 +194,7 @@ pub fn plan(site: &Site, way: Way, to: &Path) -> Result<Planned, String> {
     refusal::place(&workspace, way, &from, &to)?;
     let in_git = InGit::of(&workspace, way, &from, &to)?;
     let mut lines = match way {
-        Way::Move => move_lines(&from, &to)?,
+        Way::Move => move_lines(&from, &to).map_err(|why| unchecked(&why))?,
         Way::Fresh => fresh_lines(&from, &to),
         Way::Use => use_lines(&from, &to),
     };
@@ -199,9 +207,13 @@ pub fn plan(site: &Site, way: Way, to: &Path) -> Result<Planned, String> {
 }
 
 /// The plan of a move into the folder in use: the rest of one that was cut short.
-fn finishing(site: &Site, from: PathBuf, to: PathBuf) -> Result<Planned, String> {
+fn finishing(site: &Site, from: PathBuf, to: PathBuf) -> Result<Planned, Said> {
     let Some(before) = unfinished(site) else {
-        return Err(format!("the records are in {} already", shown(&to)));
+        return Err(said!(
+            "recordsAlreadyThere",
+            "the records are in {folder} already",
+            folder = shown(&to)
+        ));
     };
     if let Some(why) = refusal::at_work(site) {
         return Err(why);
@@ -219,33 +231,51 @@ fn finishing(site: &Site, from: PathBuf, to: PathBuf) -> Result<Planned, String>
 }
 
 /// Whether the records in `from` can be moved.
-fn movable(from: &Path) -> Result<(), String> {
+fn movable(from: &Path) -> Result<(), Said> {
     let place = shown(from);
     match kind_of(from) {
         StateKind::Current => {}
         StateKind::Absent => {
-            return Err(format!("{place} is not there, so there is nothing to move"))
-        }
-        StateKind::Legacy => {
-            return Err(format!(
-                "the records in {place} are of an earlier layout: run ns migrate-state --apply first"
+            return Err(said!(
+                "recordsNotThere",
+                "{folder} is not there, so there is nothing to move",
+                folder = place
             ))
         }
-        kind @ (StateKind::Future | StateKind::Malformed) => return Err(refuse_message(kind)),
+        StateKind::Legacy => {
+            return Err(said!(
+                "recordsOlder",
+                "the records in {folder} are of an earlier layout: run ns migrate-state --apply first",
+                folder = place
+            ))
+        }
+        kind @ StateKind::Future => {
+            return Err(said!("recordsNewer", "{why}", why = refuse_message(kind)))
+        }
+        kind @ StateKind::Malformed => {
+            return Err(said!(
+                "recordsUnreadable",
+                "{why}",
+                why = refuse_message(kind)
+            ))
+        }
     }
     if !is_plain_folder(from) {
-        return Err(format!(
-            "{place} is a link to the folder that holds the records, and only that folder can be moved"
+        return Err(said!(
+            "recordsFolderIsLink",
+            "{folder} is a link to the folder that holds the records, and only that folder can be moved",
+            folder = place
         ));
     }
-    let found = repair::checkouts(from, from)?;
+    let found = repair::checkouts(from, from).map_err(|why| unchecked(&why))?;
     found
         .iter()
         .find(|checkout| checkout.holds_submodules())
         .map_or(Ok(()), |checkout| {
-            Err(format!(
-                "the worktree {} holds Git submodules, and Git cannot move such a worktree: remove it first, with ns release-worktrees or git worktree remove",
-                shown(&checkout.at)
+            Err(said!(
+                "recordsSubmodules",
+                "the worktree {worktree} holds Git submodules, and Git cannot move such a worktree: remove it first, with ns release-worktrees or git worktree remove",
+                worktree = shown(&checkout.at)
             ))
         })
 }
@@ -324,14 +354,15 @@ enum InGit {
 }
 
 impl InGit {
-    fn of(workspace: &Path, way: Way, from: &Path, to: &Path) -> Result<Self, String> {
+    fn of(workspace: &Path, way: Way, from: &Path, to: &Path) -> Result<Self, Said> {
         if from == to {
             return Ok(Self::Same);
         }
         let was = Repo::enclosing(workspace, from.to_path_buf());
         let now = Repo::enclosing(workspace, to.to_path_buf());
-        if !was.sees_state()? {
-            let hide = now.sees_state()? && !now.shared();
+        let sees = |repo: &Repo| repo.sees_state().map_err(|why| unchecked(&why));
+        if !sees(&was)? {
+            let hide = sees(&now)? && !now.shared();
             return Ok(if hide {
                 Self::Hide {
                     rule: now.hiding_rule(),
@@ -347,12 +378,13 @@ impl InGit {
         if !now.holds_state() || now.top != was.top {
             return Ok(Self::Leaves { top: was.top });
         }
-        if now.sees_state()? {
+        if sees(&now)? {
             return Ok(Self::Shared);
         }
-        Err(format!(
-            "others get these records through Git, and Git ignores {}: take it out of the ignore rules first, or choose another name",
-            shown(to)
+        Err(said!(
+            "recordsIgnoredByGit",
+            "others get these records through Git, and Git ignores {folder}: take it out of the ignore rules first, or choose another name",
+            folder = shown(to)
         ))
     }
 
