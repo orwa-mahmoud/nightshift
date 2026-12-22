@@ -6,7 +6,7 @@ import { sideBySide } from "./choreography";
 import { STATION_STATES, type WorkerRole } from "./replay";
 import { Bench, benchWidth } from "./scene/bench";
 import { Board } from "./scene/board";
-import { Burst } from "./scene/burst";
+import { Burst, CHEERS } from "./scene/burst";
 import { BOARD } from "./scene/competition";
 import { Director } from "./scene/director";
 import { Desk } from "./scene/desk";
@@ -900,10 +900,18 @@ export class FloorScene {
   #close(itemId: string, robot: Robot): void {
     robot.carry(false);
     this.#hang(itemId);
-    if (this.#papers.get(itemId)?.state !== STATION_STATES.done) return;
-    const burst = new Burst(this.#board?.placeOf(itemId) ?? new Vector3());
+    if (this.#board === null || this.#papers.get(itemId)?.state !== STATION_STATES.done) return;
+    const { middle, width } = this.#board.spread;
+    const allDone = [...this.#papers.values()].every((paper) => paper.state === STATION_STATES.done);
+    const burst = allDone ? new Burst(middle, width, CHEERS.plan) : new Burst(this.#board.placeOf(itemId), 0, CHEERS.item);
     this.#bursts.push(burst);
     this.#scene.add(burst.group);
+  }
+
+  /** Where something happens just now: everyone on the way or in a scene, and each crew with whom it carries. */
+  *#action(): Generator<Vector3> {
+    for (const { robot, errands } of this.#players.values()) if (errands.busy || robot.engaged) yield robot.group.position;
+    for (const { crew } of this.#crews) yield crew.group.position;
   }
 
   /** The scenes at the desks and the energy station, at the instant on screen. */
@@ -1031,7 +1039,7 @@ export class FloorScene {
       discard(crew.group);
       return false;
     });
-    if (this.#following && this.#pressedAt === null) this.#director.follow(this.#players.values(), passed, this.#camera.aspect);
+    if (this.#following && this.#pressedAt === null) this.#director.follow(this.#action(), passed, this.#camera.aspect);
     this.#bursts = this.#bursts.filter((burst) => {
       if (burst.live(passed)) return true;
       discard(burst.group);

@@ -235,6 +235,14 @@ export class Board {
     return this.#sheets.get(itemId);
   }
 
+  /** The middle of the papers, in the room, and how wide they hang. */
+  get spread(): { readonly middle: Vector3; readonly width: number } {
+    const places = [...this.#sheets.keys()].map((itemId) => this.placeOf(itemId));
+    const [left, right] = [Math.min(...places.map(({ x }) => x)), Math.max(...places.map(({ x }) => x))];
+    const middle = places.reduce((sum, place) => sum.add(place), new Vector3()).divideScalar(Math.max(1, places.length));
+    return { middle, width: Math.max(0, right - left) };
+  }
+
   /** Where the paper hangs, in the room. */
   placeOf(itemId: string): Vector3 {
     const place = new Vector3();

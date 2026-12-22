@@ -1,4 +1,4 @@
-import { type BufferGeometry, CanvasTexture, CapsuleGeometry, CylinderGeometry, Float32BufferAttribute, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, type Object3D, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace } from "three";
+import { type BufferGeometry, CanvasTexture, CapsuleGeometry, CylinderGeometry, Float32BufferAttribute, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, type Object3D, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
@@ -109,6 +109,7 @@ export const fuse = <T extends Object3D>(group: T, ...apart: readonly Object3D[]
 export const discard = (root: Object3D): void => {
   root.removeFromParent();
   root.traverse((node) => {
+    if (node instanceof InstancedMesh) node.dispose();
     if (isMesh(node)) {
       node.geometry.dispose();
       letGo(node.material);

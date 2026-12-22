@@ -1,6 +1,5 @@
 import { Vector3 } from "three";
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import type { Robot } from "./robot";
 
 /** Follow the people involved in a handoff together. Keep the whole room when nobody is moving. */
 export class Director {
@@ -24,11 +23,10 @@ export class Director {
     this.controls.update();
   }
 
-  follow(players: Iterable<{ robot: Robot; errands: { busy: boolean } }>, passed: number, aspect: number): void {
+  /** `places` are where those stand who something happens to just now. */
+  follow(places: Iterable<Vector3>, passed: number, aspect: number): void {
     this.#targets.length = 0;
-    for (const { robot, errands } of players) {
-      if (errands.busy || robot.engaged) this.#targets.push(robot.group.position);
-    }
+    this.#targets.push(...places);
     const ease = 1 - Math.exp(-passed * 2.6);
     if (this.#targets.length === 0) {
       this.#rest += passed;

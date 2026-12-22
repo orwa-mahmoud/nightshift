@@ -35,3 +35,6 @@ export const MATERIALS = {
   mug: "#f08c6c",
   paper: "#fbfaf5",
 } as const;
+
+/** The pieces that fly when an item is done. */
+export const CONFETTI = [MATERIALS.sofa, MATERIALS.cap, MATERIALS.leaf, "#e57373", "#9b7fd4"] as const;
