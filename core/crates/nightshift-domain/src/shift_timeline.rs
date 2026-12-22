@@ -578,7 +578,7 @@ fn file_id(name: &str) -> Option<String> {
 
 /// The event a notice record marks, by its title: a revival or a usage limit.
 fn notice_kind(title: &str) -> Option<Kind> {
-    if REVIVED.is_match(title) {
+    if REVIVED.is_match(title) || crate::decision::is_revival_title(title) {
         Some(Kind::Revival)
     } else if USAGE_LIMIT.is_match(title) {
         Some(Kind::UsageLimit)

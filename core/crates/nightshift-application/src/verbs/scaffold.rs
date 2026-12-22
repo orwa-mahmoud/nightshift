@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use nightshift_infra::scaffold::{scaffold, TEMPLATES};
 use nightshift_infra::site::Site;
-use nightshift_infra::{control, setup};
+use nightshift_infra::{control, receipts_ignore, setup};
 
 const USAGE: &str = include_str!("../../usage/scaffold.txt");
 
@@ -17,6 +17,7 @@ fn fail(message: &str, code: u8) -> u8 {
 pub fn run(args: &[String]) -> u8 {
     let mut project = super::default_project();
     let (mut list, mut keys) = (false, Vec::<String>::new());
+    let mut receipts = false;
     let mut i = 0;
     while i < args.len() {
         let a = args[i].as_str();
@@ -37,11 +38,12 @@ pub fn run(args: &[String]) -> u8 {
                 keys.push(a.to_owned());
             }
             "product" => keys.extend(["opportunity-map".to_owned(), "product-research".to_owned()]),
+            "receipts-repo" => receipts = true,
             "shared" => keys.extend(["gitignore".to_owned(), "gitattributes".to_owned()]),
             other if other.starts_with('-') => return fail(&format!("unknown argument: {other}"), 1),
             other => {
                 return fail(
-                    &format!("{other} is not a file scaffold writes on request (work-orders, product, plan-record, shared)"),
+                    &format!("{other} is not a file scaffold writes on request (work-orders, product, plan-record, shared, receipts-repo)"),
                     1,
                 )
             }
@@ -78,6 +80,24 @@ pub fn run(args: &[String]) -> u8 {
             &format!("cannot create {}", site.state().root().display()),
             2,
         );
+    }
+    if receipts {
+        match receipts_ignore::complete(&site) {
+            Ok(wrote) => println!(
+                "{} {}",
+                if wrote { "wrote" } else { "kept" },
+                site.name("gitignore")
+            ),
+            Err(e) => {
+                return fail(
+                    &format!("{} was not written: {e}", site.name("gitignore")),
+                    2,
+                )
+            }
+        }
+        if keys.is_empty() {
+            return 0;
+        }
     }
     match scaffold(&site, &keys) {
         Ok(lines) => {

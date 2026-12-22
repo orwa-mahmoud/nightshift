@@ -120,3 +120,54 @@ fn decision_pages_match_the_shell() {
     assert!(index.contains("An old choice"), "the shell index: {index}");
     assert_eq!(tree(&native_site), tree(&shell_site));
 }
+
+#[test]
+fn a_decision_answered_after_a_blank_line_or_under_its_own_heading_is_one_answered_row() {
+    let f = Fixture::new("pages-answered-below");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", LIST);
+    f.file(
+        "shifts/night/inbox/parking-lot.md",
+        "# Parking lot\n\n---\n\n- Keep the old name?\n\n· answered by Ada: yes\n\n### Which folder holds the logs?\n\n- the shift's own\n- one for all\n\n· answered: the shift's own\n",
+    );
+    let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
+    build(&site).expect("the pages build");
+    let records: Vec<String> = f
+        .project
+        .join(".nightshift/shifts/night/inbox/decisions")
+        .read_dir()
+        .expect("the bullets became records")
+        .filter_map(Result::ok)
+        .map(|e| std::fs::read_to_string(e.path()).expect("a record reads"))
+        .collect();
+    assert_eq!(records.len(), 2, "{records:?}");
+    for record in &records {
+        assert!(record.contains("status: approved"), "{record}");
+    }
+}
+
+#[test]
+fn notices_of_a_restart_are_one_row_of_information_and_never_a_decision() {
+    let f = Fixture::new("pages-restarts");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", LIST);
+    for (at, said) in ["revived it", "started a fresh session", "revived it"]
+        .iter()
+        .enumerate()
+    {
+        f.file(
+            &format!("shifts/night/inbox/decisions/notice-the-shift-n{at}b{at}.md"),
+            &format!("---\nkind: decision\nid: n{at}b{at}\nstatus: open\ncreated: 2026-12-0{} 10:00\n---\n# [notice] 2026-12-0{} 10:00 — the shift session died and the watchman {said}\n", at + 1, at + 1),
+        );
+    }
+    let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
+    build(&site).expect("the pages build");
+    let page = std::fs::read_to_string(
+        f.project
+            .join(".nightshift/shifts/night/inbox/parking-lot.md"),
+    )
+    .expect("the page reads");
+    assert!(!page.contains("| open |"), "{page}");
+    assert_eq!(page.matches("notice-the-shift-").count(), 1, "{page}");
+    assert!(page.contains("brought the session back 3 times"), "{page}");
+}

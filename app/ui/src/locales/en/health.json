@@ -228,6 +228,7 @@
       "archiveUnfinished": "Archiving {{shift}} to {{path}} started and did not finish.",
       "recordNotText": "{{path}} cannot be read as text.",
       "trackedPrivate": "Git tracks .nightshift/{{path}}, which .nightshift/.gitignore keeps private; untrack it with `git rm --cached`.",
+      "trackedRaw": "Git tracks {{count}} files of filed shifts' raw data under .nightshift/, such as {{path}}. To stop tracking them, run `{{command}}` and commit. The files stay on disk, and what is already committed stays in Git's history.",
       "workModeMalformed": "The work mode cannot be read, so the project is treated as unusable until Setup writes it again.",
       "workMode": "Work mode: {{mode}}.",
       "workModeUnset": "The work mode is not set; Setup would propose the files mode.",

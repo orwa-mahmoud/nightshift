@@ -5,6 +5,7 @@ use super::{
     command, fs, is_plain_file, is_plain_folder, project_hooks, receipts, repositories,
     shift_records, status, work_target, Act, Origin, Path, PathBuf, Report, Seen, Site, WorkMode,
 };
+use crate::receipts_ignore;
 use crate::said::said;
 use nightshift_domain::repositories::names;
 
@@ -86,8 +87,34 @@ pub(super) fn damaged(r: &mut Report, site: &Site, origin: &Origin) {
     }
 }
 
-/// Files Git tracks under `.nightshift/` that its ignore rules keep private.
+/// The raw data of filed shifts a repository tracks, in one line however much there is: what to do
+/// about it, and what that leaves as it is. Returns the files it names.
+fn tracked_raw(r: &mut Report, ns: &Path) -> Vec<String> {
+    let raw = receipts_ignore::tracked_raw(ns);
+    if let Some(first) = raw.first() {
+        let patterns: Vec<String> = receipts_ignore::raw_patterns()
+            .iter()
+            .map(|p| format!("'{p}'"))
+            .collect();
+        r.warn(said!(
+            "trackedRaw",
+            "Git tracks {count} files of filed shifts' raw data under .nightshift/, such as {path}. To stop tracking them, run {command} and commit; the files stay on disk, and what is already committed stays in Git's history",
+            count = raw.len(),
+            path = first,
+            command = format!(
+                "git -C \"{}\" rm -r --cached --quiet --ignore-unmatch -- {}",
+                ns.display(),
+                patterns.join(" ")
+            )
+        ));
+    }
+    raw
+}
+
+/// Files Git tracks under `.nightshift/` that its ignore rules keep private, and the raw data of
+/// filed shifts whatever its rules say.
 pub(super) fn tracked(r: &mut Report, ns: &Path) {
+    let raw = tracked_raw(r, ns);
     if fs::symlink_metadata(ns.join(".git")).is_ok() {
         return;
     }
@@ -109,7 +136,10 @@ pub(super) fn tracked(r: &mut Report, ns: &Path) {
         .stderr(std::process::Stdio::null())
         .output()
         .map_or_default(|o| String::from_utf8_lossy(&o.stdout).into_owned());
-    for file in out.lines().filter(|l| !l.is_empty()) {
+    for file in out
+        .lines()
+        .filter(|l| !l.is_empty() && !raw.iter().any(|f| f == l))
+    {
         r.warn(said!(
             "trackedPrivate",
             "Git tracks .nightshift/{path}, which .nightshift/.gitignore keeps private; untrack it with git rm --cached",

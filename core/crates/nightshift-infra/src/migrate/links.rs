@@ -8,7 +8,7 @@ use super::place::{is_evidence, samples};
 use super::steps::{Line, Step};
 use super::{
     before, fs, inside_of, is_md, kind, walk, BTreeMap, BTreeSet, Change, Links, Moves, Path, Plan,
-    Record, StateKind,
+    Record, StateKind, LAYOUT_3_SHIFTS_FOLDER,
 };
 
 /// The keys of the records whose plain-text paths are carried too.
@@ -101,6 +101,16 @@ impl Plan<'_> {
         let own = rel.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
         if own != dir {
             olds.push(own);
+        }
+        // Layout 3 kept a filed shift one folder deeper, under the name of its archive folder.
+        if let Some(rest) = inside_of(now, &self.archive_root()) {
+            if let Some((shift, own)) = rest.trim_start_matches('/').split_once('/') {
+                let deeper = format!(
+                    "{}/{shift}/{LAYOUT_3_SHIFTS_FOLDER}/{shift}/{own}",
+                    self.archive_root()
+                );
+                olds.extend(deeper.rsplit_once('/').map(|(d, _)| d.to_owned()));
+            }
         }
         for key in self.keys() {
             let Some(inside) = self.cur(&key).and_then(|cur| inside_of(now, &cur)) else {

@@ -232,6 +232,7 @@
       "archiveUnfinished": "بدأت أرشفة {{shift}} إلى {{path}} ولم تكتمل.",
       "recordNotText": "لا يمكن قراءة {{path}} كنص.",
       "trackedPrivate": "يتتبّع Git الملف .nightshift/{{path}}، الذي يبقيه .nightshift/.gitignore خاصًا؛ أوقف تتبّعه بـ `git rm --cached`.",
+      "trackedRaw": "يتتبّع Git {{count}} من ملفات البيانات الخام للورديات المؤرشفة ضمن .nightshift/، مثل {{path}}. لإيقاف تتبّعها شغّل `{{command}}` ثم أودِع التغيير. تبقى الملفات على القرص، ويبقى ما أُودِع سابقًا في سجل Git.",
       "workModeMalformed": "لا يمكن قراءة وضع العمل، فيُعامل المشروع كغير صالح حتى يكتبه الإعداد من جديد.",
       "workMode": "وضع العمل: {{mode}}.",
       "workModeUnset": "وضع العمل غير محدد؛ يقترح الإعداد وضع الملفات.",

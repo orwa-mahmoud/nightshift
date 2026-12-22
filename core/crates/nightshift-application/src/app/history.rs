@@ -5,6 +5,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
+use nightshift_domain::archive::is_known_id;
 use nightshift_domain::delivery::{self, Coverage, Delivery};
 use nightshift_domain::history_index::{self, FiledShift};
 use nightshift_domain::layout::{
@@ -199,14 +200,30 @@ fn kept_shifts(project: &Path) -> Vec<Kept> {
 
 /// The index `entries`, each with the filed shift whose records it is about, which no two share: the
 /// one with its identity, since a folder may have been renamed since, else one in its folder that no
-/// identity tells apart from it, the one named as its title first. Several shifts may share a folder.
+/// identity tells apart from it, the one named as its title first, else the one its evidence is
+/// in. An entry may open with the shift's identity in place of its folder. Several shifts may share
+/// a folder.
 fn entries_of(entries: Vec<FiledShift>, shifts: &[Kept]) -> Vec<Entry> {
-    let same_id = |e: &FiledShift, (_, id): &Kept| id.is_some() && *id == e.shift_id;
-    let same_folder = |e: &FiledShift, (filed, id): &Kept| {
-        filed.archive == e.folder && (id.is_none() || e.shift_id.is_none())
+    let same_id = |e: &FiledShift, (_, id): &Kept| {
+        id.as_deref().is_some_and(|id| {
+            is_known_id(id) && (e.shift_id.as_deref() == Some(id) || e.folder == id)
+        })
+    };
+    let told_apart = |e: &FiledShift, id: &Option<String>| {
+        id.as_deref().is_some_and(is_known_id) && e.shift_id.as_deref().is_some_and(is_known_id)
+    };
+    let same_folder =
+        |e: &FiledShift, (filed, id): &Kept| filed.archive == e.folder && !told_apart(e, id);
+    let same_evidence = |e: &FiledShift, (filed, id): &Kept| {
+        !told_apart(e, id)
+            && e.field("evidence").is_some_and(|named| {
+                named
+                    .split(['/', ' ', '(', ')', '[', ']', '{', '}', ',', ';', '`'])
+                    .any(|part| part == filed.archive)
+            })
     };
     let same_name = |e: &FiledShift, of: &Kept| same_folder(e, of) && of.0.name == slug(&e.title);
-    let ways: [Same; 3] = [&same_id, &same_name, &same_folder];
+    let ways: [Same; 4] = [&same_id, &same_name, &same_folder, &same_evidence];
     let mut own: Vec<Option<usize>> = vec![None; entries.len()];
     for same in ways {
         for (at, entry) in entries.iter().enumerate() {
@@ -324,4 +341,42 @@ pub fn overview(filter: &Filter) -> Result<Overview, String> {
         .flat_map(sessions_of)
         .collect();
     Ok(usage_rollup::roll_up_filtered(&sessions, filter))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn filed(folder: &str, id: &str) -> Kept {
+        let filed = Filed {
+            archive: folder.to_owned(),
+            name: folder.to_owned(),
+            dir: folder.into(),
+        };
+        (filed, Some(id.to_owned()))
+    }
+
+    #[test]
+    fn an_entry_finds_its_shift_by_an_identity_in_its_heading_or_by_its_evidence() {
+        let shifts = [
+            filed("2026-09-24", "unknown"),
+            filed("2026-11-28-one-source-shift-3", "7fabbeb59bec2c7e"),
+            filed("2026-11-28-one-source", "94a35aebf4fd908b"),
+        ];
+        let (entries, _) = history_index::parse(
+            "# Archived shifts\n\n## 7fabbeb59bec2c7e — One source (0.42.0)\n\nhost: claude\n\n## unavailable — Clock-out integrity (0.23.0)\n\nhost: claude\nevidence: archive/2026-09-24/{punch-list.md, receipts/}\n\n## 2026-11-28-gone — Another one\n\nhost: claude · shift 0000000000000000\nevidence: 2026-11-28-one-source/\n",
+        );
+        let records: Vec<_> = entries_of(entries, &shifts)
+            .into_iter()
+            .map(|e| e.records)
+            .collect();
+        assert_eq!(
+            records,
+            [
+                Some(shifts[1].0.id()),
+                Some(shifts[0].0.id()),
+                None::<String>
+            ]
+        );
+    }
 }

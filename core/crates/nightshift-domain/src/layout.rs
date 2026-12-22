@@ -56,6 +56,8 @@ pub const HISTORY_SUBJECTS_FOLDER: &str = "history";
 /// The folder inside that one that holds the delivery summary of each filed shift, one file a shift
 /// named as its archive folder.
 pub const HISTORY_DELIVERY_FOLDER: &str = "shifts";
+/// The folder of a shift that keeps its receipts, each with its evidence in a folder beside it.
+pub const RECEIPTS_FOLDER: &str = "receipts";
 /// The folder inside a shift's folder that holds the folders of its items' agents.
 pub const AGENTS_FOLDER: &str = "agents";
 /// The key of the record that names an agent's shift, item and role.

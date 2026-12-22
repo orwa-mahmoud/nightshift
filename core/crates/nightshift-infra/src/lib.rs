@@ -109,6 +109,7 @@ pub mod reading;
 pub mod receipt_files;
 pub mod receipt_ledger;
 pub mod receipts;
+pub mod receipts_ignore;
 pub mod receipts_index;
 pub mod record_files;
 pub mod record_index;
