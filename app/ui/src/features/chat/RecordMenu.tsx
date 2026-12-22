@@ -3,6 +3,7 @@ import { RECORD_ATTACHMENTS } from "@contracts/chat";
 import type { ShiftDetail } from "@contracts/shifts";
 import { AGENT_ROLES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
+import { leftToRight } from "@core/direction";
 import { ActionIcon, Loader, Menu, ScrollArea, Text, Tooltip } from "@mantine/core";
 import { useProjectShifts } from "@shared/decisions/ask-owner";
 import { decisionsQuery } from "@shared/decisions/use-open-decisions";
@@ -31,11 +32,11 @@ const fileName = (path: string): string => path.slice(path.lastIndexOf("/") + 1)
 
 /** A shift's receipts, evidence and shift log, each by its path inside the project as the shift's own screen names it. */
 const shiftChoices = (shift: ShiftDetail, named: (shift: string, name: string) => string) => {
-  const title = shift.title === "" ? shift.id : shift.title;
+  const title = shift.title === "" ? leftToRight(shift.id) : shift.title;
   const choice = (record: RecordAttachment, path: string, label: string): RecordChoice => ({ key: `${record}:${path}`, label, request: { record, path } });
   return {
-    receipts: shift.receipts.map((receipt) => choice(RECORD_ATTACHMENTS.receipt, receipt.path, named(title, fileName(receipt.path)))),
-    evidence: shift.evidence.map((evidence) => choice(RECORD_ATTACHMENTS.evidence, evidence.path, named(title, fileName(evidence.path)))),
+    receipts: shift.receipts.map((receipt) => choice(RECORD_ATTACHMENTS.receipt, receipt.path, named(title, leftToRight(fileName(receipt.path))))),
+    evidence: shift.evidence.map((evidence) => choice(RECORD_ATTACHMENTS.evidence, evidence.path, named(title, leftToRight(fileName(evidence.path))))),
     shiftLog: shift.shiftLog === null ? [] : [choice(RECORD_ATTACHMENTS.shiftLog, shift.shiftLog.path, title)],
   };
 };

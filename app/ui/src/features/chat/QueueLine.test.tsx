@@ -1,5 +1,6 @@
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import type { ChatAttachment, MessageQueue, QueueChange } from "@contracts/chat";
+import { leftToRight } from "@core/direction";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { clickCall } from "@shared/catalog/context";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -124,7 +125,7 @@ describe("the messages waiting while the agent works", () => {
     const row = within((await screen.findAllByTestId("queued-message"))[0] ?? document.body);
     expect(row.getByTestId("queued-held")).toHaveTextContent("after.png");
     expect(row.getAllByTestId("attachment").map((chip) => chip.getAttribute("data-problem"))).toEqual(["false", "true"]);
-    fireEvent.click(row.getByRole("button", { name: "Take after.png off" }));
+    fireEvent.click(row.getByRole("button", { name: `Take ${leftToRight("after.png")} off` }));
     fireEvent.click(row.getByRole("button", { name: "Try again" }));
     await waitFor(() => { expect(changes).toHaveLength(2); });
     expect(changes).toEqual([

@@ -2,6 +2,7 @@ import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import type { RetentionApplied, RetentionCandidate, RetentionPreview } from "@contracts/health";
 import type { DeliverySummary } from "@contracts/history";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { leftToRight } from "@core/direction";
 import { Alert, Button, Checkbox, Group, List, ScrollArea, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
@@ -161,7 +162,7 @@ export const DeleteOriginals = ({ projectId, summaries }: Readonly<{ projectId: 
           <QueryState isPending={originals.isPending} error={originals.error} hasData={originals.data !== undefined} onRetry={() => void originals.refetch()}>
             {originals.data !== undefined && (
               <>
-                {armed !== null && <Alert color="orange" variant="light">{t("originals.armed", { shift: armed })}</Alert>}
+                {armed !== null && <Alert color="orange" variant="light">{t("originals.armed", { shift: leftToRight(armed) })}</Alert>}
                 {there.length === 0 && <Text size="sm" c="dimmed">{t("originals.nothing")}</Text>}
                 {reviewing ? (
                   <Files going={going} />

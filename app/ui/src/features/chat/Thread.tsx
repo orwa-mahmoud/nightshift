@@ -185,13 +185,13 @@ const Person = ({ item, sessionId, actions, selected, highlighted, onQuoted, onJ
           </Anchor>
         )}
         {withKeys(parts.quotes, (quote) => quote).map(({ key, item: quote }) => (
-          <Blockquote key={key} p="xs" radius="sm" data-testid="chat-quoted" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: "var(--mantine-font-size-sm)" }}>
+          <Blockquote key={key} dir="auto" p="xs" radius="sm" data-testid="chat-quoted" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: "var(--mantine-font-size-sm)" }}>
             {quote}
           </Blockquote>
         ))}
         {draft === null ? (
           parts.body !== "" && (
-            <Text size="sm" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+            <Text size="sm" dir="auto" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
               {parts.body}
             </Text>
           )
