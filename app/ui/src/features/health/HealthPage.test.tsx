@@ -1,4 +1,5 @@
 import type { HealthFinding, ProjectHealth } from "@contracts/health";
+import { leftToRight } from "@core/direction";
 import { HEALTH_AREAS, HEALTH_LEVELS, HEALTH_STATES, REPAIR_OUTCOMES, type RepairResponse } from "@contracts/health";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
@@ -155,10 +156,10 @@ describe("the Health page", () => {
       </MemoryRouter>,
     );
     fireEvent.click(await screen.findByRole("button", { name: "Leave it" }));
-    expect(screen.queryByRole("button", { name: "File it with day" })).toBeNull();
+    expect(screen.queryByRole("button", { name: `File it with ${leftToRight("day")}` })).toBeNull();
     expect(sent).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Decide again" }));
-    fireEvent.click(screen.getByRole("button", { name: "File it with day" }));
+    fireEvent.click(screen.getByRole("button", { name: `File it with ${leftToRight("day")}` }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/repairs", body: { fix: choices[1]?.fix } }]); });
   });
 

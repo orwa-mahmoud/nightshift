@@ -1,4 +1,5 @@
 import type { CleanHistoryEntry, CleanPass, LeftWorktree } from "@contracts/health";
+import { leftToRight } from "@core/direction";
 import type { ProjectsResponse } from "@contracts/projects";
 import type { ShiftsResponse } from "@contracts/shifts";
 import { AGENT_ROLES } from "@contracts/shifts";
@@ -172,7 +173,10 @@ describe("Maintenance", () => {
   it("lists past passes newest first, as the shift logs wrote them", async () => {
     start();
     const rows = await screen.findAllByTestId("clean-history");
-    expect(rows.map((row) => row.textContent)).toEqual(["2026-12-13 04:10 · Shift night · cleaner: removed 1 leftover (2.0 KB)", "2026-12-12 22:00 · Shift day · cleaner: removed 3 leftovers (9.1 KB)"]);
+    expect(rows.map((row) => row.textContent)).toEqual([
+      `2026-12-13 04:10 · Shift ${leftToRight("night")} · cleaner: removed 1 leftover (2.0 KB)`,
+      `2026-12-12 22:00 · Shift ${leftToRight("day")} · cleaner: removed 3 leftovers (9.1 KB)`,
+    ]);
   });
 
   it("holds an agent's cleanup for the person's approval, and previews for it without asking", async () => {

@@ -2,6 +2,7 @@ import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import type { RetentionApplied, RetentionCandidate, RetentionExported, RetentionRestored } from "@contracts/health";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
+import { leftToRight } from "@core/direction";
 import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useFormat } from "@shared/format";
@@ -166,7 +167,7 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
             <Stack gap="md">
               {armed !== null && (
                 <Alert color="orange" variant="light" data-testid="retention-armed">
-                  {t("retention.armed", { shift: armed })}
+                  {t("retention.armed", { shift: leftToRight(armed) })}
                 </Alert>
               )}
               <Part title={t("retention.candidates")}>

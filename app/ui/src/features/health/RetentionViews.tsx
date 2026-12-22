@@ -1,5 +1,6 @@
 import type { RetentionApplied, RetentionCandidate, RetentionExported, RetentionPolicy, RetentionPreview, RetentionRestored } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
+import { leftToRight } from "@core/direction";
 import { Alert, Badge, Button, Checkbox, Code, Group, Stack, Table, Text, TextInput } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { useState } from "react";
@@ -235,7 +236,7 @@ export const KeptView = ({ preview, where }: Readonly<{ preview: RetentionPrevie
                 <PathText path={where(one.to)} />
               </Group>
               <Text size="sm" c={one.expiredOn === null ? "red" : "dimmed"}>
-                {one.expiredOn === null ? t("retention.evidenceMissing") : t("retention.expiredOn", { date: one.expiredOn })}
+                {one.expiredOn === null ? t("retention.evidenceMissing") : t("retention.expiredOn", { date: leftToRight(one.expiredOn) })}
               </Text>
             </Row>
           )}

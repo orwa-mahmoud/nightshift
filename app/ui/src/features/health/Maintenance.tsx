@@ -3,6 +3,7 @@ import type { CleanHistoryEntry, CleanPass } from "@contracts/health";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { AGENT_ROLES } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { leftToRight } from "@core/direction";
 import { Alert, Badge, Button, Group, Select, Spoiler, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useProjectShifts } from "@shared/decisions/ask-owner";
@@ -156,7 +157,7 @@ const HistoryList = ({ projectId }: Readonly<{ projectId: string }>) => {
             <Text span size="xs" c="dimmed" dir="ltr">
               {entry.at}
             </Text>{" "}
-            · {t("shift", { shift: entry.shift })} · {entry.text}
+            · {t("shift", { shift: leftToRight(entry.shift) })} · {entry.text}
           </Text>
         ))}
       </QueryState>

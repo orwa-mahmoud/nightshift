@@ -1,6 +1,7 @@
 import type { ProjectHealth, RepairResponse } from "@contracts/health";
 import { HEALTH_LEVELS, REPAIR_OUTCOMES } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
+import { leftToRight } from "@core/direction";
 import { Alert, Badge, Button, Code, Group, Paper, Spoiler, Stack, Text } from "@mantine/core";
 import type { TFunction } from "i18next";
 import { useState } from "react";
@@ -38,7 +39,7 @@ const FindingRow = ({ projectId, placed, onFix, fixing }: Readonly<{ projectId: 
           </Badge>
           {shift !== null && (
             <Text size="xs" c="dimmed">
-              {t("shift", { shift })}
+              {t("shift", { shift: leftToRight(shift) })}
             </Text>
           )}
         </Group>
