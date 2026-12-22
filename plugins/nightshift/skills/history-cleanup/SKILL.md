@@ -10,7 +10,8 @@ Clean up the history of the host-opened project. What takes room is almost alway
 agents' programs printed, event logs, screenshots and what checks printed. The written records
 (receipts, lists, decisions, shift logs) are small and are what a person reads back. So offer the raw data
 first, the biggest first, and leave the written records alone unless the owner asks to condense or
-delete them too.
+delete them too. The same preview offers the archive folders an interrupted start left behind, which hold
+settings and usage readings and no record of work.
 
 Resolve the installed plugin root to an absolute `$NIGHTSHIFT_PLUGIN_ROOT` as that skill says, and run
 every command through `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns"`; `ns bind` prints the resolved workspace

@@ -43,6 +43,8 @@ where it goes; read it when a file puzzles you.
 move to `$NS/inbox/decisions/`, where `ns decide` still answers them, and its open snags to
 `$NS/inbox/snag-log.md`. Each names the shift it came from, and a reference stays in its old place. Then
 the folder moves in one piece, notes and hidden files included, and the command prints where it is. When
+it says how much of that is raw data, tell the owner the size and that History Cleanup can offer it for
+removal. When
 all items are done but the session never clocked out, nothing moves yet: run Stop for that shift, then
 this again.
 

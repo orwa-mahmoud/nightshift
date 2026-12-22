@@ -16,6 +16,8 @@ agents' programs printed, the event logs, the watchman's logs, and the screensho
 evidence beside a receipt. The preview opens with what takes room. Receipts, lists, decisions and
 shift logs are written records and are never among them, and neither is evidence that holds a
 written page. A receipt that links to evidence is named beside it, since its link will lead nowhere.
+An archive folder that holds only the settings and usage readings of a start that was interrupted,
+with no list, receipt or log, is offered whole.
 
   ns retain-history [--project DIR] [--condensed | --raw] [--json]
   ns retain-history --apply --approve FINGERPRINT:PATH ... [--condensed | --raw] [--export DIR] [--json]

@@ -15,9 +15,12 @@ use nightshift_infra::revise::{revise, Revised};
 use nightshift_infra::shift_folder::{self, Filing};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::{is_plain_file, is_plain_folder};
-use nightshift_infra::{decision_pages, drafts, older_records, plans, receipts_index, trail};
+use nightshift_infra::{
+    decision_pages, drafts, older_records, plans, receipts_index, retention, trail,
+};
 
 use super::archive_receipts::{release_agents, release_shift_worktree, VERB};
+use super::retain_history::size;
 
 /// The exit status of a filing that left something where it was: nothing is lost, and the same
 /// filing can be finished.
@@ -38,6 +41,9 @@ pub(crate) fn held_by(said: &str) -> Option<String> {
         .find_map(|l| l.strip_prefix(HELD_BY.trim_end()))
         .map(|program| program.trim().to_owned())
 }
+
+/// How many bytes of raw data a filed shift holds before its filing names them.
+const WORTH_NAMING: u64 = 1_000_000;
 
 /// How often work written while the shift is filed is carried before what is still left is named.
 const PASSES: u8 = 3;
@@ -135,6 +141,7 @@ impl Whole<'_> {
             if !is_plain_folder(&self.live) {
                 archive_journal::close(self.site, self.run);
                 self.file_older_records();
+                self.name_raw_data();
                 println!("{}", self.filed.display());
                 return 0;
             }
@@ -214,6 +221,17 @@ impl Whole<'_> {
             if one.unsure() && one.concerns(&dir) {
                 println!("{VERB}: {}", one.said(&str::to_owned));
             }
+        }
+    }
+
+    /// Say how much of what was filed is raw data, when it takes room, and what offers to remove it.
+    fn name_raw_data(&self) {
+        let bytes = retention::raw_bytes(self.site, &self.filed);
+        if bytes >= WORTH_NAMING {
+            println!(
+                "{VERB}: {} of it is raw data: what programs printed, event logs and evidence files. It stays with the shift; ns retain-history --raw offers it for removal and changes nothing by itself",
+                size(bytes)
+            );
         }
     }
 

@@ -175,7 +175,7 @@ fn offered(p: &Preview, basis: Basis) -> Vec<&Judged> {
 }
 
 /// A size as a person reads it: `133.4 MB`, `512 bytes`.
-fn size(bytes: u64) -> String {
+pub(super) fn size(bytes: u64) -> String {
     const STEP: u64 = 1_000;
     let units = [
         (STEP * STEP * STEP, "GB"),

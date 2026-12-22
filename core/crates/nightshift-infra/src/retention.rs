@@ -13,7 +13,7 @@ use nightshift_domain::events::Kind as EventKind;
 use nightshift_domain::layout::{
     shifts, AGENTS_FOLDER, HISTORY_DELIVERY_FOLDER, HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER,
     LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, LEGACY_HISTORY_INDEX_FILE,
-    RECEIPTS_FOLDER, STATE_FOLDER,
+    RECEIPTS_FOLDER, RUNTIME_FOLDER, STATE_FOLDER,
 };
 use nightshift_domain::lifecycle::{Lifecycle, Writer};
 use nightshift_domain::punch::count_boxes;
@@ -289,6 +289,23 @@ const WRITTEN: &str =
 const RAW_EVIDENCE: &str =
     "files kept as evidence beside a receipt, such as screenshots and what a check printed";
 
+/// What an archive folder that holds no record of work is to a person.
+const LEFT_BEHIND: &str =
+    "settings and usage readings left by a start of a shift that was interrupted; no list, receipt or log is with them";
+
+/// Whether the archive folder `u` was only claimed: beside its claim it holds the files a program
+/// keeps for itself, and nothing a person or an agent wrote.
+fn left_behind(u: &Unit) -> bool {
+    let runtime = format!("{}/{RUNTIME_FOLDER}/", u.rel);
+    let claim = format!("{}/{}", u.rel, crate::shift_folder::CLAIM);
+    u.category == Category::FiledShifts
+        && u.links.is_empty()
+        && u.files.iter().any(|(rel, _, _)| *rel != claim)
+        && u.files.iter().all(|(rel, _, _)| {
+            *rel == claim || (rel.starts_with(&runtime) && !has_extension(rel, "md"))
+        })
+}
+
 /// Whether the evidence `u` was filed beside a receipt and holds no page a person or an agent
 /// wrote: findings, notes and reports are written records.
 fn raw_evidence(u: &Unit) -> bool {
@@ -300,9 +317,11 @@ fn raw_evidence(u: &Unit) -> bool {
     beside_a_receipt && !u.files.iter().any(|(rel, _, _)| has_extension(rel, "md"))
 }
 
-/// Why `u` is a candidate as raw data: it is part of a filed shift, and a program wrote it.
+/// Why `u` is a candidate as raw data: a program wrote it, and it is part of a filed shift or all
+/// that one left.
 fn raw_expiry(site: &Site, u: &Unit) -> Option<rules::Expiry> {
     let said = match u.category {
+        Category::FiledShifts if left_behind(u) => LEFT_BEHIND,
         Category::Evidence if raw_evidence(u) => RAW_EVIDENCE,
         Category::RuntimeLogs => {
             let (_, said) = RAW_LOGS.iter().find(|(key, _)| {
@@ -317,11 +336,28 @@ fn raw_expiry(site: &Site, u: &Unit) -> Option<rules::Expiry> {
         }
         _ => return None,
     };
-    u.shift.as_ref()?;
+    if u.category != Category::FiledShifts {
+        u.shift.as_ref()?;
+    }
     Some(rules::Expiry {
         rules: vec![RAW.to_owned()],
         reasons: vec![said.to_owned()],
     })
+}
+
+/// How many bytes of the filed shift in the archive folder `dir` are raw data: what programs wrote,
+/// apart from its written records.
+#[must_use]
+pub fn raw_bytes(site: &Site, dir: &Path) -> u64 {
+    let ns = site.state().root();
+    let Some(shift) = measure(ns, dir.to_path_buf(), Category::FiledShifts, None, None) else {
+        return 0;
+    };
+    parts_of(site, dir, &shift, &index_names(site))
+        .iter()
+        .filter(|u| raw_expiry(site, u).is_some())
+        .map(|u| u.bytes)
+        .sum()
 }
 
 /// Where the condensed history keeps its summaries and details, under the archive root `root`.
