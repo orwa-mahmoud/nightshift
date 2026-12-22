@@ -1,4 +1,4 @@
-//! What Git makes of a project's `.nightshift/` folder: the repository that holds its records and
+//! What Git makes of a project's records folder: the repository that holds the records and
 //! whether others get them through it, the files it tracks, and which paths its ignore rules keep
 //! out, now or under another `.gitignore` text.
 //! Only Git answers whether a path is ignored: another text is tried in a scratch repository that
@@ -8,6 +8,8 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+
+use nightshift_domain::path_text::is_absolute;
 
 use crate::git;
 use crate::paths::shown;
@@ -127,7 +129,8 @@ impl Repo {
     /// rules of its own.
     #[must_use]
     pub fn shared_under(&self, own_rules: bool) -> bool {
-        self.online && !self.backup && (own_rules || self.prefix.is_empty())
+        let holds_them = !is_absolute(&self.prefix);
+        self.online && holds_them && !self.backup && (own_rules || self.prefix.is_empty())
     }
 
     /// The state folder as Git names it from the top, with no `/` at its end.

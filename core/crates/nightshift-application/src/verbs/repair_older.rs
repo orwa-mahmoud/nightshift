@@ -111,7 +111,7 @@ pub(super) fn choose(
     (name, shift): (&str, &str),
     check: bool,
 ) -> Result<String, Stop> {
-    let name = super::from_records(site, name);
+    let name = site.below_records(name);
     let name = name
         .strip_prefix(STATE_FOLDER)
         .and_then(|rest| rest.strip_prefix('/'))

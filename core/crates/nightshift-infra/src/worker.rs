@@ -264,9 +264,10 @@ fn workplace(site: &Site) -> String {
         .map(|c| c.worktree.path.display().to_string())
         .collect();
     format!(
-        "Your copy of the project is {}, on this shift's own branch: read and change the project's files, run commands and commit only there. {} itself is the owner's folder: change nothing there but this shift's records, under .nightshift. ",
+        "Your copy of the project is {}, on this shift's own branch: read and change the project's files, run commands and commit only there. {} itself is the owner's folder: change nothing there but this shift's records, under {}. ",
         places.join(" and "),
-        site.workspace().display()
+        site.workspace().display(),
+        site.records_name()
     )
 }
 

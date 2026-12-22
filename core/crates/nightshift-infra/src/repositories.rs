@@ -4,13 +4,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_domain::repositories::{is_name, name_for, recorded, Repository};
 
 use crate::git;
 use crate::paths::resolved;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
+use crate::workspace::{records_folder, records_name};
 
 /// A repository as its owner names it: its folder, and the name to call it by when it is not the
 /// folder's own.
@@ -100,8 +100,9 @@ fn located(folder: &Path, path: &str) -> Result<PathBuf, String> {
             top.display()
         ));
     };
-    if inside.starts_with(STATE_FOLDER) {
-        return Err(format!("{shown} is inside {STATE_FOLDER}/"));
+    let records = records_folder(folder);
+    if records != folder && top.starts_with(&records) {
+        return Err(format!("{shown} is inside {}/", records_name(folder)));
     }
     let own = git::toplevel(&top).and_then(|t| resolved(t).ok());
     if inside.as_os_str().is_empty() || own.as_ref() != Some(&top) {

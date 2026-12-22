@@ -185,7 +185,7 @@ fn archive(site: &Site) -> u8 {
     };
     let Ok(dated) = nightshift_infra::archive::group(site, &nightshift_infra::clock::today(), &id)
     else {
-        return die(&super::archive_root_outside(site), 2);
+        return die(&nightshift_infra::archive::root_outside(site), 2);
     };
     if dated.is_symlink() {
         return die("refuse to write through a symlink archive path", 2);

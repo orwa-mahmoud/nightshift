@@ -15,6 +15,7 @@ use crate::decisions::ParkNotice;
 use crate::rules_loader::{load, Strictness};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
+use crate::workspace::no_records;
 use crate::{hosts, ids, policy_view, write};
 
 /// Why the policy was not written: the exit status `shift-policy set` gives, and its message.
@@ -116,10 +117,7 @@ pub fn set(site: &Site, candidate: &str) -> Result<PathBuf, Refusal> {
     if !ns.is_dir() {
         return Err((
             2,
-            format!(
-                "no .nightshift/ at {} — run setup first",
-                site.workspace().display()
-            ),
+            format!("{} — run setup first", no_records(site.workspace())),
         ));
     }
     if site

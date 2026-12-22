@@ -1,6 +1,6 @@
 //! The two folders of a project: its workspace, the folder it is worked from, and the folder that
 //! holds its Nightshift records. Every reader and writer asks this module which they are. Without a
-//! `.nightshift-link` the project is its own workspace and keeps its records in the default folder.
+//! link file the project is its own workspace and keeps its records in the default folder.
 //! A link names either another workspace, whose records the project then uses, or the records folder
 //! itself, under any name and in any place.
 
@@ -176,6 +176,19 @@ pub fn owner_of(path: &Path) -> Option<PathBuf> {
         .or_else(|| listed_owner(&at))
 }
 
+/// The workspace that keeps its records in `folder`; `None` when none does.
+#[must_use]
+pub fn keeper_of(folder: &Path) -> Option<PathBuf> {
+    let beside = folder
+        .parent()
+        .filter(|workspace| records_folder(workspace) == folder);
+    if let Some(workspace) = beside {
+        return Some(workspace.to_path_buf());
+    }
+    let at = resolved(folder).ok()?;
+    owner_of(&at).filter(|workspace| records_folder(workspace) == at)
+}
+
 /// The project `path` belongs to: the workspace whose records hold it, else `path` itself.
 #[must_use]
 pub fn project_of(path: &Path) -> PathBuf {
@@ -203,6 +216,12 @@ fn listed_owner(at: &Path) -> Option<PathBuf> {
 #[must_use]
 pub fn invalid_link() -> String {
     format!("invalid {LINK_FILE} — Nightshift will not guess a workspace")
+}
+
+/// What a hook says about a link it cannot follow.
+#[must_use]
+pub fn link_to_repair() -> String {
+    format!("{LINK_FILE} is invalid. Open the correct project task or repair the explicit link to an absolute workspace containing {STATE_FOLDER}/.")
 }
 
 /// What a command says when `workspace` has no records folder.

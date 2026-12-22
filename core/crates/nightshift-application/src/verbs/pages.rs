@@ -48,7 +48,7 @@ pub fn run(args: &[String]) -> u8 {
         return no_workspace();
     };
     let Some(root) = archive::root(&site) else {
-        return fail(&format!("pages: {}", super::archive_root_outside(&site)), 2);
+        return fail(&format!("pages: {}", archive::root_outside(&site)), 2);
     };
     let mut ok = report(history_table(&root).map_err(|e| e.to_string()));
     for run in nightshift_infra::shifts::names(&site) {

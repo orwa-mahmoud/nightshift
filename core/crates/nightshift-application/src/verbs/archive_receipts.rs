@@ -211,8 +211,7 @@ fn destination(
     } else {
         None
     };
-    archive::group(site, date, shift_id)
-        .map_err(|_| fail(&super::archive_root_outside(site), 2))
+    archive::group(site, date, shift_id).map_err(|_| fail(&archive::root_outside(site), 2))
 }
 
 /// Where this shift's records go and whose they are.
@@ -252,7 +251,7 @@ fn target(
         return Err(fail(
             &format!(
                 "{} — an absolute path, a path with .., or a symlink is not supported",
-                super::archive_root_outside(site)
+                archive::root_outside(site)
             ),
             2,
         ));

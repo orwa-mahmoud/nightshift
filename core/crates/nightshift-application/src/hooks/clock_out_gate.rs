@@ -67,16 +67,6 @@ impl Gate<'_> {
         rule(&self.site, key, env)
     }
 
-    fn expand(&self, text: &str) -> String {
-        nightshift_domain::layout::expand_injected(
-            self.site.table(),
-            &self.workspace.display().to_string(),
-            nightshift_domain::layout::layout_version(self.site.state()),
-            &self.site.selected_shift().unwrap_or_default(),
-            text,
-        )
-    }
-
     /// End the shift, then hold once more for what an ended shift still owes: dispositions for
     /// open snags, then filing when the owner asked for it. Asking is recorded, so the next stop
     /// releases either way.
@@ -183,12 +173,8 @@ impl Gate<'_> {
     }
 
     fn filing_message(&self) -> String {
-        let rel = self
-            .site
-            .layout()
-            .relative("pending-filing", "")
-            .unwrap_or_else(|| ".pending-filing".into());
-        format!("DO NOT STOP YET — this shift has ended and archive.automatic is on, so file it before the session terminates. Run Archive now: decide from the punch list and the records which belong to work that is finished with, file those, and delete .nightshift/{rel} when it is done. Stopping again releases the session whether or not filing succeeded, and an unfiled marker is picked up by the next explicit Archive.")
+        let marker = self.site.name("pending-filing");
+        format!("DO NOT STOP YET — this shift has ended and archive.automatic is on, so file it before the session terminates. Run Archive now: decide from the punch list and the records which belong to work that is finished with, file those, and delete {marker} when it is done. Stopping again releases the session whether or not filing succeeded, and an unfiled marker is picked up by the next explicit Archive.")
     }
 
     fn honor_stop(&self) -> Answer {
@@ -568,7 +554,10 @@ fn punch_counts(punch_file: Option<&Path>) -> Option<(usize, usize)> {
 fn decide(hook: &Hook) -> Answer {
     let host_dir = hook.host_dir();
     let Ok(workspace) = nightshift_infra::workspace::workspace_root(Path::new(&host_dir)) else {
-        return Answer::Hold("DO NOT STOP — .nightshift-link is invalid. Open the correct project task or repair the explicit link to an absolute workspace containing .nightshift/.".into());
+        return Answer::Hold(format!(
+            "DO NOT STOP — {}",
+            nightshift_infra::workspace::link_to_repair()
+        ));
     };
     let kind = nightshift_infra::state_dir::kind(&workspace);
     if matches!(kind, StateKind::Malformed | StateKind::Future) {
@@ -604,7 +593,7 @@ fn decide(hook: &Hook) -> Answer {
         long_unit,
         message: String::new(),
     };
-    gate.message = gate.expand(&raw_message);
+    gate.message = gate.site.expand(&raw_message);
     let caller = super::caller(hook, &gate.site);
     // An ended shift the owner asked to have filed is held once so the model can file it.
     if gate.filing_due() {
@@ -886,7 +875,7 @@ fn wait_in_turn(gate: &Gate<'_>) -> Option<Answer> {
     } else {
         format!("Run ns wait-agents --project \"{}\" as a background command of your host, then end the turn: the host wakes you with the line it ends with. Where your host does not report the end of a background command, run it in the foreground instead, and again while agents are at work.", gate.site.workspace().display())
     };
-    Some(Answer::Hold(gate.expand(&format!(
+    Some(Answer::Hold(gate.site.expand(&format!(
         "DO NOT STOP — every open item waits for {} agent(s) still at work, and no watchman watches this shift, so nothing would bring this session back once they end. {how}",
         wait.agents
     ))))
@@ -972,7 +961,7 @@ fn keep_working(gate: &Gate<'_>) -> Answer {
     );
     let mut message = gate.message.clone();
     if message.is_empty() {
-        message = gate.expand(&format!(
+        message = gate.site.expand(&format!(
             "DO NOT STOP — the punch list ({}) still has open items. Work them one at a time per its contract, run each item's gate, and tick only after completion; park owner decisions in {} and keep working. (nightshift: the full contract reinjection lives in {} clockOutMessage — unreadable here; run Setup again: /nightshift:setup on Claude Code, or ask Nightshift to set up on Codex.)",
             gate.site.name("punch-list"),
             gate.site.name("parking-lot"),

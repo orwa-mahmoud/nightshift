@@ -4,8 +4,10 @@
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::{
-    layout_version, selected_shift, shifts, Layout, LayoutTable, TableError,
+    expand_injected, layout_version, selected_shift, shifts, Layout, LayoutTable, TableError,
+    STATE_FOLDER,
 };
+use nightshift_domain::path_text::is_absolute;
 use nightshift_domain::{inbox, punch};
 
 use crate::state_dir::StateDir;
@@ -35,6 +37,20 @@ impl Site {
             moved: crate::room::moved(workspace, &table),
             table,
             named_shift,
+        })
+    }
+
+    /// The project's default folder, no shift of it named, where it is still there while the
+    /// project keeps its records in another.
+    #[must_use]
+    pub(crate) fn default_left(&self) -> Option<Self> {
+        let root = self.workspace.join(STATE_FOLDER);
+        (self.records_name() != STATE_FOLDER && root.is_dir()).then(|| Self {
+            workspace: self.workspace.clone(),
+            state: StateDir::new(root),
+            table: self.table.clone(),
+            named_shift: None,
+            moved: Vec::new(),
         })
     }
 
@@ -248,15 +264,15 @@ impl Site {
         self.clone()
     }
 
-    /// The records folder as a message names it, with no `/` at its end: `.nightshift` unless the
-    /// project gives it another name or place.
+    /// The records folder as a message names it, with no `/` at its end: by its default name unless
+    /// the project gives it another name or place.
     #[must_use]
     pub fn records_name(&self) -> String {
         name_from(&self.workspace, self.state.root())
     }
 
-    /// The path of `key` as a message names it, from the workspace: `.nightshift/<path>` in a
-    /// project that keeps the default folder.
+    /// The path of `key` as a message names it: in the folder [`records_name`](Self::records_name)
+    /// names.
     #[must_use]
     pub fn name(&self, key: &str) -> String {
         format!(
@@ -265,6 +281,39 @@ impl Site {
             self.layout()
                 .relative(key, "")
                 .unwrap_or_else(|| key.to_owned())
+        )
+    }
+
+    /// `named`, a path a person typed, from inside the records folder when it opens with the name
+    /// the project gave that folder. Every other path stays as it was typed, and so does one that
+    /// is a record as it stands.
+    #[must_use]
+    pub fn below_records<'a>(&self, named: &'a str) -> &'a str {
+        let records = self.records_name();
+        if records == STATE_FOLDER {
+            return named;
+        }
+        let is_record = !is_absolute(named)
+            && std::fs::symlink_metadata(self.state.root().join(named)).is_ok();
+        let inside = named
+            .strip_prefix("./")
+            .unwrap_or(named)
+            .strip_prefix(records.as_str())
+            .and_then(|rest| rest.strip_prefix('/'));
+        inside.filter(|_| !is_record).unwrap_or(named)
+    }
+
+    /// `text`, which an owner wrote for a session prompt, with the project's folders and the paths
+    /// of its records filled in for the shift this site selects.
+    #[must_use]
+    pub fn expand(&self, text: &str) -> String {
+        expand_injected(
+            &self.table,
+            &self.workspace.display().to_string(),
+            &self.records_name(),
+            layout_version(&self.state),
+            &self.selected_shift().unwrap_or_default(),
+            text,
         )
     }
 }

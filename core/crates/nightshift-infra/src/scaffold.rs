@@ -4,7 +4,6 @@
 use std::fs;
 use std::path::PathBuf;
 
-use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_domain::plan::owner_template;
 
 use crate::shifts;
@@ -127,7 +126,8 @@ fn unnamed(site: &Site) -> Vec<String> {
 fn write(site: &Site, key: &str, body: Option<&str>) -> Result<Line, Refusal> {
     let mut site = site.clone();
     let workspace = crate::archive::written_home(&site, "punch-list");
-    let mut home = format!("{workspace}/{STATE_FOLDER}");
+    let records = crate::archive::written_records(&site, &workspace);
+    let mut home = records.clone();
     if is_per_shift(&site, key) {
         site = own_shift(&site)?;
         if let Some(run) = site.selected_shift() {
@@ -147,7 +147,7 @@ fn write(site: &Site, key: &str, body: Option<&str>) -> Result<Line, Refusal> {
             .map_err(|_| (2, format!("scaffold: cannot create {}", dir.display())))?;
     }
     let text = match body {
-        Some(template) => owner_template(template, &workspace, Some(&home)),
+        Some(template) => owner_template(template, &workspace, &records, Some(&home)),
         None => "# Shift Log\n".to_owned(),
     };
     if fs::write(&dest, text).is_err() {

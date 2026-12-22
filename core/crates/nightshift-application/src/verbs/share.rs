@@ -110,7 +110,7 @@ impl Project {
 
     /// A path the person typed, from the records folder.
     fn typed(&self, named: &str) -> Result<String, String> {
-        sharing::inside_path(super::from_records(&self.site, named))
+        sharing::inside_path(self.site.below_records(named), &self.site.records_name())
     }
 
     fn is_dir(&self, rel: &str) -> bool {
@@ -636,8 +636,9 @@ pub(super) fn change(
     apply: bool,
 ) -> Result<Value, String> {
     let (text, mut choices, before_block) = p.choices()?;
+    let records = p.site.records_name();
     for (target, choice) in asked {
-        choices.set(super::from_records(&p.site, target), choice)?;
+        choices.set(p.site.below_records(target), choice, &records)?;
     }
     let after_block = p.block(&text, &choices)?;
     let after_text = sharing::with_block(&text, &after_block);

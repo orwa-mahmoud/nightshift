@@ -161,7 +161,10 @@ pub fn export(
     let dir = crate::paths::resolved(dir)
         .map_err(|e| format!("{} does not resolve: {e}", dir.display()))?;
     if crate::paths::resolved(ns).is_ok_and(|n| dir.starts_with(n)) {
-        return Err("an export inside .nightshift/ could be removed with what it keeps".into());
+        return Err(format!(
+            "an export inside {}/ could be removed with what it keeps",
+            site.records_name()
+        ));
     }
     let archive_rel = crate::archive::root(site)
         .and_then(|r| rel_of(ns, &r))
@@ -297,7 +300,7 @@ pub fn restore(site: &Site, _held: &PidLock, archive: &Path) -> Result<Restored,
     };
     let result = listed
         .iter()
-        .try_for_each(|(digest, rel)| restore_file(ns, &work, (digest, rel), &mut done));
+        .try_for_each(|(digest, rel)| restore_file(site, &work, (digest, rel), &mut done));
     cleanup(&work);
     result?;
     let archive_rel = crate::archive::root(site)
@@ -314,18 +317,19 @@ pub fn restore(site: &Site, _held: &PidLock, archive: &Path) -> Result<Restored,
     Ok(done)
 }
 
-/// One extracted file at `rel` in `work` written back into the state folder `ns` and checked
+/// One extracted file at `rel` in `work` written back into the records of `site` and checked
 /// against its `digest`; skipped, with the reason, when anything is already there.
 ///
 /// # Errors
 /// The file would be written through a link or outside the state folder, or could not be read,
 /// written or verified.
 fn restore_file(
-    ns: &Path,
+    site: &Site,
     work: &Path,
     (digest, rel): (&str, &str),
     done: &mut Restored,
 ) -> Result<(), String> {
+    let ns = site.state().root();
     let dest = ns.join(rel);
     if let Ok(have) = fs::read(&dest) {
         let why = if rules::sha256_hex(&have) == digest {
@@ -347,7 +351,10 @@ fn restore_file(
         crate::archive::state_path(ns, &rel_of(ns, parent).unwrap_or_default())
             .or_else(|| (parent == ns).then(|| ns.to_path_buf()))
             .ok_or_else(|| {
-                format!("{rel} would be written through a link or outside .nightshift/")
+                format!(
+                    "{rel} would be written through a link or outside {}/",
+                    site.records_name()
+                )
             })?;
         fs::create_dir_all(parent)
             .map_err(|e| format!("{} was not created: {e}", parent.display()))?;

@@ -16,7 +16,7 @@ use crate::site::Site;
 use crate::state_dir;
 use crate::work_mode::WorkMode;
 use crate::work_target::work_target;
-use crate::workspace::{workspace_root, LINK_FILE};
+use crate::workspace::{records_folder, records_name, workspace_root, LINK_FILE};
 use crate::write;
 
 fn invalid(message: String) -> io::Error {
@@ -40,7 +40,7 @@ pub fn write_state_version(site: &Site, version: u32) -> io::Result<()> {
     write::replace(&marker, &format!("{version}\n"))
 }
 
-/// Create `.nightshift/` with the current layout marker, when the project has none yet. A folder
+/// Create the records folder with the current layout marker, when the project has none yet. One
 /// that holds only the hooks' own record counts as none, and the record moves to its place.
 ///
 /// # Errors
@@ -81,11 +81,11 @@ pub fn record_work_mode(site: &Site, mode: WorkMode) -> io::Result<()> {
     record(site, "work-mode", &format!("{}\n", mode.as_str()))
 }
 
-/// Point `host` at the workspace `target` with a `.nightshift-link`, and keep the link out of Git
+/// Point `host` at the workspace `target` with a link file, and keep the link out of Git
 /// through the repository's `info/exclude`, shared by its linked worktrees.
 ///
 /// # Errors
-/// A relative target, a target without `.nightshift/`, a scratch path, or a write failing.
+/// A relative target, a target without a records folder, a scratch path, or a write failing.
 pub fn record_workspace_link(host: &Path, target: &Path) -> io::Result<()> {
     let host = crate::paths::resolved(host)?;
     if !target.is_absolute() {
@@ -95,13 +95,11 @@ pub fn record_workspace_link(host: &Path, target: &Path) -> io::Result<()> {
         )));
     }
     let canonical = crate::paths::resolved(target)?;
-    if !canonical
-        .join(nightshift_domain::layout::STATE_FOLDER)
-        .is_dir()
-    {
+    if !records_folder(&canonical).is_dir() {
         return Err(invalid(format!(
-            "{} holds no .nightshift/",
-            canonical.display()
+            "{} holds no {}/",
+            canonical.display(),
+            records_name(&canonical)
         )));
     }
     if is_scratch(&host) || is_scratch(&canonical) {
@@ -124,7 +122,7 @@ pub fn record_workspace_link(host: &Path, target: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Point the work target at this workspace, so a revival started there finds `.nightshift/`.
+/// Point the work target at this workspace, so a revival started there finds its records.
 ///
 /// # Errors
 /// A work target that is not a folder, or the link failing.

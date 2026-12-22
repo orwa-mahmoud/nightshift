@@ -320,7 +320,7 @@ impl Shift<'_> {
     fn site_name(&self, path: &Path) -> String {
         path.strip_prefix(self.site.state().root()).map_or_else(
             |_| path.display().to_string(),
-            |rel| format!("{}/{}", nightshift_domain::layout::STATE_FOLDER, place(rel)),
+            |rel| format!("{}/{}", self.site.records_name(), place(rel)),
         )
     }
 

@@ -1098,8 +1098,9 @@ fn run_rel(r: &Run) -> String {
 fn rendered(r: &Run, from: &Path) -> String {
     let ws = archive::written_home(&r.site, "punch-list");
     let rel = run_rel(r);
-    let records = super::records_in(&ws, &r.site.records_name());
-    let text = owner_template(&r.snapshot, &ws, Some(&format!("{records}/{rel}")));
+    let records = archive::written_records(&r.site, &ws);
+    let folder = format!("{records}/{rel}");
+    let text = owner_template(&r.snapshot, &ws, &records, Some(&folder));
     let text = trail::moved(&r.site, &text, from, &r.ns().join(&rel));
     match r.site.path("punch-list") {
         Some(list) => shared_text::kept(&r.site, &list, &text),
@@ -1420,13 +1421,7 @@ fn background(r: &Run) -> Result<(), u8> {
         "freshRevivalPrompt",
         std::env::var("NIGHTSHIFT_FRESH_PROMPT").ok().as_deref(),
     );
-    let prompt = nightshift_domain::layout::expand_injected(
-        site.table(),
-        &site.workspace().display().to_string(),
-        nightshift_domain::layout::layout_version(site.state()),
-        &r.name,
-        &fresh,
-    );
+    let prompt = site.for_shift(&r.name).expand(&fresh);
     if prompt.is_empty() {
         return Err(super::refuse(
             &format!(

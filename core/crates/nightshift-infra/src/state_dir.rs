@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::StateView;
 
-/// The `.nightshift/` folder of one workspace.
+/// The records folder of one workspace.
 #[derive(Debug, Clone)]
 pub struct StateDir {
     root: PathBuf,

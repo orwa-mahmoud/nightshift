@@ -2,12 +2,11 @@
 //! adding items under its `## Items`.
 
 /// The shipped template with the workspace's paths written in: the shift's folder for `$SHIFT`, when
-/// `shift` gives it, then `$NIGHTSHIFT_WORKSPACE` and `$NS`. A plan made earlier says `$RUN` for that
-/// folder.
+/// `shift` gives it, then `$NIGHTSHIFT_WORKSPACE`, and `records`, the records folder, for `$NS`. A
+/// plan made earlier says `$RUN` for the shift's folder.
 #[must_use]
-pub fn owner_template(text: &str, workspace: &str, shift: Option<&str>) -> String {
+pub fn owner_template(text: &str, workspace: &str, records: &str, shift: Option<&str>) -> String {
     let ws = workspace.strip_suffix('/').unwrap_or(workspace);
-    let ns = format!("{ws}/.nightshift");
     text.split_terminator('\n')
         .map(|line| {
             let line = shift.map_or_else(
@@ -15,7 +14,7 @@ pub fn owner_template(text: &str, workspace: &str, shift: Option<&str>) -> Strin
                 |folder| line.replace("$SHIFT", folder).replace("$RUN", folder),
             );
             line.replace("$NIGHTSHIFT_WORKSPACE", ws)
-                .replace("$NS", &ns)
+                .replace("$NS", records)
         })
         .fold(String::new(), |out, line| out + &line + "\n")
 }

@@ -133,12 +133,7 @@ struct Knobs {
 
 /// The knobs from the command line and the rules; a rule the watch cannot arm without is refused,
 /// with the note and the line that say which.
-fn knobs(
-    site: &Site,
-    project: &Path,
-    interval: Option<String>,
-    agent: Option<String>,
-) -> Result<Knobs, u8> {
+fn knobs(site: &Site, interval: Option<String>, agent: Option<String>) -> Result<Knobs, u8> {
     let interval = interval.unwrap_or_else(|| rule(site, "watchMinutes", "NIGHTSHIFT_WATCH"));
     let Ok(interval_min) = interval.parse::<u64>() else {
         watch::note(site, "unreadable-rules", "watchMinutes");
@@ -152,17 +147,8 @@ fn knobs(
         let default = named.is_empty();
         (named, default)
     };
-    let expand = |t: &str| {
-        nightshift_domain::layout::expand_injected(
-            site.table(),
-            &project.display().to_string(),
-            nightshift_domain::layout::layout_version(site.state()),
-            &site.selected_shift().unwrap_or_default(),
-            t,
-        )
-    };
     let ordered = |key, env| {
-        nightshift_infra::worker::coordinator_prompt(site, &expand(&rule(site, key, env)))
+        nightshift_infra::worker::coordinator_prompt(site, &site.expand(&rule(site, key, env)))
     };
     let resumed = |prompt: String| {
         if prompt.is_empty() {
@@ -230,7 +216,7 @@ fn start(args: &[String]) -> Result<u8, u8> {
         eprintln!("watchman: cannot cd to {}: {e}", project.display());
         return Err(1);
     }
-    let k = knobs(&site, &project, a.interval, a.agent)?;
+    let k = knobs(&site, a.interval, a.agent)?;
     if k.interval_min == 0 {
         return Ok(0);
     }

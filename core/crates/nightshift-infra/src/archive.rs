@@ -1,8 +1,11 @@
-//! Where filed shifts live: the archive root, a folder inside `.nightshift/` that no live record
-//! shares.
+//! Where filed shifts live: the archive root, a folder inside the records folder that no live
+//! record shares.
 
 use std::fs;
 use std::path::{Path, PathBuf};
+
+use nightshift_domain::layout::records_in;
+use nightshift_domain::path_text::is_absolute;
 
 use crate::prefs::pref;
 use crate::sharing::{Repo, IGNORE_FILE};
@@ -222,6 +225,28 @@ pub fn written_home(site: &Site, record: &str) -> String {
     }
 }
 
+/// The records folder as a punch list or a plan writes it, where it writes the project's folder as
+/// `home`, which [`written_home`] gives: its place on the disk, or the way to it from the project
+/// where `home` names no place.
+#[must_use]
+pub fn written_records(site: &Site, home: &str) -> String {
+    let records = site.records_name();
+    if home == "." && is_absolute(&records) {
+        let workspace = crate::paths::resolved_as_far(site.workspace());
+        return crate::paths::relative(&workspace.display().to_string(), &records);
+    }
+    records_in(home, &records)
+}
+
+/// What is said of an `archive.root` that leads out of the records of `site`.
+#[must_use]
+pub fn root_outside(site: &Site) -> String {
+    format!(
+        "archive.root must name a directory inside {}/",
+        site.records_name()
+    )
+}
+
 /// Six random hex digits naming one run or filed shift on a shared site.
 #[must_use]
 pub fn share_tag() -> String {
@@ -235,7 +260,7 @@ pub fn share_tag() -> String {
 /// # Errors
 /// The archive root is refused or the folder could not be claimed.
 pub fn archive_dir(site: &Site, date: &str, id: &str, name: &str) -> Result<PathBuf, String> {
-    let root = root(site).ok_or("archive.root must name a directory inside .nightshift/")?;
+    let root = root(site).ok_or_else(|| root_outside(site))?;
     let run = site.selected_shift().filter(|_| id == "unknown");
     if let Some(own) = folder_of(site, id).or_else(|| begun_for(&root, run.as_deref()?)) {
         return Ok(own);

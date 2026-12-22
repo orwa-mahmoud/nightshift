@@ -661,15 +661,6 @@ fn rules_lines(e: &Entry, out: &mut Vec<String>) -> bool {
     if minutes == 0 {
         return false;
     }
-    let expand = |t: &str| {
-        nightshift_domain::layout::expand_injected(
-            e.site.table(),
-            &e.project.display().to_string(),
-            nightshift_domain::layout::layout_version(e.site.state()),
-            &e.site.selected_shift().unwrap_or_default(),
-            t,
-        )
-    };
     let mut failed = false;
     for (key, env, label) in [
         (
@@ -692,7 +683,7 @@ fn rules_lines(e: &Entry, out: &mut Vec<String>) -> bool {
         let value = if key == "watchRetrySeconds" {
             value
         } else {
-            expand(&value)
+            e.site.expand(&value)
         };
         if value.is_empty() {
             out.push(format!(

@@ -42,6 +42,7 @@ use steps::{Disk, Setting, Step, Steps};
 use crate::process::{recorded, Alive};
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder, kind, version_text};
+use crate::workspace::no_records;
 
 const RULES_TEMPLATE: &str =
     include_str!("../../../../plugins/nightshift/config/nightshift-rules-template.json");
@@ -982,10 +983,7 @@ pub fn plan(site: &Site) -> Result<Migration, String> {
     let ws = site.workspace();
     match kind(ws) {
         StateKind::Absent => {
-            return Err(format!(
-                "no .nightshift/ at {} - run Setup first",
-                ws.display()
-            ));
+            return Err(format!("{} - run Setup first", no_records(ws)));
         }
         k @ (StateKind::Future | StateKind::Malformed) => return Err(refuse_message(k)),
         _ => {}

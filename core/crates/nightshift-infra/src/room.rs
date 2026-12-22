@@ -80,7 +80,7 @@ pub fn records(room: &Path) -> Result<Vec<String>, String> {
     Ok(found)
 }
 
-/// The revisions the person accepted, by path inside `.nightshift/`.
+/// The revisions the person accepted, by path inside the records folder.
 ///
 /// # Errors
 /// The record exists and cannot be read.

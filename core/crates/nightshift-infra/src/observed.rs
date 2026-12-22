@@ -23,11 +23,8 @@ use crate::site::Site;
 /// outside both, so no path of the person's computer is kept.
 fn scope(site: &Site, cwd: &str) -> String {
     let cwd = Path::new(cwd);
-    let records = site
-        .workspace()
-        .join(nightshift_domain::layout::STATE_FOLDER);
     let inside = cwd
-        .strip_prefix(records.join(WORKTREES_FOLDER))
+        .strip_prefix(site.state().root().join(WORKTREES_FOLDER))
         .ok()
         .map(|below| below.components().skip(1).collect::<std::path::PathBuf>())
         .or_else(|| {

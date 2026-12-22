@@ -315,20 +315,9 @@ pub fn run(hook: &Hook) -> u8 {
         // A refusal names state files by their full path in this workspace.
         let reason = hook
             .workspace()
-            .and_then(|w| {
-                Site::open(&w, crate::verbs::named_shift())
-                    .ok()
-                    .map(|s| (w, s))
-            })
-            .map_or(reason.clone(), |(w, site)| {
-                let site = site.for_session(&hook.input.session_id);
-                nightshift_domain::layout::expand_injected(
-                    site.table(),
-                    &w.display().to_string(),
-                    nightshift_domain::layout::layout_version(site.state()),
-                    &site.selected_shift().unwrap_or_default(),
-                    &reason,
-                )
+            .and_then(|w| Site::open(&w, crate::verbs::named_shift()).ok())
+            .map_or(reason.clone(), |site| {
+                site.for_session(&hook.input.session_id).expand(&reason)
             });
         Hook::say(&hook_io::deny(hook.host, &reason));
     } else {
@@ -364,7 +353,10 @@ fn decide(hook: &Hook) -> Answer {
     let input = &hook.input;
     let host_dir = hook.host_dir();
     let Ok(workspace) = nightshift_infra::workspace::workspace_root(Path::new(&host_dir)) else {
-        return Answer::Deny("BLOCKED: .nightshift-link is invalid. Open the correct project task or repair the explicit link to an absolute workspace containing .nightshift/.".into());
+        return Answer::Deny(format!(
+            "BLOCKED: {}",
+            nightshift_infra::workspace::link_to_repair()
+        ));
     };
     if !super::revival() && !super::live_or_planning(&workspace) {
         return Answer::Allow;

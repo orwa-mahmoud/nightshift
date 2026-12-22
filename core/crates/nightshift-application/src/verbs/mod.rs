@@ -82,6 +82,8 @@ mod work_mode;
 mod work_target;
 mod worker_done;
 
+use nightshift_domain::layout::records_in;
+
 /// A verb's entry point.
 pub type Verb = fn(&[String]) -> u8;
 
@@ -121,29 +123,11 @@ fn help(usage: &str) -> String {
         .replace(RECORDS, &records)
 }
 
-/// The path of the records folder called `records` in the workspace written as `workspace`. One
-/// outside the workspace is called by its full path already.
-fn records_in(workspace: &str, records: &str) -> String {
-    if nightshift_domain::path_text::is_absolute(records) {
-        records.to_owned()
-    } else {
-        format!("{workspace}/{records}")
-    }
-}
-
 /// The repair of a refusal whose record in the project of `site` could not be written.
 fn write_again(site: &nightshift_infra::site::Site) -> String {
     format!(
         "{}, then run this again",
         nightshift_infra::workspace::check_writable(site.workspace())
-    )
-}
-
-/// What a verb says of an `archive.root` that leads out of the records of `site`.
-fn archive_root_outside(site: &nightshift_infra::site::Site) -> String {
-    format!(
-        "archive.root must name a directory inside {}/",
-        site.records_name()
     )
 }
 
@@ -170,24 +154,6 @@ fn stored_path(site: &nightshift_infra::site::Site, stored: &str) -> std::path::
         Ok(inside) if site.records_name() != STATE_FOLDER => site.state().root().join(inside),
         _ => site.workspace().join(stored),
     }
-}
-
-/// `named`, a path a person typed, from inside the records folder of `site` when it opens with the
-/// name the project gave that folder. Every other path stays as it was typed, and so does one that
-/// is a record as it stands.
-fn from_records<'a>(site: &nightshift_infra::site::Site, named: &'a str) -> &'a str {
-    let records = site.records_name();
-    if records == nightshift_domain::layout::STATE_FOLDER {
-        return named;
-    }
-    let is_record = !nightshift_domain::path_text::is_absolute(named)
-        && std::fs::symlink_metadata(site.state().root().join(named)).is_ok();
-    let inside = named
-        .strip_prefix("./")
-        .unwrap_or(named)
-        .strip_prefix(records.as_str())
-        .and_then(|rest| rest.strip_prefix('/'));
-    inside.filter(|_| !is_record).unwrap_or(named)
 }
 
 /// The verb a conversation waits for its agents with.

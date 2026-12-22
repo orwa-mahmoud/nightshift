@@ -107,15 +107,14 @@ pub fn leave(site: &Site, how: &str) -> io::Result<Vec<String>> {
 /// plan, or the staging folder of an earlier layout.
 #[must_use]
 pub fn place_name(site: &Site) -> String {
-    if crate::plans::root(site).is_some() {
-        if let Some(rel) = site.layout().relative("plans", "") {
-            return format!(".nightshift/{rel}/");
-        }
+    let kept = |key: &str| site.layout().relative(key, "").is_some();
+    if crate::plans::root(site).is_some() && kept("plans") {
+        return format!("{}/", site.name("plans"));
     }
-    match site.layout().relative("staging", "") {
-        Some(rel) => format!(".nightshift/{rel}/"),
-        None => site.name("drafting-table"),
+    if kept("staging") {
+        return format!("{}/", site.name("staging"));
     }
+    site.name("drafting-table")
 }
 
 /// The first line of each entry in a plain file that none of `dispositions` closes.
