@@ -553,9 +553,9 @@ fn start_lock(site: &Site) -> Result<Held, u8> {
 }
 
 /// Refuses, before anything moves, a background start on an agent that cannot be started, and says
-/// what of the plan `list` cannot work as it is written: a Builder, Reviewer or Judge whose agent
-/// cannot run, a line nobody can read, a way of finding a winner that finds none.
-fn agents_ready(site: &Site, o: &Opts, list: &str) -> Result<(), u8> {
+/// what of the plan `w`, whose text is `list`, cannot work as it is written: a Builder, Reviewer or
+/// Judge whose agent cannot run, a line nobody can read, a way of finding a winner that finds none.
+fn agents_ready(site: &Site, o: &Opts, w: &Waiting, list: &str) -> Result<(), u8> {
     if o.background {
         super::host_ready(
             site,
@@ -563,7 +563,7 @@ fn agents_ready(site: &Site, o: &Opts, list: &str) -> Result<(), u8> {
             "then run this again; the plan stays where it waits",
         )?;
     }
-    for why in casting::ahead(site, list, &asked(o)).map_err(|why| unread(&why))? {
+    for why in casting::ahead(site, &w.key, list, &asked(o)).map_err(|why| unread(&why))? {
         warn(&format!("plan {why}"));
     }
     Ok(())
@@ -620,7 +620,7 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<Option<Begun>, u8> {
         ));
     }
     worktree_ready(site, o, &snapshot)?;
-    agents_ready(&site.for_shift(""), o, &snapshot)?;
+    agents_ready(&site.for_shift(""), o, w, &snapshot)?;
     let name = shift_name(&snapshot);
     let name = if name.is_empty() { w.key.clone() } else { name };
     let (_, shift) = free_folder(site, &name)?;

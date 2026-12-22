@@ -185,6 +185,14 @@ pub fn write_rules(file: &Path, rules: &Map<String, Value>) -> io::Result<()> {
     )
 }
 
+/// What the plan `key`'s own rules hold; nothing in a layout that keeps none beside a plan.
+///
+/// # Errors
+/// They cannot be read, in words that name the file.
+pub fn own_rules(site: &Site, key: &str) -> Result<Map<String, Value>, String> {
+    rules_file(site, key).map_or_else(|| Ok(Map::new()), |file| read_rules(&file))
+}
+
 fn plan_rules(site: &Site, key: &str) -> Result<(PathBuf, Map<String, Value>), String> {
     let file = rules_file(site, key).ok_or("this layout keeps no rules beside a plan")?;
     let rules = read_rules(&file)?;

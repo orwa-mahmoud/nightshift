@@ -235,6 +235,12 @@ describe("plans and decisions", () => {
     expect(reviewer?.problems.filter((problem) => !("host" in problem))).toEqual([]);
     const candidate = (await who()).find((agent) => agent.place === PLAN_PLACES.candidate && agent.number === 2);
     expect(candidate).toMatchObject({ item: 2, model: { value: "opus", from: "character" }, skills: [] });
+    // What the plan's lines leave open is built by the default agent of its own settings.
+    const planSettings = `/api/projects/${projectId}/settings?plan=alpha`;
+    expect((await call("POST", planSettings, { name: "agents.builder", value: { host: "claude", model: "haiku", effort: "" } })).status).toBe(200);
+    const open = (await who()).find((agent) => agent.place === PLAN_PLACES.candidate && agent.number === 1);
+    expect(open).toMatchObject({ item: 2, host: { value: "claude", from: "plan" }, model: { value: "haiku", from: "plan" } });
+    expect((await call("POST", planSettings, { name: "agents.builder", reset: true })).status).toBe(200);
     const { stdout } = await ns("agents", project, ["--plan", "Alpha", "--item", "aa11"]);
     expect(stdout).toContain(`review codex model gpt-5 as "Ada" (${ada.id}) with personal/charts`);
 

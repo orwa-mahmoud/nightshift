@@ -9,7 +9,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 use nightshift_domain::agent_line;
 use nightshift_domain::assignment::Assignment;
@@ -19,6 +19,7 @@ use nightshift_domain::assignment_resolve::{Available, Effective, Offer, Origin,
 use nightshift_domain::character::{shift_brief, Book, Character};
 use nightshift_domain::layout::AGENT_RECORD;
 use nightshift_domain::plan_records::{self, HostSeat, RoleSeat};
+use nightshift_domain::rule_schema::SEAT;
 use nightshift_domain::rules::AGENTS_BLOCK;
 use nightshift_domain::skill::{Package, SkillRef, SKILL_FILE};
 use nightshift_domain::worker_choice::name_ok;
@@ -243,7 +244,7 @@ pub fn shapes_its_agent(placed: &Placed) -> bool {
 /// The project's default agent for `role`, as its rules name it: each part empty when they do not.
 #[must_use]
 pub fn project_seat(site: &Site, role: &str) -> RoleSeat {
-    ["host", "model", "effort"].map(|field| {
+    SEAT.map(|field| {
         let v = prefs::pref(site, AGENTS_BLOCK, &format!("{role}.{field}"));
         if v == "null" {
             String::new()
@@ -251,6 +252,20 @@ pub fn project_seat(site: &Site, role: &str) -> RoleSeat {
             v
         }
     })
+}
+
+/// The default agent for `role` of a plan that waits, when `own`, its own rules, name one: a part
+/// they leave out is the project's.
+#[must_use]
+pub fn plan_seat(site: &Site, own: &Map<String, Value>, role: &str) -> Option<RoleSeat> {
+    let said = own.get(AGENTS_BLOCK)?.get(role)?;
+    let mut seat = project_seat(site, role);
+    for (part, name) in seat.iter_mut().zip(SEAT) {
+        if let Some(value) = said.get(name) {
+            value.as_str().unwrap_or_default().clone_into(part);
+        }
+    }
+    Some(seat)
 }
 
 /// The rules' word for the agents of `place`.

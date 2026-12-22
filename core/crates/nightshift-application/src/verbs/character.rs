@@ -125,16 +125,19 @@ fn skill(site: &Site, named: &str, file: Option<&str>) -> Result<Vec<u8>, String
 
 /// Every agent the punch list of `site`, or of the waiting plan `plan`, names.
 fn list(site: &Site, plan: Option<&str>) -> Result<String, String> {
-    let file = match plan {
-        Some(plan) => plans::list_of(site, plan)
-            .ok_or_else(|| format!("no plan called {plan} waits in this project"))?,
+    let waiting = plan
+        .map(|plan| plans::find(site, plan).ok_or_else(|| plans::no_plan(site, plan)))
+        .transpose()?;
+    let file = match &waiting {
+        Some(plan) => plan.list(site),
         None => site
             .path("punch-list")
             .ok_or("this layout keeps no punch list")?,
     };
     let text =
         fs::read_to_string(&file).map_err(|e| format!("reading {} failed: {e}", file.display()))?;
-    let (seen, misread) = casting::all(site, &text, None)?;
+    let key = waiting.as_ref().map(|w| w.key.as_str());
+    let (seen, misread) = casting::all(site, key, &text, None)?;
     let mut out = String::new();
     for s in &seen {
         let who = casting::words(&s.place);

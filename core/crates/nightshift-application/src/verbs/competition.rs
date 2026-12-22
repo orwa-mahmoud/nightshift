@@ -269,7 +269,7 @@ fn planned(a: &Args, it: &Item) -> Result<Plan, Stop> {
 /// The agent that builds candidate `number` where its own line leaves that open, in the words of the
 /// plan's lines: as start-agent finds it.
 fn default_seat(it: &Item, id: &str, number: usize) -> String {
-    crate::casting::all(&it.site, &it.punch, None)
+    crate::casting::all(&it.site, None, &it.punch, None)
         .ok()
         .and_then(|(seen, _)| {
             seen.into_iter().find(|s| {
