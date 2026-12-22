@@ -70,7 +70,7 @@ impl Agent<'_> {
             self.undo();
             super::super::refuse(
                 &format!("reading the record of what it reads was not written: {e}"),
-                Some("check that .nightshift/ is writable, then run this again"),
+                Some(&super::super::write_again(&self.site)),
             )
         };
         for r in self.reads.iter().filter(|r| r.owner == self.shift()) {

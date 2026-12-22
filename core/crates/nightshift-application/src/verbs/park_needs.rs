@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use nightshift_infra::decisions::{parking_add, StoreError};
 use nightshift_infra::shift_page::parking_entries;
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{invalid_link, no_records, records_folder, workspace_root};
 
 const USAGE: &str = include_str!("../../usage/park-needs.txt");
 
@@ -35,14 +35,8 @@ pub fn run(args: &[String]) -> u8 {
         Ok(workspace) => workspace,
         Err(code) => return code,
     };
-    if !workspace
-        .join(nightshift_domain::layout::STATE_FOLDER)
-        .is_dir()
-    {
-        eprintln!(
-            "park-needs: no .nightshift/ at {} — run setup first",
-            workspace.display()
-        );
+    if !records_folder(&workspace).is_dir() {
+        eprintln!("park-needs: {} — run setup first", no_records(&workspace));
         return 2;
     }
     let site = match Site::open(&workspace, super::named_shift()) {
@@ -111,7 +105,7 @@ fn workspace(project: &Path) -> Result<PathBuf, u8> {
         return Ok(host);
     }
     workspace_root(&host).map_err(|_| {
-        eprintln!("park-needs: invalid .nightshift-link — Nightshift will not guess a workspace");
+        eprintln!("park-needs: {}", invalid_link());
         1
     })
 }

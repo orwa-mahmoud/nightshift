@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_infra::policy_view;
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{workspace_root, LINK_FILE};
+use nightshift_infra::workspace::{invalid_link, no_records, workspace_root, LINK_FILE};
 
 const USAGE: &str = include_str!("../../usage/shift-policy.txt");
 
@@ -21,7 +21,7 @@ const SUBCOMMANDS: &[&str] = &[
 ];
 
 fn usage() -> u8 {
-    eprint!("{USAGE}");
+    eprint!("{}", super::help(USAGE));
     1
 }
 
@@ -113,12 +113,7 @@ pub fn run(args: &[String]) -> u8 {
     if fs::symlink_metadata(host.join(LINK_FILE)).is_ok() {
         match workspace_root(&host) {
             Ok(root) => workspace = root,
-            Err(_) => {
-                return die(
-                    "invalid .nightshift-link — Nightshift will not guess a workspace",
-                    2,
-                )
-            }
+            Err(_) => return die(&invalid_link(), 2),
         }
     }
     let site = match Site::open(&workspace, super::named_shift()) {
@@ -190,7 +185,7 @@ fn archive(site: &Site) -> u8 {
     };
     let Ok(dated) = nightshift_infra::archive::group(site, &nightshift_infra::clock::today(), &id)
     else {
-        return die("archive.root must name a directory inside .nightshift/", 2);
+        return die(&super::archive_root_outside(site), 2);
     };
     if dated.is_symlink() {
         return die("refuse to write through a symlink archive path", 2);
@@ -278,10 +273,7 @@ fn read_defaults(site: &Site) -> (nightshift_domain::defaults::Defaults, bool) {
 fn defaults_set(site: &Site, args: &Args) -> u8 {
     if !site.state().root().is_dir() {
         return die(
-            &format!(
-                "no .nightshift/ at {} — run setup first",
-                site.workspace().display()
-            ),
+            &format!("{} — run setup first", no_records(site.workspace())),
             2,
         );
     }

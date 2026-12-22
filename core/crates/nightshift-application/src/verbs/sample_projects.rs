@@ -10,6 +10,7 @@ use serde_json::Value;
 
 use nightshift_domain::decision::{decision_file, parse, Context};
 use nightshift_domain::draft::{Draft, Kind};
+use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_domain::plan_edit::{apply, Edit, Parts};
 use nightshift_infra::clock::{local_now, Precision};
 use nightshift_infra::plans::start_named;
@@ -186,7 +187,10 @@ fn make(root: &Path, p: &Value) -> Result<PathBuf, String> {
     for (path, held) in files(p, "files") {
         put(&dir.join(path), held)?;
     }
-    put(&dir.join(".gitignore"), ".nightshift/\n__pycache__/\n")?;
+    put(
+        &dir.join(".gitignore"),
+        &format!("{STATE_FOLDER}/\n__pycache__/\n"),
+    )?;
     git(&dir, &["init", "-q", "-b", "main"])?;
     git(&dir, &["add", "-A"])?;
     git(

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::shift_estimate::{report, Sample};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::{is_plain_file, is_plain_folder};
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
 use nightshift_infra::{receipt_ledger, receipts};
 
 const USAGE: &str = include_str!("../../usage/shift-estimate.txt");
@@ -100,8 +100,8 @@ pub fn run(args: &[String]) -> u8 {
     let Ok(ws) = workspace_root(Path::new(&project)) else {
         return fail(&format!("no workspace at {project}"));
     };
-    if !is_plain_folder(&ws.join(nightshift_domain::layout::STATE_FOLDER)) {
-        return fail(&format!("no .nightshift/ at {}", ws.display()));
+    if !is_plain_folder(&records_folder(&ws)) {
+        return fail(&no_records(&ws));
     }
     let site = match Site::open(&ws, super::named_shift()) {
         Ok(s) => s,

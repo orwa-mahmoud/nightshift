@@ -1,8 +1,8 @@
 ns purge-workspace — delete this project's Nightshift state. Does not uninstall the plugin.
 
-  ns purge-workspace --project DIR --confirm-path /canonical/.nightshift
+  ns purge-workspace --project DIR --confirm-path /canonical/{records}
 
-Prints the canonical .nightshift path. Refuses without an exact --confirm-path match.
+Prints the canonical {records} path. Refuses without an exact --confirm-path match.
 --project is required. Does not use the current working directory.
 
 Exit: 0 purged · 1 usage/refuse

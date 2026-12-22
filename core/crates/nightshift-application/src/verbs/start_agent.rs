@@ -653,17 +653,17 @@ fn parent_site(o: &Opts) -> Result<Site, u8> {
             Some("run Setup in the project first"),
         ));
     };
-    let ns = ws.join(nightshift_domain::layout::STATE_FOLDER);
+    let ns = workspace::records_folder(&ws);
     if !nightshift_infra::state_dir::is_plain_folder(&ns) {
         return Err(super::refuse(
-            &format!("workspace no .nightshift/ at {}", ws.display()),
+            &format!("workspace {}", workspace::no_records(&ws)),
             Some("run Setup in the project first"),
         ));
     }
     let named = (!o.parent.is_empty()).then(|| o.parent.clone());
     let probe = Site::open(&ws, None).map_err(|_| {
         super::refuse(
-            &format!("workspace no .nightshift/ at {}", ws.display()),
+            &format!("workspace {}", workspace::no_records(&ws)),
             Some("run Setup in the project first"),
         )
     })?;
@@ -771,7 +771,7 @@ fn resume(h: &mut Agent, running: &str) -> Result<(), u8> {
         h.resume = false;
         return Err(super::refuse(
             &format!("armed could not write {}", armed.display()),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(&h.site)),
         ));
     }
     drop(held);
@@ -817,7 +817,7 @@ fn write_record(h: &Agent) -> Result<(), u8> {
                 "agent its record {} could not be written",
                 h.site.name(AGENT_RECORD)
             ),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(&h.site)),
         ));
     }
     Ok(())
@@ -885,7 +885,7 @@ fn claim(h: &mut Agent, legacy: &Path) -> Result<(), u8> {
         h.undo();
         return Err(super::refuse(
             "agent the instruction could not be kept with its records",
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(&h.site)),
         ));
     }
     write_record(h)
@@ -897,7 +897,7 @@ fn make_agent_dir(h: &Agent, running: &str) -> Result<(), u8> {
         if fs::create_dir_all(up).is_err() {
             return Err(super::refuse(
                 &format!("agent its folder {} could not be made", up.display()),
-                Some("check that .nightshift/ is writable, then run this again"),
+                Some(&super::write_again(&h.site)),
             ));
         }
     }
@@ -915,7 +915,7 @@ fn make_agent_dir(h: &Agent, running: &str) -> Result<(), u8> {
             "agent its folder {} could not be made: {e}",
             h.dir.display()
         ),
-        Some("check that .nightshift/ is writable, then run this again"),
+        Some(&super::write_again(&h.site)),
     ))
 }
 
@@ -1216,7 +1216,7 @@ fn declare(h: &Agent, work: &Path) -> Result<(), u8> {
     if let Err(why) = subagent_work::declare(&h.site, &h.parent, &h.label, &declared) {
         return Err(super::refuse(
             &format!("subagent {} was not recorded: {why}", o.subagent),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(&h.site)),
         ));
     }
     let verb = if h.resume {
@@ -1582,7 +1582,7 @@ fn start(mut o: Opts) -> Result<(), u8> {
         h.undo();
         return Err(super::refuse(
             &format!("armed could not write {}", armed.display()),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(&h.site)),
         ));
     }
     h.tell_review();

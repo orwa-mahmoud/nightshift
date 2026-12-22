@@ -19,7 +19,7 @@ use nightshift_infra::lock::PidLock;
 use nightshift_infra::plans::{find, start, taking, was, Source};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
 
 const LOCK_TRIES: u32 = 20;
 const USAGE: &str = include_str!("../../usage/plan-item.txt");
@@ -166,25 +166,16 @@ struct Plans {
 impl Plans {
     /// A plan's file as a message names it.
     fn shown(&self, file: &Path) -> String {
-        file.strip_prefix(self.site.state().root()).map_or_else(
-            |_| file.display().to_string(),
-            |r| format!(".nightshift/{}", r.to_string_lossy().replace('\\', "/")),
-        )
+        super::shown(&self.site, file)
     }
 }
 
 fn resolve(a: &Args) -> Result<Plans, Die> {
     let workspace = workspace_root(Path::new(&a.project))
         .map_err(|_| die(1, format!("no workspace at {}", a.project)))?;
-    let ns = workspace.join(nightshift_domain::layout::STATE_FOLDER);
+    let ns = records_folder(&workspace);
     if !ns.is_dir() || ns.is_symlink() {
-        return Err(die(
-            1,
-            format!(
-                "no .nightshift/ at {} - run Setup first",
-                workspace.display()
-            ),
-        ));
+        return Err(die(1, format!("{} - run Setup first", no_records(&workspace))));
     }
     // A live shift is found among every shift, whichever one the caller names.
     let site = Site::open(&workspace, None)

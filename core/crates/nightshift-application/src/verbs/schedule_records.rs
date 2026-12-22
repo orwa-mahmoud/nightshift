@@ -26,7 +26,7 @@ use nightshift_infra::lock::PidLock;
 use nightshift_infra::schedule_starts;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{records_folder, records_name, workspace_root, LINK_FILE};
 
 const COMMANDS: [&str; 7] = ["add", "list", "show", "change", "pause", "resume", "remove"];
 const VALUED: [&str; 37] = [
@@ -372,11 +372,11 @@ impl Ctx {
             .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
         let host = nightshift_infra::paths::resolved(&given)
             .map_err(|_| format!("cannot cd to {}", given.display()))?;
-        let link = host.join(nightshift_domain::layout::LINK_FILE);
+        let link = host.join(LINK_FILE);
         let ws = if link.exists() || link.is_symlink() {
             workspace_root(&host).map_err(|_| {
                 format!(
-                    "invalid .nightshift-link at {} — Nightshift will not guess a workspace",
+                    "invalid {LINK_FILE} at {} — Nightshift will not guess a workspace",
                     host.display()
                 )
             })?
@@ -393,7 +393,7 @@ impl Ctx {
             return Ok(d.0.clone());
         }
         let ws = self.workspace()?;
-        let ns = ws.join(nightshift_domain::layout::STATE_FOLDER);
+        let ns = records_folder(&ws);
         let dir = if ns.is_dir() {
             let kind = nightshift_infra::state_dir::kind(&ws);
             if matches!(kind, StateKind::Malformed | StateKind::Future) {
@@ -417,7 +417,7 @@ impl Ctx {
             "project" => {
                 let ws = self.workspace()?;
                 self.project_dir()?.ok_or_else(|| {
-                    format!("no .nightshift at {} — run Setup first (/nightshift:setup on Claude Code; ask Nightshift to set up on Codex)", ws.display())
+                    format!("no {} at {} — run Setup first (/nightshift:setup on Claude Code; ask Nightshift to set up on Codex)", records_name(&ws), ws.display())
                 })
             }
             "person" => person_dir(),

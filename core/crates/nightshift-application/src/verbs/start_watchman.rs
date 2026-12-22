@@ -165,10 +165,16 @@ pub fn run(args: &[String]) -> u8 {
         return 2;
     }
     let Ok(ws) = workspace::workspace_root(&workspace::project_of(Path::new(&project))) else {
-        return fail(&format!("invalid .nightshift-link at {project}"), 1);
+        return fail(&format!("invalid {} at {project}", workspace::LINK_FILE), 1);
     };
-    if !ws.join(nightshift_domain::layout::STATE_FOLDER).is_dir() {
-        return fail(&format!("no .nightshift at {}", ws.display()), 1);
+    let no_records = || {
+        fail(
+            &format!("no {} at {}", workspace::records_name(&ws), ws.display()),
+            1,
+        )
+    };
+    if !workspace::records_folder(&ws).is_dir() {
+        return no_records();
     }
     let Some(core) = nightshift_infra::plugin::core_exe(&root) else {
         return fail(
@@ -177,7 +183,7 @@ pub fn run(args: &[String]) -> u8 {
         );
     };
     let Ok(site) = Site::open(&ws, named) else {
-        return fail(&format!("no .nightshift at {}", ws.display()), 1);
+        return no_records();
     };
     let mut run = String::new();
     if site.keeps_shifts() {

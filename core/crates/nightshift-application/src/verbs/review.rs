@@ -16,7 +16,7 @@ use nightshift_infra::drafts;
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::paths::relative;
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{check_writable, workspace_root};
 use nightshift_infra::{ids, person, reviews, write};
 
 const USAGE: &str = include_str!("../../usage/review.txt");
@@ -265,10 +265,7 @@ fn origin(a: &Args, it: &Item, from: &Path) -> String {
 /// Stage the revision of a finished item as a draft for a later shift.
 fn draft(a: &Args, it: &Item, by: &Actor, folder: &Path) -> Result<(String, String), Stop> {
     let unwritten = |why: String| {
-        refuse(
-            format!("draft {why}"),
-            "check that .nightshift/ is writable",
-        )
+        refuse(format!("draft {why}"), check_writable(it.site.workspace()))
     };
     let criteria = done_criteria::of_label(&it.punch, &it.label);
     let origin = origin(a, it, folder);
@@ -335,14 +332,14 @@ fn revise(a: &Args, it: &Item, by: &Actor) -> Result<(String, String), Stop> {
         fs::create_dir_all(parent).map_err(|e| {
             refuse(
                 format!("folder {} was not made: {e}", parent.display()),
-                "check that .nightshift/ is writable",
+                check_writable(it.site.workspace()),
             )
         })?;
     }
     write::replace(&file, &next).map_err(|e| {
         refuse(
             format!("file {} was not written: {e}", file.display()),
-            "check that .nightshift/ is writable",
+            check_writable(it.site.workspace()),
         )
     })?;
     Ok((id, place_name))
@@ -441,7 +438,7 @@ fn work(a: &Args) -> Result<String, Stop> {
     reviews::save(&it.record, &it.label, &record).map_err(|e| {
         refuse(
             format!("record {} was not written: {e}", it.record.display()),
-            "check that .nightshift/ is writable",
+            check_writable(it.site.workspace()),
         )
     })?;
     drop(lock);

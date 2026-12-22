@@ -77,7 +77,7 @@ fn as_json(label: &str, all: &[Way]) -> Value {
 /// `ns conversation [--project DIR] [--json] LABEL`.
 pub fn run(args: &[String]) -> u8 {
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        print!("{USAGE}");
+        print!("{}", super::help(USAGE));
         return 2;
     }
     let a = match parse(args) {

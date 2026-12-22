@@ -623,7 +623,7 @@ impl Work<'_> {
         records::set(&p.record, integration::UNREVIEWED, &p.now.commit).map_err(|e| {
             super::refuse(
                 &format!("{} its record was not written: {e}", p.name()),
-                Some("check that .nightshift/ is writable, then run this again"),
+                Some(&super::write_again(&self.site)),
             )
         })
     }
@@ -649,7 +649,7 @@ impl Work<'_> {
             records::set(&p.record, field, value).map_err(|e| {
                 (
                     format!("{name} its record was not written: {e}"),
-                    "check that .nightshift/ is writable, then run this again".to_owned(),
+                    super::write_again(&self.site),
                 )
             })
         };

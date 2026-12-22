@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use nightshift_infra::setup::record_workspace_link;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{records_name, workspace_root};
 
 fn fail(message: &str, code: u8) -> u8 {
     eprintln!("link-workspace: {message}");
@@ -35,7 +35,10 @@ pub fn run(args: &[String]) -> u8 {
     };
     if record_workspace_link(&host, &workspace).is_err() {
         return fail(
-            "target must be an absolute existing workspace containing .nightshift/",
+            &format!(
+                "target must be an absolute existing workspace containing {}/",
+                records_name(&workspace)
+            ),
             1,
         );
     }

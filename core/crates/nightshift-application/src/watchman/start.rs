@@ -8,6 +8,7 @@ use super::{
 };
 use nightshift_infra::cast;
 use nightshift_infra::prompt::Prompt;
+use nightshift_infra::workspace::{records_folder, records_name};
 
 fn usage_error(message: &str) -> ExitCode {
     eprintln!("watchman: {message}");
@@ -89,11 +90,12 @@ fn open_site(project: &Path, run: Option<String>) -> Result<(PathBuf, Site), u8>
         eprintln!("watchman: cannot cd to {}", project.display());
         return Err(1);
     };
-    if !project
-        .join(nightshift_domain::layout::STATE_FOLDER)
-        .is_dir()
-    {
-        eprintln!("watchman: no .nightshift at {}", project.display());
+    if !records_folder(&project).is_dir() {
+        eprintln!(
+            "watchman: no {} at {}",
+            records_name(&project),
+            project.display()
+        );
         return Err(1);
     }
     let Ok(site) = Site::open(&project, run.or_else(crate::verbs::named_shift)) else {

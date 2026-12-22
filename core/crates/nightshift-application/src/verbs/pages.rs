@@ -7,7 +7,7 @@ use nightshift_infra::drafts;
 use nightshift_infra::history::history_table;
 use nightshift_infra::receipts_index::write_index;
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{workspace_root, LINK_FILE};
 
 const USAGE: &str = include_str!("../../usage/pages.txt");
 
@@ -35,23 +35,20 @@ pub fn run(args: &[String]) -> u8 {
             other => return fail(&format!("pages: unknown argument: {other}"), 1),
         }
     }
-    let Ok(workspace) = workspace_root(&project) else {
-        return fail(
-            "pages: invalid .nightshift-link - Nightshift will not guess a workspace",
+    let no_workspace = || {
+        fail(
+            &format!("pages: invalid {LINK_FILE} - Nightshift will not guess a workspace"),
             1,
-        );
+        )
+    };
+    let Ok(workspace) = workspace_root(&project) else {
+        return no_workspace();
     };
     let Ok(site) = Site::open(&workspace, super::named_shift()) else {
-        return fail(
-            "pages: invalid .nightshift-link - Nightshift will not guess a workspace",
-            1,
-        );
+        return no_workspace();
     };
     let Some(root) = archive::root(&site) else {
-        return fail(
-            "pages: archive.root must name a directory inside .nightshift/",
-            2,
-        );
+        return fail(&format!("pages: {}", super::archive_root_outside(&site)), 2);
     };
     let mut ok = report(history_table(&root).map_err(|e| e.to_string()));
     for run in nightshift_infra::shifts::names(&site) {

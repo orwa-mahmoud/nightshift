@@ -6,6 +6,7 @@ use nightshift_infra::control;
 use nightshift_infra::morning::{Page, VIEWS};
 use nightshift_infra::shared_text::kept;
 use nightshift_infra::site::Site;
+use nightshift_infra::workspace::{invalid_link, no_records, records_folder};
 
 const USAGE: &str = include_str!("../../usage/morning-receipt.txt");
 
@@ -83,27 +84,11 @@ fn site(project: &Path) -> Result<Site, u8> {
     }
     let workspace = match control::resolve(project) {
         Ok(r) => r.workspace,
-        Err(2) => {
-            return Err(die(
-                "invalid .nightshift-link — Nightshift will not guess a workspace",
-                2,
-            ))
-        }
+        Err(2) => return Err(die(&invalid_link(), 2)),
         Err(_) => return Err(die(&format!("cannot cd to {}", project.display()), 1)),
     };
-    let no_state = || {
-        die(
-            &format!(
-                "no .nightshift/ at {} — run setup first",
-                workspace.display()
-            ),
-            2,
-        )
-    };
-    if !workspace
-        .join(nightshift_domain::layout::STATE_FOLDER)
-        .is_dir()
-    {
+    let no_state = || die(&format!("{} — run setup first", no_records(&workspace)), 2);
+    if !records_folder(&workspace).is_dir() {
         return Err(no_state());
     }
     Site::open(&workspace, super::named_shift()).map_err(|_| no_state())

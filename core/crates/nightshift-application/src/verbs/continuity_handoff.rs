@@ -6,7 +6,7 @@
 use nightshift_infra::fence::{self, Fence};
 use nightshift_infra::site::Site;
 use nightshift_infra::work_target::msys_path;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{records_folder, workspace_root};
 
 const USAGE: &str = include_str!("../../usage/continuity-handoff.txt");
 
@@ -19,7 +19,7 @@ fn usage() -> u8 {
 fn site_of(project: &str) -> Option<Site> {
     let host = nightshift_infra::paths::resolved(msys_path(project)).ok()?;
     let ws = workspace_root(&host).ok()?;
-    let ns = ws.join(nightshift_domain::layout::STATE_FOLDER);
+    let ns = records_folder(&ws);
     let link = std::fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink());
     if !ns.is_dir() || link {
         return None;

@@ -23,7 +23,7 @@ use nightshift_infra::clock::{local_now, Precision};
 use nightshift_infra::competition::{self, AgentNow, AgentState, Left};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{check_writable, workspace_root};
 use nightshift_infra::{agents, hosts, judging, worker, write};
 
 const USAGE: &str = include_str!("../../usage/competition.txt");
@@ -650,7 +650,7 @@ fn save(it: &Item, record: &Record) -> Result<String, Stop> {
     let unwritten = |file: &std::path::Path, e: &std::io::Error| {
         refuse(
             format!("file {} was not written: {e}", file.display()),
-            "check that .nightshift/ is writable",
+            check_writable(it.site.workspace()),
         )
     };
     let file = competition::file(&it.site, &it.base);
@@ -868,7 +868,7 @@ fn work(a: &Args) -> Result<(String, u8), Stop> {
                 fs::create_dir_all(dir).map_err(|e| {
                     refuse(
                         format!("folder {} was not made: {e}", dir.display()),
-                        "check that .nightshift/ is writable",
+                        check_writable(it.site.workspace()),
                     )
                 })?;
             }

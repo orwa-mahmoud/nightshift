@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use nightshift_infra::site::Site;
 use nightshift_infra::status;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{records_folder, workspace_root};
 
 const USAGE: &str = include_str!("../../usage/status.txt");
 
@@ -26,10 +26,7 @@ pub fn run(args: &[String]) -> u8 {
         return fail(&format!("cannot cd to {}", project.display()));
     };
     let workspace = workspace_root(&host).unwrap_or_else(|_| host.clone());
-    if !workspace
-        .join(nightshift_domain::layout::STATE_FOLDER)
-        .is_dir()
-    {
+    if !records_folder(&workspace).is_dir() {
         print!("{}", status::missing(&workspace));
         return 0;
     }

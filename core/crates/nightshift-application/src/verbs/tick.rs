@@ -10,7 +10,7 @@ use nightshift_domain::punch::{self, Item, ItemState};
 use nightshift_infra::closing;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{invalid_link, workspace_root};
 
 const USAGE: &str = include_str!("../../usage/tick.txt");
 
@@ -20,7 +20,7 @@ pub fn run(args: &[String]) -> u8 {
         Err(code) => return code,
     };
     let Ok(workspace) = workspace_root(&project) else {
-        eprintln!("tick: invalid .nightshift-link — Nightshift will not guess a workspace");
+        eprintln!("tick: {}", invalid_link());
         return 2;
     };
     let site = match Site::open(&workspace, super::named_shift()) {

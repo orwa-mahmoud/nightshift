@@ -106,11 +106,7 @@ fn act(a: &Args) -> Result<String, Refusal> {
 }
 
 fn shown(site: &Site, plan: &Waiting) -> String {
-    let list = plan.list(site);
-    list.strip_prefix(site.state().root()).map_or_else(
-        |_| list.display().to_string(),
-        |r| format!(".nightshift/{}", r.to_string_lossy().replace('\\', "/")),
-    )
+    super::shown(site, &plan.list(site))
 }
 
 fn text_of(site: &Site, plan: &Waiting) -> Result<String, Refusal> {

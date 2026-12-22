@@ -7,7 +7,7 @@ use std::path::Path;
 use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::migrate::{render, Record};
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{workspace_root, WorkspaceError};
+use nightshift_infra::workspace::{invalid_link, workspace_root, WorkspaceError};
 use nightshift_infra::{decision_pages, migrate};
 
 const USAGE: &str = include_str!("../../usage/migrate-state.txt");
@@ -53,12 +53,7 @@ pub fn run(args: &[String]) -> u8 {
         Err(WorkspaceError::Project(_)) => {
             return fail(&format!("cannot cd to {}", project.display()), 4)
         }
-        Err(WorkspaceError::Link(_)) => {
-            return fail(
-                "invalid .nightshift-link — Nightshift will not guess a workspace",
-                2,
-            )
-        }
+        Err(WorkspaceError::Link(_)) => return fail(&invalid_link(), 2),
     };
     let site = match Site::open(&workspace, None) {
         Ok(site) => site,
@@ -77,8 +72,8 @@ pub fn run(args: &[String]) -> u8 {
         })
         .unwrap_or_default();
     println!(
-        "migrate-state: {}/.nightshift is state-version {from}; version {LAYOUT_VERSION} is the current layout",
-        workspace.display()
+        "migrate-state: {} is state-version {from}; version {LAYOUT_VERSION} is the current layout",
+        super::records_in(&workspace.display().to_string(), &site.records_name())
     );
     if plan.iter().any(|r| matches!(r, Record::Refuse(_))) {
         print!("{}", render(plan, false));

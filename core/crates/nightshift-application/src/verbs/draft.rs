@@ -33,11 +33,8 @@ fn refuse(what: impl Into<String>, repair: impl Into<String>) -> Stop {
 }
 
 /// A file that could not be written, or a lock that is held.
-fn unwritten(why: String) -> Stop {
-    refuse(
-        why,
-        "check that .nightshift/ is writable, then run this again",
-    )
+fn unwritten(site: &Site, why: String) -> Stop {
+    refuse(why, super::write_again(site))
 }
 
 #[derive(Default)]
@@ -253,7 +250,7 @@ fn change(site: &Site, a: &Args) -> Result<String, Stop> {
         "set" => {
             let mut kept = found(site, &a.id)?;
             fill(site, a, &mut kept.draft)?;
-            drafts::save(&kept).map_err(unwritten)?;
+            drafts::save(&kept).map_err(|why| unwritten(site, why))?;
             Ok(format!("ok set {}\n", a.id))
         }
         "plan" => plan(site, a),
@@ -272,7 +269,7 @@ fn new(site: &Site, a: &Args) -> Result<String, Stop> {
     }
     let mut draft = Draft::default();
     fill(site, a, &mut draft)?;
-    let kept = drafts::add(site, &draft).map_err(unwritten)?;
+    let kept = drafts::add(site, &draft).map_err(|why| unwritten(site, why))?;
     let path = kept
         .file
         .strip_prefix(site.workspace())
@@ -329,7 +326,7 @@ fn settle(site: &Site, a: &Args) -> Result<String, Stop> {
             format!("{now} — {}", a.reason)
         };
     } else {
-        if let Some(plan) = drafts::held_by(&kept).map_err(unwritten)? {
+        if let Some(plan) = drafts::held_by(&kept).map_err(|why| unwritten(site, why))? {
             return Err(refuse(
                 format!("draft {} is still an item of {plan}", a.id),
                 format!("take the item out of {plan} first, then put the draft back"),
@@ -339,7 +336,7 @@ fn settle(site: &Site, a: &Args) -> Result<String, Stop> {
         kept.draft.closed.clear();
         kept.draft.plan.clear();
     }
-    drafts::save(&kept).map_err(unwritten)?;
+    drafts::save(&kept).map_err(|why| unwritten(site, why))?;
     Ok(format!("ok {} {}\n", a.action, a.id))
 }
 
@@ -357,7 +354,7 @@ fn punch_list(site: &Site, kept: &mut Kept) -> Result<(String, PathBuf), Stop> {
     let name = site
         .selected_shift()
         .map_or_else(|| "the punch list".to_owned(), |run| format!("shift {run}"));
-    let id = drafts::put_in(site, kept, &file, &name).map_err(unwritten)?;
+    let id = drafts::put_in(site, kept, &file, &name).map_err(|why| unwritten(site, why))?;
     Ok((id, file))
 }
 
@@ -365,7 +362,7 @@ fn work(args: &[String]) -> Result<String, Stop> {
     let a = parse(args)?;
     if matches!(a.action.as_str(), "list" | "show") {
         let site = site_of(&a)?;
-        drafts::settle(&site).map_err(unwritten)?;
+        drafts::settle(&site).map_err(|why| unwritten(&site, why))?;
         if a.action == "list" {
             return Ok(list(&site, &a));
         }
@@ -377,9 +374,9 @@ fn work(args: &[String]) -> Result<String, Stop> {
         });
     }
     let site = site_of(&a)?;
-    let _held = drafts::hold(&site).map_err(unwritten)?;
+    let _held = drafts::hold(&site).map_err(|why| unwritten(&site, why))?;
     // What a person typed in the table is written first, so a change never goes before it.
-    drafts::build_held(&site).map_err(unwritten)?;
+    drafts::build_held(&site).map_err(|why| unwritten(&site, why))?;
     let said = change(&site, &a)?;
     drafts::build_held(&site).map_err(|why| {
         refuse(
@@ -393,7 +390,7 @@ fn work(args: &[String]) -> Result<String, Stop> {
 /// `ns draft`.
 pub fn run(args: &[String]) -> u8 {
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        print!("{USAGE}");
+        print!("{}", super::help(USAGE));
         return 2;
     }
     match work(args) {
