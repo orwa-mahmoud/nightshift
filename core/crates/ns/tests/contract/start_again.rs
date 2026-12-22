@@ -842,6 +842,60 @@ const BACKGROUND: [&str; 6] = [
     "--background",
 ];
 
+/// A paused shift that only a conversation worked has no agent on record once Start's preflight has
+/// cleared the conversation's lease: the background Start with no host starts nobody and asks for
+/// one, and with it starts the worker.
+#[test]
+fn a_paused_shift_no_worker_worked_goes_on_in_the_background_only_on_a_named_host() {
+    let p = Project::new("again-needs-host");
+    p.placed();
+    p.converse_in(&Open::new(), SIZED.trim_end());
+    p.stop();
+    let (said, code) = p.in_conversation(&PREFLIGHT);
+    assert_eq!(code, 0, "{said}");
+
+    let (said, code) = p.in_conversation(&["start-shift", "--shift", "night-work", "--background"]);
+    assert!(
+        code == 2 && said.contains("--host is required: the plan has no Main line."),
+        "{said}"
+    );
+    assert_eq!(p.workers().0, 0, "no worker is started");
+
+    let (said, code) = p.in_conversation(&BACKGROUND);
+    assert!(
+        code == 0 && said.contains("ok worker started for night-work (pid "),
+        "{said}"
+    );
+    p.one_worker_is_there();
+    p.end_workers();
+}
+
+/// The model the owner names for a paused shift goes to the host named with it, not to the host of
+/// the last background worker, which may not have that model.
+#[test]
+fn a_model_named_with_a_host_for_a_paused_shift_starts_on_that_host() {
+    let p = Project::new("again-names-model");
+    p.placed();
+    p.0.file(
+        "shifts/night-work/runtime/worker-result",
+        "host=codex\nmodel=gpt-5.5\neffort=high\nexit=0\n",
+    );
+    p.stop();
+    let (said, code) = p.in_conversation(&PREFLIGHT);
+    assert_eq!(code, 0, "{said}");
+
+    let on_opus = [&BACKGROUND[..], &["--model", "claude-opus-5-5"]].concat();
+    let (said, code) = p.in_conversation(&on_opus);
+    assert_eq!(code, 0, "{said}");
+    let runs_on = coordinator_seat(&p.site()).expect("who works it");
+    assert_eq!(
+        (runs_on.host.as_str(), runs_on.model, runs_on.effort),
+        ("claude", Some("claude-opus-5-5".to_owned()), None)
+    );
+    p.one_worker_is_there();
+    p.end_workers();
+}
+
 /// The size lines among what a preflight printed.
 fn size_lines(said: &str) -> Vec<&str> {
     said.lines()

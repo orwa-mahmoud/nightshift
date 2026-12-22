@@ -530,6 +530,42 @@ fn keep_mo(f: &Fixture) {
         .expect("Mo is kept");
 }
 
+/// A Main line that names only a character who prefers no seat chooses no agent: the offer is the
+/// conversation's own model and effort with nothing said of what to pass, and the yes that passes
+/// them, as Start's skill says, starts the worker on them.
+#[cfg(unix)]
+#[test]
+fn a_main_line_naming_only_a_character_is_started_on_the_agent_the_offer_named() {
+    let f = ready_for_the_background("fresh-yes-character");
+    claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+    keep_mo(&f);
+    f.file(
+        "shifts/night/punch-list.md",
+        "# Punch List — Bank import\n\n## Shift\n\n- Main: as \"Mo\" (m0m0)\n\n## Items\n\n\
+         - [ ] **1. Import the bank file.** <!-- id: aa11 -->\n",
+    );
+    let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(size_lines(&said), [ABOVE_150000], "{said}");
+    let yes = [
+        "--shift",
+        "night",
+        "--host",
+        "claude",
+        "--model",
+        "claude-opus-5-5",
+        "--effort",
+        "high",
+    ];
+    let (said, code) = start_in_the_background(&f, &yes);
+    assert_eq!(code, 0, "{said}");
+    let args = worker_args(&f);
+    assert!(
+        args.contains("--model\nclaude-opus-5-5\n") && args.contains("--effort\nhigh\n"),
+        "{args}"
+    );
+}
+
 /// The yes meets the checks a start in the conversation meets: a phase that refuses stops the start
 /// in the background, its refusal relayed, before any worker is started. An open-ended item leaves
 /// nothing later to stop the worker; unreadable rules would also stop its launch.
