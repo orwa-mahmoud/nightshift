@@ -1,8 +1,9 @@
-import { Sprite, SpriteMaterial } from "three";
+import { Sprite, SpriteMaterial, Vector3 } from "three";
 import { MATERIALS } from "./palette";
 import { drawing, FONT } from "./shapes";
 
-const WIDTH = 512;
+/** How wide a plate gets, in the pixels it is drawn with; longer words are written narrower. */
+const MOST_WIDE = 512;
 const PADDING = 30;
 const CORNER = 24;
 /** The rows of a plate from the top, in the pixels they are drawn with. */
@@ -21,59 +22,112 @@ export interface PlateWords {
   readonly word: string | null;
 }
 
-const drawPlate = ({ name, task, word }: PlateWords, color: string, height: number) =>
-  drawing(WIDTH, height, (context) => {
+/** As wide as the widest of its rows, so a click beside the words is not one on the plate. */
+const widthOf = ({ name, task, word }: PlateWords): number => {
+  const ruler = document.createElement("canvas").getContext("2d");
+  if (ruler === null) return MOST_WIDE;
+  const across = ([text, font]: readonly [string | null, string]): number => {
+    if (text === null) return 0;
+    ruler.font = font;
+    return ruler.measureText(text).width + PADDING * 2;
+  };
+  return Math.min(MOST_WIDE, Math.ceil(Math.max(across([name, ROWS.name.font]), across([task, ROWS.task.font]), across([word, ROWS.word.font]))));
+};
+
+const drawPlate = ({ name, task, word }: PlateWords, color: string, width: number, height: number) =>
+  drawing(width, height, (context) => {
     context.textAlign = "center";
     context.textBaseline = "middle";
-    const widthOf = (text: string, font: string): number => {
-      context.font = font;
-      return Math.min(WIDTH, context.measureText(text).width + PADDING * 2);
-    };
-    const write = (text: string, font: string, middle: number): void => {
+    const row = (text: string, { font, height: tall }: (typeof ROWS)[keyof typeof ROWS], top: number, behind: string, corners: number | number[]): void => {
+      context.fillStyle = behind;
+      context.beginPath();
+      context.roundRect(0, top, width, tall, corners);
+      context.fill();
       context.font = font;
       context.fillStyle = "#ffffff";
-      context.fillText(text, WIDTH / 2, middle + 3, WIDTH - PADDING);
-    };
-    const fill = (width: number, top: number, tall: number, style: string, corners: number | number[]): void => {
-      context.fillStyle = style;
-      context.beginPath();
-      context.roundRect((WIDTH - width) / 2, top, width, tall, corners);
-      context.fill();
+      context.fillText(text, width / 2, top + tall / 2 + 3, width - PADDING);
     };
     let top = 0;
     if (word !== null) {
-      fill(widthOf(word, ROWS.word.font), 0, ROWS.word.height, MATERIALS.alarm, ROWS.word.height / 2);
-      write(word, ROWS.word.font, ROWS.word.height / 2);
+      row(word, ROWS.word, 0, MATERIALS.alarm, ROWS.word.height / 2);
       top = ROWS.word.height + GAP;
     }
-    const width = Math.max(widthOf(name, ROWS.name.font), task === null ? 0 : widthOf(task, ROWS.task.font));
-    fill(width, top, ROWS.name.height, color, task === null ? CORNER : [CORNER, CORNER, 0, 0]);
-    write(name, ROWS.name.font, top + ROWS.name.height / 2);
-    if (task === null) return;
-    fill(width, top + ROWS.name.height, ROWS.task.height, MATERIALS.ink, [0, 0, CORNER, CORNER]);
-    write(task, ROWS.task.font, top + ROWS.name.height + ROWS.task.height / 2);
+    row(name, ROWS.name, top, color, task === null ? CORNER : [CORNER, CORNER, 0, 0]);
+    if (task !== null) row(task, ROWS.task, top + ROWS.name.height, MATERIALS.ink, [0, 0, CORNER, CORNER]);
   });
 
-/** The plate that names somebody and always faces the person. It stands on its place, and grows up from it. */
+/** The plate that names somebody and always faces the person. It stands on its place and grows up from it, or hangs down from it. */
 export class Nameplate {
   readonly sprite = new Sprite(new SpriteMaterial({ transparent: true, depthWrite: false }));
-  #shown = "";
+  /** Where it stands on whoever it names, before it makes room for others. */
+  readonly place = new Vector3();
+  #raised = 0;
+  #written = "";
+  #across = 0;
   #height = 0;
   #size = 1;
 
   constructor(private readonly color: string) {
-    this.sprite.center.set(0.5, 0);
+    this.hang(false);
+  }
+
+  /** Has it hang from its place, or stand on it. */
+  hang(on: boolean): void {
+    this.sprite.center.set(0.5, on ? 1 : 0);
+  }
+
+  get hangs(): boolean {
+    return this.sprite.center.y === 1;
   }
 
   write(words: PlateWords): void {
     const shown = JSON.stringify(words);
-    if (shown === this.#shown) return;
-    this.#shown = shown;
+    if (shown === this.#written) return;
+    this.#written = shown;
     this.#height = ROWS.name.height + (words.task === null ? 0 : ROWS.task.height) + (words.word === null ? 0 : ROWS.word.height + GAP);
     this.sprite.material.map?.dispose();
-    this.sprite.material.map = drawPlate(words, this.color, this.#height);
+    this.#across = widthOf(words);
+    this.sprite.material.map = drawPlate(words, this.color, this.#across, this.#height);
     this.sprite.material.needsUpdate = true;
     this.#fit();
+  }
+
+  /** Whether it is in the room to be seen. */
+  get shown(): boolean {
+    return this.sprite.visible && this.sprite.parent?.visible === true;
+  }
+
+  /** How wide and high it is in the room. */
+  get width(): number {
+    return this.#across * PIXEL * this.#size * this.#drawn;
+  }
+
+  get height(): number {
+    return this.#height * PIXEL * this.#size * this.#drawn;
+  }
+
+  /** How high the row of its name is, before it is drawn any larger. */
+  get row(): number {
+    return ROWS.name.height * PIXEL * this.#drawn;
+  }
+
+  /** How much larger whoever it names is drawn. */
+  get #drawn(): number {
+    return this.sprite.parent?.scale.x ?? 1;
+  }
+
+  /** Its place in the room, without what it is raised by. */
+  anchor(into: Vector3): Vector3 {
+    this.sprite.parent?.updateWorldMatrix(true, false);
+    return into.copy(this.place).applyMatrix4(this.sprite.parent?.matrixWorld ?? this.sprite.matrixWorld);
+  }
+
+  /** Goes `share` of the way to standing `height` over its place, straight up in the room. */
+  raise(height: number, share: number): void {
+    this.#raised += (height - this.#raised) * share;
+    const { parent } = this.sprite;
+    this.anchor(this.sprite.position).y += this.#raised;
+    parent?.worldToLocal(this.sprite.position);
   }
 
   /** How much larger than its own size it is drawn, so it can be read from where the camera is. */
@@ -84,6 +138,6 @@ export class Nameplate {
   }
 
   #fit(): void {
-    this.sprite.scale.set(WIDTH * PIXEL * this.#size, this.#height * PIXEL * this.#size, 1);
+    this.sprite.scale.set(this.#across * PIXEL * this.#size, this.#height * PIXEL * this.#size, 1);
   }
 }

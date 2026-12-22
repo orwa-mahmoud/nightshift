@@ -30,8 +30,8 @@ const BODY = { length: 1.36, back: 0.27 } as const;
 /** On its back, its middle over the origin and its crown toward -z: how it lies on whatever carries it. */
 export const LYING = new Matrix4().makeRotationX(-Math.PI / 2).multiply(new Matrix4().makeTranslation(0, (-BODY.length / 2) * SIZE, BODY.back * SIZE));
 
-/** Where its name stands from the ground: over its head, or on the back of its chair, clear of what it looks at. */
-const NAME = { over: 1.42, queue: 1.72, chair: { height: 0.36, before: 0.42 }, lying: { along: 0.8, above: 0.42 } } as const;
+/** Where its name is from the ground: over its head, or hanging on the back of its chair, clear of what it looks at. */
+const NAME = { over: 1.42, queue: 1.72, chair: { height: 0.82, before: 0.42 }, lying: { along: 0.8, above: 0.42 } } as const;
 
 /** One agent of the shift as a small robot: its model's colour, its host's look, and its name over it. */
 export class Robot {
@@ -60,11 +60,10 @@ export class Robot {
   readonly #cap: Group;
   readonly #paper: Group;
   readonly #sleeps: Sprite[];
-  readonly #plate: Nameplate;
+  /** The plate with its name and what it is there for. */
+  readonly plate: Nameplate;
   /** Whether its name hangs on the back of its chair while it sits, rather than over it. */
   namedBehind = false;
-  /** How far its name stands above its place, where the names of those beside it would meet it. */
-  nameRaised = 0;
   #task: string | null = null;
   #word: string | null = null;
   #pose: Pose = POSES.stand;
@@ -102,10 +101,11 @@ export class Robot {
     this.group.add(this.#contact, this.#torso, ...this.#legs);
 
     this.#sleeps = [0.34, 0.26].map((scale) => badge("z", "#ffffff", null, scale));
-    this.#plate = new Nameplate(color);
-    named(`name:${figure.id}`, this.#plate.sprite).position.y = NAME.over;
+    this.plate = new Nameplate(color);
+    named(`name:${figure.id}`, this.plate.sprite);
+    this.plate.place.setY(NAME.over);
     this.group.add(...this.#sleeps);
-    if (name !== null) this.group.add(this.#plate.sprite);
+    if (name !== null) this.group.add(this.plate.sprite);
     this.#write();
     this.presence(1);
     this.pose(POSES.stand);
@@ -114,7 +114,7 @@ export class Robot {
   /** An arm from its shoulder down; the right one keeps what it writes and stamps with. */
   #arm(side: number, color: string): Group {
     const shoulder = at(new Group(), side * SHOULDER.x, SHOULDER.y - HIPS, 0);
-    shoulder.add(at(capsule(0.05, 0.2, color, { roughness: 0.4 }), 0, -0.13, 0), at(ball(0.067, MATERIALS.visor), 0, -0.26, 0), at(block(0.123, 0.117, 0.14, MATERIALS.shell, 0.05), 0, -HAND, 0));
+    shoulder.add(at(capsule(0.05, 0.2, color, { roughness: 0.4 }), 0, -0.13, 0), at(ball(0.067, MATERIALS.visor, { roughness: 0.4 }), 0, -0.26, 0), at(block(0.123, 0.117, 0.14, MATERIALS.shell, 0.05, { roughness: 0.4 }), 0, -HAND, 0));
     const hand = this.#hands[side < 0 ? 0 : 1];
     shoulder.add(hand);
     if (side > 0) {
@@ -139,12 +139,7 @@ export class Robot {
   }
 
   #write(): void {
-    if (this.name !== null) this.#plate.write({ name: this.name, task: this.#task, word: this.#word });
-  }
-
-  /** How much larger than its own size its name is written. */
-  nameSize(size: number): void {
-    this.#plate.size(size);
+    if (this.name !== null) this.plate.write({ name: this.name, task: this.#task, word: this.#word });
   }
 
   /** How much of it is there: from 0, gone out of the room, to 1. */
@@ -260,7 +255,7 @@ export class Robot {
     this.#contact.visible = !this.seated && pose !== POSES.lie;
     this.#marker.visible = pose === POSES.write;
     this.#extension.visible = this.#marker.visible;
-    this.#plate.sprite.visible = !this.#marker.visible;
+    this.plate.sprite.visible = !this.#marker.visible;
     this.#seal.visible = pose === POSES.stamp;
     const shut = hasEyesShut(pose);
     for (const eye of this.#eyes) {
@@ -319,16 +314,22 @@ export class Robot {
 
   readonly #named = new Vector3();
 
+  get #onChair(): boolean {
+    return this.namedBehind && this.seated;
+  }
+
   #placeName(ease: number): void {
     const { chair, lying } = NAME;
     // Somebody on its back has its name over it: up is along its front then.
     if (this.#pose === POSES.lie) this.#named.set(0, lying.along, lying.above);
-    else if (this.namedBehind && this.seated) {
+    else if (this.#onChair) {
       // Toward the person, whichever way the chair is turned.
       const { y: turned } = this.group.rotation;
       this.#named.set(-Math.sin(turned) * chair.before, chair.height, Math.cos(turned) * chair.before);
-    } else this.#named.set(0, (this.#pose === POSES.queue ? NAME.queue : NAME.over) + this.nameRaised, 0);
-    this.#plate.sprite.position.lerp(this.#named, ease);
+    } else this.#named.set(0, this.#pose === POSES.queue ? NAME.queue : NAME.over, 0);
+    this.plate.hang(this.#onChair);
+    this.plate.place.lerp(this.#named, ease);
+    this.plate.sprite.position.copy(this.plate.place);
   }
 
   #holdPaper(beat: Beat): void {

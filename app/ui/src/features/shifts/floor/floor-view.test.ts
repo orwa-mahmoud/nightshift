@@ -103,12 +103,12 @@ describe("what the floor shows from where its camera first stands", () => {
 
   it.each(CROWDS)("writes no name over another with $agents agents and $allowances allowances", ({ agents, allowances }) => {
     const { scene, camera } = look(agents, allowances, VIEWS[0] ?? { width: 1, height: 1 });
-    // How much of a plate's picture the longest name of the crowd fills. A plate stands on its lower edge.
+    // How much of a plate's picture the longest name of the crowd fills.
     const FILLED = 0.7;
     const boxes = named(scene, "name:").filter((tag): tag is Sprite => tag instanceof Sprite && isSeen(tag)).map((tag) => {
       const [middle, size] = [tag.getWorldPosition(new Vector3()).applyMatrix4(camera.matrixWorldInverse), tag.getWorldScale(new Vector3())];
       const across = (size.x * FILLED) / 2 / -middle.z;
-      const low = middle.y / -middle.z;
+      const low = (middle.y - size.y * tag.center.y) / -middle.z;
       return { name: tag.name, left: middle.x / -middle.z - across, right: middle.x / -middle.z + across, low, high: low + size.y / -middle.z };
     });
     expect(boxes.length).toBeGreaterThanOrEqual(agents + 1);

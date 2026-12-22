@@ -1,4 +1,4 @@
-import { AmbientLight, DirectionalLight, type Object3D, PCFShadowMap, PerspectiveCamera, Raycaster, Scene, Timer, Vector2, Vector3, WebGLRenderer } from "three";
+import { DirectionalLight, HemisphereLight, type Object3D, PCFShadowMap, PerspectiveCamera, Raycaster, Scene, Timer, Vector2, Vector3, WebGLRenderer } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { allowanceSizes, type FloorActivity, NO_ACTIVITY } from "./activity";
 import type { Cast, Figure } from "./cast";
@@ -14,8 +14,9 @@ import { stationWidth } from "./scene/energy";
 import type { Box, Spot as FloorSpot } from "./scene/energy-route";
 import { Errands, type Spot } from "./scene/errands";
 import type { DirectedFigure } from "./scene/figure";
-import type { FloorPalette } from "./scene/palette";
+import { type FloorPalette, MATERIALS } from "./scene/palette";
 import { type ChairSpot, BETWEEN, DeskPlaces, type FloorPlan, planOf, SITS, workplacesOf } from "./scene/plan";
+import { arrange } from "./scene/plates";
 import { type Pose, POSES } from "./scene/poses";
 import { Robot } from "./scene/robot";
 import { Room, WALL_AT } from "./scene/room";
@@ -36,10 +37,11 @@ export type FloorPick = { readonly kind: "station"; readonly itemId: string } | 
 
 const FIELD_OF_VIEW = 32;
 /** Where the camera looks from, as a direction from the middle of the room. */
-const VIEW = new Vector3(0.1, 0.52, 1).normalize();
+const VIEW = new Vector3(0.1, 0.62, 1).normalize();
 /** How much of the picture the room may fill. */
 const SPARE_ROOM = 0.97;
 const SHADOW_SIZE = 2048;
+const SHADOW_BLUR = 3;
 /** The longest step one frame takes, so a window that slept does not jump. */
 const LONGEST_FRAME = 0.1;
 /** A press that moves less than this many pixels is a click; more is a drag of the camera. */
@@ -60,8 +62,6 @@ const ALONG_WALL = BENCH_AT + 0.4;
 const STATION_GAP = 0.5;
 /** How far the plan stays from the desks where candidates are judged, as the board behind their Judges is seen before the wall. */
 const PLAN_GAP = 1.6;
-/** How far every other name over the bench stands above the ones beside it. */
-const BENCH_NAMES = 0.34;
 /** How far before the wall somebody stands to reach a paper. */
 const AT_BOARD = 0.85;
 /** A longer plan hangs on a larger board, in a higher room. */
@@ -247,7 +247,8 @@ export class FloorScene {
   }
 
   readonly #controls: OrbitControls;
-  readonly #ambient = new AmbientLight(0xffffff, 1);
+  /** The light of the sky from above, and what the floor gives back of it. */
+  readonly #ambient = new HemisphereLight(0xffffff, MATERIALS.boards, 1);
   readonly #sun = new DirectionalLight(0xffffff, 1);
   readonly #players = new Map<string, Player>();
   readonly #desks = new Map<string, Desk>();
@@ -300,6 +301,7 @@ export class FloorScene {
     this.#sun.shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
     this.#sun.shadow.bias = -0.0004;
     this.#sun.shadow.normalBias = 0.03;
+    this.#sun.shadow.radius = SHADOW_BLUR;
     this.#shows = new Shows({ figureOf: (agentId) => this.figureOf(agentId), satAt: (agentId) => this.#playerOf(agentId)?.satAt ?? null, deskOf: (deskId) => this.#desks.get(deskId) });
     this.#scene.add(this.#ambient, this.#sun, this.#sun.target, this.#shows.group);
     this.#controls = new OrbitControls(this.#camera, this.#renderer.domElement);
@@ -458,6 +460,7 @@ export class FloorScene {
     const sky = skyAt(time);
     this.container.style.background = skyBackground(sky);
     this.#lamps = sky.lamps;
+    this.#ambient.color.copy(sky.above);
     this.#ambient.intensity = sky.ambient;
     this.#sun.color.copy(sky.light);
     this.#sun.intensity = sky.strength;
@@ -502,8 +505,6 @@ export class FloorScene {
     player.robot.task(actor.role === null ? null : this.#titleOf(actor.role, actor));
     // Whoever looks into a screen has its back to the person, and its name there, so nothing hangs before the screens.
     player.robot.namedBehind = actor.seat?.side === SIDES.near;
-    // The places on the bench are narrower than the names over them, so every other name stands above its neighbours.
-    player.robot.nameRaised = actor.seat === null && player.place % 2 === 1 ? BENCH_NAMES : 0;
   }
 
   /** Its role, with the number of its candidate, and its character when it has one. */
@@ -999,6 +1000,7 @@ export class FloorScene {
     this.#play();
     for (const { robot, sits } of this.#players.values()) if (robot.seated && sits !== null) this.#desks.get(sits.deskId)?.face(sits, robot.group.rotation.y);
     this.#controls.update();
+    arrange([...this.#players.values()].map(({ robot }) => robot.plate), this.#camera, this.container.clientHeight, this.reducedMotion ? null : this.#timer.getDelta());
     this.#renderer.render(this.#scene, this.#camera);
   };
 

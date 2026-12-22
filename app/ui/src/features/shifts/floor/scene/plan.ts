@@ -25,6 +25,8 @@ export const SITS = SEAT_HEIGHT - 0.21;
 
 /** The room between the desks: a way beside each column, and one behind each row of chairs, where the names of the next row stand clear of this one. */
 export const BETWEEN = { columns: 1.65, rows: 3.4 } as const;
+/** How far apart columns stand at most where the room is wide. */
+const ROOMY = 2.9;
 const MOST_COLUMNS = 4;
 /** As wide as a row of desks may get before the rest stand behind it. */
 const WIDEST = MOST_COLUMNS * (DESK.width + BETWEEN.columns);
@@ -42,7 +44,9 @@ export const widthOf = (size: DeskSize): number => DESK.width + (workplacesOf(si
 /** A chair, from the middle of its desk's first workplace. */
 export const chairOf = ({ side, index }: Chair): ChairSpot => ({ x: CHAIRS[side].x + index * WORKPLACE, z: CHAIRS[side].z, facing: FACINGS[side] });
 
-const isLevel = (left: number, right: number): boolean => Math.abs(left - right) < 1e-6;
+/** What two measures of the same thing may differ by. */
+const HARDLY = 1e-6;
+const isLevel = (left: number, right: number): boolean => Math.abs(left - right) < HARDLY;
 
 /** The places desks stand in: in rows before the wall, each column as wide as its largest desk. */
 export class DeskPlaces {
@@ -55,11 +59,13 @@ export class DeskPlaces {
   constructor(sizes: readonly DeskSize[], private readonly first: number, readonly aisle: number, middle = 0, private readonly room = WIDEST) {
     this.#sizes = sizes.length === 0 ? [{ near: 1, far: 0 }] : sizes;
     const widths = this.#fit();
-    this.width = widths.reduce((sum, width) => sum + width + BETWEEN.columns, 0);
+    const desks = widths.reduce((sum, width) => sum + width, 0);
+    const between = Math.min(ROOMY, Math.max(BETWEEN.columns, (room - desks) / widths.length));
+    this.width = desks + between * widths.length;
     this.rows = Math.ceil(this.#sizes.length / widths.length);
     let left = middle - this.width / 2;
     this.#columns = widths.map((desk) => {
-      const column = { left, right: left + desk + BETWEEN.columns, desk };
+      const column = { left, right: left + desk + between, desk };
       left = column.right;
       return column;
     });
@@ -69,7 +75,7 @@ export class DeskPlaces {
   #fit(): readonly number[] {
     for (let count = Math.min(MOST_COLUMNS, this.#sizes.length); count > 1; count -= 1) {
       const widths = this.#widths(count);
-      if (widths.reduce((sum, width) => sum + width + BETWEEN.columns, 0) <= (count > 2 ? Math.min(WIDEST, this.room) : WIDEST)) return widths;
+      if (widths.reduce((sum, width) => sum + width + BETWEEN.columns, 0) <= (count > 2 ? Math.min(WIDEST, this.room) : WIDEST) + HARDLY) return widths;
     }
     return this.#widths(1);
   }
