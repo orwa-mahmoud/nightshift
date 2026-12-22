@@ -382,6 +382,7 @@
       "hideOutput": "Hide output",
       "loading": "Reading the output…",
       "unavailable": "The output is not available: the session it ran in is not on this computer, or no longer keeps it.",
+      "unread": "The output could not be read. Try again in a moment.",
       "cutByHost": "The agent's host kept only part of this output.",
       "more": "Show more",
       "shown": "{{shown}} of {{total}} characters",

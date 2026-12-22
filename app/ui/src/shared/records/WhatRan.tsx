@@ -2,6 +2,7 @@ import type { CommandAttempt, CommandGroup, CommandOutcome, ReceiptCommands } fr
 import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Button, Code, Group, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
+import { StateView } from "@shared/ui/StateView";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -43,9 +44,11 @@ const Names = ({ label, names }: Readonly<{ label: string; names: readonly strin
 /** One command's output, fetched a portion at a time once someone asks for it. */
 const Output = ({ projectId, shiftId, call }: Readonly<{ projectId: string; shiftId: string; call: string }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
+  const format = useFormat();
   const output = useCommandOutput(projectId, shiftId, call);
   if (output.isPending) return <Text size="xs" c="dimmed">{t("receipt.ran.loading")}</Text>;
-  const pages = output.data?.pages ?? [];
+  if (output.data === undefined) return <StateView state={{ kind: "failed", message: t("receipt.ran.unread"), onRetry: () => void output.refetch() }} />;
+  const { pages } = output.data;
   const first = pages[0];
   if (!first?.available) {
     return (
@@ -67,8 +70,13 @@ const Output = ({ projectId, shiftId, call }: Readonly<{ projectId: string; shif
             {t("receipt.ran.more")}
           </Button>
           <Text size="xs" c="dimmed">
-            {t("receipt.ran.shown", { shown: text.length, total: first.total })}
+            {t("receipt.ran.shown", { shown: format.number(text.length), total: format.number(first.total) })}
           </Text>
+          {output.isFetchNextPageError && (
+            <Text size="xs" c="red" role="alert">
+              {t("receipt.ran.unread")}
+            </Text>
+          )}
         </Group>
       )}
     </Stack>

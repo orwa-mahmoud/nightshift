@@ -300,7 +300,7 @@ describe("what ran, under a receipt", () => {
     fireEvent.click(suite.getByRole("button", { name: "Show output" }));
     const output = await suite.findByTestId("command-output");
     expect(output.textContent).toHaveLength(20000);
-    expect(suite.getByText("20000 of 25000 characters")).toBeInTheDocument();
+    expect(suite.getByText("20,000 of 25,000 characters")).toBeInTheDocument();
     fireEvent.click(suite.getByRole("button", { name: "Show more" }));
     await waitFor(() => { expect(suite.getByTestId("command-output").textContent).toHaveLength(25000); });
     expect(suite.queryByRole("button", { name: "Show more" })).toBeNull();
@@ -312,6 +312,23 @@ describe("what ran, under a receipt", () => {
     const suite = within((await screen.findAllByTestId("command-group"))[0] ?? document.body);
     fireEvent.click(suite.getByRole("button", { name: "Show output" }));
     expect(await suite.findByTestId("command-output-unavailable")).toHaveTextContent("The output is not available");
+  });
+
+  it("does not say the output is gone when it could not be read, and reads it again", async () => {
+    let reachable = false;
+    stubFetch(({ url }) => {
+      if (url.endsWith("/commands")) return Response.json(COMMANDS);
+      if (!url.includes("/output")) return new Response(null, { status: 404 });
+      return reachable ? Response.json({ available: true, text: "2 passed", offset: 0, total: 8, cutByHost: false }) : new Response(null, { status: 500 });
+    });
+    await show(shippedReceipt());
+    const suite = within((await screen.findAllByTestId("command-group"))[0] ?? document.body);
+    fireEvent.click(suite.getByRole("button", { name: "Show output" }));
+    expect(await suite.findByRole("alert")).toBeInTheDocument();
+    expect(suite.queryByTestId("command-output-unavailable")).toBeNull();
+    reachable = true;
+    fireEvent.click(suite.getByRole("button", { name: "Try again" }));
+    expect(await suite.findByTestId("command-output")).toHaveTextContent("2 passed");
   });
 
   it("keeps the receipt's own words where no record of the commands is at hand", async () => {
