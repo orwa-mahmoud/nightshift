@@ -107,6 +107,7 @@ pub mod prefs;
 pub mod process;
 pub mod profile;
 pub mod progress;
+pub mod project_disk;
 pub mod projects;
 pub mod prompt;
 pub mod provision;

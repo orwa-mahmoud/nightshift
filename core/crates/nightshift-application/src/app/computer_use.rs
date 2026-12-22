@@ -1,18 +1,21 @@
-//! What one shift uses of the computer, live or filed, as its page, its command and an agent of
-//! the app get it.
+//! What one shift uses of the computer, live or filed, and what a whole project does, as the pages,
+//! the command and an agent of the app get it.
 
+use std::cmp::Reverse;
 use std::path::Path;
 
-use nightshift_domain::computer_use::{self as figures, Figures, Sample};
+use nightshift_domain::computer_use::{self as figures, Figures, Sample, Together};
+use nightshift_domain::layout::LayoutTable;
 use nightshift_domain::shift_records::ShiftState;
 use nightshift_infra::computer::Computer;
 use nightshift_infra::computer_use::{self as record, Kept};
+use nightshift_infra::project_disk::{self, Known};
 use nightshift_infra::shift_history;
 use nightshift_infra::site::Site;
 use serde_json::{json, Value};
 
 use super::records::{
-    current_id, filed_shifts, in_folder, layout, shift_dir, unreadable, RecordError,
+    current_id, filed_shifts, in_folder, layout, shift_dir, title_at, unreadable, RecordError,
 };
 
 /// What a shift uses, or used, of the computer.
@@ -34,6 +37,16 @@ fn figures_json(of: &Figures) -> Value {
     json!({ "memory": of.memory, "processor": of.cores(), "disk": of.disk, "agents": of.agents })
 }
 
+/// What running shifts use together, as the contract shapes it.
+#[must_use]
+pub fn together_json(of: &Together) -> Value {
+    json!({ "memory": of.memory, "processor": of.cores(), "agents": of.agents })
+}
+
+fn computer_json(of: Computer) -> Value {
+    json!({ "memory": of.memory, "cores": of.cores })
+}
+
 fn sample_json(sample: &Sample) -> Value {
     let mut out = figures_json(&sample.figures);
     out["at"] = json!(sample.at);
@@ -50,7 +63,7 @@ impl ComputerUse {
             "now": self.now.as_ref().map(sample_json),
             "highest": self.highest.as_ref().map(figures_json),
             "samples": self.samples.iter().map(sample_json).collect::<Vec<_>>(),
-            "computer": { "memory": self.computer.memory, "cores": self.computer.cores },
+            "computer": computer_json(self.computer),
         })
     }
 
@@ -59,6 +72,11 @@ impl ComputerUse {
     pub fn inside_session(&self) -> bool {
         self.samples.iter().any(|sample| sample.inside_session)
     }
+}
+
+/// The site of the project, resolving a shift's records in `shift`.
+fn opened(project: &Path, shift: Option<String>) -> Result<Site, RecordError> {
+    Site::open(project, shift).map_err(|e| RecordError::Unreadable(e.to_string()))
 }
 
 /// What the shift `id` uses of the computer; an agent's id names its shift.
@@ -72,9 +90,8 @@ pub fn of(project: &Path, id: &str) -> Result<ComputerUse, RecordError> {
     let folder = in_folder(&table, &dir, record::RECORD)?;
     let Kept { samples, computer } = record::kept(&folder).map_err(|e| unreadable(&folder, &e))?;
     let live = if archive.is_none() {
-        let site =
-            Site::open(project, Some(name)).map_err(|e| RecordError::Unreadable(e.to_string()))?;
-        Some(site).filter(|site| shift_history::state(site) != ShiftState::Ended)
+        Some(opened(project, Some(name))?)
+            .filter(|site| shift_history::state(site) != ShiftState::Ended)
     } else {
         None
     };
@@ -109,6 +126,133 @@ pub fn named(project: &Path, name: &str) -> Result<ComputerUse, RecordError> {
     }
     let (_, id) = called.into_iter().max().ok_or(RecordError::NotFound)?;
     of(project, &id)
+}
+
+/// One shift of a project and what it uses, or used, of the computer.
+#[derive(Debug)]
+pub struct ShiftUse {
+    pub id: String,
+    pub title: String,
+    /// The newest sample, while the shift is at work.
+    pub now: Option<Sample>,
+    /// The highest of each figure; `None` when nothing is recorded of it, or its record cannot be
+    /// read.
+    pub highest: Option<Figures>,
+    /// When the newest sample was taken, in milliseconds since 1970.
+    pub last_at: Option<i64>,
+}
+
+/// What a project uses of the computer.
+#[derive(Debug)]
+pub struct ProjectUse {
+    /// The project's own setting.
+    pub recording: bool,
+    /// Its shifts at work added together; `None` when none is, or nothing tells what they use now.
+    pub now: Option<Together>,
+    /// Its records folder and every worktree of its shifts and agents.
+    pub disk: Known,
+    /// The newest first, live and filed: those that recorded something, and those at work.
+    pub shifts: Vec<ShiftUse>,
+    /// The computer this runs on.
+    pub computer: Computer,
+}
+
+impl ShiftUse {
+    fn json(&self) -> Value {
+        json!({
+            "shiftId": self.id,
+            "title": self.title,
+            "now": self.now.as_ref().map(sample_json),
+            "highest": self.highest.as_ref().map(figures_json),
+            "lastAt": self.last_at,
+        })
+    }
+}
+
+impl ProjectUse {
+    /// It as the contract shapes it.
+    #[must_use]
+    pub fn json(&self) -> Value {
+        let disk = match self.disk {
+            Known::Measured { bytes, at } => json!({ "bytes": bytes, "at": at }),
+            Known::Unmeasured | Known::Failed(_) => Value::Null,
+        };
+        json!({
+            "recording": self.recording,
+            "now": self.now.as_ref().map(together_json),
+            "disk": disk,
+            "shifts": self.shifts.iter().map(ShiftUse::json).collect::<Vec<_>>(),
+            "computer": computer_json(self.computer),
+        })
+    }
+}
+
+/// The shift `id` in the folder `dir`, `working` or not; `None` for one that recorded nothing and
+/// is not at work. The others of its project still answer when its record cannot be read.
+fn of_folder(
+    table: &LayoutTable,
+    id: String,
+    dir: &Path,
+    working: bool,
+) -> Result<Option<ShiftUse>, RecordError> {
+    let folder = in_folder(table, dir, record::RECORD)?;
+    let samples = match record::kept(&folder) {
+        Ok(kept) if kept.samples.is_empty() && !working => return Ok(None),
+        Ok(kept) => kept.samples,
+        Err(e) => {
+            eprintln!("ns: {} could not be read: {e}", folder.display());
+            Vec::new()
+        }
+    };
+    let newest = samples.last().copied();
+    Ok(Some(ShiftUse {
+        title: title_at(table, dir)?.unwrap_or_else(|| id.clone()),
+        id,
+        now: newest.filter(|_| working),
+        highest: figures::highest(&samples),
+        last_at: newest.map(|sample| sample.at),
+    }))
+}
+
+/// What the project's shifts at work use together, by the newest sample of each.
+///
+/// # Errors
+/// The layout cannot be read.
+pub fn together(project: &Path) -> Result<Option<Together>, RecordError> {
+    Ok(record::together(&opened(project, None)?))
+}
+
+/// What the whole project uses of the computer, and each of its shifts. The disk is the one last
+/// measured: a new measurement runs beside this.
+///
+/// # Errors
+/// The project's shifts cannot be listed.
+pub fn of_project(project: &Path) -> Result<ProjectUse, RecordError> {
+    let table = layout()?;
+    let site = opened(project, None)?;
+    let mut shifts = Vec::new();
+    for name in site.planned_shifts() {
+        let Some((_, _, dir)) = shift_dir(&table, project, &name)? else {
+            continue;
+        };
+        let working = record::at_work(&site.for_shift(&name));
+        shifts.extend(of_folder(&table, name, &dir, working)?);
+    }
+    for filed in filed_shifts(&table, project)? {
+        shifts.extend(of_folder(&table, filed.id(), &filed.dir, false)?);
+    }
+    // One with no sample yet has just begun.
+    shifts.sort_by_key(|shift| Reverse(shift.last_at.unwrap_or(i64::MAX)));
+    Ok(ProjectUse {
+        recording: record::project_records(&site).unwrap_or_else(|why| {
+            eprintln!("ns: the project's setting to record this could not be read: {why}");
+            true
+        }),
+        now: record::together(&site),
+        disk: project_disk::ask(&site),
+        shifts,
+        computer: Computer::now(),
+    })
 }
 
 #[cfg(test)]

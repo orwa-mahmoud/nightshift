@@ -19,7 +19,7 @@ use nightshift_infra::clock::recorded_at;
 use nightshift_infra::labels::Labels;
 
 use super::chat::{Chat, SessionDoor, SessionTools};
-use super::computer_use::{self, ComputerUse};
+use super::computer_use::{self, ComputerUse, ProjectUse};
 use super::contract::{text, value};
 use super::council::Councils;
 use super::find;
@@ -464,6 +464,30 @@ fn computer_use_json(used: &ComputerUse) -> Value {
     })
 }
 
+/// The same for a whole project, with the newest of its shifts.
+fn project_use_json(project: &Summary, used: &ProjectUse) -> Value {
+    let shifts: Vec<Value> = used
+        .shifts
+        .iter()
+        .take(LISTED)
+        .map(|shift| {
+            json!({
+                "shift": plain(&shift.title),
+                "now": shift.now.as_ref().map(nightshift_infra::computer_use::words),
+                "highest": shift.highest.map(|figures| figures.to_string()),
+                "link": find::shift_path(&project.id, &shift.id),
+            })
+        })
+        .collect();
+    json!({
+        "recording": used.recording,
+        "now": used.now.map(|now| now.to_string()),
+        "disk": used.disk.to_string(),
+        "shifts": shifts,
+        "shiftsInAll": used.shifts.len(),
+    })
+}
+
 fn read_shift(
     project: &Summary,
     id: &str,
@@ -559,7 +583,13 @@ fn read_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value, S
             out["text"] = json!(clipped(&found.draft.body));
             Ok(out)
         }
-        (None, _) => Ok(overview::answer(std::slice::from_ref(project))),
+        (None, _) => {
+            let used = computer_use::of_project(folder)
+                .map_err(|e| unreadable(project, "shifts", e))?;
+            let mut out = overview::answer(std::slice::from_ref(project));
+            out["computerUse"] = project_use_json(project, &used);
+            Ok(out)
+        }
         _ => Err(format!("{link} is a page the person reads in the app")),
     }
 }
@@ -688,7 +718,7 @@ impl SessionTools for LookUp {
             tool("find", "The shifts, items, receipts, evidence, decisions, findings, drafts, plans and conversations a request names, best first. Words such as failed, running, yesterday or receipt narrow it.", &json!({
                 "project": project, "request": { "type": "string", "description": "What to look for, in a few words." },
             }), &["request"]),
-            tool("read", "One record whole, by its link: a shift with its items, its checks, what it uses of the computer and what to look at, a receipt, a decision, a finding, a draft or a plan.", &json!({
+            tool("read", "One record whole, by its link: a shift with its items, its checks, what it uses of the computer and what to look at, a receipt, a decision, a finding, a draft, a plan, or a project with what it and each of its shifts use of the computer.", &json!({
                 "link": { "type": "string", "description": "The link of a result." },
             }), &["link"]),
             tool("projectCommands", "The commands a project's own notes and scripts name, such as how it is tested or built. Read it before asking the person for such a command.", &json!({

@@ -274,6 +274,15 @@ pub fn listed_decisions(project: &Path, dir: &Path) -> Result<Vec<(String, Strin
     Ok(out)
 }
 
+/// The title of the shift whose folder is `dir`, as its punch list gives it.
+///
+/// # Errors
+/// The list is there but cannot be read.
+pub fn title_at(table: &LayoutTable, dir: &Path) -> Result<Option<String>, RecordError> {
+    let list = text(&in_folder(table, dir, "punch-list")?)?;
+    Ok(records::punch_title(list.as_deref()))
+}
+
 /// What the shift that `plan` became is called, live or filed: the one that keeps that plan's
 /// identity, else the only one that had that name while it was live. `None` when there is none.
 ///
@@ -284,16 +293,12 @@ pub fn title_of_started(project: &Path, plan: &str) -> Result<Option<String>, Re
     let folder = project.join(STATE_FOLDER).join(shared(&table, "shifts")?);
     let live = folder_names(&folder)?;
     let filed = filed_shifts(&table, project)?;
-    let titled = |dir: &Path| -> Result<Option<String>, RecordError> {
-        let list = text(&in_folder(&table, dir, "punch-list")?)?;
-        Ok(records::punch_title(list.as_deref()))
-    };
     let all = live.iter().map(|name| folder.join(name));
     for dir in all.chain(filed.iter().map(|f| f.dir.clone())) {
         let kept =
             nightshift_infra::plans::identity_at(&in_folder(&table, &dir, "shift-identity")?);
         if kept.is_some_and(|i| i.id == plan) {
-            return titled(&dir);
+            return title_at(&table, &dir);
         }
     }
     let mut called: Vec<PathBuf> = Vec::new();
@@ -304,7 +309,7 @@ pub fn title_of_started(project: &Path, plan: &str) -> Result<Option<String>, Re
         }
     }
     match called.as_slice() {
-        [only] => titled(only),
+        [only] => title_at(&table, only),
         _ => Ok(None),
     }
 }

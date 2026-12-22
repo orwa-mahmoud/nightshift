@@ -149,6 +149,7 @@ hook-copies	4	runtime/hook-copies	file
 capabilities	0	capabilities.json	file
 capabilities	2	run/capabilities.json	file
 capabilities	4	runtime/capabilities.json	file
+project-disk	4	runtime/project-disk	dir
 deadline	0	deadline	file
 deadline	2	run/deadline	file
 deadline	3	runs/*/run/deadline	file	parent

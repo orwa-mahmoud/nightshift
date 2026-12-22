@@ -567,6 +567,10 @@ mod tests {
             super::text("COMPUTER_USE_PATH"),
             "/api/projects/:projectId/shifts/:shiftId/computer-use"
         );
+        assert_eq!(
+            super::text("PROJECT_COMPUTER_USE_PATH"),
+            "/api/projects/:projectId/computer-use"
+        );
         assert_eq!(value("CHAT_PATHS", "mcpPrefix"), "/api/mcp/");
         assert_eq!(
             value("CHAT_PATHS", "messages"),

@@ -39,6 +39,12 @@ pub fn place(record: &Path, path: &Path) -> PathBuf {
     field(record, ASIDE).map_or_else(|| path.to_path_buf(), PathBuf::from)
 }
 
+/// Where the worktree that `record` names is now, as [`place`] tells it; `None` when it names none.
+#[must_use]
+pub fn named_by(record: &Path) -> Option<PathBuf> {
+    field(record, "path").map(|path| place(record, Path::new(&path)))
+}
+
 /// One worktree's folder: the repository it is of, the record that names it and its own place.
 #[derive(Debug, Clone, Copy)]
 pub struct Spot<'a> {

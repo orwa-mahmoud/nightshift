@@ -92,6 +92,7 @@ plans	personal	owner	the owner's own folder	-	kept
 previous-report	derived	core	rebuilt with the receipts index	archive	kept
 product-research	personal	model	the owner's own file	-	kept
 project-decisions	historical	model	kept with the project	-	kept
+project-disk	derived	core	measured again when someone asks for it	shifts archive	kept
 project-snag-log	historical	model	kept with the project	-	kept
 provision-baseline	temporary	core	the provisioning transaction commits or rolls back	provision-transaction	provision-settled
 provision-surface	temporary	core	the provisioning transaction commits or rolls back	provision-transaction	provision-settled

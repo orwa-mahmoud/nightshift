@@ -54,8 +54,8 @@ export interface ProjectComputerUse {
   /** The project's setting. */
   readonly recording: boolean;
   /**
-   * Its running shifts added together: memory, processor and agents; null when none is running. A figure one of
-   * them could not read is null, never a sum that leaves it out.
+   * Its running shifts added together: memory, processor and agents; null when none is running, or none of them
+   * has a figure of the last minutes. A figure one of them could not read is null, never a sum that leaves it out.
    */
   readonly now: Omit<ComputerFigures, "disk"> | null;
   /**

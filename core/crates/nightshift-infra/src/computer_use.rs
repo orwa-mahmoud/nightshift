@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 use std::{fs, io, thread};
 
-use nightshift_domain::computer_use::{self as figures, Figures, Process, Reading, Sample};
+use nightshift_domain::computer_use::{self as figures, Figures, Process, Reading, Sample, Together};
 use nightshift_domain::layout::shift_dir;
 
 use crate::computer::Computer;
@@ -19,16 +19,18 @@ use crate::shift_records::{recorded_host, session_line, session_present};
 use crate::site::Site;
 use crate::{
     agents, checkouts, clock, control, disk_use, fence, hosts, lease, prefs, record_files, records,
-    watch, worktree_aside, write,
+    settings_view, watch, worktree_aside, write,
 };
 
 /// The setting, in the rules' `shift` block.
 pub const SETTING: &str = "recordComputerUse";
 /// The layout key of the folder the record is in.
 pub const RECORD: &str = "computer-use";
-/// The command that takes one sample, or with [`LAST`] ends the record.
+/// The command that takes one sample, with [`LAST`] ends the record, or with [`PROJECT_DISK`]
+/// measures the disk of the whole project.
 pub const VERB: &str = "computer-use-sample";
 pub const LAST: &str = "--last";
+pub const PROJECT_DISK: &str = "--project-disk";
 
 /// The files of the record: its samples, the reading the next one goes on from, the computer it
 /// was made on, and the lock of whoever writes it.
@@ -49,21 +51,29 @@ const TOO_SOON: i64 = 25_000;
 /// How far apart the two readings are that the first sample is made of, and the first one after a
 /// time when nothing was watching.
 const FIRST_SPAN: Duration = Duration::from_secs(5);
-/// How often the disk is measured, and how many times as long as it took to measure it passes
-/// before it is measured again.
-const DISK_EVERY: Duration = Duration::from_secs(10 * 60);
+/// How many times as long as it took to measure the disk passes before it is measured again.
 const DISK_SHARE: u32 = 100;
 /// How long after a custom agent's record says it started its process may have, in seconds.
 const STARTED_WITHIN: i64 = 60;
 /// How often the record's lock is tried, a fifth of a second apart: once while the shift works,
 /// since the next sample comes soon, and for a minute when it ends.
-const ONCE: u32 = 1;
+pub(crate) const ONCE: u32 = 1;
 const PATIENT: u32 = 300;
 
 /// Whether the shift's samples are recorded: its own frozen choice, else the rules', else yes.
 #[must_use]
 pub fn recording(site: &Site) -> bool {
     prefs::pref_read_only(site, "shift", SETTING) != "false"
+}
+
+/// Whether the project has its shifts recorded, whatever one of them was given of its own.
+///
+/// # Errors
+/// The project's rules cannot be read.
+pub fn project_records(site: &Site) -> Result<bool, String> {
+    let rules = settings_view::project_rules(site)?;
+    let own = rules.get("shift").and_then(|shift| shift.get(SETTING));
+    Ok(own.and_then(serde_json::Value::as_bool) != Some(false))
 }
 
 /// Whether the site's shift is at work: started, not ended and not paused.
@@ -98,6 +108,39 @@ pub fn kept(folder: &Path) -> io::Result<Kept> {
     })
 }
 
+/// What the site's shift uses now, by its newest sample alone; `None` when it records none, or took
+/// the last one too long ago to tell.
+fn used_now(site: &Site) -> io::Result<Option<Figures>> {
+    let Some(record) = Record::of(site).filter(|_| recording(site)) else {
+        return Ok(None);
+    };
+    let text = record_files::text(&record.folder.join(SAMPLES))?.unwrap_or_default();
+    let now = clock::epoch_millis();
+    Ok(figures::newest(&text)
+        .filter(|sample| sample.is_fresh(now))
+        .map(|sample| sample.figures))
+}
+
+/// What the project's shifts that are at work use together; `None` when none is, or nothing tells
+/// what they use now.
+#[must_use]
+pub fn together(site: &Site) -> Option<Together> {
+    let each: Vec<Option<Figures>> = site
+        .planned_shifts()
+        .iter()
+        .map(|name| site.for_shift(name))
+        .filter(at_work)
+        .map(|shift| {
+            used_now(&shift).unwrap_or_else(|e| {
+                let name = shift.selected_shift().unwrap_or_default();
+                eprintln!("ns: what {name} uses of the computer could not be read: {e}");
+                None
+            })
+        })
+        .collect();
+    figures::together(&each)
+}
+
 /// A sample in words, with its time.
 #[must_use]
 pub fn words(sample: &Sample) -> String {
@@ -107,7 +150,13 @@ pub fn words(sample: &Sample) -> String {
 /// When a sample was taken, on this computer's clock.
 #[must_use]
 pub fn moment(sample: &Sample) -> String {
-    let seconds = sample.at / 1000;
+    time(sample.at)
+}
+
+/// The moment `at`, in milliseconds since 1970, on this computer's clock.
+#[must_use]
+pub fn time(at: i64) -> String {
+    let seconds = at / 1000;
     clock::local_time(seconds, clock::Precision::Second).unwrap_or_else(|| seconds.to_string())
 }
 
@@ -166,7 +215,7 @@ pub fn start_last(site: &Site) {
 }
 
 /// Runs the sampling command detached for the site's shift.
-fn launch(site: &Site, options: &[&str]) {
+pub(crate) fn launch(site: &Site, options: &[&str]) {
     let Ok(exe) = std::env::current_exe() else {
         return;
     };
@@ -180,8 +229,13 @@ fn launch(site: &Site, options: &[&str]) {
     ];
     argv.extend(options.iter().map(|option| (*option).to_owned()));
     // Outside the project, whose folder it would hold open on Windows.
-    if let Err(e) = process::detach(&std::env::temp_dir(), None, &argv, &[]) {
-        eprintln!("ns: what the shift uses of the computer was not read: {e}");
+    match process::detach(&std::env::temp_dir(), None, &argv, &[]) {
+        // The app's server lives on, and the system keeps what is left of the command for it until
+        // it is waited for.
+        Ok(mut command) => {
+            thread::spawn(move || command.wait());
+        }
+        Err(e) => eprintln!("ns: {VERB} did not start: {e}"),
     }
 }
 
@@ -264,6 +318,13 @@ pub fn close(site: &Site) -> Result<(), String> {
     disk.map(drop)
 }
 
+/// Whether `file` was last written `age` ago or longer, or is not there.
+pub(crate) fn is_older(file: &Path, age: Duration) -> bool {
+    fs::metadata(file)
+        .and_then(|found| found.modified())
+        .map_or(true, |at| at.elapsed().is_ok_and(|passed| passed >= age))
+}
+
 /// The folder of one shift's record.
 struct Record {
     folder: PathBuf,
@@ -295,9 +356,7 @@ impl Record {
 
     /// Whether no sample was taken or asked for lately.
     fn overdue(&self) -> bool {
-        fs::metadata(self.folder.join(READING))
-            .and_then(|reading| reading.modified())
-            .map_or(true, |at| at.elapsed().is_ok_and(|age| age >= OVERDUE))
+        is_older(&self.folder.join(READING), OVERDUE)
     }
 
     /// Dates the reading now, whatever it holds.
@@ -352,7 +411,7 @@ fn measure_when_due(site: &Site, next: &mut Reading) -> Result<(), String> {
     }
     let began = Instant::now();
     let measured = disk_use::of(&folders(site));
-    let wait = DISK_EVERY.max(began.elapsed() * DISK_SHARE);
+    let wait = disk_use::EVERY.max(began.elapsed() * DISK_SHARE);
     next.disk_due = next.at + i64::try_from(wait.as_millis()).unwrap_or(i64::MAX - next.at);
     next.disk = measured.as_ref().ok().copied();
     measured
@@ -372,10 +431,7 @@ fn folders(site: &Site) -> Vec<PathBuf> {
     let worktrees = std::iter::once(site.clone())
         .chain(agents)
         .flat_map(|run| checkouts::records(&run))
-        .filter_map(|(_, record)| {
-            let path = records::field(&record, "path").filter(|path| !path.is_empty())?;
-            Some(worktree_aside::place(&record, Path::new(&path)))
-        });
+        .filter_map(|(_, record)| worktree_aside::named_by(&record));
     own.into_iter().chain(worktrees).collect()
 }
 

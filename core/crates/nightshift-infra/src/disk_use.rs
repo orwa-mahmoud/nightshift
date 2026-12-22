@@ -3,21 +3,32 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use std::{fs, io};
 
-/// The bytes `folders` take together, a folder inside another counted with it. What is removed
-/// while it is being read counts as gone.
+/// How often the disk of a shift or of a project is measured at most: walking it is slow.
+pub const EVERY: Duration = Duration::from_secs(10 * 60);
+
+/// The bytes `folders` take together, each found where its path leads and a folder inside another
+/// counted with it. What is removed while it is being read counts as gone.
 ///
 /// # Errors
 /// A file or a folder cannot be read; the message names it.
 pub fn of(folders: &[PathBuf]) -> io::Result<u64> {
+    let mut places = BTreeSet::new();
+    for folder in folders {
+        places.extend(still_there(folder, crate::paths::resolved(folder))?);
+    }
     let inside_another = |folder: &PathBuf| {
-        folders
+        places
             .iter()
             .any(|other| other != folder && folder.starts_with(other))
     };
-    let outer: BTreeSet<&PathBuf> = folders.iter().filter(|f| !inside_another(f)).collect();
-    let mut waiting: Vec<PathBuf> = outer.into_iter().cloned().collect();
+    let mut waiting: Vec<PathBuf> = places
+        .iter()
+        .filter(|folder| !inside_another(folder))
+        .cloned()
+        .collect();
     let mut counted = BTreeSet::new();
     let mut bytes = 0;
     while let Some(path) = waiting.pop() {
@@ -106,7 +117,7 @@ mod sys {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
 
@@ -122,7 +133,7 @@ mod tests {
     }
 
     /// A file whose room is given out: a disk may put that off until the file is flushed.
-    fn file(path: &Path) {
+    pub(crate) fn file(path: &Path) {
         fs::write(path, vec![7_u8; SIZE]).expect("the file is written");
         let written = fs::OpenOptions::new().append(true).open(path);
         written
@@ -130,10 +141,11 @@ mod tests {
             .expect("the file is flushed");
     }
 
-    /// `bytes` is about `files` of the test's files: a disk hands out its room in blocks.
-    fn is_about(bytes: u64, files: u64) -> bool {
+    /// `bytes` is that of `files` of the test's files and of no more: a disk hands out its room in
+    /// blocks, and folders and small files take some too.
+    pub(crate) fn is_about(bytes: u64, files: u64) -> bool {
         let whole = files * SIZE as u64;
-        (whole..whole + 100_000).contains(&bytes)
+        (whole..whole + SIZE as u64).contains(&bytes)
     }
 
     #[test]
@@ -157,6 +169,9 @@ mod tests {
         std::os::unix::fs::symlink(&elsewhere, dir.join("inside/out")).expect("a link");
         let bytes = of(std::slice::from_ref(&dir)).expect("the size reads");
         assert!(is_about(bytes, 1), "{bytes}");
+        // A folder that is named by a link to it is the folder.
+        let named = of(&[dir.clone(), dir.join("inside/out")]).expect("the size reads");
+        assert!(is_about(named, 2), "{named}");
         for made in [dir, elsewhere] {
             crate::write::drop_path(&made).expect("the folder is removed");
         }

@@ -5741,10 +5741,24 @@ fn an_overview_counts_every_project_says_what_matters_most_and_names_the_one_it_
     let whole = ask("read", json!({ "link": drafts["drafts"][0]["link"] }));
     assert_eq!(whole["draft"], "Show the tide table");
 
-    // The projects page's own answer keeps the others too.
+    // The projects page's own answer keeps the others too, and says what a running shift uses.
+    let night = Site::open(&computer.root.join("harbor"), Some("night".to_owned()));
+    let used = night.expect("a site").path("computer-use").expect("a place");
+    std::fs::create_dir_all(&used).unwrap();
+    let now = nightshift_infra::clock::epoch_millis();
+    let sample = format!("{now}\t5000\t150\t-\t2\t0\n");
+    std::fs::write(used.join("samples.tsv"), sample).unwrap();
     let page = nightshift_application::app::overview::every_project().expect("the list reads");
     assert_eq!(page["projects"].as_array().unwrap().len(), 5);
     assert_eq!(page["unreadable"][0]["project"], "wreck");
+    for project in page["projects"].as_array().unwrap() {
+        let uses = if project["project"] == "harbor" {
+            json!({ "memory": 5000, "processor": 1.5, "agents": 2 })
+        } else {
+            Value::Null
+        };
+        assert_eq!(project["computer"], uses, "{project}");
+    }
     // Settings nobody can read are said on the page, and what waits in the project still is.
     let settings = computer.root.join("cove/.nightshift/rules.json");
     std::fs::write(settings, "{ \"shift\": ").unwrap();

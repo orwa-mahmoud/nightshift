@@ -1,6 +1,7 @@
 ns computer-use — what a shift uses of the computer: its memory, processor, disk and agents at work.
 
   ns computer-use [--project DIR] [--shift NAME] [--json]
+  ns computer-use [--project DIR] --project-total [--json]
 
 NAME is a shift of the project, a finished one too, by its name or its id in the app. Counted are
 the shift's own processes: its sessions, every command they start, its agents with a process of
@@ -19,4 +20,10 @@ shift.recordComputerUse set to false turns the recording off, for the project or
 Prints the figures now while the shift is at work, the highest of each, what the computer has, and
 the time the samples cover. With --json, every sample as well: times in milliseconds since 1970,
 sizes in bytes, and null for a figure that could not be read.
+
+With --project-total, the whole project: what its shifts at work use together, the disk its records
+folder and every worktree take, and a line for each shift with its highest figures. When one shift
+at work does not tell a figure, the project's reads "could not be read". The disk is the one last
+measured; when that is older than ten minutes it is measured again beside the command, so a first
+answer has none yet. With --json, all of it as the app gets it.
 Exit: 0 printed · 1 usage, no such shift, or its record could not be read

@@ -7,6 +7,7 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
+use nightshift_domain::computer_use::Together;
 use nightshift_domain::decision::State as Standing;
 use nightshift_domain::draft::{Kind as DraftKind, State as DraftState};
 use nightshift_domain::find::Kind;
@@ -17,6 +18,7 @@ use nightshift_infra::labels::Labels;
 use nightshift_infra::rules_loader::{load_read_only, NoNotice, Strictness};
 use nightshift_infra::site::Site;
 
+use super::computer_use;
 use super::contract::value;
 use super::drafts::{self, Waiting};
 use super::findings::{self, Listed};
@@ -38,6 +40,8 @@ struct Project<'a> {
     findings: Vec<Listed>,
     priorities: Labels,
     settings_damaged: bool,
+    /// What its shifts at work use of the computer together.
+    computer: Option<Together>,
 }
 
 /// Whether the project's settings file is there and cannot be used, as Start would find it.
@@ -68,6 +72,7 @@ impl<'a> Project<'a> {
                 .0,
             settings_damaged: settings_damaged(folder)
                 .map_err(|e| unreadable(summary, "settings", e))?,
+            computer: computer_use::together(folder).map_err(|e| unreadable(summary, "shifts", e))?,
             summary,
         })
     }
@@ -116,6 +121,7 @@ impl<'a> Project<'a> {
             "lastShift": self.shifts.iter().find(|r| r.state != ShiftState::Armed)
                 .map(|r| shift_json(self.summary, r)),
             "settingsDamaged": self.settings_damaged,
+            "computer": self.computer.as_ref().map(computer_use::together_json),
         })
     }
 
@@ -416,6 +422,7 @@ pub fn answer(summaries: &[Summary]) -> Value {
         let mut card = project.card();
         card["draftsWaiting"]["byPriority"] = json!(project.drafts_by_priority());
         card["messages"] = json!(project.messages().len());
+        card["computer"] = json!(project.computer.map(|now| now.to_string()));
         card["health"] = json!({
             "broken": health.count("broken"), "needsAttention": health.count("attention"),
             "link": project.tab(find::HEALTH_TAB),

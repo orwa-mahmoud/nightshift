@@ -11,8 +11,8 @@ use crate::bytes::size;
 /// The most samples a record holds.
 pub const MOST_SAMPLES: usize = 720;
 
-/// How long after one sample the next still tells what the processor did between them, in
-/// milliseconds: over a longer gap nothing was watching.
+/// How long after one sample the next still tells what the processor did between them, and how long
+/// a sample tells what is used now, in milliseconds: over a longer gap nothing was watching.
 pub const GAP: i64 = 5 * 60 * 1000;
 
 /// What a record writes for a figure that could not be read.
@@ -46,25 +46,84 @@ impl Figures {
     /// The processor figure as cores in use: 1.5 is one and a half cores.
     #[must_use]
     pub fn cores(&self) -> Option<f64> {
-        self.processor
-            .map(|hundredths| f64::from(hundredths) / 100.0)
+        cores(self.processor)
     }
+}
+
+/// Hundredths of a core as cores.
+fn cores(processor: Option<u32>) -> Option<f64> {
+    processor.map(|hundredths| f64::from(hundredths) / 100.0)
+}
+
+/// A figure in words, or that it could not be read.
+fn told(figure: Option<String>) -> String {
+    figure.unwrap_or_else(|| "could not be read".to_owned())
+}
+
+fn cores_told(processor: Option<u32>) -> String {
+    told(cores(processor).map(|cores| format!("{cores:.1} cores")))
 }
 
 /// The figures as a person reads them: `memory 2.1 GB, processor 1.5 cores, disk 3.4 GB, agents 3`.
 impl std::fmt::Display for Figures {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let told =
-            |figure: Option<String>| figure.unwrap_or_else(|| "could not be read".to_owned());
         write!(
             f,
             "memory {}, processor {}, disk {}, agents {}",
             told(self.memory.map(size)),
-            told(self.cores().map(|cores| format!("{cores:.1} cores"))),
+            cores_told(self.processor),
             told(self.disk.map(size)),
             told(self.agents.map(|agents| agents.to_string())),
         )
     }
+}
+
+/// What several running shifts use together. The disk is not among it: shifts of one project share
+/// folders, so their figures do not add up to what they fill.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Together {
+    /// In bytes.
+    pub memory: Option<u64>,
+    /// In hundredths of a core.
+    pub processor: Option<u32>,
+    pub agents: Option<u32>,
+}
+
+impl Together {
+    /// The processor figure as cores in use, as [`Figures::cores`] gives it.
+    #[must_use]
+    pub fn cores(&self) -> Option<f64> {
+        cores(self.processor)
+    }
+}
+
+/// As the figures of one shift read: `memory 2.1 GB, processor 1.5 cores, agents 3`.
+impl std::fmt::Display for Together {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "memory {}, processor {}, agents {}",
+            told(self.memory.map(size)),
+            cores_told(self.processor),
+            told(self.agents.map(|agents| agents.to_string())),
+        )
+    }
+}
+
+/// The figures of `each` running shift added together, one absent when nothing tells what it uses
+/// now. A figure that one of them lacks is absent, since the sum would leave that shift out. `None`
+/// when nothing tells it of any.
+#[must_use]
+pub fn together(each: &[Option<Figures>]) -> Option<Together> {
+    if each.iter().all(Option::is_none) {
+        return None;
+    }
+    let all: Vec<Figures> = each.iter().map(|one| one.unwrap_or_default()).collect();
+    Some(Together {
+        memory: all.iter().map(|one| one.memory).sum(),
+        processor: all.iter().map(|one| one.processor).sum(),
+        agents: all.iter().map(|one| one.agents).sum(),
+    })
 }
 
 /// What the shift used at one moment.
@@ -125,6 +184,12 @@ impl Sample {
         })
     }
 
+    /// Whether it still tells at `at`, in milliseconds since 1970, what is used then.
+    #[must_use]
+    pub fn is_fresh(&self, at: i64) -> bool {
+        (0..=GAP).contains(&(at - self.at))
+    }
+
     /// This one and a later neighbour as one sample, from when this one was taken.
     fn joined(self, later: &Self) -> Self {
         Self {
@@ -139,6 +204,12 @@ impl Sample {
 #[must_use]
 pub fn samples(record: &str) -> Vec<Sample> {
     record.lines().filter_map(Sample::parse).collect()
+}
+
+/// The newest sample of a record, found from its end.
+#[must_use]
+pub fn newest(record: &str) -> Option<Sample> {
+    record.lines().rev().find_map(Sample::parse)
 }
 
 /// `samples` as a record holds them.
@@ -332,9 +403,27 @@ mod tests {
 
     #[test]
     fn a_line_cut_short_is_no_sample() {
-        let whole = sample(1_797_000_000_000, Some(2_147_483_648)).line();
-        let cut = &whole[..whole.len() - 6];
-        assert_eq!(samples(&format!("{whole}{cut}")).len(), 1);
+        let taken = sample(1_797_000_000_000, Some(2_147_483_648));
+        let whole = taken.line();
+        let record = format!("{whole}{}", &whole[..whole.len() - 6]);
+        assert_eq!(samples(&record).len(), 1);
+        assert_eq!(newest(&record), Some(taken));
+    }
+
+    #[test]
+    fn running_shifts_add_up_and_a_figure_one_of_them_lacks_is_no_sum() {
+        let (one, other) = (sample(1, Some(5)).figures, sample(1, Some(9)).figures);
+        let both = together(&[Some(one), Some(other)]).expect("both tell");
+        assert_eq!(both.memory, Some(14));
+        assert_eq!(both.processor, Some(300));
+        assert_eq!(both.agents, Some(4));
+
+        let unread = together(&[Some(one), Some(sample(1, None).figures)]).expect("both tell");
+        assert_eq!((unread.memory, unread.agents), (None, Some(4)));
+        let silent = together(&[Some(one), None]).expect("one tells");
+        assert_eq!((silent.memory, silent.agents), (None, None));
+        assert_eq!(together(&[None]), None);
+        assert_eq!(together(&[]), None);
     }
 
     #[test]
