@@ -4,7 +4,7 @@
 //! data until accepted, a conflict is reconciled with plain Git without losing either side, and
 //! the same works offline with no repository at all. A team's records behave the same in the
 //! project's repository and in one of their own, and a private backup stays its owner's alone. What
-//! others get names nobody's computer.
+//! others get names nobody's computer, and records that already do are cleaned only when asked.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -992,4 +992,103 @@ fn a_shift_worked_ended_and_filed_names_neither_the_home_folder_nor_a_conversati
         let (said, code) = b.says(&["conversation", LABEL]);
         assert_eq!(code, 1, "{kept:?}: {said}");
     }
+}
+
+#[test]
+fn records_that_name_the_computer_are_listed_and_only_the_chosen_ones_are_cleaned() {
+    let s = Scratch::new("naming");
+    let [a, _b] = team(&s, Kept::WithTheCode);
+    let home = a.home.display().to_string();
+    let resume = format!("claude --resume {CONVERSATION}");
+    let text = format!("# 1. Pier\n\nRead {home}/notes.md, then {resume}\n");
+    let [first, second] =
+        ["monday", "tuesday"].map(|shift| format!("shifts/{shift}/receipts/01-pier-aa11.md"));
+    a.write(&first, &text);
+    a.write(&second, &text);
+    let plan = "plans/harbor/punch-list.md";
+    a.write(
+        plan,
+        &format!("{PLAN}\nThe notes are in {home}/notes.md.\n"),
+    );
+    let mut rules: Value = serde_json::from_str(RULES).expect("the template");
+    rules["watchAgent"] = format!("{home}/cli/agent").into();
+    a.write("rules.json", &rules.to_string());
+    a.accept();
+
+    // Each record with why it is not one to clean, when it is not.
+    let listed = |state: &Value| -> Vec<(String, Value)> {
+        let all = state["naming"].as_array().into_iter().flatten();
+        all.map(|n| {
+            let path = n["path"].as_str().unwrap_or_default();
+            (path.to_owned(), n["fixed"].clone())
+        })
+        .collect()
+    };
+    let settings = ("rules.json".to_owned(), Value::from("settings"));
+    let state = ns(&a.project, &a.home, &["share"]);
+    assert_eq!(
+        listed(&state),
+        [
+            (plan.to_owned(), Value::Null),
+            settings.clone(),
+            (first.clone(), Value::Null),
+            (second.clone(), Value::Null),
+        ],
+        "{state}"
+    );
+
+    let preview = ns(&a.project, &a.home, &["share", "--clean", &first]);
+    assert_eq!(preview["applied"], false, "{preview}");
+    assert_eq!(a.read(&first), text, "a preview changes nothing");
+    let applied = ns(
+        &a.project,
+        &a.home,
+        &["share", "--clean", &first, plan, "--apply"],
+    );
+    assert_eq!(applied["applied"], true, "{applied}");
+    assert_eq!(
+        a.read(&first),
+        format!("# 1. Pier\n\nRead ~/notes.md, then ns conversation {LABEL}\n")
+    );
+    assert_eq!(a.read(&second), text, "nobody chose it");
+    let (said, code) = a.says(&["share", "--clean", "rules.json", "--apply"]);
+    assert_eq!(code, 1, "{said}");
+    assert_eq!(a.read("rules.json"), rules.to_string(), "{said}");
+
+    let state = ns(&a.project, &a.home, &["share"]);
+    assert_eq!(
+        listed(&state),
+        [settings, (second, Value::Null)],
+        "what is left: {state}"
+    );
+    assert_eq!(
+        state["pulled"],
+        Value::Array(Vec::new()),
+        "the plan the person accepted stays accepted: {state}"
+    );
+    let (said, code) = a.says(&["conversation", LABEL]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(said.lines().next(), Some(resume.as_str()));
+}
+
+#[test]
+fn a_shared_archive_keeps_the_raw_data_of_older_shifts_personal() {
+    let s = Scratch::new("filed-raw");
+    let [a, _b] = team(&s, Kept::WithTheCode);
+    a.write(".gitignore", "/runtime/\n/archive/\n");
+    let raw = [
+        "archive/2026-11-02/usage-unknown/segments.tsv",
+        "archive/2026-11-02/run/events/session.jsonl",
+        "archive/2026-11-02/shift-log.md",
+    ];
+    for file in raw {
+        a.write(file, "raw\n");
+    }
+    let receipt = "archive/2026-11-02/receipts/01-pier.md";
+    a.write(receipt, "# 1. Pier\n");
+    let set = ["share", "--set", "receipts=shared", "--apply"];
+    ns(&a.project, &a.home, &set);
+    let visible = git(&a.project, &["status", "--porcelain", "-uall"]);
+    assert!(visible.contains(receipt), "{visible}");
+    assert!(!raw.iter().any(|file| visible.contains(file)), "{visible}");
 }
