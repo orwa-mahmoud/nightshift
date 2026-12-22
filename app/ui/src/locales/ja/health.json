@@ -18,7 +18,6 @@
     "signInUnknown": "サインインの状態を読み取れません",
     "missing": "未インストール: {{names}}",
     "unread": "{{agent}} を読み取れませんでした。",
-    "open": "{{agent}} のページを開く",
     "problem": {
       "signedOut": "サインアウト中",
       "plugin": "Nightshift がないか古すぎます",
@@ -50,6 +49,8 @@
   },
   "counts": "問題 {{broken}} · 注意 {{attention}} · 正常 {{works}}",
   "allWorks": "チェックしたものはすべて正常です。",
+  "ofComputer": "このコンピューターのエージェント（{{count}}）",
+  "ofComputerHint": "どのプロジェクトでも同じです。「健全性」ページで、すべてのプロジェクト分をまとめて確認できます。",
   "shift": "シフト {{shift}}",
   "showWorks": "正常なものを表示（{{count}}）",
   "hideWorks": "正常なものを隠す",

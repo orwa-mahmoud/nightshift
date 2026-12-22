@@ -5,6 +5,7 @@ import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Group, Skeleton, Stack, Text } from "@mantine/core";
 import { type AgentEntry, useAgentTitle, useAgents } from "@shared/agents/use-agents";
 import { useFailureText } from "@shared/api/failure";
+import { AGENT_PARAM } from "@shared/agents/paths";
 import { useAction } from "@shared/catalog/context";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
@@ -14,6 +15,7 @@ import { PageHeading } from "@shared/ui/PageActions";
 import { IconRobot } from "@tabler/icons-react";
 import type { ColumnInput } from "@adapttable/mantine";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router";
 import { familiesOf } from "@shared/agents/model-families";
 import { installPlugin, removeKey } from "./api";
 import { type AgentsT, installedText, PluginState, useStoreAgent } from "./parts";
@@ -161,7 +163,9 @@ export const AgentsPage = () => {
   const { overview, entries, agents: list } = useAgents({ fresh: true });
   const store = useStoreAgent();
   const title = useAgentTitle();
-  const [openHost, setOpenHost] = useState<string | null>(null);
+  // The open agent is in the address: a link leads straight to it, and Back closes it.
+  const [params, setParams] = useSearchParams();
+  const openHost = params.get(AGENT_PARAM);
   const [focusKey, setFocusKey] = useState(false);
   const hosts = entries.map((entry) => entry.host);
   const keyHosts = list.filter((agent) => agent.installed && agent.takesApiKey).map((agent) => agent.host);
@@ -169,7 +173,7 @@ export const AgentsPage = () => {
   const installHosts = list.filter((agent) => agent.installed && agent.plugin.installable && !(agent.plugin.installed && agent.plugin.compatible)).map((agent) => agent.host);
   const open = (host: string, withKey: boolean) => {
     setFocusKey(withKey);
-    setOpenHost(host);
+    setParams((current) => { const next = new URLSearchParams(current); next.set(AGENT_PARAM, host); return next; });
   };
 
   useAction(
@@ -274,7 +278,7 @@ export const AgentsPage = () => {
           card={agentCard}
         />
       </QueryState>
-      <AgentDialog entry={opened} keychainAvailable={overview.data?.keychainAvailable ?? false} focusKey={focusKey} onClose={() => { setOpenHost(null); }} />
+      <AgentDialog entry={opened} keychainAvailable={overview.data?.keychainAvailable ?? false} focusKey={focusKey} onClose={() => { setParams((current) => { const next = new URLSearchParams(current); next.delete(AGENT_PARAM); return next; }, { replace: true }); }} />
     </Stack>
   );
 };

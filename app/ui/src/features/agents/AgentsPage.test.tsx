@@ -71,10 +71,10 @@ let calls: { method: string; url: string; body: unknown }[];
 let refusal: { error: string; reason?: string; detail?: string } | null;
 let held: Map<string, Promise<void>>;
 
-const start = () => {
+const start = (at = "/agents") => {
   const catalog = new ActionCatalog();
   renderWithProviders(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[at]}>
       <UpdateActions />
       <AgentActions />
       <AgentsPage />
@@ -250,6 +250,11 @@ describe("the agents screen", () => {
     expect(family).toHaveTextContent("gpt-5.3-codex");
     await userEvent.click(within(family).getByRole("button", { name: "Show each id" }));
     expect(within(family).getAllByTestId("agent-model").map((row) => row.querySelector(".mantine-Badge-label")?.textContent)).toEqual(["gpt-5.3-codex", "gpt-5.3-codex-high", "gpt-5.3-codex-low"]);
+  });
+
+  it("opens the agent a link names", async () => {
+    start("/agents?agent=codex");
+    expect(await screen.findByRole("dialog", { name: "Codex" })).toBeInTheDocument();
   });
 
   it("opens a long list of models on asking, and finds one in it", async () => {

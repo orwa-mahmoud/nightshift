@@ -63,6 +63,14 @@ const serve = (repair: RepairResponse = { done: true, outcome: REPAIR_OUTCOMES.d
   return sent;
 };
 
+/** Opens what is about the computer and gives its first finding. */
+const computerFinding = async () => {
+  fireEvent.click(await screen.findByRole("button", { name: /Agents on this computer/ }));
+  const row = screen.getAllByTestId("health-finding").find((each) => each.getAttribute("data-area") === "hooks");
+  if (row === undefined) throw new Error("the finding about the computer is missing");
+  return within(row);
+};
+
 describe("the Health page", () => {
   afterEach(() => {
     cleanup();
@@ -112,17 +120,19 @@ describe("the Health page", () => {
         <HealthPanel projectId="p1" />
       </MemoryRouter>,
     );
-    const hook = within((await screen.findAllByTestId("health-finding"))[0] ?? document.body);
+    // The project's own findings stand first; what is about the computer waits in a fold.
+    expect((await screen.findAllByTestId("health-finding"))[0]).toHaveAttribute("data-level", "attention");
+    const hook = await computerFinding();
     expect(hook.getByText(/has no Nightshift plugin, so nothing guards/)).toBeInTheDocument();
     expect(hook.getByTestId("health-command")).toHaveTextContent("ns repair hooks --host claude");
     expect(sent).toEqual([]);
-    fireEvent.click(hook.getByRole("button", { name: "Fix it" }));
+    fireEvent.click(await hook.findByRole("button", { name: "Fix it" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/repairs", body: { fix: ["repair", "hooks", "--host", "claude"] } }]); });
     const done = await screen.findByTestId("health-repair");
     expect(done).toHaveAttribute("data-done", "true");
     expect(done).toHaveTextContent("ok hooks the plugin is installed for claude");
     // The fix cleared it: nothing is broken any more.
-    await waitFor(() => { expect(screen.getByTestId("health-counts")).toHaveTextContent("0 broken · 1 need attention · 3 work"); });
+    await waitFor(() => { expect(screen.getByTestId("health-counts")).toHaveTextContent("Broken: 0 · Need attention: 1 · Working: 2"); });
     expect(screen.getAllByTestId("health-finding").map((row) => row.getAttribute("data-level"))).toEqual(["attention"]);
   });
 
@@ -159,7 +169,7 @@ describe("the Health page", () => {
         <HealthPanel projectId="p1" />
       </MemoryRouter>,
     );
-    fireEvent.click(within((await screen.findAllByTestId("health-finding"))[0] ?? document.body).getByRole("button", { name: "Fix it" }));
+    fireEvent.click(await (await computerFinding()).findByRole("button", { name: "Fix it" }));
     const said = await screen.findByTestId("health-repair");
     expect(said).toHaveTextContent("is open in Word");
     expect(said).not.toHaveTextContent("held-by");
@@ -172,7 +182,7 @@ describe("the Health page", () => {
         <HealthPanel projectId="p1" />
       </MemoryRouter>,
     );
-    fireEvent.click(within((await screen.findAllByTestId("health-finding"))[0] ?? document.body).getByRole("button", { name: "Fix it" }));
+    fireEvent.click(await (await computerFinding()).findByRole("button", { name: "Fix it" }));
     const said = await screen.findByTestId("health-repair");
     expect(said).toHaveAttribute("data-done", "false");
     expect(said).toHaveTextContent("The fix would not run. What it said:refuse archive of night is not resumed: its shift is armed");

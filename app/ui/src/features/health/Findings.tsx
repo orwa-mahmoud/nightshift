@@ -7,8 +7,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRepair } from "./api";
 import type { PlacedFinding } from "./health";
-import { commandOf, countsOf, findingsOf, LEVEL_COLOURS } from "./health";
+import { commandOf, computerFindings, countsOf, findingsOf, LEVEL_COLOURS, ownFindings } from "./health";
 import { OwnerChoice } from "./OwnerChoice";
+import { Fold } from "./parts";
 import { InlineText } from "@shared/markdown/InlineText";
 import { RESET_VERB, ResetShift } from "@shared/shifts/ResetShift";
 import { adviceText, foundText } from "./wording";
@@ -24,6 +25,7 @@ const FindingRow = ({ projectId, placed, onFix, fixing }: Readonly<{ projectId: 
   const { finding, shift } = placed;
   const wording = { i18n, ns: NAMESPACES.health };
   const advice = adviceText(wording, finding);
+  const command = finding.fix === null || finding.fix[0] === RESET_VERB ? null : commandOf(finding.fix);
   return (
     <Paper withBorder radius="md" p="sm" data-testid="health-finding" data-level={finding.level} data-area={finding.area}>
       <Stack gap={6}>
@@ -52,17 +54,22 @@ const FindingRow = ({ projectId, placed, onFix, fixing }: Readonly<{ projectId: 
         )}
         {finding.choices.length > 0 && <OwnerChoice projectId={projectId} finding={finding} onFix={onFix} fixing={fixing} />}
         {finding.fix !== null && finding.fix[0] === RESET_VERB && <ResetShift projectId={projectId} shift={finding.fix.at(-1) ?? ""} />}
-        {finding.fix !== null && finding.fix[0] !== RESET_VERB && (
+        {command !== null && (
           <Group gap="xs" wrap="wrap" align="center">
             <Button size="compact-sm" loading={fixing} onClick={() => { if (finding.fix !== null) onFix(finding.fix); }}>
               {t("fix")}
             </Button>
-            <Text size="xs" c="dimmed">
-              {t("fixHint")}
-            </Text>
-            <Code dir="ltr" data-testid="health-command">
-              {commandOf(finding.fix)}
-            </Code>
+            {/* The advice above often names the very command; it is said once. */}
+            {advice?.includes(command) !== true && (
+              <>
+                <Text size="xs" c="dimmed">
+                  {t("fixHint")}
+                </Text>
+                <Code dir="ltr" data-testid="health-command">
+                  {command}
+                </Code>
+              </>
+            )}
           </Group>
         )}
       </Stack>
@@ -78,16 +85,21 @@ const repairText = ({ heldBy, outcome }: RepairResponse, t: TFunction<typeof NAM
 
 /**
  * One project's findings: what is broken first, then what needs attention; what works is counted
- * and shown on request. A fix a finding names runs when its button is pressed, and the findings
+ * and shown on request. What is about the computer is the same in every project, so it waits in a fold
+ * under the project's own. A fix a finding names runs when its button is pressed, and the findings
  * are then shown as they stand after it.
  */
 export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const repair = useRepair(health.projectId);
   const [showWorks, setShowWorks] = useState(false);
-  const all = findingsOf(health);
-  const counts = countsOf(health);
-  const shown = all.filter(({ finding }) => showWorks || finding.level !== HEALTH_LEVELS.works);
+  const own = ownFindings(health);
+  const counts = countsOf(own);
+  const shown = findingsOf(own).filter(({ finding }) => showWorks || finding.level !== HEALTH_LEVELS.works);
+  const ofComputer = findingsOf(computerFindings(health)).filter(({ finding }) => showWorks || finding.level !== HEALTH_LEVELS.works);
+  const row = (placed: PlacedFinding, index: number) => (
+    <FindingRow key={`${placed.shift ?? ""}-${String(index)}-${placed.finding.text}`} projectId={health.projectId} placed={placed} onFix={(fix) => { repair.mutate(fix); }} fixing={repair.isPending && (repair.variables === placed.finding.fix || placed.finding.choices.some(({ fix }) => fix === repair.variables))} />
+  );
   const calm = counts.broken === 0 && counts.attention === 0;
   return (
     <Stack gap="sm" data-testid="health-findings" data-project={health.projectId}>
@@ -116,9 +128,15 @@ export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
           )}
         </Alert>
       )}
-      {shown.map((placed, index) => (
-        <FindingRow key={`${placed.shift ?? ""}-${String(index)}-${placed.finding.text}`} projectId={health.projectId} placed={placed} onFix={(fix) => { repair.mutate(fix); }} fixing={repair.isPending && (repair.variables === placed.finding.fix || placed.finding.choices.some(({ fix }) => fix === repair.variables))} />
-      ))}
+      {shown.map(row)}
+      {ofComputer.length > 0 && (
+        <Fold title={t("ofComputer", { count: ofComputer.length })}>
+          <Text size="sm" c="dimmed">
+            {t("ofComputerHint")}
+          </Text>
+          {ofComputer.map(row)}
+        </Fold>
+      )}
     </Stack>
   );
 };

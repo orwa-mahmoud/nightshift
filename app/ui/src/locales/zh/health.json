@@ -18,7 +18,6 @@
     "signInUnknown": "无法读取登录状态",
     "missing": "未安装：{{names}}",
     "unread": "无法读取 {{agent}}。",
-    "open": "打开 {{agent}} 的页面",
     "problem": {
       "signedOut": "未登录",
       "plugin": "缺少 Nightshift 或版本过旧",
@@ -50,6 +49,8 @@
   },
   "counts": "已损坏 {{broken}} · 需要留意 {{attention}} · 正常 {{works}}",
   "allWorks": "检查的项目全部正常。",
+  "ofComputer": "这台计算机上的智能体（{{count}}）",
+  "ofComputerHint": "每个项目都一样。“健康状况”页面会一次显示所有项目的情况。",
   "shift": "班次 {{shift}}",
   "showWorks": "显示正常项（{{count}}）",
   "hideWorks": "隐藏正常项",

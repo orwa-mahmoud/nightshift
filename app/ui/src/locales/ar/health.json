@@ -18,7 +18,6 @@
     "signInUnknown": "لا يمكن قراءة حالة تسجيل الدخول",
     "missing": "غير مثبّت: {{names}}",
     "unread": "تعذّرت قراءة {{agent}}.",
-    "open": "افتح صفحة {{agent}}",
     "problem": {
       "signedOut": "غير مسجّل الدخول",
       "plugin": "Nightshift غير موجود أو قديم جدًا",
@@ -55,6 +54,8 @@
   },
   "counts": "معطّل: {{broken}} · يحتاج إلى انتباه: {{attention}} · يعمل: {{works}}",
   "allWorks": "كل ما فُحص يعمل.",
+  "ofComputer": "الوكلاء على هذا الحاسوب ({{count}})",
+  "ofComputerHint": "هي نفسها في كل مشروع. تعرضها صفحة الصحة لكل المشاريع مرة واحدة.",
   "shift": "الوردية {{shift}}",
   "showWorks": "إظهار ما يعمل ({{count}})",
   "hideWorks": "إخفاء ما يعمل",

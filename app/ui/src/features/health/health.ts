@@ -34,8 +34,13 @@ export const findingsOf = (health: ProjectHealth): readonly PlacedFinding[] => {
   return LEVEL_ORDER.flatMap((level) => once.filter(({ finding }) => finding.level === level));
 };
 
+const keeping = (health: ProjectHealth, keep: (finding: HealthFinding) => boolean): ProjectHealth => ({ ...health, reports: health.reports.map((report) => ({ ...report, findings: report.findings.filter(keep) })) });
+
 /** A project's report without what is about the computer, which the main Health page says once, for every project. */
-export const ownFindings = (health: ProjectHealth): ProjectHealth => ({ ...health, reports: health.reports.map((report) => ({ ...report, findings: report.findings.filter((finding) => !aboutComputer(finding)) })) });
+export const ownFindings = (health: ProjectHealth): ProjectHealth => keeping(health, (finding) => !aboutComputer(finding));
+
+/** The rest of a project's report: what is about the computer, and the same in every project. */
+export const computerFindings = (health: ProjectHealth): ProjectHealth => keeping(health, aboutComputer);
 
 /** How many findings a project has at each level. */
 export const countsOf = (health: ProjectHealth): Readonly<Record<HealthLevel, number>> => {
