@@ -582,7 +582,7 @@ describe("the decisions page", () => {
     await userEvent.click(await screen.findByText(DECISION.title));
     const view = await screen.findByTestId("decision-view");
     await userEvent.click(within(view).getByRole("button", { name: "Add a follow-up to a plan" }));
-    await userEvent.type(await within(view).findByRole("combobox", { name: "Plan for the follow-up" }), "Tidy names ");
+    await userEvent.type(await within(view).findByRole("textbox", { name: "Plan for the follow-up" }), "Tidy names ");
     await userEvent.click(within(view).getByRole("button", { name: "Add the follow-up" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/k7qm", body: { answer: "follow-up", plan: "Tidy names" } }]); });
   });

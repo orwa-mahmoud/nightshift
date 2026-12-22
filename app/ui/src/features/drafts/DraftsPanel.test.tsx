@@ -110,8 +110,7 @@ describe("a project's drafts", () => {
     await userEvent.click(within(screen.getByTestId("picked")).getByRole("button", { name: "Add to a plan" }));
     const dialog = within(await screen.findByTestId("to-plan"));
     expect(dialog.getByText(/1 of these is still an idea/)).toBeInTheDocument();
-    await userEvent.type(await dialog.findByRole("combobox", { name: "Plan" }), "Lights");
-    expect(dialog.getByText("Starts a new plan: Lights")).toBeInTheDocument();
+    await userEvent.type(await dialog.findByRole("textbox", { name: "Plan" }), "Lights");
     await userEvent.click(dialog.getByRole("button", { name: "Add" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/drafts-to-plan", body: { drafts: ["la1p", "gl2w"], plan: "Lights" } }]); });
     await waitFor(() => { expect(screen.queryByTestId("picked")).toBeNull(); });

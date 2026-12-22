@@ -90,7 +90,7 @@ export const ItemToPlan = ({ projectId, planKey, item, copy, onClose }: Readonly
     <Dialog opened onClose={onClose} title={t(copy ? "manage.item.copy" : "manage.item.move")}>
       <Stack gap="md" data-testid="item-to-plan">
         <Text size="sm" fw={600}><InlineText text={item.title} /></Text>
-        <PlanPicker projectId={projectId} label={t("manage.item.plan")} value={to} onChange={setTo} />
+        <PlanPicker projectId={projectId} label={t("manage.item.plan")} value={to} onChange={setTo} except={planKey} />
         {sending.problem !== null && <StateView state={{ kind: "failed", message: sending.problem }} />}
         <Group justify="flex-end">
           <Button loading={sending.pending} disabled={to.trim() === ""} onClick={() => { sending.send({ projectId, planKey, item: item.id, to: to.trim(), copy }); }}>

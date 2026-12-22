@@ -472,8 +472,10 @@
     }
   },
   "pick": {
-    "placeholder": "Pick a plan, or name a new one",
-    "starts": "Starts a new plan: {{name}}"
+    "placeholder": "Pick a plan",
+    "name": "Name of the new plan",
+    "first": "There is no plan to choose from, so this starts a new one. Give it a name.",
+    "there": "A plan with this name is waiting already, so it goes into that one."
   },
   "edit": {
     "item": "Edit the item",
