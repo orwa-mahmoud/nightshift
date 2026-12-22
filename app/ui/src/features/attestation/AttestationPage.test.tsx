@@ -59,6 +59,8 @@ const keyOf = (keyId: string, overrides: Partial<RosterKey> = {}): RosterKey => 
   trustedByMe: false,
   trusted: false,
   mine: true,
+  label: "laptop",
+  here: false,
   grant: null,
   ...overrides,
 });
@@ -263,6 +265,18 @@ describe("the signatures page", () => {
     expect(theirs.queryByRole("button", { name: "Rotate key k2" })).toBeNull();
     expect(theirs.queryByRole("button", { name: "Revoke key k2" })).toBeNull();
     expect(theirs.getByText("Trusted through a key you trust")).toBeInTheDocument();
+  });
+
+  it("shows the person's own first key by its device's name, with no comparison they never made", async () => {
+    keys = [keyOf("k1", { label: "Study laptop", here: true, authorizedBy: null, trustedByMe: true, trusted: true }), keyOf("k2", { label: "Old laptop", authorizedBy: null })];
+    open();
+    const first = within(await keyCardOf("k1"));
+    expect(first.getByText("Study laptop")).toBeInTheDocument();
+    expect(first.getByText("Made on this device")).toBeInTheDocument();
+    expect(first.queryByText("You compared this fingerprint")).toBeNull();
+    expect(first.queryByTestId("authorized-by")).toBeNull();
+    // A key made elsewhere under the person's own name still says that nobody vouched for it.
+    expect(within(await keyCardOf("k2")).getByTestId("authorized-by")).toHaveTextContent("No trusted key authorized it");
   });
 
   it("tells a signature apart from the authority behind it, and flags a required action that does not verify", async () => {

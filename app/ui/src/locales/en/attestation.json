@@ -114,6 +114,7 @@
     "authorizedBy": "Authorized by key {{keyId}}",
     "recovery": "Added through recovery",
     "unauthorized": "No trusted key authorized it",
+    "here": "Made on this device",
     "trusted": "You compared this fingerprint",
     "untrusted": "Not compared by you",
     "grant": "May sign {{list}}",

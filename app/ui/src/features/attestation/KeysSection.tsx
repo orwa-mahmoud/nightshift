@@ -28,15 +28,16 @@ const usePersonKeyChange = (projectId: string) => {
 
 type AttestationT = TFunction<typeof NAMESPACES.attestation>;
 
-/** Who signed the roster entry that added the key: a key trusted then, a recovery, or nobody. */
-const authorizationOf = (t: AttestationT, authorizedBy: RosterKey["authorizedBy"]): string => {
-  if (authorizedBy === null) return t("keys.unauthorized");
+/** Who signed the roster entry that added the key: a key trusted then, a recovery, or nobody. A first key made on this device needs nobody's. */
+const authorizationOf = (t: AttestationT, { authorizedBy, here }: RosterKey): string | null => {
+  if (authorizedBy === null) return here ? null : t("keys.unauthorized");
   if (authorizedBy === "recovery") return t("keys.recovery");
   return t("keys.authorizedBy", { keyId: authorizedBy });
 };
 
-/** How the key is trusted: by the person directly, through another trusted key, or not at all. */
+/** How the key is trusted: made on this device, by the person directly, through another trusted key, or not at all. */
 const trustOf = (t: AttestationT, rosterKey: RosterKey): string => {
+  if (rosterKey.trustedByMe && rosterKey.here) return t("keys.here");
   if (rosterKey.trustedByMe) return t("keys.trusted");
   if (rosterKey.trusted) return t("keys.trustedThrough");
   return t("keys.untrusted");
@@ -47,8 +48,8 @@ const KeyCard = ({ rosterKey, onEdit }: Readonly<{ rosterKey: RosterKey; onEdit:
   const format = useFormat();
   const nameOf = useActionName();
   const live = isLive(rosterKey);
-  const { grant, authorizedBy } = rosterKey;
-  const authorization = authorizationOf(t, authorizedBy);
+  const { grant } = rosterKey;
+  const authorization = authorizationOf(t, rosterKey);
   return (
     <Paper
       p="sm"
@@ -66,6 +67,7 @@ const KeyCard = ({ rosterKey, onEdit }: Readonly<{ rosterKey: RosterKey; onEdit:
           <Text size="sm" fw={600}>
             {rosterKey.person}
           </Text>
+          {rosterKey.kind === "device" && <Text size="sm">{rosterKey.label}</Text>}
           <Badge variant="light">{t(`keys.kinds.${rosterKey.kind}`)}</Badge>
           <Badge variant="light" color={rosterKey.trusted ? "teal" : "gray"}>
             {trustOf(t, rosterKey)}
@@ -83,9 +85,11 @@ const KeyCard = ({ rosterKey, onEdit }: Readonly<{ rosterKey: RosterKey; onEdit:
           <Code>{rosterKey.fingerprint}</Code>
         </Stack>
         <Text size="xs">{t("keys.addedAt", { at: format.dateTime(rosterKey.addedAt) })}</Text>
-        <Text size="xs" data-testid="authorized-by">
-          {authorization}
-        </Text>
+        {authorization !== null && (
+          <Text size="xs" data-testid="authorized-by">
+            {authorization}
+          </Text>
+        )}
         {rosterKey.replacedBy !== null && <Text size="xs">{t("keys.replacedBy", { keyId: rosterKey.replacedBy })}</Text>}
         {grant !== null && (
           <Text size="xs">

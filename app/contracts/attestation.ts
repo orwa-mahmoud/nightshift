@@ -99,6 +99,10 @@ export interface RosterKey {
   readonly trusted: boolean;
   /** One of the person's own keys: the screens offer rotate and revoke only on these. */
   readonly mine: boolean;
+  /** The name it was registered under, such as the device's. */
+  readonly label: string;
+  /** Its private half is kept on this device. */
+  readonly here: boolean;
   /** For an agent's key: what it may sign and until when. */
   readonly grant: { readonly actions: readonly string[]; readonly until: string | null } | null;
 }

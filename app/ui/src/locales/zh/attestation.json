@@ -114,6 +114,7 @@
     "authorizedBy": "由密钥 {{keyId}} 授权",
     "recovery": "通过恢复添加",
     "unauthorized": "没有经过受信任密钥的授权",
+    "here": "在此设备上创建",
     "trusted": "你比对过这个指纹",
     "untrusted": "你尚未比对",
     "grant": "可以签名 {{list}}",

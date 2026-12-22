@@ -1106,6 +1106,8 @@ pub fn keys(ctx: &Context<'_>) -> Done<Value> {
     let store = trust(ctx)?;
     let read = read_roster(ctx, &store)?;
     let me = store.person.clone().unwrap_or_default();
+    let held = held(ctx)?;
+    let is_here = |k: &Key| held.iter().any(|h| h.key_id == k.key_id);
     let keys: Vec<Value> = read
         .roster
         .keys
@@ -1123,6 +1125,8 @@ pub fn keys(ctx: &Context<'_>) -> Done<Value> {
                 "trustedByMe": k.trusted_by_me,
                 "trusted": k.trusted_from.is_some(),
                 "mine": !me.is_empty() && k.person == me,
+                "label": k.label,
+                "here": is_here(k),
                 "grant": k.grant.as_ref().map(|g| json!({ "actions": g.actions, "until": g.until })),
             })
         })

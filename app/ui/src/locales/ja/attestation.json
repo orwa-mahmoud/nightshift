@@ -114,6 +114,7 @@
     "authorizedBy": "鍵 {{keyId}} が承認",
     "recovery": "復旧により追加",
     "unauthorized": "信頼している鍵による承認なし",
+    "here": "このデバイスで作成",
     "trusted": "このフィンガープリントは照合済み",
     "untrusted": "未照合",
     "grant": "{{list}} に署名できる",
