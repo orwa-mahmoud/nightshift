@@ -12,7 +12,7 @@ import { planPagePath } from "./paths";
 
 const PROJECT = projectIdField();
 const PLAN = { type: "string", description: "The plan's key, as its link and the look-ups give it." } as const;
-const NAME = { type: "string", description: "The name." } as const;
+const NAME = { type: "string", description: "Its name, which no other waiting plan has." } as const;
 
 /** What a click and a conversation do with a whole waiting plan, on any page. A page open on the plan follows it. */
 export const ManagePlanActions = () => {

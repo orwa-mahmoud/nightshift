@@ -6272,6 +6272,11 @@ fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere()
     std::fs::create_dir_all(project.join(".nightshift")).unwrap();
     std::fs::write(project.join(".nightshift/state-version"), "4\n").unwrap();
     plans::create(&project, &json!({ "name": "Evening work" })).expect("the plan starts");
+    // A second plan of that name is refused, never answered with the first one.
+    match plans::create(&project, &json!({ "name": "evening  Work" })) {
+        Err(PlansError::Refused(Some(why))) => assert!(why.contains("another name"), "{why}"),
+        other => panic!("it was taken for a new plan: {other:?}"),
+    }
     let made = |body: Value| edit(&project, "evening-work", &body).expect("the edit is made");
 
     let lamp = made(json!({ "op": "add", "title": "Light the lamp", "what": "Make it shine." }));

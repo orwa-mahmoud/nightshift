@@ -3,7 +3,8 @@ import type { PlanTemplate } from "@contracts/plans";
 import { useAction } from "@shared/catalog/context";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { PLAN_ACTIONS } from "./action-keys";
 import { NewPlanDialog } from "./NewPlanDialog";
@@ -30,6 +31,9 @@ const start = (contracts: readonly PlanTemplate[]) => {
 };
 
 describe("NewPlanDialog", () => {
+  beforeEach(() => { stubFetch(() => Response.json({ plans: [{ key: "harbor-walk", name: "Harbor walk", items: [] }] })); });
+  afterEach(() => vi.unstubAllGlobals());
+
   it("starts with an agent on what is picked, and asks nothing of a catalog with one entry", async () => {
     const { onStart } = start(CONTRACTS);
     const dialog = await screen.findByTestId("new-plan-dialog");
@@ -48,5 +52,14 @@ describe("NewPlanDialog", () => {
     await userEvent.type(within(dialog).getByRole("textbox", { name: "Name of the plan" }), " Tide lights {Enter}");
     await waitFor(() => { expect(onCreated).toHaveBeenCalledWith("tide-lights"); });
     expect(made).toHaveBeenCalledWith({ projectId: "p1", name: "Tide lights" });
+  });
+
+  it("does not take a waiting plan's name for a new one", async () => {
+    const { made } = start(ITEMS);
+    const dialog = await screen.findByTestId("new-plan-dialog");
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "Name of the plan" }), "harbor Walk{Enter}");
+    expect(await within(dialog).findByText("A plan with this name is waiting already. Give this one another name.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Create the plan" })).toBeDisabled();
+    expect(made).not.toHaveBeenCalled();
   });
 });

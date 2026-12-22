@@ -536,7 +536,7 @@ fn in_catalog(site: &nightshift_infra::site::Site, field: &str, key: &str) -> Re
 /// request names by their keys, each left out the one in use.
 ///
 /// # Errors
-/// The request is not one, no plugin, or the verb refused.
+/// The request is not one, a waiting plan has that name, no plugin, or the verb refused.
 pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
     let f = object(body, &["name", "contract", "itemTemplate", "profile"])?;
     let name = line(f.get("name").ok_or(PlansError::Invalid)?)?
@@ -546,6 +546,11 @@ pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
         return Err(PlansError::Invalid);
     }
     let site = site(project)?;
+    if nightshift_infra::plans::titled(&site, &name).is_some() {
+        return Err(PlansError::Refused(Some(format!(
+            "a plan called {name} is waiting already; open that one, or give the new one another name"
+        ))));
+    }
     let mut args = base("plan-new", project);
     args.extend(["--name".to_owned(), name.clone()]);
     for (field, flag) in [

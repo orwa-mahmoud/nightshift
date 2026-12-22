@@ -17,24 +17,28 @@ describe("a waiting plan's own menu", () => {
 
   const show = () => {
     const sent: unknown[] = [];
-    stubFetch(({ url, body }) => {
+    stubFetch(({ url, body, method }) => {
+      if (method === "GET") return Response.json({ plans: [PLAN, { ...PLAN, key: "bright-house", name: "Bright house" }] });
       sent.push({ url, body });
       const { op } = body as { op: string };
-      return Response.json({ planKey: op === "delete" ? null : "bright-house", drafts: [] });
+      return Response.json({ planKey: op === "delete" ? null : "bright-garden", drafts: [] });
     });
     const router = createMemoryRouter([{ path: "*", element: <><ManagePlanActions /><ManagePlan projectId="p1" plan={PLAN} /></> }], { initialEntries: [planPagePath("p1", "later")] });
     renderWithProviders(<RouterProvider router={router} />);
     return { sent, router };
   };
 
-  it("renames the plan, and its page follows it", async () => {
+  it("renames the plan to a name no other one has, and its page follows it", async () => {
     const { sent, router } = show();
     fireEvent.click(await screen.findByRole("button", { name: "Rename" }));
     const form = within(await screen.findByTestId("rename-plan"));
-    fireEvent.change(form.getByRole("textbox", { name: "Name" }), { target: { value: "Bright house" } });
+    fireEvent.change(form.getByRole("textbox", { name: "Name" }), { target: { value: "bright  House" } });
+    expect(await form.findByText("A plan with this name is waiting already. Give this one another name.")).toBeInTheDocument();
+    expect(form.getByRole("button", { name: "Rename" })).toBeDisabled();
+    fireEvent.change(form.getByRole("textbox", { name: "Name" }), { target: { value: "Bright garden" } });
     fireEvent.click(form.getByRole("button", { name: "Rename" }));
-    await waitFor(() => { expect(router.state.location.pathname).toBe(planPagePath("p1", "bright-house")); });
-    expect(sent).toEqual([{ url: "/api/projects/p1/plans/later/manage", body: { op: "rename", name: "Bright house" } }]);
+    await waitFor(() => { expect(router.state.location.pathname).toBe(planPagePath("p1", "bright-garden")); });
+    expect(sent).toEqual([{ url: "/api/projects/p1/plans/later/manage", body: { op: "rename", name: "Bright garden" } }]);
   });
 
   it("names the open items before it deletes, and keeps them as drafts unless told not to", async () => {

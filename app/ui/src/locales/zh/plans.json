@@ -451,7 +451,8 @@
       "profile": "配置方案",
       "contract": "计划约定",
       "items": "计划条目模板",
-      "missing": "这个配置方案指定的模板不在目录中，因此计划会使用另一个模板。"
+      "missing": "这个配置方案指定的模板不在目录中，因此计划会使用另一个模板。",
+      "unread": "无法读取计划约定和计划条目模板，因此新计划会使用当前启用的那些。"
     },
     "picks": "请用计划约定 {{contract}} 和计划条目模板 {{itemTemplate}} 开始：把它们作为 --contract 和 --item-template 传给 ns plan-new。",
     "pickedProfile": "并使用配置方案 {{profile}}：把它作为 --profile 传给 ns plan-new。",
@@ -485,7 +486,8 @@
     "placeholder": "选择一个计划",
     "name": "新计划的名称",
     "first": "没有可选的计划，因此会新建一个。请为它命名。",
-    "there": "已有同名的计划在等待，因此会加入该计划。"
+    "there": "已有同名的计划在等待，因此会加入该计划。",
+    "taken": "已有同名的计划在等待。请给这个计划换一个名称。"
   },
   "edit": {
     "item": "编辑条目",

@@ -14,6 +14,7 @@ const PROJECT = "p1";
 /** What the app sent to start a conversation, in order. */
 let sent: unknown[];
 let refused: boolean;
+let templatesFail: boolean;
 
 const openWindow = async () => {
   renderWithProviders(<MemoryRouter><PlansPanel projectId={PROJECT} /></MemoryRouter>);
@@ -25,6 +26,7 @@ describe("the New plan window of a project", () => {
   beforeEach(() => {
     sent = [];
     refused = false;
+    templatesFail = false;
     stubFetch(({ url, method, body }) => {
       if (url.startsWith(CHAT_PATHS.sessions)) {
         if (method !== "POST") return Response.json({ hosts: ["claude"], sessions: [] });
@@ -32,7 +34,7 @@ describe("the New plan window of a project", () => {
         return refused ? Response.json({ error: ERROR_CODES.internal }, { status: HTTP_STATUS.internalError }) : Response.json({ id: "s1" });
       }
       if (url.endsWith("/plans")) return Response.json({ plans: [] });
-      if (url.endsWith("/contract-templates")) return Response.json({ contracts: [], items: [], profiles: [] });
+      if (url.endsWith("/contract-templates")) return templatesFail ? Response.json({ error: ERROR_CODES.internal }, { status: HTTP_STATUS.internalError }) : Response.json({ contracts: [], items: [], profiles: [] });
       if (url.endsWith("/api/agents")) return Response.json(overviewOf(["claude"]));
       if (url.endsWith("/api/agents/claude")) return Response.json(agentOf("claude"));
       return Response.json({});
@@ -54,6 +56,12 @@ describe("the New plan window of a project", () => {
     await waitFor(() => { expect(sent).toEqual([{ host: "claude", purpose: "plan", projectId: PROJECT }, { text: expect.stringMatching(skill) as string }]); });
     expect(sent[1]).toEqual({ text: expect.stringContaining("5") as string });
     await waitFor(() => { expect(screen.queryByTestId("new-plan-dialog")).toBeNull(); });
+  });
+
+  it("says that there is nothing to pick a plan's contract from when the catalogs cannot be read", async () => {
+    templatesFail = true;
+    const dialog = await openWindow();
+    expect(await dialog.findByText(/could not be read, so a new plan takes the ones in use/)).toBeInTheDocument();
   });
 
   it("keeps the window open with the reason when the conversation does not start", async () => {

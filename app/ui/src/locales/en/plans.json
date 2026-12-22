@@ -452,7 +452,8 @@
       "profile": "Profile",
       "contract": "Plan contract",
       "items": "Plan item template",
-      "missing": "This profile names a template that is not in the catalog, so the plan takes another."
+      "missing": "This profile names a template that is not in the catalog, so the plan takes another.",
+      "unread": "The plan contracts and plan item templates could not be read, so a new plan takes the ones in use."
     },
     "picks": "Start it with the plan contract {{contract}} and the plan item template {{itemTemplate}}: pass them to ns plan-new as --contract and --item-template.",
     "pickedProfile": "With the profile {{profile}}: pass it to ns plan-new as --profile.",
@@ -486,7 +487,8 @@
     "placeholder": "Pick a plan",
     "name": "Name of the new plan",
     "first": "There is no plan to choose from, so this starts a new one. Give it a name.",
-    "there": "A plan with this name is waiting already, so it goes into that one."
+    "there": "A plan with this name is waiting already, so it goes into that one.",
+    "taken": "A plan with this name is waiting already. Give this one another name."
   },
   "edit": {
     "item": "Edit the item",

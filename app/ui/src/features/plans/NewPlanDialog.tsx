@@ -3,6 +3,7 @@ import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Group, NumberInput, Paper, SegmentedControl, Select, Stack, Text, TextInput } from "@mantine/core";
 import { isRecord } from "@shared/catalog/arguments";
 import { useActionClick } from "@shared/catalog/use-action-click";
+import { useNameTaken } from "@shared/plans/use-plans";
 import { Dialog } from "@shared/ui/Dialog";
 import { StateView } from "@shared/ui/StateView";
 import { IconMessages, IconSparkles } from "@tabler/icons-react";
@@ -65,7 +66,7 @@ const FindWay = ({ about, busy, failure, onFind }: Readonly<{ about: string; bus
           />
           {failure !== null && <StateView state={{ kind: "failed", message: failure }} />}
           <Group align="flex-end" gap="xs">
-            <NumberInput style={{ flex: 1 }} label={t("new.find.hours")} value={hours ?? ""} onChange={(value) => { setHours(typeof value === "number" ? value : null); }} min={1} allowDecimal={false} allowNegative={false} />
+            <NumberInput style={{ flex: 1 }} label={t("new.find.hours")} required value={hours ?? ""} onChange={(value) => { setHours(typeof value === "number" ? value : null); }} min={1} allowDecimal={false} allowNegative={false} />
             <Button type="submit" variant="light" leftSection={<IconSparkles size={16} />} loading={busy} disabled={hours === null}>
               {t("new.find.go")}
             </Button>
@@ -82,12 +83,14 @@ const FindWay = ({ about, busy, failure, onFind }: Readonly<{ about: string; bus
  * template in use; a catalog with more than one entry offers the others. Choosing a profile chooses
  * the contract and item template it picks, which can still be changed.
  */
-export const NewPlanDialog = ({ projectId, onClose, contracts, items, profiles = [], onStart, onFind, onCreated, busy, failure }: Readonly<{
+export const NewPlanDialog = ({ projectId, onClose, contracts, items, profiles = [], onReadAgain, onStart, onFind, onCreated, busy, failure }: Readonly<{
   projectId: string;
   onClose: () => void;
   contracts: readonly PlanTemplate[];
   items: readonly PlanTemplate[];
   profiles?: readonly PlanProfile[];
+  /** Reads the catalogs again; given when they could not be read, so there is nothing to pick from. */
+  onReadAgain?: (() => void) | undefined;
   /** Plan with an agent; null when every catalog has one entry, so there was nothing to pick. */
   onStart: (picks: PlanPicks | null) => void;
   /** Have an agent find the work. */
@@ -103,17 +106,18 @@ export const NewPlanDialog = ({ projectId, onClose, contracts, items, profiles =
   /** Whether the conversation asked for is the one that finds the work. */
   const [finding, setFinding] = useState(false);
   const creating = useActionClick(PLAN_ACTIONS.create, (made) => { if (isRecord(made)) onCreated(String(made.planKey)); });
+  const taken = useNameTaken(projectId, name) && !creating.pending;
   const projectProfile = inUse(profiles);
   const firstProfile = profiles.find((entry) => entry.key === projectProfile);
-  const [profile, setProfile] = useState(projectProfile);
-  const [contract, setContract] = useState(() => held(contracts, firstProfile?.contract ?? null, inUse(contracts)));
-  const [itemTemplate, setItemTemplate] = useState(() => held(items, firstProfile?.itemTemplate ?? null, inUse(items)));
+  // What the person picked; until then, what the catalogs have in use, which may be read after the window opened.
+  const [picked, setPicked] = useState<{ readonly profile?: string; readonly contract?: string; readonly itemTemplate?: string }>({});
+  const profile = picked.profile ?? projectProfile;
+  const contract = picked.contract ?? held(contracts, firstProfile?.contract ?? null, inUse(contracts));
+  const itemTemplate = picked.itemTemplate ?? held(items, firstProfile?.itemTemplate ?? null, inUse(items));
   const choices = (all: readonly { key: string; title: string }[]) => all.map((entry) => ({ value: entry.key, label: entry.title }));
   const chooseProfile = (key: string) => {
-    setProfile(key);
-    const picked = profiles.find((entry) => entry.key === key);
-    setContract((now) => held(contracts, picked?.contract ?? null, now));
-    setItemTemplate((now) => held(items, picked?.itemTemplate ?? null, now));
+    const next = profiles.find((entry) => entry.key === key);
+    setPicked({ profile: key, contract: held(contracts, next?.contract ?? null, contract), itemTemplate: held(items, next?.itemTemplate ?? null, itemTemplate) });
   };
   const chosen = profiles.find((entry) => entry.key === profile);
   const lacks = (all: readonly PlanTemplate[], wanted: string | null | undefined) => wanted != null && !all.some((entry) => entry.key === wanted);
@@ -124,14 +128,15 @@ export const NewPlanDialog = ({ projectId, onClose, contracts, items, profiles =
   return (
     <Dialog opened onClose={onClose} title={t("new.choose.title")} radius="lg">
       <Stack gap="md" data-testid="new-plan-dialog">
+        {onReadAgain !== undefined && <StateView state={{ kind: "failed", message: t("new.choose.unread"), onRetry: onReadAgain }} />}
         {profiles.length > 1 && (
-          <Select label={t("new.choose.profile")} data={choices(profiles)} value={profile} onChange={(value) => { chooseProfile(value ?? projectProfile); }} allowDeselect={false} />
+          <Select label={t("new.choose.profile")} data={choices(profiles)} value={profile} onChange={(value) => { if (value !== null) chooseProfile(value); }} allowDeselect={false} />
         )}
         {contracts.length > 1 && (
-          <Select label={t("new.choose.contract")} data={choices(contracts)} value={contract} onChange={(value) => { setContract(value ?? inUse(contracts)); }} allowDeselect={false} />
+          <Select label={t("new.choose.contract")} data={choices(contracts)} value={contract} onChange={(value) => { if (value !== null) setPicked({ ...picked, contract: value }); }} allowDeselect={false} />
         )}
         {items.length > 1 && (
-          <Select label={t("new.choose.items")} data={choices(items)} value={itemTemplate} onChange={(value) => { setItemTemplate(value ?? inUse(items)); }} allowDeselect={false} />
+          <Select label={t("new.choose.items")} data={choices(items)} value={itemTemplate} onChange={(value) => { if (value !== null) setPicked({ ...picked, itemTemplate: value }); }} allowDeselect={false} />
         )}
         {missing && (
           <Alert color="orange" variant="light" data-testid="template-missing">
@@ -147,13 +152,15 @@ export const NewPlanDialog = ({ projectId, onClose, contracts, items, profiles =
           </Group>
         </Way>
         <Way title={t("new.hand.title")} about={t("new.hand.about")}>
-          <form onSubmit={(event) => { event.preventDefault(); if (name.trim() !== "") create(); }}>
-            <Group align="flex-end" gap="xs">
-              <TextInput style={{ flex: 1 }} label={t("new.hand.name")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} dir="auto" />
-              <Button type="submit" variant="light" loading={creating.pending} disabled={name.trim() === ""}>
-                {t("new.hand.go")}
-              </Button>
-            </Group>
+          <form onSubmit={(event) => { event.preventDefault(); if (name.trim() !== "" && !taken) create(); }}>
+            <Stack gap="sm">
+              <TextInput label={t("new.hand.name")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} error={taken ? t("pick.taken") : undefined} required dir="auto" data-autofocus />
+              <Group justify="flex-end">
+                <Button type="submit" variant="light" loading={creating.pending} disabled={name.trim() === "" || taken}>
+                  {t("new.hand.go")}
+                </Button>
+              </Group>
+            </Stack>
           </form>
           {creating.problem !== null && <StateView state={{ kind: "failed", message: creating.problem }} />}
         </Way>

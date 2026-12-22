@@ -3,6 +3,7 @@ import { type OptionsFilter, Select, Skeleton, Stack, TextInput } from "@mantine
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { QueryState } from "../ui/QueryState";
+import { readAlike } from "./plan-name";
 import { usePlans } from "./use-plans";
 
 /** The line of the list that starts a new plan; every plan that waits has a key. */
@@ -14,11 +15,6 @@ const withNewPlan: OptionsFilter = ({ options, search }) => {
   const sought = search.trim().toLowerCase();
   return options.filter((option) => "value" in option && (option.value === NEW_PLAN || option.label.toLowerCase().includes(sought)));
 };
-
-const spaced = (name: string): string => name.trim().split(/\s+/).join(" ");
-
-/** Whether two names are one plan's, as the core compares them: whatever their case, their spaces and the way their accents were typed. */
-const readAlike = (left: string, right: string): boolean => spaced(left).localeCompare(spaced(right), undefined, { sensitivity: "accent" }) === 0;
 
 /**
  * The plan something joins, by its name: one that waits, picked from the list, or a new one, which is

@@ -5,6 +5,7 @@ import { Button, Checkbox, Group, List, Stack, Text, TextInput } from "@mantine/
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { InlineText } from "@shared/markdown/InlineText";
 import { PlanPicker } from "@shared/plans/PlanPicker";
+import { useNameTaken } from "@shared/plans/use-plans";
 import { Dialog } from "@shared/ui/Dialog";
 import { PageAction } from "@shared/ui/PageActions";
 import { StateView } from "@shared/ui/StateView";
@@ -19,15 +20,18 @@ const NameDialog = ({ projectId, plan, op, onClose }: Readonly<{ projectId: stri
   const [name, setName] = useState(op === "rename" ? plan.name : t("manage.copyOf", { name: plan.name }));
   const naming = useActionClick(op === "rename" ? PLAN_ACTIONS.rename : PLAN_ACTIONS.duplicate, onClose);
   const wanted = name.trim();
+  // The plan may keep its own name; its copy may not take it.
+  const taken = useNameTaken(projectId, wanted, op === "rename" ? plan.key : undefined) && !naming.pending;
+  const isSame = op === "rename" && wanted === plan.name;
   return (
     <Dialog opened onClose={onClose} title={t(`manage.${op}.title`)}>
-      <form onSubmit={(event) => { event.preventDefault(); naming.send({ projectId, planKey: plan.key, name: wanted }); }}>
+      <form onSubmit={(event) => { event.preventDefault(); if (!taken) naming.send({ projectId, planKey: plan.key, name: wanted }); }}>
         <Stack gap="md" data-testid={`${op}-plan`}>
           <Text size="sm" c="dimmed">{t(`manage.${op}.about`)}</Text>
-          <TextInput label={t("manage.name")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} dir="auto" data-autofocus />
+          <TextInput label={t("manage.name")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} error={taken ? t("pick.taken") : undefined} required dir="auto" data-autofocus />
           {naming.problem !== null && <StateView state={{ kind: "failed", message: naming.problem }} />}
           <Group justify="flex-end">
-            <Button type="submit" loading={naming.pending} disabled={wanted === "" || wanted === plan.name}>{t(`manage.${op}.label`)}</Button>
+            <Button type="submit" loading={naming.pending} disabled={wanted === "" || isSame || taken}>{t(`manage.${op}.label`)}</Button>
           </Group>
         </Stack>
       </form>
@@ -88,16 +92,18 @@ export const ItemToPlan = ({ projectId, planKey, item, copy, onClose }: Readonly
   const sending = useActionClick(PLAN_ACTIONS.itemToPlan, onClose);
   return (
     <Dialog opened onClose={onClose} title={t(copy ? "manage.item.copy" : "manage.item.move")}>
-      <Stack gap="md" data-testid="item-to-plan">
-        <Text size="sm" fw={600}><InlineText text={item.title} /></Text>
-        <PlanPicker projectId={projectId} label={t("manage.item.plan")} value={to} onChange={setTo} except={planKey} />
-        {sending.problem !== null && <StateView state={{ kind: "failed", message: sending.problem }} />}
-        <Group justify="flex-end">
-          <Button loading={sending.pending} disabled={to.trim() === ""} onClick={() => { sending.send({ projectId, planKey, item: item.id, to: to.trim(), copy }); }}>
-            {t(copy ? "manage.item.doCopy" : "manage.item.doMove")}
-          </Button>
-        </Group>
-      </Stack>
+      <form onSubmit={(event) => { event.preventDefault(); if (to.trim() !== "") sending.send({ projectId, planKey, item: item.id, to: to.trim(), copy }); }}>
+        <Stack gap="md" data-testid="item-to-plan">
+          <Text size="sm" fw={600}><InlineText text={item.title} /></Text>
+          <PlanPicker projectId={projectId} label={t("manage.item.plan")} value={to} onChange={setTo} except={planKey} />
+          {sending.problem !== null && <StateView state={{ kind: "failed", message: sending.problem }} />}
+          <Group justify="flex-end">
+            <Button type="submit" loading={sending.pending} disabled={to.trim() === ""}>
+              {t(copy ? "manage.item.doCopy" : "manage.item.doMove")}
+            </Button>
+          </Group>
+        </Stack>
+      </form>
     </Dialog>
   );
 };
