@@ -152,6 +152,25 @@ describe("a conversation as it happened", () => {
     expect(screen.getByText("The agent stopped before it finished this reply.")).toBeInTheDocument();
   });
 
+  it("draws no command as running once its turn is over, and one that a message was sent into as running", () => {
+    const call = (seq: number, id: string, turn = 1): KeptEvent => kept(seq, { kind: "tool-call", id, name: "Bash", input: { command: "sleep 90" } }, turn);
+    const said = (seq: number, turn: number): KeptEvent => kept(seq, { kind: "message", role: "user", text: "Go." }, turn);
+    const runningIn = (events: readonly KeptEvent[]): string[] =>
+      threadOf(events).flatMap((item) => (item.kind === "agent" ? item.tools.filter((tool) => tool.running).map((tool) => tool.id) : []));
+    const sentInto = [said(1, 1), call(2, "t1"), said(3, 2)];
+    expect(runningIn(sentInto)).toEqual(["t1"]);
+    const over: readonly ChatEvent[] = [{ kind: "interrupted", text: "" }, { kind: "turn-end", isError: false, text: "" }];
+    for (const end of over) {
+      const ended = [...sentInto, kept(4, end, 2)];
+      expect(runningIn(ended)).toEqual([]);
+      // The next turn's command runs again.
+      expect(runningIn([...ended, said(5, 3), call(6, "t2", 3)])).toEqual(["t2"]);
+    }
+    renderWithProviders(<Thread items={threadOf([...sentInto, kept(4, { kind: "interrupted", text: "" }, 2)])} host="claude" showTools />);
+    expect(screen.getByTestId("tool-call")).toHaveAttribute("data-state", "unknown");
+    expect(screen.queryByTestId("tool-running")).toBeNull();
+  });
+
   it("says how to sign the agent in when it refused the turn for that, in place of the agent's own error", async () => {
     stubFetch(({ url }) => Response.json(url === "/api/agents" ? overviewOf(["claude"]) : agentOf("claude", [], { signInCommand: "claude auth login" })));
     const refused = [

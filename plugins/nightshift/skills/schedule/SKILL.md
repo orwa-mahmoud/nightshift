@@ -75,3 +75,12 @@ earlier version may call a command that is gone: Doctor names it, with what to w
 
 For a cadence kept as a record of its own, `ns schedule add --plan "<name>"` (or `--prompt`, `--clean`) with
 its `--help`; `ns schedule list` shows them and their past runs.
+
+**Run one now.** There is no command for it: do what the schedule does, and record the run. `ns schedule show
+<id>` says what that is, and `ns schedule list --schedule <id>` whether its last run is still going; ask before
+starting a second one beside it. For a plan, start the plan with Start, then
+`ns schedule add --schedule <id> --shift <shift>`. For a prompt, `ns schedule add --schedule <id>` first, do
+the prompt in the schedule's project, then `ns schedule change --start <run> --outcome done --ended <UTC time>`,
+or `failed`. For a cleanup, run `ns clean` with the schedule's own `--preview` or `--apply` and record it with
+`--outcome done`. A schedule of the owner's own, in no project, needs `--scope person` on each. The schedule
+keeps its next time.

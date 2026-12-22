@@ -23,23 +23,23 @@ const ICONS: Readonly<Record<ToolKind, typeof IconTool>> = {
 
 const DIFF_COLOURS = { "+": "var(--mantine-color-teal-light)", "-": "var(--mantine-color-red-light)", " ": "transparent" } as const;
 
-/** Where a call stands: still running, ended with an error, or done. */
-const stateOf = (call: ToolCall): "running" | "failed" | "done" => {
-  if (call.result === null) return "running";
+/** Where a call stands: still running, cut off before its result came, ended with an error, or done. */
+const stateOf = (call: ToolCall): "running" | "unknown" | "failed" | "done" => {
+  if (call.running) return "running";
+  if (call.result === null) return "unknown";
   return call.result.isError ? "failed" : "done";
 };
 
-/** How long a call has run, or took. */
+/** How long a running call has run. */
 const elapsedOf = (call: ToolCall, now: number): number => {
   const from = Date.parse(call.at);
-  const to = call.result === null ? now : Date.parse(call.result.at);
-  return Number.isFinite(from) && Number.isFinite(to) ? Math.max(0, Math.round((to - from) / SECOND_MS)) : 0;
+  return Number.isFinite(from) ? Math.max(0, Math.round((now - from) / SECOND_MS)) : 0;
 };
 
-/** A call's state in a few characters: running with its time, failed, or nothing when it ended well. */
+/** A call's state in a few characters: running with its time, no result, failed, or nothing when it ended well. */
 const Standing = ({ call, now }: Readonly<{ call: ToolCall; now: number }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
-  if (call.result === null) {
+  if (call.running) {
     return (
       <Group gap={4} wrap="nowrap" data-testid="tool-running">
         <Loader size={10} />
@@ -47,6 +47,13 @@ const Standing = ({ call, now }: Readonly<{ call: ToolCall; now: number }>) => {
           {t("tools.running", { time: clockOf(elapsedOf(call, now)) })}
         </Text>
       </Group>
+    );
+  }
+  if (call.result === null) {
+    return (
+      <Text size="xs" c="dimmed" style={{ flex: "none" }}>
+        {t("tools.noResult")}
+      </Text>
     );
   }
   if (call.result.isError) {
@@ -189,7 +196,7 @@ const Call = ({ call, now }: Readonly<{ call: ToolCall; now: number }>) => {
  */
 export const ToolCalls = ({ tools }: Readonly<{ tools: readonly ToolCall[] }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
-  const running = tools.findLast((call) => call.result === null);
+  const running = tools.findLast((call) => call.running);
   const now = useNow(running !== undefined);
   const [first] = tools;
   if (first === undefined) return null;

@@ -203,6 +203,7 @@
   "runsOn": "エージェントとモデル: {{seat}}",
   "tools": {
     "running": "実行中 {{time}}",
+    "noResult": "結果なし",
     "failed": "失敗",
     "searched": "検索語",
     "show": "ツール呼び出しを表示",

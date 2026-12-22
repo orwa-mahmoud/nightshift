@@ -14,7 +14,7 @@ use tiny_http::Request;
 
 use crate::Shared;
 use nightshift_application::app::contract::value;
-use nightshift_application::app::{projects, shifts, timeline};
+use nightshift_application::app::{projects, settings, shifts, timeline};
 
 /// How long the watcher gathers changes before it tells the screens, so one burst is one event.
 const CHANGE_BATCH: Duration = Duration::from_millis(150);
@@ -133,6 +133,18 @@ fn reload_schedules(shared: &Shared) {
     schedules_changed(shared);
 }
 
+/// Tell the screens when a character, a choice of one or a skill library changed: the app keeps
+/// them in its own store, which `ns character` writes too.
+fn look_at_characters(shared: &Shared) {
+    match shared.characters.look_again() {
+        Ok(true) => shared
+            .events
+            .publish(&json!({ "type": value("EVENT_TYPES", "charactersChanged"), "at": now() })),
+        Ok(false) => {}
+        Err(e) => eprintln!("ns ui: reading the characters again failed: {e:?}"),
+    }
+}
+
 /// The person's own schedules folder, which no project's records hold.
 fn person_schedules() -> Option<PathBuf> {
     let table = nightshift_infra::layout_table().ok()?;
@@ -220,6 +232,8 @@ struct Watched {
     fingerprint: String,
     list_folder: Option<PathBuf>,
     person: Option<PathBuf>,
+    /// The folder of the app's store.
+    app: Option<PathBuf>,
 }
 
 fn real(path: &Path) -> PathBuf {
@@ -253,8 +267,8 @@ fn read_projects(w: &mut Watched) -> bool {
     changed
 }
 
-/// Every folder the watcher watches: the project list's, each project's record folders, and the
-/// person's schedules and their starts.
+/// Every folder the watcher watches: the project list's, the app's store's, each project's record
+/// folders, and the person's schedules and their starts.
 fn folders(w: &Watched) -> BTreeSet<PathBuf> {
     let mut all: BTreeSet<PathBuf> = w
         .ready
@@ -262,6 +276,7 @@ fn folders(w: &Watched) -> BTreeSet<PathBuf> {
         .flat_map(|(_, state)| nightshift_application::app::records::record_folders(state))
         .collect();
     all.extend(w.list_folder.clone());
+    all.extend(w.app.clone());
     if let Some(person) = &w.person {
         all.insert(person.clone());
         all.extend(
@@ -334,8 +349,8 @@ fn project_changes(
 }
 
 /// Follow the project list and each ready project's records through the system's file
-/// notifications, and send a `projects-changed`, `records-changed`, `timeline` or
-/// `schedules-changed` event for each change. The folders are watched when this returns, so a
+/// notifications, and send a `projects-changed`, `records-changed`, `timeline`,
+/// `schedules-changed` or `characters-changed` event for each change. The folders are watched when this returns, so a
 /// screen that connects afterwards hears of every change made from then on.
 pub fn watch_projects(shared: Arc<Shared>) {
     if let Some(following) = Following::start() {
@@ -400,6 +415,7 @@ impl Following {
             fingerprint: String::new(),
             list_folder: list_folder.as_deref().map(real),
             person,
+            app: settings::folder().ok().map(|f| real(&f)),
         };
         read_projects(&mut list);
         let folders = folders(&list);
@@ -443,6 +459,9 @@ impl Following {
                 .is_some_and(|person| changed.iter().any(|p| p.starts_with(person)))
             {
                 reload_schedules(shared);
+            }
+            if list.app.is_some() && changed.iter().any(|p| p.parent() == list.app.as_deref()) {
+                look_at_characters(shared);
             }
             for (p, state) in &list.ready {
                 project_changes(

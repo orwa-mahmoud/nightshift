@@ -1,8 +1,9 @@
 //! Schedules while the app is open: each ready project's schedules and the person's own, read from
 //! their records, run by one timer thread at their due times, and changed through the plugin's
-//! `ns schedule`, so the records keep one writer. Nothing is registered with the operating system;
-//! closing the app stops every timer and every scheduled prompt, while a plan's shift goes on under
-//! its own watchman.
+//! `ns schedule`, so the records keep one writer. Nothing is registered with the operating system:
+//! no schedule comes due while the app is closed. A prompt at work when the app ends goes no
+//! further than the command in its agent's hands, and the next start records it as stopped; a
+//! plan's shift goes on under its own watchman.
 
 mod request;
 mod wanted;
@@ -259,8 +260,11 @@ pub struct PromptSession {
     pub session_id: String,
     /// Says once how the prompt ended, by outcome key: `done`, `failed` or `stopped`.
     pub finished: std::sync::mpsc::Receiver<&'static str>,
-    pub stop: Arc<dyn Fn() + Send + Sync>,
+    pub stop: Stop,
 }
+
+/// What stops a scheduled prompt.
+type Stop = Arc<dyn Fn() + Send + Sync>;
 
 /// What starts a schedule's work.
 pub trait Launcher: Send + Sync {
@@ -271,20 +275,15 @@ pub trait Launcher: Send + Sync {
     fn start_prompt(&self, s: &Schedule) -> Result<PromptSession, String>;
 }
 
-struct Running {
-    start_id: String,
-    stop: Arc<dyn Fn() + Send + Sync>,
-}
-
 #[derive(Default)]
 struct Inner {
     schedules: Vec<Schedule>,
     problems: Vec<(String, String)>,
     due: BTreeMap<String, i64>,
     fingerprints: BTreeMap<String, String>,
-    running: BTreeMap<String, Running>,
+    /// The prompts at work, each by its schedule's key.
+    running: BTreeMap<String, Stop>,
     queued: BTreeSet<String>,
-    stopped: bool,
 }
 
 /// The app's timer for every schedule.
@@ -377,9 +376,6 @@ impl Scheduler {
         let (me, turn) = (Arc::clone(self), turn.to_path_buf());
         std::thread::spawn(move || loop {
             std::thread::sleep(TICK);
-            if me.lock().stopped {
-                return;
-            }
             if mine.is_none() {
                 mine = take_turn(&turn);
                 if mine.is_none() {
@@ -505,9 +501,6 @@ impl Scheduler {
 
     /// Read the records again: a changed schedule gets a new due time, a removed one loses it.
     pub fn reload(&self) {
-        if self.lock().stopped {
-            return;
-        }
         let (schedules, problems) = listing();
         let mut inner = self.lock();
         let keys: BTreeSet<String> = schedules.iter().map(key).collect();
@@ -584,24 +577,6 @@ impl Scheduler {
         Ok(())
     }
 
-    /// Stop the timer and every scheduled prompt, each recorded as stopped.
-    pub fn stop(&self) {
-        let stopping: Vec<(String, Running)> = {
-            let mut inner = self.lock();
-            inner.stopped = true;
-            std::mem::take(&mut inner.running).into_iter().collect()
-        };
-        let schedules = self.lock().schedules.clone();
-        for (k, prompt) in stopping {
-            (prompt.stop)();
-            if let Some(s) = schedules.iter().find(|s| key(s) == k) {
-                if let Err(e) = finish_start(s, &prompt.start_id, now(), "stopped") {
-                    eprintln!("ns ui: recording the stop of {} failed: {e:?}", s.id);
-                }
-            }
-        }
-    }
-
     fn fire(self: &Arc<Self>, s: &Schedule) {
         let k = key(s);
         let started = now();
@@ -620,13 +595,7 @@ impl Scheduler {
             return;
         };
         let PromptSession { finished, stop, .. } = prompt;
-        self.lock().running.insert(
-            k.clone(),
-            Running {
-                start_id: start_id.clone(),
-                stop,
-            },
-        );
+        self.lock().running.insert(k.clone(), stop);
         let me = Arc::clone(self);
         let s = s.clone();
         std::thread::spawn(move || me.see_through(&s, &k, &start_id, &finished));
@@ -692,7 +661,7 @@ impl Scheduler {
         let ended = match limit {
             Some(l) => finished.recv_timeout(l).unwrap_or_else(|_| {
                 // The stop runs after the lock is let go: it waits for the agent to exit.
-                let stop = self.lock().running.get(k).map(|r| Arc::clone(&r.stop));
+                let stop = self.lock().running.get(k).cloned();
                 if let Some(stop) = stop {
                     stop();
                 }
@@ -700,10 +669,7 @@ impl Scheduler {
             }),
             None => finished.recv().unwrap_or("stopped"),
         };
-        // A prompt that `stop` already recorded has left the running list.
-        if self.lock().running.remove(k).is_none() {
-            return;
-        }
+        self.lock().running.remove(k);
         if let Err(e) = finish_start(s, start_id, now(), ended) {
             eprintln!("ns ui: recording the end of {} failed: {e:?}", s.id);
         }

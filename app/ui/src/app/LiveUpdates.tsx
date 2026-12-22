@@ -3,6 +3,8 @@ import { EVENT_TYPES } from "@contracts/events";
 import { NOT_RECORD_KEYS, QUERY_KEYS } from "@core/constants";
 import { CONNECTION, useConnection } from "@shared/api/connection";
 import { useAppEvents, useAppStreamOpened } from "@shared/api/use-app-events";
+import { refreshCharacters } from "@shared/characters/api";
+import { refreshSkills } from "@shared/skills/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 
@@ -28,6 +30,11 @@ export const LiveUpdates = () => {
       }
       if (event.type === EVENT_TYPES.boardChanged) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.board(event.projectId, event.planKey) });
       if (event.type === EVENT_TYPES.schedulesChanged) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.schedules });
+      if (event.type === EVENT_TYPES.charactersChanged) {
+        refreshCharacters(queryClient);
+        void refreshSkills(queryClient);
+        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.everyPlan });
+      }
     },
     [queryClient],
   );

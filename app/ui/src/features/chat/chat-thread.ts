@@ -8,8 +8,9 @@ export interface ToolCall {
   readonly input: unknown;
   /** When it was called. */
   readonly at: string;
-  /** Null while it runs. */
+  /** Null while it runs, and for good when its turn ended first. */
   readonly result: { readonly isError: boolean; readonly text: string; readonly at: string } | null;
+  readonly running: boolean;
 }
 
 /** One stretch of the agent's work: what it thought, what it said, and the tools it then called. */
@@ -78,6 +79,8 @@ export const threadOf = (events: readonly KeptEvent[], partial = "", thinking = 
   let person: { index: number; turn: number } | null = null;
   /** Where each tool call sits, so its result finds it whichever stretch it is in. */
   const calls = new Map<string, { block: OpenBlock; index: number }>();
+  /** The calls no result has come for yet. */
+  const running = new Set<string>();
   const close = (): void => {
     if (block !== null) items.push({ kind: "agent", key: block.key, seq: block.seq, at: block.at, thinking: block.thinking, text: block.text, tools: block.tools, live: false });
     block = null;
@@ -99,11 +102,16 @@ export const threadOf = (events: readonly KeptEvent[], partial = "", thinking = 
     const last = items.at(-1);
     return block === null && last?.kind === "note" && (last.note === "signIn" || last.note === "trust");
   };
-  /** A tool's result joins the call it answers, whichever stretch that call is in. */
-  const answer = (kept: KeptEvent, event: Extract<ChatEvent, { kind: "tool-result" }>): void => {
-    const found = calls.get(event.id);
+  /** Brings a call to where it stands now, whichever stretch it is in; it runs no more. */
+  const settle = (id: string, result: ToolCall["result"]): void => {
+    running.delete(id);
+    const found = calls.get(id);
     const call = found?.block.tools[found.index];
-    if (found !== undefined && call !== undefined) found.block.tools[found.index] = { ...call, result: { isError: event.isError, text: event.text, at: kept.at } };
+    if (found !== undefined && call !== undefined) found.block.tools[found.index] = { ...call, result, running: false };
+  };
+  /** The turn is over, and with it every call still without a result. */
+  const turnOver = (): void => {
+    for (const id of running) settle(id, null);
   };
   /** The host says it compacted, then gives the summary: one line for both. */
   const compacted = (kept: KeptEvent, event: Extract<ChatEvent, { kind: "compaction" }>): void => {
@@ -137,11 +145,12 @@ export const threadOf = (events: readonly KeptEvent[], partial = "", thinking = 
       case "tool-call": {
         const into = open(kept);
         calls.set(event.id, { block: into, index: into.tools.length });
-        into.tools.push({ id: event.id, name: event.name, input: event.input, at: kept.at, result: null });
+        into.tools.push({ id: event.id, name: event.name, input: event.input, at: kept.at, result: null, running: true });
+        running.add(event.id);
         return;
       }
       case "tool-result":
-        answer(kept, event);
+        settle(event.id, { isError: event.isError, text: event.text, at: kept.at });
         return;
       case "compaction":
         compacted(kept, event);
@@ -150,10 +159,12 @@ export const threadOf = (events: readonly KeptEvent[], partial = "", thinking = 
         note(kept, { note: "switch", what: event.what, from: event.from, to: event.to });
         return;
       case "interrupted":
+        turnOver();
         if (event.text.trim() !== "") next(kept).text = event.text;
         note(kept, { note: "interrupted" });
         return;
       case "turn-end":
+        turnOver();
         // A turn refused until the person acts already says so, with what to do about it.
         if (event.isError && !asksThePerson()) note(kept, { note: "failed", text: event.text });
         else close();

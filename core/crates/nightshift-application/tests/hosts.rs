@@ -1837,6 +1837,22 @@ fn send_now_goes_into_a_running_turn_where_the_agent_takes_it_and_next_where_it_
     assert_eq!(said, ["one", "stop, do this instead"]);
 }
 
+/// An app that is gone, as a conversation's record names one.
+const GONE_APP: &str = "999999 Thu Jan  1 00:00:00 1970";
+
+/// Say in the conversation's record that `app` worked on it last, as if another process had.
+fn worked_on_by(computer: &Computer, id: &str, app: &str) {
+    use nightshift_infra::app_store::AppStore;
+    let store = AppStore::open(&computer.root.join("app")).expect("the store opens");
+    let sessions = store.sessions().expect("the records read");
+    let (_, text) = sessions.iter().find(|(s, _)| s == id).expect("its record");
+    let mut record: Value = serde_json::from_str(text).expect("it is JSON");
+    record["app"] = json!(app);
+    store
+        .put_session(id, &record.to_string())
+        .expect("the record is kept");
+}
+
 /// The app's store as a stop in the middle of handing messages over leaves it: of a session's
 /// first three waiting messages, one the conversation never took, one it took with nothing
 /// after, and one the agent answered.
@@ -1901,6 +1917,7 @@ fn a_restart_keeps_the_line_and_never_resends_a_message_it_cannot_vouch_for() {
     // one the conversation never took, one it took with nothing after, one the agent answered.
     drop(chat);
     stopped_while_handing_over(&computer, &id);
+    worked_on_by(&computer, &id, GONE_APP);
 
     let (again_spawner, _) = recording_spawner();
     let again = chat_with(again_spawner, &computer);
@@ -1959,6 +1976,153 @@ fn a_restart_keeps_the_line_and_never_resends_a_message_it_cannot_vouch_for() {
         Some(&("send", "left, then silence".to_owned()))
     );
     assert_eq!(waiting(&again, &id), []);
+}
+
+/// A command an agent of the conversation began and has not finished.
+fn begins_a_command(id: &str) {
+    use nightshift_domain::chat::Event;
+    let agent = Arc::clone(hooks_of(id).last().expect("its agent"));
+    (agent.host_session)("host-1".into());
+    (agent.event)(Event::ToolCall {
+        id: "call-1".into(),
+        name: "Bash".into(),
+        input: json!({ "command": "sleep 60" }),
+    });
+}
+
+/// A conversation's events as [`kept`] gives them.
+fn events<const N: usize>(all: [(i64, &str); N]) -> Vec<(i64, String)> {
+    all.map(|(turn, kind)| (turn, kind.to_owned())).to_vec()
+}
+
+/// Waits until the conversation holds just these events, which another app or its end brings.
+fn comes_to_hold(chat: &Chat, id: &str, expected: &[(i64, String)]) {
+    for _ in 0..100 {
+        if kept(chat, id) == expected {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert_eq!(kept(chat, id), expected);
+}
+
+#[test]
+fn a_reply_the_app_ended_in_the_middle_of_is_closed_once_when_it_opens_again() {
+    let computer = Computer::new("left-open");
+    computer.install_all();
+    let opened = || {
+        let (spawner, _) = recording_spawner();
+        let chat = chat_with(spawner, &computer);
+        chat.load().expect("the sessions load");
+        chat
+    };
+    let chat = opened();
+    let id = probe_session(&chat);
+    chat.say(&id, "Build it.").expect("it is sent");
+    begins_a_command(&id);
+    let whole = probe_session(&chat);
+    chat.say(&whole, "one").expect("it is sent");
+    turn_ends(&hooks_of(&whole)[0]);
+    drop(chat);
+    for conversation in [&id, &whole] {
+        worked_on_by(&computer, conversation, GONE_APP);
+    }
+
+    for _ in 0..2 {
+        let again = opened();
+        let closed = events([(1, "message"), (1, "tool-call"), (1, "interrupted")]);
+        assert_eq!(kept(&again, &id), closed);
+        assert_eq!(
+            kept(&again, &whole),
+            events([(1, "message"), (1, "turn-end")])
+        );
+    }
+    // The next agent is told what it was asked when it was stopped.
+    let again = opened();
+    again.say(&id, "Go on.").expect("it is sent");
+    let handed = received(&id).last().expect("a message").1.clone();
+    assert!(handed.contains("Build it."), "{handed}");
+    assert!(handed.ends_with("Go on."), "{handed}");
+}
+
+#[test]
+fn a_turn_another_app_is_in_the_middle_of_is_followed_and_not_closed() {
+    use nightshift_application::app::chat::line::{LineChange, Went};
+    let computer = Computer::new("left-elsewhere");
+    computer.install_all();
+    let opened = || {
+        let (spawner, _) = recording_spawner();
+        let chat = chat_with(spawner, &computer);
+        chat.load().expect("the sessions load");
+        chat
+    };
+    let first = opened();
+    let id = probe_session(&first);
+    first.say(&id, "one").expect("it is sent");
+    begins_a_command(&id);
+
+    let beside = opened();
+    assert_eq!(kept(&beside, &id), kept(&first, &id));
+    // A message written in the other app waits for the turn, and the app that runs it sends it.
+    assert!(beside.say(&id, "two").expect("it waits"));
+    assert!(matches!(
+        beside.send(&id, "at once"),
+        Err(ChatError::Answering)
+    ));
+    let line = beside.line(&id).expect("the line reads");
+    let (_, went) = beside
+        .change_line(
+            &id,
+            LineChange::SendNow {
+                id: line.messages[0].id.clone(),
+            },
+            Some(line.revision),
+        )
+        .expect("it stays in the line");
+    assert_eq!(went, Some(Went::Next));
+    assert_eq!(received(&id).len(), 1);
+    turn_ends(&hooks_of(&id)[0]);
+    assert_eq!(received(&id).last(), Some(&("send", "two".to_owned())));
+    turn_ends(&hooks_of(&id)[0]);
+    let whole = events([
+        (1, "message"),
+        (1, "tool-call"),
+        (1, "turn-end"),
+        (2, "message"),
+        (2, "turn-end"),
+    ]);
+    comes_to_hold(&beside, &id, &whole);
+    // Its turn is over, so the app beside it may answer now.
+    assert!(!beside.say(&id, "three").expect("it is sent"));
+}
+
+#[test]
+fn a_turn_whose_app_ends_later_is_closed_then() {
+    let computer = Computer::new("left-later");
+    computer.install_all();
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let id = probe_session(&chat);
+    chat.say(&id, "one").expect("it is sent");
+    begins_a_command(&id);
+    drop(chat);
+    let mut other = std::process::Command::new("sleep")
+        .arg("60")
+        .spawn()
+        .expect("another app");
+    let pid = other.id().to_string();
+    let named = format!("{pid} {}", nightshift_infra::process::start_time(&pid));
+    worked_on_by(&computer, &id, &named);
+
+    let (spawner, _) = recording_spawner();
+    let beside = chat_with(spawner, &computer);
+    beside.load().expect("the sessions load");
+    let mut thread = events([(1, "message"), (1, "tool-call")]);
+    assert_eq!(kept(&beside, &id), thread);
+    other.kill().expect("it ends");
+    other.wait().expect("it is gone");
+    thread.extend(events([(1, "interrupted")]));
+    comes_to_hold(&beside, &id, &thread);
 }
 
 /// A project with one shift going, on the person's list; answers its id.
@@ -2569,6 +2733,7 @@ fn a_queued_attachment_waits_with_its_message_through_a_restart_and_a_missing_on
         .expect("it waits"));
     assert!(chat.say(&id, "four").expect("it waits"));
     drop(chat);
+    worked_on_by(&computer, &id, GONE_APP);
 
     let (again_spawner, _) = recording_spawner();
     let again = chat_with(again_spawner, &computer);
@@ -3379,7 +3544,7 @@ fn the_owners_decision_goes_on_the_plans_record_with_every_position() {
     ));
 }
 
-use nightshift_application::app::characters::{CharacterError, Characters, Choice};
+use nightshift_application::app::characters::{change_in, CharacterError, Characters, Choice};
 use nightshift_application::app::skills::{SkillError, Skills};
 use nightshift_domain::character::{Scope, NO_CHARACTER};
 
@@ -3516,15 +3681,9 @@ fn skill_package(folder: &std::path::Path, key: &str, words: &str) {
 }
 
 fn added_library(skills: &Skills, name: &str, path: &std::path::Path) -> String {
-    let listing = skills
+    skills
         .add_library(&json!({ "name": name, "path": path.to_string_lossy() }))
-        .expect("the library is added");
-    listing["sources"]
-        .as_array()
-        .and_then(|all| all.iter().find(|s| s["name"] == name))
-        .and_then(|s| s["id"].as_str())
-        .expect("the library is listed")
-        .to_owned()
+        .expect("the library is added")
 }
 
 fn skill_ref(source: &str, key: &str) -> nightshift_domain::skill::SkillRef {
@@ -4217,6 +4376,24 @@ fn a_restart_keeps_the_binding_and_records_nothing_new_until_it_changes() {
 }
 
 #[test]
+fn a_character_another_program_changes_is_seen_by_the_app_once() {
+    let computer = Computer::new("characters-elsewhere");
+    computer.install_all();
+    let (chat, _councils, characters, skills) = skills_on(&computer);
+    let ada = character(&characters, &json!({ "name": "Ada" }));
+    let id = probe_session(&chat);
+    choose(&characters, Scope::Session, Some(&id), Some(&ada));
+    characters.look_again().expect("the app's own changes");
+    let store = nightshift_infra::app_store::AppStore::open(&computer.root.join("app"))
+        .expect("the store opens beside the app");
+    change_in(&store, &skills, &ada, &json!({ "retired": true })).expect("it is changed");
+    assert_eq!(acting_of(&chat, &id)["character"], ada.as_str());
+    assert_eq!(characters.look_again(), Ok(true));
+    assert_eq!(acting_of(&chat, &id)["character"], Value::Null);
+    assert_eq!(characters.look_again(), Ok(false));
+}
+
+#[test]
 fn a_retired_character_takes_no_new_work_and_keeps_what_it_did() {
     let computer = Computer::new("characters-retire");
     computer.install_all();
@@ -4225,7 +4402,9 @@ fn a_retired_character_takes_no_new_work_and_keeps_what_it_did() {
     let id = probe_session(&chat);
     choose(&characters, Scope::Session, Some(&id), Some(&ada));
     exchange(&chat, &id, "one", "fine", None);
-    let retired = characters.retire(&ada).expect("it is retired");
+    let retired = characters
+        .change(&ada, &json!({ "retired": true }))
+        .expect("it is retired");
     assert!(retired.retired);
     assert_eq!(
         acting_of(&chat, &id),

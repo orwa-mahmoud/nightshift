@@ -99,7 +99,7 @@ pub trait Agent: Send + Sync {
     fn compact(&self) -> bool {
         false
     }
-    /// End it, as closing the app would; returns once it has exited.
+    /// End it; returns once it has exited.
     fn stop(&self);
 }
 
