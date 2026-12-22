@@ -8,7 +8,7 @@ use std::process::Command;
 
 use regex::Regex;
 
-use crate::support::{compare_hook, Fixture, HookCall};
+use crate::support::{compare_hook, native_hook, Fixture, HookCall};
 
 fn normal(t: &str) -> String {
     let t = Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{5,8}( \(UTC[+-][0-9:]+\))?")
@@ -97,6 +97,47 @@ fn ordinary_work_passes() {
         armed,
         &bash("s2", "echo x > .nightshift/rules.json"),
     );
+}
+
+#[test]
+fn the_folder_that_holds_the_shifts_is_refused_whatever_the_layout_names_it() {
+    // Layout 3 keeps the shifts in `runs`, and their runtime files in `run`.
+    for (version, shifts, runtime) in [(3, "runs", "run"), (4, "shifts", "runtime")] {
+        let f = Fixture::new(&format!("shifts-folder-{version}"));
+        f.file("state-version", &format!("{version}\n"));
+        f.file(&format!("{shifts}/night/punch-list.md"), PUNCH);
+        f.file(&format!("{shifts}/night/{runtime}/.shift-armed"), "");
+        f.file(
+            &format!("{shifts}/night/{runtime}/.shift-session"),
+            "s1\n\n\n\nclaude\n",
+        );
+        let refused = |command: &str| {
+            let payload = bash("s1", command);
+            let call = HookCall {
+                host: "claude",
+                hook: "hardhat",
+                payload: &payload,
+                env: &claude,
+            };
+            native_hook(&f, &call).0.contains("BLOCKED")
+        };
+        for command in [
+            format!("rm -rf .nightshift/{shifts}"),
+            format!("mv .nightshift/{shifts} old"),
+            format!("cd .nightshift && rm -rf {shifts}"),
+            format!("cd .nightshift && rm -rf {shifts}/night"),
+            format!("rm -rf .nightshift/{shifts}/night/{runtime}"),
+        ] {
+            assert!(refused(&command), "layout {version}: {command}");
+        }
+        for command in [
+            format!("rm -rf {shifts} src/{shifts}/old"),
+            format!("ls .nightshift/{shifts}"),
+            format!("cd .nightshift/worktrees/aa11 && rm -rf {shifts}"),
+        ] {
+            assert!(!refused(&command), "layout {version}: {command}");
+        }
+    }
 }
 
 #[test]

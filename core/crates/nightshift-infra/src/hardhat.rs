@@ -61,8 +61,6 @@ static CONTROL_PREFILTER: LazyLock<Regex> = LazyLock::new(|| {
 static DELETE_VERB: LazyLock<Regex> = LazyLock::new(|| {
     re(r"(^|[;&|()[:space:]])(rm|rmdir|unlink|mv|Remove-Item|Move-Item|Rename-Item)([[:space:]]|$)")
 });
-static RUNS_WORD: LazyLock<Regex> =
-    LazyLock::new(|| re(r"(^|[/[:space:];&|()])runs(/|[[:space:];&|()]|$)"));
 static RULES_NAME: LazyLock<Regex> =
     LazyLock::new(|| re(r"(^|/)\.?nightshift/rules\.json$|(^|/)nightshift-rules\.json$"));
 static RULES_ANYWHERE: LazyLock<Regex> =
@@ -258,6 +256,11 @@ impl<'a> Guard<'a> {
         self.site.layout().relative("runtime", "")
     }
 
+    /// The folder of the state folder that holds the shifts, as this project's layout names it.
+    fn shifts_rel(&self) -> &'static str {
+        nightshift_domain::layout::shifts_folder(self.site.state())
+    }
+
     /// Whether `tool` is one of the host's that run a shell command.
     #[must_use]
     pub fn shell_tool(&self, tool: &str) -> bool {
@@ -424,9 +427,7 @@ impl<'a> Guard<'a> {
         }
         let shared = [
             self.run_rel().map(|rel| ns.join(rel)),
-            self.site
-                .keeps_shifts()
-                .then(|| ns.join(nightshift_domain::layout::SHIFTS_FOLDER)),
+            self.site.keeps_shifts().then(|| ns.join(self.shifts_rel())),
         ];
         c.dirs.extend(
             shared
@@ -458,12 +459,10 @@ impl<'a> Guard<'a> {
             return;
         };
         let dir = nightshift_domain::layout::shift_dir(self.site.state(), run)
-            .unwrap_or_else(|| format!("{}/{run}", nightshift_domain::layout::SHIFTS_FOLDER));
-        for d in [
-            ns.join(&dir),
-            ns.join(&dir)
-                .join(nightshift_domain::layout::RUNTIME_FOLDER),
-        ] {
+            .unwrap_or_else(|| format!("{}/{run}", self.shifts_rel()));
+        let dir = ns.join(dir);
+        let runtime = self.run_rel().map(|rel| dir.join(rel));
+        for d in std::iter::once(dir).chain(runtime) {
             if let Some(canon) = self.canon(&d.display().to_string()) {
                 c.dirs.push(canon);
             }
@@ -493,21 +492,23 @@ impl<'a> Guard<'a> {
         text::in_state_dir(cmd, &self.cwd, &self.ns_text())
     }
 
+    /// Whether the command names the runtime folder, or the shifts folder or a path in it.
     fn control_dir_word_in(&self, cmd: &str) -> bool {
-        self.run_rel().is_some_and(|rel| {
+        let named = |folder: &str, then: &str| {
             Regex::new(&format!(
-                r"(^|[/[:space:];&|()]){}/?([[:space:];&|()]|$)",
-                regex::escape(&rel)
+                r"(^|[/[:space:];&|()]){}{then}",
+                regex::escape(folder)
             ))
             .is_ok_and(|r| r.is_match(cmd))
-        })
+        };
+        self.run_rel()
+            .is_some_and(|rel| named(&rel, r"/?([[:space:];&|()]|$)"))
+            || (self.site.keeps_shifts() && named(self.shifts_rel(), r"(/|[[:space:];&|()]|$)"))
     }
 
     fn control_prefilter(&self, cmd: &str) -> bool {
         CONTROL_PREFILTER.is_match(cmd)
-            || ((self.control_dir_word_in(cmd)
-                || (self.site.keeps_shifts() && RUNS_WORD.is_match(cmd)))
-                && DELETE_VERB.is_match(cmd))
+            || (self.control_dir_word_in(cmd) && DELETE_VERB.is_match(cmd))
     }
 
     fn candidate_hits(&self, cand: &str, full: &str) -> bool {
@@ -525,6 +526,11 @@ impl<'a> Guard<'a> {
         {
             self.run_rel()
                 .and_then(|rel| self.canon(&self.ns().join(rel).display().to_string()))
+        } else if self.site.keeps_shifts()
+            && Path::new(bare).starts_with(self.shifts_rel())
+            && text::enters_state_dir(full)
+        {
+            self.canon(&self.ns().join(bare).display().to_string())
         } else {
             // A folder the same command makes first is not there to be resolved yet.
             self.canon(cand).or_else(|| {

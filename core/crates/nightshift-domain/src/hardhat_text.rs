@@ -49,7 +49,7 @@ pub fn normalize(cmd: &str) -> String {
 /// payload's working folder `cwd` is the state folder `ns`.
 #[must_use]
 pub fn in_state_dir(cmd: &str, cwd: &str, ns: &str) -> bool {
-    if NS_WORD.is_match(cmd) || CD_NS.is_match(cmd) {
+    if NS_WORD.is_match(cmd) || enters_state_dir(cmd) {
         return true;
     }
     if cwd.is_empty() || ns.is_empty() {
@@ -57,6 +57,12 @@ pub fn in_state_dir(cmd: &str, cwd: &str, ns: &str) -> bool {
     }
     let (c, n) = (cwd.trim_end_matches('/'), ns.trim_end_matches('/'));
     c == n || c.starts_with(&format!("{n}/"))
+}
+
+/// Whether the command moves into `.nightshift` itself.
+#[must_use]
+pub fn enters_state_dir(cmd: &str) -> bool {
+    CD_NS.is_match(cmd)
 }
 
 /// Whether the command names the lease or its mutex: by name, by a glob across the state or
