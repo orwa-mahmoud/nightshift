@@ -57,8 +57,8 @@ interface Props {
   /** Why the one just picked was not taken. */
   readonly error: string | null;
   readonly onClose: () => void;
-  /** Takes the path picked: a listed one in full, or the words in the path box. */
-  readonly onPick: (path: string) => void;
+  /** Takes the path picked, a listed one in full or the words in the path box, and the person's home once it is known. */
+  readonly onPick: (path: string, home: string | undefined) => void;
 }
 
 /**
@@ -74,6 +74,7 @@ export const FolderDialog = ({ opened, title, start, files = false, error, onClo
   const folders = useFolders(path ?? start ?? null, opened, files);
   const listing = folders.data;
   const written = typed ?? listing?.path ?? "";
+  const pick = (picked: string) => { onPick(picked, listing?.home); };
   const go = (folder: string | null) => {
     setTyped(null);
     setPath(folder);
@@ -107,7 +108,7 @@ export const FolderDialog = ({ opened, title, start, files = false, error, onClo
             </ActionIcon>
           </Tooltip>
           {/* What the box names, opened below or not. A file's path is there only once it is written. */}
-          <Button size="xs" ml="auto" disabled={written.trim() === "" || (files && typed === null)} onClick={() => { onPick(written.trim()); }}>
+          <Button size="xs" ml="auto" disabled={written.trim() === "" || (files && typed === null)} onClick={() => { pick(written.trim()); }}>
             {t(files ? "folders.hereFile" : "folders.here")}
           </Button>
         </Group>
@@ -129,10 +130,10 @@ export const FolderDialog = ({ opened, title, start, files = false, error, onClo
                     </Text>
                   )}
                   {listing.entries.map((entry) => (
-                    <FolderRow key={entry.path} entry={entry} onOpen={() => { go(entry.path); }} onPick={files ? null : () => { onPick(entry.path); }} />
+                    <FolderRow key={entry.path} entry={entry} onOpen={() => { go(entry.path); }} onPick={files ? null : () => { pick(entry.path); }} />
                   ))}
                   {listing.files?.map((file) => (
-                    <PickRow key={file.path} onPick={() => { onPick(file.path); }} testId="file-row">
+                    <PickRow key={file.path} onPick={() => { pick(file.path); }} testId="file-row">
                       <Group gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
                         <IconFile size={16} />
                         <Text size="sm" truncate>

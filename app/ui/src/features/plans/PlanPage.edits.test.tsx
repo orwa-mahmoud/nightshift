@@ -1,6 +1,6 @@
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import type { Plan, PlanEdit, PlanItem } from "@contracts/plans";
-import { ITEM_STATES } from "@contracts/plans";
+import { ITEM_STATES, SETTINGS_PLAN } from "@contracts/plans";
 import { RECEIPT_STATUSES } from "@contracts/catalog";
 import { clickCall } from "@shared/catalog/context";
 import { ActionCatalog } from "@shared/catalog/catalog";
@@ -12,6 +12,7 @@ import { agentOf, overviewOf } from "../../../test/agents";
 import { stubFetch } from "../../../test/fetch-stub";
 import { NOTHING_LACKS, NO_PARTS, NO_ROLES, NO_WORK, planAgent } from "../../../test/plans";
 import { renderWithProviders } from "../../../test/render";
+import { ruleSetting, settingsAnswer } from "../../../test/rule-settings";
 import { PLAN_ACTIONS } from "./action-keys";
 import { PlanActions } from "./PlanActions";
 import { PlanPage } from "./PlanPage";
@@ -20,6 +21,8 @@ const item = (number: number, id: string, title: string, over: Partial<PlanItem>
 
 let plan: Plan;
 let edits: PlanEdit[];
+/** The settings changed, each with the plan it was changed on. */
+let changes: { readonly plan: string | null; readonly change: unknown }[];
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 const only = (): PlanItem => plan.items[0] ?? item(0, "", "");
@@ -48,6 +51,7 @@ const field = (name: string) => screen.findByRole("textbox", { name });
 describe("writing a plan on its page", () => {
   beforeEach(() => {
     edits = [];
+    changes = [];
     plan = {
       key: "evening", name: "Evening", path: null, contract: "# Evening\n\n## Gates\n\n_None configured._\n", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS,
       items: [item(1, "la1p", "Light the lamp.", { what: "- Make it shine." }), item(2, "be2l", "Ring the bell.", { builder: { host: "codex" } })],
@@ -56,6 +60,11 @@ describe("writing a plan on its page", () => {
     };
     stubFetch(({ url, method, body }) => {
       if (method === "POST" && url.endsWith("/edits")) return edited(body as PlanEdit);
+      if (url.includes("/settings?")) {
+        if (method === "POST") changes.push({ plan: new URL(url, "http://app").searchParams.get(SETTINGS_PLAN), change: body });
+        return json(settingsAnswer([ruleSetting("shift.commit")]));
+      }
+      if (url.endsWith("/start-options")) return json({ branch: null, branches: [], settings: [], coordinator: { host: "claude", model: "", effort: "" }, planRoomOpen: false });
       if (url.startsWith("/api/councils")) return json({ councils: [] });
       if (url === "/api/projects") return json({ listPath: "", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
       if (url === "/api/agents") return json(overviewOf(["claude", "codex"]));
@@ -131,15 +140,23 @@ describe("writing a plan on its page", () => {
     expect(late).toMatchObject({ status: RECEIPT_STATUSES.failed, code: "plan-changed", said: expect.stringContaining("Light both lamps") as unknown });
   });
 
-  it("sets how the run works on the plan, each choice saying where it comes from and what it does", async () => {
-    plan = { ...plan, shift: { checks: { value: { kind: "never", count: null }, source: "built-in" }, questions: { value: { ask: true, minutes: 10, onTimeout: "defer" }, source: "project" }, hours: { value: 5, source: "plan" }, commit: { value: true, source: "built-in" }, push: { value: false, source: "built-in" } } };
+  it("offers each setting of the plan's shift once, and changes it on this plan alone", async () => {
     start();
     await userEvent.click(await screen.findByRole("radio", { name: "Checks and settings" }));
+    await userEvent.click(await screen.findByRole("switch", { name: "Commit the work" }));
+    await waitFor(() => { expect(changes).toEqual([{ plan: "evening", change: { name: "shift.commit", value: false } }]); });
+  });
+
+  it("sets how the run works as it starts, each choice saying where it comes from and what it does", async () => {
+    plan = { ...plan, shift: { checks: { value: { kind: "never", count: null }, source: "built-in" }, questions: { value: { ask: true, minutes: 10, onTimeout: "defer" }, source: "project" }, hours: { value: 5, source: "plan" }, commit: { value: true, source: "built-in" }, push: { value: false, source: "built-in" } } };
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Start this plan" }));
+    await userEvent.click(within(await screen.findByTestId("start-dialog")).getByRole("button", { name: "Change: How the shift works" }));
     const settings = await screen.findByTestId("shift-settings");
     expect(settings).toHaveTextContent("No check runs.");
     expect(settings).toHaveTextContent("It asks you, waits 10 minutes, then goes on with other work. The project's setting.");
     expect(settings).toHaveTextContent("It starts nothing new after 5 hours, and finishes what is in hand. Set on this plan.");
-    await userEvent.click(within(settings).getByRole("combobox", { name: "When the checks run" }));
+    await userEvent.click(await within(settings).findByRole("combobox", { name: "When the checks run" }));
     await userEvent.click(await screen.findByRole("option", { name: "After every so many items" }));
     await waitFor(() => { expect(edits[0]).toEqual({ op: "shift", checks: { kind: "items", count: 3 } }); });
     await userEvent.clear(within(settings).getByRole("textbox", { name: "Hours" }));

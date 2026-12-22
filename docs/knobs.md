@@ -484,11 +484,13 @@ deadline. The same file records the plan contract and plan item template the pla
 ```
 
 Every setting of this page has a screen in the app: the project's under its Settings tab, a plan's
-in its Checks and settings part, and a shift's in its Settings section. Each lists every setting with
-its value, whose value it is and a way back to the project's or the built-in one; a plan or a shift
-starts from the project's settings, keeps a change for itself alone, and shows which ones differ. A
-running shift takes a change from its next step on; its length is its deadline, moved where the
-deadline is shown or with `ns extend`.
+in its Checks and settings part, and a shift's in its Settings section. Each offers the
+settings that have an effect there, the ones people change most first and the others under More
+settings. One that counts only with a choice shows under it while that choice is made. A setting
+shows its value, whose value it is and a way back to the project's or the built-in one; a plan or a
+shift starts from the project's settings, keeps a change for itself alone, and shows which ones
+differ. A running shift takes a change from its next step on; its length is its deadline, moved where
+the deadline is shown or with `ns extend`. A shift that has ended shows the values it worked by.
 
 While the shift works, the agent is told the settings in force, read from the rules and the deadline
 at that moment, Commit and Push among them: with each item, as `ns punch-list next` prints them, when its work on the shift

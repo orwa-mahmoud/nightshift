@@ -1,5 +1,4 @@
 import type { ComputerSample, ComputerUse } from "@contracts/computer-use";
-import type { RuleSetting } from "@contracts/plans";
 import type { ShiftDetail } from "@contracts/shifts";
 import { SHIFT_STATES } from "@contracts/shifts";
 import { MINUTE_MS } from "@core/time";
@@ -11,6 +10,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
+import { ruleSetting, settingsAnswer } from "../../../test/rule-settings";
 import { emptyShift } from "../../../test/shift";
 import { SHIFTS_PAGE_PATHS } from "./paths";
 import { ShiftPage } from "./ShiftPage";
@@ -43,14 +43,14 @@ const WORKED: Partial<ShiftDetail> = { time: { workingSeconds: 120, pausedSecond
 const FINISHED_SHIFT = emptyShift("night", WORKED);
 const RUNNING_SHIFT = emptyShift("night", { ...WORKED, state: SHIFT_STATES.armed });
 
-const RECORDING: RuleSetting = { name: RECORDING_SETTING, kind: "switch", choices: [], minimum: null, nullable: false, description: "", value: false, source: "project", project: false, builtIn: true, differs: false, changeable: true };
+const RECORDING = ruleSetting(RECORDING_SETTING, { value: false, source: "project", project: false });
 
 /** The page of a shift whose core answers `use` for what it uses of the computer. */
 const open = (shift: ShiftDetail, use: () => Response, section = "?section=computer") => {
   stubFetch(({ url }) => {
     if (url.endsWith("/shifts/night/computer-use")) return use();
     if (url.endsWith("/shifts/night")) return Response.json(shift);
-    if (url.includes("/settings")) return Response.json({ settings: [RECORDING, { ...RECORDING, name: "shift.commit" }] });
+    if (url.includes("/settings")) return Response.json(settingsAnswer([RECORDING, ruleSetting("shift.commit")]));
     return new Response(null, { status: 204 });
   });
   const catalog = new ActionCatalog();

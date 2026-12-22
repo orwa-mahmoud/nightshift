@@ -873,7 +873,6 @@
     "council": "Plan together"
   },
   "rules": {
-    "label": "Every setting",
     "intro": {
       "project": "The project's rules, which every plan and shift starts from. A change here reaches each plan and shift that has no value of its own.",
       "plan": "This plan's shift starts from the project's settings. A change here holds for this plan's shift alone, and goes with it when it starts.",
@@ -883,24 +882,24 @@
     "onlyDiffering": "Only what differs from the project ({{number}})",
     "noneDiffer": "Nothing differs from the project.",
     "noMatch": "No setting matches.",
-    "general": "General",
-    "count": "Settings: {{number}}",
-    "differingCount": "Differs: {{number}}",
     "source": {
       "project": {
         "own": "Set for the project",
         "project": "Set for the project",
-        "built-in": "Built-in value"
+        "built-in": "Built-in value",
+        "profile": "From the profile"
       },
       "plan": {
         "own": "Set on this plan",
         "project": "The project's",
-        "built-in": "Built-in value"
+        "built-in": "Built-in value",
+        "profile": "From the profile"
       },
       "shift": {
         "own": "Set for this shift",
         "project": "The project's",
-        "built-in": "Built-in value"
+        "built-in": "Built-in value",
+        "profile": "From the profile"
       }
     },
     "differs": "Differs from the project",
@@ -908,13 +907,10 @@
     "defaultSays": "Built-in: {{value}}",
     "useProject": "Use the project's",
     "useDefault": "Use the built-in value",
-    "deadlineElsewhere": "A running shift's length is its deadline; change it where the shift's deadline is shown.",
     "none": "not set",
     "empty": "empty",
     "on": "on",
     "off": "off",
-    "notJson": "This is not valid JSON.",
-    "save": "Save",
     "set": {
       "shift": {
         "execution": {
@@ -927,11 +923,11 @@
         },
         "verificationEvery": {
           "name": "Your own cadence for checks",
-          "hint": "For example \"3 items\" or \"45 minutes\". Used with your own cadence."
+          "hint": "After so many items, minutes or hours, and once more at the end. No number: as the plan words it."
         },
         "hours": {
           "name": "Length in hours",
-          "hint": "How long a composed shift may last. Empty asks when it is composed."
+          "hint": "How long a shift may last. Empty: until its work is done, and a hunt asks you."
         },
         "itemBudget": {
           "name": "Budget for each item",
@@ -967,7 +963,8 @@
         },
         "copyIn": {
           "name": "Private files to copy in",
-          "hint": "Ignored files the work needs, for example .env.test."
+          "hint": "Ignored files the work needs, each by its path in the repository, for example .env.test.",
+          "empty": "No private files are copied."
         },
         "worktreeRoot": {
           "name": "Folder that holds them",
@@ -1075,7 +1072,13 @@
         },
         "cursorFlags": {
           "name": "Cursor's permission flags",
-          "hint": "Replaces the flags Cursor was started with."
+          "hint": "Replaces the flags Cursor was started with.",
+          "empty": "The flags Cursor was started with.",
+          "choices": {
+            "--force": "Run commands without asking (--force)",
+            "--trust": "Trust the folder (--trust)",
+            "--yolo": "Another name for --force (--yolo)"
+          }
         }
       },
       "revivalPrompt": {
@@ -1121,7 +1124,8 @@
       "planRoom": {
         "blockedTools": {
           "name": "Tools closed while planning",
-          "hint": "Tool names, * matches anything."
+          "hint": "Tool names, * matches anything.",
+          "empty": "No tool is closed."
         },
         "blockedCommands": {
           "name": "Commands closed while planning",
@@ -1131,7 +1135,8 @@
       "signing": {
         "require": {
           "name": "Actions that need a signature",
-          "hint": "Refused when they are not signed."
+          "hint": "Refused when they are not signed.",
+          "empty": "No action needs a signature."
         },
         "warn": {
           "name": "Warn about unsigned actions",
@@ -1149,11 +1154,11 @@
         },
         "progressMinutes": {
           "name": "Minutes between updates",
-          "hint": "Used when updates go by time."
+          "hint": "How long until the page of a running item is brought up to date again."
         },
         "progressTokens": {
           "name": "Tokens between updates",
-          "hint": "Used when updates go by tokens."
+          "hint": "How many tokens until the page of a running item is brought up to date again."
         },
         "usage": {
           "name": "Record what each item cost",
@@ -1191,6 +1196,14 @@
           "architecture": {
             "name": "Diagram of the parts",
             "hint": "One diagram of the parts the shift touched, kept up to date."
+          },
+          "kindsPaths": {
+            "name": "Evidence: folders under their older name",
+            "hint": "Read while the newer setting of this catalog is empty."
+          },
+          "kindTemplatePath": {
+            "name": "Evidence: template under its older name",
+            "hint": "Read while the newer setting of this catalog is empty."
           }
         }
       },
@@ -1217,7 +1230,22 @@
         },
         "sections": {
           "name": "Its sections",
-          "hint": "Which sections, in which order. Empty uses the built-in order."
+          "hint": "Which sections the page has, in this order.",
+          "empty": "The built-in sections, in their own order.",
+          "choices": {
+            "shift": "The shift",
+            "usage": "Tokens and time",
+            "items": "What was done",
+            "review": "What to review",
+            "interruptions": "Interruptions",
+            "parked": "Decisions waiting for you",
+            "snags": "Problems found",
+            "baseline": "The checks before the start",
+            "changed": "What changed",
+            "architecture": "Diagram of the parts",
+            "unsupported": "What could not be shown",
+            "next": "What comes next"
+          }
         },
         "templatePath": {
           "name": "Page template",
@@ -1267,21 +1295,74 @@
         },
         "policies": {
           "name": "More limits",
-          "hint": "By category, age, size or count."
+          "hint": "By category, age, size or count.",
+          "empty": "No other limits.",
+          "fields": {
+            "category": {
+              "name": "What it is about",
+              "hint": "The kind of record the limit is for."
+            },
+            "scope": {
+              "name": "Only in",
+              "hint": "A path pattern, * matching anything. Empty covers them all."
+            },
+            "maxAgeDays": {
+              "name": "Oldest, in days",
+              "hint": "Older ones are offered for removal. 0 keeps any age."
+            },
+            "maxBytes": {
+              "name": "Largest size, in bytes",
+              "hint": "The newest are kept up to this size in all. One gigabyte is 1000000000. 0 keeps any size."
+            },
+            "maxCount": {
+              "name": "How many to keep",
+              "hint": "The newest this many are kept. 0 keeps any number."
+            }
+          },
+          "choices": {
+            "filedShifts": "Archived shifts",
+            "runtimeLogs": "Logs of scheduled runs",
+            "evidence": "Evidence of an archived item",
+            "receipts": "Receipts of archived items",
+            "historyDetail": "Details of the condensed history"
+          }
         },
         "exclude": {
           "name": "Never looked at",
-          "hint": "Path patterns inside {{records}}."
+          "hint": "Path patterns inside {{records}}.",
+          "empty": "Nothing is left out."
         },
         "pin": {
           "name": "Always kept",
-          "hint": "Path patterns inside {{records}}."
+          "hint": "Path patterns inside {{records}}.",
+          "empty": "Nothing is marked to be kept."
         }
       },
       "agents": {
         "custom": {
           "name": "Agents you added",
-          "hint": "Command lines of your own, each under a name a plan can use."
+          "hint": "Command lines of your own, each under a name a plan can use.",
+          "empty": "No agents of your own.",
+          "fields": {
+            "command": {
+              "name": "Command",
+              "hint": "The program and its words. {prompt} becomes the task, {workdir} the folder."
+            },
+            "usage": {
+              "format": {
+                "name": "How it reports tokens",
+                "hint": "json-line reads the last line it prints. Empty: no tokens are recorded."
+              },
+              "inputTokens": {
+                "name": "Where it says input tokens",
+                "hint": "The name in that line, such as usage.input_tokens."
+              },
+              "outputTokens": {
+                "name": "Where it says output tokens",
+                "hint": "The name in that line, such as usage.output_tokens."
+              }
+            }
+          }
         },
         "fallbackAfter": {
           "name": "Failed starts before the next agent",
@@ -1292,21 +1373,13 @@
           "hint": "How long an agent that kept failing is left alone."
         },
         "coordinator": {
-          "host": {
-            "name": "Coordinator: agent",
-            "hint": "The agent this role uses."
-          },
-          "model": {
-            "name": "Coordinator: model",
-            "hint": "The model this role uses."
-          },
-          "effort": {
-            "name": "Coordinator: effort",
-            "hint": "How hard it thinks, in the agent's own word."
-          },
+          "name": "Coordinator",
+          "hint": "The agent a new plan is offered to run its shift.",
+          "empty": "Not set: you pick one when a shift starts.",
           "fallback": {
             "name": "Coordinator: who takes over",
-            "hint": "Tried in order when the first cannot go on."
+            "hint": "Tried in order when the first cannot go on.",
+            "empty": "Nobody takes over."
           },
           "waitMinutes": {
             "name": "Coordinator: minutes before it moves on",
@@ -1314,39 +1387,23 @@
           }
         },
         "builder": {
-          "host": {
-            "name": "Builder: agent",
-            "hint": "The agent this role uses."
-          },
-          "model": {
-            "name": "Builder: model",
-            "hint": "The model this role uses."
-          },
-          "effort": {
-            "name": "Builder: effort",
-            "hint": "How hard it thinks, in the agent's own word."
-          },
+          "name": "Builder",
+          "hint": "The agent that makes an item when a plan lets others help.",
+          "empty": "Not set: the plan names one, or the Coordinator picks.",
           "fallback": {
             "name": "Builder: who takes over",
-            "hint": "Tried in order when the first cannot go on."
+            "hint": "Tried in order when the first cannot go on.",
+            "empty": "Nobody takes over."
           }
         },
         "reviewer": {
-          "host": {
-            "name": "Reviewer: agent",
-            "hint": "The agent this role uses."
-          },
-          "model": {
-            "name": "Reviewer: model",
-            "hint": "The model this role uses."
-          },
-          "effort": {
-            "name": "Reviewer: effort",
-            "hint": "How hard it thinks, in the agent's own word."
-          },
+          "name": "Reviewer",
+          "hint": "The agent that examines finished work when a plan asks for a review.",
+          "empty": "Not set: the plan names one, or the Coordinator picks.",
           "fallback": {
             "name": "Reviewer: who takes over",
-            "hint": "Tried in order when the first cannot go on."
+            "hint": "Tried in order when the first cannot go on.",
+            "empty": "Nobody takes over."
           }
         }
       },
@@ -1527,7 +1584,28 @@
       "plan": {
         "profile": {
           "name": "Profile",
-          "hint": "The plan item, contract, receipt, morning report and permissions chosen together."
+          "hint": "The plan item, contract, receipt, morning report and permissions chosen together.",
+          "empty": "None: the recommended entry of each catalog"
+        }
+      },
+      "gates": {
+        "stacksPaths": {
+          "name": "Gates: folders under their older name",
+          "hint": "Read while the newer setting of this catalog is empty."
+        },
+        "stackTemplatePath": {
+          "name": "Gates: template under its older name",
+          "hint": "Read while the newer setting of this catalog is empty."
+        }
+      },
+      "edgeCases": {
+        "packsPaths": {
+          "name": "Edge cases: folders under their older name",
+          "hint": "Read while the newer setting of this catalog is empty."
+        },
+        "packTemplatePath": {
+          "name": "Edge cases: template under its older name",
+          "hint": "Read while the newer setting of this catalog is empty."
         }
       }
     },
@@ -1588,6 +1666,67 @@
       "inherit-recorded-scope": "As it was started",
       "host-grant": "As the agent grants",
       "host-default": "The agent's own"
+    },
+    "more": "More settings",
+    "ended": "This shift has ended. These settings were in force, and they no longer change.",
+    "profileDecides": "The project's profile decides this. Pick another profile to change it.",
+    "countsWhen": "Counts while “{{name}}” is “{{value}}”.",
+    "countsUnless": "Counts unless “{{name}}” is “{{value}}”.",
+    "needsNumber": "Enter a whole number, {{min}} or more.",
+    "groupFor": {
+      "shift": "When the checks run, how long it may last, and what happens to the work.",
+      "questions": "How a question only you can answer reaches you.",
+      "place": "The folder the work is done in, and what is put there first.",
+      "watch": "How a shift goes on after a stop, a usage limit or a long silence.",
+      "guards": "Commands, folders and permissions kept from the agent.",
+      "records": "What is written down about the work, and for whom.",
+      "archive": "Where finished shifts go, and how long they are kept.",
+      "agents": "Who does the work, and who takes over.",
+      "catalogs": "Folders and templates of your own for each catalog."
+    },
+    "cadence": {
+      "unit": "What the number counts",
+      "items": "items",
+      "minutes": "minutes",
+      "hours": "hours"
+    },
+    "seat": {
+      "agent": "Agent",
+      "model": "Model",
+      "effort": "Effort",
+      "agentOf": "Agent: {{name}}",
+      "modelOf": "Model: {{name}}",
+      "effortOf": "Effort: {{name}}",
+      "cannot": "This agent cannot work on a shift. Pick another.",
+      "add": "Add an agent",
+      "addTo": "Add an agent: {{name}}"
+    },
+    "list": {
+      "empty": "Nothing on this list.",
+      "noFolders": "No folders of your own.",
+      "new": "New entry",
+      "newFor": "New entry: {{name}}",
+      "add": "Add",
+      "pick": "Pick one to add",
+      "pickFor": "Pick one to add: {{name}}",
+      "change": "Change",
+      "changeOne": "Change {{name}}",
+      "remove": "Take {{name}} off",
+      "up": "Move {{name}} up",
+      "down": "Move {{name}} down",
+      "needsWords": "Fill this in first.",
+      "already": "{{name}} is on the list already.",
+      "name": "Name",
+      "nameHint": "Lowercase letters, digits and hyphens.",
+      "addPath": {
+        "folder": "Add a folder",
+        "file": "Add a file"
+      },
+      "choosePath": {
+        "folder": "Choose a folder",
+        "file": "Choose a file"
+      },
+      "pickPath": "Choose it on the disk: {{name}}"
     }
   },
   "historyRules": {

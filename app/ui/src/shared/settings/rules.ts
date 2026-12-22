@@ -30,10 +30,10 @@ export const useRuleSettings = (projectId: string, place: SettingsPlace) =>
     queryFn: ({ signal }) => getJson<RuleSettingsResponse>(settingsPath(projectId, place), signal),
   });
 
-/** Has all that follows a project's settings read again: its plans and shifts start from them. */
+/** Has all that follows a project's settings read again: its plans and shifts start from them, and they name folders of its catalogs. */
 export const refreshSettings = (queryClient: QueryClient, projectId: string) =>
   Promise.all(
-    [QUERY_KEYS.ruleSettingsOf(projectId), QUERY_KEYS.plans(projectId), QUERY_KEYS.askOwnerOf(projectId), QUERY_KEYS.worktreesOf(projectId), QUERY_KEYS.shifts(projectId)].map((queryKey) =>
+    [QUERY_KEYS.ruleSettingsOf(projectId), QUERY_KEYS.allCatalogs, QUERY_KEYS.plans(projectId), QUERY_KEYS.askOwnerOf(projectId), QUERY_KEYS.worktreesOf(projectId), QUERY_KEYS.shifts(projectId)].map((queryKey) =>
       queryClient.invalidateQueries({ queryKey }),
     ),
   );

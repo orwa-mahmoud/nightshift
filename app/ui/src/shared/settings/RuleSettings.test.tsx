@@ -1,5 +1,5 @@
-import { API_PATHS } from "@contracts/api";
-import type { RuleSetting } from "@contracts/plans";
+import { API_PATHS, ERROR_CODES, HTTP_STATUS } from "@contracts/api";
+import type { RuleSetting, RuleSettingChange, RuleSettingsResponse } from "@contracts/plans";
 import type { ProjectsResponse } from "@contracts/projects";
 import { type ExtraHistoryRules, HISTORY_RULES_ACTIONS, HISTORY_RULES_SOURCES, type HistoryRules, type HistoryRulesChange, type HistoryRulesCopy, LINE_SIDES, TEMPLATE_STANDINGS } from "@contracts/templates";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -7,14 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
 import { fill } from "../../../test/fill";
 import { renderWithProviders } from "../../../test/render";
+import { ruleSetting, settingsAnswer } from "../../../test/rule-settings";
 import { HISTORY_RULES_SETTING } from "./history-rules";
 import { RuleSettings } from "./RuleSettings";
 import { PROJECT_SETTINGS } from "./rules";
 
-const setting = (name: string): RuleSetting => ({ name, kind: "switch", choices: [], minimum: null, nullable: false, description: "", value: true, source: "built-in", project: null, builtIn: true, differs: false, changeable: true });
 const PROJECTS: ProjectsResponse = { listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", records: "notes/night", state: "ready" }] };
 /** Serves the project list, and the settings of these names for any other read. */
-const serve = (settings: readonly string[]) => stubFetch(({ url }) => Response.json(url === API_PATHS.projects ? PROJECTS : { settings: settings.map((name) => setting(name)) }));
+const serve = (settings: readonly string[]) => stubFetch(({ url }) => Response.json(url === API_PATHS.projects ? PROJECTS : settingsAnswer(settings.map((name) => ruleSetting(name)))));
 const names = () => screen.queryAllByTestId("rule-setting").map((row) => row.dataset.name);
 
 describe("the search of a plan's settings", () => {
@@ -44,6 +44,82 @@ describe("the search of a plan's settings", () => {
     expect(names()).toEqual(["archive.auto"]);
     fireEvent.change(field, { target: { value: "" } });
     await waitFor(() => { expect(names()).toEqual(["shift.commit", "archive.auto"]); });
+  });
+});
+
+/** Serves the settings `answer` gives for now, and records each change sent; `refuse` answers a change with why it is not taken. */
+const serveChanges = (answer: () => RuleSettingsResponse, onChange: (change: RuleSettingChange) => void = () => undefined, refuse?: string) => {
+  const sent: RuleSettingChange[] = [];
+  stubFetch(({ url, method, body }) => {
+    if (url === API_PATHS.projects) return Response.json(PROJECTS);
+    if (method === "POST") {
+      sent.push(body as RuleSettingChange);
+      if (refuse !== undefined) return Response.json({ error: ERROR_CODES.nsRefused, detail: refuse }, { status: HTTP_STATUS.conflict });
+      onChange(body as RuleSettingChange);
+    }
+    return Response.json(answer());
+  });
+  return sent;
+};
+
+const ON = "strict";
+const checks = (value: string): RuleSetting => ruleSetting("shift.verificationProfile", { kind: "choice", choices: [ON, "custom"], value, builtIn: ON });
+/** How often the checks run, which counts only while a cadence of one's own is chosen. */
+const cadence = (value: string, chosen: string): RuleSetting =>
+  ruleSetting("shift.verificationEvery", { kind: "text", value, builtIn: "", needs: [{ name: "shift.verificationProfile", values: ["custom"], except: false }], counts: chosen === "custom" });
+
+describe("the settings of one place", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("shows the first ones, a setting only while the choice it counts with is made, and the rest on demand", async () => {
+    let chosen = ON;
+    const answer = () => settingsAnswer([ruleSetting("shift.commit"), cadence("", chosen), checks(chosen), ruleSetting("archive.auto")], { first: ["shift.verificationProfile", "shift.commit"] });
+    const sent = serveChanges(answer, (change) => { if ("value" in change && typeof change.value === "string") chosen = change.value; });
+    renderWithProviders(<RuleSettings projectId="p1" place={PROJECT_SETTINGS} />);
+    await screen.findByTestId("rule-settings");
+    expect(names()).toEqual(["shift.verificationProfile", "shift.commit"]);
+
+    fireEvent.click(screen.getByRole("combobox", { name: "When the checks run" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Your own cadence" }));
+    await waitFor(() => { expect(names()).toEqual(["shift.verificationProfile", "shift.verificationEvery", "shift.commit"]); });
+    expect(sent).toEqual([{ name: "shift.verificationProfile", value: "custom" }]);
+
+    fireEvent.click(screen.getByRole("button", { name: "More settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Archive and history/ }));
+    await waitFor(() => { expect(names()).toContain("archive.auto"); });
+  });
+
+  it("finds a setting that does not count now, and says which choice makes it count instead of offering it", async () => {
+    serveChanges(() => settingsAnswer([checks(ON), cadence("", ON)]));
+    renderWithProviders(<RuleSettings projectId="p1" place={PROJECT_SETTINGS} search="cadence" />);
+    const row = (await screen.findAllByTestId("rule-setting")).find((each) => each.dataset.name === "shift.verificationEvery");
+    if (row === undefined) throw new Error("the setting was not found");
+    expect(row).toHaveTextContent("Counts while “When the checks run” is “Your own cadence”.");
+    expect(within(row).queryByRole("textbox")).toBeNull();
+  });
+
+  it("keeps a refused value as it was typed, with the reason beside it", async () => {
+    const sent = serveChanges(() => settingsAnswer([ruleSetting("forbiddenCommands", { kind: "text", value: "", builtIn: "" })]), undefined, "the pattern has no end");
+    renderWithProviders(<RuleSettings projectId="p1" place={PROJECT_SETTINGS} />);
+    const field = await screen.findByRole("textbox", { name: "Commands it may not run" });
+    fireEvent.change(field, { target: { value: "git (push" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(await screen.findByRole("alert")).toHaveTextContent("the pattern has no end");
+    expect(field).toHaveValue("git (push");
+    // Leaving the field afterwards does not send the same words again.
+    fireEvent.blur(field);
+    expect(sent).toEqual([{ name: "forbiddenCommands", value: "git (push" }]);
+  });
+
+  it("shows what was in force on a shift that has ended, with nothing to change", async () => {
+    serveChanges(() => settingsAnswer([{ ...checks("custom"), changeable: false }, { ...cadence("45 minutes", "custom"), changeable: false }], { ended: true }));
+    renderWithProviders(<RuleSettings projectId="p1" place={{ kind: "shift", shiftId: "night" }} />);
+    const shown = within(await screen.findByTestId("rule-settings"));
+    expect(shown.getByText("45 minutes")).toBeInTheDocument();
+    expect(shown.queryByRole("combobox")).toBeNull();
+    expect(shown.queryByRole("button", { name: "Use the project's" })).toBeNull();
   });
 });
 
@@ -83,7 +159,7 @@ const openRules = async (rules: HistoryRules) => {
   let now = rules;
   stubFetch(({ url, method, body }) => {
     if (url === API_PATHS.projects) return Response.json(PROJECTS);
-    if (!url.endsWith("/history-rules")) return Response.json({ settings: [{ ...setting(HISTORY_RULES_SETTING), kind: "text", value: "", builtIn: "" }] });
+    if (!url.endsWith("/history-rules")) return Response.json(settingsAnswer([ruleSetting(HISTORY_RULES_SETTING, { kind: "text", value: "", builtIn: "" })]));
     if (method === "POST") {
       sent.push(body);
       now = changed(now, body as HistoryRulesChange);
