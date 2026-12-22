@@ -977,6 +977,9 @@ fn read_route(call: &Call, path: &str) -> Option<Answer> {
     if let Some(h) = path_match(text("TIMELINE_PATH"), path) {
         return Some(super::timeline::answer(&h[0], &h[1]));
     }
+    if let Some(h) = path_match(text("COMPUTER_USE_PATH"), path) {
+        return Some(super::computer_use::answer(&h[0], &h[1]));
+    }
     if let Some(h) = at("diff") {
         return Some(diff(&h[0], &h[1]));
     }

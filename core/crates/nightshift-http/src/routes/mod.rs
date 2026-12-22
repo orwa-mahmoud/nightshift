@@ -12,6 +12,7 @@ mod catalogs;
 mod characters;
 mod chat;
 pub(crate) use chat::{is_upload, upload};
+mod computer_use;
 mod council;
 mod delegations;
 mod drafts;

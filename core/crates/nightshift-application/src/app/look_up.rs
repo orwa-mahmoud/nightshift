@@ -19,6 +19,7 @@ use nightshift_infra::clock::recorded_at;
 use nightshift_infra::labels::Labels;
 
 use super::chat::{Chat, SessionDoor, SessionTools};
+use super::computer_use::{self, ComputerUse};
 use super::contract::{text, value};
 use super::council::Councils;
 use super::find;
@@ -453,6 +454,16 @@ fn clipped(markdown: &str) -> String {
     out
 }
 
+/// What a shift uses of the computer, in words: a conversation asks for the figures, not the chart.
+fn computer_use_json(used: &ComputerUse) -> Value {
+    json!({
+        "recording": used.recording,
+        "now": used.now.as_ref().map(nightshift_infra::computer_use::words),
+        "highest": used.highest.map(|figures| figures.to_string()),
+        "insideSession": used.inside_session(),
+    })
+}
+
 fn read_shift(
     project: &Summary,
     id: &str,
@@ -494,6 +505,8 @@ fn read_shift(
         .iter()
         .map(|c| json!({ "command": c.command, "result": c.result.key() }))
         .collect();
+    let used = computer_use::of(folder, id).map_err(gone)?;
+    out["computerUse"] = computer_use_json(&used);
     out["toLookAt"] = review
         .findings
         .iter()
@@ -675,7 +688,7 @@ impl SessionTools for LookUp {
             tool("find", "The shifts, items, receipts, evidence, decisions, findings, drafts, plans and conversations a request names, best first. Words such as failed, running, yesterday or receipt narrow it.", &json!({
                 "project": project, "request": { "type": "string", "description": "What to look for, in a few words." },
             }), &["request"]),
-            tool("read", "One record whole, by its link: a shift with its items, checks and what to look at, a receipt, a decision, a finding, a draft or a plan.", &json!({
+            tool("read", "One record whole, by its link: a shift with its items, its checks, what it uses of the computer and what to look at, a receipt, a decision, a finding, a draft or a plan.", &json!({
                 "link": { "type": "string", "description": "The link of a result." },
             }), &["link"]),
             tool("projectCommands", "The commands a project's own notes and scripts name, such as how it is tested or built. Read it before asking the person for such a command.", &json!({
