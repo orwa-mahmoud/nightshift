@@ -4,6 +4,7 @@ import { CHAT_PATHS } from "@contracts/chat";
 import { PLAN_PATHS } from "@contracts/plans";
 import { SHIFT_PATHS } from "@contracts/shifts";
 import { DEFAULT_VOICE } from "@contracts/settings";
+import { leftToRight } from "@core/direction";
 import { fillPath } from "@shared/api/paths";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -121,7 +122,7 @@ describe("files and records in a message", () => {
     open();
     await userEvent.click(await screen.findByRole("button", { name: "Attach a record" }));
     const receipts = await screen.findByRole("group", { name: "Receipts" });
-    await userEvent.click(await within(receipts).findByRole("menuitem", { name: "Export notes: 3-export.md" }));
+    await userEvent.click(await within(receipts).findByRole("menuitem", { name: `Export notes: ${leftToRight("3-export.md")}` }));
 
     await waitFor(() => { expect(calls).toHaveLength(1); });
     expect(calls[0]).toMatchObject({ method: "POST", url: CHAT_PATHS.attachments("s1"), body: { record: "receipt", path: RECEIPT_PATH } });

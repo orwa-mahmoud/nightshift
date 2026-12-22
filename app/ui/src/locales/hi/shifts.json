@@ -277,7 +277,9 @@
     "out": "आउटपुट: {{amount}}",
     "coordinator": "समन्वयक",
     "notStarted": "अभी शुरू नहीं हुई",
+    "noTime": "दर्ज नहीं",
     "noAgent": "अभी तक किसी एजेंट ने इस पर काम नहीं किया।",
+    "noAgentRecorded": "किसी एजेंट का काम दर्ज नहीं है।",
     "startToFinish": "शुरू से अंत तक"
   },
   "meta": {

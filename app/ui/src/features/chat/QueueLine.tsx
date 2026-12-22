@@ -4,6 +4,7 @@ import { ACTION_KINDS } from "@contracts/catalog";
 import type { MessageQueue, QueueChange, QueuedMessage, QueueResponse } from "@contracts/chat";
 import { CHAT_PATHS, QUEUE_MODES, QUEUED_STATES, SEND_NOW_RESULTS } from "@contracts/chat";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { leftToRight } from "@core/direction";
 import { ActionIcon, Alert, Button, Group, Paper, SegmentedControl, Stack, Text, Textarea, Tooltip } from "@mantine/core";
 import { errorCodeOf, sendJson } from "@shared/api/client";
 import type { ActionDefinition } from "@shared/catalog/catalog";
@@ -92,7 +93,7 @@ const Held = ({ message, revision, change, busy }: Readonly<{ message: QueuedMes
   return (
     <Alert color="orange" variant="light" p="xs" data-testid="queued-held">
       <Stack gap={4}>
-        <Text size="xs">{t("queue.held", { names: missing.map((attachment) => attachment.name).join(", ") })}</Text>
+        <Text size="xs">{t("queue.held", { names: missing.map((attachment) => leftToRight(attachment.name)).join(", ") })}</Text>
         <Group gap="xs">
           {missing.map((attachment) => (
             <Button
@@ -104,7 +105,7 @@ const Held = ({ message, revision, change, busy }: Readonly<{ message: QueuedMes
                 change({ op: "edit", id: message.id, text: message.text, attachments: message.attachments.filter((kept) => kept.id !== attachment.id).map((kept) => kept.id), revision });
               }}
             >
-              {t("queue.takeOff", { name: attachment.name })}
+              {t("queue.takeOff", { name: leftToRight(attachment.name) })}
             </Button>
           ))}
           <Button size="compact-xs" variant="default" disabled={busy} onClick={() => { change({ op: "settle", id: message.id, again: true, revision }); }}>

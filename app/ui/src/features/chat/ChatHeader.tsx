@@ -1,5 +1,6 @@
 import type { ChatSessionSummary, SessionPurpose } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
+import { leftToRight } from "@core/direction";
 import { ActionIcon, Badge, Group, Text, Tooltip } from "@mantine/core";
 import { IconExternalLink, IconLayoutSidebarRight, IconMaximize } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -35,7 +36,7 @@ export const ChatHeader = ({ session, sessionId, place, purpose, working, waits,
         )}
         {session?.shiftId != null && (
           <Badge size="xs" variant="outline" color="gray" data-testid="chat-shift">
-            {t("shift.bound", { shift: session.shiftId })}
+            {t("shift.bound", { shift: leftToRight(session.shiftId) })}
           </Badge>
         )}
       </Group>

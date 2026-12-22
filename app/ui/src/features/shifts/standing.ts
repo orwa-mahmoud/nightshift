@@ -22,8 +22,13 @@ const isIdle = (shift: Counted): boolean =>
 /** Whether a shift was worked and nothing runs it any more, as after a reset: Resume goes on with it as with a paused one. */
 export const isSetBack = (shift: Counted): boolean => isIdle(shift) && shift.ticked > 0;
 
+/** Whether a shift's items are all done while no run of it is on record, as when they were ticked by hand: it is over, whatever is not known of it. */
+export const isDoneUnrecorded = (shift: Counted): boolean =>
+  shift.role === AGENT_ROLES.coordinator && shift.state === SHIFT_STATES.notArmed && shift.open === 0 && shift.ticked > 0;
+
 export const standingOf = (shift: Counted & Pick<ShiftSummary, "gone">): Standing => {
   if (shift.gone !== undefined) return GONE;
+  if (isDoneUnrecorded(shift)) return SHIFT_STATES.ended;
   if (isSetBack(shift)) return SHIFT_STATES.stopped;
   return shift.place === SHIFT_PLACES.filed && shift.state === SHIFT_STATES.stopped ? UNFINISHED : shift.state;
 };

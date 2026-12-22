@@ -69,7 +69,7 @@
     "hooksOff": "Nightshift's hooks are not running in {{agent}}. Without them nothing starts the shift again if its session ends, and nothing holds it to its list.",
     "hooksUnknownTitle": "{{agent}} may not run Nightshift's hooks",
     "hooksUnknown": "The app cannot tell whether they run in {{agent}}. Without them the watchman will not run, so nothing starts the shift again if its session ends.",
-    "hooksAgents": "Open the Agents page",
+    "hooksAgents": "Open {{agent}} on the Agents page",
     "hooksAgain": "Check again",
     "hooksInstall": "Set it up on the Agents page",
     "schedule": "Schedule",

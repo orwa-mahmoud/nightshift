@@ -274,7 +274,9 @@
     "out": "输出 {{amount}}",
     "coordinator": "协调者",
     "notStarted": "尚未开始",
+    "noTime": "未记录",
     "noAgent": "还没有智能体处理过它。",
+    "noAgentRecorded": "没有智能体的工作记录。",
     "startToFinish": "从开始到结束"
   },
   "meta": {

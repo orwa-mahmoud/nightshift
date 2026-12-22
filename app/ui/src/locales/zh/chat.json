@@ -164,7 +164,7 @@
       "needed": "{{agent}} 没有回答：它尚未登录，或登录已过期。",
       "guide": "查看如何登录 {{agent}}，然后重新发送消息",
       "keyRefused": "{{agent}} 没有回答：它的 API 密钥被拒绝。请保存有效的密钥，然后重新发送消息。",
-      "openAgents": "打开智能体页面",
+      "openAgent": "在智能体页面打开 {{agent}}",
       "then": "然后重新发送消息。"
     },
     "trust": {
