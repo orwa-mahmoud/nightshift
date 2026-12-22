@@ -677,6 +677,7 @@ fn program_allowed(word: &str, rest: &str, mode: &str) -> bool {
             !has_option(rest, &['o'], &["output", "compress-program"])
                 && !padded.to_ascii_lowercase().contains(" /o")
         }
+        "sed" => prints_lines(rest),
         "tree" => !has_option(rest, &['o'], &["output"]),
         "file" => !has_option(rest, &['C'], &["compile"]),
         "ag" => !has_option(rest, &[], &["pager"]),
@@ -695,6 +696,25 @@ fn program_allowed(word: &str, rest: &str, mode: &str) -> bool {
         }
         _ => false,
     }
+}
+
+/// Whether `sed`, given the arguments `rest`, prints lines by their numbers and nothing more, as in
+/// `-n 1,20p file`: any other script may write a file or run a program.
+fn prints_lines(rest: &str) -> bool {
+    let mut words = rest.split_whitespace();
+    if words.next() != Some("-n") {
+        return false;
+    }
+    let script = words.next().unwrap_or("");
+    let script = ['\'', '"']
+        .iter()
+        .find_map(|quote| script.strip_prefix(*quote)?.strip_suffix(*quote))
+        .unwrap_or(script);
+    // The last line, `$`, stands as `_` where the quotes around it are gone.
+    re(r"^[0-9]+(,([0-9]+|[$_]))?p$").is_match(script)
+        && words.all(|word| {
+            !word.contains('$') && !word.replace(['"', '\'', '\\'], "").starts_with('-')
+        })
 }
 
 /// Whether a git command only reads, or in wrap-up adds or commits.
@@ -864,11 +884,16 @@ mod tests {
         assert!(!command_allowed("git commit -m x", "plan"));
         assert!(!command_allowed("rm -rf build", "wrapup"));
         assert!(!command_allowed("echo x > f", "wrapup"));
+        assert!(command_allowed("sed -n '1,20p' src/main.rs", "plan"));
+        assert!(command_allowed("sed -n '20,$p' src/main.rs", "plan"));
+        assert!(!command_allowed("sed -n '1p;w out' src/main.rs", "plan"));
+        assert!(!command_allowed("sed -i s/a/b/ src/main.rs", "plan"));
         for reads in [
             "rg --files -g '.nightshift/**' | head -40",
             "ls -la .nightshift/* && cat .nightshift/runtime/plan-room",
             "git log --oneline -5 -- .nightshift; git diff --stat",
             "sort -k2 -u names.txt",
+            "cd app && sed -n 1,20p src/main.rs",
         ] {
             assert!(only_reads(reads), "{reads}");
         }
@@ -876,6 +901,7 @@ mod tests {
         for reads in [
             "rg -n \"plan-room|plan_room\" .nightshift 2>&1 | head",
             "grep -rnE '(runtime|$HOME)/plan-(room|exit)' .nightshift --include='*.{md,json}'",
+            "sed -n '40,$p' .nightshift/runtime/plan-room",
         ] {
             assert!(only_reads(reads), "{reads}");
         }
@@ -895,6 +921,12 @@ mod tests {
             "O=-o; sort $O .nightshift/runtime/plan-room x",
             "GIT_PAGER=./x.sh git log",
             "find .nightshift -name 'plan-*' -delete",
+            "sed -i 1d .nightshift/runtime/plan-room",
+            "sed -n 1,5p -i .nightshift/runtime/plan-room",
+            "sed -n 1,5p '-i' .nightshift/runtime/plan-room",
+            "sed -n '1p;w .nightshift/runtime/plan-room' x",
+            "sed -n 1w.nightshift/runtime/plan-room x",
+            "sed 1e./x.sh x",
             "cat x\nrm .nightshift/runtime/plan-room",
             "./cat .nightshift/runtime/plan-room",
             "r''m .nightshift/runtime/plan-room",

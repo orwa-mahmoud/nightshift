@@ -13,12 +13,17 @@ use regex::Regex;
 use serde_json::{Map, Value};
 
 use crate::events::{Event, Kind};
+use crate::hardhat_text::only_reads;
+use crate::shift_choices::RAN_GATES;
 
 /// The longest description and result kept, in characters.
 const SHOWN_MAX: usize = 160;
 const RESULT_MAX: usize = 120;
 /// What stands where a value was left out.
 const LEFT_OUT: &str = "…";
+
+/// What a command event names a look around by.
+const LOOKS: &str = "looks";
 
 /// Where the section sits in a receipt.
 pub const OPEN: &str = "<!-- commands -->";
@@ -149,6 +154,14 @@ pub struct Observation {
     pub failed_tests: Option<Vec<String>>,
     /// How much the command printed, in bytes.
     pub bytes: u64,
+    /// Whether it was a look around: it only read or printed, and is no check of the plan.
+    pub looks: bool,
+}
+
+/// Whether what is kept of a command to show is a look around. Of a command that was cut short or
+/// had more lines, that is not known.
+fn shows_a_look(shown: &str) -> bool {
+    !shown.contains(LEFT_OUT) && !shown.ends_with(" lines)") && only_reads(shown)
 }
 
 fn clipped(text: &str, max: usize) -> String {
@@ -345,6 +358,7 @@ impl Observation {
         m.insert("result".into(), self.result.clone().into());
         m.insert("call".into(), self.call.clone().into());
         m.insert("bytes".into(), self.bytes.into());
+        m.insert(LOOKS.into(), self.looks.into());
         if let Some(failed) = &self.failed_tests {
             m.insert("failedTests".into(), failed.clone().into());
         }
@@ -365,10 +379,17 @@ impl Observation {
                 .unwrap_or("")
                 .to_owned()
         };
+        let shown = text("shown");
+        // An event that does not say it was written before this was recorded.
+        let looks = event
+            .data
+            .get(LOOKS)
+            .and_then(Value::as_bool)
+            .unwrap_or_else(|| !event.data.contains_key(RAN_GATES) && shows_a_look(&shown));
         Some(Self {
             at: event.at,
             tool: text("tool"),
-            shown: text("shown"),
+            shown,
             scope: text("scope"),
             outcome: Outcome::parse(&text("outcome")),
             exit: event.data.get("exit").and_then(Value::as_i64),
@@ -386,6 +407,7 @@ impl Observation {
                         .collect()
                 }),
             bytes: event.data.get("bytes").and_then(Value::as_u64).unwrap_or(0),
+            looks,
         })
     }
 }
@@ -454,6 +476,16 @@ impl Group {
             .unwrap_or_else(|| unreachable!("a group has an attempt"))
     }
 
+    /// Whether every attempt was a look around.
+    fn only_looks(&self) -> bool {
+        self.attempts.iter().all(|attempt| attempt.looks)
+    }
+
+    /// The command as a receipt's own words name it.
+    fn quoted(&self) -> String {
+        format!("`{}`", self.shown)
+    }
+
     /// The group's standing in a few words: its final outcome and what came before it.
     #[must_use]
     pub fn standing(&self) -> String {
@@ -508,25 +540,30 @@ static CLAIMS_PASS: LazyLock<Regex> = LazyLock::new(|| {
 static CLAIMS_FAIL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\b(fail(?:s|ed|ing)?|red|broken)\b").expect("compiles"));
 
+/// A receipt without the section the runtime draws in it.
+fn without_section(receipt: &str) -> String {
+    match (receipt.find(OPEN), receipt.find(CLOSE)) {
+        (Some(open), Some(close)) if open < close => {
+            format!("{}{}", &receipt[..open], &receipt[close + CLOSE.len()..])
+        }
+        _ => receipt.to_owned(),
+    }
+}
+
 /// The lines of a receipt that name an observed command in backticks, say outright that it passed
 /// or failed, and are contradicted by how its last attempt ended. A line that says both, a
 /// command the receipt does not spell exactly, and an attempt whose result is unknown or stopped
 /// are no discrepancy: only an explicit claim against a clear observation is.
 #[must_use]
 pub fn discrepancies(receipt: &str, groups: &[Group]) -> Vec<Discrepancy> {
-    let body = match (receipt.find(OPEN), receipt.find(CLOSE)) {
-        (Some(open), Some(close)) if open < close => {
-            format!("{}{}", &receipt[..open], &receipt[close + CLOSE.len()..])
-        }
-        _ => receipt.to_owned(),
-    };
+    let body = without_section(receipt);
     let mut found = Vec::new();
     for group in groups {
         let observed = group.last().outcome;
         if !matches!(observed, Outcome::Passed | Outcome::Failed) {
             continue;
         }
-        let quoted = format!("`{}`", group.shown);
+        let quoted = group.quoted();
         // Two groups can share a command in different places; then the receipt's line does not
         // say which one it means.
         if groups.iter().filter(|g| g.shown == group.shown).count() > 1 {
@@ -555,10 +592,12 @@ fn contradicts(rest: &str, observed: Outcome) -> bool {
     }
 }
 
-/// The section a receipt carries at its foot for these groups; empty when nothing was observed.
+/// The section the receipt `receipt` carries at its foot for these groups; empty when nothing was
+/// observed. A look around is counted and not listed, unless the receipt names the command.
 /// `local_time` writes a moment as the reader's clock shows it.
 #[must_use]
 pub fn section(
+    receipt: &str,
     groups: &[Group],
     found: &[Discrepancy],
     local_time: &dyn Fn(i64) -> String,
@@ -566,10 +605,17 @@ pub fn section(
     if groups.is_empty() {
         return String::new();
     }
+    let body = without_section(receipt);
+    let (listed, looks): (Vec<&Group>, Vec<&Group>) = groups
+        .iter()
+        .partition(|group| !group.only_looks() || body.contains(&group.quoted()));
     let mut out = format!(
-        "{OPEN}\n{HEADING}\n\nRecorded by Nightshift from the commands the agent's host reported for this item. A command that ended well does not prove every test passed, and no output is kept here.\n\n| Command | In | Stands | Attempts | Last result |\n| --- | --- | --- | ---: | --- |\n"
+        "{OPEN}\n{HEADING}\n\nRecorded by Nightshift from the commands the agent's host reported for this item. A command that ended well does not prove every test passed, and no output is kept here.\n"
     );
-    for group in groups {
+    if !listed.is_empty() {
+        out.push_str("\n| Command | In | Stands | Attempts | Last result |\n| --- | --- | --- | ---: | --- |\n");
+    }
+    for group in &listed {
         let last = group.last();
         let _ = writeln!(
             out,
@@ -585,7 +631,15 @@ pub fn section(
             cell(&last.result)
         );
     }
-    let repeated: Vec<&Group> = groups.iter().filter(|g| g.attempts.len() > 1).collect();
+    match looks.len() {
+        0 => {}
+        1 => out.push_str("\n1 command that only reads files is not listed.\n"),
+        more => put!(out, "\n{more} commands that only read files are not listed.\n"),
+    }
+    let repeated: Vec<&Group> = listed
+        .into_iter()
+        .filter(|g| g.attempts.len() > 1)
+        .collect();
     if !repeated.is_empty() {
         out.push_str("\nEach attempt of a command that ran more than once:\n");
         for group in repeated {
@@ -710,6 +764,7 @@ mod tests {
             session: "s1".into(),
             failed_tests: failed_tests(output),
             bytes: output.len() as u64,
+            looks: false,
         }
     }
 
@@ -909,7 +964,7 @@ mod tests {
             seen(2, "cargo test a::one", Outcome::Passed, ALL_PASS),
         ]);
         assert_eq!(found[0].standing(), "failed (exit 101)");
-        let text = section(&found, &[], &|at| format!("0{at}:00"));
+        let text = section("", &found, &[], &|at| format!("0{at}:00"));
         assert!(
             text.contains("| `cargo test` | . | failed (exit 101) | 1 |"),
             "{text}"
@@ -944,7 +999,7 @@ mod tests {
             seen(2, "cargo test", Outcome::Failed, OTHER_TWO_FAIL),
             seen(3, "cargo test", Outcome::Passed, ALL_PASS),
         ]);
-        let first = section(&found[..], &[], &|at| format!("0{at}:00"));
+        let first = section("", &found[..], &[], &|at| format!("0{at}:00"));
         assert!(first.contains("| `cargo test` | . | passed after 2 failed attempts | 3 | test result: ok. 3 passed; 0 failed; 0 ignored |"), "{first}");
         assert!(first.contains("  - 02:00 failed (exit 101): test result: FAILED. 1 passed; 2 failed; 0 ignored; appeared: `c::new`; cleared: `a::one`; still failing: `a::two`"), "{first}");
         let receipt = "# 1. Work\n\n## Verification\n\nIt passes.\n\n<!-- item: 1. Work -->\n";
@@ -963,7 +1018,65 @@ mod tests {
             receipt,
             "nothing observed leaves no section"
         );
-        assert_eq!(section(&[], &[], &|_| String::new()), "");
+        assert_eq!(section("", &[], &[], &|_| String::new()), "");
+    }
+
+    #[test]
+    fn a_look_around_is_counted_and_listed_only_where_the_receipt_names_it() {
+        let look = |at: i64, shown: &str| Observation {
+            looks: true,
+            ..seen(at, shown, Outcome::Passed, "a line")
+        };
+        let found = groups(&[
+            look(1, "cat src/main.rs"),
+            seen(2, "cargo test", Outcome::Passed, ALL_PASS),
+            look(3, "git log --oneline"),
+            look(4, "git diff --check"),
+            look(5, "git log --oneline"),
+        ]);
+        let receipt = "# 1. Work\n\n- `git diff --check` is clean.\n";
+        let text = section(receipt, &found, &[], &|at| format!("0{at}:00"));
+        for listed in ["| `cargo test` |", "| `git diff --check` |"] {
+            assert!(text.contains(listed), "{listed}: {text}");
+        }
+        assert!(
+            text.contains("\n2 commands that only read files are not listed.\n"),
+            "{text}"
+        );
+        assert!(!text.contains("cat src/main.rs"), "{text}");
+        assert!(!text.contains("git log"), "{text}");
+        // What the section said before is not the receipt naming it.
+        let drawn = redraw(receipt, &text);
+        assert_eq!(
+            section(&drawn, &found, &[], &|at| format!("0{at}:00")),
+            text
+        );
+    }
+
+    #[test]
+    fn an_older_event_is_a_look_around_only_when_all_of_it_is_known() {
+        let of = |shown: &str, gates: bool| {
+            let mut data = seen(1, shown, Outcome::Passed, "").data();
+            data.remove(LOOKS);
+            if gates {
+                data.insert(RAN_GATES.into(), vec![shown.to_owned()].into());
+            }
+            let event = Event {
+                id: "command-1".into(),
+                at: 1,
+                kind: Kind::Command,
+                worker: "s1".into(),
+                item: "1. Work".into(),
+                reason: shown.to_owned(),
+                data,
+            };
+            Observation::of(&event).expect("it is a command").looks
+        };
+        assert!(of("cd app && cat package.json | head -20", false));
+        assert!(!of("git diff --check", true));
+        assert!(!of("cat notes.md && git log --oneli…", false));
+        assert!(!of("cat notes.md (+3 lines)", false));
+        assert!(!of("cargo test", false));
     }
 
     #[test]

@@ -111,7 +111,8 @@ Each command appears once, with where it ran, how it stands, how many times it r
 what it last said. A command that ran more than once also lists each attempt in order, and when two
 attempts both end in a whole test report, the tests that started failing, stopped failing and kept
 failing between them. A narrower rerun is a command of its own and never clears the suite it came
-from.
+from. Commands that only read, such as `cat` or `git log`, are counted and not listed, unless one is a
+check of the plan or the receipt names it. The app lists every command.
 
 | It shows | It never shows |
 | --- | --- |

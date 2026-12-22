@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::events::Kind;
+use nightshift_domain::hardhat_text::only_reads;
 use nightshift_domain::layout::WORKTREES_FOLDER;
 use nightshift_domain::morning_read::gate_commands;
 use nightshift_domain::observed::{self, Observation, Reported};
@@ -70,22 +71,6 @@ pub fn record(site: &Site, host: &str, session: &str, payload: &str) {
         output: &output,
         exit: of("IN_EXIT").parse().ok().or(exit_inside),
     });
-    let call = of("IN_CALL");
-    let seen = Observation {
-        at: crate::clock::epoch_now(),
-        tool,
-        shown: observed::describe(&command),
-        scope: scope(site, &of("IN_CWD")),
-        outcome,
-        exit,
-        result: observed::summary(&output),
-        call: call.clone(),
-        session: session.to_owned(),
-        failed_tests: observed::failed_tests(&output),
-        bytes: output.len() as u64,
-    };
-    let item = crate::usage::active(site).unwrap_or_default();
-    let mut data = seen.data();
     // The whole command is known only here: what is kept to show is its first line.
     let listed = gate_commands(&crate::punch_file::text(site));
     // A shared list names a gate's paths as shared records do.
@@ -99,6 +84,23 @@ pub fn record(site: &Site, host: &str, session: &str, payload: &str) {
         .filter(|gate| command.contains(gate.as_str()) || placed.contains(gate.as_str()))
         .map(Value::from)
         .collect();
+    let call = of("IN_CALL");
+    let seen = Observation {
+        at: crate::clock::epoch_now(),
+        tool,
+        shown: observed::describe(&command),
+        scope: scope(site, &of("IN_CWD")),
+        outcome,
+        exit,
+        result: observed::summary(&output),
+        call: call.clone(),
+        session: session.to_owned(),
+        failed_tests: observed::failed_tests(&output),
+        bytes: output.len() as u64,
+        looks: gates.is_empty() && only_reads(&command),
+    };
+    let item = crate::usage::active(site).unwrap_or_default();
+    let mut data = seen.data();
     if !gates.is_empty() {
         data.insert(RAN_GATES.to_owned(), gates.into());
     }
@@ -281,7 +283,7 @@ pub fn redraw(site: &Site, receipt: &Path, label: &str) -> std::io::Result<()> {
     let told = beside(site, receipt, &text, &mut seen);
     let groups = observed::groups(&seen);
     let found = observed::discrepancies(&told, &groups);
-    let section = observed::section(&groups, &found, &|at| {
+    let section = observed::section(&told, &groups, &found, &|at| {
         crate::clock::local_time(at, crate::clock::Precision::Minute).unwrap_or_default()
     });
     let next = observed::redraw(&text, &section);
