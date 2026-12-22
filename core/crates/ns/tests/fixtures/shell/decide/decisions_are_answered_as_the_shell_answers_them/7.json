@@ -10,7 +10,7 @@
     "Ana"
   ],
   "stdout": {
-    "text": "refuse decision no decision vv66\nrepair open decisions: ww77\n"
+    "text": "refuse decision there is no decision named vv66; open decisions: ww77 (A carried choice)\nrepair name it by the id at the end of its file name\n"
   },
   "stderr": {
     "text": ""

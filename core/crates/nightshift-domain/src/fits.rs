@@ -119,7 +119,7 @@ pub const SCHEDULE: Kind = Kind::new(
     "there are no schedules yet; add one first",
 );
 pub const DECISION: Kind = Kind::new(
-    "open decision",
+    "decision",
     "open decisions",
     "nothing waits for an answer",
 );
@@ -128,7 +128,7 @@ pub const FINDING: Kind = Kind::new(
     "open findings",
     "no finding waits for an answer",
 );
-pub const NOTICE: Kind = Kind::new("notice", "notices", "nothing was noticed");
+pub const NOTICE: Kind = Kind::new("notice", "open notices", "no notice waits");
 pub const ACTION: Kind = Kind::fixed("action", "actions");
 pub const PHASE: Kind = Kind::fixed("phase", "phases");
 pub const FORMAT: Kind = Kind::fixed("format", "formats");

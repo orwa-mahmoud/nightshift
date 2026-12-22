@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::ask::{self, Card};
 use nightshift_domain::person::Actor;
-use nightshift_domain::{carry, decision, draft, plan, punch, record};
+use nightshift_domain::{carry, decision, draft, fits, plan, punch, record};
 use nightshift_infra::clock::{epoch_now, local_now, Precision};
 use nightshift_infra::labels::{self, PRIORITIES, TAGS};
 use nightshift_infra::lock::PidLock;
@@ -261,7 +261,7 @@ fn dismiss(c: &Call) -> u8 {
     };
     let Some(file) = find_notice(&ns, &c.id) else {
         return refuse(
-            &format!("notice no notice {}", c.id),
+            &format!("notice {}", fits::NOTICE.refusal(&c.id, open_notices(&ns))),
             "a decision is answered: approve, reject, answer, follow-up, later or ignore",
         );
     };
@@ -508,13 +508,26 @@ fn id_of(file: &Path) -> Option<String> {
 
 /// The live notice whose file name ends with `id`.
 fn find_notice(ns: &Path, id: &str) -> Option<PathBuf> {
-    decision_files(ns).into_iter().find(|f| {
-        f.file_name()
-            .and_then(|n| decision::file_id(&n.to_string_lossy()))
-            .as_deref()
-            == Some(id)
-            && fs::read_to_string(f).is_ok_and(|text| decision::is_notice(&text))
-    })
+    decision_files(ns)
+        .into_iter()
+        .find(|f| notice_id(f).is_some_and(|(its, _)| its == id))
+}
+
+/// The id at the end of a notice's file name, with its text; none for a file that is no notice.
+fn notice_id(file: &Path) -> Option<(String, String)> {
+    let id = decision::file_id(&file.file_name()?.to_string_lossy())?;
+    let text = fs::read_to_string(file).ok()?;
+    decision::is_notice(&text).then_some((id, text))
+}
+
+/// The notices not put aside yet, as a refusal lists them.
+fn open_notices(ns: &Path) -> Vec<String> {
+    decision_files(ns)
+        .iter()
+        .filter_map(|f| notice_id(f))
+        .filter(|(_, text)| decision::State::of(&record::get(text, "status")).is_open())
+        .map(|(id, text)| fits::titled(&id, &title_of(&text, &id)))
+        .collect()
 }
 
 /// The Markdown files of the folder `dir`, by name.
@@ -589,8 +602,8 @@ fn no_file(site: &Site, ns: &Path, id: &str) -> u8 {
     entry_titled(site, id).map_or_else(
         || {
             refuse(
-                &format!("decision no decision {id}"),
-                &format!("open decisions:{}", open_ids(ns)),
+                &format!("decision {}", fits::DECISION.refusal(id, open(ns))),
+                "name it by the id at the end of its file name",
             )
         },
         |title| {
@@ -619,12 +632,16 @@ fn entry_titled(site: &Site, id: &str) -> Option<String> {
     })
 }
 
-fn open_ids(ns: &Path) -> String {
+/// The live decisions that wait for an answer, as a refusal lists them.
+fn open(ns: &Path) -> Vec<String> {
     decision_files(ns)
         .iter()
-        .filter(|f| fs::read_to_string(f).is_ok_and(|t| decision::standing(&t).is_open()))
-        .filter_map(|f| id_of(f))
-        .fold(String::new(), |out, id| out + " " + &id)
+        .filter_map(|f| {
+            let text = fs::read_to_string(f).ok()?;
+            let id = id_of(f).filter(|_| decision::standing(&text).is_open())?;
+            Some(fits::titled(&id, &title_of(&text, &id)))
+        })
+        .collect()
 }
 
 /// One answer as it is written into a decision file.
@@ -687,6 +704,7 @@ fn follow(
     id: &str,
     name: &str,
 ) -> Result<String, String> {
+    super::note_new_plan(site, name);
     let started = start_named(site, name)?;
     let plan_file = started.file();
     let text = fs::read_to_string(plan_file).map_err(|e| format!("it cannot be read: {e}"))?;
