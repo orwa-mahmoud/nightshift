@@ -342,16 +342,16 @@ fn the_command_that_opens_the_room_binds_it_to_its_conversation() {
     }
 }
 
-/// What `ns plan-enter` prints in the fixture's project, as a hook's payload holds it.
-fn answer(f: &Fixture) -> serde_json::Value {
-    let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+/// What `ns plan-enter` prints in the fixture's project.
+fn answer(f: &Fixture) -> String {
+    let mut enter = Command::new(env!("CARGO_BIN_EXE_ns"));
+    enter
         .args(["plan-enter", "--host", "claude", "--project"])
         .arg(&f.project)
-        .env("NIGHTSHIFT_PLUGIN_ROOT", crate::support::plugin_root())
-        .output()
-        .expect("ns runs");
-    assert!(out.status.success(), "{out:?}");
-    serde_json::json!({ "stdout": String::from_utf8_lossy(&out.stdout) })
+        .env("NIGHTSHIFT_PLUGIN_ROOT", crate::support::plugin_root());
+    let (out, err, code) = crate::support::run(enter, f, None);
+    assert_eq!(code, 0, "{err}");
+    out
 }
 
 #[test]
@@ -374,7 +374,8 @@ fn the_answer_that_names_the_opening_binds_the_room_however_the_command_was_wrap
         let bound = || nightshift_infra::plan_room::bound(&room);
         hears_call(&f, "codex", "pulse", "s1", cmd, &elsewhere);
         assert_eq!(bound(), "", "the room of another project: {cmd}");
-        let by_agent = serde_json::json!({ "tool_response": opened, "agent_id": "a1" });
+        let by_agent =
+            serde_json::json!({ "tool_response": { "stdout": opened }, "agent_id": "a1" });
         hears_call(&f, "claude", "pulse", "s1", cmd, &by_agent);
         assert_eq!(bound(), "", "a subagent: {cmd}");
         // Found open by a second run, the room still waits for a conversation.
@@ -427,7 +428,7 @@ fn the_conversation_that_works_the_shift_opens_no_room() {
         assert!(!said.contains("BLOCKED"), "{cmd}: {said}");
     }
     // One it opened all the same is taken back, so the shift can still work and clock out.
-    let opened = serde_json::json!({ "tool_response": answer(&f) });
+    let opened = serde_json::json!({ "tool_response": { "stdout": answer(&f) } });
     let room = nightshift_infra::site::Site::open(&f.project, None).expect("the site opens");
     assert!(nightshift_infra::plan_room::is_open(&room));
     hears_call(
