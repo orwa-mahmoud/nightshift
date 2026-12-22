@@ -2,9 +2,7 @@
 
 ## When to use
 
-Every shift. The clock-out gate renders it with `ns morning-receipt`, leaving out a section with
-nothing to report; `handoff.sections` picks the sections by the id beside each. The nightshift
-skill's `references/receipts/morning.md` gives the shape written by hand when that render fails.
+Every shift, unless its profile names another. A section with nothing to report is left out.
 
 ## Sections
 
