@@ -65,7 +65,8 @@
     "save": "保存",
     "remove": "削除",
     "cancel": "キャンセル",
-    "back": "戻る"
+    "back": "戻る",
+    "clearOf": "{{name}}をクリア"
   },
   "states": {
     "loading": "読み込み中…",
@@ -200,7 +201,8 @@
     "set": "優先度を設定",
     "change": "優先度: {{name}}。変更する",
     "none": "優先度なし",
-    "noPriority": "優先度なし"
+    "noPriority": "優先度なし",
+    "noneYet": "まだありません。カタログで追加してください。"
   },
   "personAt": "{{name}} ({{computer}})",
   "connection": {

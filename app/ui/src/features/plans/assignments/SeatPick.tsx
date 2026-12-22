@@ -4,11 +4,12 @@ import { Anchor, Select, type SelectProps, Stack, Text } from "@mantine/core";
 import { AGENTS_PAGE_PATHS } from "@shared/agents/paths";
 import { type ModelChoice, useAgents, useAgentTitle } from "@shared/agents/use-agents";
 import { EFFORT_GAPS, effortsOf } from "@shared/agents/use-efforts";
+import { useClearButton } from "@shared/ui/use-clear-button";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
-type FieldProps = Omit<SelectProps, "data" | "searchable" | "nothingFoundMessage" | "inputWrapperOrder">;
+type FieldProps = Omit<SelectProps, "data" | "searchable" | "nothingFoundMessage" | "inputWrapperOrder" | "allowDeselect" | "clearButtonProps">;
 
 /** What is said about a field stands under it, so fields side by side stay in one line. */
 const WRAPPER_ORDER: NonNullable<SelectProps["inputWrapperOrder"]> = ["label", "input", "description", "error"];
@@ -23,6 +24,7 @@ export const SeatSelect = ({ choices, lines = choices, description, disabled = f
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const { overview, entries } = useAgents();
+  const clearButtonProps = useClearButton(field);
   const whyNone = (): ReactNode => {
     if (overview.isError) return tAgents("seat.unread");
     if (overview.isPending || entries.some(({ query }) => query.isPending)) return tAgents("seat.reading");
@@ -43,6 +45,8 @@ export const SeatSelect = ({ choices, lines = choices, description, disabled = f
       inputWrapperOrder={WRAPPER_ORDER}
       nothingFoundMessage={t("agents.noneOffered")}
       disabled={disabled || lines.length === 0}
+      clearButtonProps={clearButtonProps}
+      allowDeselect={false}
       searchable
     />
   );
@@ -54,6 +58,7 @@ export const EffortField = ({ seat, disabled = false, placeholder, ...field }: O
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const { agents } = useAgents();
   const titleOf = useAgentTitle();
+  const clearButtonProps = useClearButton(field);
   const { efforts, gap } = effortsOf(agents, seat, "shift");
   const saved = seat?.effort;
   const isGone = saved !== undefined && gap === null && agents.some((agent) => agent.host === seat?.host) && !efforts.includes(saved);
@@ -64,7 +69,7 @@ export const EffortField = ({ seat, disabled = false, placeholder, ...field }: O
   const lines = [...new Set([...efforts, ...(saved === undefined ? [] : [saved])])];
   return (
     <Stack gap={4}>
-      <Select {...field} placeholder={placeholder ?? t("council.seat.defaultEffort")} data={lines} value={saved ?? null} description={about()} inputWrapperOrder={WRAPPER_ORDER} disabled={disabled || seat?.model === undefined || lines.length === 0} clearable />
+      <Select {...field} placeholder={placeholder ?? t("council.seat.defaultEffort")} data={lines} value={saved ?? null} description={about()} inputWrapperOrder={WRAPPER_ORDER} disabled={disabled || seat?.model === undefined || lines.length === 0} allowDeselect={false} clearButtonProps={clearButtonProps} clearable />
       {isGone && (
         <Text size="xs" c="orange" role="status">
           {tAgents("seat.effort.gone", { effort: saved })}

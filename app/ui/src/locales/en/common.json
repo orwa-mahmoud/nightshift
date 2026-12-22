@@ -65,7 +65,8 @@
     "save": "Save",
     "remove": "Remove",
     "cancel": "Cancel",
-    "back": "Back"
+    "back": "Back",
+    "clearOf": "Clear {{name}}"
   },
   "states": {
     "loading": "Loading…",
@@ -200,7 +201,8 @@
     "set": "Set the priority",
     "change": "Priority: {{name}}. Change it",
     "none": "No priority",
-    "noPriority": "No priority"
+    "noPriority": "No priority",
+    "noneYet": "None yet. Add one in Catalogs."
   },
   "personAt": "{{name}} ({{computer}})",
   "connection": {

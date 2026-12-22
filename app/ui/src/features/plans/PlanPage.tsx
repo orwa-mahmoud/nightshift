@@ -1,6 +1,6 @@
 import { seatText } from "@contracts/agents";
 import { SHIFT_ERROR_CODES } from "@contracts/shifts";
-import type { Assignment, MisreadLine, Plan, PlanAgent, PlanRoles, SeatRole } from "@contracts/plans";
+import type { Assignment, MisreadLine, Plan, PlanAgent, PlanRoles, Seat, SeatRole } from "@contracts/plans";
 import { ASSIGNMENT_ORIGINS, PLAN_PLACES, SEAT_ROLES } from "@contracts/plans";
 import { HTTP_STATUS } from "@contracts/api";
 import { ACTION_KINDS } from "@contracts/catalog";
@@ -84,6 +84,12 @@ const namedIn = (plan: Plan): readonly (Assignment | null)[] => {
   ];
 };
 
+/** The seat of a call that takes a default off. */
+const NO_SEAT = "";
+
+/** A seat with the effort a call gives beside it. */
+const withEffort = <T extends Seat>(seat: T, effort: unknown): T => (textArgument(effort) === "" ? seat : { ...seat, effort: textArgument(effort) });
+
 /** The parts of a plan's page, in the order a person needs them: the work, who does it, how the shift runs, its contract, and planning it together. */
 const VIEWS = { items: "items", team: "team", settings: "settings", contract: "contract", council: "council" } as const;
 type View = (typeof VIEWS)[keyof typeof VIEWS];
@@ -166,20 +172,21 @@ export const PlanPage = () => {
       descriptor: {
         key: "agents.set",
         kind: ACTION_KINDS.write,
-        description: "Set the project's default Coordinator, Builder or Reviewer.",
+        description: "Set the project's default Coordinator, Builder or Reviewer, or take it off.",
         arguments: {
           type: "object",
           properties: {
             role: { type: "string", enum: Object.values(SEAT_ROLES), description: "Which default." },
-            seat: { type: "string", enum: enumOf(choiceValues), description: "`host` or `host model <id>`." },
+            seat: { type: "string", enum: [NO_SEAT, ...choiceValues], description: "`host` or `host model <id>`; empty takes the default off." },
+            effort: { type: "string", description: "The effort the model works at, of those it takes; left out, the model's own." },
           },
           required: ["role", "seat"],
           additionalProperties: false,
         },
       },
       run: async (args) => {
-        const result = await setRoleDefault(projectId, args.role as SeatRole, seatOfChoice(String(args.seat)));
-        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.workers(projectId) });
+        const result = await setRoleDefault(projectId, args.role as SeatRole, withEffort(seatOfChoice(textArgument(args.seat)), args.effort));
+        await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.workers(projectId) });
         return result;
       },
     }),
@@ -195,7 +202,8 @@ export const PlanPage = () => {
         arguments: {
           type: "object",
           properties: {
-            seat: { type: "string", enum: enumOf(startValues), description: "`host` or `host/connection`, then `model <id>` and `effort <level>` when chosen." },
+            seat: { type: "string", enum: enumOf(startValues), description: "`host` or `host/connection`, then `model <id>` when chosen." },
+            effort: { type: "string", description: "The effort the seat's model works at, of those it takes; left out, the model's own." },
             branch: { type: "string", description: "The branch to work on, used as written; left out, the Coordinator names it from the plan." },
             branchInstruction: { type: "string", description: "How the Coordinator should name the branch, in the person's words; only without branch." },
             settings: { type: "string", description: "The member settings the shift reads, by name." },
@@ -210,7 +218,7 @@ export const PlanPage = () => {
         const named = textArgument(args.seat) || (mainOf(plan.data?.plan, assigned.data?.agents) ?? "");
         const coordinator = named === "" ? (await readStartOptions(projectId, planKey)).coordinator : null;
         if (coordinator?.host === "") throw new Error("the project has no coordinator default; name the seat the shift starts on");
-        const seat = coordinator ?? startSeatOfChoice(named);
+        const seat = withEffort(coordinator ?? startSeatOfChoice(named), args.effort);
         const result = await startPlan(projectId, planKey, { seat, branch: textArgument(args.branch) || null, branchInstruction: textArgument(args.branchInstruction), settings: textArgument(args.settings) || null, trustFolder: args.trustFolder === true });
         started.current = { shiftId: result.shiftId, watched: result.unwatched === undefined };
         if (result.unwatched !== undefined) setUnwatched({ shiftId: result.shiftId, reason: result.unwatched.reason });

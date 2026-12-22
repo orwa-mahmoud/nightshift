@@ -4,6 +4,7 @@ import { NAMESPACES } from "@core/constants";
 import { Select, Stack, Text } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { StateView } from "@shared/ui/StateView";
+import { useClearButton } from "@shared/ui/use-clear-button";
 import { useTranslation } from "react-i18next";
 import { PLAN_ACTIONS } from "./action-keys";
 import { AddAgent } from "./assignments/AddAgent";
@@ -38,6 +39,7 @@ export const TeamSettings = () => {
   const committing = useActionClick(PLAN_ACTIONS.commits);
   const { write, pending, problem } = useLine(projectId, plan);
   const { list, askFocus } = useReturnFocus(pending);
+  const clearBuilders = useClearButton({ "aria-label": t("team.builders.label") });
   const { builders } = plan.team;
   const seats = builders?.seats ?? [];
   const setAtOnce = (next: number | null) => { atOnce.send({ projectId, planKey: plan.key, atOnce: next }); };
@@ -69,6 +71,8 @@ export const TeamSettings = () => {
             setAtOnce(value === null ? null : next);
           }}
           clearable
+          clearButtonProps={clearBuilders}
+          allowDeselect={false}
           disabled={busy}
         />
         {builders !== null && builders.atOnce > 0 && <Count label={t("team.builders.count")} value={builders.atOnce} unit={t("team.builders.atOnce")} saving={busy} onSave={setAtOnce} />}

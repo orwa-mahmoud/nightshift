@@ -12,6 +12,7 @@ import { sameSkill, useSkills } from "@shared/skills/api";
 import { skillOfValue, skillValueOf, useSkillGroups, useSourceName } from "@shared/skills/choices";
 import { withSaved } from "@shared/ui/choices";
 import { QueryState } from "@shared/ui/QueryState";
+import { useClearButton } from "@shared/ui/use-clear-button";
 import { IconChevronDown } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -154,10 +155,12 @@ export const AssignmentFields = ({ projectId, name, said, wider, agent, choices,
     return usable.length === 0 ? t("agents.noCharacters") : undefined;
   };
   const inheritsCharacter = namedIn(inheritedCharacter);
+  const characterField = t("agents.fields.characterOf", { name });
+  const clearCharacter = useClearButton({ "aria-label": characterField });
   return (
     <Stack gap="xs" data-testid="assignment-fields">
       <SimpleGrid cols={{ base: 1, sm: plain ? 2 : 3 }} spacing="sm" verticalSpacing="xs">
-        <SeatSelect size="xs" label={t("agents.fields.model")} aria-label={t("agents.fields.modelOf", { name })} placeholder={words.inherited(agent)} choices={choices} lines={modelLines} value={nobody ? REVIEW_CHOICES.none : choice} onChange={(value) => { modelPicked(value, own, keepEffort, onChange); }} clearable={!needsAgent} allowDeselect={false} disabled={disabled} />
+        <SeatSelect size="xs" label={t("agents.fields.model")} aria-label={t("agents.fields.modelOf", { name })} placeholder={words.inherited(agent)} choices={choices} lines={modelLines} value={nobody ? REVIEW_CHOICES.none : choice} onChange={(value) => { modelPicked(value, own, keepEffort, onChange); }} clearable={!needsAgent} disabled={disabled} />
         {!nobody && (
           <EffortField
             size="xs"
@@ -173,7 +176,7 @@ export const AssignmentFields = ({ projectId, name, said, wider, agent, choices,
           <Select
             size="xs"
             label={t("agents.fields.character")}
-            aria-label={t("agents.fields.characterOf", { name })}
+            aria-label={characterField}
             placeholder={inheritsCharacter === null ? t("agents.noCharacter") : t("fromPlan", { seat: inheritsCharacter.name })}
             description={aboutCharacters()}
             inputWrapperOrder={["label", "input", "description"]}
@@ -182,6 +185,7 @@ export const AssignmentFields = ({ projectId, name, said, wider, agent, choices,
             value={named?.id ?? (ownCharacter === NO_CHARACTER ? NO_CHARACTER : null)}
             onChange={(value) => { characterPicked(value, characters, own, onChange); }}
             clearable
+            clearButtonProps={clearCharacter}
             allowDeselect={false}
             searchable
             disabled={disabled}

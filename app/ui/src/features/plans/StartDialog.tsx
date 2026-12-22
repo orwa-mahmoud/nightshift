@@ -2,7 +2,9 @@ import { seatOf, seatText } from "@contracts/agents";
 import type { Plan, PlanShift } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Select, Stack, Text } from "@mantine/core";
+import { ModelFlag } from "@shared/agents/ModelFlag";
 import { useSeatName } from "@shared/agents/use-seat-name";
+import { withSaved } from "@shared/ui/choices";
 import { Dialog } from "@shared/ui/Dialog";
 import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { useShiftLines } from "@shared/records/shift-lines";
@@ -17,6 +19,7 @@ import { assignedInAll } from "./assignments/AssignedAgents";
 import { PlanInHandProvider, usePlanInHand } from "./assignments/context";
 import { PlanProblems, type ProblemPlace } from "./assignments/PlanProblems";
 import { Roster } from "./assignments/Roster";
+import { SeatSelect } from "./assignments/SeatPick";
 import { Fold } from "./Fold";
 import { HooksMissing } from "./HooksMissing";
 import { ShiftSettings } from "./ShiftSettings";
@@ -89,7 +92,6 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
   const hasBranches = data !== undefined && (data.branch !== null || data.branches.length > 0 || plan.repositories.length > 0);
   const empty = plan.items.length === 0;
   const chosenSeat = seat ?? namedSeat;
-  const named = namedSeat === null ? null : seatOf(namedSeat);
   const chosen = chosenSeat === null ? null : seatOf(chosenSeat);
   const hostHint = () => {
     if (planSeat !== null) return t("start.hostFromPlan");
@@ -103,14 +105,17 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
         {data !== undefined && (
           <Stack gap="sm" data-testid="start-dialog">
             {/* Who runs it comes first: it is the one choice the start waits for. */}
-            <Select
-              label={t("start.host")}
-              description={hostHint()}
-              data={namedSeat === null || choices.some((choice) => choice.value === namedSeat) ? choices : [{ value: namedSeat, label: named === null ? namedSeat : nameOf(named) }, ...choices]}
-              value={chosenSeat}
-              onChange={setSeat}
-              searchable
-            />
+            <Stack gap={4}>
+              <SeatSelect
+                label={t("start.host")}
+                description={hostHint()}
+                choices={choices}
+                lines={withSaved(choices, [namedSeat], (value) => nameOf(startSeatOfChoice(value)))}
+                value={chosenSeat}
+                onChange={setSeat}
+              />
+              <ModelFlag seat={chosen} />
+            </Stack>
             {chosen !== null && <HooksMissing host={chosen.host} />}
             <PlanInHandProvider value={{ ...inHand, agents: working.data?.agents }}>
               {assignedInAll(plan.assigned) > 1 && <Roster />}

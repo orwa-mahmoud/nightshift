@@ -20,8 +20,7 @@
     "label": "プロジェクトの既定",
     "coordinator": "コーディネーター",
     "builder": "ビルダー",
-    "reviewer": "レビュアー",
-    "notSet": "未設定"
+    "reviewer": "レビュアー"
   },
   "start": {
     "label": "この計画を開始",

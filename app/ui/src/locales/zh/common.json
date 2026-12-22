@@ -65,7 +65,8 @@
     "save": "保存",
     "remove": "移除",
     "cancel": "取消",
-    "back": "返回"
+    "back": "返回",
+    "clearOf": "清除{{name}}"
   },
   "states": {
     "loading": "正在加载…",
@@ -200,7 +201,8 @@
     "set": "设置优先级",
     "change": "优先级：{{name}}。更改",
     "none": "无优先级",
-    "noPriority": "无优先级"
+    "noPriority": "无优先级",
+    "noneYet": "还没有。请到目录中添加。"
   },
   "personAt": "{{name}} ({{computer}})",
   "connection": {

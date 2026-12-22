@@ -65,7 +65,8 @@
     "save": "حفظ",
     "remove": "إزالة",
     "cancel": "إلغاء",
-    "back": "رجوع"
+    "back": "رجوع",
+    "clearOf": "مسح {{name}}"
   },
   "states": {
     "loading": "جارٍ التحميل…",
@@ -200,7 +201,8 @@
     "set": "تحديد الأولوية",
     "change": "الأولوية: {{name}}. اضغط لتغييرها",
     "none": "بلا أولوية",
-    "noPriority": "بلا أولوية"
+    "noPriority": "بلا أولوية",
+    "noneYet": "لا شيء بعد. أضف من صفحة الكتالوجات."
   },
   "personAt": "{{name}} ({{computer}})",
   "connection": {
