@@ -1,4 +1,4 @@
-ns character — who an agent of a shift acts as, and the skills it has for its assignment.
+ns character — your characters, and who each agent of a shift acts as with which skills.
 
   ns character       [--shift NAME] [--project DIR]
   ns character skill [--shift NAME] [--project DIR] SOURCE/KEY [FILE]
