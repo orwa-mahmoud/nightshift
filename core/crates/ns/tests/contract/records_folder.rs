@@ -181,7 +181,11 @@ fn a_shift_runs_from_its_plan_to_the_archive_wherever_the_records_are() {
         assert!(receipt.starts_with(&p.records), "{}", receipt.display());
         let folder = receipt.parent().expect("the receipts folder");
         fs::create_dir_all(folder).expect("the receipts folder is made");
-        fs::write(&receipt, "# 1. One.\n\n## What was delivered\n\nIt works.\n").expect("written");
+        fs::write(
+            &receipt,
+            "# 1. One.\n\n## What was delivered\n\nIt works.\n",
+        )
+        .expect("written");
         p.done(&["tick", "aa11"]);
         let list = format!("shifts/{shift}/punch-list.md");
         assert!(p.read(&list).contains("- [x] **1. One.**"), "{kept:?}");
@@ -206,7 +210,10 @@ fn a_shifts_worktree_leaves_the_repositorys_link_as_git_has_it() {
     p.file(LINK_FILE, "notes/night\n");
     p.file(".gitignore", ".home/\nnotes/\n");
     git(&p.at.project, &["add", ".gitignore", LINK_FILE]);
-    git(&p.at.project, &["commit", "-q", "-m", "say where the records are"]);
+    git(
+        &p.at.project,
+        &["commit", "-q", "-m", "say where the records are"],
+    );
     p.done(&["scaffold"]);
     p.done(&["plan-new", "--name", "Night work"]);
     p.record("plans/night-work/punch-list.md", LIST);
@@ -220,7 +227,10 @@ fn a_shifts_worktree_leaves_the_repositorys_link_as_git_has_it() {
     // The path counts from the main checkout, so the worktree finds the one records folder.
     let at = worktree.display().to_string();
     let (said, code) = p.run(&["path", "--project", &at, "rules"]);
-    assert_eq!((said.trim(), code), (format!("{}/rules.json", p.shown()).as_str(), 0));
+    assert_eq!(
+        (said.trim(), code),
+        (format!("{}/rules.json", p.shown()).as_str(), 0)
+    );
 }
 
 #[test]

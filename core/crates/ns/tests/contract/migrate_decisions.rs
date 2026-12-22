@@ -146,7 +146,11 @@ fn each_decision_of_a_filed_list_gets_a_file_once_and_only_when_applied() {
             .iter()
             .filter(|(rel, _)| !was.contains(rel))
             .partition(|(rel, _)| rel == "decisions.md");
-        assert_eq!(listing.len(), 1, "the project's index lists them: {applied}");
+        assert_eq!(
+            listing.len(),
+            1,
+            "the project's index lists them: {applied}"
+        );
         assert_eq!(files.len(), UNFILED.len(), "{files:#?}");
         let folder = format!("{SHIFT}/inbox/decisions/");
         for (words, state, created, answered, by) in UNFILED {

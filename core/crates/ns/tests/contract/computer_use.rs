@@ -92,7 +92,10 @@ fn a_projects_shifts_at_work_add_up_and_a_filed_one_keeps_its_highest_figures() 
     let shifts = used["shifts"].as_array().expect("its shifts");
     let dusk = shifts.iter().find(|shift| shift["shiftId"] == "dusk");
     let dusk = dusk.expect("the shift is listed");
-    assert_eq!((&dusk["now"], &dusk["lastAt"]), (&Value::Null, &json!(before)));
+    assert_eq!(
+        (&dusk["now"], &dusk["lastAt"]),
+        (&Value::Null, &json!(before))
+    );
 }
 
 #[test]

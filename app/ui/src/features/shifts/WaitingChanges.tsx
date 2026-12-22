@@ -3,12 +3,14 @@ import type { ExtendRequest, RuleChangeRequest, ShiftDetail, WaitingChange } fro
 import { SHIFT_PLACES, SHIFT_STATES, WAITING_CHANGES } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { isoOfEpoch, MINUTE_S } from "@core/time";
-import { Button, Group, Stack, Text } from "@mantine/core";
+import { Button, Group, Skeleton, Stack, Text } from "@mantine/core";
 import { requiredTextArgument, textArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
+import { ShownValue } from "@shared/settings/fields/ShownValue";
 import { useRuleWords } from "@shared/settings/rule-words";
+import { PROJECT_SETTINGS, useRuleSettings } from "@shared/settings/rules";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
@@ -46,43 +48,38 @@ const askedValue = (value: string): unknown => {
   }
 };
 
-/** A setting and its new value in the words the settings use; a name or a choice the app has no words for stays as written. */
-const useSettingWords = () => {
-  const { t } = useTranslation(NAMESPACES.plans);
-  const { words, choice } = useRuleWords();
-  const nameOf = (rule: string): string => words(rule, undefined)?.name ?? rule;
-  const shown = (value: string): string => {
-    const asked = askedValue(value);
-    if (typeof asked === "boolean") return t(asked ? "rules.on" : "rules.off");
-    if (Array.isArray(asked)) return asked.length === 0 ? t("rules.empty") : asked.map(String).join(", ");
-    return value === "" ? t("rules.empty") : choice(value);
-  };
-  return { nameOf, shown };
-};
+type LaterDeadline = Extract<WaitingChange, { readonly kind: typeof WAITING_CHANGES.extend }>;
+type NewValue = Extract<WaitingChange, { readonly kind: typeof WAITING_CHANGES.rule }>;
 
-/** One change in the person's language. */
-const useChangeWords = () => {
+/** A later deadline an agent asks for, in the person's language. */
+const DeadlineLine = ({ change }: Readonly<{ change: LaterDeadline }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
-  const { nameOf, shown } = useSettingWords();
-  return (change: WaitingChange): string => {
-    if (change.kind === WAITING_CHANGES.extend) {
-      return change.hours === null
-        ? t("waitingChanges.until", { when: format.dateTime(instantOf(change.until ?? "")) })
-        : t("waitingChanges.extend", { length: format.duration(change.hours * HOUR_S) });
-    }
-    const { value, scope } = change;
-    const rule = nameOf(change.rule);
-    if (value === null) return t(`waitingChanges.unset.${scope}`, { rule });
-    return t(`waitingChanges.set.${scope}`, { rule, value: shown(value) });
-  };
+  return change.hours === null
+    ? t("waitingChanges.until", { when: format.dateTime(instantOf(change.until ?? "")) })
+    : t("waitingChanges.extend", { length: format.duration(change.hours * HOUR_S) });
+};
+
+/** A setting an agent asks to change, with its new value as the settings show it; a setting the app does not know stays as written. */
+const SettingLine = ({ change, projectId }: Readonly<{ change: NewValue; projectId: string }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const { t: tPlans } = useTranslation(NAMESPACES.plans);
+  const { words } = useRuleWords();
+  const settings = useRuleSettings(projectId, PROJECT_SETTINGS);
+  const { value, scope } = change;
+  const rule = words(change.rule, undefined)?.name ?? change.rule;
+  if (value === null) return t(`waitingChanges.unset.${scope}`, { rule });
+  if (settings.isPending) return <Skeleton component="span" display="block" height="1lh" />;
+  const line = (said: string): string => t(`waitingChanges.set.${scope}`, { rule, value: said });
+  const setting = settings.data?.settings.find(({ name }) => name === change.rule);
+  if (setting === undefined) return line(value === "" ? tPlans("rules.empty") : value);
+  return <ShownValue projectId={projectId} setting={setting} value={askedValue(value)}>{line}</ShownValue>;
 };
 
 /** The changes of a running shift that agents asked for: the person accepts or declines each. */
 export const WaitingChanges = ({ shift, projectId }: Readonly<{ shift: ShiftDetail; projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const queryClient = useQueryClient();
-  const words = useChangeWords();
   const { call, busy, error } = useClick();
   /** The change last answered, whose own button shows that it is on its way. */
   const [answered, setAnswered] = useState<{ readonly id: string; readonly accept: boolean } | null>(null);
@@ -181,7 +178,9 @@ export const WaitingChanges = ({ shift, projectId }: Readonly<{ shift: ShiftDeta
       <Stack gap="md" data-testid="waiting-changes">
         {shift.waitingChanges.map((change) => (
           <Stack key={change.id} gap="xs">
-            <Text size="sm" style={{ overflowWrap: "anywhere" }}>{words(change)}</Text>
+            <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+              {change.kind === WAITING_CHANGES.extend ? <DeadlineLine change={change} /> : <SettingLine change={change} projectId={projectId} />}
+            </Text>
             <Group gap="xs">
               <Button size="xs" loading={isOnItsWay(change.id, true)} disabled={busy !== null} onClick={() => { answer(change.id, true); }}>
                 {t("waitingChanges.accept")}

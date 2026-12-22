@@ -36,7 +36,10 @@ pub fn of(folders: &[PathBuf]) -> io::Result<u64> {
             continue;
         };
         if found.is_dir() {
-            for entry in still_there(&path, fs::read_dir(&path))?.into_iter().flatten() {
+            for entry in still_there(&path, fs::read_dir(&path))?
+                .into_iter()
+                .flatten()
+            {
                 waiting.extend(still_there(&path, entry)?.map(|entry| entry.path()));
             }
         } else if found.is_file() {
@@ -56,10 +59,7 @@ fn still_there<T>(path: &Path, read: io::Result<T>) -> io::Result<Option<T>> {
     match read {
         Ok(found) => Ok(Some(found)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(io::Error::new(
-            e.kind(),
-            format!("{}: {e}", path.display()),
-        )),
+        Err(e) => Err(io::Error::new(e.kind(), format!("{}: {e}", path.display()))),
     }
 }
 

@@ -166,6 +166,12 @@ pub fn at_work(site: &Site) -> Vec<String> {
     items(&crate::punch_file::text(site))
         .into_iter()
         .filter(|i| held.contains(&i.id) || own.as_ref() == Some(&i.label))
-        .map(|i| if i.id.is_empty() { number(&i.label) } else { i.id })
+        .map(|i| {
+            if i.id.is_empty() {
+                number(&i.label)
+            } else {
+                i.id
+            }
+        })
         .collect()
 }

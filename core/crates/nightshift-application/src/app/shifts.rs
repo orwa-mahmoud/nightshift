@@ -571,9 +571,7 @@ fn tell_now(project: &Path, shifts: &mut [Shift], processes: &Processes) {
     let mut asked = shifts
         .iter_mut()
         .filter(|s| s.archive.is_none())
-        .filter(|s| {
-            s.state == ShiftState::Armed || (s.role == Role::Shift && s.is_ticked_off())
-        })
+        .filter(|s| s.state == ShiftState::Armed || (s.role == Role::Shift && s.is_ticked_off()))
         .peekable();
     if asked.peek().is_none() {
         return;

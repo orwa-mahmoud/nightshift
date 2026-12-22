@@ -344,7 +344,11 @@ fn a_move_that_was_cut_short_is_finished_by_the_same_move() {
     let place = |rel: &str| b.path(rel).display().to_string();
     b.write(
         "app/.nightshift/runtime/moves/records-folder",
-        &format!("from={}\nto={}\n", place("app/.nightshift"), place("app/notes")),
+        &format!(
+            "from={}\nto={}\n",
+            place("app/.nightshift"),
+            place("app/notes")
+        ),
     );
     let (said, code) = b.ns("app", &["records-folder"]);
     assert_eq!(code, 1, "{said}");
@@ -367,7 +371,11 @@ fn doctor_names_a_move_whose_last_step_is_missing_until_it_is_finished() {
     // The process ended with the folder in its new place, before its records were written for it.
     b.write(
         "app/notes/runtime/moves/records-folder",
-        &format!("from={}\nto={}\n", place("app/.nightshift"), place("app/notes")),
+        &format!(
+            "from={}\nto={}\n",
+            place("app/.nightshift"),
+            place("app/notes")
+        ),
     );
     b.write(
         "app/notes/staging/work-orders.md",

@@ -688,7 +688,9 @@ fn drop_all(path: &Path, left: &mut Vec<Left>) -> bool {
             return false;
         }
     };
-    let some = all.iter().fold(false, |some, one| drop_all(one, left) || some);
+    let some = all
+        .iter()
+        .fold(false, |some, one| drop_all(one, left) || some);
     if left.len() == before {
         return match fs::remove_dir(path) {
             Err(e) if !is_absent(&e) => {

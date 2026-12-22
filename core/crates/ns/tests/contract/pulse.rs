@@ -327,10 +327,13 @@ fn an_item_is_logged_as_started_only_once_it_is_taken_up() {
             },
         );
         assert_eq!(code, 0, "{out}{err}");
-        std::fs::read_to_string(f.project.join(".nightshift/shifts/night/runtime/shift-log.md"))
-            .unwrap_or_default()
-            .matches("item 3 started")
-            .count()
+        std::fs::read_to_string(
+            f.project
+                .join(".nightshift/shifts/night/runtime/shift-log.md"),
+        )
+        .unwrap_or_default()
+        .matches("item 3 started")
+        .count()
     };
     assert_eq!((started(), started()), (0, 0), "nobody took it up");
     let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");

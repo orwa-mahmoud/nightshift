@@ -855,10 +855,7 @@ fn opening(o: &Opts) -> Result<Site, u8> {
             &o.effort,
             &o.extra,
         ) {
-            return Err(super::refuse(
-                &format!("worker {e}"),
-                Some(CHOICE_REPAIR),
-            ));
+            return Err(super::refuse(&format!("worker {e}"), Some(CHOICE_REPAIR)));
         }
     }
     let ws = workspace::workspace_root(&o.project).map_err(|e| {
@@ -961,12 +958,8 @@ fn choices(r: &Run, live: Option<&str>) -> Result<(), u8> {
 /// be made on it.
 fn kept_on(r: &Run) -> Result<bool, u8> {
     let (site, name) = (&r.site, &r.o.branch);
-    let unwritten = |why: String| {
-        super::refuse(
-            &format!("branch {why}"),
-            Some(&super::write_again(site)),
-        )
-    };
+    let unwritten =
+        |why: String| super::refuse(&format!("branch {why}"), Some(&super::write_again(site)));
     let goes_on = |now: &str, why: &str| {
         super::refuse(
             &format!("branch this shift goes on on {now}, not on {name}: {why}"),
@@ -1262,12 +1255,8 @@ fn lasts(r: &Run, until: Option<i64>) -> Result<(), u8> {
     let Some(at) = until else {
         return Ok(());
     };
-    deadline::give(&r.site, at).map_err(|why| {
-        super::refuse(
-            &format!("length {why}"),
-            Some(&super::write_again(&r.site)),
-        )
-    })
+    deadline::give(&r.site, at)
+        .map_err(|why| super::refuse(&format!("length {why}"), Some(&super::write_again(&r.site))))
 }
 
 fn phases(r: &Run, until: Option<i64>) -> Result<(), u8> {

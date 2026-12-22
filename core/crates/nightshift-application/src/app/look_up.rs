@@ -60,9 +60,7 @@ fn project_file(folder: &Path, name: &str) -> Result<Option<String>, String> {
 /// calls it.
 fn is_called(project: &Summary, said: &str) -> bool {
     let alone = nightshift_domain::project::name(&project.path);
-    [&project.name, &alone]
-        .into_iter()
-        .any(|called| called.eq_ignore_ascii_case(said))
+    project.name.eq_ignore_ascii_case(said) || alone.eq_ignore_ascii_case(said)
 }
 
 /// The commands a project names: in its notes, in `package.json` and in its Makefile.
@@ -667,8 +665,8 @@ fn read_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value, S
             Ok(out)
         }
         (None, _) => {
-            let used = computer_use::of_project(folder)
-                .map_err(|e| unreadable(project, "shifts", e))?;
+            let used =
+                computer_use::of_project(folder).map_err(|e| unreadable(project, "shifts", e))?;
             let mut out = overview::answer(std::slice::from_ref(project));
             out["computerUse"] = project_use_json(project, &used);
             Ok(out)

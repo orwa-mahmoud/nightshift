@@ -8,7 +8,6 @@ import { useWho } from "@shared/who";
 import { IconAlertTriangle, IconFlag, IconSearch } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useActionName } from "@shared/attestation/action-names";
 import { VERIFICATION_COLOURS } from "@shared/attestation/verification";
 import { useSignerNames } from "./key-names";
 

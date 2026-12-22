@@ -12,8 +12,7 @@ use crate::records_folder::{names_the_default, Kept, Project};
 use crate::support::{fixture_path, native_hook, HookCall};
 
 const RULES: &str = r#"{"clockOutMessage":"DO NOT STOP — work .nightshift/punch-list.md.","toolDeny":{"AskUserQuestion":"BLOCKED: park the question instead."}}"#;
-const LIST: &str =
-    "# Punch List — night\n\n## Items\n\n- [ ] **1. Open one.** <!-- id: aa11 -->\n";
+const LIST: &str = "# Punch List — night\n\n## Items\n\n- [ ] **1. Open one.** <!-- id: aa11 -->\n";
 
 /// A project with an armed shift that conversation `s1` works, and a folder of its own that has
 /// the name of the records folder.
@@ -175,7 +174,10 @@ fn reading_the_records_and_working_beside_them_stay_allowed() {
 fn a_command_that_takes_the_records_with_other_files_is_refused() {
     for kept in Kept::BOTH {
         let p = armed(kept);
-        let above = way(&p, p.records.parent().expect("the folder around the records"));
+        let above = way(
+            &p,
+            p.records.parent().expect("the folder around the records"),
+        );
         for command in [
             "rm -rf <above>",
             "mv <above> kept",

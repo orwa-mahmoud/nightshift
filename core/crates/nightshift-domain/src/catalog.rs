@@ -1080,7 +1080,8 @@ mod tests {
             revised(label, "label", "Urgent", "", &empty(&["color"])),
             "# Urgent\n\nNow.\n"
         );
-        let kind = "# S — p\n\nLook.\n```evidence-check\nfiles: *.png\nmin: 1\ntype: image\n```\nAgain.\n";
+        let kind =
+            "# S — p\n\nLook.\n```evidence-check\nfiles: *.png\nmin: 1\ntype: image\n```\nAgain.\n";
         let rule = "fence:evidence-check";
         assert_eq!(
             revised(kind, rule, "S", "p", &empty(&CHECK_KEYS)),

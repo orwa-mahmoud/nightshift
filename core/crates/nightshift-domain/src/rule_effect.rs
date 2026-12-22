@@ -221,8 +221,12 @@ pub fn needs(name: &str) -> Vec<Need> {
         "clockOutReminder" | "clockOutReminderLimit" => {
             vec![Need::only("clockOutReminderMode", ["changed-only".into()])]
         }
-        "idleWindowMinutes" | "watchRetrySeconds" | "watchAgent" | "watchAfterUsageLimit"
-        | "revivalPrompt" | "freshRevivalPrompt" => vec![Need::but("watchMinutes", 0.into())],
+        "idleWindowMinutes"
+        | "watchRetrySeconds"
+        | "watchAgent"
+        | "watchAfterUsageLimit"
+        | "revivalPrompt"
+        | "freshRevivalPrompt" => vec![Need::but("watchMinutes", 0.into())],
         "watchLimitMaxWaitHours" => vec![Need::only("watchAfterUsageLimit", [true.into()])],
         "agents.coordinator.waitMinutes" | "agents.fallbackAfter" | "agents.cooldownMinutes" => {
             vec![Need::but(
@@ -230,10 +234,9 @@ pub fn needs(name: &str) -> Vec<Need> {
                 Value::Array(Vec::new()),
             )]
         }
-        "receipts.progressMinutes" => vec![Need::but(
-            "receipts.progressMode",
-            "completion-only".into(),
-        )],
+        "receipts.progressMinutes" => {
+            vec![Need::but("receipts.progressMode", "completion-only".into())]
+        }
         "receipts.progressTokens" => vec![Need::only(
             "receipts.progressMode",
             ["tokens".into(), "either".into()],
@@ -246,7 +249,10 @@ pub fn needs(name: &str) -> Vec<Need> {
         | "receipts.evidence.architecture" => {
             vec![Need::only("receipts.enabled", [true.into()])]
         }
-        "handoff.view" | "handoff.language" | "handoff.detail" | "handoff.sections"
+        "handoff.view"
+        | "handoff.language"
+        | "handoff.detail"
+        | "handoff.sections"
         | "handoff.templatePath" => vec![Need::only("handoff.enabled", [true.into()])],
         "schedule.accessNote" => vec![Need::only("schedule.codexAccess", ["project".into()])],
         _ => Vec::new(),

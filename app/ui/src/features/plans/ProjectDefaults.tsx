@@ -10,7 +10,6 @@ import { withSaved } from "@shared/ui/choices";
 import { QueryState } from "@shared/ui/QueryState";
 import { Saved } from "@shared/ui/Saved";
 import { StateView } from "@shared/ui/StateView";
-import { useClearButton } from "@shared/ui/use-clear-button";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { choiceOfSeat, seatOfChoice, useWorkers } from "./api";
@@ -43,7 +42,6 @@ const RoleDefault = ({ projectId, role, saved, choices }: Readonly<{ projectId: 
   const seat = picked === undefined ? saved : picked;
   const isUnchanged = sameSeat(seat, saved);
   const name = t(`defaults.${role}`);
-  const clearButtonProps = useClearButton({ label: name });
   return (
     <Stack gap="xs" role="group" aria-label={name}>
       <SeatSelect
@@ -55,7 +53,6 @@ const RoleDefault = ({ projectId, role, saved, choices }: Readonly<{ projectId: 
         value={choiceOfSeat(seat)}
         onChange={(value) => { setPicked(value === null ? null : keepEffort(seat, seatOfChoice(value))); }}
         clearable
-        clearButtonProps={clearButtonProps}
         disabled={busy !== null}
       />
       {seat !== null && (

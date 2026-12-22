@@ -680,7 +680,11 @@ fn work(out: &mut String, site: &Site) {
         0
     };
     if untold > 0 {
-        fact(out, "subagents", &format!("{untold} more at work inside the shift's sessions"));
+        fact(
+            out,
+            "subagents",
+            &format!("{untold} more at work inside the shift's sessions"),
+        );
     }
 }
 

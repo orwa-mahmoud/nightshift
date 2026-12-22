@@ -264,8 +264,8 @@ fn show(id: &str) -> Result<String, String> {
 
 fn new(given: &Given) -> Result<String, String> {
     let (store, skills) = open()?;
-    let made = characters::create_in(&store, &skills, &given.change()?)
-        .map_err(|e| why_not(&store, e))?;
+    let made =
+        characters::create_in(&store, &skills, &given.change()?).map_err(|e| why_not(&store, e))?;
     Ok(format!("ok {NEW} {}\n", named(&made)))
 }
 

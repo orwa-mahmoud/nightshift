@@ -101,11 +101,7 @@ fn fixed(
 /// What keeps each item whatever the policies say: open work, a live shift, an interrupted
 /// archive, the key roster, a delivery summary that leaves out completed items, a pin. A part of a
 /// filed shift that is active, needed for recovery or not covered is so with it.
-fn fixed_protections(
-    site: &Site,
-    settings: &Settings,
-    units: &[Unit],
-) -> Vec<Option<(Why, Said)>> {
+fn fixed_protections(site: &Site, settings: &Settings, units: &[Unit]) -> Vec<Option<(Why, Said)>> {
     let journals = crate::archive_journal::all(site);
     let live = live_folders(site);
     let roster = site

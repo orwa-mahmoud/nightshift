@@ -190,7 +190,7 @@ const useSharedWordings = ({ plainly, character, seat, agent }: ValueWords): Wor
     seat: { says: text(seat) },
     host: { says: text(titleOf) },
     connection: { says: (value, args) => text((connection) => connectionLabel(textArgument(args.host), connection))(value) },
-    model: { says: text(modelNameOf) },
+    model: { says: text((model) => modelNameOf(model) ?? model) },
     trustFolder: { says: (value) => (value === true ? t("trusts") : "") },
     description: { label: tCharacters("skills.description") },
   };

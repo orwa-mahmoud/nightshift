@@ -70,7 +70,9 @@ fn kept(host: &str) -> Result<Option<Vec<Offered>>, String> {
         .and_then(|all| all.as_array()?.iter().map(offered).collect())
         .map(Some)
         .ok_or_else(|| {
-            format!("the models {host} listed cannot be read; `ns hosts {host}` asks for them again")
+            format!(
+                "the models {host} listed cannot be read; `ns hosts {host}` asks for them again"
+            )
         })
 }
 

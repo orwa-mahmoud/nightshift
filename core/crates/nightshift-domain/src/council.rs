@@ -245,7 +245,9 @@ impl Settings {
                     };
                     next.editing = match v.get("mode").and_then(Value::as_str) {
                         Some("one") => Editing::One(editors.into_iter().next()),
-                        Some("named") if editors.is_empty() => return Err(takes("editing.editors")),
+                        Some("named") if editors.is_empty() => {
+                            return Err(takes("editing.editors"))
+                        }
                         Some("named") => Editing::Named(editors),
                         Some("owner") => Editing::Owner,
                         Some("all") => Editing::All,

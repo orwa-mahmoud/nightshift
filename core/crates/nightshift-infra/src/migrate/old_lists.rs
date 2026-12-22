@@ -97,7 +97,11 @@ impl Plan<'_> {
             });
         }
         records.sort_by(|a, b| a.path.cmp(&b.path));
-        let page = if from == home { Page::Folder } else { Page::Run };
+        let page = if from == home {
+            Page::Folder
+        } else {
+            Page::Run
+        };
         let tables = tables(&records, page, &Labels::of(Some(self.site), PRIORITIES));
         let filed: Vec<usize> = entries.iter().map(|entry| entry.line).collect();
         out.push(Record::Page(list.now.to_owned()));

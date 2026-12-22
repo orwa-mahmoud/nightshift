@@ -385,7 +385,8 @@ mod tests {
         let from = tree(t.as_path());
         let to = t.as_path().join("shifts/night-work");
         let journals = t.as_path().join("runtime/moves");
-        let moved = move_folder_with(&from, &to, &journals, InnerLinks::Refused, other_disk).unwrap();
+        let moved =
+            move_folder_with(&from, &to, &journals, InnerLinks::Refused, other_disk).unwrap();
         assert_eq!(moved, Moved::Copied);
         assert!(!from.exists());
         assert_eq!(

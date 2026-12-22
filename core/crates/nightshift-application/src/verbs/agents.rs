@@ -162,7 +162,10 @@ fn dispatch(a: &Args) -> Result<String, Die> {
     let workspace = workspace_root(&project).map_err(|e| die(1, e.to_string()))?;
     let ns = records_folder(&workspace);
     if !ns.is_dir() || ns.is_symlink() {
-        return Err(die(1, format!("{} — run Setup first", no_records(&workspace))));
+        return Err(die(
+            1,
+            format!("{} — run Setup first", no_records(&workspace)),
+        ));
     }
     check_flags(a)?;
     let site = Site::open(&workspace, super::named_shift())

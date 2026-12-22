@@ -160,7 +160,7 @@ describe("the delegations page", () => {
 
   it("asks before it stops a shift an agent started, and says when that did not work", async () => {
     const catalog = new ActionCatalog();
-    const anything = { type: "object", properties: { projectId: { type: "string" }, shiftId: { type: "string" }, reason: { type: "string" } }, required: [], additionalProperties: false } as const;
+    const anything = { type: "object", properties: { projectId: { type: "string", description: "The project." }, shiftId: { type: "string", description: "The shift." }, reason: { type: "string", description: "Why." } }, required: [], additionalProperties: false } as const;
     const stopped = vi.fn(() => { throw new Error("no answer"); });
     catalog.register({ descriptor: { key: REPRESENTATIVE_KEYS.startShift, kind: ACTION_KINDS.read, description: "Start.", arguments: anything }, run: () => ({ shiftId: "night" }) });
     catalog.register({ descriptor: { key: REPRESENTATIVE_KEYS.stopShift, kind: ACTION_KINDS.write, description: "Stop.", arguments: anything }, run: stopped });

@@ -2390,8 +2390,8 @@ fn a_conversation_begun_in_a_linked_folder_is_one_of_the_project_the_link_names(
     computer.install_all();
     let code = computer.root.join("harbor/code");
     std::fs::create_dir_all(&code).unwrap();
-    let (_, listed) = projects::add(&code.display().to_string(), true)
-        .expect("the repository is listed");
+    let (_, listed) =
+        projects::add(&code.display().to_string(), true).expect("the repository is listed");
     let (spawner, _) = recording_spawner();
     let chat = chat_with(spawner, &computer);
     let seat = Seat::parse("probe-host").expect("a seat");
@@ -3799,10 +3799,7 @@ fn a_council_whose_second_seat_is_refused_leaves_no_conversation_behind() {
         councils.start(
             &project,
             "night",
-            &[
-                seated("probe-host model alpha", Some("Ada")),
-                second,
-            ],
+            &[seated("probe-host model alpha", Some("Ada")), second],
             Some(&settings),
         )
     };
@@ -3817,7 +3814,8 @@ fn a_council_whose_second_seat_is_refused_leaves_no_conversation_behind() {
     )
     .unwrap_err();
     assert!(
-        format!("{nobody:?}").contains("no participant is called Zoe: the participants are Ada, Bo"),
+        format!("{nobody:?}")
+            .contains("no participant is called Zoe: the participants are Ada, Bo"),
         "{nobody:?}"
     );
     assert!(chat.list().is_empty());
@@ -5829,7 +5827,7 @@ fn an_agent_tells_two_projects_of_the_same_name_apart() {
         std::fs::create_dir_all(project.join(".nightshift")).unwrap();
         std::fs::write(project.join(".nightshift/state-version"), "4\n").unwrap();
         std::fs::write(project.join("Makefile"), format!("{folder}:\n\ttrue\n")).unwrap();
-        nightshift_application::app::projects::add(&project.display().to_string())
+        nightshift_application::app::projects::add(&project.display().to_string(), false)
             .expect("the project is listed");
     }
     let (chat, councils) = councils_on(&computer, MemoryPlans::new(COUNCIL_PLAN));
@@ -5854,7 +5852,11 @@ fn an_agent_tells_two_projects_of_the_same_name_apart() {
     // The name both have asks which one is meant; the fuller one names it.
     let both = ask("project_commands", json!({ "project": "harbor" })).expect_err("two have it");
     assert!(both.contains(&titles.join(", ")), "{both}");
-    let one = ask("project_commands", json!({ "project": "harbor \u{b7} ben" })).expect("one");
+    let one = ask(
+        "project_commands",
+        json!({ "project": "harbor \u{b7} ben" }),
+    )
+    .expect("one");
     assert_eq!(one["makeTargets"], json!(["ben"]));
 }
 
@@ -5885,7 +5887,7 @@ fn the_overview_of_every_project_lists_the_processes_once() {
             std::fs::write(state.join(file), text).unwrap();
         }
         let path = computer.root.join(name).display().to_string();
-        nightshift_application::app::projects::add(&path).expect("the project is listed");
+        nightshift_application::app::projects::add(&path, false).expect("the project is listed");
     }
     let page = nightshift_application::app::overview::every_project().expect("the list reads");
     assert_eq!(page["running"].as_array().unwrap().len(), 3, "{page:#}");
@@ -6048,7 +6050,10 @@ fn an_overview_counts_every_project_says_what_matters_most_and_names_the_one_it_
 
     // The projects page's own answer keeps the others too, and says what a running shift uses.
     let night = Site::open(&computer.root.join("harbor"), Some("night".to_owned()));
-    let used = night.expect("a site").path("computer-use").expect("a place");
+    let used = night
+        .expect("a site")
+        .path("computer-use")
+        .expect("a place");
     std::fs::create_dir_all(&used).unwrap();
     let now = nightshift_infra::clock::epoch_millis();
     let sample = format!("{now}\t5000\t150\t-\t2\t0\n");

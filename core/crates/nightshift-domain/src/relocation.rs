@@ -147,11 +147,7 @@ impl Relocation {
             let rest = plain.strip_prefix(was.as_str())?;
             (rest.is_empty() || rest.starts_with('/')).then_some(was.len())
         })?;
-        Some(format!(
-            "{}{}",
-            like(&path[..len], &self.now),
-            &path[len..]
-        ))
+        Some(format!("{}{}", like(&path[..len], &self.now), &path[len..]))
     }
 
     /// `text`, a record of `name=value` lines, with each value that names a place in the folder, and
@@ -364,7 +360,8 @@ mod tests {
 
     #[test]
     fn a_record_names_its_worktrees_where_they_are_and_keeps_every_other_field() {
-        let record = "path=/w/my app/.nightshift/worktrees/n1\nbranch=night\ncheckout=/w/my app\naside=\n\
+        let record =
+            "path=/w/my app/.nightshift/worktrees/n1\nbranch=night\ncheckout=/w/my app\naside=\n\
                       read=n\tapi\t/w/my app/.nightshift/worktrees/n1/api\tnight\tc\tt\r\n";
         assert_eq!(
             renamed().fields(record),
@@ -417,7 +414,8 @@ mod tests {
             moved_out().orders("read `./.nightshift/rules.json` and .nightshift/plans/a.md"),
             "read `/data/kept/app/rules.json` and /data/kept/app/plans/a.md"
         );
-        let others = "/other/.nightshift/shifts/n/STOP https://x.y/.nightshift/a /w/my app/.nightshift-2/a";
+        let others =
+            "/other/.nightshift/shifts/n/STOP https://x.y/.nightshift/a /w/my app/.nightshift-2/a";
         assert_eq!(renamed().orders(others), others);
     }
 
@@ -447,7 +445,11 @@ mod tests {
             (renamed(), r#"{"a": "/w/my app/.nightshift/x.md"}"#, true),
             (renamed(), r#"{"a": ".nightshift/x.md"}"#, false),
             (own_name.clone(), r#"{"a": "records/x.md"}"#, true),
-            (own_name.clone(), r#"{"a": "C:\\w\\app\\records\\x.md"}"#, true),
+            (
+                own_name.clone(),
+                r#"{"a": "C:\\w\\app\\records\\x.md"}"#,
+                true,
+            ),
             (own_name, r#"{"a": "my-records/x"}"#, false),
         ] {
             assert_eq!(place.leaves_behind(text), stale, "{text}");
@@ -457,7 +459,8 @@ mod tests {
     #[test]
     fn a_link_out_of_the_folder_opens_from_its_new_place() {
         let there = |path: &str| path == "/w/app/src/a b.rs" || path == "/w/app/src";
-        let page = "[a](../../../src/a%20b.rs#L3) [src](../../../src/) [own](../../shifts/n/README.md) \
+        let page =
+            "[a](../../../src/a%20b.rs#L3) [src](../../../src/) [own](../../shifts/n/README.md) \
                     [gone](../../../src/gone.rs) `[code](../../../src/)`\n";
         assert_eq!(
             moved_out().page("plans/x/plan.md", page, &there),
@@ -503,7 +506,10 @@ mod tests {
             ("archive/n/agents/builder-1/runtime/reading", Writes::Fields),
             ("shifts/n/runtime/.pending-filing", Writes::Fields),
             ("runtime/work-target", Writes::Fields),
-            ("shifts/n/runtime/repository-worktrees/my.app", Writes::Fields),
+            (
+                "shifts/n/runtime/repository-worktrees/my.app",
+                Writes::Fields,
+            ),
             ("shifts/n/runtime/watchman.log", Writes::History),
             ("shifts/n/runtime/evidence/ab/log.md", Writes::History),
             ("shifts/n/runtime/usage-ab/note", Writes::History),

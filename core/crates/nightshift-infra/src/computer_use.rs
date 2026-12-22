@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 use std::{fs, io, thread};
 
-use nightshift_domain::computer_use::{self as figures, Figures, Process, Reading, Sample, Together};
+use nightshift_domain::computer_use::{
+    self as figures, Figures, Process, Reading, Sample, Together,
+};
 use nightshift_domain::layout::shift_dir;
 
 use crate::computer::Computer;
@@ -712,7 +714,7 @@ mod tests {
             child.wait().expect("it is gone");
         }
         for pid in pids.iter().skip(1) {
-            process::signal(*pid, process::Signal::Kill);
+            let _ = process::signal(*pid, process::Signal::Kill);
         }
         assert_eq!(pids.len(), 2, "{pids:?}");
         assert!(figures::memory(&found).is_some_and(|bytes| bytes > 0));

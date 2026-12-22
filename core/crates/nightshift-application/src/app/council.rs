@@ -96,7 +96,10 @@ impl Member {
     /// Weigh what it has used against `settings`, after they changed: one under its budget again
     /// takes turns again, and one past it takes no more. Answers its usage when it just ran out.
     fn weigh(&mut self, settings: &Settings) -> Option<u64> {
-        let reached = |warned| self.used.and_then(|t| domain::usage_check(t, settings, warned));
+        let reached = |warned| {
+            self.used
+                .and_then(|t| domain::usage_check(t, settings, warned))
+        };
         let spent = reached(true) == Some(true);
         let warned = self.warned && reached(false).is_some();
         let ran_out = spent && !self.spent;

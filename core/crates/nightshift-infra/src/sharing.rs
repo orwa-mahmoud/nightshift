@@ -96,10 +96,9 @@ impl Repo {
             (Some(parent), Some(name)) => canonical(parent).join(name),
             _ => canonical(&state),
         };
-        let state_rel = at.strip_prefix(&top).map_or_else(
-            |_| shown(&at),
-            |r| r.to_string_lossy().replace('\\', "/"),
-        );
+        let state_rel = at
+            .strip_prefix(&top)
+            .map_or_else(|_| shown(&at), |r| r.to_string_lossy().replace('\\', "/"));
         Self {
             top,
             online,

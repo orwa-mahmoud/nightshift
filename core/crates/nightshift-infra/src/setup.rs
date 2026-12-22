@@ -169,7 +169,10 @@ pub fn hide_from_git(folder: &Path, pattern: &str) -> io::Result<()> {
         fs::create_dir_all(parent)?;
     }
     let ends = text.is_empty() || text.ends_with('\n');
-    write::append(&file, &format!("{}{pattern}\n", if ends { "" } else { "\n" }))
+    write::append(
+        &file,
+        &format!("{}{pattern}\n", if ends { "" } else { "\n" }),
+    )
 }
 
 /// Take the line [`hide_from_git`] wrote for `pattern` out of the repository's `info/exclude`.

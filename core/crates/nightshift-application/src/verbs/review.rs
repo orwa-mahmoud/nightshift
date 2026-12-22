@@ -286,9 +286,8 @@ fn origin(a: &Args, it: &Item, from: &Path) -> String {
 
 /// Stage the revision of a finished item as a draft for a later shift.
 fn draft(a: &Args, it: &Item, by: &Actor, folder: &Path) -> Result<(String, String), Stop> {
-    let unwritten = |why: String| {
-        refuse(format!("draft {why}"), check_writable(it.site.workspace()))
-    };
+    let unwritten =
+        |why: String| refuse(format!("draft {why}"), check_writable(it.site.workspace()));
     let criteria = done_criteria::of_label(&it.punch, &it.label);
     let origin = origin(a, it, folder);
     let entry = review::revision_item("", &it.label, &origin, by, &a.reason, &criteria);
@@ -445,12 +444,7 @@ fn work(a: &Args) -> Result<String, Stop> {
             });
             format!("ok sent-back {} {revision} {to}\n", a.item)
         }
-        "" => {
-            return Err(usage(format!(
-                "name what to do: {}",
-                ACTIONS.join(", ")
-            )))
-        }
+        "" => return Err(usage(format!("name what to do: {}", ACTIONS.join(", ")))),
         other => return Err(usage(super::no_action(other, &ACTIONS))),
     };
     reviews::save(&it.record, &it.label, &record).map_err(|e| {

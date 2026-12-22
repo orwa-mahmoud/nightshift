@@ -699,7 +699,7 @@ mod tests {
 
     use serde_json::{json, Value};
 
-    use super::{Caller, session_tools};
+    use super::{session_tools, Caller};
 
     #[test]
     fn a_change_to_an_open_record_is_weighed_in_that_records_project() {

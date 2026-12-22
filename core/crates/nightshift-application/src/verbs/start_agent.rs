@@ -718,12 +718,7 @@ fn check_choice(o: &Opts) -> Result<(), u8> {
     }
     launch_choice(&hosts::spelling(&o.host), &o.model, &o.effort, &o.extra)
         .map(drop)
-        .map_err(|e| {
-            super::refuse(
-                &format!("worker {e}"),
-                Some(CHOICE_REPAIR),
-            )
-        })
+        .map_err(|e| super::refuse(&format!("worker {e}"), Some(CHOICE_REPAIR)))
 }
 
 /// An ended agent with work is resumed in place: its ending and stop order lifted, armed again.

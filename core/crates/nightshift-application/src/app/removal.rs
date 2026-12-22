@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 
 use nightshift_domain::decision::State as Standing;
 use nightshift_infra::paths::{resolved_as_far, shown};
+use nightshift_infra::process::Processes;
 use nightshift_infra::projects::{self as project_list, Change, Listed};
 use nightshift_infra::purge::{Found, Kept, Purge, Purged, Refused};
 use nightshift_infra::records_move::{in_use_besides, shifts_at_work};
@@ -120,7 +121,7 @@ impl Project {
             return Ok(self.nothing(&WhyNot::new("installOpen")));
         }
         let found = purge.found();
-        let every = said(shifts(&self.summary));
+        let every = said(shifts(&self.summary, &Processes::listed_once()));
         let unsaved: Vec<Value> = found
             .unsaved()
             .iter()
@@ -271,7 +272,9 @@ pub fn purge(id: &str, folder: &str) -> Result<Value, PurgeError> {
     let mut left = what_is_left(&done);
     if left.is_empty() {
         if let Err(why) = project.take_off() {
-            log(&format!("{deleted} is deleted, and its project is still listed: {why}"));
+            log(&format!(
+                "{deleted} is deleted, and its project is still listed: {why}"
+            ));
             left.push(the_list());
         }
     }

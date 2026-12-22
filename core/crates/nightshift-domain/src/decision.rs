@@ -77,7 +77,10 @@ static NAME_END: LazyLock<Regex> = LazyLock::new(|| {
 });
 /// When an answer was given, between the name and the words of it.
 static GIVEN_AT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(r"(?i)^[ ,;(\[\]*_`]*(?:on +)?({DATE}{TIME})[)\]]?")).expect("compiles")
+    Regex::new(&format!(
+        r"(?i)^[ ,;(\[\]*_`]*(?:on +)?({DATE}{TIME})[)\]]?"
+    ))
+    .expect("compiles")
 });
 /// When an entry was asked: the date it opens with, or a clause that is only a date.
 static ASKED: LazyLock<Regex> = LazyLock::new(|| {

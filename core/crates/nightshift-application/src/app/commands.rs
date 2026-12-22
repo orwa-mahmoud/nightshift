@@ -43,8 +43,7 @@ pub fn of_receipt(
         let events = in_folder(&table, &agent.dir, "events")?;
         seen.extend(nightshift_infra::observed::whole_folder(&events));
     }
-    let site =
-        Site::open(project, None).map_err(|e| RecordError::Unreadable(format!("{e:?}")))?;
+    let site = Site::open(project, None).map_err(|e| RecordError::Unreadable(format!("{e:?}")))?;
     let receipt = shifts::receipt_file(&shift.dir, receipt_id)?;
     let told = nightshift_infra::observed::beside(&site, &receipt, &markdown, &mut seen);
     let groups = observed::groups(&seen);

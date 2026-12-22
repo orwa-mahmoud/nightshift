@@ -79,12 +79,11 @@ fn retain(id: &str, rest: Vec<String>) -> Result<Value, HealthError> {
     let ran = super::verbs::run(Path::new(&path), &args, &[])?;
     // The dispatcher names the workspace a writing verb changes on a line of its own first.
     let printed = ran.stdout.lines().find(|l| l.starts_with('{'));
-    let told: Option<Value> = printed
-        .map(serde_json::from_str)
-        .transpose()
-        .map_err(|e| {
-            HealthError::Unreadable(format!("ns retain-history printed no JSON: {e}: {printed:?}"))
-        })?;
+    let told: Option<Value> = printed.map(serde_json::from_str).transpose().map_err(|e| {
+        HealthError::Unreadable(format!(
+            "ns retain-history printed no JSON: {e}: {printed:?}"
+        ))
+    })?;
     match (ran.code, told) {
         (Some(1..=3), Some(refusal)) if refusal.get(REFUSED).is_some() => {
             Err(HealthError::Refused {

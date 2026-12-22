@@ -126,10 +126,7 @@ fn spelled(c: char) -> String {
     }
     let escape = crate::url_text::percent_encoded(&c.to_string());
     if c.is_ascii() {
-        return format!(
-            r"(?:\\?{}|(?i:{escape}))",
-            regex::escape(&c.to_string())
-        );
+        return format!(r"(?:\\?{}|(?i:{escape}))", regex::escape(&c.to_string()));
     }
     let json: String = c
         .encode_utf16(&mut [0; 2])
@@ -179,7 +176,11 @@ impl Folder {
         if names.is_empty() || !crate::path_text::is_absolute(path) {
             return None;
         }
-        let (separator, case) = if windows { (EITHER, "(?i)") } else { (SLASH, "") };
+        let (separator, case) = if windows {
+            (EITHER, "(?i)")
+        } else {
+            (SLASH, "")
+        };
         let disk = drive.map_or_default(|d| {
             format!(r"(?:(?:\\\\\?\\|\\?/)?{d}(?::|%3A)|/(?:mnt/|cygdrive/)?{d})")
         });
@@ -385,11 +386,7 @@ impl Writer {
     pub fn new(project: &[String], home: &[String], hosts: Vec<Host>) -> Self {
         let openers = hosts
             .iter()
-            .flat_map(|h| {
-                h.openers
-                    .iter()
-                    .filter_map(move |t| opener_of(&h.name, t))
-            })
+            .flat_map(|h| h.openers.iter().filter_map(move |t| opener_of(&h.name, t)))
             .collect();
         Self {
             project: folders(project),
@@ -567,7 +564,10 @@ mod tests {
             ("home is /Users/dana.", "home is ~."),
             ("--out=/Users/dana/x -I/Users/dana/inc", "--out=~/x -I~/inc"),
             ("/Users/dana/work/harbor-old/a", "~/work/harbor-old/a"),
-            ("/Users/danamark/a /Users/dana.old/b", "/Users/danamark/a /Users/dana.old/b"),
+            (
+                "/Users/danamark/a /Users/dana.old/b",
+                "/Users/danamark/a /Users/dana.old/b",
+            ),
             ("/Volumes/Backup/Users/dana/a", "/Volumes/Backup/~/a"),
             ("/opt/tools/bin", "/opt/tools/bin"),
             ("cat a && cd /Users/da…", "cat a && cd ~…"),
@@ -599,7 +599,9 @@ mod tests {
         }
         let named = writer("/srv/none", "/Users/josé díaz");
         assert_eq!(
-            named.paths(r"/Users/josé\ díaz/a /Users/jos%C3%A9%20d%C3%ADaz/b /Users/jos\u00e9 d\u00EDaz/c"),
+            named.paths(
+                r"/Users/josé\ díaz/a /Users/jos%C3%A9%20d%C3%ADaz/b /Users/jos\u00e9 d\u00EDaz/c"
+            ),
             "~/a ~/b ~/c"
         );
     }
@@ -609,9 +611,15 @@ mod tests {
         let w = writer(r"C:\Users\Dana\harbor", r"C:\Users\Dana");
         for (text, want) in [
             (r"cd C:\Users\Dana\harbor\api", r"cd api"),
-            (r#"{"cwd":"C:\\Users\\Dana\\harbor\\api"}"#, r#"{"cwd":"api"}"#),
+            (
+                r#"{"cwd":"C:\\Users\\Dana\\harbor\\api"}"#,
+                r#"{"cwd":"api"}"#,
+            ),
             ("c:/users/dana/notes.md", "~/notes.md"),
-            ("/c/Users/Dana/notes.md /mnt/c/Users/Dana/b", "~/notes.md ~/b"),
+            (
+                "/c/Users/Dana/notes.md /mnt/c/Users/Dana/b",
+                "~/notes.md ~/b",
+            ),
             ("file:///C:/Users/Dana/a%20b", "~/a%20b"),
             (r"\\?\C:\Users\Dana\a", r"~\a"),
             (r"D:\Users\Dana2\a", r"D:\Users\Dana2\a"),
@@ -633,7 +641,10 @@ mod tests {
     fn a_conversation_is_named_by_its_label_and_every_other_id_stays() {
         let w = mac();
         assert_eq!(
-            shared(&w, &format!("<!-- shared cursor:{ONE}:{TURN} 1 2 3 4 5 -->")),
+            shared(
+                &w,
+                &format!("<!-- shared cursor:{ONE}:{TURN} 1 2 3 4 5 -->")
+            ),
             format!("<!-- shared cursor:5c0e8a1f:{TURN} 1 2 3 4 5 -->")
         );
         for text in [
@@ -661,7 +672,9 @@ mod tests {
         assert_eq!(
             shared(
                 &w,
-                &format!("Resume with: agent --resume=\"{ONE}\" --workspace \"/Users/dana/work/harbor\"")
+                &format!(
+                    "Resume with: agent --resume=\"{ONE}\" --workspace \"/Users/dana/work/harbor\""
+                )
             ),
             "Resume with: ns conversation 5c0e8a1f"
         );

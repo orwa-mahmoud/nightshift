@@ -634,7 +634,10 @@ pub fn section(
     match looks.len() {
         0 => {}
         1 => out.push_str("\n1 command that only reads files is not listed.\n"),
-        more => put!(out, "\n{more} commands that only read files are not listed.\n"),
+        more => put!(
+            out,
+            "\n{more} commands that only read files are not listed.\n"
+        ),
     }
     let repeated: Vec<&Group> = listed
         .into_iter()

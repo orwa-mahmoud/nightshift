@@ -183,7 +183,10 @@ fn a_command_says_a_model_is_unlisted_and_refuses_an_effort_the_model_lacks() {
     let (out, said, code) = set("gpt-9", "xhigh");
     assert_eq!(code, 0, "{said}");
     assert!(out.contains("model gpt-9"), "{out}");
-    assert!(said.contains("codex did not list the model gpt-9"), "{said}");
+    assert!(
+        said.contains("codex did not list the model gpt-9"),
+        "{said}"
+    );
     // An agent a plan's line has already stays beside a new one.
     let plan = project.join(".nightshift/plans/later");
     std::fs::create_dir_all(&plan).expect("the plan's folder");
@@ -194,7 +197,13 @@ fn a_command_says_a_model_is_unlisted_and_refuses_an_effort_the_model_lacks() {
     .expect("the plan is written");
     let fallback = |spec: &str| {
         ns(&[
-            "agents", "--plan", "later", "--item", "aa11", "--fallback", spec,
+            "agents",
+            "--plan",
+            "later",
+            "--item",
+            "aa11",
+            "--fallback",
+            spec,
         ])
     };
     let (out, said, code) =

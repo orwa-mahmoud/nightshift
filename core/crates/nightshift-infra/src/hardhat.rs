@@ -669,8 +669,7 @@ impl<'a> Guard<'a> {
         };
         self.run_rel()
             .is_some_and(|rel| named(&rel, r"/?([[:space:];&|()]|$)"))
-            || (self.site.keeps_shifts()
-                && named(shifts_rel(self.site), r"(/|[[:space:];&|()]|$)"))
+            || (self.site.keeps_shifts() && named(shifts_rel(self.site), r"(/|[[:space:];&|()]|$)"))
     }
 
     fn control_prefilter(&self, cmd: &str) -> bool {

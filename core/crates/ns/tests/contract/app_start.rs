@@ -322,7 +322,10 @@ fn a_name_that_nothing_has_is_answered_with_the_names_there_are() {
     let project = app.shifts().trim_end_matches("/shifts").to_owned();
     for (path, there) in [
         (format!("{project}/plans/nite-work"), "night-work"),
-        (format!("{project}x/plans/night-work"), &project["/api/projects/".len()..]),
+        (
+            format!("{project}x/plans/night-work"),
+            &project["/api/projects/".len()..],
+        ),
     ] {
         let (status, answer) = app.call("GET", &path, &Value::Null);
         assert_eq!(status, 404, "{answer}");

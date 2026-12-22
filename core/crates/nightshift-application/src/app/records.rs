@@ -3,7 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::layout::{LayoutTable, LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, STATE_FOLDER};
+use nightshift_domain::layout::{
+    LayoutTable, LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, STATE_FOLDER,
+};
 use nightshift_domain::shift_records::{self as records, AgentRole, ShiftId};
 use nightshift_infra::filed_shift::{self as in_archive, RECORD_EXTENSION};
 use nightshift_infra::record_files;
@@ -780,7 +782,11 @@ mod tests {
             assert_eq!(touched, Ok(vec!["live".to_owned()]), "{place}");
 
             let plan = relative(&project, &records.join("plans/night/plan.md"));
-            for given in ["plans/night/plan.md", ".nightshift/plans/night/plan.md", &plan] {
+            for given in [
+                "plans/night/plan.md",
+                ".nightshift/plans/night/plan.md",
+                &plan,
+            ] {
                 let read = record_text(&project, given);
                 assert_eq!(read, Ok("# Night\n".to_owned()), "{given}");
             }

@@ -182,10 +182,7 @@ pub fn plan(site: &Site, way: Way, to: &Path) -> Result<Planned, Said> {
     }
     // Records that were moved by hand hold their shifts in the new place.
     let new = Some(site.kept_in(to.clone())).filter(|_| way == Way::Use);
-    if let Some(why) = std::iter::once(&old)
-        .chain(&new)
-        .find_map(refusal::at_work)
-    {
+    if let Some(why) = std::iter::once(&old).chain(&new).find_map(refusal::at_work) {
         return Err(why);
     }
     if way == Way::Move {
@@ -242,13 +239,11 @@ fn movable(from: &Path) -> Result<(), Said> {
                 folder = place
             ))
         }
-        StateKind::Legacy => {
-            return Err(said!(
-                "recordsOlder",
-                "the records in {folder} are of an earlier layout: run ns migrate-state --apply first",
-                folder = place
-            ))
-        }
+        StateKind::Legacy => return Err(said!(
+            "recordsOlder",
+            "the records in {folder} are of an earlier layout: run ns migrate-state --apply first",
+            folder = place
+        )),
         kind @ StateKind::Future => {
             return Err(said!("recordsNewer", "{why}", why = refuse_message(kind)))
         }

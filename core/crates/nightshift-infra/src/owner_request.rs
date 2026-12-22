@@ -948,6 +948,8 @@ mod tests {
             pid,
             parent: pid + 1,
             cpu: None,
+            memory: None,
+            age: None,
             name: name.to_owned(),
         }
     }
@@ -1002,6 +1004,8 @@ mod tests {
                     pid,
                     parent: pid - 1,
                     cpu: None,
+                    memory: None,
+                    age: None,
                     name: (*n).to_owned(),
                 })
                 .collect()

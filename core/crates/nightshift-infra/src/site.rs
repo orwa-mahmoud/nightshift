@@ -347,8 +347,8 @@ impl Site {
         if records == STATE_FOLDER {
             return named;
         }
-        let is_record = !is_absolute(named)
-            && std::fs::symlink_metadata(self.state.root().join(named)).is_ok();
+        let is_record =
+            !is_absolute(named) && std::fs::symlink_metadata(self.state.root().join(named)).is_ok();
         let inside = named
             .strip_prefix("./")
             .unwrap_or(named)

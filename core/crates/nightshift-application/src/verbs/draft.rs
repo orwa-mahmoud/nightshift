@@ -190,8 +190,7 @@ fn fill(site: &Site, a: &Args, draft: &mut Draft) -> Result<(), Stop> {
     }
     if let Some(after) = &a.after {
         let after = tags_of(after);
-        drafts::check_after(site, &draft.id, &after)
-            .map_err(|why| refuse(why, BY_ID))?;
+        drafts::check_after(site, &draft.id, &after).map_err(|why| refuse(why, BY_ID))?;
         draft.after = after;
     }
     Ok(())

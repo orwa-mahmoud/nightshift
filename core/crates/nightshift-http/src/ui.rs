@@ -450,7 +450,9 @@ pub fn page(shared: &Shared, method: &str, path: &str) -> Answer {
     let root = match root_now(shared) {
         Ok(root) => root,
         Err(notice) => {
-            let page = format!("<!DOCTYPE html><meta charset=\"utf-8\"><title>Nightshift</title><p>{notice}</p>\n");
+            let page = format!(
+                "<!DOCTYPE html><meta charset=\"utf-8\"><title>Nightshift</title><p>{notice}</p>\n"
+            );
             return Answer::bytes(
                 status("notFound"),
                 content_type(Path::new(INDEX)),

@@ -305,9 +305,7 @@ fn link_in(folder: &Path) -> Result<Option<Link>, WorkspaceError> {
 /// `main`, the same folder in the main checkout. The repository's own link does. Git is asked only
 /// when the path leads nowhere from there and somewhere from the worktree.
 fn counts_from(main: &Path, own: &Path, text: &str) -> bool {
-    led_to(main, text).is_dir()
-        || !led_to(own, text).is_dir()
-        || git::tracks(&own.join(LINK_FILE))
+    led_to(main, text).is_dir() || !led_to(own, text).is_dir() || git::tracks(&own.join(LINK_FILE))
 }
 
 impl Link {

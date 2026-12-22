@@ -19,8 +19,8 @@ fn fail(message: &str, code: u8) -> u8 {
 
 /// Write the project's index of decisions again, so its links lead to the new files.
 fn list_decisions(workspace: &Path) -> Result<(), String> {
-    let site = Site::open(workspace, None)
-        .map_err(|e| format!("the layout table cannot be read: {e}"))?;
+    let site =
+        Site::open(workspace, None).map_err(|e| format!("the layout table cannot be read: {e}"))?;
     decision_pages::index_page(&site)
 }
 

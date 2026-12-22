@@ -222,13 +222,10 @@ pub fn scaffold(site: &Site, keys: &[String]) -> Result<Vec<Line>, Refusal> {
 /// # Errors
 /// The file cannot be written.
 pub fn rules(site: &Site) -> Result<bool, String> {
-    let file = site
-        .path("rules")
-        .ok_or("the layout keeps no rules file")?;
+    let file = site.path("rules").ok_or("the layout keeps no rules file")?;
     if fs::symlink_metadata(&file).is_ok() {
         return Ok(false);
     }
-    crate::write::replace(&file, RULES_TEMPLATE)
-        .map_err(|e| format!("{}: {e}", file.display()))?;
+    crate::write::replace(&file, RULES_TEMPLATE).map_err(|e| format!("{}: {e}", file.display()))?;
     Ok(true)
 }

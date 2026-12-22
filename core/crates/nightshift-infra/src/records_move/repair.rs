@@ -151,7 +151,9 @@ fn worktrees(site: &Site, was: &Path, done: &mut Repaired) {
         let (known, lost): (Vec<&Checkout>, Vec<&Checkout>) =
             moved.into_iter().partition(|checkout| checkout.is_known());
         done.worktrees += known.len();
-        let why = answer.err().unwrap_or_else(|| "Git said nothing".to_owned());
+        let why = answer
+            .err()
+            .unwrap_or_else(|| "Git said nothing".to_owned());
         done.wrong.extend(lost.iter().map(|checkout| {
             format!(
                 "Git does not find the worktree {}: {why}",
@@ -243,10 +245,12 @@ fn rewrite(site: &Site, place: &Relocation, rel: &str) -> Result<Rewritten, Stri
         return Ok(Rewritten::Same);
     }
     let about = fs::metadata(&path).map_err(|e| e.to_string())?;
-    rewriting_paths(site, rel, || match revise_keeping_time(&path, &text, &next) {
-        Ok(Revised::Done) => Ok(true),
-        Ok(Revised::Changed) => Err("something else was writing to it".to_owned()),
-        Err(e) => Err(e.to_string()),
+    rewriting_paths(site, rel, || {
+        match revise_keeping_time(&path, &text, &next) {
+            Ok(Revised::Done) => Ok(true),
+            Ok(Revised::Changed) => Err("something else was writing to it".to_owned()),
+            Err(e) => Err(e.to_string()),
+        }
     })?;
     fs::set_permissions(&path, about.permissions()).map_err(|e| e.to_string())?;
     Ok(Rewritten::Written)

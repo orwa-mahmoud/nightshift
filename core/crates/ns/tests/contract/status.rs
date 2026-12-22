@@ -306,7 +306,11 @@ fn a_shift_with_every_item_done_reads_finished_though_nobody_ended_it() {
     );
     std::fs::remove_file(f.project.join(".nightshift/shifts/night/STOP")).expect("removed");
     assert!(told(&f).contains("Shift:       not armed\n"));
-    assert_eq!(standing(), ShiftState::Stopped, "worked, and set back since");
+    assert_eq!(
+        standing(),
+        ShiftState::Stopped,
+        "worked, and set back since"
+    );
 }
 
 #[test]

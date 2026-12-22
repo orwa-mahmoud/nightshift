@@ -597,10 +597,7 @@ pub(super) fn accept(p: &Project, named: &[String]) -> Result<Value, String> {
     let wanted: Vec<String> = if named.is_empty() {
         now.keys().cloned().collect()
     } else {
-        named
-            .iter()
-            .map(|n| p.typed(n))
-            .collect::<Result<_, _>>()?
+        named.iter().map(|n| p.typed(n)).collect::<Result<_, _>>()?
     };
     for rel in wanted {
         let rev = now

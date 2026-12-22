@@ -57,6 +57,10 @@ pub fn no_project(id: &str) -> String {
             "the records of {} are an earlier version's and have to be migrated first",
             p.name
         ),
+        State::RecordsGone | State::LinkWaits => p.records.trouble.as_ref().map_or_else(
+            || format!("the records of {} cannot be reached", p.name),
+            |trouble| trouble.said.clone(),
+        ),
         State::Missing | State::Ready => format!("{} is not at {}", p.name, p.path),
     }
 }

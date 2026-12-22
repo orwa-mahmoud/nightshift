@@ -84,24 +84,9 @@ pub fn lease_mentioned(cmd: &str, cwd: &str, ns: &str, run_rel: Option<&str>) ->
     }
     if in_state_dir(&normalized, cwd, ns) {
         const GLOBS: &[&str] = &[
-            ".shift-*",
-            ".shift-?",
-            ".shift-[",
-            ".shift-{",
-            ".shift-$",
-            ".shift-`",
-            ".lease-*",
-            ".lease-?",
-            ".lease-[",
-            ".lease-{",
-            ".lease-$",
-            ".lease-`",
-            ".mutex-*",
-            ".mutex-?",
-            ".mutex-[",
-            ".mutex-{",
-            ".mutex-$",
-            ".mutex-`",
+            ".shift-*", ".shift-?", ".shift-[", ".shift-{", ".shift-$", ".shift-`", ".lease-*",
+            ".lease-?", ".lease-[", ".lease-{", ".lease-$", ".lease-`", ".mutex-*", ".mutex-?",
+            ".mutex-[", ".mutex-{", ".mutex-$", ".mutex-`",
         ];
         // A pattern a search leaves out (`!…`) stands for nothing.
         let mut patterns = words(&normalized).filter(|word| !word.starts_with('!'));

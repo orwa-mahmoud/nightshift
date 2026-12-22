@@ -1555,7 +1555,8 @@ mod tests {
 
     #[test]
     fn who_hands_items_out_is_at_one_only_once_something_was_written_for_it() {
-        let list = "## Items\n- [ ] **1. One.** <!-- id: w1ex -->\n- [ ] **2. Two.** <!-- id: n2co -->\n";
+        let list =
+            "## Items\n- [ ] **1. One.** <!-- id: w1ex -->\n- [ ] **2. Two.** <!-- id: n2co -->\n";
         let measured = "# 2. Two.\n\n<!-- usage -->\n**Tokens:** 12\n<!-- /usage -->\n\n<!-- item: 2. Two. -->\n";
         let started = |receipt: String| -> Vec<Option<String>> {
             let records = Records {

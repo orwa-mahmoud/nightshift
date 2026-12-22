@@ -206,7 +206,10 @@ fn a_clone_finds_the_records_by_its_relative_link() {
     b.repository("team");
     git(&b.path(""), &["clone", "-q", "team", "copy"]);
     for project in ["team", "copy"] {
-        assert!(b.uses(project, &format!("{project}/notes/night")), "{project}");
+        assert!(
+            b.uses(project, &format!("{project}/notes/night")),
+            "{project}"
+        );
         assert!(!b.path(project).join(".nightshift").exists(), "{project}");
     }
 }

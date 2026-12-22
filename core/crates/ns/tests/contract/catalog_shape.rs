@@ -189,7 +189,10 @@ fn an_edit_is_checked_before_it_is_saved() {
     let from = draft.display().to_string();
     let (out, err, code) = shape(&t, &["save", "--key", "languages/go", "--from", &from]);
     assert_eq!(code, 3, "{out}{err}");
-    assert_eq!(out.trim(), "problem\t5\tinvalid match: it is stack, plugin or fallback");
+    assert_eq!(
+        out.trim(),
+        "problem\t5\tinvalid match: it is stack, plugin or fallback"
+    );
     assert_eq!(
         fs::read_to_string(&file).expect("the entry"),
         format!("# Go — the team's{GATE}"),

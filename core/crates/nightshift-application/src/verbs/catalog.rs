@@ -117,8 +117,8 @@ fn site_of(a: &Args) -> Option<Site> {
 }
 
 fn ground(a: &Args) -> Result<Ground, Stop> {
-    let row = catalog::row(&a.catalog)
-        .ok_or_else(|| Stop::Refused(catalog::no_catalog(&a.catalog)))?;
+    let row =
+        catalog::row(&a.catalog).ok_or_else(|| Stop::Refused(catalog::no_catalog(&a.catalog)))?;
     let scope = Scope::named(&a.scope)
         .ok_or_else(|| Stop::Refused(format!("--for is team or me, not {}", a.scope)))?;
     let root = a

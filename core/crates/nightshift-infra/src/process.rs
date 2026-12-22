@@ -1732,9 +1732,8 @@ mod tests {
             // Started by a program that ended, whose id the process 10 has now.
             row(30, 10, 5_000),
         ];
-        let ids = |roots: &[u32]| -> Vec<u32> {
-            tree(&table, roots).iter().map(|row| row.pid).collect()
-        };
+        let ids =
+            |roots: &[u32]| -> Vec<u32> { tree(&table, roots).iter().map(|row| row.pid).collect() };
         assert_eq!(ids(&[10]), [10, 11, 12]);
         assert_eq!(ids(&[11, 10, 77]), [10, 11, 12]);
         assert!(ids(&[77]).is_empty());

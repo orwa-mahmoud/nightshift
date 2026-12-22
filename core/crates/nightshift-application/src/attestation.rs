@@ -235,12 +235,7 @@ fn standing_devices(ctx: &Context<'_>, read: &Read) -> Done<Vec<HeldKey>> {
 
 /// One of `person`'s standing device keys, other than `besides`: what may vouch for another key of
 /// theirs or revoke it.
-fn device_of(
-    ctx: &Context<'_>,
-    read: &Read,
-    person: &str,
-    besides: &str,
-) -> Done<Option<HeldKey>> {
+fn device_of(ctx: &Context<'_>, read: &Read, person: &str, besides: &str) -> Done<Option<HeldKey>> {
     Ok(standing_devices(ctx, read)?
         .into_iter()
         .find(|k| k.person == person && k.key_id != besides))

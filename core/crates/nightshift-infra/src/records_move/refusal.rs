@@ -149,9 +149,10 @@ fn on_its_own(workspace: &Path, from: &Path, to: &Path) -> Result<(), Said> {
             folder = place
         ));
     }
-    let around = to.ancestors().skip(1).find(|above| {
-        !workspace.starts_with(above) && (*above == from || holds_records(above))
-    });
+    let around = to
+        .ancestors()
+        .skip(1)
+        .find(|above| !workspace.starts_with(above) && (*above == from || holds_records(above)));
     if let Some(records) = around {
         return Err(said!(
             "recordsInRecords",
@@ -189,7 +190,10 @@ fn on_its_own(workspace: &Path, from: &Path, to: &Path) -> Result<(), Said> {
 /// The checkout that holds `to` and that its repository can remove: a linked worktree or a
 /// submodule, unless the project itself is in it.
 fn checkout_around(workspace: &Path, to: &Path) -> Option<PathBuf> {
-    let top = to.ancestors().skip(1).find(|above| holds_repository(above))?;
+    let top = to
+        .ancestors()
+        .skip(1)
+        .find(|above| holds_repository(above))?;
     let linked = !top.join(GIT_FOLDER).is_dir();
     (linked && !workspace.starts_with(top)).then(|| top.to_path_buf())
 }

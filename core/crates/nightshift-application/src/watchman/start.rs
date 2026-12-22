@@ -193,9 +193,8 @@ fn read(site: &Site, given: &Given) -> Result<Knobs, &'static str> {
 
 /// The prompts `orders` come to: for a session that goes on, and for one started fresh.
 fn prompts(site: &Site, orders: &Orders) -> (Prompt, Prompt) {
-    let ordered = |order: &str| {
-        nightshift_infra::worker::coordinator_prompt(site, &site.expand(order))
-    };
+    let ordered =
+        |order: &str| nightshift_infra::worker::coordinator_prompt(site, &site.expand(order));
     let resume = ordered(&orders.resume) + &cast::reminder(site);
     // A session started fresh is told who it acts as; one that goes on was told already.
     (resume.into(), cast::told(site, ordered(&orders.fresh)))

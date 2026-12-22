@@ -808,7 +808,10 @@ mod tests {
         );
         assert!(field.contains("maxCount of entry 2"), "{field}");
         let name = refused("agents.custom", r#"{"My Agent": {"command": "x"}}"#);
-        assert!(name.contains("My Agent") && name.contains("hyphens"), "{name}");
+        assert!(
+            name.contains("My Agent") && name.contains("hyphens"),
+            "{name}"
+        );
     }
 
     #[test]
@@ -819,9 +822,7 @@ mod tests {
         let project = doc(
             r#"{"agents": {"coordinator": {"host": "claude", "model": "opus", "fallback": [{"host": "codex"}]}}}"#,
         );
-        let seat = |host: &str, model: &str| {
-            serde_json::json!({ "host": host, "model": model, "effort": "" })
-        };
+        let seat = |host: &str, model: &str| serde_json::json!({ "host": host, "model": model, "effort": "" });
         let mut changed = project.clone();
         let cursor = rule.read(r#"{"host": "cursor"}"#).expect("a seat");
         rule.put(&mut changed, Some(&cursor)).expect("set");

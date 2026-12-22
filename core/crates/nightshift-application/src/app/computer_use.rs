@@ -90,8 +90,7 @@ pub fn of(project: &Path, id: &str) -> Result<ComputerUse, RecordError> {
     let folder = in_folder(&table, &dir, record::RECORD)?;
     let Kept { samples, computer } = record::kept(&folder).map_err(|e| unreadable(&folder, &e))?;
     let live = if archive.is_none() {
-        Some(opened(project, Some(name))?)
-            .filter(|site| !shift_history::finished(site))
+        Some(opened(project, Some(name))?).filter(|site| !shift_history::finished(site))
     } else {
         None
     };

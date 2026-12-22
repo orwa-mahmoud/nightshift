@@ -74,8 +74,7 @@ impl<'a> Shared<'a> {
 
     /// The conversations `placed` names by their ids, each with its host where the text says.
     fn conversations(&self, placed: &str) -> BTreeMap<String, String> {
-        self.writer
-            .conversations(placed, &self.labels, &remembered)
+        self.writer.conversations(placed, &self.labels, &remembered)
     }
 
     /// `value` with every text in it as a shared record holds it.

@@ -192,8 +192,13 @@ pub fn apply(
     let mut going = recheck(site, &now, &asked, &mut done, &mut log);
     if let Some(dir) = export_to.filter(|_| !going.is_empty()) {
         let units: Vec<&Unit> = going.iter().map(|j| &j.unit).collect();
-        let exported = export(site, held, &units, dir)
-            .map_err(|why| said!("historyNotExported", "{why}; nothing was removed", why = why))?;
+        let exported = export(site, held, &units, dir).map_err(|why| {
+            said!(
+                "historyNotExported",
+                "{why}; nothing was removed",
+                why = why
+            )
+        })?;
         going.retain(|j| exported.items.contains(&j.unit.rel));
         for (rel, why) in &exported.skipped {
             let why = said!("leftNotExported", "not exported: {why}", why = why);
@@ -238,8 +243,7 @@ pub(super) fn expire_one(
     let result = if covered {
         Ok(())
     } else {
-        removable(site, u)
-            .and_then(|()| crate::write::drop_path(&u.path).map_err(|e| system(&e)))
+        removable(site, u).and_then(|()| crate::write::drop_path(&u.path).map_err(|e| system(&e)))
     };
     match result {
         Ok(()) => {

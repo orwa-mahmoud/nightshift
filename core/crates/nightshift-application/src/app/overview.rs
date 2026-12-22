@@ -76,7 +76,8 @@ impl<'a> Project<'a> {
                 .0,
             settings_damaged: settings_damaged(folder)
                 .map_err(|e| unreadable(summary, "settings", e))?,
-            computer: computer_use::together(folder).map_err(|e| unreadable(summary, "shifts", e))?,
+            computer: computer_use::together(folder)
+                .map_err(|e| unreadable(summary, "shifts", e))?,
             summary,
         })
     }

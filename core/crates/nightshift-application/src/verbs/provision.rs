@@ -206,8 +206,8 @@ impl Seatbelt {
     /// Whether the surface `rel` is in the records folder of another name, or holds it. A target in
     /// that folder is a worktree kept there, and its files are no records.
     fn reaches_records(&self, rel: &str) -> bool {
-        let target = nightshift_infra::paths::resolved(&self.target)
-            .unwrap_or_else(|_| self.target.clone());
+        let target =
+            nightshift_infra::paths::resolved(&self.target).unwrap_or_else(|_| self.target.clone());
         let at = target.join(rel);
         self.named_records.as_ref().is_some_and(|records| {
             !target.starts_with(records) && (at.starts_with(records) || records.starts_with(&at))

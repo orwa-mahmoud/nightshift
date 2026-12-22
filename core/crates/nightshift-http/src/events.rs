@@ -491,11 +491,8 @@ impl Following {
                 })
             });
             // A records folder that went, or came to a project that waits for it, moved.
-            let moved = one_waits(&list)
-                || list
-                    .ready
-                    .iter()
-                    .any(|(_, state)| changed.contains(state));
+            let moved =
+                one_waits(&list) || list.ready.iter().any(|(_, state)| changed.contains(state));
             if (list_touched || moved) && read_projects(&mut list) {
                 projects_changed(shared, &list, &mut sent);
             }

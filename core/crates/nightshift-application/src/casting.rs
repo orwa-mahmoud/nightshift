@@ -427,12 +427,7 @@ pub fn all(
 ///
 /// # Errors
 /// As [`all`].
-pub fn ahead(
-    site: &Site,
-    plan: &str,
-    text: &str,
-    asked: &HostSeat,
-) -> Result<Vec<String>, String> {
+pub fn ahead(site: &Site, plan: &str, text: &str, asked: &HostSeat) -> Result<Vec<String>, String> {
     let (seen, misread) = all(site, Some(plan), text, Some(asked))?;
     let mut out: Vec<String> = misread
         .iter()

@@ -25,6 +25,7 @@ use nightshift_infra::work_target;
 use nightshift_infra::workspace::{records_folder, workspace_root};
 use nightshift_infra::worktree_cleanup;
 
+use super::plan_edits;
 use super::plugin::NoCopy;
 use super::records::{
     archive_folder, folder_names, has_extension, in_folder, layout, text, RecordError,
@@ -40,14 +41,7 @@ const SKIPPED: [&str; 4] = [
     ".git",
 ];
 /// The answers `ns decide` takes for a decision.
-pub(super) const ANSWERS: [&str; 6] = [
-    "approve",
-    "reject",
-    "answer",
-    FOLLOW_UP,
-    "later",
-    "ignore",
-];
+pub(super) const ANSWERS: [&str; 6] = ["approve", "reject", "answer", FOLLOW_UP, "later", "ignore"];
 /// The answer that names a plan for the decision's item.
 pub(super) const FOLLOW_UP: &str = "follow-up";
 /// What `ns decide` takes for a notice alone.

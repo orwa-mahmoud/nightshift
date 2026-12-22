@@ -38,7 +38,10 @@ fn fail(message: &str, code: u8) -> u8 {
 /// one is wanted.
 fn refuse(as_json: bool, why: &Said, code: u8) -> u8 {
     if as_json {
-        println!("{}", json!({ REFUSED: why.text, "words": why.words.json() }));
+        println!(
+            "{}",
+            json!({ REFUSED: why.text, "words": why.words.json() })
+        );
     }
     fail(&why.text, code)
 }

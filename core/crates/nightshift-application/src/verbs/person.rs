@@ -55,10 +55,7 @@ fn git_name(project: &Path) -> String {
     workspace_root(project)
         .ok()
         .and_then(|workspace| Site::open(&workspace, None).ok())
-        .map_or_else(
-            || git::user_name_in(project),
-            |site| git::user_name(&site),
-        )
+        .map_or_else(|| git::user_name_in(project), |site| git::user_name(&site))
 }
 
 /// One value as a line: `what`, then the value or the word that says there is none.

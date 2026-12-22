@@ -151,12 +151,7 @@ fn pack(
 ///
 /// # Errors
 /// The folder is inside the state folder or cannot be written, or the archive did not verify.
-pub fn export(
-    site: &Site,
-    _held: &PidLock,
-    units: &[&Unit],
-    dir: &Path,
-) -> Result<Exported, Said> {
+pub fn export(site: &Site, _held: &PidLock, units: &[&Unit], dir: &Path) -> Result<Exported, Said> {
     let ns = site.state().root();
     let dir = fs::create_dir_all(dir)
         .and_then(|()| crate::paths::resolved(dir))

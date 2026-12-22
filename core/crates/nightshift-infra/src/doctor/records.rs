@@ -2,8 +2,9 @@
 //! the receipts, what is staged and the inbox.
 
 use super::{
-    command, count_boxes, first_line, fs, inbox, is_plain_file, open_boxes_anywhere, policy_view, provision,
-    shift_records, status, Act, PathBuf, Report, Seen, ShiftPolicy, Site, REVIEW_DISPOSITIONS,
+    command, count_boxes, first_line, fs, inbox, is_plain_file, open_boxes_anywhere, policy_view,
+    provision, shift_records, status, Act, PathBuf, Report, Seen, ShiftPolicy, Site,
+    REVIEW_DISPOSITIONS,
 };
 use crate::paths::shown;
 use crate::records_move;

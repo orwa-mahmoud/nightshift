@@ -28,11 +28,7 @@ fn site_of(verb: &str, project: &Path, setup_hint: &str) -> Result<Site, u8> {
     let ns = records_folder(&ws);
     let link = fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink());
     if !ns.is_dir() || link {
-        return Err(fail(
-            verb,
-            &format!("{}{setup_hint}", no_records(&ws)),
-            1,
-        ));
+        return Err(fail(verb, &format!("{}{setup_hint}", no_records(&ws)), 1));
     }
     Site::open(&ws, super::named_shift())
         .map_err(|e| fail(verb, &format!("the layout table cannot be read: {e}"), 1))

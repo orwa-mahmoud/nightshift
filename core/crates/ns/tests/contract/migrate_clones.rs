@@ -63,6 +63,11 @@ impl Clone {
         };
         let at = repository.to_string_lossy();
         git(root, &["clone", "-q", "origin.git", &at]);
+        Self::at(project, repository)
+    }
+
+    /// The project in the folder `project`, with a home folder of its own beside it.
+    fn at(project: PathBuf, repository: PathBuf) -> Self {
         let home = project.with_extension("home");
         fs::create_dir_all(&home).expect("the home is made");
         Self {
@@ -566,7 +571,7 @@ fn a_clone_with_private_files_still_to_move_is_told_so() {
 /// A project of one person in the folder `at`, its live list written when it was in `written`.
 fn alone(at: &Path, written: &Path) -> Clone {
     fs::create_dir_all(at).expect("the folder is made");
-    let c = Clone::at(at.to_path_buf());
+    let c = Clone::at(at.to_path_buf(), at.to_path_buf());
     c.file("state-version", "3\n");
     let order = ORDER.replace(
         "{}",

@@ -4,7 +4,9 @@ use nightshift_infra::workspace::records_folder;
 
 use crate::app::find::no_project;
 
-use super::{list, projects, value, PathBuf, Schedule, ScheduleError, Value, ID_MAX, LAYOUT_VERSION};
+use super::{
+    list, projects, value, PathBuf, Schedule, ScheduleError, Value, ID_MAX, LAYOUT_VERSION,
+};
 
 /// Where a schedule lives: the person's own folder, or a project's.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]

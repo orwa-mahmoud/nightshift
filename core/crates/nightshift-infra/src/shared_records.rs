@@ -257,7 +257,10 @@ fn reachable(site: &Site, dir: &str) -> Result<Vec<String>, String> {
         })
         .map(|root| root.to_string_lossy().replace('\\', "/"));
     // An agent's folder is filed inside its shift's.
-    let shift = dir.split(&format!("/{AGENTS_FOLDER}/")).next().unwrap_or(dir);
+    let shift = dir
+        .split(&format!("/{AGENTS_FOLDER}/"))
+        .next()
+        .unwrap_or(dir);
     let places = |rel: &str| -> Vec<String> {
         let filed = archive
             .as_ref()

@@ -811,7 +811,10 @@ mod tests {
         );
         let next = apply(
             &defaults(),
-            &parse_patch(&json!({ "chat": { "handoffChars": 9000 }, "contextThresholds": { "amber": 50 } })).unwrap(),
+            &parse_patch(
+                &json!({ "chat": { "handoffChars": 9000 }, "contextThresholds": { "amber": 50 } }),
+            )
+            .unwrap(),
         );
         assert_eq!(
             idle_stop(&next),

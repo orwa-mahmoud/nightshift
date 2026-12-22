@@ -32,8 +32,7 @@ fn names_in(dir: &Path) -> Vec<String> {
 /// runtime writes, has nobody's words.
 #[must_use]
 pub fn is_written(file: &Path) -> bool {
-    fs::read(file)
-        .is_ok_and(|text| receipt_sessions::is_written(&String::from_utf8_lossy(&text)))
+    fs::read(file).is_ok_and(|text| receipt_sessions::is_written(&String::from_utf8_lossy(&text)))
 }
 
 /// The receipt an id already names: `*-<id>.md`, `<id>.md`, then `<id>-*.md`.

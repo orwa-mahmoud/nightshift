@@ -672,7 +672,13 @@ fn lost_device(s: &Scene, original: &Signed, by_agent: &str, late: &str) {
     with(w, alice_desk, a, "attest-desk", |ctx| {
         assert!(
             matches!(
-                ops::revoke(ctx, present, &laptop.key_id, Some("2100-01-01T00:00:00Z"), None),
+                ops::revoke(
+                    ctx,
+                    present,
+                    &laptop.key_id,
+                    Some("2100-01-01T00:00:00Z"),
+                    None
+                ),
                 Err(AttestError::Invalid(_))
             ),
             "in doubt since a time that has not come"

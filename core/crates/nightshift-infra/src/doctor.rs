@@ -209,7 +209,8 @@ impl Report {
     /// only one of them has.
     fn differs(&mut self, lines: &[Line]) {
         let differing = template_copy::differing(lines);
-        self.warns.extend(differing.iter().map(|l| format!("  {l}")));
+        self.warns
+            .extend(differing.iter().map(|l| format!("  {l}")));
         if let Some(last) = self.findings.last_mut().filter(|f| f.level != Level::Works) {
             last.difference = lines.to_vec();
         }

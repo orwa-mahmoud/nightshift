@@ -573,7 +573,9 @@ mod tests {
         let found = index.decisions(&words).expect("it answers");
         assert_eq!(found.len(), 1, "only the entry that says it");
         assert_eq!(found[0], held[1], "it comes back as it was read");
-        index.refresh(&[], |_| Ok(Vec::new())).expect("it refreshes");
+        index
+            .refresh(&[], |_| Ok(Vec::new()))
+            .expect("it refreshes");
         assert!(ids(&index, &Query::default()).is_empty());
         // Windows removes no file a connection still has open.
         drop(index);

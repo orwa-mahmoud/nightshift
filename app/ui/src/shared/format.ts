@@ -18,8 +18,6 @@ export const useFormat = () => {
     percent: (ratio: number) => formatNumber(language, ratio, { style: "percent", maximumFractionDigits: 0 }),
     /** So many of one unit of time in its full word, such as 30 minutes. */
     amount: (value: number, unit: "minute" | "hour") => formatNumber(language, value, { style: "unit", unit, unitDisplay: "long" }),
-    /** Several words as the language lists them, such as "Mon, Wed, and Fri". */
-    list: (words: readonly string[]) => new Intl.ListFormat(language, { type: "conjunction" }).format(words),
     /** A size in bytes in the largest unit it fills, such as 2.4 MB. */
     bytes: (value: number) => formatBytes(language, value),
     /** An amount of memory in bytes, such as 1.2 GB. */

@@ -117,7 +117,10 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
         Err(why) => return (fail("stop-shift", &why, 1), None),
     };
     // An order written here would not reach the clone that works it.
-    if let Some(shift) = site.selected_shift().filter(|s| shifts::from_another_clone(&site, s)) {
+    if let Some(shift) = site
+        .selected_shift()
+        .filter(|s| shifts::from_another_clone(&site, s))
+    {
         let why = format!("{}; stop it there", shifts::started_elsewhere(&shift));
         return (fail("stop-shift", &why, 1), None);
     }
@@ -500,13 +503,15 @@ fn reset_every(project: &Path, workspace: &Path) -> u8 {
     }
     let at_work = shifts_at_work(&site);
     let is_at_work = |name: &str| {
-        let mut names = at_work.iter().filter_map(|(shift, _)| shift.selected_shift());
+        let mut names = at_work
+            .iter()
+            .filter_map(|(shift, _)| shift.selected_shift());
         names.any(|working| working == name)
     };
     every.retain(|shift| {
-        shift.selected_shift().is_none_or(|name| {
-            is_at_work(&name) || !shifts::from_another_clone(&site, &name)
-        })
+        shift
+            .selected_shift()
+            .is_none_or(|name| is_at_work(&name) || !shifts::from_another_clone(&site, &name))
     });
     let mut rc = 0;
     for shift in &every {

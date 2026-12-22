@@ -425,8 +425,7 @@ pub fn punch_title(markdown: Option<&str>) -> Option<String> {
         return Some(name);
     }
     let heading = markdown.lines().find_map(|l| l.strip_prefix("# "))?.trim();
-    (!heading.is_empty() && !heading.eq_ignore_ascii_case("punch list"))
-        .then(|| heading.to_owned())
+    (!heading.is_empty() && !heading.eq_ignore_ascii_case("punch list")).then(|| heading.to_owned())
 }
 
 /// Link each item to its first receipt, a receipt whose name ends in the item's id; every receipt
@@ -662,8 +661,14 @@ mod tests {
     #[test]
     fn a_list_that_names_no_shift_gives_no_title() {
         let title = |heading: &str| punch_title(Some(&format!("{heading}\n\n> The to-do.\n")));
-        assert_eq!(title("# Punch List — Tidy the logs").as_deref(), Some("Tidy the logs"));
-        assert_eq!(title("# Punch List: Tidy the logs").as_deref(), Some("Tidy the logs"));
+        assert_eq!(
+            title("# Punch List — Tidy the logs").as_deref(),
+            Some("Tidy the logs")
+        );
+        assert_eq!(
+            title("# Punch List: Tidy the logs").as_deref(),
+            Some("Tidy the logs")
+        );
         assert_eq!(title("# Item 4").as_deref(), Some("Item 4"));
         assert_eq!(title("# Punch List"), None);
         assert_eq!(title("No heading"), None);

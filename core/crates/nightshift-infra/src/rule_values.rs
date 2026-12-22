@@ -8,7 +8,7 @@ use nightshift_domain::ask::{Mode, OnTimeout};
 use nightshift_domain::rule_schema::{Rule, SEAT};
 use nightshift_domain::rules::AGENTS_BLOCK;
 use nightshift_domain::{gate, launch, loop_guard, resolve, shift_choices};
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
 use crate::site::Site;
 use crate::{

@@ -27,12 +27,13 @@ pub fn alike<'a>(said: &str, names: &[&'a str], between: char) -> Vec<&'a str> {
     let first = said
         .split_once(between)
         .map(|(first, _)| format!("{first}{between}"));
-    [said.as_str(), last, first.as_deref().unwrap_or_default()]
-        .into_iter()
-        .filter(|part| !part.is_empty())
-        .map(|part| holding(part, names))
-        .find(|held| !held.is_empty())
-        .unwrap_or_default()
+    for part in [said.as_str(), last, first.as_deref().unwrap_or_default()] {
+        let held = holding(part, names);
+        if !part.is_empty() && !held.is_empty() {
+            return held;
+        }
+    }
+    Vec::new()
 }
 
 /// The names that hold `part`, which is in small letters.
@@ -126,8 +127,11 @@ pub const REVIEW: Kind = Kind::new("review", "reviews", "none has been started y
 /// A finding of one review, by its number.
 pub const REVIEW_FINDING: Kind = Kind::new("finding", "findings", "the review found nothing");
 /// A record of the findings ledger.
-pub const LEDGER_FINDING: Kind =
-    Kind::new("finding", "findings", "the ledger holds none yet; append one first");
+pub const LEDGER_FINDING: Kind = Kind::new(
+    "finding",
+    "findings",
+    "the ledger holds none yet; append one first",
+);
 /// A baseline of the findings ledger, which later findings are compared with.
 pub const BASELINE: Kind = Kind::new(
     "baseline record",

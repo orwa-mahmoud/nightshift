@@ -174,7 +174,10 @@ fn resolve(a: &Args) -> Result<Plans, Die> {
     let workspace = workspace_root(Path::new(&a.project)).map_err(|e| die(1, e.to_string()))?;
     let ns = records_folder(&workspace);
     if !ns.is_dir() || ns.is_symlink() {
-        return Err(die(1, format!("{} - run Setup first", no_records(&workspace))));
+        return Err(die(
+            1,
+            format!("{} - run Setup first", no_records(&workspace)),
+        ));
     }
     // A live shift is found among every shift, whichever one the caller names.
     let site = Site::open(&workspace, None)
