@@ -4,8 +4,9 @@ ns scaffold — copy the state templates into the workspace, never over an exist
 
 With no file named it writes what every shift uses: the punch list, the parking lot, the snag
 log, the drafting table, and the shift log's header, and records the workspace once on the
-person's project list. The rest waits until something needs it: `work-orders` when Hunt stages an
-order, `product` (the opportunity map and the research notes) when a product-evolution item is
+person's project list. While the project has no shift yet it writes the drafting table alone: a
+shift's folder is made when a plan starts, or here when NIGHTSHIFT_SHIFT names the new shift. The
+rest waits until something needs it: `work-orders` when Hunt stages an order, `product` (the opportunity map and the research notes) when a product-evolution item is
 cut, `plan-record` when the plan room opens, and `shared` (the site's .gitignore and
 .gitattributes) when a team shares its records through Git. `receipts-repo` writes what the local
 receipts repository leaves out: raw data of live and filed shifts. It adds the lines a .gitignore

@@ -81,19 +81,3 @@ pub fn destination(site: &Site, date: &str, name: &str) -> io::Result<PathBuf> {
     }
     Ok(dir)
 }
-
-/// Claim a shift folder for the shift `id` named `name` on `date`, and return it.
-///
-/// # Errors
-/// The shifts folder is a link, or the folder could not be made.
-pub fn claim(site: &Site, date: &str, id: &str, name: &str) -> io::Result<PathBuf> {
-    let root = plain_root(site)?;
-    fs::create_dir_all(&root)?;
-    let id = if id.is_empty() { "unknown" } else { id };
-    let dir = crate::archive::named_dir(&root, &layout(site), date, id, name, &tag(site))?;
-    if fs::symlink_metadata(&dir).is_err() {
-        fs::create_dir_all(&dir)?;
-        fs::write(dir.join(".shift-id"), format!("{id}\n"))?;
-    }
-    Ok(dir)
-}

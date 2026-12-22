@@ -19,11 +19,13 @@ written page. A receipt that links to evidence is named beside it, since its lin
 An archive folder that holds only the settings and usage readings of a start that was interrupted,
 with no list, receipt or log, is offered whole.
 
-  ns retain-history [--project DIR] [--condensed | --raw] [--json]
+  ns retain-history [--project DIR] [--condensed | --raw] [--links] [--json]
   ns retain-history --apply --approve FINGERPRINT:PATH ... [--condensed | --raw] [--export DIR] [--json]
   ns retain-history --export DIR [--approve FINGERPRINT:PATH ...] [--condensed | --raw] [--json]
   ns retain-history --restore ARCHIVE [--json]
 
+The preview ends with how many links in the kept records lead to a record that is gone; --links lists
+each of them, and whether retention removed it.
 --apply removes only the candidates named with --approve, as the preview prints them, while no
 shift is armed. Under the site lock each is judged again; one that changed, is protected now or is
 no longer eligible is skipped with its reason. Every removal, skip and already-missing candidate

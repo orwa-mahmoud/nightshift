@@ -13,7 +13,7 @@ use nightshift_domain::retention::Category;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::retention::{
-    self, Applied, Basis, Exported, Judged, Preview, Refused, Restored, Standing,
+    self, Applied, Basis, Exported, Judged, Missing, Preview, Refused, Restored, Standing,
 };
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::kind;
@@ -35,6 +35,8 @@ struct Asked {
     project: PathBuf,
     json: bool,
     basis: Basis,
+    /// Each link to a record that is gone is wanted, not only how many there are.
+    links: bool,
     apply: bool,
     approved: Vec<(String, String)>,
     export: Option<PathBuf>,
@@ -77,6 +79,7 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
             "--json" => asked.json = true,
             "--condensed" => asked.basis = Basis::Condensed,
             "--raw" => asked.basis = Basis::Raw,
+            "--links" => asked.links = true,
             "-h" | "--help" => {
                 print!("{USAGE}");
                 return Err(1);
@@ -126,7 +129,7 @@ fn open_site(project: &Path) -> Result<Site, u8> {
         .map_err(|e| fail(&format!("the layout table cannot be read: {e}"), 2))
 }
 
-/// `ns retain-history [--project DIR] [--json] [--condensed | --raw] [--apply --approve FINGERPRINT:PATH ...]
+/// `ns retain-history [--project DIR] [--json] [--condensed | --raw] [--links] [--apply --approve FINGERPRINT:PATH ...]
 /// [--export DIR] [--restore ARCHIVE]`.
 pub fn run(args: &[String]) -> u8 {
     let asked = match parse(args) {
@@ -142,7 +145,7 @@ pub fn run(args: &[String]) -> u8 {
         if asked.json {
             println!("{}", preview_json(&site, &preview, asked.basis));
         } else {
-            print_preview(&site, &preview, asked.basis);
+            print_preview(&site, &preview, &asked);
         }
         return 0;
     }
@@ -318,7 +321,8 @@ fn print_settings(site: &Site, p: &Preview) {
     }
 }
 
-fn print_preview(site: &Site, p: &Preview, basis: Basis) {
+fn print_preview(site: &Site, p: &Preview, asked: &Asked) {
+    let basis = asked.basis;
     let s = &p.settings;
     print_settings(site, p);
     if basis == Basis::Raw {
@@ -360,6 +364,7 @@ fn print_preview(site: &Site, p: &Preview, basis: Basis) {
         }
     }
     print_kept(p);
+    print_gone(&p.missing, asked.links);
     if !candidates.is_empty() {
         println!(
             "\nPreview only. After explicit confirmation, remove exactly the approved candidates with:"
@@ -427,7 +432,20 @@ fn print_kept(p: &Preview) {
     for (rel, reason) in &p.skipped {
         println!("Skipped   {rel}: {reason}");
     }
-    for m in &p.missing {
+}
+
+/// The links to records that are gone: how many there are, and each one when it is `asked` for.
+fn print_gone(missing: &[Missing], asked: bool) {
+    if missing.is_empty() {
+        return;
+    }
+    let expired = missing.iter().filter(|m| m.expired_on.is_some()).count();
+    println!(
+        "\nLinks to records that are gone: {}, {expired} of them removed by retention.{}",
+        missing.len(),
+        if asked { "" } else { " --links lists them." }
+    );
+    for m in missing.iter().filter(|_| asked) {
         match &m.expired_on {
             Some(on) => println!(
                 "Expired   {} links to {}, expired by retention {on}",

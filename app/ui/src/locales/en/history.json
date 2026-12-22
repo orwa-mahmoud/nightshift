@@ -124,8 +124,8 @@
     }
   },
   "cleanup": {
-    "title": "History cleanup",
-    "about": "An agent reads the archived shifts and writes what each one delivered, and what is still in force, for History. It works in a conversation you can follow.",
+    "title": "Summarize history",
+    "about": "An agent reads the archived shifts and writes a summary for History: what each one delivered, and what is still in force. No record is deleted unless you tick the box below. You can follow the work in a conversation.",
     "delete": "Delete original records after summarizing them",
     "deleteHint": "Off, every original stays. On, the agent lists the exact files once the summary is written, and deletes only those you then say yes to.",
     "start": "Start",

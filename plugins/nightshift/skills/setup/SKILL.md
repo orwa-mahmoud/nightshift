@@ -88,10 +88,9 @@ a conflict leaves the existing layout in place. A new site's scaffold writes the
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" scaffold
 ```
 
-It writes the files every shift uses that are not already there (the punch list, the parking lot,
-the snag log, the drafting table and the shift log) and reports `wrote <path>` or `kept <path>`, so
-a name the owner already has is left exactly as it is and running it again is a safe repair. It also
-records this project once on the person's project list.
+It writes the drafting table and what the project's only shift misses, reports `wrote <path>` or
+`kept <path>`, and leaves what the owner has as it is: running it again is a safe repair. It makes no
+shift folder: Start and Hunt do. It puts this project on the person's project list.
 Read its output back. The work orders and the product notebook wait until something needs them: Hunt runs
 `ns scaffold work-orders` when it stages an order, and cutting a product-evolution item runs
 `ns scaffold product`. The copies carry resolved absolute paths — a person pasting a command out of
@@ -164,10 +163,10 @@ language-stack row already won. Show the detected proposal with three first-clas
 
 - **accept** the proposal as-is,
 - **edit** it — add, remove, or replace with THEIR own commands (any shell command is a valid gate),
-- **none** — save no workspace gates.
+- **none** — no workspace gates.
 
-Explain that accepting commands saves the workspace gates. The shipped `fast` profile skips
-that block. The defaults screen is where the owner selects when the gates run. An item can still
+Say that every plan starts from these commands. The shipped `fast` profile skips that
+block. The defaults screen is where the owner selects when the gates run. An item can still
 have its own `Verify:` checks.
 
 Artifact mode has no stack to detect: skip this question.
@@ -235,11 +234,13 @@ has no repository toolchain to add, and repository-tool policies (`auto-add` and
  command (or the owner's), and `shift.copyIn` to question 4's answer, in `$NS/rules.json`.
 - **Remove merged Builder worktrees** — on no set `shift.autoRemoveMergedWorktrees` to `false` in
  `$NS/rules.json`.
-- **Gates** — write the accepted or edited commands and the site-inspection interval into the
- `## Gates` block of the punch list (`ns path punch-list`), replacing the placeholder. In a workspace of
+- **Gates** — each plan and Hunt fill their own `## Gates` block from the gates catalog, so commands
+ accepted as proposed need no file. Save edited ones, or an interval other than hourly, as the
+ project's own stack of that key, `$NS/catalogs/gates/<key>.md` ("Adding a stack" in the catalog). A shift
+ with a punch list (`ns path punch-list`) gets them there too. In a workspace of
  several repositories, a check of one of them is a line `- <repository>: ` with its command in backticks,
- and runs when an item changed that repository. On none, leave the placeholder
- as-is. The block is plain markdown the owner may edit anytime; run Setup again
+ and runs when an item changed that repository. On none, write nothing.
+ The block is plain markdown the owner may edit anytime; run Setup again
  (`/nightshift:setup` on Claude Code, or ask Nightshift to set up on Codex) to re-detect after a
  stack change. The contract's immutability binds the agent, not the owner.
 - **Verification profile, hours, execution, tooling** — persist with

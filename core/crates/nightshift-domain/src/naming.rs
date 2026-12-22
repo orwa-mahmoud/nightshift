@@ -5,10 +5,11 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-/// Lowercase ASCII letters and digits, every other byte a hyphen, runs collapsed, ends trimmed,
-/// at most 60 characters.
-#[must_use]
-pub fn slug(text: &str) -> String {
+/// The most characters a name made from a title has.
+const NAME_MAX: usize = 60;
+
+/// Lowercase ASCII letters and digits, every other byte a hyphen, runs collapsed, ends trimmed.
+fn hyphenated(text: &str) -> String {
     let mut s = String::with_capacity(text.len());
     for b in text.bytes() {
         let c = b.to_ascii_lowercase();
@@ -18,13 +19,29 @@ pub fn slug(text: &str) -> String {
             s.push('-');
         }
     }
-    let mut s = s.trim_matches('-').to_owned();
-    if s.len() > 60 {
-        s.truncate(60);
-        while s.ends_with('-') {
-            s.pop();
-        }
+    s.trim_matches('-').to_owned()
+}
+
+/// The words of a title as the key it is compared and found by: letters and digits with hyphens
+/// between, at most 60 characters, the last word cut where they end.
+#[must_use]
+pub fn slug(text: &str) -> String {
+    let mut s = hyphenated(text);
+    s.truncate(NAME_MAX);
+    s.truncate(s.trim_end_matches('-').len());
+    s
+}
+
+/// The words of a title as a person reads them in the name of a folder or a file: as `slug`, with
+/// no word cut short. What is found by its key alone, a waiting plan's folder, takes `slug`.
+#[must_use]
+pub fn short_name(title: &str) -> String {
+    let mut s = hyphenated(title);
+    if s.as_bytes().get(NAME_MAX).is_some_and(|next| *next != b'-') {
+        // A first word longer than a name can be is the only one that is cut.
+        s.truncate(s[..NAME_MAX].rfind('-').unwrap_or(NAME_MAX));
     }
+    s.truncate(NAME_MAX);
     s
 }
 
@@ -95,4 +112,26 @@ pub fn is_kept_original(path: &str) -> bool {
                 .extension()
                 .is_some_and(|e| e == "original")
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{short_name, slug};
+
+    #[test]
+    fn a_long_title_gives_a_name_of_whole_words() {
+        let title = "Put archive, history cleanup and decision reading right for everybody";
+        assert_eq!(
+            short_name(title),
+            "put-archive-history-cleanup-and-decision-reading-right-for"
+        );
+        assert_eq!(
+            slug(title),
+            "put-archive-history-cleanup-and-decision-reading-right-for-e"
+        );
+        let ends_on_a_word = format!("{} and more", "a".repeat(60));
+        assert_eq!(short_name(&ends_on_a_word), "a".repeat(60));
+        assert_eq!(short_name(&"b".repeat(70)), "b".repeat(60));
+        assert_eq!(short_name(" Night shift! "), "night-shift");
+    }
 }

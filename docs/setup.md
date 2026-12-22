@@ -6,10 +6,10 @@ any time: it shows your current values and changes only what you name.
 
 ## What it creates
 
-Setup writes a `.nightshift/` folder in your workspace: the **drafting table**, a first shift
-folder, named by the day, with its **punch list**, **parking lot**, **snag log** and **shift log**, and
-**`rules.json`**, your one settings file. A file you already have is kept exactly as it is, so a
-second run is a safe repair.
+Setup writes a `.nightshift/` folder in your workspace with the **drafting table** and
+**`rules.json`**, your one settings file. A shift gets its folder, with its **punch list**, **parking
+lot**, **snag log** and **shift log**, when it starts. A file you already have is kept exactly as it is,
+so a second run is a safe repair.
 
 For a new project Setup recommends `.nightshift/` inside the repository, beside the code, and you
 can choose another folder instead. A parent folder outside every repository keeps the site private
@@ -41,14 +41,15 @@ Setup detects your stack, monorepos included, and proposes the commands that ver
 where each proposal came from, and a stack of your own in the catalog replaces the shipped one.
 Answer with:
 
-- **accept** to save the proposed workspace gates,
+- **accept** to use the proposed workspace gates,
 - **edit** to add, remove or replace commands with your own (any shell command is a valid check), or
-- **none** to leave the workspace gate list empty.
+- **none** to go without workspace gates.
 
-The accepted commands go in the `## Gates` block of the punch list. Choose a verification profile
-on the defaults screen to decide when that block runs. The shipped `fast` profile skips workspace
-gates. Choose `balanced` to run them before clock-out, or `strict` to run them before each tick and
-again before clock-out. Items can still have their own `Verify:` checks.
+Each plan writes these commands in the `## Gates` block of its own punch list. Edited ones are kept
+as the project's own stack in `.nightshift/catalogs/gates/`, where every later plan finds them. Choose
+a verification profile on the defaults screen to decide when that block runs. The shipped `fast`
+profile skips workspace gates. Choose `balanced` to run them before clock-out, or `strict` to run them
+before each tick and again before clock-out. Items can still have their own `Verify:` checks.
 
 ### Defaults
 
