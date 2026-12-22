@@ -286,7 +286,7 @@ export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = 
   return (
     <Dialog opened={opened} onClose={onClose} size="lg" title={schedule === null ? t("form.title") : t("form.changeTitle", { name: schedule.name })}>
       <Stack gap="md">
-        <TextInput label={t("form.name")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} required data-autofocus />
+        <TextInput label={t("form.name")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} required dir="auto" data-autofocus />
         <Select
           label={t("form.where")}
           data={[{ value: PERSON, label: t("person") }, ...ready.map((project) => ({ value: project.id, label: project.name }))]}
