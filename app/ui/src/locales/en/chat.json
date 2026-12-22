@@ -148,7 +148,10 @@
         "hint": "The voice answers are read in. An online voice sends the text to its maker's service to be spoken.",
         "engine": "The engine's own choice",
         "online": "{{name}} (online)",
-        "unavailable": "This browser cannot read text aloud, so there is no voice to choose."
+        "unavailable": "This browser cannot read text aloud, so there is no voice to choose.",
+        "none": "This device has no voice for {{language}}, so the engine picks one. Add a voice in the device's own speech settings and it appears in this list.",
+        "gone": "This device no longer has the voice you picked, so another one is used. Pick one from the list, or add it again in the device's speech settings.",
+        "goneName": "The voice you picked before"
       },
       "autoRead": {
         "label": "Read answers aloud",
