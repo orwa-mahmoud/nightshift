@@ -47,6 +47,7 @@
     "addProject": "إضافة مشروع",
     "setupProject": "إعداد مشروع",
     "removeProject": "إزالة مشروع من القائمة",
+    "changeRecordsFolder": "تغيير المجلد الذي يحفظ فيه مشروع سجلاته",
     "cleanUp": "تنظيف الملفات القديمة",
     "exportHistory": "تصدير السجل",
     "restoreHistory": "استعادة السجل",
@@ -133,7 +134,11 @@
     "names": "المستودعات",
     "kind": "النوع",
     "effort": "الجهد",
-    "character": "الشخصية"
+    "character": "الشخصية",
+    "way": "ما سيحدث",
+    "folder": "المجلد",
+    "shareLink": "المشاركة",
+    "recordsFolder": "مجلد السجلات"
   },
   "by": {
     "label": "سمح به",

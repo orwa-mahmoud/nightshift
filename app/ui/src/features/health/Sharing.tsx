@@ -4,7 +4,7 @@ import { FOLLOW_CATEGORY, SHARING_CHOICES } from "@contracts/sharing";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Alert, Badge, Button, Checkbox, Code, Group, NativeSelect, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
-import { projectById, useProjects } from "@shared/projects/use-projects";
+import { projectById, useProjects, useRecordsName } from "@shared/projects/use-projects";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
@@ -241,7 +241,8 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
   const [cleaned, setCleaned] = useState(false);
   const listed = projectById(projects.data, projectId);
   const projectPath = listed?.path ?? null;
-  const ignoreFile = listed === undefined ? "the records folder's .gitignore" : `${listed.records}/.gitignore`;
+  const records = useRecordsName(projectId);
+  const ignoreFile = records === undefined ? "the records folder's .gitignore" : `${records}/.gitignore`;
   const where: Where = (path) => pathInProject(projectPath, path);
   const state = sharing.data;
   const targets = state === undefined ? [] : targetsOf(state);

@@ -26,9 +26,11 @@ import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
 import { SET_UP_PARAM } from "@shared/project-tabs";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { readyProjects, useProjects } from "@shared/projects/use-projects";
+import { isToSetUp, readyProjects, recordsOf, useProjects } from "@shared/projects/use-projects";
 import { addProject, removeProject, setUpProject, useFoundProjects, usePlugin } from "./api";
 import { OlderProject } from "@shared/projects/OlderProject";
+import { RecordsFolder } from "@shared/projects/RecordsFolder";
+import { RecordsTrouble } from "@shared/projects/RecordsTrouble";
 import { ProjectMenu } from "./ProjectMenu";
 import { SetupDialog } from "./SetupDialog";
 import classes from "./projects.module.css";
@@ -42,6 +44,8 @@ const STATE_COLORS: Readonly<Record<ProjectState, string>> = {
   [PROJECT_STATES.older]: "orange",
   [PROJECT_STATES.missing]: "red",
   [PROJECT_STATES.notSetUp]: "gray",
+  [PROJECT_STATES.recordsGone]: "red",
+  [PROJECT_STATES.linkWaits]: "orange",
 };
 
 /** On the page itself, because nothing works without it: the plugin is not installed. */
@@ -81,7 +85,7 @@ interface ProjectTools {
   readonly remove: (project: ProjectSummary) => void;
 }
 
-/** The one thing a project that is not ready needs: setting up, migrating, or taking off the list. */
+/** The one thing a project that is not ready needs: setting up, migrating, its records folder put right, or taking off the list. */
 const NextStep = ({ project, tools }: Readonly<{ project: ProjectSummary; tools: ProjectTools }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   if (project.state === PROJECT_STATES.notSetUp) {
@@ -95,6 +99,7 @@ const NextStep = ({ project, tools }: Readonly<{ project: ProjectSummary; tools:
     );
   }
   if (project.state === PROJECT_STATES.older) return <OlderProject project={project} />;
+  if (project.state === PROJECT_STATES.recordsGone || project.state === PROJECT_STATES.linkWaits) return <RecordsTrouble project={project} />;
   if (project.state !== PROJECT_STATES.missing) return null;
   return (
     <Button size="compact-xs" variant="subtle" color="red" title={t("removeHint")} onClick={(event) => {
@@ -254,15 +259,15 @@ const ProjectCard = ({ project, tools }: Readonly<{ project: ProjectSummary; too
   );
 };
 
-/** Every project on the person's list, ready, missing or not set up; a ready one opens its page. */
-export const ProjectsPage = () => {
+/** Every project on the person's list, whatever its state; a ready one opens its page. */
+const ProjectsList = () => {
   const { t } = useTranslation(NAMESPACES.projects);
   const projects = useProjects();
   const navigate = useNavigate();
   const ready = readyProjects(projects.data);
   const open = useCallback((projectId: string) => navigate(fillPath(PROJECTS_PATHS.project, { projectId })), [navigate]);
   const all = projects.data?.projects ?? [];
-  const waiting = all.filter((project) => project.state === PROJECT_STATES.notSetUp);
+  const waiting = all.filter(isToSetUp);
   const queryClient = useQueryClient();
   const catalog = useCatalog();
   const panel = useChatPanel();
@@ -359,6 +364,7 @@ export const ProjectsPage = () => {
             hours: { type: "number", minimum: 1, description: "The hours a composed shift runs. Left out, a shift ends with its list." },
             worktree: { type: "boolean", description: "Each shift works in a Git worktree of its own." },
             autoRemoveMergedWorktrees: { type: "boolean", description: "Whether a Builder's worktree goes by itself once its work is merged and nobody uses it. Left out, it does." },
+            recordsFolder: { type: "string", description: "The folder for the project's records: a name is a folder in the project, a whole path or one from ~ is anywhere. Left out, it is .nightshift, or the folder already chosen for this project." },
           },
           required: ["projectId"],
           additionalProperties: false,
@@ -368,6 +374,7 @@ export const ProjectsPage = () => {
       run: async (args) => {
         const project = waiting.find((candidate) => candidate.id === args.projectId);
         if (project === undefined) throw new Error(`no project ${String(args.projectId)} is waiting for its setup`);
+        if (args.recordsFolder !== undefined && recordsOf(project) === null) throw new Error("the version of Nightshift behind these screens cannot choose the records folder yet; update it first");
         const request: SetupRequest = { ...args, projectId: project.id };
         const answer = await setUpProject(request);
         refresh();
@@ -500,3 +507,6 @@ export const ProjectsPage = () => {
     </Stack>
   );
 };
+
+/** The person's projects, with the dialog that changes where one keeps its records. */
+export const ProjectsPage = () => <RecordsFolder><ProjectsList /></RecordsFolder>;

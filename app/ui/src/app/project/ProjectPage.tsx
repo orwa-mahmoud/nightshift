@@ -32,6 +32,8 @@ import { useTranslation } from "react-i18next";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 import { PROJECT_STATES } from "@contracts/projects";
 import { OlderProject } from "@shared/projects/OlderProject";
+import { RecordsFolder } from "@shared/projects/RecordsFolder";
+import { RecordsTrouble } from "@shared/projects/RecordsTrouble";
 import { projectById, useProjects } from "@shared/projects/use-projects";
 
 const TAB_ICONS: Readonly<Record<ProjectTab, ReactNode>> = {
@@ -70,7 +72,7 @@ const ProjectHistory = ({ projectId }: Readonly<{ projectId: string }>) => {
 };
 
 /** One project: its shifts, plans, drafts, decisions, open findings, archive, history, health and settings, one view at a time; its catalogs have a page of their own. */
-export const ProjectPage = () => {
+const OpenProject = () => {
   const { t } = useTranslation();
   const { projectId = "" } = useParams();
   const navigate = useNavigate();
@@ -169,6 +171,14 @@ export const ProjectPage = () => {
       </Stack>
     );
   }
+  if (project?.state === PROJECT_STATES.recordsGone || project?.state === PROJECT_STATES.linkWaits) {
+    return (
+      <Stack gap="lg">
+        {heading}
+        <RecordsTrouble project={project} />
+      </Stack>
+    );
+  }
   if (project?.state === PROJECT_STATES.notSetUp) {
     return (
       <Stack gap="lg">
@@ -240,3 +250,6 @@ export const ProjectPage = () => {
     </QueryState>
   );
 };
+
+/** One project's page, with the dialog that changes where it keeps its records. */
+export const ProjectPage = () => <RecordsFolder><OpenProject /></RecordsFolder>;

@@ -1,9 +1,10 @@
 import type { AppEvent } from "@contracts/events";
 import { EVENT_TYPES } from "@contracts/events";
-import { NOT_RECORD_KEYS, QUERY_KEYS } from "@core/constants";
+import { QUERY_KEYS } from "@core/constants";
 import { CONNECTION, useConnection } from "@shared/api/connection";
 import { useAppEvents, useAppStreamOpened } from "@shared/api/use-app-events";
 import { refreshCharacters } from "@shared/characters/api";
+import { refreshRecords } from "@shared/projects/records";
 import { refreshSkills } from "@shared/skills/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
@@ -21,7 +22,7 @@ export const LiveUpdates = () => {
     (event: AppEvent) => {
       if (event.type === EVENT_TYPES.projectsChanged) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.projects });
       // A shift writes its records often: refresh what reads them, never the agents or the settings.
-      if (event.type === EVENT_TYPES.recordsChanged) void queryClient.invalidateQueries({ predicate: (query) => !NOT_RECORD_KEYS.has(String(query.queryKey[0])) });
+      if (event.type === EVENT_TYPES.recordsChanged) refreshRecords(queryClient);
       if (event.type === EVENT_TYPES.catalogAsks || (event.type === EVENT_TYPES.chat && ASKING.has(event.event.kind))) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.asks });
       if (event.type === EVENT_TYPES.chatDeleted) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSessions });
       if (event.type === EVENT_TYPES.councilChanged) {

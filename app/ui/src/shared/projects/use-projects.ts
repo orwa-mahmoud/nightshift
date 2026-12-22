@@ -1,5 +1,5 @@
-import type { ProjectsResponse, ProjectSummary } from "@contracts/projects";
-import { PROJECT_STATES } from "@contracts/projects";
+import type { ProjectRecords, ProjectsResponse, ProjectSummary } from "@contracts/projects";
+import { PROJECT_STATES, RECORDS_TROUBLES } from "@contracts/projects";
 import { API_PATHS } from "@contracts/api";
 import { QUERY_KEYS } from "@core/constants";
 import { queryOptions, useQuery } from "@tanstack/react-query";
@@ -16,5 +16,23 @@ export const readyProjects = (response: ProjectsResponse | undefined): ProjectSu
 /** The project `projectId` names, from a read of the list; undefined while it is read or when no project has that id. */
 export const projectById = (response: ProjectsResponse | undefined, projectId: string): ProjectSummary | undefined => response?.projects.find((project) => project.id === projectId);
 
-/** What the project `projectId` calls its records folder; undefined while the list is read or when no project has that id. */
-export const useRecordsName = (projectId: string): string | undefined => projectById(useProjects().data, projectId)?.records;
+/** Where a project keeps its records; null from a core that only names the folder, which cannot change it either. */
+export const recordsOf = (project: ProjectSummary | undefined): ProjectRecords | null => {
+  const records = project?.records;
+  return typeof records === "object" ? records : null;
+};
+
+/** What a project calls its records folder; undefined from a core that does not say. */
+export const recordsNameOf = (project: ProjectSummary | undefined): string | undefined => {
+  const records = project?.records;
+  return typeof records === "string" ? records : records?.name;
+};
+
+/** What the project `projectId` calls its records folder; undefined while the list is read, when no project has that id, or when the core does not say. */
+export const useRecordsName = (projectId: string): string | undefined => recordsNameOf(projectById(useProjects().data, projectId));
+
+/** Whether a project waits to be set up: it has no records yet, or the folder chosen for them is not there and no other holds them. */
+export const isToSetUp = (project: ProjectSummary): boolean => {
+  const trouble = recordsOf(project)?.trouble;
+  return project.state === PROJECT_STATES.notSetUp || (trouble?.kind === RECORDS_TROUBLES.gone && trouble.left === null);
+};

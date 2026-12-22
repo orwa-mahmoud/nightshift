@@ -51,6 +51,27 @@ describe("a project that is not set up", () => {
   });
 });
 
+describe("a project whose records folder is not there", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("says which folder that is and what puts it right, and asks for nothing of its records", async () => {
+    const asked: string[] = [];
+    const records = { folder: "/drive/harbor", name: "/drive/harbor", chosenBy: "list", other: null, before: [], trouble: { kind: "gone", said: "", command: "", left: null } };
+    stubFetch(({ url }) => {
+      asked.push(url);
+      return Response.json({ listPath: "/l", projects: [{ id: "p1", name: "Harbor", path: "/work/harbor", records, state: "records-gone" }] });
+    });
+    const router = createMemoryRouter([{ path: "/projects/:projectId", element: <ProjectPage /> }], { initialEntries: ["/projects/p1"] });
+    renderWithProviders(<RouterProvider router={router} />);
+    const trouble = await screen.findByTestId("records-trouble");
+    expect(trouble).toHaveTextContent("/drive/harbor");
+    expect(within(trouble).getByRole("link", { name: "Set that folder up" })).toHaveAttribute("href", "/?setup=p1");
+    fireEvent.click(within(trouble).getByRole("button", { name: "Choose a folder" }));
+    expect(await screen.findByRole("dialog", { name: "Where Harbor keeps its records" })).toBeInTheDocument();
+    expect(asked.filter((url) => url.startsWith("/api/projects/p1"))).toEqual([]);
+  });
+});
+
 describe("an address of a project that is not there", () => {
   afterEach(() => vi.unstubAllGlobals());
 

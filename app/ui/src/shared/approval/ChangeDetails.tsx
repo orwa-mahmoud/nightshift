@@ -5,6 +5,7 @@ import { COMPETITION_PACES } from "@contracts/shifts";
 import { STRATEGIES } from "@contracts/timeline";
 import { seatOf } from "@contracts/agents";
 import { DRAFT_KINDS } from "@contracts/drafts";
+import { RECORDS_WAYS } from "@contracts/projects";
 import { NAMESPACES } from "@core/constants";
 import { ScrollArea, Stack, Text } from "@mantine/core";
 import { useAssignmentName } from "@shared/agents/use-assignment-name";
@@ -23,7 +24,7 @@ import classes from "./approval.module.css";
 import { useShiftTarget } from "./shift-target";
 
 /** The arguments with a name of their own in the card; another shows under the name it has, as words. */
-const FACTS = ["answer", "note", "plan", "priority", "tags", "title", "what", "verify", "evidence", "commit", "commands", "checks", "questions", "hours", "coordinator", "builders", "seat", "heading", "place", "builder", "review", "fallback", "count", "pace", "groupSize", "candidates", "judge", "strategy", "names", "body", "text", "reason", "instructions", "prompt", "branch", "host", "model", "name", "computer", "path", "as", "trustFolder", "kind", "effort", "character"] as const;
+const FACTS = ["answer", "note", "plan", "priority", "tags", "title", "what", "verify", "evidence", "commit", "commands", "checks", "questions", "hours", "coordinator", "builders", "seat", "heading", "place", "builder", "review", "fallback", "count", "pace", "groupSize", "candidates", "judge", "strategy", "names", "body", "text", "reason", "instructions", "prompt", "branch", "host", "model", "name", "computer", "path", "as", "trustFolder", "kind", "effort", "character", "way", "folder", "shareLink", "recordsFolder"] as const;
 type FactName = (typeof FACTS)[number];
 const spaced = (name: string): string => name.replaceAll(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`).replace(/^./, (letter) => letter.toUpperCase());
 const isFact = (name: string): name is FactName => (FACTS as readonly string[]).includes(name);
@@ -43,6 +44,7 @@ const useArgumentWords = (projectId: string | null) => {
   const { t: tDecisions } = useTranslation(NAMESPACES.decisions);
   const { t: tPlans } = useTranslation(NAMESPACES.plans);
   const { t: tDrafts } = useTranslation(NAMESPACES.drafts);
+  const { t: tProjects } = useTranslation(NAMESPACES.projects);
   const characterOf = useCharacterLookup();
   const assignmentName = useAssignmentName(projectId ?? undefined);
   const lines = useShiftLines();
@@ -89,6 +91,8 @@ const useArgumentWords = (projectId: string | null) => {
     ["host", (value) => (typeof value === "string" ? titleOf(value) : null)],
     ["model", (value) => (typeof value === "string" ? modelNameOf(value) : null)],
     ["fallback", (value) => (typeof value === "string" ? value.split(";").map((each) => seatWords(each.trim())).join(", ") : listWords(value))],
+    ["way", (value) => { const way = Object.values(RECORDS_WAYS).find((each) => each === value); return way === undefined ? null : tProjects(`records.ways.${way}.label`); }],
+    ["shareLink", (value) => (value === true ? tProjects("records.share.label") : "")],
     ["trustFolder", (value) => (value === true ? t("trusts") : "")],
     ["hours", (value) => (typeof value === "number" ? lines.hours(value) : null)],
   ]);

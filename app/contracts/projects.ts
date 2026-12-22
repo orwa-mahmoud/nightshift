@@ -20,10 +20,8 @@ export type RecordsChosenBy = (typeof RECORDS_CHOSEN_BY)[keyof typeof RECORDS_CH
 
 /** Why the folder chosen for a project's records cannot be used. */
 export const RECORDS_TROUBLES = {
-  /** It is not there. */
+  /** It is not there. When `left` names a folder, the records are still in that one: a move that stopped half way, say. */
   gone: "gone",
-  /** It is not there, and the records are still where they were: a move stopped half way. The same move finishes it. */
-  unfinished: "unfinished",
   /** The project's link does not name one folder. */
   badLink: "bad-link",
   /** The project's own link leads outside it, and the person has not accepted it. */
@@ -37,19 +35,20 @@ export interface RecordsTrouble {
   readonly said: string;
   /** The command that puts it right. */
   readonly command: string;
-  /** Where the records still are after a move that stopped half way. */
+  /** The folder this project used before that still holds its records, while the chosen one is not there. */
   readonly left: string | null;
 }
 
 /** Where a project keeps its records. */
 export interface ProjectRecords {
+  /** The whole path of the folder; for a link that names no folder, of the link. */
   readonly folder: string;
   /** The folder as a person reads it: its path in the project, or in full when it is outside. No `/` ends it. */
   readonly name: string;
   readonly chosenBy: RecordsChosenBy;
   /** The folder the project's link names, when the person's list names a different one. */
   readonly other: string | null;
-  /** The folders left untouched when the project started fresh in another. */
+  /** The folders it used before that still hold records, such as one left by starting fresh; the last one left first. */
   readonly before: readonly string[];
   /** Null while the folder can be used. */
   readonly trouble: RecordsTrouble | null;
@@ -207,7 +206,7 @@ export interface RecordsResponse {
   readonly done: boolean;
   /** Nothing stands in the way. */
   readonly able: boolean;
-  /** The shifts at work, which are stopped first. */
+  /** The shifts at work that stand in the way, by name. */
   readonly atWork: readonly string[];
   readonly from: string;
   readonly to: string;

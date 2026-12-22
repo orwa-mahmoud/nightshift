@@ -1,6 +1,8 @@
 import type { AgentsOverview } from "@contracts/agents";
+import { RECEIPT_STATUSES } from "@contracts/catalog";
 import type { ComputerFigures } from "@contracts/computer-use";
-import { type FolderListing, PROJECT_PATHS, type ProjectsOverview, type ProjectsResponse } from "@contracts/projects";
+import { type FolderListing, PROJECT_PATHS, type ProjectRecords, type ProjectsOverview, type ProjectsResponse, type ProjectState, type ProjectSummary, type RecordsResponse } from "@contracts/projects";
+import { PERSON_CLICK_HEADER } from "@contracts/delegation";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { projectComputerPath } from "@shared/project-tabs";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -42,6 +44,13 @@ let posts: { url: string; body: unknown }[];
 let listed: ProjectsResponse;
 let foundAnswer: () => Response | Promise<Response>;
 let setupAnswer: { done: boolean; said: string };
+/** What the core answers to a change of a records folder. */
+let recordsAnswer: Partial<RecordsResponse>;
+/** The requests that carried the person's own click. */
+let clicked: string[];
+
+const KEPT: ProjectRecords = { folder: "/work/harbor/.nightshift", name: ".nightshift", chosenBy: "default", other: null, before: [], trouble: null };
+const GONE: ProjectRecords = { folder: "/drive/harbor", name: "/drive/harbor", chosenBy: "list", other: null, before: [], trouble: { kind: "gone", said: "", command: "", left: null } };
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 
@@ -62,9 +71,14 @@ describe("the projects screen", () => {
     listed = PROJECTS;
     foundAnswer = () => json(FOUND);
     setupAnswer = { done: true, said: "ok setup /work/fresh" };
-    stubFetch(({ url, method, body }) => {
+    recordsAnswer = {};
+    clicked = [];
+    stubFetch(({ url, method, body, headers }) => {
       if (method === "POST") {
         posts.push({ url, body });
+        if (headers.get(PERSON_CLICK_HEADER) !== null) clicked.push(url);
+        if (url === PROJECT_PATHS.records) return json({ done: false, able: true, atWork: [], from: "/work/harbor/.nightshift", to: "/work/harbor/night-notes", said: "move /work/harbor/.nightshift", project: listed.projects[0], ...recordsAnswer });
+        if (url === PROJECT_PATHS.acceptLink) return json({ project: listed.projects[0] });
         if (url === "/api/projects/add") return json({ project: { id: "p4", name: "third", path: "/work/third", state: "ready" } });
         if (url === "/api/projects/setup") {
           const state = setupAnswer.done ? "ready" : "not-set-up";
@@ -268,5 +282,121 @@ describe("the projects screen", () => {
     );
     start();
     expect(await screen.findByRole("link", { name: "Its records could not be read. See Health" })).toHaveAttribute("href", "/projects/p1?tab=health");
+  });
+
+  describe("with a project's records folder", () => {
+    const harbor = (records: ProjectRecords | string, state: ProjectState = "ready"): ProjectSummary => ({ id: "p1", name: "harbor", path: "/work/harbor", records, state });
+    const list = (project: ProjectSummary) => { listed = { ...PROJECTS, projects: [project] }; };
+    const openFolder = async () => {
+      start();
+      await userEvent.click(await screen.findByRole("button", { name: "More for harbor" }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Records folder" }));
+      return screen.findByRole("dialog", { name: "Where harbor keeps its records" });
+    };
+
+    it("says what a new folder would change before it changes anything, and then changes it", async () => {
+      list(harbor(KEPT));
+      const dialog = await openFolder();
+      expect(within(dialog).getByTestId("records-in-use")).toHaveTextContent("/work/harbor/.nightshift");
+      await userEvent.type(within(dialog).getByRole("textbox"), "night-notes");
+      await userEvent.click(within(dialog).getByRole("button", { name: "See what would happen" }));
+      expect(await within(dialog).findByTestId("records-preview")).toHaveTextContent("/work/harbor/night-notes");
+      const asked = { projectId: "p1", way: "move", folder: "night-notes" };
+      expect(posts).toEqual([{ url: PROJECT_PATHS.records, body: { ...asked, apply: false } }]);
+
+      const moved = harbor({ ...KEPT, folder: "/work/harbor/night-notes", name: "night-notes", chosenBy: "list" });
+      list(moved);
+      recordsAnswer = { done: true, project: moved };
+      await userEvent.click(within(dialog).getByRole("button", { name: "Move the records" }));
+      expect(await within(dialog).findByTestId("records-changed")).toHaveTextContent("night-notes");
+      expect(posts).toContainEqual({ url: PROJECT_PATHS.records, body: { ...asked, apply: true } });
+    });
+
+    it("says what stands in the way of a change, and does not offer to make it", async () => {
+      list(harbor(KEPT));
+      recordsAnswer = { able: false, atWork: ["night"], said: "a shift is at work" };
+      const dialog = await openFolder();
+      await userEvent.type(within(dialog).getByRole("textbox"), "night-notes");
+      await userEvent.click(within(dialog).getByRole("button", { name: "See what would happen" }));
+      expect(await within(dialog).findByTestId("records-blocked")).toHaveTextContent("The shift night is at work.");
+      expect(within(dialog).getByRole("button", { name: "Move the records" })).toBeDisabled();
+    });
+
+    it("keeps the reason on the screen when the change itself is refused", async () => {
+      list(harbor(KEPT));
+      const dialog = await openFolder();
+      await userEvent.type(within(dialog).getByRole("textbox"), "night-notes");
+      await userEvent.click(within(dialog).getByRole("button", { name: "See what would happen" }));
+      await within(dialog).findByTestId("records-preview");
+      recordsAnswer = { able: false, said: "something is already at night-notes" };
+      await userEvent.click(within(dialog).getByRole("button", { name: "Move the records" }));
+      expect(await within(dialog).findByText(/Nightshift did not do that\. something is already at night-notes/)).toBeInTheDocument();
+      expect(within(dialog).queryByTestId("records-changed")).toBeNull();
+    });
+
+    it("goes back to a folder the project used before", async () => {
+      list(harbor({ ...KEPT, before: ["/work/harbor/first"] }));
+      const dialog = await openFolder();
+      await userEvent.click(within(dialog).getByRole("radio", { name: /Use a folder that already holds records/ }));
+      await userEvent.click(within(dialog).getByRole("button", { name: "See what would happen" }));
+      await waitFor(() => { expect(posts).toEqual([{ url: PROJECT_PATHS.records, body: { projectId: "p1", way: "use", folder: "/work/harbor/first", apply: false } }]); });
+    });
+
+    it("says on the card which folder is not there, and leads to setting that one up", async () => {
+      list(harbor(GONE, "records-gone"));
+      start();
+      const trouble = await screen.findByTestId("records-trouble");
+      expect(trouble).toHaveTextContent("/drive/harbor");
+      expect(within(trouble).getByRole("link", { name: "Set that folder up" })).toHaveAttribute("href", "/?setup=p1");
+      await userEvent.click(within(trouble).getByRole("link", { name: "Set that folder up" }));
+      expect(await screen.findByTestId("setup-folder-gone")).toHaveTextContent("/drive/harbor");
+      expect(screen.getByRole("textbox", { name: "Folder for the records" })).toHaveValue("/drive/harbor");
+    });
+
+    it("offers records left in an earlier folder where they are, never a new empty one", async () => {
+      list(harbor({ ...GONE, before: ["/work/harbor/.nightshift"], trouble: { kind: "gone", said: "", command: "", left: "/work/harbor/.nightshift" } }, "records-gone"));
+      start();
+      const trouble = await screen.findByTestId("records-trouble");
+      expect(within(trouble).queryByRole("link")).toBeNull();
+      await userEvent.click(within(trouble).getByRole("button", { name: "Use them where they are" }));
+      await waitFor(() => { expect(posts).toEqual([{ url: PROJECT_PATHS.records, body: { projectId: "p1", way: "use", folder: "/work/harbor/.nightshift", apply: false } }]); });
+    });
+
+    it("uses the folder a waiting link leads to only on the person's own click", async () => {
+      list(harbor({ ...KEPT, folder: "/shared/harbor", name: "/shared/harbor", chosenBy: "link", trouble: { kind: "unaccepted", said: "", command: "", left: null } }, "link-waits"));
+      const catalog = start();
+      const trouble = await screen.findByTestId("records-trouble");
+      expect(trouble).toHaveTextContent("/shared/harbor");
+      const asked = await catalog.execute({ key: "project.records.accept", args: { projectId: "p1", folder: "/shared/harbor" }, idempotencyKey: "an-agent" });
+      expect(asked.status).toBe(RECEIPT_STATUSES.rejected);
+      expect(posts).toEqual([]);
+      await userEvent.click(within(trouble).getByRole("button", { name: "Use this folder" }));
+      await waitFor(() => { expect(posts).toEqual([{ url: PROJECT_PATHS.acceptLink, body: { projectId: "p1", folder: "/shared/harbor" } }]); });
+      expect(clicked).toEqual([PROJECT_PATHS.acceptLink]);
+    });
+
+    it("sends the folder typed in the setup, and leaves the choice to the command when it is not touched", async () => {
+      list(harbor(KEPT, "not-set-up"));
+      start();
+      await userEvent.click(await screen.findByRole("button", { name: "Set up Nightshift in harbor" }));
+      const dialog = await screen.findByRole("dialog");
+      const folder = within(dialog).getByRole("textbox", { name: "Folder for the records" });
+      expect(folder).toHaveValue(".nightshift");
+      setupAnswer = { done: false, said: "refuse" };
+      await userEvent.click(within(dialog).getByRole("button", { name: "Set up" }));
+      await waitFor(() => { expect(posts).toEqual([{ url: PROJECT_PATHS.setup, body: { projectId: "p1" } }]); });
+      await userEvent.clear(folder);
+      await userEvent.type(folder, "night-notes");
+      await userEvent.click(within(dialog).getByRole("button", { name: "Set up" }));
+      await waitFor(() => { expect(posts).toContainEqual({ url: PROJECT_PATHS.setup, body: { projectId: "p1", recordsFolder: "night-notes" } }); });
+    });
+
+    it("works with a core that only names the folder, and offers no change it cannot make", async () => {
+      list(harbor(".nightshift"));
+      start();
+      await userEvent.click(await screen.findByRole("button", { name: "More for harbor" }));
+      expect(await screen.findByRole("menuitem", { name: "Remove from the list" })).toBeInTheDocument();
+      expect(screen.queryByRole("menuitem", { name: "Records folder" })).toBeNull();
+    });
   });
 });

@@ -61,6 +61,7 @@ const DOES = {
   "project.setup": "setupProject",
   "project.setupWithChoices": "setupProject",
   "project.remove": "removeProject",
+  "project.records.change": "changeRecordsFolder",
   "maintenance.clean": "cleanUp",
   "retention.apply": "cleanUp",
   "retention.export": "exportHistory",

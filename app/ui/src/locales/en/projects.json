@@ -12,7 +12,9 @@
     "ready": "Ready",
     "older": "Needs migrating",
     "missing": "Folder missing",
-    "not-set-up": "Not set up"
+    "not-set-up": "Not set up",
+    "records-gone": "Records folder missing",
+    "link-waits": "Waits for your yes"
   },
   "older": "An earlier version of Nightshift set this project up. Migrate it to open it here.",
   "migrate": {
@@ -31,6 +33,69 @@
     "hide": "Hide the full list",
     "again": "Check again",
     "notNow": "Not now"
+  },
+  "records": {
+    "open": "Records folder",
+    "title": "Where {{name}} keeps its records",
+    "holds": "This project's plans, shifts and receipts are in this folder:",
+    "chosenBy": {
+      "list": "You chose it on this computer.",
+      "link": "The project's link file, .nightshift-link, names it.",
+      "default": "It is the usual folder; no other was chosen."
+    },
+    "differs": "The project's link file, .nightshift-link, names another folder: {{other}}. Your choice on this computer comes first.",
+    "what": "What would you like to do?",
+    "ways": {
+      "move": {
+        "label": "Rename or move this folder",
+        "hint": "Everything in it goes along: plans, shifts, receipts and history.",
+        "folder": "New name or place",
+        "does": "Everything in {{from}} moves to {{to}}, and the project uses it there from then on.",
+        "go": "Move the records"
+      },
+      "fresh": {
+        "label": "Start fresh in an empty folder",
+        "hint": "The records you have now are not touched, and you can go back to them.",
+        "folder": "Name or place of the empty folder",
+        "does": "Nightshift sets up a new, empty records folder in {{to}} and uses it from then on.",
+        "go": "Start fresh"
+      },
+      "use": {
+        "label": "Use a folder that already holds records",
+        "hint": "One this project used before, for example. Nothing is moved.",
+        "folder": "Folder that holds the records",
+        "does": "From then on the project uses the records that are already in {{to}}. Nothing is moved.",
+        "go": "Use this folder"
+      }
+    },
+    "stays": "{{from}} stays exactly as it is, and you can go back to it at any time.",
+    "folderHint": "A name is a folder inside the project. A whole path, starting with / or ~, can be anywhere.",
+    "before": "Folders this project used before",
+    "share": {
+      "label": "Tell everyone who shares this project through Git",
+      "hint": "Writes the folder into the project's link file, .nightshift-link, for you to commit. Left off, the change stays on this computer."
+    },
+    "shares": "The project's link file, .nightshift-link, names the folder for everyone else. Commit it so that they get it.",
+    "nothingYet": "Nothing changes yet. You see first what would happen.",
+    "look": "See what would happen",
+    "blocked": "This cannot be done, and nothing has changed. The reason:",
+    "done": "{{name}} keeps its records in {{folder}} now.",
+    "commit": "If your team shares these records through Git, the move is there for you to commit.",
+    "inUse": "This project uses the records in {{folder}}, the folder you chose on this computer. The project's link file names another one: {{other}}.",
+    "change": "Change the folder",
+    "trouble": {
+      "badLink": "The project's link file, .nightshift-link, does not lead to a folder with records, so Nightshift cannot tell where they are. Choose the folder they are in.",
+      "unaccepted": "This project came with a link to a records folder outside it: {{folder}}. Nothing in that folder is used until you agree.",
+      "left": "The folder chosen for this project's records is not there: {{folder}}. The records are still in {{left}}.",
+      "linkGone": "This project's link leads to a records folder that is not there: {{folder}}.",
+      "gone": "The folder chosen for this project's records is not there: {{folder}}.",
+      "goneHelp": "If it is on a drive that is not connected, connect the drive. If it was moved or renamed, choose it where it is now.",
+      "choose": "Choose a folder",
+      "accept": "Use this folder",
+      "move": "Move the records there",
+      "keep": "Use them where they are",
+      "setUp": "Set that folder up"
+    }
   },
   "plugin": {
     "installed": "Nightshift {{version}} found",
@@ -72,7 +137,12 @@
   "removeHint": "Its folder and records stay where they are, and you can add it again at any time.",
   "setup": {
     "title": "Set up Nightshift in {{name}}",
-    "intro": "Make the two choices below, or leave them as they are. Everything can be changed later.",
+    "intro": "Make the choices below, or leave them as they are. Everything can be changed later.",
+    "recordsFolder": {
+      "label": "Folder for the records",
+      "hint": "Plans, shifts and receipts are kept in it. A name is a folder inside the project. A whole path, starting with / or ~, can be anywhere.",
+      "gone": "The folder chosen for this project's records is not there: {{folder}}. Setting up makes it again, empty. If your records are on a drive that is not connected, connect that drive instead."
+    },
     "mode": {
       "label": "What the folder is",
       "hint": "A repository gets one commit per finished item. A folder of notes gets a receipt per item and no commits.",

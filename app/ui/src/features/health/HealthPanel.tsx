@@ -1,6 +1,9 @@
 import { HEALTH_STATES } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
-import { Button, Group, Stack } from "@mantine/core";
+import { leftToRight } from "@core/direction";
+import { Alert, Button, Group, Stack, Text } from "@mantine/core";
+import { useRecordsFolder } from "@shared/projects/RecordsFolder";
+import { projectById, recordsOf, useProjects } from "@shared/projects/use-projects";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useViewParam } from "@shared/hooks/use-view-param";
@@ -24,6 +27,22 @@ const VIEW_ICONS: Readonly<Record<View, ReactNode>> = {
   [VIEWS.sharing]: <IconUsers size={ICON} />,
 };
 
+/** Which records folder is in use while the person's own choice and the project's link name two. */
+const TwoFolders = ({ projectId }: Readonly<{ projectId: string }>) => {
+  const { t } = useTranslation(NAMESPACES.projects);
+  const records = recordsOf(projectById(useProjects().data, projectId));
+  const open = useRecordsFolder();
+  if (records === null || records.other === null) return null;
+  return (
+    <Alert color="blue" variant="light" data-testid="records-differ">
+      <Stack gap="xs" align="flex-start">
+        <Text size="sm">{t("records.inUse", { folder: leftToRight(records.folder), other: leftToRight(records.other) })}</Text>
+        {open !== null && <Button size="compact-sm" variant="default" onClick={() => { open(projectId); }}>{t("records.change")}</Button>}
+      </Stack>
+    </Alert>
+  );
+};
+
 /** One project's health, from its own page: what needs a look first, then its tidying and what it shares, each a press away. */
 export const HealthPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.health);
@@ -42,6 +61,7 @@ export const HealthPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       </Group>
       <div hidden={setUp && view !== VIEWS.check}>
         <Stack gap="md">
+          <TwoFolders projectId={projectId} />
           <QueryState isPending={health.isPending} error={health.error} hasData={health.data !== undefined} onRetry={() => void health.refetch()}>
             {health.data !== undefined &&
               (health.data.state === HEALTH_STATES.read ? (

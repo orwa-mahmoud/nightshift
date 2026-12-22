@@ -1,0 +1,32 @@
+import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
+import { type AcceptLinkRequest, type AcceptLinkResponse, PROJECT_PATHS, type RecordsRequest, type RecordsResponse } from "@contracts/projects";
+import { NOT_RECORD_KEYS } from "@core/constants";
+import { ApiError, sendJson } from "@shared/api/client";
+import { PERSON_CLICK } from "@shared/delegation/api";
+import type { QueryClient } from "@tanstack/react-query";
+
+/** A change of a project's records folder: how, and to which folder. */
+export type RecordsChange = Omit<RecordsRequest, "projectId" | "apply">;
+
+/** A change the dialog opens at, already filled in; without a folder the person still names one. */
+export type RecordsStart = Pick<RecordsChange, "way" | "folder">;
+
+const askRecords = (request: RecordsRequest) => sendJson<RecordsResponse>(PROJECT_PATHS.records, "POST", request);
+
+/** What a change would do, or what stands in its way; nothing changes. */
+export const previewRecords = (projectId: string, change: RecordsChange) => askRecords({ ...change, projectId, apply: false });
+
+/** Makes a change; one that was not made fails with the reason. */
+export const changeRecords = async (projectId: string, change: RecordsChange): Promise<RecordsResponse> => {
+  const answer = await askRecords({ ...change, projectId, apply: true });
+  if (!answer.done) throw new ApiError(ERROR_CODES.nsRefused, HTTP_STATUS.conflict, PROJECT_PATHS.records, undefined, answer.said);
+  return answer;
+};
+
+/** Accepts a project's own link that leads outside it, on the person's own click. */
+export const acceptLink = (request: AcceptLinkRequest) => sendJson<AcceptLinkResponse>(PROJECT_PATHS.acceptLink, "POST", request, undefined, PERSON_CLICK);
+
+/** Reads again everything that shows a project's records. */
+export const refreshRecords = (queryClient: QueryClient): void => {
+  void queryClient.invalidateQueries({ predicate: (query) => !NOT_RECORD_KEYS.has(String(query.queryKey[0])) });
+};

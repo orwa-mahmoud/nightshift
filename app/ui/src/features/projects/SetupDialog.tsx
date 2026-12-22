@@ -1,7 +1,9 @@
 import type { ProjectSummary, SetupChoice, SetupRequest, SetupResponse } from "@contracts/projects";
 import { SETUP_CHOICES } from "@contracts/projects";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Button, Code, Collapse, Group, NumberInput, Select, Stack, Switch, Text } from "@mantine/core";
+import { leftToRight } from "@core/direction";
+import { Alert, Button, Code, Collapse, Group, NumberInput, Select, Stack, Switch, Text, TextInput } from "@mantine/core";
+import { recordsOf } from "@shared/projects/use-projects";
 import { Dialog } from "@shared/ui/Dialog";
 import { IconChevronDown } from "@tabler/icons-react";
 import { useState } from "react";
@@ -39,10 +41,10 @@ const OPTION_WORDS = {
   },
 } as const satisfies { [C in SetupChoice]: Record<(typeof SETUP_CHOICES)[C][number], string> & Record<string, string> };
 
-/** Only what differs from the shipped values is sent, so the command decides everything else. */
-const requestOf = (projectId: string, chosen: Chosen, hours: number | null, worktree: boolean, removeMerged: boolean): SetupRequest => {
+/** Only what differs from the shipped values is sent, so the command decides everything else; `folder` is null while the one shown stands. */
+const requestOf = (projectId: string, chosen: Chosen, hours: number | null, worktree: boolean, removeMerged: boolean, folder: string | null): SetupRequest => {
   const differing = Object.fromEntries([...FIRST, ...LATER].filter((choice) => chosen[choice] !== SHIPPED[choice]).map((choice) => [choice, chosen[choice]]));
-  return { projectId, ...differing, ...(hours === null ? {} : { hours }), ...(worktree ? { worktree: true } : {}), ...(removeMerged ? {} : { autoRemoveMergedWorktrees: false }) };
+  return { projectId, ...differing, ...(hours === null ? {} : { hours }), ...(worktree ? { worktree: true } : {}), ...(removeMerged ? {} : { autoRemoveMergedWorktrees: false }), ...(folder === null ? {} : { recordsFolder: folder }) };
 };
 
 interface SetupDialogProps {
@@ -69,6 +71,11 @@ export const SetupDialog = ({ project, onClose, onSetUp, onChat }: SetupDialogPr
   const [more, setMore] = useState(false);
   const [working, setWorking] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  // The folder a project without records would use: the default one, or the one chosen for it that is not there.
+  const records = recordsOf(project ?? undefined);
+  const shownFolder = records?.name;
+  const [folder, setFolder] = useState(shownFolder ?? "");
+  const goneFolder = records === null || records.trouble === null ? null : records.folder;
 
   const optionsOf = (choice: SetupChoice) => Object.entries(OPTION_WORDS[choice]).map(([value, words]) => ({ value, label: t(words) }));
 
@@ -77,7 +84,8 @@ export const SetupDialog = ({ project, onClose, onSetUp, onChat }: SetupDialogPr
     setWorking(true);
     setRefusal(null);
     try {
-      const answer = await onSetUp(requestOf(project.id, chosen, hours, worktree, removeMerged));
+      const typed = folder.trim();
+      const answer = await onSetUp(requestOf(project.id, chosen, hours, worktree, removeMerged, typed === "" || typed === shownFolder ? null : typed));
       if (answer === undefined) return;
       if (answer.done) onClose();
       else setRefusal(answer.said);
@@ -106,6 +114,14 @@ export const SetupDialog = ({ project, onClose, onSetUp, onChat }: SetupDialogPr
             {t("setup.intro")}
           </Text>
           {FIRST.map(choiceOf)}
+          {goneFolder !== null && (
+            <Alert color="orange" variant="light" data-testid="setup-folder-gone">
+              <Text size="sm">{t("setup.recordsFolder.gone", { folder: leftToRight(goneFolder) })}</Text>
+            </Alert>
+          )}
+          {shownFolder !== undefined && (
+            <TextInput label={t("setup.recordsFolder.label")} description={t("setup.recordsFolder.hint")} dir="ltr" value={folder} onChange={(event) => { setFolder(event.currentTarget.value); }} />
+          )}
           <Text size="xs" c="dimmed">
             {t("setup.later")}
           </Text>
