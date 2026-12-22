@@ -114,6 +114,7 @@ pub mod prompt;
 pub mod provision;
 pub mod pulse;
 pub mod punch_file;
+pub mod purge;
 pub mod reading;
 pub mod receipt_files;
 pub mod receipt_ledger;

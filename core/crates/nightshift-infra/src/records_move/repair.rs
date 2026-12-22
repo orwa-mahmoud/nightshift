@@ -34,11 +34,12 @@ pub(super) struct Repaired {
 }
 
 /// A checkout in the records whose repository keeps a path to it.
-pub(super) struct Checkout {
+pub(crate) struct Checkout {
     pub at: PathBuf,
-    /// The folder its repository keeps for it, and the repository's Git folder.
+    /// The folder its repository keeps for it.
     own: PathBuf,
-    common: PathBuf,
+    /// The repository's Git folder.
+    pub common: PathBuf,
 }
 
 impl Checkout {
@@ -68,11 +69,21 @@ impl Checkout {
         fs::read_dir(self.own.join("modules")).is_ok_and(|mut all| all.next().is_some())
     }
 
+    /// The link file of the checkout by the path its repository keeps, wherever that leads now.
+    fn known_link(&self) -> Option<PathBuf> {
+        let said = fs::read_to_string(self.own.join("gitdir")).ok()?;
+        Some(tidy(&self.own.join(said.trim_end())))
+    }
+
+    /// Where its repository says it is.
+    pub fn known_at(&self) -> Option<PathBuf> {
+        self.known_link()?.parent().map(Path::to_path_buf)
+    }
+
     /// Whether its repository finds it where it is.
     fn is_known(&self) -> bool {
-        let entry = resolved(self.at.join(GIT_FOLDER)).ok();
-        let said = fs::read_to_string(self.own.join("gitdir")).unwrap_or_default();
-        entry.is_some() && resolved(self.own.join(said.trim_end())).ok() == entry
+        let link = resolved(self.at.join(GIT_FOLDER)).ok();
+        link.is_some() && self.known_link().and_then(|known| resolved(known).ok()) == link
     }
 }
 
@@ -80,7 +91,7 @@ impl Checkout {
 ///
 /// # Errors
 /// A folder that cannot be read.
-pub(super) fn checkouts(now: &Path, was: &Path) -> Result<Vec<Checkout>, String> {
+pub(crate) fn checkouts(now: &Path, was: &Path) -> Result<Vec<Checkout>, String> {
     Ok(tree(now)?
         .dirs
         .iter()

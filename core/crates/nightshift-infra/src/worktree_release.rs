@@ -364,8 +364,8 @@ impl Recorded {
 
 /// One worktree as `git worktree list` gives it.
 #[derive(Debug, Default)]
-struct Listed {
-    path: String,
+pub(crate) struct Listed {
+    pub path: String,
     head: String,
     branch: Option<String>,
     /// The lock's reason, empty when it has none.
@@ -373,7 +373,7 @@ struct Listed {
 }
 
 /// The worktrees of the repository at `checkout`; Git names its own checkout first.
-fn listed(checkout: &Path) -> Result<Vec<Listed>, String> {
+pub(crate) fn listed(checkout: &Path) -> Result<Vec<Listed>, String> {
     let text = git(checkout, &["worktree", "list", "--porcelain"])?;
     let mut all: Vec<Listed> = Vec::new();
     for line in text.lines() {

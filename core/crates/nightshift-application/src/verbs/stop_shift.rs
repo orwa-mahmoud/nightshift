@@ -2,26 +2,21 @@
 //! reset that drops a shift's runtime, and the purge that deletes a project's Nightshift state.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
-use super::is_link;
 use crate::watchman::WAIT_LOOK;
 use nightshift_domain::agent_line;
-use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_domain::leaving::Why;
 use nightshift_domain::punch;
 use nightshift_domain::shift_history::PauseWhy;
 use nightshift_infra::control::{self, Left, Resolved};
 use nightshift_infra::process::{self, pid_alive, recorded, Alive};
+use nightshift_infra::purge::{self, Found, Purge, Refused};
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{
-    folders, link_target, no_records, records_folder, records_name, Folders, WorkspaceError,
-    LINK_FILE,
-};
+use nightshift_infra::workspace::{no_records, records_folder, records_name};
 use nightshift_infra::{
-    gate_usage, git, lock, projects, resources, shift_history, shift_log, shift_records, shifts,
-    usage,
+    gate_usage, lock, provision, resources, shift_history, shift_log, shift_records, shifts, usage,
 };
 
 fn fail(verb: &str, message: &str, code: u8) -> u8 {
@@ -342,18 +337,24 @@ pub fn run_stop(argv: &[String]) -> u8 {
     rc
 }
 
+/// Refuses while an install that was begun for the site's shift is not settled: its record tells how
+/// to undo it.
+fn settled(site: &Site) -> Result<(), u8> {
+    if provision::is_open(site) {
+        return Err(fail("reset-shift", "refuse while provision-transaction.json is open; run provision recover or rollback first", 1));
+    }
+    Ok(())
+}
+
 /// Stop, then drop the runtime markers, the deadline, a leftover stop order and tonight's policy.
 fn reset(project: &Path, run: Option<String>) -> (u8, Option<Site>) {
     let r = match control::resolve(project) {
         Ok(r) => r,
         Err(e) => return (fail("reset-shift", &e.to_string(), 1), None),
     };
-    if let Ok(site) = Site::open(&r.workspace, None) {
-        if site
-            .path("provision-transaction")
-            .is_some_and(|t| t.exists())
-        {
-            return (fail("reset-shift", "refuse while provision-transaction.json is open; run provision recover or rollback first", 1), None);
+    if let Ok(site) = Site::open(&r.workspace, run.clone()) {
+        if let Err(code) = settled(&site) {
+            return (code, None);
         }
     }
     let (rc, done) = stop(project, "reset by owner", run);
@@ -391,85 +392,6 @@ pub fn run_reset(argv: &[String]) -> u8 {
     reset(Path::new(&project), value(&pairs, "--shift")).0
 }
 
-/// A canonical absolute path; the folder need not exist.
-fn canon(path: &str) -> Option<PathBuf> {
-    let raw = path.strip_suffix('/').unwrap_or(path);
-    if !nightshift_domain::path_text::is_absolute(raw) {
-        return None;
-    }
-    if raw.is_empty() {
-        return Some(PathBuf::from("/"));
-    }
-    let p = Path::new(raw);
-    if p.is_dir() && !fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()) {
-        return nightshift_infra::paths::resolved(p).ok();
-    }
-    let parent = nightshift_infra::paths::resolved(p.parent().unwrap_or(Path::new("/"))).ok()?;
-    Some(parent.join(p.file_name()?))
-}
-
-fn broad(ws: &Path) -> bool {
-    let w = ws.display().to_string();
-    let w = w.trim_end_matches('/');
-    if w.is_empty() {
-        return true;
-    }
-    let home =
-        nightshift_infra::paths::home().and_then(|h| nightshift_infra::paths::resolved(h).ok());
-    [
-        "/Users", "/home", "/etc", "/usr", "/bin", "/sbin", "/var", "/opt", "/private", "/System",
-        "/tmp",
-    ]
-    .contains(&w)
-        || home.is_some_and(|h| h == Path::new(w))
-        || windows_broad(ws)
-}
-
-/// A drive's root, or a folder Windows itself owns: its system, program, shared-data, temporary
-/// and users folders.
-fn windows_broad(ws: &Path) -> bool {
-    if !cfg!(windows) {
-        return false;
-    }
-    if ws.parent().is_none() {
-        return true;
-    }
-    let own = [
-        "SystemRoot",
-        "ProgramFiles",
-        "ProgramFiles(x86)",
-        "ProgramData",
-        "TEMP",
-        "PUBLIC",
-    ]
-    .into_iter()
-    .filter_map(std::env::var_os)
-    .map(PathBuf::from)
-    .chain(nightshift_infra::paths::home().and_then(|h| h.parent().map(Path::to_path_buf)));
-    let same = |p: &Path| nightshift_infra::paths::resolved(p).is_ok_and(|c| c == ws) || p == ws;
-    own.into_iter().any(|p| same(&p))
-}
-
-/// The two folders of `host`, whose records can be gone already.
-///
-/// # Errors
-/// Its link names no path, or one the person has not accepted.
-fn purged_folders(host: &Path) -> Result<Folders, String> {
-    match folders(host) {
-        Err(WorkspaceError::Gone { records, .. }) => Ok(Folders {
-            workspace: host.to_path_buf(),
-            records,
-        }),
-        // A link to a workspace that was purged already is left over, and goes too.
-        Err(e @ WorkspaceError::Link(_)) => {
-            let workspace = link_target(host).ok_or_else(|| e.to_string())?;
-            let records = records_folder(&workspace);
-            Ok(Folders { workspace, records })
-        }
-        found => found.map_err(|e| e.to_string()),
-    }
-}
-
 pub fn run_purge(argv: &[String]) -> u8 {
     let pairs = match args(
         "purge-workspace",
@@ -499,131 +421,88 @@ pub fn run_purge(argv: &[String]) -> u8 {
             Err(e) => fail("purge-workspace", &e.to_string(), 1),
         };
     };
-    match Purge::confirmed(&project, &confirm) {
-        Ok(purge) => purge.run(),
-        Err(code) => code,
+    match confirmed(Path::new(&project), &confirm) {
+        Ok(purge) => purge_records(Path::new(&project), purge),
+        Err(why) => fail("purge-workspace", &why, 1),
     }
 }
 
-/// A workspace's records the owner confirmed for deletion.
-struct Purge {
-    /// The project folder, and the links that lead from it to the records.
-    host: PathBuf,
-    links: Vec<PathBuf>,
-    /// The workspace the records belong to.
-    workspace: PathBuf,
-    /// The workspace's records folder, as named and resolved, and as a message names it.
-    ns: PathBuf,
-    ns_canon: PathBuf,
-    records: String,
+/// The records of the project in the folder `project`, when `confirm` is exactly their path and they
+/// are safe to delete.
+fn confirmed(project: &Path, confirm: &str) -> Result<Purge, String> {
+    let found = Found::of(project, &[]).map_err(|e| e.to_string())?;
+    found.confirmed(confirm).map_err(|why| match why {
+        Refused::Another(records) => {
+            format!("--confirm-path must be exactly {}", records.display())
+        }
+        why => why.to_string(),
+    })
 }
 
-impl Purge {
-    /// The records `project` names, when `confirm` is exactly their path and they are safe to
-    /// delete: not a broad folder, not one that holds the workspace, not reached through a link.
-    fn confirmed(project: &str, confirm: &str) -> Result<Self, u8> {
-        let Ok(host) = nightshift_infra::paths::resolved(project) else {
-            return Err(1);
-        };
-        let Folders {
-            workspace,
-            records: ns,
-        } = purged_folders(&host).map_err(|e| fail("purge-workspace", &e, 1))?;
-        // A folder on a disk that is not connected is compared as it is written.
-        let written = |path: &str| canon(path).unwrap_or_else(|| PathBuf::from(path));
-        let (ns_canon, confirm) = (written(&ns.display().to_string()), written(confirm));
-        if confirm != ns_canon {
-            return Err(fail(
-                "purge-workspace",
-                &format!("--confirm-path must be exactly {}", ns_canon.display()),
-                1,
-            ));
-        }
-        let allowed = !broad(&workspace)
-            && !broad(&ns_canon)
-            && !workspace.starts_with(&ns_canon)
-            && !is_link(&ns_canon)
-            && (!ns_canon.is_dir()
-                || nightshift_infra::paths::resolved(&ns_canon).is_ok_and(|r| r == ns_canon));
-        if !allowed {
-            return Err(fail(
-                "purge-workspace",
-                &format!("refusing to delete {}", ns_canon.display()),
-                1,
-            ));
-        }
-        let records = records_name(&workspace);
-        let mut links = vec![host.join(LINK_FILE)];
-        // A workspace that keeps its records in another folder names it with a link of its own.
-        if workspace != host && records != STATE_FOLDER {
-            links.push(workspace.join(LINK_FILE));
-        }
-        Ok(Self {
-            host,
-            links,
-            workspace,
-            ns,
-            ns_canon,
-            records,
-        })
+/// Resets the shifts, deletes the records and the links to them, and says what was purged.
+fn purge_records(project: &Path, purge: Purge) -> u8 {
+    let (records, name) = (
+        purge.found().records().to_path_buf(),
+        purge.found().name().to_owned(),
+    );
+    let rc = if purge.found().is_there() {
+        reset_every(project, purge.found().workspace())
+    } else {
+        0
+    };
+    if rc != 0 && rc != 2 {
+        return rc;
     }
-
-    /// Resets the shift, deletes the records and the links to them, and says what was purged.
-    fn run(&self) -> u8 {
-        let mut rc = 0;
-        if self.ns.is_dir() && !is_link(&self.ns) {
-            let (code, _) = reset(&self.host, None);
-            if code != 0 && code != 2 {
-                return code;
-            }
-            rc = code;
-        }
-        if is_link(&self.ns_canon) {
-            return fail(
-                "purge-workspace",
-                &format!("{} path is a symlink", self.records),
-                1,
-            );
-        }
-        if self.ns_canon.exists() && fs::remove_dir_all(&self.ns_canon).is_err() {
-            return 1;
-        }
-        println!(
-            "purged {}\nplugin install was not touched",
-            self.ns_canon.display()
+    let Ok(done) = purge.delete() else {
+        return fail("purge-workspace", &format!("{name} path is a symlink"), 1);
+    };
+    let not_removed = |one: &purge::Left| {
+        eprintln!(
+            "purge-workspace: could not remove {}: {}",
+            one.path.display(),
+            one.why
         );
-        for link in self.links.iter().filter(|l| l.is_file() || is_link(l)) {
-            remove_link(link);
-        }
-        if let Err(e) = self.forget_folders() {
-            return fail("purge-workspace", &e, 1);
-        }
-        rc
+    };
+    if !done.left.is_empty() {
+        done.left.iter().for_each(not_removed);
+        let why = format!(
+            "{} is not purged; run this again once what is left can be removed",
+            records.display()
+        );
+        return fail("purge-workspace", &why, 1);
     }
-
-    /// Takes the folders the person's project list names for these records out of it, and says which
-    /// earlier ones stay on disk.
-    fn forget_folders(&self) -> Result<(), String> {
-        let earlier = projects::records_before(&self.workspace);
-        projects::forget_records(&self.workspace)?;
-        for folder in earlier.iter().filter(|f| **f != self.ns_canon) {
-            println!(
-                "kept {}, an earlier records folder of this project",
-                folder.display()
-            );
-        }
-        Ok(())
+    println!(
+        "purged {}\nplugin install was not touched",
+        records.display()
+    );
+    done.links.iter().for_each(not_removed);
+    for kept in &done.kept {
+        println!("{kept}");
+    }
+    match done.listed {
+        Some(why) => fail("purge-workspace", &why, 1),
+        None => rc,
     }
 }
 
-/// Removes a link to purged records. One Git tracks belongs to the repository, and stays.
-fn remove_link(link: &Path) {
-    if git::tracks(link) {
-        println!(
-            "kept {}: Git tracks it, so it is the repository's to remove",
-            link.display()
-        );
-    } else if let Err(e) = fs::remove_file(link) {
-        eprintln!("purge-workspace: could not remove {}: {e}", link.display());
+/// Resets every shift of `workspace`, the workspace of `project`. The exit status is the first one that
+/// stops a purge, else 0, or 2 when something could not be verified.
+fn reset_every(project: &Path, workspace: &Path) -> u8 {
+    let Ok(site) = Site::open(workspace, None) else {
+        // It says what is wrong with them.
+        return reset(project, None).0;
+    };
+    let every = site.each_shift();
+    if let Some(code) = every.iter().find_map(|shift| settled(shift).err()) {
+        return code;
     }
+    let mut rc = 0;
+    for shift in &every {
+        let (code, _) = reset(project, shift.selected_shift());
+        if code != 0 && code != 2 {
+            return code;
+        }
+        rc = rc.max(code);
+    }
+    rc
 }

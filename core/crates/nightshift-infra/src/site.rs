@@ -125,6 +125,20 @@ impl Site {
             .collect()
     }
 
+    /// The site once for every shift a person planned, with that shift named; this one alone where the
+    /// layout keeps no shift folders.
+    #[must_use]
+    pub fn each_shift(&self) -> Vec<Self> {
+        if self.keeps_shifts() {
+            self.planned_shifts()
+                .iter()
+                .map(|name| self.for_shift(name))
+                .collect()
+        } else {
+            vec![self.clone()]
+        }
+    }
+
     /// Whether the shift `name` holds no work: no item in its punch list, no start and no ending, and
     /// nothing in its inbox or its receipts. A folder made for a shift that never came is one.
     fn holds_no_work(&self, name: &str) -> bool {

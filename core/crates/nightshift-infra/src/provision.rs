@@ -269,6 +269,13 @@ impl Diagnosis {
     }
 }
 
+/// Whether an install was begun for the site's shift and is not settled.
+#[must_use]
+pub fn is_open(site: &Site) -> bool {
+    site.path("provision-transaction")
+        .is_some_and(|tx| tx.exists())
+}
+
 /// What the install record on disk says; `None` when there is none.
 #[must_use]
 pub fn diagnosis(site: &Site) -> Option<Diagnosis> {

@@ -29,6 +29,9 @@ use crate::{git, scaffold, write};
 mod refusal;
 mod repair;
 
+pub use refusal::{in_use_besides, shifts_at_work};
+pub(crate) use repair::{checkouts, Checkout};
+
 /// A way to change where the records are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Way {

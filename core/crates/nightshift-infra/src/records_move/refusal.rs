@@ -14,37 +14,42 @@ use crate::state_dir::is_plain_folder;
 use crate::workspace::{holds_records, link_target, owner_of, records_folder, LINK_FILE};
 use crate::{fence, lock, projects, shift_folder, starting, watchman_start};
 
+/// The shifts of `site` that something works on now, or that wait to be worked on, each with who
+/// does.
+#[must_use]
+pub fn shifts_at_work(site: &Site) -> Vec<(Site, String)> {
+    site.each_shift()
+        .into_iter()
+        .filter_map(|shift| {
+            let who = works_on(&shift)?;
+            Some((shift, who))
+        })
+        .collect()
+}
+
+/// What uses the records of `site` besides its shifts, said with what lets it stop; `None` when
+/// nothing does.
+#[must_use]
+pub fn in_use_besides(site: &Site) -> Option<String> {
+    if let Some(pid) = watchman_start::live_for_project(site.workspace(), "") {
+        return Some(format!(
+            "a watchman of this project still runs (process {pid}). Stop its shift with {}, and run this again once it has left",
+            fence::shift_command(site, "stop-shift")
+        ));
+    }
+    let held = site.path("lock").is_some_and(|dir| lock::held(&dir));
+    held.then(|| "another command is writing these records. Run this again in a moment".to_owned())
+}
+
 /// What works in the records of `site` now, said with what lets it stop; `None` when nothing does.
 pub(super) fn at_work(site: &Site) -> Option<String> {
-    let shifts: Vec<Site> = if site.keeps_shifts() {
-        site.planned_shifts()
-            .iter()
-            .map(|name| site.for_shift(name))
-            .collect()
-    } else {
-        vec![site.clone()]
-    };
-    let on_a_shift = shifts.iter().find_map(|shift| {
-        Some(format!(
-            "{}. Stop it with {}, and run this again once nothing works on it",
-            works_on(shift)?,
+    let on_a_shift = shifts_at_work(site).first().map(|(shift, who)| {
+        format!(
+            "{who}. Stop it with {}, and run this again once nothing works on it",
             fence::shift_command(shift, "stop-shift")
-        ))
+        )
     });
-    on_a_shift
-        .or_else(|| {
-            let pid = watchman_start::live_for_project(site.workspace(), "")?;
-            Some(format!(
-                "a watchman of this project still runs (process {pid}). Stop its shift with {}, and run this again once it has left",
-                fence::shift_command(site, "stop-shift")
-            ))
-        })
-        .or_else(|| {
-            let held = site.path("lock").is_some_and(|dir| lock::held(&dir));
-            held.then(|| {
-                "another command is writing these records. Run this again in a moment".to_owned()
-            })
-        })
+    on_a_shift.or_else(|| in_use_besides(site))
 }
 
 /// Who works on the shift `site` selects, or that it waits to be worked on.
