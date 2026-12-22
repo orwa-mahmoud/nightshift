@@ -91,6 +91,17 @@ pub fn recorded(pid: &str, start: &str) -> Alive {
     }
 }
 
+/// Whether the sandbox this command runs in hides if the process recorded as `pid` still lives.
+#[must_use]
+pub fn hidden(pid: &str, start: &str) -> bool {
+    crate::hosts::sandbox().is_some()
+        && match recorded(pid, start) {
+            Alive::Unknown => true,
+            Alive::No => SANDBOX_HAS_OWN_PIDS,
+            Alive::Yes | Alive::Invalid => false,
+        }
+}
+
 /// When a process started, in UNIX seconds, to the second or so; `None` when the system cannot say.
 #[must_use]
 pub fn started(pid: &str) -> Option<i64> {

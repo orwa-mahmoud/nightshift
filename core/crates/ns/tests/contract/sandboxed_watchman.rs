@@ -14,8 +14,8 @@ use nightshift_infra::process::{pid_alive, Alive};
 
 use crate::start_watchman::RULES;
 use crate::support::{
-    end_all_in, execute, native_hook, native_watchman, plugin_root, system_path, Fixture, HookCall,
-    WatchCall,
+    end_all_in, execute, native_hook, native_watchman, plugin_root, sleeper, system_path, Fixture,
+    HookCall, WatchCall,
 };
 
 const SESSION: &str = "0e6b6f0e-1111-4222-8333-444455556666";
@@ -170,6 +170,31 @@ fn a_stop_from_inside_the_sandbox_is_obeyed_and_start_goes_on() {
     }
     let (goes_on, _) = n.ns(true, &start);
     assert!(!goes_on.contains("refuse watchman"), "{goes_on}");
+}
+
+#[test]
+fn a_shift_is_not_filed_from_inside_the_sandbox_while_its_agent_may_still_work() {
+    let n = Night::new("sandbox-filing");
+    let list = n.f.project.join(".nightshift/shifts/night/punch-list.md");
+    let done = fs::read_to_string(&list).expect("the list is read");
+    fs::write(&list, done.replace("- [ ]", "- [x]")).expect("its item is done");
+    n.f.file("shifts/night/STOP", "stopped by owner\n");
+    fs::remove_file(list.with_file_name("runtime/.shift-armed")).expect("it is off shift");
+    let mut worker = sleeper();
+    let lease = format!("s1\ncodex\n1\nn1\n{}\n\n", worker.id());
+    n.f.file("shifts/night/runtime/.shift-lease", &lease);
+
+    let filing = ["archive-receipts", "--shift", "night"];
+    let (said, code) = n.ns(true, &filing);
+    worker.kill().expect("the worker ends");
+    worker.wait().expect("the worker ended");
+    assert_ne!(code, 0, "{said}");
+    assert!(said.contains("cannot be checked"), "{said}");
+    assert!(list.is_file(), "it stays where it is: {said}");
+
+    let (said, code) = n.ns(false, &filing);
+    assert_eq!(code, 0, "{said}");
+    assert!(!list.exists(), "{said}");
 }
 
 /// The folder a conversation of the shift goes on in when it was started in `started`, relative to

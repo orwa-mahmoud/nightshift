@@ -54,13 +54,9 @@ pub fn unseen(site: &Site) -> Option<Said> {
     let sandbox = crate::hosts::sandbox()?;
     let file = site.path("watchman")?;
     let [pid, start, ..] = pidfile(&file)?;
-    let hidden = match recorded(&pid, &start) {
-        Alive::Yes => holder(&file).is_none(),
-        Alive::Unknown => true,
-        Alive::No => crate::process::SANDBOX_HAS_OWN_PIDS,
-        Alive::Invalid => false,
-    };
-    if !hidden {
+    // Its command line, too, is hidden there.
+    let unread = || recorded(&pid, &start) == Alive::Yes && holder(&file).is_none();
+    if !crate::process::hidden(&pid, &start) && !unread() {
         return None;
     }
     let changed = |path: &Path| {
