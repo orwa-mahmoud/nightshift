@@ -320,7 +320,7 @@ fn label(c: &Call) -> u8 {
         let carried = decision::tags_of(&record::get(&text, field));
         let keys = match labels::named(&site, catalog, said, &carried) {
             Ok(keys) => keys,
-            Err((what, repair)) => return refuse(&what, &repair),
+            Err((what, repair)) => return refuse(&format!("label {what}"), &repair),
         };
         if field == decision::PRIORITY && keys.len() > 1 {
             return usage_error("a decision has one priority");
