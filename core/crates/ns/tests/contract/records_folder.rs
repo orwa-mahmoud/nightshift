@@ -1,6 +1,7 @@
 //! A project whose link names the folder its records are in, under another name in the project or
 //! outside it: every command works in that folder, calls it by its own name, protects it as it does
-//! the default one, and makes no default folder in the project.
+//! the default one, and makes no default folder in the project. Git's answers for the records come
+//! from the repository that holds them.
 
 use std::fs;
 use std::path::PathBuf;
@@ -10,9 +11,10 @@ use serde_json::Value;
 
 use nightshift_infra::paths::resolved;
 use nightshift_infra::receipts;
+use nightshift_infra::sharing::{Repo, IGNORE_FILE};
 use nightshift_infra::site::Site;
 use nightshift_infra::work_target::shift_worktree_current;
-use nightshift_infra::workspace::LINK_FILE;
+use nightshift_infra::workspace::{keeper_of, owner_of, LINK_FILE};
 
 use crate::support::{execute, files_under, plugin_root, spelled, Fixture};
 use crate::workspace::git;
@@ -24,7 +26,9 @@ const DECISION: &str = "---\nkind: decision\nstatus: open\ncreated: 2026-12-10 0
 
 /// Where a project keeps its records.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Kept {
+pub enum Kept {
+    /// In the project's default folder, with no link.
+    Default,
     /// In the project, in a folder of another name.
     Renamed,
     /// In a folder outside the project.
@@ -32,24 +36,31 @@ enum Kept {
 }
 
 impl Kept {
-    const BOTH: [Self; 2] = [Self::Renamed, Self::Outside];
+    /// The places a link names.
+    pub const BOTH: [Self; 2] = [Self::Renamed, Self::Outside];
+    pub const ALL: [Self; 3] = [Self::Default, Self::Renamed, Self::Outside];
 }
 
-/// A project in Git whose link names the records folder `records`.
-struct Project {
-    at: Fixture,
-    records: PathBuf,
+/// A project in Git that keeps its records in `records`.
+pub struct Project {
+    pub at: Fixture,
+    pub records: PathBuf,
     /// What holds the records outside the project, removed with it.
     _outside: Option<Fixture>,
 }
 
 impl Project {
-    fn new(name: &str, kept: Kept) -> Self {
+    pub fn new(name: &str, kept: Kept) -> Self {
         let at = Fixture::new(name);
         fs::remove_dir_all(at.project.join(".nightshift")).expect("no default folder");
         let outside = (kept == Kept::Outside).then(|| Fixture::new("records"));
         let records = outside.as_ref().map_or_else(
-            || at.project.join("notes/night"),
+            || {
+                at.project.join(match kept {
+                    Kept::Default => ".nightshift",
+                    Kept::Renamed | Kept::Outside => "notes/night",
+                })
+            },
             |other| other.project.join("night"),
         );
         fs::create_dir_all(&records).expect("the records folder");
@@ -63,7 +74,9 @@ impl Project {
         let mut rules: Value = serde_json::from_str(RULES).expect("the template");
         rules["receipts"]["evidence"]["architecture"] = "off".into();
         p.record("rules.json", &rules.to_string());
-        p.file(LINK_FILE, &format!("{}\n", p.records.display()));
+        if kept != Kept::Default {
+            p.file(LINK_FILE, &format!("{}\n", p.records.display()));
+        }
         p.file(".gitignore", ".home/\n");
         git(&p.at.project, &["init", "-q", "-b", "main"]);
         git(&p.at.project, &["add", ".gitignore"]);
@@ -77,7 +90,7 @@ impl Project {
     }
 
     /// Write `text` at `rel` in the records folder.
-    fn record(&self, rel: &str, text: &str) {
+    pub fn record(&self, rel: &str, text: &str) {
         let path = self.records.join(rel);
         fs::create_dir_all(path.parent().expect("a file has a folder")).expect("its folder");
         fs::write(path, text).expect("the record is written");
@@ -89,7 +102,7 @@ impl Project {
     }
 
     /// The records folder as a command prints its path.
-    fn shown(&self) -> String {
+    pub fn shown(&self) -> String {
         spelled(&self.records.display().to_string())
     }
 
@@ -111,10 +124,7 @@ impl Project {
             .env_remove("CURSOR_PROJECT_DIR");
         let (out, err, code) = execute(command, None);
         let said = spelled(&format!("{out}{err}"));
-        // The plugin's own path may lead through a folder of the default name.
-        let plugin = spelled(&plugin_root().display().to_string());
-        let named = said.replace(&plugin, "");
-        assert!(!named.contains(".nightshift/"), "{args:?}: {said}");
+        assert!(!names_the_default(&said), "{args:?}: {said}");
         (said, code)
     }
 
@@ -132,6 +142,13 @@ impl Project {
         assert_eq!(code, 0, "{args:?}: {said}");
         said
     }
+}
+
+/// Whether `said` names the default folder. The plugin's own path may lead through a folder of that
+/// name.
+pub fn names_the_default(said: &str) -> bool {
+    let plugin = spelled(&plugin_root().display().to_string());
+    said.replace(&plugin, "").contains(".nightshift/")
 }
 
 #[test]
@@ -275,4 +292,54 @@ fn a_purge_deletes_the_records_folder_it_names_and_nothing_beside_it() {
         assert!(!p.at.project.join(LINK_FILE).exists(), "{kept:?}");
         assert!(beside.is_file(), "{kept:?}");
     }
+}
+
+#[test]
+fn a_record_leads_back_to_the_project_that_keeps_it() {
+    let p = Project::new("records-owner", Kept::Renamed);
+    p.record("shifts/night/punch-list.md", LIST);
+    let shift = p.records.join("shifts/night");
+    assert_eq!(owner_of(&shift).as_ref(), Some(&p.at.project));
+    assert_eq!(keeper_of(&p.records).as_ref(), Some(&p.at.project));
+    assert_eq!(keeper_of(&shift), None);
+}
+
+#[test]
+fn the_repository_that_holds_the_records_answers_for_them() {
+    let list = "shifts/night/punch-list.md";
+
+    let p = Project::new("records-repo", Kept::Renamed);
+    p.record(IGNORE_FILE, "runtime/\n");
+    let holds = Repo::of(&p.at.project);
+    assert_eq!(holds.top, p.at.project);
+    assert_eq!(holds.from_top(list), format!("notes/night/{list}"));
+    assert!(holds.shared());
+
+    // In no repository.
+    let p = Project::new("records-repo", Kept::Outside);
+    p.record(IGNORE_FILE, "runtime/\n");
+    let holds = Repo::of(&p.at.project);
+    assert!(!holds.online && !holds.shared());
+    // The project's own answers for its other files, and holds none of the records.
+    let around = Repo::around(&p.at.project);
+    assert_eq!(around.top, p.at.project);
+    assert!(around.online && !around.shared());
+    assert_eq!(around.in_state("read-me.md"), None);
+
+    // In another project's repository.
+    let other = p.records.parent().expect("the folder around the records");
+    git(other, &["init", "-q", "-b", "main"]);
+    let holds = Repo::of(&p.at.project);
+    assert_eq!(holds.top, other);
+    assert_eq!(holds.from_top(list), format!("night/{list}"));
+    assert!(holds.shared());
+
+    // In a repository of their own, which counts once it has a remote.
+    git(&p.records, &["init", "-q", "-b", "main"]);
+    assert!(!Repo::of(&p.at.project).shared());
+    git(&p.records, &["remote", "add", "origin", "../elsewhere"]);
+    let holds = Repo::of(&p.at.project);
+    assert_eq!(holds.top, p.records);
+    assert_eq!(holds.from_top(list), list);
+    assert!(holds.shared());
 }
