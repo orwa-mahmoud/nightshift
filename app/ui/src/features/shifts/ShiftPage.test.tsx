@@ -242,4 +242,14 @@ describe("a shift no agent has worked yet", () => {
     // With nothing parked on it there is nothing to review yet.
     expect(screen.queryByText("Morning review")).toBeNull();
   });
+
+  it("reads as finished once its items are all done, though no run of it is on record", async () => {
+    const done: ShiftDetail = { ...SHIFT, id: "word-tools", state: SHIFT_STATES.notArmed, ticked: SHIFT.items.length, open: 0, stopped: 0, models: [], agents: [], time: { workingSeconds: 0, pausedSeconds: 0 }, messages: null };
+    stubFetch(({ url }) => (url.endsWith("/shifts/word-tools") ? json(done) : new Response(null, { status: 204 })));
+    const router = createMemoryRouter([{ path: SHIFTS_PAGE_PATHS.shift, element: <ShiftPage /> }], { initialEntries: ["/projects/p1/shifts/word-tools"] });
+    renderWithProviders(<RouterProvider router={router} />);
+    expect(await screen.findByText("Finished")).toBeInTheDocument();
+    expect(screen.queryByText(/not started/i)).toBeNull();
+    expect(screen.queryByText("No agent has worked on it yet.")).toBeNull();
+  });
 });

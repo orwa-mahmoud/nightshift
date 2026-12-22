@@ -274,7 +274,9 @@
     "out": "出力 {{amount}}",
     "coordinator": "コーディネーター",
     "notStarted": "未開始",
+    "noTime": "記録なし",
     "noAgent": "まだどのエージェントも作業していません。",
+    "noAgentRecorded": "エージェントの作業記録はありません。",
     "startToFinish": "開始から終了まで"
   },
   "meta": {

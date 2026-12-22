@@ -289,7 +289,9 @@
     "out": "الإخراج: {{amount}}",
     "coordinator": "المنسّق",
     "notStarted": "لم تبدأ بعد",
+    "noTime": "غير مسجّل",
     "noAgent": "لم يعمل عليها أي وكيل بعد.",
+    "noAgentRecorded": "لا يوجد عمل مسجّل لأي وكيل.",
     "startToFinish": "من البداية إلى النهاية"
   },
   "meta": {

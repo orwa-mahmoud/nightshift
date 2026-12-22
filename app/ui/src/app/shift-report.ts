@@ -2,12 +2,16 @@ import type { ShiftDetail, ShiftSummary } from "@contracts/shifts";
 import { ITEM_STATES, SHIFT_STATES } from "@contracts/shifts";
 import type { TimelineEvent } from "@contracts/timeline";
 import { TIMELINE_KINDS } from "@contracts/timeline";
+import { isDoneUnrecorded } from "@features/shifts/standing";
 
 /** Where a shift stands, in words an agent can repeat to a person. */
 const STANDS = { [SHIFT_STATES.armed]: "running", [SHIFT_STATES.stopped]: "stopped", [SHIFT_STATES.ended]: "ended", [SHIFT_STATES.notArmed]: "not started" } as const;
 
 /** Where a shift stands, also when nobody works it any more. */
-const standsNow = (shift: ShiftDetail): string => (shift.gone === undefined ? STANDS[shift.state] : "nobody works on it: its Coordinator is gone");
+const standsNow = (shift: ShiftDetail): string => {
+  if (shift.gone !== undefined) return "nobody works on it: its Coordinator is gone";
+  return isDoneUnrecorded(shift) ? "every item is done, and no run of it is on record" : STANDS[shift.state];
+};
 
 /** What an agent does now, or why it no longer works. */
 const helperNow = (shift: ShiftDetail, helper: ShiftSummary, events: readonly TimelineEvent[]): string => {

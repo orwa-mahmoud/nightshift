@@ -23,6 +23,7 @@ import type { Cast } from "./floor/cast";
 import { useWorkerName } from "./floor/FloorGlance";
 import type { FloorWorker } from "./floor/replay";
 import { crewOf, neverWorked, type ShiftPace, workersOf } from "./shift-insights";
+import { isDoneUnrecorded } from "./standing";
 import { departuresOf, useDepartureWords } from "./floor/departures";
 import { byDay, MOMENT_MARKS } from "./moments";
 import type { ShiftDecisions } from "./shift-decisions";
@@ -133,6 +134,7 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
   const crew = workersOf(shift);
   const longest = Math.max(1, ...crew.map((group) => group.seconds));
   const took = neverWorked(shift) ? null : pace.tookSeconds;
+  const unrecorded = isDoneUnrecorded(shift);
   const sequential = pace.oneAfterAnotherSeconds;
   const saving = took !== null && sequential !== null && sequential > took ? 1 - took / sequential : null;
   const roleSaid = shift.role === AGENT_ROLES.coordinator ? t("hero.coordinator") : workerName(shift);
@@ -168,7 +170,7 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
       )}
       <Section title={t("hero.time")}>
         <Text fz={scaledText(TYPE_SCALE.figure)} fw={600}>
-          {took === null && neverWorked(shift) ? t("hero.notStarted") : format.duration(took)}
+          {took === null && neverWorked(shift) ? t(unrecorded ? "hero.noTime" : "hero.notStarted") : format.duration(took)}
         </Text>
         {took !== null && shift.state === SHIFT_STATES.ended && (
           <Text size="sm" c="dimmed">
@@ -205,7 +207,7 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
           {shift.role === AGENT_ROLES.coordinator && shift.state === SHIFT_STATES.armed && <WorkingNow shift={shift} work={work} cast={cast} />}
           {crew.length === 0 && shift.state !== SHIFT_STATES.armed && (
             <Text size="sm" c="dimmed">
-              {t("hero.noAgent")}
+              {t(unrecorded ? "hero.noAgentRecorded" : "hero.noAgent")}
             </Text>
           )}
           {crew.map((group) => (

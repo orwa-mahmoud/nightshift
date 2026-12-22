@@ -277,7 +277,9 @@
     "out": "{{amount}} out",
     "coordinator": "Coordinator",
     "notStarted": "Not started yet",
+    "noTime": "Not recorded",
     "noAgent": "No agent has worked on it yet.",
+    "noAgentRecorded": "No agent's work is on record.",
     "startToFinish": "From start to finish"
   },
   "meta": {
