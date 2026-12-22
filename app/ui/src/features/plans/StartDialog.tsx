@@ -12,7 +12,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { choiceOfSeat, leavePlanRoom, startSeatOfChoice, usePlanAgents, useStartOptions } from "./api";
 import { AgentChecks } from "./AgentChecks";
-import { BRANCH_CHOICES, BranchChoice, branchArguments, FIRST_BRANCH, useBranchProblemWords } from "./BranchChoice";
+import { BranchChoice, branchArguments, branchNamed, FIRST_BRANCH, useBranchProblemWords } from "./BranchChoice";
 import { assignedInAll } from "./assignments/AssignedAgents";
 import { PlanInHandProvider, usePlanInHand } from "./assignments/context";
 import { PlanProblems, type ProblemPlace } from "./assignments/PlanProblems";
@@ -71,6 +71,7 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
   const asked = seat === null || seat === namedSeat ? null : seat;
   const inHand = usePlanInHand();
   const working = usePlanAgents(projectId, plan.key, asked === null ? null : startSeatOfChoice(asked));
+  const branchName = data === undefined ? null : branchNamed(branch, data);
   const branchProblem = useBranchProblemWords(projectId, branch, data);
   // Leaving the room is the person's own step, so it is a click here and never a catalog action an agent could call.
   const leave = () => {
@@ -118,7 +119,7 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
             {working.error !== null && <StateView state={{ kind: "failed", message: t("agents.unreadable"), onRetry: () => void working.refetch() }} />}
             <AgentChecks projectId={projectId} plan={plan} all />
             {hasBranches && (
-              <Fold label={t("start.branch.label")} says={branch.choice === BRANCH_CHOICES.name ? <bdi>{branch.name ?? data.branch}</bdi> : [t("start.branch.agent"), branch.instruction.trim()].filter((part) => part !== "").join(": ")} problem={branchProblem !== null}>
+              <Fold label={t("start.branch.label")} says={branchName === null ? [t("start.branch.agent"), branch.instruction.trim()].filter((part) => part !== "").join(": ") : <bdi>{branchName}</bdi>} problem={branchProblem !== null}>
                 <BranchChoice options={data} draft={branch} problem={branchProblem} onChange={setBranch} />
               </Fold>
             )}
