@@ -23,6 +23,27 @@ and Nightshift follows what Git sees. You decide when to stage, commit and push.
 records stay out of your project's history: when `.nightshift/` sits inside a Git repository, Setup
 adds it to `.gitignore`.
 
+### Share the records from a repository of their own
+
+Records can be shared apart from the code, for example when the project's repository is public or
+belongs to somebody else. Tell Setup so: it starts a Git repository inside `.nightshift/` with the same
+commented `.gitignore`. Then create an empty repository where your team can reach it, add it as the remote,
+commit and push:
+
+```bash
+git -C .nightshift remote add origin <your team's repository>
+git -C .nightshift add -A
+git -C .nightshift commit -m "Share the project's records"
+git -C .nightshift push -u origin HEAD
+```
+
+A teammate clones it into the project's folder as `.nightshift`. From then on everything works as it does with
+records in the project's repository. `ns share` names the repository that holds the records and shows what it shares.
+
+Without a remote, a repository inside `.nightshift/` is your private backup and is shared with nobody. Before
+you give a backup a remote, look at what it has committed: it leaves out less than a shared one does, and a
+push sends its whole history.
+
 ## The questions
 
 Setup asks these in order, skips any whose answer is already clear, and never splits one into
@@ -58,8 +79,8 @@ reply, such as "worktree yes, 6 hours, deny sudo".
 
 | Setting | Default | What it decides |
 | --- | --- | --- |
-| Share through Git | no | Whether teammates see the plans, decisions, rules, receipts and filed shifts through Git. With `.nightshift/` inside the repository, Setup offers yes. |
-| Receipts repo | no | A local-only Git repository inside `.nightshift/`, so every punch-list change has history. It is never pushed and never touches your project's history. Not offered with shared records. |
+| Share through Git | no | Whether teammates see the plans, decisions, rules, receipts and filed shifts through Git, from the project's repository or [one of their own](#share-the-records-from-a-repository-of-their-own). With `.nightshift/` inside the repository, Setup offers yes. |
+| Receipts repo | no | A local-only Git repository inside `.nightshift/`, a private backup, so every punch-list change has history. It is never pushed and never touches your project's history. Not offered with shared records. |
 | Shift worktree | no | A shift composed in a conversation also works in its own worktree and branch, as one started from a plan always does, so your checkout and uncommitted edits stay untouched. Setup proposes the install command to run in it, such as `npm ci`. |
 | Remove merged Builder worktrees | yes | A Builder's worktree [leaves by itself](agents.md#worktrees-leave-by-themselves) once its work is merged and checked. Its branch and commits stay. |
 | Site inspection | hourly | How often the heavier checks run, such as coverage or dead-code scans. Shown only when you kept checks. |

@@ -93,7 +93,7 @@ It writes the drafting table and what the project's only shift misses, reports `
 shift folder: Start and Hunt do. It puts this project on the person's project list.
 Read its output back. The work orders and the product notebook wait until something needs them: Hunt runs
 `ns scaffold work-orders` when it stages an order, and cutting a product-evolution item runs
-`ns scaffold product`. The copies carry resolved absolute paths — a person pasting a command out of
+`ns scaffold product`. The copies carry resolved paths — a person pasting a command out of
 their own punch list has no `$NS` — and the shipped templates are unchanged. Never write those
 tokens into `rules.json`: revival and clock-out text stay owner-editable, and the gate qualifies
 bare `.nightshift/` mentions at injection time.
@@ -110,17 +110,18 @@ the shipped `$NS/.gitignore` and `$NS/.gitattributes` and keeps either file the 
 They let Git see
 the plans, decisions, rules, receipts and filed shifts, and keep private what belongs to each
 person: raw evidence, private messages, STOP, leases, watchman files and the runtime's own folders.
-They are the owner's files from then on; Nightshift reads what Git sees. Take out a `.nightshift/`
-line Setup wrote to the repository's `.gitignore`. The owner chooses when to stage, commit and
-push; Setup does neither.
+They are the owner's files from then on. Take out a `.nightshift/`
+line Setup wrote to the repository's `.gitignore`, unless the records get a repository of their own in
+`$NS/`: shared once it has a remote, it works the same. The owner adds that remote, stages, commits and
+pushes; Setup never does.
 
-When raw data of filed shifts is committed already, in the project's repository or the receipts
-repository, `ns doctor` says so in one line with the command that stops tracking it. Tell the owner that
+When Git tracks raw data of filed shifts, or a file its rules keep private, `ns doctor` names it and
+the command that untracks it. Tell the owner that
 the files stay on disk and that what was committed stays in Git's history, and leave the command to them.
 Never rewrite history.
 
-When the owner wants to share more or less than that, keep a personal room outside the repository,
-or take in shared rules, plans or catalogs a pull changed, read
+For a repository of the records' own, to share more or less than that, for a personal room outside the
+repository, or to take in shared rules, plans or catalogs a pull changed, read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/setup/sharing.md`. Show the preview first, and apply only on the
 owner's yes.
 
@@ -180,7 +181,7 @@ that turn; do not ask a second round.
 | Line | Shipped value | Meaning |
 | --- | --- | --- |
 | Share through Git | no; with the site inside the repository, offer yes | the team sees the plans, decisions, rules, receipts and filed shifts through Git, under the shipped `.nightshift/.gitignore` the owner can edit; `ns share` changes it by category or path, with a preview first |
-| Receipts repo | no | a local-only git repo inside `$NS/`, so every punch-list change has history; never pushed, never touches the project's history. Not offered when sharing through Git: the project's Git cannot see into a repository inside `.nightshift/` |
+| Receipts repo | no | a private backup: a local-only git repo inside `$NS/`, so every punch-list change has history; never pushed, never touches the project's history. Not offered when sharing |
 | Shift worktree | no | a shift composed in a conversation also works in its own git worktree and branch, as one started from a plan always does, so the owner's checkout and uncommitted edits stay untouched; show the proposed `shift.prepare` command beside it |
 | Remove merged Builder worktrees | yes | a Builder's worktree goes by itself once its item is ticked, its work reviewed, merged and checked, and nobody uses it; branches, commits, receipts and votes stay, and so does a worktree that holds anything not committed |
 | Site inspection | hourly | the heavier batch (coverage, dead code, Sonar) every N items or H hours; only when gates were accepted or edited |
@@ -229,7 +230,7 @@ has no repository toolchain to add, and repository-tool policies (`auto-add` and
  Make one initial commit only when setup created the receipts repository.
  Creating the repo does **not** turn on headless auto-commit — that is `receiptsAutoCommit`
  in `rules.json`, shipped `false`; the owner commits the receipts tree when they want.
- **Never add a remote to it, never push it.**
+ **Never add a remote to this private backup, never push it.**
 - **Shift worktree** — on yes set `shift.isolation` to `worktree`, `shift.prepare` to the proposed
  command (or the owner's), and `shift.copyIn` to question 4's answer, in `$NS/rules.json`.
 - **Remove merged Builder worktrees** — on no set `shift.autoRemoveMergedWorktrees` to `false` in

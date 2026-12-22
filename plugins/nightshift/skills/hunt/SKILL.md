@@ -126,7 +126,9 @@ prefilled from `shift.execution` — a choice independent from Guided or Automat
 **Give the shift a folder first,** so its policy, list and deadline land together. Use the project's empty
 shift when `ns status` shows one that never started; otherwise name one shortly for the objective and make
 it: `NIGHTSHIFT_SHIFT=<name> "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" scaffold` (in review-first mode that
-waits for approval; setting the policy makes the folder). Set `NIGHTSHIFT_SHIFT` to it on every command from here on, and end its list's title line with the
+waits for approval; setting the policy makes the folder). Where Git shares the records (`ns share` prints
+`category plans shared`), end the folder's name in six random hex digits, such as `tidy-tests-3f9a1c`, so it
+never meets a teammate's. Set `NIGHTSHIFT_SHIFT` to it on every command from here on, and end its list's title line with the
 name, `# Punch List — <name>`, which names it in the archive. A new list has an empty `## Gates` block:
 write the gates the project's last shift used, or the ones `ns catalog-index --catalog gates` detects.
 

@@ -87,7 +87,7 @@ order, the deadline, the policy and the other markers below.
 | `runtime/work-target`, `runtime/work-mode` | Setup, with `ns work-target` | The repository, the folder, or the chosen repositories |
 | `shifts/<shift>/runtime/shift-policy.json` | Composition, or Start's snapshot | Frozen while armed, except by `ns extend` and `ns set-rule` |
 | `shifts/<shift>/runtime/deadline` | Start, from the composed hours; `ns extend` | UNIX epoch seconds |
-| `.gitignore`, `.git/` | Setup | What Git shares, and the optional receipts repository; never pushed |
+| `.gitignore`, `.git/` | Setup | What Git shares, and the records' own repository when they have one: a private backup with no remote, never pushed, or with a remote the one the team shares, which the owner pushes |
 
 ### Where work happens
 
