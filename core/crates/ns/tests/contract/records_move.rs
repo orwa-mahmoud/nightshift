@@ -220,7 +220,7 @@ fn a_moved_project_works_from_the_new_place() {
 #[test]
 fn records_shared_through_git_stay_shared_and_a_clone_finds_them() {
     let app = App::ignoring("move-shared", "");
-    app.done(&["scaffold", "gitignore"]);
+    app.done(&["scaffold", "shared"]);
     app.plan(".nightshift", "first", "aa11");
     app.0.commit("app");
 
