@@ -184,6 +184,7 @@
     "home": "主目录",
     "here": "添加此文件夹",
     "pick": "添加",
+    "pickNamed": "添加 {{name}}",
     "hasNightshift": "Nightshift",
     "empty": "这里没有文件夹。",
     "file": "文件",

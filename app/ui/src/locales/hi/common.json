@@ -184,6 +184,7 @@
     "home": "होम",
     "here": "यह फ़ोल्डर जोड़ें",
     "pick": "जोड़ें",
+    "pickNamed": "{{name}} जोड़ें",
     "hasNightshift": "Nightshift",
     "empty": "यहाँ कोई फ़ोल्डर नहीं।",
     "file": "फ़ाइल",

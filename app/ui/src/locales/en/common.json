@@ -184,6 +184,7 @@
     "home": "Home",
     "here": "Add this folder",
     "pick": "Add",
+    "pickNamed": "Add {{name}}",
     "hasNightshift": "Nightshift",
     "empty": "No folders here.",
     "file": "File",

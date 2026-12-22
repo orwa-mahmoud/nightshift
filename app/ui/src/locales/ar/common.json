@@ -184,6 +184,7 @@
     "home": "المجلد الرئيسي",
     "here": "إضافة هذا المجلد",
     "pick": "إضافة",
+    "pickNamed": "إضافة {{name}}",
     "hasNightshift": "Nightshift",
     "empty": "لا مجلدات هنا.",
     "file": "الملف",

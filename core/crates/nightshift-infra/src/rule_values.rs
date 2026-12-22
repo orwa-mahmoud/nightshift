@@ -12,7 +12,7 @@ use serde_json::{json, Map, Value};
 
 use crate::site::Site;
 use crate::{
-    archive, coordinator, elevation, history_rules, hosts, idle, paths, plan_room, profile,
+    archive, cast, coordinator, elevation, history_rules, hosts, idle, paths, plan_room, profile,
     work_target, worker,
 };
 
@@ -182,16 +182,10 @@ fn part<'v>(seat: &'v Value, key: &str) -> &'v str {
 /// Reviewer an agent of the person's own. The watchman brings a Coordinator back, which it can do for
 /// a host alone.
 fn worker_known(site: &Site, role: &str, host: &str) -> Result<(), String> {
-    if host.is_empty() || hosts::known(host) {
+    if host.is_empty() {
         return Ok(());
     }
-    let known = hosts::names().join(", ");
-    if role == "coordinator" {
-        return Err(format!("{host} cannot be a Coordinator; it is one of: {known}"));
-    }
-    worker::custom_load(site, host)
-        .map(|_| ())
-        .map_err(|why| format!("{host} is not one of: {known}; and {why}"))
+    cast::cannot_be(site, role, host).map_or(Ok(()), Err)
 }
 
 /// The model or the effort `word` is a name a host takes.

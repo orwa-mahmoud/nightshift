@@ -247,12 +247,6 @@ pub const INSTRUCTION: Kind = Kind::new(
     "shared ones",
     "Git tracks none in this project",
 );
-/// A setting of the rules file, by its full name.
-pub const RULE: Kind = Kind::new(
-    "rule",
-    "rules like it",
-    "write its full name, such as elevation.daemons.policy or forbiddenCommands",
-);
 pub const ZONE: Kind = Kind::new(
     "time zone",
     "time zones like it",

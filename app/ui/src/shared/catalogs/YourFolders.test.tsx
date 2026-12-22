@@ -47,7 +47,7 @@ describe("a person's own catalog folders", () => {
   it("adds a folder picked on the disk by its path in the project, shows its entries, and takes it off again", async () => {
     const sent = open([]);
     await userEvent.click(await screen.findByRole("button", { name: "Add a folder" }));
-    await userEvent.click(within(await screen.findByTestId("folder-row")).getByRole("button", { name: "Add" }));
+    await userEvent.click(within(await screen.findByTestId("folder-row")).getByRole("button", { name: "Add checks" }));
     expect(await screen.findByTestId("folder-entry")).toHaveTextContent("House lint · our own linter");
     expect(sent).toEqual([{ name: SETTING, value: ["checks"] }]);
     await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });

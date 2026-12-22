@@ -114,14 +114,14 @@ describe("the field of a setting", () => {
   it("writes a picked folder from the folder its setting is read from", async () => {
     const saved = open("archive.root", { kind: "text", path: "folder", pathFrom: `${HARBOR}/.nightshift`, value: "" });
     await userEvent.click(await screen.findByRole("button", { name: "Choose it on the disk: It" }));
-    await userEvent.click(within(await screen.findByTestId("folder-row")).getByRole("button", { name: "Add" }));
+    await userEvent.click(within(await screen.findByTestId("folder-row")).getByRole("button", { name: /^Add / }));
     expect(saved).toEqual(["filed"]);
   });
 
   it("writes a picked file outside the project in full where the setting takes no shorter form", async () => {
     const saved = open("handoff.templatePath", { kind: "text", path: "file", pathFrom: HARBOR, value: "" });
     await userEvent.click(await screen.findByRole("button", { name: "Choose it on the disk: It" }));
-    await userEvent.click(within(await screen.findByTestId("file-row")).getByRole("button", { name: "Add" }));
+    await userEvent.click(within(await screen.findByTestId("file-row")).getByRole("button", { name: /^Add / }));
     expect(saved).toEqual(["/home/me/receipt.md"]);
   });
 

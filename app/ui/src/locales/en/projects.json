@@ -155,7 +155,6 @@
     "needsPlugin": "None of your agents has the Nightshift plugin yet, so none can set this project up. Install it from the agents screen first.",
     "toAgents": "Open the agents screen",
     "setUpDone": "{{name}} is set up and ready.",
-    "pickNamed": "Add {{name}}",
     "notAdded": "Not added: {{name}}. Check that the folder is still there, then add it with “Add a project”.",
     "already": "{{name}} is in your list already.",
     "inside": "This folder is inside {{name}}, a project that already has Nightshift.",

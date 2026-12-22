@@ -167,7 +167,8 @@ describe("writing a plan on its page", () => {
   it("says what a number takes when it cannot be saved, and never puts the old one back on its own", async () => {
     plan = { ...plan, shift: { checks: { value: null, source: "built-in" }, questions: { value: { ask: false, minutes: null, onTimeout: "default" }, source: "built-in" }, hours: { value: 5, source: "plan" }, commit: { value: true, source: "built-in" }, push: { value: false, source: "built-in" } } };
     start();
-    await userEvent.click(await screen.findByRole("radio", { name: "Checks and settings" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start this plan" }));
+    await userEvent.click(within(await screen.findByTestId("start-dialog")).getByRole("button", { name: "Change: How the shift works" }));
     const settings = await screen.findByTestId("shift-settings");
     const hours = within(settings).getByRole("textbox", { name: "Hours" });
     await userEvent.clear(hours);

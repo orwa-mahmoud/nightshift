@@ -2,6 +2,7 @@ import type { RuleSetting, RuleSettingField } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, NumberInput, Paper, Select, Stack, Text, TextInput } from "@mantine/core";
 import { useReturnFocus } from "@shared/hooks/use-return-focus";
+import { useClearButton } from "@shared/ui/use-clear-button";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRuleWords } from "../rule-words";
@@ -31,9 +32,10 @@ const useFieldCheck = () => {
 const EntryField = ({ setting, field, typed, problem, disabled, onChange }: Readonly<{ setting: string; field: RuleSettingField; typed: string; problem: string | null; disabled: boolean; onChange: (typed: string) => void }>) => {
   const { choice, field: wordsOf } = useRuleWords();
   const said = wordsOf(setting, field.name);
+  const clearButtonProps = useClearButton({ label: said?.name ?? field.name });
   const input = { label: said?.name ?? field.name, description: said?.hint ?? field.description, error: problem, size: "xs", w: FIELD_WIDTH, withAsterisk: field.required, disabled } as const;
   if (field.kind === "choice") {
-    return <Select {...input} data={field.choices.map((value) => ({ value, label: choice(value, setting) }))} value={typed === "" ? null : typed} onChange={(value) => { onChange(value ?? ""); }} allowDeselect={!field.required} clearable={!field.required} />;
+    return <Select {...input} data={field.choices.map((value) => ({ value, label: choice(value, setting) }))} value={typed === "" ? null : typed} onChange={(value) => { onChange(value ?? ""); }} allowDeselect={!field.required} clearable={!field.required} clearButtonProps={clearButtonProps} />;
   }
   if (field.kind === "number") return <NumberInput {...input} allowDecimal={false} clampBehavior="none" value={typed} onChange={(value) => { onChange(String(value)); }} />;
   return <TextInput {...input} value={typed} onChange={(event) => { onChange(event.currentTarget.value); }} />;

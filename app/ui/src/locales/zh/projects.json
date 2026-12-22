@@ -155,7 +155,6 @@
     "needsPlugin": "你的智能体都没有安装 Nightshift 插件，无法设置这个项目。请先到智能体页面安装。",
     "toAgents": "打开智能体页面",
     "setUpDone": "{{name}} 已设置完成，可以使用。",
-    "pickNamed": "添加 {{name}}",
     "notAdded": "未添加：{{name}}。请确认文件夹仍然存在，然后用“添加项目”添加。",
     "already": "{{name}} 已在你的列表中。",
     "inside": "此文件夹位于 {{name}} 中，该项目已有 Nightshift。",

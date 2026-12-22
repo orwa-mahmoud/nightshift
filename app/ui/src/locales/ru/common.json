@@ -184,6 +184,7 @@
     "home": "Домашняя папка",
     "here": "Добавить эту папку",
     "pick": "Добавить",
+    "pickNamed": "Добавить {{name}}",
     "hasNightshift": "Nightshift",
     "empty": "Здесь нет папок.",
     "file": "Файл",

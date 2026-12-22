@@ -184,6 +184,7 @@
     "home": "ホーム",
     "here": "このフォルダーを追加",
     "pick": "追加",
+    "pickNamed": "{{name}} を追加",
     "hasNightshift": "Nightshift",
     "empty": "ここにはフォルダーがありません。",
     "file": "ファイル",
