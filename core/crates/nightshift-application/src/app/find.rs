@@ -17,7 +17,8 @@ use nightshift_domain::url_text::percent_encoded;
 use super::chat::{Chat, Summary};
 use super::contract::text;
 use super::council::Councils;
-use super::projects::{self, State};
+use super::named_projects;
+use super::projects::State;
 use super::records::{in_folder, layout, RecordError};
 use super::shifts::{self, ReceiptKind, Shift};
 
@@ -42,8 +43,8 @@ const EVIDENCE_SECTION: &str = "?section=receipts";
 /// with the ones it does, or its folder is gone, not set up or kept by an earlier version.
 #[must_use]
 pub fn no_project(id: &str) -> String {
-    let all = match projects::list() {
-        Ok((_, all)) => all,
+    let all = match named_projects::listed() {
+        Ok(all) => all,
         Err(why) => return why,
     };
     let Some(p) = all.iter().find(|p| p.id == id) else {
@@ -562,10 +563,8 @@ pub fn among(
 /// # Errors
 /// The project list or a project's records cannot be read.
 pub fn find(chat: &Chat, councils: &Councils, request: &str) -> Result<Vec<Destination>, String> {
-    let (_, listed) = projects::list()?;
-    let projects = listed
+    let projects = named_projects::ready()?
         .into_iter()
-        .filter(|p| p.state == State::Ready)
         .map(|p| Project {
             path: Path::new(&p.path).to_path_buf(),
             id: p.id,

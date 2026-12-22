@@ -25,7 +25,8 @@ use super::contract::{text, value};
 use super::council::Councils;
 use super::find;
 use super::mcp::Door;
-use super::projects::{self, State, Summary};
+use super::named_projects;
+use super::projects::Summary;
 use super::shifts::{self, Role, Shift};
 use super::{drafts, findings, overview, plans, records};
 
@@ -54,9 +55,29 @@ fn project_file(folder: &Path, name: &str) -> Result<Option<String>, String> {
     }
 }
 
+/// Whether `said` is what `project` is called: by its name alone, or as an answer that names several
+/// calls it.
+fn is_called(project: &Summary, said: &str) -> bool {
+    let alone = nightshift_domain::project::name(&project.path);
+    [&project.name, &alone]
+        .into_iter()
+        .any(|called| called.eq_ignore_ascii_case(said))
+}
+
 /// The commands a project names: in its notes, in `package.json` and in its Makefile.
 fn commands_tool(found: &[Summary]) -> Result<Value, String> {
-    let project = found.first().ok_or("no such project")?;
+    let project = match found {
+        [project] => project,
+        [] => return Err("no such project".to_owned()),
+        several => {
+            let names: Vec<&str> = several.iter().map(|p| p.name.as_str()).collect();
+            return Err(format!(
+                "{} projects have that name; say which one: {}",
+                names.len(),
+                names.join(", ")
+            ));
+        }
+    };
     let folder = Path::new(&project.path);
     let mut notes = Map::new();
     for name in NOTES {
@@ -672,19 +693,15 @@ impl LookUp {
             .upgrade()
             .and_then(|chat| chat.session(session).ok())
             .and_then(|s| s.project_id);
-        let all: Vec<Summary> = projects::list()?
-            .1
-            .into_iter()
-            .filter(|p| p.state == State::Ready)
-            .filter(|p| bound.as_ref().is_none_or(|id| *id == p.id))
-            .collect();
+        let mut all = named_projects::ready()?;
+        all.retain(|p| bound.as_ref().is_none_or(|id| *id == p.id));
         let Some(wanted) = given(args, "project") else {
             return Ok(all);
         };
         let names: Vec<String> = all.iter().map(|p| p.name.clone()).collect();
         let found: Vec<Summary> = all
             .into_iter()
-            .filter(|p| p.name.eq_ignore_ascii_case(wanted) || p.id == wanted)
+            .filter(|p| p.id == wanted || is_called(p, wanted))
             .collect();
         if found.is_empty() {
             return Err(fits::PROJECT.refusal(wanted, names));

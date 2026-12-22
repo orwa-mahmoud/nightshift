@@ -23,7 +23,8 @@ use super::contract::value;
 use super::drafts::{self, Waiting};
 use super::findings::{self, Listed};
 use super::look_up::{decisions_of, finding_link, plain, shift_json, shifts, unreadable};
-use super::projects::{self, State, Summary};
+use super::named_projects;
+use super::projects::Summary;
 use super::shifts::Shift;
 use super::{find, health, plans};
 
@@ -349,8 +350,7 @@ fn plan_link(project: &str, key: &str) -> String {
 /// # Errors
 /// The project list cannot be read.
 pub fn every_project() -> Result<Value, String> {
-    let mut ready = projects::list()?.1;
-    ready.retain(|p| p.state == State::Ready);
+    let ready = named_projects::ready()?;
     let (mut running, mut each, mut missing) = (Vec::new(), Vec::new(), Vec::new());
     for p in &ready {
         match Project::read(p) {

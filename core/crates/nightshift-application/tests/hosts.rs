@@ -5781,6 +5781,46 @@ fn a_conversations_agent_reads_what_runs_and_what_waits_with_the_apps_links() {
     assert!(ask("take_there", json!({ "link": link })).is_err());
 }
 
+#[test]
+fn an_agent_tells_two_projects_of_the_same_name_apart() {
+    use nightshift_application::app::chat::SessionTools;
+    use nightshift_application::app::look_up::LookUp;
+    let computer = Computer::new("same-name");
+    computer.install_all();
+    for folder in ["ann", "ben"] {
+        let project = computer.root.join(folder).join("harbor");
+        std::fs::create_dir_all(project.join(".nightshift")).unwrap();
+        std::fs::write(project.join(".nightshift/state-version"), "4\n").unwrap();
+        std::fs::write(project.join("Makefile"), format!("{folder}:\n\ttrue\n")).unwrap();
+        nightshift_application::app::projects::add(&project.display().to_string())
+            .expect("the project is listed");
+    }
+    let (chat, councils) = councils_on(&computer, MemoryPlans::new(COUNCIL_PLAN));
+    let tools = LookUp::new(&chat, &councils);
+    let session = probe_session(&chat);
+    let ask = |name: &str, args: Value| {
+        tools
+            .call(&session, name, args.as_object().expect("arguments"))
+            .expect("a look-up tool")
+    };
+
+    let found = ask("find", json!({ "request": "harbor" })).expect("it answers");
+    let mut titles: Vec<&str> = found["best"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|place| place["title"].as_str().unwrap())
+        .collect();
+    titles.sort_unstable();
+    assert_eq!(titles, ["harbor \u{b7} ann", "harbor \u{b7} ben"]);
+
+    // The name both have asks which one is meant; the fuller one names it.
+    let both = ask("project_commands", json!({ "project": "harbor" })).expect_err("two have it");
+    assert!(both.contains(&titles.join(", ")), "{both}");
+    let one = ask("project_commands", json!({ "project": "harbor \u{b7} ben" })).expect("one");
+    assert_eq!(one["makeTargets"], json!(["ben"]));
+}
+
 /// Six projects: one running, one with decisions, one with drafts and findings, one stopped with a
 /// message, an empty one, and one whose snag log is not text.
 fn six_projects(computer: &Computer) {
