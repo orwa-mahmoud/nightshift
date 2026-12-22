@@ -148,9 +148,7 @@
     "showLabel": "Show {{model}} in lists",
     "offerLabel": "Make {{model}} available for new choices",
     "unreported": "No longer listed by {{agent}}",
-    "search": "Find a model",
     "off": "Not listed in pickers",
-    "notFound": "No model matches.",
     "preset": "default {{model}}",
     "count_one": "{{count}} model",
     "count_other": "{{count}} models"
@@ -277,5 +275,11 @@
     "title": "What a project's shifts start from",
     "pick": "Project",
     "none": "Add a project first."
+  },
+  "scheduleAgent": {
+    "title": "Schedules",
+    "label": "The agent a schedule runs on",
+    "hint": "Used by a schedule that names no agent itself.",
+    "first": "The first installed agent that can do it"
   }
 }

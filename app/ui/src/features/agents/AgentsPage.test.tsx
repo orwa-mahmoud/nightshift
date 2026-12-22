@@ -113,7 +113,7 @@ describe("the agents screen", () => {
     agents = agents.map((entry) => (entry.host === "claude" ? { ...entry, plugin: plugin({ version: "0.55.0" }) } : entry));
     report = { ...UP_TO_DATE, plugin: { newest: "0.99.0", old: [{ host: "claude", title: "Claude Code", version: "0.55.0", updatable: true }] } };
     start();
-    expect(await screen.findByText("Update ready")).toBeInTheDocument();
+    expect(await screen.findByText("Nightshift update ready")).toBeInTheDocument();
     await userEvent.click(screen.getByText("Claude Code"));
     expect(await screen.findByText(/Version 0.99.0 is out/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Update Nightshift" }));
@@ -125,7 +125,7 @@ describe("the agents screen", () => {
     expect(within(await rowOf("Claude Code")).getByTestId("agent-connection")).toHaveTextContent("Subscription");
     expect(within(await rowOf("Codex")).getByTestId("agent-connection")).toHaveTextContent("API key");
     expect(within(await rowOf("Cursor")).getByTestId("agent-connection")).toHaveTextContent("Not connected");
-    expect(within(await rowOf("Antigravity")).getByTestId("agent-connection")).toHaveTextContent("Sign-in not visible");
+    expect(within(await rowOf("Antigravity")).getByTestId("agent-connection")).toHaveTextContent("Sign-in not checked");
     expect(within(await rowOf("Antigravity")).getByText("Not installed")).toBeInTheDocument();
   });
 
@@ -220,7 +220,7 @@ describe("the agents screen", () => {
 
   it("lists an agent's models under the connection they belong to, the ones added by hand among them", async () => {
     start();
-    expect(await within(await rowOf("Claude Code")).findByText("3 models")).toBeInTheDocument();
+    expect(await within(await rowOf("Claude Code")).findByText(/3 models/)).toBeInTheDocument();
     await userEvent.click(await screen.findByText("Claude Code"));
     const cards = await screen.findAllByTestId("agent-connection-card");
     const [signIn, , work] = cards;
@@ -252,6 +252,19 @@ describe("the agents screen", () => {
     expect(within(family).getAllByTestId("agent-model").map((row) => row.querySelector(".mantine-Badge-label")?.textContent)).toEqual(["gpt-5.3-codex", "gpt-5.3-codex-high", "gpt-5.3-codex-low"]);
   });
 
+  it("opens a long list of models on asking, and finds one in it", async () => {
+    const many = Array.from({ length: 30 }, (_, at) => model(`model-${String(at)}x`));
+    agents = agents.map((entry) => (entry.host === "claude" ? { ...entry, connections: [connection("sign-in", { models: many })] } : entry));
+    start();
+    await userEvent.click(await screen.findByText("Claude Code"));
+    const card = within(await screen.findByTestId("agent-connection-card"));
+    expect(card.queryAllByTestId("agent-model")).toHaveLength(0);
+    await userEvent.click(card.getByRole("button", { name: "30 models" }));
+    expect(card.getAllByTestId("agent-model")).toHaveLength(30);
+    await userEvent.type(card.getByRole("textbox", { name: "Find a model" }), "17x");
+    expect(card.getAllByTestId("agent-model")).toHaveLength(1);
+  });
+
   it("adds a model by hand to a connection, and shows it once the server kept it", async () => {
     start();
     await userEvent.click(await screen.findByText("Codex"));
@@ -271,8 +284,8 @@ describe("the agents screen", () => {
 
   it("tells a copy it cannot inspect, skills alone and no copy apart, and says how to check", async () => {
     start();
-    expect(await within(await rowOf("Cursor")).findByText("Can't tell")).toBeInTheDocument();
-    expect(await within(await rowOf("Codex")).findByText("Skills only")).toBeInTheDocument();
+    expect(await within(await rowOf("Cursor")).findByText("Nightshift not visible")).toBeInTheDocument();
+    expect(await within(await rowOf("Codex")).findByText("Nightshift's skills only")).toBeInTheDocument();
     expect(await within(await rowOf("Claude Code")).findByText("No Nightshift")).toBeInTheDocument();
     await userEvent.click(await screen.findByText("Cursor"));
     expect(await screen.findByText("The app cannot see whether Nightshift is installed in Cursor.")).toBeInTheDocument();
@@ -284,10 +297,11 @@ describe("the agents screen", () => {
     overview = { ...overview, runtime: { state: "missing", source: null, root: null, version: null, detail: null } };
     start();
     expect(await screen.findByTestId("runtime-notice")).toHaveTextContent("The app found no Nightshift runtime");
-    expect(await within(await rowOf("Claude Code")).findByText("Version 1.0.0")).toBeInTheDocument();
+    expect(await within(await rowOf("Claude Code")).findByText(/Version 1.0.0/)).toBeInTheDocument();
     await userEvent.click(await screen.findByText("Claude Code"));
-    expect(await screen.findByTestId("agent-sign-in")).toHaveTextContent("Signed in");
-    expect(within(await screen.findByTestId("agent-status")).getByText("/usr/local/bin/claude")).toBeInTheDocument();
+    const status = within(await screen.findByTestId("agent-status"));
+    expect(status.getByText("Claude Code is signed in.")).toBeInTheDocument();
+    expect(status.getByText("/usr/local/bin/claude")).toBeInTheDocument();
   });
 
   it("says what an agent that only chats does not offer, and still shows the rest of it", async () => {

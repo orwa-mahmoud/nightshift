@@ -1,25 +1,22 @@
 import type { AgentInfo, AgentsOverview } from "@contracts/agents";
 import { CONNECTIONS, CONNECTION_IDS, RUNTIME_STATES, SIGN_IN_STATES } from "@contracts/agents";
 import { ACTION_KINDS } from "@contracts/catalog";
-import { MODEL_ROLES } from "@contracts/settings";
-import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Autocomplete, Badge, Button, Group, Skeleton, Stack, Text } from "@mantine/core";
-import { type AgentEntry, useAgentTitle, useAgents, useModelChoices } from "@shared/agents/use-agents";
+import { NAMESPACES } from "@core/constants";
+import { Alert, Badge, Group, Skeleton, Stack, Text } from "@mantine/core";
+import { type AgentEntry, useAgentTitle, useAgents } from "@shared/agents/use-agents";
 import { useFailureText } from "@shared/api/failure";
 import { useAction } from "@shared/catalog/context";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
 import { QueryState } from "@shared/ui/QueryState";
-import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { PageHeading } from "@shared/ui/PageActions";
 import { IconRobot } from "@tabler/icons-react";
 import type { ColumnInput } from "@adapttable/mantine";
 import { useTranslation } from "react-i18next";
 import { familiesOf } from "@shared/agents/model-families";
-import { Section } from "@shared/ui/Section";
-import { installPlugin, removeKey, setScheduleDefault } from "./api";
-import { type AgentsT, Failure, installedText, PluginState, useStoreAgent } from "./parts";
+import { installPlugin, removeKey } from "./api";
+import { type AgentsT, installedText, PluginState, useStoreAgent } from "./parts";
 import { AgentDialog } from "./AgentDialog";
 import { enumOf } from "@shared/catalog/arguments";
 
@@ -78,12 +75,10 @@ const AgentCard = ({ entry }: Readonly<{ entry: AgentEntry }>) => {
         <AgentFailure entry={entry} />
       ) : (
         <Text component="div" size="sm" c="dimmed">
-          <AgentCell entry={entry}>{(agent) => installedText(t, agent)}</AgentCell>
+          <AgentCell entry={entry}>{(agent) => (agent.installed ? `${installedText(t, agent)} · ${modelsText(t, agent)}` : installedText(t, agent))}</AgentCell>
         </Text>
       )}
-      {/* An agent that is not on the computer has no Nightshift to speak of. */}
-      <AgentCell entry={entry}>{(agent) => (agent.installed ? <PluginState agent={agent} /> : null)}</AgentCell>
-      <Group justify="space-between">
+      <Group gap="xs">
         <AgentCell entry={entry}>
           {(agent) => (
             <Badge variant="light" color={CONNECTION_COLORS[agent.connection]} data-testid="agent-connection">
@@ -91,9 +86,8 @@ const AgentCard = ({ entry }: Readonly<{ entry: AgentEntry }>) => {
             </Badge>
           )}
         </AgentCell>
-        <Text size="xs" c="dimmed">
-          <AgentCell entry={entry}>{(agent) => modelsText(t, agent)}</AgentCell>
-        </Text>
+        {/* An agent that is not on the computer has no Nightshift to speak of. */}
+        {entry.query.data?.installed === true && <PluginState agent={entry.query.data} />}
       </Group>
     </Stack>
   );
@@ -158,37 +152,6 @@ const RuntimeNotice = ({ overview }: Readonly<{ overview: AgentsOverview }>) => 
         </Alert>
       )}
     </>
-  );
-};
-
-/** What a schedule that names no agent runs on: one of the agents' seats, or anything typed. */
-const ScheduleDefault = ({ overview }: Readonly<{ overview: AgentsOverview }>) => {
-  const { t } = useTranslation(NAMESPACES.agents);
-  const queryClient = useQueryClient();
-  const choices = useModelChoices({ connections: true, role: MODEL_ROLES.coordinator, keep: [overview.scheduleDefault] });
-  const [seat, setSeat] = useState(overview.scheduleDefault ?? "");
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<unknown>(null);
-  const save = () => {
-    setFailed(null);
-    setBusy(true);
-    setScheduleDefault(seat.trim() === "" ? null : seat.trim())
-      .then(
-        (saved) => queryClient.setQueryData(QUERY_KEYS.agents, saved),
-        (cause: unknown) => { setFailed(cause); },
-      )
-      .finally(() => { setBusy(false); });
-  };
-  return (
-    <Stack gap="xs">
-      <Group align="flex-end" gap="xs">
-        <Autocomplete style={{ flex: 1 }} aria-label={t("scheduleDefault.title")} placeholder={t("scheduleDefault.first")} description={t("scheduleDefault.hint")} data={choices.map((choice) => choice.value)} value={seat} onChange={setSeat} dir="ltr" />
-        <Button size="sm" variant="light" loading={busy} disabled={seat.trim() === (overview.scheduleDefault ?? "")} onClick={save}>
-          {t("scheduleDefault.save")}
-        </Button>
-      </Group>
-      {failed !== null && <Failure cause={failed} />}
-    </Stack>
   );
 };
 
@@ -298,7 +261,7 @@ export const AgentsPage = () => {
   const opened = entries.find((entry) => entry.host === openHost) ?? null;
   return (
     <Stack gap="lg">
-      <PageHeading name={t("table")} />
+      <PageHeading name={t("table")} info={t("about")} />
       {overview.data !== undefined && <RuntimeNotice overview={overview.data} />}
       <QueryState isPending={overview.isPending} error={overview.error} hasData={overview.data !== undefined} onRetry={() => void overview.refetch()}>
         <CatalogTable<AgentEntry>
@@ -311,11 +274,6 @@ export const AgentsPage = () => {
           card={agentCard}
         />
       </QueryState>
-      {overview.data !== undefined && (
-        <Section title={t("scheduleDefault.title")}>
-          <ScheduleDefault overview={overview.data} />
-        </Section>
-      )}
       <AgentDialog entry={opened} keychainAvailable={overview.data?.keychainAvailable ?? false} focusKey={focusKey} onClose={() => { setOpenHost(null); }} />
     </Stack>
   );

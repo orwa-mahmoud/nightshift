@@ -79,6 +79,7 @@ interface Listed {
 /** One connection's models: dragged or stepped into order, each shown or hidden, offered or turned off. */
 const ConnectionModels = ({ agent, connection, preferences, scope, save }: Readonly<ConnectionProps>) => {
   const { t } = useTranslation(NAMESPACES.settings);
+  const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const connectionName = useConnectionName();
   const key = modelConnectionKey(agent.host, connection.id);
   const context = contextOf(scope);
@@ -196,7 +197,7 @@ const ConnectionModels = ({ agent, connection, preferences, scope, save }: Reado
         </Group>
         {open && (
           <Stack gap="xs">
-            {models.length > SEARCHED_FROM && <TextInput size="xs" aria-label={t("models.search")} placeholder={t("models.search")} value={search} onChange={(event) => { setSearch(event.currentTarget.value); }} />}
+            {models.length > SEARCHED_FROM && <TextInput size="xs" aria-label={tAgents("models.search")} placeholder={tAgents("models.search")} value={search} onChange={(event) => { setSearch(event.currentTarget.value); }} />}
             {models.length === 0 && (
               <Text size="sm" c="dimmed">
                 {t("models.none")}
@@ -212,7 +213,7 @@ const ConnectionModels = ({ agent, connection, preferences, scope, save }: Reado
             {listed.filter((each) => !inUse(each)).map((each, at, beside) => row(each, at, beside))}
             {models.length > 0 && listed.length === 0 && (
               <Text size="sm" c="dimmed">
-                {t("models.notFound")}
+                {tAgents("models.notFound")}
               </Text>
             )}
           </Stack>

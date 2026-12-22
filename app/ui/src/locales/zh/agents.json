@@ -1,5 +1,6 @@
 {
   "table": "智能体",
+  "about": "这台电脑上可以由 Nightshift 安排工作的 AI 智能体。打开其中一个，可以登录、添加密钥、选择模型，或在其中安装 Nightshift。",
   "hosts": {
     "claude": "Claude Code",
     "codex": "Codex",
@@ -22,13 +23,13 @@
     "subscription": "订阅",
     "api-key": "API 密钥",
     "none": "未连接",
-    "unknown": "无法查看登录状态",
+    "unknown": "登录状态未确认",
     "custom": "自有连接"
   },
   "plugin": {
     "current": "Nightshift {{version}}",
-    "currentNoVersion": "已安装",
-    "old": "请更新到 {{min}} 或更高版本",
+    "currentNoVersion": "已装 Nightshift",
+    "old": "Nightshift 需要更新",
     "missing": "未装 Nightshift",
     "installedLine": "已安装 Nightshift {{version}}。",
     "oldLine": "Nightshift {{version}} 低于这个应用的要求（需要 {{min}} 或更高版本）。",
@@ -39,13 +40,13 @@
     "confirmTitle": "把 Nightshift 安装到 {{agent}}？",
     "confirmBody": "应用会运行 {{agent}} 自己的插件命令，从它的市场安装最新的 Nightshift。",
     "confirm": "安装",
-    "skillsOnly": "仅技能",
-    "unusable": "需要更新",
-    "unknown": "未知",
+    "skillsOnly": "仅有 Nightshift 技能",
+    "unusable": "Nightshift 需要更新",
+    "unknown": "看不到 Nightshift",
     "skillsOnlyLine": "{{agent}} 中只安装了 Nightshift 的技能。技能可以使用，但在安装完整插件之前，没有程序监督班次。",
-    "unusableLine": "{{agent}} 中的 Nightshift 版本过旧，无法运行班次。请在 {{agent}} 中更新。",
+    "unusableLine": "{{agent}} 中的 Nightshift 需要更新后才能运行班次。",
     "unknownLine": "应用无法确定 {{agent}} 中是否安装了 Nightshift。",
-    "behind": "有更新"
+    "behind": "Nightshift 有更新"
   },
   "steps": {
     "title": "步骤",
@@ -65,7 +66,6 @@
     "count_other": "{{count}} 个模型",
     "none": "没有列出模型",
     "ownDefault": "使用它自己的默认模型",
-    "of": "{{connection}} 的模型",
     "cannotList": "{{agent}} 无法列出自己的模型。请添加你使用的模型。",
     "add": "添加模型",
     "addHint": "{{agent}} 没有列出的模型，在 {{agent}} 接受它的地方仍然可用。",
@@ -82,25 +82,20 @@
     "forget": "清除你的设置",
     "configured": "手动添加",
     "windowOf": "{{tokens}} 个词元",
-    "isDefault": "默认"
+    "isDefault": "默认",
+    "search": "查找模型",
+    "notFound": "没有匹配的模型。"
   },
   "status": {
     "title": "在这台电脑上",
     "cli": "命令行",
-    "signIn": "登录",
-    "signedIn": {
-      "yes": "已登录",
-      "no": "未登录",
-      "unknown": "未知"
-    },
-    "runtime": "其中的 Nightshift",
     "hooks": "钩子",
     "hooksState": {
       "on": "正在运行",
       "off": "未运行",
       "unknown": "未知"
     },
-    "signedInUntil": "有效至 {{date}}",
+    "signedInUntil": "登录有效至",
     "endsSoon": "此登录即将到期，使用智能体不会延长它。请重新登录，以免班次因此停下。"
   },
   "offers": {
@@ -119,7 +114,7 @@
     }
   },
   "connections": {
-    "title": "连接",
+    "title": "连接与模型",
     "default": "默认连接",
     "defaultHint": "没有指定连接的对话、计划或定时任务使用这个连接。",
     "isDefault": "默认",
@@ -151,12 +146,6 @@
     "missing": "应用没有找到 Nightshift 运行时，因此无法读取记录，也无法控制班次。仍会显示每个智能体的命令行、登录和模型。",
     "unusable": "应用找到的 Nightshift 运行时无法运行。",
     "incompatible": "应用找到的 Nightshift 运行时版本低于应用的要求。"
-  },
-  "scheduleDefault": {
-    "title": "定时任务的默认智能体",
-    "hint": "没有指定智能体的定时任务使用什么运行：先选智能体，再按需选择模型和推理强度。留空时，使用第一个能完成任务的已安装智能体。",
-    "save": "保存",
-    "first": "第一个能完成任务的已安装智能体"
   },
   "configProblem": "无法使用你的智能体配置，因此应用按没有该配置的情况显示智能体。",
   "done": "完成",

@@ -28,6 +28,20 @@ const pluginLine = (t: AgentsT, plugin: AgentInfo["plugin"], agent: string): str
   return plugin.compatible ? t("plugin.installedLine", { version }) : t("plugin.oldLine", { version, min: PLUGIN_COMPATIBLE_FROM });
 };
 
+const HOOK_COLORS: Readonly<Record<AgentInfo["plugin"]["hooks"], string>> = { [HOOK_STATES.on]: "teal", [HOOK_STATES.off]: "gray", [HOOK_STATES.unknown]: "yellow" };
+
+const Fact = ({ label, children }: Readonly<{ label: string; children: ReactNode }>) => (
+  <Group justify="space-between" wrap="nowrap" gap="md" align="flex-start">
+    <Text size="sm" c="dimmed">
+      {label}
+    </Text>
+    <Group gap={6} justify="flex-end" style={{ minWidth: 0 }}>
+      {children}
+    </Group>
+  </Group>
+);
+
+/** Nightshift in the agent: which copy it has, what that copy needs, and whether its hooks run. */
 const PluginSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const name = agent.title;
@@ -46,10 +60,13 @@ const PluginSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
   };
 
   return (
-    <Stack gap="xs">
-      <Text size="sm">
-        {pluginLine(t, plugin, name)}
-      </Text>
+    <Stack gap="xs" data-testid="agent-nightshift">
+      <Group justify="space-between" wrap="nowrap" align="flex-start">
+        <Text size="sm">
+          {pluginLine(t, plugin, name)}
+        </Text>
+        <PluginState agent={agent} />
+      </Group>
       {behind !== undefined && (
         <Group justify="space-between" wrap="nowrap">
           <Text size="sm">{t("updates.plugin.line", { ns: NAMESPACES.common, newest: updates?.plugin.newest, version: behind.version })}</Text>
@@ -63,7 +80,6 @@ const PluginSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
         </Group>
       )}
       {behind !== undefined && !behind.updatable && <FixSteps fix={FIXES.update} host={agent.host} />}
-      {plugin.detail !== null && <Text size="sm" c="dimmed" dir="ltr">{plugin.detail}</Text>}
       {plugin.verify !== null && <Text size="sm" c="dimmed">{plugin.verify}</Text>}
       {!current && agent.installed && (plugin.installable ? (
         <Group>
@@ -87,6 +103,14 @@ const PluginSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
           <FixSteps fix={byHand} host={agent.host} />
         </>
       ))}
+      {/* The reason in the runtime's own words, for whoever helps with it. */}
+      {plugin.detail !== null && <Text size="xs" c="dimmed" dir="ltr">{plugin.detail}</Text>}
+      {(plugin.installed || plugin.hooks === HOOK_STATES.unknown) && (
+        <Fact label={t("status.hooks")}>
+          <Badge variant="light" color={HOOK_COLORS[plugin.hooks]} data-testid="agent-hooks">{t(`status.hooksState.${plugin.hooks}`)}</Badge>
+        </Fact>
+      )}
+      {plugin.installed && plugin.hooks !== HOOK_STATES.on && <FixSteps fix={FIXES.hooks} host={agent.host} hint={plugin.hooksHint} />}
       {error !== null && <StateView state={{ kind: "failed", message: error }} />}
       <Dialog opened={asking} onClose={() => { setAsking(false); }} title={t("plugin.confirmTitle", { agent: name })} centered>
         <Stack gap="md">
@@ -103,26 +127,12 @@ const PluginSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
   );
 };
 
-const HOOK_COLORS: Readonly<Record<AgentInfo["plugin"]["hooks"], string>> = { [HOOK_STATES.on]: "teal", [HOOK_STATES.off]: "gray", [HOOK_STATES.unknown]: "yellow" };
-const SIGN_IN_COLORS: Readonly<Record<AgentInfo["signedIn"], string>> = { [SIGN_IN_STATES.yes]: "teal", [SIGN_IN_STATES.no]: "orange", [SIGN_IN_STATES.unknown]: "yellow" };
-
-const Fact = ({ label, children }: Readonly<{ label: string; children: ReactNode }>) => (
-  <Group justify="space-between" wrap="nowrap" gap="md" align="flex-start">
-    <Text size="sm" c="dimmed">
-      {label}
-    </Text>
-    <Group gap={6} justify="flex-end" style={{ minWidth: 0 }}>
-      {children}
-    </Group>
-  </Group>
-);
-
 /** How long before a sign-in ends the page asks for a new one: a shift may run unattended for days. */
 const ENDS_SOON_DAYS = 5;
 
 const endsSoon = (until: string): boolean => Date.parse(until) - Date.now() < ENDS_SOON_DAYS * DAY_MS;
 
-/** The command line, the sign-in, Nightshift in the agent and its hooks: four facts, each found on its own. */
+/** The agent's command line and its sign-in: is it there, and can it be given work. */
 const StatusSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const format = useFormat();
@@ -133,10 +143,9 @@ const StatusSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
         <Text size="sm">{installedText(t, agent)}</Text>
         {agent.path !== null && <Text size="xs" c="dimmed" dir="ltr" truncate>{agent.path}</Text>}
       </Fact>
-      {agent.installed && (
-        <Fact label={t("status.signIn")}>
-          {until !== null && <Text size="xs" c={endsSoon(until) ? "orange" : "dimmed"} data-testid="sign-in-until">{t("status.signedInUntil", { date: format.dateTime(until) })}</Text>}
-          <Badge variant="light" color={SIGN_IN_COLORS[agent.signedIn]} data-testid="agent-sign-in">{t(`status.signedIn.${agent.signedIn}`)}</Badge>
+      {until !== null && (
+        <Fact label={t("status.signedInUntil")}>
+          <Text size="sm" {...(endsSoon(until) ? { c: "orange" } : {})} data-testid="sign-in-until">{format.dateTime(until)}</Text>
         </Fact>
       )}
       {agent.installed && <TryAgent agent={agent} />}
@@ -146,13 +155,6 @@ const StatusSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
           <SignInAgent agent={agent} />
         </>
       )}
-      <Fact label={t("status.runtime")}>
-        <PluginState agent={agent} />
-      </Fact>
-      <Fact label={t("status.hooks")}>
-        <Badge variant="light" color={HOOK_COLORS[agent.plugin.hooks]} data-testid="agent-hooks">{t(`status.hooksState.${agent.plugin.hooks}`)}</Badge>
-      </Fact>
-      {agent.plugin.installed && agent.plugin.hooks !== HOOK_STATES.on && <FixSteps fix={FIXES.hooks} host={agent.host} hint={agent.plugin.hooksHint} />}
     </Stack>
   );
 };
@@ -202,20 +204,20 @@ const AgentDetails = ({ agent, keychainAvailable, focusKey }: Readonly<{ agent: 
       <Section title={t("status.title")}>
         <StatusSection agent={agent} />
       </Section>
+      <Section title={t("columns.plugin")}>
+        <PluginSection agent={agent} />
+      </Section>
       <Section title={t("offers.title")}>
         <OffersSection agent={agent} />
       </Section>
       <Section title={t("connections.title")}>
         <ConnectionsSection agent={agent} keychainAvailable={keychainAvailable} focusKey={focusKey} />
       </Section>
-      <Section title={t("columns.plugin")}>
-        <PluginSection agent={agent} />
-      </Section>
     </Stack>
   );
 };
 
-/** One agent: what it needs next, its key, the Nightshift plugin in it, and its models. */
+/** One agent: what it needs next, Nightshift in it, what it can do, then its connections with their keys and models. */
 export const AgentDialog = ({ entry, keychainAvailable, focusKey, onClose }: Readonly<{ entry: AgentEntry | null; keychainAvailable: boolean; focusKey: boolean; onClose: () => void }>) => {
   const title = useAgentTitle();
   if (entry === null) return <Dialog opened={false} onClose={onClose} />;

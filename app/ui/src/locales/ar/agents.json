@@ -1,5 +1,6 @@
 {
   "table": "الوكلاء",
+  "about": "وكلاء الذكاء الاصطناعي على هذا الحاسوب الذين يستطيع Nightshift تشغيلهم. افتح أحدهم لتسجيل الدخول أو إضافة مفتاح أو اختيار نماذجه أو تثبيت Nightshift فيه.",
   "hosts": {
     "claude": "Claude Code",
     "codex": "Codex",
@@ -22,13 +23,13 @@
     "subscription": "اشتراك",
     "api-key": "مفتاح API",
     "none": "غير متصل",
-    "unknown": "حالة تسجيل الدخول غير ظاهرة",
+    "unknown": "تسجيل الدخول لم يُفحص",
     "custom": "اتصال خاص"
   },
   "plugin": {
     "current": "Nightshift {{version}}",
-    "currentNoVersion": "مثبّت",
-    "old": "يلزم الإصدار {{min}} أو أحدث",
+    "currentNoVersion": "Nightshift مثبّت",
+    "old": "Nightshift يحتاج تحديثًا",
     "missing": "بلا Nightshift",
     "installedLine": "Nightshift {{version}} مثبّت.",
     "oldLine": "إصدار Nightshift المثبّت، {{version}}، أقدم مما يحتاج إليه هذا التطبيق ({{min}} أو أحدث).",
@@ -39,13 +40,13 @@
     "confirmTitle": "تثبيت Nightshift في {{agent}}؟",
     "confirmBody": "يشغّل التطبيق أمر الإضافات في {{agent}} لتثبيت أحدث إصدار من Nightshift من متجره.",
     "confirm": "تثبيت",
-    "skillsOnly": "المهارات فقط",
-    "unusable": "يحتاج تحديثًا",
-    "unknown": "غير معروف",
+    "skillsOnly": "مهارات Nightshift فقط",
+    "unusable": "Nightshift يحتاج تحديثًا",
+    "unknown": "Nightshift غير ظاهر",
     "skillsOnlyLine": "المثبّت في {{agent}} هو مهارات Nightshift فقط. المهارات تعمل، لكن لا شيء يشرف على الوردية حتى تُثبَّت الإضافة كاملة.",
-    "unusableLine": "إصدار Nightshift في {{agent}} أقدم من أن يشغّل وردية. حدّثه من {{agent}}.",
+    "unusableLine": "لا يستطيع Nightshift في {{agent}} تشغيل الورديات حتى يُحدَّث.",
     "unknownLine": "لا يستطيع التطبيق معرفة ما إذا كان Nightshift مثبّتًا في {{agent}}.",
-    "behind": "التحديث جاهز"
+    "behind": "تحديث Nightshift جاهز"
   },
   "steps": {
     "title": "الخطوات",
@@ -70,7 +71,6 @@
     "count_other": "{{count}} نموذج",
     "none": "لا نماذج معروضة",
     "ownDefault": "يستخدم نموذجه الافتراضي",
-    "of": "نماذج {{connection}}",
     "cannotList": "لا يستطيع {{agent}} عرض قائمة نماذجه. أضف النماذج التي تستخدمها.",
     "add": "إضافة نموذج",
     "addHint": "النموذج الذي لا يعرضه {{agent}} يبقى قابلًا للاستخدام حيثما يقبله {{agent}}.",
@@ -87,25 +87,20 @@
     "forget": "حذف إعداداتك",
     "configured": "مُضاف يدويًا",
     "windowOf": "{{tokens}} من الرموز",
-    "isDefault": "افتراضي"
+    "isDefault": "افتراضي",
+    "search": "ابحث عن نموذج",
+    "notFound": "لا يوجد نموذج مطابق."
   },
   "status": {
     "title": "على هذا الحاسوب",
     "cli": "سطر الأوامر",
-    "signIn": "تسجيل الدخول",
-    "signedIn": {
-      "yes": "مسجّل الدخول",
-      "no": "غير مسجّل الدخول",
-      "unknown": "غير معروف"
-    },
-    "runtime": "Nightshift فيه",
     "hooks": "الخطافات",
     "hooksState": {
       "on": "تعمل",
       "off": "لا تعمل",
       "unknown": "غير معروف"
     },
-    "signedInUntil": "حتى {{date}}",
+    "signedInUntil": "تسجيل الدخول سارٍ حتى",
     "endsSoon": "ينتهي تسجيل الدخول هذا قريبًا، واستخدام الوكيل لا يمدّده. سجّل الدخول مجددًا حتى لا تتوقف وردية بسببه."
   },
   "offers": {
@@ -124,7 +119,7 @@
     }
   },
   "connections": {
-    "title": "الاتصالات",
+    "title": "الاتصالات والنماذج",
     "default": "الاتصال الافتراضي",
     "defaultHint": "تستخدمه كل محادثة أو خطة أو جدول لا يحدد اتصالًا.",
     "isDefault": "افتراضي",
@@ -156,12 +151,6 @@
     "missing": "لم يجد التطبيق برنامج تشغيل Nightshift، فلا يستطيع قراءة السجلات ولا توجيه الورديات. وما زال يعرض سطر أوامر كل وكيل وتسجيل دخوله ونماذجه.",
     "unusable": "عثر التطبيق على برنامج تشغيل Nightshift، لكنه لا يعمل.",
     "incompatible": "برنامج تشغيل Nightshift الذي عثر عليه التطبيق أقدم مما يحتاج إليه."
-  },
-  "scheduleDefault": {
-    "title": "الوكيل الافتراضي للجداول",
-    "hint": "ما يعمل به الجدول الذي لا يحدد وكيلًا: وكيل، ثم نموذج وجهد إن اخترتهما. إن تُرك فارغًا، استُخدم أول وكيل مثبّت يستطيع تنفيذ ما يطلبه الجدول.",
-    "save": "حفظ",
-    "first": "أول وكيل مثبّت يمكنه ذلك"
   },
   "configProblem": "لا يمكن استخدام ملف إعدادات وكلائك، فيعرض التطبيق الوكلاء من دونه.",
   "done": "تم",

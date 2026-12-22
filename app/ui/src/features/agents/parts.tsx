@@ -1,5 +1,5 @@
 import type { AgentInfo, AgentRefusal } from "@contracts/agents";
-import { AGENT_REFUSALS, PLUGIN_COMPATIBLE_FROM, PLUGIN_STATES } from "@contracts/agents";
+import { AGENT_REFUSALS, PLUGIN_STATES } from "@contracts/agents";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Badge, Stack, Title } from "@mantine/core";
 import { ApiError } from "@shared/api/client";
@@ -47,7 +47,7 @@ export const PluginState = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
   if (plugin.state === PLUGIN_STATES.unusable) return <Badge variant="light" color="orange">{t("plugin.unusable")}</Badge>;
   if (plugin.state === PLUGIN_STATES.unknown) return <Badge variant="light" color="yellow">{t("plugin.unknown")}</Badge>;
   if (!plugin.installed) return <Badge variant="light" color="gray">{t("plugin.missing")}</Badge>;
-  if (!plugin.compatible) return <Badge variant="light" color="orange">{t("plugin.old", { min: PLUGIN_COMPATIBLE_FROM })}</Badge>;
+  if (!plugin.compatible) return <Badge variant="light" color="orange">{t("plugin.old")}</Badge>;
   if (behind) return <Badge variant="light" color="orange">{t("plugin.behind")}</Badge>;
   return (
     <Badge variant="light" color="teal">

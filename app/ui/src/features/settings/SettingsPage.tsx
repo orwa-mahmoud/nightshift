@@ -36,6 +36,7 @@ import { TextScaleSlider } from "./TextScaleSlider";
 import { VoiceSection } from "./VoiceSection";
 import { ProjectSettings } from "./ProjectSettings";
 import { ReviewSection } from "./ReviewSection";
+import { ScheduleAgentSection } from "./ScheduleAgentSection";
 import { ContextSection } from "./ContextSection";
 import { AttachmentsSection } from "./AttachmentsSection";
 import { AskBeforeSection } from "./AskBeforeSection";
@@ -228,6 +229,7 @@ export const SettingsPage = () => {
       <>
         <ProjectSettings />
         <ReviewSection commentKind={current.commentKind} />
+        <ScheduleAgentSection />
       </>
     ),
     [GROUPS.chat]: (

@@ -148,9 +148,7 @@
     "showLabel": "在列表中显示 {{model}}",
     "offerLabel": "让 {{model}} 可供新的选择",
     "unreported": "{{agent}} 不再列出",
-    "search": "查找模型",
     "off": "不在选择列表中显示",
-    "notFound": "没有匹配的模型。",
     "preset": "默认 {{model}}",
     "count_other": "{{count}} 个模型"
   },
@@ -276,5 +274,11 @@
     "title": "项目班次的起始设置",
     "pick": "项目",
     "none": "请先添加项目。"
+  },
+  "scheduleAgent": {
+    "title": "定时任务",
+    "label": "定时任务使用的智能体",
+    "hint": "用于没有指定智能体的定时任务。",
+    "first": "第一个能完成任务的已安装智能体"
   }
 }
