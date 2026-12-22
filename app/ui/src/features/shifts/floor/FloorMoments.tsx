@@ -1,7 +1,8 @@
+import type { LeaveReason } from "@contracts/timeline";
 import { NAMESPACES } from "@core/constants";
 import { Box, ScrollArea, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useFormat } from "@shared/format";
-import { type Icon, IconAlertTriangle, IconArrowBackUp, IconCheck, IconEye, IconGitMerge, IconPencil, IconPlayerPause, IconPlayerPlay, IconRubberStamp, IconThumbUp, IconTrophy, IconUserMinus, IconX } from "@tabler/icons-react";
+import { type Icon, IconAlertTriangle, IconArrowBackUp, IconCheck, IconEye, IconGitMerge, IconHourglass, IconPencil, IconPlayerPause, IconPlayerPlay, IconRubberStamp, IconThumbUp, IconTrophy, IconUserMinus, IconX } from "@tabler/icons-react";
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { byDay, MOMENT_MARKS } from "../moments";
@@ -30,10 +31,24 @@ const STEP_MARKS: Readonly<Record<StepWord, Mark>> = {
   recommended: { colour: "violet", icon: IconThumbUp },
   verdict: { colour: "yellow", icon: IconTrophy },
 };
+/** An agent that left its item before it was done, by why it left. */
+const LEFT_MARKS: Readonly<Record<LeaveReason, Mark>> = {
+  crashed: { colour: "red", icon: IconAlertTriangle },
+  stuck: { colour: "orange", icon: IconAlertTriangle },
+  "out-of-usage": { colour: "yellow", icon: IconHourglass },
+  "signed-out": { colour: "orange", icon: IconUserMinus },
+  "taken-off": { colour: "gray", icon: IconUserMinus },
+};
+/** One that failed and gave no reason. */
+const FAILED_MARK: Mark = { colour: "red", icon: IconX };
 const PAUSE_MARKS: Readonly<Record<"paused" | "resumed", Mark>> = { paused: { colour: "gray", icon: IconPlayerPause }, resumed: { colour: "blue", icon: IconPlayerPlay } };
 
 export const markOf = (line: StoryLine): Mark => {
-  if (line.kind === "moment") return MOMENT_MARKS[line.event.kind];
+  if (line.kind === "moment") {
+    const { kind, left, failed } = line.event;
+    if (left !== null) return LEFT_MARKS[left];
+    return failed ? FAILED_MARK : MOMENT_MARKS[kind];
+  }
   return line.kind === "step" ? STEP_MARKS[line.word] : PAUSE_MARKS[line.kind];
 };
 
