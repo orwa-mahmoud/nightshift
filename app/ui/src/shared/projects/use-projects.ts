@@ -19,6 +19,14 @@ export const readyProjects = (response: ProjectsResponse | undefined): ProjectSu
 /** The project `projectId` names, by its own id or by that of another of its folders, from a read of the list; undefined while it is read or when no project has that id. */
 export const projectById = (response: ProjectsResponse | undefined, projectId: string): ProjectSummary | undefined => response?.projects.find((project) => project.id === projectId || project.otherIds?.includes(projectId));
 
+/** The project an action's `projectId` names, from a read of the list; an id no project has is refused with the ones there are. */
+export const requiredProject = (response: ProjectsResponse, projectId: string): ProjectSummary => {
+  const project = projectById(response, projectId);
+  if (project !== undefined) return project;
+  const listed = response.projects.map(({ id, name }) => `${id} (${name})`).join(", ");
+  throw new Error(`no project has the id ${projectId}; ${listed === "" ? "no project is on the list" : `the projects are ${listed}`}`);
+};
+
 /** Whether `projectId` names a project that is not on the person's list, such as one they took off it; false while the list is read, and when it could not be. */
 export const useIsOffList = (projectId: string | null): boolean => {
   const projects = useProjects().data;

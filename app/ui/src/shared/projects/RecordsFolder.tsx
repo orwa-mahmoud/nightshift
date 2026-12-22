@@ -7,7 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useCallback, useContext, useState } from "react";
 import { acceptLink, changeRecords, previewRecords, type RecordsChange, type RecordsStart, refreshRecords } from "./records";
 import { RecordsFolderDialog } from "./RecordsFolderDialog";
-import { projectById, projectsQuery, recordsOf, useProjects } from "./use-projects";
+import { projectById, projectsQuery, recordsOf, requiredProject, useProjects } from "./use-projects";
 
 const WAYS: readonly RecordsWay[] = Object.values(RECORDS_WAYS);
 const isWay = (value: unknown): value is RecordsWay => (WAYS as readonly unknown[]).includes(value);
@@ -50,8 +50,7 @@ export const RecordsFolder = ({ children }: Readonly<{ children: ReactNode }>) =
       },
       isAvailable: () => told.length > 0,
       run: async (args) => {
-        const asked = projectById(await queryClient.query({ ...projectsQuery, staleTime: 0 }), textArgument(args.projectId));
-        if (asked === undefined) throw new Error(`no project has the id ${textArgument(args.projectId)}`);
+        const asked = requiredProject(await queryClient.query({ ...projectsQuery, staleTime: 0 }), textArgument(args.projectId));
         const { state, records } = asked;
         return args.way === undefined ? { state, records } : { state, records, preview: await previewRecords(asked.id, changeOf(args)) };
       },
