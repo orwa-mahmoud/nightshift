@@ -1,9 +1,10 @@
-import { ACTION_KINDS } from "@contracts/catalog";
+import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { DecisionsPanel } from "@features/decisions/DecisionsPanel";
 import { DraftsPanel } from "@features/drafts/DraftsPanel";
 import { CATALOGS_PAGE_PATHS } from "@features/catalogs/paths";
 import { FindingsPanel } from "@features/findings/FindingsPanel";
 import { HealthPanel } from "@features/health/HealthPanel";
+import { readProjectComputerUse } from "@features/history/api";
 import { HistoryCleanup } from "@features/history/HistoryCleanup";
 import { HistoryPanel } from "@features/history/HistoryPanel";
 import { PlansPanel } from "@features/plans/PlansPanel";
@@ -17,7 +18,7 @@ import { useChatPanel } from "@shared/chat/panel";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
 import { InPageBar, PageAction, PageHeading } from "@shared/ui/PageActions";
-import { FORMER_CATALOGS_TAB, isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, projectSetUpPath, projectTabPath, PROJECTS_LIST_PATH, SETTING_PARAM, type ProjectTab } from "@shared/project-tabs";
+import { FORMER_CATALOGS_TAB, isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, projectComputerPath, projectSetUpPath, projectTabPath, PROJECTS_LIST_PATH, SETTING_PARAM, type ProjectTab } from "@shared/project-tabs";
 import { IconAdjustments, IconArchive, IconBug, IconStethoscope, IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus, IconNotes } from "@tabler/icons-react";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { Section } from "@shared/ui/Section";
@@ -28,7 +29,7 @@ import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, Navigate, useParams, useSearchParams } from "react-router";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 import { PROJECT_STATES } from "@contracts/projects";
 import { OlderProject } from "@shared/projects/OlderProject";
 import { projectById, useProjects } from "@shared/projects/use-projects";
@@ -62,10 +63,17 @@ const SettingsDamaged = ({ projectId }: Readonly<{ projectId: string }>) => {
   );
 };
 
+/** A project's history, which follows what its shifts use of the computer for as long as one is running. */
+const ProjectHistory = ({ projectId }: Readonly<{ projectId: string }>) => {
+  const now = useProjectsNow().of(projectId);
+  return <HistoryPanel projectId={projectId} running={now !== undefined && now.running.length > 0} />;
+};
+
 /** One project: its shifts, plans, drafts, decisions, open findings, archive, history, health and settings, one view at a time; its catalogs have a page of their own. */
 export const ProjectPage = () => {
   const { t } = useTranslation();
   const { projectId = "" } = useParams();
+  const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
   const requested = search.get(PROJECT_TAB_PARAM);
   const tab: ProjectTab = isProjectTab(requested) ? requested : "shifts";
@@ -124,6 +132,26 @@ export const ProjectPage = () => {
       run: (args) => { show(args.tab as ProjectTab); },
     }),
     [setSearch],
+  );
+
+  const ready = project?.state === PROJECT_STATES.ready;
+  useAction(
+    () => ({
+      descriptor: {
+        key: "project.computer-use",
+        kind: ACTION_KINDS.navigate,
+        description: "Show what the open project uses of the computer: its running shifts together now, the disk of all its shifts, and each shift's highest figures. Memory and disk are in bytes, processor is cores in use, times are in epoch milliseconds. A figure that could not be read is null.",
+        arguments: NO_ARGUMENTS,
+      },
+      isAvailable: () => ready,
+      run: async () => {
+        const use = await readProjectComputerUse(projectId);
+        if (use === null) throw new Error("this core does not tell what a project uses of the computer; update Nightshift");
+        await navigate(projectComputerPath(projectId));
+        return use;
+      },
+    }),
+    [ready, projectId, navigate],
   );
 
   const heading = project !== undefined && (
@@ -200,7 +228,7 @@ export const ProjectPage = () => {
               <HistoryCleanup projectId={projectId} />
             </>
           )}
-          {tab === "history" && <HistoryPanel projectId={projectId} />}
+          {tab === "history" && <ProjectHistory projectId={projectId} />}
           {tab === "health" && <HealthPanel projectId={projectId} />}
           {tab === "settings" && (
             <Section title={t("project.tabs.settings")}>
