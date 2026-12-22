@@ -2,7 +2,7 @@ import { CHARACTER_PATHS, type CharactersResponse } from "@contracts/characters"
 import type { Assignment, NamedCharacter, Seat } from "@contracts/plans";
 import { NO_CHARACTER } from "@contracts/plans";
 import { getJson } from "@shared/api/client";
-import { isRecord } from "@shared/catalog/arguments";
+import { isRecord, noneNamed, titled } from "@shared/catalog/arguments";
 import { onSeat, seatSaid } from "./assignments/said";
 import { seatOfChoice } from "./api";
 
@@ -32,7 +32,7 @@ const characterGiven = async (value: unknown): Promise<NamedCharacter | typeof N
   if (isRecord(value) && typeof value.id === "string" && typeof value.name === "string") return { id: value.id, name: value.name };
   const { characters } = await getJson<CharactersResponse>(CHARACTER_PATHS.characters);
   const found = characters.find((character) => character.id === id);
-  if (found === undefined) throw new Error(`no character has the id ${String(id)}; the characters are ${JSON.stringify(characters.filter((each) => !each.retired).map(({ id: one, name }) => ({ id: one, name })))}`);
+  if (found === undefined) throw noneNamed("character", String(id), characters.filter((each) => !each.retired).map((each) => titled(each.id, each.name)));
   return { id: found.id, name: found.name };
 };
 

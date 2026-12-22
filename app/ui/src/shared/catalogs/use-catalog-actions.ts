@@ -1,7 +1,7 @@
 import { ACTION_KINDS } from "@contracts/catalog";
 import type { Catalog, CatalogChange } from "@contracts/catalogs";
 import { CATALOG_ACTIONS } from "@contracts/catalogs";
-import { enumOf, projectIdField, textArgument } from "@shared/catalog/arguments";
+import { enumOf, noneNamed, projectIdField, textArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useQueryClient } from "@tanstack/react-query";
 import { NEW_PLAN_ARGUMENT, planMeant } from "../plans/plan-argument";
@@ -24,7 +24,7 @@ export const useCatalogActions = (place: CatalogPlace, catalogs: readonly Catalo
   /** Refuses a key the catalog `name` holds nothing at, saying which it holds. */
   const holding = (name: string, key: string): void => {
     const found = catalogs.find((catalog) => catalog.name === name);
-    if (found === undefined) throw new Error(`there is no catalog ${name}; there are ${names.join(", ")}`);
+    if (found === undefined) throw noneNamed("catalog", name, names);
     const held = [...found.entries.map((entry) => entry.key), ...found.groups.map((group) => group.key), ...found.problems.flatMap((problem) => problem.key ?? [])];
     if (!held.includes(key)) throw new Error(`the ${name} catalog holds nothing at ${key}; it holds ${held.length === 0 ? "nothing yet" : held.join(", ")}`);
   };
@@ -41,7 +41,7 @@ export const useCatalogActions = (place: CatalogPlace, catalogs: readonly Catalo
       isAvailable: () => names.length > 0,
       run: (args) => {
         const found = catalogs.find((catalog) => catalog.name === args.catalog);
-        if (found === undefined) throw new Error(`no catalog ${String(args.catalog)}`);
+        if (found === undefined) throw noneNamed("catalog", String(args.catalog), names);
         return {
           entries: found.entries.map((entry) => ({ key: entry.key, title: entry.title, description: entry.description, source: entry.source, hiddenFor: entry.hiddenFor })),
           folders: found.groups.map((group) => ({ key: group.key, title: group.title, heldBy: group.heldBy })),

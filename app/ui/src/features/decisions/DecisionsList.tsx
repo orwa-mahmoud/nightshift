@@ -34,7 +34,7 @@ import { OneByOne } from "./OneByOne";
 import { Saved } from "./Saved";
 import styles from "./decisions.module.css";
 import { ALL_STATES, type DecisionFilters, FILTER_PARAMS, type Group as Grouping, GROUPS, leavesSomeOut, ORDERS, SORTS, STATE_CHOICES, useDecisionFilters } from "./filters";
-import { enumOf } from "@shared/catalog/arguments";
+import { enumOf, noneNamed, titled } from "@shared/catalog/arguments";
 
 const sorted = (values: Iterable<string>): string[] => [...new Set(values)].filter((value) => value !== "").sort((left, right) => left.localeCompare(right));
 
@@ -63,8 +63,7 @@ const choiceMeant = (choices: readonly Choice[], said: string, what: string): st
   if (sought === "") return "";
   const found = choices.find((choice) => choice.value === said) ?? choices.find((choice) => choice.label.toLowerCase() === sought);
   if (found !== undefined) return found.value;
-  const there = choices.length === 0 ? "no decision here names one" : `there are ${choices.map((choice) => (choice.label === choice.value ? choice.label : `${choice.value} (${choice.label})`)).join(", ")}`;
-  throw new Error(`no ${what} is called ${said}; ${there}`);
+  throw noneNamed(what, said, choices.map((choice) => titled(choice.value, choice.label)));
 };
 
 /** The keys of the labels a call names between commas; the mark for "not set" stands for the decisions that carry none. */

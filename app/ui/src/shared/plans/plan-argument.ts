@@ -1,4 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { noneNamed } from "../catalog/arguments";
 import { readAlike } from "./plan-name";
 import { plansQuery } from "./use-plans";
 
@@ -15,6 +16,7 @@ export const planMeant = async (client: QueryClient, projectId: string, said: st
   const { plans } = await client.query({ ...plansQuery(projectId), staleTime: 0 });
   const found = plans.find((plan) => readAlike(plan.name, name)) ?? plans.find((plan) => plan.key === name);
   if (found !== undefined) return found.name;
-  const waiting = plans.length === 0 ? "no plan waits" : `the plans that wait are ${plans.map((plan) => plan.name).join(", ")}`;
-  throw new Error(`${name === "" ? "the plan needs a name" : `no waiting plan is called ${name}`}; ${waiting}. To start a new one, give its name with newPlan`);
+  if (name === "") throw new Error("the plan needs a name");
+  const { message } = noneNamed("waiting plan", name, plans.map((plan) => plan.name));
+  throw new Error(`${message}. To start a new one, give its name with newPlan`);
 };

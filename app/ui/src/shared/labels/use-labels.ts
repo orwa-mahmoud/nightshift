@@ -5,6 +5,7 @@ import { queryOptions, useQueries } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import { getJson } from "../api/client";
 import { fillPath } from "../api/paths";
+import { noneNamed } from "../catalog/arguments";
 
 const NONE: LabelsResponse = { priorities: [], tags: [] };
 
@@ -29,7 +30,7 @@ export const labelsQuery = (projectId: string) => queryOptions({ queryKey: QUERY
 export const labelKeyOf = (labels: readonly Label[], said: string, what: string, carried: readonly (string | null)[] = []): string => {
   if (said === "" || carried.includes(said)) return said;
   const found = labels.find((label) => [label.key, label.name].some((word) => word.toLowerCase() === said.trim().toLowerCase()));
-  if (found === undefined) throw new Error(`no ${what} is called ${said}; there are ${labels.map((label) => label.name).join(", ")}`);
+  if (found === undefined) throw noneNamed(what, said, labels.map((label) => label.name));
   return found.key;
 };
 

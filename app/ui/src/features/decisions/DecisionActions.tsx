@@ -5,7 +5,7 @@ import type { DecisionResponse } from "@contracts/plans";
 import { DECISION_STATES, PLAN_PATHS } from "@contracts/plans";
 import { sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
-import { projectIdField, requiredTextArgument, textArgument, textListArgument } from "@shared/catalog/arguments";
+import { noneNamed, projectIdField, requiredTextArgument, textArgument, textListArgument, titled } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { type Answer, answerDecision, type AnswerFields, ANSWERS, decisionKey, isListed, type ProjectDecision } from "@shared/decisions/answer";
 import { LABEL_ACTION } from "@shared/decisions/DecisionLabels";
@@ -63,7 +63,7 @@ const wantedOf = async (client: QueryClient, decisions: readonly ProjectDecision
   const isNamed = (decision: ProjectDecision, name: string) => decision.id === name || decisionKey(decision) === name;
   // One answered since is passed by; a name no decision has is a mistake, and says which wait.
   const unknown = named.filter((name) => !decisions.some((decision) => isNamed(decision, name)));
-  if (unknown.length > 0) throw new Error(`no decision has the id ${unknown.join(", ")}; ${open.length === 0 ? "none is open" : `the open ones are ${open.map((decision) => `${decision.id} (${decisionTitle(decision)})`).join(", ")}`}`);
+  if (unknown.length > 0) throw noneNamed("open decision", unknown.join(", "), open.map((decision) => titled(decision.id, decisionTitle(decision))));
   if (named.length > 0) return named.flatMap((name) => open.filter((decision) => isNamed(decision, name)));
   const held = new Set(walkNow()?.order);
   const waiting = open.filter((decision) => !decision.archived || held.has(decisionKey(decision)));

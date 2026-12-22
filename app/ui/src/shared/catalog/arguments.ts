@@ -12,6 +12,13 @@ export const projectIdField = (only?: string) => ({ type: "string" as const, ...
 /** Whether an argument is an object of named fields, the shape a call's nested argument takes. */
 export const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
+/** A thing an agent names by its id, with the title a person knows it by. */
+export const titled = (id: string, title: string): string => (id === title ? id : `${id} (${title})`);
+
+/** What a call that names what is not there is refused with: the ones there are, so the next call can name one. */
+export const noneNamed = (one: string, said: string, there: readonly string[]): Error =>
+  new Error(`there is no ${one} named ${said}; there ${there.length === 0 ? "are none yet" : `are ${there.join(", ")}`}`);
+
 /** A text argument that must be there and not be empty, read loudly. */
 export const requiredTextArgument = (args: Readonly<Record<string, unknown>>, name: string): string => {
   const value = args[name];

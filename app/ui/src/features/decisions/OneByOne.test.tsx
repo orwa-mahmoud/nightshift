@@ -138,7 +138,7 @@ describe("going through decisions one by one", () => {
     const refused = async (key: string, args: Record<string, unknown>) => (await catalog.execute({ key, args, idempotencyKey: `refused-${key}` }, AGENT)).detail;
     expect(await refused(WALK_ACTIONS.start, { projectId: "p1", decisionIds: ["b2", "bell"] })).toContain("b2 (Bell)");
     await say(WALK_ACTIONS.start, { projectId: "p1" });
-    expect(await refused(WALK_ACTIONS.fill, { decisionId: "b2", answer: "follow-up", plan: "Evning work" })).toContain("no waiting plan is called Evning work");
+    expect(await refused(WALK_ACTIONS.fill, { decisionId: "b2", answer: "follow-up", plan: "Evning work" })).toContain("there is no waiting plan named Evning work");
     expect(await say(WALK_ACTIONS.fill, { decisionId: "b2", answer: "follow-up", plan: "Evening work", newPlan: true })).toMatchObject({ form: { plan: "Evening work" } });
   });
 

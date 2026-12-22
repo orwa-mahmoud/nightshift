@@ -4,6 +4,7 @@ import type { ProjectSummary } from "@contracts/projects";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
+import { noneNamed, titled } from "@shared/catalog/arguments";
 import type { ProjectDecision } from "@shared/decisions/answer";
 import { projectsQuery, readyProjects, useProjects } from "@shared/projects/use-projects";
 import { type QueryClient, queryOptions, useQueries } from "@tanstack/react-query";
@@ -50,8 +51,9 @@ export const useProjectDecisions = (projectId: string | undefined, filters: Deci
 
 /** Every decision as its record stands now, in one project or, with none named, in all of them: what an action works from on any page. */
 export const readDecisions = async (client: QueryClient, projectId: string): Promise<ProjectDecision[]> => {
-  const projects = readyProjects(await client.query(projectsQuery)).filter((project) => projectId === "" || project.id === projectId);
-  if (projectId !== "" && projects.length === 0) throw new Error(`no project has the id ${projectId}`);
+  const ready = readyProjects(await client.query(projectsQuery));
+  const projects = ready.filter((project) => projectId === "" || project.id === projectId);
+  if (projectId !== "" && projects.length === 0) throw noneNamed("project", projectId, ready.map((project) => titled(project.id, project.name)));
   const lists = await Promise.all(projects.map(async (project) => ofProject(project, await client.query({ ...projectDecisionsQuery(project.id, EVERY_DECISION_QUERY), staleTime: 0 }))));
   return lists.flat();
 };
