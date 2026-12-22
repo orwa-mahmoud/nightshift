@@ -2,22 +2,18 @@ import { HTTP_STATUS } from "@contracts/api";
 import type { AgentInfo } from "@contracts/agents";
 import type { ChangeSessionRequest, ChatSessionSummary, SessionPurpose, StartSessionRequest, TranscriptEntry } from "@contracts/chat";
 import { ATTACHMENT_KINDS, CHAT_PATHS, RECORD_ATTACHMENTS, SESSION_PURPOSES, SESSION_STATES } from "@contracts/chat";
-import { AGENT_ROLES } from "@contracts/shifts";
 import { DEFAULT_SHOW_TOOL_CALLS } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { leftToRight } from "@core/direction";
-import { Alert, Anchor, Button, Group, Loader, ScrollArea, Select, Stack, Text } from "@mantine/core";
+import { Alert, Button, Group, Loader, ScrollArea, Stack, Text } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
 import { NoAgentWords } from "@shared/agents/SeatFields";
-import { connectionOf, readyHost, useAgentTitle, useAgents } from "@shared/agents/use-agents";
+import { type AgentEntry, connectionOf, readyHost, useAgentTitle, useAgents } from "@shared/agents/use-agents";
 import { ApiError, sendJson } from "@shared/api/client";
 import { reportUnexplained, useFailureText } from "@shared/api/failure";
-import { useProjectShifts } from "@shared/decisions/ask-owner";
 import { useFormat } from "@shared/format";
 import { EffectiveCharacterTag, usePlainView } from "@shared/characters/characters";
 import { useIsOffList } from "@shared/projects/use-projects";
 import { useAskBefore, useSettings } from "@shared/settings/use-settings";
-import { isOver } from "@shared/shifts/standing";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
@@ -42,11 +38,12 @@ import { useLiveSession } from "./use-live-session";
 import { withKeys } from "@shared/ui/keys";
 import { readKeyOf, useAutoRead } from "./voice/ReadAloud";
 import { type Attached, Composer, NOTHING_ATTACHED } from "./Composer";
-import { type Chosen, destinationConnection, destinationModel, nextChosen, shiftFor, startingChoice } from "./session-choice";
+import { type Chosen, destinationConnection, destinationModel, nextChosen, startingChoice } from "./session-choice";
 import { SeatPicker } from "./SeatPicker";
 import { AskMode } from "./AskMode";
 import { onSession } from "./on-session";
 import { useSessionActions } from "./use-session-actions";
+import { useShiftChoice } from "./use-shift-choice";
 import { ChatHeader } from "./ChatHeader";
 import { ChatOptions } from "./ChatOptions";
 import classes from "./chat.module.css";
@@ -78,6 +75,14 @@ const ownWindowOf = (agents: readonly AgentInfo[], host: string | null, connecti
   const agent = agents.find((candidate) => candidate.host === host);
   const connection = agent === undefined ? undefined : connectionOf(agent, connectionId);
   return connection?.models.find((model) => model.id === modelId)?.contextWindow ?? null;
+};
+
+/** Why a new conversation has no agent to run on; null once there is one, or while the agents have not all answered. */
+const agentMissing = (host: string | null, sessions: Readonly<{ isPending: boolean; isError: boolean }>, readings: readonly AgentEntry[]): ReactNode => {
+  if (host === null) return <NoAgentWords reading={sessions.isPending} unread={sessions.isError} />;
+  const answered = readings.flatMap(({ query }) => (query.data === undefined ? [] : [query.data]));
+  const haveAnswered = answered.length > 0 && answered.length === readings.length;
+  return haveAnswered && !answered.some((agent) => agent.installed && agent.capabilities.chat) ? <NoAgentWords reading={false} unread={false} /> : null;
 };
 
 /** What a new conversation starts on, naming only what was chosen for it. */
@@ -207,12 +212,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const [error, setError] = useState<string | null>(null);
   /** What the message being written answers and quotes. */
   const [attached, setAttached] = useState<Attached>(NOTHING_ATTACHED);
-  // A shift session is about one shift. A project alone does not say which, so with several going the person picks.
-  const choosesShift = sessionId === null && purpose === SESSION_PURPOSES.shift && shiftId === undefined;
-  const projectShifts = useProjectShifts(choosesShift ? (projectId ?? null) : null);
-  const going = (projectShifts.data?.shifts ?? []).filter((shift) => shift.role === AGENT_ROLES.coordinator && !isOver(shift));
-  const [pickedShift, setPickedShift] = useState<string | null>(null);
-  const forShift = shiftFor(shiftId, going, pickedShift);
+  const { forShift, field: shiftField, missing: shiftMissing } = useShiftChoice({ sessionId, purpose, projectId, shiftId });
   const follow = useFollowEnd(sessionId);
   const session = detail.data?.session ?? null;
   const { entries: readings, agents } = useAgents();
@@ -493,30 +493,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     );
   };
   const reading = unread();
-  /** Why a new conversation has no agent to run on; null once there is one, or while the agents have not all answered. */
-  const withoutAgent = (): ReactNode => {
-    if (sessionId !== null) return null;
-    if (host === null) return <NoAgentWords reading={sessions.isPending} unread={sessions.isError} />;
-    const haveAnswered = readings.length > 0 && readings.every(({ query }) => query.data !== undefined);
-    return haveAnswered && !agents.some((agent) => agent.installed && agent.capabilities.chat) ? <NoAgentWords reading={false} unread={false} /> : null;
-  };
-  /** Why a new conversation about a shift has none to be about yet; null once it has. */
-  const withoutShift = (): ReactNode => {
-    if (!choosesShift || forShift !== null) return null;
-    if (projectShifts.isLoading) return t("shift.loading");
-    if (projectShifts.data === undefined && projectShifts.isError) {
-      return (
-        <>
-          {t("shift.failed")}{" "}
-          <Anchor component="button" type="button" inherit onClick={() => void projectShifts.refetch()}>
-            {tCommon("actions.retry")}
-          </Anchor>
-        </>
-      );
-    }
-    return going.length === 0 ? t("shift.none") : t("shift.pickFirst");
-  };
-  const blocked = withoutAgent() ?? withoutShift();
+  const blocked = (sessionId === null ? agentMissing(host, sessions, readings) : null) ?? shiftMissing;
   /** What the person can do with one turn. */
   const turnActions: ThreadActions = {
     onQuote: (text) => { setAttached((current) => ({ ...current, quotes: [...current.quotes, text] })); },
@@ -569,17 +546,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
         {follow.away && <ToEnd isWaitedFor={waits > 0} onClick={follow.toEnd} />}
       </div>
       <Stack gap="xs" className={classes.column}>
-        {choosesShift && going.length > 1 && (
-          <Select
-            size="xs"
-            label={t("shift.pick")}
-            data={going.map((shift) => ({ value: shift.id, label: shift.title === "" ? leftToRight(shift.id) : shift.title }))}
-            value={forShift}
-            onChange={setPickedShift}
-            allowDeselect={false}
-            data-testid="chat-shift-pick"
-          />
-        )}
+        {shiftField}
         {error !== null && <StateView state={{ kind: "failed", message: error }} />}
         {sessionId !== null && queue !== null && <QueueLine key={sessionId} sessionId={sessionId} queue={queue} events={events} />}
         {startsFresh && (
