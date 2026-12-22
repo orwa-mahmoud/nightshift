@@ -11,7 +11,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "normalize-output: unknown format: nope\n"
+    "text": "normalize-output: there is no format named nope; formats: eslint-json, tsc, coverage-summary, sarif, npm-audit, junit, lcov\n"
   },
   "code": 1,
   "changes": []

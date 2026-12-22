@@ -5,8 +5,9 @@ use std::fs;
 use std::io::Write as _;
 use std::path::PathBuf;
 
+use nightshift_domain::fits::ITEM;
 use nightshift_domain::morning_read::gate_commands;
-use nightshift_domain::punch::{gates_block, item_text};
+use nightshift_domain::punch::{gates_block, item_text, items};
 use nightshift_domain::shift_choices::Checks;
 use nightshift_infra::pulse::checks::checks_of;
 use nightshift_infra::site::Site;
@@ -102,7 +103,7 @@ pub fn run(args: &[String]) -> u8 {
         return 1;
     }
     if let Some(label) = missing {
-        eprintln!("punch-list: no item {label} in {}", punch.display());
+        eprintln!("punch-list: {}", ITEM.refusal(&label, items(&text)));
         return 2;
     }
     0

@@ -35,9 +35,13 @@ pub struct Item {
     pub id: String,
 }
 
-/// The item as a list of items names it: its id, and its label cut to one short line.
+/// The item as a list of items names it: its id, and its label cut to one short line. An item
+/// without an id goes by its label.
 impl fmt::Display for Item {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.id.is_empty() {
+            return f.write_str(&self.label);
+        }
         f.write_str(&fits::titled(&self.id, &self.label))
     }
 }

@@ -12,7 +12,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "evidence: unknown id nope\n"
+    "text": "evidence: there is no finding named nope: the ledger holds none yet; append one first\n"
   },
   "code": 2,
   "changes": [

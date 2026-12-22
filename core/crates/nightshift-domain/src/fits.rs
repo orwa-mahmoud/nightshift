@@ -93,6 +93,9 @@ pub const JUDGE: Kind = Kind::new("Judge", "Judges", "the item names no Judge");
 pub const REVIEW: Kind = Kind::new("review", "reviews", "none has been started yet");
 /// A finding of one review, by its number.
 pub const REVIEW_FINDING: Kind = Kind::new("finding", "findings", "the review found nothing");
+/// A record of the findings ledger.
+pub const LEDGER_FINDING: Kind =
+    Kind::new("finding", "findings", "the ledger holds none yet; append one first");
 /// A comment on an item's receipt.
 pub const COMMENT: Kind = Kind::new("comment", "comments", "nobody has commented yet");
 /// A repository of the workspace where an agent changed something.
