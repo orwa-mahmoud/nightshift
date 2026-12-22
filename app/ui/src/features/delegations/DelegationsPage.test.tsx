@@ -2,10 +2,12 @@ import type { Delegation } from "@contracts/delegation";
 import { DELEGATION_PATHS, PERSON_CLICK_HEADER, REQUESTER } from "@contracts/delegation";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { ActionCatalog } from "@shared/catalog/catalog";
-import { screen, waitFor, within } from "@testing-library/react";
+import { REPRESENTATIVE_KEYS } from "@shared/delegation/guidance";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { overviewOf } from "../../../test/agents";
 import { characterOf, charactersOf } from "../../../test/characters";
 import { type StubRequest, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
@@ -27,6 +29,9 @@ const delegationOf = (id: string, overrides: Partial<Delegation> = {}): Delegati
   revokedAt: null,
   ...overrides,
 });
+
+/** Two conversations with one title, each in a project of its own. */
+const SESSIONS = [{ id: "s1", projectId: "p1" }, { id: "s2", projectId: "p2" }].map((session) => ({ ...session, title: "Tidy up", host: "claude", connection: null, model: null, effort: null, purpose: "project", shiftId: null, state: "idle", createdAt: "2026-12-13T09:00:00Z", character: { character: null, from: null }, askBefore: "writes" }));
 
 let delegations: Delegation[];
 let sent: StubRequest[];
@@ -54,9 +59,10 @@ describe("the delegations page", () => {
         return json({});
       }
       if (url === DELEGATION_PATHS.delegations) return json({ delegations });
-      if (url === "/api/characters") return json(charactersOf([characterOf("ana", "Ana")]));
-      if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
-      if (url === "/api/chat/sessions") return json({ hosts: ["claude"], sessions: [] });
+      if (url === "/api/agents") return json(overviewOf(["claude"], { titles: { claude: "Claude Code" } }));
+      if (url === "/api/characters") return json(charactersOf([characterOf("ana", "Ana"), characterOf("old", "Old Bo", { retired: true })]));
+      if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }, { id: "p2", name: "keel", path: "/work/keel", state: "ready" }] });
+      if (url === "/api/chat/sessions") return json({ hosts: ["claude"], sessions: SESSIONS });
       return json({ settings: {}, hasOwnBackground: false });
     });
   });
@@ -100,6 +106,7 @@ describe("the delegations page", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Let an agent act for you" }));
     const form = await screen.findByTestId("delegation-form");
+    await userEvent.click(within(form).getByRole("radio", { name: /Acts without asking/ }));
     expect(within(form).getByRole("switch", { name: /^May answer decisions for you/ })).not.toBeChecked();
     await userEvent.click(within(form).getByRole("combobox", { name: "Changes" }));
     await userEvent.click(await screen.findByRole("option", { name: "Answer a decision" }));
@@ -107,6 +114,64 @@ describe("the delegations page", () => {
     await userEvent.click(within(form).getByRole("button", { name: "Allow" }));
     await waitFor(() => { expect(sent).toHaveLength(1); });
     expect(sent[0]).toMatchObject({ body: { actions: ["decision.answer"], decisions: true } });
+  });
+
+  it("offers every change from this page, drops what no longer fits, and sends none for a level that changes nothing", async () => {
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Let an agent act for you" }));
+    const form = within(await screen.findByTestId("delegation-form"));
+    // A level that only shows the way has no change and no conversation to pick.
+    expect(form.queryByRole("combobox", { name: "Changes" })).toBeNull();
+    await userEvent.click(form.getByRole("radio", { name: /Acts without asking/ }));
+    // No screen that starts a shift is open, and the change can be picked all the same.
+    await userEvent.click(form.getByRole("combobox", { name: "Changes" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Start a shift" }));
+    await userEvent.click(form.getByRole("combobox", { name: "Conversations it may write in" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Tidy up · harbor" }));
+    // Another project's conversations go once the delegation is for this one alone.
+    await userEvent.click(form.getByRole("combobox", { name: "Projects" }));
+    await userEvent.click(await screen.findByRole("option", { name: "keel" }));
+    await userEvent.click(form.getByRole("combobox", { name: "Conversations it may write in" }));
+    expect((await screen.findAllByRole("option", { name: /Tidy up/ })).map((option) => option.textContent)).toEqual(["Tidy up · keel"]);
+    await userEvent.click(form.getByRole("radio", { name: /Only shows you the way/ }));
+    await userEvent.click(form.getByRole("button", { name: "Allow" }));
+    await waitFor(() => { expect(sent).toHaveLength(1); });
+    expect(sent[0]).toMatchObject({ body: { level: "read", projects: ["p2"], actions: [], sessions: [], decisions: false } });
+  });
+
+  it("marks a retired character and a project that is gone, keeps them on a save, and takes no end already past", async () => {
+    delegations = [delegationOf("d1", { representative: "old", projects: ["p9"], level: "execute" })];
+    open();
+    expect(await screen.findByText("Projects: A project no longer on your list")).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Change the delegation for Old Bo (retired)" }));
+    const form = within(await screen.findByTestId("delegation-form"));
+    expect(form.getByRole("combobox", { name: "Who may act for you" })).toHaveValue("Old Bo (retired)");
+    const until = form.getByLabelText("Until");
+    fireEvent.change(until, { target: { value: "2020-01-01T10:00" } });
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    expect(await form.findByText(/That time has passed/)).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    fireEvent.change(until, { target: { value: "" } });
+    await userEvent.click(form.getByRole("radio", { name: /Asks you each time/ }));
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(sent).toHaveLength(1); });
+    expect(sent[0]).toMatchObject({ method: "PATCH", body: { level: "approve" } });
+  });
+
+  it("asks before it stops a shift an agent started, and says when that did not work", async () => {
+    const catalog = new ActionCatalog();
+    const anything = { type: "object", properties: { projectId: { type: "string" }, shiftId: { type: "string" }, reason: { type: "string" } }, required: [], additionalProperties: false } as const;
+    const stopped = vi.fn(() => { throw new Error("no answer"); });
+    catalog.register({ descriptor: { key: REPRESENTATIVE_KEYS.startShift, kind: ACTION_KINDS.read, description: "Start.", arguments: anything }, run: () => ({ shiftId: "night" }) });
+    catalog.register({ descriptor: { key: REPRESENTATIVE_KEYS.stopShift, kind: ACTION_KINDS.write, description: "Stop.", arguments: anything }, run: stopped });
+    await catalog.execute({ key: REPRESENTATIVE_KEYS.startShift, args: { projectId: "p1" }, idempotencyKey: "k1" }, { onBehalf: { requester: REQUESTER, representative: "ana", delegation: null, agent: { sessionId: "s1", host: "claude", model: null } }, projectId: "p1" });
+    open(catalog);
+    const record = within(await screen.findByTestId("call-record"));
+    await userEvent.click(record.getByRole("button", { name: "Stop the shift" }));
+    expect(stopped).not.toHaveBeenCalled();
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Stop the shift?" })).getByRole("button", { name: "Stop the shift" }));
+    await waitFor(() => { expect(stopped).toHaveBeenCalledOnce(); });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Something went wrong/);
   });
 
   it("refuses a grant, change or revoke an agent calls, and sends nothing", async () => {
@@ -129,6 +194,6 @@ describe("the delegations page", () => {
     const parts = within(record).getByTestId("on-behalf");
     expect(parts.querySelector("[data-part='requester']")).toHaveTextContent("You");
     await waitFor(() => { expect(parts.querySelector("[data-part='representative']")).toHaveTextContent("Ana"); });
-    expect(parts.querySelector("[data-part='agent']")).toHaveTextContent("claude · opus");
+    expect(parts.querySelector("[data-part='agent']")).toHaveTextContent("Claude Code · opus");
   });
 });

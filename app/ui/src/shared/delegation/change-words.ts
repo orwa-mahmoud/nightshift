@@ -97,6 +97,9 @@ const DOES = {
   "tour.open": "showTour",
 } as const;
 
+/** Every change the app has words for, so one can be delegated from any page, whichever page makes it. */
+export const CHANGES: readonly string[] = Object.keys(DOES);
+
 const saidAs = (key: string): (typeof DOES)[keyof typeof DOES] | null => (Object.hasOwn(DOES, key) ? DOES[key as keyof typeof DOES] : null);
 
 /** The actions that write a record or change one, in words for each. */

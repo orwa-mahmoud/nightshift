@@ -129,8 +129,8 @@ impl Delegations {
     /// What `d` names must exist: a character that takes new work, the projects and the sessions.
     /// What `before` it was changed named already stays, though it is retired or gone by now.
     fn check(&self, d: &Delegation, before: Option<&Delegation>) -> Result<(), DelegationError> {
-        let projects = before.map_or(&[][..], |b| &b.projects);
-        let sessions = before.map_or(&[][..], |b| &b.sessions);
+        let projects = before.map_or(&[][..], |b| b.projects.as_slice());
+        let sessions = before.map_or(&[][..], |b| b.sessions.as_slice());
         if let Some(c) = d
             .representative
             .as_ref()

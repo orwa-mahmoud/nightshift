@@ -41,15 +41,27 @@ export const draftOf = (delegation: Delegation): DelegationDraft => ({
   until: localTimeOf(delegation.until),
 });
 
+/** Whether a delegation at this level makes any change: one that only shows the way covers no change to pick. */
+export const makesChanges = (level: DelegationLevel): boolean => level !== DELEGATION_LEVELS.read;
+
+/** The changes and the conversations the draft covers, empty for all: a level that changes nothing narrows to none. */
+const coveredBy = (draft: DelegationDraft): Pick<DelegationDraft, "actions" | "sessions"> => (makesChanges(draft.level) ? draft : { actions: [], sessions: [] });
+
 /** Whether it may answer the person's decisions: the changes it names say so, and only one for every change asks. */
-const mayAnswer = (draft: DelegationDraft): boolean => (draft.actions.length === 0 ? draft.decisions : answersDecisions(draft.actions));
+const mayAnswer = (draft: DelegationDraft): boolean => {
+  if (!makesChanges(draft.level)) return false;
+  return draft.actions.length === 0 ? draft.decisions : answersDecisions(draft.actions);
+};
+
+/** Whether the draft ends at a time already past that it did not end at before; such an end is not taken. */
+export const endsInThePast = (draft: DelegationDraft, initial: DelegationDraft, now: Date): boolean => draft.until !== "" && draft.until !== initial.until && new Date(draft.until).getTime() <= now.getTime();
 
 /** A new delegation: every field, so what it covers is said in full. */
 export const grantOf = (draft: DelegationDraft): DelegationChange => ({
   representative: draft.representative,
   projects: [...draft.projects],
-  actions: [...draft.actions],
-  sessions: [...draft.sessions],
+  actions: [...coveredBy(draft).actions],
+  sessions: [...coveredBy(draft).sessions],
   decisions: mayAnswer(draft),
   level: draft.level,
   until: isoTimeOf(draft.until),
@@ -58,11 +70,12 @@ export const grantOf = (draft: DelegationDraft): DelegationChange => ({
 /** A change to a delegation: only the fields the person changed. */
 export const changeOf = (delegation: Delegation, draft: DelegationDraft): DelegationChange => {
   const until = isoTimeOf(draft.until);
+  const { actions, sessions } = coveredBy(draft);
   return {
     ...(draft.representative === delegation.representative ? {} : { representative: draft.representative }),
     ...(sameList(draft.projects, delegation.projects) ? {} : { projects: [...draft.projects] }),
-    ...(sameList(draft.actions, delegation.actions) ? {} : { actions: [...draft.actions] }),
-    ...(sameList(draft.sessions, delegation.sessions) ? {} : { sessions: [...draft.sessions] }),
+    ...(sameList(actions, delegation.actions) ? {} : { actions: [...actions] }),
+    ...(sameList(sessions, delegation.sessions) ? {} : { sessions: [...sessions] }),
     ...(mayAnswer(draft) === delegation.decisions ? {} : { decisions: mayAnswer(draft) }),
     ...(draft.level === delegation.level ? {} : { level: draft.level }),
     ...(draft.until === localTimeOf(delegation.until) ? {} : { until }),

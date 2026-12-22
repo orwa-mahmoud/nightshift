@@ -5,7 +5,6 @@
     "requester": "请求者",
     "representative": "代表",
     "agent": "执行者",
-    "delegation": "依据委托",
     "you": "你",
     "noCharacter": "助手（无角色）",
     "byHand": "你（手动）"
@@ -28,7 +27,12 @@
     "decisions": "可以代你回答决定",
     "until": "有效期至",
     "untilHint": "留空则一直有效，直到你撤销。",
-    "decisionsHint": "关闭时，无论它还能改什么，决定都由你来回答。"
+    "decisionsHint": "关闭时，无论它还能改什么，决定都由你来回答。",
+    "otherChange": "其他更改（{{name}}）",
+    "sessionsHint": "选定对话后，它只能写入这些对话。它想做的其他更改，例如修改计划，都会等你处理。",
+    "noSessions": "这些项目中没有对话。",
+    "noProjects": "还没有项目。请到项目页面添加。",
+    "untilPast": "这个时间已经过去。请选择更晚的时间，或留空。"
   },
   "levels": {
     "read": {
@@ -45,7 +49,7 @@
     },
     "execute": {
       "name": "不经询问直接操作",
-      "hint": "替你执行所选更改，你可以随时接手。"
+      "hint": "替你执行所选更改，但无法撤销的更改仍会先问你。你可以随时接手。"
     }
   },
   "actions": {
@@ -54,14 +58,13 @@
     "change": "更改",
     "changeOf": "更改 {{name}} 的委托",
     "revoke": "撤销",
-    "revokeOf": "撤销 {{name}} 的委托"
+    "revokeOf": "撤销 {{name}} 的委托",
+    "revokeBody": "它会立即停止，也包括已在等待的更改。要再次允许，需要新建一个。"
   },
   "list": {
     "label": "你的委托",
     "empty": "没有智能体会自行操作。它请求的每项更改都会等你处理。",
-    "kept": "已撤销或已结束",
     "revokedAt": "于 {{at}} 撤销",
-    "ended": "已结束",
     "projects": "项目：{{list}}",
     "actions": "更改：{{list}}",
     "sessions": "对话：{{list}}",
@@ -100,7 +103,9 @@
       "refused": "未获准",
       "stale": "已失效",
       "failed": "失败"
-    }
+    },
+    "other": "其他请求（{{name}}）",
+    "stopBody": "班次会暂停，未完成的条目会保留。你可以在它的页面上恢复。"
   },
   "kinds": {
     "project": "项目",
@@ -114,5 +119,11 @@
     "plan": "计划",
     "session": "对话",
     "council": "评议会"
+  },
+  "gone": {
+    "character": "已不存在的角色",
+    "project": "已不在你列表中的项目",
+    "session": "已不存在的对话",
+    "unread": "无法读取的名称"
   }
 }
