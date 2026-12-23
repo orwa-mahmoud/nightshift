@@ -27,7 +27,6 @@ export const ZoneField = ({ zone, onChange }: Readonly<{ zone: string; onChange:
         filter={byPlace}
         nothingFoundMessage={tCommon("states.noMatch")}
         searchable
-        selectFirstOptionOnChange
         clearable
         clearButtonProps={clearButtonProps}
       />

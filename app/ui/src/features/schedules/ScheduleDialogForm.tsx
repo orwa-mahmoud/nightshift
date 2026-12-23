@@ -135,7 +135,6 @@ const PlanField = ({ projectId, plan, repeats, problem, onChange }: Readonly<{ p
         disabled={names.length === 0 && plan === null}
         nothingFoundMessage={tCommon("states.noMatch")}
         searchable
-        selectFirstOptionOnChange
         withAsterisk
       />
       {isStarted && (

@@ -48,7 +48,6 @@ export const WordsPick = ({ label, description, known, value, onChange, disabled
       onKeyDown={(event) => { if (event.key === "Enter" && typed !== "") event.preventDefault(); }}
       disabled={disabled}
       searchable
-      selectFirstOptionOnChange
       hidePickedOptions
       clearable
       clearButtonProps={clearButtonProps}

@@ -40,7 +40,6 @@ export const SkillField = ({ skill, onChange }: Readonly<{ skill: string; onChan
       disabled={groups.length === 0 && skill === ""}
       nothingFoundMessage={tCommon("states.noMatch")}
       searchable
-      selectFirstOptionOnChange
       clearable
       clearButtonProps={clearButtonProps}
     />

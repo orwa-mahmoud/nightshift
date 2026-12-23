@@ -59,7 +59,7 @@ const Flag = ({ children }: Readonly<{ children: ReactNode }>) => (
 
 const useSearchable = () => {
   const { t } = useTranslation();
-  return { searchable: true, selectFirstOptionOnChange: true, nothingFoundMessage: t("states.noMatch") } as const;
+  return { searchable: true, nothingFoundMessage: t("states.noMatch") } as const;
 };
 
 /** The agent a seat names: one line for each agent and connection that can do its work. `empty` says what no choice means, `cannot` what to do where the chosen one cannot do this work. */

@@ -160,6 +160,16 @@ describe("the plan screen", () => {
     expect(await listed("Reviewer")).toEqual(["claude · opus", "claude · haiku"]);
   });
 
+  it("takes the first agent that fits what is typed on Enter", async () => {
+    start();
+    const item = await openItem();
+    await userEvent.click(within(item).getByRole("button", { name: "Change: Reviewer" }));
+    await userEvent.click(within(item).getByRole("combobox", { name: "Agent and model of Reviewer" }));
+    await userEvent.keyboard("opus{Enter}");
+    await waitFor(() => { expect(posts).toHaveLength(1); });
+    expect(posts[0]?.body).toMatchObject({ op: "agent", at: "reviewer", to: { host: "claude", model: "opus" } });
+  });
+
   it("says why a line was not written", async () => {
     refuseAssignment = true;
     start();

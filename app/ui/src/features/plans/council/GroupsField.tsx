@@ -37,7 +37,6 @@ export const GroupsField = ({ groups, value, onChange, style, "aria-label": aria
         onChange(next.map((group) => (group === NEW_GROUP ? name : group)));
       }}
       searchable
-      selectFirstOptionOnChange
       searchValue={typed}
       onSearchChange={setTyped}
       onBlur={() => { setLeft(name); }}
