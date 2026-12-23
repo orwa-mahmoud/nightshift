@@ -156,12 +156,13 @@ pub(crate) fn tables(sources: &[Source], page: Page, priorities: &Labels) -> Str
 }
 
 /// The selected shift's parking lot as a table of its decisions and notices, after importing any
-/// bullet typed below the rule. Nothing when no shift is selected or there is nothing to show.
+/// bullet typed below the rule. Nothing when no shift is selected or there is nothing to show, or
+/// for a shift another clone started, whose pages are drawn there.
 ///
 /// # Errors
 /// The import or the page write failed.
 pub fn shift_page(site: &Site) -> Result<(), String> {
-    let (Some(_run), Some(lot), Some(dir)) = (
+    let (Some(run), Some(lot), Some(dir)) = (
         site.selected_shift(),
         site.path("parking-lot"),
         site.path("parked"),
@@ -170,6 +171,9 @@ pub fn shift_page(site: &Site) -> Result<(), String> {
     };
     let is_link = fs::symlink_metadata(&lot).is_ok_and(|m| m.file_type().is_symlink());
     if is_link || !(lot.is_file() || dir.is_dir()) {
+        return Ok(());
+    }
+    if crate::shifts::from_another_clone(site, &run) {
         return Ok(());
     }
     let lock = site.path("lock").ok_or("no lock path")?;

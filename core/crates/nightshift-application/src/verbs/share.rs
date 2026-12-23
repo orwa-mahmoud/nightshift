@@ -14,7 +14,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::fits::INSTRUCTION;
-use nightshift_domain::layout::{layout_version, RowKind, SHIFTS_FOLDER};
+use nightshift_domain::layout::{layout_version, shift_of, RowKind};
 use nightshift_domain::lifecycle::FileClass;
 use nightshift_domain::sharing::{self, Category, Choice, Choices, Sensitive, Target};
 use nightshift_infra::drafts;
@@ -564,12 +564,9 @@ fn is_followed(p: &Project, brought: &Brought, rel: &str) -> bool {
         p.pattern(key)
             .is_some_and(|(pat, _)| sharing::covers(&pat, rel))
     };
-    let shift = rel
-        .strip_prefix(SHIFTS_FOLDER)
-        .and_then(|r| r.strip_prefix('/')?.split('/').next());
     !is("plan-identity")
         && !is("shift-identity")
-        && !shift.is_some_and(|name| brought.has(&p.site, name))
+        && !shift_of(rel).is_some_and(|name| brought.has(&p.site, name))
 }
 
 /// Every tracked file of a category that instructs a shift of this clone, with its category and

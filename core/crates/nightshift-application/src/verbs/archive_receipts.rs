@@ -1077,9 +1077,12 @@ fn file_closed_records(
     repoint(f, site, &prefiled, &repointed);
     f.copies.renew(&copies).map_err(unnoted)?;
     if f.dest.is_dir() {
-        if let Err(e) =
-            receipts_index::write_archive_index(&f.dest, &receipts_index::shift_date(site), &open)
-        {
+        if let Err(e) = receipts_index::write_archive_index(
+            site,
+            &f.dest,
+            &receipts_index::shift_date(site),
+            &open,
+        ) {
             eprintln!("{VERB}: the archive index was not written: {e}");
         }
     }

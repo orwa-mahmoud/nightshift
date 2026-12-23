@@ -117,6 +117,13 @@ pub fn filed_rel(rel: &str) -> &str {
         .map_or(rel, |(_, tail)| tail)
 }
 
+/// The live shift whose folder holds the record at `rel` (relative to the state folder).
+#[must_use]
+pub fn shift_of(rel: &str) -> Option<&str> {
+    let inside = rel.strip_prefix(SHIFTS_FOLDER)?.strip_prefix('/')?;
+    inside.split_once('/').map(|(shift, _)| shift)
+}
+
 /// Whether a row's path belongs to one shift.
 #[must_use]
 pub fn is_per_shift(path: &str) -> bool {

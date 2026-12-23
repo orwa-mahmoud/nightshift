@@ -2,6 +2,7 @@
 //! block set twice, links replaced, the label tracked through a rename, the Receipt cell, and an
 //! evidence folder carried with a rename. Each write keeps the receipt's modification time.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::support::lib_shell;
@@ -119,7 +120,7 @@ fn receipt_writes_match_the_shell() {
             );
             receipt_files::replace_links(&o, "](./", "](./x/").expect("the links are replaced");
             assert_eq!(
-                receipt_files::cell(&ours, name),
+                receipt_files::cell(&ours, name, &BTreeSet::new()),
                 lib_shell(
                     "ns_receipt_cell \"$1\" \"$2\"",
                     &[&folder.to_string_lossy(), name]
@@ -177,7 +178,7 @@ fn an_evidence_folder_moves_with_its_receipt() {
     receipt_files::relink(&ours, "01-old-aa11.md", "01-new-aa11.md").expect("the pages follow");
     assert_eq!(snapshot(&ours), snapshot(&theirs));
     assert_eq!(
-        receipt_files::cell(&ours, "01-new-aa11.md"),
+        receipt_files::cell(&ours, "01-new-aa11.md", &BTreeSet::new()),
         lib_shell("ns_receipt_cell \"$1\" \"$2\"", &[&t, "01-new-aa11.md"])
     );
     crate::support::clean(&temp);

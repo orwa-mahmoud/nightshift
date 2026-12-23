@@ -16,7 +16,7 @@ use nightshift_domain::shift_records::ShiftState;
 
 use crate::clock::{local_time, Precision};
 use crate::paths::relative;
-use crate::receipt_files::cell;
+use crate::receipt_files::{cell, private_evidence};
 use crate::records;
 use crate::shared_text::kept;
 use crate::shift_history;
@@ -334,6 +334,7 @@ fn items_section(site: &Site, punch_text: &str, rel: Option<&str>, receipts: &Pa
         .filter(|i| i.state.as_str() == "ticked")
         .count();
     put!(out, "- Items: {done} done, {} total\n", items.len());
+    let private = private_evidence(site, receipts);
     let rows: Vec<String> = items
         .iter()
         .map(|it| {
@@ -341,7 +342,7 @@ fn items_section(site: &Site, punch_text: &str, rel: Option<&str>, receipts: &Pa
             let base = crate::receipts::base(site, &it.label, id);
             let cellv = match rel {
                 Some(r) if !base.is_empty() && receipts.join(format!("{base}.md")).is_file() => {
-                    cell(receipts, &format!("{base}.md")).replace("./", r)
+                    cell(receipts, &format!("{base}.md"), &private).replace("./", r)
                 }
                 _ => String::new(),
             };

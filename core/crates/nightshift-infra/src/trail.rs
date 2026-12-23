@@ -8,6 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::archive::{has_scheme, links, resolve};
+use nightshift_domain::layout::shift_of;
 use nightshift_domain::migrate::relative;
 use nightshift_domain::naming::keys;
 use nightshift_domain::nav;
@@ -390,9 +391,11 @@ impl Records {
         if let Some(item) = self.items.get(fragment) {
             return Some(item.list.clone());
         }
-        // A receipt is found by its item's id when its name followed the item's title.
+        // A receipt is found by its item's id when its name followed the item's title. A folder of
+        // the same name holds the item's evidence, and the receipt is not that.
         let renamed = || {
-            let id = decision::file_id(name_of(path))?;
+            let name = name_of(path).strip_suffix(".md")?;
+            let id = decision::file_id(name)?;
             (name_of(folder_of(path)) == "receipts")
                 .then(|| self.receipt_of(&id))
                 .flatten()
@@ -664,8 +667,11 @@ pub fn refresh_held(site: &Site, moves: &[(String, String)]) -> Result<(), Strin
         ),
         word: "draft",
     };
+    let brought = crate::shifts::Brought::to(site)?;
+    let theirs = |rel: &str| shift_of(rel).is_some_and(|shift| brought.has(site, shift));
     for page in &records.pages {
-        if page.kind == Kind::List(2) && started(&records.root, &page.rel) {
+        // A teammate's shift is written in their clone, and comes here with a pull.
+        if theirs(&page.rel) || page.kind == Kind::List(2) && started(&records.root, &page.rel) {
             continue;
         }
         let listed = match page.kind {

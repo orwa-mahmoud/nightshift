@@ -807,8 +807,21 @@ fn a_shift_a_teammate_started_goes_on_only_in_their_clone() {
         let (said, code) = a.start(["--plan", "harbor"]);
         assert_eq!(code, 0, "{kept:?}: {said}");
         let shift = a.shifts().remove(0);
+        // The evidence of an item stays with its worker, so no page others open links to it.
+        let receipts = format!("shifts/{shift}/receipts");
+        a.write(&format!("{receipts}/01-pier-aa11.md"), "# 1. Pier.\n");
+        a.write(&format!("{receipts}/01-pier-aa11/look.txt"), "It holds.\n");
+        a.says(&["pages"]);
+        for page in ["README.md", "receipts/README.md"] {
+            let page = a.read(&format!("shifts/{shift}/{page}"));
+            assert!(page.contains("evidence (not shared)"), "{kept:?}: {page}");
+        }
         save(&a.repository());
         b.pull();
+        // Its pages are drawn where it is worked, so a look at them here changes no file others get.
+        b.says(&["pages"]);
+        let changed = git(&b.repository(), &["status", "--porcelain"]);
+        assert_eq!(changed, "", "{kept:?}");
         // Nothing of it asks for a yes, since no shift started here follows it.
         assert_eq!(b.waiting(), Vec::<String>::new(), "{kept:?}");
         assert_eq!(b.shifts(), std::slice::from_ref(&shift), "{kept:?}");

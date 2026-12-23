@@ -6,6 +6,7 @@ use nightshift_infra::decision_pages;
 use nightshift_infra::drafts;
 use nightshift_infra::history::history_table;
 use nightshift_infra::receipts_index::write_index;
+use nightshift_infra::shifts::{self, Brought};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 
@@ -47,7 +48,14 @@ pub fn run(args: &[String]) -> u8 {
         return fail(&format!("pages: {}", archive::root_outside(&site)), 2);
     };
     let mut ok = report(history_table(&root).map_err(|e| e.to_string()));
-    for run in nightshift_infra::shifts::names(&site) {
+    let brought = match Brought::to(&site) {
+        Ok(brought) => brought,
+        Err(why) => return fail(&format!("pages: {why}"), 2),
+    };
+    let own = shifts::names(&site)
+        .into_iter()
+        .filter(|name| !brought.has(&site, name));
+    for run in own {
         let one = site.for_shift(&run);
         let built = write_index(&one, false)
             .map_err(|e| e.to_string())

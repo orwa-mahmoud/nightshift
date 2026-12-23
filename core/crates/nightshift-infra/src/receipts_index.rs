@@ -1,6 +1,7 @@
 //! The receipts index of a live receipts folder, and of a filed one: the head, the timeline,
 //! the rows and totals, the database diagrams, and each receipt's navigation line.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -12,7 +13,7 @@ use nightshift_domain::receipt_cells::{time_cell, Cells};
 use nightshift_domain::receipts_index::{self as index, Interval, Row};
 use nightshift_domain::timeline::{timeline, Colours};
 
-use crate::receipt_files::{cell, rewrite_keeping_time};
+use crate::receipt_files::{cell, private_evidence, rewrite_keeping_time};
 use crate::receipt_ledger::{refresh, session_data, usage_cells};
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
@@ -284,6 +285,7 @@ struct Gathered {
     usage_off: bool,
     time_off: bool,
     turns: String,
+    private: BTreeSet<String>,
 }
 
 impl Gathered {
@@ -329,7 +331,8 @@ impl Gathered {
         }
     }
 
-    fn new() -> Self {
+    /// Nothing gathered yet, in a folder whose evidence folders `private` stay on this computer.
+    fn new(private: BTreeSet<String>) -> Self {
         Self {
             rows: Vec::new(),
             intervals: Vec::new(),
@@ -342,6 +345,7 @@ impl Gathered {
             usage_off: false,
             time_off: false,
             turns: String::new(),
+            private,
         }
     }
 
@@ -387,7 +391,7 @@ impl Gathered {
             usage: cells.usage.clone(),
             work: cells.work.to_string(),
             pause: cells.pause.to_string(),
-            link: cell(dir, &name),
+            link: cell(dir, &name, &self.private),
             time: cells.time.clone(),
         });
         self.nav.push(receipt.to_path_buf());
@@ -543,7 +547,12 @@ fn gather(
     remaining: bool,
     refreshing: bool,
 ) -> io::Result<Gathered> {
-    let mut g = Gathered::new();
+    let private = if refreshing {
+        private_evidence(site, dir)
+    } else {
+        BTreeSet::new()
+    };
+    let mut g = Gathered::new(private);
     for item in nightshift_domain::punch::items(punch) {
         let id = (!item.id.is_empty()).then_some(item.id.as_str());
         let receipt = dir.join(format!(
@@ -629,13 +638,13 @@ fn filed_receipts(dir: &Path) -> Vec<(String, PathBuf)> {
 ///
 /// # Errors
 /// A receipt's navigation line could not be written.
-pub fn write_archive_index(dir: &Path, date: &str, open: &[String]) -> io::Result<()> {
+pub fn write_archive_index(site: &Site, dir: &Path, date: &str, open: &[String]) -> io::Result<()> {
     let index_file = dir.join("README.md");
     if !is_plain_folder(dir) || is_link(&index_file) {
         return Ok(());
     }
     let owner = owner_shift(dir);
-    let mut g = Gathered::new();
+    let mut g = Gathered::new(private_evidence(site, dir));
     for (label, receipt) in filed_receipts(dir) {
         let name = receipt
             .file_name()

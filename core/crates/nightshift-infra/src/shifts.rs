@@ -63,8 +63,11 @@ impl Brought {
     /// # Errors
     /// Git cannot list them.
     pub fn to(site: &Site) -> Result<Self, String> {
+        if !site.keeps_shifts() || !crate::archive::may_share(site) {
+            return Ok(Self(BTreeSet::new()));
+        }
         let repo = Repo::of(site.workspace());
-        if !site.keeps_shifts() || !repo.shared() {
+        if !repo.shared() {
             return Ok(Self(BTreeSet::new()));
         }
         sharing::tracked(&repo).map(Self)

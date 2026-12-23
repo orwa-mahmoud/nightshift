@@ -439,7 +439,8 @@ impl Whole<'_> {
         let receipts = self.in_filed("receipts").filter(|dir| dir.is_dir());
         if let Some(dir) = receipts {
             let open = self.unfinished_receipts(&dir);
-            if let Err(e) = receipts_index::write_archive_index(&dir, &self.day(), &open) {
+            if let Err(e) = receipts_index::write_archive_index(self.site, &dir, &self.day(), &open)
+            {
                 note(
                     &dir.display().to_string(),
                     format!("its index was not written: {e}"),
