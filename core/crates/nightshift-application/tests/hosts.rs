@@ -3664,7 +3664,7 @@ fn two_editors_take_the_lock_in_turn_and_the_stale_one_is_shown_the_newer_plan()
     let gives = |editing: Value| {
         councils
             .change(&id, &json!({ "editing": editing }))
-            .unwrap()
+            .unwrap();
     };
     assert!(tries(2, &newer, "- Work", "- Think").is_err());
     gives(json!({ "mode": "one", "editors": ["Cy"] }));
