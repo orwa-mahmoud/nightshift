@@ -870,10 +870,12 @@ fn a_shift_a_teammate_started_goes_on_only_in_their_clone() {
 
         // What this clone kept to itself of a shift that is filed since is not taken for a shift.
         b.write("shifts/old/runtime/last-rules.json", "{}\n");
+        fs::create_dir_all(b.state().join("shifts/old/inbox/decisions")).expect("it is made");
         b.says(&["pages"]);
         b.says(&["scaffold"]);
         let kept_back = b.state().join("shifts/old");
-        assert_eq!(fs::read_dir(&kept_back).expect("it is there").count(), 1);
+        assert!(!kept_back.join("punch-list.md").exists(), "{kept:?}");
+        assert!(!kept_back.join("receipts").exists(), "{kept:?}");
         fs::remove_dir_all(&kept_back).expect("it goes");
 
         // It goes on where it was started, and a plan of the teammate's own starts beside it.
