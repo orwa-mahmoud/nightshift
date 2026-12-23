@@ -43,6 +43,7 @@ import { EvidenceMissing } from "./EvidenceMissing";
 import type { FindingGroup } from "./findings";
 import { FloorButton } from "./FloorButton";
 import { ArchiveShift } from "./ArchiveShift";
+import { ElsewhereShift } from "./ElsewhereShift";
 import { PausedShift } from "./PausedShift";
 import { PauseHistory } from "./PauseHistory";
 import { AgentLine } from "./AgentLine";
@@ -162,8 +163,8 @@ export const ShiftPage = () => {
   const decisionCounts = timeline.data?.decisions;
   // An agent has the one item its shift gave it, and no list of its own.
   const ofAgent = shift.data !== undefined && shift.data.parentId !== null;
-  // An agent works under its shift's settings, and a shift that is over has no next step for a change to reach.
-  const over = shift.data !== undefined && isOver(shift.data);
+  // An agent works under its shift's settings, and a shift that is over, or goes on in another clone, has no next step here for a change to reach.
+  const over = shift.data !== undefined && (isOver(shift.data) || shift.data.elsewhere !== undefined);
   // What a shift uses of the computer is counted for all its agents together, once one has worked.
   const worked = shift.data !== undefined && !ofAgent && !neverWorked(shift.data);
   const computer = useComputerUse(projectId, shiftId, { enabled: worked, live: shift.data?.state === SHIFT_STATES.armed });
@@ -340,6 +341,7 @@ export const ShiftPage = () => {
               <DamagedShift projectId={projectId} shift={data} />
               <DesertedShift shift={data} />
               {data.watch === SHIFT_WATCH.unwatched && data.gone === undefined && <Unwatched projectId={projectId} shiftId={data.id} />}
+              <ElsewhereShift shift={data} />
               <PausedShift projectId={projectId} shift={data} />
               <EvidenceMissing shift={data} />
               <WaitingChanges shift={data} projectId={projectId} />

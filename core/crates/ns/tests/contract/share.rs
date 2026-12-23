@@ -818,7 +818,9 @@ fn a_shift_a_teammate_started_goes_on_only_in_their_clone() {
             !b.state().join(format!("shifts/{shift}/runtime")).exists(),
             "{kept:?}: {said}"
         );
-        b.says(&["status"]);
+        let (said, _) = b.says(&["status"]);
+        let theirs = "another clone of this project started the shift";
+        assert!(said.contains(theirs), "{kept:?}: {said}");
         let (said, code) = b.start(["--plan", "harbor"]);
         assert_ne!(code, 0, "{kept:?} by its plan: {said}");
         let elsewhere = format!("{shift} was started in another clone");

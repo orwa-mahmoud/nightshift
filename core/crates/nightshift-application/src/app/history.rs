@@ -72,7 +72,7 @@ fn kept<T: Default>(what: &str, read: Result<T, RecordError>) -> T {
 
 /// The person who last started the shift whose folder is `dir`, as its record names them, on
 /// whichever computer; `None` when no name was recorded.
-fn started_by(table: &LayoutTable, dir: &Path) -> Option<String> {
+pub(super) fn started_by(table: &LayoutTable, dir: &Path) -> Option<String> {
     let record = kept(
         "a shift's record",
         in_folder(table, dir, "shift-plan-record").map(Some),

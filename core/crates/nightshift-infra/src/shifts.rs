@@ -2,6 +2,7 @@
 //! from the date, the shift and its name, and the folder a plan's own folder moves into at Start,
 //! tagged on a site that shares its shifts so teammates' never meet.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::PathBuf;
@@ -48,25 +49,43 @@ pub fn from_another_clone(site: &Site, shift: &str) -> bool {
     })
 }
 
-/// Whether the repository that shares the records brought `shift`: it tracks the punch list, and
-/// nothing a Start writes stands beside it but what the repository brought too. Any other file of
-/// the runtime folder proves nothing: a command that only looks at a shift may leave one there.
 fn pulled(site: &Site, shift: &str) -> Result<bool, String> {
-    let repo = Repo::of(site.workspace());
-    if !site.keeps_shifts() || !repo.shared() {
-        return Ok(false);
+    Ok(Brought::to(site)?.has(site, shift))
+}
+
+/// What the repository that shares the records holds of them, which tells the live shifts another
+/// clone started; nothing where no repository shares any.
+pub struct Brought(BTreeSet<String>);
+
+impl Brought {
+    /// The files the repository that shares the records of `site` tracks.
+    ///
+    /// # Errors
+    /// Git cannot list them.
+    pub fn to(site: &Site) -> Result<Self, String> {
+        let repo = Repo::of(site.workspace());
+        if !site.keeps_shifts() || !repo.shared() {
+            return Ok(Self(BTreeSet::new()));
+        }
+        sharing::tracked(&repo).map(Self)
     }
-    let own = site.for_shift(shift);
-    let tracked = sharing::tracked(&repo)?;
-    let brought = |key: &str| {
-        own.layout()
-            .relative(key, "")
-            .is_some_and(|rel| tracked.contains(&rel))
-    };
-    let started = WRITTEN_BY_START
-        .iter()
-        .any(|key| own.path(key).is_some_and(|file| is_plain_file(&file)) && !brought(key));
-    Ok(brought("punch-list") && !started)
+
+    /// Whether it brought `shift`: it tracks the punch list, and nothing a Start writes stands
+    /// beside it but what the repository brought too. Any other file of the runtime folder proves
+    /// nothing: a command that only looks at a shift may leave one there.
+    #[must_use]
+    pub fn has(&self, site: &Site, shift: &str) -> bool {
+        let own = site.for_shift(shift);
+        let brought = |key: &str| {
+            own.layout()
+                .relative(key, "")
+                .is_some_and(|rel| self.0.contains(&rel))
+        };
+        let started = WRITTEN_BY_START
+            .iter()
+            .any(|key| own.path(key).is_some_and(|file| is_plain_file(&file)) && !brought(key));
+        brought("punch-list") && !started
+    }
 }
 
 /// Why the shift `shift`, started in another clone, is not gone on with.

@@ -18,6 +18,7 @@ use nightshift_infra::checkouts;
 use nightshift_infra::process::Processes;
 use nightshift_infra::settings_view::Place;
 use nightshift_infra::shift_branch::{self, NamedBy};
+use nightshift_infra::shifts::Brought;
 use nightshift_infra::site::Site;
 use nightshift_infra::work_target::Worktree;
 use nightshift_infra::workspace::records_folder;
@@ -128,6 +129,13 @@ pub struct Log {
     pub lines: Vec<String>,
 }
 
+/// Where a shift that came with a pull goes on: in the clone of whoever started it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Elsewhere {
+    /// Who started it there, when its record names them.
+    pub by: Option<String>,
+}
+
 /// One shift, read whole.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shift {
@@ -143,6 +151,8 @@ pub struct Shift {
     /// The items of a finished live shift whose evidence its owner asked for and is not there, as
     /// its list names them.
     pub evidence_missing: Vec<String>,
+    /// Another clone of the project started it, and only that one goes on with it.
+    pub elsewhere: Option<Elsewhere>,
     /// Why nobody works it although it is armed: whoever did is gone.
     pub gone: Option<Why>,
     /// The ids of the items somebody works on now, in list order.
@@ -414,6 +424,7 @@ fn load(
         item_id: who.item_id,
         state,
         evidence_missing: Vec::new(),
+        elsewhere: None,
         gone: None,
         in_hand: Vec::new(),
         subagents: 0,
@@ -538,6 +549,7 @@ pub fn all_asking(project: &Path, processes: &Processes) -> Result<Vec<Shift>, R
         }
     }
     tell_now(project, &mut out, processes);
+    tell_elsewhere(project, &mut out);
     out.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(out)
 }
@@ -600,6 +612,41 @@ fn tell_now(project: &Path, shifts: &mut [Shift], processes: &Processes) {
         shift.gone = agents::coordinator_gone(&own).then_some(Why::Crashed);
         shift.in_hand = active::at_work(&own);
         shift.subagents = computer_use::untold_now(&own);
+    }
+}
+
+/// Says of each live shift nobody works here whether another clone started it, and who did.
+fn tell_elsewhere(project: &Path, shifts: &mut [Shift]) {
+    let mut asked = shifts
+        .iter_mut()
+        .filter(|s| s.archive.is_none() && s.role == Role::Shift)
+        .filter(|s| s.state == ShiftState::NotArmed)
+        .peekable();
+    if asked.peek().is_none() {
+        return;
+    }
+    let read = || {
+        let site = Site::open(project, None).map_err(|e| e.to_string())?;
+        let brought = Brought::to(&site)?;
+        let table = layout().map_err(|e| format!("{e:?}"))?;
+        Ok::<_, String>((site, brought, table))
+    };
+    let (site, brought, table) = match read() {
+        Ok(all) => all,
+        Err(why) => {
+            eprintln!(
+                "ns ui: which shifts of {} another clone started could not be read: {why}",
+                project.display()
+            );
+            return;
+        }
+    };
+    for shift in asked.filter(|s| brought.has(&site, &s.live_name)) {
+        // What it owes stays with whoever works it: raw evidence is never shared by itself.
+        shift.evidence_missing.clear();
+        shift.elsewhere = Some(Elsewhere {
+            by: super::history::started_by(&table, &shift.dir),
+        });
     }
 }
 

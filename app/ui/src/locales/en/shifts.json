@@ -17,7 +17,8 @@
     "ended": "Finished",
     "not-armed": "Not started",
     "unfinished": "Unfinished",
-    "gone": "Nobody at work"
+    "gone": "Nobody at work",
+    "elsewhere": "Started elsewhere"
   },
   "item": {
     "open": "Open",
@@ -638,6 +639,11 @@
     "nobody": "Nobody is working at this moment.",
     "subagents_one": "{{count}} other subagent",
     "subagents_other": "{{count}} other subagents"
+  },
+  "elsewhereCard": {
+    "by": "{{who}} started this shift in another copy of this project. It goes on only there. This page shows what was shared of it at your last pull.",
+    "unnamed": "This shift was started in another copy of this project. It goes on only there. This page shows what was shared of it at your last pull.",
+    "instead": "To work on what it leaves open, write a plan of your own for it."
   },
   "pause": {
     "why": {
