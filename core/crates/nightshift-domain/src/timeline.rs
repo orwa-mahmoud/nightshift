@@ -161,6 +161,13 @@ struct Item {
     lanes: Vec<Vec<usize>>,
 }
 
+impl Item {
+    /// Its name as the picture shows it: without the marks Markdown gives code and bold words.
+    fn shown(&self) -> String {
+        self.label.replace("**", "").replace('`', "")
+    }
+}
+
 /// A session's tokens in (fresh, cache written and cache read together) and out, each `None`
 /// when the record does not carry it.
 fn tokens(r: &Interval) -> (Option<i64>, Option<i64>) {
@@ -462,7 +469,7 @@ impl Chart<'_> {
             .items
             .iter()
             .filter(|it| !it.lanes.is_empty())
-            .map(|it| n(it.label.chars().count()) * 700)
+            .map(|it| n(it.shown().chars().count()) * 700)
             .fold(29_800, i64::max);
         let label_right = 2000 + label_w;
         let plot_left = label_right + 3200;
@@ -579,7 +586,7 @@ impl Chart<'_> {
                 "<text x=\"{}\" y=\"{}\" text-anchor=\"end\" fill=\"#222\">{}</text>\n",
                 px(g.label_right),
                 px(row + nl * 600 + 400),
-                crate::xml_text::escape(&it.label)
+                crate::xml_text::escape(&it.shown())
             );
             let mut extent = (i64::MAX, i64::MIN);
             match self.lanes {
@@ -614,7 +621,7 @@ impl Chart<'_> {
                 };
                 let tip = format!(
                     "{} · {} · {}–{} · {}",
-                    it.label,
+                    it.shown(),
                     st.state.label(),
                     hhmm(st.from, self.tzoff),
                     hhmm(st.to, self.tzoff),
@@ -651,7 +658,7 @@ impl Chart<'_> {
     fn piece_tip(&self, it: &Item, p: &Piece) -> String {
         let mut tip = format!(
             "{} · {} · {}–{}",
-            it.label,
+            it.shown(),
             p.name,
             hhmm(p.s, self.tzoff),
             hhmm(p.e.max(p.s), self.tzoff)
