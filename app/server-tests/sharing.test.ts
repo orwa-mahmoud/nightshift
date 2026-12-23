@@ -96,7 +96,19 @@ describe("sharing and the room from the app", () => {
     expect(((await opened.json()) as ConversationWays).agents[0]?.ways[0]).toBe(`claude --resume ${id}`);
   });
 
+  /** A teammate's change of the rules, pulled into the project. */
+  const pullFromTeammate = async () => {
+    const theirs = join(root, "teammate");
+    const as = ["-c", "user.name=Mira", "-c", "user.email=mira@example.invalid", "-C", theirs];
+    await git("clone", "-q", project, theirs);
+    const rules = join(theirs, ".nightshift", "rules.json");
+    await writeFile(rules, JSON.stringify({ ...(JSON.parse(await readFile(rules, "utf8")) as object), watchMinutes: 25 }));
+    await git(...as, "commit", "-q", "-am", "Look every 25 minutes");
+    await git("pull", "-q", "--ff-only", theirs, "HEAD");
+  };
+
   it("accepts pulled instructions into the room, gives the room its history and previews a promotion", async () => {
+    await pullFromTeammate();
     const pulled = (await (await send(SHARING_PATHS.sharing, "GET")).json()) as SharingState;
     expect(pulled.pulled.length).toBeGreaterThan(0);
     expect((await send(SHARING_PATHS.accept, "POST", { paths: [] })).status).toBe(HTTP_STATUS.forbidden);
