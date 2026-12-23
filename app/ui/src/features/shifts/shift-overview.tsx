@@ -2,7 +2,6 @@ import { scaledText, TYPE_SCALE } from "@core/theme";
 import type { ItemState, ShiftDetail, ShiftItem } from "@contracts/shifts";
 import { AGENT_ROLES, BRANCH_NAMED_BY, ITEM_STATES, SHIFT_PLACES, SHIFT_STATES, SHIFT_WATCH } from "@contracts/shifts";
 import type { TimelineEvent, TimelineResponse } from "@contracts/timeline";
-import { Inlines } from "@shared/markdown/Blocks";
 import { parseInline, plainText } from "@shared/markdown/parse";
 import { classNames } from "@core/class-names";
 import { NAMESPACES } from "@core/constants";
@@ -426,13 +425,13 @@ export const Moments = ({ shift, events, decisions, empty, onOpenDecision }: Rea
                       </Group>
                       {words !== "" && decision === undefined && (
                         <Text size="sm" c="dimmed" lineClamp={2} dir="auto" title={plainText(parseInline(words))} className={classNames(surfaces.ownWords, moments.about)}>
-                          <Inlines inline={parseInline(words)} />
+                          <InlineText text={words} />
                         </Text>
                       )}
                       {decision !== undefined && (
                         <UnstyledButton className={moments.opens} title={plainText(parseInline(words))} onClick={() => { onOpenDecision(decision); }}>
                           <Text component="span" size="sm" lineClamp={2} dir="auto" className={classNames(surfaces.ownWords, moments.about)}>
-                            <Inlines inline={parseInline(words)} />
+                            <InlineText text={words} />
                           </Text>
                         </UnstyledButton>
                       )}

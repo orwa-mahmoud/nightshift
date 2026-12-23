@@ -2,8 +2,7 @@ import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Group, Progress, ScrollArea, Stack, Text } from "@mantine/core";
 import { refreshDecisions } from "@shared/decisions/refresh";
-import { Inlines } from "@shared/markdown/Blocks";
-import { parseInline } from "@shared/markdown/parse";
+import { InlineText } from "@shared/markdown/InlineText";
 import { Dialog } from "@shared/ui/Dialog";
 import { useFailureText } from "@shared/api/failure";
 import { enumOf } from "@shared/catalog/arguments";
@@ -83,7 +82,7 @@ export const BulkAnswerBar = ({ projectId, decisions }: Readonly<{ projectId: st
               <Stack gap="xs">
                 {decisions.map((decision) => (
                   <Text key={decisionKey(decision)} size="sm" fw={600}>
-                    <Inlines inline={parseInline(decision.title)} />
+                    <InlineText text={decision.title} />
                     {projects.size > 1 && (
                       <Text span size="xs" c="dimmed" fw={400}>
                         {" "}

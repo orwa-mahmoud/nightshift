@@ -2,6 +2,7 @@ import { NAMESPACES } from "@core/constants";
 import { Anchor, Badge, Button, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { Blocks, Inlines } from "@shared/markdown/Blocks";
+import { InlineText } from "@shared/markdown/InlineText";
 import type { Block, Inline } from "@shared/markdown/parse";
 import { parseBlocks, parseInline, plainText } from "@shared/markdown/parse";
 import { recordLinks } from "@shared/records/paths";
@@ -134,7 +135,7 @@ export const DecisionView = ({ decision, onAnswered, form }: Readonly<{ decision
     <Stack gap="md" data-testid="decision-view">
       <section className={classes.ask} data-part="question" aria-label={t("card.question")}>
         <Text className={classes.askTitle}>
-          <Inlines inline={parseInline(decision.title)} />
+          <InlineText text={decision.title} />
         </Text>
         {parts.question.length > 0 && (
           <div data-testid="decision-text" className={classes.question}>

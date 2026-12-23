@@ -9,7 +9,7 @@ import { Link } from "react-router";
 import { useActionClick } from "../catalog/use-action-click";
 import { useFormat } from "../format";
 import { Inlines } from "../markdown/Blocks";
-import { parseInline } from "../markdown/parse";
+import { InlineText } from "../markdown/InlineText";
 import { CardTitle } from "../table/CardTitle";
 import surfaces from "../ui/surfaces.module.css";
 import classes from "./decision-card.module.css";
@@ -144,7 +144,7 @@ export const DecisionCard = ({
           <IconGavel size={18} color="var(--mantine-primary-color-filled)" style={{ flex: "none", marginTop: 2 }} />
           {/* A long question shows its first lines; the whole of it is one press away, in the decision. */}
           <CardTitle fw={600} lineClamp={4}>
-            <Inlines inline={parseInline(decision.title)} />
+            <InlineText text={decision.title} />
           </CardTitle>
         </Group>
         <Group gap={2} wrap="nowrap" style={{ flex: "none" }}>

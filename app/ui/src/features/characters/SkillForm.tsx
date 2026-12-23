@@ -3,6 +3,7 @@ import { PERSONAL_SKILL_SOURCE, SKILL_DESCRIPTION_MAX, SKILL_KEY_MAX } from "@co
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { changeSkill, createSkill, refreshSkills, useSkill } from "@shared/skills/api";
+import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
@@ -92,9 +93,7 @@ const LibrarySkill = ({ skill, taken, onCopied }: Readonly<{ skill: Skill; taken
   return (
     <Stack gap="sm" data-testid="library-skill">
       <Text size="sm" dir="auto">{skill.description}</Text>
-      <Text size="xs" c="dimmed" dir="ltr">
-        {skill.folder}
-      </Text>
+      <PathText path={skill.folder} size="xs" c="dimmed" />
       <Textarea label={t("skills.instructions")} description={t("skills.libraryReadOnly")} value={skill.instructions} readOnly dir="auto" autosize minRows={8} maxRows={24} />
       <CustomizeSkill skill={skill} taken={taken} onMade={onCopied} />
     </Stack>

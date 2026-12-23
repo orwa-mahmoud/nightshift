@@ -1,7 +1,6 @@
 import { Group, Stack, Text } from "@mantine/core";
 import { useFormat } from "../format";
-import { Inlines } from "../markdown/Blocks";
-import { parseInline } from "../markdown/parse";
+import { InlineText } from "../markdown/InlineText";
 import type { ReactNode } from "react";
 import type { ProjectDecision } from "./answer";
 import { conversationIn, OpenConversation } from "./OpenConversation";
@@ -23,7 +22,7 @@ export const NoticeLine = ({ notice, where, action }: Readonly<{ notice: Project
     <Group justify="space-between" wrap="nowrap" gap="md" align="flex-start" data-testid="decision-notice">
       <Stack gap={0} miw={0}>
         <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-          <Inlines inline={parseInline(noticeMessage(notice.title))} />
+          <InlineText text={noticeMessage(notice.title)} />
         </Text>
         <Text size="xs" c="dimmed">
           {[notice.created === "" ? "" : format.dateTime(notice.created), ...where].filter((part) => part !== "").join(" · ")}

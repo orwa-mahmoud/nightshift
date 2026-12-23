@@ -52,7 +52,7 @@ const FolderRow = ({ entry, badge, button, onOpen }: Readonly<{ entry: FolderEnt
       <Group gap="xs" wrap="nowrap">
         <IconFolder size={16} style={{ flex: "none" }} />
         <Text size="sm" truncate>
-          {entry.name}
+          <bdi dir="ltr">{entry.name}</bdi>
         </Text>
         {badge !== null && (
           <Badge size="xs" variant="light" color="teal" style={{ flex: "none" }}>
@@ -97,7 +97,7 @@ const Listing = ({ listing, files, takenAs, pickButton, onOpen }: Readonly<{ lis
             <Group gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
               <IconFile size={16} style={{ flex: "none" }} />
               <Text size="sm" truncate>
-                {file.name}
+                <bdi dir="ltr">{file.name}</bdi>
               </Text>
             </Group>
           </Line>

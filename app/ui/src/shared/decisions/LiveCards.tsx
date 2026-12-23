@@ -11,7 +11,8 @@ import { useFailureText } from "../api/failure";
 import { reportError } from "../api/report-error";
 import type { ProjectDecision } from "./answer";
 import { ANSWER_COLOURS, decisionKey, STATE_COLOURS } from "./answer";
-import { Blocks, Inlines } from "../markdown/Blocks";
+import { Blocks } from "../markdown/Blocks";
+import { InlineText } from "../markdown/InlineText";
 import { parseBlocks, parseInline, plainText } from "../markdown/parse";
 import { useUnsaved } from "../ui/use-unsaved";
 import { useWho } from "../who";
@@ -95,7 +96,7 @@ const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision
           </Group>
         </Group>
         <Text fw={600} size="sm" style={{ overflowWrap: "anywhere" }}>
-          <Inlines inline={parseInline(decision.title)} />
+          <InlineText text={decision.title} />
         </Text>
         {decision.text !== "" && (
           <ScrollArea.Autosize mah={QUESTION_HEIGHT} type="auto" offsetScrollbars="present">

@@ -9,8 +9,7 @@ import { DecisionCard, type OpensDecision } from "@shared/decisions/DecisionCard
 import { NoticeLine } from "@shared/decisions/NoticeLine";
 import { decisionsQuery, useProjectQuestions, useShiftNotices } from "@shared/decisions/use-open-decisions";
 import { useLabels } from "@shared/labels/use-labels";
-import { Inlines } from "@shared/markdown/Blocks";
-import { parseInline } from "@shared/markdown/parse";
+import { InlineText } from "@shared/markdown/InlineText";
 import { CardGrid, ListCard } from "@shared/table/CardTitle";
 import { Section } from "@shared/ui/Section";
 import { QueryState } from "@shared/ui/QueryState";
@@ -111,7 +110,7 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
                 <Group gap={8} wrap="nowrap" align="flex-start">
                   <IconGavel size={18} color="var(--mantine-color-dimmed)" style={{ flex: "none", marginTop: 2 }} />
                   <Text fw={600} style={{ overflowWrap: "anywhere" }}>
-                    <bdi>{title === null ? t("floor.decision") : <Inlines inline={parseInline(title)} />}</bdi>
+                    {title === null ? t("floor.decision") : <InlineText text={title} />}
                   </Text>
                 </Group>
                 <Text size="sm" c="dimmed">{t("decisionMissing")}</Text>

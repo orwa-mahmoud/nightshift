@@ -11,6 +11,7 @@ import { type AgentEntry, useAgentTitle } from "@shared/agents/use-agents";
 import { useClick } from "@shared/catalog/use-click";
 import { UPDATE_ACTIONS, useUpdates } from "@shared/updates/use-updates";
 import { useFormat } from "@shared/format";
+import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useUnsaved } from "@shared/ui/use-unsaved";
@@ -143,7 +144,7 @@ const StatusSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
     <Stack gap={6} data-testid="agent-status">
       <Fact label={t("status.cli")}>
         <Text size="sm">{installedText(t, agent)}</Text>
-        {agent.path !== null && <Text size="xs" c="dimmed" dir="ltr" truncate>{agent.path}</Text>}
+        {agent.path !== null && <PathText path={agent.path} size="xs" c="dimmed" />}
       </Fact>
       {until !== null && (
         <Fact label={t("status.signedInUntil")}>

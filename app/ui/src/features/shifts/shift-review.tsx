@@ -4,9 +4,7 @@ import { NAMESPACES } from "@core/constants";
 import { Badge, Group, Stack, Text, UnstyledButton } from "@mantine/core";
 import type { ProjectDecision } from "@shared/decisions/answer";
 import type { OpensDecision } from "@shared/decisions/DecisionCard";
-import { Inlines } from "@shared/markdown/Blocks";
 import { InlineText } from "@shared/markdown/InlineText";
-import { parseInline } from "@shared/markdown/parse";
 import { useReceiptLabel } from "@shared/records/receipt-label";
 import { asksForNoChecks } from "@shared/records/shift-lines";
 import { CardGrid, CardTitle, ListCard } from "@shared/table/CardTitle";
@@ -52,7 +50,7 @@ const FindingCard = ({ shift, finding, onOpenReceipt }: Readonly<{ shift: ShiftD
       <Stack gap="xs">
         <Group gap="sm" wrap="nowrap" align="flex-start" justify="space-between">
           <CardTitle size="sm" fw={600} style={{ overflowWrap: "anywhere" }}>
-            <Inlines inline={parseInline(item === undefined ? finding.title : `${String(item.number)}. ${finding.title}`)} />
+            <InlineText text={item === undefined ? finding.title : `${String(item.number)}. ${finding.title}`} />
           </CardTitle>
           {item !== undefined && (
             <Text size="xs" fw={600} c={ITEM_COLOURS[item.state]} style={{ flex: "none" }}>
@@ -64,7 +62,7 @@ const FindingCard = ({ shift, finding, onOpenReceipt }: Readonly<{ shift: ShiftD
           <Text size="sm">{t(whyKey(groupOf(shift, finding), finding.note))}</Text>
           {finding.note !== null && (
             <Text size="sm" c="dimmed" className={review.note}>
-              <Inlines inline={parseInline(finding.note)} />
+              <InlineText text={finding.note} />
             </Text>
           )}
         </div>
