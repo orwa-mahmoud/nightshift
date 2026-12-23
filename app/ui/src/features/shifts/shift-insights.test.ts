@@ -1,6 +1,6 @@
 import type { TimelineEvent, TimelineKind } from "@contracts/timeline";
 import { AGENT_ROLES, SHIFT_STATES } from "@contracts/shifts";
-import { TIMELINE_KINDS } from "@contracts/timeline";
+import { LEAVE_REASONS, TIMELINE_KINDS } from "@contracts/timeline";
 import { describe, expect, it } from "vitest";
 import { countedTo, momentsOfAgent, paceOf, paceOfAgent } from "./shift-insights";
 
@@ -72,14 +72,20 @@ describe("the time of a shift nobody ended", () => {
     expect([pace.tookSeconds, pace.oneAfterAnotherSeconds, pace.peak]).toEqual([50 * 60, 50 * 60, 1]);
   });
 
-  it("stops where its work stopped while nobody works on it, and with the last record once it ended", () => {
-    const gone = countedTo({ state: SHIFT_STATES.armed, idleSince: at(30) }, ms(50));
+  it("runs on through a usage limit, while the item in hand stops where the work did, whatever the watchman records since", () => {
+    const waits = countedTo({ state: SHIFT_STATES.armed, idleSince: at(30) }, ms(50));
+    const pace = paceOf([...events, event(TIMELINE_KINDS.agentJoined, 40, null)], none, waits);
+    expect([pace.tookSeconds, pace.oneAfterAnotherSeconds]).toEqual([50 * 60, 30 * 60]);
+  });
+
+  it("stops with the work once whoever worked it is gone, and with the last record once it ended", () => {
+    const gone = countedTo({ state: SHIFT_STATES.armed, gone: LEAVE_REASONS.crashed, idleSince: at(30) }, ms(50));
     expect(paceOf(events, none, gone).tookSeconds).toBe(30 * 60);
     expect(paceOf(events, none, countedTo({ state: SHIFT_STATES.ended }, ms(50))).tookSeconds).toBe(10 * 60);
   });
 
   it("does not count on after a clock-out", () => {
-    expect(paceOf([...events, event(TIMELINE_KINDS.clockOut, 20)], none, ms(50)).tookSeconds).toBe(20 * 60);
+    expect(paceOf([...events, event(TIMELINE_KINDS.clockOut, 20)], none, countedTo({ state: SHIFT_STATES.armed }, ms(50))).tookSeconds).toBe(20 * 60);
   });
 });
 
