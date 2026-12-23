@@ -263,7 +263,6 @@ fn timeline_text(
     }
 }
 
-/// What one receipt contributes to an index.
 /// What a shift's records say about where its time went: the claims, when there are any to draw,
 /// and the event ids its streams disagree about.
 #[derive(Default)]
@@ -283,6 +282,7 @@ impl Time {
     }
 }
 
+/// What the receipts contribute to an index.
 struct Gathered {
     rows: Vec<Row>,
     intervals: Vec<Interval>,
@@ -598,13 +598,17 @@ pub fn shift_intervals(site: &Site) -> Vec<Interval> {
     out
 }
 
-/// The shift's timeline as it stands now, with the work in hand, which the one in its receipts
-/// folder holds once that work is recorded. `None` when there is nothing to draw.
+/// The shift's timeline as its records tell it now, with the work in hand. `None` when there is
+/// nothing to draw, or when the shift is over and its time was recorded on another computer: the one
+/// in its receipts folder tells more then.
 #[must_use]
 pub fn timeline_now(site: &Site) -> Option<String> {
+    let time = Time::of(site);
+    if time.claims.is_none() && !site.is_live() {
+        return None;
+    }
     let rows = shift_intervals(site);
     let name = nightshift_domain::punch::shift_name(&punch_text(site));
-    let time = Time::of(site);
     drawn(&rows, time.claims.as_deref(), &name, &shift_date(site))?.0
 }
 

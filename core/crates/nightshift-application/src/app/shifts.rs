@@ -967,12 +967,12 @@ pub fn image_type(path: &str) -> Option<&'static str> {
         .map(|(_, v)| *v)
 }
 
-/// The timeline of a shift at work, drawn with the work in hand; `None` for any other shift, whose
-/// `file` holds all of it.
+/// The timeline of a shift that is still in its place, drawn from its records; `None` where `file`,
+/// the one drawn before, is the one to show, as for a shift in the archive.
 fn timeline_now(project: &Path, shift_id: &str, file: &Path) -> Option<String> {
     let site = Site::open(project, Some(shift_id.to_owned())).ok()?;
     let is_its_own = nightshift_infra::receipts::dir(&site).join(TIMELINE_FILE) == file;
-    (is_its_own && site.is_live())
+    is_its_own
         .then(|| receipts_index::timeline_now(&site))
         .flatten()
 }
