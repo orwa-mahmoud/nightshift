@@ -82,13 +82,13 @@ export const SortMenu = ({ options, value, direction, onChange, group }: Readonl
   const { t } = useTranslation();
   return (
     <Menu position="bottom-end" width={220} shadow="md" radius="md">
-      <Menu.Target>
-        <Tooltip label={t("tableTools.sort")}>
+      <Tooltip label={t("tableTools.sort")}>
+        <Menu.Target>
           <ActionIcon {...toolLook(value !== undefined)} size={32} radius="xl" aria-label={t("tableTools.sort")}>
             <IconArrowsSort size={ICON} />
           </ActionIcon>
-        </Tooltip>
-      </Menu.Target>
+        </Menu.Target>
+      </Tooltip>
       <Menu.Dropdown>
         <Menu.Label>{t("tableTools.sortBy")}</Menu.Label>
         {options.map((option) => (
@@ -139,20 +139,20 @@ export const SortTool = <TRow,>({ link, highestFirst }: Readonly<{ link: TableLi
 export const FilterPopover = ({ active, children }: Readonly<{ active: boolean; children: ReactNode }>) => {
   const { t } = useTranslation();
   return (
-    <Popover position="bottom-end" shadow="md" radius="md" trapFocus {...RELEASES_FOCUS}>
-      <Popover.Target>
+    <Indicator disabled={!active} size={8} offset={6}>
+      <Popover position="bottom-end" shadow="md" radius="md" trapFocus {...RELEASES_FOCUS}>
         <Tooltip label={t("tableTools.filter")}>
-          <Indicator disabled={!active} size={8} offset={6}>
+          <Popover.Target>
             <ActionIcon {...toolLook(active)} size={32} radius="xl" aria-label={t("tableTools.filter")}>
               <IconFilter size={ICON} />
             </ActionIcon>
-          </Indicator>
+          </Popover.Target>
         </Tooltip>
-      </Popover.Target>
-      <Popover.Dropdown>
-        <Stack gap="sm">{children}</Stack>
-      </Popover.Dropdown>
-    </Popover>
+        <Popover.Dropdown>
+          <Stack gap="sm">{children}</Stack>
+        </Popover.Dropdown>
+      </Popover>
+    </Indicator>
   );
 };
 
@@ -197,13 +197,13 @@ export const FilterTool = <TRow,>({ link, keys }: Readonly<{ link: TableLink<TRo
   return (
     <Indicator disabled={active.size === 0} size={8} offset={6}>
       <Menu position="bottom-end" width={240} shadow="md" radius="md" keepMounted>
-        <Menu.Target>
-          <Tooltip label={t("tableTools.filter")}>
+        <Tooltip label={t("tableTools.filter")}>
+          <Menu.Target>
             <ActionIcon {...toolLook(active.size > 0)} size={32} radius="xl" aria-label={t("tableTools.filter")}>
               <IconFilter size={ICON} />
             </ActionIcon>
-          </Tooltip>
-        </Menu.Target>
+          </Menu.Target>
+        </Tooltip>
         <Menu.Dropdown>
           {keys.map((key, index) => (
             <div key={key}>

@@ -20,13 +20,13 @@ export const ChatOptions = ({ children }: Readonly<{ children?: ReactNode }>) =>
   return (
     // Its parts stay mounted while it is closed: they offer actions of their own to the assistant.
     <Popover position="bottom-end" shadow="md" width={WIDTH} trapFocus {...RELEASES_FOCUS} keepMounted opened={opened} onChange={setOpened}>
-      <Popover.Target>
-        <Tooltip label={t("options")} disabled={opened}>
+      <Tooltip label={t("options")} disabled={opened}>
+        <Popover.Target>
           <ActionIcon variant="subtle" color="gray" aria-label={t("options")} onClick={() => { setOpened((was) => !was); }}>
             <IconDots size={16} />
           </ActionIcon>
-        </Tooltip>
-      </Popover.Target>
+        </Popover.Target>
+      </Tooltip>
       <Popover.Dropdown data-testid="chat-options">
         <Stack gap="sm">
           <Switch

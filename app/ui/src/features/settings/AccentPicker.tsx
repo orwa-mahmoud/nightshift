@@ -77,8 +77,8 @@ export const AccentPicker = ({ value, onChange, labelId }: Readonly<Props>) => {
         );
       })}
       <Popover position="bottom-end" shadow="md" withArrow trapFocus onClose={leave}>
-        <Popover.Target>
-          <Tooltip label={t("colors.custom")}>
+        <Tooltip label={t("colors.custom")}>
+          <Popover.Target>
             <ColorSwatch
               component="button"
               type="button"
@@ -93,8 +93,8 @@ export const AccentPicker = ({ value, onChange, labelId }: Readonly<Props>) => {
             >
               {own ? markOf(value) : <IconPlus size={12} color="var(--mantine-color-white)" stroke={3} />}
             </ColorSwatch>
-          </Tooltip>
-        </Popover.Target>
+          </Popover.Target>
+        </Tooltip>
         <Popover.Dropdown>
           <Stack gap="sm" w={232}>
             <ColorPicker format="hex" fullWidth value={mixing} onChange={mix} onChangeEnd={saveOwn} aria-label={t("colors.custom")} />

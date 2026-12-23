@@ -84,13 +84,13 @@ export const RecordMenu = ({ projectId, shiftId, onPick, disabled = false }: Rea
   const filled = Object.values(RECORD_ATTACHMENTS).filter((record) => groups[record].length > 0);
   return (
     <Menu opened={open} onChange={setOpen} position="top-end" withinPortal>
-      <Menu.Target>
-        <Tooltip label={t("attachments.attachRecord")}>
+      <Tooltip label={t("attachments.attachRecord")}>
+        <Menu.Target>
           <ActionIcon variant="subtle" color="gray" size="lg" aria-label={t("attachments.attachRecord")} disabled={disabled}>
             <IconFileText size={18} />
           </ActionIcon>
-        </Tooltip>
-      </Menu.Target>
+        </Menu.Target>
+      </Tooltip>
       <Menu.Dropdown data-testid="record-menu">
         <ScrollArea.Autosize mah={MENU_HEIGHT} type="auto">
           {filled.map((record) => (

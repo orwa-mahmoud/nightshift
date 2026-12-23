@@ -65,13 +65,13 @@ export const QuickAnswers = ({ decision, onOpen, oneLine = false }: Readonly<{ d
           </Button>
         </Tooltip>
         <Menu position="bottom-start" width={260} withinPortal>
-          <Menu.Target>
-            <Tooltip label={t("quick.more")} openDelay={300}>
+          <Tooltip label={t("quick.more")} openDelay={300}>
+            <Menu.Target>
               <ActionIcon variant="default" size={30} radius="md" aria-label={t("quick.more")} disabled={pending}>
                 <IconDots size={16} />
               </ActionIcon>
-            </Tooltip>
-          </Menu.Target>
+            </Menu.Target>
+          </Tooltip>
           <Menu.Dropdown>
             <Menu.Item leftSection={<IconListCheck size={16} />} onClick={() => { onOpen(decision, "follow-up"); }}>
               <Text size="sm" fw={500}>{t("answer.follow-up")}</Text>

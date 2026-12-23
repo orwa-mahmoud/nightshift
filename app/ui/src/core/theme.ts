@@ -1,5 +1,5 @@
 import { CORNERS, DENSITIES, HEX_COLOR, TEXT_SCALE, type AccentColor, type AppAppearance, type Corners, type Density } from "@contracts/settings";
-import { Autocomplete, Badge, createTheme, Modal, MultiSelect, Select, TagsInput, DEFAULT_THEME, getPrimaryShade, rem, type CSSVariablesResolver, type MantineColorsTuple, type MantinePrimaryShade, type MantineTheme } from "@mantine/core";
+import { Autocomplete, Badge, createTheme, Modal, MultiSelect, Select, TagsInput, DEFAULT_THEME, getPrimaryShade, isLightColor, rem, type CSSVariablesResolver, type MantineColorsTuple, type MantinePrimaryShade, type MantineTheme } from "@mantine/core";
 import { MONO_STACK, SCRIPT_FONTS } from "./fonts";
 import { darkerShade, readableOn, shadesOf } from "./palette";
 
@@ -115,6 +115,17 @@ export const themeWith = ({ colors, corners, density }: Pick<AppAppearance, "col
 
 /** The deepest tone of a light page that text stands on, outside every panel. */
 const LIGHT_PAGE = "#d8daf8";
+const WHITE = "#ffffff";
+
+/** The grounds of filled controls: as dark as the white words on them need. One that carries dark words keeps its colour. */
+const filledGrounds = (theme: MantineTheme, scheme: "light" | "dark"): Record<string, string> => {
+  const shade = getPrimaryShade(theme, scheme);
+  return Object.fromEntries(
+    Object.entries(theme.colors)
+      .filter(([, shades]) => !isLightColor(shades[shade], theme.luminanceThreshold))
+      .map(([name, shades]) => [`--mantine-color-${name}-filled`, readableOn(shades[shade], WHITE)]),
+  );
+};
 
 /** The words written in a colour, in the light scheme: dark enough for the tint behind a badge or a button, and for a panel. */
 const colouredTexts = (theme: MantineTheme): Record<string, string> => {
@@ -129,13 +140,15 @@ const colouredTexts = (theme: MantineTheme): Record<string, string> => {
 };
 
 /**
- * In the light scheme quiet text, links, errors and the words on a tint are dark enough to read. In the
- * dark scheme a field and a switch sit in a well darker than the panel around them, so a panel stays the
- * raised surface and a control reads as something to fill in or pick from.
+ * White words on a filled control are readable in both schemes. In the light scheme quiet text, links,
+ * errors and the words on a tint are dark enough to read. In the dark scheme a field and a switch sit in
+ * a well darker than the panel around them, so a panel stays the raised surface and a control reads as
+ * something to fill in or pick from.
  */
 export const cssVariablesResolver: CSSVariablesResolver = (theme) => ({
   variables: {},
   light: {
+    ...filledGrounds(theme, "light"),
     ...colouredTexts(theme),
     "--mantine-color-dimmed": readableOn(theme.colors.gray[6], LIGHT_PAGE),
     "--mantine-color-placeholder": readableOn(theme.colors.gray[6], theme.colors.gray[0]),
@@ -143,6 +156,7 @@ export const cssVariablesResolver: CSSVariablesResolver = (theme) => ({
     "--mantine-color-error": "var(--mantine-color-red-text)",
   },
   dark: {
+    ...filledGrounds(theme, "dark"),
     "--mantine-color-default": "var(--mantine-color-dark-8)",
     "--mantine-color-default-hover": "var(--mantine-color-dark-5)",
     "--mantine-color-default-border": "var(--mantine-color-dark-4)",

@@ -159,13 +159,13 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
             {first.label}
           </Button>
           <Menu position="bottom-start" withinPortal>
-            <Menu.Target>
-              <Tooltip label={t("actions.more")} openDelay={300}>
+            <Tooltip label={t("actions.more")} openDelay={300}>
+              <Menu.Target>
                 <ActionIcon variant="default" size={30} radius="md" aria-label={`${t("actions.more")}: ${draft.title}`}>
                   <IconDots size={16} />
                 </ActionIcon>
-              </Tooltip>
-            </Menu.Target>
+              </Menu.Target>
+            </Tooltip>
             <Menu.Dropdown>
               <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => { setOver({ kind: "edit", draft }); }}>
                 {t("actions.edit")}

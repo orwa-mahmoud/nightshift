@@ -29,6 +29,9 @@ export const InPageBar = ({ slot, children }: Readonly<{ slot: keyof PageBarSlot
   return target === null ? children : createPortal(children, target);
 };
 
+/** A note that says more than its button's name opens for a pointer, a finger and the keyboard alike. */
+const SHOWS_FOR_ANYONE = { hover: true, focus: true, touch: true };
+
 /** One entry of the page's menu of actions. */
 export interface PageMenuEntry {
   readonly label: string;
@@ -119,14 +122,14 @@ export const PageMenu = ({ entries }: Readonly<{ entries: () => readonly PageMen
   const [open, setOpen] = useState(false);
   return (
     <Menu position="bottom-end" width={280} shadow="md" radius="lg" opened={open} onChange={setOpen}>
-      <Menu.Target>
-        {/* The hint names the button; once its menu is open the menu says the rest, so the hint steps aside. */}
-        <Tooltip label={t("moreActions")} disabled={open}>
+      {/* The hint names the button; once its menu is open the menu says the rest, so the hint steps aside. */}
+      <Tooltip label={t("moreActions")} disabled={open}>
+        <Menu.Target>
           <ActionIcon className={bar.round} variant="default" size={36} radius="xl" aria-label={t("moreActions")}>
             <IconDots size={18} />
           </ActionIcon>
-        </Tooltip>
-      </Menu.Target>
+        </Menu.Target>
+      </Tooltip>
       <Menu.Dropdown>
         {groupsOf(entries()).map((group, index) => (
           <Fragment key={group.name ?? ""}>
@@ -181,7 +184,7 @@ export const PageHeading = ({ name, trail = [], status, info }: Readonly<Heading
         </Text>
         {status !== undefined && status !== null && <div className={bar.status}>{status}</div>}
         {info !== undefined && info !== null && info !== false && (
-          <Tooltip label={info} multiline maw={460} position="bottom-start" withArrow>
+          <Tooltip label={info} multiline maw={460} position="bottom-start" withArrow events={SHOWS_FOR_ANYONE}>
             <ActionIcon variant="subtle" color="gray" size="sm" radius="xl" aria-label={t("pageInfo")}>
               <IconInfoCircle size={16} />
             </ActionIcon>
