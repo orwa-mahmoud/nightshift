@@ -8,7 +8,7 @@ import { SETTINGS_PATHS } from "../contracts/settings.js";
 import { DIFF_PROBLEMS, ITEM_STATES, SHIFT_ERROR_CODES, SHIFT_OUTCOMES } from "../contracts/shifts.js";
 import type { CommandOutput, ReceiptCommands, ReceiptDocument, ReviewResponse, ShiftActionReceipt, ShiftDetail, ShiftDiffResponse, ShiftsResponse } from "../contracts/shifts.js";
 import type { TimelineEvent, TimelineResponse } from "../contracts/timeline.js";
-import { nextEvent, nsChildEnv, nsExit, pluginRoot, projectIdOf, removeFolder, startServer, temporaryFolder, WATCH_START_MS, type RunningServer } from "./support/server.js";
+import { followed, nextEvent, nsChildEnv, nsExit, pluginRoot, projectIdOf, removeFolder, startServer, temporaryFolder, WATCH_START_MS, type RunningServer } from "./support/server.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
 
@@ -327,8 +327,8 @@ describe("runs over HTTP", () => {
     await cp(harbor, project, { recursive: true });
     app = await startListed(root, project);
     const changed = ".nightshift/shifts/tidy-logs/runtime/shift-log.md";
+    await followed(app, join(project, changed), changed);
     const stream = await nextEvent(app, (event) => event.type === EVENT_TYPES.timeline);
-    await new Promise((resolve) => setTimeout(resolve, WATCH_START_MS));
     const line = "2026-12-01 22:45 (UTC+04:00) · watchman: revival returned — the night continues";
     await appendFile(join(project, changed), `\n${line}\n`);
     const event = await stream.event;

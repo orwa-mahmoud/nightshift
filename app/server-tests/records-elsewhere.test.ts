@@ -16,7 +16,7 @@ import type { ProjectRecords, ProjectsResponse, ProjectSummary, RecordsResponse,
 import { PROJECT_PATHS } from "../contracts/projects.js";
 import type { ShiftDetail, ShiftsResponse } from "../contracts/shifts.js";
 import { SHIFT_PATHS } from "../contracts/shifts.js";
-import { call, fakeAgentPath, nextEvent, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, WATCH_START_MS, type RunningServer } from "./support/server.js";
+import { call, fakeAgentPath, followed, nextEvent, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, WATCH_START_MS, type RunningServer } from "./support/server.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
 const RECEIPT = "shifts/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md";
@@ -108,9 +108,9 @@ describe.each(PLACES)("a project that keeps its records $where", ({ folder, inPr
   });
 
   it("tells an open screen of a record written there, and of the moment it adds to the shift", async () => {
+    await followed(app, join(records, LOG), `${name}/${LOG}`);
     const changed = await nextEvent(app, (event) => event.type === EVENT_TYPES.recordsChanged && event.paths.includes(`${name}/${LOG}`));
     const moment = await nextEvent(app, (event) => event.type === EVENT_TYPES.timeline);
-    await new Promise((resolve) => setTimeout(resolve, WATCH_START_MS));
     await appendFile(join(records, LOG), "\n2026-12-01 22:45 (UTC+04:00) · watchman: revival returned — the night continues\n");
     expect(await changed.event).toMatchObject({ projectId: projectIdOf(project) });
     changed.close();

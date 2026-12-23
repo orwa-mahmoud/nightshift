@@ -21,6 +21,20 @@ describe("drafts over HTTP", () => {
     if (root !== undefined) await removeFolder(root);
   });
 
+  /** A copy of the sample project, with what `prepare` writes into it, open in the app. */
+  const opened = async (prepare: (project: string) => Promise<void>) => {
+    root = await temporaryFolder("nightshift-drafts-");
+    const project = join(root, "harbor");
+    await cp(harbor, project, { recursive: true });
+    await prepare(project);
+    const server = await startServer({ HOME: root, XDG_CONFIG_HOME: await registerProjects(root, [project]), NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
+    app = server;
+    const headers = { [AUTH.headerName]: server.key, "content-type": "application/json" };
+    const base = `${server.url}/api/projects/${projectIdOf(project)}`;
+    const post = (path: string, body: unknown) => fetch(`${base}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
+    return { project, server, headers, base, post };
+  };
+
   it("shows the GitHub issues a person names, and brings the chosen ones in quoted, each once", async () => {
     root = await temporaryFolder("nightshift-issues-");
     const project = join(root, "harbor");
@@ -52,17 +66,9 @@ describe("drafts over HTTP", () => {
   });
 
   it("writes, ranks, plans, drops and reopens a draft, and lists Hunt's parked orders", async () => {
-    root = await temporaryFolder("nightshift-drafts-");
-    const project = join(root, "harbor");
-    await cp(harbor, project, { recursive: true });
-    const staging = join(project, ".nightshift/staging");
-    await mkdir(join(project, ".nightshift/inbox/decisions"), { recursive: true });
-    await writeFile(join(staging, "work-orders.md"), "# Work Orders\n\n---\n\n## Work order — 2026-12-10T21:00\nHours: 5\n\n- [ ] **Bug hunt.**\n  - Only the API.\n");
-    const server = await startServer({ HOME: root, XDG_CONFIG_HOME: await registerProjects(root, [project]), NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
-    app = server;
-    const headers = { [AUTH.headerName]: server.key, "content-type": "application/json" };
-    const base = `${server.url}/api/projects/${projectIdOf(project)}`;
-    const post = async (path: string, body: unknown) => fetch(`${base}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
+    const { project, server, headers, base, post } = await opened(async (copy) => {
+      await writeFile(join(copy, ".nightshift/staging/work-orders.md"), "# Work Orders\n\n---\n\n## Work order — 2026-12-10T21:00\nHours: 5\n\n- [ ] **Bug hunt.**\n  - Only the API.\n");
+    });
     const read = async () => (await (await fetch(`${base}/drafts`, { headers })).json()) as DraftsResponse;
 
     const labels = (await (await fetch(`${base}/labels`, { headers })).json()) as LabelsResponse;
@@ -108,7 +114,18 @@ describe("drafts over HTTP", () => {
     expect(plan.items[0]).toMatchObject({ title: "Fix the lamp.", priority: "critical" });
     expect(plan.items[0]?.body).not.toContain("Priority");
 
-    // A decision takes the same labels, and the built pages follow the order a person gives them.
+    const dropped = (await (await post(`/drafts/${glow.id}/move`, { move: "drop", reason: "Too bright." })).json()) as DraftResponse;
+    expect(dropped.draft.state).toBe("dropped");
+    expect(dropped.draft.closed).toContain("Too bright.");
+    expect(((await (await post(`/drafts/${glow.id}/move`, { move: "reopen" })).json()) as DraftResponse).draft).toMatchObject({ state: "open", closed: "" });
+    expect((await post(`/drafts/${glow.id}/move`, { move: "burn" })).status).toBe(400);
+  });
+
+  it("labels and orders the decisions, and closes a finding or keeps it once as a draft", async () => {
+    const { project, headers, base, post } = await opened(async (copy) => {
+      await mkdir(join(copy, ".nightshift/inbox/decisions"), { recursive: true });
+    });
+    // A decision takes the labels a draft takes, and the built pages follow the order a person gives them.
     await writeFile(join(project, ".nightshift/inbox/decisions/keep-the-name-ab12.md"), "---\nkind: decision\nstatus: open\ncreated: 2026-12-01 10:00\n---\n# Keep the name?\n\nYes.\n");
     await writeFile(join(project, ".nightshift/inbox/decisions/drop-the-name-cd34.md"), "---\nkind: decision\nstatus: open\ncreated: 2026-12-02 10:00\n---\n# Drop the name?\n\nYes.\n");
     const labelled = (await (await post("/decisions/ab12/labels", { priority: "low", tags: ["docs"] })).json()) as DecisionResponse;
@@ -139,11 +156,5 @@ describe("drafts over HTTP", () => {
     const first = await kept();
     expect(await kept()).toBe(first);
     expect(await findings()).toEqual([]);
-
-    const dropped = (await (await post(`/drafts/${glow.id}/move`, { move: "drop", reason: "Too bright." })).json()) as DraftResponse;
-    expect(dropped.draft.state).toBe("dropped");
-    expect(dropped.draft.closed).toContain("Too bright.");
-    expect(((await (await post(`/drafts/${glow.id}/move`, { move: "reopen" })).json()) as DraftResponse).draft).toMatchObject({ state: "open", closed: "" });
-    expect((await post(`/drafts/${glow.id}/move`, { move: "burn" })).status).toBe(400);
   });
 });

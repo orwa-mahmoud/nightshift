@@ -1,13 +1,13 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { appendFile, chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { API_PATHS, AUTH } from "../../contracts/api.js";
-import type { AppEvent } from "../../contracts/events.js";
+import { type AppEvent, EVENT_TYPES } from "../../contracts/events.js";
 
 /** The core build these tests run: `NIGHTSHIFT_CORE_BIN`, else the workspace's debug build. */
 export const coreBinary = (): string => {
@@ -213,6 +213,19 @@ export const nextEvent = (server: RunningServer, matches: (event: AppEvent) => b
     req.on("error", fail);
     req.end();
   });
+
+/**
+ * Resolves once the app follows the shifts of a project it has just started with. It tells of a
+ * change only after it has read every shift as it stood, so what a test writes from here on is new
+ * to it. `log` is the shift log at `file` as the app names it.
+ */
+export const followed = async (server: RunningServer, file: string, log: string): Promise<void> => {
+  const heard = await nextEvent(server, (event) => event.type === EVENT_TYPES.recordsChanged && event.paths.includes(log));
+  await new Promise((resolve) => setTimeout(resolve, WATCH_START_MS));
+  await appendFile(file, "\n");
+  await heard.event;
+  heard.close();
+};
 
 /** A project's id as the server gives it: the first characters of its path's SHA-256. */
 export const projectIdOf = (path: string): string => createHash("sha256").update(path).digest("base64url").slice(0, 12);
