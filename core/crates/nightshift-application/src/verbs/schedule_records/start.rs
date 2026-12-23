@@ -159,7 +159,7 @@ impl Start {
             ),
             (
                 "tokens",
-                100_000_000,
+                1_000_000_000_000,
                 "--tokens needs a whole number, zero or more",
             ),
         ] {

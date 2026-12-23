@@ -3,13 +3,15 @@
 //! `ns schedule`, so the records keep one writer. Nothing is registered with the operating system:
 //! no schedule comes due while the app is closed. A prompt at work when the app ends goes no
 //! further than the command in its agent's hands, and the next start records it as stopped; a
-//! plan's shift goes on under its own watchman.
+//! plan's shift goes on under its own watchman, and its run ends when the shift leaves its work.
 
+mod plan_runs;
 mod request;
 mod wanted;
 
 pub use request::{field_flags, id_of, place_of, Place};
 
+use plan_runs::PlanRun;
 use wanted::check_before_saving;
 pub use wanted::{check, seat_of, Wanted};
 
@@ -235,25 +237,44 @@ fn add_start(
         })
 }
 
-fn finish_start(
-    s: &Schedule,
-    start: &str,
-    ended: i64,
-    outcome_key: &str,
-) -> Result<(), ScheduleError> {
-    let args = [
+/// How a run ended.
+struct Ending {
+    at: i64,
+    /// By key: `done`, `failed` or `stopped`.
+    outcome: &'static str,
+    /// What its agents used, when their records say.
+    tokens: Option<u64>,
+}
+
+fn finish_start(s: &Schedule, start: &str, ending: &Ending) -> Result<(), ScheduleError> {
+    let mut args = [
         "change",
         "--start",
         start,
         "--schedule",
         &s.id,
         "--ended",
-        &nightshift_domain::calendar::utc_text(ended),
+        &nightshift_domain::calendar::utc_text(ending.at),
         "--outcome",
-        &outcome(outcome_key),
+        &outcome(ending.outcome),
     ]
-    .map(str::to_owned);
-    ns(&Place::of(s), &args).map(drop)
+    .map(str::to_owned)
+    .to_vec();
+    let place = Place::of(s);
+    let Some(tokens) = ending.tokens else {
+        return ns(&place, &args).map(drop);
+    };
+    let bare = args.clone();
+    args.extend(["--tokens".to_owned(), tokens.to_string()]);
+    match ns(&place, &args) {
+        // An installed plugin of an earlier version takes no figure this large. The run ended all
+        // the same.
+        Err(ScheduleError::Refused(why)) => {
+            eprintln!("ns ui: the tokens of the run {start} were not taken: {why}");
+            ns(&place, &bare).map(drop)
+        }
+        recorded => recorded.map(drop),
+    }
 }
 
 /// The conversation a prompt's start began.
@@ -262,10 +283,14 @@ pub struct PromptSession {
     /// Says once how the prompt ended, by outcome key: `done`, `failed` or `stopped`.
     pub finished: std::sync::mpsc::Receiver<&'static str>,
     pub stop: Stop,
+    pub used: Used,
 }
 
 /// What stops a scheduled prompt.
 type Stop = Arc<dyn Fn() + Send + Sync>;
+
+/// The tokens a scheduled prompt has used, when its agent has said.
+type Used = Box<dyn Fn() -> Option<u64> + Send>;
 
 /// What starts a schedule's work.
 pub trait Launcher: Send + Sync {
@@ -285,6 +310,8 @@ struct Inner {
     /// The prompts at work, each by its schedule's key.
     running: BTreeMap<String, Stop>,
     queued: BTreeSet<String>,
+    /// The plans' shifts at work.
+    plans: Vec<PlanRun>,
 }
 
 /// The app's timer for every schedule.
@@ -395,7 +422,7 @@ impl Scheduler {
             eprintln!("ns ui: a schedule record cannot be read and will not run: {file}: {reason}");
         }
         for s in &schedules {
-            Self::close_left_open(s);
+            self.take_up_left_open(s);
             self.catch_up(s);
         }
         {
@@ -406,21 +433,49 @@ impl Scheduler {
         self.rearm_all();
     }
 
-    fn close_left_open(s: &Schedule) {
-        let open = starts(&Place::of(s), &s.id).map(|all| {
-            all.into_iter()
-                .filter(Start::left_open)
-                .map(|r| r.id)
-                .collect::<Vec<_>>()
-        });
-        for start in open.unwrap_or_else(|e| {
+    /// The runs an earlier app left without an end: a prompt's ended with that app, and a plan's is
+    /// followed until its shift leaves its work.
+    fn take_up_left_open(&self, s: &Schedule) {
+        let runs = starts(&Place::of(s), &s.id).unwrap_or_else(|e| {
             eprintln!("ns ui: reading the runs of {} failed: {e:?}", s.file);
             Vec::new()
-        }) {
-            match finish_start(s, &start, now(), "stopped") {
+        });
+        for run in runs.iter().filter(|r| r.is_open()) {
+            if run.shift.is_some() {
+                self.follow(s, PlanRun::left_open(s, run));
+                continue;
+            }
+            let start = &run.id;
+            let ending = Ending {
+                at: now(),
+                outcome: "stopped",
+                tokens: None,
+            };
+            match finish_start(s, start, &ending) {
                 Ok(()) => eprintln!("ns ui: the run {start} of {} was left open when the app last stopped; it is recorded as stopped", s.id),
                 Err(e) => eprintln!("ns ui: closing the run {start} of {} failed: {e:?}", s.id),
             }
+        }
+    }
+
+    /// Follows the run of a plan until its shift leaves its work.
+    fn follow(&self, s: &Schedule, run: Result<Option<PlanRun>, RecordError>) {
+        match run {
+            Ok(run) => self.lock().plans.extend(run),
+            Err(e) => eprintln!(
+                "ns ui: the shift the schedule {} started cannot be followed: {e:?}",
+                s.id
+            ),
+        }
+    }
+
+    /// Records the end of each plan's run whose shift has left its work.
+    fn close_plans(&self) {
+        let runs = std::mem::take(&mut self.lock().plans);
+        let (at_work, over): (Vec<_>, Vec<_>) = runs.into_iter().partition(PlanRun::at_work);
+        self.lock().plans.extend(at_work);
+        for run in over {
+            run.close();
         }
     }
 
@@ -479,6 +534,7 @@ impl Scheduler {
     }
 
     fn tick(self: &Arc<Self>) {
+        self.close_plans();
         let t = now();
         let due: Vec<Schedule> = {
             let inner = self.lock();
@@ -507,6 +563,7 @@ impl Scheduler {
         let keys: BTreeSet<String> = schedules.iter().map(key).collect();
         inner.due.retain(|k, _| keys.contains(k));
         inner.fingerprints.retain(|k, _| keys.contains(k));
+        inner.plans.retain(|run| keys.contains(&run.schedule_key()));
         for s in &schedules {
             let print = format!("{s:?}");
             if inner.fingerprints.get(&key(s)) != Some(&print) {
@@ -526,6 +583,7 @@ impl Scheduler {
     pub fn summaries(&self) -> Vec<Summary> {
         let inner = self.lock();
         let t = now();
+        let plans: BTreeSet<String> = inner.plans.iter().map(PlanRun::schedule_key).collect();
         inner
             .schedules
             .iter()
@@ -538,7 +596,7 @@ impl Scheduler {
                 Summary {
                     schedule: s.clone(),
                     next_due: next.map(nightshift_domain::calendar::utc_text),
-                    running: inner.running.contains_key(&key(s)),
+                    running: inner.running.contains_key(&key(s)) || plans.contains(&key(s)),
                 }
             })
             .collect()
@@ -585,7 +643,7 @@ impl Scheduler {
             return;
         }
         if s.starts_plan() {
-            Self::fire_plan(s, started);
+            self.fire_plan(s, started);
             return;
         }
         if s.kind == nightshift_domain::scheduled::KIND_CLEAN {
@@ -595,11 +653,12 @@ impl Scheduler {
         let Some((start_id, prompt)) = self.start_prompt(s, started) else {
             return;
         };
-        let PromptSession { finished, stop, .. } = prompt;
-        self.lock().running.insert(k.clone(), stop);
+        self.lock()
+            .running
+            .insert(k.clone(), Arc::clone(&prompt.stop));
         let me = Arc::clone(self);
         let s = s.clone();
-        std::thread::spawn(move || me.see_through(&s, &k, &start_id, &finished));
+        std::thread::spawn(move || me.see_through(&s, &k, &start_id, &prompt));
     }
 
     /// Whether a schedule that comes due while its last prompt still works waits: queued when it
@@ -653,13 +712,14 @@ impl Scheduler {
         s: &Schedule,
         k: &str,
         start_id: &str,
-        finished: &std::sync::mpsc::Receiver<&'static str>,
+        prompt: &PromptSession,
     ) {
+        let finished = &prompt.finished;
         let limit = s
             .limit_minutes
             .and_then(|m| u64::try_from(m).ok())
             .map(|m| Duration::from_secs(m * 60));
-        let ended = match limit {
+        let outcome = match limit {
             Some(l) => finished.recv_timeout(l).unwrap_or_else(|_| {
                 // The stop runs after the lock is let go: it waits for the agent to exit.
                 let stop = self.lock().running.get(k).cloned();
@@ -671,7 +731,12 @@ impl Scheduler {
             None => finished.recv().unwrap_or("stopped"),
         };
         self.lock().running.remove(k);
-        if let Err(e) = finish_start(s, start_id, now(), ended) {
+        let ending = Ending {
+            at: now(),
+            outcome,
+            tokens: (prompt.used)(),
+        };
+        if let Err(e) = finish_start(s, start_id, &ending) {
             eprintln!("ns ui: recording the end of {} failed: {e:?}", s.id);
         }
         let again = self.lock().queued.remove(k);
@@ -707,7 +772,7 @@ impl Scheduler {
         }
     }
 
-    fn fire_plan(s: &Schedule, started: i64) {
+    fn fire_plan(&self, s: &Schedule, started: i64) {
         let shift = match (&s.project_path, &s.plan) {
             (Some(project), Some(plan)) => check(&Wanted::of(s)).and_then(|seat| {
                 let env =
@@ -734,10 +799,11 @@ impl Scheduler {
             )),
         };
         let recorded = match shift {
-            Ok(shift) => add_start(s, started, None, None, Some(&shift)),
+            Ok(shift) => add_start(s, started, None, None, Some(&shift))
+                .map(|run| self.follow(s, PlanRun::of(s, &run, &shift))),
             Err(e) => {
                 eprintln!("ns ui: the scheduled plan {} did not start: {e}", s.id);
-                add_start(s, started, Some("failed"), None, None)
+                add_start(s, started, Some("failed"), None, None).map(drop)
             }
         };
         if let Err(e) = recorded {

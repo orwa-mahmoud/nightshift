@@ -90,6 +90,7 @@ impl schedules::Launcher for ChatPrompts {
             .send(&session.id, &scheduled_message(s, skill.as_ref()))
             .map_err(|e| format!("{e:?}"))?;
         let (chat, id) = (Arc::clone(&self.chat), session.id.clone());
+        let (asked, of) = (Arc::clone(&self.chat), session.id.clone());
         Ok(schedules::PromptSession {
             session_id: session.id,
             finished,
@@ -99,6 +100,7 @@ impl schedules::Launcher for ChatPrompts {
                 }
                 chat.settle(&id, "stopped");
             }),
+            used: Box::new(move || asked.used_tokens(&of)),
         })
     }
 }

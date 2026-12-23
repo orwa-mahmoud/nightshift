@@ -840,6 +840,53 @@ pub fn history(shift: &Shift) -> Result<Option<History>, RecordError> {
     })))
 }
 
+/// The marker the live shift `name` of `project` keeps while it is at work.
+///
+/// # Errors
+/// The layout names no place for it.
+pub fn armed_marker(project: &Path, name: &str) -> Result<PathBuf, RecordError> {
+    let table = layout()?;
+    let dir = records_folder(project)
+        .join(shared(&table, "shifts")?)
+        .join(name);
+    in_folder(&table, &dir, "armed")
+}
+
+/// How a shift left its work.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LeftWork {
+    /// Epoch seconds it did; `None` when its records do not say.
+    pub at: Option<i64>,
+    /// Every item is closed. One that left items open can be resumed.
+    pub finished: bool,
+    /// What it and its agents read and wrote; `None` when nothing was counted.
+    pub tokens: Option<u64>,
+}
+
+/// How the shift `name` of `project`, live or filed, left its work; `None` when there is no such
+/// shift.
+///
+/// # Errors
+/// The records are there but cannot be read.
+pub fn left_work(project: &Path, name: &str) -> Result<Option<LeftWork>, RecordError> {
+    let (shift, agents) = match one(project, name) {
+        Err(RecordError::NotFound) => return Ok(None),
+        found => found?,
+    };
+    let at = history(&shift)?.and_then(|told| {
+        told.finished
+            .or_else(|| told.pauses.last().map(|pause| pause.from))
+    });
+    let used = agents
+        .iter()
+        .fold(shift.tokens, |sum, agent| sum.plus(agent.tokens));
+    Ok(Some(LeftWork {
+        at,
+        finished: shift.standing() == ShiftState::Ended,
+        tokens: Some(used.input + used.output).filter(|n| *n > 0),
+    }))
+}
+
 /// The live `shift` where its own records are.
 fn site_of(project: &Path, shift: &Shift) -> Result<Site, RecordError> {
     Site::open(project, None)
