@@ -283,13 +283,21 @@ pub const RECORDED_ZONE: &str = "<+04>-04";
 /// The day the fixtures were recorded, in that zone.
 pub const RECORDED_DATE: &str = "2026-12-12";
 
+/// Today in the recorded zone, which is set before the first date is asked for: a thread keeps the
+/// zone it read for a second, so a date asked for earlier could change in the middle of a test.
+#[must_use]
+pub fn today() -> String {
+    git_identity();
+    nightshift_infra::clock::today()
+}
+
 /// `text` with today, in the recorded zone, read as the recording day, on both sides of a
 /// comparison: the recorded shell took the date from the clock where the core now does, so a
 /// comparison holds on any day, and a date a test gives as input reads the same on both sides.
 #[must_use]
 pub fn dated(text: &str) -> String {
     git_identity();
-    text.replace(&nightshift_infra::clock::today(), RECORDED_DATE)
+    text.replace(&today(), RECORDED_DATE)
 }
 
 /// A session or lease record names the host process the hooks descend from, its pid on one line

@@ -770,7 +770,7 @@ fn in_git(f: &Fixture) {
 
 #[test]
 fn words_of_a_live_shift_stay_words_and_the_preview_is_what_apply_does() {
-    let today = nightshift_infra::clock::today();
+    let today = crate::support::today();
     for name in [today.as_str(), "night"] {
         let f = Fixture::new("l4-words");
         f.file("state-version", "3\n");

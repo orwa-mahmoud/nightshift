@@ -121,7 +121,7 @@ fn the_worktree_phase_matches_the_shell() {
         "wt-taken",
         |f| {
             isolated(f);
-            let today = nightshift_infra::clock::today();
+            let today = crate::support::today();
             git(
                 &f.project,
                 &["branch", &format!("shift/{today}-night-work-ünïcode-more")],
