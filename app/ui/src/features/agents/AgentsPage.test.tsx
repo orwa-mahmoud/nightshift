@@ -385,7 +385,7 @@ describe("the agents screen", () => {
   });
 
   it("keeps a connection's line that is no setting, and says why a setting was refused beside it", async () => {
-    refusal = { error: "invalid-request", reason: "setting-secret", detail: "WORK_TOKEN looks like a credential" };
+    refusal = { error: "invalid-request", reason: "setting-credential", detail: "WORK_TOKEN looks like a credential" };
     start();
     await userEvent.click(await screen.findByText("Claude Code"));
     const agent = await screen.findByRole("dialog", { name: "Claude Code" });

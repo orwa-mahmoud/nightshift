@@ -182,7 +182,7 @@
     "model-id": "A model's id is one word, with no spaces.",
     "key-variable": "Write the variable's name in capital letters, digits and _, such as WORK_API_KEY.",
     "setting-name": "A setting's name uses capital letters, digits and _, such as AWS_REGION. Check each line.",
-    "setting-secret": "One of these settings looks like a key or a token. Take it out, name its variable above, and save its value as the connection's key.",
+    "setting-credential": "One of these settings looks like a key or a token. Take it out, name its variable above, and save its value as the connection's key.",
     "fields": "One of the fields holds something it cannot take. Check each one and try again.",
     "seat-text": "Write an agent, an agent and connection as agent/connection, or either followed by model and effort."
   },

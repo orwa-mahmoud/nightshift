@@ -639,7 +639,7 @@ fn connection_refusal(body: &Value) -> &'static str {
     } else if settings.iter().any(|name| !identity::variable_ok(name)) {
         refusal("settingName")
     } else if settings.iter().any(|name| identity::names_a_secret(name)) {
-        refusal("settingSecret")
+        refusal("settingCredential")
     } else {
         refusal("fields")
     }

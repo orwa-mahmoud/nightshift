@@ -229,7 +229,7 @@ export const AGENT_REFUSALS = {
   /** A connection's setting is not named as a variable is. */
   settingName: "setting-name",
   /** A connection's setting carries a credential. */
-  settingSecret: "setting-secret",
+  settingCredential: "setting-credential",
   /** A field of the form holds something it cannot take. */
   fields: "fields",
   seatText: "seat-text",

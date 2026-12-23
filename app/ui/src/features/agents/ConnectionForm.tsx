@@ -21,7 +21,7 @@ const REFUSED_FIELDS: Readonly<Partial<Record<AgentRefusal, RefusedField>>> = {
   [AGENT_REFUSALS.keyVariable]: "keyVariable",
   [AGENT_REFUSALS.keyShape]: "key",
   [AGENT_REFUSALS.settingName]: "settings",
-  [AGENT_REFUSALS.settingSecret]: "settings",
+  [AGENT_REFUSALS.settingCredential]: "settings",
 };
 
 const linesOf = (text: string): string[] => text.split("\n").map((line) => line.trim()).filter((line) => line !== "");
