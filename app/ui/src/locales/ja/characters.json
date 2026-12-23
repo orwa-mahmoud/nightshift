@@ -171,7 +171,7 @@
     "libraryName": "ライブラリ名",
     "libraryPath": "フォルダー",
     "addLibrary": "ライブラリを追加",
-    "libraryHint": "フォルダーのフルパス。中のスキルは、それぞれ SKILL.md ファイルが入ったフォルダーです。Nightshift がそこで何かを変更、インストール、実行することはありません。",
+    "libraryHint": "フォルダーを選ぶか、フルパスを貼り付けてください。中のスキルは、それぞれ SKILL.md ファイルが入ったフォルダーです。Nightshift がそこで何かを変更、インストール、実行することはありません。",
     "copiedFrom": "{{source}} の {{key}} から作ったコピー",
     "change": "変更",
     "changeOf": "スキル {{key}} を変更",
@@ -212,6 +212,6 @@
     "forgetBody": "フォルダーはそのまま残ります。そのスキルを持つキャラクターには、ライブラリを追加し直すまで「見つかりません」の印付きで残ります。",
     "libraryNameNeeded": "ライブラリに名前を付けてください。",
     "libraryNameTaken": "その名前のライブラリはすでにあります。別の名前にしてください。",
-    "libraryPathNeeded": "フォルダーのフルパスを入力してください。例: /Users/me/skills"
+    "libraryPathNeeded": "フォルダーを選ぶか、フルパスを入力してください。例: /Users/me/skills"
   }
 }

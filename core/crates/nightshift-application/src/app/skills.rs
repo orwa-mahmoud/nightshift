@@ -559,7 +559,7 @@ impl Skills {
                 "a library needs a name of one line".to_owned(),
             ));
         }
-        let given = PathBuf::from(required(draft, "path")?.trim());
+        let given = nightshift_infra::registrations::from_home(required(draft, "path")?.trim());
         if !given.is_absolute() {
             return Err(SkillError::Invalid(format!(
                 "{} is not a full path: give the library's folder from the root",

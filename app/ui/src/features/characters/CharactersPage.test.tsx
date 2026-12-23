@@ -1,5 +1,7 @@
 import type { Character, CharacterChoice, CharactersResponse, CharacterWork } from "@contracts/characters";
 import { CHARACTER_PATHS } from "@contracts/characters";
+import type { FolderListing } from "@contracts/projects";
+import { PROJECT_PATHS } from "@contracts/projects";
 import type { SkillsResponse, SkillSummary } from "@contracts/skills";
 import { SKILL_PATHS } from "@contracts/skills";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -33,6 +35,7 @@ const SKILLS: SkillsResponse = {
   problems: [],
 };
 let skills: SkillsResponse;
+const HOME: FolderListing = { path: "/home/me", parent: "/home", home: "/home/me", entries: [{ name: "skills", path: "/home/me/skills", hasNightshift: false }] };
 
 /** The choices as the server keeps them after one more. */
 const chosen = (current: CharactersResponse, choice: CharacterChoice): CharactersResponse => {
@@ -96,6 +99,7 @@ describe("the characters page", () => {
       if (url === CHARACTER_PATHS.characters) return json(state);
       if (url === CHARACTER_PATHS.work("ana")) return json({ work: WORK });
       if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
+      if (url.startsWith(PROJECT_PATHS.folders)) return json(HOME);
       if (url === "/api/agents") return json(overviewOf(["claude"]));
       if (url === "/api/agents/claude") return json(agentOf("claude", ["opus", "sonnet"]));
       return json({ settings: {}, hasOwnBackground: false });
@@ -238,6 +242,16 @@ describe("the characters page", () => {
     const question = await screen.findByRole("dialog", { name: "Close without saving?" });
     await userEvent.click(within(question).getByRole("button", { name: "Cancel" }));
     expect(within(screen.getByTestId("character-form")).getByRole("textbox", { name: /How it thinks and works/ })).toHaveValue("Reads closely.\n\nStyle: Plain. Be brief.");
+  });
+
+  it("adds the folder a person chose as a library", async () => {
+    open();
+    const form = await screen.findByTestId("add-skill-library");
+    await userEvent.type(within(form).getByRole("textbox", { name: /^Library name/ }), "Shared");
+    await userEvent.click(within(form).getByRole("button", { name: /^Choose it on the disk/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Add skills" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Add library" }));
+    await waitFor(() => { expect(lastSent()).toMatchObject({ url: SKILL_PATHS.libraries, method: "POST", body: { name: "Shared", path: "/home/me/skills" } }); });
   });
 
   it("forgets a library only once the person says so", async () => {

@@ -1,7 +1,8 @@
 import type { SkillSource, SkillsResponse, SkillSummary } from "@contracts/skills";
 import { SKILL_SOURCE_KINDS, SKILL_SOURCE_STATES } from "@contracts/skills";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Group, Stack, Text, TextInput } from "@mantine/core";
+import { Badge, Box, Button, Group, Stack, Text, TextInput } from "@mantine/core";
+import { FolderDialog } from "@shared/folders/FolderDialog";
 import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import { Dialog } from "@shared/ui/Dialog";
 import { FindField, isFound } from "@shared/ui/FindField";
@@ -20,8 +21,8 @@ import { type SkillEditing, SkillForm } from "./SkillForm";
 import { useCall } from "./use-call";
 import { useSkillActions } from "./use-skill-actions";
 
-/** A full path from the root of the disk, as macOS, Linux or Windows writes one. */
-const FULL_PATH = /^(\/|[A-Za-z]:[\\/]|\\\\)/;
+/** A path from the root of the disk, as macOS, Linux or Windows writes one, or from the person's home. */
+const FULL_PATH = /^(\/|~(?:\/|$)|[A-Za-z]:[\\/]|\\\\)/;
 
 const STATE_COLORS = { [SKILL_SOURCE_STATES.ready]: "teal", [SKILL_SOURCE_STATES.missing]: "orange", [SKILL_SOURCE_STATES.unreadable]: "red" } as const;
 
@@ -63,11 +64,13 @@ const SourceRow = ({ source, onForget, busy }: Readonly<{ source: SkillSource; o
 /** A local folder of skill packages, added as a library by the name the person gives it. */
 const AddLibrary = ({ sources }: Readonly<{ sources: readonly SkillSource[] }>) => {
   const { t } = useTranslation(NAMESPACES.characters);
+  const { t: tPlans } = useTranslation(NAMESPACES.plans);
   const queryClient = useQueryClient();
   const call = useCall("skill.library.add");
   const [name, setName] = useState("");
   const [path, setPath] = useState("");
   const [tried, setTried] = useState(false);
+  const [picking, setPicking] = useState(false);
   const wanted = name.trim().toLowerCase();
   const nameProblem = (): string | undefined => {
     if (wanted === "") return tried ? t("skills.libraryNameNeeded") : undefined;
@@ -90,7 +93,23 @@ const AddLibrary = ({ sources }: Readonly<{ sources: readonly SkillSource[] }>) 
       <Stack gap={4}>
         <Group gap="xs" align="flex-start" wrap="wrap">
           <TextInput label={t("skills.libraryName")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} error={wrongName} required dir="auto" style={{ flex: "1 1 10rem" }} />
-          <TextInput label={t("skills.libraryPath")} value={path} onChange={(event) => { setPath(event.currentTarget.value); }} error={tried && wrongPath ? t("skills.libraryPathNeeded") : undefined} required dir="ltr" style={{ flex: "2 1 16rem" }} />
+          <TextInput
+            label={t("skills.libraryPath")}
+            value={path}
+            onChange={(event) => { setPath(event.currentTarget.value); }}
+            error={tried && wrongPath ? t("skills.libraryPathNeeded") : undefined}
+            required
+            dir="ltr"
+            style={{ flex: "2 1 16rem" }}
+            inputContainer={(input) => (
+              <Group gap="xs" wrap="nowrap">
+                <Box flex={1}>{input}</Box>
+                <Button variant="light" style={{ flex: "none" }} aria-label={tPlans("rules.list.pickPath", { name: t("skills.libraryPath") })} onClick={() => { setPicking(true); }}>
+                  {tPlans("rules.list.choosePath.folder")}
+                </Button>
+              </Group>
+            )}
+          />
         </Group>
         <Text size="xs" c="dimmed">
           {t("skills.libraryHint")}
@@ -100,6 +119,7 @@ const AddLibrary = ({ sources }: Readonly<{ sources: readonly SkillSource[] }>) 
         </Button>
         {call.error !== null && <StateView state={{ kind: "failed", message: call.error }} />}
       </Stack>
+      <FolderDialog opened={picking} title={t("skills.addLibrary")} error={null} onClose={() => { setPicking(false); }} onPick={(picked) => { setPath(picked); setPicking(false); }} />
     </form>
   );
 };

@@ -171,7 +171,7 @@
     "libraryName": "Library name",
     "libraryPath": "Folder",
     "addLibrary": "Add library",
-    "libraryHint": "The folder's full path. Each skill in it is a folder with a SKILL.md file. Nightshift never changes, installs or runs anything there.",
+    "libraryHint": "Choose the folder, or paste its full path. Each skill in it is a folder with a SKILL.md file. Nightshift never changes, installs or runs anything there.",
     "copiedFrom": "Your copy of {{key}} from {{source}}",
     "change": "Change",
     "changeOf": "Change the skill {{key}}",
@@ -212,6 +212,6 @@
     "forgetBody": "Its folder is left as it is. A character that has one of its skills keeps it, marked as missing, until you add the library again.",
     "libraryNameNeeded": "Give the library a name.",
     "libraryNameTaken": "A library has that name already. Choose another.",
-    "libraryPathNeeded": "Give the folder's full path, such as /Users/me/skills."
+    "libraryPathNeeded": "Choose the folder, or give its full path, such as /Users/me/skills."
   }
 }

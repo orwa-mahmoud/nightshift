@@ -171,7 +171,7 @@
     "libraryName": "库名称",
     "libraryPath": "文件夹",
     "addLibrary": "添加库",
-    "libraryHint": "文件夹的完整路径。其中每个技能都是一个包含 SKILL.md 文件的文件夹。Nightshift 从不在那里更改、安装或运行任何内容。",
+    "libraryHint": "选择文件夹，或粘贴其完整路径。其中每个技能都是一个包含 SKILL.md 文件的文件夹。Nightshift 从不在那里更改、安装或运行任何内容。",
     "copiedFrom": "从 {{source}} 的 {{key}} 复制的副本",
     "change": "更改",
     "changeOf": "更改技能 {{key}}",
@@ -212,6 +212,6 @@
     "forgetBody": "它的文件夹保持原样。拥有其中技能的角色会保留该技能并标记为缺失，直到你重新添加这个库。",
     "libraryNameNeeded": "请填写库的名称。",
     "libraryNameTaken": "已有同名的库。请换一个名称。",
-    "libraryPathNeeded": "请填写文件夹的完整路径，例如 /Users/me/skills。"
+    "libraryPathNeeded": "请选择文件夹，或填写其完整路径，例如 /Users/me/skills。"
   }
 }
