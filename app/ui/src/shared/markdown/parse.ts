@@ -45,12 +45,18 @@ const QUOTE = /^\s*>\s?(.*)$/;
 /** A character that ends a line, as a pattern's `.`, `^` and `$` read it. */
 export const LINE_BREAK = /[\n\r\u2028\u2029]/;
 const BLANK_LINE = /\n[ \t]*\n/;
-/** Where a paragraph is wrapped: the break, and the spaces around it. */
-const WRAP = /[ \t]*\n[ \t]*/g;
 const ESCAPE = /\\([\\`*_{}[\]()#+\-.!|>~])/g;
 
 /** Where a link or an image leads: as written, or what stands between the angle brackets a target with spaces is written in. */
 const targetOf = (written = ""): string => (written.startsWith("<") && written.endsWith(">") ? written.slice(1, -1) : written);
+
+/** Words a paragraph wrapped, on one line. */
+const unwrapped = (value: string): string =>
+  value
+    .split("\n")
+    .map((line) => line.trim())
+    .join(" ")
+    .trim();
 
 const text = (value: string): Inline => ({ kind: "text", text: value.replace(ESCAPE, "$1") });
 
@@ -108,7 +114,7 @@ const codeAt = (source: string, at: number): InlineMatch | null => {
   for (let ticks = longest; ticks > 0; ticks -= 1) {
     const mark = "`".repeat(ticks);
     for (let close = source.indexOf(mark, at + ticks + 1); close !== -1 && close <= limit; close = source.indexOf(mark, close + 1)) {
-      if (source[close + ticks] !== "`") return { end: close + ticks, run: { kind: "code", text: source.slice(at + ticks, close).replaceAll(WRAP, " ").trim() } };
+      if (source[close + ticks] !== "`") return { end: close + ticks, run: { kind: "code", text: unwrapped(source.slice(at + ticks, close)) } };
     }
   }
   return null;

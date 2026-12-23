@@ -152,6 +152,20 @@ fn keep_private(site: &Site) {
     }
 }
 
+/// What Git sees once the files are there: the shared rules when they were asked for, and nothing of
+/// a records folder that was just made.
+fn settle_sharing(site: &Site, keys: &[String], new: bool) -> u8 {
+    if keys.iter().any(|key| key == SHARED_RULES) {
+        if let Err(why) = sharing::shown_again(&Repo::of(site.workspace())) {
+            return fail(&why, 2);
+        }
+    }
+    if new {
+        keep_private(site);
+    }
+    0
+}
+
 /// `ns scaffold --project <ws> [--records-folder <folder>] [--list] [<file>...]`. Exit 0 done,
 /// 1 usage, 2 refused.
 pub fn run(args: &[String]) -> u8 {
@@ -183,15 +197,7 @@ pub fn run(args: &[String]) -> u8 {
             for l in lines {
                 println!("{l}");
             }
-            if asked.keys.iter().any(|key| key == SHARED_RULES) {
-                if let Err(why) = sharing::shown_again(&Repo::of(site.workspace())) {
-                    return fail(&why, 2);
-                }
-            }
-            if new {
-                keep_private(&site);
-            }
-            0
+            settle_sharing(&site, &asked.keys, new)
         }
         Err((code, message)) => {
             eprintln!("{message}");

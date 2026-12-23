@@ -277,7 +277,11 @@ export const ShiftPage = () => {
   const own = useMemo(() => (data?.parentId === null || data === undefined ? events : momentsOfAgent(events, data)), [events, data]);
   const now = useNow(data?.state === SHIFT_STATES.armed, MINUTE_MS);
   const pace = useMemo(
-    () => (data?.parentId === null || data === undefined ? paceOf(events, decisionCounts ?? { parked: 0, answered: 0 }, data === undefined ? null : countedTo(data, now)) : paceOfAgent(own, data, now)),
+    () => {
+      if (data !== undefined && data.parentId !== null) return paceOfAgent(own, data, now);
+      const until = data === undefined ? null : countedTo(data, now);
+      return paceOf(events, decisionCounts ?? { parked: 0, answered: 0 }, until);
+    },
     [events, own, decisionCounts, data, now],
   );
   const seats = useCastSeats(timeline.data?.seats ?? NO_SEATS);

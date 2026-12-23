@@ -143,12 +143,6 @@ pub fn standing(host: &str, model: &str, effort: &str) -> Result<Standing, Strin
     if effort.is_empty() || spelled != model || !says || found.iter().any(takes) {
         return Ok(Standing::Listed);
     }
-    let mut efforts: Vec<&str> = Vec::new();
-    for one in found.iter().flat_map(|m| &m.efforts) {
-        if !efforts.contains(&one.as_str()) {
-            efforts.push(one);
-        }
-    }
     let runs = if model.is_empty() {
         "its models"
     } else {
@@ -156,6 +150,17 @@ pub fn standing(host: &str, model: &str, effort: &str) -> Result<Standing, Strin
     };
     Ok(Standing::NoEffort(format!(
         "{host} runs {runs} at {}, not at {effort}. If that changed, `ns hosts {host}` asks again",
-        efforts.join(", ")
+        each_effort(&found).join(", ")
     )))
+}
+
+/// The efforts of `models`, each once, in the order the host named them.
+fn each_effort<'m>(models: &[&'m Offered]) -> Vec<&'m str> {
+    let mut efforts: Vec<&str> = Vec::new();
+    for one in models.iter().flat_map(|m| &m.efforts) {
+        if !efforts.contains(&one.as_str()) {
+            efforts.push(one);
+        }
+    }
+    efforts
 }

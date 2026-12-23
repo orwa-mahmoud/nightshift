@@ -14,7 +14,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useUnsaved } from "@shared/ui/use-unsaved";
 import { IconPlus } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSourceName } from "@shared/skills/choices";
 import { type SkillEditing, SkillForm } from "./SkillForm";
@@ -61,6 +61,14 @@ const SourceRow = ({ source, onForget, busy }: Readonly<{ source: SkillSource; o
   );
 };
 
+/** Draws a field's input with something beside it, in one row under the field's label. */
+const withBeside = (beside: ReactNode) => (input: ReactNode): ReactNode => (
+  <Group gap="xs" wrap="nowrap">
+    <Box flex={1}>{input}</Box>
+    {beside}
+  </Group>
+);
+
 /** A local folder of skill packages, added as a library by the name the person gives it. */
 const AddLibrary = ({ sources }: Readonly<{ sources: readonly SkillSource[] }>) => {
   const { t } = useTranslation(NAMESPACES.characters);
@@ -101,13 +109,10 @@ const AddLibrary = ({ sources }: Readonly<{ sources: readonly SkillSource[] }>) 
             required
             dir="ltr"
             style={{ flex: "2 1 16rem" }}
-            inputContainer={(input) => (
-              <Group gap="xs" wrap="nowrap">
-                <Box flex={1}>{input}</Box>
-                <Button variant="light" style={{ flex: "none" }} aria-label={tPlans("rules.list.pickPath", { name: t("skills.libraryPath") })} onClick={() => { setPicking(true); }}>
-                  {tPlans("rules.list.choosePath.folder")}
-                </Button>
-              </Group>
+            inputContainer={withBeside(
+              <Button variant="light" style={{ flex: "none" }} aria-label={tPlans("rules.list.pickPath", { name: t("skills.libraryPath") })} onClick={() => { setPicking(true); }}>
+                {tPlans("rules.list.choosePath.folder")}
+              </Button>,
             )}
           />
         </Group>

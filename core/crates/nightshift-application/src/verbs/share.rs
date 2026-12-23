@@ -90,6 +90,21 @@ impl Project {
         Some((path.trim_end_matches('/').to_owned(), dir))
     }
 
+    /// What `targets` mean to share: a named path as it is, a pattern as the paths it names on disk.
+    fn wanted_by(&self, targets: &[Target]) -> Vec<String> {
+        targets
+            .iter()
+            .filter(|t| t.choice == Choice::Shared)
+            .flat_map(|t| {
+                if t.literal {
+                    vec![t.path.clone()]
+                } else {
+                    self.instances(&t.path)
+                }
+            })
+            .collect()
+    }
+
     /// Every path on disk `pattern` names, a `*` matching one visible name.
     fn instances(&self, pattern: &str) -> Vec<String> {
         let want: Vec<&str> = pattern.split('/').collect();
@@ -648,6 +663,24 @@ pub(super) fn accept(p: &Project, named: &[String]) -> Result<Value, String> {
     state(p)
 }
 
+/// Writes the records' ignore rules, and what sharing needs besides; the tracked records those rules
+/// keep out.
+fn write_rules(p: &Project, ignore: &str, shares: bool) -> Result<Vec<String>, String> {
+    let records = p.site.state().root();
+    if p.repo.backup {
+        return Err(format!(
+            "{} keeps a repository of its own with no remote, a private backup the project's Git cannot see into; nothing was changed",
+            records.display()
+        ));
+    }
+    git_sharing::write_ignore(records, ignore)?;
+    if shares {
+        git_sharing::write_merges(records)?;
+        git_sharing::shown_again(&p.repo)?;
+    }
+    Ok(git_sharing::tracked_ignored(&p.repo)?.into_iter().collect())
+}
+
 /// What setting `asked` would do, or did with `apply`, as the contract's `SharingChangeAnswer`.
 ///
 /// # Errors
@@ -663,13 +696,10 @@ pub(super) fn change(
     let first = !p.repo.has_rules() || git_sharing::is_open(&p.repo)?;
     if first {
         // The first rules keep everything private but the kinds of record Git sees already.
-        let own = std::mem::take(&mut text);
-        let gap = if own.is_empty() { "" } else { "\n" };
-        text = format!("{}{gap}{own}", sharing::PRIVATE);
-        for category in Category::ALL {
-            if p.sees(category, &before) {
-                choices.categories.entry(category).or_insert(Choice::Shared);
-            }
+        let gap = if text.is_empty() { "" } else { "\n" };
+        text = format!("{}{gap}{text}", sharing::PRIVATE);
+        for category in Category::ALL.into_iter().filter(|c| p.sees(*c, &before)) {
+            choices.categories.entry(category).or_insert(Choice::Shared);
         }
     }
     let records = p.site.records_name();
@@ -701,47 +731,27 @@ pub(super) fn change(
         .copied()
         .filter(|f| tracked.contains(*f))
         .collect();
-    let sensitive: Vec<Value> = files
+    let seen: Vec<&String> = files.iter().filter(|f| !hidden(&after, f)).collect();
+    let sensitive: Vec<Value> = seen
         .iter()
-        .filter(|f| !hidden(&after, f))
         .filter_map(|f| {
             p.sensitive(f)
                 .map(|k| json!({ "path": f, "kind": k.word() }))
         })
         .collect();
-    let unshareable: Vec<String> = targets
-        .iter()
-        .filter(|t| t.choice == Choice::Shared)
-        .flat_map(|t| {
-            if t.literal {
-                vec![t.path.clone()]
-            } else {
-                p.instances(&t.path)
-            }
-        })
-        .filter(|rel| hidden(&after, rel))
-        .collect();
+    let mut unshareable = p.wanted_by(&targets);
+    unshareable.retain(|rel| hidden(&after, rel));
     let left_out = if unshareable.is_empty() {
         None
     } else {
         git_sharing::left_out_by(&p.repo)?
     };
-    let named = shared_records::holding(&p.site, files.iter().filter(|f| !hidden(&after, f)))?;
-    let mut unexpected: Vec<String> = Vec::new();
-    if apply {
-        if p.repo.backup {
-            return Err(format!(
-                "{} keeps a repository of its own with no remote, a private backup the project's Git cannot see into; nothing was changed",
-                p.site.state().root().display()
-            ));
-        }
-        git_sharing::write_ignore(p.site.state().root(), &after_text)?;
-        if shares {
-            git_sharing::write_merges(p.site.state().root())?;
-            git_sharing::shown_again(&p.repo)?;
-        }
-        unexpected = git_sharing::tracked_ignored(&p.repo)?.into_iter().collect();
-    }
+    let named = shared_records::holding(&p.site, seen)?;
+    let unexpected = if apply {
+        write_rules(p, &after_text, shares)?
+    } else {
+        Vec::new()
+    };
     Ok(json!({
         "managedBefore": before_block,
         "managedAfter": after_block,

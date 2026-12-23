@@ -17,7 +17,7 @@ import { useAskBefore, useSettings } from "@shared/settings/use-settings";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, Suspense, useCallback, useMemo, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { attachRecord, changeSession, refusedAttachments, rewindSession, sendMessage, setAskBefore, startSession, stopSession, uploadAttachment, useSessions } from "@shared/chat/api";
 import { contextOf, shareOf, switchCheck, windowFor } from "@shared/chat/context";
@@ -190,6 +190,27 @@ const SwitchOver = ({ held, onCompact, onCancel, onGoOn }: Readonly<SwitchOverPr
   );
 };
 
+interface ChatTopProps {
+  readonly header: Omit<ComponentProps<typeof ChatHeader>, "options">;
+  readonly isOffList: boolean;
+  readonly onSeat: (update: ChangeSessionRequest) => void;
+  readonly onProblem: (cause: unknown) => void;
+}
+
+/** What stands over a conversation: its header, who its agent acts as, and a word when its project is on no list. */
+const ChatTop = ({ header, isOffList, onSeat, onProblem }: ChatTopProps) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  const plain = usePlainView();
+  const { session } = header;
+  return (
+    <div className={classes.column}>
+      <ChatHeader {...header} options={session !== null && <ChatOptions><SessionCharacter session={session} onSeat={onSeat} onProblem={onProblem} /></ChatOptions>} />
+      {session?.character.character != null && !plain && <EffectiveCharacterTag effective={session.character} />}
+      {isOffList && <Text size="sm" c="dimmed" role="note" data-testid="chat-off-list">{t("offList")}</Text>}
+    </div>
+  );
+};
+
 /** One conversation: its turns, the reply being written, what the agent waits on, and the composer. */
 export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistant, projectId, shiftId, onStarted, onMove }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.chat);
@@ -200,7 +221,6 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const { detail, events, partial, thinking } = useLiveSession(sessionId);
   const settings = useSettings();
   const showTools = settings.data?.settings.showToolCalls ?? DEFAULT_SHOW_TOOL_CALLS;
-  const plain = usePlainView();
   const thread = useMemo(() => threadOf(events, partial, thinking), [events, partial, thinking]);
   /** What is still arriving. */
   const streaming = partial + thinking;
@@ -516,20 +536,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     <Stack gap="xs" h="100%" style={{ minHeight: 0 }} data-testid="chat-view">
       {/* In the panel, whose header already names the assistant, a conversation shows its heading once it has its own title. */}
       {(place !== "panel" || session !== null) && !isGone && (
-        <div className={classes.column}>
-          <ChatHeader
-            session={session}
-            sessionId={sessionId}
-            place={place}
-            purpose={purpose}
-            working={working}
-            waits={waits > 0}
-            onMove={onMove}
-            options={session !== null && <ChatOptions><SessionCharacter session={session} onSeat={change} onProblem={(cause) => { setError(failure(cause)); }} /></ChatOptions>}
-          />
-          {session?.character.character != null && !plain && <EffectiveCharacterTag effective={session.character} />}
-          {isOffList && <Text size="sm" c="dimmed" role="note" data-testid="chat-off-list">{t("offList")}</Text>}
-        </div>
+        <ChatTop header={{ session, sessionId, place, purpose, working, waits: waits > 0, onMove }} isOffList={isOffList} onSeat={change} onProblem={(cause) => { setError(failure(cause)); }} />
       )}
       <div className={classes.scroll}>
         <ScrollArea h="100%" type="auto" offsetScrollbars="present" viewportRef={follow.viewport} onScrollPositionChange={follow.onScroll}>
