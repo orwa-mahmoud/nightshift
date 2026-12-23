@@ -29,11 +29,12 @@ const DRAFT = { type: "string", description: "The draft's id, as the look-ups an
 export const DraftActions = () => {
   const queryClient = useQueryClient();
   const changed = (projectId: string) => Promise.all([QUERY_KEYS.drafts(projectId), QUERY_KEYS.projectsOverview].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+  const draftOf = async (projectId: string, draftId: string) => (draftId === "" ? undefined : (await queryClient.query(draftsQuery(projectId))).drafts.find((each) => each.id === draftId));
   /** The fields to save: a label named by its name or its key, and the labels the draft carries already left out when they stay as they are. */
   const labelled = async (projectId: string, draftId: string, { priority, tags, ...fields }: DraftFields): Promise<DraftFields> => {
     if (priority === undefined && tags === undefined) return fields;
     const labels = await queryClient.query(labelsQuery(projectId));
-    const draft = draftId === "" ? undefined : (await queryClient.query(draftsQuery(projectId))).drafts.find((each) => each.id === draftId);
+    const draft = await draftOf(projectId, draftId);
     const sameTags = draft !== undefined && tags?.join() === draft.tags.join();
     return {
       ...fields,
@@ -69,7 +70,11 @@ export const DraftActions = () => {
       run: async (args) => {
         const projectId = requiredTextArgument(args, "projectId");
         const draftId = textArgument(args.draftId);
-        const draft = await saveDraft(projectId, draftId === "" ? null : draftId, await labelled(projectId, draftId, fieldsOf(args)));
+        const fields = await labelled(projectId, draftId, fieldsOf(args));
+        // A draft that is already as asked stays as it is, and nothing is sent.
+        const asked = Object.keys(fields).length === 0 ? await draftOf(projectId, draftId) : undefined;
+        if (asked !== undefined) return asked;
+        const draft = await saveDraft(projectId, draftId === "" ? null : draftId, fields);
         await changed(projectId);
         return draft;
       },

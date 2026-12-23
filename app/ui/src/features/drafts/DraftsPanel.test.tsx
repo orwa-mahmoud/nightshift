@@ -70,6 +70,15 @@ describe("a project's drafts", () => {
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/drafts/la1p", body: { priority: "critical" } }]); });
   });
 
+  it("takes the priority a draft has already as done", async () => {
+    show("/projects/p1?tab=drafts");
+    await userEvent.click((await card(LAMP)).getByRole("button", { name: "Priority: High. Change it" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "High" }));
+    await waitFor(() => { expect(screen.queryByRole("menu")).toBeNull(); });
+    expect(sent).toEqual([]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("writes a new draft with what the person chose", async () => {
     show();
     await userEvent.click(await screen.findByRole("button", { name: "New draft" }));
