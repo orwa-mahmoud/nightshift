@@ -184,7 +184,7 @@ export const PageHeading = ({ name, trail = [], status, info }: Readonly<Heading
         </Text>
         {status !== undefined && status !== null && <div className={bar.status}>{status}</div>}
         {info !== undefined && info !== null && info !== false && (
-          <Tooltip label={info} multiline maw={460} position="bottom-start" withArrow events={SHOWS_FOR_ANYONE}>
+          <Tooltip label={info} multiline maw="min(460px, calc(100vw - 2rem))" style={{ overflowWrap: "anywhere" }} position="bottom-start" withArrow events={SHOWS_FOR_ANYONE}>
             <ActionIcon variant="subtle" color="gray" size="sm" radius="xl" aria-label={t("pageInfo")}>
               <IconInfoCircle size={16} />
             </ActionIcon>
