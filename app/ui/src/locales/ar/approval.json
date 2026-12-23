@@ -144,7 +144,20 @@
     "changeSchedule": "تغيير جدول",
     "setScheduleAgent": "تغيير الوكيل للجداول التي لا تحدد وكيلًا",
     "resetScheduleAgent": "استخدام أول وكيل يمكنه ذلك للجداول التي لا تحدد وكيلًا",
-    "resetShift": "إعادة ضبط وردية حالتها تالفة"
+    "resetShift": "إعادة ضبط وردية حالتها تالفة",
+    "letAgentAct": "السماح لوكيل بالتصرف نيابة عنك",
+    "changeDelegation": "تغيير ما يمكن لوكيل أن يفعله عنك",
+    "revokeDelegation": "منع وكيل من التصرف نيابة عنك",
+    "purgeProject": "حذف مشروع مع ملفات Nightshift الخاصة به",
+    "acceptRecordsLink": "قبول رابط مشروع إلى مجلد سجلاته",
+    "keepRoomHistory": "حفظ تاريخ لسجلاتك الشخصية",
+    "shareRoomRecord": "نسخ سجل شخصي إلى السجلات المشتركة",
+    "changeSharing": "تغيير ما يشاركه مشروع",
+    "acceptPulled": "قبول تغييرات وصلت من زملاء الفريق",
+    "cleanShared": "إزالة مسارات هذا الحاسوب من السجلات المشتركة",
+    "signInAgent": "تسجيل الدخول إلى وكيل",
+    "answerShiftChange": "الإجابة عن تغيير طلبه وكيل",
+    "acceptItems": "قبول بنود منتهية"
   },
   "facts": {
     "trustFolder": "مجلد هذا المشروع",

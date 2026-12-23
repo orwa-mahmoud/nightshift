@@ -90,8 +90,9 @@
     "noChange": "None"
   },
   "history": {
-    "label": "What agents asked for",
-    "empty": "No agent has asked for anything since this window opened.",
+    "label": "Recent requests and changes",
+    "hint": "What agents asked the app for, and the changes only you can make, since this window opened.",
+    "empty": "Nothing yet since this window opened.",
     "takeOver": "Take over",
     "stopShift": "Stop the shift",
     "outcomes": {
@@ -104,7 +105,13 @@
       "stale": "Out of date",
       "failed": "Failed"
     },
-    "other": "Another request ({{name}})",
+    "other": {
+      "read": "Look something up",
+      "navigate": "Open a page",
+      "preference": "Change how the app looks or works for you",
+      "write": "Another change",
+      "destructive": "Another change"
+    },
     "stopBody": "The shift pauses with its unfinished items kept. You can resume it from its page."
   },
   "kinds": {

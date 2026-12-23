@@ -146,6 +146,23 @@ const DOES = {
   "tour.open": "showTour",
 } as const;
 
+/** What each change that only the person makes does. None of them can be delegated. */
+const ONLY_YOU = {
+  "delegation.grant": "letAgentAct",
+  "delegation.change": "changeDelegation",
+  "delegation.revoke": "revokeDelegation",
+  "project.purge": "purgeProject",
+  "project.records.accept": "acceptRecordsLink",
+  "room.history": "keepRoomHistory",
+  "room.promote": "shareRoomRecord",
+  "sharing.apply": "changeSharing",
+  "sharing.accept": "acceptPulled",
+  "sharing.clean": "cleanShared",
+  "agent.sign-in": "signInAgent",
+  "shift.change.answer": "answerShiftChange",
+  "shift.accept-items": "acceptItems",
+} as const;
+
 /** Every change the app has words for, so one can be delegated from any page, whichever page makes it. */
 export const CHANGES: readonly string[] = Object.keys(DOES);
 
@@ -154,9 +171,10 @@ const RESETS = "shift.reset.";
 /** How the key of a migration of a project's records begins, before the project's own id. */
 const MIGRATES = "project.migrate.";
 
-const saidAs = (key: string): (typeof DOES)[keyof typeof DOES] | "resetShift" | "migrateProject" | null => {
+const saidAs = (key: string): (typeof DOES)[keyof typeof DOES] | (typeof ONLY_YOU)[keyof typeof ONLY_YOU] | "resetShift" | "migrateProject" | null => {
   if (key.startsWith(RESETS)) return "resetShift";
   if (key.startsWith(MIGRATES)) return "migrateProject";
+  if (Object.hasOwn(ONLY_YOU, key)) return ONLY_YOU[key as keyof typeof ONLY_YOU];
   return Object.hasOwn(DOES, key) ? DOES[key as keyof typeof DOES] : null;
 };
 

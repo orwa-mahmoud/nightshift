@@ -144,7 +144,20 @@
     "changeSchedule": "スケジュールを変更する",
     "setScheduleAgent": "エージェントを指定していないスケジュールのエージェントを変える",
     "resetScheduleAgent": "エージェントを指定していないスケジュールを、対応できる最初のエージェントで実行する",
-    "resetShift": "状態が壊れたシフトをリセットする"
+    "resetShift": "状態が壊れたシフトをリセットする",
+    "letAgentAct": "エージェントに任せる",
+    "changeDelegation": "エージェントに任せる内容を変更する",
+    "revokeDelegation": "エージェントに任せるのをやめる",
+    "purgeProject": "プロジェクトを Nightshift のファイルごと削除する",
+    "acceptRecordsLink": "プロジェクトの記録フォルダーへのリンクを承認する",
+    "keepRoomHistory": "個人の記録の履歴を残す",
+    "shareRoomRecord": "個人の記録を共有の記録へコピーする",
+    "changeSharing": "プロジェクトが共有する内容を変更する",
+    "acceptPulled": "チームメイトからの変更を承認する",
+    "cleanShared": "共有の記録からこのコンピューターのパスを取り除く",
+    "signInAgent": "エージェントにサインインする",
+    "answerShiftChange": "エージェントが求めた変更に回答する",
+    "acceptItems": "完了した項目を承認する"
   },
   "facts": {
     "trustFolder": "このプロジェクトのフォルダー",

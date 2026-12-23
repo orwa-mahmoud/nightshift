@@ -144,7 +144,20 @@
     "changeSchedule": "更改定时任务",
     "setScheduleAgent": "更改未指定智能体的定时任务所用的智能体",
     "resetScheduleAgent": "未指定智能体的定时任务使用第一个能完成任务的智能体",
-    "resetShift": "重置状态已损坏的班次"
+    "resetShift": "重置状态已损坏的班次",
+    "letAgentAct": "让智能体代你操作",
+    "changeDelegation": "更改智能体可以代你做的事",
+    "revokeDelegation": "停止让智能体代你操作",
+    "purgeProject": "删除项目及其 Nightshift 文件",
+    "acceptRecordsLink": "接受项目指向其记录文件夹的链接",
+    "keepRoomHistory": "为个人记录保留历史",
+    "shareRoomRecord": "把个人记录复制到共享记录",
+    "changeSharing": "更改项目共享的内容",
+    "acceptPulled": "接受来自队友的更改",
+    "cleanShared": "从共享记录中去掉这台电脑的路径",
+    "signInAgent": "登录智能体",
+    "answerShiftChange": "答复智能体请求的更改",
+    "acceptItems": "接受已完成的条目"
   },
   "facts": {
     "trustFolder": "这个项目的文件夹",

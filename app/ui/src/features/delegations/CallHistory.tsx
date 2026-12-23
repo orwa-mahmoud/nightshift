@@ -54,7 +54,7 @@ const Entry = ({ record }: Readonly<{ record: CallRecord }>) => {
       <Stack gap={6}>
         <Group justify="space-between" wrap="nowrap">
           <Group gap="xs" wrap="nowrap" style={{ minInlineSize: 0 }}>
-            <Text size="sm" fw={500}>{says(record.key, t("history.other", { name: record.key }))}</Text>
+            <Text size="sm" fw={500}>{says(record.key, t(`history.other.${record.kind}`))}</Text>
             <Badge variant="light" color={COLORS[outcome]}>
               {t(`history.outcomes.${outcome}`)}
             </Badge>
@@ -87,6 +87,7 @@ export const CallHistory = () => {
   if (history.length === 0) return <Text size="sm" c="dimmed">{t("history.empty")}</Text>;
   return (
     <Stack gap="sm" data-testid="call-history">
+      <Text size="sm" c="dimmed">{t("history.hint")}</Text>
       {history.map((record) => (
         <Entry key={record.idempotencyKey} record={record} />
       ))}

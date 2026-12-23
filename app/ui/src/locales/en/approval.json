@@ -144,7 +144,20 @@
     "changeSchedule": "Change a schedule",
     "setScheduleAgent": "Change the agent for schedules that name none",
     "resetScheduleAgent": "Use the first agent that can for schedules that name none",
-    "resetShift": "Reset a shift whose state is damaged"
+    "resetShift": "Reset a shift whose state is damaged",
+    "letAgentAct": "Let an agent act for you",
+    "changeDelegation": "Change what an agent may do for you",
+    "revokeDelegation": "Stop an agent from acting for you",
+    "purgeProject": "Delete a project with its Nightshift files",
+    "acceptRecordsLink": "Accept a project's link to its records folder",
+    "keepRoomHistory": "Keep a history of your personal records",
+    "shareRoomRecord": "Copy a personal record to the shared ones",
+    "changeSharing": "Change what a project shares",
+    "acceptPulled": "Accept changes that came from teammates",
+    "cleanShared": "Take this computer's paths out of shared records",
+    "signInAgent": "Sign in to an agent",
+    "answerShiftChange": "Answer a change an agent asked for",
+    "acceptItems": "Accept finished items"
   },
   "facts": {
     "trustFolder": "This project's folder",
