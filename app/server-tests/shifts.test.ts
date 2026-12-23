@@ -199,7 +199,10 @@ describe("runs over HTTP", () => {
     expect(image.status).toBe(200);
     expect(image.headers.get("content-type")).toBe("image/svg+xml");
     expect(image.headers.get("content-security-policy")).toContain("default-src 'none'");
-    expect(await image.text()).toBe(await readFile(join(harbor, ".nightshift/shifts/tidy-logs/receipts/timeline.svg"), "utf8"));
+    // It is drawn in the time zone of the computer that serves it; the file is from another one.
+    const withoutClock = (svg: string) => svg.replace(/\b\d{2}:\d{2}\b/g, "");
+    const drawnBefore = await readFile(join(harbor, ".nightshift/shifts/tidy-logs/receipts/timeline.svg"), "utf8");
+    expect(withoutClock(await image.text())).toBe(withoutClock(drawnBefore));
     for (const refused of ["01-drop-empty-log-lines-t1dy.md", "..%2Frules.json", "%2E%2E/%2E%2E/rules.json", "missing.svg"]) {
       const response = await fetch(`${app.url}/api/projects/${projectId}/shifts/tidy-logs/images/${refused}`, { headers: headers(app) });
       expect(response.status, refused).toBe(404);
