@@ -5,6 +5,8 @@
 use std::fs;
 use std::path::Path;
 
+use nightshift_domain::sharing::BEGIN;
+
 use crate::archive::is_link;
 use crate::git;
 use crate::site::Site;
@@ -33,9 +35,15 @@ fn settled(text: &str, rule: &str) -> bool {
     })
 }
 
-/// `text` with every shipped line it says nothing about at its end; `None` when it needs none.
+/// `text` with every shipped line it says nothing about at its end; `None` when it needs none. A
+/// file that says what others get leaves out all it does not name, so only the raw data of filed
+/// shifts can be missing there.
 fn completed(text: &str) -> Option<String> {
-    let missing: Vec<&str> = rules(SHIPPED).filter(|r| !settled(text, r)).collect();
+    let shares = text.lines().any(|l| l.trim() == BEGIN);
+    let missing: Vec<&str> = rules(SHIPPED)
+        .filter(|r| !shares || r.starts_with(FILED))
+        .filter(|r| !settled(text, r))
+        .collect();
     if missing.is_empty() {
         return None;
     }
@@ -119,5 +127,9 @@ mod tests {
         assert!(!completed("runtime/\n")
             .expect("the rest")
             .contains("/runtime/"));
+        let shared = format!("/*\n{BEGIN}\n!/shifts/\n# nightshift sharing — end\n");
+        let whole = completed(&shared).expect("the filed shifts are not covered");
+        assert!(whole.contains("\n/archive/*/runtime/\n"), "{whole}");
+        assert!(!whole.contains("\n/runtime/\n"), "{whole}");
     }
 }
