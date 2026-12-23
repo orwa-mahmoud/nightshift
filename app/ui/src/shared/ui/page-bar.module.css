@@ -35,6 +35,16 @@
   .slash {
     display: none;
   }
+
+  /* Two lines take no more room than the buttons beside them. */
+  .name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
 }
 
 /* Where the page stands, such as "Clocked out", is never cut: the page's name gives way first. */

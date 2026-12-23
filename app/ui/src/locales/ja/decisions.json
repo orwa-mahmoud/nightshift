@@ -84,7 +84,6 @@
   "filters": {
     "any": "すべて",
     "state": "状態",
-    "search": "判断を検索",
     "more": "絞り込み",
     "project": "プロジェクト",
     "shift": "シフト",

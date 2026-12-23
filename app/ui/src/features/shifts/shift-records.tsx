@@ -17,6 +17,7 @@ import { RecordReader } from "@shared/records/RecordReader";
 import { ShiftLogView } from "@shared/records/ShiftLogView";
 import { SummaryCards } from "@shared/records/SummaryCards";
 import { withKeys } from "@shared/ui/keys";
+import { WHOLE_TITLE } from "@shared/ui/whole-title";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
@@ -56,12 +57,6 @@ export const evidenceGroups = (shift: ShiftDetail): readonly EvidenceGroup[] => 
   const rank = (group: EvidenceGroup) => (group.receipt === null ? ordered.length : ordered.indexOf(group.receipt));
   return [...byFolder.entries()].map(([folder, files]) => ({ folder, receipt: receiptOf(folder), files })).toSorted((a, b) => rank(a) - rank(b));
 };
-
-/** A button that shows its whole title, on as many lines as it takes. */
-const WHOLE_TITLE = {
-  root: { height: "auto", minHeight: "var(--button-height)", paddingBlock: 4 },
-  label: { whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "start", lineHeight: 1.4 },
-} as const;
 
 /** The shift's receipts in reading order, each opening in full view, beside the evidence kept for them; a shift with no evidence gives them the whole width. */
 export const ReceiptList = ({ shift, onOpen }: Readonly<{ shift: ShiftDetail; onOpen: (receiptId: string) => void }>) => {

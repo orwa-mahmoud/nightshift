@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import bar from "./page-bar.module.css";
+import { useCut } from "./use-cut";
 
 /**
  * The frame's bar across the top of every page, in places from start to end: the page's name, its
@@ -31,6 +32,9 @@ export const InPageBar = ({ slot, children }: Readonly<{ slot: keyof PageBarSlot
 
 /** A note that says more than its button's name opens for a pointer, a finger and the keyboard alike. */
 const SHOWS_FOR_ANYONE = { hover: true, focus: true, touch: true };
+
+/** A note stays inside a phone's width. */
+const NOTE_WIDTH = "min(460px, calc(100vw - 2rem))";
 
 /** One entry of the page's menu of actions. */
 export interface PageMenuEntry {
@@ -163,9 +167,10 @@ interface HeadingProps {
   readonly info?: ReactNode;
 }
 
-/** A page's name at the start of the bar, after the pages above it, with its state and an info mark. */
+/** A page's name at the start of the bar, after the pages above it, with its state and an info mark. A name too long for the bar is shown whole at a touch. */
 export const PageHeading = ({ name, trail = [], status, info }: Readonly<HeadingProps>) => {
   const { t } = useTranslation();
+  const [watchName, isCut] = useCut();
   return (
     <InPageBar slot="title">
       <Group gap={6} wrap="nowrap" miw={0} data-page-name>
@@ -179,12 +184,14 @@ export const PageHeading = ({ name, trail = [], status, info }: Readonly<Heading
             </Text>
           </Fragment>
         ))}
-        <Text component="h1" dir="auto" m={0} fz="lg" fw={600} truncate style={{ letterSpacing: "-0.01em" }}>
-          {name}
-        </Text>
+        <Tooltip label={name} disabled={!isCut} multiline maw={NOTE_WIDTH} position="bottom-start" withArrow events={SHOWS_FOR_ANYONE}>
+          <Text key={name} ref={watchName} component="h1" className={bar.name} dir="auto" m={0} fz="lg" fw={600} truncate style={{ letterSpacing: "-0.01em" }}>
+            {name}
+          </Text>
+        </Tooltip>
         {status !== undefined && status !== null && <div className={bar.status}>{status}</div>}
         {info !== undefined && info !== null && info !== false && (
-          <Tooltip label={info} multiline maw="min(460px, calc(100vw - 2rem))" style={{ overflowWrap: "anywhere" }} position="bottom-start" withArrow events={SHOWS_FOR_ANYONE}>
+          <Tooltip label={info} multiline maw={NOTE_WIDTH} style={{ overflowWrap: "anywhere" }} position="bottom-start" withArrow events={SHOWS_FOR_ANYONE}>
             <ActionIcon variant="subtle" color="gray" size="sm" radius="xl" aria-label={t("pageInfo")}>
               <IconInfoCircle size={16} />
             </ActionIcon>

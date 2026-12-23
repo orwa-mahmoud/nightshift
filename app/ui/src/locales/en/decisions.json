@@ -84,7 +84,6 @@
   "filters": {
     "any": "Any",
     "state": "State",
-    "search": "Find in decisions",
     "more": "Filters",
     "project": "Project",
     "shift": "Shift",

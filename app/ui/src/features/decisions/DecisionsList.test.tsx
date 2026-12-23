@@ -131,7 +131,7 @@ describe("the decisions list", () => {
     await waitFor(() => { expect(titles()).toEqual([SECOND.title]); });
     // One decision has its own buttons; the answer for all is offered from two.
     expect(screen.queryByRole("button", { name: "Approve all" })).toBeNull();
-    await userEvent.clear(screen.getByRole("textbox", { name: "Find in decisions" }));
+    await userEvent.clear(screen.getByRole("textbox", { name: "Search" }));
     await userEvent.click(await screen.findByRole("button", { name: "Approve all" }));
     expect(sent).toEqual([]);
     const dialog = await screen.findByRole("dialog");
@@ -222,7 +222,7 @@ describe("the decisions list", () => {
   it("asks the server for the words typed, and keeps them in the address", async () => {
     const router = open("/decisions?state=all", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     await waitFor(() => { expect(titles()).toHaveLength(4); });
-    await userEvent.type(screen.getByRole("textbox", { name: "Find in decisions" }), "tonight");
+    await userEvent.type(screen.getByRole("textbox", { name: "Search" }), "tonight");
     await waitFor(() => { expect(titles()).toEqual([APPROVED.title]); });
     expect(new URLSearchParams(router.state.location.search).get("q")).toBe("tonight");
     expect(asked.some((url) => new URL(url, "http://app.test").searchParams.get(DECISION_QUERY.words) === "tonight")).toBe(true);
@@ -404,7 +404,7 @@ describe("the decisions list", () => {
     const view = await decisionDialog(SECOND.title);
     await userEvent.click(within(view).getByRole("button", { name: "Close" }));
     await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
-    await userEvent.type(screen.getByRole("textbox", { name: /find/i }), "k");
+    await userEvent.type(screen.getByRole("textbox", { name: "Search" }), "k");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 

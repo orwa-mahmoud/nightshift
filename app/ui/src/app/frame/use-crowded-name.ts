@@ -9,6 +9,9 @@ const usedBy = (row: Element): number => {
   return boxes.length === 0 ? 0 : Math.max(...boxes.map((box) => box.right)) - Math.min(...boxes.map((box) => box.left));
 };
 
+/** Whether a name does not fit on one line: cut at its end, or on a second line on a phone. */
+const isLong = (name: Element): boolean => name.scrollWidth > name.clientWidth + 1 || name.clientHeight > 1.5 * Number.parseFloat(getComputedStyle(name).lineHeight);
+
 /**
  * Whether the page's name would be cut short by the words of the button beside it. The button then keeps
  * its icon alone, and its words are still read aloud; they come back once both fit.
@@ -25,7 +28,7 @@ export const useCrowdedName = (title: HTMLElement | null, primary: HTMLElement |
         setCrowded(false);
         return;
       }
-      setCrowded((before) => (before ? title.clientWidth - usedBy(row) < words.scrollWidth + SPARE_PX : name.scrollWidth > name.clientWidth + 1));
+      setCrowded((before) => (before ? title.clientWidth - usedBy(row) < words.scrollWidth + SPARE_PX : isLong(name)));
     };
     measure();
     const sizes = new ResizeObserver(measure);
