@@ -24,6 +24,12 @@ describe("a record's Markdown as blocks", () => {
     expect(code).toEqual({ kind: "code", language: "text", text: "line | not a table\n- not a list" });
   });
 
+  it("reads a target between angle brackets, where it may hold spaces", () => {
+    const [paragraph, image] = parseBlocks("See [the page](<./my notes/dusk.md>).\n\n![Before](<./my notes/before.png>)\n");
+    expect(paragraph?.kind === "paragraph" ? paragraph.inline[1] : null).toEqual({ kind: "link", href: "./my notes/dusk.md", children: [{ kind: "text", text: "the page" }] });
+    expect(image).toEqual({ kind: "image", alt: "Before", src: "./my notes/before.png" });
+  });
+
   it("takes a record apart into its title, its lead and its sections in order", () => {
     const parts = recordParts("# 2. Keep the heading.\n\nThe heading stays.\n\n## Evidence\n\nA file.\n\n### Detail\n\nMore.\n\n## Owner's notes\n\n- one\n");
     expect(parts.title).toBe("2. Keep the heading.");

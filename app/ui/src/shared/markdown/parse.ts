@@ -40,11 +40,14 @@ const LIST_MARK = /^\s*(?:[-*+]|(\d+)[.)])\s/;
 const CHECKBOX = /^\[([ xX-])\]\s(.*)$/;
 /** One cell of a table's rule line: dashes, with a colon at either end for its alignment. */
 const TABLE_RULE_CELL = /^:?-+:?$/;
-const IMAGE_LINE = /^\s*!\[([^\]]*)\]\(([^)\s]+)\)\s*$/;
+const IMAGE_LINE = /^\s*!\[([^\]]*)\]\((<[^<>\n]+>|[^)\s]+)\)\s*$/;
 const QUOTE = /^\s*>\s?(.*)$/;
 /** A character that ends a line, as a pattern's `.`, `^` and `$` read it. */
 export const LINE_BREAK = /[\n\r\u2028\u2029]/;
 const ESCAPE = /\\([\\`*_{}[\]()#+\-.!|>~])/g;
+
+/** Where a link or an image leads: as written, or what stands between the angle brackets a target with spaces is written in. */
+const targetOf = (written = ""): string => (written.startsWith("<") && written.endsWith(">") ? written.slice(1, -1) : written);
 
 const text = (value: string): Inline => ({ kind: "text", text: value.replace(ESCAPE, "$1") });
 
@@ -110,8 +113,8 @@ const codeAt = (source: string, at: number): InlineMatch | null => {
 
 /** The runs other than code, in the order they are tried where a run could start. */
 const INLINE_RULES: readonly InlineRule[] = [
-  { pattern: /!\[([^\]]*)\]\(([^)\s]+)\)/y, run: (match) => ({ kind: "image", alt: match[1] ?? "", src: match[2] ?? "" }) },
-  { pattern: /\[((?:[^\]\\]|\\.)*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/y, run: (match) => ({ kind: "link", href: match[2] ?? "", children: parseInline(match[1] ?? "") }) },
+  { pattern: /!\[([^\]]*)\]\((<[^<>\n]+>|[^)\s]+)\)/y, run: (match) => ({ kind: "image", alt: match[1] ?? "", src: targetOf(match[2]) }) },
+  { pattern: /\[((?:[^\]\\]|\\.)*)\]\((<[^<>\n]+>|[^)\s]+)(?:\s+"[^"]*")?\)/y, run: (match) => ({ kind: "link", href: targetOf(match[2]), children: parseInline(match[1] ?? "") }) },
   { pattern: /\*\*(.+?)\*\*/y, run: (match) => ({ kind: "strong", children: parseInline(match[1] ?? "") }) },
   { pattern: /(?<![\w*])\*(?!\s)([^*]+?)(?<!\s)\*(?![\w*])/y, run: (match) => ({ kind: "emphasis", children: parseInline(match[1] ?? "") }) },
   { pattern: /(?<!\w)_(?!\s)([^_]+?)(?<!\s)_(?!\w)/y, run: (match) => ({ kind: "emphasis", children: parseInline(match[1] ?? "") }) },
@@ -313,7 +316,7 @@ const parseLines = (lines: readonly string[]): readonly Block[] => {
     let step: Step | null = fenceAt(lines, i);
     if (step === null && heading !== null) step = { block: { kind: "heading", level: heading.level, inline: parseInline(heading.text) }, next: i + 1 };
     if (step === null && RULE.test(line)) step = { block: { kind: "rule" }, next: i + 1 };
-    if (step === null && image !== null) step = { block: { kind: "image", alt: image[1] ?? "", src: image[2] ?? "" }, next: i + 1 };
+    if (step === null && image !== null) step = { block: { kind: "image", alt: image[1] ?? "", src: targetOf(image[2]) }, next: i + 1 };
     step ??= tableAt(lines, i) ?? listAt(lines, i) ?? quoteAt(lines, i) ?? paragraphAt(lines, i);
     blocks.push(step.block);
     i = step.next;
