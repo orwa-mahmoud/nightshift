@@ -959,7 +959,7 @@ mod tests {
         for cmd in [
             "rg --files -g '.nightshift/**'",
             "rg --files -g '.nightshift/**' 2>/dev/null | head -40",
-            "cd /w && rg --files -g '.nightshift/**' | grep -E 'plans/|shifts/' | sort | wc -l",
+            "cd /w && rg --files -g '.nightshift/**' | grep 'shifts/' | sort | wc -l",
             "rg word -g '!.nightshift/**'",
             "ls -la app/.nightshift/* 2>/dev/null | sort | tail -5",
             "ls .nightshift/shifts/*/runtime/* && python3 check.py",
@@ -967,8 +967,13 @@ mod tests {
         ] {
             assert!(!reaches_lease(cmd, "/w"), "{cmd}");
         }
-        let find = "find app -path '*/.nightshift/*' -maxdepth 5 | head";
-        assert_eq!(reaches_lease(find, "/w"), cfg!(windows));
+        // On Windows `find` is another program, and a sign in quotes counts as a sign.
+        for cmd in [
+            "find app -path '*/.nightshift/*' -maxdepth 5 | head",
+            "rg --files -g '.nightshift/**' | grep -E 'plans/|shifts/' | wc -l",
+        ] {
+            assert_eq!(reaches_lease(cmd, "/w"), cfg!(windows), "{cmd}");
+        }
         for cmd in [
             "cat runtime/* && grep -n word src/runtime/.*",
             "cat runtime/* 2>/dev/null",
