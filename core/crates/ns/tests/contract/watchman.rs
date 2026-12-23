@@ -262,6 +262,22 @@ fn an_agent_brought_back_to_a_done_shift_is_told_what_is_missing_and_the_shift_e
     }
 }
 
+#[test]
+fn a_shift_whose_agent_runs_no_hooks_keeps_its_watchman_after_failed_tries() {
+    let f = Fixture::new("watch-no-hooks");
+    site(&f, "codex", OPEN);
+    // No hook ran, so no conversation is recorded: only the launch says whose shift it is.
+    std::fs::remove_file(f.project.join(".nightshift/.shift-session")).expect("no session");
+    f.file("worker-result", "host=codex\nexit=0\n");
+    let last = nightshift_infra::clock::epoch_now() - 3_600;
+    f.file(".shift-pulse", &format!("{last} - - 0 -\n"));
+    let args = ["--agent", "bash <project>/fail.sh", "--max-wakes", "2"];
+    let (_, err, _) = native_watchman(&f, &call("codex", &args));
+    let log = read(&f, "shift-log.md");
+    assert!(!log.contains("shift is owned by"), "{log}{err}");
+    assert!(read(&f, "agent-calls").lines().count() > 3, "{log}{err}");
+}
+
 /// The owner's rules, with `agent`, one of the scripts beside the site, as the one that brings the
 /// shift back.
 fn rules_with_agent(f: &Fixture, agent: &str) -> String {

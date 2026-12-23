@@ -158,7 +158,8 @@ pub fn session_line(site: &Site, n: usize) -> String {
         .to_owned()
 }
 
-/// The host the session runs on: the record's fifth line, else the lease's, else Claude Code.
+/// The host the session runs on: the record's fifth line, else the lease's, else the one a worker of
+/// the shift was launched on, else Claude Code.
 #[must_use]
 pub fn session_host(site: &Site) -> String {
     let h: String = session_line(site, 5)
@@ -171,14 +172,21 @@ pub fn session_host(site: &Site) -> String {
     crate::lease::load(site)
         .map(|l| l.host)
         .filter(|h| !h.is_empty())
+        .or_else(|| launch_host(site))
         .unwrap_or_else(|| crate::hosts::legacy_default().to_owned())
+}
+
+/// The host the shift's last worker was launched on; `None` when nothing launched one.
+fn launch_host(site: &Site) -> Option<String> {
+    Some(launched_with(site, "host")).filter(|h| !h.is_empty())
 }
 
 /// The host the shift's own records name; `None` for a shift no conversation or worker has held.
 #[must_use]
 pub fn recorded_host(site: &Site) -> Option<String> {
     let held = site.path("session").is_some_and(|f| is_plain_file(&f))
-        || crate::lease::load(site).is_some();
+        || crate::lease::load(site).is_some()
+        || launch_host(site).is_some();
     held.then(|| session_host(site))
 }
 
