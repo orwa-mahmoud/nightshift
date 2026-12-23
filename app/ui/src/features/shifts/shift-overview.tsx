@@ -56,7 +56,7 @@ export const ShiftMeta = ({ shift, pace }: Readonly<{ shift: ShiftDetail; pace: 
         <Group gap={6}>
           <IconCalendarTime size={14} />
           <Text size="sm">
-            {format.range(pace.startAt, pace.endAt)}
+            {shift.state === SHIFT_STATES.armed && shift.gone === undefined ? t("item.since", { time: format.dateTime(pace.startAt) }) : format.range(pace.startAt, pace.endAt)}
           </Text>
         </Group>
       )}

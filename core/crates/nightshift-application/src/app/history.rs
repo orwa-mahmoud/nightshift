@@ -18,7 +18,9 @@ use nightshift_domain::shift_records::{punch_title, segments, Tokens};
 use nightshift_domain::usage_rollup::{self, Filter, Overview, Place, Placed};
 use nightshift_infra::plan_record;
 
+use nightshift_infra::gate_usage;
 use nightshift_infra::shift_folder::CLAIM;
+use nightshift_infra::site::Site;
 use nightshift_infra::workspace::records_folder;
 
 use super::projects::{self, State, Summary};
@@ -125,6 +127,20 @@ fn spent(table: &LayoutTable, dir: &Path) -> Tokens {
         .fold(own(dir), |all, (_, _, agent)| all.plus(own(agent)))
 }
 
+/// The lines of what the live shift `name` and its agents have in hand.
+fn lines_in_hand(project: &Path, name: &str) -> Vec<String> {
+    match Site::open(project, Some(name.to_owned())) {
+        Ok(site) => gate_usage::all_in_hand(&site)
+            .into_iter()
+            .map(|own| own.line)
+            .collect(),
+        Err(e) => {
+            eprintln!("ns ui: what the shift {name} has in hand could not be read: {e:?}");
+            Vec::new()
+        }
+    }
+}
+
 fn sessions_of(project: &Summary) -> Vec<Placed> {
     let path = Path::new(&project.path);
     let read = || -> Result<Vec<Placed>, RecordError> {
@@ -156,6 +172,9 @@ fn sessions_of(project: &Summary) -> Vec<Placed> {
                 teammate,
             };
             let mut lines = session_lines(&table, &dir);
+            if !filed {
+                lines.extend(lines_in_hand(path, &at.shift));
+            }
             let found = lines.len();
             lines.retain(|line| !counted.contains(&(at.shift.clone(), line.clone())));
             let is_whole = lines.len() == found;

@@ -69,9 +69,23 @@ pub struct Interval {
     pub cache_write: String,
     pub cache_read: String,
     pub output: String,
+    /// The shift or the agent that held the session; empty when the record names none.
+    pub worker: String,
 }
 
 impl Interval {
+    /// The session as the time states count it; `None` when its times are not numbers.
+    #[must_use]
+    pub fn session(&self) -> Option<crate::time_states::Session> {
+        let (from, to) = (self.start.parse().ok()?, self.end.parse::<i64>().ok()?);
+        Some(crate::time_states::Session {
+            worker: self.worker.clone(),
+            host: self.host.clone(),
+            from,
+            to: to.max(from),
+        })
+    }
+
     /// The interval as the shell writes it, fields joined by the unit separator.
     #[must_use]
     pub fn line(&self) -> String {
@@ -164,6 +178,7 @@ pub fn intervals(label: &str, owner: &str, data: &str) -> Vec<Interval> {
                 cache_write: cw,
                 cache_read: cr,
                 output,
+                worker: run.to_owned(),
             })
         })
         .collect()

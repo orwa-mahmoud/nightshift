@@ -143,6 +143,9 @@ fn summary(project: &Path, shift: &Shift) -> Value {
     if let Some(why) = shift.gone {
         told["gone"] = json!(value("LEAVE_REASONS", why.key()));
     }
+    if let Some(at) = shift.idle_since {
+        told["idleSince"] = json!(utc_text(at));
+    }
     if shift.subagents > 0 {
         told["subagents"] = json!(shift.subagents);
     }

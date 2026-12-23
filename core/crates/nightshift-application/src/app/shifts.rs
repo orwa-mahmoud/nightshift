@@ -15,14 +15,16 @@ use nightshift_domain::shift_records::{
 };
 use nightshift_domain::shift_review as review;
 use nightshift_infra::checkouts;
+use nightshift_infra::gate_usage::{self, InHand};
 use nightshift_infra::process::Processes;
+use nightshift_infra::receipts_index::{self, TIMELINE_FILE};
 use nightshift_infra::settings_view::Place;
 use nightshift_infra::shift_branch::{self, NamedBy};
 use nightshift_infra::shifts::Brought;
 use nightshift_infra::site::Site;
 use nightshift_infra::work_target::Worktree;
 use nightshift_infra::workspace::records_folder;
-use nightshift_infra::{active, agents, computer_use, record_files, shift_history};
+use nightshift_infra::{active, agents, computer_use, record_files, shift_history, turn, usage};
 use serde_json::{json, Value};
 
 pub use super::records::RecordError;
@@ -155,6 +157,8 @@ pub struct Shift {
     pub elsewhere: Option<Elsewhere>,
     /// Why nobody works it although it is armed: whoever did is gone.
     pub gone: Option<Why>,
+    /// When its work stopped, while it is armed and neither it nor an agent of it works.
+    pub idle_since: Option<i64>,
     /// The ids of the items somebody works on now, in list order.
     pub in_hand: Vec<String>,
     /// How many subagents work inside its sessions now that no record names.
@@ -178,6 +182,17 @@ pub struct Shift {
 }
 
 impl Shift {
+    /// Adds the time of what is in hand, which its receipts say only once it is done.
+    fn count_in_hand(&mut self, held: impl IntoIterator<Item = InHand>) {
+        for spend in held
+            .into_iter()
+            .filter_map(|own| nightshift_domain::session_spend::parse(&own.line))
+        {
+            self.working_seconds += spend.working_seconds.unwrap_or(0);
+            self.paused_seconds += spend.paused_seconds.unwrap_or(0);
+        }
+    }
+
     /// Items in `state`.
     #[must_use]
     pub fn count(&self, state: ItemState) -> usize {
@@ -426,6 +441,7 @@ fn load(
         evidence_missing: Vec::new(),
         elsewhere: None,
         gone: None,
+        idle_since: None,
         in_hand: Vec::new(),
         subagents: 0,
         items,
@@ -600,7 +616,10 @@ fn tell_now(project: &Path, shifts: &mut [Shift], processes: &Processes) {
     };
     for shift in asked {
         if let Role::Agent(_) = shift.role {
+            let own = site.for_shift(&shift.live_name);
             shift.gone = agents::gone_why(&site, &shift.live_name);
+            shift.idle_since = idle_since(&own, shift.gone.is_some());
+            shift.count_in_hand(gate_usage::in_hand(&own));
             continue;
         }
         let own = site.for_shift(&shift.live_name);
@@ -612,7 +631,28 @@ fn tell_now(project: &Path, shifts: &mut [Shift], processes: &Processes) {
         shift.gone = agents::coordinator_gone(&own).then_some(Why::Crashed);
         shift.in_hand = active::at_work(&own);
         shift.subagents = computer_use::untold_now(&own);
+        if shift.subagents == 0 && !agent_works(&own, &shift.live_name) {
+            shift.idle_since = idle_since(&own, shift.gone.is_some());
+        }
+        shift.count_in_hand(gate_usage::all_in_hand(&own));
     }
+}
+
+/// Whether an agent of the shift `name` is at work.
+fn agent_works(site: &Site, name: &str) -> bool {
+    agents::of(site, name).iter().any(|agent| {
+        let own = site.for_shift(agent);
+        own.is_live() && idle_since(&own, agents::gone_why(site, agent).is_some()).is_none()
+    })
+}
+
+/// When the work of a run that is `gone` or paused stopped; `None` while it goes on.
+fn idle_since(site: &Site, gone: bool) -> Option<i64> {
+    let left = gone.then(|| turn::last_work(site)).flatten();
+    [left, usage::paused_since(site)]
+        .into_iter()
+        .flatten()
+        .min()
 }
 
 /// Says of each live shift nobody works here whether another clone started it, and who did.
@@ -927,6 +967,16 @@ pub fn image_type(path: &str) -> Option<&'static str> {
         .map(|(_, v)| *v)
 }
 
+/// The timeline of a shift at work, drawn with the work in hand; `None` for any other shift, whose
+/// `file` holds all of it.
+fn timeline_now(project: &Path, shift_id: &str, file: &Path) -> Option<String> {
+    let site = Site::open(project, Some(shift_id.to_owned())).ok()?;
+    let is_its_own = nightshift_infra::receipts::dir(&site).join(TIMELINE_FILE) == file;
+    (is_its_own && site.is_live())
+        .then(|| receipts_index::timeline_now(&site))
+        .flatten()
+}
+
 /// An image from the shift's receipts folder and its type.
 ///
 /// # Errors
@@ -940,6 +990,11 @@ pub fn image(
     let dir = folder_of(project, shift_id)?.ok_or(RecordError::NotFound)?;
     let table = layout()?;
     let file = in_folder(&table, &dir, "receipts")?.join(path);
+    if path == TIMELINE_FILE {
+        if let Some(drawn) = timeline_now(project, shift_id, &file) {
+            return Ok((drawn.into_bytes(), kind));
+        }
+    }
     let bytes = record_files::bytes(&file, number("RECEIPT_IMAGE_MAX_BYTES"))
         .map_err(|e| unreadable(&file, &e))?
         .ok_or(RecordError::NotFound)?;

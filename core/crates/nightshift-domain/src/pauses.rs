@@ -99,6 +99,16 @@ impl Records {
         [start, work, resume].into_iter().flatten().min()
     }
 
+    /// When the pause that has not ended began; `None` while work goes on.
+    #[must_use]
+    pub fn open_since(&self) -> Option<i64> {
+        self.pauses
+            .iter()
+            .map(|(at, _)| *at)
+            .filter(|at| self.resumed_at(*at).is_none())
+            .min()
+    }
+
     fn next_pause(&self, at: i64) -> Option<i64> {
         self.pauses
             .iter()

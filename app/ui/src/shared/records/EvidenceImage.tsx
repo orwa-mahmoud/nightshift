@@ -11,6 +11,15 @@ export const IMAGE_STATES = { loading: "loading", shown: "shown", missing: "miss
 export type ImageState = (typeof IMAGE_STATES)[keyof typeof IMAGE_STATES];
 
 const RETRY_PARAM = "attempt";
+const VERSION_PARAM = "version";
+
+/** Where to load an image from: another address for each new try and each new version, so neither is answered from what the page already holds. */
+const addressOf = (src: string, attempt: number, version: number | undefined): string => {
+  const query = new URLSearchParams();
+  if (attempt > 0) query.set(RETRY_PARAM, String(attempt));
+  if (version !== undefined) query.set(VERSION_PARAM, String(version));
+  return query.size === 0 ? src : `${src}?${query.toString()}`;
+};
 
 /** Why an image did not show: the server has no such file, or it has one that did not arrive or cannot be drawn. */
 const reasonOf = async (src: string): Promise<ImageState> => {
@@ -31,13 +40,14 @@ interface Props {
   readonly fileName?: string;
   /** An image the record may rightly go without: when its file is not there, nothing is wrong. */
   readonly optional?: boolean;
+  /** For a picture that is drawn anew while its shift runs: each other number loads it again, and the last one stays until it is there. */
+  readonly version?: number | undefined;
 }
 
-const Frame = ({ src, label, fileName = "", optional = false }: Readonly<Props>) => {
+const Frame = ({ src, label, fileName = "", optional = false, version }: Readonly<Props>) => {
   const { t } = useTranslation();
   const [state, setState] = useState<ImageState>(IMAGE_STATES.loading);
   const [attempt, setAttempt] = useState(0);
-  const address = attempt === 0 ? src : `${src}?${RETRY_PARAM}=${String(attempt)}`;
   const retry = () => {
     setState(IMAGE_STATES.loading);
     setAttempt((count) => count + 1);
@@ -51,8 +61,8 @@ const Frame = ({ src, label, fileName = "", optional = false }: Readonly<Props>)
         {!broken && (
           <Paper radius="sm" p="xs" bg="white" style={{ overflowX: "auto" }}>
             <Image
-              key={address}
-              src={withPass(address)}
+              key={attempt}
+              src={withPass(addressOf(src, attempt, version))}
               alt={label === "" ? fileName : label}
               fit="contain"
               w="auto"

@@ -224,6 +224,21 @@ fn tz_offset(epoch: i64) -> i64 {
         .map_or(0, |m| i64::from(m.offset().local_minus_utc()))
 }
 
+/// The chart and its summary, in the time zone of the first session.
+fn drawn(
+    rows: &[Interval],
+    states: Option<&[nightshift_domain::time_states::Claim]>,
+    name: &str,
+    date: &str,
+) -> Option<(Option<String>, String)> {
+    let first = rows
+        .iter()
+        .filter_map(|r| r.start.parse::<i64>().ok())
+        .min();
+    let tz = first.map_or(0, tz_offset);
+    timeline(rows, states, &Colours::read(COLOURS), tz, name, date)
+}
+
 /// The timeline image link and the summary; the chart is written to `svg`, or removed.
 fn timeline_text(
     rows: &[Interval],
@@ -232,12 +247,7 @@ fn timeline_text(
     name: &str,
     date: &str,
 ) -> (String, String) {
-    let first = rows
-        .iter()
-        .filter_map(|r| r.start.parse::<i64>().ok())
-        .min();
-    let tz = first.map_or(0, tz_offset);
-    match timeline(rows, states, &Colours::read(COLOURS), tz, name, date) {
+    match drawn(rows, states, name, date) {
         None => {
             remove_stale(svg);
             (String::new(), String::new())
@@ -292,16 +302,13 @@ impl Gathered {
     /// Give each item's receipt the time its workers spent in each state, from the shift's claims
     /// laid over that item's sessions. A receipt the block cannot be written to keeps its text.
     fn write_state_totals(&self, claims: &[nightshift_domain::time_states::Claim]) {
-        use nightshift_domain::time_states::{accumulated, worker_lanes, State};
+        use nightshift_domain::time_states::{accumulated, worker_lanes, Session, State};
         for (receipt, row) in self.nav.iter().zip(&self.rows) {
-            let sessions: Vec<(String, i64, i64)> = self
+            let sessions: Vec<Session> = self
                 .intervals
                 .iter()
                 .filter(|i| i.label == row.label)
-                .filter_map(|i| {
-                    let (from, to) = (i.start.parse::<i64>().ok()?, i.end.parse::<i64>().ok()?);
-                    Some((i.host.clone(), from, to.max(from)))
-                })
+                .filter_map(Interval::session)
                 .collect();
             if sessions.is_empty() || !receipt.is_file() {
                 continue;
@@ -510,10 +517,7 @@ pub fn write_index(site: &Site, remaining: bool) -> io::Result<()> {
     }
     let date = shift_date(site);
     let owner = owner_shift(&dir);
-    let punch = site
-        .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
-        .unwrap_or_default();
+    let punch = punch_text(site);
     let g = gather(site, &dir, &punch, &owner, remaining, true)?;
     let time = Time::of(site);
     if let Some(claims) = &time.claims {
@@ -578,15 +582,36 @@ fn gather(
     Ok(g)
 }
 
-/// Every session interval of the shift's items, read without writing anything.
+/// Every session interval of the shift's items and what it has in hand now, read without writing
+/// anything.
 #[must_use]
 pub fn shift_intervals(site: &Site) -> Vec<Interval> {
     let dir = crate::receipts::dir(site);
-    let punch = site
-        .path("punch-list")
+    let owner = owner_shift(&dir);
+    let mut out =
+        gather(site, &dir, &punch_text(site), &owner, false, false).map_or_default(|g| g.intervals);
+    out.extend(
+        crate::gate_usage::all_in_hand(site)
+            .iter()
+            .flat_map(|own| index::intervals(&own.label, &owner, &own.line)),
+    );
+    out
+}
+
+/// The shift's timeline as it stands now, with the work in hand, which the one in its receipts
+/// folder holds once that work is recorded. `None` when there is nothing to draw.
+#[must_use]
+pub fn timeline_now(site: &Site) -> Option<String> {
+    let rows = shift_intervals(site);
+    let name = nightshift_domain::punch::shift_name(&punch_text(site));
+    let time = Time::of(site);
+    drawn(&rows, time.claims.as_deref(), &name, &shift_date(site))?.0
+}
+
+fn punch_text(site: &Site) -> String {
+    site.path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
-        .unwrap_or_default();
-    gather(site, &dir, &punch, &owner_shift(&dir), false, false).map_or_default(|g| g.intervals)
+        .unwrap_or_default()
 }
 
 /// The shift's overview page follows its index; a page that cannot be written leaves the index.

@@ -7,7 +7,10 @@
 use std::fmt::Write as _;
 
 use crate::receipts_index::Interval;
-use crate::time_states::{self, Claim, State, Stretch};
+use crate::time_states::{self, Claim, Session, State, Stretch};
+
+/// The legend counts in minutes, so a state that lasted less than one is left out of it.
+const MINUTE: i64 = 60;
 
 fn dur(s: i64) -> String {
     match s {
@@ -19,6 +22,15 @@ fn dur(s: i64) -> String {
 
 fn legtime(s: i64) -> String {
     format!("{}h {:02}m", s / 3600, (s % 3600) / 60)
+}
+
+/// How long a state lasted by the clock, and over all agents where several were in it at once.
+fn state_totals(wall: i64, worker: i64) -> String {
+    let (clock, all) = (legtime(wall), legtime(worker));
+    if clock == all {
+        return clock;
+    }
+    format!("{clock} on the clock · {all} over all agents")
 }
 
 fn px(h: i64) -> String {
@@ -123,8 +135,10 @@ struct Piece {
     e: i64,
     d: i64,
     name: String,
-    /// The worker that held the session, as `host/model`.
+    /// The host and model of the session, as `host/model`.
     host: String,
+    /// Who held it and when, as the time states count it.
+    session: Option<Session>,
     tin: Option<i64>,
     tout: Option<i64>,
 }
@@ -207,6 +221,7 @@ pub fn timeline(
             d: if e <= s { s + 60 } else { e },
             name,
             host: r.host.clone(),
+            session: r.session(),
             tin,
             tout,
         });
@@ -488,18 +503,22 @@ impl Chart<'_> {
         if self.lanes.is_none() {
             return Vec::new();
         }
-        let sessions: Vec<(String, i64, i64)> = self
+        let sessions: Vec<Session> = self
             .pieces
             .iter()
-            .map(|p| (p.host.clone(), p.s, p.d))
+            .filter_map(|p| p.session.clone())
             .collect();
         let all = time_states::worker_lanes(self.claims, &sessions);
         let (wall, worker) = (time_states::elapsed(&all), time_states::accumulated(&all));
         State::ALL
             .iter()
             .filter_map(|s| {
-                let w = worker.get(s).copied().unwrap_or(0);
-                (w > 0).then(|| (*s, wall.get(s).copied().unwrap_or(0), w))
+                let (wall, worker) = (
+                    wall.get(s).copied().unwrap_or(0),
+                    worker.get(s).copied().unwrap_or(0),
+                );
+                let shows = worker >= MINUTE || (*s == State::Working && worker > 0);
+                shows.then_some((*s, wall, worker))
             })
             .collect()
     }
@@ -663,14 +682,13 @@ impl Chart<'_> {
         }
         for (i, (state, wall, worker)) in self.state_rows().into_iter().enumerate() {
             let sy = LEGEND_Y + 1000 + n(self.legend.len() + i) * 2200;
-            let swatch = if state == State::Working {
-                "#4b5563".to_owned()
-            } else {
-                fill(state, "", self.colours)
-            };
-            let totals = format!("{} elapsed · {} agent time", legtime(wall), legtime(worker));
-            put!(out, "<rect x=\"{}\" y=\"{}\" width=\"12.00\" height=\"12.00\" rx=\"2\" fill=\"{}\" stroke=\"#9ca3af\" stroke-width=\"0.6\"/><text x=\"{}\" y=\"{}\">{}</text><text x=\"{}\" y=\"{}\" text-anchor=\"end\" fill=\"#444\">{}</text>\n",
-                px(g.legend_x + 1200), px(sy), swatch, px(g.legend_x + 3000), px(sy + 1000), crate::xml_text::escape(state.label()), px(g.legend_x + LEGEND_W - 1000), px(sy + 1000), crate::xml_text::escape(&totals));
+            // The bars of work are drawn in the models' colours, which the rows above name.
+            if state != State::Working {
+                put!(out, "<rect x=\"{}\" y=\"{}\" width=\"12.00\" height=\"12.00\" rx=\"2\" fill=\"{}\" stroke=\"#9ca3af\" stroke-width=\"0.6\"/>", px(g.legend_x + 1200), px(sy), fill(state, "", self.colours));
+            }
+            let totals = state_totals(wall, worker);
+            put!(out, "<text x=\"{}\" y=\"{}\">{}</text><text x=\"{}\" y=\"{}\" text-anchor=\"end\" fill=\"#444\">{}</text>\n",
+                px(g.legend_x + 3000), px(sy + 1000), crate::xml_text::escape(state.label()), px(g.legend_x + LEGEND_W - 1000), px(sy + 1000), crate::xml_text::escape(&totals));
         }
         out
     }

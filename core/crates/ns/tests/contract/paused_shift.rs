@@ -463,6 +463,43 @@ fn hours_without_a_tool_call_in_one_conversation_are_a_pause_on_every_surface() 
 }
 
 #[test]
+fn an_item_still_in_hand_counts_up_to_now_and_once() {
+    let n = Night::new("paused-in-hand", LIST);
+    n.prepare();
+    n.work();
+    n.later(2 * HOUR);
+    let counted = |hours: i64| {
+        let in_app = n.in_app().0.working_seconds;
+        let in_app = i64::try_from(in_app).expect("a number of seconds");
+        for (place, said) in [("time-states", n.elapsed("working")), ("the app", in_app)] {
+            assert!(near(said, hours * HOUR), "{place}: {said}");
+        }
+    };
+    counted(2);
+    n.set_item("- [ ] **2.", "- [x] **2.");
+    n.hook("clock-out-gate");
+    counted(2);
+}
+
+#[test]
+fn a_shift_that_waits_out_a_usage_limit_counts_no_work_until_it_goes_on() {
+    let n = Night::new("paused-limit", LIST);
+    n.prepare();
+    n.work();
+    n.later(HOUR);
+    let limit = epoch_now();
+    n.0.file(
+        "shifts/night/runtime/usage/pauses.tsv",
+        &format!("{limit}\tusage limit\n"),
+    );
+    n.later(3 * HOUR);
+    let run = n.in_app().0;
+    let worked = i64::try_from(run.working_seconds).expect("a number of seconds");
+    assert!(near(worked, HOUR), "{worked}");
+    assert_eq!(run.idle_since, Some(limit - 3 * HOUR));
+}
+
+#[test]
 fn a_long_tool_call_is_work() {
     let n = Night::new("paused-long-call", LIST);
     n.prepare();

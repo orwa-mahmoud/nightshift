@@ -6,6 +6,7 @@ import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance
 import { useNamedRecord } from "@shared/delegation/use-named-record";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
+import { MINUTE_MS } from "@core/time";
 import { ActionIcon, Code, Group, ScrollArea, Stack, Text, Tooltip } from "@mantine/core";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
@@ -21,12 +22,13 @@ import { StateView } from "@shared/ui/StateView";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { useNow } from "@shared/hooks/use-now";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { projectShiftPath, SETTING_PARAM, SHIFT_SECTION_PARAM, SHIFT_SECTIONS } from "@shared/project-tabs";
 import { SHIFTS_PAGE_PATHS } from "./paths";
 import { readComputerUse, useComputerUse, useShift, useShiftDiff, useTimeline } from "./api";
-import { momentsOfAgent, neverWorked, paceOf, paceOfAgent } from "./shift-insights";
+import { countedTo, momentsOfAgent, neverWorked, paceOf, paceOfAgent } from "./shift-insights";
 import { atWork } from "./at-work";
 import { CarriedWork } from "./CarriedWork";
 import { Competitions } from "./Competitions";
@@ -273,9 +275,10 @@ export const ShiftPage = () => {
   const data = shift.data?.id === shiftId ? shift.data : undefined;
   // The page of one agent tells that agent's moments and time; the timeline it reads is its whole shift's.
   const own = useMemo(() => (data?.parentId === null || data === undefined ? events : momentsOfAgent(events, data)), [events, data]);
+  const now = useNow(data?.state === SHIFT_STATES.armed, MINUTE_MS);
   const pace = useMemo(
-    () => (data?.parentId === null || data === undefined ? paceOf(events, decisionCounts ?? { parked: 0, answered: 0 }) : paceOfAgent(own, data, Date.now())),
-    [events, own, decisionCounts, data],
+    () => (data?.parentId === null || data === undefined ? paceOf(events, decisionCounts ?? { parked: 0, answered: 0 }, data === undefined ? null : countedTo(data, now)) : paceOfAgent(own, data, now)),
+    [events, own, decisionCounts, data, now],
   );
   const seats = useCastSeats(timeline.data?.seats ?? NO_SEATS);
   const ownModel = data?.models[0];
@@ -350,7 +353,7 @@ export const ShiftPage = () => {
               {section === SECTIONS.items && <Competitions projectId={projectId} shift={data} />}
               {section === SECTIONS.timeline && (
                 <Stack gap="md">
-                  <EvidenceImage src={receiptImageUrl(projectId, shiftId, TIMELINE_IMAGE)} label={t("tabs.timeline")} optional />
+                  <EvidenceImage src={receiptImageUrl(projectId, shiftId, TIMELINE_IMAGE)} label={t("tabs.timeline")} version={data.state === SHIFT_STATES.armed ? now : undefined} optional />
                   <QueryState isPending={timeline.isPending} error={timeline.error} hasData={timeline.data !== undefined} onRetry={() => void timeline.refetch()}>
                     <Moments shift={data} events={own} decisions={decisions} empty={t("noMoments")} onOpenDecision={openCard} />
                   </QueryState>

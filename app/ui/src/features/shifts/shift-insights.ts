@@ -12,7 +12,7 @@ import { placeInList } from "@shared/shifts/standing";
 export interface ShiftPace {
   readonly startAt: string | null;
   readonly endAt: string | null;
-  /** From the first moment to clock-out, or to the last moment while it runs. */
+  /** From the first moment to clock-out, or to now while it runs. */
   readonly tookSeconds: number | null;
   /** Every item's own time added up: how long the items would have taken one after another. */
   readonly oneAfterAnotherSeconds: number | null;
@@ -67,7 +67,7 @@ const workOf = (moments: readonly Moment[]): readonly Moment[] => {
 };
 
 /** The time a shift was on, stretch by stretch: each runs from its first moment to its clock-out, and the gap before a resumed stretch is not counted. */
-const stretchesMs = (work: readonly Moment[]): number => {
+const stretchesMs = (work: readonly Moment[], endMs: number | undefined): number => {
   let total = 0;
   let from: number | undefined;
   for (const { event, ms } of work) {
@@ -77,11 +77,17 @@ const stretchesMs = (work: readonly Moment[]): number => {
       from = undefined;
     }
   }
-  const end = work.at(-1);
-  return from === undefined || end === undefined ? total : total + end.ms - from;
+  return from === undefined || endMs === undefined ? total : total + endMs - from;
 };
 
-export const paceOf = (events: readonly TimelineEvent[], decisions: DecisionCounts): ShiftPace => {
+/** The moment a shift nobody ended is counted to: now, or when its work stopped while nobody works on it. Null for any other shift. */
+export const countedTo = (shift: Pick<ShiftSummary, "state" | "idleSince">, now: number): number | null => {
+  if (shift.state !== SHIFT_STATES.armed) return null;
+  return shift.idleSince === undefined ? now : Date.parse(shift.idleSince);
+};
+
+/** How a shift went. `until` is the moment one still at work is counted to: its items in hand and its last stretch run to it. */
+export const paceOf = (events: readonly TimelineEvent[], decisions: DecisionCounts, until: number | null = null): ShiftPace => {
   const moments = momentsOf(events);
   const opened = new Map<string, number>();
   const startedAt = new Map<string, string>();
@@ -103,13 +109,16 @@ export const paceOf = (events: readonly TimelineEvent[], decisions: DecisionCoun
   const work = workOf(moments);
   const first = work.at(0) ?? moments.at(0);
   const last = work.at(-1) ?? moments.at(-1);
-  const oneAfterAnother = [...itemSeconds.values()].reduce((sum, seconds) => sum + seconds, 0);
+  const isOn = until !== null && last !== undefined && until > last.ms && last.event.kind !== TIMELINE_KINDS.clockOut;
+  const inHand = isOn ? [...opened.values()].map((from) => [from, until] as const) : [];
+  const oneAfterAnother = [...itemSeconds.values(), ...inHand.map(([from, to]) => (to - from) / SECOND_MS)].reduce((sum, seconds) => sum + seconds, 0);
+  const worked = [...intervals, ...inHand];
   return {
     startAt: first?.event.at ?? null,
     endAt: last?.event.at ?? null,
-    tookSeconds: first === undefined || last === undefined ? null : stretchesMs(work) / SECOND_MS,
-    oneAfterAnotherSeconds: intervals.length === 0 ? null : oneAfterAnother,
-    peak: peakOf(intervals),
+    tookSeconds: first === undefined || last === undefined ? null : stretchesMs(work, isOn ? until : last.ms) / SECOND_MS,
+    oneAfterAnotherSeconds: worked.length === 0 ? null : oneAfterAnother,
+    peak: peakOf(worked),
     itemSeconds,
     workingSince: new Map([...opened.keys()].flatMap((itemId) => { const at = startedAt.get(itemId); return at === undefined ? [] : [[itemId, at] as const]; })),
     decisionsParked: decisions.parked,

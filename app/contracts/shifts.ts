@@ -451,6 +451,8 @@ export interface ShiftSummary {
   readonly elsewhere?: { readonly by: string | null };
   /** Why nobody works it although its state is armed: the agent that did is gone. Only then is it there; a shift's own is about its Coordinator. */
   readonly gone?: LeaveReason;
+  /** When its work stopped, as an ISO time: only while it is armed and nobody works on it, as in a usage limit. */
+  readonly idleSince?: string;
   /** How many subagents work inside its sessions now that none of its records names, counted as its computer use counts them. Only there while there are some. */
   readonly subagents?: number;
   readonly title: string;

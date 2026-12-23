@@ -547,6 +547,19 @@ fn pause_records(site: &Site, how: pauses::Reading) -> Option<pauses::Records> {
     ))
 }
 
+/// When the pause that has not ended began; `None` while work goes on.
+#[must_use]
+pub fn paused_since(site: &Site) -> Option<i64> {
+    pause_records(
+        site,
+        pauses::Reading {
+            partial_last: false,
+            unnamed: None,
+        },
+    )?
+    .open_since()
+}
+
 /// The not-work inside a span, and the reason of the last pause counted: `seconds\treason`.
 #[must_use]
 pub fn paused_between(site: &Site, from: i64, to: i64) -> Option<String> {
