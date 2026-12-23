@@ -1545,11 +1545,13 @@ pub(crate) fn goes_on_with(said: Option<HostSeat>, ran: Option<HostSeat>) -> Opt
 }
 
 /// The start with the agent it runs on, the model and the effort the command names checked by what
-/// that agent's host listed.
+/// that agent's host listed. Without a background worker nothing takes them, which is said.
 fn chosen(o: Opts) -> Result<Opts, u8> {
     let names_model = !o.model.is_empty() || !o.effort.is_empty();
     let o = with_main(o)?;
-    if names_model {
+    if !o.background && (names_model || !o.extra.is_empty()) {
+        warn("worker --model, --effort and what follows -- are for a worker in the background, and this start has none: the conversation that works the shift keeps its own; add --background to start one with them");
+    } else if names_model {
         super::check_model(&o.host, &o.model, &o.effort)
             .map_err(|why| super::refuse(&format!("worker {why}"), Some(CHOICE_REPAIR)))?;
     }
