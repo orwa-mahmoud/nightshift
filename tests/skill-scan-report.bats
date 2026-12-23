@@ -6,6 +6,11 @@ REPORT="$BATS_TEST_DIRNAME/skill-scan-report.py"
 WF="$BATS_TEST_DIRNAME/../.github/workflows/skill-scanners.yml"
 HOL="$BATS_TEST_DIRNAME/../.github/workflows/hol-plugin-scanner.yml"
 
+setup() {
+  # The reports of these tests are made up, so they stay off the job's summary page.
+  unset GITHUB_STEP_SUMMARY
+}
+
 @test "a passing scan names the tool, the scope, and the severity totals" {
   json="$BATS_TEST_TMPDIR/pass.json"
   cat >"$json" <<'EOF'
