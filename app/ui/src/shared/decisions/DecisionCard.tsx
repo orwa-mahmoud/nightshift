@@ -154,7 +154,7 @@ export const DecisionCard = ({
       </Group>
       <DecisionLabels decision={decision} labels={labels} />
       <Text size="xs" c="dimmed" lineClamp={2}>
-        {about ?? [showProject ? decision.projectName : "", decision.shift, itemWords(decision)].filter((part) => part !== "").join(" · ")}
+        <bdi>{about ?? [showProject ? decision.projectName : "", decision.shift, itemWords(decision)].filter((part) => part !== "").join(" · ")}</bdi>
       </Text>
       {/* Enough of the question to answer from the card, when no default says it in one line. */}
       {applied === null && asked !== "" && (
