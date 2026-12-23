@@ -38,6 +38,8 @@ export interface ReceiptParts {
 const USAGE_BLOCK = /^<!-- usage -->[\s\S]*?^<!-- \/usage -->/m;
 /** The commands the runtime observed, which the view draws from their records and not from this text. A receipt may hold copies of the block, and one may lack its first mark. */
 const COMMANDS_BLOCK = /^(?:<!-- commands -->\n)?(## What ran\n[\s\S]*?)^<!-- \/commands -->/gm;
+/** What is left of a copy that was cut inside one of its rows: from the rest of that row to the end mark. */
+const CUT_COMMANDS = /^(?!\||#|<!--).*\|\n(?:(?!#|<!--).*\n)*<!-- \/commands -->/gm;
 const NAV_BLOCK = /^<!-- nightshift:nav -->[\s\S]*?^<!-- \/nightshift:nav -->/m;
 const TIME_STATES_BLOCK = /^<!-- nightshift:time-states -->([\s\S]*?)^<!-- \/nightshift:time-states -->/m;
 const TOKENS = /<!-- tokens (\d+) (\d+) (\d+) (\d+) (\d+) -->/;
@@ -89,7 +91,7 @@ export const receiptParts = (markdown: string): ReceiptParts => {
     .map(sessionOf)
     .filter((session) => session !== null);
   const ran = [...markdown.matchAll(COMMANDS_BLOCK)].at(-1)?.[1] ?? "";
-  const parts = recordParts(markdown.replace(USAGE_BLOCK, "").replace(NAV_BLOCK, "").replace(COMMANDS_BLOCK, "").replace(TIME_STATES_BLOCK, ""));
+  const parts = recordParts(markdown.replace(USAGE_BLOCK, "").replace(NAV_BLOCK, "").replace(COMMANDS_BLOCK, "").replace(CUT_COMMANDS, "").replace(TIME_STATES_BLOCK, ""));
   const numbered = numberedTitle(parts.title ?? "");
   return {
     number: numbered?.number ?? null,

@@ -543,15 +543,20 @@ static CLAIMS_FAIL: LazyLock<Regex> =
 
 /// Where the runtime's sections stand in a receipt, their marks included. A mark is a line of its
 /// own: a command the section lists may name one. A section that lost its first mark starts at its
-/// heading.
+/// heading, and one that lost its heading too starts at the row it was cut in.
 fn sections(receipt: &str) -> Vec<Range<usize>> {
-    let (mut found, mut open, mut at) = (Vec::new(), None, 0);
+    let (mut found, mut open, mut cut, mut at) = (Vec::new(), None, None, 0);
     for line in receipt.split_inclusive('\n') {
         let after = at + line.len();
         match line.trim_end() {
             OPEN => open = Some(at),
             HEADING => open = open.or(Some(at)),
-            CLOSE => found.extend(open.take().map(|from| from..after)),
+            CLOSE => {
+                found.extend(open.take().or(cut).map(|from| from..after));
+                cut = None;
+            }
+            text if text.starts_with('#') || text.starts_with("<!--") => cut = None,
+            text if text.ends_with('|') && !text.starts_with('|') => cut = cut.or(Some(at)),
             _ => {}
         }
         at = after;
@@ -1049,10 +1054,16 @@ mod tests {
         let receipt = "# 1. Work\n\nIt passes.\n\n<!-- item: 1. Work -->\n";
         let once = redraw(receipt, &drawn);
         assert_eq!(redraw(&once, &drawn), once);
-        // Copies an earlier version left, one of them without its first mark.
+        // Copies an earlier version left: one without its first mark, one cut inside a row.
         let headless = drawn.replacen(&format!("{OPEN}\n"), "", 1);
-        let piled = once.replace("<!-- item", &format!("{headless}\n{drawn}\n<!-- item"));
-        assert_eq!(redraw(&piled, &drawn), once);
+        let (_, cut) = drawn.split_once(CLOSE).expect("a row names the mark");
+        let table = "| Case | Runs |\n| --- | ---: |\n| two | 2 |\n";
+        let with_table = once.replace("It passes.\n", &format!("It passes.\n\n{table}"));
+        let piled = with_table.replace(
+            "<!-- item",
+            &format!("{cut}\n{headless}\n{drawn}\n<!-- item"),
+        );
+        assert_eq!(redraw(&piled, &drawn), with_table);
     }
 
     #[test]
