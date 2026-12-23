@@ -401,10 +401,22 @@ fn host_ready(
     ))
 }
 
-/// The repair of an agent's program that ended as it was started: it takes a command line, so the
-/// app leaves it out.
-pub(crate) const CLI_OPTION: &str =
+/// The repairs of an agent's program that ended as it was started. Each takes a command line, so
+/// the app leaves them out.
+pub(crate) const CLI_REPAIRS: [&str; 2] = [CLI_OPTION, CLI_TRUST];
+const CLI_OPTION: &str =
     "read the message and the CLI's --help, add the option after --, and retry";
+const CLI_TRUST: &str = "if you trust the files of this project, run";
+
+/// What to do about `host`'s program that ended as it was started and `said` why: run `again`,
+/// which ends in the `--` its own options follow. The option that trusts a folder is known, and is
+/// the person's to give.
+fn cli_repair(host: &str, said: &str, again: &str) -> String {
+    nightshift_infra::hosts::trust_asked(host, said).map_or_else(
+        || format!("{CLI_OPTION}: {again}"),
+        |flag| format!("{CLI_TRUST}: {again} {flag}"),
+    )
+}
 
 /// Print a refused verdict and, when there is one, the repair that follows it; the exit status a
 /// refusal returns.

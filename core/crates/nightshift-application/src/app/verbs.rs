@@ -143,7 +143,11 @@ pub fn reason(said: &str) -> Option<String> {
     };
     // A refusal opens with its topic, as in `refuse worker <why>`.
     let why = after("refuse ")?.split_once(' ')?.1;
-    let repair = after("repair ").filter(|r| !r.starts_with(crate::verbs::CLI_OPTION));
+    let repair = after("repair ").filter(|r| {
+        !crate::verbs::CLI_REPAIRS
+            .iter()
+            .any(|only| r.starts_with(only))
+    });
     let parts = [sentence(why), repair.and_then(sentence)];
     Some(parts.into_iter().flatten().collect::<Vec<_>>().join(" "))
 }
@@ -249,10 +253,9 @@ mod tests {
         );
         assert_eq!(reason("thread panicked at src/lib.rs"), None);
         // What only a command line can do is not told in the app.
-        let said = format!(
-            "refuse worker the agent ended\nrepair {}: ns start-shift",
-            crate::verbs::CLI_OPTION
-        );
-        assert_eq!(reason(&said).as_deref(), Some("The agent ended."));
+        for only in crate::verbs::CLI_REPAIRS {
+            let said = format!("refuse worker the agent ended\nrepair {only}: ns start-shift");
+            assert_eq!(reason(&said).as_deref(), Some("The agent ended."));
+        }
     }
 }

@@ -1398,13 +1398,10 @@ fn launch(
     };
     if !nightshift_infra::worker::stays_up(pid) {
         disarm();
+        let said = worker::cli_text(&out);
         return Err(super::refuse(
-            &format!(
-                "worker the {} CLI exited at once: {}",
-                o.host,
-                worker::cli_text(&out)
-            ),
-            Some(&format!("{}: {}", super::CLI_OPTION, retry_run(o))),
+            &format!("worker the {} CLI exited at once: {said}", o.host),
+            Some(&super::cli_repair(&o.host, &said, &retry_run(o))),
         ));
     }
     Ok(pid)

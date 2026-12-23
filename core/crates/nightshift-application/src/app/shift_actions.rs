@@ -451,14 +451,13 @@ pub fn checked_start(project: &Path, request: &Start) -> Result<Started, StartEr
     }
     let env = super::agents::worker_environment(&request.host, request.connection.as_deref())
         .map_err(StartError::Unavailable)?;
-    start(project, request, &env).map_err(|e| {
-        let words = hosts::field(&request.host, "UNTRUSTED_WORDS").filter(|w| !w.is_empty());
-        match (&e, words) {
-            (VerbError::Refused { stderr, .. }, Some(w)) if stderr.contains(&w) => {
-                StartError::Untrusted
-            }
-            _ => StartError::Verb(e),
+    start(project, request, &env).map_err(|e| match &e {
+        VerbError::Refused { stderr, .. }
+            if hosts::trust_asked(&request.host, stderr).is_some() =>
+        {
+            StartError::Untrusted
         }
+        _ => StartError::Verb(e),
     })
 }
 
