@@ -108,7 +108,7 @@ export const themeWith = ({ colors, corners, density }: Pick<AppAppearance, "col
       /** A note that can be closed has an icon for it; its name is what a screen reader says for it. */
       Alert: Alert.extend({ defaultProps: { closeButtonLabel: closeLabel } }),
       /** A dialog's name is its largest heading. Its close button is an icon; its name is what a screen reader says for it. */
-      Modal: Modal.extend({ defaultProps: { radius: "lg", centered: true, closeButtonProps: { "aria-label": closeLabel } }, styles: { title: { fontSize: "var(--mantine-font-size-lg)", fontWeight: 600 } } }),
+      Modal: Modal.extend({ defaultProps: { radius: "lg", centered: true, closeButtonProps: { "aria-label": closeLabel } }, styles: { title: { fontSize: "var(--mantine-font-size-lg)", fontWeight: 600, lineHeight: "var(--mantine-line-height)" } } }),
       /** A list opens when the person presses its field or types in it, never because a dialog put the focus there. What they type then looks for a choice in place of the chosen one. */
       Select: Select.extend({ defaultProps: { openOnFocus: false, onFocus: ({ currentTarget }) => { selectChosen(currentTarget); }, onClick: ({ currentTarget }) => { selectChosen(currentTarget); } } }),
       MultiSelect: MultiSelect.extend({ defaultProps: { openOnFocus: false } }),

@@ -2,7 +2,7 @@ import type { CouncilSettingsChange, CouncilSummary, ParticipantRequest } from "
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { toggled } from "@core/lists";
-import { ActionIcon, Anchor, Badge, Button, Checkbox, Group, Stack, Text } from "@mantine/core";
+import { ActionIcon, Anchor, Badge, Button, Checkbox, Divider, Group, Stack, Text } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
 import { noted, useSeatAsked } from "@shared/agents/use-seat-asked";
 import { useAction } from "@shared/catalog/context";
@@ -14,7 +14,7 @@ import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import { IconPlus, IconTrash } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import { Fold } from "../Fold";
@@ -69,23 +69,26 @@ const StartCouncilDialog = ({ projectId, opened, onClose, onStart }: Readonly<{
           {t("council.start.hint")}
         </Text>
         {seats.map(({ key, seat }, index) => (
-          <Group key={key} align="flex-end" gap="xs" wrap="nowrap">
-            <div style={{ flex: 1 }}>
-              <SeatFields
-                projectId={projectId}
-                seat={seat}
-                groups={groups}
-                isFirst={index === 0}
-                name={t("council.start.seatName", { index: index + 1 })}
-                onChange={(next) => { setSeats(seats.map((current) => (current.key === key ? { key, seat: next } : current))); }}
-              />
-            </div>
-            {seats.length > 1 && (
-              <ActionIcon variant="subtle" color="gray" aria-label={t("council.start.removeSeat", { index: index + 1 })} onClick={() => { setSeats(seats.filter((current) => current.key !== key)); }}>
-                <IconTrash size={16} />
-              </ActionIcon>
-            )}
-          </Group>
+          <Fragment key={key}>
+            {index > 0 && <Divider />}
+            <Group align="flex-end" gap="xs" wrap="nowrap">
+              <div style={{ flex: 1 }}>
+                <SeatFields
+                  projectId={projectId}
+                  seat={seat}
+                  groups={groups}
+                  isFirst={index === 0}
+                  name={t("council.start.seatName", { index: index + 1 })}
+                  onChange={(next) => { setSeats(seats.map((current) => (current.key === key ? { key, seat: next } : current))); }}
+                />
+              </div>
+              {seats.length > 1 && (
+                <ActionIcon variant="subtle" color="gray" aria-label={t("council.start.removeSeat", { index: index + 1 })} onClick={() => { setSeats(seats.filter((current) => current.key !== key)); }}>
+                  <IconTrash size={16} />
+                </ActionIcon>
+              )}
+            </Group>
+          </Fragment>
         ))}
         <Button variant="light" leftSection={<IconPlus size={16} />} onClick={() => { setSeats([...seats, { key: nextKey, seat: EMPTY_SEAT }]); setNextKey(nextKey + 1); }} style={{ alignSelf: "flex-start" }}>
           {t("council.start.addSeat")}

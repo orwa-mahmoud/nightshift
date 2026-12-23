@@ -79,7 +79,7 @@ const EntryCard = ({ projectId, entry, participants, onDecide }: Readonly<Shown 
   const card = (heading: ReactNode, body: ReactNode = null, tone: { color?: string; flag?: string } = {}) => (
     <Paper p="sm" radius="md" className={surfaces.solid} data-testid="council-entry" data-kind={entry.kind} {...(tone.flag === undefined ? {} : { "data-flag": tone.flag })}>
       <Stack gap={6}>
-        <Group justify="space-between" wrap="nowrap" align="flex-start">
+        <Group justify="space-between" gap="xs" align="flex-start" style={{ rowGap: 0 }}>
           <Text component="div" size="sm" fw={600} {...(tone.color === undefined ? {} : { c: tone.color })} style={{ overflowWrap: "anywhere" }}>
             {heading}
           </Text>
