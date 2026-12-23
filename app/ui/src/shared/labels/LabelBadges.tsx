@@ -12,7 +12,9 @@ const PriorityMenu = ({ labels, priority, onPick, children }: Readonly<{ labels:
   const { t } = useTranslation();
   return (
     <Menu position="bottom-start" withinPortal>
-      <Menu.Target>{children}</Menu.Target>
+      <Tooltip label={t("labels.set")} openDelay={300} disabled={priority !== null}>
+        <Menu.Target>{children}</Menu.Target>
+      </Tooltip>
       <Menu.Dropdown onClick={(event) => { event.stopPropagation(); }}>
         <Menu.Label>{t("labels.priority")}</Menu.Label>
         {labelChoices(labels.priorities, priority === null ? [] : [priority]).map((choice) => (
@@ -45,13 +47,11 @@ export const LabelBadges = ({ labels, priority, tags, onPriority }: Readonly<{ l
       {onPriority !== undefined && (
         <PriorityMenu labels={labels} priority={priority} onPick={onPriority}>
           {badge === null ? (
-            <Tooltip label={t("labels.set")} openDelay={300}>
-              <UnstyledButton aria-label={t("labels.set")} onClick={(event) => { event.stopPropagation(); }} style={{ lineHeight: 1 }}>
-                <Badge size="sm" variant="default" color="gray" leftSection={<IconFlag size={FLAG} />} style={{ cursor: "pointer" }}>
-                  {t("labels.noPriority")}
-                </Badge>
-              </UnstyledButton>
-            </Tooltip>
+            <UnstyledButton aria-label={t("labels.set")} onClick={(event) => { event.stopPropagation(); }} style={{ lineHeight: 1 }}>
+              <Badge size="sm" variant="default" color="gray" leftSection={<IconFlag size={FLAG} />} style={{ cursor: "pointer" }}>
+                {t("labels.noPriority")}
+              </Badge>
+            </UnstyledButton>
           ) : (
             <UnstyledButton aria-label={t("labels.change", { name })} onClick={(event) => { event.stopPropagation(); }} style={{ lineHeight: 1 }}>
               {badge}
