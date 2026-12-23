@@ -7,6 +7,7 @@ import type { OpensDecision } from "@shared/decisions/DecisionCard";
 import { Inlines } from "@shared/markdown/Blocks";
 import { InlineText } from "@shared/markdown/InlineText";
 import { parseInline } from "@shared/markdown/parse";
+import { useReceiptLabel } from "@shared/records/receipt-label";
 import { asksForNoChecks } from "@shared/records/shift-lines";
 import { CardGrid, CardTitle, ListCard } from "@shared/table/CardTitle";
 import { Dialog } from "@shared/ui/Dialog";
@@ -18,7 +19,6 @@ import { useTranslation } from "react-i18next";
 import { AcceptItems } from "./AcceptItems";
 import { type FindingGroup, groupOf, UNASKED, whyKey } from "./findings";
 import { ITEM_COLOURS } from "./shift-overview";
-import { useReceiptLabel } from "./shift-records";
 import { ShiftDecisionCards, type ShiftDecisions, waitingIn } from "./shift-decisions";
 import review from "./review.module.css";
 
@@ -206,7 +206,7 @@ export const FindingsDialog = ({ kind, onClose, shift, projectId, decisions, onO
  */
 export const ShiftReviewCard = ({ projectId, shift, onOpenReceipt, onList }: Readonly<{ projectId: string; shift: ShiftDetail; onOpenReceipt: (receiptId: string) => void; onList: (kind: FindingGroup) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const labelOf = useReceiptLabel(shift);
+  const labelOf = useReceiptLabel();
   const left = shift.gone !== undefined && shift.role !== AGENT_ROLES.coordinator;
   const running = shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.armed && !left;
   // What holds something comes before the empty ones, each in the order a person needs them.
@@ -243,7 +243,7 @@ export const ShiftReviewCard = ({ projectId, shift, onOpenReceipt, onList }: Rea
                     <UnstyledButton className={review.stepButton} onClick={() => { onOpenReceipt(receipt.id); }} data-testid="review-step">
                       {/* The step is a flex row beside its number; the label stays one run of text. */}
                       <span>
-                        <InlineText text={labelOf(receipt)} />
+                        <InlineText text={labelOf(shift, receipt)} />
                       </span>
                     </UnstyledButton>
                   </li>

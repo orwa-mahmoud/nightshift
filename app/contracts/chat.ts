@@ -333,7 +333,7 @@ export interface AttachmentRefusal {
 export interface ChatAttachment {
   readonly id: string;
   readonly kind: AttachmentKind;
-  /** The file's own name, as the person sees it. */
+  /** What the person sees it called: the file's own name, or the name a record was picked by. */
   readonly name: string;
   readonly mediaType: string;
   /** Its size when it was attached; zero for a folder. */
@@ -366,6 +366,8 @@ export interface SentAttachment {
 export interface AttachRecordRequest {
   readonly record: RecordAttachment;
   readonly path: string;
+  /** What the person knows the record by; without one it goes by its file's name. */
+  readonly name?: string;
 }
 
 /**

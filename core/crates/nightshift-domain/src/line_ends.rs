@@ -5,6 +5,13 @@
 /// takes the end most lines have.
 const MOST_COMPARED: usize = 4_000_000;
 
+/// `text` on one line: every run of spaces, tabs and line ends is one space, and none is left at
+/// its ends.
+#[must_use]
+pub fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// Each line of `text` without its end, and that end.
 pub(crate) fn lines(text: &str) -> Vec<(&str, &str)> {
     text.split_inclusive('\n')

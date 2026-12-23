@@ -4,7 +4,6 @@ import { CHAT_PATHS } from "@contracts/chat";
 import { PLAN_PATHS } from "@contracts/plans";
 import { SHIFT_PATHS } from "@contracts/shifts";
 import { DEFAULT_VOICE } from "@contracts/settings";
-import { leftToRight } from "@core/direction";
 import { fillPath } from "@shared/api/paths";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -33,7 +32,7 @@ const attachment = (over: Partial<ChatAttachment>): ChatAttachment => ({
 });
 
 const RECEIPT_PATH = ".nightshift/shifts/2026-12-12/receipts/3-export.md";
-const SHIFT = { id: "export-notes", title: "Export notes", role: "coordinator", archive: null, state: "armed", receipts: [{ id: "3", itemId: "3", path: RECEIPT_PATH, kind: "receipt" }], evidence: [], shiftLog: { path: ".nightshift/shifts/2026-12-12/shift-log.md", lines: [] } };
+const SHIFT = { id: "export-notes", title: "Export notes", role: "coordinator", archive: null, state: "armed", items: [{ id: "3", number: 3, title: "Export the `notes`" }], receipts: [{ id: "3", itemId: "3", path: RECEIPT_PATH, kind: "receipt" }], evidence: [], shiftLog: { path: ".nightshift/shifts/2026-12-12/shift-log.md", lines: [] } };
 
 /** What the server answers each upload, record and message; each test sets its own. */
 let answers: { upload: (request: StubRequest) => Response; send: (request: StubRequest) => Response };
@@ -134,10 +133,10 @@ describe("files and records in a message", () => {
     open();
     await userEvent.click(await screen.findByRole("button", { name: "Attach a record" }));
     const receipts = await screen.findByRole("group", { name: "Receipts" });
-    await userEvent.click(await within(receipts).findByRole("menuitem", { name: `Export notes: ${leftToRight("3-export.md")}` }));
+    await userEvent.click(await within(receipts).findByRole("menuitem", { name: "Export notes: 3. Export the notes" }));
 
     await waitFor(() => { expect(calls).toHaveLength(1); });
-    expect(calls[0]).toMatchObject({ method: "POST", url: CHAT_PATHS.attachments("s1"), body: { record: "receipt", path: RECEIPT_PATH } });
+    expect(calls[0]).toMatchObject({ method: "POST", url: CHAT_PATHS.attachments("s1"), body: { record: "receipt", path: RECEIPT_PATH, name: "Export notes: 3. Export the notes" } });
     expect(await screen.findByText("Goes as a path the agent reads")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => { expect(sent()).toHaveLength(1); });

@@ -3117,6 +3117,7 @@ fn a_projects_record_goes_by_its_own_path_and_only_from_its_records_folder() {
             &id,
             "receipt",
             ".nightshift/shifts/night/receipts/1-keep-the-heading.md",
+            Some("Night: 1. Keep\n the heading."),
         )
         .expect("the receipt is attached");
     assert_eq!(
@@ -3125,13 +3126,13 @@ fn a_projects_record_goes_by_its_own_path_and_only_from_its_records_folder() {
     );
     assert_eq!(receipt["delivery"], "path");
     let evidence = chat
-        .attach_record(&id, "evidence", "shifts/night")
+        .attach_record(&id, "evidence", "shifts/night", None)
         .expect("a folder is attached");
     assert_eq!(evidence["bytes"], 0);
     for outside in ["../secret.env", ".nightshift/../secret.env", "/etc/hosts"] {
         assert!(
             matches!(
-                chat.attach_record(&id, "receipt", outside),
+                chat.attach_record(&id, "receipt", outside, None),
                 Err(ChatError::Unknown(_))
             ),
             "{outside} was attached"
@@ -3150,18 +3151,20 @@ fn a_projects_record_goes_by_its_own_path_and_only_from_its_records_folder() {
         .unwrap();
     assert!(
         words.contains(&format!(
-            "1-keep-the-heading.md (the project's receipt): {}",
+            "Night: 1. Keep the heading. (the project's receipt): {}",
             real.display()
         )),
         "{words}"
     );
+    assert_eq!(evidence["name"], "night");
     // The assistant has no project, so it carries no project's records.
     let assistant = probe_session(&chat);
     assert!(matches!(
         chat.attach_record(
             &assistant,
             "receipt",
-            "shifts/night/receipts/1-keep-the-heading.md"
+            "shifts/night/receipts/1-keep-the-heading.md",
+            None
         ),
         Err(ChatError::Invalid(_))
     ));

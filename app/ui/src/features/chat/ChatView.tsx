@@ -338,7 +338,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     }
   };
   const attachChoice = (choice: Pick<RecordChoice, "label" | "request">) =>
-    files.attach({ name: choice.label, bytes: 0, kind: ATTACHMENT_KINDS.record, record: choice.request.record, mediaType: "" }, (id) => attachRecord(id, choice.request));
+    files.attach({ name: choice.label, bytes: 0, kind: ATTACHMENT_KINDS.record, record: choice.request.record, mediaType: "" }, (id) => attachRecord(id, { ...choice.request, name: choice.label }));
   const isOffList = useIsOffList(session?.projectId ?? null);
   // Records belong to a project on the list: the assistant's conversations have none to attach.
   const recordProject = isOffList ? null : (session?.projectId ?? projectId ?? null);

@@ -9,6 +9,7 @@ import { Blocks } from "@shared/markdown/Blocks";
 import { InlineText } from "@shared/markdown/InlineText";
 import { parseBlocks } from "@shared/markdown/parse";
 import { useReceipt } from "@shared/records/api";
+import { useReceiptLabel } from "@shared/records/receipt-label";
 import { linkedPath, MARKDOWN_FILE, recordFileUrl, recordLinks } from "@shared/records/paths";
 import { ReceiptView } from "@shared/records/ReceiptView";
 import type { RecordEntry } from "@shared/records/RecordReader";
@@ -19,7 +20,7 @@ import { withKeys } from "@shared/ui/keys";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 /**
@@ -34,24 +35,6 @@ const receiptOrder = (shift: ShiftDetail): readonly ReceiptLink[] => {
     return receipt.itemId === null ? shift.items.length : (place.get(receipt.itemId) ?? shift.items.length);
   };
   return shift.receipts.toSorted((left, right) => rank(left) - rank(right) || left.id.localeCompare(right.id));
-};
-
-/** The pages the product itself keeps beside the receipts, each with a name of its own in the words files. */
-const OWN_PAGES = ["architecture", "previous-report", "shift-map"] as const;
-
-/** What a receipt is called in a list: its item's number and title, the morning report and the shift's own pages by their names, else its own name. */
-export const useReceiptLabel = (shift: ShiftDetail): ((receipt: ReceiptLink) => string) => {
-  const { t } = useTranslation(NAMESPACES.shifts);
-  return useCallback(
-    (receipt) => {
-      if (receipt.kind === RECEIPT_KINDS.morning) return t("receipt.morning");
-      const item = shift.items.find((candidate) => candidate.id === receipt.itemId);
-      if (item !== undefined) return `${String(item.number)}. ${item.title}`;
-      const own = OWN_PAGES.find((page) => page === receipt.id);
-      return own === undefined ? receipt.id : t(`receipt.pages.${own}`);
-    },
-    [shift.items, t],
-  );
 };
 
 /** A receipt's evidence: the files in the folder named after it, which may have no receipt of its own. */
@@ -83,10 +66,10 @@ const WHOLE_TITLE = {
 /** The shift's receipts in reading order, each opening in full view, beside the evidence kept for them; a shift with no evidence gives them the whole width. */
 export const ReceiptList = ({ shift, onOpen }: Readonly<{ shift: ShiftDetail; onOpen: (receiptId: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const labelOf = useReceiptLabel(shift);
+  const labelOf = useReceiptLabel();
   const link = (receipt: ReceiptLink) => (
     <Button variant="subtle" size="xs" justify="flex-start" styles={WHOLE_TITLE} onClick={() => { onOpen(receipt.id); }}>
-      <InlineText text={labelOf(receipt)} />
+      <InlineText text={labelOf(shift, receipt)} />
     </Button>
   );
   return (
@@ -150,12 +133,12 @@ const ReceiptRecord = ({ projectId, shift, receiptId, onOpen }: Readonly<{ proje
 
 /** The shift's receipts, one open at a time, filling the screen, in reading order. */
 export const ReceiptReader = ({ projectId, shift, receiptId, onOpen }: Readonly<{ projectId: string; shift: ShiftDetail; receiptId: string | null; onOpen: (receiptId: string | null) => void }>) => {
-  const labelOf = useReceiptLabel(shift);
+  const labelOf = useReceiptLabel();
   const entries = useMemo<readonly RecordEntry[]>(
     () =>
       receiptOrder(shift).map((receipt) => ({
         key: receipt.id,
-        title: labelOf(receipt),
+        title: labelOf(shift, receipt),
         filePath: receipt.path,
         render: () => <ReceiptRecord projectId={projectId} shift={shift} receiptId={receipt.id} onOpen={onOpen} />,
       })),

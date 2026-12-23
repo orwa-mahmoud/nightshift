@@ -351,7 +351,7 @@ fn attachment_route(shared: &Shared, call: &Call, path: &str) -> Option<Answer> 
         return Some(
             shared
                 .chat
-                .attach_record(&id, record, path)
+                .attach_record(&id, record, path, b.get("name").and_then(Value::as_str))
                 .map_or_else(failed, |v| Answer::json(status("created"), &v)),
         );
     }

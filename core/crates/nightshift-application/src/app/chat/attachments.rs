@@ -316,12 +316,19 @@ impl Chat {
     }
 
     /// Attach one of the project's own records by its path inside the project, as the record
-    /// views name it. Nothing is copied: the agent reads the record where it is.
+    /// views name it. `name` is what the person knows it by; without one it goes by its file's
+    /// name. Nothing is copied: the agent reads the record where it is.
     ///
     /// # Errors
     /// No such session, a conversation with no project, a record kind the contract does not
     /// name, or a path that is not a record inside the project's records folder.
-    pub fn attach_record(&self, id: &str, record: &str, path: &str) -> Result<Value, ChatError> {
+    pub fn attach_record(
+        &self,
+        id: &str,
+        record: &str,
+        path: &str,
+        name: Option<&str>,
+    ) -> Result<Value, ChatError> {
         if !values("RECORD_ATTACHMENTS").contains(&record) {
             return Err(ChatError::Invalid(format!(
                 "record is one of {}",
@@ -338,14 +345,19 @@ impl Chat {
                 .map_err(|e| ChatError::Store(format!("reading {} failed: {e}", real.display())))?
                 .len()
         };
+        // One line, as every name in a message's list of what it carries.
+        let called = name
+            .map(nightshift_domain::line_ends::one_line)
+            .filter(|n| !n.is_empty());
         self.keep(
             id,
             &Attachment {
                 id: nightshift_infra::ids::random_id(),
                 kind: Kind::Record,
-                name: real
-                    .file_name()
-                    .map_or_else(|| path.to_owned(), |n| n.to_string_lossy().into_owned()),
+                name: called.unwrap_or_else(|| {
+                    real.file_name()
+                        .map_or_else(|| path.to_owned(), |n| n.to_string_lossy().into_owned())
+                }),
                 media_type: record_type(&real),
                 bytes,
                 path: real.display().to_string(),
