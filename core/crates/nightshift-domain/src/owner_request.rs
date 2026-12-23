@@ -513,9 +513,11 @@ pub enum Shell {
 /// The hook that records the owner's messages, by the names the manifests run it under.
 const MESSAGE_HOOKS: [&str; 2] = ["prompt-submit", "prompt-expansion"];
 
-/// Reads `cmd` for a call of an owner command.
+/// Reads `cmd` for a call of an owner command. A commit message and a file being written may name
+/// one, and a call that asks for its help only prints it.
 #[must_use]
 pub fn in_shell(cmd: &str) -> Shell {
+    let cmd = crate::hardhat_heredoc::scrub(cmd);
     let cmd = cmd.trim();
     // An unclosed quote cannot be read; blanks then part the words well enough to look for a call.
     let tokens = crate::hardhat_text::split_tokens(cmd)
@@ -541,7 +543,11 @@ pub fn in_shell(cmd: &str) -> Shell {
     if !opens || more_than_words(cmd, at) {
         return Shell::Mixed;
     }
-    Shell::Alone(call(words[at], &tokens[at + 1..]))
+    let given = &tokens[at + 1..];
+    if given.iter().any(|word| word == "--help" || word == "-h") {
+        return Shell::Other;
+    }
+    Shell::Alone(call(words[at], given))
 }
 
 /// Whether `words` run the hook that records the owner's messages: `ns hook <host> <hook>`, the
@@ -718,6 +724,8 @@ mod tests {
             "ns extend --hours $N",
             "bash -c 'ns extend --hours 12'",
             "cd /w\nns set-rule stallMax 1 --scope shift",
+            "sh <<'E'\nns set-rule stallMax 1 --scope shift\nE",
+            "ns set-rule --help; ns set-rule stallMax 1 --scope shift",
         ] {
             assert_eq!(in_shell(mixed), Shell::Mixed, "{mixed}");
         }
@@ -746,7 +754,15 @@ mod tests {
         );
         assert_eq!(in_shell("grep -n prompt-submit hooks.json"), Shell::Other);
         assert_eq!(in_shell("ns status"), Shell::Other);
-        assert_eq!(in_shell("git commit -m 'extend the parser'"), Shell::Other);
+        for harmless in [
+            "git commit -m 'extend the parser'",
+            "git commit -m \"feat: ns set-rule takes a reason\"",
+            "cat > notes.md <<'E'\nns set-rule stallMax 9\nE",
+            "ns set-rule --help",
+            "ns extend -h",
+        ] {
+            assert_eq!(in_shell(harmless), Shell::Other, "{harmless}");
+        }
     }
 
     #[test]
