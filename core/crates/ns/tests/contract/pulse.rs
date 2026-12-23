@@ -65,6 +65,32 @@ fn payload(session: &str) -> String {
 }
 
 #[test]
+fn calls_made_at_the_same_moment_start_an_item_once() {
+    let f = Fixture::new("pulse-at-once");
+    armed(&f);
+    let p = payload("s1");
+    let pulse = || {
+        let call = HookCall {
+            host: "claude",
+            hook: "pulse",
+            payload: &p,
+            env: &claude,
+        };
+        native_hook(&f, &call)
+    };
+    std::thread::scope(|s| {
+        for _ in 0..8 {
+            s.spawn(pulse);
+        }
+    });
+    let log = f
+        .project
+        .join(".nightshift/shifts/night/runtime/shift-log.md");
+    let log = std::fs::read_to_string(log).expect("the shift log");
+    assert_eq!(log.matches("item 2 started").count(), 1, "{log}");
+}
+
+#[test]
 fn the_pulse_starts_and_ticks_items() {
     let env = claude;
     let p = payload("s1");

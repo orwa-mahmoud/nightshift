@@ -564,6 +564,9 @@ fn receipts_notice(site: &Site) -> Option<String> {
         return None;
     }
     let dir = site.path("usage")?;
+    // An agent that makes several calls at once runs a pulse for each: one tells it of the change,
+    // and the others read what that one saw. One that cannot wait leaves it to the next pulse.
+    let _one_at_a_time = PidLock::acquire(&site.path("lock")?, LOCK_TRIES)?;
     let prev_active = previous_get(&dir, "active").unwrap_or_default();
     let prev_ticked: usize = previous_get(&dir, "ticked")
         .filter(|t| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()))
