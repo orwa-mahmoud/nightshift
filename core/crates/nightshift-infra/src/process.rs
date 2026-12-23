@@ -370,18 +370,19 @@ pub fn ancestor(wanted: &str, from: u32) -> Option<String> {
     ancestor_named(&[wanted], from)
 }
 
-/// [`ancestor`], under any of the names `wanted`. The table is read once, however far it climbs.
+/// [`ancestor`], under any of the names `wanted`. The hook before every tool call climbs here, so
+/// it asks the way that is quickest on this system.
 #[must_use]
 pub fn ancestor_named(wanted: &[&str], from: u32) -> Option<String> {
     const CLIMB: usize = 6;
-    let rows = table()?;
+    let step = sys::climbing();
     let mut pid = from;
     for _ in 0..CLIMB {
-        let row = rows.iter().find(|r| r.pid == pid && pid > 1)?;
-        if wanted.contains(&row.name.as_str()) {
+        let (parent, name) = step(pid).filter(|_| pid > 1)?;
+        if wanted.contains(&name.as_str()) {
             return Some(pid.to_string());
         }
-        pid = row.parent;
+        pid = parent;
     }
     None
 }
@@ -960,6 +961,16 @@ mod sys {
         )
     }
 
+    /// Tells the parent and the program of a process, one question for each: the whole table takes
+    /// as long as a dozen of them.
+    pub fn climbing() -> impl Fn(u32) -> Option<(u32, String)> {
+        |pid: u32| {
+            let said = ps(&pid.to_string(), &["-o", "ppid=", "-o", "comm="])?;
+            let (parent, name) = first_word(&said)?;
+            Some((parent.parse().ok()?, program(name.trim())))
+        }
+    }
+
     pub fn table() -> Option<Vec<Row>> {
         let mut cmd = Command::new("ps");
         cmd.args([
@@ -1492,6 +1503,15 @@ mod sys {
                 .map(|p| p.pid.to_string())
                 .collect()
         })
+    }
+
+    /// Tells the parent and the program of a process, from one snapshot of them all.
+    pub fn climbing() -> impl Fn(u32) -> Option<(u32, String)> {
+        let all = native::snapshot().unwrap_or_default();
+        move |pid: u32| {
+            let found = all.iter().find(|p| p.pid == pid)?;
+            Some((found.parent, program(&found.exe)))
+        }
     }
 
     pub fn table() -> Option<Vec<Row>> {
