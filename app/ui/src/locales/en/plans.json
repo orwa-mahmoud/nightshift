@@ -1141,7 +1141,10 @@
       },
       "clockOutReminderMode": {
         "name": "How often that message is sent in full",
-        "hint": "Every time, or only when something changed."
+        "hint": "Every time, or only when something changed.",
+        "choices": {
+          "full": "Every time"
+        }
       },
       "clockOutReminder": {
         "name": "Its short form",
@@ -1634,7 +1637,7 @@
         "profile": {
           "name": "Profile",
           "hint": "The plan item, contract, receipt, morning report and permissions chosen together.",
-          "empty": "None: the recommended entry of each catalog"
+          "empty": "None: the recommended entries"
         }
       },
       "gates": {

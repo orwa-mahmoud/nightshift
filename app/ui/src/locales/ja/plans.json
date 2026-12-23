@@ -1134,7 +1134,10 @@
       },
       "clockOutReminderMode": {
         "name": "全文を送るとき",
-        "hint": "毎回、または変化があったときだけ。"
+        "hint": "毎回、または変化があったときだけ。",
+        "choices": {
+          "full": "毎回"
+        }
       },
       "clockOutReminder": {
         "name": "短い形",

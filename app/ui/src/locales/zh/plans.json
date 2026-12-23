@@ -1134,7 +1134,10 @@
       },
       "clockOutReminderMode": {
         "name": "何时发送完整消息",
-        "hint": "每次，或仅在有变化时。"
+        "hint": "每次，或仅在有变化时。",
+        "choices": {
+          "full": "每次"
+        }
       },
       "clockOutReminder": {
         "name": "其简短形式",

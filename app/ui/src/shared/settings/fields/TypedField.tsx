@@ -1,4 +1,4 @@
-import { NumberInput, TextInput } from "@mantine/core";
+import { NumberInput, Textarea, TextInput } from "@mantine/core";
 import { useEffect, useRef, useState } from "react";
 import { onEnter } from "./field";
 
@@ -8,6 +8,8 @@ interface Props {
   readonly start: string;
   /** Whether a whole number is typed. */
   readonly number?: boolean;
+  /** Whether the words are a message of some sentences, shown in lines so all of it can be read. */
+  readonly long?: boolean;
   readonly width: number | string;
   readonly disabled: boolean;
   /** What is wrong with the words, in the person's words; null when they can be sent. */
@@ -19,7 +21,7 @@ interface Props {
  * Words or a whole number, sent when the person leaves the field or presses Enter. What cannot be
  * sent, or was refused, stays as it was typed.
  */
-export const TypedField = ({ label, start, number = false, width, disabled, check, onSave }: Props) => {
+export const TypedField = ({ label, start, number = false, long = false, width, disabled, check, onSave }: Props) => {
   const [typed, setTyped] = useState(start);
   const [problem, setProblem] = useState<string | null>(null);
   /** What was sent last: leaving the field after Enter, or after a refusal, does not send it again. */
@@ -51,9 +53,7 @@ export const TypedField = ({ label, start, number = false, width, disabled, chec
     onBlur: () => { save(false); },
     onKeyDown: onEnter(() => { save(true); }),
   } as const;
-  return number ? (
-    <NumberInput {...field} allowDecimal={false} clampBehavior="none" onChange={(next) => { change(String(next)); }} />
-  ) : (
-    <TextInput {...field} onChange={(event) => { change(event.currentTarget.value); }} />
-  );
+  if (number) return <NumberInput {...field} allowDecimal={false} clampBehavior="none" onChange={(next) => { change(String(next)); }} />;
+  if (long) return <Textarea {...field} dir="auto" autosize minRows={2} maxRows={14} onChange={(event) => { change(event.currentTarget.value); }} />;
+  return <TextInput {...field} onChange={(event) => { change(event.currentTarget.value); }} />;
 };

@@ -19,7 +19,11 @@ const NUMBER_WIDTH = 140;
 
 /** The kinds whose field has lines or several parts, and stands under the setting's words instead of beside them. */
 const WIDE_KINDS: ReadonlySet<RuleSetting["kind"]> = new Set(["words", "picks", "paths", "seat", "seats", "rows", "entries"]);
-export const isWide = (setting: RuleSetting): boolean => WIDE_KINDS.has(setting.kind);
+/** More letters than a field beside the setting's words can show. */
+const LONG_TEXT = 60;
+/** Whether a setting holds a message, now or as it ships. */
+const isMessage = ({ kind, path, value, project, builtIn }: RuleSetting): boolean => kind === "text" && path === null && [value, project, builtIn].some((words) => textIn(words).length > LONG_TEXT);
+export const isWide = (setting: RuleSetting): boolean => WIDE_KINDS.has(setting.kind) || isMessage(setting);
 
 /** A whole number, or none where the setting takes none. */
 const NumberField = ({ setting, label, disabled, onSave }: FieldProps) => {
@@ -49,7 +53,7 @@ export const SettingField = (props: FieldProps) => {
     case "text":
       if (setting.name === CADENCE_SETTING) return <CadenceField {...props} />;
       return setting.path === null ? (
-        <TypedField label={label} start={textIn(setting.value)} width={FIELD_WIDTH} disabled={disabled} check={anyWords} onSave={onSave} />
+        <TypedField label={label} start={textIn(setting.value)} long={isMessage(setting)} width={isMessage(setting) ? "100%" : FIELD_WIDTH} disabled={disabled} check={anyWords} onSave={onSave} />
       ) : (
         <PathField setting={setting.name} from={setting.pathFrom} label={label} value={textIn(setting.value)} path={setting.path} disabled={disabled} refusal={refusal} onSave={onSave} />
       );
