@@ -930,27 +930,35 @@ fn a_new_projects_records_reach_git_only_as_far_as_the_person_shares_them() {
 }
 
 #[test]
-fn records_git_sees_whole_are_named_and_the_first_choice_closes_the_private_ones() {
-    let s = Scratch::new("open");
-    let (project, home) = set_up(&s, "dist/\n");
-    // As an earlier Setup left it: nothing says what Git sees of the records.
-    fs::remove_file(project.join(".git/info/exclude")).expect("the rule goes");
-    let private = "runtime/note".to_owned();
-    assert!(seen_by_git(&project).contains(&private));
-    let warning = "Git sees everything in .nightshift/";
-    let (said, _, _) = ns_raw(&project, &home, &["doctor"]);
-    assert!(said.contains(warning), "{said}");
+fn private_files_git_sees_are_named_and_the_first_choice_closes_them() {
+    // As earlier versions left the records: with no ignore rules, or with the person's own alone.
+    for own in ["", "*.bak\n"] {
+        let s = Scratch::new(&format!("open-{}", own.len()));
+        let (project, home) = set_up(&s, "dist/\n");
+        fs::remove_file(project.join(".git/info/exclude")).expect("the rule goes");
+        let rules = project.join(".nightshift/.gitignore");
+        if !own.is_empty() {
+            write(&rules, own);
+        }
+        let private = "runtime/note".to_owned();
+        assert!(seen_by_git(&project).contains(&private));
+        let warning = "Git sees the private files of this computer in .nightshift/";
+        let (said, _, _) = ns_raw(&project, &home, &["doctor"]);
+        assert!(said.contains(warning), "{own:?}: {said}");
 
-    let set = ["share", "--set", "evidence=personal", "--apply"];
-    ns(&project, &home, &set);
-    let seen = seen_by_git(&project);
-    assert!(!seen.contains(&private), "{seen:?}");
-    assert!(
-        seen.contains(&"rules.json".to_owned()),
-        "what nobody asked to change stays as it was: {seen:?}"
-    );
-    let (said, _, _) = ns_raw(&project, &home, &["doctor"]);
-    assert!(!said.contains(warning), "{said}");
+        let set = ["share", "--set", "evidence=personal", "--apply"];
+        ns(&project, &home, &set);
+        let seen = seen_by_git(&project);
+        assert!(!seen.contains(&private), "{own:?}: {seen:?}");
+        assert!(
+            seen.contains(&"rules.json".to_owned()),
+            "what nobody asked to change stays as it was: {own:?}: {seen:?}"
+        );
+        let kept = fs::read_to_string(&rules).expect("the records' ignore rules");
+        assert!(kept.contains(own), "{own:?}: {kept}");
+        let (said, _, _) = ns_raw(&project, &home, &["doctor"]);
+        assert!(!said.contains(warning), "{own:?}: {said}");
+    }
 }
 
 #[test]

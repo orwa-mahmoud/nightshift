@@ -130,14 +130,14 @@ pub(super) fn tracked(r: &mut Report, site: &Site) {
     if open {
         r.warn(said!(
             "recordsOpen",
-            "Git sees everything in {records}/, the private files of this computer too, and no rule says what others get",
+            "Git sees the private files of this computer in {records}/, so a commit would share them",
             records = site.records_name()
         ));
         r.act(
             Act::Confirm,
             said!(
                 "recordsOpen",
-                "say which records others get, in the app under Health, Sharing, or with {command}, and everything else stays private; to share nothing, add a line {records}/ to the repository's .gitignore",
+                "say which records others get, in the app under Health, Sharing, or with {command}, and the private files are left out; to share nothing, add a line {records}/ to the repository's .gitignore",
                 command = "ns share --set",
                 records = site.records_name()
             ),

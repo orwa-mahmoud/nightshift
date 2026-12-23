@@ -205,13 +205,18 @@ impl Repo {
     }
 }
 
-/// Whether Git sees the whole state folder though nothing says what others get of it: private files
-/// would go wherever the repository goes.
+/// A file of the state folder that is private wherever the records are kept.
+const PRIVATE_FILE: &str = "runtime/work-target";
+
+/// Whether Git sees the private files of the state folder, so they would go wherever the repository
+/// goes.
 ///
 /// # Errors
 /// Git cannot answer.
 pub fn is_open(repo: &Repo) -> Result<bool, String> {
-    Ok(!repo.backup && !repo.prefix.is_empty() && !repo.has_rules() && repo.sees_state()?)
+    Ok(!repo.backup
+        && repo.holds_state()
+        && ignored_now(repo, &[repo.from_top(PRIVATE_FILE)])?.is_empty())
 }
 
 /// Keep a state folder nobody shares out of Git, for this copy of the repository alone. One that has
@@ -220,7 +225,7 @@ pub fn is_open(repo: &Repo) -> Result<bool, String> {
 /// # Errors
 /// Git cannot answer, or the rule cannot be written.
 pub fn hidden_whole(repo: &Repo) -> Result<bool, String> {
-    if !is_open(repo)? || !tracked(repo)?.is_empty() {
+    if repo.has_rules() || !is_open(repo)? || !tracked(repo)?.is_empty() {
         return Ok(false);
     }
     setup::hide_from_git(&repo.top, &repo.hiding_rule())

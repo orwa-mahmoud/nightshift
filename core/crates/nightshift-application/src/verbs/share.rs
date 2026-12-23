@@ -633,13 +633,15 @@ pub(super) fn change(
 ) -> Result<Value, String> {
     let (mut text, mut choices, before_block) = p.choices()?;
     let before = p.ignored_now()?;
-    let first = !p.repo.has_rules();
+    let first = !p.repo.has_rules() || git_sharing::is_open(&p.repo)?;
     if first {
         // The first rules keep everything private but the kinds of record Git sees already.
-        sharing::PRIVATE.clone_into(&mut text);
+        let own = std::mem::take(&mut text);
+        let gap = if own.is_empty() { "" } else { "\n" };
+        text = format!("{}{gap}{own}", sharing::PRIVATE);
         for category in Category::ALL {
             if p.sees(category, &before) {
-                choices.categories.insert(category, Choice::Shared);
+                choices.categories.entry(category).or_insert(Choice::Shared);
             }
         }
     }
