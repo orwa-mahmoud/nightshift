@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
-# What a core's release merges to bring the plugin with it, and what it refuses to merge: the
-# script against a repository of its own and a GitHub that answers from files.
+# What a release merges to bring the plugin with it, and what it refuses to merge: the script
+# against a repository of its own and a GitHub that answers from files.
 
 setup() {
   SCRIPT="$BATS_TEST_DIRNAME/../.github/ship-plugin.sh"
@@ -27,6 +27,7 @@ case " $* " in
     printf 'token=%s %s\n' "$GH_TOKEN" "$*" >>"$HUB/merges"
     ;;
   *" --method POST "*) printf 'token=%s %s\n' "$GH_TOKEN" "$*" >>"$HUB/statuses" ;;
+  *" --method PATCH "*) printf 'token=%s %s\n' "$GH_TOKEN" "$*" >>"$HUB/closes" ;;
   *)
     case "$path" in
       */pulls\?*) branch="${path#*head=owner:}"; branch="${branch%%&*}"; cat "$HUB/${branch//\//_}.json" 2>/dev/null || echo '[]' ;;
@@ -53,10 +54,11 @@ GH
   export GH_TOKEN=read APP_TOKEN=app SHIP_WAIT_SECONDS=0 SHIP_WAIT_TRIES=4
 }
 
-# on_hub <branch> <state> <merged at or null> <commit> [<author>]
+# on_hub <branch> <state> <merged at or null> <commit> [<author> [<number>]]
 on_hub() {
   jq -nc --arg state "$2" --argjson merged "$3" --arg sha "$4" --arg by "${5:-nightshift-release-gate[bot]}" \
-    '[{number: 7, state: $state, merged_at: $merged, head: {sha: $sha}, user: {login: $by}}]' >"$HUB/${1//\//_}.json"
+    --argjson number "${6:-7}" \
+    '[{number: $number, state: $state, merged_at: $merged, head: {sha: $sha}, user: {login: $by}}]' >"$HUB/${1//\//_}.json"
 }
 
 PLUGIN=release-please--branches--main--components--plugin
@@ -143,5 +145,86 @@ no_core() { printf '# Changelog\n\n## 1.0.1\n\n* run core 0.2.0 ([abc](x))\n' >C
   on_hub "$PLUGIN" closed '"2026-01-01T00:00:00Z"' "$COMMIT"
   run "$SCRIPT" release 0.3.0
   [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ ! -e "$HUB/merges" ]
+}
+
+@test "the pull request that names the screens is merged at the commit the release made" {
+  on_hub release/screens-0.4.0 open null made
+  run "$SCRIPT" screens 0.4.0 made
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  grep -q '^token=app .*pulls/7/merge .*sha=made .*commit_title=the title (#7)' "$HUB/merges"
+  rm "$HUB/merges" "$HUB/looks"
+  on_hub release/screens-0.4.0 open null changed
+  run "$SCRIPT" screens 0.4.0 made
+  [ "$status" -eq 1 ]
+  [ ! -e "$HUB/merges" ]
+}
+
+RELEASE=release-please--branches--main
+
+# What the script answered: its last line, after anything it noted on the way.
+said() { printf '%s\n' "$output" | tail -n 1; }
+
+@test "while a core or app release waits, the plugin's own release pull request is closed" {
+  on_hub "$RELEASE" open null waiting nightshift-release-gate[bot] 8
+  on_hub "$PLUGIN" open null plugins
+  run "$SCRIPT" hold
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(said)" = held ]
+  grep -q '^token=app .*issues/7/comments .*#8' "$HUB/statuses"
+  grep -q '^token=app .*pulls/7 .*state=closed' "$HUB/closes"
+}
+
+@test "a release that waits with no plugin release open closes nothing" {
+  on_hub "$RELEASE" open null waiting
+  run "$SCRIPT" hold
+  [ "$status" -eq 0 ]
+  [ "$(said)" = held ]
+  on_hub "$PLUGIN" closed '"2026-01-01T00:00:00Z"' plugins
+  run "$SCRIPT" hold
+  [ "$(said)" = held ]
+  [ ! -e "$HUB/closes" ]
+}
+
+@test "with no core or app release waiting the plugin's own release pull request stays" {
+  on_hub "$PLUGIN" open null plugins
+  for waiting in none merged closed someone; do
+    case "$waiting" in
+      merged) on_hub "$RELEASE" closed '"2026-01-01T00:00:00Z"' done ;;
+      closed) on_hub "$RELEASE" closed null done ;;
+      someone) on_hub "$RELEASE" open null theirs someone ;;
+    esac
+    run "$SCRIPT" hold
+    [ "$status" -eq 0 ] || { echo "$waiting: $output"; false; }
+    [ "$(said)" = free ] || { echo "$waiting: $output"; false; }
+  done
+  [ ! -e "$HUB/closes" ]
+}
+
+@test "after an app release the plugin's waiting release is merged with no core in it" {
+  plugin_release no_core
+  run "$SCRIPT" release screens 0.4.0
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  grep -q "^token=status-token .*statuses/$COMMIT .*state=success .*Released with screens 0.4.0" "$HUB/statuses"
+  grep -q "^token=app .*pulls/7/merge .*sha=$COMMIT" "$HUB/merges"
+}
+
+@test "after an app release a plugin with nothing waiting has no release to merge" {
+  run "$SCRIPT" release screens 0.4.0
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  on_hub "$PLUGIN" closed '"2026-01-01T00:00:00Z"' released
+  run "$SCRIPT" release screens 0.4.0
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ ! -e "$HUB/merges" ]
+}
+
+@test "after an app release a plugin release that changes more than release files waits for a releaser" {
+  for change in hook_slipped_in code_slipped_in core_moved; do
+    git branch -qD release 2>/dev/null || true
+    git push -q origin :release 2>/dev/null || true
+    plugin_release "$change"
+    run "$SCRIPT" release screens 0.4.0
+    [ "$status" -eq 1 ] || { echo "$change: $output"; false; }
+  done
   [ ! -e "$HUB/merges" ]
 }

@@ -192,11 +192,11 @@ commits, image pixels, and arbitrary binary payloads need separate review.
 
 Nothing is published by merging your pull request. Version numbers and the changelogs are not
 yours to edit: [release-please](.github/workflows/release-please.yaml) writes them from commit
-subjects, and holds them in pull requests it refreshes on every merge. A releaser approves and
-merges one when a release is due; that merge tags the commit, and the same workflow publishes it.
+subjects, and holds them in one release pull request. A releaser approves and merges it when a
+release is due; that merge tags the commit, and the same workflow publishes everything that waited.
 
-Three components are released on their own, each with its version, tag and changelog. A commit
-counts for the component whose folder it changes:
+Three components are released, each with its version, tag and changelog. A commit counts for the
+component whose folder it changes:
 
 | Component | Folder | Tag | Publishes |
 | --- | --- | --- | --- |
@@ -204,18 +204,25 @@ counts for the component whose folder it changes:
 | Core | `core/` | `core-v1.2.3` | One binary per platform, their checksums, the `nightshift-core-*` npm packages |
 | App | `app/` | `app-v1.2.3` | The screens: an archive with its checksum, `nightshift-ui` on npm |
 
+One release pull request is open at a time. While the core or the app has releasable commits it is
+theirs, `chore: release main`, with the next version and changelog of whichever of the two changed.
+Merging it releases them and the plugin with them: once every published file reads back with the
+digest recorded for it, the same workflow merges the pull request that names the new screens and
+the one that moves the pin to the new core, then opens the plugin's release and merges it
+(`.github/ship-plugin.sh`). What the plugin's changelog was waiting to carry goes out with it. While
+neither the core nor the app waits, the release pull request is the plugin's own, and merging it
+releases the plugin alone, with the core it already pins. `release-please-config.json` holds the
+core and the app, `release-please-plugin-config.json` the plugin.
+
 The core is built once per target, and the release assets and npm packages are those same files.
 The plugin pins the core it runs in `plugins/nightshift/runtime/core-release.tsv`: version,
-contract and each asset's SHA-256. Merging the core's release releases the plugin with it: once
-every published file reads back with the digest the pin records, the same workflow merges the pull
-request that moves the pin, then the plugin's release (`.github/ship-plugin.sh`). What is waiting in
-the plugin's release pull request goes out with it, so read that one too before you merge the
-core's. A change to the plugin alone releases the plugin alone, with the core it already pins. When
-a step cannot be done, its pull request stays open and the failed job says why; run the job again,
-or merge by hand, the pin first. A change to the screens alone releases the app alone, and reaches every core whose contract the screens were built for: a running
-app offers them. An app release ends by opening a `chore:` pull request that names those screens in
-`plugins/nightshift/runtime/ui-release.tsv`; it releases nothing by itself, and the next plugin
-release carries it to people who never took the offer.
+contract and each asset's SHA-256, and names its screens in
+`plugins/nightshift/runtime/ui-release.tsv`. When a step cannot be done, its pull request stays
+open and the failed job says why; run the job again, or merge by hand, the screens and the pin
+first. A release of the app alone ships the screens to every core whose contract they were built
+for: a running app offers them. The plugin is released after it only when its changelog has
+something waiting; otherwise its next release carries the screens to people who never took the
+offer.
 
 The core compiles in files from outside `core/` (the app's contract, host descriptors, catalog
 tables). `core/shared-inputs.lock` records them, and a core test fails until the lock is rewritten
@@ -241,9 +248,9 @@ the author, or a reviewer who approved the latest commit, holds the role the cha
 
 Each role holds the rights of the roles above it. The pull requests the release app opens after a
 release, naming the published core or screens in the plugin, merge as a maintainer's do. The plugin's
-release that brings a new core to its users needs no second approval: the releaser who merged the
-core's release gave it. A push after an approval returns the check to pending until the new commit is
-approved.
+release that follows a release of the core or the app needs no second approval: the releaser who
+merged that release gave it. A push after an approval returns the check to pending until the new
+commit is approved.
 
 What decides the version is the subject line of your commits, so write them to the
 [Conventional Commits](https://www.conventionalcommits.org/) spec:

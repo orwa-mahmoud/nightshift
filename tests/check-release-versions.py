@@ -24,11 +24,19 @@ def parts(version):
     return tuple(int(part) for part in version.split("."))
 
 
+# The core and the app are released from one pull request, the plugin from its own.
+CONFIGS = ("release-please-config.json", "release-please-plugin-config.json")
+
 released = read(".release-please-manifest.json")
-packages = read("release-please-config.json")["packages"]
+packages = {}
+for config in CONFIGS:
+    for path, package in read(config)["packages"].items():
+        if path in packages:
+            raise SystemExit(f"{' and '.join(CONFIGS)} both release {path}")
+        packages[path] = package
 missing = sorted(set(packages) ^ set(released))
 if missing:
-    raise SystemExit(f"release-please-config.json and .release-please-manifest.json disagree on {missing}")
+    raise SystemExit(f"{' and '.join(CONFIGS)} and .release-please-manifest.json disagree on {missing}")
 
 plugin = released["."]
 versioned = {
