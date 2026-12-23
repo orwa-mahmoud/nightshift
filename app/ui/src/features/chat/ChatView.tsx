@@ -1,6 +1,6 @@
 import { HTTP_STATUS } from "@contracts/api";
 import type { AgentInfo } from "@contracts/agents";
-import type { ChangeSessionRequest, ChatSessionSummary, SessionPurpose, StartSessionRequest, TranscriptEntry } from "@contracts/chat";
+import type { ChangeSessionRequest, ChatSessionSummary, PendingAsk, SessionPurpose, StartSessionRequest, TranscriptEntry } from "@contracts/chat";
 import { ATTACHMENT_KINDS, CHAT_PATHS, RECORD_ATTACHMENTS, SESSION_PURPOSES, SESSION_STATES } from "@contracts/chat";
 import { DEFAULT_SHOW_TOOL_CALLS } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
@@ -207,6 +207,51 @@ const ChatTop = ({ header, isOffList, onSeat, onProblem }: ChatTopProps) => {
       <ChatHeader {...header} options={session !== null && <ChatOptions><SessionCharacter session={session} onSeat={onSeat} onProblem={onProblem} /></ChatOptions>} />
       {session?.character.character != null && !plain && <EffectiveCharacterTag effective={session.character} />}
       {isOffList && <Text size="sm" c="dimmed" role="note" data-testid="chat-off-list">{t("offList")}</Text>}
+    </div>
+  );
+};
+
+interface ChatBodyProps {
+  readonly turns: TurnsProps;
+  /** What stands in the thread's place until the conversation is read; null once it is. */
+  readonly reading: ReactNode;
+  /** What an agent asks the person: about its own tools, and before it changes a record. */
+  readonly pending: readonly PendingAsk[];
+  readonly asks: ReturnType<typeof useAsksOf>;
+  /** Whether the agent works and nothing of its reply shows yet. */
+  readonly isSilent: boolean;
+  /** What an empty conversation says; null once something stands in it. */
+  readonly empty: string | null;
+  readonly follow: ReturnType<typeof useFollowEnd>;
+}
+
+/** The part of a conversation that scrolls: its turns, and under them what its agent waits on. */
+const ChatBody = ({ turns, reading, pending, asks, isSilent, empty, follow }: ChatBodyProps) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  const agentTitle = useAgentTitle();
+  const { session, sessionId } = turns;
+  const waits = pending.length + asks.length;
+  const agent = agentTitle(session?.host ?? "");
+  return (
+    <div className={classes.scroll}>
+      <ScrollArea h="100%" type="auto" offsetScrollbars="present" viewportRef={follow.viewport} onScrollPositionChange={follow.onScroll}>
+        <Stack gap="md" className={classes.column} py="xs" ref={follow.content}>
+          {reading}
+          {reading === null && empty !== null && (
+            <Text size="sm" c="dimmed">
+              {empty}
+            </Text>
+          )}
+          <Turns {...turns} />
+          {sessionId !== null && pending.map((ask) => <AskCard key={ask.requestId} sessionId={sessionId} ask={ask} agent={agent} />)}
+          {/* A card loads the words of what it is about, and the rest of the conversation stays in place meanwhile. */}
+          <Suspense fallback={null}>
+            {asks.map((ask) => <ApprovalCard key={ask.callId} ask={ask} agent={agent} />)}
+          </Suspense>
+          {isSilent && waits === 0 && <Waiting>{t("working")}</Waiting>}
+        </Stack>
+      </ScrollArea>
+      {follow.away && <ToEnd isWaitedFor={waits > 0} onClick={follow.toEnd} />}
     </div>
   );
 };
@@ -514,6 +559,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     );
   };
   const reading = unread();
+  const isEmpty = entries.length === 0 && thread.length === 0 && streaming === "";
   const blocked = (sessionId === null ? agentMissing(host, sessions, readings) : null) ?? shiftMissing;
   /** Attaches a message to the one being written, and leaves the person where they write it. */
   const answerWith = (attach: (current: Attached) => Attached): void => {
@@ -538,26 +584,15 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
       {(place !== "panel" || session !== null) && !isGone && (
         <ChatTop header={{ session, sessionId, place, purpose, working, waits: waits > 0, onMove }} isOffList={isOffList} onSeat={change} onProblem={(cause) => { setError(failure(cause)); }} />
       )}
-      <div className={classes.scroll}>
-        <ScrollArea h="100%" type="auto" offsetScrollbars="present" viewportRef={follow.viewport} onScrollPositionChange={follow.onScroll}>
-          <Stack gap="md" className={classes.column} py="xs" ref={follow.content}>
-            {reading}
-            {reading === null && entries.length === 0 && thread.length === 0 && streaming === "" && (
-              <Text size="sm" c="dimmed">
-                {t(`empty.${session?.purpose ?? purpose}`)}
-              </Text>
-            )}
-            <Turns session={session} sessionId={sessionId} thread={fromEvents ? thread : null} transcript={legacy} showTools={showTools} links={links} actions={turnActions} />
-            {sessionId !== null && pending.map((ask) => <AskCard key={ask.requestId} sessionId={sessionId} ask={ask} agent={agentTitle(session?.host ?? "")} />)}
-            {/* A card loads the words of what it is about, and the rest of the conversation stays in place meanwhile. */}
-            <Suspense fallback={null}>
-              {asks.map((ask) => <ApprovalCard key={ask.callId} ask={ask} agent={agentTitle(session?.host ?? "")} />)}
-            </Suspense>
-            {working && streaming === "" && waits === 0 && <Waiting>{t("working")}</Waiting>}
-          </Stack>
-        </ScrollArea>
-        {follow.away && <ToEnd isWaitedFor={waits > 0} onClick={follow.toEnd} />}
-      </div>
+      <ChatBody
+        turns={{ session, sessionId, thread: fromEvents ? thread : null, transcript: legacy, showTools, links, actions: turnActions }}
+        reading={reading}
+        pending={pending}
+        asks={asks}
+        isSilent={working && streaming === ""}
+        empty={isEmpty ? t(`empty.${session?.purpose ?? purpose}`) : null}
+        follow={follow}
+      />
       <Stack gap="xs" className={classes.column}>
         {shiftField}
         {error !== null && <StateView state={{ kind: "failed", message: error }} />}

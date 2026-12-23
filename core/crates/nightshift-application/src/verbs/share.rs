@@ -663,6 +663,16 @@ pub(super) fn accept(p: &Project, named: &[String]) -> Result<Value, String> {
     state(p)
 }
 
+/// The first rules of a records folder, over what its ignore file says already: everything is private
+/// but the kinds of record Git sees now, which `choices` then share.
+fn first_rules(p: &Project, own: &str, seen: &BTreeSet<String>, choices: &mut Choices) -> String {
+    for category in Category::ALL.into_iter().filter(|c| p.sees(*c, seen)) {
+        choices.categories.entry(category).or_insert(Choice::Shared);
+    }
+    let gap = if own.is_empty() { "" } else { "\n" };
+    format!("{}{gap}{own}", sharing::PRIVATE)
+}
+
 /// Writes the records' ignore rules, and what sharing needs besides; the tracked records those rules
 /// keep out.
 fn write_rules(p: &Project, ignore: &str, shares: bool) -> Result<Vec<String>, String> {
@@ -695,12 +705,7 @@ pub(super) fn change(
     let before = p.ignored_now()?;
     let first = !p.repo.has_rules() || git_sharing::is_open(&p.repo)?;
     if first {
-        // The first rules keep everything private but the kinds of record Git sees already.
-        let gap = if text.is_empty() { "" } else { "\n" };
-        text = format!("{}{gap}{text}", sharing::PRIVATE);
-        for category in Category::ALL.into_iter().filter(|c| p.sees(*c, &before)) {
-            choices.categories.entry(category).or_insert(Choice::Shared);
-        }
+        text = first_rules(p, &text, &before, &mut choices);
     }
     let records = p.site.records_name();
     for (target, choice) in asked {
