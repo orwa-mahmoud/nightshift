@@ -9,6 +9,7 @@
 
 use serde_json::{json, Value};
 
+use crate::line_ends::one_line;
 use crate::owner_words::{self, Place};
 
 /// The command that moves an armed shift's deadline later.
@@ -148,8 +149,7 @@ impl Heard {
     /// when, is this message: the same words, and not those of the message before it.
     #[must_use]
     pub fn is_line(&self, typed: &str, at: Option<i64>) -> bool {
-        let line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
-        let same = line(&typed.chars().take(KEPT).collect::<String>()) == line(&self.text);
+        let same = one_line(&typed.chars().take(KEPT).collect::<String>()) == one_line(&self.text);
         same && at.is_none_or(|at| {
             at + RECORD_LAG >= self.at && self.said_before.is_none_or(|b| at > b + SAME_MESSAGE)
         })
@@ -438,7 +438,7 @@ pub fn after_start(text: &str) -> Option<&str> {
 /// `text` as the shift log quotes it: one line, cut short.
 #[must_use]
 pub fn quoted(text: &str) -> String {
-    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let line = one_line(text);
     if line.chars().count() <= QUOTED {
         return line;
     }

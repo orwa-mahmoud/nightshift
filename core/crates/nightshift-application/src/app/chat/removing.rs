@@ -13,7 +13,7 @@ impl Chat {
     /// # Errors
     /// No such session, an empty name or one too long, or a record that cannot be written.
     pub fn rename(&self, id: &str, title: &str) -> Result<Summary, ChatError> {
-        let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+        let title = nightshift_domain::line_ends::one_line(title);
         if title.is_empty() || title.chars().count() > NAME_CHARS {
             return Err(ChatError::Invalid(format!(
                 "a conversation's name is 1 to {NAME_CHARS} characters"

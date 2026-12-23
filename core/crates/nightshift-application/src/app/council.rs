@@ -17,6 +17,7 @@ use nightshift_domain::chat::Purpose;
 use nightshift_domain::council::{
     self as domain, Action, Context, Entry, Participant, Replace, Settings, Target, Tools,
 };
+use nightshift_domain::line_ends::one_line;
 use nightshift_domain::punch::shift_name_or;
 use nightshift_infra::app_store::{AppStore, Lazy};
 
@@ -1103,10 +1104,6 @@ fn of_seat(e: CouncilError, at: usize) -> CouncilError {
         CouncilError::Invalid(why) => CouncilError::Invalid(format!("participant {at}: {why}")),
         other => other,
     }
-}
-
-fn one_line(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 impl SessionTools for Councils {

@@ -101,7 +101,7 @@ impl Left {
         let said = self
             .said
             .as_ref()
-            .map(|s| s.split_whitespace().collect::<Vec<_>>().join(" "))
+            .map(|s| crate::line_ends::one_line(s))
             .filter(|s| !s.is_empty())
             .map_or_default(|s| format!(" · “{s}”"));
         agent_line::line(agent, &format!("left: {}{said}", self.why.words()))

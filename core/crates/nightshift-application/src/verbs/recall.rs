@@ -61,7 +61,7 @@ fn excerpt(text: &str, find: &str, around: usize) -> Option<String> {
     if to < chars.len() {
         out.push('…');
     }
-    Some(out.split_whitespace().collect::<Vec<_>>().join(" "))
+    Some(nightshift_domain::line_ends::one_line(&out))
 }
 
 /// The sessions the shift's own records name: the one that owns the shift, and every one that

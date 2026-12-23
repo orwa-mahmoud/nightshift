@@ -739,7 +739,7 @@ pub fn cli_text(log: &Path) -> String {
         .flatten()
         .unwrap_or_default();
     if let Some(error) = error_result(&text) {
-        return error.split_whitespace().collect::<Vec<_>>().join(" ");
+        return nightshift_domain::line_ends::one_line(&error);
     }
     let json = text.lines().any(|l| l.trim_start().starts_with('{'));
     let words: Vec<&str> = text

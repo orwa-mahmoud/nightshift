@@ -402,7 +402,7 @@ pub fn shift_brief(
             format!(
                 "- {}: {}",
                 crate::assignment::skill_words(skill),
-                description.split_whitespace().collect::<Vec<_>>().join(" ")
+                crate::line_ends::one_line(description)
             )
         }));
         parts.push(list.join("\n"));

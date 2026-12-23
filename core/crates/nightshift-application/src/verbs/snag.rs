@@ -34,7 +34,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
                 match flag {
                     "--project" => a.project = Some(value.into()),
                     "--as" => value.clone_into(&mut a.disposition),
-                    _ => a.note = value.split_whitespace().collect::<Vec<_>>().join(" "),
+                    _ => a.note = nightshift_domain::line_ends::one_line(value),
                 }
             }
             w if w.starts_with("--") => return Err(format!("unknown argument: {w}")),

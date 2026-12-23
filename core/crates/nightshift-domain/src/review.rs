@@ -4,6 +4,7 @@
 
 use std::fmt::Write as _;
 
+use crate::line_ends::one_line;
 use crate::person::{Actor, COMPUTER};
 
 /// What a comment is: kept as it is, answered by the agent, or work on the item.
@@ -152,10 +153,6 @@ fn unguarded(lines: &[&str]) -> String {
         .join("\n")
         .trim()
         .to_owned()
-}
-
-fn one_line(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The fields that say who wrote a part: the person, and their computer when it has a name.

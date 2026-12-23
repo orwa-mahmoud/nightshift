@@ -42,7 +42,7 @@ impl fmt::Display for Actor {
 /// # Errors
 /// The name itself, when it holds what separates the parts of a record's line.
 pub fn name(text: &str) -> Result<String, String> {
-    let name = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let name = crate::line_ends::one_line(text);
     // A mark at either end becomes a separator once the name stands in a line.
     if format!(" {name} ").contains(SEPARATOR) {
         Err(name)

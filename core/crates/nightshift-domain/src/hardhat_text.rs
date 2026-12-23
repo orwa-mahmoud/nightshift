@@ -641,10 +641,7 @@ fn command_word(seg: &str) -> (String, String) {
 /// Whether the program `word`, given the arguments `rest`, only reads.
 fn program_allowed(word: &str, rest: &str, mode: &str) -> bool {
     // Any blank parts two words, so the options below are looked for after one plain space.
-    let padded = format!(
-        " {} ",
-        rest.split_whitespace().collect::<Vec<_>>().join(" ")
-    );
+    let padded = format!(" {} ", crate::line_ends::one_line(rest));
     let base = word.rsplit('/').next().unwrap_or("");
     // A program named by its path may be any program under a known name.
     if mode == ONLY_READS && (word.contains(['/', '\\']) || base == "ns") {

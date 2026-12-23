@@ -474,7 +474,7 @@ fn speaks_for(a: &Args, it: &Item, judging: &Judging, judge: usize) -> Result<()
 
 /// Who gives the verdict `ns competition judge` records. An agent speaks under its own name only.
 pub(super) fn speaker(a: &Args, it: &Item) -> Result<String, Stop> {
-    let said = a.by.split_whitespace().collect::<Vec<_>>().join(" ");
+    let said = nightshift_domain::line_ends::one_line(&a.by);
     let Some(caller) = &it.caller else {
         return Ok(if said.is_empty() {
             "the coordinator".to_owned()

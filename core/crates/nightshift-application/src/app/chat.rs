@@ -344,7 +344,7 @@ fn starting_title(purpose: Purpose, project: Option<&str>) -> String {
 }
 
 fn title_from(text: &str, project: Option<&str>) -> String {
-    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let line = nightshift_domain::line_ends::one_line(text);
     let short = if line.chars().count() > TITLE_CHARS {
         format!(
             "{}…",

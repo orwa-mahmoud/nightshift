@@ -11,6 +11,7 @@ use regex::Regex;
 
 use crate::decision::capitalised;
 use crate::judging::{self, Judging, Strategy, UnknownStrategy, Unworkable};
+use crate::line_ends::one_line;
 use crate::written_list;
 
 /// The line that opens a competition. Plans written before it was called `Candidates:` say
@@ -436,10 +437,6 @@ impl Record {
             .rev()
             .find(|v| v.standing == Standing::Chosen)
     }
-}
-
-fn one_line(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 #[must_use]

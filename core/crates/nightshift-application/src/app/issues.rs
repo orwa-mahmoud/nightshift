@@ -308,7 +308,7 @@ pub fn bring_in(project: &Path, body: &Value) -> Result<Vec<String>, IssuesError
         write::replace_private(&file, &draft_body(&issue)).map_err(|e| {
             PlansError::NotSaved(format!("{} was not written: {e}", file.display()))
         })?;
-        let title = issue.title.split_whitespace().collect::<Vec<_>>().join(" ");
+        let title = nightshift_domain::line_ends::one_line(&issue.title);
         let mut args = base("draft", project);
         args.extend(["new", "--title", &title, "--from", &issue.url, "--body"].map(str::to_owned));
         args.push(file.display().to_string());

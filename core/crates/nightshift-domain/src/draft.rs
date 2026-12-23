@@ -322,7 +322,7 @@ fn bold_lead(text: &str) -> Option<(String, String)> {
 /// keeps all of it when the title leaves any of them out.
 fn titled_by_its_opening(whole: &str) -> (String, String) {
     let (opening, _) = whole.split_once("\n- ").unwrap_or((whole, ""));
-    let words = opening.split_whitespace().collect::<Vec<_>>().join(" ");
+    let words = crate::line_ends::one_line(opening);
     let (title, _) = decision::headline(&words, "");
     let body = if title == words.trim_end_matches('.') {
         &whole[opening.len()..]

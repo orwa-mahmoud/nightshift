@@ -41,7 +41,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
             flag @ ("--project" | "--to") => {
                 let value = words.next().ok_or(format!("{flag} needs a value"))?;
                 if flag == "--to" {
-                    a.to = value.split_whitespace().collect::<Vec<_>>().join(" ");
+                    a.to = nightshift_domain::line_ends::one_line(value);
                 } else {
                     a.project = Some(value.into());
                 }

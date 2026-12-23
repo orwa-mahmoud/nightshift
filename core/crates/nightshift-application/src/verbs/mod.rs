@@ -289,7 +289,7 @@ pub fn about(name: &str) -> String {
         .map_or_default(|(_, _, usage)| *usage);
     let opening = text.split("\n\n").next().unwrap_or_default();
     let said = opening.split_once(" — ").map_or_default(|(_, said)| said);
-    let said = said.split_whitespace().collect::<Vec<_>>().join(" ");
+    let said = nightshift_domain::line_ends::one_line(said);
     said.split_once(". ")
         .map_or(said.as_str(), |(first, _)| first)
         .trim_end_matches('.')

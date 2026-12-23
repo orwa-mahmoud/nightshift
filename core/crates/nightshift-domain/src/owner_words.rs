@@ -464,7 +464,7 @@ pub fn puts(written: &str, question: &str) -> bool {
             .chars()
             .filter(|c| !matches!(c, '*' | '`' | '>'))
             .collect();
-        kept.split_whitespace().collect::<Vec<_>>().join(" ")
+        crate::line_ends::one_line(&kept)
     };
     let (written, question) = (bare(written), bare(question));
     !question.is_empty()
