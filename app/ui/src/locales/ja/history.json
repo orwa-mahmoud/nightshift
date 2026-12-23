@@ -58,10 +58,10 @@
     "empty": "この絞り込みでは使用量の記録がありません。",
     "reversed": "開始日は終了日と同じか、それより前の日を選んでください。",
     "project": "プロジェクト",
-    "allProjects": "すべてのプロジェクト",
+    "allProjects": "全プロジェクト",
     "noProject": "その名前のプロジェクトはありません",
     "teammate": "チームメンバー",
-    "allTeammates": "すべてのチームメンバー",
+    "allTeammates": "全メンバー",
     "noTeammate": "その名前の人はいません",
     "pickDays": "開始日と終了日を選んでください。"
   },
