@@ -54,7 +54,7 @@ pub fn run(args: &[String]) -> u8 {
     };
     let own = shifts::names(&site)
         .into_iter()
-        .filter(|name| !brought.has(&site, name));
+        .filter(|name| !shifts::left_behind(&site, name) && !brought.has(&site, name));
     for run in own {
         let one = site.for_shift(&run);
         let built = write_index(&one, false)

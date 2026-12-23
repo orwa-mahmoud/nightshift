@@ -90,13 +90,14 @@ fn own_shift(site: &Site) -> Result<Site, Refusal> {
 /// The shift named or the only one, unless another clone started it.
 fn selected_here(site: &Site) -> Option<String> {
     site.selected_shift()
+        .filter(|s| named().is_some() || !shifts::left_behind(site, s))
         .filter(|s| !shifts::from_another_clone(site, s))
 }
 
 /// The shifts a person planned in this clone: none that a pull brought.
 fn started_here(site: &Site) -> Vec<String> {
     let mut all = site.planned_shifts();
-    all.retain(|s| !shifts::from_another_clone(site, s));
+    all.retain(|s| !shifts::left_behind(site, s) && !shifts::from_another_clone(site, s));
     all
 }
 

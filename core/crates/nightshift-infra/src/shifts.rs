@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::decisions::ParkNotice;
 use crate::rules_loader::{load, Strictness};
@@ -32,6 +32,20 @@ pub fn names(site: &Site) -> Vec<String> {
     });
     names.sort();
     names
+}
+
+/// Whether the folder of `shift` holds its runtime folder alone. That is no shift, but what this
+/// computer kept to itself of one that a pull filed.
+#[must_use]
+pub fn left_behind(site: &Site, shift: &str) -> bool {
+    let Some(log) = site.for_shift(shift).path("shift-log") else {
+        return false;
+    };
+    let runtime = log.parent().filter(|folder| folder.is_dir());
+    let beside = runtime
+        .and_then(Path::parent)
+        .and_then(|own| fs::read_dir(own).ok());
+    beside.is_some_and(|all| all.count() == 1)
 }
 
 /// What a Start writes into a shift's runtime folder before anybody works the shift, and Git's

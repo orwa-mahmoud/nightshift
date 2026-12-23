@@ -826,12 +826,27 @@ fn a_shift_a_teammate_started_goes_on_only_in_their_clone() {
         assert_eq!(b.waiting(), Vec::<String>::new(), "{kept:?}");
         assert_eq!(b.shifts(), std::slice::from_ref(&shift), "{kept:?}");
 
-        // Setup run again and a look at the project leave it as it came.
-        let (said, _) = b.says(&["scaffold"]);
-        assert!(
-            !b.state().join(format!("shifts/{shift}/runtime")).exists(),
-            "{kept:?}: {said}"
-        );
+        // Setup run again and a look at the project leave it as it came, so the pull that files it
+        // leaves no folder behind.
+        for look in [
+            &["scaffold"][..],
+            &["status"],
+            &["doctor"],
+            &["path", "punch-list"],
+            &["punch-list", "next"],
+            &["shift-policy", "resolve", "--table"],
+            &["draft", "list"],
+            &["start-preflight", "--host", "claude"],
+        ] {
+            let (said, _) = b.says(look);
+            let written = b.state().join(format!("shifts/{shift}/runtime"));
+            assert!(!written.exists(), "{kept:?} {look:?}: {said}");
+        }
+        for hook in ["session-start", "hardhat", "pulse", "clock-out-gate"] {
+            b.hook(hook, "ls");
+            let written = b.state().join(format!("shifts/{shift}/runtime"));
+            assert!(!written.exists(), "{kept:?} {hook}");
+        }
         let (said, _) = b.says(&["status"]);
         let theirs = "another clone of this project started the shift";
         assert!(said.contains(theirs), "{kept:?}: {said}");
@@ -852,6 +867,14 @@ fn a_shift_a_teammate_started_goes_on_only_in_their_clone() {
             assert_ne!(code, 0, "{kept:?} {how}: {said}");
             assert!(said.contains(&elsewhere), "{kept:?} {how}: {said}");
         }
+
+        // What this clone kept to itself of a shift that is filed since is not taken for a shift.
+        b.write("shifts/old/runtime/last-rules.json", "{}\n");
+        b.says(&["pages"]);
+        b.says(&["scaffold"]);
+        let kept_back = b.state().join("shifts/old");
+        assert_eq!(fs::read_dir(&kept_back).expect("it is there").count(), 1);
+        fs::remove_dir_all(&kept_back).expect("it goes");
 
         // It goes on where it was started, and a plan of the teammate's own starts beside it.
         a.accept();
