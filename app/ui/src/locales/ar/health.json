@@ -289,7 +289,7 @@
         "claude": "أعد تشغيل Claude Code لتُحمّل خطافات الإضافة المثبّتة.",
         "codex": "افتح Codex واعتمد خطافات Nightshift بـ /hooks، أو في التطبيق استخدم Review hooks، أو Settings ثم Hooks. يسأل Codex من جديد بعد كل تحديث.",
         "cursor": "ابدأ محادثة وكيل جديدة في Cursor بعد أن يظهر Nightshift مثبّتًا، واترك خطافاته مفعّلة.",
-        "antigravity": "ثبّت Nightshift حيث يحمّل Antigravity الإضافات، في ملفك الشخصي أو في .agents/plugins لمساحة عمل واحدة، واسمح بخطافاته."
+        "antigravity": "ثبّت Nightshift حيث يحمّل Antigravity الإضافات، في ملفك الشخصي أو في ‎.agents/plugins لمساحة عمل واحدة، واسمح بخطافاته."
       },
       "installSteps": {
         "cursor": "في Cursor افتح Customize ثم Add ثم From GitHub Repository، واستورد https://github.com/orwa-mahmoud/nightshift، ثم ثبّت Nightshift من ذلك المتجر."
@@ -332,7 +332,7 @@
       "clockOutFailed": "افتح المحادثة المسجّلة من جديد للمتابعة، أو شغّل {{command}}؛ يفعّل البدء الوردية من جديد بعد الإيقاف.",
       "recoveryAlive": "انتظر حتى ينتهي الاسترداد، أو شغّل {{command}}؛ لا يمكن فتح المحادثة المسجّلة ما دام الاسترداد يمسك الوردية.",
       "watchmanPenned": "شغّل حارسًا خارج البيئة المعزولة من الطرفية لديك، فيحلّ محلّ هذا: {{command}}.",
-      "watchmanStale": "احذف ملف .watchman المتبقي: عمليته انتهت ولا وردية مفعّلة.",
+      "watchmanStale": "احذف ملف ‎.watchman المتبقي: عمليته انتهت ولا وردية مفعّلة.",
       "noWatchmanArmed": "شغّل الحارس من جديد بـ {{command}}. لا يغيّر شيئًا آخر في الوردية، ويقول السبب إن لم يستطع البدء (مخرجاته في {{path}}). أو اعمل على القائمة في الجلسة المفتوحة.",
       "runsWithoutWatchman": "شغّل حارسها من صفحة الوردية، أو بـ {{command}}. لا يتغيّر شيء آخر في الوردية.",
       "stateNewer": "حدّث Nightshift. لا تعِد كتابة إصدار تخطيط أحدث ولا تخفّضه أبدًا.",
