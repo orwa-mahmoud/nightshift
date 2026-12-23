@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use nightshift_domain::agent_line;
+use nightshift_domain::fits;
 use nightshift_domain::gates;
 use nightshift_domain::made_again::is_secret;
-use nightshift_domain::punch::ItemState;
+use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::put;
 use nightshift_domain::review_step::Step;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
@@ -169,11 +170,9 @@ fn taken(o: &Opts, site: &Site, shift: &str) -> Result<String, u8> {
 
 fn open(o: &Opts) -> Result<Work<'_>, u8> {
     let project = o.project.clone().unwrap_or_else(super::host_project);
-    let workspace = workspace_root(&project).map_err(|_| {
-        super::refuse(
-            &format!("workspace no workspace at {}", project.display()),
-            Some("run Setup in the project first"),
-        )
+    let workspace = workspace_root(&project).map_err(|e| {
+        let (what, repair) = super::unusable(&e);
+        super::refuse(&what, Some(&repair))
     })?;
     let named = Some(o.shift.clone()).filter(|s| !s.is_empty());
     let site = Site::choose(&workspace, named).map_err(|e| {
@@ -192,15 +191,16 @@ fn open(o: &Opts) -> Result<Work<'_>, u8> {
     worktree_release::ours(&site).map_err(|(why, repair)| super::refuse(&why, Some(&repair)))?;
     let text = punch_file::text(&site);
     gates_named(&site, &text)?;
-    let items = nightshift_domain::punch::items(&text);
-    if !o.commits_of.is_empty()
-        && (o.commits_of == o.item || !items.iter().any(|i| i.id == o.commits_of))
-    {
+    let items = punch::items(&text);
+    let misnamed = if o.commits_of == o.item {
+        Some(format!("{} is this item, not another one", o.item))
+    } else {
+        let there = items.iter().any(|i| i.id == o.commits_of);
+        (!there).then(|| punch::no_item(&text, &o.commits_of))
+    };
+    if let Some(why) = misnamed.filter(|_| !o.commits_of.is_empty()) {
         return Err(super::refuse(
-            &format!(
-                "commits-of {} is no other item of shift {shift}",
-                o.commits_of
-            ),
+            &format!("commits-of {why}"),
             Some("name the item the later commits belong to by the id on its line"),
         ));
     }
@@ -210,7 +210,7 @@ fn open(o: &Opts) -> Result<Work<'_>, u8> {
         .map(|i| (i.label, i.state == ItemState::Ticked))
         .ok_or_else(|| {
             super::refuse(
-                &format!("item no item {} in shift {shift}", o.item),
+                &format!("item {}", punch::no_item(&text, &o.item)),
                 Some("name the item by the id on its line"),
             )
         })?;
@@ -219,8 +219,14 @@ fn open(o: &Opts) -> Result<Work<'_>, u8> {
     if o.candidate > 0 {
         let name = agent_name(&shift, AgentRole::Candidate(o.candidate), &o.item);
         if site.layout().agent_field(&name, "item").is_none() {
+            let built = competition::agents(&site, &shift, &o.item, false)
+                .into_iter()
+                .map(|one| one.number);
             return Err(super::refuse(
-                &format!("candidate item {} has no candidate {}", o.item, o.candidate),
+                &format!(
+                    "candidate {}",
+                    fits::CANDIDATE.refusal(&o.candidate.to_string(), built)
+                ),
                 Some("list them with ns competition show"),
             ));
         }
@@ -252,12 +258,19 @@ impl Work<'_> {
             .iter()
             .find(|name| !all.iter().any(|p| p.repository == **name));
         if let Some(name) = unknown {
+            let worked = all
+                .iter()
+                .map(|p| p.repository.as_str())
+                .filter(|repository| !repository.is_empty());
             return Err(super::refuse(
                 &format!(
-                    "repository {} has no work in {name}",
-                    agent_line::words(agent)
+                    "repository {}",
+                    fits::WORKED_REPOSITORY.refusal(name, worked)
                 ),
-                Some("see each Builder's repositories with ns status"),
+                Some(&format!(
+                    "name a repository {} worked in, or leave out --repository for all of them",
+                    agent_line::words(agent)
+                )),
             ));
         }
         Ok(all)
@@ -623,7 +636,7 @@ impl Work<'_> {
         records::set(&p.record, integration::UNREVIEWED, &p.now.commit).map_err(|e| {
             super::refuse(
                 &format!("{} its record was not written: {e}", p.name()),
-                Some("check that .nightshift/ is writable, then run this again"),
+                Some(&super::write_again(&self.site)),
             )
         })
     }
@@ -649,7 +662,7 @@ impl Work<'_> {
             records::set(&p.record, field, value).map_err(|e| {
                 (
                     format!("{name} its record was not written: {e}"),
-                    "check that .nightshift/ is writable, then run this again".to_owned(),
+                    super::write_again(&self.site),
                 )
             })
         };

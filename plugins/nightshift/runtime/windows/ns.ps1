@@ -66,9 +66,20 @@ if ($legacy) {
 }
 
 $env:NIGHTSHIFT_PLUGIN_ROOT = $pluginRoot
-if (@('hook', 'watchman', 'worker-done', 'custom-done', 'ui', 'install-ui', 'version') -ccontains $first) {
-    & $core @Rest
-} else {
-    & $core dispatch @Rest
+# The core writes UTF-8, and PowerShell reads a program's words in the encoding the console has.
+$had = [Console]::OutputEncoding
+try {
+    [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+} catch [System.IO.IOException] {
+    $had = $null # A process started with no console has no encoding to set, or to give back.
+}
+try {
+    if (@('hook', 'watchman', 'worker-done', 'custom-done', 'ui', 'install-ui', 'version') -ccontains $first) {
+        & $core @Rest
+    } else {
+        & $core dispatch @Rest
+    }
+} finally {
+    if ($null -ne $had) { [Console]::OutputEncoding = $had }
 }
 exit $LASTEXITCODE

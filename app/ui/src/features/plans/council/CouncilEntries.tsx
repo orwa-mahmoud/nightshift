@@ -9,6 +9,7 @@ import surfaces from "@shared/ui/surfaces.module.css";
 import { type ReactNode, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
+import { OpenConversation } from "./OpenConversation";
 import { isParticipant, nameIn } from "./requests";
 import { CouncilProblem } from "./CouncilProblem";
 import { usePendingCall } from "@shared/hooks/use-pending-call";
@@ -28,7 +29,7 @@ const DecideForm = ({ question, onDecide }: Readonly<{ question: number; onDecid
   }
   return (
     <Stack gap={4}>
-      <Textarea label={t("council.decide.text", { question })} description={t("council.decide.hint")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} autosize minRows={2} />
+      <Textarea label={t("council.decide.text", { question })} description={t("council.decide.hint")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} autosize minRows={2} dir="auto" autoFocus />
       <Group gap="xs">
         <Button
           size="xs"
@@ -62,8 +63,15 @@ const positionOf = (t: TFunction<typeof NAMESPACES.plans>, changed: boolean | nu
 
 const Said = ({ text }: Readonly<{ text: string }>) => <Blocks blocks={parseBlocks(text)} />;
 
-/** One entry of the council, in the words of its kind; a refused edit and a budget reached are shown as such. */
-const EntryCard = ({ entry, participants, onDecide }: Readonly<{ entry: CouncilEntry; participants: readonly CouncilParticipant[]; onDecide: (question: number, text: string) => Promise<unknown> }>) => {
+interface Shown {
+  readonly projectId: string;
+  readonly participants: readonly CouncilParticipant[];
+  /** Records the owner's decision on a question; left out when the plan no longer waits, so none can go on its record. */
+  readonly onDecide?: (question: number, text: string) => Promise<unknown>;
+}
+
+/** One entry of the council, in the words of its kind; a refused edit, a missing answer and a budget reached are shown as such. */
+const EntryCard = ({ projectId, entry, participants, onDecide }: Readonly<Shown & { entry: CouncilEntry }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const format = useFormat();
   const name = (id: string) => nameIn(participants, id);
@@ -71,8 +79,8 @@ const EntryCard = ({ entry, participants, onDecide }: Readonly<{ entry: CouncilE
   const card = (heading: ReactNode, body: ReactNode = null, tone: { color?: string; flag?: string } = {}) => (
     <Paper p="sm" radius="md" className={surfaces.solid} data-testid="council-entry" data-kind={entry.kind} {...(tone.flag === undefined ? {} : { "data-flag": tone.flag })}>
       <Stack gap={6}>
-        <Group justify="space-between" wrap="nowrap" align="flex-start">
-          <Text size="sm" fw={600} {...(tone.color === undefined ? {} : { c: tone.color })} style={{ overflowWrap: "anywhere" }}>
+        <Group justify="space-between" gap="xs" align="flex-start" style={{ rowGap: 0 }}>
+          <Text component="div" size="sm" fw={600} {...(tone.color === undefined ? {} : { c: tone.color })} style={{ overflowWrap: "anywhere" }}>
             {heading}
           </Text>
           <Text size="xs" c="dimmed" style={{ flex: "none" }}>
@@ -92,7 +100,7 @@ const EntryCard = ({ entry, participants, onDecide }: Readonly<{ entry: CouncilE
         </>,
         <>
           <Said text={entry.text} />
-          <DecideForm question={entry.question} onDecide={onDecide} />
+          {onDecide !== undefined && <DecideForm question={entry.question} onDecide={onDecide} />}
         </>,
       );
     case COUNCIL_ENTRY_KINDS.answered: {
@@ -110,14 +118,27 @@ const EntryCard = ({ entry, participants, onDecide }: Readonly<{ entry: CouncilE
         <Said text={entry.text} />,
       );
     }
+    case COUNCIL_ENTRY_KINDS.unanswered: {
+      const asked = participants.find((participant) => participant.id === entry.participant);
+      return card(
+        t("council.entries.unanswered", { participant: name(entry.participant) }),
+        <Stack gap={6} align="flex-start">
+          <Text size="sm">{entry.why ?? t("council.entries.unansweredHint")}</Text>
+          {asked !== undefined && <OpenConversation projectId={projectId} participant={asked} />}
+        </Stack>,
+        { color: "orange", flag: "unanswered" },
+      );
+    }
     case COUNCIL_ENTRY_KINDS.edited:
       return entry.to === null
-        ? card(t("council.entries.editRefused", { participant: name(entry.participant), from: entry.from }), <Text size="sm">{t("council.entries.editRefusedHint")}</Text>, { color: "red", flag: "stale" })
-        : card(t("council.entries.edited", { participant: name(entry.participant), from: entry.from, to: entry.to }));
+        ? card(t("council.entries.editRefused", { participant: name(entry.participant) }), <Text size="sm">{t("council.entries.editRefusedHint")}</Text>, { color: "red", flag: "stale" })
+        : card(t("council.entries.edited", { participant: name(entry.participant) }));
     case COUNCIL_ENTRY_KINDS.verified:
-      return card(t("council.entries.verified", { participant: name(entry.participant), revision: entry.revision }), <Said text={entry.text} />);
+      return card(t("council.entries.verified", { participant: name(entry.participant) }), <Said text={entry.text} />);
     case COUNCIL_ENTRY_KINDS.decided:
       return card(t("council.entries.decided", { by: by(entry.by), question: entry.question }), <Said text={entry.text} />, { color: "teal" });
+    case COUNCIL_ENTRY_KINDS.stopped:
+      return card(t("council.entries.stopped", { by: by(entry.by) }));
     case COUNCIL_ENTRY_KINDS.joined:
       return card(t("council.entries.joined", { participant: name(entry.participant) }));
     case COUNCIL_ENTRY_KINDS.left:
@@ -130,13 +151,13 @@ const EntryCard = ({ entry, participants, onDecide }: Readonly<{ entry: CouncilE
 };
 
 /** Everything said and done in the council, in order, with a way to decide each question where it was asked. */
-export const CouncilEntries = ({ entries, participants, onDecide }: Readonly<{ entries: readonly CouncilEntry[]; participants: readonly CouncilParticipant[]; onDecide: (question: number, text: string) => Promise<unknown> }>) => {
+export const CouncilEntries = ({ entries, ...shown }: Readonly<Shown & { entries: readonly CouncilEntry[] }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   if (entries.length === 0) return <Text size="sm" c="dimmed">{t("council.entries.none")}</Text>;
   return (
     <Stack gap="xs" data-testid="council-entries">
       {entries.map((entry, index) => (
-        <EntryCard key={`${entry.kind}-${entry.at}-${String(index)}`} entry={entry} participants={participants} onDecide={onDecide} />
+        <EntryCard key={`${entry.kind}-${entry.at}-${String(index)}`} entry={entry} {...shown} />
       ))}
     </Stack>
   );

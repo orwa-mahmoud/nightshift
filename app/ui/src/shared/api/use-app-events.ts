@@ -2,19 +2,22 @@ import { API_PATHS } from "@contracts/api";
 import type { AppEvent } from "@contracts/events";
 import { EVENT_TYPES } from "@contracts/events";
 import { useEffect } from "react";
+import { checkConnection } from "./connection";
 import { withPass } from "./session";
+
 type Listener = (event: AppEvent) => void;
 
 /** The channel the tabs of the app talk over about the stream one of them keeps. */
 export const STREAM_CHANNEL = "nightshift-events";
 
 /**
- * What one tab tells the others: what it heard on the stream it keeps, that it keeps one, or that it
- * stopped; and the question whether any tab does.
+ * What one tab tells the others: what it heard on the stream it keeps, that the stream broke, that it
+ * keeps one, or that it stopped; and the question whether any tab does.
  */
 type Passed =
   | { readonly kind: "event"; readonly data: string }
   | { readonly kind: "open" }
+  | { readonly kind: "broke" }
   | { readonly kind: "here"; readonly from: string }
   | { readonly kind: "bye" }
   | { readonly kind: "who" };
@@ -45,7 +48,7 @@ type Keep = (pass: (passed: Passed) => void, onLost: () => void) => () => void;
  * so a tab the browser put to sleep, which answers nothing, never leaves the others without one. When
  * two keep it at once, the one with the lower name goes on.
  */
-const shareStream = (keep: Keep, rollCall: RollCall, heard: { readonly attached: () => void; readonly open: () => void; readonly event: (data: string) => void }): (() => void) => {
+const shareStream = (keep: Keep, rollCall: RollCall, heard: { readonly attached: () => void; readonly open: () => void; readonly broke: () => void; readonly event: (data: string) => void }): (() => void) => {
   const me = crypto.randomUUID();
   const channel = new BroadcastChannel(STREAM_CHANNEL);
   const say = (passed: Passed): void => { channel.postMessage(passed); };
@@ -91,6 +94,7 @@ const shareStream = (keep: Keep, rollCall: RollCall, heard: { readonly attached:
     // A tab that keeps a stream hears everything on its own.
     else if (close === null) {
       if (data.kind === "open") heard.open();
+      else if (data.kind === "broke") heard.broke();
       else heard.event(data.data);
     }
   });
@@ -121,7 +125,7 @@ const canShare = (): boolean => typeof BroadcastChannel !== "undefined";
  * tabs with no connection for anything else. One tab keeps the stream and passes each event to the
  * other tabs; when it closes or falls silent, another tab keeps one.
  */
-export const createStream = (open: () => StreamSource = openSource, share: boolean = canShare(), rollCall: RollCall = ROLL_CALL) => {
+export const createStream = (open: () => StreamSource = openSource, share: boolean = canShare(), rollCall: RollCall = ROLL_CALL, onBroke: () => void = checkConnection) => {
   const listeners = new Set<Listener>();
   const openers = new Set<() => void>();
   let opened = false;
@@ -141,6 +145,8 @@ export const createStream = (open: () => StreamSource = openSource, share: boole
   const keep: Keep = (pass, onLost) => {
     const source = open();
     source.addEventListener("error", () => {
+      onBroke();
+      pass({ kind: "broke" });
       if (source.readyState === SOURCE_CLOSED) onLost();
     });
     source.addEventListener("open", () => {
@@ -157,7 +163,7 @@ export const createStream = (open: () => StreamSource = openSource, share: boole
   };
 
   const start = (): (() => void) =>
-    share ? shareStream(keep, rollCall, { attached: () => { opened = true; }, open: onOpen, event: deliver }) : keep(() => undefined, () => undefined);
+    share ? shareStream(keep, rollCall, { attached: () => { opened = true; }, open: onOpen, broke: onBroke, event: deliver }) : keep(() => undefined, () => undefined);
 
   return {
     subscribe(listener: Listener): () => void {

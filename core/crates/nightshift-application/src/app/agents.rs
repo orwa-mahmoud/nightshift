@@ -59,9 +59,10 @@ fn refusal(key: &str) -> &'static str {
 }
 
 fn known(host: &str) -> Result<&'static str, AgentError> {
-    hosts().into_iter().find(|h| *h == host).ok_or_else(|| {
-        AgentError::Invalid(refusal("unknownAgent"), format!("no agent called {host}"))
-    })
+    hosts()
+        .into_iter()
+        .find(|h| *h == host)
+        .ok_or_else(|| AgentError::Invalid(refusal("unknownAgent"), hosts::no_host(host)))
 }
 
 fn config() -> Result<Config, AgentError> {
@@ -82,6 +83,28 @@ pub fn default_connection(host: &str) -> String {
     if saved { API_KEY } else { SIGN_IN }.to_owned()
 }
 
+/// That `host` has no connection called `id`, and the ones it has.
+fn no_connection(host: &str, id: &str, have: &[Connection]) -> String {
+    let have: Vec<&str> = have.iter().map(|c| c.id.as_str()).collect();
+    format!(
+        "{} has no connection called {id}: its connections are {}",
+        host_registry::title(host),
+        have.join(", ")
+    )
+}
+
+/// The connection `id` of `host`, as `config` describes it.
+fn connection_named(host: &str, id: &str, config: &Config) -> Result<Connection, AgentError> {
+    let mut have = connections(host, config);
+    match have.iter().position(|c| c.id == id) {
+        Some(at) => Ok(have.swap_remove(at)),
+        None => Err(AgentError::Invalid(
+            refusal("unknownConnection"),
+            no_connection(host, id, &have),
+        )),
+    }
+}
+
 /// The environment a launch on `host` through `connection` starts with: that connection's
 /// settings and its key, and nothing of another connection. `None` is the host's default
 /// connection.
@@ -96,14 +119,7 @@ pub fn environment_for(
     let id = connection.map_or_else(|| default_connection(host), str::to_owned);
     let all = connections(host, &config);
     let Some(found) = all.iter().find(|c| c.id == id) else {
-        return Err(format!(
-            "{} has no connection called {id}: its connections are {}",
-            host_registry::title(host),
-            all.iter()
-                .map(|c| c.id.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
-        ));
+        return Err(no_connection(host, &id, &all));
     };
     let mut env = found.environment.clone();
     if let Some(variable) = &found.key_variable {
@@ -145,12 +161,14 @@ fn runtime_json() -> Value {
             json!({
                 "state": if unsupported.is_some() { "incompatible" } else { "usable" },
                 "source": found.source.word(), "root": found.root.display().to_string(),
-                "version": found.version, "detail": unsupported,
+                "version": found.version,
+                "detail": unsupported.as_ref().map(|why| &why.text),
+                "words": unsupported.as_ref().map(|why| why.words.json()),
             })
         }
         super::plugin::Runtime::Unusable { source, root, why } => json!({
             "state": "unusable", "source": source.word(), "root": root.display().to_string(),
-            "version": null, "detail": why,
+            "version": null, "detail": why.text, "words": why.words.json(),
         }),
         super::plugin::Runtime::Missing => json!({
             "state": "missing", "source": null, "root": null, "version": null, "detail": null,
@@ -211,7 +229,7 @@ fn plugin_json(host: &str) -> Value {
     let version = found
         .root()
         .map(|root| nightshift_infra::plugin::version(root, Some(host)))
-        .filter(|v| v != "unknown");
+        .filter(|v| v != nightshift_infra::plugin::UNKNOWN_VERSION);
     let installed = matches!(found, Integration::Installed { .. });
     let compatible = installed
         && version
@@ -222,19 +240,12 @@ fn plugin_json(host: &str) -> Value {
         Integration::Unknown { verify } => (None, Some(verify.clone()).filter(|v| !v.is_empty())),
         _ => (None, None),
     };
-    let hooks = match (
-        &found,
-        hosts::adapter(host),
-        nightshift_infra::paths::home(),
-    ) {
-        (Integration::Installed { root }, Some(adapter), Some(home)) => {
-            nightshift_infra::host_adapter::hooks_state(adapter, host, &home, root)
+    let hooks = match &found {
+        Integration::Installed { root } => nightshift_infra::host_adapter::hooks_state(host, root),
+        Integration::SkillsOnly { .. } | Integration::Unusable { .. } | Integration::Absent => {
+            HooksState::Off
         }
-        (
-            Integration::SkillsOnly { .. } | Integration::Unusable { .. } | Integration::Absent,
-            ..,
-        ) => HooksState::Off,
-        _ => HooksState::Unknown,
+        Integration::Unknown { .. } => HooksState::Unknown,
     };
     json!({
         "state": found.key(),
@@ -302,12 +313,33 @@ pub fn agent(host: &str) -> Result<Value, AgentError> {
     Ok(answer)
 }
 
+/// What a person calls `model` of `host`: the name they gave it, else the one the agent gives it,
+/// from its last reading; the id itself while the agent has not been read, or lists no such model.
+#[must_use]
+pub fn model_name(host: &str, model: &str) -> String {
+    let slot = slot(host);
+    let last = slot.lock().unwrap_or_else(PoisonError::into_inner);
+    last.as_ref()
+        .and_then(|(_, agent)| agent["connections"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|connection| connection["models"].as_array())
+        .flatten()
+        .filter(|listed| listed["id"] == json!(model))
+        .find_map(|listed| {
+            listed["alias"]
+                .as_str()
+                .or_else(|| listed["label"].as_str())
+        })
+        .unwrap_or(model)
+        .to_owned()
+}
+
 fn read_agent(host: &str) -> Result<Value, AgentError> {
     let host = known(host)?;
     let config = config()?;
-    let mut agent = report(host, &config, true).ok_or_else(|| {
-        AgentError::Invalid(refusal("unknownAgent"), format!("no agent called {host}"))
-    })?;
+    let mut agent = report(host, &config, true)
+        .ok_or_else(|| AgentError::Invalid(refusal("unknownAgent"), hosts::no_host(host)))?;
     let default = agent["defaultConnection"]
         .as_str()
         .unwrap_or(SIGN_IN)
@@ -527,18 +559,7 @@ fn fetch_core(host: &str) -> Result<(), AgentError> {
 
 /// The connection `id` of `host`, when it takes a key.
 fn keyed(host: &str, id: &str) -> Result<Connection, AgentError> {
-    let found = connections(host, &config()?)
-        .into_iter()
-        .find(|c| c.id == id)
-        .ok_or_else(|| {
-            AgentError::Invalid(
-                refusal("unknownConnection"),
-                format!(
-                    "{} has no connection called {id}",
-                    host_registry::title(host)
-                ),
-            )
-        })?;
+    let found = connection_named(host, id, &config()?)?;
     if found.key_variable.is_none() {
         return Err(AgentError::Invalid(
             refusal("noKeyVariable"),
@@ -602,6 +623,28 @@ fn change(
     agent(host)
 }
 
+/// Which part of a connection `body` cannot be taken, by the name the contract gives the reason.
+fn connection_refusal(body: &Value) -> &'static str {
+    let key_variable = body
+        .get("keyVariable")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty());
+    let settings: Vec<&String> = body
+        .get("environment")
+        .and_then(Value::as_object)
+        .map_or_default(|vars| vars.keys().collect());
+    if key_variable.is_some_and(|name| !identity::variable_ok(name)) {
+        refusal("keyVariable")
+    } else if settings.iter().any(|name| !identity::variable_ok(name)) {
+        refusal("settingName")
+    } else if settings.iter().any(|name| identity::names_a_secret(name)) {
+        refusal("settingCredential")
+    } else {
+        refusal("fields")
+    }
+}
+
 /// Write what a person says about `connection` on `host`: a connection of their own, or a label,
 /// a provider and settings on one the host has. The models written for it stay.
 ///
@@ -615,7 +658,7 @@ pub fn put_connection(host: &str, connection: &str, body: &Value) -> Result<Valu
         ));
     }
     let mut note = ConnectionNote::from_json(body)
-        .map_err(|why| AgentError::Invalid(refusal("fields"), why))?;
+        .map_err(|why| AgentError::Invalid(connection_refusal(body), why))?;
     change(host, |config| {
         let kept = config.host_mut(host).connection_mut(connection);
         if body.get("models").is_none() {
@@ -648,7 +691,8 @@ pub fn remove_connection(host: &str, connection: &str) -> Result<Value, AgentErr
 }
 
 /// Write what a person says about `model` within `connection` on `host`: a model added by hand,
-/// or an alias, a window, capabilities and effort levels for one the host lists.
+/// or an alias, a window, capabilities and effort levels for one the host lists. A field `body`
+/// leaves out stays as it was written, and a null one goes back to what the host says.
 ///
 /// # Errors
 /// No such agent or connection, or a field that is not one.
@@ -664,21 +708,16 @@ pub fn put_model(
             format!("{model} is not a model id: one word, no spaces"),
         ));
     }
-    let note =
-        ModelNote::from_json(body).map_err(|why| AgentError::Invalid(refusal("fields"), why))?;
     change(host, |config| {
-        if !connections(host, config).iter().any(|c| c.id == connection) {
-            return Err(AgentError::Invalid(
-                refusal("unknownConnection"),
-                format!(
-                    "{} has no connection called {connection}",
-                    host_registry::title(host)
-                ),
-            ));
-        }
+        connection_named(host, connection, config)?;
         let models = &mut config.host_mut(host).connection_mut(connection).models;
-        match models.iter_mut().find(|(id, _)| id == model) {
-            Some((_, kept)) => *kept = note,
+        let at = models.iter().position(|(id, _)| id == model);
+        let note = at
+            .map_or_else(ModelNote::default, |at| models[at].1.clone())
+            .changed(body)
+            .map_err(|why| AgentError::Invalid(refusal("fields"), why))?;
+        match at {
+            Some(at) => models[at].1 = note,
             None => models.push((model.to_owned(), note)),
         }
         Ok(())
@@ -708,15 +747,7 @@ pub fn remove_model(host: &str, connection: &str, model: &str) -> Result<Value, 
 pub fn set_default_connection(host: &str, connection: Option<&str>) -> Result<Value, AgentError> {
     change(host, |config| {
         if let Some(id) = connection {
-            if !connections(host, config).iter().any(|c| c.id == id) {
-                return Err(AgentError::Invalid(
-                    refusal("unknownConnection"),
-                    format!(
-                        "{} has no connection called {id}",
-                        host_registry::title(host)
-                    ),
-                ));
-            }
+            connection_named(host, id, config)?;
         }
         config.host_mut(host).default_connection = connection.map(str::to_owned);
         Ok(())
@@ -726,8 +757,10 @@ pub fn set_default_connection(host: &str, connection: Option<&str>) -> Result<Va
 /// Choose what a schedule that names no agent runs on; `None` leaves it to the agents installed.
 ///
 /// # Errors
-/// A seat that is not one, an agent that is not registered, or a file that refuses.
+/// A seat that is not one, an agent that is not registered or a connection it does not have, or a
+/// file that refuses.
 pub fn set_schedule_default(seat: Option<&str>) -> Result<Value, AgentError> {
+    let mut config = config()?;
     let parsed = match seat.map(str::trim).filter(|s| !s.is_empty()) {
         None => None,
         Some(text) => {
@@ -737,10 +770,12 @@ pub fn set_schedule_default(seat: Option<&str>) -> Result<Value, AgentError> {
                 ))
             })?;
             known(&seat.host)?;
+            if let Some(connection) = &seat.connection {
+                connection_named(&seat.host, connection, &config)?;
+            }
             Some(seat)
         }
     };
-    let mut config = config()?;
     config.schedule_default = parsed;
     agents_config::write(&config).map_err(AgentError::Failed)?;
     Ok(overview())
@@ -764,7 +799,7 @@ pub fn schedule_default(fits: impl Fn(&str) -> bool, need: &str) -> Result<Seat,
         .map(|host| Seat::legacy(host, None, None))
         .ok_or_else(|| {
             format!(
-                "the schedule names no agent, no default is configured, and no installed agent can {need}: name an agent on the schedule, or set the schedule default on the Agents page"
+                "the schedule names no agent, no default is configured, and no installed agent can {need}: name an agent on the schedule, or set the schedule default in the app's Settings, under Schedules"
             )
         })
 }

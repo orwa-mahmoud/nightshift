@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBytes, formatDateTime, formatDuration, formatNumber, parseRecordTime } from "./format";
+import { formatBytes, formatDateTime, formatDuration, formatMemory, formatNumber, parseRecordTime } from "./format";
 
 const EASTERN_ARABIC_DIGITS = /[٠-٩۰-۹]/;
 
@@ -13,7 +13,10 @@ describe("formats", () => {
 
   it("uses the language's own words around the numbers", () => {
     expect(formatDuration("en", 95 * 60_000)).toBe("1 hr 35 min");
+    expect(formatDuration("en", 41_000)).toBe("41 sec");
     expect(formatDateTime("ru", "2026-12-06T04:31:00Z")).toMatch(/дек/);
+    // One a person wrote by hand is shown as it is, and takes no page down.
+    expect(formatDateTime("en", "last spring")).toBe("last spring");
   });
 
   it("reads a record's local time with its offset as the instant it names", () => {
@@ -26,5 +29,11 @@ describe("formats", () => {
     expect(formatBytes("en", 0)).toBe("0 bytes");
     expect(formatBytes("en", 1)).toBe("1 byte");
     expect(formatBytes("en", 2_400_000)).toMatch(/^2\.4 MB$/);
+  });
+
+  it("writes a computer's memory as it is sold, while a file of the same size reads in thousands", () => {
+    expect(formatMemory("en", 16 * 1024 ** 3)).toBe("16 GB");
+    expect(formatMemory("en", 1000 * 1024 ** 2)).toBe("1,000 MB");
+    expect(formatBytes("en", 16 * 1024 ** 3)).toBe("17.2 GB");
   });
 });

@@ -130,6 +130,16 @@ fn run(project: &Path, args: &[&str], more: Vec<String>) -> Result<String, Plans
     Ok(verbs::run_accepted(project, &all, &[], |c| c == 0)?)
 }
 
+/// Refuse an `id` no draft can have, in words that name the drafts there are.
+fn check_id(project: &Path, id: &str) -> Result<(), PlansError> {
+    if is_id(id) {
+        return Ok(());
+    }
+    nightshift_infra::drafts::named(&site(project)?, id)
+        .map(drop)
+        .map_err(|why| PlansError::Refused(Some(why)))
+}
+
 /// Write a draft or an idea.
 ///
 /// # Errors
@@ -157,9 +167,10 @@ pub fn create(project: &Path, body: &Value) -> Result<Listed, PlansError> {
 /// The request is not one, no plugin, or the verb refused.
 pub fn change(project: &Path, id: &str, body: &Value) -> Result<Listed, PlansError> {
     let fields = object(body, &FIELDS)?;
-    if !is_id(id) || fields.is_empty() {
+    if fields.is_empty() {
         return Err(PlansError::Invalid);
     }
+    check_id(project, id)?;
     run(project, &["set", id], flags(fields)?)?;
     one(project, id)
 }
@@ -171,9 +182,10 @@ pub fn change(project: &Path, id: &str, body: &Value) -> Result<Listed, PlansErr
 pub fn close(project: &Path, id: &str, body: &Value) -> Result<Listed, PlansError> {
     let fields = object(body, &["move", "reason"])?;
     let step = line(fields.get("move").ok_or(PlansError::Invalid)?)?;
-    if !is_id(id) || !super::contract::list("DRAFT_MOVES").contains(&step) {
+    if !super::contract::list("DRAFT_MOVES").contains(&step) {
         return Err(PlansError::Invalid);
     }
+    check_id(project, id)?;
     let reason = fields.get("reason").map(line).transpose()?;
     let more = reason
         .filter(|_| step == "drop")
@@ -191,13 +203,19 @@ pub fn to_plan(project: &Path, body: &Value) -> Result<Waiting, PlansError> {
     let fields = object(body, &["drafts", "plan"])?;
     let ids = words(fields.get("drafts").ok_or(PlansError::Invalid)?)?;
     let plan = line(fields.get("plan").ok_or(PlansError::Invalid)?)?;
-    if plan.trim().is_empty() || ids.is_empty() || !ids.split(',').all(is_id) {
+    if plan.trim().is_empty() || ids.is_empty() {
         return Err(PlansError::Invalid);
+    }
+    for id in ids.split(',') {
+        check_id(project, id)?;
     }
     run(
         project,
         &["plan", &ids],
-        vec!["--plan".to_owned(), plan.trim().to_owned()],
+        vec![
+            "--plan".to_owned(),
+            super::plans::destination(project, plan.trim())?,
+        ],
     )?;
     waiting(project)
 }

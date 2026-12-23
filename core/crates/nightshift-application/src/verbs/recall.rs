@@ -61,7 +61,7 @@ fn excerpt(text: &str, find: &str, around: usize) -> Option<String> {
     if to < chars.len() {
         out.push('…');
     }
-    Some(out.split_whitespace().collect::<Vec<_>>().join(" "))
+    Some(nightshift_domain::line_ends::one_line(&out))
 }
 
 /// The sessions the shift's own records name: the one that owns the shift, and every one that
@@ -92,8 +92,9 @@ pub fn run(args: &[String]) -> u8 {
     if asked.find.trim().is_empty() {
         return usage("--find is required");
     }
-    let Ok(workspace) = workspace_root(&asked.project) else {
-        return usage(&format!("no workspace at {}", asked.project.display()));
+    let workspace = match workspace_root(&asked.project) {
+        Ok(root) => root,
+        Err(e) => return usage(&e.to_string()),
     };
     let named = (!asked.run.is_empty())
         .then_some(asked.run.clone())
@@ -163,12 +164,13 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
 fn search(site: &Site, asked: &Asked) -> Option<usize> {
     let mut shown = 0;
     let mut kept_here = false;
-    for session in sessions(site) {
-        let Some(transcript) = nightshift_infra::observed::transcript_of(&session)
-            .filter(|t| nightshift_infra::state_dir::is_plain_file(t))
-        else {
-            continue;
-        };
+    // A session may be on record by its id and by its label: its transcript is read once.
+    let transcripts: BTreeSet<PathBuf> = sessions(site)
+        .iter()
+        .filter_map(|session| nightshift_infra::observed::transcript_of(session))
+        .filter(|t| nightshift_infra::state_dir::is_plain_file(t))
+        .collect();
+    for transcript in transcripts {
         kept_here = true;
         let Ok(text) = fs::read_to_string(&transcript) else {
             continue;

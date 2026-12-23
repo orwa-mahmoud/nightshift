@@ -45,8 +45,9 @@ The native path uses the same on-disk contract and marker names as macOS and Lin
 Use the normal commands, `/nightshift:setup` and `/nightshift:start`. The skills select their
 PowerShell commands when the host is native Windows.
 
-When the opened folder is not the Nightshift workspace, link it after confirming both absolute
-paths:
+To keep a project's records in another folder, use `ns records-folder` ([Keep the records in another
+folder](setup.md#keep-the-records-in-another-folder)). When the opened folder is not the Nightshift workspace,
+link it after confirming both absolute paths:
 
 ```powershell
 & "$env:CLAUDE_PLUGIN_ROOT\runtime\windows\ns.ps1" link-workspace `
@@ -117,10 +118,10 @@ repository are skipped there; [Shift modes](shift-modes.md#tools-and-workspaces)
 
 ## Process evidence and recovery
 
-The core reads native process records through CIM (`Win32_Process`); a recorded holder is
-identified by both its PID and its creation time. A process query that is denied or unavailable is
-treated as uncertainty and the watchman stands down. It never converts missing evidence into
-permission to spawn. Stopping a session ends its whole process tree with `taskkill`.
+The core reads the system's own process list, and command lines through CIM (`Win32_Process`); a
+recorded holder is identified by both its PID and its creation time. A process query that is denied
+or unavailable is treated as uncertainty and the watchman stands down. It never converts missing
+evidence into permission to spawn. Stopping a session ends its whole process tree with `taskkill`.
 
 Windows does not report another process's working folder, so a watchman that looks for a host
 process working in the project cannot tell one project from another there. That can delay

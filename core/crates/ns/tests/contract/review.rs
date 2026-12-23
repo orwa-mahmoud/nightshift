@@ -229,9 +229,10 @@ fn a_reply_resolves_a_question_with_its_commit_and_a_note_gets_none() {
         shown.contains("- state: resolved") && shown.contains("- state: kept"),
         "{shown}"
     );
-    assert_eq!(
-        ns(&f, &with("reply", &["--comment", "zzzz", "--text", "x"])).2,
-        1
+    let (out, _, code) = ns(&f, &with("reply", &["--comment", "zzzz", "--text", "x"]));
+    assert!(
+        code == 1 && out.contains(&id) && out.contains("(Nice picture.)"),
+        "the comments there are, each with its words: {out}"
     );
     assert_eq!(
         ns(&f, &with("comment", &["--kind", "shout", "--text", "x"])).2,
@@ -250,7 +251,7 @@ fn accepting_marks_an_item_reviewed_and_only_a_finished_one() {
     );
     let accepted = record(&f);
     assert_eq!(accepted.standing(), Standing::Reviewed);
-    assert!(matches!(&accepted.verdicts[0], Verdict::Accepted { by, .. } if by == "Mina"));
+    assert!(matches!(&accepted.verdicts[0], Verdict::Accepted { by, .. } if by.person == "Mina"));
     let (out, _, code) = ns(
         &f,
         &[

@@ -341,11 +341,11 @@ pub struct Start {
 }
 
 impl Start {
-    /// Whether the app stopped before it could say how this start ended. One recorded with its
-    /// outcome ended when it was recorded, and a plan's shift goes on without the app.
+    /// Whether nothing says yet how this start ended. One recorded with its outcome ended when it
+    /// was recorded.
     #[must_use]
-    pub fn left_open(&self) -> bool {
-        self.ended.is_none() && self.outcome.is_none() && self.shift.is_none()
+    pub fn is_open(&self) -> bool {
+        self.ended.is_none() && self.outcome.is_none()
     }
 }
 
@@ -574,24 +574,25 @@ mod tests {
     }
 
     #[test]
-    fn only_a_prompt_with_no_word_of_its_end_was_left_open() {
-        let left_open = |fields: &str| {
+    fn a_start_is_open_until_its_record_tells_its_end() {
+        let open = |fields: &str| {
             let record = format!(
                 "---\nid: r1\nschedule: ab12\nstarted: 2026-12-12T00:05:00Z\n{fields}---\n"
             );
             super::parse_start(&record, &["done", "failed", "skipped"])
                 .expect("a start")
-                .left_open()
+                .is_open()
         };
-        assert!(left_open("session: s1\n"));
+        for at_work in ["session: s1\n", "shift: night\n"] {
+            assert!(open(at_work), "{at_work}");
+        }
         for settled in [
             "outcome: done\n",
             "outcome: failed\n",
             "outcome: skipped\n",
             "session: s1\nended: 2026-12-12T00:06:00Z\noutcome: done\n",
-            "shift: night\n",
         ] {
-            assert!(!left_open(settled), "{settled}");
+            assert!(!open(settled), "{settled}");
         }
     }
 }

@@ -13,6 +13,7 @@ use nightshift_domain::assignment_resolve::Unready;
 use nightshift_domain::worker_choice::{extra_value, launch_choice, Choice, Kind};
 
 use crate::prompt::{self, Prompt};
+use crate::rules_loader::Rules;
 use crate::site::Site;
 use crate::{clock, ids, lease, process, recovery, rules_check};
 
@@ -251,9 +252,29 @@ fn with_loader(
     Ok(())
 }
 
-/// `prompt` for the shift's coordinator, with what to do about the agents its punch list names. A
-/// coordinator that never opened the skill would otherwise work the items itself. An agent's
-/// list carries the same lines and is not told to start anyone.
+/// The folder a shift with a worktree of its own works in; empty without one. It opens what a
+/// Coordinator is told: the punch list lies in the owner's folder, and an agent that reads that path
+/// first takes the folder for its workplace.
+fn workplace(site: &Site) -> String {
+    let own = crate::checkouts::recorded(site).unwrap_or_default();
+    if own.is_empty() {
+        return String::new();
+    }
+    let places: Vec<String> = own
+        .iter()
+        .map(|c| c.worktree.path.display().to_string())
+        .collect();
+    format!(
+        "Your copy of the project is {}, on this shift's own branch: read and change the project's files, run commands and commit only there. {} itself is the owner's folder: change nothing there but this shift's records, under {}. ",
+        places.join(" and "),
+        site.workspace().display(),
+        site.records_name()
+    )
+}
+
+/// `prompt` for the shift's coordinator, with where it works and what to do about the agents its
+/// punch list names. A coordinator that never opened the skill would otherwise work the items
+/// itself. An agent's list carries the same lines and is not told to start anyone.
 #[must_use]
 pub fn coordinator_prompt(site: &Site, prompt: &str) -> String {
     let named = site.parent_shift().is_none()
@@ -266,12 +287,13 @@ pub fn coordinator_prompt(site: &Site, prompt: &str) -> String {
         return prompt.to_owned();
     };
     let root = root.display();
+    let place = workplace(site);
     let branch = crate::shift_branch::ask(site, &format!("\"{root}/runtime/ns\""))
         .map_or_else(String::new, |ask| format!(" {ask}"));
     if !named {
-        return format!("{prompt}{branch}");
+        return format!("{place}{prompt}{branch}");
     }
-    format!("{prompt}{branch} This punch list names the agents that build, review or take over its items, in its Builder, Review and Fallback lines. Writing them there is the owner's approval to start those agents, so start them without asking: read {root}/skills/nightshift/references/shift/agents.md first, then use \"{root}/runtime/ns\" start-agent. Work an item yourself only when every agent named for it was refused or failed, and tick it only after its named Reviewer reviewed it or could not.")
+    format!("{place}{prompt}{branch} This punch list names the agents that build, review or take over its items, in its Builder, Review and Fallback lines. Writing them there is the owner's approval to start those agents, so start them without asking: read {root}/skills/nightshift/references/shift/agents.md first, then use \"{root}/runtime/ns\" start-agent. Work an item yourself only when every agent named for it was refused or failed, and tick it only after its named Reviewer reviewed it or could not.")
 }
 
 /// The program a background worker of `host` runs: the first word of the owner's watch agent,
@@ -717,7 +739,7 @@ pub fn cli_text(log: &Path) -> String {
         .flatten()
         .unwrap_or_default();
     if let Some(error) = error_result(&text) {
-        return error.split_whitespace().collect::<Vec<_>>().join(" ");
+        return nightshift_domain::line_ends::one_line(&error);
     }
     let json = text.lines().any(|l| l.trim_start().starts_with('{'));
     let words: Vec<&str> = text
@@ -751,6 +773,53 @@ pub fn custom_name_ok(name: &str) -> bool {
         && name
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// The project's rules as a custom agent is read from them; `None` without a rules file, or while
+/// it cannot be read.
+#[must_use]
+pub fn custom_rules(site: &Site) -> Option<Rules> {
+    site.path("rules")
+        .filter(|r| crate::state_dir::is_plain_file(r))?;
+    crate::rules_loader::load(
+        site,
+        crate::rules_loader::Strictness::Lenient,
+        &crate::decisions::ParkNotice,
+    )
+    .ok()
+}
+
+/// The custom agents `rules` define a command for, in name order.
+#[must_use]
+pub fn custom_names(rules: &Rules) -> Vec<String> {
+    let mut names: Vec<String> = rules
+        .rows
+        .iter()
+        .filter(|r| {
+            r.p1 == nightshift_domain::rules::AGENTS_BLOCK
+                && r.kind == nightshift_domain::rules::Kind::String
+        })
+        .filter_map(|r| r.p2.strip_prefix("custom.")?.strip_suffix(".command"))
+        .filter(|name| custom_name_ok(name))
+        .map(str::to_owned)
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// What keeps `command` from being a custom agent's template: a placeholder it lacks, or no program
+/// at its front.
+#[must_use]
+pub fn template_problem(command: &str) -> Option<&'static str> {
+    if !command.contains("{prompt}") {
+        return Some("has no {prompt} placeholder");
+    }
+    if !command.contains("{workdir}") {
+        return Some("has no {workdir} placeholder");
+    }
+    let program = command.split_whitespace().next().unwrap_or("");
+    (program.is_empty() || program.contains('{')).then_some("does not start with a program")
 }
 
 /// Read the custom agent `name` from the rules.
@@ -788,22 +857,10 @@ pub fn custom_load(site: &Site, name: &str) -> Result<Custom, String> {
     if command.is_empty() {
         return Err(format!("custom agent {name} is not defined in rules.json"));
     }
-    if !command.contains("{prompt}") {
-        return Err(format!(
-            "custom agent {name} command has no {{prompt}} placeholder"
-        ));
-    }
-    if !command.contains("{workdir}") {
-        return Err(format!(
-            "custom agent {name} command has no {{workdir}} placeholder"
-        ));
+    if let Some(why) = template_problem(&command) {
+        return Err(format!("custom agent {name} command {why}"));
     }
     let bin = command.split_whitespace().next().unwrap_or("").to_owned();
-    if bin.contains('{') {
-        return Err(format!(
-            "custom agent {name} command does not start with a program"
-        ));
-    }
     if crate::hosts::on_path(&bin).is_none() {
         return Err(format!(
             "custom agent {bin} is not installed or not on PATH"
@@ -1026,17 +1083,20 @@ pub fn custom_done(site: &Site, parent: &str, custom: &Custom, log: &Path, rc: i
     );
 }
 
-/// The last non-blank line the shift's worker output holds, cut to 200 characters: what a revival
-/// child said before it returned; of a stream, the last line of its result.
+/// The last non-blank line of the shift's worker output past its first `from` bytes, cut to 200
+/// characters: what a revival child said before it returned; of a stream, the last line of its result.
 #[must_use]
-pub fn child_last_line(site: &Site) -> String {
+pub fn last_words(site: &Site, from: u64) -> String {
     let Some(log) = site
         .path("worker-output")
         .filter(|p| crate::state_dir::is_plain_file(p))
     else {
         return String::new();
     };
-    let text = fs::read(&log).map_or_default(|b| String::from_utf8_lossy(&b).into_owned());
+    let from = usize::try_from(from).unwrap_or(usize::MAX);
+    let text = fs::read(&log).map_or_default(|b| {
+        String::from_utf8_lossy(b.get(from..).unwrap_or_default()).into_owned()
+    });
     let last = text
         .lines()
         .map(|l| l.trim_end_matches('\r'))

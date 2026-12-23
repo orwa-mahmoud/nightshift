@@ -370,6 +370,10 @@
           "type": "boolean",
           "description": "Remove a Builder's worktree by itself once its item is ticked, its work reviewed, merged in every repository and checked, and nobody uses it. Branches, commits, receipts, reviews and votes stay, and so does a worktree that holds anything not committed. false keeps every Builder's worktree, also when the shift is archived; what prepare made is still torn down. Absent means true."
         },
+        "recordComputerUse": {
+          "type": "boolean",
+          "description": "Record what the shift uses of the computer while it works: the memory and processor of its own processes, the disk of its folder and worktrees, and its agents at work, sampled about every half minute into one small file that is filed with the shift. The shift's page in the app and ns computer-use show it. false records nothing. Absent means true."
+        },
         "commit": {
           "type": "boolean",
           "description": "Whether the agent commits its work. true commits it as the shift goes, and how many commits is the agent's to decide unless the punch-list contract says. false leaves every change uncommitted in the work tree for the person to review. Told to the agent as the Commit setting in force. Absent means true."
@@ -729,7 +733,7 @@
         "runtimeLogDays": {
           "type": "integer",
           "minimum": 0,
-          "description": "Expire the historical logs the agent's host writes outside any shift (today the log of scheduled starts) once they are this many whole days old. 0 keeps forever."
+          "description": "Expire the logs programs write once they are this many whole days old: the log of scheduled starts, and in each filed shift what its agents' programs printed, its event log and its watchman's log. 0 keeps forever."
         },
         "archiveDays": {
           "type": "integer",
@@ -1206,6 +1210,9 @@
                   "properties": {
                     "format": {
                       "type": "string",
+                      "enum": [
+                        "json-line"
+                      ],
                       "description": "How tokens are read. json-line reads the last JSON line of the agent's output."
                     },
                     "inputTokens": {

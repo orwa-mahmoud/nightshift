@@ -4,13 +4,15 @@ import { NAMESPACES } from "@core/constants";
 import { Anchor, Badge, Group, SimpleGrid, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { LabelBadges } from "@shared/labels/LabelBadges";
-import { Blocks, Inlines } from "@shared/markdown/Blocks";
-import { parseBlocks, parseInline } from "@shared/markdown/parse";
+import { Blocks } from "@shared/markdown/Blocks";
+import { InlineText } from "@shared/markdown/InlineText";
+import { parseBlocks } from "@shared/markdown/parse";
 import { recordLinks } from "@shared/records/paths";
 import { Fact, RecordPart } from "@shared/records/RecordPart";
 import type { ReactNode } from "react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { TakenBy } from "./TakenBy";
 
 export const STATE_COLOURS = { [DRAFT_STATES.open]: "blue", [DRAFT_STATES.planned]: "teal", [DRAFT_STATES.dropped]: "gray" } as const;
 
@@ -35,6 +37,9 @@ export const DraftBadges = ({ draft, labels, onPriority }: Readonly<{ draft: Dra
 /** The drafts that must be done before this one, by their titles, the finished ones left out. */
 export const waitsFor = (draft: Draft, drafts: readonly Draft[]): readonly Draft[] => drafts.filter((other) => other.state === DRAFT_STATES.open && draft.after.includes(other.id));
 
+/** What stands between the time a draft was dropped and the reason, as its file writes them. */
+const REASON_MARK = " — ";
+
 /** One draft whole: what it is, what it holds, what it waits for, where it came from and what took it up. */
 export const DraftView = ({ draft, drafts, labels, projectId, onOpen, onPriority, actions }: Readonly<{ draft: Draft; drafts: readonly Draft[]; labels: LabelsResponse; projectId: string; onOpen: (id: string) => void; onPriority?: ((key: string) => void) | undefined; actions: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.drafts);
@@ -42,13 +47,14 @@ export const DraftView = ({ draft, drafts, labels, projectId, onOpen, onPriority
   const links = useMemo(() => recordLinks(projectId, draft.path), [projectId, draft.path]);
   const blocks = useMemo(() => parseBlocks(draft.body), [draft.body]);
   const waits = waitsFor(draft, drafts);
+  const [droppedAt = "", ...why] = draft.closed.split(REASON_MARK);
   const next = drafts.filter((other) => other.state === DRAFT_STATES.open && other.after.includes(draft.id));
   const named = (list: readonly Draft[]) =>
     list.map((other, index) => (
       <span key={other.id}>
         {index > 0 && ", "}
         <Anchor component="button" type="button" size="sm" ta="start" onClick={() => { onOpen(other.id); }}>
-          {other.title}
+          <bdi>{other.title}</bdi>
         </Anchor>
       </span>
     ));
@@ -70,15 +76,15 @@ export const DraftView = ({ draft, drafts, labels, projectId, onOpen, onPriority
         {next.length > 0 && <Fact label={t("view.before")}>{named(next)}</Fact>}
         {draft.from !== "" && (
           <Fact label={t("view.from")}>
-            <Inlines inline={parseInline(draft.from)} context={links} />
+            <InlineText text={draft.from} context={links} />
           </Fact>
         )}
         {draft.plan !== "" && (
           <Fact label={t("view.plan")}>
-            <Inlines inline={parseInline(draft.plan)} context={links} />
+            <TakenBy projectId={projectId} draft={draft} />
           </Fact>
         )}
-        {draft.closed !== "" && <Fact label={t("view.closed")}>{draft.closed}</Fact>}
+        {draft.closed !== "" && <Fact label={t("view.closed")}>{[format.dateTime(droppedAt), ...why].join(REASON_MARK)}</Fact>}
       </SimpleGrid>
       {actions}
     </Stack>

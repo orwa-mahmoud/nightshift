@@ -44,14 +44,17 @@ const SHELLS: &[&str] = &[
 /// Interpreters whose inline script names paths.
 const INTERPRETERS: &[&str] = &["python", "python3", "node", "ruby", "perl", "php"];
 
-/// A `sed` operand that is the program, not a file.
-fn sed_program(w: &str) -> bool {
-    let first = w.chars().next();
-    let rest = w.len() > 1;
-    matches!(w, "}" | "d" | "p" | "q" | "n")
-        || matches!(first, Some('0'..='9' | '/' | '{'))
-        || (rest && matches!(first, Some('s' | 'y' | 'a' | 'c')))
+/// The paths one command acts on.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Touched {
+    /// Every path it writes, deletes, moves or replaces.
+    written: Vec<String>,
+    /// Of those, the ones it takes away with everything in them.
+    taken: Vec<String>,
 }
+
+/// The options of `sed` that take no value.
+const SED_FLAGS: &str = "nErsuz";
 
 /// The path-shaped pieces of an interpreter script: a word with a slash or backslash. A word
 /// with neither is prose.
@@ -107,10 +110,13 @@ struct Verb<'a> {
     mode: Mode,
     base: String,
     depth: usize,
-    out: &'a mut Vec<String>,
+    out: &'a mut Touched,
     next: Next,
     inplace: bool,
+    /// Whether the word that names the target, or the program of `sed`, was read.
     seen: bool,
+    /// The files `sed` reads, until an option says it writes them.
+    sed_files: Vec<String>,
 }
 
 impl Verb<'_> {
@@ -131,7 +137,7 @@ impl Verb<'_> {
             Mode::Other => match w {
                 "-c" | "-e" | "--command" | "-Command" | "--eval" => self.next = Next::Take,
                 t if t.starts_with('-') => {}
-                _ => self.out.push(w.to_owned()),
+                _ => self.out.written.push(w.to_owned()),
             },
         }
     }
@@ -146,30 +152,48 @@ impl Verb<'_> {
             t if t.starts_with('-') => {}
             _ => {
                 if !self.seen {
-                    self.out.push(w.to_owned());
+                    self.out.written.push(w.to_owned());
                     self.seen = true;
                 }
             }
         }
     }
 
-    /// A word of `sed`: with in-place editing on, every word that is not the program is a target.
+    /// A word of `sed`: the first plain word is the program, unless an option gave one, and with
+    /// in-place editing on every other is a target.
     fn sed_word(&mut self, w: &str) {
-        match w {
-            "-e" | "-f" | "--expression" | "--file" => self.next = Next::Skip,
-            t if t == "-i"
-                || t == "--in-place"
-                || t.starts_with("-i.")
-                || t.starts_with("--in-place=") =>
-            {
-                self.inplace = true;
+        if let Some(long) = w.strip_prefix("--") {
+            let (name, value) = long.split_once('=').unwrap_or((long, ""));
+            match name {
+                "in-place" => self.inplace = true,
+                "expression" | "file" => self.sed_script(value),
+                _ => {}
             }
-            t if t.starts_with('-') => {}
-            _ => {
-                if self.inplace && !sed_program(w) {
-                    self.out.push(w.to_owned());
-                }
+        } else if let Some(short) = w.strip_prefix('-') {
+            let rest = short.trim_start_matches(|c| SED_FLAGS.contains(c));
+            let mut rest = rest.chars();
+            match rest.next() {
+                // What follows in the word is the ending of the copy it keeps.
+                Some('i' | 'I') => self.inplace = true,
+                Some('e' | 'f') => self.sed_script(rest.as_str()),
+                _ => {}
             }
+        } else if self.seen {
+            self.sed_files.push(w.to_owned());
+        } else if !(w.is_empty() || w.starts_with('.') && !w.contains(['/', '\\'])) {
+            // An empty word, or one like `.bak`, is the ending the `-i` of macOS takes apart.
+            self.seen = true;
+        }
+        if self.inplace {
+            self.out.written.append(&mut self.sed_files);
+        }
+    }
+
+    /// An option gave the program: `value` of its own word, or the next word.
+    fn sed_script(&mut self, value: &str) {
+        self.seen = true;
+        if value.is_empty() {
+            self.next = Next::Skip;
         }
     }
 
@@ -183,7 +207,7 @@ impl Verb<'_> {
                 if self.base == "eval" {
                     write_targets_at(w, self.depth + 1, self.out);
                 } else {
-                    self.out.push(w.to_owned());
+                    self.out.written.push(w.to_owned());
                 }
             }
         }
@@ -192,8 +216,8 @@ impl Verb<'_> {
     fn take_value(&mut self, w: &str) {
         match self.mode {
             Mode::Shell => write_targets_at(w, self.depth + 1, self.out),
-            Mode::Other => self.out.extend(named_paths(w)),
-            _ => self.out.push(w.to_owned()),
+            Mode::Other => self.out.written.extend(named_paths(w)),
+            _ => self.out.written.push(w.to_owned()),
         }
     }
 
@@ -203,6 +227,7 @@ impl Verb<'_> {
             "--" => {}
             t if t.starts_with("--target-directory=") => {
                 self.out
+                    .written
                     .push(t.split_once('=').map_or("", |(_, v)| v).to_owned());
             }
             "--target-directory" | "-t" => {
@@ -219,7 +244,7 @@ impl Verb<'_> {
                 }
             }
             t if t.starts_with('-') => {}
-            _ => self.out.push(w.to_owned()),
+            _ => self.out.written.push(w.to_owned()),
         }
     }
 }
@@ -234,8 +259,39 @@ fn is_command_flag_cluster(t: &str) -> bool {
         && t.get(2..).is_some_and(|r| r.contains('c'))
 }
 
-/// The paths one simple command, given as its words, writes.
-fn command_targets(depth: usize, words: &[String], out: &mut Vec<String>) {
+/// The paths the verb `base` takes away with everything in them, of the words it is given: what
+/// `rm` deletes with its folders, and what `mv` moves to another place.
+fn taken_away(base: &str, words: &[String]) -> Vec<String> {
+    let option = |w: &String| w.starts_with('-');
+    let recursive = |w: &String| match base {
+        "rm" => w == "--recursive" || (option(w) && !w.starts_with("--") && w.contains(['r', 'R'])),
+        _ => w.to_ascii_lowercase().starts_with("-r"),
+    };
+    let into = words
+        .iter()
+        .position(|w| matches!(w.as_str(), "-t" | "--target-directory"))
+        .map(|at| at + 1);
+    let mut plain: Vec<String> = words
+        .iter()
+        .enumerate()
+        .filter(|(at, w)| !option(w) && Some(*at) != into)
+        .map(|(_, w)| w.clone())
+        .collect();
+    match base {
+        "rm" | "Remove-Item" if words.iter().any(recursive) => plain,
+        "mv" | "Move-Item" | "Rename-Item" => {
+            // The last word is where the others go, unless an option says so.
+            if into.is_none() && !words.iter().any(|w| w.starts_with("--target-directory=")) {
+                plain.pop();
+            }
+            plain
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// The paths one simple command, given as its words, acts on.
+fn command_targets(depth: usize, words: &[String], out: &mut Touched) {
     let assignment = |w: &&String| {
         w.chars()
             .next()
@@ -254,13 +310,14 @@ fn command_targets(depth: usize, words: &[String], out: &mut Vec<String>) {
     if i + 1 == words.len() {
         // A lone word that is no writing verb is the target a file tool names.
         if mode.is_none() {
-            out.push(verb.clone());
+            out.written.push(verb.clone());
         }
         return;
     }
     let Some(mode) = mode else {
         return;
     };
+    out.taken.extend(taken_away(&base, &words[i + 1..]));
     let mut reader = Verb {
         mode,
         base,
@@ -269,6 +326,7 @@ fn command_targets(depth: usize, words: &[String], out: &mut Vec<String>) {
         next: Next::Word,
         inplace: false,
         seen: false,
+        sed_files: Vec::new(),
     };
     for w in &words[i + 1..] {
         reader.word(w);
@@ -279,7 +337,7 @@ fn command_targets(depth: usize, words: &[String], out: &mut Vec<String>) {
 /// redirection's operand to drop (`2`), or an ordinary word (`0`).
 struct Scan<'a> {
     depth: usize,
-    out: &'a mut Vec<String>,
+    out: &'a mut Touched,
     words: Vec<String>,
     tok: String,
     redir: u8,
@@ -292,7 +350,7 @@ impl Scan<'_> {
         }
         let tok = std::mem::take(&mut self.tok);
         match self.redir {
-            1 => self.out.push(tok),
+            1 => self.out.written.push(tok),
             2 => {}
             _ => self.words.push(tok),
         }
@@ -312,7 +370,7 @@ fn fd_word(t: &str) -> bool {
 
 /// From index `i`, read a `$(...)` body whose opening was consumed, and read it as a command.
 /// Returns where the scan resumes.
-fn take_substitution(s: &[char], mut i: usize, depth: usize, out: &mut Vec<String>) -> usize {
+fn take_substitution(s: &[char], mut i: usize, depth: usize, out: &mut Touched) -> usize {
     let (mut nest, mut quote, mut inner) = (1_usize, None::<char>, String::new());
     while i < s.len() && nest > 0 {
         let c = s[i];
@@ -357,7 +415,7 @@ fn quoted_in_substitution(s: &[char], i: usize, q: char, inner: &mut String) -> 
 }
 
 /// From index `i`, read a backtick body whose opening was consumed, and read it as a command.
-fn take_backtick(s: &[char], mut i: usize, depth: usize, out: &mut Vec<String>) -> usize {
+fn take_backtick(s: &[char], mut i: usize, depth: usize, out: &mut Touched) -> usize {
     let mut inner = String::new();
     while i < s.len() {
         let c = s[i];
@@ -431,17 +489,18 @@ const PATCH_HEADS: [&str; 4] = [
     "*** Move to: ",
 ];
 
-/// The write targets of `input` read at `depth`.
-fn write_targets_at(input: &str, depth: usize, out: &mut Vec<String>) {
+/// The paths `input`, read at `depth`, acts on.
+fn write_targets_at(input: &str, depth: usize, out: &mut Touched) {
     if depth >= MAX_DEPTH {
-        out.extend(named_paths(input));
+        out.written.extend(named_paths(input));
         return;
     }
     if input.is_empty() {
         return;
     }
     if PATCH_HEADS.iter().any(|h| input.starts_with(h)) {
-        out.push(input.split_once(": ").map_or("", |(_, p)| p).to_owned());
+        out.written
+            .push(input.split_once(": ").map_or("", |(_, p)| p).to_owned());
         return;
     }
     let reduced: Vec<char> = crate::hardhat_heredoc::reduce_data_heredocs(input)
@@ -568,19 +627,27 @@ fn needs_scan(cmd: &str) -> bool {
     })
 }
 
-/// One path per entry that this command writes, deletes, moves or replaces. A file tool passes a
-/// bare path, and that path is the target.
-#[must_use]
-pub fn command_write_targets(cmd: &str) -> Vec<String> {
-    let mut out = Vec::new();
+/// The paths `cmd` acts on. A file tool passes a bare path, and that path is one it writes.
+fn touched(cmd: &str) -> Touched {
+    let mut out = Touched::default();
     if needs_scan(cmd) {
         write_targets_at(cmd, 0, &mut out);
-        return out;
-    }
-    if !cmd.is_empty() && !cmd.chars().any(char::is_whitespace) {
-        out.push(cmd.to_owned());
+    } else if !cmd.is_empty() && !cmd.chars().any(char::is_whitespace) {
+        out.written.push(cmd.to_owned());
     }
     out
+}
+
+/// One path per entry that this command writes, deletes, moves or replaces.
+#[must_use]
+pub fn command_write_targets(cmd: &str) -> Vec<String> {
+    touched(cmd).written
+}
+
+/// One path or pattern per entry that this command deletes with its folders, or moves away.
+#[must_use]
+pub fn command_taken(cmd: &str) -> Vec<String> {
+    touched(cmd).taken
 }
 
 #[cfg(test)]
@@ -598,11 +665,26 @@ mod tests {
         assert_eq!(targets("rm -f a b"), ["a", "b"]);
         assert_eq!(targets("cp -t dest src"), ["dest", "src"]);
         assert_eq!(targets("sed -i 's/a/b/' f.txt"), ["f.txt"]);
+        assert_eq!(targets("sed -I '' 's/a/b/' f.txt"), ["f.txt"]);
         assert_eq!(targets("sed 's/a/b/' f.txt"), Vec::<String>::new());
         assert_eq!(targets("bash -c 'rm x'"), ["x"]);
         assert_eq!(targets("echo $(touch y)"), ["y", "echo"]);
         assert_eq!(targets("git commit -m 'deadline'"), Vec::<String>::new());
         assert_eq!(targets("notes.md"), ["notes.md"]);
         assert_eq!(targets("ls -la"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn what_a_command_takes_away_is_told_from_what_it_writes() {
+        let none = Vec::<String>::new();
+        assert_eq!(command_taken("rm -rf a 'b c'"), ["a", "b c"]);
+        assert_eq!(command_taken("rm -f a"), none);
+        assert_eq!(command_taken("rm --force a"), none);
+        assert_eq!(command_taken("mv -v a b dest"), ["a", "b"]);
+        assert_eq!(command_taken("mv -t dest a"), ["a"]);
+        assert_eq!(command_taken("bash -c 'cd x && rm -r *'"), ["*"]);
+        assert_eq!(command_taken("Remove-Item -Recurse -Force a"), ["a"]);
+        assert_eq!(command_taken("Remove-Item -Force a"), none);
+        assert_eq!(command_taken("cp -r a b"), none);
     }
 }

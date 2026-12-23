@@ -13,7 +13,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "start-shift: --host must name a host in hosts/: antigravity claude codex cursor \n"
+    "text": "start-shift: there is no agent named nobody; agents: antigravity, claude, codex, cursor\n"
   },
   "code": 2,
   "changes": []

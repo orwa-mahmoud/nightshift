@@ -2,7 +2,7 @@
 
 use nightshift_infra::plans::{start_with, Picks, Source};
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
 
 const USAGE: &str = include_str!("../../usage/plan-new.txt");
 
@@ -42,7 +42,7 @@ pub fn run(args: &[String]) -> u8 {
             0
         }
         Err((code, message)) => {
-            eprintln!("{message}");
+            eprintln!("refuse plan-new {message}");
             code
         }
     }
@@ -127,19 +127,10 @@ fn source<'a>(name: &'a str, from_run: &'a str, from_set: bool) -> Result<Source
 
 /// The site of the workspace at `project`, which must hold a real records folder.
 fn site(project: &str) -> Result<Site, u8> {
-    let Ok(workspace) = workspace_root(std::path::Path::new(project)) else {
-        return Err(fail(&format!("no workspace at {project}"), 1));
-    };
-    let no_state = || {
-        fail(
-            &format!(
-                "no .nightshift/ at {} — run Setup first",
-                workspace.display()
-            ),
-            1,
-        )
-    };
-    let ns = workspace.join(nightshift_domain::layout::STATE_FOLDER);
+    let workspace =
+        workspace_root(std::path::Path::new(project)).map_err(|e| fail(&e.to_string(), 1))?;
+    let no_state = || fail(&format!("{} — run Setup first", no_records(&workspace)), 1);
+    let ns = records_folder(&workspace);
     if !ns.is_dir() || std::fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err(no_state());
     }

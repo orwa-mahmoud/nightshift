@@ -147,20 +147,14 @@ pub fn run(args: &[String]) -> u8 {
         Ok(site) => site,
         Err(e) => return fail(&format!("{e}"), 1),
     };
-    let Some(plan) = plans::find(&site, asked.plan.trim()) else {
-        let all: Vec<String> = plans::waiting(&site).into_iter().map(|w| w.key).collect();
-        let named = if all.is_empty() {
-            "none".to_owned()
-        } else {
-            all.join(", ")
-        };
-        return fail(
-            &format!(
-                "there is no waiting plan {}; plans: {named}. A shift at work changes with ns set-rule and ns extend",
-                asked.plan.trim()
-            ),
-            2,
-        );
+    let plan = match plans::named(&site, asked.plan.trim()) {
+        Ok(plan) => plan,
+        Err(why) => {
+            return fail(
+                &format!("{why}. A shift at work changes with ns set-rule and ns extend"),
+                2,
+            )
+        }
     };
     let (set, off) = match choices(&asked.said) {
         Ok(found) => found,

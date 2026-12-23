@@ -6,14 +6,16 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
+use nightshift_infra::catalog;
 use nightshift_infra::profile;
 use nightshift_infra::rule_change::{self, Scope};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 
-use super::catalogs::CatalogsError;
+use super::catalogs::{is_projects, CatalogsError};
+use super::contract::value;
 use super::plans::IN_THE_APP;
-use super::projects;
+use super::{plugin, projects};
 
 fn site(project: &Path) -> Result<Site, CatalogsError> {
     let workspace = workspace_root(project).map_err(|_| CatalogsError::NotFound)?;
@@ -33,28 +35,44 @@ fn chosen(site: &Site) -> Result<Option<String>, CatalogsError> {
         .map(str::to_owned))
 }
 
-/// Every ready project with the profile its rules choose, `null` for none.
+/// The keys at which the project's own folders answer for a profile, whatever the person or
+/// Nightshift keeps there.
+fn own(plugin: &Path, site: &Site) -> Vec<String> {
+    catalog::survey(plugin, Some(site), profile::PROFILES)
+        .tree
+        .entries
+        .into_iter()
+        .filter(|e| is_projects(&e.source))
+        .map(|e| e.key)
+        .collect()
+}
+
+/// Every ready project with the profile its rules choose, `null` for none, and the profiles its
+/// own catalog holds.
 ///
 /// # Errors
-/// The project list cannot be read.
+/// No plugin copy is installed, or the project list cannot be read.
 pub fn uses() -> Result<Value, CatalogsError> {
+    let installed = plugin::found().map_err(CatalogsError::NoCopy)?;
     let (_, all) = projects::list().map_err(CatalogsError::Unreadable)?;
     let mut out = Vec::new();
     for p in all
         .into_iter()
         .filter(|p| p.state == projects::State::Ready)
     {
-        let profile = match site(Path::new(&p.path)).and_then(|s| chosen(&s)) {
-            Ok(profile) => profile,
+        let read =
+            site(Path::new(&p.path)).and_then(|s| Ok((chosen(&s)?, own(&installed.root, &s))));
+        let (profile, own) = match read {
+            Ok(read) => read,
             Err(e) => {
                 eprintln!(
                     "ns ui: the profile of the project {} at {} could not be read: {e:?}",
                     p.id, p.path
                 );
-                None
+                (None, Vec::new())
             }
         };
-        out.push(json!({ "id": p.id, "name": p.name, "profile": profile }));
+        out.push(json!({ "id": p.id, "name": p.name, "profile": profile, "own": own }));
     }
     Ok(json!({ "projects": out }))
 }
@@ -64,7 +82,7 @@ pub fn uses() -> Result<Value, CatalogsError> {
 /// the profiles catalog does not hold is refused with the keys it holds.
 ///
 /// # Errors
-/// The request is not one, the profile is not in the catalog, or the rules cannot be written.
+/// The request is not one, the profile is not in the catalog, or the rules refuse the change.
 pub fn choose(project: &Path, body: &Value) -> Result<Value, CatalogsError> {
     let site = site(project)?;
     let wanted = match body.get("profile") {
@@ -86,6 +104,9 @@ pub fn choose(project: &Path, body: &Value) -> Result<Value, CatalogsError> {
         Scope::Project,
         IN_THE_APP,
     )
-    .map_err(CatalogsError::Invalid)?;
+    .map_err(|detail| CatalogsError::Refused {
+        reason: value("CATALOG_REFUSALS", "refused").to_owned(),
+        detail,
+    })?;
     Ok(json!({ "profile": chosen(&site)? }))
 }

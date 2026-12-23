@@ -1,4 +1,6 @@
 import type { CleanHistoryEntry, CleanPass, LeftWorktree } from "@contracts/health";
+import { inOwnOrder, leftToRight } from "@core/direction";
+import { formatSpan } from "@core/span";
 import type { ProjectsResponse } from "@contracts/projects";
 import type { ShiftsResponse } from "@contracts/shifts";
 import { AGENT_ROLES } from "@contracts/shifts";
@@ -19,9 +21,9 @@ const KB = 1000;
 const PREVIEW: CleanPass = {
   candidates: [
     { path: `${ROOT}/.nightshift/shifts/night/run/.shift-pulse`, key: "shiftPulse", bytes: 2 * KB, reason: "its run finished", depends: ["runDir"] },
-    { path: "/tmp/ns-provision-7/scratch", key: "provisionScratch", bytes: KB, reason: "no provisioning transaction is open", depends: [] },
+    { path: "/tmp/ns-provision-7/scratch", key: "provisionScratch", bytes: KB, reason: "no provisioning transaction is open", why: "noInstall", depends: [] },
   ],
-  skipped: [{ path: `${ROOT}/.nightshift/shifts/day/run/.lease`, key: "lease", reason: "its run is working" }],
+  skipped: [{ path: `${ROOT}/.nightshift/shifts/day/run/.lease`, key: "lease", reason: "your settings keep disposable files for 14 days", why: "young", keepDays: 14 }],
   worktrees: [{ path: `${ROOT}/.nightshift/worktrees/ab12`, branch: "night/item-3", changes: 4 }],
   protected: { files: 12, kinds: 5 },
 };
@@ -39,11 +41,13 @@ const WORKTREES: LeftWorktree[] = [
 ];
 
 const HISTORY: CleanHistoryEntry[] = [
-  { shift: "night", at: "2026-12-13 04:10", text: "cleaner: removed 1 leftover (2.0 KB)" },
-  { shift: "day", at: "2026-12-12 22:00", text: "cleaner: removed 3 leftovers (9.1 KB)" },
+  { shift: "night", at: "2026-12-13 04:10", text: "cleaner: removed 1 leftover(s), reclaimed 2000 bytes, skipped 1, failed 2", did: { removed: true, files: 1, bytes: 2 * KB, changed: 1, failed: 2 } },
+  { shift: "day", at: "2026-12-12 22:00", text: "cleaner: would remove 3 leftover(s), 9000 bytes; nothing was changed", did: { removed: false, files: 3, bytes: 9 * KB, changed: 0, failed: 0 } },
+  // A shift that is not on the list any more, and a line an older core sends without its numbers.
+  { shift: "filed-since", at: "2026-12-11 21:00", text: "cleaner: removed 3 leftovers (9.1 KB)" },
 ];
 
-const PROJECTS: ProjectsResponse = { listPath: "/home/projects.md", projects: [{ id: "p1", name: "harbor", path: ROOT, state: "ready" }] };
+const PROJECTS: ProjectsResponse = { listPath: "/home/projects.md", projects: [{ id: "p1", name: "harbor", path: ROOT, records: ".nightshift", state: "ready" }] };
 const SHIFTS: ShiftsResponse = { projectId: "p1", shifts: [emptyShift("night"), emptyShift("day"), emptyShift("night-helper", { role: AGENT_ROLES.builder })] };
 
 let posts: { url: string; body: unknown }[];
@@ -109,10 +113,12 @@ describe("Maintenance", () => {
     expect(pulse.getByText("its run finished")).toBeInTheDocument();
     expect(pulse.getByText("Made from: runDir")).toBeInTheDocument();
     // Outside the project, the path is shown whole.
-    expect(within(candidates[1] ?? document.body).getByText("/tmp/ns-provision-7/scratch")).toBeInTheDocument();
+    const scratch = within(candidates[1] ?? document.body);
+    expect(scratch.getByText("/tmp/ns-provision-7/scratch")).toBeInTheDocument();
+    expect(scratch.getByText("No installation is under way.")).toBeInTheDocument();
     const skip = within(screen.getByTestId("clean-skip"));
     expect(skip.getByText(".nightshift/shifts/day/run/.lease")).toBeInTheDocument();
-    expect(skip.getByText("its run is working")).toBeInTheDocument();
+    expect(skip.getByText("Your settings keep temporary files for 14 days.")).toBeInTheDocument();
     expect(screen.getByTestId("clean-protected")).toHaveTextContent("12 files of 5 kinds are protected");
   });
 
@@ -125,9 +131,13 @@ describe("Maintenance", () => {
     expect(other.queryByRole("button", { name: "Remove" })).toBeNull();
     await userEvent.click(within(merged ?? document.body).getByRole("button", { name: "Remove" }));
     expect(posts).toEqual([]);
-    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove" }));
+    const asked = within(await screen.findByRole("dialog"));
+    expect(asked.getByText(".nightshift/worktrees/ab12")).toBeInTheDocument();
+    expect(asked.getByText("night/item-3")).toBeInTheDocument();
+    await userEvent.click(asked.getByRole("button", { name: "Remove" }));
     await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/worktrees-left", body: { path: `${ROOT}/.nightshift/worktrees/ab12` } }]); });
     await waitFor(() => { expect(screen.getAllByTestId("left-worktree")).toHaveLength(1); });
+    expect(screen.getByTestId("worktree-removed")).toHaveTextContent("night/item-3");
   });
 
   it("previews one shift picked from the project's shifts", async () => {
@@ -147,7 +157,7 @@ describe("Maintenance", () => {
     await userEvent.click(screen.getByRole("combobox", { name: "Shifts" }));
     await userEvent.click(await screen.findByRole("option", { name: "night" }));
     await waitFor(() => { expect(previews).toContain("/api/projects/p1/maintenance/clean?shift=night"); });
-    await userEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove them" }));
     const confirm = await screen.findByRole("dialog", { name: "Remove 2 leftovers (3 kB)?" });
     expect(posts).toEqual([]);
     await userEvent.click(within(confirm).getByRole("button", { name: "Remove them" }));
@@ -164,15 +174,19 @@ describe("Maintenance", () => {
   it("removes nothing when the person cancels", async () => {
     start();
     await screen.findAllByTestId("clean-candidate");
-    await userEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove them" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel" }));
     expect(posts).toEqual([]);
   });
 
-  it("lists past passes newest first, as the shift logs wrote them", async () => {
+  it("lists past passes newest first, saying what each did, or as the shift log wrote one it cannot word", async () => {
     start();
     const rows = await screen.findAllByTestId("clean-history");
-    expect(rows.map((row) => row.textContent)).toEqual(["2026-12-13 04:10 · Shift night · cleaner: removed 1 leftover (2.0 KB)", "2026-12-12 22:00 · Shift day · cleaner: removed 3 leftovers (9.1 KB)"]);
+    expect(rows.map((row) => row.textContent)).toEqual([
+      `${formatSpan("en", "2026-12-13 04:10")} · Shift ${inOwnOrder("night")} · Removed 1 leftover, 2 kB. 1 was left because it changed after the preview. Could not be removed: 2.`,
+      `${formatSpan("en", "2026-12-12 22:00")} · Shift ${inOwnOrder("day")} · Looked only. Could be removed: 3, 9 kB.`,
+      `${formatSpan("en", "2026-12-11 21:00")} · Shift ${leftToRight("filed-since")} · cleaner: removed 3 leftovers (9.1 KB)`,
+    ]);
   });
 
   it("holds an agent's cleanup for the person's approval, and previews for it without asking", async () => {

@@ -10,6 +10,9 @@ use nightshift_infra::workspace::workspace_root;
 
 const USAGE: &str = include_str!("../../usage/snag.txt");
 
+/// What can be done with the open findings.
+const ACTIONS: [&str; 3] = ["list", "close", "draft"];
+
 #[derive(Default)]
 struct Args {
     action: String,
@@ -31,7 +34,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
                 match flag {
                     "--project" => a.project = Some(value.into()),
                     "--as" => value.clone_into(&mut a.disposition),
-                    _ => a.note = value.split_whitespace().collect::<Vec<_>>().join(" "),
+                    _ => a.note = nightshift_domain::line_ends::one_line(value),
                 }
             }
             w if w.starts_with("--") => return Err(format!("unknown argument: {w}")),
@@ -44,8 +47,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
     match a.action.as_str() {
         "close" | "draft" if a.id.is_empty() => return Err("an id is required".to_owned()),
         "list" | "close" | "draft" => {}
-        "" => return Err("name what to do: list, close or draft".to_owned()),
-        other => return Err(format!("unknown action: {other}")),
+        "" => return Err(format!("name what to do: {}", ACTIONS.join(", "))),
+        other => return Err(super::no_action(other, &ACTIONS)),
     }
     if close && !DISPOSITIONS.contains(&a.disposition.as_str()) {
         return Err(format!("close needs --as {}", DISPOSITIONS.join("|")));
@@ -104,7 +107,7 @@ fn act(site: &Site, a: &Args) -> Result<String, String> {
 /// `ns snag`.
 pub fn run(args: &[String]) -> u8 {
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        print!("{USAGE}");
+        print!("{}", super::help(USAGE));
         return 2;
     }
     let a = match parse(args) {
@@ -115,13 +118,19 @@ pub fn run(args: &[String]) -> u8 {
         }
     };
     let project = a.project.clone().unwrap_or_else(super::host_project);
-    let site = workspace_root(&project)
+    let workspace = match workspace_root(&project) {
+        Ok(root) => root,
+        Err(e) => {
+            let (what, repair) = super::unusable(&e);
+            return super::refuse(&what, Some(&repair));
+        }
+    };
+    let site = Site::open(&workspace, None)
         .ok()
-        .and_then(|w| Site::open(&w, None).ok())
         .filter(|s| s.state().root().is_dir());
     let Some(site) = site else {
         return super::refuse(
-            &format!("no workspace at {}", project.display()),
+            &format!("workspace no workspace at {}", project.display()),
             Some("run Setup in the project first"),
         );
     };
@@ -130,6 +139,9 @@ pub fn run(args: &[String]) -> u8 {
             print!("{said}");
             0
         }
-        Err(why) => super::refuse(&why, Some("ns snag list prints the open ones")),
+        Err(why) => super::refuse(
+            &format!("snag {why}"),
+            Some("ns snag list prints the open ones"),
+        ),
     }
 }

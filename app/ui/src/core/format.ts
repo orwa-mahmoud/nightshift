@@ -1,6 +1,9 @@
-import { MINUTE_MS } from "./time";
+import { MINUTE_MS, SECOND_MS } from "./time";
 /** Dates, numbers and durations in the active language, always with the digits 0–9. */
 const LATIN_DIGITS = { numberingSystem: "latn" } as const;
+
+/** What the language writes between the thousands of a number, such as the comma in 12,000. */
+export const thousandsMark = (language: string): string => new Intl.NumberFormat(language, LATIN_DIGITS).formatToParts(10_000).find((part) => part.type === "group")?.value ?? "";
 
 export const formatNumber = (language: string, value: number, options: Intl.NumberFormatOptions = {}): string =>
   new Intl.NumberFormat(language, { ...options, ...LATIN_DIGITS }).format(value);
@@ -13,13 +16,20 @@ export const parseRecordTime = (value: string): Date => {
   return new Date(day === undefined || time === undefined || offset === undefined ? value : `${day}T${time}${offset}`);
 };
 
-/** A day and time, on the reader's clock or on `timeZone`'s. */
-export const formatDateTime = (language: string, value: Date | string, timeZone?: string): string =>
-  new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short", ...(timeZone === undefined ? {} : { timeZone }), ...LATIN_DIGITS }).format(typeof value === "string" ? parseRecordTime(value) : value);
-
 /** A calendar date written as YYYY-MM-DD, such as Dec 11, 2026; it names a day, not an instant, so no time zone moves it. */
 export const formatCalendarDate = (language: string, value: string): string =>
   new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC", ...LATIN_DIGITS }).format(new Date(`${value}T00:00:00Z`));
+
+const DATE_ALONE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A day and time, on the reader's clock or on `timeZone`'s; the day alone when that is all that was recorded. */
+export const formatDateTime = (language: string, value: Date | string, timeZone?: string): string => {
+  if (typeof value === "string" && DATE_ALONE.test(value.trim())) return formatCalendarDate(language, value.trim());
+  const at = typeof value === "string" ? parseRecordTime(value) : value;
+  // A time written by hand that names no instant reads as it was written.
+  if (typeof value === "string" && Number.isNaN(at.getTime())) return value;
+  return new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short", ...(timeZone === undefined ? {} : { timeZone }), ...LATIN_DIGITS }).format(at);
+};
 
 /** A day as a heading reads it, such as Thursday, Dec 11, 2026. */
 export const formatDay = (language: string, value: Date | string): string =>
@@ -44,13 +54,14 @@ export const formatDateRange = (language: string, start: Date | string, end: Dat
 
 const HOUR_MINUTES = 60;
 
-/** A duration as hours and minutes, in the language's own unit words, or its shortest signs for them. */
+/** A duration as hours and minutes, and as seconds within its first minute, in the language's own unit words, or its shortest signs for them. */
 export const formatDuration = (language: string, milliseconds: number, unitDisplay: "short" | "narrow" = "short"): string => {
+  const unit = (value: number, name: "hour" | "minute" | "second") =>
+    formatNumber(language, value, { style: "unit", unit: name, unitDisplay });
+  if (milliseconds > 0 && milliseconds < MINUTE_MS) return unit(Math.floor(milliseconds / SECOND_MS), "second");
   const totalMinutes = Math.round(milliseconds / MINUTE_MS);
   const hours = Math.floor(totalMinutes / HOUR_MINUTES);
   const minutes = totalMinutes % HOUR_MINUTES;
-  const unit = (value: number, name: "hour" | "minute") =>
-    formatNumber(language, value, { style: "unit", unit: name, unitDisplay });
   return hours > 0 ? `${unit(hours, "hour")} ${unit(minutes, "minute")}` : unit(minutes, "minute");
 };
 
@@ -58,12 +69,21 @@ export const formatDuration = (language: string, milliseconds: number, unitDispl
 export const BYTES_IN = { byte: 1, kilobyte: 1000, megabyte: 1000 ** 2, gigabyte: 1000 ** 3, terabyte: 1000 ** 4 } as const;
 
 /** Those units, smallest first. */
-const BYTE_UNITS = (Object.entries(BYTES_IN) as [keyof typeof BYTES_IN, number][]).map(([unit, bytes]) => ({ unit, bytes }));
+const BYTE_UNITS = Object.keys(BYTES_IN) as (keyof typeof BYTES_IN)[];
+
+/** How many of a unit make the next one: a thousand for what is stored, and 1024 for memory, as computers count their own. */
+const UNIT_STEPS = { stored: BYTES_IN.kilobyte, memory: 1024 } as const;
+
+const formatSize = (language: string, bytes: number, step: number): string => {
+  const power = Math.max(0, BYTE_UNITS.findLastIndex((_unit, index) => step ** index <= Math.abs(bytes)));
+  const unit = BYTE_UNITS[power] ?? "byte";
+  // A count of single bytes takes the unit's word, which the language puts in the plural; larger units keep their short symbol.
+  const display = unit === "byte" ? "long" : "short";
+  return formatNumber(language, bytes / step ** power, { style: "unit", unit, unitDisplay: display, maximumFractionDigits: 1 });
+};
 
 /** A size in bytes in the largest unit it fills, such as 2.4 MB, in the language's own unit words. */
-export const formatBytes = (language: string, bytes: number): string => {
-  const fitting = BYTE_UNITS.findLast((entry) => entry.bytes <= Math.abs(bytes)) ?? { unit: "byte", bytes: BYTES_IN.byte };
-  // A count of single bytes takes the unit's word, which the language puts in the plural; larger units keep their short symbol.
-  const display = fitting.unit === "byte" ? "long" : "short";
-  return formatNumber(language, bytes / fitting.bytes, { style: "unit", unit: fitting.unit, unitDisplay: display, maximumFractionDigits: 1 });
-};
+export const formatBytes = (language: string, bytes: number): string => formatSize(language, bytes, UNIT_STEPS.stored);
+
+/** An amount of memory in the largest unit it fills, so a computer sold with 16 GB reads as 16 GB. */
+export const formatMemory = (language: string, bytes: number): string => formatSize(language, bytes, UNIT_STEPS.memory);

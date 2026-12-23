@@ -4,11 +4,12 @@
 use nightshift_domain::migrate::{carried, ordered_homes, relative, resolve, Whole};
 use nightshift_domain::punch::digest_bytes;
 
+use super::old_lists::{List, NewFiles};
 use super::place::{is_evidence, samples};
 use super::steps::{Line, Step};
 use super::{
     before, fs, inside_of, is_md, kind, walk, BTreeMap, BTreeSet, Change, Links, Moves, Path, Plan,
-    Record, StateKind,
+    Record, StateKind, LAYOUT_3_SHIFTS_FOLDER,
 };
 
 /// The keys of the records whose plain-text paths are carried too.
@@ -102,6 +103,16 @@ impl Plan<'_> {
         if own != dir {
             olds.push(own);
         }
+        // Layout 3 kept a filed shift one folder deeper, under the name of its archive folder.
+        if let Some(rest) = inside_of(now, &self.archive_root()) {
+            if let Some((shift, own)) = rest.trim_start_matches('/').split_once('/') {
+                let deeper = format!(
+                    "{}/{shift}/{LAYOUT_3_SHIFTS_FOLDER}/{shift}/{own}",
+                    self.archive_root()
+                );
+                olds.extend(deeper.rsplit_once('/').map(|(d, _)| d.to_owned()));
+            }
+        }
         for key in self.keys() {
             let Some(inside) = self.cur(&key).and_then(|cur| inside_of(now, &cur)) else {
                 continue;
@@ -124,8 +135,18 @@ impl Plan<'_> {
     /// `line` records of `out`, and each link, plain-text path of a live shift's own lists and
     /// symbolic link that names a place the moves of `map` empty. Evidence, and a project saved in
     /// a record, stay as they were found, and are named when a link of theirs no longer opens.
-    /// `home` is the project's folder as a punch list writes it.
-    pub(super) fn rewrites(&self, map: &Moves, home: &str, out: &mut Vec<Record>) -> Vec<Step> {
+    /// `home` is the project's folder as a punch list writes it. A filed shift's list that holds
+    /// decisions as entries becomes their page, and `new` holds their files.
+    ///
+    /// # Errors
+    /// The records of a shift such a list belongs to cannot be read.
+    pub(super) fn rewrites(
+        &self,
+        map: &Moves,
+        home: &str,
+        new: &mut NewFiles,
+        out: &mut Vec<Record>,
+    ) -> Result<Vec<Step>, String> {
         let landing = self.landing(map, out);
         let archive = self.archive_root();
         // A link to a copy that stays follows the record at the current place, the one in use.
@@ -168,7 +189,14 @@ impl Plan<'_> {
                 }
                 continue;
             }
-            steps.extend(edit(&now, &text, &written));
+            let list = List {
+                rel,
+                now: &now,
+                text: &text,
+                linked: &written,
+            };
+            let page = self.old_list(&list, &landing.files, new, out)?;
+            steps.extend(page.or_else(|| edit(&now, &text, &written)));
             out.extend(changes.into_iter().map(|c| match c {
                 Change::Plain(a, b) => Record::Path(now.clone(), a, b),
                 Change::Link(a, b) => Record::Link(now.clone(), a, b),
@@ -182,7 +210,7 @@ impl Plan<'_> {
             steps.extend(edit(&now, &text, &with_lines(&text, &named)));
         }
         steps.extend(self.points(&landing, &archive, out));
-        steps
+        Ok(steps)
     }
 
     /// The text of the Markdown file at `rel`, which the moves take to `now`, with its links
@@ -245,18 +273,18 @@ impl Plan<'_> {
         homes
     }
 
-    /// The project's folder as Start writes it in a punch list: `.` in one Git shares, where each
-    /// clone is somewhere else, else its place on the disk.
+    /// The project's folder as [`written_home`](crate::archive::written_home) gives it for a punch
+    /// list, an unfinished apply's hold aside.
     ///
     /// # Errors
     /// Git cannot say what it shares.
     pub(super) fn written_home(&self) -> Result<String, String> {
-        let receipts: Vec<String> = self
+        let lists: Vec<String> = self
             .shift_folders()
             .iter()
-            .map(|f| format!("{f}/receipts/receipt.md"))
+            .map(|f| format!("{f}/punch-list.md"))
             .collect();
-        Ok(if self.shares(&receipts)? {
+        Ok(if self.shares(&lists)? {
             ".".to_owned()
         } else {
             self.site.workspace().display().to_string()

@@ -1,20 +1,28 @@
 import type { SkillSource, SkillsResponse, SkillSummary } from "@contracts/skills";
 import { SKILL_SOURCE_KINDS, SKILL_SOURCE_STATES } from "@contracts/skills";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Group, Stack, Text, TextInput } from "@mantine/core";
+import { Badge, Box, Button, Group, Stack, Text, TextInput } from "@mantine/core";
+import { FolderDialog } from "@shared/folders/FolderDialog";
+import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import { Dialog } from "@shared/ui/Dialog";
+import { FindField, isFound } from "@shared/ui/FindField";
 import { addSkillLibrary, refreshSkills, removeSkillLibrary, useSkills } from "@shared/skills/api";
+import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
+import { useUnsaved } from "@shared/ui/use-unsaved";
 import { IconPlus } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSourceName } from "@shared/skills/choices";
 import { type SkillEditing, SkillForm } from "./SkillForm";
 import { useCall } from "./use-call";
 import { useSkillActions } from "./use-skill-actions";
+
+/** A path from the root of the disk, as macOS, Linux or Windows writes one, or from the person's home. */
+const FULL_PATH = /^(\/|~(?:\/|$)|[A-Za-z]:[\\/]|\\\\)/;
 
 const STATE_COLORS = { [SKILL_SOURCE_STATES.ready]: "teal", [SKILL_SOURCE_STATES.missing]: "orange", [SKILL_SOURCE_STATES.unreadable]: "red" } as const;
 
@@ -22,7 +30,7 @@ const STATE_COLORS = { [SKILL_SOURCE_STATES.ready]: "teal", [SKILL_SOURCE_STATES
 const SourceRow = ({ source, onForget, busy }: Readonly<{ source: SkillSource; onForget: () => void; busy: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.characters);
   const sourceName = useSourceName();
-  const name = sourceName(source, source.id);
+  const name = sourceName(source);
   return (
     <Group justify="space-between" wrap="nowrap" align="flex-start" data-testid="skill-source" data-source={source.id} data-state={source.state}>
       <Stack gap={0} style={{ minInlineSize: 0 }}>
@@ -34,52 +42,90 @@ const SourceRow = ({ source, onForget, busy }: Readonly<{ source: SkillSource; o
             {t(`skills.states.${source.state}`)}
           </Badge>
         </Group>
-        <Text size="xs" c="dimmed" dir="ltr" truncate>
-          {source.path}
-        </Text>
-        {source.problem !== null && (
-          <Text size="xs" c="orange" dir="ltr">
+        {source.kind === SKILL_SOURCE_KINDS.library && <PathText path={source.path} size="xs" c="dimmed" />}
+        {source.state !== SKILL_SOURCE_STATES.ready && (
+          <Text size="xs" c="orange">
+            {t(`skills.stateHints.${source.state}`)}
+          </Text>
+        )}
+        {source.state === SKILL_SOURCE_STATES.unreadable && source.problem !== null && (
+          <Text size="xs" c="dimmed" dir="ltr">
             {source.problem}
           </Text>
         )}
       </Stack>
       {source.kind === SKILL_SOURCE_KINDS.library && (
-        <Button size="compact-xs" variant="subtle" color="red" loading={busy} aria-label={t("skills.forgetOf", { name })} onClick={onForget}>
-          {t("skills.forget")}
-        </Button>
+        <ConfirmButton size="compact-xs" variant="subtle" loading={busy} label={t("skills.forget")} aria-label={t("skills.forgetOf", { name })} body={t("skills.forgetBody")} onConfirm={onForget} />
       )}
     </Group>
   );
 };
 
+/** Draws a field's input with something beside it, in one row under the field's label. */
+const withBeside = (beside: ReactNode) => (input: ReactNode): ReactNode => (
+  <Group gap="xs" wrap="nowrap">
+    <Box flex={1}>{input}</Box>
+    {beside}
+  </Group>
+);
+
 /** A local folder of skill packages, added as a library by the name the person gives it. */
-const AddLibrary = () => {
+const AddLibrary = ({ sources }: Readonly<{ sources: readonly SkillSource[] }>) => {
   const { t } = useTranslation(NAMESPACES.characters);
+  const { t: tPlans } = useTranslation(NAMESPACES.plans);
   const queryClient = useQueryClient();
   const call = useCall("skill.library.add");
   const [name, setName] = useState("");
   const [path, setPath] = useState("");
+  const [tried, setTried] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const wanted = name.trim().toLowerCase();
+  const nameProblem = (): string | undefined => {
+    if (wanted === "") return tried ? t("skills.libraryNameNeeded") : undefined;
+    return sources.some((source) => source.kind === SKILL_SOURCE_KINDS.library && source.name.toLowerCase() === wanted) ? t("skills.libraryNameTaken") : undefined;
+  };
+  const wrongName = nameProblem();
+  const wrongPath = !FULL_PATH.test(path.trim());
   const add = () => {
+    setTried(true);
+    if (wanted === "" || wrongName !== undefined || wrongPath || call.pending) return;
     void call.run(async () => {
       await refreshSkills(queryClient, await addSkillLibrary({ name: name.trim(), path: path.trim() }));
       setName("");
       setPath("");
+      setTried(false);
     });
   };
   return (
-    <Stack gap={4} data-testid="add-skill-library">
-      <Group gap="xs" align="flex-end" wrap="wrap">
-        <TextInput label={t("skills.libraryName")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} style={{ flex: "1 1 10rem" }} />
-        <TextInput label={t("skills.libraryPath")} value={path} onChange={(event) => { setPath(event.currentTarget.value); }} dir="ltr" style={{ flex: "2 1 16rem" }} />
-        <Button onClick={add} loading={call.pending} disabled={name.trim() === "" || path.trim() === ""}>
+    <form onSubmit={(event) => { event.preventDefault(); add(); }} noValidate data-testid="add-skill-library">
+      <Stack gap={4}>
+        <Group gap="xs" align="flex-start" wrap="wrap">
+          <TextInput label={t("skills.libraryName")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} error={wrongName} required dir="auto" style={{ flex: "1 1 10rem" }} />
+          <TextInput
+            label={t("skills.libraryPath")}
+            value={path}
+            onChange={(event) => { setPath(event.currentTarget.value); }}
+            error={tried && wrongPath ? t("skills.libraryPathNeeded") : undefined}
+            required
+            dir="ltr"
+            style={{ flex: "2 1 16rem" }}
+            inputContainer={withBeside(
+              <Button variant="light" style={{ flex: "none" }} aria-label={tPlans("rules.list.pickPath", { name: t("skills.libraryPath") })} onClick={() => { setPicking(true); }}>
+                {tPlans("rules.list.choosePath.folder")}
+              </Button>,
+            )}
+          />
+        </Group>
+        <Text size="xs" c="dimmed">
+          {t("skills.libraryHint")}
+        </Text>
+        <Button type="submit" size="xs" loading={call.pending} style={{ alignSelf: "flex-start" }}>
           {t("skills.addLibrary")}
         </Button>
-      </Group>
-      <Text size="xs" c="dimmed">
-        {t("skills.libraryHint")}
-      </Text>
-      {call.error !== null && <StateView state={{ kind: "failed", message: call.error }} />}
-    </Stack>
+        {call.error !== null && <StateView state={{ kind: "failed", message: call.error }} />}
+      </Stack>
+      <FolderDialog opened={picking} title={t("skills.addLibrary")} error={null} onClose={() => { setPicking(false); }} onPick={(picked) => { setPath(picked); setPicking(false); }} />
+    </form>
   );
 };
 
@@ -96,10 +142,10 @@ const SkillListRow = ({ skill, listing, onOpen }: Readonly<{ skill: SkillSummary
             {skill.key}
           </Text>
           <Text size="xs" c="dimmed" truncate>
-            {sourceName(source, skill.source)}
+            {sourceName(source)}
           </Text>
         </Group>
-        <Text size="xs" lineClamp={2}>
+        <Text size="xs" lineClamp={2} dir="auto">
           {skill.description}
         </Text>
         {skill.origin !== null && (
@@ -118,12 +164,16 @@ const SkillListRow = ({ skill, listing, onOpen }: Readonly<{ skill: SkillSummary
 /** What the person's skills are made of: their own, each library they added, and what a library holds that cannot be offered. */
 export const SkillLibrary = () => {
   const { t } = useTranslation(NAMESPACES.characters);
+  const { t: tCommon } = useTranslation();
   const queryClient = useQueryClient();
   const skills = useSkills();
   const forget = useCall("skill.library.remove");
   const [forgetting, setForgetting] = useState<string | null>(null);
   const [editing, setEditing] = useState<SkillEditing | null>(null);
+  const { setTyped, done, close, question } = useUnsaved(() => { setEditing(null); });
+  const [sought, setSought] = useState("");
   const listing = skills.data;
+  const shown = (listing?.skills ?? []).filter((skill) => isFound(sought, [skill.key, skill.description]));
   useSkillActions(listing);
   const titleOf = (open: SkillEditing) => (open.kind === "new" ? t("skills.new") : open.skill.key);
   return (
@@ -146,7 +196,13 @@ export const SkillLibrary = () => {
                   {t("skills.empty")}
                 </Text>
               )}
-              {listing.skills.map((skill) => (
+              <FindField label={t("skills.search")} count={listing.skills.length} value={sought} onChange={setSought} />
+              {listing.skills.length > 0 && shown.length === 0 && (
+                <Text size="xs" c="dimmed">
+                  {tCommon("states.noMatch")}
+                </Text>
+              )}
+              {shown.map((skill) => (
                 <SkillListRow key={`${skill.source}/${skill.key}`} skill={skill} listing={listing} onOpen={() => { setEditing({ kind: "open", skill }); }} />
               ))}
             </Stack>
@@ -156,9 +212,12 @@ export const SkillLibrary = () => {
                   {t("skills.problems")}
                 </Text>
                 {listing.problems.map((problem) => (
-                  <Text key={`${problem.source}/${problem.folder}`} size="xs" c="orange" dir="ltr" data-testid="skill-problem">
-                    {problem.problem}
-                  </Text>
+                  <Stack key={`${problem.source}/${problem.folder}`} gap={0} data-testid="skill-problem">
+                    <PathText path={problem.folder} size="xs" c="dimmed" />
+                    <Text size="xs" c="orange" dir="ltr">
+                      {problem.problem}
+                    </Text>
+                  </Stack>
                 ))}
               </Stack>
             )}
@@ -178,14 +237,15 @@ export const SkillLibrary = () => {
                 />
               ))}
               {forget.error !== null && <StateView state={{ kind: "failed", message: forget.error }} />}
-              <AddLibrary />
+              <AddLibrary sources={listing.sources} />
             </Stack>
           </Stack>
         )}
       </QueryState>
-      <Dialog opened={editing !== null} onClose={() => { setEditing(null); }} title={editing === null ? "" : titleOf(editing)} size="lg">
-        {editing !== null && <SkillForm editing={editing} taken={listing?.skills ?? []} onOpen={(skill) => { setEditing({ kind: "open", skill }); }} onClose={() => { setEditing(null); }} />}
+      <Dialog opened={editing !== null} onClose={close} title={editing === null ? "" : titleOf(editing)} size="lg">
+        {editing !== null && <SkillForm editing={editing} taken={listing?.skills ?? []} onOpen={(skill) => { setEditing({ kind: "open", skill }); }} onTyped={setTyped} onDone={done} onCancel={close} />}
       </Dialog>
+      {question}
     </Section>
   );
 };

@@ -2,6 +2,7 @@
 //! their preferences and their conversations with agents. It is the only copy, so it is never
 //! deleted to repair it, and a copy from before each day's first write is kept beside it.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use rusqlite::{params, Connection, OptionalExtension};
@@ -226,6 +227,14 @@ fn keep_imported<const N: usize>(kept: &Path, files: [(PathBuf, &str); N]) -> Re
     Ok(())
 }
 
+fn insert_event(conn: &Connection, session: &str, event: &KeptEvent) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT OR IGNORE INTO chat_events (session, seq, turn, at, event) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![session, event.seq, event.turn, event.at, event.json],
+    )
+    .map(|_| ())
+}
+
 fn failed<'a>(file: &'a Path, what: &'a str) -> impl Fn(rusqlite::Error) -> String + 'a {
     move |e| {
         format!(
@@ -256,6 +265,11 @@ impl AppStore {
                  session TEXT NOT NULL, seq INTEGER NOT NULL, turn INTEGER NOT NULL,
                  at TEXT NOT NULL, event TEXT NOT NULL, PRIMARY KEY (session, seq)
              );
+             CREATE TABLE IF NOT EXISTS chat_turns AS
+                 SELECT id AS session, '' AS app FROM sessions
+                 WHERE CASE WHEN json_valid(record)
+                       THEN json_extract(record, '$.summary.state') END = 'working';
+             CREATE UNIQUE INDEX IF NOT EXISTS chat_turns_by_session ON chat_turns (session);
              CREATE TABLE IF NOT EXISTS chat_queue (
                  session TEXT NOT NULL, id TEXT NOT NULL, position INTEGER NOT NULL,
                  text TEXT NOT NULL, state TEXT NOT NULL, turn INTEGER NOT NULL,
@@ -400,6 +414,7 @@ impl AppStore {
         for table in [
             "transcripts",
             "chat_events",
+            "chat_turns",
             "chat_queue",
             "chat_queue_meta",
             "chat_queue_attachments",
@@ -447,13 +462,69 @@ impl AppStore {
     /// The store cannot be written.
     pub fn append_event(&self, session: &str, event: &KeptEvent) -> Result<(), String> {
         self.back_up()?;
+        insert_event(&self.conn, session, event)
+            .map_err(failed(&self.file, "keep a conversation's event"))
+    }
+
+    /// Take a conversation's turn for `app`; `false`, with nothing changed, while another holds it.
+    ///
+    /// # Errors
+    /// The store cannot be written.
+    pub fn take_turn(&self, session: &str, app: &str) -> Result<bool, String> {
+        self.back_up()?;
         self.conn
             .execute(
-                "INSERT OR IGNORE INTO chat_events (session, seq, turn, at, event) VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![session, event.seq, event.turn, event.at, event.json],
+                "INSERT INTO chat_turns (session, app) VALUES (?1, ?2)
+                 ON CONFLICT (session) DO UPDATE SET app = excluded.app
+                 WHERE chat_turns.app = excluded.app",
+                params![session, app],
             )
-            .map(|_| ())
-            .map_err(failed(&self.file, "keep a conversation's event"))
+            .map(|taken| taken > 0)
+            .map_err(failed(&self.file, "note who runs a conversation's turn"))
+    }
+
+    /// End the turn `app` holds in a conversation, and keep `end` as its last event, in one step;
+    /// `false`, with nothing changed, when `app` does not hold it.
+    ///
+    /// # Errors
+    /// The store cannot be written.
+    pub fn end_turn(
+        &self,
+        session: &str,
+        app: &str,
+        end: Option<&KeptEvent>,
+    ) -> Result<bool, String> {
+        self.back_up()?;
+        let write = failed(&self.file, "end a conversation's turn");
+        let tx = self.conn.unchecked_transaction().map_err(&write)?;
+        let held = tx
+            .execute(
+                "DELETE FROM chat_turns WHERE session = ?1 AND app = ?2",
+                params![session, app],
+            )
+            .map_err(&write)?;
+        if let Some(end) = end.filter(|_| held > 0) {
+            insert_event(&tx, session, end).map_err(&write)?;
+        }
+        tx.commit().map_err(&write)?;
+        Ok(held > 0)
+    }
+
+    /// The app that holds each conversation's turn, by conversation, as the roll of agents names
+    /// an app; empty for a turn an earlier version of the app left, which did not say.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn held_turns(&self) -> Result<BTreeMap<String, String>, String> {
+        let read = failed(&self.file, "read who runs the conversations' turns");
+        let mut rows = self
+            .conn
+            .prepare("SELECT session, app FROM chat_turns")
+            .map_err(&read)?;
+        let held = rows
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(&read)?;
+        held.collect::<Result<_, _>>().map_err(&read)
     }
 
     /// A conversation's events after number `after`, in order; all of them from zero.
@@ -493,6 +564,25 @@ impl AppStore {
             .optional()
             .map(Option::unwrap_or_default)
             .map_err(failed(&self.file, "read a conversation's last event"))
+    }
+
+    /// The number of the last event each conversation keeps; none for one with no events.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn last_events(&self) -> Result<BTreeMap<String, i64>, String> {
+        let read = failed(&self.file, "read the conversations' last events");
+        let mut rows = self
+            .conn
+            .prepare(
+                "SELECT id, last FROM (SELECT id, (SELECT MAX(seq) FROM chat_events WHERE session = sessions.id) AS last
+                 FROM sessions) WHERE last IS NOT NULL",
+            )
+            .map_err(&read)?;
+        let last = rows
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(&read)?;
+        last.collect::<Result<_, _>>().map_err(&read)
     }
 
     /// A conversation's line of waiting messages; empty, at revision zero, for one with none.
@@ -607,14 +697,16 @@ impl AppStore {
 
     /// Every record in `table`, by id.
     fn records(&self, table: Records) -> Result<Vec<(String, String)>, String> {
-        let read = failed(&self.file, table.read());
-        let mut rows = self
-            .conn
-            .prepare(&format!(
-                "SELECT id, record FROM {} ORDER BY id",
-                table.name()
-            ))
-            .map_err(&read)?;
+        self.pairs(
+            &format!("SELECT id, record FROM {} ORDER BY id", table.name()),
+            table.read(),
+        )
+    }
+
+    /// The two texts of every row `query` finds; `reading` says what it reads.
+    fn pairs(&self, query: &str, reading: &'static str) -> Result<Vec<(String, String)>, String> {
+        let read = failed(&self.file, reading);
+        let mut rows = self.conn.prepare(query).map_err(&read)?;
         let all = rows
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
             .map_err(&read)?
@@ -639,7 +731,7 @@ impl AppStore {
         self.records(Records::Councils)
     }
 
-    /// Keep a plan's proposal board, by its project's id and the plan's key.
+    /// Keep a plan's proposal board, by its project's id and the plan's identity.
     ///
     /// # Errors
     /// The store cannot be written.
@@ -668,6 +760,32 @@ impl AppStore {
             )
             .optional()
             .map_err(failed(&self.file, "read a proposal board"))
+    }
+
+    /// The project's id and the plan of every proposal board.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn boards(&self) -> Result<Vec<(String, String)>, String> {
+        self.pairs(
+            "SELECT project, plan FROM boards ORDER BY project, plan",
+            "read the proposal boards",
+        )
+    }
+
+    /// Keep the proposal board kept under the plan `from` under `to` instead.
+    ///
+    /// # Errors
+    /// The store cannot be written.
+    pub fn move_board(&self, project: &str, from: &str, to: &str) -> Result<(), String> {
+        self.back_up()?;
+        self.conn
+            .execute(
+                "UPDATE boards SET plan = ?3 WHERE project = ?1 AND plan = ?2",
+                params![project, from, to],
+            )
+            .map(|_| ())
+            .map_err(failed(&self.file, "move a proposal board"))
     }
 
     /// Keep a character's record, by its id.
@@ -746,7 +864,7 @@ impl AppStore {
         self.records(Records::Delegations)
     }
 
-    /// Keep what was suggested for a plan, by the project and the plan's key.
+    /// Keep what was suggested for a plan, by the project and the plan's identity.
     ///
     /// # Errors
     /// The store cannot be written.
@@ -754,7 +872,7 @@ impl AppStore {
         self.put_record(Records::PlanSuggestions, plan, record)
     }
 
-    /// What is suggested for every plan, by the project and the plan's key.
+    /// What is suggested for every plan, by the project and the plan's identity.
     ///
     /// # Errors
     /// The store cannot be read.
@@ -1032,6 +1150,53 @@ mod tests {
         assert_eq!(store.transcript("none").expect("read"), "");
         assert!(dir.join(BACKUP).is_file(), "the day's copy is kept");
         // Windows removes no file a connection still has open.
+        drop(store);
+        std::fs::remove_dir_all(&dir).expect("the folder is removed");
+    }
+
+    #[test]
+    fn a_turn_is_held_by_one_app_and_ended_only_by_the_one_that_holds_it() {
+        let dir = folder("turns");
+        let store = AppStore::open(&dir).expect("it opens");
+        let end = |seq| KeptEvent {
+            seq,
+            turn: 1,
+            at: "2026-12-13T02:00:00Z".into(),
+            json: "{\"kind\":\"interrupted\"}".into(),
+        };
+        assert!(store.take_turn("s1", "first").expect("taken"));
+        assert!(!store.take_turn("s1", "second").expect("refused"));
+        assert!(store.end_turn("s1", "first", Some(&end(1))).expect("ended"));
+        assert!(store.take_turn("s1", "second").expect("taken"));
+        // One that decided to end the first turn before it saw the second changes nothing.
+        assert!(!store.end_turn("s1", "first", Some(&end(2))).expect("left"));
+        assert_eq!(store.events("s1", 0).expect("read"), [end(1)]);
+        let held = store.held_turns().expect("read");
+        assert_eq!(held.get("s1").map(String::as_str), Some("second"));
+        drop(store);
+        std::fs::remove_dir_all(&dir).expect("the folder is removed");
+    }
+
+    #[test]
+    fn a_conversation_an_earlier_version_left_working_is_held_by_an_app_it_does_not_name() {
+        let dir = folder("earlier-turns");
+        let store = AppStore::open(&dir).expect("it opens");
+        for (id, state) in [("s1", "working"), ("s2", "idle")] {
+            let record = format!("{{\"summary\":{{\"state\":\"{state}\"}}}}");
+            store.put_session(id, &record).expect("kept");
+        }
+        store
+            .conn
+            .execute("DROP TABLE chat_turns", [])
+            .expect("as an earlier version kept it");
+        drop(store);
+        let store = AppStore::open(&dir).expect("it opens again");
+        let held = store.held_turns().expect("read");
+        assert_eq!(held, BTreeMap::from([("s1".to_owned(), String::new())]));
+        assert!(store.end_turn("s1", "", None).expect("ended"));
+        drop(store);
+        let store = AppStore::open(&dir).expect("it opens once more");
+        assert!(store.held_turns().expect("read").is_empty());
         drop(store);
         std::fs::remove_dir_all(&dir).expect("the folder is removed");
     }

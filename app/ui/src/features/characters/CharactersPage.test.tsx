@@ -1,5 +1,7 @@
 import type { Character, CharacterChoice, CharactersResponse, CharacterWork } from "@contracts/characters";
 import { CHARACTER_PATHS } from "@contracts/characters";
+import type { FolderListing } from "@contracts/projects";
+import { PROJECT_PATHS } from "@contracts/projects";
 import type { SkillsResponse, SkillSummary } from "@contracts/skills";
 import { SKILL_PATHS } from "@contracts/skills";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -33,6 +35,7 @@ const SKILLS: SkillsResponse = {
   problems: [],
 };
 let skills: SkillsResponse;
+const HOME: FolderListing = { path: "/home/me", parent: "/home", home: "/home/me", entries: [{ name: "skills", path: "/home/me/skills", hasNightshift: false }] };
 
 /** The choices as the server keeps them after one more. */
 const chosen = (current: CharactersResponse, choice: CharacterChoice): CharactersResponse => {
@@ -96,6 +99,7 @@ describe("the characters page", () => {
       if (url === CHARACTER_PATHS.characters) return json(state);
       if (url === CHARACTER_PATHS.work("ana")) return json({ work: WORK });
       if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
+      if (url.startsWith(PROJECT_PATHS.folders)) return json(HOME);
       if (url === "/api/agents") return json(overviewOf(["claude"]));
       if (url === "/api/agents/claude") return json(agentOf("claude", ["opus", "sonnet"]));
       return json({ settings: {}, hasOwnBackground: false });
@@ -149,7 +153,8 @@ describe("the characters page", () => {
     // The other library's skill of the same name is offered on its own.
     await userEvent.type(within(form).getByRole("combobox", { name: "Add a skill" }), "aloud");
     await userEvent.click(await screen.findByRole("option", { name: "pdf — Read PDFs aloud." }));
-    expect(within(form).getByRole("combobox", { name: "Add a skill" })).toHaveValue("");
+    expect(within(form).queryByRole("combobox", { name: "Add a skill" })).toBeNull();
+    expect(within(form).getByText("Every skill is already added")).toBeInTheDocument();
     await userEvent.click(within(form).getByRole("switch", { name: "Use pdf (Team)" }));
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
     await waitFor(() => {
@@ -162,7 +167,7 @@ describe("the characters page", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Change Ana" }));
     const form = await screen.findByTestId("character-form");
     await userEvent.click(await within(form).findByRole("button", { name: "Make my own copy of pdf" }));
-    const key = within(form).getByRole("textbox", { name: /Key of your copy/ });
+    const key = within(form).getByRole("textbox", { name: /Short name of your copy/ });
     await userEvent.clear(key);
     await userEvent.type(key, "my-pdf");
     await userEvent.click(within(form).getByRole("button", { name: "Make my copy of pdf" }));
@@ -185,13 +190,13 @@ describe("the characters page", () => {
     await waitFor(() => { expect(lastSent()).toMatchObject({ method: "PATCH", body: { skills: [] } }); });
   });
 
-  it("makes a skill of the person's own and says plainly when its key is taken", async () => {
+  it("makes a skill of the person's own and says plainly when its short name is taken", async () => {
     open();
     const library = await screen.findByTestId("skill-library");
     expect(within(library).getAllByTestId("skill-source").find((row) => row.dataset.source === "lib3")).toHaveTextContent("Folder missing");
     await userEvent.click(within(library).getByRole("button", { name: "New skill" }));
     const form = await screen.findByTestId("skill-form");
-    await userEvent.type(within(form).getByRole("textbox", { name: /^Key/ }), "pdf-taken");
+    await userEvent.type(within(form).getByRole("textbox", { name: /^Short name/ }), "pdf-taken");
     await userEvent.type(within(form).getByRole("textbox", { name: /What it is for/ }), "Fill forms.");
     await userEvent.type(within(form).getByRole("textbox", { name: /Instructions/ }), "Use forms.md.");
     await userEvent.click(within(form).getByRole("button", { name: "Make skill" }));
@@ -210,19 +215,52 @@ describe("the characters page", () => {
     expect(within(read).getByRole("textbox", { name: /Instructions/ })).toHaveAttribute("readonly");
   });
 
-  it("adds a preferred seat picked from the agents' models", async () => {
+  it("adds a preferred seat by its agent and one of that agent's models, and none without an agent", async () => {
     open();
     await userEvent.click(await screen.findByRole("button", { name: "Change Bo" }));
     const form = await screen.findByTestId("character-form");
     await userEvent.click(within(form).getByRole("button", { name: "Add a seat" }));
-    await waitFor(async () => {
-      await userEvent.click(within(form).getByRole("combobox", { name: "Preferred seat 1" }));
-      await userEvent.click(await screen.findByRole("option", { name: "claude · sonnet" }));
-    });
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(await within(form).findByText("Pick an agent for this seat, or remove it.")).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    await userEvent.click(within(form).getByRole("combobox", { name: "Agent of preferred seat 1" }));
+    await userEvent.click(await screen.findByRole("option", { name: "claude" }));
+    await userEvent.click(within(form).getByRole("combobox", { name: "Model of preferred seat 1" }));
+    await userEvent.click(await screen.findByRole("option", { name: "sonnet" }));
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
     await waitFor(() => {
       expect(lastSent()).toMatchObject({ method: "PATCH", body: { preferredSeats: [{ host: "claude", connection: null, model: "sonnet", effort: null }] } });
     });
+  });
+
+  it("asks before closing a form that holds typed text, and keeps it when the person stays", async () => {
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Change Ana" }));
+    const form = await screen.findByTestId("character-form");
+    await userEvent.type(within(form).getByRole("textbox", { name: /How it thinks and works/ }), " Be brief.");
+    await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+    const question = await screen.findByRole("dialog", { name: "Close without saving?" });
+    await userEvent.click(within(question).getByRole("button", { name: "Cancel" }));
+    expect(within(screen.getByTestId("character-form")).getByRole("textbox", { name: /How it thinks and works/ })).toHaveValue("Reads closely.\n\nStyle: Plain. Be brief.");
+  });
+
+  it("adds the folder a person chose as a library", async () => {
+    open();
+    const form = await screen.findByTestId("add-skill-library");
+    await userEvent.type(within(form).getByRole("textbox", { name: /^Library name/ }), "Shared");
+    await userEvent.click(within(form).getByRole("button", { name: /^Choose it on the disk/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Add skills" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Add library" }));
+    await waitFor(() => { expect(lastSent()).toMatchObject({ url: SKILL_PATHS.libraries, method: "POST", body: { name: "Shared", path: "/home/me/skills" } }); });
+  });
+
+  it("forgets a library only once the person says so", async () => {
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Forget the library Team" }));
+    const question = await screen.findByRole("dialog");
+    expect(sent).toEqual([]);
+    await userEvent.click(within(question).getByRole("button", { name: "Forget" }));
+    await waitFor(() => { expect(lastSent()).toMatchObject({ url: SKILL_PATHS.library("lib1"), method: "DELETE" }); });
   });
 
   it("retires a character: it leaves the pickers and stays, with its history, under Retired", async () => {

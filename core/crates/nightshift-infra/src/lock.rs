@@ -6,6 +6,7 @@
 
 use std::cell::RefCell;
 use std::fs;
+use std::io::Read as _;
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -50,6 +51,9 @@ enum Names {
     ProcessAndStart,
 }
 
+/// The file that holds the holder's process id.
+const PID: &str = "pid";
+
 /// The file that holds when the holder's process started.
 const START: &str = "start";
 
@@ -63,7 +67,7 @@ fn claim(dir: &Path, names: Names) -> std::io::Result<bool> {
     let staged = beside(dir);
     fs::create_dir(&staged)?;
     let pid = std::process::id().to_string();
-    fs::write(staged.join("pid"), &pid)?;
+    fs::write(staged.join(PID), &pid)?;
     if names == Names::ProcessAndStart {
         fs::write(staged.join(START), crate::process::start_time(&pid))?;
     }
@@ -87,12 +91,12 @@ const UNNAMED_FOR: Duration = Duration::from_secs(2);
 /// How much later than the lock its holder's start can read: both are whole seconds, of two clocks.
 const START_SLACK: i64 = 3;
 
-/// Whether the lock at `dir` names a holder process that is gone, or names none long after it was
-/// made: its holder stopped between the two steps. A holder written with a line end, as a shell
-/// writes it, names its process the same. With [`Names::ProcessAndStart`], one that names no start
-/// was not made by a holder of this lock.
-fn holder_gone(dir: &Path, names: Names) -> bool {
-    let holder = fs::read_to_string(dir.join("pid")).unwrap_or_default();
+/// Whether `holder`, the id read from the lock at `dir`, is of a process that is gone, or is empty
+/// long after the lock was made: its holder stopped between the two steps. A holder written with a
+/// line end, as a shell writes it, names its process the same. With [`Names::ProcessAndStart`], one
+/// that names no start was not made by a holder of this lock.
+fn gone(dir: &Path, holder: &str, names: Names) -> bool {
+    use crate::process::Alive;
     let holder = holder.trim();
     let made = fs::symlink_metadata(dir).and_then(|m| m.modified()).ok();
     if holder.is_empty() {
@@ -100,20 +104,14 @@ fn holder_gone(dir: &Path, names: Names) -> bool {
             .and_then(|made| made.elapsed().ok())
             .is_some_and(|age| age > UNNAMED_FOR);
     }
-    let Some(pid) = holder
-        .bytes()
-        .all(|b| b.is_ascii_digit())
-        .then(|| holder.parse::<u32>().ok())
-        .flatten()
-    else {
-        return false;
-    };
-    if !alive(pid) {
-        return true;
+    match crate::process::pid_alive(holder) {
+        Alive::No => return true,
+        Alive::Yes => {}
+        Alive::Invalid | Alive::Unknown => return false,
     }
     if names == Names::ProcessAndStart {
         return fs::read_to_string(dir.join(START)).map_or(true, |start| {
-            crate::process::recorded(holder, start.trim()) == crate::process::Alive::No
+            crate::process::recorded(holder, start.trim()) == Alive::No
         });
     }
     let made = made
@@ -121,6 +119,15 @@ fn holder_gone(dir: &Path, names: Names) -> bool {
         .and_then(|at| i64::try_from(at.as_secs()).ok());
     made.zip(crate::process::started(holder))
         .is_some_and(|(made, started)| started > made + START_SLACK)
+}
+
+/// As [`gone`], for the holder the lock at `dir` names now.
+fn holder_gone(dir: &Path, names: Names) -> bool {
+    gone(
+        dir,
+        &fs::read_to_string(dir.join(PID)).unwrap_or_default(),
+        names,
+    )
 }
 
 /// Whether a process that still runs holds the lock at `dir`.
@@ -146,18 +153,54 @@ fn move_away(dir: &Path) -> std::io::Result<PathBuf> {
     }
 }
 
-/// Remove the lock at `dir`, whose holder is gone. Another process may have done so and claimed
-/// the lock since: that live lock is put back.
-fn break_stale(dir: &Path, names: Names) -> std::io::Result<()> {
-    let aside = match move_away(dir) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        moved => moved?,
-    };
-    if holder_gone(&aside, names) {
-        crate::write::drop_path(&aside)
-    } else {
-        fs::rename(&aside, dir)
+/// `done`, with what is not there taken as removed.
+fn removed(done: std::io::Result<()>) -> std::io::Result<()> {
+    match done {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
     }
+}
+
+/// Remove the folder of a lock that holds nothing. False when it holds a new holder's id.
+fn drop_empty(dir: &Path) -> std::io::Result<bool> {
+    match fs::remove_dir(dir) {
+        Err(e) if e.kind() == std::io::ErrorKind::DirectoryNotEmpty => Ok(false),
+        done => removed(done).map(|()| true),
+    }
+}
+
+/// Remove the lock at `dir` if its holder is gone; false when it is not, or when another process
+/// is removing it. The holder a process saw may have released the lock since, and another may have
+/// taken it, so the holder is read again under the system's own lock on the file that names it,
+/// which one process holds at a time and which ends with that process. A holder that is gone
+/// releases nothing, so the lock stays the one that was read until it is removed.
+fn break_stale(dir: &Path, names: Names) -> std::io::Result<bool> {
+    let pid = dir.join(PID);
+    let mut record = match fs::OpenOptions::new().read(true).write(true).open(&pid) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return drop_empty(dir),
+        opened => opened?,
+    };
+    match record.try_lock() {
+        Err(fs::TryLockError::WouldBlock) => return Ok(false),
+        // A file system that keeps no such locks: the second look alone decides.
+        Err(fs::TryLockError::Error(e)) if e.kind() == std::io::ErrorKind::Unsupported => {}
+        locked => locked?,
+    }
+    let mut holder = String::new();
+    record.read_to_string(&mut holder)?;
+    if !gone(dir, &holder, names) {
+        return Ok(false);
+    }
+    let read = record.metadata()?.modified()?;
+    match fs::metadata(&pid).and_then(|m| m.modified()) {
+        Ok(stands) if stands == read => {}
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => return Ok(false),
+    }
+    removed(fs::remove_file(dir.join(START)))?;
+    removed(fs::remove_file(&pid))?;
+    drop(record);
+    drop_empty(dir)
 }
 
 impl PidLock {
@@ -210,10 +253,13 @@ impl PidLock {
                 }
             }
             if holder_gone(dir, names) {
-                if let Err(e) = break_stale(dir, names) {
-                    eprintln!("ns: the stale lock {} was not removed: {e}", dir.display());
+                match break_stale(dir, names) {
+                    Ok(true) => continue,
+                    Ok(false) => {}
+                    Err(e) => {
+                        eprintln!("ns: the stale lock {} was not removed: {e}", dir.display());
+                    }
                 }
-                continue;
             }
             std::thread::sleep(Duration::from_millis(200));
         }
@@ -242,7 +288,7 @@ impl Drop for PidLock {
 
 #[cfg(test)]
 mod tests {
-    use super::{claim, Names, PidLock};
+    use super::{break_stale, claim, Names, PidLock};
 
     #[test]
     fn a_lock_whose_holder_is_gone_is_broken_whatever_line_end_its_holder_wrote() {
@@ -389,6 +435,35 @@ mod tests {
                 });
             }
         });
+        assert!(!dir.exists());
+    }
+
+    /// A holder can release its lock and end between the moment another process reads its id and
+    /// the moment it judges that id gone. By then the lock may be a new holder's.
+    #[test]
+    fn a_lock_taken_since_its_last_holder_was_judged_gone_stays_with_its_new_holder() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let dir = std::env::temp_dir().join(format!("ns-lock-passed-{}", std::process::id()));
+        let held = PidLock::acquire(&dir, 1);
+        assert!(held.is_some());
+        let over = AtomicBool::new(false);
+        let taken = std::thread::scope(|scope| {
+            let another = scope.spawn(|| {
+                while !over.load(Ordering::SeqCst) {
+                    if claim(&dir, Names::Process).unwrap() {
+                        return true;
+                    }
+                }
+                false
+            });
+            for _ in 0..25 {
+                break_stale(&dir, Names::Process).unwrap();
+            }
+            over.store(true, Ordering::SeqCst);
+            another.join().unwrap()
+        });
+        assert!(!taken, "two processes held the lock at once");
+        drop(held);
         assert!(!dir.exists());
     }
 }

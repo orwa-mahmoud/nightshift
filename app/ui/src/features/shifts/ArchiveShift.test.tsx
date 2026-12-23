@@ -8,6 +8,7 @@ import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { emptyShift } from "../../../test/shift";
 import { ArchiveShift } from "./ArchiveShift";
+import { NOBODY } from "./at-work";
 import { ShiftsPanel } from "./ShiftsPanel";
 
 const paused = emptyShift("night", { state: SHIFT_STATES.stopped, open: 1, stopped: 2, pause: { from: "2026-12-19T21:40:00Z", to: null, why: PAUSE_REASONS.owner, said: null }, leaves: { items: 3, decisions: 0, findings: 2 } });
@@ -34,7 +35,7 @@ describe("archiving a shift from its page", () => {
 
   it("archives a paused shift only after naming what it really leaves open, and shows a refusal", async () => {
     const sent = archiving(() => refused("the Reviewer still works"));
-    renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={paused} /></MemoryRouter>);
+    renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={paused} work={NOBODY} /></MemoryRouter>);
     await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Unfinished items (3) become drafts");
@@ -49,7 +50,7 @@ describe("archiving a shift from its page", () => {
 
   it("archives a finished shift, saying in one line that nothing is left open", async () => {
     const sent = archiving(() => Response.json({ outcome: "filed", shiftId: "day~day" }));
-    renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={finished} /></MemoryRouter>);
+    renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={finished} work={NOBODY} /></MemoryRouter>);
     expect(await screen.findByTestId("archive-section")).toHaveTextContent("This shift is finished.");
     await userEvent.click(screen.getByRole("button", { name: "Archive" }));
     const leaves = await screen.findByTestId("archive-leaves");
@@ -60,23 +61,18 @@ describe("archiving a shift from its page", () => {
 
   it("says it cannot tell what is left open when the records could not be read", async () => {
     archiving(() => refused("unused"));
-    renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={{ ...finished, leaves: null }} /></MemoryRouter>);
+    renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={{ ...finished, leaves: null }} work={NOBODY} /></MemoryRouter>);
     await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
     expect(await screen.findByTestId("archive-leaves")).toHaveTextContent("What is left open could not be read.");
   });
 
-  it("shows a shift at work the button disabled, with the reason", async () => {
-    renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={running} /></MemoryRouter>);
-    expect(await screen.findByTestId("archive-section")).toHaveTextContent("It is at work. Stop it first to archive it.");
-    expect(screen.getByRole("button", { name: "Archive" })).toHaveAttribute("aria-disabled", "true");
-  });
-
   it.each<[string, Partial<ShiftDetail>]>([
+    ["a shift at work", { state: SHIFT_STATES.armed }],
     ["an archived shift", { place: SHIFT_PLACES.filed, archive: "day" }],
     ["one of its agents", { role: AGENT_ROLES.reviewer, parentId: "night" }],
     ["a shift that never started", { state: SHIFT_STATES.notArmed, open: 2 }],
   ])("offers no Archive on %s", (_, over) => {
-    renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={{ ...finished, ...over }} /></MemoryRouter>);
+    renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={{ ...finished, ...over }} work={NOBODY} /></MemoryRouter>);
     expect(screen.queryByRole("button", { name: "Archive" })).toBeNull();
   });
 });
@@ -101,11 +97,11 @@ describe("archiving shifts from the Shifts tab", () => {
     await vi.waitFor(() => { expect(sent.toSorted()).toEqual(["/api/projects/p1/shifts/day/file", "/api/projects/p1/shifts/dusk/file"]); });
   });
 
-  it("archives the shifts chosen on their cards, and one from its own card; the one at work stays disabled", async () => {
+  it("archives the shifts chosen on their cards, and one from its own card; the one at work offers neither", async () => {
     const sent = archiving(answered, listed);
     renderWithProviders(<MemoryRouter><ShiftsPanel projectId="p1" /></MemoryRouter>);
     const card = async (id: string) => within((await screen.findAllByTestId("shift-card")).find((one) => one.getAttribute("data-shift") === id) ?? document.body);
-    expect((await card("dawn")).getByRole("button", { name: "Archive" })).toHaveAttribute("aria-disabled", "true");
+    expect((await card("dawn")).queryByRole("button", { name: "Archive" })).toBeNull();
     expect((await card("dawn")).queryByRole("checkbox")).toBeNull();
     await userEvent.click((await card("night")).getByRole("checkbox", { name: "Choose night" }));
     await userEvent.click((await card("dusk")).getByRole("checkbox", { name: "Choose dusk" }));

@@ -18,11 +18,14 @@ export const useClick = () => {
   /** The server's code for what went wrong, when it gave one. */
   const [code, setCode] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  /** What the last action answered, once it ran. */
+  const [result, setResult] = useState<unknown>(undefined);
   /** Runs `key`, answering whether it ran. */
   const click = (key: string, args: Readonly<Record<string, unknown>>): Promise<boolean> => {
     setError(null);
     setCode(null);
     setDone(false);
+    setResult(undefined);
     setBusy(key);
     return catalog
       .execute(clickCall(key, args))
@@ -30,6 +33,7 @@ export const useClick = () => {
         (receipt) => {
           if (receipt.status === RECEIPT_STATUSES.executed) {
             setDone(true);
+            setResult(receipt.result);
             return true;
           }
           setError(problemOf(receipt));
@@ -48,5 +52,5 @@ export const useClick = () => {
   const call = (key: string, args: Readonly<Record<string, unknown>>, after?: () => void) => {
     void click(key, args).then((ran) => { if (ran) after?.(); });
   };
-  return { click, call, busy, error, code, done };
+  return { click, call, busy, error, code, done, result };
 };

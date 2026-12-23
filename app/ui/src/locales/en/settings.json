@@ -18,6 +18,7 @@
     "hint": "Shown in light mode only; dark mode keeps a plain dark background. Your own image can be a WebP, PNG or JPEG under 15 MB.",
     "shipped": "Nightshift's image",
     "own": "My own image",
+    "ownFirst": "Choose an image first.",
     "none": "None",
     "upload": "Choose an image",
     "remove": "Remove my image",
@@ -41,6 +42,7 @@
     "secondaryHint": "Used next to the main colour in bars and charts.",
     "custom": "Your own colour",
     "hex": "Hex code",
+    "hexNeeded": "Enter # and six digits or letters from a to f, such as #4c6ef5.",
     "names": {
       "indigo": "Indigo",
       "blue": "Blue",
@@ -111,6 +113,7 @@
   },
   "context": {
     "title": "How full a conversation is",
+    "needs": "Enter a whole number from {{min}} to {{max}}.",
     "amber": {
       "label": "The ring turns amber at",
       "hint": "The ring beside the message box shows how much of the conversation the model can still hold. Amber is the early warning."
@@ -140,6 +143,7 @@
     "connection": "{{agent}} · {{connection}}",
     "none": "This connection has not reported any models.",
     "noAgents": "No agent is installed on this computer yet. Once you install one, its models appear here.",
+    "unread": "{{agent}} could not be read, so its models are not listed. Try again in a moment.",
     "drag": "Drag {{model}} to another place",
     "up": "Move {{model}} up",
     "down": "Move {{model}} down",
@@ -148,9 +152,7 @@
     "showLabel": "Show {{model}} in lists",
     "offerLabel": "Make {{model}} available for new choices",
     "unreported": "No longer listed by {{agent}}",
-    "search": "Find a model",
     "off": "Not listed in pickers",
-    "notFound": "No model matches.",
     "preset": "default {{model}}",
     "count_one": "{{count}} model",
     "count_other": "{{count}} models"
@@ -161,18 +163,34 @@
     "hint": "A short walk through the screens. It is offered once on the first visit.",
     "open": "Take the tour"
   },
+  "person": {
+    "title": "You",
+    "name": {
+      "label": "Your name",
+      "hint": "Goes on every decision you answer, work you review, plan you record and shift you start, in all your projects.",
+      "fromGit": "While this is empty, your Git name is used.",
+      "missing": "Git has no name for you either. Enter one, so your records can say who you are."
+    },
+    "computer": {
+      "label": "Your computer's name",
+      "hint": "Optional. Your records then also say where you worked, such as Ada (laptop). History still counts you as one person."
+    },
+    "refused": "That name was not saved, because it contains a dot with a space on each side ( · ). Take the dot out and try again."
+  },
   "attachments": {
     "title": "Attachments",
     "maxBytes": {
       "label": "Largest attachment",
       "hint": "The largest file or record you can add to a message. With no limit here, only the agent's own limit applies.",
       "placeholder": "No limit",
+      "needs": "Enter a size above 0, or leave the box empty for no limit.",
       "unit": "MB",
       "clear": "Remove the limit"
     }
   },
   "chat": {
-    "title": "Conversations",
+    "title": "How a conversation runs",
+    "needs": "Enter a whole number, 0 or more.",
     "idleStopMinutes": {
       "label": "Stop an idle agent after",
       "hint": "An agent with nothing to do is stopped after this long and starts again with your next message. 0 never stops it.",
@@ -216,7 +234,7 @@
   "askBefore": {
     "title": "What agents may change without asking",
     "label": "Ask me first",
-    "hint": "When an agent you talk to must ask before it changes something in the app. What you already allowed for a conversation, or in a delegation, goes ahead without asking.",
+    "hint": "When an agent you talk to must ask before it changes something in the app. A new conversation starts with this, and each one can be changed next to its message box. What you already allowed for a conversation, or in a delegation, goes ahead without asking.",
     "writes": "Before every change",
     "destructive": "Only before something that cannot be undone, or that starts or stops a shift",
     "never": "Never: agents make every change without asking"
@@ -253,7 +271,7 @@
     },
     "app": {
       "name": "The app",
-      "about": "Updates, the tour, and pages you seldom need."
+      "about": "Your name, updates, the tour, and pages you seldom need."
     }
   },
   "search": {
@@ -261,21 +279,33 @@
     "none": "No setting matches."
   },
   "profiles": {
-    "title": "Profiles",
     "hint": "A profile names one plan item, plan contract, receipt template and morning report, and the permissions a shift runs with. It holds no text of its own, so a change to a template reaches every profile that names it. A project uses the profile chosen for it; a plan can choose another when it is made. With none chosen, the recommended entries and the project's own permissions are in use.",
     "permissions": "Permissions",
     "projects": "Projects that use it",
-    "noProjects": "No project is set up yet.",
     "shipped": "Comes with Nightshift. Copy it to change what it picks.",
     "newName": "New profile",
     "copyOf": "Copy of",
     "make": "Make it",
     "taken": "A profile with this name is already there.",
-    "permissionsOfProject": "The project's own"
+    "permissionsOfProject": "The project's own",
+    "edit": "Change its name and text",
+    "copy": "Make a copy",
+    "missing": "{{name}} is not in the catalog every project reads. A project with its own uses that one; any other uses the recommended one.",
+    "ownHolds": "It has its own profile of this name.",
+    "deleteBody": "The profile is removed. The templates it names stay.",
+    "deleteReplaced": "Your version is removed, and the one that comes with Nightshift is used again.",
+    "deleteUsed": "Used by {{projects}}. No profile is chosen there afterwards."
   },
   "project": {
     "title": "What a project's shifts start from",
     "pick": "Project",
-    "none": "Add a project first."
+    "none": "No project is set up for Nightshift yet. Add one, or set one up, first.",
+    "open": "Open the projects"
+  },
+  "scheduleAgent": {
+    "title": "Schedules",
+    "label": "The agent a schedule runs on",
+    "hint": "Used by a schedule that names no agent itself.",
+    "first": "The first installed agent that can do it"
   }
 }

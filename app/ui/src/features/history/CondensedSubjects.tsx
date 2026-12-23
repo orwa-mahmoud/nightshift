@@ -51,7 +51,7 @@ export const CondensedSubjects = ({ projectId, history }: Readonly<{ projectId: 
             {subjects.map((subject) => (
               <Accordion.Item key={subject.name} value={subject.name}>
                 <Accordion.Control>
-                  <Text size="sm" fw={500}>{subject.name}</Text>
+                  <Text size="sm" fw={500}><InlineText text={subject.name} /></Text>
                   <Text size="sm" c="dimmed" lineClamp={2}>
                     <InlineText text={subject.fields.get("Now") ?? ""} />
                   </Text>

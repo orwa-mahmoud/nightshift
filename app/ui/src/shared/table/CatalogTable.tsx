@@ -101,12 +101,12 @@ const filterKeysOf = <TRow,>(columns: readonly ColumnInput<TRow>[]): string[] =>
   });
 
 /** A list's sort, filter and layout tools; a page that chooses the layout itself has no switch for it. */
-const ListTools = <TRow,>({ link, keys, layouts, chosen }: Readonly<{ link: TableLink<TRow>; keys: readonly string[]; layouts: ReturnType<typeof useViews<TRow>>; chosen: boolean }>) => {
+const ListTools = <TRow,>({ link, keys, highestFirst, layouts, chosen }: Readonly<{ link: TableLink<TRow>; keys: readonly string[]; highestFirst: readonly string[]; layouts: ReturnType<typeof useViews<TRow>>; chosen: boolean }>) => {
   const { t } = useTranslation();
   return (
     <Group gap="xs" wrap="nowrap">
       <ShapeTools>
-        <SortTool link={link} />
+        <SortTool link={link} highestFirst={highestFirst} />
         <FilterTool link={link} keys={keys} />
       </ShapeTools>
       {!chosen && layouts.ready && (
@@ -146,22 +146,34 @@ interface Props<TRow> {
   readonly layout?: string;
   /** The list is long and looked through by name: it opens as the table, its rows come in pages, and its search stands open. */
   readonly paged?: boolean;
+  /** The columns the sort menu starts with the highest of, such as how much a shift used. */
+  readonly highestFirst?: readonly string[];
 }
+
+const NO_COLUMNS: readonly string[] = [];
+
+/** The ways through a list whose rows come in pages. */
+const Pager = ({ pages: { defaultLimit, total, ...pages }, labels }: Readonly<{ pages: ReturnType<typeof usePagination>; labels: TableLabels | undefined }>) => (
+  <Paper className={classes.pager} px="md" py="xs" data-testid="list-pager">
+    <PaginationFooter {...pages} {...(defaultLimit === undefined ? {} : { defaultLimit })} {...(total === undefined ? {} : { total })} {...(labels === undefined ? {} : { labels })} />
+  </Paper>
+);
 
 /**
  * Every list in the app: an AdaptTable table whose filters, sorting and views agents can drive too, loading more rows as it scrolls or, when asked, a page at a time.
  * Given a card, it opens in AdaptTable's cards layout with each card drawn the app's way, and the table is the other layout.
  * The table's own toolbar stays off: the app's tools drive the same table state through its link. A column whose
- * filter is marked `external` gets a place in the filter menu.
+ * filter is marked `external` gets a place in the filter menu. The page's own list keeps its sorting and filters in
+ * the address as they are; a list that is one part of the page keeps them under its own name, apart from the page's.
  */
-export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, toolsIn = "bar", layout, paged = false }: Readonly<Props<TRow>>) => {
+export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, toolsIn = "bar", layout, paged = false, highestFirst = NO_COLUMNS }: Readonly<Props<TRow>>) => {
   const { i18n } = useTranslation();
   const { dir } = useDirection();
   const [session, setSession] = useState<AgentSession | null>(null);
   const labels = useTableLabels(i18n.language);
   const link = useTableLink<TRow>();
   const layouts = useViews(link);
-  const { defaultLimit, total, ...pages } = usePagination(link);
+  const pages = usePagination(link);
   const filterKeys = useMemo(() => filterKeysOf(columns), [columns]);
   const features = useMemo(
     () => [
@@ -186,7 +198,7 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
     <Stack gap="sm">
       {toolsIn === "bar" && (
         <>
-          <InPageBar slot="tools"><ListTools link={link} keys={filterKeys} layouts={layouts} chosen={layout !== undefined} /></InPageBar>
+          <InPageBar slot="tools"><ListTools link={link} keys={filterKeys} highestFirst={highestFirst} layouts={layouts} chosen={layout !== undefined} /></InPageBar>
           <InPageBar slot="search">
             <SearchTool link={link} standing={paged} />
           </InPageBar>
@@ -194,7 +206,7 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       )}
       {toolsIn === "list" && (
         <Group justify="flex-end" gap="xs">
-          <ListTools link={link} keys={filterKeys} layouts={layouts} chosen={layout !== undefined} />
+          <ListTools link={link} keys={filterKeys} highestFirst={highestFirst} layouts={layouts} chosen={layout !== undefined} />
           <SearchTool link={link} standing={paged} />
         </Group>
       )}
@@ -214,13 +226,10 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       classNames={TABLE_CLASSES}
       {...(renderCard === undefined ? {} : { renderCard })}
       {...(labels === undefined ? {} : { labels })}
+      {...(toolsIn === "bar" ? {} : { urlKey: tableId })}
       {...rowPress}
       />
-      {paged && pages.ready && (
-        <Paper className={classes.pager} px="md" py="xs" data-testid="list-pager">
-          <PaginationFooter {...pages} {...(defaultLimit === undefined ? {} : { defaultLimit })} {...(total === undefined ? {} : { total })} {...(labels === undefined ? {} : { labels })} />
-        </Paper>
-      )}
+      {paged && pages.ready && <Pager pages={pages} labels={labels} />}
     </Stack>
   );
 };

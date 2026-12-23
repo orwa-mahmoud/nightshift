@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::catalog as cat;
 use nightshift_domain::plan;
 use nightshift_domain::punch;
+use nightshift_domain::template_copy;
 use nightshift_infra::catalog::{self, Reach, Scope};
 use nightshift_infra::catalog_shape::{self as shape, Stop};
 use nightshift_infra::labels::{PRIORITIES, TAGS};
@@ -20,6 +21,10 @@ use nightshift_infra::{ids, write};
 const USAGE: &str = include_str!("../../usage/catalog.txt");
 const PREFIX: &str = "catalog";
 const LOCK_TRIES: u32 = 50;
+/// What can be done to a catalog's own folders.
+const ACTIONS: [&str; 10] = [
+    "folder", "move", "copy", "new", "save", "hide", "show", "delete", "use", "order",
+];
 
 #[derive(Default)]
 struct Args {
@@ -112,8 +117,8 @@ fn site_of(a: &Args) -> Option<Site> {
 }
 
 fn ground(a: &Args) -> Result<Ground, Stop> {
-    let row = catalog::row(&a.catalog)
-        .ok_or_else(|| Stop::Refused(format!("unknown catalog: {}", a.catalog)))?;
+    let row =
+        catalog::row(&a.catalog).ok_or_else(|| Stop::Refused(catalog::no_catalog(&a.catalog)))?;
     let scope = Scope::named(&a.scope)
         .ok_or_else(|| Stop::Refused(format!("--for is team or me, not {}", a.scope)))?;
     let root = a
@@ -150,7 +155,7 @@ fn in_force(a: &Args, g: &Ground) -> Result<catalog::Entry, Stop> {
     )
     .map_err(|shared| {
         if shared.is_empty() {
-            Stop::Missing(format!("no entry {} in the {} catalog", a.key, a.catalog))
+            Stop::Missing(no_entry(a, g, &a.key))
         } else {
             Stop::Refused(format!(
                 "{} names several entries: {}",
@@ -161,38 +166,48 @@ fn in_force(a: &Args, g: &Ground) -> Result<catalog::Entry, Stop> {
     })
 }
 
+fn no_entry(a: &Args, g: &Ground, key: &str) -> String {
+    catalog::no_entry(&g.root, g.site.as_ref(), &a.catalog, key)
+}
+
 fn read(file: &Path) -> Result<String, Stop> {
     fs::read_to_string(file)
         .map_err(|e| Stop::Refused(format!("reading {} failed: {e}", file.display())))
+}
+
+/// The text of `file` with the heading and the facts the call gives; what it leaves out stays.
+fn with_given(a: &Args, g: &Ground, file: &Path) -> Result<String, Stop> {
+    let text = read(file)?;
+    if a.title.is_none() && a.description.is_none() && a.set.is_empty() {
+        return Ok(text);
+    }
+    let allowed = cat::fact_names(&g.row.rule);
+    if let Some((name, _)) = a.set.iter().find(|(n, _)| !allowed.contains(&n.as_str())) {
+        return Err(Stop::Refused(format!(
+            "the {} catalog reads no {name}; it reads: {}",
+            a.catalog,
+            if allowed.is_empty() {
+                "the heading alone".to_owned()
+            } else {
+                allowed.join(", ")
+            }
+        )));
+    }
+    let (title, description) = cat::heading(&text).unwrap_or_default();
+    Ok(cat::revised(
+        &text,
+        &g.row.rule,
+        a.title.as_deref().unwrap_or(&title),
+        a.description.as_deref().unwrap_or(&description),
+        &a.set,
+    ))
 }
 
 fn save(a: &Args, g: &Ground) -> Result<String, Stop> {
     if a.from.is_empty() {
         return Err(Stop::Refused("save needs --from FILE".into()));
     }
-    let mut text = read(Path::new(&a.from))?;
-    if a.title.is_some() || a.description.is_some() || !a.set.is_empty() {
-        let allowed = cat::fact_names(&g.row.rule);
-        if let Some((name, _)) = a.set.iter().find(|(n, _)| !allowed.contains(&n.as_str())) {
-            return Err(Stop::Refused(format!(
-                "the {} catalog reads no {name}; it reads: {}",
-                a.catalog,
-                if allowed.is_empty() {
-                    "the heading alone".to_owned()
-                } else {
-                    allowed.join(", ")
-                }
-            )));
-        }
-        let (title, description) = cat::heading(&text).unwrap_or_default();
-        text = cat::revised(
-            &text,
-            &g.row.rule,
-            a.title.as_deref().unwrap_or(&title),
-            a.description.as_deref().unwrap_or(&description),
-            &a.set,
-        );
-    }
+    let text = with_given(a, g, Path::new(&a.from))?;
     let file = shape::save(&g.dir, &a.key, &text, &g.row.rule)?;
     Ok(format!("wrote {}", file.display()))
 }
@@ -200,9 +215,14 @@ fn save(a: &Args, g: &Ground) -> Result<String, Stop> {
 /// Put a catalog's entries in the order the call names.
 fn order(a: &Args, g: &Ground) -> Result<String, Stop> {
     if g.row.order != "listed" {
+        let ordered: Vec<String> = catalog::names()
+            .into_iter()
+            .filter(|name| catalog::row(name).is_some_and(|c| c.order == "listed"))
+            .collect();
         return Err(Stop::Refused(format!(
-            "the {} catalog keeps its own order",
-            a.catalog
+            "the {} catalog keeps its own order; the ones to put in order: {}",
+            a.catalog,
+            ordered.join(", ")
         )));
     }
     let keys = a
@@ -213,10 +233,7 @@ fn order(a: &Args, g: &Ground) -> Result<String, Stop> {
         .tree
         .entries;
     if let Some(key) = keys.iter().find(|k| !held.iter().any(|e| e.key == **k)) {
-        return Err(Stop::Missing(format!(
-            "no entry {key} in the {} catalog",
-            a.catalog
-        )));
+        return Err(Stop::Missing(no_entry(a, g, key)));
     }
     let file = shape::set_order(&g.dir, keys)?;
     Ok(format!(
@@ -247,6 +264,7 @@ fn use_in_plan(a: &Args, g: &Ground) -> Result<String, Stop> {
         .path("lock")
         .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
         .ok_or_else(|| Stop::Refused("the lock is busy; run this again".into()))?;
+    super::note_new_plan(site, &a.plan);
     let started = nightshift_infra::plans::start_named(site, &a.plan)
         .map_err(|why| Stop::Refused(format!("plan {} cannot take the item: {why}", a.plan)))?;
     let file = started.file().to_path_buf();
@@ -262,6 +280,17 @@ fn use_in_plan(a: &Args, g: &Ground) -> Result<String, Stop> {
     write::replace(&file, &plan::insert_items(&text, &item))
         .map_err(|e| Stop::Refused(format!("writing {} failed: {e}", file.display())))?;
     Ok(format!("added {id} {}", file.display()))
+}
+
+/// Says that the key just hidden is no entry and no folder of the catalog, with the entries there
+/// are; the key stays hidden for the entry that takes it later.
+fn note_hides_nothing(a: &Args, g: &Ground) {
+    let held = catalog::survey(&g.root, g.site.as_ref(), &a.catalog);
+    let there = held.tree.entries.iter().any(|e| e.key == a.key)
+        || held.folders.iter().any(|(key, _)| *key == a.key);
+    if !there {
+        super::note(&no_entry(a, g, &a.key));
+    }
 }
 
 fn work(a: &Args) -> Result<String, Stop> {
@@ -296,7 +325,7 @@ fn work(a: &Args) -> Result<String, Stop> {
             need_key()?;
             let entry = in_force(a, &g)?;
             let to = if a.to.is_empty() { &entry.key } else { &a.to };
-            let file = shape::create(&g.dir, to, &read(&entry.file)?)?;
+            let file = shape::create(&g.dir, to, &with_given(a, &g, &entry.file)?)?;
             Ok(format!("wrote {}", file.display()))
         }
         "new" => {
@@ -304,7 +333,10 @@ fn work(a: &Args) -> Result<String, Stop> {
             let template = catalog::template(&g.root, g.site.as_ref(), &a.catalog)
                 .filter(|t| t.is_file())
                 .ok_or_else(|| Stop::Refused("the catalog's template is not a file".into()))?;
-            let file = shape::create(&g.dir, &a.key, &read(&template)?)?;
+            // What a template was made from is said by the template alone, never by an entry.
+            let text = with_given(a, &g, &template)?;
+            let (_, text) = template_copy::split(&text);
+            let file = shape::create(&g.dir, &a.key, text)?;
             Ok(format!("wrote {}", file.display()))
         }
         "save" => {
@@ -315,6 +347,9 @@ fn work(a: &Args) -> Result<String, Stop> {
             need_key()?;
             let hide = a.action == "hide";
             shape::set_hidden(&g.dir, &a.key, hide)?;
+            if hide {
+                note_hides_nothing(a, &g);
+            }
             Ok(format!(
                 "{} {} {}",
                 if hide { "hidden" } else { "shown" },
@@ -333,7 +368,7 @@ fn work(a: &Args) -> Result<String, Stop> {
         }
         "order" => order(a, &g),
         "" => Err(Stop::Refused("an action is required".into())),
-        other => Err(Stop::Refused(format!("unknown action: {other}"))),
+        other => Err(Stop::Refused(super::no_action(other, &ACTIONS))),
     }
 }
 
@@ -353,12 +388,12 @@ fn redraw(a: &Args) {
     let mut sites: Vec<Site> = site_of(a).into_iter().collect();
     if Scope::named(&a.scope) == Some(Scope::Person) {
         // With no list there is no other project to bring up to date.
-        let listed = nightshift_infra::projects::paths().unwrap_or_default();
+        let listed = nightshift_infra::projects::Listed::read().unwrap_or_default();
         let here = sites.first().map(|s| s.workspace().to_path_buf());
         sites.extend(
             listed
-                .iter()
-                .map(PathBuf::from)
+                .projects()
+                .map(|project| PathBuf::from(&project.path))
                 .filter(|p| here.as_ref() != Some(p))
                 .filter_map(|p| Site::open(&p, None).ok())
                 .filter(|s| s.state().root().is_dir()),
@@ -379,7 +414,7 @@ fn redraw(a: &Args) {
 /// `ns catalog <action> ...`.
 pub fn run(args: &[String]) -> u8 {
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        print!("{USAGE}");
+        print!("{}", super::help(USAGE));
         return 1;
     }
     let parsed = match parse(args) {

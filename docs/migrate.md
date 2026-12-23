@@ -32,8 +32,9 @@ On native Windows: `ns.ps1 migrate-state --project C:\path\to\workspace`, and th
 | `runs` and `workers` in `rules.json` | `shifts` and `agents` |
 
 - It refuses while a shift is armed, a watchman is alive or a lock is held.
-- Nothing is overwritten or deleted. Two files with different content for one place are a conflict: the
-  whole move waits, and both are named.
+- Nothing is deleted, and nothing is overwritten apart from the lists of
+  [old decisions](#decisions-in-old-lists), which the preview names. Two files with different content for one
+  place are a conflict: the whole move waits, and both are named.
 - Cut short, it is finished by running it again. Run once more, it says there is nothing to do.
 - A signed record is never written again, so `ns verify` says the same before and after.
 - Filed shifts that cannot be told apart stay as they were filed, and are named.
@@ -43,6 +44,23 @@ When it has moved records, ask the agent to bring the old records up to date: th
 history entries and mends old links. The project works without it.
 
 A workspace newer than your plugin is refused as well: update Nightshift, and never edit `state-version`.
+
+## Decisions in old lists
+
+Early versions kept a shift's decisions as entries of one list, its `parking-lot.md`. For a filed shift, the
+same command gives each of them a file in the shift's `inbox/decisions/`, also in a project that is at the
+current folders already. Doctor says when there are some, and the app offers it where you open such a decision.
+
+- Each file has the day of the decision, the shift it was made in, the answer and who gave it, read from the
+  entry. An entry with no date takes the day its shift was filed. What nobody wrote down stays empty.
+- The list becomes a page with a link to each file, and keeps the text around the entries, so an old link to it
+  still leads to the decision.
+- A decision that has a file already gets no second one.
+- One that nobody answered is listed as open under its shift. It does not count among the decisions that wait
+  for you, and no question is put to you about it.
+
+The app shows a decision that is still an entry with the same name and the same answer. A new answer or a label
+needs the file.
 
 ## A project shared through Git, with several clones
 
@@ -91,7 +109,7 @@ ns repair archive --file <record> --shift <name>               # file one that o
 ```
 
 A record that shares only a name with a shift, and a discussion nobody closed, are listed for you with the
-command that files them. The records of a waiting plan stay, and so do those your project's own repository
+command that files them. The records of a waiting plan stay, and so do those the repository your team shares
 tracks: they are the team's.
 
 ---

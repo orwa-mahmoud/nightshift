@@ -2,7 +2,10 @@
 
 use std::path::Path;
 
-use super::super::{plans, verbs};
+use nightshift_infra::person::{self, Nameless};
+use nightshift_infra::plans as folders;
+
+use super::super::{plans, records, verbs};
 
 /// A plan's text and the revision it is at.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,8 +23,26 @@ pub enum Written {
     Stale(PlanText),
 }
 
-/// Where a council reads and writes its plan, and records the owner's decisions.
+/// Where a council reads and writes its plan, and records the owner's decisions. A plan is named
+/// by its folder, its title or its identity.
 pub trait PlanFiles: Send + Sync {
+    /// The identity the plan `key` keeps through every name it gets and into its shift, given one
+    /// now when it has none. `None` when no plan and no shift is called that.
+    ///
+    /// # Errors
+    /// The project's records cannot be read, or the identity cannot be written.
+    fn identity(&self, project: &Path, key: &str) -> Result<Option<String>, String>;
+    /// The folder's name of the waiting plan with that identity, when it still waits.
+    ///
+    /// # Errors
+    /// The project's records cannot be read.
+    fn key_of(&self, project: &Path, identity: &str) -> Result<Option<String>, String>;
+    /// What the plan is called now, by its folder's name or its identity: while it waits, and once
+    /// it is a shift, live or filed. `None` when no plan and no shift is that one.
+    ///
+    /// # Errors
+    /// The project's records cannot be read.
+    fn title(&self, project: &Path, plan: &str) -> Result<Option<String>, String>;
     /// # Errors
     /// No such plan, or it cannot be read.
     fn read(&self, project: &Path, key: &str) -> Result<PlanText, String>;
@@ -41,7 +62,45 @@ pub trait PlanFiles: Send + Sync {
 /// and decisions recorded through `plan-record`.
 pub struct NsPlans;
 
+fn site(project: &Path) -> Result<nightshift_infra::site::Site, String> {
+    plans::site(project).map_err(|e| format!("{e:?}"))
+}
+
+/// The plan's folder, by the name every copy of `ns` finds it by.
+fn folder(project: &Path, key: &str) -> Result<String, String> {
+    folders::find(&site(project)?, key)
+        .map(|w| w.key)
+        .ok_or_else(|| format!("no plan {key} waits"))
+}
+
 impl PlanFiles for NsPlans {
+    fn identity(&self, project: &Path, key: &str) -> Result<Option<String>, String> {
+        let site = site(project)?;
+        if let Some(w) = folders::find(&site, key) {
+            let given = w.ensure_identity(&site);
+            return given
+                .map(|i| Some(i.id))
+                .map_err(|e| format!("writing the identity of the plan {} failed: {e}", w.key));
+        }
+        Ok(nightshift_domain::layout::shifts(site.state())
+            .iter()
+            .filter_map(|shift| Some((shift, folders::of_shift(&site, shift)?)))
+            .find(|(shift, plan)| plan.left(key) || plan.folders.is_empty() && *shift == key)
+            .map(|(_, plan)| plan.id))
+    }
+
+    fn key_of(&self, project: &Path, identity: &str) -> Result<Option<String>, String> {
+        Ok(folders::of_identity(&site(project)?, identity).map(|w| w.key))
+    }
+
+    fn title(&self, project: &Path, plan: &str) -> Result<Option<String>, String> {
+        let site = site(project)?;
+        if let Some(waiting) = folders::find(&site, plan) {
+            return Ok(Some(waiting.title(&site)));
+        }
+        records::title_of_started(project, plan).map_err(|e| format!("{e:?}"))
+    }
+
     fn read(&self, project: &Path, key: &str) -> Result<PlanText, String> {
         let rel = plans::plan_path(project, key).map_err(|e| format!("{e:?}"))?;
         let text = std::fs::read_to_string(project.join(&rel))
@@ -53,6 +112,7 @@ impl PlanFiles for NsPlans {
     }
 
     fn write(&self, project: &Path, key: &str, base: &str, text: &str) -> Result<Written, String> {
+        let plan = folder(project, key)?;
         let from = std::env::temp_dir().join(format!(
             "ns-council-{}-{}.md",
             std::process::id(),
@@ -65,7 +125,7 @@ impl PlanFiles for NsPlans {
             "--project".to_owned(),
             project.display().to_string(),
             "--plan".to_owned(),
-            key.to_owned(),
+            plan,
             "--revision".to_owned(),
             base.to_owned(),
             "--from".to_owned(),
@@ -89,22 +149,19 @@ impl PlanFiles for NsPlans {
     }
 
     fn decide(&self, project: &Path, key: &str, by: &str, note: &str) -> Result<(), String> {
-        // The person at the app is the project's Git user when it has one.
-        let named = nightshift_infra::site::Site::open(project, None).map_or_else(
-            |_| String::new(),
-            |site| nightshift_infra::git::user_name(&site),
-        );
-        let by = if named.trim().is_empty() {
-            by.to_owned()
-        } else {
-            named
+        let by = match person::acting(&site(project)?, "") {
+            Ok(who) => who.person,
+            Err(Nameless::Nobody) => by.to_owned(),
+            Err(nameless) => {
+                return Err(format!("{}; {}", nameless.what(), nameless.repair()));
+            }
         };
         let args = [
             "plan-record".to_owned(),
             "--project".to_owned(),
             project.display().to_string(),
             "--plan".to_owned(),
-            key.to_owned(),
+            folder(project, key)?,
             "--action".to_owned(),
             "decided".to_owned(),
             "--by".to_owned(),

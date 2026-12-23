@@ -5,30 +5,41 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use nightshift_domain::assignment_places::{Misread, Place, Placed};
+use nightshift_domain::fits;
+use nightshift_domain::layout::SHIFTS_FOLDER;
 use nightshift_domain::naming::slug;
+use nightshift_domain::normal_form::composed;
+use nightshift_domain::person::Actor;
 use nightshift_domain::plan::owner_template;
 use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::punch::{shift_name, ItemState};
+use nightshift_domain::rule_effect;
 use nightshift_domain::shift_choices::Choices;
 use nightshift_domain::worker_choice::launch_choice;
 use nightshift_infra::branches::Branches;
 use nightshift_infra::deadline::{self, Ask};
 use nightshift_infra::fence::{self, Occupant};
+use nightshift_infra::host_adapter::{hooks_state, HooksState};
+use nightshift_infra::installs::{self, Integration};
+use nightshift_infra::person::{self, Nameless};
 use nightshift_infra::plan_choice;
 use nightshift_infra::plans::Waiting;
 use nightshift_infra::prompt::Prompt;
+use nightshift_infra::said::Said;
 use nightshift_infra::site::Site;
 use nightshift_infra::starting::{self, Busy, Held};
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::{
     archive, cast, checkouts, clock, folder_move, git, hosts, migrate, plan_record, plans, records,
-    resources, rules_check, scaffold, shift_branch, shift_history, shift_log, shift_records,
-    shifts, trail, usage, work_target, worker, workspace,
+    resources, rules_check, scaffold, shared_text, shift_branch, shift_history, shift_log,
+    shift_records, shifts, trail, usage, work_target, worker, workspace,
 };
 
+use super::start_agent::CHOICE_REPAIR;
 use crate::casting::{self, Casting};
 
 const USAGE: &str = include_str!("../../usage/start-shift.txt");
@@ -130,9 +141,18 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
         _ => {}
     }
     if !o.host.is_empty() && !hosts::known(&o.host) {
-        return Err(usage_error(&super::unknown_host()));
+        return Err(usage_error(&no_coordinator(&o)));
     }
     Ok(o)
+}
+
+/// Why the agent `--host` names coordinates no shift of the project, with the agents that can.
+fn no_coordinator(o: &Opts) -> String {
+    workspace::workspace_root(&o.project)
+        .ok()
+        .and_then(|ws| Site::open(&ws, None).ok())
+        .and_then(|site| cast::cannot_be(&site, cast::rules_role(Place::Coordinator), &o.host))
+        .unwrap_or_else(|| super::unknown_host(&o.host))
 }
 
 /// A refusal: the verdict, its repair, and the exit status 1.
@@ -255,17 +275,12 @@ impl Run<'_> {
         if self.start_recorded() {
             return;
         }
-        let target = work_target::work_target(&self.site)
-            .unwrap_or_else(|_| self.site.workspace().to_path_buf());
-        let who = Command::new("git")
-            .arg("-C")
-            .arg(&target)
-            .args(["config", "user.name"])
-            .output()
-            .ok()
-            .map(|o| String::from_utf8_lossy(&o.stdout).replace(['\r', '\n'], ""))
-            .filter(|w| !w.is_empty())
-            .unwrap_or_else(|| "unknown".to_owned());
+        let who = person::acting(&self.site, "").unwrap_or_else(|nameless| {
+            if nameless != Nameless::Nobody {
+                warn(&nameless.what());
+            }
+            Actor::new(plan_record::UNKNOWN, "")
+        });
         let record = match plan_record::take(&self.site, &self.key) {
             Ok(record) => record,
             Err(e) => {
@@ -285,12 +300,9 @@ impl Run<'_> {
         if plan_record::append(&record, &self.snapshot, "started", &who, &extras).is_ok() {
             ok(&format!("record started by {who}"));
         } else {
-            let shown = record.strip_prefix(self.ns()).map_or_else(
-                |_| record.display().to_string(),
-                |r| r.display().to_string(),
-            );
             warn(&format!(
-                "record the start could not be written to .nightshift/{shown}"
+                "record the start could not be written to {}",
+                super::shown(&self.site, &record)
             ));
         }
     }
@@ -359,25 +371,25 @@ fn recover_moves(site: &Site) -> Result<(), u8> {
         }
         Err(e) => Err(super::refuse(
             &format!("move an interrupted move could not be settled: {e}"),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(site)),
         )),
     }
 }
 
 /// The plan `o.plan` names: waiting in `plans/`, else the live shift it already became, found by
 /// its identity, or by its name when only one live shift has it.
-fn locate(site: &Site, o: &Opts, key: &str) -> Result<Located, u8> {
+fn locate(site: &Site, o: &Opts) -> Result<Located, u8> {
     recover_moves(site)?;
     if let Some(w) = plans::find(site, &o.plan) {
         return Ok(Located::Waiting(w));
     }
     if let Some(shift) = plans::started(site, &o.plan) {
-        return Ok(Located::Started(shift));
+        return started_here(site, shift);
     }
-    match live_copies(site, key).as_slice() {
+    match live_copies(site, &o.plan).as_slice() {
         [] => Err(super::refuse(
-            &format!("plan no plan named {} in {}", o.plan, site.name("plans")),
-            Some("list the waiting plans with ns plan-enter, or open the plan room to write one"),
+            &format!("plan {}", plans::no_plan(site, &o.plan)),
+            Some("name one of them, or write one in the plan room"),
         )),
         [only] => Ok(Located::Started(only.clone())),
         // A title is no identity: which of them goes on is for the owner to say.
@@ -392,34 +404,38 @@ fn locate(site: &Site, o: &Opts, key: &str) -> Result<Located, u8> {
     }
 }
 
-/// The live shifts of this clone the name `key` fits, by their folder or their title: those with
-/// work left, else the finished ones. A shift that shares its receipts with a team is only this
-/// clone's when its runtime folder is here.
-fn live_copies(site: &Site, key: &str) -> Vec<String> {
-    let shared = archive::site_shares(site, "receipts");
+/// The live shift `shift`, to go on with; one that another clone started is refused.
+fn started_here(site: &Site, shift: String) -> Result<Located, u8> {
+    if shifts::from_another_clone(site, &shift) {
+        return Err(super::refuse(
+            &format!("shift {}", shifts::started_elsewhere(&shift)),
+            Some(shifts::INSTEAD),
+        ));
+    }
+    Ok(Located::Started(shift))
+}
+
+/// The live shifts of this clone started from the plan `name`, else those that may be: those with
+/// work left, else the finished ones.
+fn live_copies(site: &Site, name: &str) -> Vec<String> {
     let ns = site.state().root();
-    let mut found = Vec::new();
+    let (mut started, mut maybe) = (Vec::new(), Vec::new());
     for r in nightshift_domain::layout::shifts(site.state()) {
         let Some(rel) = nightshift_domain::layout::shift_dir(site.state(), &r) else {
             continue;
         };
         let f = ns.join(&rel).join("punch-list.md");
-        if !is_plain_file(&f) {
+        if !is_plain_file(&f) || shifts::from_another_clone(site, &r) {
             continue;
         }
-        let local = site
-            .table()
-            .path_at(nightshift_domain::layout::LAYOUT_VERSION, "shift-log")
-            .and_then(nightshift_domain::layout::shift_tail)
-            .and_then(|p| Path::new(p).parent())
-            .is_some_and(|d| ns.join(&rel).join(d).is_dir());
-        if shared && !local {
-            continue;
-        }
-        if r == key || slug(&shift_name(&fs::read_to_string(&f).unwrap_or_default())) == key {
-            found.push(r);
+        let title = shift_name(&fs::read_to_string(&f).unwrap_or_default());
+        match plans::was(site, &r, &title, name) {
+            Some(plans::Was::ThatPlan) => started.push(r),
+            Some(plans::Was::MaybeThatPlan) => maybe.push(r),
+            None => {}
         }
     }
+    let found = if started.is_empty() { maybe } else { started };
     let (left, done): (Vec<String>, Vec<String>) = found
         .into_iter()
         .partition(|r| !shift_history::done(&site.for_shift(r)));
@@ -430,16 +446,27 @@ fn live_copies(site: &Site, key: &str) -> Vec<String> {
     }
 }
 
+/// The live shift in the folder `name`, as the disk writes it.
+fn live_shift(site: &Site, name: &str) -> Option<String> {
+    nightshift_domain::layout::shifts(site.state())
+        .into_iter()
+        .find(|s| composed(s) == composed(name))
+}
+
 /// The live shift `--shift` names.
 fn named(site: &Site, o: &Opts) -> Result<Located, u8> {
     recover_moves(site)?;
-    let there = nightshift_domain::layout::shifts(site.state()).contains(&o.shift);
-    if there && site.layout().agent_field(&o.shift, "parent").is_none() {
-        return Ok(Located::Started(o.shift.clone()));
+    let is_shift = |s: &String| site.layout().agent_field(s, "parent").is_none();
+    if let Some(shift) = live_shift(site, &o.shift).filter(is_shift) {
+        return started_here(site, shift);
     }
+    let live = nightshift_domain::layout::shifts(site.state());
     Err(super::refuse(
-        &format!("shift no live shift named {}", o.shift),
-        Some("see the live shifts with ns status"),
+        &format!(
+            "shift {}",
+            fits::LIVE_SHIFT.refusal(&o.shift, live.into_iter().filter(is_shift))
+        ),
+        Some("name one of them with --shift, or a waiting plan with --plan"),
     ))
 }
 
@@ -459,7 +486,10 @@ fn free_folder(site: &Site, name: &str) -> Result<(PathBuf, String), u8> {
     let dest = shifts::destination(site, &clock::today(), name).map_err(|e| {
         super::refuse(
             &format!("shift no folder can be chosen for it: {e}"),
-            Some("check that .nightshift/shifts is a plain folder, then run this again"),
+            Some(&format!(
+                "check that {}/{SHIFTS_FOLDER} is a plain folder, then run this again",
+                site.records_name()
+            )),
         )
     })?;
     let shift = dest
@@ -501,9 +531,11 @@ fn worktree_ready(site: &Site, o: &Opts, list: &str) -> Result<(), u8> {
         Some(WorkMode::Workspace) => {
             super::integrate::gates_named(site, list)?;
             repositories_named(site, list)?;
-            super::start_preflight::unready(site, &o.branch, list)
+            super::start_preflight::unready(site, &o.host, &o.branch, list)
         }
-        Some(WorkMode::Repository) => super::start_preflight::unready_alone(site, &o.branch, list),
+        Some(WorkMode::Repository) => {
+            super::start_preflight::unready_alone(site, &o.host, &o.branch, list)
+        }
         _ => Vec::new(),
     };
     if wrong.is_empty() {
@@ -539,9 +571,9 @@ fn start_lock(site: &Site) -> Result<Held, u8> {
 }
 
 /// Refuses, before anything moves, a background start on an agent that cannot be started, and says
-/// what of the plan `list` cannot work as it is written: a Builder, Reviewer or Judge whose agent
-/// cannot run, a line nobody can read, a way of finding a winner that finds none.
-fn agents_ready(site: &Site, o: &Opts, list: &str) -> Result<(), u8> {
+/// what of the plan `w`, whose text is `list`, cannot work as it is written: a Builder, Reviewer or
+/// Judge whose agent cannot run, a line nobody can read, a way of finding a winner that finds none.
+fn agents_ready(site: &Site, o: &Opts, w: &Waiting, list: &str) -> Result<(), u8> {
     if o.background {
         super::host_ready(
             site,
@@ -549,7 +581,7 @@ fn agents_ready(site: &Site, o: &Opts, list: &str) -> Result<(), u8> {
             "then run this again; the plan stays where it waits",
         )?;
     }
-    for why in casting::ahead(site, list, &asked(o)).map_err(|why| unread(&why))? {
+    for why in casting::ahead(site, &w.key, list, &asked(o)).map_err(|why| unread(&why))? {
         warn(&format!("plan {why}"));
     }
     Ok(())
@@ -606,7 +638,7 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<Option<Begun>, u8> {
         ));
     }
     worktree_ready(site, o, &snapshot)?;
-    agents_ready(&site.for_shift(""), o, &snapshot)?;
+    agents_ready(&site.for_shift(""), o, w, &snapshot)?;
     let name = shift_name(&snapshot);
     let name = if name.is_empty() { w.key.clone() } else { name };
     let (_, shift) = free_folder(site, &name)?;
@@ -636,10 +668,10 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<Option<Begun>, u8> {
     }
     // Chosen again under the lock: another plan of this title may have taken the first choice.
     let (dest, shift) = free_folder(site, &name)?;
-    w.ensure_identity(site).map_err(|e| {
+    w.leave_folder(site).map_err(|e| {
         super::refuse(
             &format!("plan could not give {} its identity: {e}", w.dir.display()),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(site)),
         )
     })?;
     // Held before the shift can be found, so no other Start prepares it half made.
@@ -657,7 +689,7 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<Option<Begun>, u8> {
                 w.dir.display(),
                 dest.display()
             ),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(site)),
         )
     })?;
     settled(o, w, &list, &dest, &snapshot)?;
@@ -666,20 +698,26 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<Option<Begun>, u8> {
         folder_move::Moved::Copied => ", copied and verified",
     };
     ok(&format!(
-        "plan {} moved to .nightshift/{}/{shift}{how}",
+        "plan {} moved to {}/{SHIFTS_FOLDER}/{shift}{how}",
         w.key,
-        nightshift_domain::layout::SHIFTS_FOLDER
+        site.records_name()
     ));
-    if let Err(why) = trail::refresh(site, &[]) {
-        warn(&format!(
-            "links the records that name this plan still point at its old place until ns pages runs: {why}"
-        ));
-    }
+    links_follow(site, w, &shift);
     Ok(Some(Begun {
         shift,
         snapshot,
         held,
     }))
+}
+
+/// Points the links to the plan `w` at the shift it became.
+fn links_follow(site: &Site, w: &Waiting, shift: &str) {
+    let now = format!("{SHIFTS_FOLDER}/{shift}");
+    if let Err(why) = trail::refresh(site, &[(w.folder(site), now)]) {
+        warn(&format!(
+            "links the records that name this plan still point at its old place until ns pages runs: {why}"
+        ));
+    }
 }
 
 /// The moved folder at `dest` checked against the plan as it was read: a plan that changed while
@@ -729,6 +767,9 @@ fn at_work(r: &Run) -> Result<Option<String>, u8> {
     }
     let works = by.works(name);
     let what = match (&by, paused) {
+        (Occupant::Worker(pid), true) if !r.site.is_live() => {
+            format!("worker process {pid} has not left {name} yet")
+        }
         (Occupant::Worker(pid), true) => {
             format!("worker process {pid} still works {name}, which was told to stop")
         }
@@ -816,26 +857,21 @@ fn opening(o: &Opts) -> Result<Site, u8> {
             &o.effort,
             &o.extra,
         ) {
-            return Err(super::refuse(
-                &format!("worker {e}"),
-                Some("change the model or the effort, then run this again"),
-            ));
+            return Err(super::refuse(&format!("worker {e}"), Some(CHOICE_REPAIR)));
         }
     }
-    let Ok(ws) = workspace::workspace_root(&o.project) else {
-        return Err(super::refuse(
-            &format!("workspace no workspace at {}", o.project.display()),
-            Some("run Setup in the project first"),
-        ));
-    };
-    let ns = ws.join(nightshift_domain::layout::STATE_FOLDER);
+    let ws = workspace::workspace_root(&o.project).map_err(|e| {
+        let (what, repair) = super::unusable(&e);
+        super::refuse(&what, Some(&repair))
+    })?;
+    let ns = workspace::records_folder(&ws);
     let link = fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink());
     let site = (!link && ns.is_dir())
         .then(|| Site::open(&ws, None).ok())
         .flatten();
     let Some(site) = site else {
         return Err(super::refuse(
-            &format!("workspace no .nightshift/ at {}", ws.display()),
+            &format!("workspace {}", workspace::no_records(&ws)),
             Some("run Setup in the project first"),
         ));
     };
@@ -855,7 +891,7 @@ fn opening(o: &Opts) -> Result<Site, u8> {
             for p in problems {
                 println!("explain {p}");
             }
-            println!("repair fix the file, then run this again");
+            println!("repair name one that is there with --settings, or fix the file, then run this again");
             return Err(1);
         }
     }
@@ -903,7 +939,7 @@ fn choices(r: &Run, live: Option<&str>) -> Result<(), u8> {
             if write_line(&branch_file, &o.branch).is_err() {
                 return Err(super::refuse(
                     &format!("branch could not write {}", branch_file.display()),
-                    Some("check that .nightshift/ is writable, then run this again"),
+                    Some(&super::write_again(&r.site)),
                 ));
             }
             ok(&format!("branch {}", o.branch));
@@ -924,12 +960,8 @@ fn choices(r: &Run, live: Option<&str>) -> Result<(), u8> {
 /// be made on it.
 fn kept_on(r: &Run) -> Result<bool, u8> {
     let (site, name) = (&r.site, &r.o.branch);
-    let unwritten = |why: String| {
-        super::refuse(
-            &format!("branch {why}"),
-            Some("check that .nightshift/ is writable, then run this again"),
-        )
-    };
+    let unwritten =
+        |why: String| super::refuse(&format!("branch {why}"), Some(&super::write_again(site)));
     let goes_on = |now: &str, why: &str| {
         super::refuse(
             &format!("branch this shift goes on on {now}, not on {name}: {why}"),
@@ -989,7 +1021,7 @@ fn keep_choice(r: &Run) -> Result<(), u8> {
         }
         Err(e) => Err(super::refuse(
             &format!("branch how it is named could not be kept: {e}"),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(&r.site)),
         )),
     }
 }
@@ -1042,7 +1074,7 @@ fn member_settings(r: &Run) -> Result<String, u8> {
     if selected.is_empty() && write_line(&selection, &o.settings).is_err() {
         return Err(super::refuse(
             &format!("settings could not write {}", selection.display()),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(&r.site)),
         ));
     }
     Ok(o.settings.clone())
@@ -1055,7 +1087,7 @@ fn place(r: &Run) -> Result<(), u8> {
         let last = message.lines().last().unwrap_or("").to_owned();
         return Err(super::refuse(
             &format!("scaffold {last}"),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(&r.site)),
         ));
     }
     let text = r
@@ -1069,19 +1101,21 @@ fn place(r: &Run) -> Result<(), u8> {
 /// The shift's folder inside the records, as the layout names it.
 fn run_rel(r: &Run) -> String {
     nightshift_domain::layout::shift_dir(r.site.state(), &r.name)
-        .unwrap_or_else(|| format!("{}/{}", nightshift_domain::layout::SHIFTS_FOLDER, r.name))
+        .unwrap_or_else(|| format!("{SHIFTS_FOLDER}/{}", r.name))
 }
 
 /// The plan as the shift's own punch list reads it, with the shift's own paths.
 fn rendered(r: &Run, from: &Path) -> String {
-    let ws = if archive::site_shares(&r.site, "receipts") {
-        ".".to_owned()
-    } else {
-        r.site.workspace().display().to_string()
-    };
+    let ws = archive::written_home(&r.site, "punch-list");
     let rel = run_rel(r);
-    let text = owner_template(&r.snapshot, &ws, Some(&format!("{ws}/.nightshift/{rel}")));
-    trail::moved(&r.site, &text, from, &r.ns().join(&rel))
+    let records = archive::written_records(&r.site, &ws);
+    let folder = format!("{records}/{rel}");
+    let text = owner_template(&r.snapshot, &ws, &records, Some(&folder));
+    let text = trail::moved(&r.site, &text, from, &r.ns().join(&rel));
+    match r.site.path("punch-list") {
+        Some(list) => shared_text::kept(&r.site, &list, &text),
+        None => text,
+    }
 }
 
 /// Activates the plan that moved into the shift as its punch list, in place. A shift that already
@@ -1095,7 +1129,7 @@ fn place_punch_list(r: &Run) -> Result<(), u8> {
             nightshift_infra::write::replace(&punch, &active).map_err(|e| {
                 super::refuse(
                     &format!("punch-list could not write {name}: {e}"),
-                    Some("check that .nightshift/ is writable, then run this again"),
+                    Some(&super::write_again(&r.site)),
                 )
             })?;
         }
@@ -1150,7 +1184,7 @@ fn own_rules(r: &Run, text: &str) -> Result<(), u8> {
     if work_target::work_mode(&r.site) != Some(WorkMode::Artifact) {
         rules.insert(
             "shift".to_owned(),
-            serde_json::json!({ "isolation": "worktree" }),
+            serde_json::json!({ "isolation": rule_effect::of_a_plan("shift.isolation") }),
         );
     }
     choices.into_rules(&mut rules);
@@ -1174,7 +1208,7 @@ fn own_rules(r: &Run, text: &str) -> Result<(), u8> {
     plan_choice::write_rules(&run_rules, &rules).map_err(|e| {
         super::refuse(
             &format!("rules could not write {}: {e}", run_rules.display()),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(&r.site)),
         )
     })
 }
@@ -1194,7 +1228,7 @@ fn give_deadline(r: &Run, hours: u64) -> Result<(), u8> {
         .map_err(|e| {
             super::refuse(
                 &format!("deadline could not write {}: {e}", file.display()),
-                Some("check that .nightshift/ is writable, then run this again"),
+                Some(&super::write_again(&r.site)),
             )
         })?;
     ok(&format!("length the plan ends this shift after {hours}h"));
@@ -1223,12 +1257,20 @@ fn lasts(r: &Run, until: Option<i64>) -> Result<(), u8> {
     let Some(at) = until else {
         return Ok(());
     };
-    deadline::give(&r.site, at).map_err(|why| {
-        super::refuse(
-            &format!("length {why}"),
-            Some("check that .nightshift/ is writable, then run this again"),
-        )
-    })
+    deadline::give(&r.site, at)
+        .map_err(|why| super::refuse(&format!("length {why}"), Some(&super::write_again(&r.site))))
+}
+
+/// Says so when nothing shows that `host` runs the hooks of its copy: the worker binds no
+/// conversation that could tell, as a shift started from one does.
+fn hooks_unseen(host: &str) {
+    let Integration::Installed { root } = installs::integration(host) else {
+        return;
+    };
+    if hooks_state(host, &root) != HooksState::On {
+        let trust = hosts::field(host, "HOOKS_TRUST").unwrap_or_default();
+        warn(&format!("hooks nothing shows that {host} runs Nightshift's hooks; without them no gate holds this shift and no guard protects it. {trust}"));
+    }
 }
 
 fn phases(r: &Run, until: Option<i64>) -> Result<(), u8> {
@@ -1244,6 +1286,9 @@ fn phases(r: &Run, until: Option<i64>) -> Result<(), u8> {
             .any(|l| l.starts_with("warn permissions "))
     {
         warn("permissions in the background nobody can answer a prompt: the first one stops the worker at once");
+    }
+    if r.o.background {
+        hooks_unseen(&r.o.host);
     }
     // The policy the shift ran with may be back only now.
     lasts(r, until)?;
@@ -1329,7 +1374,7 @@ fn launch(
     if fs::write(&armed, "").is_err() {
         return Err(super::refuse(
             &format!("armed could not write {}", armed.display()),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(site)),
         ));
     }
     let disarm = || {
@@ -1370,13 +1415,10 @@ fn launch(
     };
     if !nightshift_infra::worker::stays_up(pid) {
         disarm();
+        let said = worker::cli_text(&out);
         return Err(super::refuse(
-            &format!(
-                "worker the {} CLI exited at once: {}",
-                o.host,
-                worker::cli_text(&out)
-            ),
-            Some(&format!("{}: {}", super::CLI_OPTION, retry_run(o))),
+            &format!("worker the {} CLI exited at once: {said}", o.host),
+            Some(&super::cli_repair(&o.host, &said, &retry_run(o))),
         ));
     }
     Ok(pid)
@@ -1397,13 +1439,7 @@ fn background(r: &Run) -> Result<(), u8> {
         "freshRevivalPrompt",
         std::env::var("NIGHTSHIFT_FRESH_PROMPT").ok().as_deref(),
     );
-    let prompt = nightshift_domain::layout::expand_injected(
-        site.table(),
-        &site.workspace().display().to_string(),
-        nightshift_domain::layout::layout_version(site.state()),
-        &r.name,
-        &fresh,
-    );
+    let prompt = site.for_shift(&r.name).expand(&fresh);
     if prompt.is_empty() {
         return Err(super::refuse(
             &format!(
@@ -1448,14 +1484,14 @@ const UNARMED: [&str; 2] = [
 
 /// Why the watchman of the shift a start started did not arm, from what the start printed; `None`
 /// when it armed.
-pub(crate) fn unarmed(said: &str) -> Option<String> {
+pub(crate) fn unarmed(said: &str) -> Option<Said> {
     let [opens, because] = UNARMED;
     said.lines().find_map(|line| {
         let (_shift, why) = line
             .strip_prefix("warn ")?
             .strip_prefix(opens)?
             .split_once(because)?;
-        Some(why.to_owned())
+        Some(super::start_watchman::not_armed(why.to_owned()))
     })
 }
 
@@ -1481,18 +1517,45 @@ fn named_list(site: &Site, o: &Opts) -> Option<(Site, String)> {
         return Some((site.for_shift(""), text));
     }
     let shift = if o.shift.is_empty() {
-        let key = slug(&o.plan);
         plans::started(site, &o.plan).or_else(|| {
-            Some(live_copies(site, &key))
+            Some(live_copies(site, &o.plan))
                 .filter(|c| c.len() == 1)?
                 .pop()
         })?
     } else {
-        o.shift.clone()
+        live_shift(site, &o.shift)?
     };
     let own = site.for_shift(&shift);
     let text = own.path("punch-list").and_then(read)?;
     Some((own, text))
+}
+
+/// The agent a shift goes on with when nobody names another now: `said`, the one its list names, else
+/// `ran`, the one that worked it. A list that names a host alone leaves that host the model and the
+/// effort it worked on.
+pub(crate) fn goes_on_with(said: Option<HostSeat>, ran: Option<HostSeat>) -> Option<HostSeat> {
+    match (said, ran) {
+        (Some(said), Some(ran))
+            if said.model.is_none() && said.effort.is_none() && said.host == ran.host =>
+        {
+            Some(ran)
+        }
+        (said, ran) => said.or(ran),
+    }
+}
+
+/// The start with the agent it runs on, the model and the effort the command names checked by what
+/// that agent's host listed. Without a background worker nothing takes them, which is said.
+fn chosen(o: Opts) -> Result<Opts, u8> {
+    let names_model = !o.model.is_empty() || !o.effort.is_empty();
+    let o = with_main(o)?;
+    if !o.background && (names_model || !o.extra.is_empty()) {
+        warn("worker --model, --effort and what follows -- are for a worker in the background, and this start has none: the conversation that works the shift keeps its own; add --background to start one with them");
+    } else if names_model {
+        super::check_model(&o.host, &o.model, &o.effort)
+            .map_err(|why| super::refuse(&format!("worker {why}"), Some(CHOICE_REPAIR)))?;
+    }
+    Ok(o)
 }
 
 /// The start with the agent the plan's own `Main:` line comes to: the host, the model and the effort
@@ -1503,9 +1566,10 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
     // A shift that goes on goes on where it was worked.
     let ran = named
         .as_ref()
-        .and_then(|(own, _)| shift_records::recorded_host(own))
-        .filter(|host| hosts::known(host));
+        .and_then(|(own, _)| shift_records::coordinator_seat(own))
+        .filter(|seat| hosts::known(&seat.host));
     let is_named = !o.host.is_empty();
+    let is_found = named.is_some();
     let main = named.map(|(own, text)| {
         let (placed, misread) = cast::places_in(&own, &text);
         let misread = misread.into_iter().find(Misread::is_coordinators);
@@ -1525,15 +1589,19 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
         )),
         Some((own, placed, None)) if is_said(&placed) => (own, placed),
         _ if is_named => return Ok(o),
-        _ if ran.is_some() => {
-            o.host = ran.unwrap_or_default();
-            return Ok(o);
-        }
         _ => {
-            return Err(usage_error(&format!(
-                "--host is required: the plan has no Main line. {}",
-                super::unknown_host()
-            )))
+            let Some(ran) = ran else {
+                if !is_found {
+                    // A plan or a shift there is none of is what stands in the way, not its agent.
+                    find(&site, &o)?;
+                }
+                return Err(usage_error(&format!(
+                    "--host is required: the plan has no Main line. {}",
+                    super::hosts_to_pass()
+                )));
+            };
+            runs_on(&mut o, ran);
+            return Ok(o);
         }
     };
     let casting = Casting::of(&own).map_err(|why| unread(&why))?;
@@ -1552,23 +1620,35 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
     let Some(seat) = said.seat.clone() else {
         return Err(usage_error(&format!(
             "--host is required: the plan's Main line names no agent. {}",
-            super::unknown_host()
+            super::hosts_to_pass()
         )));
     };
     if !hosts::known(&seat.host) {
         return Err(usage_error(&format!(
-            "the plan's Main line names {}. {}",
+            "the plan's Main line names {}, which cannot coordinate a shift. {}",
             seat.host,
-            super::unknown_host()
+            super::hosts_to_pass()
         )));
     }
     if !is_named {
         ok(&format!("main {said}"));
     }
-    o.host = seat.host;
-    o.model = seat.model.unwrap_or_default();
-    o.effort = seat.effort.unwrap_or_default();
+    let ran = ran.filter(|_| !is_named);
+    if let Some(seat) = goes_on_with(Some(seat), ran) {
+        o.host = seat.host;
+        o.model = seat.model.unwrap_or_default();
+        o.effort = seat.effort.unwrap_or_default();
+    }
     Ok(o)
+}
+
+/// The start on `seat`, with the model and the effort the command names over the seat's own.
+fn runs_on(o: &mut Opts, seat: HostSeat) {
+    o.host = seat.host;
+    if o.model.is_empty() && o.effort.is_empty() {
+        o.model = seat.model.unwrap_or_default();
+        o.effort = seat.effort.unwrap_or_default();
+    }
 }
 
 /// A shift whose items left are all stopped at their budget has nothing to work until its owner
@@ -1586,17 +1666,35 @@ fn something_to_do(shift: &str, list: &str) -> Result<(), u8> {
 }
 
 /// The plan or the shift the command names.
-fn find(site: &Site, o: &Opts, key: &str) -> Result<Located, u8> {
+fn find(site: &Site, o: &Opts) -> Result<Located, u8> {
     if o.shift.is_empty() {
-        locate(site, o, key)
+        locate(site, o)
     } else {
         named(site, o)
     }
 }
 
+/// How long Start waits for the worker of a paused shift to be gone, and how often it looks.
+const LEAVES_WITHIN: Duration = Duration::from_secs(10);
+const LOOKS_EVERY: Duration = Duration::from_millis(200);
+
+/// Waits a short while for a worker that was told to stop, or has just ended the shift, to be gone.
+/// One that stays longer is refused by [`at_work`].
+fn let_leave(site: &Site) {
+    let until = Instant::now() + LEAVES_WITHIN;
+    while Instant::now() < until
+        && fence::site_paused(site)
+        && matches!(fence::occupant(site), Some(Occupant::Worker(_)))
+    {
+        std::thread::sleep(LOOKS_EVERY);
+    }
+}
+
 /// A shift that was started before: the key of its plan, its punch list, and its start lock.
-fn going_on(site: &Site, shift: &str, key: String) -> Result<(String, String, Held), u8> {
+fn going_on(site: &Site, shift: &str) -> Result<(String, String, Held), u8> {
     let held = start_lock(&site.for_shift(shift))?;
+    // Before the punch list is read: the worker may still write its last words there.
+    let_leave(&site.for_shift(shift));
     not_finished(site, shift)?;
     let text = site
         .for_shift(shift)
@@ -1604,20 +1702,13 @@ fn going_on(site: &Site, shift: &str, key: String) -> Result<(String, String, He
         .and_then(|p| fs::read_to_string(p).ok())
         .unwrap_or_default();
     something_to_do(shift, &text)?;
-    // Found by its identity or its name: the shift's own title is the plan's key.
-    let own = slug(&shift_name(&text));
-    let key = if own.is_empty() { key } else { own };
-    Ok((key, text, held))
+    // Found by its identity or its name: the shift's own title is the plan's key, or is no key.
+    Ok((slug(&shift_name(&text)), text, held))
 }
 
 fn start(o: &Opts) -> Result<(), u8> {
     let site = opening(o)?;
-    let key = slug(if o.shift.is_empty() {
-        &o.plan
-    } else {
-        &o.shift
-    });
-    if key.is_empty() {
+    if o.shift.is_empty() && slug(&o.plan).is_empty() {
         return Err(super::refuse(
             &format!("plan {} has no letters or digits to name it by", o.plan),
             None,
@@ -1625,14 +1716,14 @@ fn start(o: &Opts) -> Result<(), u8> {
     }
     // Held until the shift is at work, or refused.
     let (run, key, moved_from, snapshot, _start) = loop {
-        match find(&site, o, &key)? {
+        match find(&site, o)? {
             Located::Waiting(w) => {
                 if let Some(b) = begin(&site, o, &w)? {
                     break (b.shift, w.key.clone(), Some(w.dir), b.snapshot, b.held);
                 }
             }
             Located::Started(shift) => {
-                let (key, text, held) = going_on(&site, &shift, key)?;
+                let (key, text, held) = going_on(&site, &shift)?;
                 break (shift, key, None, text, held);
             }
         }
@@ -1674,7 +1765,7 @@ fn start(o: &Opts) -> Result<(), u8> {
 /// `ns start-shift --project DIR (--plan NAME | --shift NAME) [--host HOST] [--background] [--settings NAME]
 /// [--branch NAME | --branch-instruction TEXT] [--model NAME] [--effort LEVEL] [-- CLI-arg...]`.
 pub fn run(args: &[String]) -> u8 {
-    let o = match parse(args).and_then(with_main) {
+    let o = match parse(args).and_then(chosen) {
         Ok(o) => o,
         Err(code) => return code,
     };

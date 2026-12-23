@@ -267,7 +267,7 @@ documented_pages() {
     # Two commands take a path as their subject rather than their location: Setup links a
     # different workspace, and Purge targets the task root so the host link goes with it.
     case "$f" in */setup/SKILL.md | */purge/SKILL.md) continue ;; esac
-    if grep -n -- '--project\|-Project ' "$f"; then
+    if grep -nE -- '--project([^-]|$)|-Project ' "$f"; then
       echo "$f still passes the project"
       return 1
     fi
@@ -289,14 +289,14 @@ documented_pages() {
 }
 
 @test "every ns verb a skill names resolves to a verb the core runs" {
-  verbs="$("$PLUGIN/runtime/ns" help --project "$BATS_TEST_TMPDIR")"
+  verbs="$("$PLUGIN/runtime/ns" help --project "$BATS_TEST_TMPDIR" | awk '/^  / {print $1}')"
   for f in "$SKILLS"/*/SKILL.md; do
     # `ns <verb>` in a command line or in prose, but not the two built-ins.
     for verb in $(grep -oE '(runtime/ns"|`ns) [a-z][a-z0-9-]+' "$f" | awk '{print $2}' | sort -u); do
       case "$verb" in
         bind | help) continue ;;
       esac
-      printf '%s\n' "$verbs" | grep -qxF "  $verb" \
+      printf '%s\n' "$verbs" | grep -qxF "$verb" \
         || { echo "$f names 'ns $verb', which the core does not run"; return 1; }
     done
   done
@@ -534,6 +534,7 @@ documented_pages() {
   ws="$BATS_TEST_TMPDIR/ws"
   mkdir -p "$ws" && git -C "$ws" init -q
   ws="$(cd "$ws" && pwd -P)"
+  export NIGHTSHIFT_SHIFT=night
   "$PLUGIN/runtime/ns" scaffold --project "$ws" >/dev/null
   for key in punch-list parking-lot snag-log drafting-table work-orders opportunity-map product-research shift-log; do
     rel="$("$PLUGIN/runtime/ns" path "$key" --project "$ws")"

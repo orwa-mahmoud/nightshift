@@ -1,14 +1,19 @@
 import type { CandidateChoiceResponse, CompetitionAgent, CompetitionVerdict, ItemCompetition, ShiftDetail } from "@contracts/shifts";
 import { CANDIDATE_STATES, SHIFT_PATHS, SHIFT_PLACES, VERDICT_STANDINGS } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Anchor, Badge, Button, Code, Group, MultiSelect, Paper, Select, Stack, Table, Text, Textarea } from "@mantine/core";
-import { errorCodeOf, sendJson } from "@shared/api/client";
+import { Alert, Anchor, Badge, Button, Code, Group, MultiSelect, Paper, Select, Stack, Table, Text, Textarea, VisuallyHidden } from "@mantine/core";
+import { sendJson } from "@shared/api/client";
+import { useFailureText } from "@shared/api/failure";
 import { seatOf } from "@contracts/agents";
 import { useSeatName } from "@shared/agents/use-seat-name";
 import { fillPath } from "@shared/api/paths";
+import { useFormat } from "@shared/format";
+import { InlineText } from "@shared/markdown/InlineText";
 import { recordFileUrl } from "@shared/records/paths";
 import { withKeys } from "@shared/ui/keys";
-import { STRATEGIES } from "@contracts/timeline";
+import { useClearButton } from "@shared/ui/use-clear-button";
+import { STRATEGIES, type Strategy } from "@contracts/timeline";
+import classes from "./competitions.module.css";
 import { useSceneWords } from "./floor/floor-words";
 import { votesOf } from "./votes";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -32,9 +37,31 @@ const VERDICT_KEYS = {
 
 const STATE_COLOURS = { [CANDIDATE_STATES.waiting]: "gray", [CANDIDATE_STATES.running]: "blue", [CANDIDATE_STATES.ended]: "teal", [CANDIDATE_STATES.stopped]: "orange" } as const;
 
+/** The number of the Judge a verdict's record names. */
+const JUDGE_NAMED = /^judge (\d+)/u;
+/** Who else a verdict's record names, in the words it keeps them in. */
+const DECIDERS_NAMED: Readonly<Record<string, "competition.judge.person" | "competition.judge.coordinator" | "competition.judge.vote">> = {
+  "the person": "competition.judge.person",
+  "the coordinator": "competition.judge.coordinator",
+  "the vote": "competition.judge.vote",
+};
+
+/** Who gave a verdict, from the words its record keeps; a name stays as written. */
+const useDecider = () => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  return (by: string): string => {
+    const judge = JUDGE_NAMED.exec(by)?.[1];
+    if (judge !== undefined) return t("competition.judgeNumber", { number: judge });
+    const known = DECIDERS_NAMED[by];
+    return known === undefined ? by : t(known);
+  };
+};
+
 /** The verdict in one line: what was taken or recommended, and what it combines. */
 const VerdictLine = ({ verdict }: Readonly<{ verdict: CompetitionVerdict }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
+  const format = useFormat();
+  const decider = useDecider();
   const combined = verdict.with.length > 0;
   const chosen = verdict.standing === VERDICT_STANDINGS.chosen;
   const key = VERDICT_KEYS[chosen ? "chosen" : "recommended"][combined ? "combined" : "alone"];
@@ -44,10 +71,10 @@ const VerdictLine = ({ verdict }: Readonly<{ verdict: CompetitionVerdict }>) => 
         {t(key, { take: verdict.take, with: verdict.with.join(", ") })}
       </Text>
       <Text size="xs" c="dimmed">
-        {t("competition.by", { by: verdict.by, at: verdict.at })}
+        {t("competition.by", { by: decider(verdict.by), at: format.span(verdict.at) })}
       </Text>
       {verdict.why !== "" && (
-        <Text size="sm" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+        <Text size="sm" dir="auto" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
           {verdict.why}
         </Text>
       )}
@@ -75,9 +102,12 @@ const CandidateRow = ({ projectId, candidate, taken }: Readonly<{ projectId: str
           {t(`competition.states.${candidate.state}`)}
         </Badge>
       </Table.Td>
-      <Table.Td>{candidate.branch === "" ? "—" : <Code dir="ltr">{candidate.branch}</Code>}</Table.Td>
-      <Table.Td style={{ fontVariantNumeric: "tabular-nums" }}>{candidate.commits === "" ? "—" : candidate.commits}</Table.Td>
-      <Table.Td>
+      <Table.Td data-none={candidate.branch === ""}>{candidate.branch === "" ? "—" : <Code dir="ltr">{candidate.branch}</Code>}</Table.Td>
+      <Table.Td data-none={candidate.commits === ""} style={{ fontVariantNumeric: "tabular-nums" }}>
+        <VisuallyHidden>{t("competition.columns.commits")} </VisuallyHidden>
+        {candidate.commits === "" ? "—" : candidate.commits}
+      </Table.Td>
+      <Table.Td data-none={candidate.account === null}>
         {candidate.account === null ? (
           <Text size="sm" c="dimmed">
             {t("competition.noAccount")}
@@ -92,12 +122,17 @@ const CandidateRow = ({ projectId, candidate, taken }: Readonly<{ projectId: str
   );
 };
 
+/** Whether a candidate is there to be taken: its Builder ended, whatever it left. */
+const isMade = ({ state }: CompetitionAgent): boolean => state === CANDIDATE_STATES.ended || state === CANDIDATE_STATES.stopped;
+
 /** The person's own choice among the candidates that were made: one to take, others to bring parts from, and why. */
 const Choice = ({ projectId, shift, competition }: Readonly<{ projectId: string; shift: ShiftDetail; competition: ItemCompetition }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const { t: tCommon } = useTranslation();
+  const failure = useFailureText();
+  const seatWords = useSeatWords(projectId);
   const queryClient = useQueryClient();
-  const made = competition.candidates.filter((candidate) => candidate.state !== CANDIDATE_STATES.waiting);
+  const clearCombined = useClearButton({ label: t("competition.with") });
+  const made = competition.candidates.filter(isMade);
   const [open, setOpen] = useState(false);
   const [take, setTake] = useState<string | null>(null);
   const [combine, setCombine] = useState<string[]>([]);
@@ -115,7 +150,16 @@ const Choice = ({ projectId, shift, competition }: Readonly<{ projectId: string;
     },
   });
   if (made.length === 0) return null;
-  const options = made.map((candidate) => ({ value: String(candidate.number), label: t("competition.candidate", { number: candidate.number }) }));
+  const options = made.map(({ number, seat }) => ({ value: String(number), label: `${t("competition.candidate", { number })} · ${seat === "" ? t("competition.ownBuilder") : seatWords(seat)}` }));
+  const lacks = (): "take" | "why" | null => {
+    if (take === null) return "take";
+    return why.trim() === "" ? "why" : null;
+  };
+  const lacking = lacks();
+  const cancel = () => {
+    send.reset();
+    setOpen(false);
+  };
   if (!open) {
     return (
       <Group gap="sm">
@@ -135,23 +179,28 @@ const Choice = ({ projectId, shift, competition }: Readonly<{ projectId: string;
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          send.mutate();
+          if (lacking === null) send.mutate();
         }}
       >
         <Stack gap="sm">
-          <Select label={t("competition.take")} data={options} value={take} onChange={(value) => { setTake(value); setCombine(combine.filter((other) => other !== value)); }} allowDeselect={false} />
-          <MultiSelect label={t("competition.with")} data={options.filter((option) => option.value !== take)} value={combine} onChange={setCombine} clearable />
-          <Textarea label={t("competition.why")} description={t("competition.whyHelp")} value={why} onChange={(event) => { setWhy(event.currentTarget.value); }} autosize minRows={2} />
+          <Select label={t("competition.take")} data={options} value={take} onChange={(value) => { setTake(value); setCombine(combine.filter((other) => other !== value)); }} allowDeselect={false} required autoFocus />
+          {options.length > 1 && <MultiSelect label={t("competition.with")} data={options.filter((option) => option.value !== take)} value={combine} onChange={setCombine} clearable clearButtonProps={clearCombined} />}
+          <Textarea label={t("competition.why")} description={t("competition.whyHelp")} value={why} onChange={(event) => { setWhy(event.currentTarget.value); }} autosize minRows={2} required dir="auto" />
           {send.error !== null && (
             <Alert color="red" variant="light" role="alert">
-              {t("competition.failed")} {tCommon(`errors.${errorCodeOf(send.error)}`)}
+              {t("competition.failed")} {failure(send.error)}
             </Alert>
           )}
           <Group justify="flex-end" gap="xs">
-            <Button variant="default" size="compact-sm" onClick={() => { setOpen(false); }}>
+            {lacking !== null && (
+              <Text size="xs" c="dimmed">
+                {t(`competition.lacks.${lacking}`)}
+              </Text>
+            )}
+            <Button variant="default" size="compact-sm" onClick={cancel}>
               {t("competition.cancel")}
             </Button>
-            <Button type="submit" size="compact-sm" disabled={take === null || why.trim() === ""} loading={send.isPending}>
+            <Button type="submit" size="compact-sm" disabled={lacking !== null} loading={send.isPending}>
               {t("competition.confirm")}
             </Button>
           </Group>
@@ -190,8 +239,8 @@ const Judges = ({ projectId, competition }: Readonly<{ projectId: string; compet
   );
 };
 
-/** What the Judges' vote has come to, then each ballot and round, in the words the floor uses. */
-const Votes = ({ result, count }: Readonly<NonNullable<ReturnType<typeof votesOf>>>) => {
+/** What the Judges' word has come to, then each vote and round or each recommendation, in the words the floor uses. */
+const Votes = ({ strategy, result, count }: Readonly<{ strategy: Strategy } & NonNullable<ReturnType<typeof votesOf>>>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const words = useSceneWords();
   return (
@@ -199,7 +248,7 @@ const Votes = ({ result, count }: Readonly<NonNullable<ReturnType<typeof votesOf
       {result.length > 0 && <Text size="sm" fw={500}>{result.map(words.say).join(" ")}</Text>}
       <Stack gap={2}>
         <Text size="xs" fw={600} c="dimmed">
-          {t("competition.votes")}
+          {t(strategy === STRATEGIES.coordinator ? "competition.advice" : "competition.votes")}
         </Text>
         <Stack component="ol" gap={2} m={0} p={0} style={{ listStyle: "none" }}>
           {count.map(words.say).map((line) => (
@@ -229,35 +278,33 @@ const ItemCompetitionCard = ({ projectId, shift, competition }: Readonly<{ proje
   const live = shift.place === SHIFT_PLACES.live;
   // The person is asked once there is something to choose: whoever judges first has recommended one, or, when nobody does, every candidate has ended.
   const judgedFirst = competition.judge.coordinator || competition.judge.models.length > 0;
-  const ready = competition.verdicts.length > 0 || (!judgedFirst && competition.candidates.every((candidate) => candidate.state === CANDIDATE_STATES.ended || candidate.state === CANDIDATE_STATES.stopped));
+  const ready = competition.verdicts.length > 0 || (!judgedFirst && competition.candidates.every(isMade));
   const waits = live && chosen === undefined && competition.judge.person && ready;
   return (
     <Paper withBorder radius="md" p="md" component="section" data-testid="item-competition" data-item={competition.itemId}>
       <Stack gap="sm">
         <Group justify="space-between" wrap="wrap" gap="xs">
           <Text size="sm" fw={600}>
-            {item === undefined ? competition.itemId : `${String(item.number)}. ${item.title}`}
+            {item === undefined ? t("competition.itemGone") : <InlineText text={`${String(item.number)}. ${item.title}`} />}
           </Text>
           <Text size="xs" c="dimmed">
             {asked}
           </Text>
         </Group>
-        <Table.ScrollContainer minWidth={820}>
-          <Table verticalSpacing={4} withRowBorders={false}>
-            <Table.Thead>
-              <Table.Tr>
-                {(["candidate", "by", "state", "branch", "commits", "account"] as const).map((column) => (
-                  <Table.Th key={column}>{t(`competition.columns.${column}`)}</Table.Th>
-                ))}
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {competition.candidates.map((candidate) => (
-                <CandidateRow key={candidate.number} projectId={projectId} candidate={candidate} taken={chosen?.take === candidate.number} />
+        <Table verticalSpacing={4} withRowBorders={false} className={classes.candidates}>
+          <Table.Thead>
+            <Table.Tr>
+              {(["candidate", "by", "state", "branch", "commits", "account"] as const).map((column) => (
+                <Table.Th key={column}>{t(`competition.columns.${column}`)}</Table.Th>
               ))}
-            </Table.Tbody>
-          </Table>
-        </Table.ScrollContainer>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {competition.candidates.map((candidate) => (
+              <CandidateRow key={candidate.number} projectId={projectId} candidate={candidate} taken={chosen?.take === candidate.number} />
+            ))}
+          </Table.Tbody>
+        </Table>
         <Judges projectId={projectId} competition={competition} />
         {shown === undefined ? (
           <Text size="sm" c="dimmed">
@@ -266,7 +313,7 @@ const ItemCompetitionCard = ({ projectId, shift, competition }: Readonly<{ proje
         ) : (
           <VerdictLine verdict={shown} />
         )}
-        {votes !== null && <Votes {...votes} />}
+        {votes !== null && <Votes strategy={strategy} {...votes} />}
         {waits && votes === null && (
           <Text size="sm" c="orange" role="status" data-testid="competition-waits">
             {t("competition.waitsForYou")}

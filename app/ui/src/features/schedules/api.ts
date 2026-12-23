@@ -12,8 +12,7 @@ export const useSchedules = () => useQuery({ queryKey: QUERY_KEYS.schedules, que
 export const targetOf = (schedule: Pick<ScheduleSummary, "scope" | "projectId">): ScheduleTarget =>
   schedule.scope === SCHEDULE_SCOPES.person || schedule.projectId === null ? { scope: SCHEDULE_SCOPES.person } : { scope: SCHEDULE_SCOPES.project, projectId: schedule.projectId };
 
-/** One name for a schedule across the person's and every project's: the same id can appear in two places. */
-export const scheduleKeyOf = (schedule: Pick<ScheduleSummary, "projectId" | "id">): string => `${schedule.projectId ?? SCHEDULE_SCOPES.person}/${schedule.id}`;
+export { scheduleKeyOf } from "@shared/schedules/key";
 
 export const useScheduleStarts = (schedule: ScheduleSummary | null) =>
   useQuery({

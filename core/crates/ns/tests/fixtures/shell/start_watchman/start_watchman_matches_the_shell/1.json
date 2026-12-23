@@ -11,7 +11,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "start-watchman: --host must name a host in hosts/: antigravity claude codex cursor \n"
+    "text": "start-watchman: there is no agent named nobody; agents: antigravity, claude, codex, cursor\n"
   },
   "code": 1,
   "changes": []

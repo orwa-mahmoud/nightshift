@@ -8,14 +8,49 @@
   background: var(--bar-well-hover);
 }
 
-/* On a phone the path before the name keeps only the page right above, so the name has the room. */
+.crumb { font-size: var(--mantine-font-size-md); }
+
+/* On a phone the page right above is an arrow back to it, so the page's own name has the room. */
 @media (max-width: 600px) {
-  .crumb { min-width: 2.5em; }
+  .crumb {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    padding-inline: 6px;
+    font-size: 0;
+  }
+
+  .crumb::before {
+    margin-block-start: -4px;
+    font-size: 26px;
+    line-height: 1;
+    unicode-bidi: isolate-override;
+    direction: ltr;
+    content: "\2039" / "";
+  }
+
+  :global([dir="rtl"]) .crumb::before { content: "\203A" / ""; }
 
   .crumb:has(~ .crumb),
-  .crumb:has(~ .crumb) + .slash {
+  .slash {
     display: none;
   }
+
+  /* Two lines take no more room than the buttons beside them. */
+  .name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
+/* Where the page stands, such as "Clocked out", is never cut: the page's name gives way first. */
+.status {
+  display: inline-flex;
+  flex: none;
 }
 
 /* Tools that belong together, such as sort and filter, in one pill. */
@@ -40,4 +75,14 @@
   .second { padding-inline: 10px; }
   .secondIcon { margin-inline-end: 0; }
   .secondLabel { display: none; }
+}
+
+/* Beside a page's name that would be cut short, the button that adds keeps its icon; its words are still read aloud. */
+:global([data-crowded]) .primary { padding-inline: 10px; }
+:global([data-crowded]) .primaryIcon { margin-inline-end: 0; }
+
+:global([data-crowded]) .primaryLabel {
+  position: absolute;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

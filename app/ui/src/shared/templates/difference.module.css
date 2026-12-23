@@ -1,0 +1,39 @@
+/* A copy and its built-in file, line by line. */
+.lines {
+  max-height: 22rem;
+  overflow: auto;
+  padding-block: var(--mantine-spacing-xs);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  font-size: var(--mantine-font-size-sm);
+}
+
+.line {
+  display: flex;
+  gap: var(--mantine-spacing-xs);
+  min-height: 1.55em;
+  padding-inline: var(--mantine-spacing-sm);
+  color: var(--mantine-color-dimmed);
+}
+
+.line[data-side="own"] {
+  background: var(--mantine-color-teal-light);
+  color: var(--mantine-color-text);
+}
+
+.line[data-side="built-in"] {
+  background: var(--mantine-color-blue-light);
+  color: var(--mantine-color-text);
+}
+
+.mark {
+  flex: none;
+  width: 1ch;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

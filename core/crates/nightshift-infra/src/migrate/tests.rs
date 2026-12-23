@@ -266,6 +266,11 @@ fn whole(name: &str) -> Project {
     brief(&p, "archive/dusk-bbbb22/runs/dawn", "Dawn");
     p.file("archive/dusk-bbbb22/runs/dusk/.shift-id", "bbbb2222\n");
     p.file("archive/dusk-bbbb22/runs/dawn/.shift-id", "cccc3333\n");
+    // A list that holds its decisions as entries.
+    p.file(
+        "archive/dusk-bbbb22/runs/dusk/inbox/parking-lot.md",
+        "# Parking lot\n\n---\n\n- Keep the name? · as [the log](../run/shift-log.md) has it · answered by Ada: yes\n- Which colour? · Default: blue\n",
+    );
     // Two shifts nothing tells apart.
     brief(&p, "archive/2026-12-04/runs/a", "A");
     brief(&p, "archive/2026-12-04/runs/b", "B");
@@ -513,7 +518,91 @@ fn the_finished_project_is_whole() {
     ] {
         assert!(!has(rel), "{rel} is gone");
     }
+    assert_eq!(
+        filed_decisions(&tree, "archive/dusk-bbbb22"),
+        2,
+        "each decision of the old list has a file"
+    );
     links_open(&tree);
+}
+
+/// How many decision files the shift in `folder` keeps.
+fn filed_decisions(tree: &BTreeMap<String, String>, folder: &str) -> usize {
+    let decisions = format!("{folder}/inbox/decisions/");
+    tree.keys()
+        .filter(|rel| rel.starts_with(&decisions))
+        .count()
+}
+
+/// The decisions of an old list are filed whole on the current layout too, however often an apply
+/// ends, and an entry written between two applies is kept and gets its file from the next.
+#[test]
+fn an_old_list_written_between_two_applies_loses_nothing() {
+    const SHIFT: &str = "archive/2026-01-08-night";
+    let listed = |name: &str| {
+        let p = Project::new(name);
+        p.file("state-version", "4\n");
+        p.file(
+            &format!("{SHIFT}/inbox/parking-lot.md"),
+            "# Parking lot\n\n- Keep the name? · answered by Ada: yes\n- Which colour? · Default: blue\n",
+        );
+        p
+    };
+    let changes = changes_of(&listed("listed"));
+    assert!(changes > 4, "two files and the page are written: {changes}");
+    for at in 0..changes {
+        let p = listed("listed-cut");
+        assert!(!p.apply(at), "the apply ends at change {at}");
+        let list = p.state().join(SHIFT).join("inbox/parking-lot.md");
+        let text = fs::read_to_string(&list).expect("the list reads");
+        fs::write(&list, format!("{text}- And the logo? · Default: keep it\n"))
+            .expect("the entry is written");
+        assert!(p.apply(usize::MAX), "it finishes from change {at}");
+        assert!(p.apply(usize::MAX), "the new entry is filed, after {at}");
+        assert_eq!(
+            filed_decisions(&p.tree(), SHIFT),
+            3,
+            "each has one file, ended at change {at}"
+        );
+        done(&p, at);
+    }
+}
+
+/// A project on the current layout whose filed pages still link to the folder names of layout 3
+/// has those links mended, and a link that opens nowhere under either name stays as it is.
+#[test]
+fn a_migrated_project_has_its_left_over_links_mended() {
+    let p = Project::new("left-over");
+    p.file("state-version", "4\n");
+    p.file("decisions.md", "# Decisions\n");
+    p.file("archive/2026-12-01-day/punch-list.md", "# Day\n");
+    p.file("archive/2026-12-01-day/runtime/shift-log.md", "log\n");
+    p.file(
+        "archive/2026-12-01-day/agents/builder-aa11/handback.md",
+        "done\n",
+    );
+    p.file(
+        "archive/2026-12-01-day/receipts/morning.md",
+        "[all](../../../../../runs/decisions.md) [log](../run/shift-log.md#end)\n\
+         [back](../helpers/builder-aa11/handback.md) [gone](../run/none.md)\n",
+    );
+    assert!(p.apply(usize::MAX), "the migration finishes");
+    let page = &p.tree()["archive/2026-12-01-day/receipts/morning.md"];
+    assert_eq!(
+        page,
+        "[all](../../../decisions.md) [log](../runtime/shift-log.md#end)\n\
+         [back](../agents/builder-aa11/handback.md) [gone](../run/none.md)\n"
+    );
+    let site = p.site();
+    let again = plan(&site).expect("the plan is made");
+    assert!(
+        !again
+            .records
+            .iter()
+            .any(|r| matches!(r, nightshift_domain::migrate::Record::Link(..))),
+        "nothing is left to mend: {:#?}",
+        again.records
+    );
 }
 
 /// Every link of the finished project opens.

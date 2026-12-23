@@ -8,6 +8,7 @@ use nightshift_infra::clock::epoch_now;
 use nightshift_infra::deadline;
 use nightshift_infra::lease::{claim_initial, Claimant};
 use nightshift_infra::process::{end_group, pid_alive, Alive, Signal};
+use nightshift_infra::shift_records::coordinator_seat;
 use nightshift_infra::site::Site;
 
 use crate::support::{execute, plugin_root, without_worker_marks, Fixture};
@@ -80,7 +81,16 @@ impl Project {
         if args[0] != "start-shift" {
             command.env("NIGHTSHIFT_SHIFT", "night-work");
         }
+        let before = self.workers().0;
         let (out, err, code) = execute(command, say);
+        if out.contains("ok worker started") {
+            // On a busy computer the agent takes a moment to come up and name its process.
+            let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            while self.workers().0 == before {
+                assert!(std::time::Instant::now() < end, "the agent came up: {out}");
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+        }
         (format!("{out}{err}"), code)
     }
 
@@ -155,16 +165,36 @@ impl Project {
         self.ns(&args, None)
     }
 
-    fn hook(&self, name: &str) -> String {
-        let say = serde_json::json!({
+    fn payload(&self) -> String {
+        serde_json::json!({
             "session_id": SESSION, "transcript_path": self.transcript(),
             "hook_event_name": "PostToolUse", "tool_name": "Bash",
             "tool_input": { "command": "true" },
         })
-        .to_string();
+        .to_string()
+    }
+
+    fn hook(&self, name: &str) -> String {
+        let say = self.payload();
         let (out, code) = self.ns(&["hook", "claude", name], Some(say.as_bytes()));
         assert_eq!(code, 0, "{out}");
         out
+    }
+
+    /// The worker that holds the shift ends its turn: its host runs the stop hook in its name.
+    fn worker_ends_its_turn(&self) {
+        let lease = nightshift_infra::lease::load(&self.site()).expect("a worker holds it");
+        let mut hook = self.command(&["hook", "claude", "clock-out-gate"]);
+        hook.env("NIGHTSHIFT_SHIFT", "night-work")
+            .env("NIGHTSHIFT_REVIVAL", "1")
+            .env("NIGHTSHIFT_LEASE_GENERATION", lease.generation.to_string())
+            .env("NIGHTSHIFT_LEASE_NONCE", &lease.nonce);
+        let (out, err, code) = execute(hook, Some(self.payload().as_bytes()));
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(
+            nightshift_infra::lease::load(&self.site()).is_none(),
+            "the shift is let go: {out}{err}"
+        );
     }
 
     fn stop(&self) {
@@ -295,7 +325,6 @@ fn one_works_it(p: &Project, before: usize, said: &[(String, i32)]) {
     assert_eq!(others, said.len() - 1, "{said:#?}");
 }
 
-#[cfg(unix)]
 #[test]
 fn starts_at_the_same_instant_leave_one_agent_and_say_who_it_is() {
     let p = Project::new("again-race");
@@ -315,7 +344,37 @@ fn starts_at_the_same_instant_leave_one_agent_and_say_who_it_is() {
     p.end_workers();
 }
 
-#[cfg(unix)]
+#[test]
+fn a_worker_that_ended_its_turn_is_gone_before_another_starts() {
+    let p = Project::new("again-leaving");
+    let (said, code) = p.ns(
+        &[
+            "start-shift",
+            "--plan",
+            "night-work",
+            "--host",
+            "claude",
+            "--background",
+        ],
+        None,
+    );
+    assert_eq!(code, 0, "{said}");
+    p.stop();
+    p.worker_ends_its_turn();
+    assert_eq!(p.workers().1.len(), 1, "its process goes on for a moment");
+    std::thread::scope(|s| {
+        let next = s.spawn(|| p.start(&["--background"]));
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        assert_eq!(p.workers().0, 1, "nobody starts beside it");
+        p.end_workers();
+        let (said, code) = next.join().expect("the Start ends");
+        assert_eq!(code, 0, "{said}");
+    });
+    let (launched, alive) = p.workers();
+    assert_eq!((launched, alive.len()), (2, 1));
+    p.end_workers();
+}
+
 #[test]
 fn a_shift_worked_in_a_conversation_is_neither_joined_nor_taken() {
     let p = Project::new("again-conversation");
@@ -348,10 +407,65 @@ fn a_shift_worked_in_a_conversation_is_neither_joined_nor_taken() {
     p.end_workers();
 }
 
+/// A host whose process no hook records, as Codex is, ends in the middle of a tool call: nothing
+/// ever says that the call ended.
+#[test]
+fn a_conversation_that_died_in_a_tool_call_leaves_its_shift() {
+    let p = Project::new("again-crashed");
+    p.placed();
+    p.0.file("shifts/night-work/runtime/.shift-armed", "");
+    p.0.file(
+        "shifts/night-work/runtime/.shift-session",
+        &format!("{SESSION}\n\n\n\ncodex\n"),
+    );
+    p.0.file(
+        "shifts/night-work/runtime/.shift-pulse",
+        &format!("{} {SESSION}\n", epoch_now()),
+    );
+    let home = p.0.project.join(".home/host");
+    std::fs::create_dir_all(&home).expect("a folder");
+    std::os::unix::fs::symlink("/bin/sh", home.join("codex")).expect("linked");
+    std::fs::write(home.join("payload"), p.payload()).expect("the payload");
+    let mut host = Command::new(home.join("codex"));
+    host.args([
+        "-c",
+        "\"$NS\" hook codex hardhat < payload; echo done; read wait",
+    ]);
+    for (name, value) in p.command(&[]).get_envs() {
+        match value {
+            Some(value) => host.env(name, value),
+            None => host.env_remove(name),
+        };
+    }
+    let mut host = host
+        .env("NS", env!("CARGO_BIN_EXE_ns"))
+        .env("NIGHTSHIFT_SHIFT", "night-work")
+        .env("CODEX_PROJECT_DIR", &p.0.project)
+        .current_dir(&home)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("the host opens");
+    let mut said = String::new();
+    let out = host.stdout.take().expect("its output");
+    std::io::BufRead::read_line(&mut std::io::BufReader::new(out), &mut said).expect("it says so");
+
+    let (refused, code) = p.start(&["--background"]);
+    assert!(
+        code == 1 && refused.contains("a conversation on codex works night-work"),
+        "{said}{refused}"
+    );
+    host.kill().expect("the host dies");
+    host.wait().expect("it ended");
+    let (started, code) = p.start(&["--background"]);
+    assert_eq!(code, 0, "{started}");
+    assert_eq!(p.workers().1.len(), 1);
+    p.end_workers();
+}
+
 const INTERRUPTED: &str = r#"{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}"#;
 const CALLS: &str = r#"{"type":"assistant","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","name":"Bash"}]}}"#;
 
-#[cfg(unix)]
 #[test]
 fn an_open_conversation_keeps_its_shift_while_its_turn_goes_on() {
     let p = Project::new("again-in-turn");
@@ -384,7 +498,6 @@ fn an_open_conversation_keeps_its_shift_while_its_turn_goes_on() {
     p.end_workers();
 }
 
-#[cfg(unix)]
 #[test]
 fn an_open_conversation_with_no_turn_gives_up_a_stopped_shift() {
     for (name, last, more) in [
@@ -411,7 +524,6 @@ fn an_open_conversation_with_no_turn_gives_up_a_stopped_shift() {
     }
 }
 
-#[cfg(unix)]
 #[test]
 fn a_conversation_that_was_closed_does_not_keep_its_shift() {
     let p = Project::new("again-closed");
@@ -428,7 +540,6 @@ fn a_conversation_that_was_closed_does_not_keep_its_shift() {
     p.end_workers();
 }
 
-#[cfg(unix)]
 #[test]
 fn a_start_lock_whose_process_id_another_program_has_does_not_block_the_shift() {
     let p = Project::new("again-lock");
@@ -442,7 +553,6 @@ fn a_start_lock_whose_process_id_another_program_has_does_not_block_the_shift() 
     p.end_workers();
 }
 
-#[cfg(unix)]
 #[test]
 fn a_start_beside_a_running_worker_says_what_it_did_not_apply() {
     let p = Project::new("again-options");
@@ -478,7 +588,28 @@ fn a_start_beside_a_running_worker_says_what_it_did_not_apply() {
     p.end_workers();
 }
 
-#[cfg(unix)]
+#[test]
+fn a_stopped_shift_goes_on_with_the_model_it_was_worked_on() {
+    let p = Project::new("again-model");
+    p.placed();
+    let named = ["--background", "--model", "haiku", "--effort", "low"];
+    let (said, code) = p.start(&named);
+    assert_eq!(code, 0, "{said}");
+    p.stop();
+    p.end_workers();
+    let (said, code) = p.ns(
+        &["start-shift", "--shift", "night-work", "--background"],
+        None,
+    );
+    assert_eq!(code, 0, "{said}");
+    let runs_on = coordinator_seat(&p.site()).expect("who works it");
+    assert_eq!(
+        (runs_on.host.as_str(), runs_on.model, runs_on.effort),
+        ("claude", Some("haiku".to_owned()), Some("low".to_owned()))
+    );
+    p.end_workers();
+}
+
 #[test]
 fn a_conversation_that_starts_as_a_worker_is_launched_leaves_the_shift_to_it() {
     let p = Project::new("again-late-bind");
@@ -503,7 +634,6 @@ fn a_conversation_that_starts_as_a_worker_is_launched_leaves_the_shift_to_it() {
     p.end_workers();
 }
 
-#[cfg(unix)]
 #[test]
 fn a_shift_whose_worktree_is_gone_goes_on_from_its_own_commits_or_not_at_all() {
     let p = Project::new("again-worktree");
@@ -555,7 +685,6 @@ fn a_shift_whose_worktree_is_gone_goes_on_from_its_own_commits_or_not_at_all() {
     goes_on("its branch is back");
 }
 
-#[cfg(unix)]
 #[test]
 fn a_passed_deadline_is_said_and_never_keeps_a_shift_or_comes_back() {
     let p = Project::new("again-deadline");
@@ -607,7 +736,6 @@ fn a_passed_deadline_is_said_and_never_keeps_a_shift_or_comes_back() {
     assert!(code == 1 && said.contains("a time still to come"), "{said}");
 }
 
-#[cfg(unix)]
 #[test]
 fn a_shift_stopped_with_every_item_done_is_not_started_again() {
     let p = Project::new("again-done");

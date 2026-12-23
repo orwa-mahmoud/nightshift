@@ -1,8 +1,11 @@
 import type { ShiftDetail } from "@contracts/shifts";
 import { DIFF_PROBLEMS, ITEM_STATES, MESSAGE_SENDERS, RECEIPT_KINDS, SHIFT_PLACES, AGENT_ROLES, SHIFT_STATES, WAITING_CHANGES } from "@contracts/shifts";
+import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import { PERSON_CLICK_HEADER } from "@contracts/delegation";
+import { PLAN_PATHS } from "@contracts/plans";
 import type { TimelineEvent } from "@contracts/timeline";
 import { LEAVE_REASONS, TIMELINE_KINDS } from "@contracts/timeline";
+import { fillPath } from "@shared/api/paths";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -10,6 +13,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
 import { stubFetch } from "../../../test/fetch-stub";
+import { ruleSetting } from "../../../test/rule-settings";
 import { SHIFTS_PAGE_PATHS } from "./paths";
 import { ShiftPage } from "./ShiftPage";
 
@@ -102,6 +106,40 @@ describe("the shift page", () => {
     expect(screen.queryByText("Allow this change?")).toBeNull();
   });
 
+  it("adds a sent message to the thread, and a reason of only spaces stops the shift with no reason", async () => {
+    const kept = [...(SHIFT.messages?.messages ?? [])];
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST") {
+        sent.push({ url, body });
+        if (url.endsWith("/messages")) kept.push({ from: MESSAGE_SENDERS.owner, time: "2026-12-01 22:20:00 (UTC+04:00)", text: (body as { text: string }).text });
+        return json({ ok: true, output: "" });
+      }
+      if (url.endsWith("/shifts/tidy-logs")) return json({ ...SHIFT, messages: { path: ".nightshift/shifts/tidy-logs/inbox/messages.md", messages: kept } });
+      return new Response(null, { status: 204 });
+    });
+    start();
+    await userEvent.type(await screen.findByRole("textbox", { name: "Message the shift" }), "Keep going.");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await within(screen.getByTestId("shift-messages")).findByText("Keep going.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Stop the shift" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Stop the shift Tidy the logs?" }));
+    await userEvent.type(dialog.getByRole("textbox", { name: "Why (optional)" }), "   ");
+    await userEvent.click(dialog.getByRole("button", { name: "Stop the shift" }));
+    await waitFor(() => { expect(sent.at(-1)).toEqual({ url: "/api/projects/p1/shifts/tidy-logs/stop", body: {} }); });
+  });
+
+  it("counts the subagents no record names with the agents at work, where it says who works and what a stop ends", async () => {
+    stubFetch(({ url }) => {
+      if (url.endsWith("/timeline")) return json({ projectId: "p1", shiftId: "tidy-logs", events: [], decisions: { parked: 0, answered: 0 }, after: {}, seats: [], records: [] });
+      if (url.endsWith("/shifts/tidy-logs")) return json({ ...SHIFT, subagents: 6 });
+      return new Response(null, { status: 204 });
+    });
+    start();
+    expect(await screen.findByTestId("agents-at-work")).toHaveTextContent("7 agents working now: 1 Coordinator · 6 other subagents");
+    await userEvent.click(screen.getByRole("button", { name: "Stop the shift" }));
+    expect(await screen.findByRole("dialog", { name: "Stop the shift Tidy the logs?" })).toHaveTextContent("Stops with it: 1 Coordinator · 6 other subagents.");
+  });
+
   it("says that a crashed agent crashed, offers no stop, and lists its own moments by its name", async () => {
     const agent: ShiftDetail = { ...SHIFT, id: "tidy-logs-builder-r0un", role: AGENT_ROLES.builder, number: 2, parentId: "tidy-logs", itemId: "r0un", gone: LEAVE_REASONS.crashed };
     const moment = (id: string, kind: TimelineEvent["kind"], minute: number, number: number): TimelineEvent => ({ id, kind, at: `2026-12-20T08:${String(minute)}:00Z`, itemId: "r0un", decisionId: null, title: null, role: AGENT_ROLES.builder, number, failed: false, left: null, said: null });
@@ -130,6 +168,7 @@ describe("the shift page", () => {
         return json({ outcome: "waiting", shiftId: "tidy-logs" });
       }
       if (url.endsWith("/shifts/tidy-logs")) return json({ ...SHIFT, waitingChanges: waiting });
+      if (url === fillPath(PLAN_PATHS.settings, { projectId: "p1" })) return json({ settings: [ruleSetting("elevation.daemons.policy", { kind: "choice", choices: ["allow", "deny"], value: "deny" })], first: [], ended: false });
       return new Response(null, { status: 204 });
     });
     const catalog = start();
@@ -141,7 +180,8 @@ describe("the shift page", () => {
     expect(receipt.status).toBe("executed");
     expect(asked).toEqual([{ url: "/api/projects/p1/shifts/tidy-logs/rule", body: { rule: "elevation.daemons.policy", scope: "shift", value: "allow" }, person: false }]);
     const card = await screen.findByTestId("waiting-changes");
-    expect(card).toHaveTextContent(/elevation\.daemons\.policy.*allow.*this shift only/);
+    // The setting and its value as the settings call them.
+    await waitFor(() => { expect(card).toHaveTextContent('Set "Background services" to "Yes" for this shift only'); });
 
     const byAgent = await catalog.execute({ key: "shift.change.answer", args: { changeId: "c1", accept: true }, idempotencyKey: "agent-2" });
     expect(byAgent.status).toBe("rejected");
@@ -173,6 +213,26 @@ describe("the shift page", () => {
     expect(card).toHaveFocus();
     await userEvent.keyboard("{Enter}");
     expect(await screen.findByText(/A blank line is no longer kept\./)).toBeInTheDocument();
+  });
+
+  it("says that its moments could not be read, never that there are none, and reads them again", async () => {
+    let answers = false;
+    const started: TimelineEvent = { id: "s", kind: TIMELINE_KINDS.start, at: "2026-12-20T08:00:00Z", itemId: null, decisionId: null, title: null, role: null, number: null, failed: false, left: null, said: null };
+    stubFetch(({ url }) => {
+      if (url.endsWith("/timeline")) {
+        return answers
+          ? json({ projectId: "p1", shiftId: "tidy-logs", events: [started], decisions: { parked: 0, answered: 0 }, after: {}, seats: [], records: [] })
+          : Response.json({ error: ERROR_CODES.internal }, { status: HTTP_STATUS.internalError });
+      }
+      if (url.endsWith("/shifts/tidy-logs")) return json(SHIFT);
+      return new Response(null, { status: 204 });
+    });
+    start("/projects/p1/shifts/tidy-logs?section=timeline");
+    const again = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.queryByText("No moments recorded yet.")).toBeNull();
+    answers = true;
+    await userEvent.click(again);
+    expect(await screen.findByText("Shift started")).toBeInTheDocument();
   });
 
   it("lets an agent read the whole patch a part at a time, none of it cut off", async () => {
@@ -241,5 +301,73 @@ describe("a shift no agent has worked yet", () => {
     expect(screen.queryByText("Model not recorded")).toBeNull();
     // With nothing parked on it there is nothing to review yet.
     expect(screen.queryByText("Morning review")).toBeNull();
+  });
+
+  it("reads as finished once its items are all done, though no run of it is on record", async () => {
+    const done: ShiftDetail = { ...SHIFT, id: "word-tools", state: SHIFT_STATES.notArmed, ticked: SHIFT.items.length, open: 0, stopped: 0, models: [], agents: [], time: { workingSeconds: 0, pausedSeconds: 0 }, messages: null };
+    stubFetch(({ url }) => (url.endsWith("/shifts/word-tools") ? json(done) : new Response(null, { status: 204 })));
+    const router = createMemoryRouter([{ path: SHIFTS_PAGE_PATHS.shift, element: <ShiftPage /> }], { initialEntries: ["/projects/p1/shifts/word-tools"] });
+    renderWithProviders(<RouterProvider router={router} />);
+    expect(await screen.findByText("Finished")).toBeInTheDocument();
+    expect(screen.queryByText(/not started/i)).toBeNull();
+    expect(screen.queryByText("No agent has worked on it yet.")).toBeNull();
+  });
+});
+
+describe("a shift with every item done that nobody ended", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const done: ShiftDetail = { ...SHIFT, ticked: SHIFT.items.length, open: 0, openItemId: null, items: SHIFT.items.map((item) => ({ ...item, state: ITEM_STATES.ticked })), messages: null };
+
+  it.each([
+    ["one no session is on record for", SHIFT_STATES.notArmed],
+    ["one whose session never clocked out", SHIFT_STATES.armed],
+  ])("is stopped where it is archived, and then archived as a finished one: %s", async (_, state) => {
+    const asked: string[] = [];
+    let shift: ShiftDetail = { ...done, state };
+    stubFetch(({ url, method }) => {
+      if (method === "POST") {
+        asked.push(url);
+        shift = { ...done, state: SHIFT_STATES.stopped, leaves: { items: 0, decisions: 0, findings: 0 } };
+        return json({ outcome: "stopped", shiftId: "tidy-logs" });
+      }
+      return url.endsWith("/shifts/tidy-logs") ? json(shift) : new Response(null, { status: 204 });
+    });
+    start();
+    const panel = within(await screen.findByTestId("end-first"));
+    expect(screen.queryByTestId("archive-shift")).toBeNull();
+    await userEvent.click(panel.getByRole("button", { name: "Stop the shift" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Stop the shift" }));
+    expect(await screen.findByTestId("archive-shift")).toBeInTheDocument();
+    expect(asked).toEqual(["/api/projects/p1/shifts/tidy-logs/stop"]);
+    expect(screen.getByText("Finished")).toBeInTheDocument();
+    // A start of a shift with nothing left to do is refused, so none is offered.
+    expect(screen.queryByTestId("paused-shift")).toBeNull();
+  });
+
+  it("names the items that lack their evidence, and Resume goes on with it", async () => {
+    const asked: string[] = [];
+    stubFetch(({ url, method }) => {
+      if (method === "POST") {
+        asked.push(url);
+        return json({ outcome: "started", shiftId: "tidy-logs" });
+      }
+      return url.endsWith("/shifts/tidy-logs") ? json({ ...done, state: SHIFT_STATES.stopped, evidenceMissing: ["1. Sort the logs."] }) : new Response(null, { status: 204 });
+    });
+    start();
+    expect(await screen.findByTestId("evidence-missing")).toHaveTextContent("1. Sort the logs.");
+    expect(screen.getByText("Finished")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Resume" }));
+    await waitFor(() => { expect(asked).toEqual(["/api/projects/p1/shifts/tidy-logs/resume"]); });
+  });
+
+  it("names who is still at work on it, and is not called finished meanwhile", async () => {
+    stubFetch(({ url }) => {
+      if (url.endsWith("/timeline")) return json({ projectId: "p1", shiftId: "tidy-logs", events: [], decisions: { parked: 0, answered: 0 }, after: {}, seats: [], records: [] });
+      return url.endsWith("/shifts/tidy-logs") ? json({ ...done, subagents: 2 }) : new Response(null, { status: 204 });
+    });
+    start();
+    await waitFor(() => { expect(screen.getByTestId("end-first")).toHaveTextContent("1 Coordinator · 2 other subagents"); });
+    expect(screen.queryByText("Finished")).toBeNull();
   });
 });

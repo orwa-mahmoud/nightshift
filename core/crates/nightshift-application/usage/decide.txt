@@ -6,15 +6,21 @@ ns decide — answer one parked decision.
   ns decide [--project DIR] <id> label [--priority NAME] [--tags NAME,NAME]
 
 Sets that decision's status, by and answered, and appends the note under a new
-## Answer. The name is --by, or the Git user name of the work target. An id that
-matches no decision is refused with the ids still open. Answering again appends
-another answer, leaves the earlier one in the file, and tells a shift at work. answer gives an answer in
-words and needs --note. follow-up adds one open item to the plan named with
---plan, creating that plan when it is missing; the item carries the question and
+## Answer. The name is --by, or your own (see ns person), with your computer's
+beside it when that has one. An id that matches no decision is refused with the
+ids still open. Answering again appends another answer, leaves the earlier one in
+the file, and tells a shift at work. answer gives an answer in words and needs
+--note. follow-up adds one open item to the plan named with
+--plan, creating that plan when it is missing, with a note on stderr that names the
+plans there are; the item carries the question and
 its default and links to the decision, and the answer links to the plan. later
 puts the question, its options and its default into a draft (see ns draft) and
 leaves the default in force; answered twice, there is still one draft. The pages
 that list decisions are rebuilt after the file is written.
+
+A decision filed with its shift takes an answer too, and that shift's list is
+drawn again. One that an old list still holds as an entry has no file to answer
+in: ns migrate-state writes the files.
 
 With --submission the first answer is the answer: the same submission sent again
 changes nothing and is acknowledged again, and any other submission to a decision

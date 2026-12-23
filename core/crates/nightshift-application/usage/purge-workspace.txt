@@ -1,8 +1,13 @@
 ns purge-workspace — delete this project's Nightshift state. Does not uninstall the plugin.
 
-  ns purge-workspace --project DIR --confirm-path /canonical/.nightshift
+  ns purge-workspace --project DIR --confirm-path /canonical/{records}
 
-Prints the canonical .nightshift path. Refuses without an exact --confirm-path match.
+Prints the canonical {records} path. Refuses without an exact --confirm-path match.
 --project is required. Does not use the current working directory.
 
-Exit: 0 purged · 1 usage/refuse
+Resets every shift, then deletes the folder with the worktrees in it and takes them off Git's list.
+Every branch stays. Names the other folders of the project it leaves.
+Refuses a folder that another project on your list needs, or that holds more than these records.
+Says what could not be deleted; run it again to finish.
+
+Exit: 0 purged · 1 usage, refused or not finished · 2 purged, a watchman or agent was not verified

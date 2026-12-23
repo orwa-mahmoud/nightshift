@@ -13,7 +13,7 @@ impl Chat {
     /// # Errors
     /// No such session, an empty name or one too long, or a record that cannot be written.
     pub fn rename(&self, id: &str, title: &str) -> Result<Summary, ChatError> {
-        let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+        let title = nightshift_domain::line_ends::one_line(title);
         if title.is_empty() || title.chars().count() > NAME_CHARS {
             return Err(ChatError::Invalid(format!(
                 "a conversation's name is 1 to {NAME_CHARS} characters"
@@ -39,16 +39,17 @@ impl Chat {
     /// # Errors
     /// No such session, its agent is answering, or the copy could not be removed.
     pub fn delete(&self, id: &str) -> Result<(), ChatError> {
-        let agent = {
-            let mut s = self.lock();
+        {
+            let s = self.lock();
             let l = s.get(id).ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
             let state = l.stored.summary.state;
             if matches!(state, State::Working | State::Starting) || !l.pending.is_empty() {
                 return Err(ChatError::Answering);
             }
-            // Off the list first, so nothing its agent still says is kept again.
-            s.remove(id).and_then(|l| l.agent)
-        };
+        }
+        self.bridge.withdraw(id, true);
+        // Off the list first, so nothing its agent still says is kept again.
+        let agent = self.lock().remove(id).and_then(|l| l.agent);
         if let Some(agent) = agent {
             agent.stop();
         }

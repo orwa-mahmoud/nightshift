@@ -15,6 +15,7 @@ use crate::decisions::ParkNotice;
 use crate::rules_loader::{load, Strictness};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
+use crate::workspace::no_records;
 use crate::{hosts, ids, policy_view, write};
 
 /// Why the policy was not written: the exit status `shift-policy set` gives, and its message.
@@ -116,10 +117,7 @@ pub fn set(site: &Site, candidate: &str) -> Result<PathBuf, Refusal> {
     if !ns.is_dir() {
         return Err((
             2,
-            format!(
-                "no .nightshift/ at {} — run setup first",
-                site.workspace().display()
-            ),
+            format!("{} — run setup first", no_records(site.workspace())),
         ));
     }
     if site
@@ -175,26 +173,6 @@ pub fn set(site: &Site, candidate: &str) -> Result<PathBuf, Refusal> {
     write::replace(&policy, &format!("{pretty}\n"))
         .map_err(|e| (2, format!("cannot write {}: {e}", policy.display())))?;
     Ok(policy)
-}
-
-/// Take the shift's snapshot of its punch list again, after the list was replaced before any work:
-/// its new items get their ids, and the policy records the list the shift now starts with.
-/// Everything else the policy holds stays.
-///
-/// # Errors
-/// The policy cannot be read, or the writer refused.
-pub fn retake_list(site: &Site) -> Result<(), Refusal> {
-    let Some(policy) = site.path("shift-policy").filter(|p| is_plain_file(p)) else {
-        return Ok(());
-    };
-    let unreadable = |e: String| (2, format!("cannot read {}: {e}", policy.display()));
-    let text = fs::read_to_string(&policy).map_err(|e| unreadable(e.to_string()))?;
-    let mut doc: Map<String, Value> =
-        serde_json::from_str(&text).map_err(|e| unreadable(e.to_string()))?;
-    for digest in LIST_DIGESTS {
-        doc.remove(digest);
-    }
-    set(site, &Value::Object(doc).to_string()).map(drop)
 }
 
 /// Whether the policy document names `key` anywhere, at any depth.
@@ -291,7 +269,7 @@ fn following(site: &Site, rule: &Rule) -> Result<Option<Next>, String> {
             freeze(Some(&rows), block).and_then(|f| serde_json::from_str(&f).ok());
         let fresh = Map::from_iter(frozen.map(|f| (block.to_owned(), f)));
         if let Some(value) = rule.of(&fresh) {
-            rule.put(&mut next, Some(value))?;
+            rule.put(&mut next, Some(&value))?;
         }
         if block == "shift" {
             take_choices(&fresh, &mut next);

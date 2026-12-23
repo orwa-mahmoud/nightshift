@@ -15,7 +15,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 /// The contract files, compiled in, by name in name order.
-const FILES: [(&str, &str); 27] = [
+const FILES: [(&str, &str); 31] = [
     (
         "agents.ts",
         include_str!("../../../../../app/contracts/agents.ts"),
@@ -23,6 +23,10 @@ const FILES: [(&str, &str); 27] = [
     (
         "api.ts",
         include_str!("../../../../../app/contracts/api.ts"),
+    ),
+    (
+        "argument-problem.ts",
+        include_str!("../../../../../app/contracts/argument-problem.ts"),
     ),
     (
         "attestation.ts",
@@ -47,6 +51,10 @@ const FILES: [(&str, &str); 27] = [
     (
         "chat.ts",
         include_str!("../../../../../app/contracts/chat.ts"),
+    ),
+    (
+        "computer-use.ts",
+        include_str!("../../../../../app/contracts/computer-use.ts"),
     ),
     (
         "council.ts",
@@ -97,6 +105,10 @@ const FILES: [(&str, &str); 27] = [
         include_str!("../../../../../app/contracts/punch-list.ts"),
     ),
     (
+        "removal.ts",
+        include_str!("../../../../../app/contracts/removal.ts"),
+    ),
+    (
         "schedules.ts",
         include_str!("../../../../../app/contracts/schedules.ts"),
     ),
@@ -115,6 +127,10 @@ const FILES: [(&str, &str); 27] = [
     (
         "skills.ts",
         include_str!("../../../../../app/contracts/skills.ts"),
+    ),
+    (
+        "templates.ts",
+        include_str!("../../../../../app/contracts/templates.ts"),
     ),
     (
         "timeline.ts",
@@ -550,6 +566,14 @@ mod tests {
         assert_eq!(
             super::text("TIMELINE_PATH"),
             "/api/projects/:projectId/shifts/:shiftId/timeline"
+        );
+        assert_eq!(
+            super::text("COMPUTER_USE_PATH"),
+            "/api/projects/:projectId/shifts/:shiftId/computer-use"
+        );
+        assert_eq!(
+            super::text("PROJECT_COMPUTER_USE_PATH"),
+            "/api/projects/:projectId/computer-use"
         );
         assert_eq!(value("CHAT_PATHS", "mcpPrefix"), "/api/mcp/");
         assert_eq!(

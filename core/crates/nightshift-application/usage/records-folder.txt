@@ -1,0 +1,32 @@
+ns records-folder — say where the project keeps its records, or change it.
+
+  ns records-folder [--project DIR] [--json]
+  ns records-folder [--project DIR] [--json] move FOLDER [--apply] [--share-link]
+  ns records-folder [--project DIR] [--json] fresh FOLDER [--apply] [--share-link]
+  ns records-folder [--project DIR] [--json] use FOLDER [--share-link]
+  ns records-folder [--project DIR] [--json] accept
+
+With nothing named it prints the folder in use and what chose it: your own project list, else the
+project's link (.nightshift-link), else nothing, which is .nightshift in the project. When the list
+and the link name different folders it prints both. FOLDER is a name or path from the project's
+folder, or a whole path anywhere on the computer.
+
+move takes the whole folder to FOLDER, and nothing stays behind. Plans, shifts, archives and Git
+worktrees work from the new place, and records and links that name the old one are written again.
+fresh sets FOLDER up as for a new project and leaves the folder used until now as it is. use takes a
+folder that holds records already, such as one that fresh left. move and fresh print what they would
+do, and do it with --apply; use and accept act at once.
+
+The choice is written into your project list and into the project's link. The link is private to this
+copy of the project and kept out of Git. --share-link writes it with a relative path instead, for you
+to commit, and everyone who clones the project then finds the folder with nothing to set up.
+
+accept takes the project's own link into use when it came through Git and leads outside the project.
+Until then nothing in that folder is read or written.
+
+Refused, with the reason and with nothing changed: a change while a shift, an agent or a watchman of
+the project works; moving onto something that is there; a folder in the records folder itself, in
+.git or in a worktree, the project's own folder, or the records of another project. A move that was
+cut short is finished by running it again.
+
+Exit: 0 done · 1 refused, or the folder in use cannot be used · 2 usage

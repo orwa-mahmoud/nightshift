@@ -1,54 +1,60 @@
-import type { FindingKind, ReceiptDocument, ShiftDiffResponse } from "@contracts/shifts";
+import type { ReceiptDocument, ShiftDiffResponse } from "@contracts/shifts";
 import type { TimelineResponse } from "@contracts/timeline";
 import { DIFF_PROBLEMS, SHIFT_PATHS, SHIFT_STATES, SHIFT_WATCH } from "@contracts/shifts";
-import { InlineText } from "@shared/markdown/InlineText";
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance";
 import { useNamedRecord } from "@shared/delegation/use-named-record";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Button, Code, Group, ScrollArea, SimpleGrid, Stack, Text, Tooltip } from "@mantine/core";
+import { MINUTE_MS } from "@core/time";
+import { ActionIcon, Code, Group, ScrollArea, Stack, Text, Tooltip } from "@mantine/core";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { enumOf, optionalWholeNumberArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { PageHeading } from "@shared/ui/PageActions";
 import { useProjectTrail } from "@shared/projects/project-trail";
-import { IconAdjustments, IconArrowsMaximize, IconChecklist, IconFileText, IconGavel, IconGitCompare, IconLayoutGrid, IconReceipt, IconTimelineEvent } from "@tabler/icons-react";
+import { usePathInWords } from "@shared/projects/use-shown-path";
+import { IconAdjustments, IconArrowsMaximize, IconChecklist, IconDeviceDesktopAnalytics, IconFileText, IconGavel, IconGitCompare, IconLayoutGrid, IconReceipt, IconTimelineEvent } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { StateView } from "@shared/ui/StateView";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useLocation, useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { useNow } from "@shared/hooks/use-now";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
-import { projectShiftPath } from "@shared/project-tabs";
+import { projectShiftPath, SETTING_PARAM, SHIFT_SECTION_PARAM, SHIFT_SECTIONS } from "@shared/project-tabs";
 import { SHIFTS_PAGE_PATHS } from "./paths";
-import { useShift, useShiftDiff, useTimeline } from "./api";
-import { momentsOfAgent, neverWorked, paceOf, paceOfAgent } from "./shift-insights";
+import { readComputerUse, useComputerUse, useShift, useShiftDiff, useTimeline } from "./api";
+import { countedTo, momentsOfAgent, neverWorked, paceOf, paceOfAgent } from "./shift-insights";
 import { atWork } from "./at-work";
 import { CarriedWork } from "./CarriedWork";
 import { Competitions } from "./Competitions";
+import { ComputerUsePanel } from "./ComputerUsePanel";
 import { castOf } from "./floor/cast";
 import { useCastSeats } from "./floor/characters";
 import { BroughtBack } from "./BroughtBack";
 import { Deadline } from "./Deadline";
 import { DamagedShift } from "./DamagedShift";
 import { DesertedShift } from "./DesertedShift";
+import { EvidenceMissing } from "./EvidenceMissing";
+import type { FindingGroup } from "./findings";
 import { FloorButton } from "./FloorButton";
 import { ArchiveShift } from "./ArchiveShift";
+import { ElsewhereShift } from "./ElsewhereShift";
 import { PausedShift } from "./PausedShift";
 import { PauseHistory } from "./PauseHistory";
 import { AgentLine } from "./AgentLine";
 import { StandingBadge } from "./shift-list";
+import { isOver } from "@shared/shifts/standing";
 import { WaitingChanges } from "./WaitingChanges";
 import { ItemCards, Moments, ShiftHero, ShiftMeta } from "./shift-overview";
 import { ShiftActions } from "./shift-panels";
-import { evidenceGroups, LOG_RECORDS, type LogRecord, LogReader, receiptLabel, receiptOrder, ReceiptReader, Snags } from "./shift-records";
+import { LOG_RECORDS, type LogRecord, LogReader, ReceiptList, ReceiptReader, Snags } from "./shift-records";
 import { FindingsDialog, ShiftReviewCard } from "./shift-review";
 import { ShiftDecisionCards, ShiftNotices, useShiftDecisions } from "./shift-decisions";
-import { PathText } from "@shared/ui/PathText";
 import { DecisionReader } from "@shared/decisions/DecisionView";
 import { useOpenedDecision } from "@shared/decisions/use-opened-decision";
 import { EvidenceImage } from "@shared/records/EvidenceImage";
@@ -70,7 +76,7 @@ const NO_SEATS: TimelineResponse["seats"] = [];
 /** The shift's timeline the plugin draws in the shift's receipts folder. */
 const TIMELINE_IMAGE = "timeline.svg";
 
-const SECTIONS = { items: "items", timeline: "timeline", decisions: "decisions", receipts: "receipts", gates: "gates", changes: "changes", log: "log", settings: "settings" } as const;
+const SECTIONS = { items: "items", timeline: "timeline", decisions: "decisions", receipts: "receipts", gates: "gates", changes: "changes", computer: SHIFT_SECTIONS.computer, log: "log", settings: SHIFT_SECTIONS.settings } as const;
 type ShiftSection = (typeof SECTIONS)[keyof typeof SECTIONS];
 const SECTION_ICONS: Readonly<Record<ShiftSection, ReactNode>> = {
   [SECTIONS.items]: <IconLayoutGrid size={16} />,
@@ -79,6 +85,7 @@ const SECTION_ICONS: Readonly<Record<ShiftSection, ReactNode>> = {
   [SECTIONS.receipts]: <IconReceipt size={16} />,
   [SECTIONS.gates]: <IconChecklist size={16} />,
   [SECTIONS.changes]: <IconGitCompare size={16} />,
+  [SECTIONS.computer]: <IconDeviceDesktopAnalytics size={16} />,
   [SECTIONS.log]: <IconFileText size={16} />,
   [SECTIONS.settings]: <IconAdjustments size={16} />,
 };
@@ -87,6 +94,7 @@ const SECTION_ICONS: Readonly<Record<ShiftSection, ReactNode>> = {
 const Changes = ({ projectId, shiftId }: Readonly<{ projectId: string; shiftId: string }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const diff = useShiftDiff(projectId, shiftId);
+  const written = usePathInWords();
   const data = diff.data;
   return (
     <QueryState isPending={diff.isPending} error={diff.error} hasData={diff.data !== undefined} onRetry={() => void diff.refetch()}>
@@ -95,7 +103,7 @@ const Changes = ({ projectId, shiftId }: Readonly<{ projectId: string; shiftId: 
           {t("changes.noBranch")}
         </Text>
       )}
-      {data?.problem?.kind === DIFF_PROBLEMS.unreadable && <StateView state={{ kind: "failed", message: t("changes.unreadable", { branch: data.problem.branch, folder: data.problem.folder }) }} />}
+      {data?.problem?.kind === DIFF_PROBLEMS.unreadable && <StateView state={{ kind: "failed", message: t("changes.unreadable", { branch: data.problem.branch, folder: written(data.problem.folder ?? "") }) }} />}
       {data?.diff != null && (
         <Stack gap="xs" data-testid="shift-changes">
           <Text size="xs" c="dimmed" dir="ltr">
@@ -126,7 +134,7 @@ const Changes = ({ projectId, shiftId }: Readonly<{ projectId: string; shiftId: 
 /**
  * One shift: its name and state, then the night at a glance (items done, the time it took, who worked
  * it) and its summary (what failed, what waits, what to read first), then one section at a time: its
- * items, moments, decisions, receipts, gates, changes and log. Receipts and logs open filling the screen, a decision as a dialog.
+ * items, moments, decisions, receipts, gates, changes, use of the computer and log. Receipts and logs open filling the screen, a decision as a dialog.
  */
 export const ShiftPage = () => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -155,10 +163,18 @@ export const ShiftPage = () => {
   const decisionCounts = timeline.data?.decisions;
   // An agent has the one item its shift gave it, and no list of its own.
   const ofAgent = shift.data !== undefined && shift.data.parentId !== null;
-  // An agent works under its shift's settings, and a filed shift keeps the ones it had: neither has settings of its own to change.
-  const filed = shift.data !== undefined && shift.data.archive !== null;
-  const sections = useMemo(() => Object.values(SECTIONS).filter((each) => !(ofAgent && each === SECTIONS.items) && !((ofAgent || filed) && each === SECTIONS.settings)), [ofAgent, filed]);
-  const [section, show] = useViewParam<ShiftSection>("section", sections);
+  // An agent works under its shift's settings, and a shift that is over, or goes on in another clone, has no next step here for a change to reach.
+  const over = shift.data !== undefined && (isOver(shift.data) || shift.data.elsewhere !== undefined);
+  // What a shift uses of the computer is counted for all its agents together, once one has worked.
+  const worked = shift.data !== undefined && !ofAgent && !neverWorked(shift.data);
+  const computer = useComputerUse(projectId, shiftId, { enabled: worked, live: shift.data?.state === SHIFT_STATES.armed });
+  const hasComputer = worked && computer.data !== null;
+  const sections = useMemo(
+    () => Object.values(SECTIONS).filter((each) => !(ofAgent && each === SECTIONS.items) && !((ofAgent || over) && each === SECTIONS.settings) && (hasComputer || each !== SECTIONS.computer)),
+    [ofAgent, over, hasComputer],
+  );
+  const [section, show] = useViewParam<ShiftSection>(SHIFT_SECTION_PARAM, sections, SETTING_PARAM);
+  const [params] = useSearchParams();
   // What is open belongs to the shift it was opened in: another shift starts with nothing open.
   const [opened, setOpened] = useState<{ readonly shiftId: string; readonly receiptId: string | null; readonly log: LogRecord | null }>({ shiftId, receiptId: null, log: null });
   const here = opened.shiftId === shiftId ? opened : { shiftId, receiptId: null, log: null };
@@ -168,7 +184,9 @@ export const ShiftPage = () => {
     onOpenDecision(null);
   }, [shiftId, onOpenDecision]);
   const setLog = useCallback((log: LogRecord | null) => { setOpened({ shiftId, receiptId: null, log }); }, [shiftId]);
-  const [listed, setListed] = useState<{ readonly shiftId: string; readonly kind: FindingKind | null }>({ shiftId, kind: null });
+  // The review list opened last; null until one is.
+  const [listed, setListed] = useState<{ readonly shiftId: string; readonly kind: FindingGroup | null } | null>(null);
+  const listedHere = listed?.shiftId === shiftId ? listed : null;
   const listHeading = useRef<HTMLDivElement>(null);
   const receiptIds = shift.data?.receipts.map((receipt) => receipt.id) ?? [];
 
@@ -228,13 +246,43 @@ export const ShiftPage = () => {
     }),
     [shift.data !== undefined, projectId, shiftId],
   );
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "shift.computer-use",
+        kind: ACTION_KINDS.navigate,
+        description: "Show what the open shift uses of the computer: memory and disk in bytes, processor as cores in use, and agents at work, now and at their highest. A figure that could not be read is null.",
+        arguments: {
+          type: "object",
+          properties: { samples: { type: "boolean", description: "Whether to return every figure recorded over the shift too, each with its time in epoch milliseconds; no when left out." } },
+          required: [],
+          additionalProperties: false,
+        },
+      },
+      isAvailable: () => hasComputer,
+      run: async (args) => {
+        show(SECTIONS.computer);
+        const use = await readComputerUse(projectId, shiftId);
+        if (use === null) throw new Error("this core does not record what a shift uses of the computer; update Nightshift");
+        const { samples, ...figures } = use;
+        return args.samples === true ? { ...figures, samples } : figures;
+      },
+    }),
+    [hasComputer, projectId, shiftId],
+  );
   // A refresh that is still answering for the shift just left never shows under this shift's address.
   const data = shift.data?.id === shiftId ? shift.data : undefined;
   // The page of one agent tells that agent's moments and time; the timeline it reads is its whole shift's.
   const own = useMemo(() => (data?.parentId === null || data === undefined ? events : momentsOfAgent(events, data)), [events, data]);
+  const now = useNow(data?.state === SHIFT_STATES.armed, MINUTE_MS);
   const pace = useMemo(
-    () => (data?.parentId === null || data === undefined ? paceOf(events, decisionCounts ?? { parked: 0, answered: 0 }) : paceOfAgent(own, data, Date.now())),
-    [events, own, decisionCounts, data],
+    () => {
+      if (data !== undefined && data.parentId !== null) return paceOfAgent(own, data, now);
+      const until = data === undefined ? null : countedTo(data, now);
+      return paceOf(events, decisionCounts ?? { parked: 0, answered: 0 }, until);
+    },
+    [events, own, decisionCounts, data, now],
   );
   const seats = useCastSeats(timeline.data?.seats ?? NO_SEATS);
   const ownModel = data?.models[0];
@@ -265,7 +313,8 @@ export const ShiftPage = () => {
     [SECTIONS.receipts]: t("sections.receipts"),
     [SECTIONS.gates]: t("sections.gates"),
     [SECTIONS.changes]: t("sections.changes"),
-    [SECTIONS.log]: t("sections.log"),
+    [SECTIONS.computer]: t("sections.computer"),
+    [SECTIONS.log]: t("sections.logTab"),
     [SECTIONS.settings]: t("sections.settings"),
   };
   const fullView = (label: string, open: () => void) => (
@@ -292,75 +341,37 @@ export const ShiftPage = () => {
           <FloorButton onClick={() => void navigate(floorPath)} />
           <ShiftHero shift={data} pace={pace} work={work} cast={cast} />
           <div className={layout.split}>
-            <aside className={layout.aside}>
+            {/* What holds the shift until the person acts. */}
+            <div className={layout.needs}>
               <DamagedShift projectId={projectId} shift={data} />
               <DesertedShift shift={data} />
               {data.watch === SHIFT_WATCH.unwatched && data.gone === undefined && <Unwatched projectId={projectId} shiftId={data.id} />}
+              <ElsewhereShift shift={data} />
               <PausedShift projectId={projectId} shift={data} />
-              <BroughtBack shift={data} />
-              <Deadline shift={data} />
+              <EvidenceMissing shift={data} />
               <WaitingChanges shift={data} projectId={projectId} />
-              {/* What a person can say to a running shift stands before what it has done so far. */}
-              <ShiftActions shift={data} projectId={projectId} work={work} />
-              {/* A shift no agent has worked has nothing to review until something is parked on it. */}
-              {!(neverWorked(data) && data.review.findings.length === 0) && <ShiftReviewCard projectId={projectId} shift={data} onOpenReceipt={setReceiptId} onList={(kind) => { setListed({ shiftId, kind }); }} />}
-              <CarriedWork projectId={projectId} carried={data.carried} />
-              <ArchiveShift projectId={projectId} shift={data} />
-              <PauseHistory history={data.history} />
-            </aside>
+            </div>
             <Stack gap="lg" className={layout.main}>
               <ViewSwitch label={data.title} value={section} onChange={show} options={sections.map((value) => ({ value, label: sectionLabels[value], icon: SECTION_ICONS[value] }))} />
               {section === SECTIONS.items && <ItemCards shift={data} work={work} cast={cast} timeline={timeline.data} pace={pace} onOpen={setReceiptId} />}
               {section === SECTIONS.items && <Competitions projectId={projectId} shift={data} />}
               {section === SECTIONS.timeline && (
                 <Stack gap="md">
-                  <EvidenceImage src={receiptImageUrl(projectId, shiftId, TIMELINE_IMAGE)} label={t("tabs.timeline")} fileName={TIMELINE_IMAGE} optional />
-                  <Moments shift={data} events={own} decisions={decisions} empty={t("noMoments")} onOpenDecision={openCard} />
+                  <EvidenceImage src={receiptImageUrl(projectId, shiftId, TIMELINE_IMAGE)} label={t("tabs.timeline")} version={data.state === SHIFT_STATES.armed ? now : undefined} optional />
+                  <QueryState isPending={timeline.isPending} error={timeline.error} hasData={timeline.data !== undefined} onRetry={() => void timeline.refetch()}>
+                    <Moments shift={data} events={own} decisions={decisions} empty={t("noMoments")} onOpenDecision={openCard} />
+                  </QueryState>
                 </Stack>
               )}
               {section === SECTIONS.decisions && (
                 <QueryState isPending={timeline.isPending} error={timeline.error} hasData={timeline.data !== undefined} onRetry={() => void timeline.refetch()}>
                   <Stack gap="lg">
-                    <ShiftDecisionCards shift={data} projectId={projectId} found={decisions} empty={t("noDecisions")} onOpen={openCard} onFull={openFull} />
+                    <ShiftDecisionCards projectId={projectId} found={decisions} empty={t("noDecisions")} onOpen={openCard} onFull={openFull} />
                     <ShiftNotices projectId={projectId} shift={data} />
                   </Stack>
                 </QueryState>
               )}
-              {section === SECTIONS.receipts && (
-                // A shift with no evidence gives its receipts the whole width.
-                <SimpleGrid cols={{ base: 1, md: data.evidence.length === 0 ? 1 : 2 }} spacing="md">
-                  <Section title={t("sections.receipts")}>
-                    {data.receipts.length === 0 && <Text c="dimmed">{t("none")}</Text>}
-                    {receiptOrder(data).map((receipt) => (
-                      <Group key={receipt.id} gap={4} wrap="nowrap" data-testid="receipt-row" {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.receipt, receipt.id) }}>
-                        <Button variant="subtle" size="xs" justify="flex-start" style={{ flex: 1 }} onClick={() => { setReceiptId(receipt.id); }}>
-                          <InlineText text={receiptLabel(data, receipt)} />
-                        </Button>
-                      </Group>
-                    ))}
-                  </Section>
-                  {data.evidence.length > 0 && (
-                  <Section title={t("sections.evidence")}>
-                    <Stack gap="sm">
-                      {evidenceGroups(data).map((group) => (
-                        <Stack key={group.folder} gap={2} data-testid="evidence-group">
-                          {group.receipt === null ? (
-                            <PathText path={group.folder} size="xs" fw={600} />
-                          ) : (
-                            <Button variant="subtle" size="xs" justify="flex-start" onClick={() => { if (group.receipt !== null) setReceiptId(group.receipt.id); }}>
-                              <InlineText text={receiptLabel(data, group.receipt)} />
-                            </Button>
-                          )}
-                          {group.files.map((file) => (
-                            <PathText key={file.id} {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.evidence, file.id) }} path={file.path.slice(group.folder.length + 1)} size="xs" c="dimmed" ps="sm" />
-                          ))}
-                        </Stack>
-                      ))}
-                    </Stack>
-                  </Section>
-                  )}
-                </SimpleGrid>
-              )}
+              {section === SECTIONS.receipts && <ReceiptList shift={data} onOpen={setReceiptId} />}
               {section === SECTIONS.gates && (
                 <Section title={t("sections.gates")}>
                   {data.checking && <CheckingLine checking={data.checking} live={data.state === SHIFT_STATES.armed && data.open > 0} />}
@@ -372,9 +383,14 @@ export const ShiftPage = () => {
                   <Changes projectId={projectId} shiftId={shiftId} />
                 </Section>
               )}
+              {section === SECTIONS.computer && (
+                <Section title={t("sections.computer")}>
+                  <ComputerUsePanel projectId={projectId} shift={data} query={computer} />
+                </Section>
+              )}
               {section === SECTIONS.settings && (
                 <Section title={t("sections.settings")}>
-                  <RuleSettings projectId={projectId} place={{ kind: "shift", shiftId: data.id }} />
+                  <RuleSettings projectId={projectId} place={{ kind: "shift", shiftId: data.id }} opensAt={params.get(SETTING_PARAM)} />
                 </Section>
               )}
               {section === SECTIONS.log && (
@@ -400,10 +416,22 @@ export const ShiftPage = () => {
                 </>
               )}
             </Stack>
+            <aside className={layout.aside}>
+              <BroughtBack shift={data} />
+              <Deadline shift={data} />
+              {/* What a person can say to a running shift stands before what it has done so far; once it is over, what it did comes first. */}
+              {!over && <ShiftActions shift={data} projectId={projectId} work={work} />}
+              {/* Nothing to review, no review; one whose list was opened stays, so the focus can return to it once its last card is gone. */}
+              {(data.review.findings.length > 0 || data.review.first.length > 0 || listedHere !== null) && <ShiftReviewCard projectId={projectId} shift={data} onOpenReceipt={setReceiptId} onList={(kind) => { setListed({ shiftId, kind }); }} />}
+              {over && <ShiftActions shift={data} projectId={projectId} work={work} />}
+              <CarriedWork projectId={projectId} carried={data.carried} />
+              <ArchiveShift projectId={projectId} shift={data} work={work} />
+              <PauseHistory history={data.history} />
+            </aside>
           </div>
           <FindingsDialog
             shift={data}
-            kind={listed.shiftId === shiftId ? listed.kind : null}
+            kind={listedHere?.kind ?? null}
             onClose={() => { setListed({ shiftId, kind: null }); }}
             projectId={projectId}
             decisions={decisions}

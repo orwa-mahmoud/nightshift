@@ -7,13 +7,17 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::{Map, Value};
 
+use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_records::ShiftState;
 use nightshift_domain::team::Team;
 use nightshift_infra::hosts;
 use nightshift_infra::owner_request::{self, InApp};
+use nightshift_infra::said::Said;
 use nightshift_infra::site::Site;
+use nightshift_infra::watchman_start::NothingToWatch;
 
+use crate::verbs::start_shift::goes_on_with;
 use crate::verbs::start_watchman;
 
 use super::shifts::{Role, Shift};
@@ -34,6 +38,34 @@ const STARTED_PREFIX: &str = "ok shift ";
 /// A field of a request that cannot take its value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Invalid(pub String);
+
+impl Invalid {
+    /// What the field takes, for whoever sent something else.
+    #[must_use]
+    pub fn says(&self) -> String {
+        let field = &self.0;
+        let takes = match field.as_str() {
+            "body" => return "the request is an object of named fields".to_owned(),
+            "hours" => "a whole number of hours to add, 1 or more",
+            "until" => {
+                "a time with its offset, such as 2026-12-31T18:00:00+04:00, or seconds since 1970, without hours beside it"
+            }
+            "scope" => "shift or project",
+            "rule" => "the full name of a setting, such as elevation.daemons.policy",
+            "value" => "the setting's new value; to take its value out, send unset as true in its place",
+            "take" => "the number of one candidate",
+            "with" => "the numbers of other candidates than the one taken",
+            "place" => "a whole number, 1 or more",
+            "action" => "comment, accept or send-back",
+            "why" | "text" => "words, and cannot be empty",
+            "reason" => "words, on one line for a stop, and cannot be empty",
+            "trustFolder" => "true or false",
+            "host" | "connection" | "model" | "effort" => "a name as `ns hosts` prints it",
+            _ => return format!("{field} is no field of this request, or its value does not fit"),
+        };
+        format!("{field} takes {takes}")
+    }
+}
 
 /// What a start is asked to work.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -150,7 +182,10 @@ pub fn parse_start(body: &Value) -> Result<Start, Invalid> {
         return Err(Invalid("branchInstruction".into()));
     }
     Ok(Start {
-        target: Target::Plan(text("plan", &NAME)?),
+        target: Target::Plan(match f.get("plan") {
+            Some(Value::String(s)) if nightshift_domain::layout::shift_name_ok(s) => s.clone(),
+            _ => return Err(Invalid("plan".into())),
+        }),
         host: text("host", &HOST)?,
         connection: connection_of(&f)?,
         background: flag(&f, "background")?,
@@ -270,7 +305,7 @@ fn start_args(project: &Path, request: &Start) -> Vec<String> {
 pub struct Started {
     pub shift: String,
     /// Why its watchman did not arm, so nothing revives its agent; `None` when it did.
-    pub unwatched: Option<String>,
+    pub unwatched: Option<Said>,
 }
 
 /// Start the plan; the shift it became.
@@ -310,8 +345,9 @@ pub fn start(
     let unwatched = crate::verbs::start_shift::unarmed(&stdout);
     if let Some(why) = &unwatched {
         eprintln!(
-            "ns ui: the shift {shift} in {} started without a watchman: {why}",
-            project.display()
+            "ns ui: the shift {shift} in {} started without a watchman: {}",
+            project.display(),
+            why.text
         );
     }
     Ok(Started { shift, unwatched })
@@ -362,9 +398,7 @@ impl std::fmt::Display for StartError {
             Self::Untrusted => f.write_str(
                 "the agent works only in folders the person trusts, and this one is not trusted yet",
             ),
-            Self::Verb(VerbError::PluginMissing) => {
-                f.write_str("no Nightshift plugin with a core is installed")
-            }
+            Self::Verb(VerbError::NoCopy(why)) => write!(f, "{why}"),
             Self::Verb(VerbError::Refused { code, stderr }) => {
                 let code =
                     code.map_or_else(|| "no exit status".to_owned(), |c| format!("exit {c}"));
@@ -417,14 +451,13 @@ pub fn checked_start(project: &Path, request: &Start) -> Result<Started, StartEr
     }
     let env = super::agents::worker_environment(&request.host, request.connection.as_deref())
         .map_err(StartError::Unavailable)?;
-    start(project, request, &env).map_err(|e| {
-        let words = hosts::field(&request.host, "UNTRUSTED_WORDS").filter(|w| !w.is_empty());
-        match (&e, words) {
-            (VerbError::Refused { stderr, .. }, Some(w)) if stderr.contains(&w) => {
-                StartError::Untrusted
-            }
-            _ => StartError::Verb(e),
+    start(project, request, &env).map_err(|e| match &e {
+        VerbError::Refused { stderr, .. }
+            if hosts::trust_asked(&request.host, stderr).is_some() =>
+        {
+            StartError::Untrusted
         }
+        _ => StartError::Verb(e),
     })
 }
 
@@ -440,7 +473,8 @@ pub fn parse_watch(body: Option<&Value>) -> Result<Option<String>, Invalid> {
     connection_of(&object(body, &["connection"])?)
 }
 
-/// How the running `shift` is watched, by the contract's word; `None` for any other shift.
+/// How the running `shift` is watched, by the contract's word; `None` for any other shift, and while
+/// a Start is still on its way to arming its watchman.
 #[must_use]
 pub fn watch_state(project: &Path, shift: &Shift) -> Option<&'static str> {
     if shift.role != Role::Shift || shift.state != ShiftState::Armed {
@@ -453,6 +487,8 @@ pub fn watch_state(project: &Path, shift: &Shift) -> Option<&'static str> {
         "watched"
     } else if nightshift_infra::watchman_start::turned_off(&site) {
         "off"
+    } else if nightshift_infra::starting::under_way(&site) {
+        return None;
     } else {
         "unwatched"
     };
@@ -503,42 +539,43 @@ pub fn brought_back(project: &Path, shift: &Shift) -> Option<i64> {
         .and_then(|d| i64::try_from(d.as_secs()).ok())
 }
 
+/// Why the watchman of a shift did not arm when the app was asked to start it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotArmed {
+    /// The shift has nothing to watch, or its watchman did not begin to watch.
+    Because(Said),
+    /// The verb that starts it did not run, or refused.
+    Verb(VerbError),
+}
+
 /// Arm the watchman of the running `shift`, on the host that works it.
 ///
 /// # Errors
-/// No plugin copy serves that host, the shift has nothing to watch, or the watchman did not arm,
-/// each as a verb's refusal.
+/// No plugin copy serves that host, the shift has nothing to watch, or the watchman did not arm.
 pub fn arm_watchman(
     project: &Path,
     shift: &Shift,
     connection: Option<&str>,
-) -> Result<(), VerbError> {
-    let refused = |why: &str| VerbError::Refused {
-        code: None,
-        stderr: format!("refuse watchman {why}"),
-    };
+) -> Result<(), NotArmed> {
+    let nothing = |why: NothingToWatch| NotArmed::Because(why.said());
     if shift.role != Role::Shift || shift.state != ShiftState::Armed {
-        return Err(refused(
-            "only a running shift has a watchman, and this one is not running",
-        ));
+        return Err(nothing(NothingToWatch::NotRunning));
     }
     let site = Site::open(project, None)
-        .map_err(|e| refused(&format!("the project's records cannot be read: {e}")))?
+        .map_err(|e| nothing(NothingToWatch::Unreadable(e.to_string())))?
         .for_shift(&shift.live_name);
     if nightshift_infra::watchman_start::turned_off(&site) {
-        return Err(refused(
-            "watchMinutes is 0 in the project's rules, so its shifts run without a watchman",
-        ));
+        return Err(nothing(NothingToWatch::TurnedOff));
     }
     let Some(host) = nightshift_infra::shift_records::recorded_host(&site) else {
-        return Err(refused("no agent works this shift yet"));
+        return Err(nothing(NothingToWatch::NobodyWorks));
     };
     // The shift's own record names the connection it was started on; a request may name another.
     let mut env = match connection {
         Some(named) => super::agents::worker_environment(&host, Some(named)),
         None => Ok(Vec::new()),
     }
-    .map_err(|why| refused(&why))?;
+    .map_err(|why| NotArmed::Because(start_watchman::not_armed(why)))?;
     env.push(("NIGHTSHIFT_SHIFT".to_owned(), shift.live_name.clone()));
     let path = project.to_string_lossy();
     let a = args(&["start-watchman", "--project", &path, "--host", &host]);
@@ -546,24 +583,28 @@ pub fn arm_watchman(
         .map(drop)
         .map_err(|e| match e {
             VerbError::Refused { stderr, .. } if verbs::reason(&stderr).is_none() => {
-                refused(&start_watchman::why_not_armed(&stderr))
+                let why = start_watchman::why_not_armed(&stderr);
+                NotArmed::Because(start_watchman::not_armed(why))
             }
-            other => other,
+            other => NotArmed::Verb(other),
         })
 }
 
 /// Whether `shift` can be started where it stands: it is paused, or it never started and has items
-/// to do, as after a start whose agent did not come up.
+/// to do, as after a start whose agent did not come up, or evidence to add.
 fn startable(shift: &Shift) -> bool {
     match shift.state {
         ShiftState::Stopped => true,
-        ShiftState::NotArmed => shift.count(ItemState::Open) > 0,
+        ShiftState::NotArmed => {
+            shift.count(ItemState::Open) > 0 || !shift.evidence_missing.is_empty()
+        }
         ShiftState::Armed | ShiftState::Ended => false,
     }
 }
 
-/// Go on with the paused `shift`, or one that never started, in the background, on the agent its list names, else the one that
-/// worked it, unless the request names another.
+/// Go on with the paused `shift`, or one that never started, in the background, on the agent its
+/// list names, else the one that worked it with the model and the effort it had, unless the request
+/// names another.
 ///
 /// # Errors
 /// The shift runs or is over, no agent is known for it, or the start itself was refused.
@@ -577,20 +618,24 @@ pub fn resume(project: &Path, shift: &Shift, request: Resume) -> Result<Started,
     let site = Site::open(project, None)
         .map_err(|e| refused(&format!("the project's records cannot be read: {e}")))?
         .for_shift(&shift.live_name);
-    // The shift's own list says who works it, as its owner last wrote it; its records say who did.
-    let named = || {
-        let list = std::fs::read_to_string(site.path("punch-list")?).ok()?;
-        let seat = Team::of(&list).coordinator?.seat?;
-        Some(seat.host)
+    let of_host = |host: String| HostSeat {
+        host,
+        model: None,
+        effort: None,
     };
-    let worked = || shift.models.first().map(|(host, _)| host.clone());
-    let recorded = || nightshift_infra::shift_records::recorded_host(&site);
-    let Some(host) = request
-        .host
-        .or_else(named)
-        .or_else(worked)
-        .or_else(recorded)
-    else {
+    // The shift's own list says who works it, as its owner last wrote it; its records say who did.
+    let goes_on = || {
+        let said = site
+            .path("punch-list")
+            .and_then(|list| std::fs::read_to_string(list).ok())
+            .and_then(|list| Team::of(&list).coordinator?.seat);
+        goes_on_with(
+            said,
+            nightshift_infra::shift_records::coordinator_seat(&site),
+        )
+        .or_else(|| shift.models.first().map(|(host, _)| of_host(host.clone())))
+    };
+    let Some(seat) = request.host.map(of_host).or_else(goes_on) else {
         return Err(refused(
             "the records do not say which agent worked this shift; choose one",
         ));
@@ -599,11 +644,11 @@ pub fn resume(project: &Path, shift: &Shift, request: Resume) -> Result<Started,
         project,
         &Start {
             target: Target::Shift(shift.live_name.clone()),
-            host,
+            host: seat.host,
             connection: request.connection,
             background: true,
-            model: request.model,
-            effort: request.effort,
+            model: request.model.or(seat.model),
+            effort: request.effort.or(seat.effort),
             settings: None,
             branch: None,
             branch_instruction: None,
@@ -985,7 +1030,7 @@ pub fn message(project: &Path, shift: &str, text: &str) -> Result<(), VerbError>
 
 /// One review action on a finished item's receipt, as a request's body asks for it: `comment`
 /// (with `kind`, `on` and `text`), `accept`, or `send-back` (with `reason`, and `to`, `plan` and
-/// `place` for where its revision goes). `by` names who acts; left out, the Git user name does.
+/// `place` for where its revision goes). `by` names who acts; left out, the person's own name does.
 ///
 /// # Errors
 /// The field that is not what the action takes.

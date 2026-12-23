@@ -22,31 +22,40 @@ export const ToPlanDialog = ({ projectId, chosen, drafts, onClose, onDone }: Rea
   const ids = chosen.map((draft) => draft.id);
   const missing = drafts.filter((other) => other.state === DRAFT_STATES.open && !ids.includes(other.id) && chosen.some((draft) => draft.after.includes(other.id)));
   const ideas = chosen.filter((draft) => draft.kind === DRAFT_KINDS.idea);
+  const isNamed = plan.trim() !== "";
+  const add = () => { if (isNamed && !adding.pending) adding.send({ projectId, drafts: ids, plan: plan.trim(), newPlan: true }); };
   return (
     <Dialog opened onClose={onClose} title={t("toPlan.title")} radius="lg">
-      <Stack gap="md" data-testid="to-plan">
-        <List size="sm" type="ordered">
-          {chosen.map((draft) => (
-            <List.Item key={draft.id}><InlineText text={draft.title} /></List.Item>
-          ))}
-        </List>
-        {ideas.length > 0 && <Text size="sm">{t("toPlan.ideas", { number: ideas.length })}</Text>}
-        {missing.length > 0 && <Text size="sm">{t("toPlan.waits", { titles: missing.map((draft) => draft.title).join(", ") })}</Text>}
-        <PlanPicker projectId={projectId} label={t("toPlan.plan")} value={plan} onChange={setPlan} />
-        {adding.problem !== null && (
-          <Alert color="red" variant="light" role="alert">
-            {adding.problem}
-          </Alert>
-        )}
-        <Group justify="flex-end" gap="xs">
-          <Button variant="default" onClick={onClose} disabled={adding.pending}>
-            {tCommon("actions.cancel")}
-          </Button>
-          <Button loading={adding.pending} disabled={plan.trim() === ""} onClick={() => { adding.send({ projectId, drafts: ids, plan: plan.trim() }); }}>
-            {t("toPlan.add")}
-          </Button>
-        </Group>
-      </Stack>
+      <form onSubmit={(event) => { event.preventDefault(); add(); }} noValidate>
+        <Stack gap="md" data-testid="to-plan">
+          <List size="sm" type="ordered">
+            {chosen.map((draft) => (
+              <List.Item key={draft.id}><InlineText text={draft.title} /></List.Item>
+            ))}
+          </List>
+          {ideas.length > 0 && <Text size="sm">{t("toPlan.ideas", { count: ideas.length })}</Text>}
+          {missing.length > 0 && <Text size="sm">{t("toPlan.waits", { titles: missing.map((draft) => draft.title).join(", ") })}</Text>}
+          <PlanPicker projectId={projectId} label={t("toPlan.plan")} value={plan} onChange={setPlan} />
+          {adding.problem !== null && (
+            <Alert color="red" variant="light" role="alert">
+              {adding.problem}
+            </Alert>
+          )}
+          <Group justify="flex-end" gap="xs">
+            {!isNamed && (
+              <Text size="xs" c="dimmed">
+                {t("toPlan.planNeeded")}
+              </Text>
+            )}
+            <Button variant="default" onClick={onClose} disabled={adding.pending}>
+              {tCommon("actions.cancel")}
+            </Button>
+            <Button type="submit" loading={adding.pending} disabled={!isNamed}>
+              {t("toPlan.add")}
+            </Button>
+          </Group>
+        </Stack>
+      </form>
     </Dialog>
   );
 };

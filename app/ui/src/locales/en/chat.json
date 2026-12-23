@@ -26,7 +26,6 @@
   "defaultModel": "Its default",
   "effort": "Effort",
   "defaultEffort": "The model's own",
-  "effortInModel": "Set by the agent",
   "actions": {
     "popOut": "Open in its own window",
     "fullPage": "Open as a page",
@@ -47,11 +46,17 @@
     "ended": "Stopped"
   },
   "ask": {
-    "permission": "{{agent}} asks to use {{tool}}",
+    "permission": "Use {{tool}}",
     "question": "{{agent}} asks",
     "allow": "Allow",
     "deny": "Deny",
-    "answer": "Answer"
+    "answer": "Answer",
+    "covers": "{{agent}} asks for its own permission, for files and commands",
+    "runsIn": "Runs in",
+    "skip": "Do not answer",
+    "answerEach": "Answer each question to send it, or choose not to answer.",
+    "write": "Write your answer",
+    "other": "Something else"
   },
   "columns": {
     "title": "Conversation",
@@ -146,7 +151,10 @@
         "hint": "The voice answers are read in. An online voice sends the text to its maker's service to be spoken.",
         "engine": "The engine's own choice",
         "online": "{{name}} (online)",
-        "unavailable": "This browser cannot read text aloud, so there is no voice to choose."
+        "unavailable": "This browser cannot read text aloud, so there is no voice to choose.",
+        "none": "This device has no voice for {{language}}, so the engine picks one. Add a voice in the device's own speech settings and it appears in this list.",
+        "gone": "This device no longer has the voice you picked, so another one is used. Pick one from the list, or add it again in the device's speech settings.",
+        "goneName": "The voice you picked before"
       },
       "autoRead": {
         "label": "Read answers aloud",
@@ -163,7 +171,7 @@
       "needed": "{{agent}} did not answer: it is not signed in, or its sign-in has expired.",
       "guide": "See how to sign {{agent}} in, then send your message again",
       "keyRefused": "{{agent}} did not answer: its API key was refused. Save a valid key, then send your message again.",
-      "openAgents": "Open the agents page",
+      "openAgent": "Open {{agent}} on the Agents page",
       "then": "Then send your message again."
     },
     "trust": {
@@ -195,22 +203,29 @@
       "now": "Now acting as {{name}}",
       "none": "No character",
       "plain": "Now on {{seat}}"
-    }
+    },
+    "toEnd": "Go to the latest"
   },
   "options": "Conversation options",
   "runsOn": "What it runs on: {{seat}}",
   "tools": {
     "running": "running {{time}}",
+    "noResult": "no result",
     "failed": "Failed",
     "searched": "Searched for",
     "show": "Show tool calls",
     "used_one": "Used {{count}} tool",
     "used_other": "Used {{count}} tools",
-    "failedCount": "{{count}} failed"
+    "failedCount": "{{count}} failed",
+    "unnamed": "A connected tool"
   },
   "shift": {
     "bound": "Shift {{shift}}",
-    "pick": "Which shift is this about?"
+    "pick": "Which shift is this about?",
+    "loading": "Reading this project's shifts…",
+    "failed": "This project's shifts could not be read, so the conversation has none to be about yet.",
+    "none": "No shift of this project is going, so there is none to talk about yet. Start one of its plans first.",
+    "pickFirst": "Pick the shift above, then send your message."
   },
   "queue": {
     "title_one": "{{count}} message waiting",
@@ -239,7 +254,12 @@
     "changedElsewhere": "The line changed in another window. It is shown as it stands now; make your change again.",
     "held": "This message waits because a file it carries cannot go: {{names}}. The messages behind it wait too, and nothing of it has been sent.",
     "takeOff": "Take {{name}} off",
-    "tryAgain": "Try again"
+    "tryAgain": "Try again",
+    "wentOut": "This message went to the agent as it was, before your change was saved. Send your words as the next message, or drop them.",
+    "left": "This message no longer waits: it was sent or removed before your change was saved. Send your words as the next message, or drop them.",
+    "kept": "Your edited words",
+    "sendNext": "Send as the next message",
+    "drop": "Drop"
   },
   "context": {
     "open": "How much room the conversation has left",
@@ -282,7 +302,8 @@
     "replyingTo": "Replying to: {{excerpt}}",
     "removeReply": "Do not reply to it",
     "quoted": "Quoted: {{excerpt}}",
-    "removeQuote": "Remove this quote"
+    "removeQuote": "Remove this quote",
+    "takeOffFirst": "Something attached could not be taken. Remove it to send the message."
   },
   "attachments": {
     "attachFiles": "Attach files",
@@ -336,6 +357,10 @@
     "deleteTitleMany": "Delete {{number}} conversations?",
     "deleteBody": "Only the app's copy goes, with the files sent in it. What the agent's own program kept stays, and so does every shift's record. This cannot be undone.",
     "pick": "Choose {{title}}",
-    "more": "More for {{title}}"
-  }
+    "more": "More for {{title}}",
+    "nameNeeded": "Give the conversation a name."
+  },
+  "seatApart": "{{agent}} asks you in the conversation before it uses files or commands its own settings do not already allow.",
+  "offList": "The project of this conversation is no longer on your list. What was said stays here. To attach the project's records again, add it on the Projects page.",
+  "gone": "This conversation is not in the app any more: it was deleted, or its link is wrong."
 }

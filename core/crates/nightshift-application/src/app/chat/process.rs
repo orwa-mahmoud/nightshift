@@ -1,6 +1,6 @@
 //! Running a conversation's agent: launching its process, its hooks, what happens when it exits, and its questions to the person and their answers.
 
-use nightshift_infra::owner_request;
+use nightshift_infra::{hosts, installs, owner_request};
 
 use super::{
     connectors, domain, folder_for, mpsc, number, text, value, values, Agent, Answer, Arc, Chat,
@@ -10,6 +10,15 @@ use super::{
 
 /// What an agent with no one to ask is told when it asks: the action is refused, and the work goes on.
 const UNATTENDED_REFUSAL: &str = "No one is here to answer: this scheduled prompt works unattended, so the action is refused. Carry on without it, and record what was refused and why.";
+
+/// Where the skills of `host`'s installed copy are, for a host whose conversations do not load them.
+fn skills_to_read(host: &str) -> Option<String> {
+    if hosts::field(host, "CHAT_SKILLS").as_deref() == Some("1") {
+        return None;
+    }
+    let folder = installs::current(host)?.join("skills");
+    Some(domain::skills_in(&folder.display().to_string()))
+}
 
 impl Chat {
     pub(super) fn launch(&self, id: &str) -> Result<Arc<dyn Agent>, ChatError> {
@@ -37,6 +46,7 @@ impl Chat {
             } else {
                 domain::instructions(summary.purpose, name.as_deref(), server)
             }),
+            skills_to_read(&summary.host),
             handoff,
         ]
         .into_iter()
@@ -70,7 +80,7 @@ impl Chat {
             ))
         })?;
         let launch = Launch {
-            command: nightshift_infra::hosts::field(&summary.host, "BIN").unwrap_or_default(),
+            command: hosts::field(&summary.host, "BIN").unwrap_or_default(),
             own_folder: Path::new(&cwd) == self.folder.join(ASSISTANT_FOLDER),
             cwd: PathBuf::from(&cwd),
             model,
@@ -110,10 +120,18 @@ impl Chat {
         let hooks = self.hooks(id, launched);
         let agent =
             connectors::launch(&summary.host, &self.spawner, launch, &hooks).map_err(fail)?;
+        self.keep_agent(id, agent)
+    }
+
+    /// Give the conversation the `agent` just started for it; one deleted in the meantime has no
+    /// use for it, so it is stopped.
+    fn keep_agent(&self, id: &str, agent: Arc<dyn Agent>) -> Result<Arc<dyn Agent>, ChatError> {
         if let Some(l) = self.lock().get_mut(id) {
             l.agent = Some(Arc::clone(&agent));
+            return Ok(agent);
         }
-        Ok(agent)
+        agent.stop();
+        Err(ChatError::Unknown(id.to_owned()))
     }
 
     pub(super) fn hooks(&self, id: &str, launched: u64) -> Arc<Hooks> {
@@ -208,6 +226,7 @@ impl Chat {
                     &Event::Error("the conversation could not be started again".into()),
                 );
             }
+            self.let_turn_go(id);
             self.set_state(id, State::Ended);
         }
     }

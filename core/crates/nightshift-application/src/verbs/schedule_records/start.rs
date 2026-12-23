@@ -3,20 +3,16 @@
 use std::fmt::Write as _;
 
 use super::{
-    body, entries, fs, header, id_ok, is_plain_file, opt_line, plain, plain_dir, print_line,
-    starts_in, utc_ok, whole, write_atomic, BTreeMap, Flags, Out, Path, PathBuf,
+    body, fs, header, id_ok, opt_line, plain, print_line, records, starts_in, utc_ok, whole,
+    write_atomic, BTreeMap, Flags, Out, Path, PathBuf,
 };
 
 /// A schedule's starts, oldest first: the id, how it ended, when it started and ended, and the shift or
 /// the conversation it started, tab-separated.
 pub(super) fn start_lines(dir: &Path, sid: &str) -> Out<String> {
     let starts = starts_in(dir)?.join(sid);
-    if !plain_dir(&starts) {
-        return Ok(String::new());
-    }
-    let mut lines: Vec<(String, String)> = entries(&starts)
+    let mut lines: Vec<(String, String)> = records(&starts)
         .into_iter()
-        .filter(|f| f.extension().is_some_and(|x| x == "md") && is_plain_file(f))
         .filter_map(|f| {
             let start = Start::load(&f);
             let (id, started) = (start.get("id"), start.get("started"));
@@ -163,7 +159,7 @@ impl Start {
             ),
             (
                 "tokens",
-                100_000_000,
+                1_000_000_000_000,
                 "--tokens needs a whole number, zero or more",
             ),
         ] {

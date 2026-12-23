@@ -1,6 +1,7 @@
 //! The runtime's writes to receipts. Each keeps the receipt's modification time: the time says
 //! when the model last wrote it, which is how the pulse tells which item is being worked.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -8,8 +9,10 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::receipt_text;
 
 use crate::revise::{revise, Revised};
+use crate::sharing::{self, Repo};
+use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
-use crate::write;
+use crate::{archive, write};
 
 fn is_link(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
@@ -93,18 +96,69 @@ pub fn evidence_dir(receipts: &Path, name: &str) -> Option<PathBuf> {
     (is_plain_folder(&dir) && holds_a_file(&dir)).then_some(dir)
 }
 
-/// An index row's Receipt cell: the receipt, and its evidence folder when it holds anything. One
-/// not written yet is named without a link, which would open nothing.
+/// The evidence folders in `receipts` that stay on this computer though Git shares the pages beside
+/// them, by name: whoever else opens such a page has none of them.
 #[must_use]
-pub fn cell(receipts: &Path, name: &str) -> String {
+pub fn private_evidence(site: &Site, receipts: &Path) -> BTreeSet<String> {
+    let state = site.state().root();
+    let Some(folder) = receipts
+        .strip_prefix(state)
+        .ok()
+        .filter(|_| archive::may_share(site))
+        .map(|rel| rel.to_string_lossy().replace('\\', "/"))
+    else {
+        return BTreeSet::new();
+    };
+    let names: Vec<String> = fs::read_dir(receipts)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|name| evidence_dir(receipts, name).is_some())
+        .collect();
+    let repo = Repo::of(site.workspace());
+    if names.is_empty() || !repo.shared() {
+        return BTreeSet::new();
+    }
+    let in_git = |name: &str| repo.from_top(&format!("{folder}/{name}"));
+    let page = in_git("README.md");
+    let asked: Vec<String> = names
+        .iter()
+        .map(|n| in_git(n))
+        .chain([page.clone()])
+        .collect();
+    let kept = sharing::ignored_now(&repo, &asked).unwrap_or_else(|why| {
+        eprintln!(
+            "ns: whether the evidence in {} is shared could not be told: {why}",
+            receipts.display()
+        );
+        BTreeSet::new()
+    });
+    if kept.contains(&page) {
+        return BTreeSet::new();
+    }
+    names
+        .into_iter()
+        .filter(|n| kept.contains(&in_git(n)))
+        .collect()
+}
+
+/// An index row's Receipt cell: the receipt, and its evidence folder when it holds anything. One
+/// not written yet is named without a link, which would open nothing, and so is an evidence folder
+/// others do not get, which `private` names.
+#[must_use]
+pub fn cell(receipts: &Path, name: &str, private: &BTreeSet<String>) -> String {
     let mut out = if receipts.join(name).exists() {
         format!("[./{name}](./{name})")
     } else {
         format!("`{name}`")
     };
-    if evidence_dir(receipts, name).is_some() {
+    let folder = name.strip_suffix(".md").unwrap_or(name);
+    if private.contains(folder) {
+        out.push_str(" · evidence (not shared)");
+    } else if evidence_dir(receipts, name).is_some() {
         out.push_str(" · [evidence](./");
-        out.push_str(name.strip_suffix(".md").unwrap_or(name));
+        out.push_str(folder);
         out.push_str("/)");
     }
     out

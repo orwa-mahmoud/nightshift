@@ -6,15 +6,14 @@
 
 use std::path::{Path, PathBuf};
 
-use nightshift_infra::hosts;
 use nightshift_infra::site::Site;
-use nightshift_infra::watchman_start::state_dir_owner;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{project_of, records_folder, workspace_root, WorkspaceError};
+use nightshift_infra::{hosts, shifts};
 
 use crate::verbs;
 
 /// The verbs that change something on disk: each says first which workspace it changes.
-const WRITING: [&str; 40] = [
+const WRITING: [&str; 43] = [
     "extend",
     "set-rule",
     "scaffold",
@@ -51,19 +50,25 @@ const WRITING: [&str; 40] = [
     "agents",
     "work-target",
     "share",
+    "records-folder",
     "room",
     "sign",
     "dispute",
     "tick",
+    "history-rules",
+    "templates",
 ];
 
 /// The writing verbs that still run on state this core cannot write: the stop-work order, which
-/// every release honours where it is, and the migration, which answers for such state itself.
-const WRITES_ANY_STATE: [&str; 2] = ["stop-shift", "migrate-state"];
+/// every release honours where it is, and the migration and the change of the records folder, which
+/// answer for such state themselves.
+const WRITES_ANY_STATE: [&str; 3] = ["stop-shift", "migrate-state", "records-folder"];
 
 /// The verbs any copy answers, whichever host it was installed for.
-const READ_ONLY: [&str; 10] = [
+const READ_ONLY: [&str; 12] = [
     "character",
+    "conversation",
+    "computer-use",
     "files",
     "help",
     "bind",
@@ -76,8 +81,9 @@ const READ_ONLY: [&str; 10] = [
 ];
 
 /// The verbs that act on a project named by `--project`; the dispatcher passes the workspace.
-const TAKE_PROJECT: [&str; 72] = [
+const TAKE_PROJECT: [&str; 77] = [
     "character",
+    "computer-use",
     "extend",
     "set-rule",
     "archive-receipts",
@@ -87,6 +93,7 @@ const TAKE_PROJECT: [&str; 72] = [
     "catalog-index",
     "clean",
     "continuity-handoff",
+    "conversation",
     "decide",
     "doctor",
     "draft",
@@ -124,6 +131,7 @@ const TAKE_PROJECT: [&str; 72] = [
     "reset-shift",
     "retain-history",
     "review",
+    "records-folder",
     "room",
     "scaffold",
     "schedule",
@@ -149,20 +157,36 @@ const TAKE_PROJECT: [&str; 72] = [
     "keys",
     "sign",
     "verify",
+    "history-rules",
+    "templates",
+];
+
+/// The verbs that run in a project whose records folder cannot be used: each says what is wrong
+/// with it, puts it right, or needs no records.
+const WITHOUT_RECORDS: [&str; 10] = [
+    "doctor",
+    "help",
+    "hosts",
+    "link-workspace",
+    "projects",
+    "purge-workspace",
+    "records-folder",
+    "scaffold",
+    "setup-project",
+    "status",
 ];
 
 /// The project a host names for this conversation, else the working folder.
 fn task_root() -> PathBuf {
-    let named = verbs::host_project();
-    state_dir_owner(&named)
+    project_of(&verbs::host_project())
 }
 
-fn invalid_link(at: &Path) -> u8 {
-    println!(
-        "refuse workspace invalid .nightshift-link at {}",
-        at.display()
-    );
-    println!("repair Fix or remove .nightshift-link so it holds one absolute path to a folder containing .nightshift/, then run the command again.");
+/// The refusal of a verb whose project's folders cannot be told: what is wrong, and what puts it
+/// right.
+fn refuse_workspace(error: &WorkspaceError) -> u8 {
+    let (what, repair) = verbs::unusable(error);
+    println!("refuse {what}");
+    println!("repair {repair}");
     2
 }
 
@@ -170,16 +194,23 @@ fn canonical(p: &Path) -> PathBuf {
     nightshift_infra::paths::resolved(p).unwrap_or_else(|_| p.to_path_buf())
 }
 
-/// The workspace and whether it was bound by the caller or derived from the task root.
-fn workspace(task: &Path) -> Result<(PathBuf, &'static str), u8> {
-    let derived = workspace_root(task).map_err(|_| invalid_link(task))?;
+/// The workspace `verb` runs in, and whether it was bound by the caller or derived from the task
+/// root. A verb that needs no records runs in the task root when its records folder cannot be used.
+fn workspace(verb: &str, task: &Path) -> Result<(PathBuf, &'static str), u8> {
+    let derived = match workspace_root(task) {
+        Ok(root) => root,
+        Err(_) if task.is_dir() && WITHOUT_RECORDS.contains(&verb) => {
+            return Ok((task.to_path_buf(), "derived"))
+        }
+        Err(e) => return Err(refuse_workspace(&e)),
+    };
     let Some(bound) = std::env::var_os("NIGHTSHIFT_WORKSPACE")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
     else {
         return Ok((derived, "derived"));
     };
-    let bound_root = workspace_root(&state_dir_owner(&bound)).map_err(|_| invalid_link(&bound))?;
+    let bound_root = workspace_root(&project_of(&bound)).map_err(|e| refuse_workspace(&e))?;
     if canonical(&bound_root) != canonical(&derived) {
         println!(
             "refuse workspace bound {} differs from derived {}",
@@ -212,6 +243,33 @@ pub fn run(args: &[String]) -> u8 {
     }
 }
 
+/// `ns help`: every verb with what it does, then those that say nothing more of themselves.
+fn print_help(host: &str) {
+    println!("ns <verb> [args…] — host {host}\n");
+    let mut plain = Vec::new();
+    for name in verbs::commands() {
+        let about = verbs::about(name);
+        if about.is_empty() {
+            plain.push(name);
+        } else {
+            println!("  {name:<22}{about}");
+        }
+    }
+    println!("\nns <verb> --help says how to use one. These say nothing more of themselves:\n");
+    for name in plain {
+        println!("  {name}");
+    }
+}
+
+/// Whether the install at `root` belongs to another host than `host`, for a verb that writes.
+fn is_foreign(verb: &str, root: &Path, host: &str) -> bool {
+    if READ_ONLY.contains(&verb) {
+        return false;
+    }
+    let owner = hosts::installing_host(root);
+    owner != "any" && owner != host
+}
+
 fn dispatched(args: &[String]) -> u8 {
     let Some((verb, rest)) = args.split_first() else {
         eprintln!("ns: usage: ns <verb> [args…] — run ns help for this host's verbs");
@@ -219,44 +277,29 @@ fn dispatched(args: &[String]) -> u8 {
     };
     let root = nightshift_infra::plugin::root().unwrap_or_default();
     let host = hosts::env_host();
-    if !READ_ONLY.contains(&verb.as_str()) {
-        let owner = hosts::installing_host(&root);
-        if owner != "any" && owner != host {
-            print!("{}", hosts::ownership_refusal(&root, &host));
-            return 2;
-        }
+    if is_foreign(verb, &root, &host) {
+        print!("{}", hosts::ownership_refusal(&root, &host));
+        return 2;
     }
     if let Some(line) = verbs::replaced::line(verb, rest) {
         eprintln!("{line}");
         return verbs::replaced::USAGE;
     }
     let task = task_root();
-    let (ws, source) = match workspace(&task) {
+    let (ws, source) = match workspace(verb, &task) {
         Ok(found) => found,
         Err(code) => return code,
     };
     match verb.as_str() {
         "help" => {
-            println!("ns <verb> [args…] — host {host}\n");
-            for name in verbs::names().chain([
-                crate::UI_VERB,
-                crate::INSTALL_CORE_VERB,
-                crate::INSTALL_UI_VERB,
-            ]) {
-                println!("  {name}");
-            }
+            print_help(&host);
             return 0;
         }
         "bind" => {
             for (k, v) in [
                 ("TASK_ROOT", task.display().to_string()),
                 ("NIGHTSHIFT_WORKSPACE", ws.display().to_string()),
-                (
-                    "NS",
-                    ws.join(nightshift_domain::layout::STATE_FOLDER)
-                        .display()
-                        .to_string(),
-                ),
+                ("NS", records_folder(&ws).display().to_string()),
                 ("NIGHTSHIFT_PLUGIN_ROOT", root.display().to_string()),
                 ("HOST", host.clone()),
                 ("SOURCE", source.to_owned()),
@@ -269,17 +312,29 @@ fn dispatched(args: &[String]) -> u8 {
     }
     select_shift(&ws);
     let Some(target) = verbs::find(verb) else {
-        eprintln!("ns: no verb {verb} on {host} — run ns help for this host's verbs");
+        eprintln!("ns: {}", verbs::no_command(verb));
         return 1;
     };
     let args = with_defaults(verb, rest, &ws, &host);
     if WRITING.contains(&verb.as_str()) {
-        println!("workspace {}", ws.display());
+        println!("workspace {}", acted_on(&args, &ws).display());
         if let Some(code) = refuse_unwritable_state(verb, &args, &ws) {
             return code;
         }
     }
     target(&args)
+}
+
+/// The project a command acts on: the one its `--project` names, else the workspace it runs in.
+fn acted_on(args: &[String], ws: &Path) -> PathBuf {
+    args.iter()
+        .take_while(|a| *a != "--")
+        .position(|a| a == "--project")
+        .and_then(|i| args.get(i + 1))
+        .map_or_else(
+            || ws.to_path_buf(),
+            |p| std::path::absolute(p).unwrap_or_else(|_| PathBuf::from(p)),
+        )
 }
 
 /// The refusal of a writing verb whose project keeps state a newer release wrote, or a marker
@@ -289,13 +344,8 @@ fn refuse_unwritable_state(verb: &str, args: &[String], ws: &Path) -> Option<u8>
     if WRITES_ANY_STATE.contains(&verb) {
         return None;
     }
-    let named = args
-        .iter()
-        .take_while(|a| *a != "--")
-        .position(|a| a == "--project")
-        .and_then(|i| args.get(i + 1));
-    let project = named.map_or(ws, |p| Path::new(p));
-    let kind = nightshift_infra::state_dir::kind(project);
+    let project = acted_on(args, ws);
+    let kind = nightshift_infra::state_dir::kind(&project);
     if !matches!(kind, StateKind::Future | StateKind::Malformed) {
         return None;
     }
@@ -316,7 +366,14 @@ fn select_shift(ws: &Path) {
     let Ok(site) = Site::open(ws, None) else {
         return;
     };
-    if let Some(shift) = site.for_session(&session).selected_shift() {
+    let own = site.for_session(&session);
+    // The project's only shift may have come with a pull, or be what one left behind when it was
+    // filed, and nobody here is on either.
+    let told = own.layout().named_shift.is_some();
+    let shift = own.selected_shift().filter(|s| {
+        told || !(shifts::left_behind(&site, s) || shifts::from_another_clone(&site, s))
+    });
+    if let Some(shift) = shift {
         std::env::set_var("NIGHTSHIFT_SHIFT", shift);
     }
 }

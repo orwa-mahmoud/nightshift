@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH } from "../contracts/api.js";
 import type { CleanHistoryEntry, CleanPass } from "../contracts/health.js";
-import { HEALTH_PATHS } from "../contracts/health.js";
+import { CLEAN_WHYS, HEALTH_PATHS } from "../contracts/health.js";
 import { pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
@@ -41,7 +41,8 @@ describe("Cleaner from the app", () => {
     const preview = await fetch(`${app.url}${path(HEALTH_PATHS.clean)}?shift=swept`, { headers: headers() });
     expect(preview.status, app.log()).toBe(200);
     const found = (await preview.json()) as CleanPass;
-    expect(found.candidates.map((c) => [c.key, c.reason])).toEqual([["pulse", "its shift finished"]]);
+    expect(found.candidates.map((c) => [c.key, c.reason, c.why])).toEqual([["pulse", "its shift finished", "shiftFinished"]]);
+    expect([...found.candidates, ...found.skipped].filter(({ why }) => why === undefined || !CLEAN_WHYS.includes(why))).toEqual([]);
     expect(found.protected.files).toBeGreaterThan(0);
     expect(await exists(pulse)).toBe(true);
 
@@ -55,6 +56,6 @@ describe("Cleaner from the app", () => {
 
     const history = (await (await fetch(`${app.url}${path(HEALTH_PATHS.cleanHistory)}`, { headers: headers() })).json()) as { entries: CleanHistoryEntry[] };
     expect(history.entries[0]).toMatchObject({ shift: "swept" });
-    expect(history.entries[0]?.text).toContain("reclaimed 6 bytes");
+    expect(history.entries[0]?.did).toEqual({ removed: true, files: 1, bytes: 6, changed: 0, failed: 0 });
   });
 });

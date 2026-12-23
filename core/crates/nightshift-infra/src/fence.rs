@@ -6,7 +6,7 @@ use std::fs;
 
 use crate::lease::{self, Lease};
 use crate::process::{recorded, Alive};
-use crate::shift_records::{session_line, session_present};
+use crate::shift_records::{recorded_host, session_line, session_present};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::{agents, clock, hosts, open_calls, turn};
@@ -40,8 +40,13 @@ pub enum Occupant {
     Worker(String),
     /// The conversation of `host` a person talks to, by its process.
     Conversation { host: String, pid: String },
-    /// A conversation of `host` whose process is not on record, seen at work at `at`.
-    Seen { host: String, at: i64 },
+    /// A conversation of `host` whose process is not on record, seen at work at `at`. It counts as at
+    /// work until `until` if nothing more is seen of it, when that can be said.
+    Seen {
+        host: String,
+        at: i64,
+        until: Option<i64>,
+    },
 }
 
 /// The command `verb` on the site's shift, as it runs from anywhere.
@@ -66,7 +71,7 @@ impl Occupant {
             Self::Conversation { host, pid } => {
                 format!("a conversation on {host} works {shift} (process {pid})")
             }
-            Self::Seen { host, at } => format!(
+            Self::Seen { host, at, .. } => format!(
                 "a conversation on {host} works {shift} (last seen at {})",
                 crate::deadline::spoken(*at)
             ),
@@ -80,15 +85,21 @@ impl Occupant {
             (Self::Worker(pid), true) => format!("it leaves as its turn ends: run this again then, or end process {pid} to start at once"),
             (Self::Worker(_), false) => format!("leave the shift to it, see how it goes with ns status, or pause the shift with {} and run this again once it has left", shift_command(site, "stop-shift")),
             (_, true) => format!("let its turn end, then run this again. When nothing runs there, {} takes the shift from it, with its deadline and its id, and this starts it", shift_command(site, "reset-shift")),
+            (Self::Seen { until: Some(until), .. }, false) => format!("go on in that conversation, or, if it was closed or crashed, run this again after {}. To take the shift from it sooner, pause it with {}", crate::deadline::spoken(*until), shift_command(site, "stop-shift")),
             (_, false) => format!("go on in that conversation, or pause the shift with {} and run this again once its turn has ended", shift_command(site, "stop-shift")),
         }
     }
 }
 
-/// Who works the site's shift now; `None` when nobody does, or the shift is not live.
+/// Who works the site's shift now; `None` when nobody does. Of a shift that ended it is the worker
+/// that ended it, until its process is gone.
 #[must_use]
 pub fn occupant(site: &Site) -> Option<Occupant> {
-    site.is_live().then(|| holder(site)).flatten()
+    if site.is_live() {
+        holder(site)
+    } else {
+        crate::shift_end::still_leaving(site).map(Occupant::Worker)
+    }
 }
 
 /// Who holds the site's shift and is at work on it, whatever its markers say. The recorded
@@ -99,7 +110,8 @@ pub fn occupant(site: &Site) -> Option<Occupant> {
 #[must_use]
 pub fn holder(site: &Site) -> Option<Occupant> {
     let lease = lease::load(site);
-    if let Some(l) = lease.as_ref().filter(|l| lease_pid_live(l)) {
+    let lives = |pid: &str, start: &str| site.processes().recorded(pid, start) == Alive::Yes;
+    if let Some(l) = lease.as_ref().filter(|l| lives(&l.pid, &l.start)) {
         if !l.nonce.is_empty() {
             return Some(Occupant::Worker(l.pid.clone()));
         }
@@ -112,10 +124,10 @@ pub fn holder(site: &Site) -> Option<Occupant> {
         .chars()
         .filter(|c| !c.is_whitespace())
         .collect();
-    let recorded_host = || crate::shift_records::session_host(site);
+    let session_host = || crate::shift_records::session_host(site);
     if !pid.is_empty() {
-        let host = recorded_host();
-        let works = recorded(&pid, &session_line(site, 4)) == Alive::Yes
+        let host = session_host();
+        let works = lives(&pid, &session_line(site, 4))
             && !rests(site, &host, &session_line(site, 1), &pid);
         return works.then_some(Occupant::Conversation { host, pid });
     }
@@ -132,10 +144,16 @@ pub fn holder(site: &Site) -> Option<Occupant> {
         return None;
     }
     let (host, session) = lease.map_or_else(
-        || (recorded_host(), session_line(site, 1)),
+        || (session_host(), session_line(site, 1)),
         |l| (l.host, l.session),
     );
-    (!rests(site, &host, &session, "")).then_some(Occupant::Seen { host, at })
+    if rests(site, &host, &session, "") {
+        return None;
+    }
+    let until = (!agents_at_work(site, &host, &session))
+        .then(|| turn::silent_until(site, &host, &session))
+        .flatten();
+    Some(Occupant::Seen { host, at, until })
 }
 
 /// Whether nothing works in the conversation `session` on `host`, whose process is `pid` when it
@@ -174,13 +192,54 @@ fn agents_at_work(site: &Site, host: &str, session: &str) -> bool {
     {
         return true;
     }
+    live_subagents(site, host, session) > 0
+}
+
+/// How many subagents of the conversation `session` on `host` are at work: each wrote something
+/// within the idle window and has not ended. 0 on a host that keeps no record of them.
+#[must_use]
+pub fn live_subagents(site: &Site, host: &str, session: &str) -> usize {
     let window = u64::try_from(crate::idle::window(site)).unwrap_or(0) * 60;
     let since = std::time::SystemTime::now()
         .checked_sub(std::time::Duration::from_secs(window))
         .unwrap_or(std::time::UNIX_EPOCH);
     hosts::adapter(host)
         .zip(turn::transcript(site, session))
-        .is_some_and(|(adapter, transcript)| adapter.live_subagents(&transcript, since) > 0)
+        .map_or(0, |(adapter, transcript)| {
+            adapter.live_subagents(&transcript, since)
+        })
+}
+
+/// How many subagents work inside the session that the records of the site's shift, or of its agent,
+/// name. None is left in a session whose process is gone.
+#[must_use]
+pub fn subagents_inside(site: &Site) -> usize {
+    let Some(host) = recorded_host(site) else {
+        return 0;
+    };
+    let lease = lease::load(site);
+    if session_gone(site, lease.as_ref()) {
+        return 0;
+    }
+    let session = lease
+        .map(|lease| lease.session)
+        .filter(|session| !session.is_empty())
+        .unwrap_or_else(|| session_line(site, 1));
+    live_subagents(site, &host, &session)
+}
+
+/// Whether a process of the session is on record, in its lease or its own record, and none of them
+/// still runs.
+fn session_gone(site: &Site, lease: Option<&Lease>) -> bool {
+    let (pid, start) = (session_line(site, 3), session_line(site, 4));
+    let mut answers = lease
+        .map(|lease| (lease.pid.as_str(), lease.start.as_str()))
+        .into_iter()
+        .chain([(pid.trim(), start.as_str())])
+        .filter(|(pid, _)| !pid.is_empty())
+        .map(|(pid, start)| site.processes().recorded(pid, start))
+        .peekable();
+    answers.peek().is_some() && answers.all(|alive| alive == Alive::No)
 }
 
 /// The first word of the watchman's last reason.

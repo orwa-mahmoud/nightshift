@@ -3,7 +3,9 @@ import type { BoardChange, BoardDetail, PlanChange, Proposal } from "@contracts/
 import { BOARD_ERROR_CODES } from "@contracts/board";
 import { AUTHORITY, PERSON_CLICK_HEADER, REQUESTER } from "@contracts/delegation";
 import type { CouncilDetail } from "@contracts/council";
-import type { Plan, PlanItem } from "@contracts/plans";
+import type { Plan, PlanAgent, PlanItem } from "@contracts/plans";
+import { ASSIGNMENT_ORIGINS, PLAN_PLACES } from "@contracts/plans";
+import { leftToRight } from "@core/direction";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { clickCall } from "@shared/catalog/context";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -14,7 +16,7 @@ import { agentOf, overviewOf } from "../../../../test/agents";
 import { stubFetch } from "../../../../test/fetch-stub";
 import { renderWithProviders } from "../../../../test/render";
 import { PlanPage } from "../PlanPage";
-import { NOTHING_LACKS, NO_PARTS, NO_ROLES } from "../../../../test/plans";
+import { NOTHING_LACKS, NO_PARTS, NO_ROLES, planAgent } from "../../../../test/plans";
 
 const AT = "2026-12-13T09:00:00Z";
 const BOARD_URL = "/api/projects/p1/plans/alpha/board";
@@ -65,7 +67,7 @@ const BOARD: BoardDetail = {
   workflow: ["propose", "review", "revise", "approve", "dispatch"],
   proposals: [CACHE, SEARCH],
   planRevision: "rev-1",
-  sequence: { order: [{ itemId: "aa11", title: "Keep this.", reason: "no dependency: plan order" }], cycles: [], unmet: [] },
+  sequence: { order: [{ itemId: "aa11", number: 1, title: "Keep this.", after: [] }], cycles: [], unmet: [] },
   approved: null,
   dispatched: null,
 };
@@ -97,6 +99,10 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 let board: BoardDetail;
 let plan: Plan;
+/** The plan became a shift: neither it nor its board can be read any more. */
+let isPlanGone: boolean;
+/** The Coordinator the plan's shift would start on; null leaves that unread. */
+let coordinator: PlanAgent | null;
 let changes: BoardChange[];
 /** Whether each change came as the person's own click. */
 let clicked: boolean[];
@@ -147,6 +153,8 @@ describe("the plan's proposal board", () => {
   beforeEach(() => {
     board = BOARD;
     plan = PLAN;
+    isPlanGone = false;
+    coordinator = null;
     changes = [];
     clicked = [];
     boardReads = 0;
@@ -155,6 +163,8 @@ describe("the plan's proposal board", () => {
       return json(board);
     };
     stubFetch(({ url, method, body, headers }) => {
+      if (isPlanGone && method === "GET" && url.startsWith("/api/projects/p1/plans/alpha")) return json({ error: ERROR_CODES.notFound }, HTTP_STATUS.notFound);
+      if (coordinator !== null && url === "/api/projects/p1/plans/alpha/agents") return json({ agents: [coordinator], misread: [] });
       if (url === BOARD_URL) {
         if (method === "POST") {
           const change = body as BoardChange;
@@ -187,6 +197,66 @@ describe("the plan's proposal board", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Move Keep this. one place later" }));
     await waitFor(() => { expect(lastChange()).toEqual({ op: "moveItem", itemId: "aa11", to: 1, planRevision: "rev-1", boardRevision: 7 }); });
     expect(screen.getByRole("button", { name: "Move Keep this. one place earlier" })).toBeDisabled();
+  });
+
+  it("orders an item without an id with the others, and moves it by its place", async () => {
+    plan = { ...PLAN, items: [{ ...ITEM, id: null, title: "Unnamed." }, { ...ITEM, number: 2 }] };
+    start();
+    await openBoard();
+    await userEvent.click(await screen.findByRole("button", { name: "Move Keep this. one place earlier" }));
+    await waitFor(() => { expect(lastChange()).toEqual({ op: "moveItem", itemId: "aa11", to: 0, planRevision: "rev-1", boardRevision: 7 }); });
+    await userEvent.click(screen.getByRole("button", { name: "Move Unnamed. one place later" }));
+    await waitFor(() => { expect(lastChange()).toEqual({ op: "moveItem", itemId: "1", to: 1, planRevision: "rev-1", boardRevision: 8 }); });
+  });
+
+  it("combines proposals of one kind only, and keeps what was typed while the picks change", async () => {
+    board = { ...BOARD, proposals: [CACHE, proposalOf("p2", "Rules", 1, { scope: "plan" }), proposalOf("p3", "Search", 2)] };
+    start();
+    await openBoard();
+    const tick = async (id: string, title: string) => { await userEvent.click((await card(id)).getByRole("checkbox", { name: `Pick ${title} to combine` })); };
+    await tick("p1", "Cache");
+    expect(screen.getByText("Pick one more proposal to combine it with.")).toBeInTheDocument();
+    await tick("p2", "Rules");
+    await userEvent.type(screen.getByRole("textbox", { name: "Title of the combined proposal" }), "Fast list");
+    await userEvent.type(screen.getByRole("textbox", { name: "Text of the combined proposal" }), "Both together.");
+    expect(screen.getByText(/Only proposals of one kind are combined/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Combine" })).toBeDisabled();
+    await tick("p2", "Rules");
+    await tick("p3", "Search");
+    await userEvent.click(screen.getByRole("button", { name: "Combine" }));
+    await waitFor(() => { expect(lastChange()).toEqual({ op: "combine", ids: ["p1", "p3"], title: "Fast list", text: "Both together.", boardRevision: 7 }); });
+  });
+
+  it("keeps a revision that is being written while its panel and the board are closed", async () => {
+    start();
+    await openBoard();
+    const search = await card("p2");
+    await userEvent.click(search.getByRole("button", { name: "Revise Search" }));
+    await userEvent.type(search.getByRole("textbox", { name: "New revision of Search" }), " Better.");
+    await userEvent.click(search.getByRole("button", { name: "Revise Search" }));
+    await userEvent.click(screen.getByRole("button", { name: "Close the board" }));
+    await userEvent.click(screen.getByRole("button", { name: "Open the board" }));
+    await userEvent.click(search.getByRole("button", { name: "Revise Search" }));
+    expect(search.getByRole("textbox", { name: "New revision of Search" })).toHaveValue("Search, first. Better.");
+  });
+
+  it("dispatches on the project's Coordinator as it is, and says which shift the plan became", async () => {
+    const fromProject = <T,>(value: T) => ({ value, from: ASSIGNMENT_ORIGINS.project });
+    coordinator = planAgent(PLAN_PLACES.coordinator, "codex", { host: fromProject("codex"), model: fromProject("gpt-5"), effort: fromProject("high") });
+    board = { ...BOARD, approved: { revision: "rev-1", by: "owner", at: AT } };
+    answer = (change) => {
+      isPlanGone = true;
+      return json(applied(change));
+    };
+    start();
+    await openBoard();
+    const dispatch = screen.getByRole("button", { name: "Dispatch the approved plan" });
+    await waitFor(() => { expect(dispatch).toBeEnabled(); });
+    await userEvent.click(dispatch);
+    await waitFor(() => { expect(lastChange()).toEqual({ op: "dispatch", planRevision: "rev-1", host: "codex", model: "gpt-5", effort: "high", boardRevision: 7 }); });
+    // The plan left this page for its shift, and the page says so.
+    const gone = within(await screen.findByTestId("plan-gone"));
+    expect(gone.getByRole("link", { name: "alpha-run" })).toHaveAttribute("href", "/projects/p1/shifts/alpha-run");
   });
 
   it("sends each change the screen makes as its op, from the board revision it shows", async () => {
@@ -242,14 +312,36 @@ describe("the plan's proposal board", () => {
     await userEvent.click((await card("p2")).getByRole("button", { name: "Set aside" }));
     await waitFor(() => { expect(lastChange()).toEqual({ op: "state", id: "p2", state: "set-aside", boardRevision: 15 }); });
 
-    await userEvent.click(screen.getByRole("button", { name: "Approve revision rev-1 for launch" }));
+    await userEvent.click(screen.getByRole("button", { name: "Approve the plan for launch" }));
     await waitFor(() => { expect(lastChange()).toEqual({ op: "approve", planRevision: "rev-1", boardRevision: 16 }); });
     await pick("Agent the shift starts on", "codex · gpt-5");
-    await userEvent.click(screen.getByRole("button", { name: "Dispatch the approved revision" }));
+    await userEvent.click(screen.getByRole("button", { name: "Dispatch the approved plan" }));
     await waitFor(() => { expect(lastChange()).toEqual({ op: "dispatch", planRevision: "rev-1", host: "codex", model: "gpt-5", boardRevision: 17 }); });
     expect(clicked.at(-1)).toBe(true);
     expect(await within(screen.getByTestId("board-dispatched")).findByRole("link", { name: "alpha-run" })).toHaveAttribute("href", "/projects/p1/shifts/alpha-run");
     expect(changes).toHaveLength(11);
+  });
+
+  it("takes the part of the plan a proposal is about from the plan's own headings and items", async () => {
+    plan = { ...PLAN, sections: [{ heading: "Shift contract", text: "- Work.", revision: "s1" }] };
+    board = { ...BOARD, proposals: [proposalOf("p1", "Cache", 0, { scope: "section", target: "aa11" }), proposalOf("p2", "Search", 1, { scope: "section", target: "zz99" })] };
+    start();
+    await openBoard();
+    // An item reads by its title, and one the plan lost is said to be gone.
+    expect((await card("p1")).getByText(/About 1\. Keep this\./)).toBeInTheDocument();
+    expect((await card("p2")).getByText(/About zz99, which the plan no longer has/)).toBeInTheDocument();
+
+    await userEvent.type(screen.getByRole("textbox", { name: "Title" }), "Care");
+    await userEvent.type(screen.getByRole("textbox", { name: /^Proposal/ }), "Work with care.");
+    await pick("About", "Section");
+    const put = screen.getByRole("button", { name: "Put on the board" });
+    await userEvent.type(screen.getByRole("combobox", { name: "Heading or item" }), "Shift contrat");
+    expect(screen.getByText("The plan has no heading or item called that.")).toBeInTheDocument();
+    expect(put).toBeDisabled();
+    await userEvent.clear(screen.getByRole("combobox", { name: "Heading or item" }));
+    await userEvent.click(await screen.findByRole("option", { name: "1. Keep this." }));
+    await userEvent.click(put);
+    await waitFor(() => { expect(lastChange()).toEqual({ op: "add", title: "Care", text: "Work with care.", scope: "section", target: "aa11", boardRevision: 7 }); });
   });
 
   it("lets the assistant make the same changes through the catalog", async () => {
@@ -282,12 +374,25 @@ describe("the plan's proposal board", () => {
     // The plan is read again and holds the accepted proposal as one new item.
     await waitFor(() => { expect(screen.getAllByTestId("plan-item")).toHaveLength(2); });
     expect(screen.getAllByTestId("plan-item").filter((item) => item.textContent.includes("Search"))).toHaveLength(1);
-    // On the board it has left the open proposals for those apart, at the plan revision that holds it.
+    // On the board it has left the open proposals for those apart.
     const apart = within(screen.getByTestId("board-apart"));
-    expect(apart.getByText("In the plan since revision rev-2 as item bb22")).toBeInTheDocument();
     expect(apart.getByTestId("board-saved")).toHaveTextContent("The plan as saved still holds it.");
     expect(within(screen.getByTestId("board-proposals")).queryByText("Search")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Approve revision rev-2 for launch" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Approve the plan for launch" })).toBeEnabled();
+  });
+
+  it("takes a refusal off the card once a new revision answers it", async () => {
+    answer = () => json({ error: ERROR_CODES.invalidRequest, detail: "the text to find is not in the plan" }, HTTP_STATUS.badRequest);
+    start();
+    await openBoard();
+    const search = await card("p2");
+    await userEvent.click(search.getByRole("button", { name: "Accept into the plan" }));
+    expect(await search.findByText(/the text to find is not in the plan/)).toBeInTheDocument();
+    answer = (change) => json(applied(change));
+    await userEvent.click(search.getByRole("button", { name: "Revise Search" }));
+    await userEvent.type(search.getByRole("textbox", { name: "New revision of Search" }), " Better.");
+    await userEvent.click(search.getByRole("button", { name: "Save the revision" }));
+    await waitFor(() => { expect(search.queryByText(/the text to find is not in the plan/)).not.toBeInTheDocument(); });
   });
 
   it("shows the board as it stands when a change was made from an older one", async () => {
@@ -317,9 +422,9 @@ describe("the plan's proposal board", () => {
       planRevision: "rev-3",
       approved: { revision: "rev-1", by: "owner", at: AT },
       sequence: {
-        order: [{ itemId: "aa11", title: "Keep this.", reason: "after items 3 and 4" }],
-        cycles: [["n3", "n4"]],
-        unmet: [{ itemId: "n5", missing: "n9" }],
+        order: [{ itemId: "aa11", number: 1, title: "Keep this.", after: [3, 4] }],
+        cycles: [[3, 4]],
+        unmet: [{ item: 5, waitsFor: 9, later: false }, { item: 3, waitsFor: 4, later: true }],
       },
     };
     const changesSince: PlanChange[] = [{ kind: "added", itemId: "n6", title: "Ship the export" }, { kind: "edited", itemId: "aa11", title: "Keep this." }];
@@ -329,23 +434,30 @@ describe("the plan's proposal board", () => {
     const cache = await card("p1");
     expect(cache.getByText("Disagreement")).toBeInTheDocument();
     expect(cache.getByTestId("board-route-waiting")).toHaveTextContent("Revision 2 routed for Verify to Ana, Bo; waiting on Bo");
-    await userEvent.click(cache.getByRole("button", { name: "Compare the revisions of Cache" }));
+    // Where each participant stands reads on the card itself.
+    expect(cache.getByTestId("board-answers")).toHaveTextContent("Ana · Supports itBo · Does not support it");
+    await userEvent.click(cache.getByRole("button", { name: "Revisions and answers of Cache" }));
     const columns = screen.getAllByTestId("board-revision");
     expect(columns.map((column) => column.dataset.revision)).toEqual(["1", "2"]);
     expect(columns[1]).toHaveAttribute("data-flag", "disagrees");
     expect(within(columns[1] ?? document.body).getAllByTestId("board-response").map((response) => response.dataset.flag)).toEqual(["agrees", "disagrees"]);
 
     const problems = screen.getAllByTestId("board-sequence-problem");
-    expect(problems[0]).toHaveTextContent("These items wait on one another in a circle: n3 → n4 → n3");
-    expect(problems[1]).toHaveTextContent("Item n5 waits on n9, which the plan does not have.");
-    expect(screen.getByTestId("board-sequence")).toHaveTextContent("after items 3 and 4");
+    expect(problems[0]).toHaveTextContent(`These items wait on one another in a circle: ${leftToRight("3 → 4 → 3")}`);
+    expect(problems[1]).toHaveTextContent("Item 5 waits for item 9, which is not in the plan.");
+    expect(problems[2]).toHaveTextContent("Item 3 waits for item 4, which comes after it.");
+    expect(screen.getByTestId("board-sequence-item")).toHaveTextContent("1. Keep this.waits for 3, 4");
 
-    expect(screen.getByTestId("board-changed-scope")).toHaveTextContent("You approved revision rev-1; the plan is now at revision rev-3.");
+    expect(screen.getByTestId("board-changed-scope")).toHaveTextContent("The plan changed since its approval");
     await pick("Agent the shift starts on", "claude · opus");
-    await userEvent.click(screen.getByRole("button", { name: "Dispatch the approved revision" }));
-    expect(await screen.findByText(/The plan changed since the revision you approved, so nothing was dispatched/)).toBeInTheDocument();
-    expect([...screen.getByTestId("board-plan-changes").querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Item n6 added: Ship the export", "Item aa11 edited: Keep this."]);
+    await userEvent.click(screen.getByRole("button", { name: "Dispatch the approved plan" }));
+    expect(await screen.findByText(/The plan changed since you approved it, so nothing was dispatched/)).toBeInTheDocument();
+    expect([...screen.getByTestId("board-plan-changes").querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Item added: Ship the export", "Item edited: Keep this."]);
     expect(screen.queryByTestId("board-dispatched")).not.toBeInTheDocument();
+    // Approving the plan as it stands answers the refusal, which goes with it.
+    answer = (change) => json(applied(change));
+    await userEvent.click(screen.getByRole("button", { name: "Approve the plan for launch" }));
+    await waitFor(() => { expect(screen.queryByText(/so nothing was dispatched/)).not.toBeInTheDocument(); });
   });
 
   it("names the representative on a dispatch it makes, and makes none a review-only delegation does not allow", async () => {

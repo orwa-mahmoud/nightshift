@@ -1,8 +1,8 @@
 import type { TimelineEvent, TimelineKind } from "@contracts/timeline";
 import { AGENT_ROLES, SHIFT_STATES } from "@contracts/shifts";
-import { TIMELINE_KINDS } from "@contracts/timeline";
+import { LEAVE_REASONS, TIMELINE_KINDS } from "@contracts/timeline";
 import { describe, expect, it } from "vitest";
-import { momentsOfAgent, paceOf, paceOfAgent } from "./shift-insights";
+import { countedTo, momentsOfAgent, paceOf, paceOfAgent } from "./shift-insights";
 
 const at = (minute: number) => `2026-12-06T04:${String(minute).padStart(2, "0")}:00+04:00`;
 const event = (kind: TimelineKind, minute: number, itemId: string | null = null): TimelineEvent => ({ id: `${kind}-${String(minute)}-${itemId ?? ""}`, kind, at: at(minute), itemId, decisionId: null, title: null, role: null, number: null, failed: false, left: null, said: null });
@@ -59,6 +59,33 @@ describe("a shift's pace", () => {
   it("names the items started and not yet finished, with the moment each started", () => {
     const pace = paceOf([event(TIMELINE_KINDS.itemStarted, 0, "a"), event(TIMELINE_KINDS.itemFinished, 10, "a"), event(TIMELINE_KINDS.itemStarted, 12, "b")], { parked: 0, answered: 0 });
     expect([...pace.workingSince.entries()]).toEqual([["b", at(12)]]);
+  });
+});
+
+describe("the time of a shift nobody ended", () => {
+  const ms = (minute: number) => Date.parse(at(minute));
+  const events = [event(TIMELINE_KINDS.start, 0), event(TIMELINE_KINDS.itemStarted, 0, "a"), event(TIMELINE_KINDS.itemFinished, 10, "a"), event(TIMELINE_KINDS.itemStarted, 10, "b")];
+  const none = { parked: 0, answered: 0 };
+
+  it("runs on to now with the item in hand, though nothing was recorded since that item started", () => {
+    const pace = paceOf(events, none, countedTo({ state: SHIFT_STATES.armed }, ms(50)));
+    expect([pace.tookSeconds, pace.oneAfterAnotherSeconds, pace.peak]).toEqual([50 * 60, 50 * 60, 1]);
+  });
+
+  it("runs on through a usage limit, while the item in hand stops where the work did, whatever the watchman records since", () => {
+    const waits = countedTo({ state: SHIFT_STATES.armed, idleSince: at(30) }, ms(50));
+    const pace = paceOf([...events, event(TIMELINE_KINDS.agentJoined, 40, null)], none, waits);
+    expect([pace.tookSeconds, pace.oneAfterAnotherSeconds]).toEqual([50 * 60, 30 * 60]);
+  });
+
+  it("stops with the work once whoever worked it is gone, and with the last record once it ended", () => {
+    const gone = countedTo({ state: SHIFT_STATES.armed, gone: LEAVE_REASONS.crashed, idleSince: at(30) }, ms(50));
+    expect(paceOf(events, none, gone).tookSeconds).toBe(30 * 60);
+    expect(paceOf(events, none, countedTo({ state: SHIFT_STATES.ended }, ms(50))).tookSeconds).toBe(10 * 60);
+  });
+
+  it("does not count on after a clock-out", () => {
+    expect(paceOf([...events, event(TIMELINE_KINDS.clockOut, 20)], none, countedTo({ state: SHIFT_STATES.armed }, ms(50))).tookSeconds).toBe(20 * 60);
   });
 });
 

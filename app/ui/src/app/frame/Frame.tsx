@@ -4,6 +4,7 @@ import { LAYOUT } from "@core/constants";
 import { useMediaQuery } from "@mantine/hooks";
 import { clickCall, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
+import { HistoryRulesActions } from "@shared/settings/HistoryRulesActions";
 import { useSettings } from "@shared/settings/use-settings";
 import { Suspense, useCallback, useMemo, useState } from "react";
 import { Outlet, useLocation, useMatch } from "react-router";
@@ -11,15 +12,18 @@ import { ErrorBoundary } from "../errors/ErrorBoundary";
 import { PageFailed } from "../errors/PageFailed";
 import { NAV_ENTRIES } from "../nav";
 import { entryOf } from "@shared/nav";
+import { ApprovalNotice } from "../ApprovalNotice";
 import { ApprovalPrompt } from "../ApprovalPrompt";
 import { FrameActions } from "../FrameActions";
 import { useBeside } from "../use-beside";
 import { AgentActions } from "@features/agents/AgentActions";
+import { ManageAgentActions } from "@features/agents/ManageAgentActions";
 import { DecisionActions } from "@features/decisions/DecisionActions";
 import { DraftActions } from "@features/drafts/DraftActions";
 import { FindingActions } from "@features/findings/FindingActions";
 import { ManagePlanActions } from "@features/plans/ManagePlanActions";
 import { PlanActions } from "@features/plans/PlanActions";
+import { SettingsActions } from "@features/settings/SettingsActions";
 import { RepresentativeActions } from "../RepresentativeActions";
 import { UpdateActions } from "@shared/updates/UpdateActions";
 import { GuidedHighlight } from "./GuidedHighlight";
@@ -34,9 +38,13 @@ import { Background } from "./Background";
 import { Dock } from "./Dock";
 import { Tour } from "./Tour";
 import { UpdatePill } from "./UpdatePill";
+import { classNames } from "@core/class-names";
+import { useCrowdedName } from "./use-crowded-name";
+import { useTightBar } from "./use-tight-bar";
 import classes from "./frame.module.css";
 import { PageSkeleton } from "@shared/ui/CardsSkeleton";
 import { PageBarProvider, type PageBarSlots, PageMenu, PageMenuProvider, usePageMenuRegistry } from "@shared/ui/PageActions";
+import { TightBarProvider } from "@shared/ui/tight-bar";
 
 /** A page that failed to draw, with a way to draw it again. */
 const pageFailed = (retry: () => void) => <PageFailed onRetry={retry} />;
@@ -67,6 +75,9 @@ export const Frame = () => {
   const [search, setSearch] = useState<HTMLElement | null>(null);
   const [primary, setPrimary] = useState<HTMLElement | null>(null);
   const bar: PageBarSlots = useMemo(() => ({ title, tools, sections, search, primary }), [title, tools, sections, search, primary]);
+  const [toolsRow, setToolsRow] = useState<HTMLElement | null>(null);
+  const tight = useTightBar(toolsRow);
+  const crowded = useCrowdedName(title, primary);
   const menu = usePageMenuRegistry();
   const PageIcon = entryOf(NAV_ENTRIES, location.pathname)?.icon;
   const onMoved = useCallback((next: AgentMove) => { setMove(next); }, []);
@@ -89,23 +100,30 @@ export const Frame = () => {
       <PlanActions />
       <ManagePlanActions />
       <AgentActions />
+      <ManageAgentActions />
       <DraftActions />
       <FindingActions />
+      <SettingsActions />
+      <HistoryRulesActions />
       <UpdateActions />
       <GuidedHighlight />
       <CatalogBridge onMoved={onMoved} />
       <WebMcpDoor />
-      <ApprovalPrompt />
+      {/* What opens over the page loads its words by itself, so the page behind never leaves the screen for it. */}
+      <Suspense fallback={null}>
+        <ApprovalPrompt />
+        <ApprovalNotice />
+      </Suspense>
       <Tour />
       <Background choice={settings.data?.settings.background ?? BACKGROUND_CHOICES.shipped} version={settings.dataUpdatedAt} />
       <div className={classes.strip} data-dock={reserved ? side : "none"}>
         <div className={classes.stripColumn} data-dock={reserved ? side : "none"}>
-          <header className={classes.bar} data-page-bar>
+          <header className={classes.bar} data-page-bar data-crowded={crowded || undefined}>
             {PageIcon !== undefined && <PageIcon size={18} stroke={1.7} className={classes.pageIcon} aria-hidden />}
             <div ref={setTitle} className={classes.barTitle} />
-            <div className={classes.barTools}>
+            <div ref={setToolsRow} className={classes.barTools}>
               {/* The sections come first, so switching to one whose list has no tools leaves them in place. */}
-              <div ref={setSections} className={classes.barGroup} />
+              <div ref={setSections} className={classNames(classes.barGroup, classes.barSections)} />
               <div ref={setTools} className={classes.barGroup} />
               <div ref={setSearch} className={classes.barGroup} />
             </div>
@@ -125,11 +143,13 @@ export const Frame = () => {
         <main className={classes.content} data-dock={reserved ? side : "none"}>
           <PageMenuProvider value={menu.registry}>
             <PageBarProvider value={bar}>
-              <ErrorBoundary key={location.pathname} where={location.pathname} fallback={pageFailed}>
-                <Suspense fallback={<PageSkeleton />}>
-                  <Outlet />
-                </Suspense>
-              </ErrorBoundary>
+              <TightBarProvider value={tight}>
+                <ErrorBoundary key={location.pathname} where={location.pathname} fallback={pageFailed}>
+                  <Suspense fallback={<PageSkeleton />}>
+                    <Outlet />
+                  </Suspense>
+                </ErrorBoundary>
+              </TightBarProvider>
             </PageBarProvider>
           </PageMenuProvider>
         </main>

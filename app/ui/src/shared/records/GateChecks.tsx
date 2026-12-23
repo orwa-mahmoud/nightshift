@@ -47,7 +47,7 @@ export const Attempts = ({ check }: Readonly<{ check: GateCheck }>) => {
             {t("checks.attempt", { number: index + 1 })} · {format.dateTime(isoOfEpoch(attempt.at))}
           </Text>
           <CheckBadge result={attempt.result} />
-          <Text size="xs" c="dimmed" truncate>
+          <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere", minWidth: 0 }}>
             {[attempt.exit === null ? null : t("checks.exit", { code: attempt.exit }), attempt.reason === "" ? null : attempt.reason].filter((part) => part !== null).join(" · ")}
           </Text>
         </Group>

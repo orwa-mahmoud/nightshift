@@ -8,6 +8,7 @@ use std::fs;
 use std::sync::LazyLock;
 
 use nightshift_domain::events::{Event, Kind};
+use nightshift_domain::outage::{self, Outage};
 use nightshift_domain::time_states::{Claim, State};
 use regex::Regex;
 
@@ -27,6 +28,19 @@ fn epochs(text: &str) -> Vec<i64> {
         .collect()
 }
 
+/// The epoch of the time `text` opens with, as the shift log writes one.
+fn stamp(text: &str) -> Option<i64> {
+    let stamp = LOG_STAMP.captures(text)?.get(1)?.as_str().replace(' ', "T");
+    let seconds = if stamp.len() == 16 { ":00" } else { "" };
+    crate::clock::parse_local(&(stamp + seconds))
+}
+
+/// From when to when the usage limit answered every resume, as a line of the shift log says it.
+fn limited_stretch(line: &str) -> Option<(i64, i64)> {
+    let o = Outage::of_line(line).filter(|o| o.cause == outage::USAGE_LIMIT)?;
+    Some((stamp(&o.from)?, stamp(&o.to)?))
+}
+
 /// One shift-log line's time, to the minute or the second, and the line.
 fn log_lines(site: &Site) -> Vec<(i64, String)> {
     let text = site
@@ -34,15 +48,7 @@ fn log_lines(site: &Site) -> Vec<(i64, String)> {
         .and_then(|p| fs::read_to_string(p).ok())
         .unwrap_or_default();
     text.lines()
-        .filter_map(|l| {
-            let stamp = LOG_STAMP.captures(l)?.get(1)?.as_str().replace(' ', "T");
-            let stamp = if stamp.len() == 16 {
-                stamp + ":00"
-            } else {
-                stamp
-            };
-            Some((crate::clock::parse_local(&stamp)?, l.to_owned()))
-        })
+        .filter_map(|l| Some((stamp(l)?, l.to_owned())))
         .collect()
 }
 
@@ -75,11 +81,14 @@ fn legacy(site: &Site) -> Vec<Claim> {
         .collect();
     starts.sort_unstable();
     let log = log_lines(site);
-    let again: Vec<i64> = log
+    let mut again: Vec<i64> = log
         .iter()
         .filter(|(_, l)| l.contains(LIMIT_AGAIN))
         .map(|(t, _)| *t)
         .collect();
+    for (from, to) in log.iter().filter_map(|(_, l)| limited_stretch(l)) {
+        again.extend(resumes.iter().filter(|r| (from..=to).contains(*r)));
+    }
     let mut out = Vec::new();
     for line in usage_file(site, nightshift_domain::layout::PAUSES_FILE).lines() {
         let mut f = line.splitn(2, '\t');

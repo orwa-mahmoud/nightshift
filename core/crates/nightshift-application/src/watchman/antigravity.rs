@@ -1,12 +1,13 @@
 //! The Antigravity watchman: it watches the transcript the session record names, resumes the
 //! recorded conversation with `agy --conversation` first and starts a fresh `agy` otherwise.
 
+use nightshift_infra::hosts;
 use nightshift_infra::progress;
-use nightshift_infra::revival::{self, Child, Revival};
+use nightshift_infra::revival::{self, Revival};
 use nightshift_infra::shift_records::session_line;
 use nightshift_infra::watch;
 
-use super::{Baseline, Clocked, Programs, Spawned, Watch, WatchHost};
+use super::{detail, Baseline, Clocked, Programs, Spawned, Watch, WatchHost};
 
 /// The programs an Antigravity session runs as.
 const PROGRAMS: Programs = Programs {
@@ -29,13 +30,13 @@ impl Antigravity {
         let before = progress::read(&w.site).snapshot;
         let scope = nightshift_infra::recovery::effective_scope(&w.site, "antigravity");
         if scope != "host-default" {
-            w.refuse_scope(&scope, true);
+            w.refuse_scope(&scope);
             return Spawned::Failed;
         }
         let sid = w.session();
         let is_resumed = rung == 1 && !(w.agent_is_default && sid.is_empty());
         let argv: Vec<String> = if w.agent_is_default {
-            w.log(&format!("watchman: reviving under launch scope {scope}"));
+            detail(&format!("watchman: reviving under launch scope {scope}"));
             let mut argv = vec!["agy".to_owned()];
             if is_resumed {
                 argv.extend(["--conversation".to_owned(), sid.clone()]);
@@ -62,19 +63,13 @@ impl Antigravity {
                 },
             },
         );
-        if child == Child::HandedOver {
-            return Spawned::Aborted;
-        }
-        if child == Child::LeaseRefused {
-            w.log(
-                "watchman: process lease transfer failed — not spawning beside an unfenced session",
-            );
-            return Spawned::Failed;
+        if let Some(ended) = w.cut_short(child) {
+            return ended;
         }
         if watch::revival_proved(&w.site, w.interval_min, &before, false) {
             return Spawned::Revived;
         }
-        w.log("watchman: revival child returned without moving the shift — not counting it as a resume");
+        detail("watchman: revival child returned without moving the shift — not counting it as a resume");
         Spawned::Failed
     }
 }
@@ -115,24 +110,16 @@ impl WatchHost for Antigravity {
         }
     }
 
-    fn revived_notice(&self, w: &Watch, how: &str) -> Option<String> {
-        let id = w.session();
-        let thread = if id.is_empty() {
-            String::new()
+    fn log_revived(&self, w: &Watch, how: &str) {
+        let way = hosts::resume_command(w.host, &w.session(), &w.project);
+        let thread = if way.is_empty() {
+            way
         } else {
-            format!(": agy --conversation {id}")
+            format!(": {way}")
         };
         w.log(&format!(
-            "watchman: revival returned — the night continues{thread}"
+            "watchman: revival returned after the session {how} — the night continues{thread}"
         ));
-        let one = if id.is_empty() {
-            String::new()
-        } else {
-            format!(". One thread: agy --conversation {id}")
-        };
-        Some(format!(
-            "the shift session {how} and the watchman revived it{one}"
-        ))
     }
 
     fn rebaseline(&mut self, w: &Watch) {
@@ -141,14 +128,5 @@ impl WatchHost for Antigravity {
 
     fn transcript(&self, w: &Watch) -> String {
         transcript(w)
-    }
-
-    fn resume_command(&self, w: &Watch) -> String {
-        let id = w.session();
-        if id.is_empty() {
-            String::new()
-        } else {
-            format!("agy --conversation {id}")
-        }
     }
 }

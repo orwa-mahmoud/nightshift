@@ -7,16 +7,16 @@ import { useReceiptProblem } from "./receipt-problem";
 
 /**
  * Runs one catalog action from a click, the same action an agent calls: whether it is on its way,
- * and why it did not go through in the person's words. `onDone` runs once it did.
+ * and why it did not go through in the person's words. `onDone` runs with its result once it did.
  */
-export const useActionClick = (key: string, onDone: () => void = () => undefined) => {
+export const useActionClick = (key: string, onDone: (result: unknown) => void = () => undefined) => {
   const catalog = useCatalog();
   const problemOf = useReceiptProblem();
   const failureText = useFailureText();
   const sending = useMutation({
     mutationFn: (args: Readonly<Record<string, unknown>>) => catalog.execute(clickCall(key, args)),
     onError: (error) => { reportError(error, key); },
-    onSuccess: (receipt) => { if (receipt.status === RECEIPT_STATUSES.executed) onDone(); },
+    onSuccess: (receipt) => { if (receipt.status === RECEIPT_STATUSES.executed) onDone(receipt.result); },
   });
   const problem = (): string | null => {
     if (sending.error !== null) return failureText(sending.error);

@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::is_link;
+use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_domain::punch::digest_bytes;
 use nightshift_infra::provision::{self, malformed_reply, Settled};
 use nightshift_infra::site::Site;
@@ -70,7 +71,7 @@ fn settle(site: &Site, rollback: bool, diagnose: bool) -> u8 {
 }
 
 fn recover_usage() -> u8 {
-    eprint!("{RECOVER_USAGE}");
+    eprint!("{}", super::help(RECOVER_USAGE));
     1
 }
 
@@ -111,15 +112,12 @@ pub fn run_recover(args: &[String]) -> u8 {
         eprintln!("provision-recover: cannot cd to {}", project.display());
         return 1;
     };
-    let workspace = if fs::symlink_metadata(host.join(nightshift_domain::layout::LINK_FILE)).is_ok()
-    {
-        let Ok(w) = workspace_root(&host) else {
-            eprintln!("provision-recover: invalid .nightshift-link — Nightshift will not guess a workspace");
+    let workspace = match workspace_root(&host) {
+        Ok(root) => root,
+        Err(e) => {
+            eprintln!("provision-recover: {e}");
             return 1;
-        };
-        w
-    } else {
-        host
+        }
     };
     match Site::open(&workspace, super::named_shift()) {
         Ok(site) => settle(&site, rollback, diagnose),
@@ -158,7 +156,7 @@ fn plain_surface(rel: &str) -> Option<&str> {
         return None;
     }
     let first = rel.split('/').next().unwrap_or_default();
-    if first == nightshift_domain::layout::STATE_FOLDER || first == ".git" {
+    if first == STATE_FOLDER || first == ".git" {
         return None;
     }
     Some(rel)
@@ -196,12 +194,26 @@ fn die(message: &str) -> u8 {
 struct Seatbelt {
     target: PathBuf,
     ns: PathBuf,
+    /// The records folder when it has another name than the default one, which no surface may open
+    /// with.
+    named_records: Option<PathBuf>,
     base: PathBuf,
     manifest: PathBuf,
     tx: PathBuf,
 }
 
 impl Seatbelt {
+    /// Whether the surface `rel` is in the records folder of another name, or holds it. A target in
+    /// that folder is a worktree kept there, and its files are no records.
+    fn reaches_records(&self, rel: &str) -> bool {
+        let target =
+            nightshift_infra::paths::resolved(&self.target).unwrap_or_else(|_| self.target.clone());
+        let at = target.join(rel);
+        self.named_records.as_ref().is_some_and(|records| {
+            !target.starts_with(records) && (at.starts_with(records) || records.starts_with(&at))
+        })
+    }
+
     fn discard(&self) {
         for p in [&self.base, &self.manifest] {
             if let Err(e) = write::drop_path(p) {
@@ -255,7 +267,8 @@ impl Seatbelt {
     /// stored in the baseline. A surface that escapes the target, is a link or is no file is
     /// refused, and the baseline so far discarded.
     fn baseline_entry(&self, rel: &str) -> Result<String, u8> {
-        let Some(contained) = contain(&self.target, rel) else {
+        let contained = contain(&self.target, rel).filter(|rel| !self.reaches_records(rel));
+        let Some(contained) = contained else {
             return Err(self.abandon(|| refuse(&format!("surface-escape:{rel}"))));
         };
         let path = self.target.join(&contained);
@@ -384,9 +397,10 @@ impl Seatbelt {
         let first = rel.split('/').next().unwrap_or_default();
         if nightshift_domain::path_text::is_absolute(rel)
             || rel.contains("..")
-            || first == nightshift_domain::layout::STATE_FOLDER
+            || first == STATE_FOLDER
             || first == ".git"
             || LOCKED.contains(&rel)
+            || self.reaches_records(rel)
         {
             return Err("surface-escape");
         }
@@ -422,15 +436,20 @@ pub fn run(args: &[String]) -> u8 {
     let Ok(host) = nightshift_infra::paths::resolved(&project) else {
         return die(&format!("cannot cd to {project}"));
     };
-    let workspace = workspace_root(&host).unwrap_or_else(|_| host.clone());
+    let workspace = match workspace_root(&host) {
+        Ok(root) => root,
+        Err(e) => return die(&e.to_string()),
+    };
     let site = match Site::open(&workspace, super::named_shift()) {
         Ok(s) => s,
         Err(e) => return die(&format!("the layout table cannot be read: {e}")),
     };
     let target = work_target::work_target(&site).unwrap_or_else(|_| workspace.clone());
+    let records = site.state().root().to_path_buf();
     let belt = Seatbelt {
         target,
-        ns: workspace.join(nightshift_domain::layout::STATE_FOLDER),
+        ns: records.clone(),
+        named_records: (site.records_name() != STATE_FOLDER).then_some(records),
         base: site.path("provision-baseline").unwrap_or_default(),
         manifest: site.path("provision-surface").unwrap_or_default(),
         tx: site.path("provision-transaction").unwrap_or_default(),

@@ -171,6 +171,12 @@ fn hiding_for_the_person_leaves_the_teams_view_as_it_was() {
     );
     let (listed, _, _) = t.gates(&[]);
     assert_eq!(listed, "", "every entry is under the hidden folder");
+    // An entry in it stays hidden until the folder is shown, and the answer names the folder.
+    let (out, err, code) = shape(&t, &["show", "--key", "languages/go"]);
+    assert_ne!(code, 0, "{out}");
+    assert!(err.contains("show languages"), "{err}");
+    let (_, _, code) = shape(&t, &["show", "--key", "languages"]);
+    assert_eq!((code, keys(&t).len()), (0, 2));
 }
 
 #[test]
@@ -183,7 +189,10 @@ fn an_edit_is_checked_before_it_is_saved() {
     let from = draft.display().to_string();
     let (out, err, code) = shape(&t, &["save", "--key", "languages/go", "--from", &from]);
     assert_eq!(code, 3, "{out}{err}");
-    assert_eq!(out.trim(), "problem\t5\tinvalid match");
+    assert_eq!(
+        out.trim(),
+        "problem\t5\tinvalid match: it is stack, plugin or fallback"
+    );
     assert_eq!(
         fs::read_to_string(&file).expect("the entry"),
         format!("# Go — the team's{GATE}"),
@@ -264,6 +273,17 @@ fn deleting_removes_the_teams_entry_and_never_a_shipped_one() {
 }
 
 #[test]
+fn hiding_a_key_no_entry_has_says_so_with_the_entries_there_are() {
+    let t = stock("shape-hide-nothing");
+    let (out, err, code) = shape(&t, &["hide", "--key", "langauges/go"]);
+    assert_eq!((out.trim(), code), ("hidden langauges/go team", 0));
+    assert!(err.contains("no entry named langauges/go"), "{err}");
+    assert!(err.contains("languages/go"), "{err}");
+    let (_, err, _) = shape(&t, &["hide", "--key", "languages"]);
+    assert_eq!(err, "", "a folder's key hides its entries");
+}
+
+#[test]
 fn a_key_cannot_leave_the_folder() {
     let t = stock("shape-keys");
     for key in ["../escape", "/abs", "Languages/Go", "languages/general"] {
@@ -335,4 +355,44 @@ fn a_shift_entrys_ready_item_goes_into_a_plan_and_a_new_entry_starts_from_the_te
         fs::read_to_string(real.join("skills/nightshift/references/templates/shift-entry.md"))
             .expect("the template")
     );
+
+    let (out, err, code) = t.ns_from(
+        &real,
+        &[
+            "catalog",
+            "new",
+            "--for",
+            "me",
+            "--key",
+            "house/doors",
+            "--title",
+            "My door photos",
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let named = fs::read_to_string(t.user.join("nightshift/catalogs/shifts/house/doors.md"))
+        .expect("the titled entry");
+    assert!(named.starts_with("# My door photos — "), "{named}");
+}
+
+/// A copy of a template says in its first line what it was made from; an entry started from it is
+/// no copy of that file and does not repeat it.
+#[test]
+fn a_new_entry_leaves_out_the_line_that_says_what_its_template_was_made_from() {
+    let t = stock("shape-marked");
+    let own = format!("# My gate — ours{GATE}");
+    let marker = format!(
+        "<!-- nightshift-template: skills/nightshift/references/templates/gate-entry.md 0.62.1 {} -->",
+        "a".repeat(64)
+    );
+    t.fixture
+        .file("settings/gate.md", &format!("{marker}\n{own}"));
+    t.fixture.file(
+        "rules.json",
+        r#"{"catalogs": {"gates": {"template": ".nightshift/settings/gate.md"}}}"#,
+    );
+    let (out, err, code) = shape(&t, &["new", "--key", "house/lint"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let made = t.project_gates().join("house/lint.md");
+    assert_eq!(fs::read_to_string(made).expect("the entry"), own);
 }

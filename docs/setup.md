@@ -6,22 +6,76 @@ any time: it shows your current values and changes only what you name.
 
 ## What it creates
 
-Setup writes a `.nightshift/` folder in your workspace: the **drafting table**, a first shift
-folder, named by the day, with its **punch list**, **parking lot**, **snag log** and **shift log**, and
-**`rules.json`**, your one settings file. A file you already have is kept exactly as it is, so a
-second run is a safe repair.
+Setup writes a `.nightshift/` folder in your workspace with the **drafting table** and
+**`rules.json`**, your one settings file. A shift gets its folder, with its **punch list**, **parking
+lot**, **snag log** and **shift log**, when it starts. A file you already have is kept exactly as it is,
+so a second run is a safe repair.
 
-For a new project Setup recommends `.nightshift/` inside the repository, beside the code, and you
-can choose another folder instead. A parent folder outside every repository keeps the site private
-to your machine. An existing `.nightshift/` is used where it is.
+A new project gets `.nightshift/` inside it, beside the code, unless you [name another
+folder](#keep-the-records-in-another-folder) on the defaults screen. A folder that is there already is used
+where it is.
 
 Your team can share its project records through Git: the plans, the planning decisions, the shared
 rules, each shift's receipts and the filed shifts. Say yes on the defaults screen and Setup copies a
 commented `.nightshift/.gitignore` that lets those records in and keeps raw screenshots, private
 messages, STOP and each shift's own runtime folder out. It is your file: edit it to share more or less,
 and Nightshift follows what Git sees. You decide when to stage, commit and push. Without sharing, the
-records stay out of your project's history: when `.nightshift/` sits inside a Git repository, Setup
-adds it to `.gitignore`.
+records stay out of your project's history: when `.nightshift/` sits inside a Git repository, Setup keeps
+it out of Git in your copy of the repository, and changes no file of the project.
+
+### Keep the records in another folder
+
+A project's records can be in a folder of any name, in the project or outside it. Outside every repository
+they stay on your computer alone. `ns records-folder` prints the folder in use and what chose it, and changes
+it:
+
+| Command | What it does |
+| --- | --- |
+| `ns records-folder move <folder>` | Moves the whole folder to another name or place. Plans, shifts, archives, links and worktrees work from there, and nothing stays behind. |
+| `ns records-folder fresh <folder>` | Begins again with an empty records folder. The one used until now stays as it is. |
+| `ns records-folder use <folder>` | Takes a folder that holds this project's records already, such as the one a fresh start left. |
+| `ns records-folder accept` | Uses the project's own link when it leads outside the project. |
+
+`move` and `fresh` say what they would do, and do it with `--apply`. A name alone is a folder in the project;
+`../records/shop` or a whole path is one outside it. A change is refused while a shift, an agent or a watchman
+of the project works, and moves nothing onto a folder that is there. Records Git ignores stay ignored under
+the new name, and records your team shares stay shared: the rename is there for you to commit. In the app,
+**Records folder** in a project's menu does the same.
+
+Your choice is kept in your own project list and in `.nightshift-link` in the project, and Git sees neither.
+To choose the folder for everyone, add `--share-link`: the link then holds a relative path for you to commit,
+and each clone finds the records with nothing to set up. Your own list comes before the project's link, and
+when the two name different folders, `ns records-folder`, Status and the app say which one is in use.
+
+When the chosen folder is not there, every command says so and names the command that puts it right.
+Nightshift never makes a second, empty folder by itself. A link that came through Git and leads outside the
+project is used only once you accept it.
+
+### Share the records from a repository of their own
+
+Records can be shared apart from the code, for example when the project's repository is public or
+belongs to somebody else. Tell Setup so: it starts a Git repository inside `.nightshift/` with the same
+commented `.gitignore`. Then create an empty repository where your team can reach it, add it as the remote,
+commit and push:
+
+```bash
+git -C .nightshift remote add origin <your team's repository>
+git -C .nightshift add -A
+git -C .nightshift commit -m "Share the project's records"
+git -C .nightshift push -u origin HEAD
+```
+
+A teammate clones it into the project's folder as `.nightshift`, or to the place [the project's
+link](#keep-the-records-in-another-folder) names. From then on everything works as it does with
+records in the project's repository. `ns share` names the repository that holds the records and shows what it shares.
+
+Records written before you share may name your computer: a path of your home folder, or the id of one of your
+conversations. Before the first push, `ns share` lists them, and `ns share --clean <file or folder> --apply`
+writes the ones you name without it. The app's Sharing section does the same.
+
+Without a remote, a repository inside `.nightshift/` is your private backup and is shared with nobody. Before
+you give a backup a remote, look at what it has committed: it leaves out less than a shared one does, and a
+push sends its whole history.
 
 ## The questions
 
@@ -41,14 +95,15 @@ Setup detects your stack, monorepos included, and proposes the commands that ver
 where each proposal came from, and a stack of your own in the catalog replaces the shipped one.
 Answer with:
 
-- **accept** to save the proposed workspace gates,
+- **accept** to use the proposed workspace gates,
 - **edit** to add, remove or replace commands with your own (any shell command is a valid check), or
-- **none** to leave the workspace gate list empty.
+- **none** to go without workspace gates.
 
-The accepted commands go in the `## Gates` block of the punch list. Choose a verification profile
-on the defaults screen to decide when that block runs. The shipped `fast` profile skips workspace
-gates. Choose `balanced` to run them before clock-out, or `strict` to run them before each tick and
-again before clock-out. Items can still have their own `Verify:` checks.
+Each plan writes these commands in the `## Gates` block of its own punch list. Edited ones are kept
+as the project's own stack in `.nightshift/catalogs/gates/`, where every later plan finds them. Choose
+a verification profile on the defaults screen to decide when that block runs. The shipped `fast`
+profile skips workspace gates. Choose `balanced` to run them before clock-out, or `strict` to run them
+before each tick and again before clock-out. Items can still have their own `Verify:` checks.
 
 ### Defaults
 
@@ -57,8 +112,9 @@ reply, such as "worktree yes, 6 hours, deny sudo".
 
 | Setting | Default | What it decides |
 | --- | --- | --- |
-| Share through Git | no | Whether teammates see the plans, decisions, rules, receipts and filed shifts through Git. With `.nightshift/` inside the repository, Setup offers yes. |
-| Receipts repo | no | A local-only Git repository inside `.nightshift/`, so every punch-list change has history. It is never pushed and never touches your project's history. Not offered with shared records. |
+| Records folder | `.nightshift` | The folder that holds the project's records: a name in the project, or [a place outside it](#keep-the-records-in-another-folder). |
+| Share through Git | no | Whether teammates see the plans, decisions, rules, receipts and filed shifts through Git, from the project's repository or [one of their own](#share-the-records-from-a-repository-of-their-own). With `.nightshift/` inside the repository, Setup offers yes. |
+| Receipts repo | no | A local-only Git repository inside `.nightshift/`, a private backup, so every punch-list change has history. It is never pushed and never touches your project's history. Not offered with shared records. |
 | Shift worktree | no | A shift composed in a conversation also works in its own worktree and branch, as one started from a plan always does, so your checkout and uncommitted edits stay untouched. Setup proposes the install command to run in it, such as `npm ci`. |
 | Remove merged Builder worktrees | yes | A Builder's worktree [leaves by itself](agents.md#worktrees-leave-by-themselves) once its work is merged and checked. Its branch and commits stay. |
 | Site inspection | hourly | How often the heavier checks run, such as coverage or dead-code scans. Shown only when you kept checks. |
@@ -70,8 +126,8 @@ reply, such as "worktree yes, 6 hours, deny sudo".
 | Elevation | all allowed | `sudo`, containers, global packages, daemons and external logins. Name any to deny. |
 | Evidence | check `off`, review `off` | Whether a missing evidence file blocks a tick, what happens when evidence cannot be produced, and whether the agent reviews its own evidence. |
 
-In a plain folder without Git, the screen shows only the lines that apply there: receipts repo,
-typical hours, execution, recovery and evidence.
+In a plain folder without Git, the screen shows only the lines that apply there: records folder, receipts
+repo, typical hours, execution, recovery and evidence.
 
 The same screen also offers what this version brings, one line each: settings added since your
 `rules.json` was written, a ready-made rule profile to apply, and moving an older `.nightshift/`
@@ -86,12 +142,13 @@ what the host allows unless you set one in `rules.json`.
 
 ## Set up from the app
 
-A project on the app's list that is not set up opens a setup screen: what the folder is, how
-often the checks run, when a composed shift starts, what happens about missing tooling, the hours
-a shift lasts, whether each shift gets its own worktree and whether merged Builders' worktrees leave,
-each on its shipped value with a line saying what it decides. Setting up runs `ns setup-project`, the same command a terminal runs. The
-screen does not detect the project's checks; a chat with an agent, one click away on the same
-screen, runs the full Setup and proposes them.
+A project on the app's list that is not set up opens a setup screen. In view are the folder for the records,
+what the project's folder is and how often the checks run. **More choices** opens the rest: when a composed shift starts, what
+happens about missing tooling, the hours a shift lasts, whether each shift gets its own worktree and
+whether merged Builders' worktrees leave. Each stands on its shipped value with a line saying what
+it decides. Setting up runs `ns setup-project`, the same command a terminal runs. The screen does
+not detect the project's checks; a chat with an agent, one click away on the same screen, runs the
+full Setup and proposes them.
 
 ## The app, the plugin, or later
 

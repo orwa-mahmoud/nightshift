@@ -2,6 +2,10 @@
 //! targets' places, a migration moves.
 
 use super::{carried, relative, resolve, Whole};
+use crate::layout::{
+    AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER, LAYOUT_3_SHIFTS_FOLDER,
+    RUNTIME_FOLDER, SHIFTS_FOLDER,
+};
 use crate::path_text::is_absolute;
 use crate::url_text::{percent_decoded, percent_encoded};
 
@@ -60,7 +64,32 @@ enum Lead {
     Lost,
 }
 
-fn split_frag(target: &str) -> (&str, &str) {
+/// The places a state path written with the folder names of layout 3 may have now: with the current
+/// names in it, and, for a record every shift shares, out of the folder of the shifts.
+fn by_current_names(path: &str) -> Vec<String> {
+    let parts: Vec<&str> = path.split('/').collect();
+    let mut named = Vec::with_capacity(parts.len());
+    let mut i = 0;
+    while i < parts.len() {
+        match parts[i] {
+            // `archive/<shift>/runs/<shift>/`: a filed shift is its archive folder itself.
+            LAYOUT_3_SHIFTS_FOLDER if i > 0 && parts.get(i + 1) == Some(&parts[i - 1]) => i += 1,
+            LAYOUT_3_SHIFTS_FOLDER if i == 0 => named.push(SHIFTS_FOLDER),
+            LAYOUT_3_RUNTIME_FOLDER => named.push(RUNTIME_FOLDER),
+            LAYOUT_3_AGENTS_FOLDER => named.push(AGENTS_FOLDER),
+            other => named.push(other),
+        }
+        i += 1;
+    }
+    let mut out = vec![named.join("/")];
+    if parts[0] == LAYOUT_3_SHIFTS_FOLDER && parts.len() == 2 {
+        out.push(parts[1].to_owned());
+    }
+    out.retain(|now| now != path);
+    out
+}
+
+pub(crate) fn split_frag(target: &str) -> (&str, &str) {
     target
         .find('#')
         .map_or((target, ""), |at| (&target[..at], &target[at..]))
@@ -77,7 +106,7 @@ fn has_scheme(path: &str) -> bool {
 }
 
 /// Whether a link's path is one to look at: relative, and not empty.
-fn relative_path(path: &str) -> bool {
+pub(crate) fn relative_path(path: &str) -> bool {
     !path.is_empty() && !has_scheme(path) && !is_absolute(path)
 }
 
@@ -96,7 +125,7 @@ fn trim_dot(token: &str) -> &str {
 }
 
 /// `to` from the folder `dir`, as a link writes it; `.` for the folder itself.
-fn written(dir: &str, to: &str, slash: &str) -> String {
+pub(crate) fn written(dir: &str, to: &str, slash: &str) -> String {
     let rel = relative(dir, to);
     let rel = rel.trim_end_matches('/');
     if rel.is_empty() {
@@ -108,7 +137,7 @@ fn written(dir: &str, to: &str, slash: &str) -> String {
 
 /// The path a link's text spells once its backslash escapes, its `&amp;` and its `%XX` escapes are
 /// read; `None` when it spells itself.
-fn spelled(path: &str) -> Option<String> {
+pub(crate) fn spelled(path: &str) -> Option<String> {
     let mut plain = String::with_capacity(path.len());
     let mut chars = path.chars().peekable();
     while let Some(c) = chars.next() {
@@ -128,7 +157,7 @@ fn spelled(path: &str) -> Option<String> {
 }
 
 /// `path` with each of its names percent-encoded.
-fn encoded(path: &str) -> String {
+pub(crate) fn encoded(path: &str) -> String {
     path.split('/')
         .map(percent_encoded)
         .collect::<Vec<_>>()
@@ -137,7 +166,7 @@ fn encoded(path: &str) -> String {
 
 /// A link target taken apart: what stands before its path, the path with any `#` part, and what
 /// follows it, a closing `>` and a title included.
-fn parts(raw: &str) -> (&str, &str, &str) {
+pub(crate) fn parts(raw: &str) -> (&str, &str, &str) {
     let lead = raw.len() - raw.trim_start().len();
     let body = &raw[lead..];
     if let Some(end) = body.strip_prefix('<').and_then(|b| b.find('>')) {
@@ -299,6 +328,11 @@ impl Links<'_> {
         self.olds
             .iter()
             .map(|old| carried(self.moves, &resolve(old, path)))
+            .chain(
+                self.olds
+                    .iter()
+                    .flat_map(|old| by_current_names(&resolve(old, path))),
+            )
             .find(|now| (self.exists)(now))
             .map_or(Lead::Same, Lead::To)
     }

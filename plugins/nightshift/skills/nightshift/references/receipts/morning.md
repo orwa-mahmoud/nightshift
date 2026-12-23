@@ -30,7 +30,7 @@ Receipts:
 ## How it ended
 
 - Shift: <shiftId or omit>
-- Host: <claude|codex|cursor>
+- Host: <the host as `ns hosts` names it>
 - Work target: <path>
 - Started: <the arming mark, else the policy createdAt; UTC with the zone>
 - Ended: <when the shift closed, UTC with the zone>

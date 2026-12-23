@@ -7,6 +7,7 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
+use nightshift_domain::computer_use::Together;
 use nightshift_domain::decision::State as Standing;
 use nightshift_domain::draft::{Kind as DraftKind, State as DraftState};
 use nightshift_domain::find::Kind;
@@ -14,12 +15,17 @@ use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_records::{Sender, ShiftState};
 use nightshift_infra::labels::Labels;
+use nightshift_infra::process::Processes;
+use nightshift_infra::rules_loader::{load_read_only, NoNotice, Strictness};
+use nightshift_infra::site::Site;
 
+use super::computer_use;
 use super::contract::value;
 use super::drafts::{self, Waiting};
 use super::findings::{self, Listed};
 use super::look_up::{decisions_of, finding_link, plain, shift_json, shifts, unreadable};
-use super::projects::{self, State, Summary};
+use super::named_projects;
+use super::projects::Summary;
 use super::shifts::Shift;
 use super::{find, health, plans};
 
@@ -35,15 +41,27 @@ struct Project<'a> {
     staged: Waiting,
     findings: Vec<Listed>,
     priorities: Labels,
+    settings_damaged: bool,
+    /// What its shifts at work use of the computer together.
+    computer: Option<Together>,
+}
+
+/// Whether the project's settings file is there and cannot be used, as Start would find it.
+fn settings_damaged(folder: &Path) -> Result<bool, String> {
+    let site = Site::open(folder, None).map_err(|e| format!("{e:?}"))?;
+    Ok(site.path("rules").is_some_and(|file| file.is_file())
+        && load_read_only(&site, Strictness::Strict, &NoNotice).is_err())
 }
 
 impl<'a> Project<'a> {
-    fn read(summary: &'a Summary) -> Result<Self, String> {
+    /// `processes` says which of those who work its shifts still run.
+    fn read(summary: &'a Summary, processes: &Processes) -> Result<Self, String> {
         let folder = Path::new(&summary.path);
         let mut open = decisions_of(summary)?;
-        open.retain(|d| d.state == Standing::Open);
+        // One filed with its shift is a record of that shift; it waits for nobody.
+        open.retain(|d| d.state == Standing::Open && !d.archived);
         Ok(Self {
-            shifts: shifts(summary)?,
+            shifts: shifts(summary, processes)?,
             open,
             plans: plans::plans(folder)
                 .map_err(|e| unreadable(summary, "plans", e))?
@@ -51,10 +69,15 @@ impl<'a> Project<'a> {
                 .map(|p| (p.name, p.key))
                 .collect(),
             staged: drafts::waiting(folder).map_err(|e| unreadable(summary, "drafts", e))?,
-            findings: findings::open(folder).map_err(|e| unreadable(summary, "snag logs", e))?,
+            findings: findings::open_asking(folder, processes)
+                .map_err(|e| unreadable(summary, "snag logs", e))?,
             priorities: drafts::labels(folder)
                 .map_err(|e| unreadable(summary, "labels", e))?
                 .0,
+            settings_damaged: settings_damaged(folder)
+                .map_err(|e| unreadable(summary, "settings", e))?,
+            computer: computer_use::together(folder)
+                .map_err(|e| unreadable(summary, "shifts", e))?,
             summary,
         })
     }
@@ -102,6 +125,8 @@ impl<'a> Project<'a> {
             "plansWaiting": waiting,
             "lastShift": self.shifts.iter().find(|r| r.state != ShiftState::Armed)
                 .map(|r| shift_json(self.summary, r)),
+            "settingsDamaged": self.settings_damaged,
+            "computer": self.computer.as_ref().map(computer_use::together_json),
         })
     }
 
@@ -206,7 +231,7 @@ impl<'a> Project<'a> {
         out.extend(self.open_questions());
         for r in self.shifts.iter().filter(|r| r.archive.is_none()) {
             let (left, halted) = (r.count(ItemState::Open), r.count(ItemState::Stopped));
-            if r.state == ShiftState::Stopped && left + halted > 0 {
+            if r.standing() == ShiftState::Stopped && left + halted > 0 {
                 let why = if left > 0 {
                     format!("This shift is stopped with {left} items open")
                 } else {
@@ -329,11 +354,11 @@ fn plan_link(project: &str, key: &str) -> String {
 /// # Errors
 /// The project list cannot be read.
 pub fn every_project() -> Result<Value, String> {
-    let mut ready = projects::list()?.1;
-    ready.retain(|p| p.state == State::Ready);
+    let ready = named_projects::ready()?;
+    let processes = Processes::listed_once();
     let (mut running, mut each, mut missing) = (Vec::new(), Vec::new(), Vec::new());
     for p in &ready {
-        match Project::read(p) {
+        match Project::read(p, &processes) {
             Ok(project) => {
                 running.extend(project.running());
                 each.push(project.card());
@@ -381,8 +406,9 @@ pub fn answer(summaries: &[Summary]) -> Value {
     let mut each: Vec<(Value, Health)> = Vec::new();
     let mut missing: Vec<Value> = Vec::new();
     let mut messages = 0;
+    let processes = Processes::listed_once();
     for (p, health) in summaries.iter().zip(healths) {
-        let project = match Project::read(p) {
+        let project = match Project::read(p, &processes) {
             Ok(project) => project,
             Err(why) => {
                 missing.push(
@@ -402,6 +428,7 @@ pub fn answer(summaries: &[Summary]) -> Value {
         let mut card = project.card();
         card["draftsWaiting"]["byPriority"] = json!(project.drafts_by_priority());
         card["messages"] = json!(project.messages().len());
+        card["computer"] = json!(project.computer.map(|now| now.to_string()));
         card["health"] = json!({
             "broken": health.count("broken"), "needsAttention": health.count("attention"),
             "link": project.tab(find::HEALTH_TAB),

@@ -128,6 +128,18 @@ describe("the scenes at the desks", () => {
     expect([seen("review-paper"), seen("item-paper")]).toEqual([0, sheets]);
   });
 
+  it("goes on with a review once its desk has rolled to its place in a room built again", () => {
+    const scene = open();
+    stand(scene, "20:12");
+    expect(seen("review-paper")).toBe(1);
+    const larger = { ...CAST, figures: [...CAST.figures, ...CAST.figures.map((figure) => ({ ...figure, id: `${figure.id}-more` }))], seating: { ...CAST.seating, places: [...CAST.seating.places, ...CAST.seating.places] } };
+    scene.build(stageOf(toldAt("20:12")).papers, larger, (figure) => figure.name ?? "");
+    stand(scene, "20:12", true);
+    expect(seen("review-paper")).toBe(0);
+    settle(scene);
+    expect(seen("review-paper")).toBe(1);
+  });
+
   it("judges at the item's own desk, cleared for it, and puts the screens back on the way back", () => {
     const scene = open();
     stand(scene, "20:30");

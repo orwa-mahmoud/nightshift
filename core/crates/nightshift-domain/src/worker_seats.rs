@@ -147,7 +147,8 @@ pub enum Role {
 }
 
 impl Role {
-    const ALL: [Self; 3] = [Self::Builder, Self::Review, Self::Fallback];
+    /// Every seat line, in the order the lines of an item are read in.
+    pub const ALL: [Self; 3] = [Self::Builder, Self::Review, Self::Fallback];
 
     /// The word its line opens with, on an item and in the contract.
     #[must_use]

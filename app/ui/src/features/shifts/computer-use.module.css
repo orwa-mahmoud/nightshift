@@ -1,0 +1,98 @@
+/* What a shift uses of the computer: each measure's figures beside its line, every line on one time axis. */
+.board {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-lg);
+  border-radius: var(--mantine-radius-md);
+}
+
+/* The arrow keys move the chosen time on every line, so the ring goes around all of them. */
+.board:has(.moment:focus-visible) {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 8px;
+}
+
+/* Reached with the keyboard and read aloud; the lines themselves show where it stands. */
+.moment {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  clip-path: inset(50%);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--mantine-spacing-lg);
+}
+
+.plot {
+  position: relative;
+  height: 72px;
+  border-block-end: 1px solid var(--mantine-color-default-border);
+  cursor: crosshair;
+  /* A finger moves along the line and still scrolls the page up and down. */
+  touch-action: pan-y;
+}
+
+.drawing {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* Time goes the way the page is read. */
+:global([dir="rtl"]) .drawing { transform: scaleX(-1); }
+
+.line {
+  fill: none;
+  stroke: var(--mantine-primary-color-filled);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.area { fill: color-mix(in srgb, var(--mantine-primary-color-filled) 10%, transparent); }
+
+.dot,
+.peak {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin-block-start: -5px;
+  margin-inline-start: -5px;
+  border: 2px solid var(--mantine-color-body);
+  border-radius: 50%;
+  background: var(--mantine-primary-color-filled);
+  pointer-events: none;
+}
+
+/* Where the line is highest: a ring, so it is told apart from the chosen time. */
+.peak {
+  border-color: var(--mantine-primary-color-filled);
+  background: var(--mantine-color-body);
+}
+
+.chosen {
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  background: var(--mantine-color-dimmed);
+  pointer-events: none;
+}
+
+.axis { grid-column: 2; }
+
+@media (max-width: 760px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--mantine-spacing-xs);
+  }
+
+  .axis { grid-column: 1; }
+}

@@ -17,6 +17,7 @@ const DECISION: ProjectDecision = {
   shift: "export-notes",
   item: "n2co",
   by: "",
+  computer: "",
   created: "2026-11-18 07:05 (UTC+04:00)",
   answered: "",
   answeredAt: "",
@@ -27,7 +28,7 @@ const DECISION: ProjectDecision = {
   path: "inbox/decisions/keep-the-column-name-k7qm.md",
   receipt: null,
   ask: null,
-  followUp: false, priority: null, tags: [],
+  itemTitle: null, followUp: false, priority: null, tags: [],
   projectId: "p1",
   projectName: "harbor",
 } satisfies Decision & Record<string, unknown>;
@@ -76,13 +77,13 @@ describe("an answered decision", () => {
 });
 
 describe("a decision sent to a plan as a follow-up", () => {
-  it("opens the plan its answer put the question in", () => {
+  it.each(["../../plans/word-tools/punch-list.md#a1b2", "../../../../staging/plans/word-tools.md"])("opens the plan its answer put the question in, linked as %s", (written) => {
     const followUp: ProjectDecision = {
       ...DECISION,
       status: "follow-up",
       state: DECISION_STATES.followUp,
       path: "runs/word-tools/inbox/decisions/show-a-tie-e2e4.md",
-      text: "Show a tie?\n\n## Answer\n\nfollow-up by mina\n\n[Word tools](../../../../staging/plans/word-tools.md)",
+      text: `Show a tie?\n\n## Answer\n\nfollow-up by mina\n\n[Word tools](${written})`,
     };
     renderWithProviders(<MemoryRouter><DecisionView decision={followUp} onAnswered={() => undefined} /></MemoryRouter>);
     expect(screen.getByRole("link", { name: "Word tools" })).toHaveAttribute("href", "/projects/p1/plans/word-tools");

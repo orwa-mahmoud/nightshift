@@ -9,13 +9,18 @@
     "status": "Status",
     "labels": "Priority and tags"
   },
-  "empty": "No decision is waiting.",
+  "empty": "No decision is waiting. When a shift has a question only you can answer, it goes on with a default and leaves the question here.",
+  "listed": "This decision is still in the list of its archived shift, so it cannot be answered here yet. Migrate the project's records to give each decision a file of its own.",
   "notices": "Notices",
   "noticesHint": "Information from the watchman. Nothing waits on these.",
-  "noticesAll": "Show all {{count}}",
-  "noticesFewer": "Show fewer",
   "noticeDismiss": "Dismiss",
   "noticesDismissAll": "Dismiss all",
+  "conversation": {
+    "show": "How to open the conversation",
+    "hide": "Hide",
+    "hint": "Run the command in a terminal, or open a link in its editor.",
+    "elsewhere": "This conversation ran on another computer, and it opens only there."
+  },
   "answer": {
     "label": "Answer",
     "approve": "Approve the default",
@@ -34,7 +39,7 @@
       "ignore": "Close it without a verdict. Nothing changes.",
       "answer": "Say it in your own words. The shift reads it."
     },
-    "why": "Why (the shift reads this)",
+    "why": "Why (optional, the shift reads this)",
     "do": {
       "approve": "Approve",
       "reject": "Reject the default",
@@ -42,7 +47,9 @@
       "follow-up": "Add the follow-up",
       "ignore": "Close as ignored",
       "answer": "Answer"
-    }
+    },
+    "planNeeded": "Pick a plan, or name a new one.",
+    "wordsNeeded": "Write your answer."
   },
   "card": {
     "question": "The question",
@@ -75,7 +82,6 @@
   "filters": {
     "any": "Any",
     "state": "State",
-    "search": "Find in decisions",
     "more": "Filters",
     "project": "Project",
     "shift": "Shift",
@@ -88,7 +94,11 @@
     "sort": "Sort by",
     "group": "Group by",
     "view": "Layout",
-    "clear": "Clear"
+    "clear": "Clear",
+    "none": "No decision here names one.",
+    "daysReversed": "This is before the first day.",
+    "clearAll": "Clear the filters",
+    "gone": "Not in the list any more"
   },
   "sort": {
     "parked": "When parked",
@@ -97,10 +107,6 @@
     "title": "Title",
     "state": "State",
     "priority": "Priority"
-  },
-  "order": {
-    "asc": "Earliest first. Switch to latest first",
-    "desc": "Latest first. Switch to earliest first"
   },
   "group": {
     "none": "One list",
@@ -149,7 +155,12 @@
     "approve": "Approve all",
     "later": "Do all later",
     "ignore": "Ignore all",
-    "failed": "{{number}} could not be answered and stay open. Try again."
+    "failed": "{{number}} could not be answered and stay open. Try again.",
+    "hints": {
+      "approve": "The default the shift chose stands for each of these.",
+      "later": "Each goes into a draft of its own for a later shift. Its default stays for now.",
+      "ignore": "These are closed without a verdict. Nothing else changes."
+    }
   },
   "walk": {
     "start": "Go one by one",
@@ -178,5 +189,8 @@
     },
     "cancel": "Keep the answer",
     "earlier": "Earlier answers"
+  },
+  "answeredHere": {
+    "all": "See all {{number}} answered"
   }
 }

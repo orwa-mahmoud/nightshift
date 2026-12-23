@@ -16,6 +16,8 @@ export interface NavEntry {
   readonly path: string;
   /** A route whose children belong to this navigation section. */
   readonly sectionPath?: string;
+  /** Pages of their own that are reached from this entry's page, not from the dock. */
+  readonly leadsTo?: readonly string[];
   readonly icon: Icon;
   /** A key under `nav` in the common word file. */
   readonly labelKey: NavLabelKey;
@@ -27,7 +29,8 @@ export interface NavEntry {
 export const placeOf = (entry: NavEntry, pathname: string): "page" | "section" | null => {
   if (matchPath(entry.path, pathname) !== null) return "page";
   const sectionPath = entry.sectionPath ?? (entry.path === "/" ? undefined : entry.path);
-  return sectionPath !== undefined && matchPath({ path: sectionPath, end: false }, pathname) !== null ? "section" : null;
+  const held = [...(sectionPath === undefined ? [] : [sectionPath]), ...(entry.leadsTo ?? [])];
+  return held.some((path) => matchPath({ path, end: false }, pathname) !== null) ? "section" : null;
 };
 
 /** The entry whose page or section a path is in, if any. */

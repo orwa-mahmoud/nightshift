@@ -46,6 +46,8 @@ export const TextScaleSlider = ({ value, labelId, bodyPixels, onSave }: Readonly
       </Group>
       <Slider
         aria-labelledby={labelId}
+        thumbLabel={t("textSize.label")}
+        thumbValueText={percent}
         min={TEXT_SCALE.min}
         max={TEXT_SCALE.max}
         step={TEXT_SCALE.step}

@@ -1,3 +1,6 @@
+import type { OnBehalf } from "./delegation.js";
+import type { HealthWords } from "./health.js";
+
 /**
  * The action catalog: everything a person can do in the app, as actions an agent can list,
  * describe and call. The screens' own buttons call the same actions, so an agent can do exactly
@@ -73,6 +76,10 @@ export interface ActionCall {
   readonly byPerson?: boolean;
 }
 
+/** The project a call acts on: the one of the open record its action is on, whatever the arguments say, or the one they name; null when it says neither. */
+export const projectNamedBy = (call: Pick<ActionCall, "args">, descriptor: Pick<ActionDescriptor, "projectArgument" | "on">): string | null =>
+  [descriptor.on?.projectId, call.args[descriptor.projectArgument ?? "projectId"]].find((id): id is string => typeof id === "string" && id !== "") ?? null;
+
 export const RECEIPT_STATUSES = {
   executed: "executed",
   awaitingApproval: "awaiting-approval",
@@ -113,6 +120,8 @@ export interface Receipt {
   readonly code?: string;
   /** The server's own reason for that refusal, in words a person reads. */
   readonly said?: string;
+  /** What a page words `said` from, when the server sent it. */
+  readonly words?: HealthWords;
   readonly state: AppState;
   readonly result?: unknown;
   /** For a change an agent made, who let it run. */
@@ -134,43 +143,55 @@ export const needsApproval = (action: Pick<ActionDescriptor, "key" | "kind">, po
   return isLasting(action) || (policy === APPROVAL_POLICIES.writes && action.kind === ACTION_KINDS.write);
 };
 
+/** How a held call waits: for the person's approval, or as a draft the person sends themselves. */
+export const APPROVAL_MODES = { approve: "approve", draft: "draft" } as const;
+export type ApprovalMode = (typeof APPROVAL_MODES)[keyof typeof APPROVAL_MODES];
+
+/** What came of a change the person was asked about: `covered` is one a wider yes let go ahead, `withdrawn` one its conversation was stopped before they answered. */
+export const ASK_ANSWERS = { once: "once", conversation: "conversation", always: "always", covered: "covered", declined: "declined", withdrawn: "withdrawn" } as const;
+export type AskAnswer = (typeof ASK_ANSWERS)[keyof typeof ASK_ANSWERS];
+/** The answers the person gives a held call. */
+export type GivenAnswer = Exclude<AskAnswer, "covered" | "withdrawn">;
+
+/** What a held call acts on, by the names a person knows. */
+export interface AskAbout {
+  readonly projectId: string | null;
+  /** The titles of the records it acts on: the ones its arguments name, and the open ones it belongs to. */
+  readonly records: readonly string[];
+  /** The one name that says what it is about in a line; null when nothing in it has one. */
+  readonly subject: string | null;
+  /** The names of what its other arguments mention by id, by that id, such as the participants a message goes to. */
+  readonly names?: Readonly<Record<string, string>>;
+}
+
+/** How the screen that ran a call holds it for the person. */
+export interface HeldAs {
+  readonly descriptor: ActionDescriptor;
+  readonly mode: ApprovalMode;
+  readonly about: AskAbout;
+}
+
+/** An agent's call the person is asked about before it runs. */
+export interface HeldCall extends HeldAs {
+  readonly callId: string;
+  readonly call: ActionCall;
+  /** The conversation whose agent made the call; null for an agent outside the app. */
+  readonly sessionId: string | null;
+  /** The project that conversation belongs to. */
+  readonly projectId: string | null;
+  readonly onBehalf: OnBehalf | null;
+  readonly at: string;
+}
+
+export interface HeldCallsResponse {
+  readonly asks: readonly HeldCall[];
+  /** The conversations whose agent waits for the person on a permission or a question of its own. */
+  readonly sessions: readonly string[];
+}
+
 /** Who let an agent's change run: the person when asked, a delegation of theirs, or their setting. */
 export const ALLOWED_BY = { person: "person", delegation: "delegation", setting: "setting" } as const;
 export type AllowedBy = (typeof ALLOWED_BY)[keyof typeof ALLOWED_BY];
-
-type FieldOf<T extends ArgumentField["type"]> = Extract<ArgumentField, { type: T }>;
-
-const checkText = (name: string, field: FieldOf<"string">, value: unknown): string | undefined => {
-  if (typeof value !== "string") return `${name} must be text`;
-  if (field.enum !== undefined && !field.enum.includes(value)) return `${name} must be one of ${field.enum.join(", ")}`;
-  return undefined;
-};
-
-const checkNumber = (name: string, field: FieldOf<"number">, value: unknown): string | undefined => {
-  if (typeof value !== "number" || !Number.isFinite(value)) return `${name} must be a number`;
-  if (field.minimum !== undefined && value < field.minimum) return `${name} must be at least ${String(field.minimum)}`;
-  if (field.maximum !== undefined && value > field.maximum) return `${name} must be at most ${String(field.maximum)}`;
-  return undefined;
-};
-
-/** What is wrong with one argument's value for its field, or undefined when it fits. */
-const checkValue = (name: string, field: ArgumentField, value: unknown): string | undefined => {
-  if (field.type === "string") return checkText(name, field, value);
-  if (field.type === "number") return checkNumber(name, field, value);
-  return typeof value === "boolean" ? undefined : `${name} must be true or false`;
-};
-
-/** Checks arguments against an action's schema; returns what is wrong, or undefined when they fit. */
-export const checkArguments = (schema: ArgumentSchema, args: Readonly<Record<string, unknown>>): string | undefined => {
-  for (const name of schema.required) if (!(name in args)) return `${name} is required`;
-  for (const [name, value] of Object.entries(args)) {
-    const field = schema.properties[name];
-    if (field === undefined) return `${name} is not an argument of this action`;
-    const problem = checkValue(name, field, value);
-    if (problem !== undefined) return problem;
-  }
-  return undefined;
-};
 
 export const NO_ARGUMENTS: ArgumentSchema = { type: "object", properties: {}, required: [], additionalProperties: false };
 

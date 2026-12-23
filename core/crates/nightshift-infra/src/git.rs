@@ -25,27 +25,115 @@ pub fn common_dir(dir: &Path) -> Option<PathBuf> {
     located(dir, Place::Shared).map(|said| dir.join(said))
 }
 
-/// A question about where a repository is.
+/// Whether the repository that holds `dir` has a remote: another place its commits come from and
+/// go to.
+#[must_use]
+pub fn has_remote(dir: &Path) -> bool {
+    located(dir, Place::Remotes).is_some_and(|names| !names.is_empty())
+}
+
+/// A question about a repository that one command asks again and again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Place {
     Top,
     Shared,
+    Remotes,
 }
 
 impl Place {
-    fn flag(self) -> &'static str {
+    fn args(self) -> &'static [&'static str] {
         match self {
-            Self::Top => "--show-toplevel",
-            Self::Shared => "--git-common-dir",
+            Self::Top => &["rev-parse", "--show-toplevel"],
+            Self::Shared => &["rev-parse", "--git-common-dir"],
+            Self::Remotes => &["remote"],
         }
     }
+
+    /// Whether Git may answer with nothing: a repository can have no remote.
+    fn may_be_none(self) -> bool {
+        self == Self::Remotes
+    }
+}
+
+/// The Git folder of the checkout whose entry is `entry`: the one a link file, which says `link`,
+/// leads to, else the entry itself.
+fn own_folder(entry: &Path, link: Option<&str>) -> PathBuf {
+    link.and_then(|said| said.trim_end().strip_prefix("gitdir: "))
+        .map_or_else(
+            || entry.to_path_buf(),
+            |to| entry.parent().unwrap_or(entry).join(to),
+        )
+}
+
+/// What the Git folder `own` of a linked worktree says leads to the one all checkouts of the
+/// repository share; `None` for any other.
+fn shared_from(own: &Path) -> Option<String> {
+    std::fs::read_to_string(own.join("commondir")).ok()
+}
+
+/// The folder in the main checkout that stands where the resolved folder `dir` does in its linked
+/// worktree, read from the files Git keeps; `None` when `dir` is in no linked worktree, or its
+/// repository has no main checkout.
+#[must_use]
+pub fn in_main_checkout(dir: &Path) -> Option<PathBuf> {
+    let top = dir.ancestors().find(|above| holds_repository(above))?;
+    let entry = top.join(GIT_FOLDER);
+    let link = std::fs::read_to_string(&entry).ok()?;
+    let own = own_folder(&entry, Some(&link));
+    let common = crate::paths::resolved(own.join(shared_from(&own)?.trim_end())).ok()?;
+    let main = common.parent().filter(|_| common.ends_with(GIT_FOLDER))?;
+    let inside = dir.strip_prefix(top).ok()?;
+    Some(main.join(inside).components().collect())
+}
+
+/// Whether Git tracks the file `path`. Git is started only when its index may name the file.
+#[must_use]
+pub fn tracks(path: &Path) -> bool {
+    let name = path.file_name().and_then(std::ffi::OsStr::to_str);
+    let (Some(dir), Some(name)) = (path.parent(), name) else {
+        return false;
+    };
+    let Ok(dir) = crate::paths::resolved(dir) else {
+        return false;
+    };
+    let Some(top) = dir.ancestors().find(|above| holds_repository(above)) else {
+        return false;
+    };
+    let entry = top.join(GIT_FOLDER);
+    let link = std::fs::read_to_string(&entry).ok();
+    if index_lacks(&own_folder(&entry, link.as_deref()), name) {
+        return false;
+    }
+    let listed = ["--literal-pathspecs", "ls-files", "--error-unmatch", "--"];
+    succeeds(&dir, &[listed.as_slice(), &[name]].concat())
+}
+
+/// Whether the index in the Git folder `own` surely names no file called `name`. An index of the
+/// second or third version holds every path whole. One that shortens its paths, or that leaves some
+/// to another file, does not tell.
+fn index_lacks(own: &Path, name: &str) -> bool {
+    /// What an index of a version that holds its paths whole opens with.
+    const WHOLE: [&[u8]; 2] = [b"DIRC\0\0\0\x02", b"DIRC\0\0\0\x03"];
+    let index = match std::fs::read(own.join("index")) {
+        Ok(index) => index,
+        // A repository nothing was ever added to has none.
+        Err(e) => return e.kind() == std::io::ErrorKind::NotFound,
+    };
+    let split = std::fs::read_dir(own).map_or(true, |all| {
+        all.filter_map(Result::ok)
+            .any(|e| e.file_name().to_string_lossy().starts_with("sharedindex."))
+    });
+    let name = name.as_bytes();
+    !split
+        && WHOLE.iter().any(|opens| index.starts_with(opens))
+        && !index.windows(name.len()).any(|at| at == name)
 }
 
 /// The variables that name a repository whatever folder Git is asked in.
 const NAMED_ELSEWHERE: [&str; 3] = ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR"];
 
 /// What makes a folder part of a repository, as it stands on the disk: while it is the same, so is
-/// Git's answer about where that repository is.
+/// Git's answer about that repository.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Marks {
     /// The folder asked about, resolved.
@@ -68,14 +156,8 @@ impl Marks {
             .find(|above| holds_repository(above))?
             .join(GIT_FOLDER);
         let link = std::fs::read_to_string(&entry).ok();
-        let own = link
-            .as_deref()
-            .and_then(|said| said.trim_end().strip_prefix("gitdir: "))
-            .map_or_else(
-                || entry.clone(),
-                |to| entry.parent().unwrap_or(&entry).join(to),
-            );
-        let shared = std::fs::read_to_string(own.join("commondir")).ok();
+        let own = own_folder(&entry, link.as_deref());
+        let shared = shared_from(&own);
         let common = shared
             .as_deref()
             .map_or_else(|| own.clone(), |to| own.join(to.trim_end()));
@@ -92,9 +174,9 @@ impl Marks {
     }
 }
 
-/// Git's answer to where the repository that holds `dir` is. Starting a program is slow, on Windows
-/// above all, and one command asks this about the same few folders again and again: an answer
-/// serves until what it was read from changes. "In no repository" is asked anew, except where no
+/// Git's answer to `place` for the repository that holds `dir`. Starting a program is slow, on
+/// Windows above all, and one command asks this about the same few folders again and again: an
+/// answer serves until what it was read from changes. "In no repository" is asked anew, except where no
 /// folder above names one.
 fn located(dir: &Path, place: Place) -> Option<String> {
     type Answers = std::collections::HashMap<(PathBuf, Place), (Marks, String)>;
@@ -132,7 +214,7 @@ fn ask_place(dir: &Path, place: Place) -> Option<String> {
     let out = Command::new("git")
         .arg("-C")
         .arg(dir)
-        .args(["rev-parse", place.flag()])
+        .args(place.args())
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
@@ -142,7 +224,7 @@ fn ask_place(dir: &Path, place: Place) -> Option<String> {
     }
     let text = String::from_utf8(out.stdout).ok()?;
     let said = text.trim_end_matches(['\n', '\r']);
-    (!said.is_empty()).then(|| said.to_owned())
+    (place.may_be_none() || !said.is_empty()).then(|| said.to_owned())
 }
 
 /// The Git command that was begun in the checkout `dir` and is not finished, such as a merge with
@@ -223,15 +305,21 @@ pub fn succeeds(dir: &Path, args: &[&str]) -> bool {
         .is_ok_and(|s| s.success())
 }
 
-/// The Git user name of the work target, else of the workspace; empty when Git has none. Line
-/// breaks are dropped so it fits on one record line.
+/// The Git user name of the work target, else of the workspace; empty when Git has none.
 #[must_use]
 pub fn user_name(site: &crate::site::Site) -> String {
     let target =
         crate::work_target::work_target(site).unwrap_or_else(|_| site.workspace().to_path_buf());
+    user_name_in(&target)
+}
+
+/// The Git user name in the folder `dir`; empty when Git has none. Line breaks are dropped so it
+/// fits on one record line.
+#[must_use]
+pub fn user_name_in(dir: &Path) -> String {
     Command::new("git")
         .arg("-C")
-        .arg(target)
+        .arg(dir)
         .args(["config", "user.name"])
         .stdin(Stdio::null())
         .stderr(Stdio::null())

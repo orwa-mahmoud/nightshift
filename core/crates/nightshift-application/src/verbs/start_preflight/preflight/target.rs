@@ -6,10 +6,33 @@ use super::{
     Verdicts, WorkMode,
 };
 
+use std::path::Path;
+
+use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_domain::plan_records::plan;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::repositories::{names, scope};
-use nightshift_infra::repositories;
+use nightshift_infra::site::Site;
+use nightshift_infra::workspace::LINK_FILE;
+use nightshift_infra::{paths, plans, repositories, shifts};
+
+/// Nightshift's own files in the checkout at `target`, each as Git names it from there: the default
+/// records folder, the link, and the project's records folder when the checkout holds another one.
+fn own_files(site: &Site, target: &Path) -> Vec<String> {
+    let here = paths::resolved(target).unwrap_or_else(|_| target.to_path_buf());
+    let records = site
+        .state()
+        .root()
+        .strip_prefix(&here)
+        .map(|rel| rel.to_string_lossy().replace('\\', "/"))
+        .ok()
+        .filter(|rel| !rel.is_empty() && rel != STATE_FOLDER);
+    [STATE_FOLDER, LINK_FILE]
+        .into_iter()
+        .map(str::to_owned)
+        .chain(records)
+        .collect()
+}
 
 impl Main<'_> {
     /// The layout of the project's records. One that has to be migrated is refused before anything
@@ -59,7 +82,8 @@ impl Main<'_> {
         ));
     }
 
-    /// One shift with open work is the one; several are listed and refused.
+    /// One shift with open work is the one; several are listed and refused. A shift another clone
+    /// started is named and left to it.
     pub(super) fn select_shift(&mut self, v: &mut Verdicts) -> Result<(), u8> {
         if v.refused
             || crate::verbs::named_shift().is_some_and(|r| !r.is_empty())
@@ -69,6 +93,7 @@ impl Main<'_> {
         }
         let layout = self.site.layout();
         let mut facts = Vec::new();
+        let mut elsewhere = Vec::new();
         let mut open_run = String::new();
         for run in nightshift_domain::layout::shifts(self.site.state()) {
             if layout.agent_field(&run, "parent").is_some() {
@@ -83,11 +108,23 @@ impl Main<'_> {
             if open == 0 {
                 continue;
             }
+            if shifts::from_another_clone(&self.site, &run) {
+                elsewhere.push(run);
+                continue;
+            }
             facts.push(format!(
                 "shift {run}: {}, {open} open",
                 shift_page::shift_state(&site)
             ));
             open_run = run;
+        }
+        if facts.is_empty() && !elsewhere.is_empty() {
+            self.refuse_elsewhere(&elsewhere, v);
+            return Err(1);
+        }
+        for shift in &elsewhere {
+            let why = shifts::started_elsewhere(shift);
+            v.ok(&format!("other-clone {why}"));
         }
         match facts.len() {
             0 => Ok(()),
@@ -106,6 +143,25 @@ impl Main<'_> {
                 Err(1)
             }
         }
+    }
+
+    /// Refuses to start while the only shifts with open work are those other clones started, and
+    /// names the plans that wait.
+    fn refuse_elsewhere(&self, elsewhere: &[String], v: &mut Verdicts) {
+        for shift in elsewhere {
+            v.refuse(&format!("shift {}", shifts::started_elsewhere(shift)));
+        }
+        let waiting: Vec<String> = plans::waiting(&self.site)
+            .into_iter()
+            .map(|w| w.key)
+            .collect();
+        if !waiting.is_empty() {
+            v.repair(&format!(
+                "start a plan that waits with ns start-shift --plan \"<name>\": {}",
+                waiting.join(", ")
+            ));
+        }
+        v.repair(shifts::INSTEAD);
     }
 
     pub(super) fn work_mode(&mut self, v: &mut Verdicts) {
@@ -226,14 +282,12 @@ impl Main<'_> {
         let Ok(out) = Command::new("git")
             .arg("-C")
             .arg(target)
-            .args([
-                "status",
-                "--porcelain",
-                "--",
-                ".",
-                ":(exclude).nightshift",
-                ":(exclude).nightshift-link",
-            ])
+            .args(["status", "--porcelain", "--", "."])
+            .args(
+                own_files(&self.site, target)
+                    .into_iter()
+                    .map(|own| format!(":(exclude,literal){own}")),
+            )
             .stdin(Stdio::null())
             .stderr(Stdio::null())
             .output()

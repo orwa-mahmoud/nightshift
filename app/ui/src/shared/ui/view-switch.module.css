@@ -4,8 +4,12 @@
   gap: 2px;
 }
 
-/* On its own over the page: a glass bar. */
+/* On its own over the page: a glass bar, which scrolls within itself where the page is narrower. */
 .glass {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
   border-radius: calc(14px * var(--app-corner-scale, 1));
   background: var(--surface-glass);
   backdrop-filter: var(--surface-blur);
@@ -14,8 +18,12 @@
   box-shadow: var(--surface-shadow);
 }
 
-/* Inside the page bar, which is glass already: a flat well. */
+/* The views in that glass show it through. */
+.plain { background: none; }
+
+/* Inside the page bar, which is glass already: a flat well, as wide as its views, so the bar can tell when they do not fit. */
 .bar {
+  flex: none;
   padding: 3px;
   border-radius: calc(12px * var(--app-corner-scale, 1));
   background: var(--bar-well);
@@ -28,14 +36,39 @@
 }
 
 .label {
+  position: relative;
   padding: 6px 12px;
   font-size: var(--mantine-font-size-sm);
   font-weight: 500;
   color: var(--mantine-color-dimmed);
 }
 
+.bar .label { padding-inline: 8px; }
+
 .icon {
   padding: 6px 8px;
+}
+
+/* A name keeps its own room, so an icon on its own is as narrow as an icon. */
+.label:has(.name) { padding-inline: 8px; }
+.bar .label:has(.name) { padding-inline: 7px; }
+
+.name { padding-inline: 6px 4px; }
+
+/* No room for it in the bar: out of sight, still read aloud, and as wide as it would be. */
+.away {
+  position: absolute;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* On a tablet and a phone the icons sit closer, so every view of a page fits beside the chosen one's name. */
+@media (max-width: 1100px) {
+  .bar .label:has(.name) { padding-inline: 4px; }
+}
+
+@media (max-width: 600px) {
+  .bar .label:has(.name) { padding-inline: 5px; }
 }
 
 .label[data-active] { color: var(--mantine-color-text); }

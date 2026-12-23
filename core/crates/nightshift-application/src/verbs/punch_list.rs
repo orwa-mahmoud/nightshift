@@ -5,28 +5,34 @@ use std::fs;
 use std::io::Write as _;
 use std::path::PathBuf;
 
+use nightshift_domain::fits::ITEM;
 use nightshift_domain::morning_read::gate_commands;
-use nightshift_domain::punch::{gates_block, item_text};
+use nightshift_domain::punch::{gates_block, item_text, items};
 use nightshift_domain::shift_choices::Checks;
 use nightshift_infra::pulse::checks::checks_of;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::workspace::{workspace_root, LINK_FILE};
+use nightshift_infra::workspace::workspace_root;
 
 const USAGE: &str = include_str!("../../usage/punch-list.txt");
 
 pub fn run(args: &[String]) -> u8 {
     let mut project: PathBuf = super::default_project();
+    let mut shift: Option<String> = None;
     let mut want: Option<Option<String>> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--project" => {
+            flag @ ("--project" | "--shift") => {
                 let Some(value) = args.get(i + 1) else {
-                    eprintln!("punch-list: --project needs a value");
+                    eprintln!("punch-list: {flag} needs a value");
                     return 1;
                 };
-                project = PathBuf::from(value);
+                if flag == "--shift" {
+                    shift = Some(value.clone());
+                } else {
+                    project = PathBuf::from(value);
+                }
                 i += 2;
             }
             "next" => {
@@ -52,24 +58,21 @@ pub fn run(args: &[String]) -> u8 {
         }
     }
     let Some(want) = want else {
-        eprintln!("punch-list: usage: ns punch-list [--project DIR] next|item <number|id|label>");
+        eprintln!("punch-list: usage: ns punch-list [--shift NAME] [--project DIR] next|item <number|id|label>");
         return 1;
     };
     let Ok(host) = nightshift_infra::paths::resolved(&project) else {
         eprintln!("punch-list: cannot cd to {}", project.display());
         return 1;
     };
-    let mut workspace = host.clone();
-    if fs::symlink_metadata(host.join(LINK_FILE)).is_ok() {
-        let Ok(root) = workspace_root(&host) else {
-            eprintln!(
-                "punch-list: invalid .nightshift-link — Nightshift will not guess a workspace"
-            );
+    let workspace = match workspace_root(&host) {
+        Ok(root) => root,
+        Err(e) => {
+            eprintln!("punch-list: {e}");
             return 2;
-        };
-        workspace = root;
-    }
-    let site = match Site::open(&workspace, super::named_shift()) {
+        }
+    };
+    let site = match Site::choose(&workspace, shift) {
         Ok(site) => site,
         Err(error) => {
             eprintln!("punch-list: {error}");
@@ -104,7 +107,7 @@ pub fn run(args: &[String]) -> u8 {
         return 1;
     }
     if let Some(label) = missing {
-        eprintln!("punch-list: no item {label} in {}", punch.display());
+        eprintln!("punch-list: {}", ITEM.refusal(&label, items(&text)));
         return 2;
     }
     0

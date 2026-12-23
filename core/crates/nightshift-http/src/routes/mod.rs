@@ -12,21 +12,27 @@ mod catalogs;
 mod characters;
 mod chat;
 pub(crate) use chat::{is_upload, upload};
+mod computer_use;
 mod council;
 mod delegations;
 mod drafts;
 mod findings;
 mod health;
 mod history;
+mod missing;
 mod plans;
+mod removal;
 mod retention;
 mod schedules;
 mod sharing;
 mod shifts;
 mod skills;
+mod templates;
 pub mod timeline;
 mod updates;
-use nightshift_application::app::contract::{error, status, value};
+use nightshift_application::app::contract::{error, status, text, value};
+use nightshift_application::app::person::{self, PersonError};
+use nightshift_application::app::settings::ChangeError;
 use nightshift_application::app::{folders, overview, plugin, projects, settings};
 use nightshift_domain::punch::ItemState;
 
@@ -76,7 +82,20 @@ pub(crate) fn internal(what: &str, e: &str) -> Answer {
 }
 
 fn summary_json(p: &projects::Summary) -> Value {
-    json!({ "id": p.id, "name": p.name, "path": p.path, "state": p.state.word() })
+    json!({
+        "id": p.id, "otherIds": p.other_ids, "name": p.name, "path": p.path,
+        "records": records_json(&p.records), "state": p.state.word(),
+    })
+}
+
+fn records_json(r: &projects::Records) -> Value {
+    json!({
+        "folder": r.folder, "name": r.name, "chosenBy": r.chosen_by.word(), "other": r.other,
+        "before": r.before,
+        "trouble": r.trouble.as_ref().map(|t| json!({
+            "kind": t.kind.word(), "said": t.said, "command": t.command, "left": t.left,
+        })),
+    })
 }
 
 fn plugin_status() -> Value {
@@ -87,16 +106,29 @@ fn plugin_status() -> Value {
             "root": p.root.display().to_string(),
             "version": p.version,
         }),
-        plugin::Runtime::Unusable { why, .. } => json!({ "installed": false, "detail": why }),
-        plugin::Runtime::Missing => json!({ "installed": false, "detail": null }),
+        plugin::Runtime::Unusable { why, .. } => {
+            json!({ "installed": false, "detail": why.text, "words": why.words.json() })
+        }
+        plugin::Runtime::Missing => json!({ "installed": false, "detail": null, "words": null }),
     }
+}
+
+/// The person's home folder as the paths on the list spell it: every link in it followed.
+fn home_folder() -> Option<String> {
+    let home = nightshift_infra::paths::home()?;
+    let real = nightshift_infra::paths::resolved(&home).unwrap_or(home);
+    Some(real.display().to_string())
 }
 
 fn projects_list() -> Answer {
     match projects::list() {
         Ok((list_path, all)) => Answer::json(
             status("ok"),
-            &json!({ "listPath": list_path, "projects": all.iter().map(summary_json).collect::<Vec<_>>() }),
+            &json!({
+                "listPath": list_path,
+                "home": home_folder(),
+                "projects": all.iter().map(summary_json).collect::<Vec<_>>(),
+            }),
         ),
         Err(e) => internal("reading the project list", &e),
     }
@@ -109,10 +141,19 @@ fn projects_overview() -> Answer {
     }
 }
 
+/// The answer when no copy of the plugin can do what was asked: that none is installed, or what is
+/// wrong with the one there.
+fn no_copy(why: &plugin::NoCopy) -> Answer {
+    match why {
+        plugin::NoCopy::Missing => Answer::error(status("conflict"), error("pluginMissing"), None),
+        plugin::NoCopy::Unfit(what) => {
+            Answer::refusal(status("conflict"), error("nsRefused"), what)
+        }
+    }
+}
+
 fn needs_plugin() -> Option<Answer> {
-    plugin::locate()
-        .is_none()
-        .then(|| Answer::error(status("conflict"), error("pluginMissing"), None))
+    plugin::found().err().map(|why| no_copy(&why))
 }
 
 fn add_project(body: &[u8]) -> Answer {
@@ -131,8 +172,16 @@ fn add_project(body: &[u8]) -> Answer {
     if !folder.is_dir() {
         return refused(&format!("there is no folder at {}", folder.display()));
     }
-    match projects::add(&folder.display().to_string()) {
-        Ok(p) => Answer::json(status("ok"), &json!({ "project": summary_json(&p) })),
+    let own = serde_json::from_slice::<Value>(body)
+        .is_ok_and(|v| v.get("own").and_then(Value::as_bool) == Some(true));
+    match projects::add(&folder.display().to_string(), own) {
+        Ok((did, p)) => Answer::json(
+            status("ok"),
+            &json!({
+                "outcome": value("ADD_OUTCOMES", did.word()),
+                "project": summary_json(&p),
+            }),
+        ),
         Err(e) => refused(&e),
     }
 }
@@ -169,7 +218,7 @@ fn setup_project(body: &[u8]) -> Answer {
     }
 }
 
-/// Preview an older project's migration, or do it.
+/// Preview the migration of a project's records, or do it.
 fn migrate_project(body: &[u8]) -> Answer {
     let id = match text_field(body, "projectId") {
         Ok(p) => p,
@@ -185,11 +234,65 @@ fn migrate_project(body: &[u8]) -> Answer {
             status("ok"),
             &json!({
                 "done": m.done, "able": m.able, "atWork": m.at_work, "moves": m.moves,
-                "settings": m.settings, "links": m.links, "said": m.said,
+                "settings": m.settings, "links": m.links, "decisions": m.decisions, "said": m.said,
                 "project": summary_json(&m.project),
             }),
         ),
         Err(e) => refused(&e),
+    }
+}
+
+/// The answer to a change of a project's records folder that was not even looked into.
+fn records_refused(why: &str) -> Answer {
+    Answer::error(status("conflict"), error("nsRefused"), Some(why))
+}
+
+/// Preview a change of a project's records folder, or make it.
+fn change_records(body: &[u8]) -> Answer {
+    let id = match text_field(body, "projectId") {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    if let Some(a) = needs_plugin() {
+        return a;
+    }
+    let request = serde_json::from_slice::<Value>(body).unwrap_or(Value::Null);
+    match projects::change_records(&id, &request) {
+        Ok(r) => Answer::json(
+            status("ok"),
+            &json!({
+                "done": r.done, "able": r.able, "atWork": r.at_work, "from": r.from, "to": r.to,
+                "said": r.said, "why": r.why.map(|why| why.json()),
+                "project": summary_json(&r.project),
+            }),
+        ),
+        Err(e) => records_refused(&e),
+    }
+}
+
+/// Why accepting a link that did not come from the person's own click is refused.
+const ACCEPTED_BY_PERSON: &str =
+    "only the person's own click in the app accepts a link that leads outside the project";
+
+/// Accept a project's own link that leads outside it, when the person clicked it themselves.
+fn accept_link(call: &Call) -> Answer {
+    if !call.by_person {
+        return Answer::error(
+            status("forbidden"),
+            error("forbiddenOrigin"),
+            Some(ACCEPTED_BY_PERSON),
+        );
+    }
+    let (id, folder) = match (
+        text_field(call.body, "projectId"),
+        text_field(call.body, "folder"),
+    ) {
+        (Ok(id), Ok(folder)) => (id, folder),
+        (Err(a), _) | (_, Err(a)) => return a,
+    };
+    match projects::accept_link(&id, &folder) {
+        Ok(p) => Answer::json(status("ok"), &json!({ "project": summary_json(&p) })),
+        Err(e) => records_refused(&e),
     }
 }
 
@@ -205,19 +308,25 @@ fn found_projects() -> Answer {
 
 fn folder_listing(url: &str) -> Answer {
     let home = nightshift_infra::paths::home().unwrap_or_default();
-    match folders::list(
-        nightshift_domain::url_text::query_value(url, "path").as_deref(),
-        &home,
-    ) {
-        Ok(l) => Answer::json(
-            status("ok"),
-            &json!({
+    let asked = |name: &str| nightshift_domain::url_text::query_value(url, name);
+    let files = asked(text("FOLDER_FILES_PARAM")).is_some();
+    match folders::list(asked("path").as_deref(), files, &home) {
+        Ok(l) => {
+            let mut listing = json!({
                 "path": l.path,
                 "parent": l.parent,
                 "home": l.home,
-                "entries": l.entries.iter().map(|e| json!({ "name": e.name, "path": e.path, "hasNightshift": e.has_nightshift })).collect::<Vec<_>>(),
-            }),
-        ),
+                "projectId": l.project,
+                "entries": l.entries.iter().map(|e| json!({ "name": e.name, "path": e.path, "hasNightshift": e.has_nightshift, "projectId": e.project })).collect::<Vec<_>>(),
+            });
+            if let Some(files) = l.files {
+                listing["files"] = files
+                    .iter()
+                    .map(|f| json!({ "name": f.name, "path": f.path }))
+                    .collect();
+            }
+            Answer::json(status("ok"), &listing)
+        }
         Err(e) => refused(&e),
     }
 }
@@ -238,7 +347,13 @@ fn update_settings(body: &[u8]) -> Answer {
         return Answer::error(status("badRequest"), error("invalidSettings"), None);
     };
     match settings::parse_patch(&parsed) {
-        Ok(patch) => settings_answer("saving settings", settings::update(&patch)),
+        Ok(patch) => match settings::update(&patch) {
+            Err(ChangeError::Conflict(why)) => {
+                Answer::error(status("badRequest"), error("invalidSettings"), Some(&why))
+            }
+            Err(ChangeError::Failed(why)) => internal("saving settings", &why),
+            Ok(kept) => Answer::json(status("ok"), &settings_json(&kept)),
+        },
         Err(e) => {
             eprintln!(
                 "ns ui: refused an invalid settings change: field {}",
@@ -246,6 +361,16 @@ fn update_settings(body: &[u8]) -> Answer {
             );
             Answer::error(status("badRequest"), error("invalidSettings"), None)
         }
+    }
+}
+
+fn person_answer(what: &str, result: Result<Value, PersonError>) -> Answer {
+    match result {
+        Ok(setting) => Answer::json(status("ok"), &setting),
+        Err(PersonError::Invalid(why)) => {
+            Answer::error(status("badRequest"), error("invalidSettings"), Some(&why))
+        }
+        Err(PersonError::Failed(why)) => internal(what, &why),
     }
 }
 
@@ -304,17 +429,23 @@ fn client_error(body: &[u8]) -> Answer {
     Answer::no_content()
 }
 
-/// The answer to one call.
+/// The answer to one call; one that names what is not there says what is.
 #[must_use]
 pub fn route(shared: &Shared, call: &Call) -> Answer {
+    missing::named(shared, crate::path_of(call.url), answered(shared, call))
+}
+
+fn answered(shared: &Shared, call: &Call) -> Answer {
     if let Some(answer) = shifts::route(call)
-        .or_else(|| plans::manage_route(shared, call))
+        .or_else(|| plans::manage_route(call))
         .or_else(|| plans::route(call))
         .or_else(|| drafts::route(call))
         .or_else(|| findings::route(call))
         .or_else(|| history::route(call))
+        .or_else(|| templates::route(call))
         .or_else(|| catalogs::route(call))
         .or_else(|| health::route(call))
+        .or_else(|| removal::route(call))
         .or_else(|| retention::route(call))
         .or_else(|| attestation::route(call))
         .or_else(|| sharing::route(call))
@@ -344,10 +475,19 @@ pub fn route(shared: &Shared, call: &Call) -> Answer {
         ("POST", p) if p == value("PROJECT_PATHS", "remove") => remove_project(body),
         ("POST", p) if p == value("PROJECT_PATHS", "setup") => setup_project(body),
         ("POST", p) if p == value("PROJECT_PATHS", "migrate") => migrate_project(body),
+        ("POST", p) if p == value("PROJECT_PATHS", "records") => change_records(body),
+        ("POST", p) if p == value("PROJECT_PATHS", "acceptLink") => accept_link(call),
         ("GET", p) if p == value("SETTINGS_PATHS", "settings") => {
             settings_answer("reading settings", settings::read())
         }
         ("PUT", p) if p == value("SETTINGS_PATHS", "settings") => update_settings(body),
+        ("GET", p) if p == value("SETTINGS_PATHS", "person") => {
+            person_answer("reading the person's names", person::read())
+        }
+        ("PUT", p) if p == value("SETTINGS_PATHS", "person") => person_answer(
+            "saving the person's names",
+            person::change(&serde_json::from_slice(body).unwrap_or(Value::Null)),
+        ),
         ("GET", p) if p == value("SETTINGS_PATHS", "background") => own_background(),
         ("PUT", p) if p == value("SETTINGS_PATHS", "background") => set_background(call),
         ("DELETE", p) if p == value("SETTINGS_PATHS", "background") => {

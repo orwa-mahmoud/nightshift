@@ -2,8 +2,8 @@ ns catalog — shape a catalog's own folders: the team's in the project, or your
 
   ns catalog folder --key KEY [--title TEXT] [--description TEXT]
   ns catalog move   --key KEY --to KEY [--folder]
-  ns catalog copy   --key KEY [--to KEY]
-  ns catalog new    --key KEY
+  ns catalog copy   --key KEY [--to KEY] [--title TEXT] [--description TEXT]
+  ns catalog new    --key KEY [--title TEXT] [--description TEXT]
   ns catalog save   --key KEY --from FILE [--title TEXT] [--description TEXT] [--set NAME=VALUE]...
   ns catalog hide   --key KEY
   ns catalog show   --key KEY
@@ -15,7 +15,7 @@ ns catalog — shape a catalog's own folders: the team's in the project, or your
 
 NAME is shifts (the default), evidence, gates, edge-cases, receipts, plan-items, plan-contracts,
 morning-reports, profiles, priorities or tags. --for team (the default) writes the project's folder,
-.nightshift/catalogs/<catalog>/, which travels through Git; --for me writes your user folder,
+{records}/catalogs/<catalog>/, which travels through Git; --for me writes your user folder,
 which every project of yours reads. The shipped catalog and the folders the
 rules file names are never written.
 
@@ -24,7 +24,8 @@ move    moves the entry KEY of that folder to another key; --folder moves the wh
         A rename is a move to another name in the same place.
 copy    copies the entry in force for KEY, wherever it comes from, into that folder, at the
         same key or at --to. The copy wins over the shipped entry at its key.
-new     starts the entry KEY from the template in force.
+new     starts the entry KEY from the template in force. A title or a description given to new
+        or to copy goes into the entry's heading.
 save    checks the text in FILE against what Nightshift reads from an entry of that catalog,
         then writes it as the entry KEY. --title and --description set its heading; --set
         sets a fact the catalog reads: ending (shifts), match (gates), files, min, type
@@ -32,11 +33,14 @@ save    checks the text in FILE against what Nightshift reads from an entry of t
         `problem<TAB>line<TAB>what`, the line empty for a part the entry lacks.
 hide    takes KEY, or every entry under the folder KEY, out of what catalog-index lists: for
         the team, or with --for me for you alone. The entry stays where it is; show undoes it.
+        An entry hidden with its folder is shown by showing the folder. Hiding a KEY nothing has
+        keeps it for an entry added later, and a note on stderr names the entries there are.
 delete  removes the entry KEY of that folder, after which a shipped entry at the same key is
         in force again; --folder removes the folder KEY once it holds no entry. A shipped entry
         cannot be deleted: hide it.
 use     adds the ready item of the shift entry KEY to the plan NAME, at the end of its items,
-        with a fresh id. A plan that does not exist is started the way plan-new starts one.
+        with a fresh id. A plan that does not exist is started the way plan-new starts one, and a
+        note on stderr names the plans there are.
 order   puts the priorities or the tags in the order given, first to last; entries left out
         follow by name. With no key (--keys "") that folder's order goes, and the one beneath
         it is in force again: yours, then the shipped one.

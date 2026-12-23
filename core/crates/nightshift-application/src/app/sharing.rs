@@ -1,11 +1,12 @@
-//! A project's sharing and the person's room, for the app: every answer is what `ns share` or
-//! `ns room` prints with `--json`, run for the project by the same code a person's `ns` runs, so
-//! the app changes sharing only the way the plugin and the CLI do.
+//! A project's sharing and the person's room, for the app: every answer is what `ns share`,
+//! `ns room` or `ns conversation` prints with `--json`, run for the project by the same code a
+//! person's `ns` runs, so the app changes sharing only the way the plugin and the CLI do.
 
 use std::path::Path;
 
 use serde_json::Value;
 
+use super::plugin::NoCopy;
 use super::projects::{self, State, Summary};
 use super::verbs::{self, VerbError};
 
@@ -16,7 +17,9 @@ pub enum SharingError {
     NotFound,
     /// The request does not read, or the verb refused it; the words say why.
     Invalid(String),
-    /// The project list, the runtime or the verb's answer cannot be read.
+    /// No copy of the plugin can do it.
+    NoCopy(NoCopy),
+    /// The project list or the verb's answer cannot be read.
     Unreadable(String),
 }
 
@@ -39,9 +42,7 @@ fn ask(id: &str, verb: &str, rest: &[String]) -> Result<Value, SharingError> {
     args.extend(rest.iter().cloned());
     let out =
         verbs::run_accepted(Path::new(&p.path), &args, &[], |c| c == 0).map_err(|e| match e {
-            VerbError::PluginMissing => {
-                SharingError::Unreadable("no Nightshift runtime is installed for the app".into())
-            }
+            VerbError::NoCopy(why) => SharingError::NoCopy(why),
             VerbError::Refused { stderr, .. } => SharingError::Invalid(
                 stderr
                     .trim()
@@ -127,6 +128,26 @@ pub fn accept(id: &str, body: &Value) -> Result<Value, SharingError> {
     let mut args = vec!["--accept".to_owned()];
     args.extend(text_list(body, "paths")?);
     ask(id, "share", &args)
+}
+
+/// Write the records a `Cleaning` names without what names this computer: a `CleaningAnswer`.
+///
+/// # Errors
+/// No such project, a path that is no record, one that is not to be written again, or a record
+/// that cannot be read or written.
+pub fn clean(id: &str, body: &Value) -> Result<Value, SharingError> {
+    let mut args = vec!["--clean".to_owned()];
+    args.extend(text_list(body, "paths")?);
+    args.push("--apply".to_owned());
+    ask(id, "share", &args)
+}
+
+/// How to open the conversation a shared record names `label`: a `ConversationWays`.
+///
+/// # Errors
+/// No such project, or the verb printed no answer.
+pub fn conversation(id: &str, label: &str) -> Result<Value, SharingError> {
+    ask(id, "conversation", &[label.to_owned()])
 }
 
 /// The person's room: a `Room`.

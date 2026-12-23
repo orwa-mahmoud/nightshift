@@ -4,25 +4,17 @@ import { CHARACTER_SCOPES } from "@contracts/characters";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Menu, Stack, Text } from "@mantine/core";
-import { useAgentTitle } from "@shared/agents/use-agents";
+import { seatFrom } from "@shared/agents/seat-from";
+import { useSeatName } from "@shared/agents/use-seat-name";
+import { textArgument, wholeNumberArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
-import { chooseCharacter, refreshCharacters } from "@shared/characters/api";
+import { chooseCharacter, refreshCharacters, useCharacters } from "@shared/characters/api";
 import { CharacterPicker, useCharacterLookup, usePlainView } from "@shared/characters/characters";
+import { IN_POPOVER } from "@shared/ui/in-popover";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-
-/**
- * The change that moves a conversation onto a character's preferred seat: to another agent, every
- * part of the seat; on the same agent, only the parts that differ.
- */
-export const seatChangeOf = (session: Pick<ChatSessionSummary, "host" | "connection" | "model" | "effort">, seat: CharacterSeat): ChangeSessionRequest => {
-  if (seat.host !== session.host) return { host: seat.host, connection: seat.connection, model: seat.model, effort: seat.effort };
-  return {
-    ...(seat.connection === session.connection ? {} : { connection: seat.connection }),
-    ...(seat.model === session.model ? {} : { model: seat.model }),
-    ...(seat.effort === session.effort ? {} : { effort: seat.effort }),
-  };
-};
+import { onSession } from "./on-session";
+import { seatChangeOf } from "./session-choice";
 
 const isEmpty = (change: ChangeSessionRequest): boolean => Object.keys(change).length === 0;
 
@@ -42,9 +34,10 @@ export const SessionCharacter = ({ session, onSeat, onProblem }: Readonly<{
   const { t: tChat } = useTranslation(NAMESPACES.chat);
   const plain = usePlainView();
   const queryClient = useQueryClient();
-  const title = useAgentTitle();
+  const nameOf = useSeatName(session.projectId ?? undefined);
   const character = useCharacterLookup()(session.character.character);
   const seats = character?.preferredSeats ?? [];
+  const offered = (useCharacters().data?.characters ?? []).filter((each) => !each.retired).map((each) => each.id);
   const choose = async (picked: string | null) => {
     refreshCharacters(queryClient, await chooseCharacter({ scope: CHARACTER_SCOPES.session, target: session.id, character: picked }));
   };
@@ -58,16 +51,17 @@ export const SessionCharacter = ({ session, onSeat, onProblem }: Readonly<{
       descriptor: {
         key: "chat.character",
         kind: ACTION_KINDS.write,
-        description: "Choose the character the open conversation acts as, for this conversation alone; null clears it so the project's or the person's choice applies. It never moves the conversation to another agent or model.",
-        arguments: { type: "object", properties: { character: { type: "string", description: "The character's id; empty clears this conversation's choice." } }, required: ["character"], additionalProperties: false },
+        description: "Choose the character the open conversation acts as, for this conversation alone; an empty one clears it so the project's or the person's choice applies. It never moves the conversation to another agent or model.",
+        arguments: { type: "object", properties: { character: { type: "string", enum: ["", ...offered], description: "The character's id; empty clears this conversation's choice." } }, required: ["character"], additionalProperties: false },
+        ...onSession(session.id),
       },
       run: async (args) => {
-        const picked = typeof args.character === "string" && args.character !== "" ? args.character : null;
-        await choose(picked);
-        return { character: picked };
+        const picked = textArgument(args.character);
+        await choose(picked === "" ? null : picked);
+        return { character: picked === "" ? null : picked };
       },
     }),
-    [session.id],
+    [session.id, offered.join("|")],
   );
 
   useAction(
@@ -77,11 +71,13 @@ export const SessionCharacter = ({ session, onSeat, onProblem }: Readonly<{
         kind: ACTION_KINDS.write,
         description: "Move the open conversation onto one of its character's preferred seats, counted from 0. This is the only way a character's seat reaches a conversation.",
         arguments: { type: "object", properties: { seat: { type: "number", minimum: 0, description: "Which of the character's preferred seats." } }, required: ["seat"], additionalProperties: false },
+        ...onSession(session.id),
       },
       isAvailable: () => seats.length > 0,
       run: (args) => {
-        const seat = seats[Number(args.seat)];
-        if (seat === undefined) throw new Error(`the character has ${String(seats.length)} preferred seats; seat ${String(args.seat)} is not one of them`);
+        const place = wholeNumberArgument(args, "seat");
+        const seat = seats[place];
+        if (seat === undefined) throw new Error(`the character has ${String(seats.length)} preferred seats, counted from 0; ${String(place)} is not one of them`);
         const change = seatChangeOf(session, seat);
         if (!isEmpty(change)) onSeat(change);
         return change;
@@ -93,7 +89,6 @@ export const SessionCharacter = ({ session, onSeat, onProblem }: Readonly<{
   if (plain) return null;
   const name = { name: character?.name ?? "" };
   const only = seats.length === 1 ? seats[0] : undefined;
-  const seatLabel = (seat: CharacterSeat) => [title(seat.host), seat.connection, seat.model, seat.effort].filter((part): part is string => part !== null && part !== "").join(" · ");
   return (
     <Stack gap={4} data-testid="chat-character">
       <Text size="xs" fw={500}>
@@ -106,6 +101,7 @@ export const SessionCharacter = ({ session, onSeat, onProblem }: Readonly<{
           label={tChat("character.label")}
           place={tChat("character.place")}
           onChoose={(picked) => { choose(picked).catch(onProblem); }}
+          inPopover
         />
         {only !== undefined && (
           <Button size="compact-xs" variant="light" aria-label={t("seat.useOf", name)} onClick={() => { takeSeat(only); }}>
@@ -113,7 +109,7 @@ export const SessionCharacter = ({ session, onSeat, onProblem }: Readonly<{
           </Button>
         )}
         {seats.length > 1 && (
-          <Menu position="bottom-end" withinPortal={false}>
+          <Menu position="bottom-end" {...IN_POPOVER}>
             <Menu.Target>
               <Button size="compact-xs" variant="light" aria-label={t("seat.choose", name)}>
                 {t("seat.use")}
@@ -122,7 +118,7 @@ export const SessionCharacter = ({ session, onSeat, onProblem }: Readonly<{
             <Menu.Dropdown>
               {seats.map((seat) => (
                 <Menu.Item key={JSON.stringify(seat)} onClick={() => { takeSeat(seat); }}>
-                  {seatLabel(seat)}
+                  {nameOf(seatFrom(seat))}
                 </Menu.Item>
               ))}
             </Menu.Dropdown>

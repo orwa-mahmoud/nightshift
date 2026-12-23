@@ -7,15 +7,17 @@ use std::process::Command;
 
 use regex::Regex;
 
-use crate::support::{compare_writes_as, compare_writes_named, project_args, Fixture};
+use crate::support::{
+    compare_writes_as, compare_writes_named, native_hook, project_args, Fixture, HookCall,
+};
 
 fn normal(t: &str) -> String {
     let t = Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{5,8}( \(UTC[+-][0-9:]+\))?")
         .expect("compiles")
         .replace_all(t, "<time>");
-    Regex::new(r"(?m)^[0-9]{9,11}$")
+    Regex::new(r"(?m)(^|open since )[0-9]{9,11}$")
         .expect("compiles")
-        .replace_all(&t, "<epoch>")
+        .replace_all(&t, "$1<epoch>")
         .into_owned()
 }
 
@@ -264,6 +266,181 @@ fn plan_write_replaces_the_plan_only_from_the_revision_it_was_read_at() {
         ],
     );
     assert_eq!(code, 1, "{out}");
-    assert!(out.starts_with("refuse plan no plan named nope"), "{out}");
+    assert!(
+        out.starts_with("refuse plan there is no waiting plan named nope; plans: "),
+        "{out}"
+    );
     assert_eq!(plan_write(&f, &["--plan", "fast-start"]).1, 2);
+}
+
+/// What `host` hears from `hook` for the shell command `cmd` of the conversation `session`.
+fn hears(f: &Fixture, host: &str, hook: &str, session: &str, cmd: &str) -> String {
+    hears_call(f, host, hook, session, cmd, &serde_json::json!({}))
+}
+
+/// [`hears`] of a call whose payload also holds the fields of `more`.
+fn hears_call(
+    f: &Fixture,
+    host: &str,
+    hook: &str,
+    session: &str,
+    cmd: &str,
+    more: &serde_json::Value,
+) -> String {
+    let named = |project: &std::path::Path| {
+        let variable = nightshift_infra::hosts::field(host, "PROJECT_ENV").expect("its variable");
+        let variable = variable.split(' ').next().unwrap_or_default().to_owned();
+        vec![(variable, project.display().to_string())]
+    };
+    let mut payload = if host == "antigravity" {
+        serde_json::json!({ "conversationId": session, "toolCall": { "name": "run_command", "args": { "CommandLine": cmd } } })
+    } else {
+        serde_json::json!({ "session_id": session, "tool_name": "Bash", "tool_input": { "command": cmd } })
+    };
+    for (name, value) in more.as_object().expect("the fields") {
+        payload[name] = value.clone();
+    }
+    let call = HookCall {
+        host,
+        hook,
+        payload: &payload.to_string(),
+        env: &named,
+    };
+    let (out, err, _) = native_hook(f, &call);
+    out + &err
+}
+
+const ENTER: &str = "cd /tmp; \"/plugin/runtime/ns\" plan-enter --host claude";
+
+#[test]
+fn the_command_that_opens_the_room_binds_it_to_its_conversation() {
+    for host in nightshift_infra::hosts::names() {
+        let f = Fixture::new(&format!("room-bound-{host}"));
+        f.file("state-version", "4\n");
+        f.file("runtime/plan-room", &format!("\n{host}\n1797000000\n"));
+        let room = nightshift_infra::site::Site::open(&f.project, None).expect("the site opens");
+        let bound = || nightshift_infra::plan_room::bound(&room);
+        for other in [
+            "ls -la",
+            "grep -rn 'ns plan-enter' docs",
+            "echo ns plan-enter > notes",
+            "git commit -m 'docs: say that\nns plan-enter; opens the room'",
+            "ns plan-enter --project /",
+        ] {
+            hears(&f, host, "pulse", "s2", other);
+            assert_eq!(bound(), "", "{host}: {other}");
+        }
+        hears(&f, host, "pulse", "s1", ENTER);
+        assert_eq!(bound(), "s1", "{host}");
+        let commit = |session: &str| hears(&f, host, "hardhat", session, "git commit -m wip");
+        assert!(commit("s1").contains("the plan room blocks this"), "{host}");
+        assert!(!commit("s2").contains("BLOCKED"), "{host}");
+        // A second conversation is told whose room it is; the first may look at it again.
+        let enters = |session: &str| hears(&f, host, "hardhat", session, ENTER);
+        assert!(
+            enters("s2").contains("bound to another conversation"),
+            "{host}"
+        );
+        assert!(!enters("s1").contains("BLOCKED"), "{host}");
+    }
+}
+
+/// What `ns plan-enter` prints in the fixture's project.
+fn answer(f: &Fixture) -> String {
+    let mut enter = Command::new(env!("CARGO_BIN_EXE_ns"));
+    enter
+        .args(["plan-enter", "--host", "claude", "--project"])
+        .arg(&f.project)
+        .env("NIGHTSHIFT_PLUGIN_ROOT", crate::support::plugin_root());
+    let (out, err, code) = crate::support::run(enter, f, None);
+    assert_eq!(code, 0, "{err}");
+    out
+}
+
+#[test]
+fn the_answer_that_names_the_opening_binds_the_room_however_the_command_was_wrapped() {
+    for cmd in [
+        "bash -lc '\"/plugin/runtime/ns\" plan-enter --host codex'",
+        "powershell -Command \"& 'C:\\plugin\\ns.ps1' plan-enter\"",
+    ] {
+        let (f, other) = (
+            Fixture::new("room-answer"),
+            Fixture::new("room-answer-other"),
+        );
+        for project in [&f, &other] {
+            project.file("state-version", "4\n");
+        }
+        other.file("runtime/plan-room", "\nclaude\n1797000000\n");
+        let elsewhere = serde_json::json!({ "tool_response": answer(&other) });
+        let opened = answer(&f);
+        let room = nightshift_infra::site::Site::open(&f.project, None).expect("the site opens");
+        let bound = || nightshift_infra::plan_room::bound(&room);
+        hears_call(&f, "codex", "pulse", "s1", cmd, &elsewhere);
+        assert_eq!(bound(), "", "the room of another project: {cmd}");
+        let by_agent =
+            serde_json::json!({ "tool_response": { "stdout": opened }, "agent_id": "a1" });
+        hears_call(&f, "claude", "pulse", "s1", cmd, &by_agent);
+        assert_eq!(bound(), "", "a subagent: {cmd}");
+        // Found open by a second run, the room still waits for a conversation.
+        let again = serde_json::json!({ "tool_response": answer(&f) });
+        hears_call(&f, "codex", "pulse", "s1", cmd, &again);
+        assert_eq!(bound(), "s1", "{cmd}");
+    }
+}
+
+#[test]
+fn a_shift_another_host_worked_does_not_keep_the_room_from_its_conversation() {
+    let f = Fixture::new("room-other-host");
+    site(&f);
+    f.file("shifts/night/runtime/.shift-ended", "");
+    f.file("shifts/night/runtime/.shift-session", "s9\n\n\n\ncursor\n");
+    f.file("runtime/plan-room", "\nclaude\n1797000000\n");
+    hears(&f, "claude", "pulse", "s1", ENTER);
+    let room = nightshift_infra::site::Site::open(&f.project, None).expect("the site opens");
+    assert_eq!(nightshift_infra::plan_room::bound(&room), "s1");
+}
+
+#[test]
+fn a_subagents_probe_does_not_bind_the_conversation_it_works_for() {
+    let f = Fixture::new("room-agent-probe");
+    f.file("state-version", "4\n");
+    f.file("runtime/plan-room", "\nclaude\n1797000000\n");
+    let room = nightshift_infra::site::Site::open(&f.project, None).expect("the site opens");
+    let probe = ": nightshift-plan-probe";
+    let agent = serde_json::json!({ "agent_id": "a1" });
+    hears_call(&f, "claude", "hardhat", "s1", probe, &agent);
+    assert_eq!(nightshift_infra::plan_room::bound(&room), "");
+    hears(&f, "claude", "hardhat", "s1", probe);
+    assert_eq!(nightshift_infra::plan_room::bound(&room), "s1");
+}
+
+#[test]
+fn the_conversation_that_works_the_shift_opens_no_room() {
+    let f = Fixture::new("room-and-shift");
+    site(&f);
+    f.file("shifts/night/runtime/.shift-armed", "");
+    f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
+    let said = hears(&f, "claude", "hardhat", "s1", ENTER);
+    assert!(said.contains("the plan room was not opened"), "{said}");
+    for (session, cmd) in [
+        ("s2", ENTER),
+        ("s1", "echo ns plan-enter > notes"),
+        ("s1", "ns plan-enter --project /"),
+    ] {
+        let said = hears(&f, "claude", "hardhat", session, cmd);
+        assert!(!said.contains("BLOCKED"), "{cmd}: {said}");
+    }
+    // One it opened all the same is taken back, so the shift can still work and clock out.
+    let opened = serde_json::json!({ "tool_response": { "stdout": answer(&f) } });
+    let room = nightshift_infra::site::Site::open(&f.project, None).expect("the site opens");
+    assert!(nightshift_infra::plan_room::is_open(&room));
+    hears_call(
+        &f,
+        "claude",
+        "pulse",
+        "s1",
+        "bash -lc 'ns plan-enter'",
+        &opened,
+    );
+    assert!(!nightshift_infra::plan_room::is_open(&room));
 }

@@ -4,6 +4,7 @@
 mod comparison;
 mod review;
 
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -969,12 +970,39 @@ impl Page<'_> {
         }
     }
 
-    /// The sections of the morning report the profile in force picks, in its order; `None` when
-    /// no profile is chosen, or its report names no section this page renders.
-    fn profile_sections(&self) -> Option<Vec<String>> {
-        let key = crate::profile::project_pick(self.site, "morning-reports", "ns morning-receipt")?;
-        let file = crate::catalog::entry_in_force(self.site, "morning-reports", &key)?;
-        let text = fs::read_to_string(&file)
+    /// The sections the owner's settings ask for; `None` when they leave it to the profile.
+    fn owner_sections(&self) -> Option<Vec<String>> {
+        let chosen = prefs::pref(self.site, "handoff", "sections");
+        if chosen.is_empty() || chosen == "[]" {
+            return None;
+        }
+        Some(
+            chosen
+                .split(',')
+                .map(|s| {
+                    s.chars()
+                        .filter(|c| !"[]\" ".contains(*c))
+                        .collect::<String>()
+                })
+                .flat_map(|s| s.split('\n').map(str::to_owned).collect::<Vec<_>>())
+                .filter(|s| !s.is_empty())
+                .collect(),
+        )
+    }
+
+    /// The morning report the profile in force picks, its key and file, on the views that take
+    /// their sections from it; `None` when no profile is chosen.
+    fn profile_report(&self) -> Option<(String, Option<PathBuf>)> {
+        if !matches!(self.view.as_str(), "" | "artifact") {
+            return None;
+        }
+        crate::profile::project_entry(self.site, "morning-reports", "ns morning-receipt")
+    }
+
+    /// The sections the morning report `key` at `file` names, in its order; `None` when it cannot
+    /// be read, or names no section this page renders.
+    fn report_sections(key: &str, file: &Path) -> Option<Vec<String>> {
+        let text = fs::read_to_string(file)
             .inspect_err(|e| {
                 eprintln!(
                     "ns morning-receipt: the morning report {key} could not be read from {}: {e}",
@@ -986,25 +1014,8 @@ impl Page<'_> {
         (!named.is_empty()).then_some(named)
     }
 
-    fn sections(&self) -> Vec<String> {
-        let chosen = prefs::pref(self.site, "handoff", "sections");
-        if !chosen.is_empty() && chosen != "[]" {
-            return chosen
-                .split(',')
-                .map(|s| {
-                    s.chars()
-                        .filter(|c| !"[]\" ".contains(*c))
-                        .collect::<String>()
-                })
-                .flat_map(|s| s.split('\n').map(str::to_owned).collect::<Vec<_>>())
-                .filter(|s| !s.is_empty())
-                .collect();
-        }
-        if matches!(self.view.as_str(), "" | "artifact") {
-            if let Some(chosen) = self.profile_sections() {
-                return chosen;
-            }
-        }
+    /// The sections this view shows when neither the owner nor a profile says.
+    fn usual_sections(&self) -> Vec<String> {
         let names = match self.view.as_str() {
             "reviewer" => "review baseline changed architecture",
             "release" => "shift changed",
@@ -1012,6 +1023,22 @@ impl Page<'_> {
             _ => return SECTIONS.iter().map(|s| (*s).to_owned()).collect(),
         };
         names.split(' ').map(str::to_owned).collect()
+    }
+
+    /// The sections to show, in order, and the morning report the profile names when its catalog
+    /// does not hold it.
+    fn sections(&self) -> (Vec<String>, Option<String>) {
+        if let Some(chosen) = self.owner_sections() {
+            return (chosen, None);
+        }
+        match self.profile_report() {
+            Some((key, Some(file))) => (
+                Self::report_sections(&key, &file).unwrap_or_else(|| self.usual_sections()),
+                None,
+            ),
+            Some((key, None)) => (self.usual_sections(), Some(key)),
+            None => (self.usual_sections(), None),
+        }
     }
 
     /// The page as Markdown, ending in one newline.
@@ -1025,7 +1052,14 @@ impl Page<'_> {
             }
             PolicyKind::Absent => "- Policy record: absent — the shift wrote no policy\n",
         });
-        for name in self.sections() {
+        let (sections, unheld) = self.sections();
+        if let Some(key) = unheld {
+            nightshift_domain::put!(
+                md,
+                "- Morning report: the profile names {key}, which the morning-reports catalog does not hold, so the usual sections are shown\n"
+            );
+        }
+        for name in sections {
             if let Some((title, lines)) = self.section(&name) {
                 md.push('\n');
                 md.push_str(title);
@@ -1075,7 +1109,8 @@ pub fn redraw_pages(site: &Site, pages: &[PathBuf]) {
     }
     let md = Page::gather(site, "").markdown();
     for page in pages {
-        if let Err(e) = crate::write::replace(page, &md) {
+        let text = crate::shared_text::kept(site, page, &md);
+        if let Err(e) = crate::write::replace(page, &text) {
             let line = format!("usage: morning page not redrawn ({e})");
             if let Err(log) = crate::shift_log::append(site, &line) {
                 eprintln!("ns: {line}; the shift log was not written either: {log}");

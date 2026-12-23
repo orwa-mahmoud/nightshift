@@ -9,21 +9,24 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::attestation::{ACTION_TARGET, DISPUTE};
+use nightshift_domain::bytes::size;
 use nightshift_domain::events::Kind as EventKind;
 use nightshift_domain::layout::{
-    shifts, HISTORY_DELIVERY_FOLDER, HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER,
-    LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, LEGACY_HISTORY_INDEX_FILE, STATE_FOLDER,
+    shifts, AGENTS_FOLDER, HISTORY_DELIVERY_FOLDER, HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER,
+    LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, LEGACY_HISTORY_INDEX_FILE,
+    RECEIPTS_FOLDER, RUNTIME_FOLDER, STATE_FOLDER,
 };
 use nightshift_domain::lifecycle::{Lifecycle, Writer};
 use nightshift_domain::punch::count_boxes;
 use nightshift_domain::retention::{
-    self as rules, Category, Item, LogLine, Logged, Policy, BLOCK_KEYS, DAY_SETTINGS, LOG_FILE,
-    LOG_HEADING,
+    self as rules, Category, Item, LogLine, Logged, Past, Policy, Unapplied, BLOCK_KEYS,
+    DAY_SETTINGS, LOG_FILE, LOG_HEADING,
 };
 use nightshift_domain::rules::{Kind, Row};
 use serde_json::Value;
 
 use crate::lock::PidLock;
+use crate::said::{said, Said};
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
 
@@ -34,9 +37,12 @@ mod records;
 
 use protect::judge;
 
-pub use apply::{apply, Applied, Refused};
+pub use apply::{apply, Applied};
 pub use archive::{export, restore, Exported, Restored};
 use records::{records, target_records, Action, Records};
+
+/// A path retention left as it was, and why.
+pub type Left = (String, Said);
 
 const DAY_SECONDS: i64 = 86_400;
 /// The file inside an export that names each item it holds: its path, category and fingerprint.
@@ -61,7 +67,7 @@ pub struct Settings {
     pub exclude: Vec<String>,
     pub pin: Vec<String>,
     /// Each setting not applied, saying what retention does instead.
-    pub problems: Vec<String>,
+    pub problems: Vec<Said>,
     /// The rules file is there and cannot be read: nothing is removed until it reads.
     pub unreadable: bool,
 }
@@ -80,9 +86,10 @@ pub fn settings(site: &Site) -> Settings {
     let block: Vec<&Row> = rows.iter().filter(|r| r.p1 == "retention").collect();
     for r in block.iter().filter(|r| !r.p2.is_empty() && r.p3.is_empty()) {
         if !BLOCK_KEYS.contains(&r.p2.as_str()) {
-            s.problems.push(format!(
-                "retention.{} is not a retention setting; it is ignored",
-                r.p2
+            s.problems.push(said!(
+                "rulesUnknown",
+                "{setting} is not a retention setting; it is ignored",
+                setting = format!("retention.{}", r.p2)
             ));
         }
     }
@@ -110,9 +117,11 @@ fn retention_rows(site: &Site, s: &mut Settings) -> Vec<Row> {
     };
     crate::rules_loader::ingest(&p).unwrap_or_else(|why| {
         s.unreadable = true;
-        s.problems.push(format!(
-            "{} cannot be read ({why}); retention keeps everything until it reads",
-            site.name("rules")
+        s.problems.push(said!(
+            "rulesUnreadable",
+            "{file} cannot be read ({why}); retention keeps everything until it reads",
+            file = site.name("rules"),
+            why = why
         ));
         Vec::new()
     })
@@ -120,12 +129,16 @@ fn retention_rows(site: &Site, s: &mut Settings) -> Vec<Row> {
 
 /// The days the setting `name` keeps: its environment variable, else the retention block's
 /// value, else 0. A value that is not a whole number keeps everything and is told.
-fn day_setting(block: &[&Row], name: &str, problems: &mut Vec<String>) -> u64 {
+fn day_setting(block: &[&Row], name: &str, problems: &mut Vec<Said>) -> u64 {
     let env = env_of(name);
     if let Some(v) = std::env::var(env).ok().filter(|v| !v.is_empty()) {
         return whole(&v).unwrap_or_else(|| {
-            problems.push(format!(
-                "{env} is {v:?}, not a whole number of days; {name} keeps everything"
+            problems.push(said!(
+                "rulesDaysVariable",
+                "{env} is {value}, not a whole number of days; {setting} keeps everything",
+                env = env,
+                value = format!("{v:?}"),
+                setting = name
             ));
             0
         });
@@ -136,9 +149,11 @@ fn day_setting(block: &[&Row], name: &str, problems: &mut Vec<String>) -> u64 {
     whole(&r.value)
         .filter(|_| r.kind == Kind::Number)
         .unwrap_or_else(|| {
-            problems.push(format!(
-                "retention.{name} is {}, not a whole number of days; it keeps everything",
-                r.value
+            problems.push(said!(
+                "rulesDays",
+                "{setting} is {value}, not a whole number of days; it keeps everything",
+                setting = format!("retention.{name}"),
+                value = r.value
             ));
             0
         })
@@ -147,13 +162,51 @@ fn day_setting(block: &[&Row], name: &str, problems: &mut Vec<String>) -> u64 {
 /// The policies the retention block's `policies` row lists, with any problem in them.
 fn add_policies(r: &Row, s: &mut Settings) {
     if r.kind != Kind::Json {
-        s.problems
-            .push("retention.policies is not a list of policies; no policy applies".into());
+        s.problems.push(unapplied(&Unapplied::NotAList));
         return;
     }
     let (more, problems) = rules::read_policies(&r.value);
     s.policies.extend(more);
-    s.problems.extend(problems);
+    s.problems.extend(problems.iter().map(unapplied));
+}
+
+/// What is wrong with something of the policies list, and what retention does instead.
+fn unapplied(why: &Unapplied) -> Said {
+    match why {
+        Unapplied::NotAList => said!(
+            "rulesNotAList",
+            "retention.policies is not a list of policies; no policy applies"
+        ),
+        Unapplied::NotAPolicy { field } => said!(
+            "rulesNotAPolicy",
+            "{setting} is not an object; it is not applied",
+            setting = field
+        ),
+        Unapplied::UnknownField { field } => said!(
+            "rulesUnknownField",
+            "{setting} is not a policy field; it is ignored",
+            setting = field
+        ),
+        Unapplied::NotACategory { field, value } => said!(
+            "rulesNotACategory",
+            "{setting} is {value}, not one of {known}; the policy is not applied",
+            setting = field,
+            value = value,
+            known = Category::ALL.map(Category::word).join(", ")
+        ),
+        Unapplied::NotAPattern { field, value } => said!(
+            "rulesNotAPattern",
+            "{setting} is {value}, not a path pattern; the policy is not applied",
+            setting = field,
+            value = value
+        ),
+        Unapplied::NotANumber { field, value } => said!(
+            "rulesNotANumber",
+            "{setting} is {value}, not a whole number; that limit keeps everything",
+            setting = field,
+            value = value
+        ),
+    }
 }
 
 /// The entries of the retention block's list `key`.
@@ -164,6 +217,9 @@ fn block_list(block: &[&Row], key: &str) -> Vec<String> {
         .map(|r| crate::rules_loader::json_text(&r.value))
         .collect()
 }
+
+/// What an armed shift is called in a layout that holds one shift, which has no name.
+const WHOLE_WORKSPACE: &str = "workspace";
 
 /// The run that is armed, `workspace` for a single-shift layout, `None` when nothing is.
 #[must_use]
@@ -179,7 +235,7 @@ pub fn armed_shift(site: &Site) -> Option<String> {
                 .is_some_and(|d| ns.join(d).join(rest).is_file())
         });
     }
-    ns.join(rel).is_file().then(|| "workspace".to_owned())
+    ns.join(rel).is_file().then(|| WHOLE_WORKSPACE.to_owned())
 }
 
 /// Whether a filed folder still holds work: an armed marker, or, when no shift claimed it, an
@@ -232,9 +288,12 @@ fn filed_name(dir: &Path, name: &str) -> bool {
         return true;
     }
     if name.len() > 17 && date(&name[..10]) {
-        if let Some(n) = name[10..].strip_prefix("-shift-") {
-            return n.starts_with(|c: char| ('1'..='9').contains(&c))
-                && n.bytes().all(|b| b.is_ascii_digit());
+        let numbered = name[10..].strip_prefix("-shift-").is_some_and(|n| {
+            n.starts_with(|c: char| ('1'..='9').contains(&c))
+                && n.bytes().all(|b| b.is_ascii_digit())
+        });
+        if numbered {
+            return true;
         }
     }
     let claimed = |shift: &Path| is_plain_file(&shift.join(".shift-id"));
@@ -253,10 +312,179 @@ pub enum Basis {
     /// A delivery summary in the condensed history that can be checked against the filed shift's
     /// own list, whatever the policies say.
     Condensed,
+    /// What programs wrote while a filed shift was worked, whatever the policies say: it is nearly
+    /// all of an archive's size, and no written record is among it.
+    Raw,
 }
 
 /// What the rule that makes a condensed shift a candidate is called.
 const CONDENSED: &str = "condensed";
+/// What the rule that makes a filed shift's raw data a candidate is called.
+const RAW: &str = "raw";
+
+/// A log by its key in the layout, and what it is to a person.
+type RawLog = (&'static str, fn() -> Said);
+
+/// The logs programs wrote inside a filed shift, by the key of each, and what each is to a person.
+const RAW_LOGS: [RawLog; 3] = [
+    ("worker-output", || {
+        said!(
+            "rawAgentLog",
+            "what an agent's program printed while it worked; its receipt says what came of it"
+        )
+    }),
+    ("events", || {
+        said!(
+            "rawEvents",
+            "the event log a replay of the shift is drawn from; without it the shift cannot be replayed"
+        )
+    }),
+    ("watchman-log", || {
+        said!(
+            "rawWatchmanLog",
+            "what the watchman printed while it looked after the shift"
+        )
+    }),
+];
+
+/// What the rest of a filed shift is to a person.
+const WRITTEN: &str =
+    "the written records: receipts, lists, decisions, shift logs and what the shift used";
+
+/// Why an item is a candidate: each rule that makes it one, and what that says of it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Expiry {
+    rules: Vec<String>,
+    reasons: Vec<Said>,
+}
+
+impl Expiry {
+    /// A candidate by `rule` alone.
+    fn by(rule: &str, reason: Said) -> Self {
+        Self {
+            rules: vec![rule.to_owned()],
+            reasons: vec![reason],
+        }
+    }
+}
+
+impl From<rules::Expiry> for Expiry {
+    fn from(e: rules::Expiry) -> Self {
+        Self {
+            rules: e.rules,
+            reasons: e.past.iter().map(past_limit).collect(),
+        }
+    }
+}
+
+/// What the limit of a policy says of an item that is past it.
+fn past_limit(past: &Past) -> Said {
+    match past {
+        Past::Age {
+            policy,
+            days,
+            keeps,
+        } => said!(
+            "pastAge",
+            "{days} days old; {policy} keeps {keeps} days",
+            days = days,
+            policy = policy,
+            keeps = keeps
+        ),
+        Past::Count {
+            policy,
+            number,
+            keeps,
+        } => said!(
+            "pastCount",
+            "number {number} from the newest; {policy} keeps the newest {keeps}",
+            number = number,
+            policy = policy,
+            keeps = keeps
+        ),
+        Past::Size {
+            policy,
+            total,
+            keeps,
+        } => said!(
+            "pastSize",
+            "{total} with everything newer; {policy} keeps {keeps}",
+            total = size(*total),
+            policy = policy,
+            keeps = size(*keeps)
+        ),
+    }
+}
+
+/// Whether the archive folder `u` was only claimed: beside its claim it holds the files a program
+/// keeps for itself, and nothing a person or an agent wrote.
+fn left_behind(u: &Unit) -> bool {
+    let runtime = format!("{}/{RUNTIME_FOLDER}/", u.rel);
+    let claim = format!("{}/{}", u.rel, crate::shift_folder::CLAIM);
+    u.category == Category::FiledShifts
+        && u.links.is_empty()
+        && u.files.iter().any(|(rel, _, _)| *rel != claim)
+        && u.files.iter().all(|(rel, _, _)| {
+            *rel == claim || (rel.starts_with(&runtime) && !has_extension(rel, "md"))
+        })
+}
+
+/// Whether the evidence `u` was filed beside a receipt and holds no page a person or an agent
+/// wrote: findings, notes and reports are written records.
+fn raw_evidence(u: &Unit) -> bool {
+    let beside_a_receipt = u
+        .path
+        .parent()
+        .and_then(Path::file_name)
+        .is_some_and(|n| n == RECEIPTS_FOLDER);
+    beside_a_receipt && !u.files.iter().any(|(rel, _, _)| has_extension(rel, "md"))
+}
+
+/// Why `u` is a candidate as raw data: a program wrote it, and it is part of a filed shift or all
+/// that one left.
+fn raw_expiry(site: &Site, u: &Unit) -> Option<Expiry> {
+    let reason = match u.category {
+        Category::FiledShifts if left_behind(u) => said!(
+            "rawInterrupted",
+            "settings and usage readings left by a start of a shift that was interrupted; no list, receipt or log is with them"
+        ),
+        Category::Evidence if raw_evidence(u) => said!(
+            "rawEvidence",
+            "files kept as evidence beside a receipt, such as screenshots and what a check printed"
+        ),
+        Category::RuntimeLogs => {
+            let (_, reason) = RAW_LOGS.iter().find(|(key, _)| {
+                site.table()
+                    .rows()
+                    .iter()
+                    .filter(|row| row.key == *key)
+                    .filter_map(|row| row.path.rsplit('/').next())
+                    .any(|name| u.path.file_name().is_some_and(|n| n == name))
+            })?;
+            reason()
+        }
+        _ => return None,
+    };
+    if u.category != Category::FiledShifts {
+        u.shift.as_ref()?;
+    }
+    Some(Expiry::by(RAW, reason))
+}
+
+/// How many bytes of the filed shift in the archive folder `dir` are raw data: what programs wrote,
+/// apart from its written records.
+#[must_use]
+pub fn raw_bytes(site: &Site, dir: &Path) -> u64 {
+    let ns = site.state().root();
+    let Some(shift) = measure(ns, dir.to_path_buf(), Category::FiledShifts, None, None) else {
+        return 0;
+    };
+    parts_of(site, dir, &shift, &index_names(site))
+        .iter()
+        .filter(|u| raw_expiry(site, u).is_some())
+        .map(|u| u.bytes)
+        .sum()
+}
 
 /// Where the condensed history keeps its summaries and details, under the archive root `root`.
 fn condensed_folder(root: &Path) -> PathBuf {
@@ -274,15 +502,20 @@ fn summary_of(u: &Unit) -> Option<PathBuf> {
 
 /// Why the filed shift `u` is a candidate once its history is condensed: its delivery summary is
 /// there, and so is the list it is checked against.
-fn condensed_expiry(site: &Site, u: &Unit) -> Option<rules::Expiry> {
+fn condensed_expiry(site: &Site, u: &Unit) -> Option<Expiry> {
     let checked = u.category == Category::FiledShifts
         && summary_of(u).is_some()
         && filed_paths(site, &u.path, "punch-list")
             .iter()
             .any(|list| is_plain_file(list) && fs::read_to_string(list).is_ok());
-    checked.then(|| rules::Expiry {
-        rules: vec![CONDENSED.to_owned()],
-        reasons: vec!["its delivery summary covers every item it completed".to_owned()],
+    checked.then(|| {
+        Expiry::by(
+            CONDENSED,
+            said!(
+                "summaryCovers",
+                "its delivery summary covers every item it completed"
+            ),
+        )
     })
 }
 
@@ -463,6 +696,30 @@ fn grouped_shifts(dir: &Path) -> Vec<PathBuf> {
 /// holds: the newest row of the layout that names a present path there, a shift's own record
 /// directly in its folder, as it was live.
 fn filed_paths(site: &Site, dir: &Path, key: &str) -> Vec<PathBuf> {
+    let mut homes = grouped_shifts(dir);
+    homes.insert(0, dir.to_path_buf());
+    paths_in(site, &homes, key)
+}
+
+/// The folders of a filed shift that keep records laid out as a shift's: its own, each shift a
+/// group folder still holds, and each of their agents'.
+fn record_homes(dir: &Path) -> Vec<PathBuf> {
+    let mut homes = grouped_shifts(dir);
+    homes.insert(0, dir.to_path_buf());
+    let agents: Vec<PathBuf> = homes
+        .iter()
+        .flat_map(|home| {
+            [AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER].map(|name| sorted_entries(&home.join(name)))
+        })
+        .flatten()
+        .filter(|p| is_plain_folder(p))
+        .collect();
+    homes.extend(agents);
+    homes
+}
+
+/// Where a key resolves inside each of `homes`.
+fn paths_in(site: &Site, homes: &[PathBuf], key: &str) -> Vec<PathBuf> {
     let mut rows: Vec<&nightshift_domain::layout::Row> = site
         .table()
         .rows()
@@ -475,8 +732,8 @@ fn filed_paths(site: &Site, dir: &Path, key: &str) -> Vec<PathBuf> {
         .map(|r| nightshift_domain::layout::shift_tail(&r.path).unwrap_or(&r.path))
         .filter(|p| !p.contains('*'))
         .collect();
-    std::iter::once(dir.to_path_buf())
-        .chain(grouped_shifts(dir))
+    homes
+        .iter()
         .filter_map(|shift| {
             inside
                 .iter()
@@ -542,7 +799,7 @@ fn index_names(site: &Site) -> BTreeSet<String> {
 /// What the archive root and the categories hold.
 struct Found {
     units: Vec<Unit>,
-    skipped: Vec<(String, String)>,
+    skipped: Vec<Left>,
     /// The archive root under the state folder, when it resolves.
     archive: Option<String>,
 }
@@ -598,23 +855,28 @@ fn find(site: &Site) -> Found {
         let dir = root.join(&name);
         let rel = rel_of(ns, &dir).unwrap_or_default();
         if name.chars().any(char::is_control) {
-            found
-                .skipped
-                .push((rel, "its name holds a control character".into()));
+            found.skipped.push((
+                rel,
+                said!("unreadControl", "its name holds a control character"),
+            ));
             continue;
         }
         let meta = fs::symlink_metadata(&dir);
         if meta.as_ref().is_ok_and(|m| m.file_type().is_symlink()) {
-            found
-                .skipped
-                .push((rel, "a link: retention never follows one".into()));
+            found.skipped.push((
+                rel,
+                said!("unreadLink", "a link: retention never follows one"),
+            ));
             continue;
         }
         if !is_plain_folder(&dir) {
             if !indexes.contains(&name) {
                 found.skipped.push((
                     rel,
-                    "a file, not a filed shift: retention leaves it to the owner".into(),
+                    said!(
+                        "unreadFile",
+                        "a file, not a filed shift: retention leaves it to the owner"
+                    ),
                 ));
             }
             continue;
@@ -626,7 +888,10 @@ fn find(site: &Site) -> Found {
         if !filed_name(&dir, &name) {
             found.skipped.push((
                 rel,
-                "its name is not one a shift is filed as, and no shift claimed it".into(),
+                said!(
+                    "unreadUnclaimed",
+                    "its name is not one a shift is filed as, and no shift claimed it"
+                ),
             ));
             continue;
         }
@@ -650,11 +915,13 @@ fn history_detail(ns: &Path, dir: &Path, out: &mut Vec<Unit>) {
     }
 }
 
-/// The evidence and receipts inside one filed shift, each its own item, as old as the shift.
+/// The evidence, the receipts and the logs inside one filed shift and its agents, each its own item,
+/// as old as the shift.
 fn parts_of(site: &Site, dir: &Path, shift: &Unit, indexes: &BTreeSet<String>) -> Vec<Unit> {
     let ns = site.state().root();
+    let homes = record_homes(dir);
     let mut found: Vec<(PathBuf, Category)> = Vec::new();
-    for folder in filed_paths(site, dir, "receipts")
+    for folder in paths_in(site, &homes, "receipts")
         .into_iter()
         .filter(|f| is_plain_folder(f))
     {
@@ -664,7 +931,15 @@ fn parts_of(site: &Site, dir: &Path, shift: &Unit, indexes: &BTreeSet<String>) -
                 .filter_map(|path| receipt_part(&path, indexes).map(|c| (path, c))),
         );
     }
-    for folder in filed_paths(site, dir, "evidence")
+    for (key, _) in RAW_LOGS {
+        found.extend(
+            paths_in(site, &homes, key)
+                .into_iter()
+                .filter(|log| is_plain_file(log) || is_plain_folder(log))
+                .map(|log| (log, Category::RuntimeLogs)),
+        );
+    }
+    for folder in paths_in(site, &homes, "evidence")
         .into_iter()
         .filter(|f| is_plain_folder(f))
     {
@@ -757,12 +1032,12 @@ pub enum Standing {
     /// A policy expires it.
     Candidate {
         rules: Vec<String>,
-        reasons: Vec<String>,
+        reasons: Vec<Said>,
     },
     /// A policy expires it, and retention keeps it.
     Protected {
         why: Why,
-        detail: String,
+        detail: Said,
         rules: Vec<String>,
     },
     /// It is inside a filed shift that is a candidate, and goes with it.
@@ -782,46 +1057,69 @@ pub struct Judged {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Repo {
     /// Which repository it is, as a person reads it.
-    pub name: &'static str,
+    pub name: Said,
     pub remote: bool,
     /// The files it tracks, under the state folder.
     pub files: BTreeSet<String>,
+    /// The ones among them its last commit holds as they are now: Git can give these back.
+    pub committed: BTreeSet<String>,
 }
 
 /// What Git tracks of the state folder: the receipts repository inside it, and the project's own.
-fn repositories(site: &Site, problems: &mut Vec<String>) -> Vec<Repo> {
+fn repositories(site: &Site, problems: &mut Vec<Said>) -> Vec<Repo> {
     let ns = site.state().root();
     let mut out = Vec::new();
-    let mut ask = |name: &'static str, root: &Path, pathspec: &str, prefix: &str| {
+    let mut ask = |name: Said, root: &Path, pathspec: &str, prefix: &str| {
         let listed = crate::git::read(root, &["ls-files", "-z", "--", pathspec], usize::MAX);
         let text = match listed {
             Ok((t, _)) => t,
             Err(e) => {
-                problems.push(format!(
-                    "what {name} tracks could not be read ({e}); each candidate reads as untracked there"
+                problems.push(said!(
+                    "gitUnread",
+                    "what {repository} tracks could not be read ({why}); each candidate reads as untracked there",
+                    repository = name,
+                    why = e
                 ));
                 return;
             }
         };
-        let files: BTreeSet<String> = text
-            .split('\0')
-            .filter_map(|f| f.strip_prefix(prefix))
-            .filter(|f| !f.is_empty())
-            .map(str::to_owned)
-            .collect();
-        let remote = crate::git::read(root, &["remote"], usize::MAX)
-            .is_ok_and(|(t, _)| !t.trim().is_empty());
+        let named = |text: &str| -> BTreeSet<String> {
+            text.split('\0')
+                .filter_map(|f| f.strip_prefix(prefix))
+                .filter(|f| !f.is_empty())
+                .map(str::to_owned)
+                .collect()
+        };
+        let files = named(&text);
+        // With no commit yet, or none that can be compared with, Git holds nothing to give back.
+        let changed = [
+            "diff",
+            "--name-only",
+            "-z",
+            "--no-relative",
+            "HEAD",
+            "--",
+            pathspec,
+        ];
+        let committed = crate::git::read(root, &changed, usize::MAX)
+            .map_or_default(|(t, _)| files.difference(&named(&t)).cloned().collect());
         out.push(Repo {
             name,
-            remote,
+            remote: crate::git::has_remote(root),
             files,
+            committed,
         });
     };
     if site
         .path("receipts-repo")
         .is_some_and(|p| fs::symlink_metadata(p).is_ok())
     {
-        ask("the receipts repository", ns, ".", "");
+        ask(
+            said!("repositoryReceipts", "the receipts repository"),
+            ns,
+            ".",
+            "",
+        );
     }
     if let Some(top) = crate::git::toplevel(site.workspace()) {
         let canon_ns = crate::paths::resolved(ns).unwrap_or_else(|_| ns.to_path_buf());
@@ -834,7 +1132,8 @@ fn repositories(site: &Site, problems: &mut Vec<String>) -> Vec<Repo> {
                 .join("/");
             if !spec.is_empty() {
                 let prefix = format!("{spec}/");
-                ask("the project repository", &canon_top, &spec, &prefix);
+                let name = said!("repositoryProject", "the project repository");
+                ask(name, &canon_top, &spec, &prefix);
             }
         }
     }
@@ -863,7 +1162,7 @@ pub struct Preview {
     pub armed: Option<String>,
     pub archive: Option<String>,
     pub judged: Vec<Judged>,
-    pub skipped: Vec<(String, String)>,
+    pub skipped: Vec<Left>,
     pub missing: Vec<Missing>,
     pub repos: Vec<Repo>,
     /// The export holding each item, by path and fingerprint.
@@ -909,24 +1208,94 @@ impl Preview {
             .collect()
     }
 
-    /// What removing `unit` means for other clones, in words a person reads.
+    /// What removing `unit` means for other clones: one sentence for each repository that tracks it,
+    /// or that none does.
     #[must_use]
-    pub fn collaborators(&self, unit: &Unit) -> String {
+    pub fn collaborators(&self, unit: &Unit) -> Vec<Said> {
         let repos = self.tracked_in(unit);
         if repos.is_empty() {
-            return "not tracked in Git: no other clone has it, and this copy is the only one unless it was exported".into();
+            return vec![said!(
+                "gitUntracked",
+                "not tracked in Git: no other clone has it, and this copy is the only one unless it was exported"
+            )];
         }
         repos
             .iter()
             .map(|r| {
                 if r.remote {
-                    format!("tracked in {}, which has a remote: removing it here leaves it in Git history and in every clone that has it, until a commit of the removal, which Nightshift never makes, is pulled", r.name)
+                    said!(
+                        "gitTrackedShared",
+                        "tracked in {repository}, which has a remote: removing it here leaves it in Git history and in every clone that has it, until a commit of the removal, which Nightshift never makes, is pulled",
+                        repository = r.name
+                    )
                 } else {
-                    format!("tracked in {}: removing it here leaves it in Git history; Nightshift never runs git rm or rewrites history", r.name)
+                    said!(
+                        "gitTracked",
+                        "tracked in {repository}: removing it here leaves it in Git history; Nightshift never runs git rm or rewrites history",
+                        repository = r.name
+                    )
                 }
             })
-            .collect::<Vec<_>>()
-            .join("; ")
+            .collect()
+    }
+
+    /// What takes room in the filed shifts, the biggest first: each kind of raw data, and the
+    /// written records, as what it is, its files and its bytes.
+    #[must_use]
+    pub fn room(&self, site: &Site) -> Vec<(String, usize, u64)> {
+        let mut kinds: Vec<(String, usize, u64)> = Vec::new();
+        let mut written = (0, 0);
+        for j in &self.judged {
+            let (files, bytes) = (j.unit.files.len(), j.unit.bytes);
+            if j.unit.category == Category::FiledShifts {
+                written = (written.0 + files, written.1 + bytes);
+            }
+            let Some(said) = raw_expiry(site, &j.unit).and_then(|e| e.reasons.into_iter().next())
+            else {
+                continue;
+            };
+            written = (written.0 - files, written.1 - bytes);
+            match kinds.iter_mut().find(|(kind, _, _)| *kind == said.text) {
+                Some(kind) => {
+                    kind.1 += files;
+                    kind.2 += bytes;
+                }
+                None => kinds.push((said.text, files, bytes)),
+            }
+        }
+        if written.0 > 0 {
+            kinds.push((WRITTEN.to_owned(), written.0, written.1));
+        }
+        kinds.sort_by_key(|(_, _, bytes)| std::cmp::Reverse(*bytes));
+        kinds
+    }
+
+    /// How many of the files of `unit` a commit holds as they are now.
+    #[must_use]
+    pub fn in_history(&self, unit: &Unit) -> usize {
+        unit.files
+            .iter()
+            .filter(|(rel, _, _)| self.repos.iter().any(|r| r.committed.contains(rel)))
+            .count()
+    }
+
+    /// Whether `unit` can be brought back once it is removed, and from where, in words a person
+    /// reads.
+    #[must_use]
+    pub fn recoverable(&self, unit: &Unit) -> String {
+        if let Some(held) = self.export_of(unit) {
+            return format!("yes: a checked copy is at {}", held.archive);
+        }
+        let (held, all) = (self.in_history(unit), unit.files.len());
+        if all > 0 && held == all {
+            return "only from a commit, by hand and for as long as Git keeps it".to_owned();
+        }
+        if held > 0 {
+            return format!(
+                "{held} of its {all} files only from a commit, by hand; the rest not at all"
+            );
+        }
+        "no: nothing else holds it, so it is gone for good unless a copy is made first".to_owned()
     }
 
     /// The verified export that holds `unit` as it is now.
@@ -961,7 +1330,7 @@ fn expiries(
     settings: &Settings,
     units: &[Unit],
     excluded: &[Option<String>],
-) -> Vec<Option<rules::Expiry>> {
+) -> Vec<Option<Expiry>> {
     let open: Vec<usize> = (0..units.len())
         .filter(|&i| excluded[i].is_none())
         .collect();
@@ -974,25 +1343,33 @@ fn expiries(
             age_days: units[i].age.map(|a| a.0),
         })
         .collect();
-    let mut expiry: Vec<Option<rules::Expiry>> = vec![None; units.len()];
+    let mut expiry: Vec<Option<Expiry>> = vec![None; units.len()];
     for (k, e) in rules::expire(&items, &settings.policies)
         .into_iter()
         .enumerate()
     {
-        expiry[open[k]] = e;
+        expiry[open[k]] = e.map(Expiry::from);
     }
     expiry
 }
 
-/// The filed folders a live shift files into, each with the run it belongs to.
+/// The filed folders a live shift files into, each with the shift it belongs to. One that has ended
+/// and waits to be filed has its policy in there already, so its ending names it too.
 fn live_folders(site: &Site) -> Vec<(String, String)> {
     let ns = site.state().root();
     let mut out: Vec<(String, String)> = shifts(site.state())
         .into_iter()
-        .filter_map(|run| {
-            let id = crate::work_target::policy_shift_id(&site.for_shift(&run))?;
-            let folder = crate::archive::folder_of(site, &id)?;
-            Some((rel_of(ns, &folder)?, run))
+        .flat_map(|name| {
+            let own = site.for_shift(&name);
+            let ended = own
+                .path("ended")
+                .and_then(|e| crate::records::field(&e, "shiftId"));
+            [crate::work_target::policy_shift_id(&own), ended]
+                .into_iter()
+                .flatten()
+                .filter_map(|id| rel_of(ns, &crate::archive::folder_of(site, &id)?))
+                .map(|folder| (folder, name.clone()))
+                .collect::<Vec<_>>()
         })
         .collect();
     if !site.keeps_shifts() {
@@ -1074,7 +1451,8 @@ fn preview_of(site: &Site, basis: Basis, considered: &dyn Fn(&Unit) -> bool) -> 
     }
 }
 
-/// A path the person names, under the state folder: relative to it, or absolute inside it.
+/// A path the person names, from inside the records folder: one that opens with the folder's own or
+/// default name, one relative to it, or an absolute one in it.
 #[must_use]
 pub fn state_rel(site: &Site, path: &str) -> Option<String> {
     let ns = site.state().root();
@@ -1086,9 +1464,11 @@ pub fn state_rel(site: &Site, path: &str) -> Option<String> {
             .or_else(|| p.strip_prefix(&canon_ns).ok())?
             .to_path_buf()
     } else {
+        let named = site.below_records(path);
         PathBuf::from(
-            path.strip_prefix(&format!("{STATE_FOLDER}/"))
-                .unwrap_or(path),
+            named
+                .strip_prefix(&format!("{STATE_FOLDER}/"))
+                .unwrap_or(named),
         )
     };
     let parts: Vec<String> = rel

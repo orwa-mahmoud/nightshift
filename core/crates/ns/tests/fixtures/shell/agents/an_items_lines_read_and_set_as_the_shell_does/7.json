@@ -13,7 +13,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "agents: no item zz99\n"
+    "text": "agents: there is no item named zz99; items: aa11 (1. One.), bb22 (2. Two.)\n"
   },
   "code": 2,
   "changes": []

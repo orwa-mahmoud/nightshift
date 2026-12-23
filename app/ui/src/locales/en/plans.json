@@ -3,7 +3,6 @@
   "columns": {
     "name": "Plan",
     "items": "Items",
-    "open": "Open",
     "agents": "Agents"
   },
   "empty": "No plans waiting in this project.",
@@ -11,7 +10,7 @@
   "items": "Items",
   "builtBy": "Builds it",
   "review": "Reviews it",
-  "fallback": "Takes over",
+  "fallback": "Stand-ins",
   "reviewNone": "No review",
   "inherit": "Project default",
   "fromPlan": "From the plan: {{seat}}",
@@ -21,8 +20,7 @@
     "label": "Project defaults",
     "coordinator": "Coordinator",
     "builder": "Builder",
-    "reviewer": "Reviewer",
-    "notSet": "Not set"
+    "reviewer": "Reviewer"
   },
   "start": {
     "label": "Start this plan",
@@ -42,9 +40,17 @@
       "agentSays": "It names a new branch from the plan and the project's own convention.",
       "instruction": "How to name it (optional)",
       "instructionExample": "Name it after the main feature",
-      "name": "Use this name",
-      "nameSays": "A new name, or a branch the project has.",
-      "field": "Branch name",
+      "there": "Use a branch the project has",
+      "thereSays": "Pick one that no other folder has open.",
+      "thereField": "Branch",
+      "therePick": "Pick a branch",
+      "noneFound": "No branch that is free is called that.",
+      "noneFree": "The project has no branch that is free.",
+      "noneChosen": "Pick a branch, or let the agent decide.",
+      "name": "Start a new branch",
+      "nameSays": "Under the name you give it.",
+      "field": "Name of the new branch",
+      "known": "The project has this branch already, so the shift works on it.",
       "empty": "Type a name, or let the agent decide.",
       "problems": {
         "spaces": "A branch name cannot hold spaces. Use hyphens instead.",
@@ -70,17 +76,13 @@
     "hooksOff": "Nightshift's hooks are not running in {{agent}}. Without them nothing starts the shift again if its session ends, and nothing holds it to its list.",
     "hooksUnknownTitle": "{{agent}} may not run Nightshift's hooks",
     "hooksUnknown": "The app cannot tell whether they run in {{agent}}. Without them the watchman will not run, so nothing starts the shift again if its session ends.",
-    "hooksAgents": "Open the Agents page",
+    "hooksAgents": "Open {{agent}} on the Agents page",
     "hooksAgain": "Check again",
     "hooksInstall": "Set it up on the Agents page",
-    "schedule": "Schedule"
+    "schedule": "Schedule",
+    "noItems": "This plan has no items yet. Add what to build first."
   },
   "saved": "Saved",
-  "templates": {
-    "contract": "Plan contract: {{title}}",
-    "inUse": "Plan contract in use: {{title}}",
-    "failed": "The plan contracts could not be read."
-  },
   "openOfTotal": "{{open}} open of {{total}} items",
   "gates": {
     "label": "Gates",
@@ -96,16 +98,16 @@
     "listFailed": "The councils of this project could not be read.",
     "busy": "Round going on",
     "discussion": "Discussion",
-    "revision": "Plan revision {{revision}}",
     "followsCouncil": "As the council",
     "start": {
       "label": "Start a council",
       "title": "Start a planning council",
-      "hint": "Pick each participant's agent, connection and model. One agent can seat as many participants as you like. Labels and groups are optional, and participants can join or leave later.",
+      "hint": "Pick each participant's agent, connection and model. One agent can seat as many participants as you like. Labels and groups are optional: a message to a group reaches everyone in it. Participants can join or leave later.",
       "addSeat": "Add a participant",
       "removeSeat": "Remove participant {{index}}",
       "go": "Start the council",
-      "seatName": "participant {{index}}"
+      "seatName": "participant {{index}}",
+      "pickEach": "Pick an agent for each participant first."
     },
     "seat": {
       "model": "Agent and model",
@@ -113,7 +115,7 @@
       "modelPlaceholder": "Pick an agent",
       "effort": "Effort",
       "effortOf": "Effort of {{name}}",
-      "defaultEffort": "The model's default",
+      "default": "Default",
       "effortInModel": "Set in the model",
       "label": "Label",
       "labelOf": "Label of {{name}}",
@@ -124,7 +126,11 @@
       "contextOf": "What {{name}} is told",
       "character": "Character",
       "characterOf": "Character of {{name}}",
-      "characterPlaceholder": "The project's or your default"
+      "groupsPlaceholder": "Type a name",
+      "groupsNone": "No group yet. Type a name to make one.",
+      "newGroup": "New group: {{name}}",
+      "groupLeft": "\"{{name}}\" was not added. Type it again, then pick a group from the list or the line that makes a new one.",
+      "noCharacters": "No characters yet. Make one on the Characters page."
     },
     "settings": {
       "label": "Council settings",
@@ -183,7 +189,11 @@
       "turns": "Order of turns",
       "ownOrder": "Use the council's own order",
       "earlier": "Move {{label}} earlier",
-      "later": "Move {{label}} later"
+      "later": "Move {{label}} later",
+      "changed": "Changed: {{number}}",
+      "namedLater": "You can name participants here once the council has started.",
+      "atLeastOne": "Pick at least one. Until you do, the setting stays as it was.",
+      "whoLeft": "{{label}} (left)"
     },
     "actions": {
       "ask": "Ask",
@@ -200,7 +210,10 @@
       "participants": "Participants",
       "groups": "Groups",
       "stop": "Stop the round",
-      "busy": "A round is going on. Send again when it ends, or stop it."
+      "busy": "A round is going on. Send again when it ends, or stop it.",
+      "writeFirst": "Write a message first.",
+      "nobody": "Nobody is in this council. Add a participant first.",
+      "noEditor": "This reaches nobody who edits the plan, so it cannot be applied. Choose who edits it in the settings below."
     },
     "participants": {
       "label": "Participants",
@@ -208,7 +221,7 @@
       "states": {
         "idle": "Waiting",
         "answering": "Answering",
-        "stopped": "Stopped",
+        "stopped": "At its budget",
         "left": "Left"
       },
       "noUsage": "No usage reported yet",
@@ -217,11 +230,16 @@
       "groupsOf": "Groups of {{label}}",
       "contextOf": "What {{label}} is told",
       "open": "Open its conversation",
-      "leave": "Leave",
+      "leave": "Take out",
       "leaveOf": "Take {{label}} out of the council",
       "add": "Add to the council",
       "newSeat": "the new participant",
-      "characterOf": "Character of {{label}}"
+      "characterOf": "Character of {{label}}",
+      "inGroups": "Groups: {{groups}}",
+      "told": "Is told: {{what}}",
+      "leaveTitle": "Take {{label}} out of the council?",
+      "leaveBody": "It takes no more turns and cannot come back. What it said stays in the discussion.",
+      "labelNeeded": "A participant needs a name."
     },
     "entries": {
       "none": "Nothing said yet. Ask the council below.",
@@ -232,15 +250,18 @@
       "answered": "{{participant}} answered question {{question}} after the others",
       "changed": "Changed its position",
       "kept": "Kept its position",
-      "edited": "{{participant}} edited the plan from revision {{from}} to {{to}}",
-      "editRefused": "{{participant}}'s edit was refused: it was made on revision {{from}}, an older one",
+      "edited": "{{participant}} edited the plan",
+      "editRefused": "{{participant}}'s edit was refused: it was made on an older version of the plan",
       "editRefusedHint": "The plan changed after it was read. The participant reads it again before editing.",
-      "verified": "{{participant}} verified revision {{revision}}",
+      "verified": "{{participant}} verified the plan",
       "decided": "{{by}} decided question {{question}}",
+      "stopped": "{{by}} stopped the round",
       "joined": "{{participant}} joined the council",
       "left": "{{participant}} left the council",
       "warning": "{{participant}} has used {{tokens}} tokens, past your warning",
-      "budget": "{{participant}} reached its budget at {{tokens}} tokens and takes no more turns"
+      "budget": "{{participant}} reached its budget at {{tokens}} tokens and takes no more turns",
+      "unanswered": "{{participant}} gave no answer",
+      "unansweredHint": "Its turn ended without one. Its conversation shows what happened."
     },
     "decide": {
       "label": "Decide",
@@ -260,8 +281,10 @@
       "chosen": "Delete chosen ({{number}})",
       "title": "Delete \"{{title}}\"?",
       "titleMany": "Delete {{number}} councils?",
-      "body": "The council and its participants' conversations go. The plan stays, with everything decided on it. This cannot be undone."
-    }
+      "body": "The council and its participants' conversations go. The plan stays, with everything decided on it. This cannot be undone.",
+      "stopFirst": "Stop the round in it before you delete it."
+    },
+    "planGone": "The plan \"{{title}}\" no longer waits: it was started, moved or deleted. The discussion stays, and decisions can no longer go on the plan's record."
   },
   "board": {
     "label": "Proposal board",
@@ -307,11 +330,13 @@
       "add": "Stage",
       "addTo": "Stage to add to {{name}}",
       "addStage": "Add the stage",
-      "followBoard": "Follow the board's stages"
+      "followBoard": "Follow the board's stages",
+      "pick": "Pick a stage"
     },
     "proposal": {
       "by": "Put on the board by {{by}}",
       "target": "About {{target}}",
+      "targetGone": "About {{target}}, which the plan no longer has",
       "disagreement": "Disagreement",
       "earlier": "Move {{title}} earlier",
       "later": "Move {{title}} later",
@@ -319,20 +344,19 @@
       "keepForLater": "Keep for later",
       "reopen": "Open again",
       "setAside": "Set aside",
-      "acceptedAt": "In the plan since revision {{revision}}",
-      "acceptedAs": "In the plan since revision {{revision}} as item {{item}}",
       "waiting": "Revision {{revision}} routed for {{stage}} to {{to}}; waiting on {{waiting}}",
       "savedHolds": "The plan as saved still holds it.",
       "savedMissing": "The plan as saved no longer holds all of it. Missing: {{missing}}",
-      "combinedInto": "Combined into {{title}}"
+      "combinedInto": "Combined into {{title}}",
+      "byYou": "Put on the board by you"
     },
     "panels": {
       "revise": "Revise",
       "reviseOf": "Revise {{title}}",
       "route": "Route",
       "routeOf": "Route {{title}}",
-      "compare": "Compare",
-      "compareOf": "Compare the revisions of {{title}}",
+      "compare": "Revisions and answers",
+      "compareOf": "Revisions and answers of {{title}}",
       "workflow": "Stages",
       "workflowOf": "Stages of {{title}}"
     },
@@ -354,23 +378,24 @@
       },
       "to": "Participants",
       "orderedHint": "They answer in the order you pick them.",
-      "send": "Send the latest revision"
+      "send": "Send the latest revision",
+      "pick": "Pick who it goes to"
     },
     "compare": {
-      "left": "Left",
-      "right": "Right",
-      "leftOf": "Revision of {{title}} on the left",
-      "rightOf": "Revision of {{title}} on the right",
       "revision": "Revision {{number}}",
-      "byAt": "Revision {{number}} by {{by}}, {{at}}",
-      "against": "written against plan revision {{revision}}",
+      "byAt": "Revision {{number}}, {{by}}, {{at}}",
       "noResponses": "Nobody has answered this revision yet.",
       "response": "{{participant}} on {{stage}}",
       "positions": {
-        "agrees": "Holds it",
-        "disagrees": "Does not hold it",
+        "agrees": "Supports it",
+        "disagrees": "Does not support it",
         "none": "No position"
-      }
+      },
+      "first": "Compare",
+      "second": "With",
+      "firstOf": "Revision of {{title}} to compare",
+      "secondOf": "Revision of {{title}} to compare it with",
+      "earlierPlan": "the plan has changed since"
     },
     "combine": {
       "pick": "Pick {{title}} to combine",
@@ -378,13 +403,17 @@
       "hint_other": "{{count}} proposals picked. The originals are set aside once combined.",
       "title": "Title of the combined proposal",
       "text": "Text of the combined proposal",
-      "go": "Combine"
+      "go": "Combine",
+      "another": "Pick one more proposal to combine it with.",
+      "mixed": "Only proposals of one kind are combined: ideas with ideas, sections with sections, whole plans with whole plans. Take out those of another kind."
     },
     "add": {
       "title": "Title",
       "scope": "About",
       "target": "Heading or item",
-      "targetHint": "The plan heading or item id it changes.",
+      "targetHint": "The heading or the item of the plan it changes.",
+      "targetPick": "Pick a heading or an item",
+      "noTarget": "The plan has no heading or item called that.",
       "text": "Proposal",
       "textHints": {
         "idea": "The new item, as it would read in the plan.",
@@ -398,44 +427,44 @@
       "label": "Proposed order",
       "none": "The plan has no open items to order.",
       "cycle": "These items wait on one another in a circle: {{items}}",
-      "unmet": "Item {{item}} waits on {{missing}}, which the plan does not have.",
-      "written": "As written in the plan. Move an item to change its place; its id and what it waits on stay as they are.",
+      "written": "As written in the plan. Move an item to change its place; each item still waits for the same ones.",
       "earlier": "Move {{title}} one place earlier",
-      "later": "Move {{title}} one place later"
+      "later": "Move {{title}} one place later",
+      "waitsFor": "waits for {{items}}"
     },
     "launch": {
       "label": "Approval and launch",
-      "hint": "Approving a revision launches nothing. Dispatch it from here, start it by hand from the top of the page, schedule it, or keep it for later.",
-      "notApproved": "No revision of the plan is approved for launch.",
-      "approved": "Revision {{revision}} approved for launch, {{at}}.",
+      "hint": "Approving the plan launches nothing. Dispatch it from here, start it by hand from the top of the page, schedule it, or keep it for later.",
+      "notApproved": "The plan is not approved for launch.",
+      "approved": "Approved for launch, {{at}}.",
       "movedTitle": "The plan changed since its approval",
-      "moved": "You approved revision {{approved}}; the plan is now at revision {{now}}. A dispatch is refused until you approve the plan as it stands, and the refusal lists what changed.",
-      "approve": "Approve revision {{revision}} for launch",
-      "approveNone": "The plan has no revision to approve yet",
+      "moved": "It can be dispatched once you approve it as it stands now.",
+      "approve": "Approve the plan for launch",
       "seat": "Agent the shift starts on",
-      "dispatch": "Dispatch the approved revision",
-      "dispatchedAs": "Revision {{revision}} was dispatched {{at}} as shift",
-      "failed": "Revision {{revision}} could not start: {{failure}}"
+      "dispatch": "Dispatch the approved plan",
+      "dispatchedAs": "The plan was dispatched {{at}} as shift",
+      "failed": "The plan could not start: {{failure}}"
     },
     "problems": {
       "stale": "The board changed since you last read it. It now shows as it stands; make your change again.",
       "refused": "The board refused that: {{detail}}",
-      "planChanged": "The plan moved on to revision {{revision}} since you last read it. The board and the plan now show as they stand; accept again if it still fits.",
-      "approvalOutdated": "The plan changed since the revision you approved, so nothing was dispatched. Approve the plan as it stands to dispatch it. What changed:",
+      "planChanged": "The plan changed since you last read it. The board and the plan now show as they stand; accept again if it still fits.",
+      "approvalOutdated": "The plan changed since you approved it, so nothing was dispatched. Approve the plan as it stands to dispatch it. What changed:",
       "notAuthorized": "No delegation lets the representative do that: {{detail}}"
     },
     "changes": {
       "item": {
-        "added": "Item {{item}} added: {{title}}",
-        "removed": "Item {{item}} removed: {{title}}",
-        "edited": "Item {{item}} edited: {{title}}"
+        "added": "Item added: {{title}}",
+        "removed": "Item removed: {{title}}",
+        "edited": "Item edited: {{title}}"
       },
       "contract": {
         "added": "Text added above the items",
         "removed": "Text removed above the items",
         "edited": "The text above the items edited"
       }
-    }
+    },
+    "councilUnread": "The council of this board could not be read, so its participants cannot be picked."
   },
   "new": {
     "label": "New plan",
@@ -443,17 +472,46 @@
     "needsAgent": "Install an agent with the Nightshift plugin to make a plan.",
     "choose": {
       "title": "Start a new plan",
-      "hint": "Choose what the plan starts from. The ones in use are already chosen.",
       "profile": "Profile",
       "contract": "Plan contract",
-      "items": "Plan item template"
+      "items": "Plan item template",
+      "missing": "This profile names a template that is not in the catalog, so the plan takes another.",
+      "unread": "The plan contracts and plan item templates could not be read, so a new plan takes the ones in use."
     },
     "picks": "Start it with the plan contract {{contract}} and the plan item template {{itemTemplate}}: pass them to ns plan-new as --contract and --item-template.",
-    "pickedProfile": "With the profile {{profile}}: pass it to ns plan-new as --profile."
+    "pickedProfile": "With the profile {{profile}}: pass it to ns plan-new as --profile.",
+    "agent": {
+      "title": "Plan it with an agent",
+      "about": "Say what you want to build. It reads the project, asks what it needs to know and writes the plan with you.",
+      "go": "Start the conversation"
+    },
+    "hand": {
+      "title": "Write it yourself",
+      "about": "Name it, then add its items one by one. An agent can still help later.",
+      "name": "Name of the plan",
+      "go": "Create the plan"
+    },
+    "find": {
+      "title": "Let an agent find the work",
+      "about": "It looks through the ready shifts for what suits this project and puts together a shift for the hours you give it. It shows you the shift before starting it.",
+      "ownProfile": "What is chosen above is for a plan: this shift takes the project's own profile.",
+      "sought": "What it looks for",
+      "anything": "Anything that helps",
+      "quality": "Quality only",
+      "hours": "For how many hours",
+      "go": "Find the work",
+      "message": {
+        "anything": "Use the Nightshift Hunt skill to improve this project. Hours: {{hours}}. Show me the shift before you start it.",
+        "quality": "Use the Nightshift Quality skill to clear this project's quality debt. Hours: {{hours}}. Show me the shift before you start it."
+      }
+    }
   },
   "pick": {
-    "placeholder": "Pick a plan, or name a new one",
-    "starts": "Starts a new plan: {{name}}"
+    "placeholder": "Pick a plan",
+    "name": "Name of the new plan",
+    "first": "There is no plan to choose from, so this starts a new one. Give it a name.",
+    "there": "A plan with this name is waiting already, so it goes into that one.",
+    "taken": "A plan with this name is waiting already. Give this one another name."
   },
   "edit": {
     "item": "Edit the item",
@@ -477,14 +535,18 @@
       "verify": "What must hold before it counts as done: a command, or a look at the screen.",
       "evidence": "What a reader can look at, such as a screenshot. Optional.",
       "commit": "Optional.",
-      "commands": "One command on each line, as you would type it."
+      "commands": "One command on each line, as you would type it.",
+      "emptied": "Saved with no text, the section is taken out of the contract."
     },
     "changed": {
       "title": "It changed while you were writing",
       "body": "Someone changed this in an editor or in another window. It now says:",
       "theirs": "Take what it says now",
       "mine": "Keep mine"
-    }
+    },
+    "headingTaken": "The plan already has a section called {{heading}}. Change that one, or write another heading.",
+    "ownHeading": "No line can start with \"# \" or \"## \", since that opens another section. Start a heading inside this one with \"### \".",
+    "commandMark": "A command cannot hold the mark {{mark}}. Write it without."
   },
   "lacks": {
     "label": "Plan recommendations",
@@ -564,7 +626,9 @@
         "on": "The agent pushes what it commits, never with force.",
         "off": "Nothing is pushed, except where an item says to."
       }
-    }
+    },
+    "countNeeded": "Enter a whole number, {{min}} or more.",
+    "countWithin": "Enter a whole number from {{min}} to {{max}}."
   },
   "team": {
     "label": "Who works on what",
@@ -592,7 +656,7 @@
       "count": "How many of entry {{number}}",
       "add": "Add a Builder",
       "any": "The Coordinator picks them.",
-      "named": "They take the items that name nobody. A fallback may still step in."
+      "named": "They take the items that name nobody. A stand-in may still step in."
     },
     "every": {
       "label": "For every item",
@@ -628,7 +692,6 @@
   },
   "earlier": {
     "label": "Earlier items on this project",
-    "none": "Not enough earlier items to tell.",
     "done": "{{done}} of {{items}} done",
     "sentBack": "sent back: {{count}}",
     "usually": "usually {{time}}"
@@ -667,7 +730,7 @@
       "reviewer": "Reviewer",
       "candidate": "Builder of candidate {{number}}",
       "judge": "Judge {{number}}",
-      "fallback": "Takes over, {{number}}"
+      "fallback": "Stand-in {{number}}"
     },
     "fields": {
       "model": "Agent and model",
@@ -675,7 +738,8 @@
       "effort": "Effort",
       "effortOf": "Effort of {{name}}",
       "character": "Character",
-      "characterOf": "Character of {{name}}"
+      "characterOf": "Character of {{name}}",
+      "effortNeeds": "Pick an agent with its model first."
     },
     "from": {
       "character": "The character prefers {{agent}}",
@@ -702,7 +766,7 @@
     "onItem": "Item {{item}}, {{role}}",
     "everyItem": "Every item, {{role}}",
     "remove": "Remove {{name}}",
-    "addFallback": "Add who takes over next",
+    "addFallback": "Add a stand-in",
     "fallbackFromPlan": "As the plan says for every item.",
     "noneOffered": "No agent offers that",
     "show": "Show each agent",
@@ -731,7 +795,10 @@
     "coordinatorBuilds": "The Coordinator",
     "notWritten": "{{name}} was not changed.",
     "asCoordinator": "as the Coordinator",
-    "troubled": "Something is in the way before a start"
+    "troubled": "Something is in the way before a start",
+    "fallbackWhen": "They take over, in this order, when the Builder gets stuck, fails or runs out of usage.",
+    "noCharacters": "You have no characters yet. Make one on the Characters page.",
+    "charactersUnread": "Your characters could not be read. Try again in a moment."
   },
   "competition": {
     "label": "How it is built",
@@ -853,7 +920,6 @@
     "council": "Plan together"
   },
   "rules": {
-    "label": "Every setting",
     "intro": {
       "project": "The project's rules, which every plan and shift starts from. A change here reaches each plan and shift that has no value of its own.",
       "plan": "This plan's shift starts from the project's settings. A change here holds for this plan's shift alone, and goes with it when it starts.",
@@ -863,24 +929,24 @@
     "onlyDiffering": "Only what differs from the project ({{number}})",
     "noneDiffer": "Nothing differs from the project.",
     "noMatch": "No setting matches.",
-    "general": "General",
-    "count": "Settings: {{number}}",
-    "differingCount": "Differs: {{number}}",
     "source": {
       "project": {
         "own": "Set for the project",
         "project": "Set for the project",
-        "built-in": "Built-in value"
+        "built-in": "Built-in value",
+        "profile": "From the profile"
       },
       "plan": {
         "own": "Set on this plan",
         "project": "The project's",
-        "built-in": "Built-in value"
+        "built-in": "Built-in value",
+        "profile": "From the profile"
       },
       "shift": {
         "own": "Set for this shift",
         "project": "The project's",
-        "built-in": "Built-in value"
+        "built-in": "Built-in value",
+        "profile": "From the profile"
       }
     },
     "differs": "Differs from the project",
@@ -888,13 +954,10 @@
     "defaultSays": "Built-in: {{value}}",
     "useProject": "Use the project's",
     "useDefault": "Use the built-in value",
-    "deadlineElsewhere": "A running shift's length is its deadline; change it where the shift's deadline is shown.",
     "none": "not set",
     "empty": "empty",
     "on": "on",
     "off": "off",
-    "notJson": "This is not valid JSON.",
-    "save": "Save",
     "set": {
       "shift": {
         "execution": {
@@ -907,11 +970,11 @@
         },
         "verificationEvery": {
           "name": "Your own cadence for checks",
-          "hint": "For example \"3 items\" or \"45 minutes\". Used with your own cadence."
+          "hint": "After so many items, minutes or hours, and once more at the end. No number: as the plan words it."
         },
         "hours": {
           "name": "Length in hours",
-          "hint": "How long a composed shift may last. Empty asks when it is composed."
+          "hint": "How long a shift may last. Empty: until its work is done, and a hunt asks you."
         },
         "itemBudget": {
           "name": "Budget for each item",
@@ -947,15 +1010,20 @@
         },
         "copyIn": {
           "name": "Private files to copy in",
-          "hint": "Ignored files the work needs, for example .env.test."
+          "hint": "Ignored files the work needs, each by its path in the repository, for example .env.test.",
+          "empty": "No private files are copied."
         },
         "worktreeRoot": {
-          "name": "Folder that holds them",
-          "hint": "Where the shifts' own folders are made."
+          "name": "Where the shifts' folders go",
+          "hint": "A shift that works in a folder of its own gets it there."
         },
         "autoRemoveMergedWorktrees": {
           "name": "Remove merged folders",
           "hint": "Removes a Builder's folder once its work is merged and checked. Its branch stays."
+        },
+        "recordComputerUse": {
+          "name": "Record use of the computer",
+          "hint": "Memory, processor, disk and agents at work, shown on the shift's page. Off: nothing is recorded."
         }
       },
       "baselineGates": {
@@ -1051,7 +1119,13 @@
         },
         "cursorFlags": {
           "name": "Cursor's permission flags",
-          "hint": "Replaces the flags Cursor was started with."
+          "hint": "Replaces the flags Cursor was started with.",
+          "empty": "The flags Cursor was started with.",
+          "choices": {
+            "--force": "Run commands without asking (--force)",
+            "--trust": "Trust the folder (--trust)",
+            "--yolo": "Another name for --force (--yolo)"
+          }
         }
       },
       "revivalPrompt": {
@@ -1068,7 +1142,10 @@
       },
       "clockOutReminderMode": {
         "name": "How often that message is sent in full",
-        "hint": "Every time, or only when something changed."
+        "hint": "Every time, or only when something changed.",
+        "choices": {
+          "full": "Every time"
+        }
       },
       "clockOutReminder": {
         "name": "Its short form",
@@ -1097,7 +1174,8 @@
       "planRoom": {
         "blockedTools": {
           "name": "Tools closed while planning",
-          "hint": "Tool names, * matches anything."
+          "hint": "Tool names, * matches anything.",
+          "empty": "No tool is closed."
         },
         "blockedCommands": {
           "name": "Commands closed while planning",
@@ -1107,7 +1185,8 @@
       "signing": {
         "require": {
           "name": "Actions that need a signature",
-          "hint": "Refused when they are not signed."
+          "hint": "Refused when they are not signed.",
+          "empty": "No action needs a signature."
         },
         "warn": {
           "name": "Warn about unsigned actions",
@@ -1125,11 +1204,11 @@
         },
         "progressMinutes": {
           "name": "Minutes between updates",
-          "hint": "Used when updates go by time."
+          "hint": "How long until the page of a running item is brought up to date again."
         },
         "progressTokens": {
           "name": "Tokens between updates",
-          "hint": "Used when updates go by tokens."
+          "hint": "How many tokens until the page of a running item is brought up to date again."
         },
         "usage": {
           "name": "Record what each item cost",
@@ -1167,6 +1246,14 @@
           "architecture": {
             "name": "Diagram of the parts",
             "hint": "One diagram of the parts the shift touched, kept up to date."
+          },
+          "kindsPaths": {
+            "name": "Evidence: folders under their older name",
+            "hint": "Read while the newer setting of this catalog is empty."
+          },
+          "kindTemplatePath": {
+            "name": "Evidence: template under its older name",
+            "hint": "Read while the newer setting of this catalog is empty."
           }
         }
       },
@@ -1193,7 +1280,22 @@
         },
         "sections": {
           "name": "Its sections",
-          "hint": "Which sections, in which order. Empty uses the built-in order."
+          "hint": "Which sections the page has, in this order.",
+          "empty": "The built-in sections, in their own order.",
+          "choices": {
+            "shift": "The shift",
+            "usage": "Tokens and time",
+            "items": "What was done",
+            "review": "What to review",
+            "interruptions": "Interruptions",
+            "parked": "Decisions waiting for you",
+            "snags": "Problems found",
+            "baseline": "The checks before the start",
+            "changed": "What changed",
+            "architecture": "Diagram of the parts",
+            "unsupported": "What could not be shown",
+            "next": "What comes next"
+          }
         },
         "templatePath": {
           "name": "Page template",
@@ -1211,7 +1313,7 @@
         },
         "root": {
           "name": "Archive folder",
-          "hint": "Inside .nightshift."
+          "hint": "Inside {{records}}."
         },
         "layout": {
           "name": "Names of archived shifts",
@@ -1222,8 +1324,8 @@
           "hint": "A Markdown file in the project. Empty uses the built-in one."
         },
         "historyTemplatePath": {
-          "name": "What history cleanup keeps",
-          "hint": "A Markdown file that says it. Empty uses the built-in one."
+          "name": "What history clean-up keeps",
+          "hint": "Its rules, in a Markdown file. Empty uses the built-in ones."
         }
       },
       "shifts": {
@@ -1242,22 +1344,78 @@
           "hint": "0 keeps them."
         },
         "policies": {
-          "name": "More limits",
-          "hint": "By category, age, size or count."
+          "name": "More limits on what is kept",
+          "hint": "By category, age, size or count.",
+          "empty": "No other limits.",
+          "fields": {
+            "category": {
+              "name": "What it is about",
+              "hint": "The kind of record the limit is for."
+            },
+            "scope": {
+              "name": "Only in",
+              "hint": "A path pattern, * matching anything. Empty covers them all."
+            },
+            "maxAgeDays": {
+              "name": "Oldest, in days",
+              "hint": "Older ones are offered for removal. 0 keeps any age."
+            },
+            "maxBytes": {
+              "name": "Largest size, in bytes",
+              "hint": "The newest are kept up to this size in all. One gigabyte is 1000000000. 0 keeps any size."
+            },
+            "maxCount": {
+              "name": "How many to keep",
+              "hint": "The newest this many are kept. 0 keeps any number."
+            }
+          },
+          "choices": {
+            "filedShifts": "Archived shifts",
+            "runtimeLogs": "Logs of scheduled runs",
+            "evidence": "Evidence of an archived item",
+            "receipts": "Receipts of archived items",
+            "historyDetail": "Details of the condensed history"
+          }
         },
         "exclude": {
-          "name": "Never looked at",
-          "hint": "Path patterns inside .nightshift."
+          "name": "Left alone by the clean-up",
+          "hint": "The clean-up of old records never looks at these. Path patterns inside {{records}}.",
+          "empty": "Nothing is left out."
         },
         "pin": {
           "name": "Always kept",
-          "hint": "Path patterns inside .nightshift."
+          "hint": "Path patterns inside {{records}}.",
+          "empty": "Nothing is marked to be kept."
         }
       },
       "agents": {
         "custom": {
           "name": "Agents you added",
-          "hint": "Command lines of your own, each under a name a plan can use."
+          "hint": "Command lines of your own, each under a name a plan can use.",
+          "empty": "No agents of your own.",
+          "fields": {
+            "command": {
+              "name": "Command",
+              "hint": "The program and its words. {prompt} becomes the task, {workdir} the folder."
+            },
+            "usage": {
+              "format": {
+                "name": "How it reports tokens",
+                "hint": "Empty: no tokens are recorded."
+              },
+              "inputTokens": {
+                "name": "Where it says input tokens",
+                "hint": "The name in that line, such as usage.input_tokens."
+              },
+              "outputTokens": {
+                "name": "Where it says output tokens",
+                "hint": "The name in that line, such as usage.output_tokens."
+              }
+            }
+          },
+          "choices": {
+            "json-line": "In JSON, on the last line it prints"
+          }
         },
         "fallbackAfter": {
           "name": "Failed starts before the next agent",
@@ -1268,21 +1426,13 @@
           "hint": "How long an agent that kept failing is left alone."
         },
         "coordinator": {
-          "host": {
-            "name": "Coordinator: agent",
-            "hint": "The agent this role uses."
-          },
-          "model": {
-            "name": "Coordinator: model",
-            "hint": "The model this role uses."
-          },
-          "effort": {
-            "name": "Coordinator: effort",
-            "hint": "How hard it thinks, in the agent's own word."
-          },
+          "name": "Coordinator",
+          "hint": "The agent a new plan is offered to run its shift.",
+          "empty": "Not set: you pick one when a shift starts.",
           "fallback": {
             "name": "Coordinator: who takes over",
-            "hint": "Tried in order when the first cannot go on."
+            "hint": "Tried in order when the first cannot go on.",
+            "empty": "Nobody takes over."
           },
           "waitMinutes": {
             "name": "Coordinator: minutes before it moves on",
@@ -1290,39 +1440,23 @@
           }
         },
         "builder": {
-          "host": {
-            "name": "Builder: agent",
-            "hint": "The agent this role uses."
-          },
-          "model": {
-            "name": "Builder: model",
-            "hint": "The model this role uses."
-          },
-          "effort": {
-            "name": "Builder: effort",
-            "hint": "How hard it thinks, in the agent's own word."
-          },
+          "name": "Builder",
+          "hint": "The agent that makes an item when a plan lets others help.",
+          "empty": "Not set: the plan names one, or the Coordinator picks.",
           "fallback": {
             "name": "Builder: who takes over",
-            "hint": "Tried in order when the first cannot go on."
+            "hint": "Tried in order when the first cannot go on.",
+            "empty": "Nobody takes over."
           }
         },
         "reviewer": {
-          "host": {
-            "name": "Reviewer: agent",
-            "hint": "The agent this role uses."
-          },
-          "model": {
-            "name": "Reviewer: model",
-            "hint": "The model this role uses."
-          },
-          "effort": {
-            "name": "Reviewer: effort",
-            "hint": "How hard it thinks, in the agent's own word."
-          },
+          "name": "Reviewer",
+          "hint": "The agent that examines finished work when a plan asks for a review.",
+          "empty": "Not set: the plan names one, or the Coordinator picks.",
           "fallback": {
             "name": "Reviewer: who takes over",
-            "hint": "Tried in order when the first cannot go on."
+            "hint": "Tried in order when the first cannot go on.",
+            "empty": "Nobody takes over."
           }
         }
       },
@@ -1503,7 +1637,28 @@
       "plan": {
         "profile": {
           "name": "Profile",
-          "hint": "The plan item, contract, receipt, morning report and permissions chosen together."
+          "hint": "The plan item, contract, receipt, morning report and permissions chosen together.",
+          "empty": "None: the recommended entries"
+        }
+      },
+      "gates": {
+        "stacksPaths": {
+          "name": "Gates: folders under their older name",
+          "hint": "Read while the newer setting of this catalog is empty."
+        },
+        "stackTemplatePath": {
+          "name": "Gates: template under its older name",
+          "hint": "Read while the newer setting of this catalog is empty."
+        }
+      },
+      "edgeCases": {
+        "packsPaths": {
+          "name": "Edge cases: folders under their older name",
+          "hint": "Read while the newer setting of this catalog is empty."
+        },
+        "packTemplatePath": {
+          "name": "Edge cases: template under its older name",
+          "hint": "Read while the newer setting of this catalog is empty."
         }
       }
     },
@@ -1564,6 +1719,109 @@
       "inherit-recorded-scope": "As it was started",
       "host-grant": "As the agent grants",
       "host-default": "The agent's own"
+    },
+    "more": "More settings",
+    "ended": "This shift has ended. These settings were in force, and they no longer change.",
+    "profileDecides": "The project's profile decides this. Pick another profile to change it.",
+    "countsWhen": "Counts while “{{name}}” is “{{value}}”.",
+    "countsUnless": "Counts unless “{{name}}” is “{{value}}”.",
+    "needsNumber": "Enter a whole number, {{min}} or more.",
+    "groupFor": {
+      "shift": "When the checks run, how long it may last, and what happens to the work.",
+      "questions": "How a question only you can answer reaches you.",
+      "place": "The folder the work is done in, and what is put there first.",
+      "watch": "How a shift goes on after a stop, a usage limit or a long silence.",
+      "guards": "Commands, folders and permissions kept from the agent.",
+      "records": "What is written down about the work, and for whom.",
+      "archive": "Where finished shifts go, and how long they are kept.",
+      "agents": "Who does the work, and who takes over.",
+      "catalogs": "Folders and templates of your own for each catalog."
+    },
+    "cadence": {
+      "unit": "What the number counts",
+      "items": "items",
+      "minutes": "minutes",
+      "hours": "hours"
+    },
+    "seat": {
+      "agent": "Agent",
+      "model": "Model",
+      "effort": "Effort",
+      "agentOf": "Agent: {{name}}",
+      "modelOf": "Model: {{name}}",
+      "effortOf": "Effort: {{name}}",
+      "cannot": "This agent cannot work on a shift. Pick another.",
+      "add": "Add an agent",
+      "addTo": "Add an agent: {{name}}"
+    },
+    "list": {
+      "empty": "Nothing on this list.",
+      "noFolders": "No folders of your own.",
+      "new": "New entry",
+      "newFor": "New entry: {{name}}",
+      "add": "Add",
+      "pick": "Pick one to add",
+      "pickFor": "Pick one to add: {{name}}",
+      "change": "Change",
+      "changeOne": "Change {{name}}",
+      "remove": "Take {{name}} off",
+      "up": "Move {{name}} up",
+      "down": "Move {{name}} down",
+      "needsWords": "Fill this in first.",
+      "already": "{{name}} is on the list already.",
+      "name": "Name",
+      "nameHint": "Lowercase letters, digits and hyphens.",
+      "addPath": {
+        "folder": "Add a folder",
+        "file": "Add a file"
+      },
+      "choosePath": {
+        "folder": "Choose a folder",
+        "file": "Choose a file"
+      },
+      "pickPath": "Choose it on the disk: {{name}}"
     }
+  },
+  "historyRules": {
+    "title": "The rules in use",
+    "extra": {
+      "title": "Your extra rules",
+      "hint": "The next clean-up follows these on top of the rules below, and where the two disagree, these win. The rules below stay as they are, so the built-in ones keep up to date by themselves. Extra rules never approve a deletion. Empty the box and save to take them away.",
+      "example": "- Keep every price we agreed with a supplier."
+    },
+    "source": {
+      "built-in": "Built-in",
+      "copy": "Your copy"
+    },
+    "limits": "These rules only decide what the history keeps. They never approve a deletion, and the line that says what was removed always stays.",
+    "edit": "Edit",
+    "copyNote": "Saving writes a copy for this project, which is used from then on.",
+    "nothing": "There is nothing to save yet. Write the rules, or cancel to keep the ones in use.",
+    "reset": "Reset to built-in",
+    "resetAsk": {
+      "gone": "The built-in rules are used again, and your copy is deleted.",
+      "stays": "The built-in rules are used again. Your file {{path}} stays where it is.",
+      "missing": "The built-in rules stay in use, and the project no longer looks for {{path}}."
+    },
+    "standing": {
+      "current": "Your copy is up to date with the built-in rules.",
+      "changed": "The built-in rules have changed since your copy was made from version {{version}}. Your copy is used as it is.",
+      "gone": "Nightshift no longer has the file your copy was made from. Your copy is used as it is.",
+      "unmarked": "Your copy does not say which built-in version it was made from, so the two cannot be compared by version. This is how they differ now.",
+      "missing": "{{path}} cannot be read in this project, so the built-in rules are used."
+    },
+    "seen": "I have compared them",
+    "seenHint": "Your rules stay as they are, and this notice returns when the built-in rules change again."
+  },
+  "itemCount_one": "{{count}} item",
+  "itemCount_other": "{{count}} items",
+  "gone": {
+    "body": "This project has no plan waiting under this name. It may have been started as a shift, renamed or deleted.",
+    "openPlans": "Open the plans"
+  },
+  "takeOut": {
+    "title": "Take named agents out of the plan?",
+    "body": "With this change the plan has no place for: {{who}}.",
+    "go": "Take them out"
   }
 }

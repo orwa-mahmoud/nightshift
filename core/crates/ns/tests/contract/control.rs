@@ -107,7 +107,10 @@ fn stop_matches_the_shell() {
         "stop-several",
         |f| {
             armed(f);
-            f.file("shifts/day/punch-list.md", "# Punch List — day\n");
+            f.file(
+                "shifts/day/punch-list.md",
+                "# Punch List — day\n\n## Items\n\n- [ ] **1. One.**\n",
+            );
         },
         |r| vec!["--project".into(), p(r)],
         &normal,
@@ -117,7 +120,10 @@ fn stop_matches_the_shell() {
         "stop-named",
         |f| {
             armed(f);
-            f.file("shifts/day/punch-list.md", "# Punch List — day\n");
+            f.file(
+                "shifts/day/punch-list.md",
+                "# Punch List — day\n\n## Items\n\n- [ ] **1. One.**\n",
+            );
         },
         |r| vec!["--project".into(), p(r), "--shift".into(), "night".into()],
         &normal,

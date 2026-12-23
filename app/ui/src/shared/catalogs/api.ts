@@ -1,0 +1,65 @@
+import type { CatalogChange, CatalogChangeResult, CatalogEntryDetail, CatalogFoldersResponse, CatalogRefusedBody, CatalogsResponse } from "@contracts/catalogs";
+import { CATALOG_ACTIONS, CATALOG_KEY_PARAM, CATALOGS_PATHS } from "@contracts/catalogs";
+import { ERROR_CODES } from "@contracts/api";
+import { QUERY_KEYS } from "@core/constants";
+import { ApiError, getJson, sendJson } from "@shared/api/client";
+import { fillPath } from "@shared/api/paths";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { CatalogPlace } from "./scopes";
+
+/** The key the catalogs every project reads are cached under. */
+const COMMON = "common";
+
+const placeKey = (place: CatalogPlace): string => place ?? COMMON;
+
+/** Each catalogs route, as a project's route and the common one every project reads. */
+const ROUTES = {
+  catalogs: { project: CATALOGS_PATHS.catalogs, common: CATALOGS_PATHS.common },
+  entry: { project: CATALOGS_PATHS.entry, common: CATALOGS_PATHS.commonEntry },
+  changes: { project: CATALOGS_PATHS.changes, common: CATALOGS_PATHS.commonChanges },
+} as const;
+
+/** The address of `route` for the place: the project's own, or the common one when no project is named. */
+const pathFor = (route: keyof typeof ROUTES, place: CatalogPlace, params: Readonly<Record<string, string>> = {}): string =>
+  place === null ? fillPath(ROUTES[route].common, params) : fillPath(ROUTES[route].project, { ...params, projectId: place });
+
+/** Every catalog, each as its tree. */
+export const useCatalogs = (place: CatalogPlace) =>
+  useQuery({ queryKey: QUERY_KEYS.catalogs(placeKey(place)), queryFn: ({ signal }) => getJson<CatalogsResponse>(pathFor("catalogs", place), signal) });
+
+/** One entry's text and fields, as its file holds them now. */
+export const readCatalogEntry = (place: CatalogPlace, catalog: string, key: string, signal?: AbortSignal) =>
+  getJson<CatalogEntryDetail>(`${pathFor("entry", place, { catalog })}?${new URLSearchParams({ [CATALOG_KEY_PARAM]: key }).toString()}`, signal);
+
+/** One entry's text and fields, read when it opens. */
+export const useCatalogEntry = (place: CatalogPlace, catalog: string, key: string) =>
+  useQuery({ queryKey: QUERY_KEYS.catalogEntry(placeKey(place), catalog, key), queryFn: ({ signal }) => readCatalogEntry(place, catalog, key, signal) });
+
+/** What a project's settings add to one catalog: its folders of the person's own entries, and the file a new entry starts from. */
+export const useCatalogFolders = (projectId: string, catalog: string) =>
+  useQuery({ queryKey: QUERY_KEYS.catalogFolders(projectId, catalog), queryFn: ({ signal }) => getJson<CatalogFoldersResponse>(fillPath(CATALOGS_PATHS.folders, { projectId, catalog }), signal) });
+
+export const changeCatalog = (place: CatalogPlace, catalog: string, change: CatalogChange) => sendJson<CatalogChangeResult>(pathFor("changes", place, { catalog }), "POST", change);
+
+/** Has every read of the catalogs fetched again: a change shows wherever they are listed. */
+export const refreshCatalogs = (queryClient: ReturnType<typeof useQueryClient>) => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.allCatalogs });
+
+/** Has what a change touched read again: the catalogs, and the project's plans when one of them took an entry's item. */
+export const refreshAfter = (queryClient: ReturnType<typeof useQueryClient>, place: CatalogPlace, change: CatalogChange) =>
+  Promise.all([refreshCatalogs(queryClient), ...(change.action === CATALOG_ACTIONS.use && place !== null ? [queryClient.invalidateQueries({ queryKey: QUERY_KEYS.plans(place) })] : [])]);
+
+/** Makes one change to a catalog and has what it touched read again, so the page shows the files as they now are. */
+export const useCatalogChange = (place: CatalogPlace, catalog: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (change: CatalogChange) => changeCatalog(place, catalog, change),
+    onSuccess: (_, change) => refreshAfter(queryClient, place, change),
+  });
+};
+
+/** What the server said about a change it did not make: why it refused, or what the text gets wrong. */
+export const refusalOf = (error: unknown): CatalogRefusedBody | null => {
+  if (!(error instanceof ApiError)) return null;
+  if (error.code !== ERROR_CODES.catalogRefused && error.code !== ERROR_CODES.catalogBroken) return null;
+  return typeof error.body === "object" && error.body !== null ? (error.body as CatalogRefusedBody) : null;
+};

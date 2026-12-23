@@ -41,7 +41,7 @@ struct Call<'a> {
     scrubbed: String,
 }
 
-fn shell_tool(host: &str, tool: &str) -> bool {
+pub(super) fn shell_tool(host: &str, tool: &str) -> bool {
     hook_io::listed(host, "SHELL_TOOLS", tool)
 }
 
@@ -194,53 +194,70 @@ fn is_workspace(project: &str, workspace: &Path) -> bool {
     if !nightshift_domain::path_text::is_absolute(project) {
         return false;
     }
-    let Ok(mut resolved) = nightshift_infra::paths::resolved(project) else {
+    let Ok(own) = nightshift_infra::workspace::workspace_root(Path::new(project)) else {
         return false;
     };
-    if std::fs::symlink_metadata(resolved.join(nightshift_domain::layout::LINK_FILE)).is_ok() {
-        match nightshift_infra::workspace::workspace_root(&resolved) {
-            Ok(w) => resolved = w,
-            Err(_) => return false,
-        }
-    }
-    nightshift_infra::paths::resolved(workspace).is_ok_and(|w| resolved == w)
+    nightshift_infra::paths::resolved(workspace).is_ok_and(|w| own == w)
 }
 
-fn plan_room_message(site: &Site) -> String {
-    format!("BLOCKED: the plan room is open, so nothing is implemented in this conversation. Tell the owner they are in the plan room and that this change was not made. Here you read, explore and write the plan into {}. To build, the owner leaves the plan room: they type /nightshift:plan-exit, or approve the plan and type /nightshift:start.", plan_room::place_name(site))
+fn plan_room_message(host: &str, site: &Site) -> String {
+    format!("BLOCKED: the plan room is open, so nothing is implemented in this conversation. Tell the owner they are in the plan room and that this change was not made. Here you read, explore and write the plan into {}. To build, the owner leaves the plan room: they type {}, or approve the plan and type {}.", plan_room::place_name(site), hosts::typed_skill(host, "plan-exit"), hosts::typed_skill(host, "start"))
 }
 
 fn block_message(site: &Site, list: &str, entry: &str) -> String {
     format!("BLOCKED: the plan room blocks this: it matches `{entry}` in planRoom.{list}, the owner's list in {}. The change was not made. Keep planning; the owner edits that list to allow it.", site.name("rules"))
 }
 
+/// Whether the call runs the command that enters this project's plan room. The room binds to the
+/// conversation once the command has run.
+pub(super) fn enters_plan_room(host: &str, site: &Site, tool: &str, cmd: &str) -> bool {
+    let verb = "plan-enter";
+    shell_tool(host, tool)
+        && cmd.contains(verb)
+        && owner_request::arguments(&scrub(cmd), verb)
+            .is_some_and(|given| names_workspace(&given, site.workspace()))
+}
+
+/// Whether the conversation `session` is working the armed shift, so no plan room may hold it.
+pub(super) fn works_shift(site: &Site, session: &str) -> bool {
+    !session.is_empty() && active(site) && session == shift_records::session_line(site, 1)
+}
+
+/// The refusal of a conversation that works the shift and would enter the plan room. A room its
+/// `probe` opened is closed again.
+fn refuse_shift_conversation(c: &Call<'_>, site: &Site, probe: bool) -> Answer {
+    if probe {
+        if let Err(e) = plan_room::withdraw(site, c.session) {
+            eprintln!("nightshift: the plan room was not withdrawn: {e}");
+        }
+    }
+    Answer::Deny("BLOCKED: this conversation is working the shift, so it cannot enter the plan room, and the plan room was not opened. Plan in another conversation, or stop the shift first.".into())
+}
+
 /// What the plan room says to this call: `Some(Deny)`, `Some(Allow)` for a probe that bound the
 /// room, `None` to carry on. The room holds whether or not a shift is armed.
 fn plan_room(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Option<Answer> {
-    if !plan_room::is_open(site) {
+    let host = c.hook.host;
+    let open = plan_room::is_open(site);
+    let enters = enters_plan_room(host, site, c.tool, c.cmd);
+    let probe = open && c.hook.input.agent_id.is_empty() && plan_probe(host, c.tool, c.cmd);
+    let bound = plan_room::bound(site);
+    if (enters || probe) && bound.is_empty() && works_shift(site, c.session) {
+        return Some(refuse_shift_conversation(c, site, probe));
+    }
+    if !open {
         return None;
     }
-    let host = c.hook.host;
-    if plan_probe(host, c.tool, c.cmd) {
-        if !c.session.is_empty()
-            && plan_room::bound(site).is_empty()
-            && active(site)
-            && c.session == shift_records::session_line(site, 1)
-        {
-            if let Err(e) = plan_room::withdraw(site, c.session) {
-                eprintln!("nightshift: the plan room was not withdrawn: {e}");
-            }
-            return Some(Answer::Deny("BLOCKED: this conversation is working the shift, so it cannot enter the plan room, and the plan room was not opened. Plan in another conversation, or stop the shift first.".into()));
-        }
-        if plan_room::bind(site, c.session, host) {
-            return Some(Answer::Allow);
-        }
-        return Some(Answer::Deny("BLOCKED: the plan room is bound to another conversation. Open that conversation to plan, or the owner leaves the plan room with /nightshift:plan-exit.".into()));
+    if probe && plan_room::bind(site, c.session, host) {
+        return Some(Answer::Allow);
     }
-    if guard.targets_plan_room(c.tool, c.raw, &c.scrubbed) {
-        return Some(Answer::Deny("BLOCKED: the plan room marker is the owner's. Only the owner leaves the plan room, with /nightshift:plan-exit or by typing /nightshift:start.".into()));
+    if probe || (enters && !bound.is_empty() && bound != c.session) {
+        return Some(Answer::Deny(format!("BLOCKED: the plan room is bound to another conversation. Open that conversation to plan, or the owner leaves the plan room with {}.", hosts::typed_skill(host, "plan-exit"))));
     }
-    if c.session.is_empty() || plan_room::bound(site) != c.session {
+    if !guard.only_reads(c.tool, c.cmd) && guard.targets_plan_room(c.tool, c.raw, &c.scrubbed) {
+        return Some(Answer::Deny(format!("BLOCKED: the plan room marker is the owner's. Only the owner leaves the plan room, with {} or by typing {}.", hosts::typed_skill(host, "plan-exit"), hosts::typed_skill(host, "start"))));
+    }
+    if c.session.is_empty() || bound != c.session {
         return None;
     }
     plan_room_denial(c, site, guard).map(Answer::Deny)
@@ -251,7 +268,7 @@ fn plan_room_denial(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Option<Stri
     if hook_io::listed(host, "WRITE_TOOLS", c.tool) {
         return match guard.plan_write_inside(c.tool, c.raw, &c.scrubbed) {
             Some(true) => None,
-            _ => Some(plan_room_message(site)),
+            _ => Some(plan_room_message(host, site)),
         };
     }
     if shell_tool(host, c.tool) {
@@ -298,20 +315,9 @@ pub fn run(hook: &Hook) -> u8 {
         // A refusal names state files by their full path in this workspace.
         let reason = hook
             .workspace()
-            .and_then(|w| {
-                Site::open(&w, crate::verbs::named_shift())
-                    .ok()
-                    .map(|s| (w, s))
-            })
-            .map_or(reason.clone(), |(w, site)| {
-                let site = site.for_session(&hook.input.session_id);
-                nightshift_domain::layout::expand_injected(
-                    site.table(),
-                    &w.display().to_string(),
-                    nightshift_domain::layout::layout_version(site.state()),
-                    &site.selected_shift().unwrap_or_default(),
-                    &reason,
-                )
+            .and_then(|w| Site::open(&w, crate::verbs::named_shift()).ok())
+            .map_or(reason.clone(), |site| {
+                site.for_session(&hook.input.session_id).expand(&reason)
             });
         Hook::say(&hook_io::deny(hook.host, &reason));
     } else {
@@ -345,9 +351,10 @@ fn begun(hook: &Hook) {
 
 fn decide(hook: &Hook) -> Answer {
     let input = &hook.input;
-    let host_dir = hook.host_dir();
-    let Ok(workspace) = nightshift_infra::workspace::workspace_root(Path::new(&host_dir)) else {
-        return Answer::Deny("BLOCKED: .nightshift-link is invalid. Open the correct project task or repair the explicit link to an absolute workspace containing .nightshift/.".into());
+    let workspace = match hook.guarded() {
+        Ok(Some(workspace)) => workspace,
+        Ok(None) => return Answer::Allow,
+        Err(e) => return Answer::Deny(format!("BLOCKED: {e}")),
     };
     if !super::revival() && !super::live_or_planning(&workspace) {
         return Answer::Allow;
@@ -462,6 +469,7 @@ fn runtime_owned(
     trusted.then_some(Answer::Allow)
 }
 
+const RECORDS_FOLDER_DENY: &str = "BLOCKED: where a project keeps its records is the owner's to change, and never while a shift works. Park the need in {lot} and keep working. ns records-folder on its own only says which folder is in use.";
 const FORGED_DENY: &str = "BLOCKED: only the host runs the hook that keeps the owner's messages. A message an agent writes there is not the owner's, and changes nothing. Any other ns command has its verb written out, not held in a variable.";
 
 /// The answer for one of the owner's two commands, which change the armed shift's rules or
@@ -469,14 +477,21 @@ const FORGED_DENY: &str = "BLOCKED: only the host runs the hook that keeps the o
 /// call. A command the owner asked for gets its pass here, where the host says which conversation
 /// and which agent makes the call; any other waits for their yes.
 fn owner_command(c: &Call<'_>, site: &Site, workspace: &Path) -> Option<Answer> {
+    // One that only reads or prints runs nothing it names.
+    if nightshift_domain::hardhat_text::only_reads(c.cmd) {
+        return None;
+    }
     let call = match owner_request::in_shell(c.cmd) {
         Shell::Other => return None,
         Shell::Forged => return Some(Answer::Deny(FORGED_DENY.into())),
         Shell::Mixed => return Some(Answer::Deny("BLOCKED: ns extend and ns set-rule change what the owner set for an armed shift, so each runs alone: one command, its values written out, with nothing before or after it. Name the shift with --shift.".into())),
+        // A waiting plan changes under the rules any other command runs under.
+        Shell::Alone(call) if crate::verbs::changes_a_plan(&call) => return None,
         Shell::Alone(call) => call,
     };
     // The command of another project finds no pass there and refuses itself.
-    if !names_workspace(c.cmd, workspace) {
+    let words = nightshift_domain::hardhat_text::split_tokens(c.cmd).unwrap_or_default();
+    if !names_workspace(&words, workspace) {
         return None;
     }
     let asked = match crate::verbs::owner_change(&call, workspace) {
@@ -539,9 +554,8 @@ fn owner_command_elsewhere(c: &Call<'_>) -> Option<Answer> {
     })
 }
 
-/// Whether the project `cmd` names, if it names one, is `workspace`.
-fn names_workspace(cmd: &str, workspace: &Path) -> bool {
-    let tokens = nightshift_domain::hardhat_text::split_tokens(cmd).unwrap_or_default();
+/// Whether the project the words of a command name, if they name one, is `workspace`.
+fn names_workspace(tokens: &[String], workspace: &Path) -> bool {
     tokens
         .iter()
         .position(|t| t == "--project")
@@ -669,9 +683,24 @@ fn unreadable_tool_rules(site: &Site) -> String {
     }
 }
 
+/// Whether the call changes where a project keeps its records, in the host's own shell or in a tool
+/// that runs commands.
+fn changes_records_folder(c: &Call<'_>) -> bool {
+    if shell_tool(c.hook.host, c.tool) {
+        return owner_request::changes_records_folder(&c.scrubbed);
+    }
+    owner_request::shell_like(c.tool)
+        && nightshift_infra::hardhat::payload_texts(c.raw, c.hook.host)
+            .iter()
+            .any(|text| owner_request::changes_records_folder(text))
+}
+
 /// The denial for a call that reaches the owner's rules or control files, or that goes past
 /// wrap-up once an item reached its hard budget.
 fn owner_files_denial(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Option<String> {
+    if changes_records_folder(c) {
+        return Some(RECORDS_FOLDER_DENY.replace("{lot}", &site.name("parking-lot")));
+    }
     if guard.targets_rules(c.tool, c.raw, &c.scrubbed) {
         let (_, set_rule) = owner_commands(c.hook);
         return Some(format!("BLOCKED: the rules file is the owner's — the night does not rewrite its own rules. Park the need in {} and keep working. When the owner asks for the change in this conversation, run {set_rule} on its own.", site.name("parking-lot")));

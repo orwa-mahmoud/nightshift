@@ -6,7 +6,7 @@ use std::path::Path;
 
 use regex::Regex;
 
-use crate::support::{compare_hook, Fixture, HookCall};
+use crate::support::{compare_hook, native_hook, Fixture, HookCall};
 
 fn normal(t: &str) -> String {
     let t = Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{5,8}( \(UTC[+-][0-9:]+\))?")
@@ -389,4 +389,33 @@ fn unknown_hosts_and_hooks_are_refused() {
         &call("claude", "run", "{}", &env),
         &normal,
     );
+}
+
+/// Every hook of every host, in a folder that was never set up: nothing is made in it, and the
+/// host is known to run its hooks from then on.
+#[test]
+fn a_folder_that_was_never_set_up_stays_as_it_was() {
+    let f = Fixture::new("hooks-elsewhere");
+    let state = f.project.join(".nightshift");
+    std::fs::remove_dir(&state).expect("the fixture's state folder was empty");
+    let nowhere = |_: &Path| Vec::new();
+    for (host, payload) in [
+        (
+            "codex",
+            r#"{"session_id":"s1","cwd":"<project>","prompt":"hello","tool_name":"Bash","tool_input":{"command":"ls"}}"#,
+        ),
+        (
+            "antigravity",
+            r#"{"conversationId":"s1","cwd":"<project>","lastUserInput":"hello","toolCall":{"name":"run_command","args":{"CommandLine":"ls"}}}"#,
+        ),
+    ] {
+        for hook in ["prompt-submit", "hardhat", "pulse", "clock-out-gate"] {
+            let (_, said, code) = native_hook(&f, &call(host, hook, payload, &nowhere));
+            assert_eq!((said.as_str(), code), ("", 0), "{host} {hook}");
+            assert!(!state.exists(), "{host} {hook} made the state folder");
+        }
+        let seen = std::fs::read_to_string(f.project.join(".home/.config/nightshift/hooks-seen"))
+            .expect("the record is written");
+        assert!(seen.contains(&format!("{host}\t")), "{seen}");
+    }
 }

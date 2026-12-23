@@ -12,7 +12,7 @@ use std::fmt::Write as _;
 use std::fs;
 
 use nightshift_domain::punch::{self, Item, ItemState};
-use nightshift_domain::receipt_sessions::model_lines;
+use nightshift_domain::receipt_sessions::is_written;
 
 use crate::site::Site;
 use crate::{architecture, evidence, punch_file, receipts, shift_records};
@@ -124,11 +124,36 @@ pub fn hold(site: &Site) -> Option<String> {
     })
 }
 
-/// Whether a shift with every box ticked lacks what the done clock-out holds it for: its blocking
-/// evidence or a ticked item's closing records.
+/// What the done clock-out holds a shift with every box ticked for: its blocking evidence, else a
+/// ticked item's closing records; `None` when nothing is missing.
+fn done_hold(site: &Site) -> Option<String> {
+    evidence::hold(site).or_else(|| hold(site))
+}
+
+/// Whether a shift with every box ticked lacks what the done clock-out holds it for.
 #[must_use]
 pub fn done_shift_held(site: &Site) -> bool {
-    evidence::hold(site).is_some() || hold(site).is_some()
+    done_hold(site).is_some()
+}
+
+/// Whether the shift has no open box; not when its list cannot be read.
+fn no_open_box(site: &Site) -> bool {
+    site.path("punch-list")
+        .is_some_and(|p| punch_file::count(&p, ' ') == Some(0))
+}
+
+/// Whether the shift has no open box and nothing holds its clock-out.
+#[must_use]
+pub fn shift_done(site: &Site) -> bool {
+    no_open_box(site) && !done_shift_held(site)
+}
+
+/// What a session that takes over a shift is told when no box is open and something still holds the
+/// shift: what is missing and where it goes. `None` while there is an item to work, or nothing to
+/// write.
+#[must_use]
+pub fn left_to_write(site: &Site) -> Option<String> {
+    no_open_box(site).then(|| done_hold(site)).flatten()
 }
 
 /// The shift-log line for a done shift that quitting time ends with closing records missing. It
@@ -169,9 +194,7 @@ fn receipt_missing(site: &Site, item: &Item) -> Option<Missing> {
         return Some(Missing::Receipt { label, file });
     }
     let bytes = fs::read(&path).ok()?;
-    let written = String::from_utf8_lossy(&bytes);
-    let worker_wrote = model_lines(&written).lines().any(|l| !l.is_empty());
-    (!worker_wrote).then_some(Missing::ReceiptText { label, file })
+    (!is_written(&String::from_utf8_lossy(&bytes))).then_some(Missing::ReceiptText { label, file })
 }
 
 fn diagram_missing(site: &Site) -> Option<Missing> {

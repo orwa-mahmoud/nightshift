@@ -3,11 +3,19 @@
 
 use std::collections::HashSet;
 
-use crate::naming::slug;
+use crate::fence::Fences;
+use crate::naming::{is_device, short_name};
 
 /// How a shift's folder is named when the settings name no layout: by the name on its plan's
 /// title line, as `shifts/<name>/` and `archive/<name>/`.
 pub const DEFAULT_FOLDER_LAYOUT: &str = "name";
+
+/// Whether `id` is a shift's identity: a filing that could not learn one, and the index entry
+/// written from it, say so in its place.
+#[must_use]
+pub fn is_known_id(id: &str) -> bool {
+    !matches!(id, "" | "unknown" | "unavailable")
+}
 
 /// The folder layout a setting names, or the default when it names none or one there is not.
 #[must_use]
@@ -20,19 +28,15 @@ pub fn folder_layout(setting: &str) -> &str {
 }
 
 /// The first folder name a layout gives a shift, before any `-shift-N`: `shift-<id>`, the name's
-/// slug, `<date>-<slug>`, or the date for a shift with no name.
+/// slug, `<date>-<slug>`, or the date for a shift whose name can name no folder.
 #[must_use]
 pub fn named_base(layout: &str, date: &str, id: &str, name: &str) -> String {
-    if layout == "shift" && id != "unknown" {
+    if layout == "shift" && is_known_id(id) {
         return format!("shift-{id}");
     }
-    let s = if name.is_empty() {
-        String::new()
-    } else {
-        slug(name)
-    };
+    let s = short_name(name);
     match layout {
-        "name" if !s.is_empty() => s,
+        "name" if !s.is_empty() && !is_device(&s) => s,
         "date-name" if !s.is_empty() => format!("{date}-{s}"),
         _ => date.to_owned(),
     }
@@ -122,14 +126,11 @@ impl Relocation<'_> {
 /// The text with the target of every link replaced by what `repoint` gives for it, code spans and
 /// fenced blocks left as written.
 pub fn links(text: &str, mut repoint: impl FnMut(&str) -> String) -> String {
-    let mut fence = false;
     let mut out = String::new();
-    for line in text.split_terminator('\n') {
-        let lead = line.trim_start();
-        if lead.starts_with("```") || lead.starts_with("~~~") {
-            fence = !fence;
-            out.push_str(line);
-        } else if fence {
+    let lines: Vec<&str> = text.split_terminator('\n').collect();
+    let code = Fences::of(&lines);
+    for (at, &line) in lines.iter().enumerate() {
+        if code.covers(at) {
             out.push_str(line);
         } else if let Some(def) = reference(line) {
             for part in [def.0.as_str(), &repoint(def.1), def.2] {
@@ -319,7 +320,7 @@ pub fn normalize_path(path: &str) -> String {
 /// What a Filed pointer is labelled: the shift id in the shift layout, the folder's name otherwise.
 #[must_use]
 pub fn review_label(folder: &str, id: &str, layout: &str) -> String {
-    if layout == "shift" && !id.is_empty() && id != "unknown" {
+    if layout == "shift" && is_known_id(id) {
         id.to_owned()
     } else {
         folder.to_owned()
@@ -344,17 +345,13 @@ pub fn insert_items_text(filed: &str, add: &str) -> String {
 #[must_use]
 pub fn relative_links(text: &str) -> Vec<&str> {
     let mut out = Vec::new();
-    let mut fence = false;
-    for line in text.split_terminator('\n') {
-        let lead = line.trim_start();
-        if lead.starts_with("```") || lead.starts_with("~~~") {
-            fence = !fence;
+    let lines: Vec<&str> = text.split_terminator('\n').collect();
+    let code = Fences::of(&lines);
+    for (at, &line) in lines.iter().enumerate() {
+        if code.covers(at) {
             continue;
         }
-        if fence {
-            continue;
-        }
-        if let Some(target) = definition(lead) {
+        if let Some(target) = definition(line.trim_start()) {
             out.extend(link_path(target));
             continue;
         }
@@ -470,4 +467,20 @@ fn link_target_end(b: &[u8], i: usize) -> Option<usize> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{links, relative_links};
+
+    #[test]
+    fn a_link_quoted_in_a_code_block_is_text_whatever_the_block_holds() {
+        let text = "[a](one.md)\n````md\n```sh\nls\n```\n[quoted](lost.md)\n````\n[b](two.md)\n";
+        assert_eq!(relative_links(text), ["one.md", "two.md"]);
+        assert_eq!(
+            links(text, |to| format!("../{to}")),
+            text.replace("one.md", "../one.md")
+                .replace("two.md", "../two.md")
+        );
+    }
 }

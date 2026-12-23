@@ -8,15 +8,17 @@
 
 use nightshift_infra::handover::{self, HandedOver};
 use nightshift_infra::open_calls::Over;
-use nightshift_infra::{closing, hook_io, plan_room, pulse, punch_file, state_dir, turn};
+use nightshift_infra::{closing, hook_io, hosts, plan_room, pulse, punch_file, state_dir, turn};
 
 use super::{plan_room_exit_word, plan_room_left_context, Hook};
 
 /// The line each owner message carries while the room binds the conversation.
-fn reminder(site: &nightshift_infra::site::Site) -> String {
+fn reminder(host: &str, site: &nightshift_infra::site::Site) -> String {
     format!(
-        "nightshift: the plan room is open in this conversation. Explore, research and plan freely; write only the plan, into {}. Build nothing: no edits to the project and no commits. The owner leaves with /nightshift:plan-exit, or approves the plan and types /nightshift:start.",
-        plan_room::place_name(site)
+        "nightshift: the plan room is open in this conversation. Explore, research and plan freely; write only the plan, into {}. Build nothing: no edits to the project and no commits. The owner leaves with {}, or approves the plan and types {}.",
+        plan_room::place_name(site),
+        hosts::typed_skill(host, "plan-exit"),
+        hosts::typed_skill(host, "start")
     )
 }
 
@@ -110,7 +112,7 @@ fn keep_plan_room(hook: &Hook, site: &nightshift_infra::site::Site) {
         Hook::say(&hook_io::context(
             hook.host,
             "UserPromptSubmit",
-            &reminder(site),
+            &reminder(hook.host, site),
         ));
     }
 }

@@ -17,7 +17,8 @@
     "ended": "已完成",
     "not-armed": "未开始",
     "unfinished": "未完成",
-    "gone": "无人工作"
+    "gone": "无人工作",
+    "elsewhere": "在别处开始"
   },
   "item": {
     "open": "未完成",
@@ -28,6 +29,7 @@
   },
   "itemCount": "已完成 {{ticked}}/{{total}}",
   "notFiled": "尚未归档",
+  "notEnded": "还没有人结束它",
   "timeAndTokens": "工作 {{time}} · {{tokens}} 词元",
   "timeNoTokens": "工作 {{time}} · 未记录词元",
   "empty": "这个项目还没有班次。开始一个计划，它的班次就会出现在这里。",
@@ -39,14 +41,30 @@
     "log": "班次日志",
     "messages": "消息",
     "changes": "更改了什么",
+    "computer": "电脑占用",
     "gates": "门禁",
-    "settings": "设置"
+    "settings": "设置",
+    "logTab": "发现项和日志"
   },
   "changes": {
     "range": "{{branch}}，自 {{base}} 起",
     "none": "这个分支上没有更改。",
     "noBranch": "这个班次没有记录分支，所以没有可比较的内容。",
     "unreadable": "Git 无法读取 {{folder}} 中的分支 {{branch}}。请确认该文件夹是 Git 仓库，且分支仍然存在。"
+  },
+  "computer": {
+    "about": "这个班次占用的电脑资源：它的智能体、智能体启动的所有命令，以及班次自己的文件夹。电脑上的其他内容不计入。",
+    "now": "现在",
+    "highest": "最高，{{when}}",
+    "folders": "班次的文件夹及其工作树",
+    "insideSession": "部分智能体在同一个会话内工作。它们已计入数量，但各自的内存无法区分。",
+    "moment": "班次中的时间",
+    "stopped": "记录已关闭，不再添加新数据。",
+    "empty": {
+      "waiting": "首批数据会在一分钟内显示。",
+      "off": "这个班次的记录已关闭。",
+      "nothing": "没有记录这个班次占用了多少电脑资源。"
+    }
   },
   "from": {
     "owner": "你",
@@ -60,12 +78,14 @@
     "send": "发送",
     "openReceipt": "打开回执",
     "stopBody": "每个智能体做完手上的步骤后停止。未完成的条目保持不变，你可以在这里继续这个班次。",
+    "stopClosedBody": "已经没有未完成的条目。班次停止后，就可以归档。",
     "stopAgent": "停止这个智能体",
     "stopAgentTitle": "停止{{who}}？",
     "stopAgentBody": "只有这个智能体停止。班次和其他智能体继续工作，由协调者决定谁接手这个条目。",
     "stopTitle": "停止班次 {{title}}？",
     "stopsWith": "一起停止的有：{{agents}}。"
   },
+  "archived": "已归档",
   "filed": "归档于 {{date}}",
   "none": "无",
   "floor": {
@@ -90,8 +110,10 @@
     "onItem": "{{who}}：条目 {{number}}",
     "openAgent": "打开这个智能体的页面",
     "camera": "跟随动作",
-    "planBoard": "任务列表",
-    "parkingBoard": "搁置的决定",
+    "fullScreen": "全屏",
+    "exitFullScreen": "退出全屏",
+    "planBoard": "条目",
+    "parkingBoard": "决定",
     "noAgentPage": "记录里还没有这个智能体的页面。",
     "kinds": {
       "start": "班次开始",
@@ -135,7 +157,7 @@
     "lastRecord": "最近记录 {{time}}",
     "noRecord": "还没有记录",
     "failedExit": "以失败结束",
-    "decision": "决定 {{id}}",
+    "decision": "记录已不存在的决定",
     "left": {
       "out-of-usage": "用量已用完",
       "signed-out": "登录已失效",
@@ -180,10 +202,16 @@
         "stale": "评委 {{judge}} 投票后候选方案有变动，需要重新投票。",
         "invalid": "评委 {{judge}} 的选票无效。",
         "choice": "评委 {{judge}} 投给候选方案 {{candidate}}。",
-        "ranking": "评委 {{judge}} 的排序：{{candidates}}。",
-        "recommends": "评委 {{judge}} 推荐候选方案 {{candidate}}。",
-        "leftOut": "协调者不等评委 {{judge}}，继续进行。"
+        "ranking": "评委 {{judge}} 的排序：{{candidates}}。"
       },
+      "advice": {
+        "none": "评委 {{judge}} 尚未推荐候选方案。",
+        "sealed": "评委 {{judge}} 已作出推荐。全部候选方案展示后才公开推荐。",
+        "stale": "评委 {{judge}} 推荐后候选方案有变动，需要重新推荐。",
+        "invalid": "评委 {{judge}} 的推荐无效。",
+        "choice": "评委 {{judge}} 推荐候选方案 {{candidate}}。"
+      },
+      "leftOut": "协调者不等评委 {{judge}}，继续进行。",
       "total": "第 {{round}} 轮，候选方案 {{candidate}}，票数：{{votes}}。",
       "eliminated": "候选方案 {{candidate}} 在第 {{round}} 轮后被淘汰。",
       "transfer": "评委 {{judge}} 的票转给候选方案 {{candidate}}。",
@@ -211,11 +239,20 @@
       "noWinner": "没有选出候选方案。",
       "voteDiffers": "投票曾倾向于候选方案 {{candidate}}。",
       "standing": {
-        "none": "未投票",
-        "sealed": "已投票",
-        "stale": "需要重新投票",
-        "invalid": "无效",
-        "leftOut": "未参与"
+        "ballot": {
+          "none": "未投票",
+          "sealed": "已投票",
+          "stale": "需要重新投票",
+          "invalid": "无效",
+          "leftOut": "未参与"
+        },
+        "advice": {
+          "none": "未推荐",
+          "sealed": "已推荐",
+          "stale": "需要重新推荐",
+          "invalid": "无效",
+          "leftOut": "未参与"
+        }
       },
       "withdrawn": "已退出：{{candidates}}。"
     },
@@ -250,8 +287,9 @@
       "presented": "已展示",
       "revised": "已修订",
       "withdrawn": "退出竞赛",
-      "withoutJudge": "不等投票继续",
+      "withoutJudge": "不等这位评委，继续进行",
       "ballot": "已投票",
+      "advice": "已推荐候选方案",
       "recommended": "推荐",
       "verdict": "最终裁定"
     }
@@ -259,6 +297,7 @@
   "hero": {
     "items": "条目",
     "allDone": "全部完成",
+    "noItems": "没有条目",
     "toGo": "还剩 {{count}} 个",
     "ticked": "已完成 {{ticked}} / {{total}}",
     "rest": "已停止 {{stopped}} · 未完成 {{open}}",
@@ -271,12 +310,12 @@
     "out": "输出 {{amount}}",
     "coordinator": "协调者",
     "notStarted": "尚未开始",
+    "noTime": "未记录",
     "noAgent": "还没有智能体处理过它。",
+    "noAgentRecorded": "没有智能体的工作记录。",
     "startToFinish": "从开始到结束"
   },
   "meta": {
-    "crew": "协调者：{{coordinator}}",
-    "agents": "其他智能体：{{hosts}}",
     "decisions_other": "已回答 {{answered}}/{{count}} 个决定",
     "branch": "分支",
     "branchDefault": "默认名称",
@@ -290,6 +329,7 @@
   "noDecisions": "本班次没有搁置任何决定。",
   "decisionMissing": "找不到这个决定的记录。它可能已被移动或删除。",
   "noMoments": "还没有记录任何时刻。",
+  "noItems": "这个班次的清单中没有条目。",
   "modelNotRecorded": "未记录模型",
   "receipt": {
     "when": "时间",
@@ -308,7 +348,7 @@
     "parts": {
       "summary": "做法与结果",
       "gates": "门禁结果",
-      "sessions": "会话",
+      "sessions": "时间和词元",
       "ran": "运行了什么",
       "criteria": "完成标准"
     },
@@ -320,7 +360,7 @@
       "missing": "缺失"
     },
     "ran": {
-      "note": "根据智能体所在应用报告的命令记录。命令正常结束并不能证明每个测试都已通过。",
+      "note": "这些是智能体自己报告运行过的命令。命令正常结束并不能证明每个测试都已通过。",
       "outcomes": {
         "passed": "通过",
         "failed": "失败",
@@ -339,7 +379,8 @@
       "hideOutput": "隐藏输出",
       "loading": "正在读取输出…",
       "unavailable": "输出不可用：运行它的会话不在这台电脑上，或已不再保留输出。",
-      "cutByHost": "智能体所在的应用只保留了部分输出。",
+      "unread": "无法读取输出。请稍后重试。",
+      "cutByHost": "智能体只保留了部分输出。",
       "more": "显示更多",
       "shown": "{{shown}} / {{total}} 个字符",
       "discrepancy": "回执与实际记录不符：{{command}} 最近一次的结果是“{{outcome}}”。"
@@ -357,7 +398,14 @@
       "interrupted": "被中断",
       "limit": "因用量限制停止",
       "ended": "已结束"
-    }
+    },
+    "morning": "晨间报告",
+    "pages": {
+      "architecture": "组成部分图",
+      "previous-report": "较早的报告",
+      "shift-map": "班次改动的文件"
+    },
+    "none": "以下部分没有内容：{{sections}}"
   },
   "checks": {
     "results": {
@@ -397,12 +445,12 @@
     "first": "优先审阅",
     "recordedOrder": "班次自己的顺序",
     "suggestedOrder": "建议的顺序",
-    "nothingYet": "还没有可读的回执。",
     "kinds": {
       "failed": "失败",
       "needs-decision": "需要决定",
       "unverified": "未验证",
-      "finished": "已完成"
+      "finished": "已完成",
+      "unasked": "按要求未检查"
     },
     "showItems": "查看条目",
     "showDecisions": "查看决定",
@@ -412,7 +460,8 @@
       "stopped": "在完成之前被停止。",
       "failed": "以下检查失败：",
       "noReceipt": "它没有回执，因此无从得知是如何检查的。",
-      "unverified": "未检查的内容："
+      "unverified": "未检查的内容：",
+      "unasked": "没有要求做检查。"
     }
   },
   "log": {
@@ -431,12 +480,12 @@
     "sendBackConfirm": "确认退回",
     "cancel": "取消",
     "acceptedBy": "{{who}} 于 {{when}} 接受。",
-    "sentBackBy": "{{who}} 于 {{when}} 退回：{{reason}} 返工项 {{revision}} 已放入{{to}}。",
+    "sentBackBy": "{{who}} 于 {{when}} 退回：{{reason}} 返工项已放入{{to}}。",
     "reason": "退回原因",
     "reasonHint": "返工项会把这一点作为新增的完成条件。已完成的回执保持不变。",
     "where": "返工项放到哪里",
     "places": {
-      "next": "下一个班次的最前面",
+      "next": "项目的草稿，留给以后的班次",
       "plan": "某个计划",
       "now": "正在运行的班次"
     },
@@ -471,10 +520,20 @@
       "reviewed": "已审阅 {{count}}",
       "sentBack": "已退回 {{count}}",
       "waiting": "等待审阅 {{count}}"
+    },
+    "went": {
+      "next": "项目的草稿，留给以后的班次",
+      "plan": "计划 {{plan}}",
+      "now": "当时正在运行的班次"
+    },
+    "lacks": {
+      "reason": "请先写明退回原因。",
+      "plan": "请先选择计划，或为新计划命名。"
     }
   },
   "competition": {
     "title": "竞赛",
+    "itemGone": "已不在列表中的条目",
     "asked": "{{count}} 个候选方案，{{pace}}。{{strategy}}，评委：{{judge}}。",
     "askedPlain": "{{count}} 个候选方案，{{pace}}。评委：{{judge}}。",
     "pace": {
@@ -485,7 +544,8 @@
     "judge": {
       "person": "你",
       "coordinator": "协调者",
-      "personAfter": "你（在 {{others}} 之后）"
+      "personAfter": "你（在 {{others}} 之后）",
+      "vote": "投票"
     },
     "candidate": "候选方案 {{number}}",
     "judgeNumber": "评委 {{number}}",
@@ -528,19 +588,24 @@
       "majority": "多数投票",
       "ranked": "排序投票"
     },
-    "votes": "投票和轮次"
+    "votes": "投票和轮次",
+    "advice": "评委的推荐",
+    "lacks": {
+      "take": "请先选择要采用的候选方案。",
+      "why": "请先写明原因。"
+    }
   },
   "waitingChanges": {
     "title": "有智能体请求更改",
     "extend": "将这个班次的结束时间推迟 {{length}}",
     "until": "让这个班次运行到 {{when}}",
     "set": {
-      "shift": "仅在这个班次中将规则 {{rule}} 设为 {{value}}",
-      "project": "在整个项目中将规则 {{rule}} 设为 {{value}}"
+      "shift": "仅在这个班次中将“{{rule}}”设为“{{value}}”",
+      "project": "在整个项目中将“{{rule}}”设为“{{value}}”"
     },
     "unset": {
-      "shift": "仅在这个班次中移除规则 {{rule}} 的值",
-      "project": "在整个项目中移除规则 {{rule}} 的值"
+      "shift": "仅在这个班次中移除“{{rule}}”的值",
+      "project": "在整个项目中移除“{{rule}}”的值"
     },
     "accept": "接受",
     "decline": "拒绝",
@@ -563,7 +628,14 @@
       "judge_other": "{{count}} 个评委"
     },
     "title": "正在工作",
-    "nobody": "此刻没有人在工作。"
+    "nobody": "此刻没有人在工作。",
+    "subagents_other": "另有 {{count}} 个子智能体",
+    "itemUnknown": "尚未记录每个子智能体在处理哪个条目。"
+  },
+  "elsewhereCard": {
+    "by": "{{who}} 在此项目的另一份副本中开始了这个班次，它只在那里继续。此页显示的是你上次拉取时共享的内容。",
+    "unnamed": "这个班次是在此项目的另一份副本中开始的，它只在那里继续。此页显示的是你上次拉取时共享的内容。",
+    "instead": "要处理它留下的未完成内容，请为此写一份你自己的计划。"
   },
   "pause": {
     "why": {
@@ -583,14 +655,23 @@
     "start": "开始班次",
     "agent": "继续它的智能体",
     "startAgent": "执行班次的智能体",
-    "sameAgent": "原来的智能体",
+    "sameAgent": "它自己的协调者",
+    "sameAgentHint": "它自己的协调者是班次列表中指定的那个；如果没有指定，就是之前处理它的智能体。",
     "chosenAgent": "开始时选定的智能体",
     "trustAndResume": "信任该文件夹并继续"
+  },
+  "evidenceMissing": {
+    "title": "缺少证据",
+    "items": "这些条目已完成，但计划要求的证据不在：",
+    "resume": "继续这个班次，智能体会补上证据；也可以按现状归档。",
+    "archive": "这个班次已经结束，不会再有人补上证据。你可以按现状归档。",
+    "count": "缺少证据的条目：{{number}}"
   },
   "goneCard": {
     "why": "班次本应在运行，但它的协调者已经不在：可能崩溃了，也可能会话被关闭。已完成的条目和回执都还在。",
     "next": "班次的看守会自动恢复它。要自己继续，请先停止班次，再点继续。",
-    "unwatched": "这个班次没有看守，因此不会自动恢复。要继续，请先停止班次，再点继续。"
+    "unwatched": "这个班次没有看守，因此不会自动恢复。要继续，请先停止班次，再点继续。",
+    "closed": "已经没有未完成的条目，因此没有什么要继续的。请在“归档”下停止班次，然后就可以归档。"
   },
   "pauses": {
     "title": "暂停记录",
@@ -625,7 +706,7 @@
     "retry": "开启看守",
     "why": "原因：{{reason}}",
     "started": "班次已开始，智能体正在工作。",
-    "openShifts": "打开班次"
+    "openShift": "打开该班次"
   },
   "archiving": {
     "label": "归档",
@@ -633,7 +714,8 @@
     "titleMany": "归档所选班次（{{number}}）？",
     "aboutPaused": "你也可以不再继续，直接把这个班次归档。其中的内容不会丢失。",
     "aboutFinished": "这个班次已完成。归档会把它连同全部记录移到归档。",
-    "atWork": "它正在工作。先停止它，才能归档。",
+    "unended": "已经没有未完成的条目，但还没有人结束这个班次。停止它之后，就可以在这里归档。",
+    "stillAtWork": "仍在处理它的有：{{agents}}。",
     "before": "移到归档之前，仍未完成的内容会转交给项目：",
     "beforeMany": "移到归档之前，仍未完成的内容会转交给项目：",
     "items": "未完成条目（{{number}}）各自变成一份草稿。",
@@ -670,7 +752,10 @@
     },
     "hours": "要增加的小时数",
     "time": "新的截止时间",
-    "later": "请选择晚于当前截止时间的时间。"
+    "later": "请选择晚于当前截止时间的时间。",
+    "ends": "班次将改为在 {{when}} 结束。",
+    "wholeHours": "请输入要增加的整小时数，至少为 1。",
+    "gone": "{{when}} 已经过去。请选择一个尚未到来的时间。"
   },
   "broughtBack": {
     "title": "正在后台工作",
@@ -679,9 +764,10 @@
   },
   "reset": {
     "label": "重置",
-    "damaged": "它的运行状态已损坏",
+    "damaged": "它记录谁在工作的文件已损坏",
     "about": "Nightshift 无法判断谁在处理它，或无法完成停止，所以它既不能继续也不能结束。",
     "title": "重置这个班次？",
-    "body": "它会停止，截止时间和临时标记会被删除。事项、回执、决定和工作都会保留，再次启动会从原处继续。"
-  }
+    "body": "它会停止并失去截止时间。条目、回执、决定和工作都会保留，再次启动会从原处继续。"
+  },
+  "openPlans": "打开计划"
 }

@@ -21,3 +21,9 @@
   composes: glass;
   background: var(--surface-solid);
 }
+
+/* Words in a language of their own, set in their own direction: the box is as wide as they are, so it stays on the side the page is read from and the dots of a cut line stay inside it. */
+.ownWords {
+  width: fit-content;
+  max-width: 100%;
+}

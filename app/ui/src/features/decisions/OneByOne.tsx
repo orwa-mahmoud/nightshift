@@ -1,53 +1,22 @@
 import { NAMESPACES } from "@core/constants";
-import { Anchor, Badge, Button, Group, Paper, Progress, Stack, Text, Title } from "@mantine/core";
+import { Button, Group, Paper, Progress, Stack, Text, Title } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
-import { decisionKey, NEW_ANSWER, type ProjectDecision, STATE_COLOURS } from "@shared/decisions/answer";
+import { decisionKey, type ProjectDecision, startFields, STATE_COLOURS } from "@shared/decisions/answer";
 import { DecisionView, decisionTitle } from "@shared/decisions/DecisionView";
-import { type WentTo, wentTo } from "@shared/decisions/went-to";
 import { type RecordEntry, RecordReader } from "@shared/records/RecordReader";
 import { StateView } from "@shared/ui/StateView";
-import { IconCheck, IconClockPause } from "@tabler/icons-react";
+import { IconClockPause } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { WALK_ACTIONS } from "./DecisionActions";
-import classes from "./one-by-one.module.css";
 import { decisionsPath, ONE_BY_ONE } from "./paths";
 import type { useDecisionsOf } from "./queries";
+import { Came, Saved } from "./Saved";
 import { outcomesOf } from "./told";
-import { formOf, keepWalk, leftIn, movedTo, queueOf, useWalk, type Walk } from "./walk";
+import { keepWalk, leftIn, movedTo, queueOf, useWalk, type Walk } from "./walk";
 
 const PERCENT = 100;
-
-/** A decision's state and name, with the plan or the draft that took it up. */
-const Came = ({ decision, to }: Readonly<{ decision: ProjectDecision; to: WentTo | null }>) => {
-  const { t } = useTranslation(NAMESPACES.decisions);
-  const title = decisionTitle(decision);
-  return (
-    <Group gap="xs" wrap="nowrap" align="flex-start" className={classes.came}>
-      <Badge variant="light" color={STATE_COLOURS[decision.state]} style={{ flex: "none" }}>
-        {t(`state.${decision.state}`)}
-      </Badge>
-      <Stack gap={0} miw={0}>
-        {to?.title !== title && (
-          <Text size="sm" lineClamp={2}>
-            <bdi>{title}</bdi>
-          </Text>
-        )}
-        {to !== null && (
-          <Anchor component={Link} to={to.link} size="sm">
-            <bdi>{to.title}</bdi>
-          </Anchor>
-        )}
-        {to === null && decision.answer !== "" && (
-          <Text size="xs" c="dimmed" lineClamp={2}>
-            <bdi>{decision.answer}</bdi>
-          </Text>
-        )}
-      </Stack>
-    </Group>
-  );
-};
 
 const Part = ({ title, children }: Readonly<{ title: string; children: ReactNode }>) => (
   <Stack gap="xs">
@@ -129,14 +98,7 @@ const Above = ({ walk, decisions }: Readonly<{ walk: Walk; decisions: readonly P
         </Group>
       )}
       <div aria-live="polite">
-        {last !== undefined && (
-          <Paper key={walk.last} className={classes.saved} px="md" py="xs" radius="md" data-testid="one-by-one-saved">
-            <Group gap="xs" wrap="nowrap" align="flex-start">
-              <IconCheck size={18} className={classes.tick} aria-hidden />
-              <Came decision={last} to={wentTo(last)} />
-            </Group>
-          </Paper>
-        )}
+        {last !== undefined && <Saved key={walk.last} decision={last} />}
       </div>
       {later.problem !== null && <StateView state={{ kind: "failed", message: later.problem }} />}
     </Stack>
@@ -177,7 +139,7 @@ export const OneByOne = ({ projectId, found }: Readonly<{ projectId: string; fou
         key,
         title: decisionTitle(decision),
         filePath: null,
-        render: () => <DecisionView decision={decision} onAnswered={() => undefined} form={{ fields: mine === null ? NEW_ANSWER : formOf(mine, key), onChange: (fields) => { if (mine !== null) keepWalk({ ...mine, forms: { ...mine.forms, [key]: fields } }); } }} />,
+        render: () => <DecisionView decision={decision} onAnswered={() => undefined} form={{ fields: mine?.forms[key] ?? startFields(decision), onChange: (fields) => { if (mine !== null) keepWalk({ ...mine, forms: { ...mine.forms, [key]: fields } }); } }} />,
       };
     }),
     { key: SUMMARY, title: t("walk.title"), filePath: null, render: end },

@@ -23,7 +23,7 @@ use nightshift_application::host_registry::{self, Capabilities, EffortSupport};
 use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::chat::{Answer, Purpose};
-use nightshift_infra::host_adapter::HostAdapter;
+use nightshift_infra::host_adapter::{HostAdapter, Places};
 use nightshift_infra::hosts::{self, Registration};
 use nightshift_infra::installs::{self, Integration};
 use nightshift_infra::site::Site;
@@ -56,6 +56,18 @@ impl HostAdapter for ProbeAdapter {
     fn name(&self) -> &'static str {
         PROBE
     }
+    fn install_places(&self, home: &Path) -> Places {
+        probe_places(home, PROBE)
+    }
+}
+
+/// The one folder the probe host `name` installs a plugin into.
+fn probe_places(home: &Path, name: &str) -> Places {
+    let base = hosts::field(name, "PLUGIN_DIR").expect("its plugin folder");
+    Places {
+        candidates: vec![home.join(base).join("nightshift")],
+        ..Places::default()
+    }
 }
 
 /// A second host of these tests alone, so a conversation can sit on another host than the probe.
@@ -70,6 +82,7 @@ NS_HOST_KEY_ENV='PROBE_TWO_API_KEY'
 NS_HOST_PROVIDER='Probe Labs'
 NS_HOST_CHAT_EFFORT='native'
 NS_HOST_CHAT_FILES='path'
+NS_HOST_CHAT_SKILLS=1
 NS_HOST_PLUGIN_DIR='.probe-two/plugins'
 NS_HOST_MANIFEST_DIR='.probe-two-plugin'
 ";
@@ -79,6 +92,9 @@ struct ProbeTwoAdapter;
 impl HostAdapter for ProbeTwoAdapter {
     fn name(&self) -> &'static str {
         PROBE_TWO
+    }
+    fn install_places(&self, home: &Path) -> Places {
+        probe_places(home, PROBE_TWO)
     }
 }
 
@@ -463,6 +479,14 @@ fn flag_value(args: &[String], flag: &str) -> Option<String> {
         .and_then(|at| args.get(at + 1).cloned())
 }
 
+/// What starts a schedule's prompt over `computer`, with the person's skills kept there.
+fn prompts(chat: &Arc<Chat>, computer: &Computer) -> ChatPrompts {
+    ChatPrompts {
+        chat: Arc::clone(chat),
+        skills: Skills::new(computer.root.join("app")),
+    }
+}
+
 /// A schedule as the app reads its record back.
 fn schedule(kind: &str, extra: &str) -> nightshift_domain::scheduled::Schedule {
     let body = if kind == "plan" {
@@ -523,7 +547,7 @@ fn every_registered_host_does_what_it_offers_and_refuses_the_rest() {
         );
         let plan = Wanted {
             id: "ab12".into(),
-            plan: true,
+            plan: Some("night".into()),
             host: Some(host.to_owned()),
             ..Wanted::default()
         };
@@ -620,15 +644,12 @@ fn a_host_registered_alone_works_for_what_it_registered_and_nothing_else_breaks(
     );
     let plan = Wanted {
         id: "ab12".into(),
-        plan: true,
+        plan: Some("night".into()),
         host: Some(PROBE.into()),
         ..Wanted::default()
     };
     assert!(schedules::check(&plan).is_err());
-    let prompt = Wanted {
-        plan: false,
-        ..plan
-    };
+    let prompt = Wanted { plan: None, ..plan };
     assert_eq!(
         schedules::check(&prompt).expect("a prompt runs on it").host,
         PROBE
@@ -847,7 +868,7 @@ fn a_scheduled_prompt_refuses_what_its_agent_asks_instead_of_waiting() {
     computer.install_all();
     let (spawner, _started) = recording_spawner();
     let chat = chat_with(spawner, &computer);
-    let shift = ChatPrompts(Arc::clone(&chat))
+    let shift = prompts(&chat, &computer)
         .start_prompt(&schedule("prompt", "host: claude\n"))
         .expect("the prompt starts");
     // No one is there to answer: the ask comes back refused at once, with what to do instead.
@@ -889,7 +910,7 @@ fn a_scheduled_prompt_works_in_its_project_as_a_conversation_of_its_own() {
     let chat = chat_with(spawner, &computer);
     let mut record = schedule("prompt", "host: claude\n");
     record.project_path = Some(path.clone());
-    let session = ChatPrompts(Arc::clone(&chat))
+    let session = prompts(&chat, &computer)
         .start_prompt(&record)
         .expect("the prompt starts");
     let kept = chat.session(&session.session_id).expect("it is kept");
@@ -900,10 +921,43 @@ fn a_scheduled_prompt_works_in_its_project_as_a_conversation_of_its_own() {
     // With no shift at all it starts the same.
     std::fs::remove_dir_all(std::path::Path::new(&path).join(".nightshift/shifts"))
         .expect("the shift is gone");
-    let session = ChatPrompts(Arc::clone(&chat))
+    let session = prompts(&chat, &computer)
         .start_prompt(&record)
         .expect("the prompt starts without a shift");
     (session.stop)();
+}
+
+#[test]
+fn a_scheduled_prompt_is_told_where_a_skill_of_the_persons_library_is() {
+    let computer = Computer::new("schedule-skill");
+    computer.install_all();
+    let (chat, _councils, _characters, skills) = skills_on(&computer);
+    skills
+        .create(&json!({
+            "key": "weekly-report",
+            "description": "Write the report.",
+            "instructions": "Start with the numbers.",
+        }))
+        .expect("the skill is made");
+    let asked = |skill: &str| {
+        let session = prompts(&chat, &computer)
+            .start_prompt(&schedule(
+                "prompt",
+                &format!("host: {PROBE}\nskill: {skill}\n"),
+            ))
+            .expect("the prompt starts");
+        let (_, message) = received(&session.session_id)
+            .into_iter()
+            .next()
+            .expect("the agent is sent the prompt");
+        (session.stop)();
+        message
+    };
+    let library = asked("weekly-report");
+    assert!(library.contains("weekly-report/SKILL.md"), "{library}");
+    // One the library does not hold may be the agent's own: it is named, with no file.
+    let own = asked("organize-history");
+    assert!(own.contains("Follow the organize-history skill."), "{own}");
 }
 
 #[test]
@@ -913,7 +967,7 @@ fn a_schedule_keeps_the_effort_it_was_saved_with_through_a_prompt_and_a_plan() {
     let launched = |record: &nightshift_domain::scheduled::Schedule| {
         let (spawner, started) = recording_spawner();
         let chat = chat_with(spawner, &computer);
-        let shift = ChatPrompts(Arc::clone(&chat))
+        let shift = prompts(&chat, &computer)
             .start_prompt(record)
             .expect("the prompt starts");
         (shift.stop)();
@@ -1025,7 +1079,8 @@ fn a_schedule_that_names_no_agent_runs_on_the_configured_default_or_the_agent_in
     computer.cli("agent", &[("--version", "echo '2026.12.10'")]);
     let unnamed = |plan: bool, effort: Option<&str>| Wanted {
         id: "ab12".into(),
-        plan,
+        plan: plan.then(|| "night".to_owned()),
+        project: None,
         host: None,
         model: None,
         effort: effort.map(str::to_owned),
@@ -1050,6 +1105,9 @@ fn a_schedule_that_names_no_agent_runs_on_the_configured_default_or_the_agent_in
     let seat = schedules::seat_of(&unnamed(true, Some("high"))).expect("the default");
     assert_eq!(seat.text(), "codex/api-key model gpt-listed effort high");
     assert!(agents::set_schedule_default(Some("nobody")).is_err());
+    let refused = agents::set_schedule_default(Some("codex/elsewhere")).expect_err("no such one");
+    let why = format!("{refused:?}");
+    assert!(why.contains("sign-in") && why.contains("api-key"), "{why}");
 
     // With nothing configured and no agent installed, the shift says what to do.
     agents::set_schedule_default(None).expect("cleared");
@@ -1100,23 +1158,12 @@ fn each_host_reports_its_cli_its_runtime_and_its_hooks_on_their_own() {
     );
     // A copy in Cursor's cache says nothing about whether Cursor runs its hooks.
     assert_eq!(cursor["hooks"], json!("unknown"));
-    // A hook this version answered in a project on the person's list says Cursor runs them.
-    let project = home.join("project");
-    std::fs::create_dir_all(project.join(".nightshift/runtime")).expect("a project");
-    std::fs::write(project.join(".nightshift/state-version"), "4\n").expect("its layout");
-    std::fs::create_dir_all(home.join(".config/nightshift")).expect("the list's folder");
-    std::fs::write(
-        home.join(".config/nightshift/projects.md"),
-        format!("{}\n", project.display()),
-    )
-    .expect("the list");
+    // A hook this version answered, in whatever folder, says Cursor runs them.
+    std::fs::create_dir_all(home.join(".config/nightshift")).expect("the person's folder");
     let ran = |version: &str| {
         std::fs::write(
-            project.join(".nightshift/runtime/hook-copies"),
-            format!(
-                "1797000000\tcursor\ts1\t{}\t{version}\n",
-                cursor_copy.display()
-            ),
+            home.join(".config/nightshift/hooks-seen"),
+            format!("cursor\t{version}\n"),
         )
         .expect("a hook ran");
     };
@@ -1669,6 +1716,33 @@ fn probe_session(chat: &Chat) -> String {
 }
 
 #[test]
+fn an_agent_whose_conversations_load_no_skills_is_told_where_they_are() {
+    let computer = Computer::new("skills-told");
+    computer.install_all();
+    for (host, manifest) in [(PROBE, ".probe-plugin"), (PROBE_TWO, ".probe-two-plugin")] {
+        let copy = &probe_places(&computer.home(), host).candidates[0];
+        Computer::plugin_copy(copy, manifest, Pieces::Whole);
+    }
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let told = |host: &str| {
+        let seat = Seat::parse(host).expect("a seat");
+        let session = chat
+            .start(&seat, Purpose::Assistant, None)
+            .expect("a session");
+        chat.say(&session.id, "Run Setup in it.").expect("sent");
+        let launches = PROBE_LAUNCHES.lock().unwrap();
+        let launch = launches.iter().find(|l| l.mcp_url.contains(&session.id));
+        launch.expect("it was launched").instructions.clone()
+    };
+    let skills = installs::current(PROBE).expect("the copy").join("skills");
+    let words = told(PROBE);
+    assert!(words.contains(&skills.display().to_string()), "{words}");
+    let words = told(PROBE_TWO);
+    assert!(!words.contains("SKILL.md"), "{words}");
+}
+
+#[test]
 fn messages_written_during_a_turn_go_one_a_turn_in_order_and_an_edit_goes_edited() {
     use nightshift_application::app::chat::line::LineChange;
     let computer = Computer::new("line-order");
@@ -1839,6 +1913,50 @@ fn send_now_goes_into_a_running_turn_where_the_agent_takes_it_and_next_where_it_
     assert_eq!(said, ["one", "stop, do this instead"]);
 }
 
+/// An app that is gone, as the store names one.
+const GONE_APP: &str = "999999 Thu Jan  1 00:00:00 1970";
+
+/// Name `app` as the one that holds every turn this process holds, as if it had run them.
+fn run_by(app_folder: &std::path::Path, app: &str) {
+    use nightshift_infra::{agent_process::this_app, app_store::AppStore};
+    let store = AppStore::open(app_folder).expect("the store opens");
+    for (id, holder) in store.held_turns().expect("the turns read") {
+        if holder == this_app() {
+            assert!(store.end_turn(&id, &holder, None).expect("it is let go"));
+            assert!(store.take_turn(&id, app).expect("it is taken"));
+        }
+    }
+}
+
+/// A process that runs until it is ended, and its name as a record gives it.
+fn another_process() -> (std::process::Child, String) {
+    let other = std::process::Command::new("sleep")
+        .arg("60")
+        .spawn()
+        .expect("another process");
+    let pid = other.id().to_string();
+    let named = format!("{pid} {}", nightshift_infra::process::start_time(&pid));
+    (other, named)
+}
+
+/// An agent the app that is gone started, still at work.
+fn agent_left_at_work(app_folder: &std::path::Path) -> std::process::Child {
+    let (agent, named) = another_process();
+    let roll = app_folder.join("agents");
+    std::fs::create_dir_all(&roll).expect("the roll");
+    let record = roll.join(agent.id().to_string());
+    std::fs::write(record, format!("{named}\n{GONE_APP}\n")).expect("the agent is on it");
+    agent
+}
+
+/// An app on this computer's store, with the conversations it finds there.
+fn opened(computer: &Computer) -> Arc<Chat> {
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, computer);
+    chat.load().expect("the sessions load");
+    chat
+}
+
 /// The app's store as a stop in the middle of handing messages over leaves it: of a session's
 /// first three waiting messages, one the conversation never took, one it took with nothing
 /// after, and one the agent answered.
@@ -1903,6 +2021,7 @@ fn a_restart_keeps_the_line_and_never_resends_a_message_it_cannot_vouch_for() {
     // one the conversation never took, one it took with nothing after, one the agent answered.
     drop(chat);
     stopped_while_handing_over(&computer, &id);
+    run_by(&computer.root.join("app"), GONE_APP);
 
     let (again_spawner, _) = recording_spawner();
     let again = chat_with(again_spawner, &computer);
@@ -1963,6 +2082,303 @@ fn a_restart_keeps_the_line_and_never_resends_a_message_it_cannot_vouch_for() {
     assert_eq!(waiting(&again, &id), []);
 }
 
+/// A command an agent of the conversation began and has not finished.
+fn begins_a_command(id: &str) {
+    use nightshift_domain::chat::Event;
+    let agent = Arc::clone(hooks_of(id).last().expect("its agent"));
+    (agent.host_session)("host-1".into());
+    (agent.event)(Event::ToolCall {
+        id: "call-1".into(),
+        name: "Bash".into(),
+        input: json!({ "command": "sleep 60" }),
+    });
+}
+
+/// A conversation's events as [`kept`] gives them.
+fn events<const N: usize>(all: [(i64, &str); N]) -> Vec<(i64, String)> {
+    all.map(|(turn, kind)| (turn, kind.to_owned())).to_vec()
+}
+
+/// Waits until the conversation holds just these events, which another app or its end brings.
+fn comes_to_hold(chat: &Chat, id: &str, expected: &[(i64, String)]) {
+    for _ in 0..100 {
+        if kept(chat, id) == expected {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert_eq!(kept(chat, id), expected);
+}
+
+#[test]
+fn a_reply_the_app_ended_in_the_middle_of_is_closed_once_when_it_opens_again() {
+    let computer = Computer::new("left-open");
+    computer.install_all();
+    let chat = opened(&computer);
+    let id = probe_session(&chat);
+    chat.say(&id, "Build it.").expect("it is sent");
+    begins_a_command(&id);
+    let whole = probe_session(&chat);
+    chat.say(&whole, "one").expect("it is sent");
+    turn_ends(&hooks_of(&whole)[0]);
+    drop(chat);
+    run_by(&computer.root.join("app"), GONE_APP);
+
+    for _ in 0..2 {
+        let again = opened(&computer);
+        let closed = events([(1, "message"), (1, "tool-call"), (1, "interrupted")]);
+        assert_eq!(kept(&again, &id), closed);
+        assert_eq!(
+            kept(&again, &whole),
+            events([(1, "message"), (1, "turn-end")])
+        );
+    }
+    // The next agent is told what it was asked when it was stopped.
+    let again = opened(&computer);
+    again.say(&id, "Go on.").expect("it is sent");
+    let handed = received(&id).last().expect("a message").1.clone();
+    assert!(handed.contains("Build it."), "{handed}");
+    assert!(handed.ends_with("Go on."), "{handed}");
+}
+
+/// One event of the person's or the agent's as the store keeps it.
+fn stored_event(seq: i64, turn: i64, event: &Value) -> nightshift_infra::app_store::KeptEvent {
+    nightshift_infra::app_store::KeptEvent {
+        seq,
+        turn,
+        at: "2026-12-13T02:00:00Z".into(),
+        json: event.to_string(),
+    }
+}
+
+#[test]
+fn a_turn_another_app_is_in_the_middle_of_is_followed_and_not_closed() {
+    use nightshift_application::app::chat::line::{LineChange, Went};
+    use nightshift_infra::app_store::{AppStore, Line};
+    let computer = Computer::new("left-elsewhere");
+    computer.install_all();
+    let first = opened(&computer);
+    let id = probe_session(&first);
+    first.say(&id, "one").expect("it is sent");
+    begins_a_command(&id);
+    let (mut other, named) = another_process();
+    run_by(&computer.root.join("app"), &named);
+
+    let beside = opened(&computer);
+    assert_eq!(kept(&beside, &id), kept(&first, &id));
+    // A message written in this app waits for the turn, and the app that runs it sends it.
+    assert!(beside.say(&id, "two").expect("it waits"));
+    assert!(matches!(
+        beside.send(&id, "at once"),
+        Err(ChatError::Answering)
+    ));
+    let line = beside.line(&id).expect("the line reads");
+    let (line, went) = beside
+        .change_line(
+            &id,
+            LineChange::SendNow {
+                id: line.messages[0].id.clone(),
+            },
+            Some(line.revision),
+        )
+        .expect("it stays in the line");
+    assert_eq!(went, Some(Went::Next));
+    let store = AppStore::open(&computer.root.join("app")).expect("the store opens");
+    let (seq, _) = store.last_event(&id).expect("its last event");
+    let end = json!({ "kind": "turn-end", "isError": false });
+    assert!(store
+        .end_turn(&id, &named, Some(&stored_event(seq + 1, 1, &end)))
+        .expect("the turn ends"));
+    assert!(store.take_turn(&id, &named).expect("the next begins"));
+    let emptied = Line {
+        messages: Vec::new(),
+        ..line
+    };
+    store.put_line(&id, &emptied).expect("the line is kept");
+    let two = json!({ "kind": "message", "role": "user", "text": "two" });
+    store
+        .append_event(&id, &stored_event(seq + 2, 2, &two))
+        .expect("it is kept");
+    let mut whole = events([
+        (1, "message"),
+        (1, "tool-call"),
+        (1, "turn-end"),
+        (2, "message"),
+    ]);
+    comes_to_hold(&beside, &id, &whole);
+    assert!(store
+        .end_turn(&id, &named, Some(&stored_event(seq + 3, 2, &end)))
+        .expect("the turn ends"));
+    whole.extend(events([(2, "turn-end")]));
+    comes_to_hold(&beside, &id, &whole);
+    assert_eq!(received(&id).len(), 1, "the app beside it sent nothing");
+    // Its turn is over, so the app beside it may answer now.
+    assert!(!beside.say(&id, "three").expect("it is sent"));
+    other.kill().expect("it ends");
+    other.wait().expect("it is gone");
+}
+
+#[test]
+fn a_turn_another_app_began_and_ended_between_two_looks_is_shown() {
+    let computer = Computer::new("left-between");
+    computer.install_all();
+    let chat = opened(&computer);
+    let id = probe_session(&chat);
+    let beside = opened(&computer);
+    chat.say(&id, "one").expect("it is sent");
+    turn_ends(&hooks_of(&id)[0]);
+    let whole = events([(1, "message"), (1, "turn-end")]);
+    assert_eq!(kept(&chat, &id), whole);
+    comes_to_hold(&beside, &id, &whole);
+}
+
+#[test]
+fn a_turn_whose_app_ends_later_is_closed_then_whatever_was_changed_beside_it() {
+    use nightshift_domain::delegation::AskBefore;
+    let computer = Computer::new("left-later");
+    computer.install_all();
+    let chat = opened(&computer);
+    let id = probe_session(&chat);
+    let beside = opened(&computer);
+    chat.say(&id, "one").expect("it is sent");
+    begins_a_command(&id);
+    drop(chat);
+    let (mut other, named) = another_process();
+    run_by(&computer.root.join("app"), &named);
+    // What the person changes in the app beside it says nothing of the turn.
+    beside.rename(&id, "Harbor").expect("it is renamed");
+    beside
+        .ask_before(&id, AskBefore::Never)
+        .expect("it is kept");
+    beside.choose_character(&id, None).expect("it is kept");
+
+    let mut thread = events([(1, "message"), (1, "tool-call")]);
+    let again = opened(&computer);
+    assert_eq!(kept(&again, &id), thread);
+    other.kill().expect("it ends");
+    other.wait().expect("it is gone");
+    thread.extend(events([(1, "interrupted")]));
+    for app in [&beside, &again] {
+        comes_to_hold(app, &id, &thread);
+    }
+}
+
+#[test]
+fn a_turn_is_closed_when_its_app_ended_while_its_agent_was_being_started() {
+    let computer = Computer::new("left-starting");
+    computer.install_all();
+    let app = computer.root.join("app");
+    let claude = Seat {
+        host: "claude".into(),
+        connection: None,
+        model: None,
+        effort: None,
+    };
+    let ends_while_starting = |ends: bool| {
+        let folder = app.clone();
+        let spawner: Spawner = Arc::new(move |_, _, _, _| {
+            if ends {
+                run_by(&folder, GONE_APP);
+            }
+            Err("it did not start".to_owned())
+        });
+        let chat = chat_with(spawner, &computer);
+        let id = chat
+            .start(&claude, Purpose::Assistant, None)
+            .expect("a session")
+            .id;
+        assert!(chat.say(&id, "one").is_err());
+        drop(chat);
+        run_by(&app, GONE_APP);
+        kept(&opened(&computer), &id)
+    };
+    let mut thread = events([(1, "message"), (1, "error")]);
+    assert_eq!(ends_while_starting(false), thread, "it said why itself");
+    thread.extend(events([(1, "interrupted")]));
+    assert_eq!(ends_while_starting(true), thread);
+}
+
+#[test]
+fn a_turn_another_app_began_after_a_gone_one_is_not_closed_in_its_middle() {
+    use nightshift_infra::app_store::AppStore;
+    let computer = Computer::new("left-taken-over");
+    computer.install_all();
+    let app = computer.root.join("app");
+    let chat = opened(&computer);
+    let id = probe_session(&chat);
+    chat.say(&id, "one").expect("it is sent");
+    begins_a_command(&id);
+    drop(chat);
+    run_by(&app, GONE_APP);
+    let mut agent = agent_left_at_work(&app);
+    let beside = opened(&computer);
+
+    // Another app closed the turn and began the next one before this one saw the agent leave.
+    let (mut other, named) = another_process();
+    let store = AppStore::open(&app).expect("the store opens");
+    let (seq, _) = store.last_event(&id).expect("its last event");
+    let broke_off = json!({ "kind": "interrupted", "text": "" });
+    assert!(store
+        .end_turn(&id, GONE_APP, Some(&stored_event(seq + 1, 1, &broke_off)))
+        .expect("it is closed"));
+    assert!(store.take_turn(&id, &named).expect("the next begins"));
+    let two = json!({ "kind": "message", "role": "user", "text": "two" });
+    store
+        .append_event(&id, &stored_event(seq + 2, 2, &two))
+        .expect("it is kept");
+    agent.kill().expect("it ends");
+    agent.wait().expect("it is gone");
+    let mut thread = events([
+        (1, "message"),
+        (1, "tool-call"),
+        (1, "interrupted"),
+        (2, "message"),
+    ]);
+    comes_to_hold(&beside, &id, &thread);
+    assert!(beside.say(&id, "three").expect("it waits"));
+    let answer = json!({ "kind": "message", "role": "assistant", "text": "Done." });
+    store
+        .append_event(&id, &stored_event(seq + 3, 2, &answer))
+        .expect("it is kept");
+    thread.extend(events([(2, "message")]));
+    comes_to_hold(&beside, &id, &thread);
+    assert_eq!(received(&id).len(), 1, "no second agent was given anything");
+    other.kill().expect("it ends");
+    other.wait().expect("it is gone");
+}
+
+#[test]
+fn a_message_sent_while_the_agent_of_a_gone_app_still_works_goes_once_it_has_left() {
+    let computer = Computer::new("left-at-work");
+    computer.install_all();
+    let app = computer.root.join("app");
+    let chat = opened(&computer);
+    let id = probe_session(&chat);
+    chat.say(&id, "one").expect("it is sent");
+    begins_a_command(&id);
+    drop(chat);
+    run_by(&app, GONE_APP);
+    let mut agent = agent_left_at_work(&app);
+
+    let again = opened(&computer);
+    for text in ["two", "three"] {
+        assert!(again.say(&id, text).expect("it waits"));
+    }
+    assert_eq!(hooks_of(&id).len(), 1, "no agent starts beside it");
+    let mut thread = events([(1, "message"), (1, "tool-call")]);
+    assert_eq!(kept(&again, &id), thread);
+    agent.kill().expect("it ends");
+    agent.wait().expect("it is gone");
+    thread.extend(events([(1, "interrupted"), (2, "message")]));
+    comes_to_hold(&again, &id, &thread);
+    let last = received(&id).last().expect("a message").1.clone();
+    assert!(last.ends_with("two"), "{last}");
+    assert_eq!(
+        waiting(&again, &id),
+        [("three".to_owned(), "waiting".to_owned())]
+    );
+}
+
 /// A project with one shift going, on the person's list; answers its id.
 fn project_with_a_run(computer: &Computer) -> String {
     let project = computer.root.join("harbor");
@@ -1975,9 +2391,46 @@ fn project_with_a_run(computer: &Computer) -> String {
     )
     .unwrap();
     std::fs::write(state.join("shifts/night/runtime/.shift-armed"), "").unwrap();
-    nightshift_application::app::projects::add(&project.display().to_string())
+    nightshift_application::app::projects::add(&project.display().to_string(), true)
         .expect("the project is listed")
+        .1
         .id
+}
+
+#[test]
+fn a_conversation_begun_in_a_linked_folder_is_one_of_the_project_the_link_names() {
+    use nightshift_application::app::projects;
+    let computer = Computer::new("linked-project");
+    computer.install_all();
+    let code = computer.root.join("harbor/code");
+    std::fs::create_dir_all(&code).unwrap();
+    let (_, listed) =
+        projects::add(&code.display().to_string(), true).expect("the repository is listed");
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let seat = Seat::parse("probe-host").expect("a seat");
+    let session = chat
+        .start(&seat, Purpose::Plan, Some(listed.id))
+        .expect("a session");
+
+    // The folder around the repository becomes a project, and the repository's link names it.
+    let harbor = project_with_a_run(&computer);
+    std::fs::write(
+        code.join(".nightshift-link"),
+        format!("{}\n", computer.root.join("harbor").display()),
+    )
+    .unwrap();
+    let project_in = |chat: &Chat| {
+        chat.session(&session.id)
+            .expect("the session is kept")
+            .project_id
+    };
+    chat.follow_projects().expect("the sessions follow");
+    assert_eq!(project_in(&chat), Some(harbor.clone()));
+    let (again_spawner, _) = recording_spawner();
+    let again = chat_with(again_spawner, &computer);
+    again.load().expect("the sessions load");
+    assert_eq!(project_in(&again), Some(harbor));
 }
 
 #[test]
@@ -2571,6 +3024,7 @@ fn a_queued_attachment_waits_with_its_message_through_a_restart_and_a_missing_on
         .expect("it waits"));
     assert!(chat.say(&id, "four").expect("it waits"));
     drop(chat);
+    run_by(&computer.root.join("app"), GONE_APP);
 
     let (again_spawner, _) = recording_spawner();
     let again = chat_with(again_spawner, &computer);
@@ -2677,6 +3131,7 @@ fn a_projects_record_goes_by_its_own_path_and_only_from_its_records_folder() {
             &id,
             "receipt",
             ".nightshift/shifts/night/receipts/1-keep-the-heading.md",
+            Some("Night: 1. Keep\n the heading."),
         )
         .expect("the receipt is attached");
     assert_eq!(
@@ -2685,13 +3140,13 @@ fn a_projects_record_goes_by_its_own_path_and_only_from_its_records_folder() {
     );
     assert_eq!(receipt["delivery"], "path");
     let evidence = chat
-        .attach_record(&id, "evidence", "shifts/night")
+        .attach_record(&id, "evidence", "shifts/night", None)
         .expect("a folder is attached");
     assert_eq!(evidence["bytes"], 0);
     for outside in ["../secret.env", ".nightshift/../secret.env", "/etc/hosts"] {
         assert!(
             matches!(
-                chat.attach_record(&id, "receipt", outside),
+                chat.attach_record(&id, "receipt", outside, None),
                 Err(ChatError::Unknown(_))
             ),
             "{outside} was attached"
@@ -2710,18 +3165,20 @@ fn a_projects_record_goes_by_its_own_path_and_only_from_its_records_folder() {
         .unwrap();
     assert!(
         words.contains(&format!(
-            "1-keep-the-heading.md (the project's receipt): {}",
+            "Night: 1. Keep the heading. (the project's receipt): {}",
             real.display()
         )),
         "{words}"
     );
+    assert_eq!(evidence["name"], "night");
     // The assistant has no project, so it carries no project's records.
     let assistant = probe_session(&chat);
     assert!(matches!(
         chat.attach_record(
             &assistant,
             "receipt",
-            "shifts/night/receipts/1-keep-the-heading.md"
+            "shifts/night/receipts/1-keep-the-heading.md",
+            None
         ),
         Err(ChatError::Invalid(_))
     ));
@@ -2780,6 +3237,19 @@ impl MemoryPlans {
 }
 
 impl nightshift_application::app::council::PlanFiles for MemoryPlans {
+    fn identity(&self, _: &Path, key: &str) -> Result<Option<String>, String> {
+        Ok(Some(key.to_owned()))
+    }
+
+    fn key_of(&self, _: &Path, identity: &str) -> Result<Option<String>, String> {
+        Ok(Some(identity.to_owned()))
+    }
+
+    fn title(&self, _: &Path, key: &str) -> Result<Option<String>, String> {
+        let text = self.text.lock().unwrap();
+        Ok(Some(nightshift_domain::punch::shift_name_or(&text, key)))
+    }
+
     fn read(
         &self,
         _: &Path,
@@ -2821,7 +3291,7 @@ impl nightshift_application::app::council::PlanFiles for MemoryPlans {
 const COUNCIL_PLAN: &str = "# Punch List — night\n\n## Shift contract\n\n- Work.\n\n## Items\n\n- [ ] **1. Keep the heading.** <!-- id: aa11 -->\n";
 
 /// Each participant's agent answers what it is sent with `reply`, reporting `tokens` used after
-/// each turn, until the test ends.
+/// each turn, until the test ends. An empty reply is a turn that failed.
 fn answering(
     sessions: Vec<(String, String)>,
     tokens: u64,
@@ -2843,10 +3313,14 @@ fn answering(
                     let Some(hooks) = hooks_of(session).last().cloned() else {
                         continue;
                     };
-                    (hooks.event)(Event::Message {
-                        assistant: true,
-                        text: reply(label, &prompt),
-                    });
+                    let text = reply(label, &prompt);
+                    let is_error = text.is_empty();
+                    if !is_error {
+                        (hooks.event)(Event::Message {
+                            assistant: true,
+                            text,
+                        });
+                    }
                     (hooks.event)(Event::Context {
                         report: ContextReport {
                             used: Some(tokens),
@@ -2857,7 +3331,7 @@ fn answering(
                         settled: true,
                     });
                     (hooks.event)(Event::TurnEnd {
-                        is_error: false,
+                        is_error,
                         text: String::new(),
                     });
                 }
@@ -2870,11 +3344,16 @@ fn answering(
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use nightshift_application::app::council::{Councils, Joining, Message};
+use nightshift_application::app::council::{
+    CouncilError, Councils, Joining, Message, NsPlans, PlanFiles,
+};
 use nightshift_domain::council::Action;
 
 /// A council's app over `computer`, its plans in memory.
-fn councils_on(computer: &Computer, plans: Arc<MemoryPlans>) -> (Arc<Chat>, Arc<Councils>) {
+fn councils_on(
+    computer: &Computer,
+    plans: Arc<impl PlanFiles + 'static>,
+) -> (Arc<Chat>, Arc<Councils>) {
     let (spawner, _) = recording_spawner();
     let chat = chat_with(spawner, computer);
     let councils = Councils::new(&chat, Arc::new(NoScreens), computer.root.join("app"), plans);
@@ -3141,21 +3620,7 @@ fn two_editors_take_the_lock_in_turn_and_the_stale_one_is_shown_the_newer_plan()
         .iter()
         .map(|p| p["id"].as_str().unwrap().to_owned())
         .collect();
-    // Only the editors are given the edit tool.
-    let tool_names = |session: &str| -> Vec<String> {
-        councils
-            .tools(session)
-            .iter()
-            .map(|t| t["name"].as_str().unwrap().to_owned())
-            .collect()
-    };
     let sessions = members(&councils, &id);
-    assert_eq!(
-        tool_names(&sessions[0].0),
-        ["council_plan_read", "council_plan_edit"]
-    );
-    assert_eq!(tool_names(&sessions[2].0), ["council_plan_read"]);
-
     let read = nightshift_infra::plan_record::revision(COUNCIL_PLAN);
     let edit = |who: String, words: &'static str| {
         let (councils, id, read) = (Arc::clone(&councils), id.clone(), read.clone());
@@ -3200,18 +3665,65 @@ fn two_editors_take_the_lock_in_turn_and_the_stale_one_is_shown_the_newer_plan()
         .cloned()
         .collect();
     assert_eq!(edited.iter().filter(|e| e["to"].is_null()).count(), 1);
-    // A participant who does not edit is refused, and the owner's own setting can take the pen.
-    assert!(councils
-        .call(&sessions[2].0, "council_plan_edit", &serde_json::Map::new())
-        .unwrap()
-        .is_err());
-    councils
-        .change(
-            &id,
-            &json!({ "editing": { "mode": "owner", "editors": [] } }),
-        )
-        .unwrap();
-    assert_eq!(tool_names(&sessions[0].0), ["council_plan_read"]);
+    // Who edits now is who the settings say now, also when its conversation began before that.
+    let tries = |seat: usize, from: &str, find: &str, words: &str| {
+        let (session, _) = &sessions[seat];
+        let offered = councils.tools(session);
+        assert!(offered.iter().any(|t| t["name"] == "council_plan_edit"));
+        let args = json!({ "revision": from, "edits": [{ "find": find, "replace": words }] });
+        councils
+            .call(session, "council_plan_edit", args.as_object().unwrap())
+            .unwrap()
+    };
+    let gives = |editing: Value| {
+        councils
+            .change(&id, &json!({ "editing": editing }))
+            .unwrap();
+    };
+    assert!(tries(2, &newer, "- Work", "- Think").is_err());
+    gives(json!({ "mode": "one", "editors": ["Cy"] }));
+    assert!(tries(0, &newer, "- Work", "- Think").is_err());
+    let latest = tries(2, &newer, "- Work", "- Think").expect("Cy edits now");
+    gives(json!({ "mode": "owner", "editors": [] }));
+    let latest = latest["revision"].as_str().unwrap();
+    assert!(tries(2, latest, "- Think", "- Rest").is_err());
+}
+
+#[test]
+fn a_council_whose_editor_left_is_edited_by_the_first_who_stays() {
+    let computer = Computer::new("council-editor-left");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let (_chat, councils) = councils_on(&computer, MemoryPlans::new(COUNCIL_PLAN));
+    let seats = [
+        seated("probe-host", Some("Ana")),
+        seated("probe-two", Some("Bo")),
+    ];
+    let settings = json!({ "editing": { "mode": "one", "editors": ["Bo"] } });
+    let id = councils
+        .start(&project, "night", &seats, Some(&settings))
+        .expect("it starts");
+    let who = || {
+        let detail = councils.detail(&id).unwrap();
+        let all = detail["participants"].as_array().unwrap().clone();
+        all.iter()
+            .map(|p| (p["id"].as_str().unwrap().to_owned(), p["edits"] == true))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(who().iter().map(|p| p.1).collect::<Vec<_>>(), [false, true]);
+    councils.leave(&id, &who()[1].0).expect("Bo leaves");
+    assert_eq!(who().iter().map(|p| p.1).collect::<Vec<_>>(), [true, false]);
+    // With nobody to make it, a change to the plan is refused before anyone is asked.
+    let only_me = json!({ "editing": { "mode": "owner", "editors": [] } });
+    councils.change(&id, &only_me).unwrap();
+    let apply = Message {
+        text: "Shorten it.".into(),
+        by: "me".into(),
+        action: Action::Apply,
+        to: None,
+    };
+    let refused = councils.say(&id, &apply).expect_err("nobody edits");
+    assert!(matches!(refused, CouncilError::Invalid(why) if why.contains("edits the plan")));
 }
 
 #[test]
@@ -3285,6 +3797,86 @@ fn a_verifier_reads_the_edited_plan_back_and_its_report_names_what_was_missed() 
 }
 
 #[test]
+fn a_participant_whose_turn_fails_is_said_to_give_no_answer_and_nobody_waits_for_it() {
+    let computer = Computer::new("council-unanswered");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let (_chat, councils) = councils_on(&computer, MemoryPlans::new(COUNCIL_PLAN));
+    let id = councils
+        .start(
+            &project,
+            "night",
+            &[
+                seated("probe-host model alpha", Some("Ada")),
+                seated("probe-two model gamma", Some("Bo")),
+            ],
+            None,
+        )
+        .expect("the council starts");
+    let done = answering(members(&councils, &id), 10, |label, _| {
+        if label == "Bo" {
+            String::new()
+        } else {
+            "Use one file.".to_owned()
+        }
+    });
+    councils
+        .say(&id, &owner("Which store?"))
+        .expect("it is asked");
+    let detail = settled(&councils, &id);
+    done.store(true, std::sync::atomic::Ordering::SeqCst);
+    let bo = detail["participants"][1]["id"].clone();
+    let missed: Vec<&Value> = detail["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["kind"] == "unanswered")
+        .collect();
+    assert_eq!(missed.len(), 1, "{missed:?}");
+    assert_eq!(missed[0]["participant"], bo);
+    assert_eq!(answers(&detail, true).len(), 1);
+    assert!(
+        answers(&detail, false).is_empty(),
+        "one answer alone leaves nothing to exchange"
+    );
+}
+
+#[test]
+fn a_council_whose_second_seat_is_refused_leaves_no_conversation_behind() {
+    let computer = Computer::new("council-refused");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let (chat, councils) = councils_on(&computer, MemoryPlans::new(COUNCIL_PLAN));
+    let start = |second: Joining, settings: Value| {
+        councils.start(
+            &project,
+            "night",
+            &[seated("probe-host model alpha", Some("Ada")), second],
+            Some(&settings),
+        )
+    };
+    let no_agent = start(seated("no-such-host", Some("Bo")), json!({})).unwrap_err();
+    assert!(
+        format!("{no_agent:?}").contains("participant 2: "),
+        "{no_agent:?}"
+    );
+    let nobody = start(
+        seated("probe-two model gamma", Some("Bo")),
+        json!({ "editing": { "mode": "named", "editors": ["Zoe"] } }),
+    )
+    .unwrap_err();
+    assert!(
+        format!("{nobody:?}")
+            .contains("no participant is called Zoe: the participants are Ada, Bo"),
+        "{nobody:?}"
+    );
+    assert_eq!(
+        chat.list(),
+        [] as [nightshift_application::app::chat::Summary; 0]
+    );
+}
+
+#[test]
 fn a_warning_and_a_budget_apply_only_when_the_owner_sets_them_and_each_without_the_other() {
     let computer = Computer::new("council-usage");
     computer.install_all();
@@ -3303,7 +3895,12 @@ fn a_warning_and_a_budget_apply_only_when_the_owner_sets_them_and_each_without_t
         });
         councils.say(&id, &owner("One?")).expect("asked");
         settled(&councils, &id);
-        councils.say(&id, &owner("Two?")).expect("asked");
+        let asked = councils.say(&id, &owner("Two?"));
+        assert_eq!(
+            asked.is_err(),
+            settings["budgetTokens"].is_u64(),
+            "nobody is left to ask once everyone is past the budget: {asked:?}"
+        );
         let detail = settled(&councils, &id);
         done.store(true, std::sync::atomic::Ordering::SeqCst);
         let usage = detail["entries"]
@@ -3324,16 +3921,30 @@ fn a_warning_and_a_budget_apply_only_when_the_owner_sets_them_and_each_without_t
     assert_eq!(answers(&detail, true).len(), 4, "a warning stops nothing");
     let (spent, detail) = usage_after(json!({ "budgetTokens": 400 }));
     assert!(spent.iter().all(|u| u["budget"] == true) && spent.len() == 2);
+    let id = detail["council"]["id"].as_str().unwrap();
     assert_eq!(
         answers(&detail, true).len(),
         2,
         "past its budget a participant is asked no more"
     );
-    assert!(detail["participants"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .all(|p| p["state"] == "stopped"));
+    let states = || -> Vec<Value> {
+        councils.detail(id).unwrap()["participants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["state"].clone())
+            .collect()
+    };
+    assert_eq!(states(), ["stopped", "stopped"]);
+    // A larger budget lets them take turns again, and a smaller one stops them at once.
+    councils
+        .change(id, &json!({ "budgetTokens": 40_000 }))
+        .expect("raised");
+    assert_eq!(states(), ["idle", "idle"]);
+    councils
+        .change(id, &json!({ "budgetTokens": 400 }))
+        .expect("lowered");
+    assert_eq!(states(), ["stopped", "stopped"]);
 }
 
 #[test]
@@ -3375,13 +3986,57 @@ fn the_owners_decision_goes_on_the_plans_record_with_every_position() {
     );
     assert!(matches!(
         councils.decide(&id, 9, "owner", "x"),
-        Err(nightshift_application::app::council::CouncilError::Unknown(
-            _
-        ))
+        Err(CouncilError::Invalid(why))
+            if why.contains("from 1 to 1")
     ));
 }
 
-use nightshift_application::app::characters::{CharacterError, Characters, Choice};
+#[test]
+fn a_council_is_called_what_its_plan_is_called_now_as_a_plan_and_as_a_shift() {
+    let computer = Computer::new("council-title");
+    let project = project_with_a_run(&computer);
+    let state = computer.root.join("harbor/.nightshift");
+    let titled = |folder: &str, title: &str| {
+        let list = COUNCIL_PLAN.replace("— night", &format!("— {title}"));
+        std::fs::write(state.join(folder).join("punch-list.md"), list).unwrap();
+    };
+    let moved = |from: &str, to: &str| {
+        std::fs::create_dir_all(state.join(to).parent().unwrap()).unwrap();
+        std::fs::rename(state.join(from), state.join(to)).unwrap();
+    };
+    std::fs::create_dir_all(state.join("plans/evening/agents/builder-aa11/runtime")).unwrap();
+    std::fs::write(
+        state.join("plans/evening/.plan-id"),
+        "id=1f2e3d4c5b6a7980\n",
+    )
+    .unwrap();
+    titled("plans/evening", "First thoughts");
+    let (_chat, councils) = councils_on(&computer, Arc::new(NsPlans));
+    let id = councils
+        .start(&project, "evening", &[], None)
+        .expect("it starts");
+    let called = || {
+        let shown = councils.detail(&id).expect("it reads")["council"]["title"].clone();
+        assert_eq!(councils.list(None)[0]["title"], shown);
+        let by_identity = NsPlans.title(&computer.root.join("harbor"), "1f2e3d4c5b6a7980");
+        (shown, by_identity.expect("it reads"))
+    };
+    let both = |title: &str| (json!(title), Some(title.to_owned()));
+    titled("plans/evening", "Quiet evenings");
+    assert_eq!(called(), both("Quiet evenings"));
+    moved("plans/evening", "shifts/evening");
+    assert_eq!(called(), both("Quiet evenings"));
+    titled("shifts/evening", "Loud evenings");
+    assert_eq!(called(), both("Loud evenings"));
+    let agent = "shifts/evening/agents/builder-aa11/runtime/agent";
+    std::fs::write(state.join(agent), "parent=evening\nitem=aa11\n").unwrap();
+    moved("shifts/evening", "archive/2026-12-22-loud-evenings");
+    assert_eq!(called(), both("Loud evenings"));
+    std::fs::remove_dir_all(state.join("archive")).unwrap();
+    assert_eq!(called(), (json!("First thoughts"), None));
+}
+
+use nightshift_application::app::characters::{change_in, CharacterError, Characters, Choice};
 use nightshift_application::app::skills::{SkillError, Skills};
 use nightshift_domain::character::{Scope, NO_CHARACTER};
 
@@ -3518,15 +4173,9 @@ fn skill_package(folder: &std::path::Path, key: &str, words: &str) {
 }
 
 fn added_library(skills: &Skills, name: &str, path: &std::path::Path) -> String {
-    let listing = skills
+    skills
         .add_library(&json!({ "name": name, "path": path.to_string_lossy() }))
-        .expect("the library is added");
-    listing["sources"]
-        .as_array()
-        .and_then(|all| all.iter().find(|s| s["name"] == name))
-        .and_then(|s| s["id"].as_str())
-        .expect("the library is listed")
-        .to_owned()
+        .expect("the library is added")
 }
 
 fn skill_ref(source: &str, key: &str) -> nightshift_domain::skill::SkillRef {
@@ -3728,6 +4377,41 @@ fn a_library_that_holds_the_persons_own_skills_is_refused() {
             path.display()
         );
     }
+}
+
+#[test]
+fn a_character_given_an_agent_or_a_skill_there_is_none_of_is_refused_with_those_there_are() {
+    let computer = Computer::new("characters-unknown");
+    computer.install_all();
+    let (_chat, _councils, characters, skills) = skills_on(&computer);
+    skills
+        .create(&json!({ "key": "review", "description": "Review a diff.", "instructions": "" }))
+        .expect("the skill is made");
+    let refused = |change: &Value| match characters.create(change) {
+        Err(CharacterError::Invalid(why)) => why,
+        other => panic!("{change} was not refused: {other:?}"),
+    };
+    let agent = refused(&json!({
+        "name": "Ada",
+        "preferredSeats": [{ "host": "probe-hots", "connection": null, "model": null, "effort": null }],
+    }));
+    assert!(
+        agent.contains("probe-hots") && agent.contains(PROBE_TWO),
+        "{agent}"
+    );
+    let skill = refused(&json!({
+        "name": "Ada",
+        "skills": [{ "source": "personal", "key": "reveiw", "enabled": true }],
+    }));
+    assert!(skill.contains("personal/review"), "{skill}");
+    let copied = skills
+        .customize(&json!({ "source": "personal", "key": "reveiw", "as": "mine" }))
+        .expect_err("there is no such skill");
+    assert!(
+        matches!(&copied, SkillError::Invalid(why) if why.contains("personal/review")),
+        "{copied:?}"
+    );
+    assert_eq!(characters.book().unwrap().characters.len(), 0);
 }
 
 #[test]
@@ -4038,7 +4722,7 @@ fn the_narrowest_choice_applies_and_clearing_it_restores_the_wider_one() {
             council: None,
             character: Some(mine.clone()),
         }),
-        Err(CharacterError::Unknown(_))
+        Err(CharacterError::Invalid(why)) if why.contains(&project)
     ));
     assert!(matches!(
         characters.choose(&Choice {
@@ -4219,6 +4903,24 @@ fn a_restart_keeps_the_binding_and_records_nothing_new_until_it_changes() {
 }
 
 #[test]
+fn a_character_another_program_changes_is_seen_by_the_app_once() {
+    let computer = Computer::new("characters-elsewhere");
+    computer.install_all();
+    let (chat, _councils, characters, skills) = skills_on(&computer);
+    let ada = character(&characters, &json!({ "name": "Ada" }));
+    let id = probe_session(&chat);
+    choose(&characters, Scope::Session, Some(&id), Some(&ada));
+    characters.look_again().expect("the app's own changes");
+    let store = nightshift_infra::app_store::AppStore::open(&computer.root.join("app"))
+        .expect("the store opens beside the app");
+    change_in(&store, &skills, &ada, &json!({ "retired": true })).expect("it is changed");
+    assert_eq!(acting_of(&chat, &id)["character"], ada.as_str());
+    assert_eq!(characters.look_again(), Ok(true));
+    assert_eq!(acting_of(&chat, &id)["character"], Value::Null);
+    assert_eq!(characters.look_again(), Ok(false));
+}
+
+#[test]
 fn a_retired_character_takes_no_new_work_and_keeps_what_it_did() {
     let computer = Computer::new("characters-retire");
     computer.install_all();
@@ -4227,7 +4929,9 @@ fn a_retired_character_takes_no_new_work_and_keeps_what_it_did() {
     let id = probe_session(&chat);
     choose(&characters, Scope::Session, Some(&id), Some(&ada));
     exchange(&chat, &id, "one", "fine", None);
-    let retired = characters.retire(&ada).expect("it is retired");
+    let retired = characters
+        .change(&ada, &json!({ "retired": true }))
+        .expect("it is retired");
     assert!(retired.retired);
     assert_eq!(
         acting_of(&chat, &id),
@@ -4337,7 +5041,7 @@ fn screen_runs_the_call(screen: &OneScreen, bridge: &Bridge) -> Value {
             let receipt = json!({ "key": event["call"]["key"], "idempotencyKey": event["call"]["idempotencyKey"], "status": "executed",
                 "state": { "revision": 2, "path": "/", "theme": null, "language": null, "dock": null } });
             bridge
-                .resolve(event["callId"].as_str().expect("a call id"), receipt)
+                .resolve(event["callId"].as_str().expect("a call id"), receipt, None)
                 .expect("the receipt is taken and kept");
             return event;
         }
@@ -4443,7 +5147,7 @@ struct BoardApp {
 }
 
 /// A board's app over `computer`: its plan in `plans`, its council and delegations beside it.
-fn boards_on(computer: &Computer, plans: &Arc<MemoryPlans>) -> BoardApp {
+fn boards_on(computer: &Computer, plans: &Arc<impl PlanFiles + 'static>) -> BoardApp {
     let project = project_with_a_run(computer);
     let (chat, councils) = councils_on(computer, Arc::clone(plans));
     let delegations = Delegations::new(&chat, computer.root.join("app"));
@@ -4594,14 +5298,9 @@ fn a_board_worked_alone_with_every_stage_off_accepts_approves_and_dispatches_onc
     assert_eq!(app.starting.count(), 1, "the plan is started once");
 }
 
-#[test]
-fn two_proposals_go_out_at_once_and_one_comes_back_revised_with_its_dissent_kept() {
-    let computer = Computer::new("board-routes");
-    computer.install_all();
-    let plans = MemoryPlans::new(COUNCIL_PLAN);
-    let app = boards_on(&computer, &plans);
-    let council = app
-        .councils
+/// A council of Ana and Bo on the board's plan, with nobody reading an edit back.
+fn ana_and_bo(app: &BoardApp) -> String {
+    app.councils
         .start(
             &app.project,
             "night",
@@ -4611,12 +5310,50 @@ fn two_proposals_go_out_at_once_and_one_comes_back_revised_with_its_dissent_kept
             ],
             Some(&json!({ "verifying": { "mode": "off", "count": 0, "verifiers": [] } })),
         )
-        .expect("the council starts");
+        .expect("the council starts")
+}
+
+#[test]
+fn one_after_another_they_answer_in_the_order_they_are_named() {
+    let computer = Computer::new("board-order");
+    computer.install_all();
+    let plans = MemoryPlans::new(COUNCIL_PLAN);
+    let app = boards_on(&computer, &plans);
+    let council = ana_and_bo(&app);
+    let all = members(&app.councils, &council);
+    let done = answering(all, 10, |label, _| format!("{label}: fine.\nHolds: yes"));
+    let made = app.made(idea("Alpha", "Export the notes."));
+    let id = proposal(&made, "Alpha")["id"].clone();
+    app.made(json!({ "op": "route", "id": id, "stage": "review", "to": ["Bo", "Ana"], "mode": "ordered" }));
+    let d = app.settled();
+    done.store(true, std::sync::atomic::Ordering::SeqCst);
+    let said: Vec<&str> = proposal(&d, "Alpha")["responses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(said, ["Bo: fine.\nHolds: yes", "Ana: fine.\nHolds: yes"]);
+}
+
+#[test]
+fn two_proposals_go_out_at_once_and_one_comes_back_revised_with_its_dissent_kept() {
+    let computer = Computer::new("board-routes");
+    computer.install_all();
+    let plans = MemoryPlans::new(COUNCIL_PLAN);
+    let app = boards_on(&computer, &plans);
+    let council = ana_and_bo(&app);
     let all = members(&app.councils, &council);
     let done = answering(all.clone(), 10, |label, prompt| {
         if label == "Ana" && prompt.contains("Proposal \"Alpha\"") && prompt.contains("revision 1")
         {
             "Alpha misses the export.\nHolds: no".to_owned()
+        } else if label == "Bo" && prompt.contains("Everyone has answered") {
+            let asked = prompt.contains(&nightshift_domain::board::ask_stance());
+            format!(
+                "Not after all.\n{}Position: changed",
+                if asked { "Holds: no\n" } else { "" }
+            )
         } else {
             format!("{label}: fine.\nHolds: yes")
         }
@@ -4648,7 +5385,10 @@ fn two_proposals_go_out_at_once_and_one_comes_back_revised_with_its_dissent_kept
         4,
         "together: two first answers, then one exchange"
     );
-    assert_eq!(b["disagreement"], false);
+    assert_eq!(
+        b["disagreement"], true,
+        "Bo let go of it in the exchange, Ana did not"
+    );
     assert_eq!(b["stage"], "challenge");
 
     let revised =
@@ -4699,11 +5439,11 @@ fn custom_stages_and_owner_only_editing_and_the_saved_plan_is_compared_with_what
         )
         .expect("the council starts");
     let all = members(&app.councils, &council);
+    let edit = app
+        .councils
+        .call(&all[0].0, "council_plan_edit", &serde_json::Map::new());
     assert!(
-        app.councils
-            .tools(&all[0].0)
-            .iter()
-            .all(|t| t["name"] != "council_plan_edit"),
+        edit.is_some_and(|answer| answer.is_err()),
         "with owner-only editing no participant edits"
     );
     let done = answering(all.clone(), 10, |_, prompt| {
@@ -4814,29 +5554,23 @@ fn the_sequence_flags_a_cycle_and_an_unmet_dependency_and_reordering_rewrites_no
     }
     let d = app.detail();
     let seq = &d["sequence"];
-    let order: Vec<(&str, &str)> = seq["order"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|s| (s["itemId"].as_str().unwrap(), s["reason"].as_str().unwrap()))
-        .collect();
     assert_eq!(
-        order,
-        [
-            ("bb22", "no dependency: plan order"),
-            ("aa11", "after item 2"),
-            ("cc33", "in a cycle: items 3 and 4"),
-            ("dd44", "in a cycle: items 3 and 4"),
-        ]
+        seq["order"],
+        json!([
+            { "itemId": "bb22", "number": 2, "title": "2. Fetch.", "after": [] },
+            { "itemId": "aa11", "number": 1, "title": "1. Build.", "after": [2] },
+            { "itemId": "cc33", "number": 3, "title": "3. Ship.", "after": [4] },
+            { "itemId": "dd44", "number": 4, "title": "4. Sign.", "after": [3] },
+        ])
     );
-    assert_eq!(seq["cycles"], json!([["cc33", "dd44"]]));
+    assert_eq!(seq["cycles"], json!([[3, 4]]));
     // Build is written before Fetch, which it comes after; Ship before Sign; Sign names no item 7.
     assert_eq!(
         seq["unmet"],
         json!([
-            { "itemId": "aa11", "missing": "2" },
-            { "itemId": "cc33", "missing": "4" },
-            { "itemId": "dd44", "missing": "7" },
+            { "item": 1, "waitsFor": 2, "later": true },
+            { "item": 3, "waitsFor": 4, "later": true },
+            { "item": 4, "waitsFor": 7, "later": false },
         ])
     );
     let c = proposal(&d, "C")["id"].clone();
@@ -4871,7 +5605,10 @@ fn the_sequence_flags_a_cycle_and_an_unmet_dependency_and_reordering_rewrites_no
     assert_eq!(lines, was, "every line is kept as written");
     assert_eq!(
         fetched["sequence"]["unmet"],
-        json!([{ "itemId": "cc33", "missing": "4" }, { "itemId": "dd44", "missing": "7" }]),
+        json!([
+            { "item": 3, "waitsFor": 4, "later": true },
+            { "item": 4, "waitsFor": 7, "later": false },
+        ]),
         "Build no longer waits on an item written after it"
     );
     assert_eq!(
@@ -4964,6 +5701,110 @@ fn a_changed_plan_refuses_dispatch_a_review_only_delegation_starts_nothing_and_a
     assert_eq!(proposal(&after, "Draft")["state"], "open");
 }
 
+/// The project's plan at `key` titled `title`, and its folder's name after.
+fn retitled(computer: &Computer, key: &str, title: &str) -> String {
+    let site = nightshift_infra::site::Site::open(&computer.root.join("harbor"), None).unwrap();
+    let plan = nightshift_infra::plans::exact(&site, key).expect("the plan waits");
+    std::fs::write(plan.list(&site), COUNCIL_PLAN.replacen("night", title, 1)).unwrap();
+    nightshift_infra::plans::follow_title(&site, &plan)
+        .expect("the folder follows")
+        .key
+}
+
+fn plan_folder(computer: &Computer, key: &str) {
+    let site = nightshift_infra::site::Site::open(&computer.root.join("harbor"), None).unwrap();
+    nightshift_infra::plans::create(&site, key, COUNCIL_PLAN, None).expect("the plan is made");
+}
+
+#[test]
+fn what_the_app_keeps_for_a_plan_goes_with_it_whoever_renames_it() {
+    use nightshift_application::app::who_works;
+    let computer = Computer::new("plan-renamed");
+    computer.install_all();
+    let plans = Arc::new(NsPlans);
+    let app = boards_on(&computer, &plans);
+    plan_folder(&computer, "draft");
+    let council = app
+        .councils
+        .start(&app.project, "draft", &[seated("probe-host", None)], None)
+        .expect("the council starts");
+    let mut change = idea("Write the guide", "Verify: the guide reads.");
+    change["boardRevision"] = json!(0);
+    app.boards
+        .change(&app.project, "draft", &change, true)
+        .expect("the proposal is added");
+    let folder = computer.root.join("harbor");
+    let suggestion = json!({ "op": "suggest", "items": [{ "item": "aa11", "why": "It wrote the last guide." }] });
+    who_works::change(&folder, &app.project, "draft", &suggestion).expect("it is suggested");
+    let holds = |app: &BoardApp, key: &str| {
+        let listed = app.councils.list(Some(&app.project));
+        assert_eq!(listed[0]["planKey"], key);
+        let board = app.boards.detail(&app.project, key).expect("it reads");
+        assert_eq!(proposal(&board, "Write the guide")["state"], "open");
+        assert_eq!(board["councilId"], json!(council));
+        let who = who_works::of(&folder, &app.project, key).expect("it reads");
+        assert_eq!(who["suggestions"][0]["item"], "aa11");
+    };
+
+    let now = retitled(&computer, "draft", "ليلة الإصدار");
+    holds(&app, &now);
+    // Another plan that takes the name left free has a board of its own.
+    plan_folder(&computer, "draft");
+    let other = app.boards.detail(&app.project, "draft").expect("it reads");
+    assert_eq!(
+        (&other["proposals"], &other["councilId"]),
+        (&json!([]), &Value::Null)
+    );
+
+    // Renamed while the app is closed.
+    let now = retitled(&computer, &now, "Ночь выпуска");
+    let app = boards_on(&computer, &plans);
+    app.councils.load().expect("the councils load");
+    app.boards.load().expect("the boards load");
+    holds(&app, &now);
+
+    // Kept before either recorded whose plan it is.
+    let store = nightshift_infra::app_store::AppStore::open(&computer.root.join("app")).unwrap();
+    let (_, record) = store.councils().unwrap().remove(0);
+    let mut record: Value = serde_json::from_str(&record).unwrap();
+    let plan = record.as_object_mut().unwrap().remove("planId").unwrap();
+    store.put_council(&council, &record.to_string()).unwrap();
+    store
+        .move_board(&app.project, plan.as_str().unwrap(), &now)
+        .unwrap();
+    drop(store);
+    let now = retitled(&computer, &now, "रिलीज़ की रात");
+    let app = boards_on(&computer, &plans);
+    app.councils.load().expect("the councils load");
+    app.boards.load().expect("the boards load");
+    holds(&app, &now);
+    let now = retitled(&computer, &now, "发布之夜");
+    holds(&app, &now);
+}
+
+#[test]
+fn a_started_plan_is_told_from_one_that_waits_under_the_same_words() {
+    let computer = Computer::new("plan-started");
+    computer.install_all();
+    project_with_a_run(&computer);
+    let folder = computer.root.join("harbor");
+    plan_folder(&computer, "c-2");
+    let site = nightshift_infra::site::Site::open(&folder, None).unwrap();
+    let waits = nightshift_infra::plans::exact(&site, "c-2").unwrap();
+    std::fs::write(waits.list(&site), COUNCIL_PLAN.replacen("night", "C++", 1)).unwrap();
+    let shift = folder.join(".nightshift/shifts/c");
+    std::fs::create_dir_all(&shift).unwrap();
+    std::fs::write(
+        shift.join("punch-list.md"),
+        COUNCIL_PLAN.replacen("night", "C#", 1),
+    )
+    .unwrap();
+    std::fs::write(shift.join(".plan-id"), "id=0011223344556677\n").unwrap();
+    let of = |key: &str| NsPlans.identity(&folder, key).unwrap();
+    assert_eq!(of("c").as_deref(), Some("0011223344556677"));
+    assert_eq!(of("c-2"), waits.identity(&site).map(|i| i.id));
+}
+
 #[test]
 fn a_conversations_agent_reads_what_runs_and_what_waits_with_the_apps_links() {
     use nightshift_application::app::chat::SessionTools;
@@ -5024,7 +5865,93 @@ fn a_conversations_agent_reads_what_runs_and_what_waits_with_the_apps_links() {
     // A name no project has is told, with the ones there are, rather than answered as nothing.
     let unknown = ask("shifts", json!({ "project": "pier" })).expect_err("no such project");
     assert!(unknown.contains("harbor"), "{unknown}");
+    // So is a state no decision can be in.
+    let unknown = ask("decisions", json!({ "state": "waiting" })).expect_err("no such state");
+    assert!(unknown.contains("open, answered, all"), "{unknown}");
     assert!(ask("take_there", json!({ "link": link })).is_err());
+}
+
+#[test]
+fn an_agent_tells_two_projects_of_the_same_name_apart() {
+    use nightshift_application::app::chat::SessionTools;
+    use nightshift_application::app::look_up::LookUp;
+    let computer = Computer::new("same-name");
+    computer.install_all();
+    for folder in ["ann", "ben"] {
+        let project = computer.root.join(folder).join("harbor");
+        std::fs::create_dir_all(project.join(".nightshift")).unwrap();
+        std::fs::write(project.join(".nightshift/state-version"), "4\n").unwrap();
+        std::fs::write(project.join("Makefile"), format!("{folder}:\n\ttrue\n")).unwrap();
+        nightshift_application::app::projects::add(&project.display().to_string(), false)
+            .expect("the project is listed");
+    }
+    let (chat, councils) = councils_on(&computer, MemoryPlans::new(COUNCIL_PLAN));
+    let tools = LookUp::new(&chat, &councils);
+    let session = probe_session(&chat);
+    let ask = |name: &str, args: Value| {
+        tools
+            .call(&session, name, args.as_object().expect("arguments"))
+            .expect("a look-up tool")
+    };
+
+    let found = ask("find", json!({ "request": "harbor" })).expect("it answers");
+    let mut titles: Vec<&str> = found["best"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|place| place["title"].as_str().unwrap())
+        .collect();
+    titles.sort_unstable();
+    assert_eq!(titles, ["harbor \u{b7} ann", "harbor \u{b7} ben"]);
+
+    // The name both have asks which one is meant; the fuller one names it.
+    let both = ask("project_commands", json!({ "project": "harbor" })).expect_err("two have it");
+    assert!(both.contains(&titles.join(", ")), "{both}");
+    let one = ask(
+        "project_commands",
+        json!({ "project": "harbor \u{b7} ben" }),
+    )
+    .expect("one");
+    assert_eq!(one["makeTargets"], json!(["ben"]));
+}
+
+#[test]
+fn the_overview_of_every_project_lists_the_processes_once() {
+    let computer = Computer::new("one-listing");
+    let asked = computer.root.join("asked");
+    let ps = computer.root.join("bin/ps");
+    let script = format!(
+        "#!/bin/sh\necho \"$*\" >> '{}'\nPATH=/usr/bin:/bin\nexec ps \"$@\"\n",
+        asked.display()
+    );
+    std::fs::write(&ps, script).unwrap();
+    std::fs::set_permissions(&ps, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let worker = format!("s1\nclaude\n1\n\n{}\n\n", std::process::id());
+    for name in ["harbor", "pier", "cove"] {
+        let state = computer.root.join(name).join(".nightshift");
+        std::fs::create_dir_all(state.join("shifts/night/runtime")).unwrap();
+        for (file, text) in [
+            ("state-version", "4\n"),
+            (
+                "shifts/night/punch-list.md",
+                "# Punch List — night\n\n## Items\n\n- [ ] **1. Keep the heading.** <!-- id: aa11 -->\n",
+            ),
+            ("shifts/night/runtime/.shift-armed", ""),
+            ("shifts/night/runtime/.shift-lease", worker.as_str()),
+        ] {
+            std::fs::write(state.join(file), text).unwrap();
+        }
+        let path = computer.root.join(name).display().to_string();
+        nightshift_application::app::projects::add(&path, false).expect("the project is listed");
+    }
+    let page = nightshift_application::app::overview::every_project().expect("the list reads");
+    assert_eq!(page["running"].as_array().unwrap().len(), 3, "{page:#}");
+    let listings = std::fs::read_to_string(&asked)
+        .unwrap()
+        .lines()
+        .filter(|line| line.starts_with("-ax -o pid= -o uid="))
+        .count();
+    assert_eq!(listings, 1);
 }
 
 /// Six projects: one running, one with decisions, one with drafts and findings, one stopped with a
@@ -5084,8 +6011,45 @@ fn six_projects(computer: &Computer) {
     );
     for name in ["pier", "cove", "reef", "dune", "wreck"] {
         let path = computer.root.join(name).display().to_string();
-        nightshift_application::app::projects::add(&path).expect("the project is listed");
+        nightshift_application::app::projects::add(&path, true).expect("the project is listed");
     }
+}
+
+/// The projects page's own answer keeps the projects that can be read, and says what a running shift
+/// uses.
+fn projects_page(computer: &Computer) {
+    let night = Site::open(&computer.root.join("harbor"), Some("night".to_owned()));
+    let used = night
+        .expect("a site")
+        .path("computer-use")
+        .expect("a place");
+    std::fs::create_dir_all(&used).unwrap();
+    let now = nightshift_infra::clock::epoch_millis();
+    let sample = format!("{now}\t5000\t150\t-\t2\t0\n");
+    std::fs::write(used.join("samples.tsv"), sample).unwrap();
+    let page = nightshift_application::app::overview::every_project().expect("the list reads");
+    assert_eq!(page["projects"].as_array().unwrap().len(), 5);
+    assert_eq!(page["unreadable"][0]["project"], "wreck");
+    for project in page["projects"].as_array().unwrap() {
+        let expected = if project["project"] == "harbor" {
+            json!({ "memory": 5000, "processor": 1.5, "agents": 2 })
+        } else {
+            Value::Null
+        };
+        assert_eq!(project["computer"], expected, "{project}");
+    }
+    // Settings nobody can read are said on the page, and what waits in the project still is.
+    let settings = computer.root.join("cove/.nightshift/rules.json");
+    std::fs::write(settings, "{ \"shift\": ").unwrap();
+    let page = nightshift_application::app::overview::every_project().expect("the list reads");
+    let damaged: Vec<(&Value, &Value)> = page["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["settingsDamaged"] == true)
+        .map(|p| (&p["project"], &p["openFindings"]["total"]))
+        .collect();
+    assert_eq!(damaged, [(&json!("cove"), &json!(1))]);
 }
 
 #[test]
@@ -5158,6 +6122,12 @@ fn an_overview_counts_every_project_says_what_matters_most_and_names_the_one_it_
     );
     assert_eq!(ask("decisions", json!({ "priority": "none" }))["total"], 1);
     assert_eq!(ask("decisions", json!({ "tag": "bug" }))["total"], 0);
+    let misspelled = json!({ "tag": "bgu" });
+    let unknown = tools
+        .call(&session, "decisions", misspelled.as_object().unwrap())
+        .expect("a look-up tool")
+        .expect_err("no such tag");
+    assert!(unknown.contains("bug"), "{unknown}");
     let found = ask("findings", json!({ "words": "bell" }));
     assert_eq!(
         (&found["total"], &found["couldNotBeRead"][0]["project"]),
@@ -5170,10 +6140,7 @@ fn an_overview_counts_every_project_says_what_matters_most_and_names_the_one_it_
     let whole = ask("read", json!({ "link": drafts["drafts"][0]["link"] }));
     assert_eq!(whole["draft"], "Show the tide table");
 
-    // The projects page's own answer keeps the others too.
-    let page = nightshift_application::app::overview::every_project().expect("the list reads");
-    assert_eq!(page["projects"].as_array().unwrap().len(), 5);
-    assert_eq!(page["unreadable"][0]["project"], "wreck");
+    projects_page(&computer);
     std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
 }
 
@@ -5249,6 +6216,15 @@ fn a_decision_is_answered_with_no_screen_open_only_when_the_person_allowed_it() 
             &json!({ "actions": ["decision.answer"], "decisions": true, "projects": [pier.id], "level": "execute" }),
         )
         .expect("the person allows it");
+    // A plan nobody has is never started by a misspelled name, and nothing else of the call is done.
+    let refused = chat
+        .door(&session)
+        .call(json!({ "key": "decision.answer", "idempotencyKey": "plan",
+            "args": { "projectId": pier.id, "decisionId": "ab12", "answer": "follow-up", "plan": "Nite", "priority": "Low" } }))
+        .expect("it is heard");
+    assert_eq!(refused["status"], "failed", "{refused:#}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+    assert!(!computer.root.join("pier/.nightshift/plans/nite").exists());
     let receipt = answer("two", "Yes, with a salt.").expect("it runs");
     assert_eq!(receipt["status"], "executed", "{receipt:#}");
     assert_eq!(receipt["result"]["priority"], "low");
@@ -5257,7 +6233,7 @@ fn a_decision_is_answered_with_no_screen_open_only_when_the_person_allowed_it() 
     let again = answer("three", "No.").expect("it is heard");
     assert_eq!(again["status"], "failed");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), after);
-    assert_eq!(delegations.receipts().expect("the receipts read").len(), 2);
+    assert_eq!(delegations.receipts().expect("the receipts read").len(), 3);
     std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
 }
 
@@ -5310,11 +6286,15 @@ fn a_call_the_person_is_asked_about_comes_back_with_their_answer_and_a_yes_ends_
             };
             let said = |status: &str, behind: Value| json!({ "key": "draft.save", "idempotencyKey": "k", "status": status, "onBehalf": behind });
             bridge
-                .resolve(&call, said("awaiting-approval", json!({})))
+                .resolve(&call, said("awaiting-approval", json!({})), None)
                 .expect("it is asked");
             std::thread::sleep(Duration::from_millis(50));
             bridge
-                .resolve(&call, said("executed", json!({ "delegation": delegation })))
+                .resolve(
+                    &call,
+                    said("executed", json!({ "delegation": delegation })),
+                    None,
+                )
                 .expect("it ran");
         })
     };
@@ -5349,18 +6329,210 @@ fn a_call_the_person_is_asked_about_comes_back_with_their_answer_and_a_yes_ends_
 }
 
 #[test]
-fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere() {
-    use nightshift_application::app::plan_edits::{edit, extras, revision};
-    use nightshift_application::app::plans::{self, PlansError};
-    let computer = Computer::new("plan-edits");
+fn an_answer_after_the_agent_stopped_waiting_still_counts_and_is_told_to_it() {
+    use nightshift_application::app::catalog::Caller;
+    let computer = Computer::new("late-answer");
+    computer.install_all();
+    let screen = Arc::new(OneScreen(Mutex::new(Vec::new())));
+    let sink: Arc<dyn Sink> = screen.clone();
+    let bridge = Arc::new(Bridge::new(Arc::clone(&sink)));
+    let (spawner, _, lines) = hearing_spawner();
+    let app = computer.root.join("app");
+    let chat = Chat::new(
+        sink,
+        Arc::clone(&bridge),
+        spawner,
+        app,
+        "http://127.0.0.1:1".into(),
+    );
+    let seat = Seat::parse("claude").expect("a seat");
+    let started = chat
+        .start(&seat, Purpose::Assistant, None)
+        .expect("a session");
+    bridge.report("screen-1", Vec::new());
+    let descriptor =
+        json!({ "key": "draft.save", "kind": "write", "description": "Keep a draft." });
+    let receipt =
+        |status: &str| json!({ "key": "draft.save", "idempotencyKey": "k", "status": status });
+    let asked = {
+        let (screen, bridge) = (Arc::clone(&screen), Arc::clone(&bridge));
+        let held = json!({ "descriptor": descriptor, "mode": "approve", "about": { "projectId": "p1", "records": ["Night mode"] } });
+        std::thread::spawn(move || loop {
+            let heard = screen
+                .0
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|e| e["type"] == json!("catalog-call"))
+                .cloned();
+            if let Some(event) = heard {
+                let id = event["callId"].as_str().unwrap().to_owned();
+                bridge
+                    .resolve(&id, receipt("awaiting-approval"), Some(held))
+                    .expect("it is asked");
+                return id;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        })
+    };
+    let caller = Caller {
+        session_id: started.id.clone(),
+        title: started.title,
+        host: started.host,
+        model: None,
+        project_id: None,
+        representative: None,
+        waits: Duration::from_millis(50),
+    };
+    let call =
+        json!({ "key": "draft.save", "args": { "title": "Night mode" }, "idempotencyKey": "k" });
+    let first = bridge.call(&call, Some(&caller)).expect("it is answered");
+    let id = asked.join().expect("the screen asked");
+    assert_eq!(first["status"], "awaiting-approval");
+    let held = bridge.held();
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0]["sessionId"], json!(started.id));
+    // The agent makes it again under another key: the person is still asked once.
+    let mut again = call.clone();
+    again["idempotencyKey"] = json!("k2");
+    bridge.call(&again, Some(&caller)).expect("it is answered");
+    assert_eq!(bridge.held().len(), 1);
+
+    bridge
+        .answer(&id, "once", || Ok::<_, String>(()))
+        .expect("a screen carries it out");
+    bridge
+        .resolve(&id, receipt("executed"), None)
+        .expect("it ran");
+    assert_eq!(bridge.held(), [] as [serde_json::Value; 0]);
+    let told = heard(&lines, 1)[0]["message"]["content"].to_string();
+    assert!(told.contains("allowed it, and it is done"), "{told}");
+    let kept = kept_of(&chat, &started.id, "approval");
+    assert_eq!(kept.len(), 1);
+    assert_eq!(
+        (&kept[0]["answer"], &kept[0]["done"]),
+        (&json!("once"), &json!(true))
+    );
+    assert_eq!(kept[0]["about"]["records"], json!(["Night mode"]));
+    assert!(
+        kept_of(&chat, &started.id, "message").is_empty(),
+        "nothing is put in the person's mouth"
+    );
+}
+
+#[test]
+fn a_conversation_asks_as_its_own_mode_says_and_an_open_ask_it_no_longer_makes_goes_ahead() {
+    use nightshift_domain::delegation::{AskBefore, Authority, Request};
+    let computer = Computer::new("ask-mode");
+    let screen = Arc::new(OneScreen(Mutex::new(Vec::new())));
+    let sink: Arc<dyn Sink> = screen.clone();
+    let bridge = Arc::new(Bridge::new(Arc::clone(&sink)));
+    let (spawner, _) = recording_spawner();
+    let app = computer.root.join("app");
+    let chat = Chat::new(
+        sink,
+        Arc::clone(&bridge),
+        spawner,
+        app.clone(),
+        "http://127.0.0.1:1".into(),
+    );
+    let delegations = Delegations::new(&chat, app);
+    let (session, other) = (probe_session(&chat), probe_session(&chat));
+    bridge.report(
+        "screen-1",
+        vec![
+            json!({ "key": "draft.save", "kind": "write" }),
+            json!({ "key": "shift.stop", "kind": "write" }),
+        ],
+    );
+    let decided = |conversation: &str, action: &str| {
+        delegations
+            .authority(&Request {
+                representative: None,
+                action: action.into(),
+                project_id: None,
+                session_id: None,
+                conversation: Some(conversation.to_owned()),
+            })
+            .expect("it is decided")
+            .authority
+    };
+    assert_eq!(decided(&session, "draft.save"), Authority::Ask);
+    chat.ask_before(&session, AskBefore::Destructive)
+        .expect("the person chose");
+    assert_eq!(decided(&session, "draft.save"), Authority::Run);
+    assert_eq!(decided(&session, "shift.stop"), Authority::Ask);
+
+    let door = chat.door(&session);
+    let caller = std::thread::spawn(move || {
+        door.call(json!({ "key": "shift.stop", "args": {}, "idempotencyKey": "k" }))
+    });
+    let heard = |kind: &str| loop {
+        let found = screen
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|e| e["type"] == json!(kind))
+            .cloned();
+        if let Some(event) = found {
+            break event;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    let id = heard("catalog-call")["callId"].as_str().unwrap().to_owned();
+    let said = |status: &str| json!({ "key": "shift.stop", "status": status });
+    bridge
+        .resolve(
+            &id,
+            said("awaiting-approval"),
+            Some(json!({ "mode": "approve" })),
+        )
+        .expect("it is asked");
+    chat.ask_before(&session, AskBefore::Never)
+        .expect("the person chose");
+    assert_eq!(heard("catalog-answer")["approved"], json!(true));
+    // The person's own yes, given at the same moment, does not make the change a second time.
+    bridge
+        .answer(&id, "once", || Ok::<_, String>(()))
+        .expect("it is answered already");
+    let answers = |e: &&Value| e["type"] == json!("catalog-answer");
+    assert_eq!(screen.0.lock().unwrap().iter().filter(answers).count(), 1);
+    bridge.resolve(&id, said("executed"), None).expect("it ran");
+    let receipt = caller.join().unwrap().expect("it is answered");
+    assert_eq!(receipt["status"], "executed");
+    assert_eq!(
+        decided(&other, "draft.save"),
+        Authority::Ask,
+        "another conversation keeps its own"
+    );
+}
+
+/// A project where the plan "Evening work" waits, and the file that plan is written in.
+fn evening_work(computer: &Computer) -> (PathBuf, PathBuf) {
     let plugin =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
     std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin);
     let project = computer.root.join("harbor");
-    let file = project.join(".nightshift/plans/evening-work/punch-list.md");
     std::fs::create_dir_all(project.join(".nightshift")).unwrap();
     std::fs::write(project.join(".nightshift/state-version"), "4\n").unwrap();
-    plans::create(&project, &json!({ "name": "Evening work" })).expect("the plan starts");
+    nightshift_application::app::plans::create(&project, &json!({ "name": "Evening work" }))
+        .expect("the plan starts");
+    let file = project.join(".nightshift/plans/evening-work/punch-list.md");
+    (project, file)
+}
+
+#[test]
+fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere() {
+    use nightshift_application::app::plan_edits::{edit, extras, revision};
+    use nightshift_application::app::plans::{self, PlansError};
+    let computer = Computer::new("plan-edits");
+    let (project, file) = evening_work(&computer);
+    // A second plan of that name is refused, never answered with the first one.
+    match plans::create(&project, &json!({ "name": "evening  Work" })) {
+        Err(PlansError::Refused(Some(why))) => assert!(why.contains("another name"), "{why}"),
+        other => panic!("it was taken for a new plan: {other:?}"),
+    }
     let made = |body: Value| edit(&project, "evening-work", &body).expect("the edit is made");
 
     let lamp = made(json!({ "op": "add", "title": "Light the lamp", "what": "Make it shine." }));
@@ -5444,5 +6616,47 @@ fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere()
     ] {
         assert!(edit(&project, "evening-work", &wrong).is_err(), "{wrong}");
     }
+    std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
+}
+
+#[test]
+fn a_plan_without_a_section_for_its_gates_takes_the_first_one() {
+    use nightshift_application::app::plan_edits::edit;
+    use nightshift_application::app::plans::PlansError;
+    let computer = Computer::new("first-gate");
+    let (project, file) = evening_work(&computer);
+    let no_section = json!({ "op": "section", "heading": "Gates", "text": "" });
+    edit(&project, "evening-work", &no_section).expect("the section goes");
+    let first = json!({ "op": "gates", "commands": ["npm test"], "revision": "" });
+    edit(&project, "evening-work", &first).expect("the first gate is written");
+    let whole = std::fs::read_to_string(&file).unwrap();
+    assert!(whole.contains("## Gates\n\n- `npm test`\n"), "{whole}");
+    // A page that read the plan before the section was there writes nothing over it.
+    match edit(&project, "evening-work", &first) {
+        Err(PlansError::Changed(now)) => assert!(now.contains("npm test"), "{now}"),
+        other => panic!("it was written over: {other:?}"),
+    }
+    std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
+}
+
+#[test]
+fn an_item_its_writer_gave_no_id_goes_to_another_plan_by_its_place() {
+    use nightshift_application::app::plan_edits::edit;
+    use nightshift_application::app::plans;
+    let computer = Computer::new("item-by-place");
+    let (project, file) = evening_work(&computer);
+    let bell = json!({ "op": "add", "title": "Ring the bell" });
+    let id = edit(&project, "evening-work", &bell)
+        .expect("the item is added")
+        .item
+        .expect("it has an id");
+    let mark = format!(" <!-- id: {id} -->");
+    let listed = std::fs::read_to_string(&file).unwrap();
+    assert!(listed.contains(&mark), "{listed}");
+    std::fs::write(&file, listed.replace(&mark, "")).unwrap();
+    let to_harbour = json!({ "op": "item", "item": 1, "to": "Harbour" });
+    let moved = plans::manage(&project, "evening-work", &to_harbour).expect("it moves");
+    assert_eq!(moved, plans::Managed::Item("harbour".into()));
+    assert_eq!(plans::plan(&project, "harbour").unwrap().items.len(), 1);
     std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
 }

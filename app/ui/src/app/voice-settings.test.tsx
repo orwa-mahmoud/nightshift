@@ -90,6 +90,9 @@ describe("the voice settings", () => {
 
     const refused = await catalog.execute({ key: "voice.set", args: { language: "../x" }, idempotencyKey: "a" });
     expect(refused.status).toBe("failed");
+    const unknown = await catalog.execute({ key: "voice.pick", args: { language: "ar-SA", voice: "urn:samantha" }, idempotencyKey: "c" });
+    expect(unknown).toMatchObject({ status: "failed", detail: expect.stringContaining("Majed") as unknown });
+    expect(saved.at(-1)).toEqual({ voices: { "ar-SA": "urn:majed" } });
     const done = await catalog.execute({ key: "voice.pick", args: { language: "ar-SA" }, idempotencyKey: "b" });
     expect(done.status).toBe("executed");
     expect(saved.at(-1)).toEqual({ voices: { "ar-SA": null } });

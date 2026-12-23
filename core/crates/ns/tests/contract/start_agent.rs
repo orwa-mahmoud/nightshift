@@ -106,21 +106,28 @@ fn start_agent_refuses_as_the_shell_refuses() {
         "sh-several",
         |f| {
             site(f);
-            f.file("shifts/day/punch-list.md", "# Punch List — day\n");
+            f.file(
+                "shifts/day/punch-list.md",
+                "# Punch List — day\n\n## Items\n\n- [ ] **1. One.**\n",
+            );
         },
         &["--item", "aa11", "--host", "claude"],
     );
 }
 
+/// Whichever flag names the agent the project adds, it is the same one.
 #[test]
 fn an_agent_that_gets_no_worktree_is_taken_back() {
+    taken_back(&["--item", "aa11", "--custom", "echoer"]);
+    taken_back(&["--item", "aa11", "--host", "echoer"]);
+}
+
+fn taken_back(rest: &'static [&'static str]) {
     let f = Fixture::new("sh-takeback");
     site(&f);
     let out = Command::new(env!("CARGO_BIN_EXE_ns"))
         .arg("start-agent")
-        .args(project_args(&["--item", "aa11", "--custom", "echoer"])(
-            &f.project,
-        ))
+        .args(project_args(rest)(&f.project))
         .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("CLAUDE_PROJECT_DIR")
         .output()

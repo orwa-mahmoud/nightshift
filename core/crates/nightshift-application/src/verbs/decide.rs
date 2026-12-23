@@ -10,16 +10,18 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::ask::{self, Card};
-use nightshift_domain::{decision, draft, naming, plan, punch, record};
+use nightshift_domain::person::Actor;
+use nightshift_domain::{carry, decision, draft, fits, plan, punch, record};
 use nightshift_infra::clock::{epoch_now, local_now, Precision};
-use nightshift_infra::labels::{Labels, PRIORITIES, TAGS};
+use nightshift_infra::labels::{self, PRIORITIES, TAGS};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::paths::relative;
 use nightshift_infra::plans::start_named;
+use nightshift_infra::shared_text::kept;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{decision_pages, drafts, ids, trail, write};
+use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
+use nightshift_infra::{archive, decision_pages, drafts, filed_shift, ids, trail, write};
 
 const USAGE: &str = include_str!("../../usage/decide.txt");
 
@@ -33,6 +35,8 @@ fn refuse(what: &str, repair: &str) -> u8 {
     super::refuse(what, Some(repair))
 }
 
+/// The folder of a shift, or of the project, that holds its decisions.
+const DECISIONS: &str = "inbox/decisions";
 /// The exit status of an answer that lost to an earlier one.
 const ANSWERED: u8 = 3;
 /// How long `wait` watches for an answer when no time is named, and how often it looks.
@@ -145,7 +149,7 @@ fn give(c: &Call) -> u8 {
         Ok(status) => status,
         Err(code) => return code,
     };
-    let (site, ns, by) = match resolve(c) {
+    let (site, ns, by) = match answering(c) {
         Ok(found) => found,
         Err(code) => return code,
     };
@@ -153,13 +157,10 @@ fn give(c: &Call) -> u8 {
         .path("lock")
         .and_then(|lock| PidLock::acquire(&lock, 10))
     else {
-        return refuse("the lock is busy", "wait, then run ns decide again");
+        return refuse("lock the lock is busy", "wait, then run ns decide again");
     };
-    let Some(file) = find(&ns, &c.id) else {
-        return refuse(
-            &format!("no decision {}", c.id),
-            &format!("open decisions:{}", open_ids(&ns)),
-        );
+    let Some(file) = find(&site, &ns, &c.id) else {
+        return no_file(&site, &ns, &c.id);
     };
     let text = fs::read_to_string(&file).unwrap_or_default();
     if let Some(code) = settled(&text, c) {
@@ -170,7 +171,7 @@ fn give(c: &Call) -> u8 {
         println!(
             "ok answer {status} {} by {}",
             c.id,
-            record::get(&text, "by")
+            decision::answerer(&text)
         );
         return 0;
     }
@@ -185,7 +186,7 @@ fn give(c: &Call) -> u8 {
     let given = Given {
         status,
         by: &by,
-        note: &c.note,
+        note: &kept(&site, &file, &c.note),
         link: &link,
         submission: &c.submission,
         late,
@@ -193,7 +194,7 @@ fn give(c: &Call) -> u8 {
     if answer(&file, &given).is_err() {
         return refuse(
             &format!("decision {} was not updated", c.id),
-            "check that .nightshift/ is writable, then run this again",
+            &super::write_again(&site),
         );
     }
     drop(held);
@@ -203,13 +204,14 @@ fn give(c: &Call) -> u8 {
         && pages_site
             .path("armed")
             .is_some_and(|marker| marker.is_file());
-    if changed || card.is_some() && !c.submission.is_empty() {
+    let is_live = filed_home(&pages_site, &file).is_none();
+    if is_live && (changed || card.is_some() && !c.submission.is_empty()) {
         let message = ask::answer_message(&title, &c.id, status, &c.note, late);
         tell_shift(&pages_site, &message);
     }
-    if !listed(&pages_site, status == ask::PUT_OFF) {
+    if !listed(&pages_site, &file, status == ask::PUT_OFF) {
         return refuse(
-            "the answer is saved, but the pages that list it were not rewritten",
+            "pages the answer is saved, but the pages that list it were not rewritten",
             "run ns pages",
         );
     }
@@ -217,10 +219,16 @@ fn give(c: &Call) -> u8 {
     0
 }
 
-/// Writes the pages that list the decision again, and the drafts' page when one was `drafted`.
-fn listed(site: &Site, drafted: bool) -> bool {
+/// Writes the pages that list the decision at `file` again, and the drafts' page when one was
+/// `drafted`.
+fn listed(site: &Site, file: &Path, drafted: bool) -> bool {
     let drafts = !drafted || drafts::build(site).is_ok();
-    decision_pages::build(site).is_ok() && drafts
+    let filed = filed_home(site, file).map_or(Ok(()), |s| decision_pages::filed_page(site, &s));
+    let pages = filed.and_then(|()| decision_pages::build(site));
+    if let Err(why) = &pages {
+        eprintln!("decide: {why}");
+    }
+    pages.is_ok() && drafts
 }
 
 /// Sends an answer given in the app to a live card to the shift, as the owner's message.
@@ -241,7 +249,7 @@ fn title_of(text: &str, id: &str) -> String {
 /// Put a notice aside: its record stays, and no list shows it as open again. A second time changes
 /// nothing. A question is refused, since a dismissal would leave it without an answer.
 fn dismiss(c: &Call) -> u8 {
-    let (site, ns, by) = match resolve(c) {
+    let (site, ns, by) = match answering(c) {
         Ok(found) => found,
         Err(code) => return code,
     };
@@ -249,35 +257,30 @@ fn dismiss(c: &Call) -> u8 {
         .path("lock")
         .and_then(|lock| PidLock::acquire(&lock, 10))
     else {
-        return refuse("the lock is busy", "wait, then run ns decide again");
+        return refuse("lock the lock is busy", "wait, then run ns decide again");
     };
     let Some(file) = find_notice(&ns, &c.id) else {
         return refuse(
-            &format!("no notice {}", c.id),
+            &format!("notice {}", fits::NOTICE.refusal(&c.id, open_notices(&ns))),
             "a decision is answered: approve, reject, answer, follow-up, later or ignore",
         );
     };
     let text = fs::read_to_string(&file).unwrap_or_default();
     if decision::State::of(&record::get(&text, "status")).is_open() {
-        let given = [
-            ("status", "ignored".to_owned()),
-            ("by", by.clone()),
-            ("answered", local_now(Precision::Minute)),
-        ];
-        let set = given
-            .iter()
-            .try_fold(text, |text, (key, value)| record::set(&text, key, value));
+        let set = record::set(&text, "status", "ignored")
+            .and_then(|text| decision::with_answerer(&text, &by))
+            .and_then(|text| record::set(&text, "answered", &local_now(Precision::Minute)));
         if set.is_none_or(|text| write::replace(&file, &text).is_err()) {
             return refuse(
                 &format!("notice {} was not updated", c.id),
-                "check that .nightshift/ is writable, then run this again",
+                &super::write_again(&site),
             );
         }
     }
     drop(held);
-    if !listed(&pages_site(site, &ns, &file), false) {
+    if !listed(&pages_site(site, &ns, &file), &file, false) {
         return refuse(
-            "the notice is dismissed, but the pages that list it were not rewritten",
+            "pages the notice is dismissed, but the pages that list it were not rewritten",
             "run ns pages",
         );
     }
@@ -290,12 +293,7 @@ fn label(c: &Call) -> u8 {
     if c.priority.is_none() && c.tags.is_none() {
         return usage_error("label needs --priority or --tags");
     }
-    let (site, ns, _) = match resolve(&Call {
-        by: "label".to_owned(),
-        project: c.project.clone(),
-        id: c.id.clone(),
-        ..Call::default()
-    }) {
+    let (site, ns) = match resolve(c) {
         Ok(found) => found,
         Err(code) => return code,
     };
@@ -303,13 +301,10 @@ fn label(c: &Call) -> u8 {
         .path("lock")
         .and_then(|lock| PidLock::acquire(&lock, 10))
     else {
-        return refuse("the lock is busy", "wait, then run ns decide again");
+        return refuse("lock the lock is busy", "wait, then run ns decide again");
     };
-    let Some(file) = find(&ns, &c.id) else {
-        return refuse(
-            &format!("no decision {}", c.id),
-            &format!("open decisions:{}", open_ids(&ns)),
-        );
+    let Some(file) = find(&site, &ns, &c.id) else {
+        return no_file(&site, &ns, &c.id);
     };
     let mut text = fs::read_to_string(&file).unwrap_or_default();
     for (field, catalog, said) in [
@@ -317,9 +312,10 @@ fn label(c: &Call) -> u8 {
         (decision::TAGS, TAGS, &c.tags),
     ] {
         let Some(said) = said else { continue };
-        let keys = match keys_of(&site, catalog, said) {
+        let carried = decision::tags_of(&record::get(&text, field));
+        let keys = match labels::named(&site, catalog, said, &carried) {
             Ok(keys) => keys,
-            Err(code) => return code,
+            Err((what, repair)) => return refuse(&format!("label {what}"), &repair),
         };
         if field == decision::PRIORITY && keys.len() > 1 {
             return usage_error("a decision has one priority");
@@ -335,13 +331,13 @@ fn label(c: &Call) -> u8 {
     if write::replace(&file, &text).is_err() {
         return refuse(
             &format!("decision {} was not updated", c.id),
-            "check that .nightshift/ is writable, then run this again",
+            &super::write_again(&site),
         );
     }
     drop(held);
-    if decision_pages::build(&pages_site(site, &ns, &file)).is_err() {
+    if !listed(&pages_site(site, &ns, &file), &file, false) {
         return refuse(
-            "the labels are saved, but the decision pages were not rewritten",
+            "pages the labels are saved, but the decision pages were not rewritten",
             "run ns pages",
         );
     }
@@ -349,37 +345,21 @@ fn label(c: &Call) -> u8 {
     0
 }
 
-/// The keys `said` names in `catalog`, or the refusal that lists what it holds.
-fn keys_of(site: &Site, catalog: &str, said: &str) -> Result<Vec<String>, u8> {
-    let labels = Labels::of(Some(site), catalog);
-    decision::tags_of(said)
-        .iter()
-        .map(|one| {
-            labels.key_of(one).map(str::to_owned).ok_or_else(|| {
-                refuse(
-                    &format!("{one} is none of the {catalog}"),
-                    &format!("use one of: {}", labels.offered().join(", ")),
-                )
-            })
-        })
-        .collect()
-}
-
 /// What takes the question up after an answer that leaves it for later, as the answer's own words:
 /// a follow-up's plan item, or the draft of one put off. Nothing for any other answer; a plan or a
 /// draft that could not be written is refused.
 fn taken_up(c: &Call, site: &Site, file: &Path, text: &str) -> Result<String, u8> {
     match c.answer.as_str() {
-        "follow-up" => follow(site, file, text, &c.id, &c.plan).map_err(|()| {
+        "follow-up" => follow(site, file, text, &c.id, &c.plan).map_err(|why| {
             refuse(
-                &format!("plan {} did not take the item", c.plan),
-                "run ns plan-new --name and read the reason",
+                &format!("plan {} did not take the item: {why}", c.plan),
+                "answer again with another plan",
             )
         }),
         "later" => hold_for_later(site, file, text).map_err(|why| {
             refuse(
-                &format!("no draft was written: {why}"),
-                "check that .nightshift/ is writable, then run this again",
+                &format!("draft no draft was written: {why}"),
+                &super::write_again(site),
             )
         }),
         _ => Ok(String::new()),
@@ -461,7 +441,7 @@ fn settled(text: &str, c: &Call) -> Option<u8> {
     if c.submission.is_empty() {
         return None;
     }
-    let (was, who) = (record::get(text, "status"), record::get(text, "by"));
+    let (was, who) = (record::get(text, "status"), decision::answerer(text));
     if record::get(text, ask::SUBMISSION) == c.submission {
         // The same submission again, after a lost acknowledgement: it already took effect.
         println!("ok answer {was} {} by {who}", c.id);
@@ -475,24 +455,29 @@ fn settled(text: &str, c: &Call) -> Option<u8> {
     Some(ANSWERED)
 }
 
-/// The site, its state folder and the name to put on the answer, or the refusal already printed.
-fn resolve(c: &Call) -> Result<(Site, PathBuf, String), u8> {
-    let Ok(workspace) = workspace_root(&c.project) else {
-        return Err(refuse(
-            &format!("workspace no workspace at {}", c.project.display()),
-            "run Setup in the project first",
-        ));
-    };
-    let ns = workspace.join(nightshift_domain::layout::STATE_FOLDER);
+/// The site, its state folder and who answers, or the refusal already printed.
+fn answering(c: &Call) -> Result<(Site, PathBuf, Actor), u8> {
+    let (site, ns) = resolve(c)?;
+    let by = super::acting(&site, &c.by)?;
+    Ok((site, ns, by))
+}
+
+/// The site and its state folder, or the refusal already printed.
+fn resolve(c: &Call) -> Result<(Site, PathBuf), u8> {
+    let workspace = workspace_root(&c.project).map_err(|e| {
+        let (what, repair) = super::unusable(&e);
+        refuse(&what, &repair)
+    })?;
+    let ns = records_folder(&workspace);
     if !ns.is_dir() || fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err(refuse(
-            &format!("workspace no .nightshift/ at {}", workspace.display()),
+            &format!("workspace {}", no_records(&workspace)),
             "run Setup in the project first",
         ));
     }
     let Ok(site) = Site::open(&workspace, super::named_shift()) else {
         return Err(refuse(
-            &format!("workspace no .nightshift/ at {}", workspace.display()),
+            &format!("workspace {}", no_records(&workspace)),
             "run Setup in the project first",
         ));
     };
@@ -502,32 +487,14 @@ fn resolve(c: &Call) -> Result<(Site, PathBuf, String), u8> {
             "preview the move to the current layout with ns migrate-state, make it with --apply",
         ));
     }
-    let by = if c.by.is_empty() {
-        nightshift_infra::git::user_name(&site)
-    } else {
-        c.by.clone()
-    };
-    let by = one_line(&by);
-    if by.trim().is_empty() {
-        return Err(refuse(
-            "name no --by and no Git user name",
-            "set the name to put on the answer with git config --global user.name \"Your Name\", or pass --by",
-        ));
-    }
-    if by.contains(" · ") {
-        return Err(refuse(
-            &format!("name {by} holds the record's separator"),
-            "pass a name without ' · '",
-        ));
-    }
-    Ok((site, ns, by))
+    Ok((site, ns))
 }
 
 /// The id `ns decide` matches: the header's, when an older file carries one, else the one at the
-/// end of the file name. None for a notice.
+/// end of the file name. None for a notice, and for a file that only says where its decision went.
 fn id_of(file: &Path) -> Option<String> {
     let text = fs::read_to_string(file).ok()?;
-    if decision::is_notice(&text) {
+    if decision::is_notice(&text) || carry::is_reference(&text) {
         return None;
     }
     let header = record::get(&text, "id");
@@ -539,65 +506,146 @@ fn id_of(file: &Path) -> Option<String> {
 
 /// The live notice whose file name ends with `id`.
 fn find_notice(ns: &Path, id: &str) -> Option<PathBuf> {
-    decision_files(ns).into_iter().find(|f| {
-        f.file_name()
-            .and_then(|n| decision::file_id(&n.to_string_lossy()))
-            .as_deref()
-            == Some(id)
-            && fs::read_to_string(f).is_ok_and(|text| decision::is_notice(&text))
-    })
+    decision_files(ns)
+        .into_iter()
+        .find(|f| notice_id(f).is_some_and(|(its, _)| its == id))
 }
 
+/// The id at the end of a notice's file name, with its text; none for a file that is no notice.
+fn notice_id(file: &Path) -> Option<(String, String)> {
+    let id = decision::file_id(&file.file_name()?.to_string_lossy())?;
+    let text = fs::read_to_string(file).ok()?;
+    decision::is_notice(&text).then_some((id, text))
+}
+
+/// The notices not put aside yet, as a refusal lists them.
+fn open_notices(ns: &Path) -> Vec<String> {
+    decision_files(ns)
+        .iter()
+        .filter_map(|f| notice_id(f))
+        .filter(|(_, text)| decision::State::of(&record::get(text, "status")).is_open())
+        .map(|(id, text)| fits::titled(&id, &title_of(&text, &id)))
+        .collect()
+}
+
+/// The Markdown files of the folder `dir`, by name.
+fn files_in(dir: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = fs::read_dir(dir).map_or_default(|e| {
+        e.filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| {
+                p.extension().is_some_and(|x| x == "md")
+                    && is_plain_file(p)
+                    && !p
+                        .file_name()
+                        .is_some_and(|n| n.to_string_lossy().starts_with('.'))
+            })
+            .collect()
+    });
+    files.sort();
+    files
+}
+
+/// The decision files of live shifts and of the project.
 fn decision_files(ns: &Path) -> Vec<PathBuf> {
-    let md = |dir: &Path| -> Vec<PathBuf> {
-        let mut v: Vec<PathBuf> = fs::read_dir(dir).map_or_default(|e| {
-            e.filter_map(Result::ok)
-                .map(|e| e.path())
-                .filter(|p| {
-                    p.extension().is_some_and(|x| x == "md")
-                        && is_plain_file(p)
-                        && !p
-                            .file_name()
-                            .is_some_and(|n| n.to_string_lossy().starts_with('.'))
-                })
-                .collect()
-        });
-        v.sort();
-        v
-    };
     let mut runs: Vec<PathBuf> = fs::read_dir(ns.join(nightshift_domain::layout::SHIFTS_FOLDER))
         .map_or_default(|e| e.filter_map(Result::ok).map(|e| e.path()).collect());
     runs.sort();
-    let mut out: Vec<PathBuf> = runs
-        .iter()
-        .flat_map(|r| md(&r.join("inbox/decisions")))
-        .collect();
-    out.extend(md(&ns.join("inbox/decisions")));
-    out
+    runs.iter()
+        .flat_map(|run| files_in(&run.join(DECISIONS)))
+        .chain(files_in(&ns.join(DECISIONS)))
+        .collect()
 }
 
-fn find(ns: &Path, id: &str) -> Option<PathBuf> {
-    decision_files(ns)
-        .into_iter()
-        .filter(|f| {
-            f.file_stem()
-                .is_some_and(|s| s.to_string_lossy().ends_with(id))
+/// The folder of every filed shift.
+fn filed_shifts(site: &Site) -> Vec<PathBuf> {
+    let Some(root) = archive::root(site) else {
+        return Vec::new();
+    };
+    filed_shift::folders(&root).unwrap_or_else(|e| {
+        eprintln!("decide: the decisions of filed shifts were not looked at: {e}");
+        Vec::new()
+    })
+}
+
+/// The folder of the filed shift whose decision is at `file`; `None` for a live decision.
+fn filed_home(site: &Site, file: &Path) -> Option<PathBuf> {
+    let root = archive::root(site)?;
+    let depth = Path::new(DECISIONS).components().count() + 1;
+    let shift = file.ancestors().nth(depth);
+    shift
+        .filter(|_| file.starts_with(&root))
+        .map(Path::to_path_buf)
+}
+
+/// The file of the decision `id`: a live one, else one filed with its shift.
+fn find(site: &Site, ns: &Path, id: &str) -> Option<PathBuf> {
+    let has_it = |file: &PathBuf| {
+        file.file_stem()
+            .is_some_and(|s| s.to_string_lossy().ends_with(id))
+            && id_of(file).as_deref() == Some(id)
+    };
+    let filed = || {
+        filed_shifts(site)
+            .iter()
+            .flat_map(|shift| files_in(&shift.join(DECISIONS)))
+            .find(has_it)
+    };
+    decision_files(ns).into_iter().find(has_it).or_else(filed)
+}
+
+/// Refuse the id that no decision file has. One that an old list of a filed shift holds as an entry
+/// is named, with the way to give it a file.
+fn no_file(site: &Site, ns: &Path, id: &str) -> u8 {
+    entry_titled(site, id).map_or_else(
+        || {
+            refuse(
+                &format!("decision {}", fits::DECISION.refusal(id, open(ns))),
+                "give a decision's id, as the list of decisions shows it",
+            )
+        },
+        |title| {
+            refuse(
+                &format!("decision \"{title}\" is an entry of an old list, with no file of its own to hold an answer"),
+                "preview the files for old decisions with ns migrate-state, write them with ns migrate-state --apply, then answer again",
+            )
+        },
+    )
+}
+
+/// The title of the decision `id` that a filed shift's list holds as an entry.
+fn entry_titled(site: &Site, id: &str) -> Option<String> {
+    let held = |shift: &Path, list: &Path| {
+        filed_shift::listed(site, shift, list).unwrap_or_else(|e| {
+            eprintln!("decide: an old list was not looked at: {e}");
+            Vec::new()
         })
-        .find(|f| id_of(f).as_deref() == Some(id))
+    };
+    filed_shifts(site).iter().find_map(|shift| {
+        filed_shift::lists(shift)
+            .iter()
+            .flat_map(|list| held(shift, list))
+            .find(|entry| record::get(entry, "id") == id)
+            .map(|entry| title_of(&entry, id))
+    })
 }
 
-fn open_ids(ns: &Path) -> String {
+/// The live decisions that wait for an answer, as a refusal lists them.
+fn open(ns: &Path) -> Vec<String> {
     decision_files(ns)
         .iter()
-        .filter(|f| fs::read_to_string(f).is_ok_and(|t| record::get(&t, "status") == "open"))
-        .filter_map(|f| id_of(f))
-        .fold(String::new(), |out, id| out + " " + &id)
+        .filter_map(|f| {
+            let text = fs::read_to_string(f).ok()?;
+            let id = id_of(f).filter(|_| decision::standing(&text).is_open())?;
+            Some(fits::titled(&id, &title_of(&text, &id)))
+        })
+        .collect()
 }
 
 /// One answer as it is written into a decision file.
 struct Given<'a> {
     status: &'a str,
-    by: &'a str,
+    by: &'a Actor,
     note: &'a str,
     link: &'a str,
     /// The id of the submission that carries it; empty for an answer given at the command line.
@@ -614,12 +662,11 @@ fn answer(file: &Path, given: &Given<'_>) -> Result<(), ()> {
         link,
         ..
     } = *given;
-    let mut text = fs::read_to_string(file).map_err(|_| ())?;
-    let mut fields = vec![
-        ("status", status.to_owned()),
-        ("by", by.to_owned()),
-        ("answered", local_now(Precision::Minute)),
-    ];
+    let text = fs::read_to_string(file).map_err(|_| ())?;
+    let mut text = record::set(&text, "status", status)
+        .and_then(|text| decision::with_answerer(&text, by))
+        .ok_or(())?;
+    let mut fields = vec![("answered", local_now(Precision::Minute))];
     if !given.submission.is_empty() {
         fields.push((ask::SUBMISSION, given.submission.to_owned()));
     }
@@ -629,7 +676,8 @@ fn answer(file: &Path, given: &Given<'_>) -> Result<(), ()> {
     for (key, value) in fields {
         text = record::set(&text, key, &value).ok_or(())?;
     }
-    for part in ["\n## Answer\n\n", status, " by ", by, "\n"] {
+    let who = by.to_string();
+    for part in ["\n## Answer\n\n", status, " by ", &who, "\n"] {
         text.push_str(part);
     }
     if given.late {
@@ -647,57 +695,42 @@ fn answer(file: &Path, given: &Given<'_>) -> Result<(), ()> {
 
 /// One open item on the named plan, with the question and its default, linked both ways; the
 /// answer's link to the plan. The caller holds the lock.
-fn follow(site: &Site, file: &Path, decision: &str, id: &str, name: &str) -> Result<String, ()> {
-    if naming::slug(name).is_empty() {
-        return Err(());
-    }
-    let plan_file = match start_named(site, name) {
-        Ok(
-            nightshift_infra::plans::Started::Wrote(f) | nightshift_infra::plans::Started::Kept(f),
-        ) => f,
-        Err(why) => {
-            eprintln!("{why}");
-            return Err(());
-        }
-    };
-    if !is_plain_file(&plan_file) {
-        return Err(());
-    }
-    let text = fs::read_to_string(&plan_file).map_err(|_| ())?;
+fn follow(
+    site: &Site,
+    file: &Path,
+    decision: &str,
+    id: &str,
+    name: &str,
+) -> Result<String, String> {
+    super::note_new_plan(site, name);
+    let started = start_named(site, name)?;
+    let plan_file = started.file();
+    let text = fs::read_to_string(plan_file).map_err(|e| format!("it cannot be read: {e}"))?;
     let taken = punch::item_ids(&text);
-    let item = ids::fresh(site, &taken).ok_or(())?;
+    let item = ids::fresh(site, &taken).ok_or("no item id is free")?;
     let dir = |p: &Path| p.parent().map_or_default(|d| d.display().to_string());
-    let href = relative(&dir(&plan_file), &file.display().to_string());
+    let href = relative(&dir(plan_file), &file.display().to_string());
     let back = relative(&dir(file), &plan_file.display().to_string());
-    if href.is_empty() || back.is_empty() {
-        return Err(());
-    }
     let mut asked = draft::of_decision(decision);
     if let (Some(from), Some(to)) = (file.parent(), plan_file.parent()) {
         asked.body = trail::moved(site, &asked.body, from, to);
     }
     let added = asked.item(&item, &[format!("Decision: [{id}]({href})")]);
-    write::replace(&plan_file, &plan::insert_items(&text, &added)).map_err(|_| ())?;
+    let added = kept(site, plan_file, &added);
+    write::replace(plan_file, &plan::insert_items(&text, &added))
+        .map_err(|e| format!("it cannot be written: {e}"))?;
     Ok(format!("[{name}]({back}#{item})"))
 }
 
 /// `ns decide <id> wait`: return once the decision has an answer, or after `--seconds`, saying
 /// which. The answer, when there is one, is printed with its note.
 fn wait(c: &Call) -> u8 {
-    let (_site, ns, _) = match resolve(&Call {
-        by: "wait".to_owned(),
-        project: c.project.clone(),
-        id: c.id.clone(),
-        ..Call::default()
-    }) {
+    let (site, ns) = match resolve(c) {
         Ok(found) => found,
         Err(code) => return code,
     };
-    let Some(file) = find(&ns, &c.id) else {
-        return refuse(
-            &format!("no decision {}", c.id),
-            &format!("open decisions:{}", open_ids(&ns)),
-        );
+    let Some(file) = find(&site, &ns, &c.id) else {
+        return no_file(&site, &ns, &c.id);
     };
     let until = std::time::Instant::now() + std::time::Duration::from_secs(c.seconds);
     loop {
@@ -707,7 +740,7 @@ fn wait(c: &Call) -> u8 {
             println!(
                 "ok answer {status} {} by {}",
                 c.id,
-                record::get(&text, "by")
+                decision::answerer(&text)
             );
             let body = record::body(&text);
             if let Some((_, said)) = body.rsplit_once("\n## Answer\n") {

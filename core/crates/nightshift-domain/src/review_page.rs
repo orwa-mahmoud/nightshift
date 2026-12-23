@@ -7,6 +7,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::line_ends::one_line;
+
 pub const FINDINGS: &str = "## Findings";
 const VERDICT: &str = "- Verdict: ";
 const SERIOUS: &str = "serious";
@@ -250,11 +252,6 @@ pub fn parse(text: &str) -> Page {
     page
 }
 
-/// `text` as one line.
-fn flat(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
 fn joined(lines: &[String]) -> String {
     lines.iter().fold(String::new(), |out, l| out + l + "\n")
 }
@@ -268,7 +265,7 @@ pub fn add(text: &str, serious: bool, what: &str) -> (String, u32) {
     let line = Finding {
         number,
         serious,
-        what: flat(what),
+        what: one_line(what),
         settled: false,
     }
     .line();
@@ -328,7 +325,7 @@ pub fn settle(text: &str, number: u32, why: &str) -> Option<String> {
         .filter_map(|(n, l)| Some((n, finding(l)?)))
         .find(|(_, f)| f.number == number && !f.settled)?;
     found.settled = true;
-    found.what = format!("{} · {}", found.what, flat(why));
+    found.what = format!("{} · {}", found.what, one_line(why));
     lines[at] = found.line();
     Some(joined(&lines))
 }

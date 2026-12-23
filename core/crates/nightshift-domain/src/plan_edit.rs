@@ -2,7 +2,8 @@
 //! section of its contract. Each leaves every other line as it was, and keeps what an item waits
 //! for pointing at the same item.
 
-use std::collections::BTreeMap;
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::sync::LazyLock;
 
@@ -13,6 +14,7 @@ use crate::competition;
 use crate::competition_edit;
 use crate::draft::Draft;
 use crate::line_ends;
+use crate::plan_records::PlanItem;
 use crate::punch::{self, ItemState};
 use crate::worker_seats::Role;
 use crate::{item_order, plan, plan_records, repositories, shift_choices, side_by_side};
@@ -438,11 +440,13 @@ impl Lines {
         Self { all, items }
     }
 
+    /// The place of the item `id`, from 0.
+    fn place(&self, id: &str) -> Option<usize> {
+        self.items.iter().position(|(i, _)| i == id)
+    }
+
     pub fn find(&self, id: &str) -> Option<Range<usize>> {
-        self.items
-            .iter()
-            .find(|(i, _)| i == id)
-            .map(|(_, range)| range.clone())
+        self.place(id).map(|at| self.items[at].1.clone())
     }
 
     fn text(&self) -> String {
@@ -451,9 +455,20 @@ impl Lines {
         out
     }
 
-    /// Writes what each item waits for by its new name; one that waits for an item taken out no
-    /// longer does.
-    fn renamed(&mut self, names: &BTreeMap<u64, Option<u64>>) {
+    /// Writes what each item waits for by its new name, and the numbers titles get; one that waits
+    /// for an item taken out no longer does.
+    fn renamed(&mut self, Renamed { names, numbered }: &Renamed) {
+        for (&at, number) in numbered {
+            let line = &mut self.all[self.items[at].1.start];
+            if let Some((_, id, title)) = punch::item_line(line) {
+                *line = retitled(
+                    line,
+                    &title,
+                    &format!("{number}. {title}"),
+                    &id.unwrap_or_default(),
+                );
+            }
+        }
         let mut gone = Vec::new();
         for (_, range) in &self.items {
             let says = (range.start + 1..range.end)
@@ -479,55 +494,101 @@ fn heading(line: &str) -> Option<&str> {
 }
 
 /// The number an item's title opens with, which other items call it by.
-fn written_number(title: &str) -> Option<u64> {
+pub(crate) fn written_number(title: &str) -> Option<u64> {
     NUMBERED.captures(title).and_then(|c| c[1].parse().ok())
 }
 
-/// What each place is called before and after its items move: only where titles carry no numbers,
-/// since a written number stays an item's name wherever it goes.
-fn places(
-    text: &str,
-    before: &[(String, Range<usize>)],
-    after: &[(String, Range<usize>)],
-) -> BTreeMap<u64, Option<u64>> {
-    if plan_records::plan("", text, None)
-        .items
+/// The item other items call `number`: the one whose title carries it, else the one at that place
+/// when its title carries none.
+pub(crate) fn called(items: &[PlanItem], number: u64) -> Option<&PlanItem> {
+    items
         .iter()
-        .any(|i| written_number(&i.title).is_some())
-    {
-        return BTreeMap::new();
-    }
-    let place = |n: usize| u64::try_from(n + 1).unwrap_or(u64::MAX);
-    before
-        .iter()
-        .enumerate()
-        .map(|(n, (id, _))| (place(n), after.iter().position(|(i, _)| i == id).map(place)))
-        .collect()
+        .find(|i| written_number(&i.title) == Some(number))
+        .or_else(|| {
+            items.iter().find(|i| {
+                u64::try_from(i.number) == Ok(number) && written_number(&i.title).is_none()
+            })
+        })
 }
 
-/// The plan with its items in `order`, each named by its id, and what they wait for following them.
-fn ordered(text: &str, order: &[String]) -> Option<String> {
-    let mut lines = Lines::of(text);
-    let blocks: BTreeMap<String, Vec<String>> = lines
-        .items
+/// The number a new item's title opens with: one that no title and no place in the plan has yet, and
+/// none in a plan whose titles carry none.
+pub(crate) fn next_number(text: &str) -> Option<u64> {
+    let items = plan_records::plan("", text, None).items;
+    let highest = items
         .iter()
-        .map(|(id, range)| (id.clone(), lines.all[range.clone()].to_vec()))
+        .filter_map(|i| written_number(&i.title))
+        .max()?;
+    let places = u64::try_from(items.len()).unwrap_or(u64::MAX);
+    Some(highest.max(places) + 1)
+}
+
+/// What a plan's items are called once some have moved or gone.
+struct Renamed {
+    /// Each item by the number it was called by, with the one it is called by now; none for one gone.
+    names: BTreeMap<u64, Option<u64>>,
+    /// The new places whose item gets a number in its title, and the number: another item's title
+    /// carries the number of that place, so the place names the other one.
+    numbered: BTreeMap<usize, u64>,
+}
+
+/// What the items of the plan `text` are called once each is at the place `to` gives, or gone. A
+/// number in a title stays its item's name wherever it goes; an item without one is called by its
+/// place.
+fn renaming(text: &str, to: impl Fn(usize) -> Option<usize>) -> Renamed {
+    let items = plan_records::plan("", text, None).items;
+    let place = |n: usize| u64::try_from(n + 1).unwrap_or(u64::MAX);
+    let carried: BTreeSet<u64> = (0..items.len())
+        .filter(|&n| to(n).is_some())
+        .filter_map(|n| written_number(&items[n].title))
         .collect();
-    let before = lines.items.clone();
+    let waited_for: BTreeSet<u64> = items
+        .iter()
+        .flat_map(|i| item_order::in_body(&i.body.iter().map(String::as_str).collect::<Vec<_>>()))
+        .collect();
+    let mut free = next_number(text).into_iter().flat_map(|n| n..);
+    let mut out = Renamed {
+        names: BTreeMap::new(),
+        numbered: BTreeMap::new(),
+    };
+    for (n, item) in items.iter().enumerate() {
+        let written = written_number(&item.title);
+        let was = written.unwrap_or_else(|| place(n));
+        // Another item's title may carry the number of this one's place.
+        if called(&items, was) != Some(item) {
+            continue;
+        }
+        let now = to(n).map(|at| {
+            let by_place = written.unwrap_or_else(|| place(at));
+            if written.is_some() || !carried.contains(&by_place) || !waited_for.contains(&was) {
+                return by_place;
+            }
+            free.next().map_or(by_place, |number| {
+                out.numbered.insert(at, number);
+                number
+            })
+        });
+        out.names.insert(was, now);
+    }
+    out
+}
+
+/// The plan with its items in `order`, each named by the place it has now, from 0, and what they
+/// wait for following them.
+pub(crate) fn ordered(text: &str, order: &[usize]) -> String {
+    let lines = Lines::of(text);
     // The same places in the file, filled again: what stands between two items stays there.
-    let slots: Vec<Range<usize>> = before.iter().map(|(_, r)| r.clone()).collect();
     let mut all = Vec::with_capacity(lines.all.len());
     let mut at = 0;
-    for (n, slot) in slots.iter().enumerate() {
+    for ((_, slot), &from) in lines.items.iter().zip(order) {
         all.extend_from_slice(&lines.all[at..slot.start]);
-        all.extend(blocks.get(order.get(n)?)?.iter().cloned());
+        all.extend_from_slice(&lines.all[lines.items[from].1.clone()]);
         at = slot.end;
     }
     all.extend_from_slice(&lines.all[at..]);
-    lines = Lines::of(&(all.join("\n") + "\n"));
-    let names = places(text, &before, &lines.items);
-    lines.renamed(&names);
-    Some(lines.text())
+    let mut lines = Lines::of(&(all.join("\n") + "\n"));
+    lines.renamed(&renaming(text, |n| order.iter().position(|&o| o == n)));
+    lines.text()
 }
 
 /// Why an edit could not be made.
@@ -618,14 +679,14 @@ pub struct ShiftLine {
 }
 
 /// A title on an item's line, with the full stop and the number the plan's other items carry.
-fn titled(title: &str, number: Option<u64>) -> Result<String, Refused> {
+pub(crate) fn titled(title: &str, number: Option<u64>) -> Result<String, String> {
     let title = title
         .trim()
         .trim_start_matches("**")
         .trim_end_matches("**")
         .trim();
     if title.is_empty() || title.contains('\n') {
-        return Err(Refused::Invalid("an item needs a title on one line".into()));
+        return Err("an item needs a title on one line".to_owned());
     }
     let bare = NUMBERED.replace(title, "").into_owned();
     let ended = crate::draft::ended(&bare);
@@ -652,12 +713,11 @@ fn applied(text: &str, edit: &Edit) -> Result<String, Refused> {
         } => add(text, id, title, parts, *place),
         Edit::Change { id, title, parts } => change(text, id, title.as_deref(), parts),
         Edit::Move { id, place } => {
-            let mut order: Vec<String> =
-                Lines::of(text).items.into_iter().map(|(i, _)| i).collect();
-            let at = order.iter().position(|i| i == id).ok_or(Refused::NoItem)?;
-            let moved = order.remove(at);
-            order.insert(place.saturating_sub(1).min(order.len()), moved);
-            ordered(text, &order).ok_or(Refused::NoItem)
+            let lines = Lines::of(text);
+            let at = lines.place(id).ok_or(Refused::NoItem)?;
+            let mut order: Vec<usize> = (0..lines.items.len()).filter(|n| *n != at).collect();
+            order.insert(place.saturating_sub(1).min(order.len()), at);
+            Ok(ordered(text, &order))
         }
         Edit::Remove { id } => remove(text, id),
         Edit::Touches { id, files } => touches(text, id, files),
@@ -683,20 +743,15 @@ fn add(
     parts: &Parts,
     place: Option<usize>,
 ) -> Result<String, Refused> {
-    let items = plan_records::plan("", text, None).items;
-    let number = items
-        .iter()
-        .filter_map(|i| written_number(&i.title))
-        .max()
-        .map(|n| n + 1);
-    let mut block = format!("\n- [ ] **{}** <!-- id: {id} -->\n", titled(title, number)?);
+    let title = titled(title, next_number(text)).map_err(Refused::Invalid)?;
+    let mut block = format!("\n- [ ] **{title}** <!-- id: {id} -->\n");
     for line in rewritten(&[], parts) {
         block.push_str(&line);
         block.push('\n');
     }
     let next = plan::insert_items(text, &block);
     match place {
-        Some(place) if place <= items.len() => applied(
+        Some(place) if place <= Lines::of(text).items.len() => applied(
             &next,
             &Edit::Move {
                 id: id.to_owned(),
@@ -713,7 +768,7 @@ fn change(text: &str, id: &str, title: Option<&str>, parts: &Parts) -> Result<St
     let mut block = vec![lines.all[range.start].clone()];
     if let Some(title) = title {
         let now = punch::item_line(&block[0]).map_or_default(|(_, _, t)| t);
-        let new = titled(title, written_number(&now))?;
+        let new = titled(title, written_number(&now)).map_err(Refused::Invalid)?;
         if title.trim() != now && title.trim() != NUMBERED.replace(&now, "") {
             block[0] = retitled(&block[0], &now, &new, id);
         }
@@ -906,10 +961,8 @@ pub(crate) fn without_empty_shift(text: &str) -> String {
 
 fn remove(text: &str, id: &str) -> Result<String, Refused> {
     let mut lines = Lines::of(text);
-    let range = lines.find(id).ok_or(Refused::NoItem)?;
-    let before = lines.items.clone();
-    let gone =
-        punch::item_line(&lines.all[range.start]).and_then(|(_, _, title)| written_number(&title));
+    let at = lines.place(id).ok_or(Refused::NoItem)?;
+    let range = lines.items[at].1.clone();
     // The blank line that led to it goes with it.
     let start = if range.start > 0 && lines.all[range.start - 1].trim().is_empty() {
         range.start - 1
@@ -918,11 +971,11 @@ fn remove(text: &str, id: &str) -> Result<String, Refused> {
     };
     lines.all.drain(start..range.end);
     let mut lines = Lines::of(&lines.text());
-    let mut names = places(text, &before, &lines.items);
-    if let Some(number) = gone {
-        names.insert(number, None);
-    }
-    lines.renamed(&names);
+    lines.renamed(&renaming(text, |n| match n.cmp(&at) {
+        Ordering::Less => Some(n),
+        Ordering::Equal => None,
+        Ordering::Greater => Some(n - 1),
+    }));
     Ok(lines.text())
 }
 
@@ -1109,22 +1162,12 @@ pub fn lacks(text: &str) -> Vec<Lack> {
         .iter()
         .filter(|i| i.state == ItemState::Open)
         .collect();
-    let called = |n: u64| {
-        items
-            .iter()
-            .find(|i| written_number(&i.title) == Some(n))
-            .or_else(|| {
-                items.iter().find(|i| {
-                    u64::try_from(i.number) == Ok(n) && written_number(&i.title).is_none()
-                })
-            })
-    };
     let mut out = Vec::new();
     for item in &open {
         let body: Vec<&str> = item.body.iter().map(String::as_str).collect();
         for waits_for in item_order::in_body(&body) {
             let place = item.number;
-            match called(waits_for) {
+            match called(&items, waits_for) {
                 None => out.push(Lack::Missing { place, waits_for }),
                 Some(i) if i.state == ItemState::Open && i.number >= place => {
                     out.push(Lack::Later { place, waits_for });
@@ -1408,6 +1451,42 @@ mod tests {
             item(&done(&plan, &Edit::Remove { id: "be2l".into() }), "bu3y")
                 .contains("- After item 1.")
         );
+    }
+
+    #[test]
+    fn where_only_some_titles_carry_a_number_what_waits_for_the_rest_follows() {
+        let plan = "# Punch List — n\n\n## Items\n\n- [ ] **Fetch.** <!-- id: fe1h -->\n\n- [ ] **Build.** <!-- id: bu2d -->\n\n- [ ] **3. Print it.** <!-- id: pr3t -->\n\n- [ ] **Ship.** <!-- id: sh4p -->\n  - After item 2.\n";
+        let to = |id: &str, place| {
+            done(
+                plan,
+                &Edit::Move {
+                    id: id.into(),
+                    place,
+                },
+            )
+        };
+        let first = to("bu2d", 1);
+        assert_eq!(punch::item_ids(&first), ["bu2d", "fe1h", "pr3t", "sh4p"]);
+        assert!(item(&first, "sh4p").contains("- After item 1."));
+        // The third place is called by the title that carries 3, so Build gets a number to be
+        // waited for by; the place no other item waits for leaves its title as it is.
+        let third = to("bu2d", 3);
+        assert!(item(&third, "bu2d").contains("**5. Build.**"));
+        assert!(item(&third, "sh4p").contains("- After item 5."));
+        assert!(item(&to("fe1h", 3), "fe1h").contains("**Fetch.**"));
+        let gone = done(plan, &Edit::Remove { id: "fe1h".into() });
+        assert!(item(&gone, "sh4p").contains("- After item 1."));
+        // A new item takes neither a title's number nor a place's.
+        let added = done(
+            plan,
+            &Edit::Add {
+                id: "ne5w".into(),
+                title: "Sweep".into(),
+                parts: Parts::default(),
+                place: None,
+            },
+        );
+        assert!(item(&added, "ne5w").contains("**5. Sweep.**"));
     }
 
     #[test]

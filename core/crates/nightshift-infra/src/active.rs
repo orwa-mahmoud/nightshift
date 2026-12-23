@@ -7,10 +7,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use nightshift_domain::naming::{number, receipt_basename};
+use nightshift_domain::naming::number;
 use nightshift_domain::punch::{items, ItemState};
 
-use crate::agents::held_items;
+use crate::agents::{self, held_items};
 use crate::receipts;
 use crate::records;
 use crate::site::Site;
@@ -29,7 +29,7 @@ fn receipt_of(dir: &Path, label: &str, id: &str) -> Option<PathBuf> {
     }
     let nn = number(label);
     if nn.is_empty() {
-        return Some(dir.join(format!("{}.md", receipt_basename(label))));
+        return receipts::legacy_file(dir, label);
     }
     let exact = format!("{nn}.md");
     let head = format!("{nn}-");
@@ -40,15 +40,8 @@ fn receipt_of(dir: &Path, label: &str, id: &str) -> Option<PathBuf> {
             (name == exact || (name.starts_with(&head) && md)) && e.path().is_file()
         })
     });
-    if !numbered {
-        return None;
-    }
-    let by_label = dir.join(format!("{}.md", receipt_basename(label)));
-    Some(if by_label.is_file() {
-        by_label
-    } else {
-        dir.join(format!("{nn}.md"))
-    })
+    numbered
+        .then(|| receipts::legacy_file(dir, label).unwrap_or_else(|| dir.join(format!("{nn}.md"))))
 }
 
 /// When the current item started, from the `item-start` marker in `usage`, and the item the
@@ -67,7 +60,8 @@ fn item_start(usage: &Path) -> (Option<SystemTime>, String) {
     (modified(&reference), active)
 }
 
-/// When an item's receipt was last written, if after `reference`.
+/// When somebody last wrote an item's receipt, if after `reference`. One that holds only what the
+/// runtime writes says nothing of who works.
 fn receipt_touched(
     dir: &Path,
     label: &str,
@@ -75,7 +69,9 @@ fn receipt_touched(
     reference: Option<SystemTime>,
 ) -> Option<SystemTime> {
     let file = receipt_of(dir, label, id).filter(|f| is_plain_file(f))?;
-    modified(&file).filter(|when| reference.is_none_or(|r| *when > r))
+    modified(&file)
+        .filter(|when| reference.is_none_or(|r| *when > r))
+        .filter(|_| receipts::is_written(&file))
 }
 
 /// The ids of the open items the list gives to a worker of their own.
@@ -146,4 +142,36 @@ pub fn item(site: &Site) -> Option<String> {
             .unwrap_or_default()
             .to_owned(),
     )
+}
+
+/// Whether the item `label`, as [`item`] gives it, was really taken up. An agent is at the one its
+/// record names, and a Coordinator that works alone at the one it was told to start. One that hands
+/// items out is charged for the first open item it may take, so there only what somebody wrote in
+/// the item's receipt says that it took it up.
+#[must_use]
+pub fn is_taken_up(site: &Site, label: &str) -> bool {
+    let shift = site.selected_shift().unwrap_or_default();
+    site.layout().agent_field(&shift, "item").is_some()
+        || agents::of(site, &shift).is_empty()
+        || receipts::is_written(&receipts::path(site, label, None))
+}
+
+/// The ids of the items somebody is at now, in list order: each one an agent works, and the
+/// Coordinator's own once it was taken up.
+#[must_use]
+pub fn at_work(site: &Site) -> Vec<String> {
+    let shift = site.selected_shift().unwrap_or_default();
+    let held = held_items(site, &shift);
+    let own = item(site).filter(|label| !label.is_empty() && is_taken_up(site, label));
+    items(&crate::punch_file::text(site))
+        .into_iter()
+        .filter(|i| held.contains(&i.id) || own.as_ref() == Some(&i.label))
+        .map(|i| {
+            if i.id.is_empty() {
+                number(&i.label)
+            } else {
+                i.id
+            }
+        })
+        .collect()
 }

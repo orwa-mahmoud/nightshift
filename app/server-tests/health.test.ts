@@ -7,6 +7,7 @@ import { HEALTH_AREAS, HEALTH_LEVELS, HEALTH_PATHS, HEALTH_STATES, REPAIR_OUTCOM
 import type { HealthFinding, HealthResponse, HealthWords, ProjectHealth, RepairResponse } from "../contracts/health.js";
 import { PROJECT_PATHS, PROJECT_STATES } from "../contracts/projects.js";
 import type { SetupResponse } from "../contracts/projects.js";
+import { HISTORY_RULES_ACTIONS, HISTORY_RULES_SOURCES, type HistoryRulesResponse, LINE_SIDES, TEMPLATE_PATHS, TEMPLATE_STANDINGS } from "../contracts/templates.js";
 import { call, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, systemPath, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const run = promisify(execFile);
@@ -103,6 +104,39 @@ describe("the projects' health over HTTP", () => {
     expect(filed.stdout.trim().split("\n")).toHaveLength(1);
     // The fix is no longer on offer, so it cannot be run a second time.
     expect((await send(path, { fix: ["repair", "archive", "--shift", "night"] })).status).toBe(400);
+  });
+
+  it("uses a project's own history rules until they are reset, and says when they cannot be compared by version", async () => {
+    const path = TEMPLATE_PATHS.historyRules.replace(":projectId", projectIdOf(ended));
+    const rulesOf = async (answer: Response) => ((await answer.json()) as HistoryRulesResponse).rules;
+    const before = await rulesOf(await send(path));
+    expect(before).toMatchObject({ source: HISTORY_RULES_SOURCES.builtIn, copy: null });
+    expect(before.text).toBe(await readFile(join(pluginRoot, "skills/nightshift/references/history/keep-drop.md"), "utf8"));
+
+    const mine = "# Ours\n\n## Keep\n\n- every price we agreed.\n";
+    expect((await send(path, { action: HISTORY_RULES_ACTIONS.save, text: " " })).status).toBe(409);
+    expect((await send(path, { action: HISTORY_RULES_ACTIONS.reset, text: mine })).status).toBe(400);
+    const saved = await rulesOf(await send(path, { action: HISTORY_RULES_ACTIONS.save, text: mine }));
+    expect(saved).toMatchObject({ source: HISTORY_RULES_SOURCES.copy, text: mine, copy: { standing: TEMPLATE_STANDINGS.current, goesWithReset: true, difference: expect.arrayContaining([{ side: LINE_SIDES.own, text: "- every price we agreed." }]) as unknown } });
+
+    const added = await rulesOf(await send(path, { action: HISTORY_RULES_ACTIONS.saveExtra, text: "- every supplier we left." }));
+    expect(added).toMatchObject({ source: HISTORY_RULES_SOURCES.copy, text: mine, extra: { named: ".nightshift/settings/extra-history-rules.md", text: "- every supplier we left.\n" } });
+
+    // Without its first line the copy no longer says what it was made from: Health says so, and shows the difference.
+    const copy = join(ended, ".nightshift/settings/history-rules.md");
+    await writeFile(copy, mine);
+    const health = (await (await send(`/api/projects/${projectIdOf(ended)}/health`)).json()) as ProjectHealth;
+    const found = findingsOf(health).find((finding) => finding.area === HEALTH_AREAS.templates);
+    expect(found).toMatchObject({ level: HEALTH_LEVELS.attention, words: { key: "templateUnmarked" } });
+    expect(found?.difference).toContainEqual({ side: LINE_SIDES.own, text: "- every price we agreed." });
+    const noted = (await (await send(`/api/projects/${projectIdOf(ended)}/repairs`, { fix: found?.fix })).json()) as RepairResponse;
+    expect(noted.done).toBe(true);
+    expect(findingsOf(noted.health).find((finding) => finding.area === HEALTH_AREAS.templates)?.level).toBe(HEALTH_LEVELS.works);
+    expect((await readFile(copy, "utf8")).endsWith(`-->\n${mine}`)).toBe(true);
+
+    expect(await rulesOf(await send(path, { action: HISTORY_RULES_ACTIONS.reset }))).toMatchObject({ source: HISTORY_RULES_SOURCES.builtIn, copy: null, extra: added.extra });
+    expect(await exists(copy)).toBe(false);
+    expect(await rulesOf(await send(path, { action: HISTORY_RULES_ACTIONS.removeExtra }))).toMatchObject({ source: HISTORY_RULES_SOURCES.builtIn, extra: null });
   });
 
   it("sets a project up with the choices of the setup screen, once", async () => {

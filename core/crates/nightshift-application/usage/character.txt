@@ -1,8 +1,16 @@
-ns character — who an agent of a shift acts as, and the skills it has for its assignment.
+ns character — your characters, and who each agent of a shift acts as with which skills.
 
   ns character       [--shift NAME] [--project DIR]
   ns character skill [--shift NAME] [--project DIR] SOURCE/KEY [FILE]
   ns character list  [--shift NAME | --plan NAME] [--project DIR]
+  ns character all
+  ns character show    ID
+  ns character new     --name NAME [--text TEXT] [--mark MARK] [--agents LIST] [--skills LIST]
+  ns character change  ID [--name NAME] [the same options as new]
+  ns character retire  ID
+  ns character restore ID
+  ns character library add    --name NAME --path DIR
+  ns character library remove ID
 
 An agent's line in the punch list can name a character and switch skills on or off:
 
@@ -23,6 +31,37 @@ other skill of the agent's host is touched.
 list prints every agent the punch list names, with the host, model, effort, character and skills it
 would work with, and what stands in its way. Of a waiting plan with --plan, else of the shift. It
 never prints a character's instructions.
+
+The other words are about your own characters, for every project, and the same ones the app's
+Characters page shows. An open app follows each change.
+
+all prints your characters, each as a line names it, the ones you retired as `retired`, then your
+libraries, each with its id and its folder, the skills a character or a line can have, by source and
+key, and what cannot be offered.
+
+show prints one character: its name, mark, agents and skills in the words change takes, then its text.
+
+new makes a character, and change sets what the options name and leaves the rest as it is:
+
+  --name NAME     its name, one line
+  --text TEXT     how it thinks and works, the one text an agent is told when it acts as it.
+                  --text - reads it from standard input. It takes the place of the whole text.
+  --mark MARK     an emoji or one or two letters, shown beside its name
+  --agents LIST   the agents it prefers, first the most preferred, with commas between:
+                  "claude model opus effort high, cursor"
+  --skills LIST   every skill it has: "with personal/charts" for one that is on, "without
+                  personal/pdf" for one it keeps switched off
+
+`none` empties either list. An added skill must be one a source offers now.
+
+retire keeps a character and everything it did, and offers it for no new work. restore brings it back.
+
+library add offers the skills in a folder, by its full path, and prints the library's id and what it
+holds. The folder is only read. library remove forgets it and leaves the folder alone. A character that
+has a skill of it keeps the skill, unoffered, until the same folder is added again; each is printed as
+`missing`.
+
+What was done is printed as `ok new as "NAME" (ID)`, or `ok library add ID`.
 
 The shift takes a character and its skills once, when it starts or when an agent first needs them,
 and keeps its own copy. An edit, a retired character or a library that goes away changes nothing it

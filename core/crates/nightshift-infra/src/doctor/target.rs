@@ -5,7 +5,9 @@ use super::{
     command, fs, is_plain_file, is_plain_folder, project_hooks, receipts, repositories,
     shift_records, status, work_target, Act, Origin, Path, PathBuf, Report, Seen, Site, WorkMode,
 };
+use crate::receipts_ignore;
 use crate::said::said;
+use crate::sharing::{self, Repo};
 use nightshift_domain::repositories::names;
 
 /// The archives that were cut short and the primary records of the shift that cannot be read as
@@ -86,34 +88,75 @@ pub(super) fn damaged(r: &mut Report, site: &Site, origin: &Origin) {
     }
 }
 
-/// Files Git tracks under `.nightshift/` that its ignore rules keep private.
-pub(super) fn tracked(r: &mut Report, ns: &Path) {
-    if fs::symlink_metadata(ns.join(".git")).is_ok() {
+/// The raw data of filed shifts a repository tracks, in one line however much there is: what to do
+/// about it, and what that leaves as it is. Returns the files it names.
+fn tracked_raw(r: &mut Report, site: &Site) -> Vec<String> {
+    let ns = site.state().root();
+    let raw = receipts_ignore::tracked_raw(ns);
+    if let Some(first) = raw.first() {
+        let patterns: Vec<String> = receipts_ignore::raw_patterns()
+            .iter()
+            .map(|p| format!("'{p}'"))
+            .collect();
+        r.warn(said!(
+            "trackedRaw",
+            "Git tracks {count} files of filed shifts' raw data under {records}/, such as {path}. To stop tracking them, run {command} and commit; the files stay on disk, and what is already committed stays in Git's history",
+            count = raw.len(),
+            records = site.records_name(),
+            path = first,
+            command = format!(
+                "git -C \"{}\" rm -r --cached --quiet --ignore-unmatch -- {}",
+                ns.display(),
+                patterns.join(" ")
+            )
+        ));
+    }
+    raw
+}
+
+/// Files Git tracks in the records folder that its ignore rules keep private, and the raw data of
+/// filed shifts whatever its rules say. A private backup answers for its raw data alone.
+pub(super) fn tracked(r: &mut Report, site: &Site) {
+    let ns = site.state().root();
+    let raw = tracked_raw(r, site);
+    let repo = Repo::of(site.workspace());
+    if repo.backup {
         return;
     }
-    let inside = std::process::Command::new("git")
-        .arg("-C")
-        .arg(ns)
-        .args(["rev-parse", "--is-inside-work-tree"])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success());
-    if !inside {
-        return;
+    let open = sharing::is_open(&repo).unwrap_or_else(|why| {
+        eprintln!("doctor: whether Git sees the records could not be asked: {why}");
+        false
+    });
+    if open {
+        r.warn(said!(
+            "recordsOpen",
+            "Git sees the private files of this computer in {records}/, so a commit would share them",
+            records = site.records_name()
+        ));
+        r.act(
+            Act::Confirm,
+            said!(
+                "recordsOpen",
+                "say which records others get, in the app under Health, Sharing, or with {command}, and the private files are left out; to share nothing, add a line {records}/ to the repository's .gitignore",
+                command = "ns share --set",
+                records = site.records_name()
+            ),
+        );
     }
-    let out = std::process::Command::new("git")
-        .arg("-C")
-        .arg(ns)
-        .args(["ls-files", "-ci", "--exclude-standard", "--", "."])
-        .stderr(std::process::Stdio::null())
-        .output()
-        .map_or_default(|o| String::from_utf8_lossy(&o.stdout).into_owned());
-    for file in out.lines().filter(|l| !l.is_empty()) {
+    let private = sharing::tracked_ignored(&repo).unwrap_or_else(|why| {
+        eprintln!("doctor: the private files Git tracks could not be listed: {why}");
+        std::collections::BTreeSet::new()
+    });
+    for file in private.iter().filter(|f| !raw.contains(f)) {
         r.warn(said!(
             "trackedPrivate",
-            "Git tracks .nightshift/{path}, which .nightshift/.gitignore keeps private; untrack it with git rm --cached",
-            path = file
+            "Git tracks {records}/{path}, which {records}/.gitignore keeps private. To stop tracking it, run {command} and commit; the file stays on disk, and what is already committed stays in Git's history",
+            records = site.records_name(),
+            path = file,
+            command = format!(
+                "git -C \"{}\" rm --cached --quiet -- \"{file}\"",
+                ns.display()
+            )
         ));
     }
 }

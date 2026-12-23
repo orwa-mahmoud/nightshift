@@ -1,4 +1,4 @@
-import type { AgentConnection, AgentInfo, AgentModel, AgentsOverview } from "@contracts/agents";
+import type { AgentConnection, AgentInfo, AgentModel, AgentsOverview, Seat } from "@contracts/agents";
 import { AGENT_PATHS, CONNECTION_KINDS, CONNECTIONS, SIGN_IN_RUNS, SIGN_IN_STATES, seatOf, seatText, TRY_ANSWERS } from "@contracts/agents";
 import type { ModelRole } from "@contracts/settings";
 import { modelConnectionKey } from "@contracts/settings";
@@ -155,32 +155,53 @@ export interface ChoiceOptions {
 }
 
 
+/** A connection work can be given to: its seat with no model, and the name the pickers show it by. */
+interface Reach {
+  readonly agent: AgentInfo;
+  readonly connection: AgentConnection;
+  readonly seat: Seat;
+  readonly name: string;
+}
+
+const seatsIn = (keep: ChoiceOptions["keep"] = []): Seat[] => keep.flatMap((text) => (text === null ? [] : [seatOf(text)])).flatMap((seat) => (seat === null ? [] : [seat]));
+
+/** Every connection of the installed agents that `options` lets a person pick, agent by agent. */
+const useReaches = (options: ChoiceOptions): Reach[] => {
+  const { agents } = useAgents();
+  const connectionName = useConnectionName();
+  const kept = seatsIn(options.keep);
+  return agents
+    .filter((agent) => agent.installed && (options.needs === undefined || agent.capabilities[options.needs]))
+    .flatMap((agent) =>
+      agent.connections
+        .filter((connection) => {
+          if (connection.id === agent.defaultConnection) return true;
+          const isKept = kept.some((seat) => seat.host === agent.host && seat.connection === connection.id);
+          return options.connections === true && (isSetUp(connection) || isKept);
+        })
+        .map((connection) =>
+          connection.id === agent.defaultConnection
+            ? { agent, connection, seat: { host: agent.host }, name: agent.title }
+            : { agent, connection, seat: { host: agent.host, connection: connection.id }, name: `${agent.title} · ${connectionName(connection)}` },
+        ),
+    );
+};
+
+/** Every agent and connection a person can pick, without a model: `host`, or `host/connection` for another connection than the agent's default. */
+export const useAgentChoices = (options: ChoiceOptions = {}): ModelChoice[] => useReaches(options).map(({ seat, name }) => ({ value: seatText(seat), label: name }));
+
 /**
  * Every agent, connection and model a person can pick, as a seat's text: `host`, `host model <id>`,
  * and for another connection than the agent's default `host/connection` before it. A model a person
  * added by hand is listed beside the ones the agent reported.
  */
 export const useModelChoices = (options: ChoiceOptions = {}): ModelChoice[] => {
-  const { agents } = useAgents();
   const preferences = useModelPreferences();
-  const connectionName = useConnectionName();
-  const kept = (options.keep ?? []).flatMap((text) => (text === null ? [] : [seatOf(text)])).flatMap((seat) => (seat === null ? [] : [seat]));
-  return agents
-    .filter((agent) => agent.installed && (options.needs === undefined || agent.capabilities[options.needs]))
-    .flatMap((agent) => {
-      const connections = agent.connections.filter((connection) => {
-        if (connection.id === agent.defaultConnection) return true;
-        const isKept = kept.some((seat) => seat.host === agent.host && seat.connection === connection.id);
-        return options.connections === true && (isSetUp(connection) || isKept);
-      });
-      return connections.flatMap((connection) => {
-        const isDefault = connection.id === agent.defaultConnection;
-        const seat = isDefault ? { host: agent.host } : { host: agent.host, connection: connection.id };
-        const name = isDefault ? agent.title : `${agent.title} · ${connectionName(connection)}`;
-        // The models in the person's order, without the ones they hid or turned off, save one already chosen.
-        const chosen = kept.filter((candidate) => candidate.host === agent.host && (candidate.connection ?? agent.defaultConnection) === connection.id).map((candidate) => candidate.model);
-        const models = pickable(connection.models, preferences, modelConnectionKey(agent.host, connection.id), { role: options.role, projectId: options.projectId }, chosen);
-        return [{ value: seatText(seat), label: name }, ...models.map((model) => ({ value: seatText({ ...seat, model: model.id }), label: `${name} · ${modelChoiceLabel(model)}` }))];
-      });
-    });
+  const kept = seatsIn(options.keep);
+  return useReaches(options).flatMap(({ agent, connection, seat, name }) => {
+    // The models in the person's order, without the ones they hid or turned off, save one already chosen.
+    const chosen = kept.filter((candidate) => candidate.host === agent.host && (candidate.connection ?? agent.defaultConnection) === connection.id).map((candidate) => candidate.model);
+    const models = pickable(connection.models, preferences, modelConnectionKey(agent.host, connection.id), { role: options.role, projectId: options.projectId }, chosen);
+    return [{ value: seatText(seat), label: name }, ...models.map((model) => ({ value: seatText({ ...seat, model: model.id }), label: `${name} · ${modelChoiceLabel(model)}` }))];
+  });
 };

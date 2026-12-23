@@ -5,12 +5,13 @@
 //! they have; what a skill says is read here, from its source, each time it is needed.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::{json, Value};
 
 use nightshift_domain::character::Offered;
+use nightshift_domain::fits::{titled, LIBRARY, SKILL};
 use nightshift_domain::skill::{Package, SkillRef, SKILL_FILE};
 use nightshift_infra::app_store::{AppStore, Lazy};
 use nightshift_infra::skills::{self as files, Unreadable};
@@ -26,6 +27,13 @@ pub enum SkillError {
     Invalid(String),
     /// A record or a file cannot be read or written.
     Store(String),
+}
+
+impl std::fmt::Display for SkillError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (Self::Unknown(why) | Self::Invalid(why) | Self::Store(why)) = self;
+        f.write_str(why)
+    }
 }
 
 /// The source of the person's own skills.
@@ -70,7 +78,7 @@ impl Library {
 
 /// A library's id, from its folder: the same folder added again is the same source, so the
 /// characters that kept its skills find them again.
-fn library_id(path: &std::path::Path) -> String {
+fn library_id(path: &Path) -> String {
     let digest = nightshift_domain::retention::sha256_hex(path.to_string_lossy().as_bytes());
     digest[..LIBRARY_ID_LEN].to_owned()
 }
@@ -99,6 +107,18 @@ pub struct Listed {
     pub origin: Option<Value>,
 }
 
+impl Listed {
+    /// As an agent is told it.
+    fn offered(&self) -> Offered {
+        Offered {
+            key: self.skill.key.clone(),
+            source: self.source_name.clone(),
+            description: self.description.clone(),
+            file: self.folder.join(SKILL_FILE).to_string_lossy().into_owned(),
+        }
+    }
+}
+
 /// Every source, skill and problem, as they stand on disk now.
 pub struct Listing {
     sources: Vec<Read>,
@@ -107,10 +127,53 @@ pub struct Listing {
 }
 
 impl Listing {
+    /// Every library the person added, by its id, its name and its folder.
+    pub fn libraries(&self) -> impl Iterator<Item = (&str, &str, &Path)> {
+        self.sources
+            .iter()
+            .filter(|s| s.id != personal())
+            .map(|s| (s.id.as_str(), s.name.as_str(), s.path.as_path()))
+    }
+
+    /// What cannot be offered, each by its source's id, its folder and why: a whole source, or a
+    /// package in one.
+    pub fn problems(&self) -> impl Iterator<Item = (&str, &Path, &str)> {
+        let whole = self
+            .sources
+            .iter()
+            .filter_map(|s| Some((s.id.as_str(), s.path.as_path(), s.problem.as_deref()?)));
+        let packages = self
+            .problems
+            .iter()
+            .map(|(id, folder, why)| (id.as_str(), folder.as_path(), why.as_str()));
+        whole.chain(packages)
+    }
+
     /// The skill `r` names, when it can be offered.
     #[must_use]
     pub fn find(&self, r: &SkillRef) -> Option<&Listed> {
         self.skills.iter().find(|s| &s.skill == r)
+    }
+
+    /// That no source offers the skill `r` names, and the skills there are, each by its source's
+    /// id and its key.
+    #[must_use]
+    pub fn no_skill(&self, r: &SkillRef) -> String {
+        let named = |r: &SkillRef| format!("{}/{}", r.source, r.key);
+        SKILL.refusal(&named(r), self.skills.iter().map(|s| named(&s.skill)))
+    }
+
+    /// That no library has the id `said`, and the ones the person added.
+    #[must_use]
+    pub fn no_library(&self, said: &str) -> String {
+        LIBRARY.refusal(said, self.libraries().map(|(id, name, _)| titled(id, name)))
+    }
+
+    /// The skill `key` names without its source: the person's own before a library's, and the
+    /// libraries in the order they were added.
+    #[must_use]
+    pub fn find_by_key(&self, key: &str) -> Option<&Listed> {
+        self.skills.iter().find(|s| s.skill.key == key)
     }
 
     /// As the contract's `SkillsResponse` shapes it.
@@ -465,11 +528,14 @@ impl Skills {
         };
         let key = required(body, "as")?;
         check_key(&key)?;
-        let listed = self.listed(&from)?;
+        let listing = self.listing()?;
+        let listed = listing
+            .find(&from)
+            .ok_or_else(|| SkillError::Invalid(listing.no_skill(&from)))?;
         files::copy(&listed.folder, &self.personal_folder(), &key).map_err(SkillError::Invalid)?;
         let origin = json!({
             "source": from.source,
-            "sourceName": if from.source == personal() { String::new() } else { listed.source_name },
+            "sourceName": if from.source == personal() { "" } else { listed.source_name.as_str() },
             "key": from.key,
         });
         self.keep_origin(&key, &origin)?;
@@ -479,13 +545,13 @@ impl Skills {
         })
     }
 
-    /// Add a local folder of skill packages as a library, from a `SkillLibraryDraft`. Nothing in
-    /// it is copied, installed or run.
+    /// Add a local folder of skill packages as a library, from a `SkillLibraryDraft`, and answer
+    /// its id. Nothing in it is copied, installed or run.
     ///
     /// # Errors
     /// A name that is blank or already used, a path that is not an existing folder or is already a
     /// library, or a record that cannot be kept.
-    pub fn add_library(&self, draft: &Value) -> Result<Value, SkillError> {
+    pub fn add_library(&self, draft: &Value) -> Result<String, SkillError> {
         only(draft, &["name", "path"], "a new skill library")?;
         let name = required(draft, "name")?.trim().to_owned();
         if name.is_empty() || name.contains(['\n', '\r']) {
@@ -493,7 +559,7 @@ impl Skills {
                 "a library needs a name of one line".to_owned(),
             ));
         }
-        let given = PathBuf::from(required(draft, "path")?.trim());
+        let given = nightshift_infra::registrations::from_home(required(draft, "path")?.trim());
         if !given.is_absolute() {
             return Err(SkillError::Invalid(format!(
                 "{} is not a full path: give the library's folder from the root",
@@ -542,7 +608,7 @@ impl Skills {
         };
         let record = library.to_record().to_string();
         self.with_store(|store| store.put_skill_library(&library.id, &record))?;
-        self.list()
+        Ok(library.id)
     }
 
     /// Forget the library `id`. Its folder is left as it is, and a character that has one of its
@@ -550,12 +616,11 @@ impl Skills {
     ///
     /// # Errors
     /// No such library, or a record that cannot be kept.
-    pub fn remove_library(&self, id: &str) -> Result<Value, SkillError> {
+    pub fn remove_library(&self, id: &str) -> Result<(), SkillError> {
         if !self.libraries()?.iter().any(|l| l.id == id) {
             return Err(SkillError::Unknown(id.to_owned()));
         }
-        self.with_store(|store| store.remove_skill_library(id))?;
-        self.list()
+        self.with_store(|store| store.remove_skill_library(id))
     }
 
     /// The skills of `refs` that can be offered now, in their order, as an agent is told them.
@@ -570,12 +635,16 @@ impl Skills {
         let listing = self.listing()?;
         Ok(refs
             .filter_map(|r| listing.find(r))
-            .map(|s| Offered {
-                key: s.skill.key.clone(),
-                source: s.source_name.clone(),
-                description: s.description.clone(),
-                file: s.folder.join(SKILL_FILE).to_string_lossy().into_owned(),
-            })
+            .map(Listed::offered)
             .collect())
+    }
+
+    /// The skill `key` names without its source, as an agent is told it; `None` when no source
+    /// offers it.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn offered_by_key(&self, key: &str) -> Result<Option<Offered>, SkillError> {
+        Ok(self.listing()?.find_by_key(key).map(Listed::offered))
     }
 }

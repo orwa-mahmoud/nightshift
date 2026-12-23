@@ -1,12 +1,12 @@
 import { NAMESPACES } from "@core/constants";
 import { Badge, Code, Group, Loader, Stack, Text, UnstyledButton } from "@mantine/core";
-import { withKeys } from "@shared/ui/keys";
 import { IconAlertTriangle, IconChevronRight, IconFileText, IconPencil, IconSearch, IconTerminal2, IconTool } from "@tabler/icons-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { CallFields, EditLines } from "./CallInput";
 import classes from "./chat.module.css";
 import type { ToolCall, ToolKind } from "./chat-thread";
-import { commandOf, diffLines, editOf, filesFound, toolKind, toolName, toolSummary } from "./chat-thread";
+import { commandOf, filesFound, toolKind, toolName, toolSummary } from "./chat-thread";
 import { clockOf, SECOND_MS } from "@core/time";
 import { useNow } from "@shared/hooks/use-now";
 
@@ -21,32 +21,37 @@ const ICONS: Readonly<Record<ToolKind, typeof IconTool>> = {
   other: IconTool,
 };
 
-const DIFF_COLOURS = { "+": "var(--mantine-color-teal-light)", "-": "var(--mantine-color-red-light)", " ": "transparent" } as const;
-
-/** Where a call stands: still running, ended with an error, or done. */
-const stateOf = (call: ToolCall): "running" | "failed" | "done" => {
-  if (call.result === null) return "running";
+/** Where a call stands: still running, cut off before its result came, ended with an error, or done. */
+const stateOf = (call: ToolCall): "running" | "unknown" | "failed" | "done" => {
+  if (call.running) return "running";
+  if (call.result === null) return "unknown";
   return call.result.isError ? "failed" : "done";
 };
 
-/** How long a call has run, or took. */
+/** How long a running call has run. */
 const elapsedOf = (call: ToolCall, now: number): number => {
   const from = Date.parse(call.at);
-  const to = call.result === null ? now : Date.parse(call.result.at);
-  return Number.isFinite(from) && Number.isFinite(to) ? Math.max(0, Math.round((to - from) / SECOND_MS)) : 0;
+  return Number.isFinite(from) ? Math.max(0, Math.round((now - from) / SECOND_MS)) : 0;
 };
 
-/** A call's state in a few characters: running with its time, failed, or nothing when it ended well. */
+/** A call's state in a few characters: running with its time, no result, failed, or nothing when it ended well. */
 const Standing = ({ call, now }: Readonly<{ call: ToolCall; now: number }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
-  if (call.result === null) {
+  if (call.running) {
     return (
-      <Group gap={4} wrap="nowrap" data-testid="tool-running">
+      <Group gap={4} wrap="nowrap" style={{ flex: "none" }} data-testid="tool-running">
         <Loader size={10} />
         <Text size="xs" c="dimmed">
           {t("tools.running", { time: clockOf(elapsedOf(call, now)) })}
         </Text>
       </Group>
+    );
+  }
+  if (call.result === null) {
+    return (
+      <Text size="xs" c="dimmed" style={{ flex: "none" }}>
+        {t("tools.noResult")}
+      </Text>
     );
   }
   if (call.result.isError) {
@@ -75,20 +80,9 @@ const Opened = ({ call }: Readonly<{ call: ToolCall }>) => {
   const kind = toolKind(call);
   const result = call.result?.text ?? "";
   if (kind === "edit") {
-    const edit = editOf(call.input);
-    const lines = diffLines(edit.before, edit.after);
     return (
       <Stack gap={4}>
-        {edit.file !== "" && <Code dir="ltr">{edit.file}</Code>}
-        {lines.length > 0 && (
-          <Code block dir="ltr" p={0} style={{ maxHeight: RESULT_MAX_HEIGHT, overflow: "auto" }} data-testid="tool-diff">
-            {withKeys(lines, (line) => `${line.sign}${line.text}`).map(({ key, item: line }) => (
-              <div key={key} data-sign={line.sign} style={{ background: DIFF_COLOURS[line.sign], whiteSpace: "pre-wrap", overflowWrap: "anywhere", paddingInline: 8 }}>
-                {line.sign} {line.text}
-              </div>
-            ))}
-          </Code>
-        )}
+        <EditLines input={call.input} maxHeight={RESULT_MAX_HEIGHT} />
         {call.result?.isError === true && <Output text={result} />}
       </Stack>
     );
@@ -126,11 +120,7 @@ const Opened = ({ call }: Readonly<{ call: ToolCall }>) => {
   }
   return (
     <Stack gap={4}>
-      {hasInput(call.input) && (
-        <Code block dir="ltr" style={{ maxHeight: RESULT_MAX_HEIGHT, overflow: "auto" }}>
-          {JSON.stringify(call.input, null, 2)}
-        </Code>
-      )}
+      {hasInput(call.input) && <CallFields input={call.input} maxHeight={RESULT_MAX_HEIGHT} />}
       <Output text={result} />
     </Stack>
   );
@@ -152,8 +142,11 @@ const Fold = ({ line, testId, children, ...data }: Readonly<{ line: ReactNode; t
 
 /** One call: its icon, name and what it worked on, opening to its input and result. */
 const Call = ({ call, now }: Readonly<{ call: ToolCall; now: number }>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
   const kind = toolKind(call);
   const Icon = ICONS[kind];
+  const name = toolName(call.name) ?? t("tools.unnamed");
+  const summary = toolSummary(call);
   return (
     <Fold
       testId="tool-call"
@@ -162,12 +155,15 @@ const Call = ({ call, now }: Readonly<{ call: ToolCall; now: number }>) => {
       line={
         <>
           <Icon size={ICON} style={{ flex: "none" }} aria-hidden />
-          <Text size="xs" fw={600} style={{ flex: "none" }}>
-            {toolName(call.name)}
+          <Text size="xs" fw={600} truncate style={{ flex: "none", maxWidth: "60%" }}>
+            {name}
           </Text>
-          <Text size="xs" truncate dir="ltr" style={{ minWidth: 0 }}>
-            {toolSummary(call)}
-          </Text>
+          {/* Some agents name a call after what it works on. */}
+          {!name.includes(summary) && (
+            <Text size="xs" truncate dir="ltr" style={{ flex: "0 1 auto", minWidth: 0 }}>
+              {summary}
+            </Text>
+          )}
           <Standing call={call} now={now} />
         </>
       }
@@ -183,7 +179,7 @@ const Call = ({ call, now }: Readonly<{ call: ToolCall; now: number }>) => {
  */
 export const ToolCalls = ({ tools }: Readonly<{ tools: readonly ToolCall[] }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
-  const running = tools.findLast((call) => call.result === null);
+  const running = tools.findLast((call) => call.running);
   const now = useNow(running !== undefined);
   const [first] = tools;
   if (first === undefined) return null;
@@ -204,7 +200,7 @@ export const ToolCalls = ({ tools }: Readonly<{ tools: readonly ToolCall[] }>) =
           {running !== undefined && (
             <>
               <Text size="xs" truncate>
-                {toolName(running.name)}
+                {toolName(running.name) ?? t("tools.unnamed")}
               </Text>
               <Standing call={running} now={now} />
             </>

@@ -53,13 +53,15 @@ const GPT = { id: "codex/GPT#1", host: "codex", name: "GPT", colour: "#11aa77", 
 const ITEM = "b2";
 const desk = (id: string, place: number, near = 1, far = 0): StandingDesk => ({ id, itemId: id === LEAD_DESK ? null : id, place, near, far, chairs: new Map() });
 const [LEAD, SHARED] = [desk(LEAD_DESK, 0), desk(ITEM, 1)];
-const CAST: Cast = { figures: [OPUS, GROK], turns: [], seating: { moments: [], places: [{ near: 1, far: 0 }, { near: 3, far: 2 }] } };
+const CAST: Cast = { figures: [OPUS, GROK], turns: [], seating: { moments: [], places: [{ near: 1, far: 0, contested: false }, { near: 3, far: 2, contested: true }] } };
 const chair = (deskId: string) => ({ deskId, side: "near", index: 0, since: 0 }) as const;
 const opus = (papers: readonly string[]): Actor => ({ reads: false, figureId: OPUS.id, workerId: "coordinator", role: "coordinator", number: null, character: null, coordinates: true, seat: chair(papers[0] ?? LEAD_DESK), papers, asleep: papers.length === 0, waits: false });
 const onBench = (figureId: string): Actor => ({ reads: false, figureId, workerId: null, role: null, number: null, character: null, coordinates: false, seat: null, papers: [], asleep: true, waits: false });
 const builds = (figureId: string): Actor => ({ ...onBench(figureId), workerId: `builder-${ITEM}`, role: "builder", seat: chair(ITEM), papers: [ITEM], asleep: false });
 /** Opus has the second item in hand and Grok sleeps on the bench. */
 const ALONE: Stage = { decisionIds: [], notedBy: new Map(), departures: [], papers: [FIRST, { ...SECOND, state: STATION_STATES.working, holders: [OPUS.id] }], actors: [opus([ITEM]), onBench(GROK.id)], desks: [SHARED], paused: false };
+/** Opus sits at its own desk with nothing in hand, and nobody has taken the second item yet. */
+const ALONE_AT_LEAD: Stage = { ...ALONE, papers: [FIRST, SECOND], actors: [opus([]), onBench(GROK.id)], desks: [LEAD] };
 /** Grok has taken the second item over. */
 const HELPED: Stage = { ...ALONE, papers: [FIRST, { ...SECOND, state: STATION_STATES.working, holders: [GROK.id] }], actors: [opus([]), builds(GROK.id)], desks: [LEAD, SHARED] };
 
@@ -110,6 +112,7 @@ describe("the floor scene", () => {
 
   beforeEach(() => {
     container = document.createElement("div");
+    Object.defineProperties(container, { clientWidth: { value: WIDTH }, clientHeight: { value: HEIGHT } });
     document.body.appendChild(container);
     frames = [];
     now = 0;
@@ -190,6 +193,21 @@ describe("the floor scene", () => {
     expect(scene.busy).toBe(false);
     expect(setOut).toBeGreaterThan(1);
     expect(placeOf("builder-b2").distanceTo(seat)).toBeLessThan(0.05);
+  });
+
+  it("leaves a desk for whoever rolls it in, though the next moment comes before they do", () => {
+    const { scene } = open();
+    build(scene);
+    scene.show(ALONE_AT_LEAD, false);
+    nextFrame();
+    scene.show(HELPED, true);
+    nextFrame();
+    scene.show({ ...HELPED }, true);
+    for (let frame = 0; frame < 3; frame += 1) nextFrame();
+    expect(meshesWith((pick) => pick.kind === "station" && pick.itemId === ITEM).filter((mesh) => mesh.name === "screen" && isSeen(mesh))).toHaveLength(0);
+    for (let frame = 0; frame < 600 && scene.busy; frame += 1) nextFrame();
+    expect(meshesWith((pick) => pick.kind === "station" && pick.itemId === ITEM).filter((mesh) => mesh.name === "screen" && isSeen(mesh))).toHaveLength(1);
+    scene.dispose();
   });
 
   it("pins a shift question, opens it from the board, and clears it on a seek", () => {
@@ -327,6 +345,125 @@ describe("the floor scene", () => {
       drawn[0]?.figures.forEach((place, figure) => { expect(place.distanceTo(drawn[1]?.figures[figure] ?? new Vector3(Number.NaN))).toBeLessThan(0.05); });
     });
     for (const { scene } of [played, jumped]) scene.dispose();
+  });
+
+  describe("in a room built again for more people", () => {
+    const LARGER: Cast = { figures: [...CAST.figures, GPT, { ...GPT, id: "codex/GPT#2" }], turns: [], seating: { moments: [], places: [...CAST.seating.places, { near: 2, far: 1, contested: true }, { near: 1, far: 0, contested: false }] } };
+    const builder = `builder-${ITEM}`;
+    /** Where something is from the plan on the wall, which stays where it hangs. */
+    const fromPlan = (place: Vector3): Vector3 => place.sub(paperOf("a1")?.getWorldPosition(new Vector3()) ?? new Vector3(Number.NaN));
+    const screenOf = (itemId: string): Vector3 => meshesWith((pick) => pick.kind === "station" && pick.itemId === itemId).find((mesh) => mesh.name === "screen")?.getWorldPosition(new Vector3()) ?? new Vector3(Number.NaN);
+    const rebuild = (scene: FloorScene) => { scene.build(HELPED.papers, LARGER, (figure) => figure.name ?? ""); };
+
+    /** The place a jump puts the Builder in, in the larger room. */
+    const jumpedTo = (): Vector3 => {
+      const { scene } = open();
+      rebuild(scene);
+      scene.show(HELPED, false);
+      nextFrame();
+      const place = placeOf(builder);
+      scene.dispose();
+      frames = [];
+      return place;
+    };
+    /** A room for two, with the Builder at work in it. */
+    const small = (reducedMotion = false): FloorScene => {
+      const { scene } = open(reducedMotion);
+      build(scene);
+      scene.show(HELPED, false);
+      nextFrame();
+      return scene;
+    };
+
+    it("rolls a desk from where it stood, whoever sits at it on its chair, to where a jump puts them", () => {
+      const seat = jumpedTo();
+      const scene = small();
+      const before = fromPlan(placeOf(builder));
+      const chairTo = placeOf(builder).sub(screenOf(ITEM));
+      const plan = screenPoint(paperOf("a1")?.getWorldPosition(new Vector3()) ?? new Vector3(Number.NaN));
+      rebuild(scene);
+      scene.show(HELPED, true);
+      nextFrame();
+      expect(placeOf(builder).distanceTo(seat)).toBeGreaterThan(1);
+      expect(scene.figureOf(builder)).toBeUndefined();
+      const seen = screenPoint(paperOf("a1")?.getWorldPosition(new Vector3()) ?? new Vector3(Number.NaN));
+      expect(Math.hypot(seen.clientX - plan.clientX, seen.clientY - plan.clientY)).toBeLessThan(1);
+      let last = before;
+      for (let frame = 0; frame < 100 && scene.figureOf(builder) === undefined; frame += 1) {
+        const place = fromPlan(placeOf(builder));
+        expect(place.distanceTo(last)).toBeLessThan(0.5);
+        expect(placeOf(builder).sub(screenOf(ITEM)).distanceTo(chairTo)).toBeLessThan(0.05);
+        last = place;
+        nextFrame();
+      }
+      expect(scene.figureOf(builder)).toBeDefined();
+      expect(placeOf(builder).distanceTo(seat)).toBeLessThan(0.05);
+      scene.dispose();
+    });
+
+    it.each([["stands already", ALONE], ["is still to be rolled in", ALONE_AT_LEAD]])("finishes a walk that was under way to a desk that %s", (_, start) => {
+      const seat = jumpedTo();
+      const { scene } = open();
+      build(scene);
+      scene.show(start, false);
+      nextFrame();
+      scene.show(HELPED, true);
+      for (let frame = 0; frame < 20; frame += 1) nextFrame();
+      let walker = fromPlan(placeOf(builder));
+      rebuild(scene);
+      scene.show(HELPED, true);
+      let rolled: Vector3 | null = null;
+      for (let frame = 0; frame < 600 && (frame === 0 || scene.busy); frame += 1) {
+        nextFrame();
+        const [now, stands] = [fromPlan(placeOf(builder)), screenOf(ITEM)];
+        expect(now.distanceTo(walker)).toBeLessThan(0.5);
+        expect(stands.distanceTo(rolled ?? stands)).toBeLessThan(0.5);
+        [walker, rolled] = [now, stands];
+      }
+      expect(placeOf(builder).distanceTo(seat)).toBeLessThan(0.05);
+      scene.dispose();
+    });
+
+    it("leaves a new desk for whoever comes to it, though the moment before knows of it already", () => {
+      const scene = small();
+      rebuild(scene);
+      const extra = "c3";
+      const papers = [...HELPED.papers, { ...paper(extra, 3), state: STATION_STATES.working }];
+      const known: Stage = { ...HELPED, papers, actors: [...HELPED.actors, onBench(GPT.id)], desks: [...HELPED.desks, desk(extra, 3)] };
+      scene.show(known, true);
+      scene.show({ ...known, papers: papers.map((each) => (each.itemId === extra ? { ...each, holders: [GPT.id] } : each)), actors: [...HELPED.actors, { ...builds(GPT.id), workerId: `builder-${extra}`, seat: chair(extra), papers: [extra] }] }, true);
+      nextFrame();
+      nextFrame();
+      const seen = () => meshesWith((pick) => pick.kind === "station" && pick.itemId === extra).some((mesh) => mesh.name === "screen" && isSeen(mesh));
+      expect(seen()).toBe(false);
+      for (let frame = 0; frame < 600 && scene.busy; frame += 1) nextFrame();
+      expect(seen()).toBe(true);
+      scene.dispose();
+    });
+
+    it.each([["a seek", false, false], ["less motion", true, true]])("puts everyone in place at once for %s", (_, acted, reducedMotion) => {
+      const seat = jumpedTo();
+      const scene = small(reducedMotion);
+      rebuild(scene);
+      scene.show(HELPED, acted);
+      nextFrame();
+      expect(placeOf(builder).distanceTo(seat)).toBeLessThan(0.05);
+      expect(scene.figureOf(builder)).toBeDefined();
+      scene.dispose();
+    });
+
+    it("puts everyone in place at once for a seek while a desk still rolls", () => {
+      const seat = jumpedTo();
+      const scene = small();
+      rebuild(scene);
+      scene.show(HELPED, true);
+      nextFrame();
+      scene.show(HELPED, false);
+      nextFrame();
+      expect(placeOf(builder).distanceTo(seat)).toBeLessThan(0.05);
+      expect(scene.busy).toBe(false);
+      scene.dispose();
+    });
   });
 
   it("holds a directed figure as it was told through the frames, and gives it back", () => {

@@ -1,7 +1,7 @@
 import { ACTION_KINDS, NO_ARGUMENTS, type ActionKind } from "@contracts/catalog";
 import { ERROR_CODES } from "@contracts/api";
-import type { Assignment, CompetitionJudge, ItemAssignment, Plan, PlanEdit, PlanItemParts, PlanItemRef, PlanRoles, PlanWorkChange, ReviewAssignment, ShiftChecks, ShiftQuestions, Seat } from "@contracts/plans";
-import { ASK_TIMEOUTS, CHECK_TIMES, COMMIT_POLICIES, PLAN_PLACES, REVIEW_CHOICES } from "@contracts/plans";
+import type { Assignment, CompetitionJudge, ItemAssignment, Plan, PlanEdit, PlanItemParts, PlanRoles, PlanWorkChange, ReviewAssignment, ShiftChecks, ShiftQuestions, Seat } from "@contracts/plans";
+import { ASK_TIMEOUTS, CANDIDATES_MAX, CHECK_TIMES, COMMIT_POLICIES, PLAN_PLACES, REVIEW_CHOICES } from "@contracts/plans";
 import { COMPETITION_PACES } from "@contracts/shifts";
 import { STRATEGIES } from "@contracts/timeline";
 import { EFFORT_SUPPORT } from "@contracts/agents";
@@ -13,14 +13,15 @@ import { useAction } from "@shared/catalog/context";
 import { useQueryClient } from "@tanstack/react-query";
 import { standingOf, useAgents, useCanWork, useModelChoices } from "@shared/agents/use-agents";
 import { nearestOffered, type Offered, offeredOf, seatOffered } from "@shared/agents/offered-models";
+import { noted, useSeatAsked } from "@shared/agents/use-seat-asked";
 import { assignItem, assignItemIds, changePlanWork, choiceOfSeat, createPlan, editPlan, readPlan, readPlanAgents, readPlanWork } from "./api";
 import { PLAN_ACTIONS } from "./action-keys";
+import { ITEM, itemIn, refOf } from "./item-ref";
 import { planPagePath } from "./paths";
 import { ASSIGNMENT_SCHEMA, assignmentGiven, assignmentsGiven, seatGiven } from "./assignment-arguments";
 import { reviewerSaid } from "./assignments/lines";
 
 const PLAN = { type: "string", description: "The plan's key, as its link and the look-ups give it." } as const;
-const ITEM = { type: ["string", "number"], description: "The item: its id, or its place in the list from 1." } as const;
 /** Who builds, reviews and takes over, for one item or for every item. */
 const ROLE_ARGUMENTS = {
   builder: ASSIGNMENT_SCHEMA,
@@ -64,11 +65,6 @@ const changedIn = (projectId: string, plan: Plan, itemId: string | null) => {
   return { ...namedAs(projectId, plan), ...(changed === undefined ? {} : { changed: itemTold(changed) }), items: plan.items.map(({ number, id, title }) => ({ number, id, title })), gates: plan.gates, lacks: plan.lacks, shift: shiftTold(plan.shift), team: plan.team, roles: plan.roles };
 };
 
-const refOf = (value: unknown): PlanItemRef => {
-  if (typeof value === "number" || (typeof value === "string" && value !== "")) return value;
-  throw new Error("item must be an item's id or its place");
-};
-
 const PART_NAMES = ["title", "what", "verify", "evidence", "commit"] as const;
 
 const partsOf = (args: Readonly<Record<string, unknown>>): PlanItemParts => Object.fromEntries(PART_NAMES.filter((name) => args[name] !== undefined).map((name) => [name, textArgument(args[name])]));
@@ -79,8 +75,11 @@ const revisionOf = (args: Readonly<Record<string, unknown>>) => (args.revision =
 const whatIsOffered = (offered: Offered, asked: Seat): string =>
   offered[asked.host] === undefined ? `the agents that can work are ${Object.keys(offered).join(", ")}` : `${asked.host} offers ${JSON.stringify(nearestOffered(offered, asked))}`;
 
+/** Writes a seat a call names as its agent takes it. */
+type Placed = (seat: Seat) => Seat;
+
 /** Who a competition's Judges are, as a call names them. */
-const judgeGiven = async (value: unknown, now: readonly Assignment[], placed: (seat: Seat) => Seat): Promise<Partial<CompetitionJudge> | null> => {
+const judgeGiven = async (value: unknown, now: readonly Assignment[], placed: Placed): Promise<Partial<CompetitionJudge> | null> => {
   if (!isRecord(value)) return null;
   return { ...(typeof value.person === "boolean" ? { person: value.person } : {}), ...(typeof value.coordinator === "boolean" ? { coordinator: value.coordinator } : {}), ...(value.agents === undefined ? {} : { agents: await assignmentsGiven(value.agents, now, placed) }) };
 };
@@ -95,7 +94,8 @@ const explained = (error: unknown): unknown => {
 export const PlanActions = () => {
   const client = useQueryClient();
 
-  const changed = (projectId: string, planKey: string) => Promise.all([client.invalidateQueries({ queryKey: QUERY_KEYS.plan(projectId, planKey) }), client.invalidateQueries({ queryKey: QUERY_KEYS.plans(projectId) })]);
+  /** Has a changed plan read again wherever it shows, the settings of its shift with it. */
+  const changed = (projectId: string) => Promise.all([QUERY_KEYS.plans(projectId), QUERY_KEYS.ruleSettingsOf(projectId)].map((queryKey) => client.invalidateQueries({ queryKey })));
 
   const canWork = useCanWork();
   const { agents } = useAgents();
@@ -110,13 +110,17 @@ export const PlanActions = () => {
       .filter(([host]) => canWork(host))
       .map(([host, { takesEffort, models }]) => [host, { takesEffort, models: models.filter((model) => on.has(choiceOfSeat({ host, model: model.id }) ?? "")) }]),
   );
-  const listedKey = JSON.stringify(offeredOf(listed));
   const offeredKey = JSON.stringify(offeredOf(offered));
-  /** A seat as its agent's command line takes it. An agent that lists no models is taken at its word. */
-  const placed = (seat: Seat): Seat => {
-    const found = seatOffered(listed, seat);
-    if (found === null && (listed[seat.host]?.models.length ?? 0) > 0) throw new Error(`${seat.host} does not offer ${[seat.model, seat.effort].filter(Boolean).join(" at ")}; it offers ${JSON.stringify(nearestOffered(listed, seat))}`);
-    return found ?? seat;
+  const seatAsked = useSeatAsked("shift");
+  /** Places the seats of one call, and keeps what to tell it of a model that its agent does not list. */
+  const placing = () => {
+    const notes: (string | null)[] = [];
+    const placed: Placed = (named) => {
+      const { seat, note } = seatAsked(named);
+      notes.push(note);
+      return seat;
+    };
+    return { placed, notes };
   };
 
   const changeWork = async (args: Readonly<Record<string, unknown>>, change: PlanWorkChange) => {
@@ -126,12 +130,12 @@ export const PlanActions = () => {
       const { work } = await changePlanWork(projectId, planKey, change);
       return { projectId, planKey, link: planPagePath(projectId, planKey), order: work.order, suggestions: work.suggestions };
     } finally {
-      await changed(projectId, planKey);
+      await changed(projectId);
     }
   };
 
   /** An action that makes one edit to a plan its arguments name. */
-  const useEdit = (key: string, kind: ActionKind, description: string, properties: Readonly<Record<string, unknown>>, required: readonly string[], editOf: (args: Readonly<Record<string, unknown>>, read: () => Promise<Plan>) => PlanEdit | Promise<PlanEdit>): void => {
+  const useEdit = (key: string, kind: ActionKind, description: string, properties: Readonly<Record<string, unknown>>, required: readonly string[], editOf: (args: Readonly<Record<string, unknown>>, read: () => Promise<Plan>, placed: Placed) => PlanEdit | Promise<PlanEdit>): void => {
     useAction(
       () => ({
         descriptor: {
@@ -145,17 +149,18 @@ export const PlanActions = () => {
         run: async (args) => {
           const projectId = requiredTextArgument(args, "projectId");
           const planKey = requiredTextArgument(args, "planKey");
+          const { placed, notes } = placing();
           try {
-            const { plan, itemId } = await editPlan(projectId, planKey, await editOf(args, planNow(projectId, planKey)));
-            return changedIn(projectId, plan, itemId);
+            const { plan, itemId } = await editPlan(projectId, planKey, await editOf(args, planNow(projectId, planKey), placed));
+            return { ...changedIn(projectId, plan, itemId), ...noted(notes) };
           } catch (error) {
             throw explained(error);
           } finally {
-            await changed(projectId, planKey);
+            await changed(projectId);
           }
         },
       }),
-      [client, listedKey],
+      [client, seatAsked],
     );
   };
 
@@ -164,7 +169,7 @@ export const PlanActions = () => {
       descriptor: {
         key: PLAN_ACTIONS.create,
         kind: ACTION_KINDS.write,
-        description: "Start a new plan with a name and no items yet, on a plan contract and a plan item template from the catalogs; each left out is the one in use.",
+        description: "Start a new plan with a name and no items yet, on a plan contract, a plan item template and a profile from the catalogs; each left out is the one in use.",
         projectArgument: "projectId",
         arguments: {
           type: "object",
@@ -173,6 +178,7 @@ export const PlanActions = () => {
             name: { type: "string", description: "What the plan is about, in a few words." },
             contract: { type: "string", description: "The key of the plan contract it takes, from the plan-contracts catalog." },
             itemTemplate: { type: "string", description: "The key of the plan item template its items take, from the plan-items catalog." },
+            profile: { type: "string", description: "The key of the profile its shift works on, from the profiles catalog." },
           },
           required: ["projectId", "name"],
           additionalProperties: false,
@@ -182,12 +188,14 @@ export const PlanActions = () => {
         const projectId = requiredTextArgument(args, "projectId");
         const contract = nullableTextArgument(args.contract, "contract");
         const itemTemplate = nullableTextArgument(args.itemTemplate, "itemTemplate");
+        const profile = nullableTextArgument(args.profile, "profile");
         const { plan } = await createPlan(projectId, {
           name: requiredTextArgument(args, "name").trim(),
           ...(contract === null ? {} : { contract }),
           ...(itemTemplate === null ? {} : { itemTemplate }),
+          ...(profile === null ? {} : { profile }),
         });
-        await changed(projectId, plan.key);
+        await changed(projectId);
         return toldOf(projectId, plan);
       },
     }),
@@ -271,7 +279,7 @@ export const PlanActions = () => {
       required: ["atOnce"],
       additionalProperties: false,
     },
-  }, [], async (args, read) => {
+  }, [], async (args, read, placed) => {
     const { team } = args.coordinator === undefined && args.builders === undefined ? { team: null } : await read();
     const seats = isRecord(args.builders) && Array.isArray(args.builders.seats) ? args.builders.seats.filter(isRecord) : [];
     const entries = await Promise.all(seats.map(async (each) => ({ count: Number(each.count), seat: await assignmentGiven(each.seat, null, placed) })));
@@ -282,12 +290,12 @@ export const PlanActions = () => {
     };
   });
   /** What a call says of who builds, reviews and takes over, over what the lines say now. */
-  const rolesGiven = async (args: Readonly<Record<string, unknown>>, now: PlanRoles | undefined): Promise<Partial<ItemAssignment>> => ({
+  const rolesGiven = async (args: Readonly<Record<string, unknown>>, now: PlanRoles | undefined, placed: Placed): Promise<Partial<ItemAssignment>> => ({
     ...(args.builder === undefined ? {} : { builder: await assignmentGiven(args.builder, now?.builder ?? null, placed) }),
     ...(args.review === undefined ? {} : { review: args.review === REVIEW_CHOICES.none ? REVIEW_CHOICES.none : await assignmentGiven(args.review, reviewerSaid(now?.review), placed) }),
     ...(args.fallback === undefined ? {} : { fallback: await assignmentsGiven(args.fallback, now?.fallback ?? [], placed) }),
   });
-  useEdit(PLAN_ACTIONS.roles, ACTION_KINDS.write, "Set who builds, who reviews and what takes over every item of a waiting plan that names nobody. One left out stays.", ROLE_ARGUMENTS, [], async (args, read) => ({ ...(await rolesGiven(args, (await read()).roles)), op: "roles" }));
+  useEdit(PLAN_ACTIONS.roles, ACTION_KINDS.write, "Set who builds, who reviews and what takes over every item of a waiting plan that names nobody. One left out stays.", ROLE_ARGUMENTS, [], async (args, read, placed) => ({ ...(await rolesGiven(args, (await read()).roles, placed)), op: "roles" }));
   useEdit(PLAN_ACTIONS.repositories, ACTION_KINDS.write, "Choose the repositories an item of a waiting plan works in, of those the project works in; none named is all of them.", { item: ITEM, names: { type: "array", items: { type: "string" }, description: "Their names, as plan.read lists them." } }, ["item", "names"], (args) => ({ op: "repositories", item: refOf(args.item), names: textListArgument(args.names, "names") }));
   useEdit(PLAN_ACTIONS.agent, ACTION_KINDS.write, "Write one agent of a waiting plan, and leave every other one as it is: a Judge, a candidate's Builder, a fallback, one of the shift's Builders, or who coordinates, builds or reviews.", {
     at: { type: "string", enum: Object.values(PLAN_PLACES), description: "Which line it is on." },
@@ -296,7 +304,7 @@ export const PlanActions = () => {
     was: { type: ["string", "object", "null"], description: "What plan.read says there now, whole. Given, a change somebody made since is not written over." },
     to: { ...ASSIGNMENT_SCHEMA, description: "As builder in plan.assign says it; null takes it off." },
     count: { type: "integer", minimum: 1, description: "For any-builder: how many work as it." },
-  }, ["at", "to"], async (args) => {
+  }, ["at", "to"], async (args, _read, placed) => {
     const at = Object.values(PLAN_PLACES).find((place) => place === args.at);
     if (at === undefined) throw new Error("at must be one of the plan's places");
     const was = args.was as ReviewAssignment | null | undefined;
@@ -311,15 +319,15 @@ export const PlanActions = () => {
       ...(args.count === undefined ? {} : { count: Number(args.count) }),
     };
   });
-  useEdit(PLAN_ACTIONS.atOnce, ACTION_KINDS.write, "Set how many Builders of a waiting plan may work at the same time; the named ones stay. 0 is no Builders, and null leaves it to the contract.", { atOnce: { type: ["integer", "null"], minimum: 0 } }, ["atOnce"], (args) => ({ op: "at-once", atOnce: args.atOnce === null ? null : Number(args.atOnce) }));
+  useEdit(PLAN_ACTIONS.atOnce, ACTION_KINDS.write, "Set how many Builders of a waiting plan may work at the same time; the named ones stay. 0 is no Builders, and null leaves it to the contract: both take the named ones out.", { atOnce: { type: ["integer", "null"], minimum: 0 } }, ["atOnce"], (args) => ({ op: "at-once", atOnce: args.atOnce === null ? null : Number(args.atOnce) }));
   useEdit(PLAN_ACTIONS.commits, ACTION_KINDS.write, "Choose who commits what the Builders of a waiting plan make: the Builders as they work, or the Coordinator on the same branches once it reviewed them. Null takes the choice off.", { commits: { type: ["string", "null"], enum: [...Object.values(COMMIT_POLICIES), null] } }, ["commits"], (args) => ({ op: "commits", commits: Object.values(COMMIT_POLICIES).find((who) => who === args.commits) ?? null }));
   useEdit(
     PLAN_ACTIONS.compete,
     ACTION_KINDS.write,
-    "Set an item's competition in a waiting plan: how many candidates are made of it, who builds each, who judges them and how the winner is found. One left out stays; a count of 1 builds the item once.",
+    "Set an item's competition in a waiting plan: how many candidates are made of it, who builds each, who judges them and how the winner is found. One left out stays. A lower count takes the named Builders of the candidates past it out, and a count of 1 builds the item once and takes the Judges out too.",
     {
       item: ITEM,
-      count: { type: "integer", minimum: 1 },
+      count: { type: "integer", minimum: 1, maximum: CANDIDATES_MAX },
       pace: { type: "string", enum: Object.values(COMPETITION_PACES) },
       groupSize: { type: "integer", minimum: 1, description: "With groups: how many work at a time." },
       candidates: { type: "array", items: ASSIGNMENT_SCHEMA, description: "Who builds each, in order; null for the item's own Builder." },
@@ -327,7 +335,7 @@ export const PlanActions = () => {
       strategy: { type: "string", enum: Object.values(STRATEGIES), description: "coordinator: the Judges recommend and the Coordinator decides. majority: more than half of the Judges. ranked: each ranks every candidate. A vote needs a Judge." },
     },
     ["item"],
-    async (args, read) => {
+    async (args, read, placed) => {
       const item = refOf(args.item);
       const now = (await read()).items.find((each) => each.id === item || each.number === Number(item))?.competition;
       const candidates = Array.isArray(args.candidates) ? await Promise.all(args.candidates.map((each, at) => assignmentGiven(each, now?.candidates[at] ?? null, placed))) : undefined;
@@ -465,15 +473,14 @@ export const PlanActions = () => {
     const projectId = requiredTextArgument(args, "projectId");
     const planKey = requiredTextArgument(args, "planKey");
     const named = refOf(args.item);
-    const find = (plan: Plan) => plan.items.find((item) => item.id === named || item.number === Number(named));
-    const { plan } = await readPlan(projectId, planKey);
+    const item = itemIn((await readPlan(projectId, planKey)).plan, named);
     // An item still without an id gets one the way Start gives it; its place in the list finds it again.
-    const itemId = find(plan)?.id ?? find((await assignItemIds(projectId, planKey)).plan)?.id ?? null;
-    if (itemId === null) throw new Error(`the plan has no item ${String(named)}`);
-    const item = find(plan);
-    const { plan: assigned } = await assignItem(projectId, planKey, itemId, await rolesGiven(args, item));
-    await changed(projectId, planKey);
-    return changedIn(projectId, assigned, itemId);
+    const itemId = item.id ?? itemIn((await assignItemIds(projectId, planKey)).plan, item.number).id;
+    if (itemId === null) throw new Error(`the item ${String(named)} got no id of its own`);
+    const { placed, notes } = placing();
+    const { plan: assigned } = await assignItem(projectId, planKey, itemId, await rolesGiven(args, item, placed));
+    await changed(projectId);
+    return { ...changedIn(projectId, assigned, itemId), ...noted(notes) };
   };
   useAction(
     () => ({
@@ -497,7 +504,7 @@ export const PlanActions = () => {
       },
       run: assign,
     }),
-    [client, listedKey],
+    [client, seatAsked],
   );
 
   return null;

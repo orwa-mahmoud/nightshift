@@ -2,8 +2,8 @@
 //! between participants, consulting the ones the person names, and verifying what they said.
 
 use super::{
-    domain, now, tools, Action, Arc, BTreeMap, Consult, CouncilError, Councils, Entry, Participant,
-    Target,
+    domain, now, tools, Action, Arc, BTreeMap, ChatError, Consult, CouncilError, Councils, Entry,
+    Participant, Target,
 };
 
 impl Councils {
@@ -46,7 +46,7 @@ impl Councils {
             m.introduced = true;
         }
         let mode = m.p.context.unwrap_or(settings.context);
-        let since = domain::context_for(&entries, m.p.seen, mode, hide, &label);
+        let since = domain::context_for(&entries, participant, m.p.seen, mode, hide, &label);
         if !since.trim().is_empty() {
             out.push_str("What happened in the council since your last turn:\n");
             out.push_str(&since);
@@ -58,7 +58,8 @@ impl Councils {
     }
 
     /// One participant's turn: its message sent, its reply read, its usage weighed. `None` when
-    /// it takes no turn (it left, its budget is spent, the round was stopped) or gave no reply.
+    /// it takes no turn (it left, its budget is spent, the round was stopped) or gave no reply,
+    /// which the council's record then says.
     pub(super) fn turn(
         &self,
         id: &str,
@@ -69,56 +70,21 @@ impl Councils {
         if !self.take_turn(id, participant) {
             return None;
         }
+        let told = self
+            .lock()
+            .get(id)
+            .and_then(|l| l.council.members.iter().find(|m| m.p.id == participant))
+            .map(|m| (m.introduced, m.p.seen));
         let Some((session, text)) = self.prompt(id, participant, hide, asked) else {
             self.end_turn(id, participant);
             return None;
         };
         self.keep(id);
-        let heard = self.chat.watch(&session);
-        let reply = match self.chat.send(&session, &text) {
-            Ok(()) => match heard.recv() {
-                Ok("done") => self.chat.last_reply(&session).ok(),
-                Ok(outcome) => {
-                    eprintln!("ns ui: council {id}: {participant}'s turn ended {outcome}");
-                    None
-                }
-                Err(e) => {
-                    eprintln!("ns ui: council {id}: {participant}'s turn was not heard: {e}");
-                    None
-                }
-            },
-            Err(e) => {
-                eprintln!("ns ui: council {id}: {participant} could not be asked: {e:?}");
-                None
-            }
-        };
-        let used = self.chat.used_tokens(&session);
-        let crossed = self
-            .with_council(id, |l| {
-                l.answering.remove(participant);
-                self.freed.notify_all();
-                let settings = l.council.settings.clone();
-                let m = l
-                    .council
-                    .members
-                    .iter_mut()
-                    .find(|m| m.p.id == participant)
-                    .ok_or_else(|| CouncilError::Unknown(participant.to_owned()))?;
-                m.used = used.or(m.used);
-                let check = m.used.and_then(|t| {
-                    domain::usage_check(t, &settings, m.warned).map(|budget| (t, budget))
-                });
-                if let Some((_, budget)) = check {
-                    if budget {
-                        m.spent = true;
-                    } else {
-                        m.warned = true;
-                    }
-                }
-                Ok(check)
-            })
-            .ok()
-            .flatten();
+        let (reply, why) = self.heard(id, participant, &session, &text);
+        if let (None, Some(told)) = (&reply, told) {
+            self.unanswered(id, participant, told, why);
+        }
+        let crossed = self.weighed(id, participant, self.chat.used_tokens(&session));
         if let Some((tokens, budget)) = crossed {
             self.record(
                 id,
@@ -131,7 +97,109 @@ impl Councils {
         } else {
             self.keep(id);
         }
-        reply.filter(|r| !r.trim().is_empty())
+        reply
+    }
+
+    /// What `participant` replies to `text`, or `None` with why it could not be asked, when that
+    /// is something a person reads.
+    fn heard(
+        &self,
+        id: &str,
+        participant: &str,
+        session: &str,
+        text: &str,
+    ) -> (Option<String>, Option<String>) {
+        let heard = self.chat.watch(session);
+        if let Err(e) = self.chat.send(session, text) {
+            eprintln!("ns ui: council {id}: {participant} could not be asked: {e:?}");
+            let why = match e {
+                ChatError::Invalid(said) => Some(said),
+                _ => None,
+            };
+            return (None, why);
+        }
+        // A stop or a leave that came while the agent was starting had nothing to end yet.
+        if self.called_off(id, participant) {
+            self.end_session(session);
+        }
+        let reply = match heard.recv() {
+            Ok("done") => self.chat.last_reply(session).ok(),
+            Ok(outcome) => {
+                eprintln!("ns ui: council {id}: {participant}'s turn ended {outcome}");
+                None
+            }
+            Err(e) => {
+                eprintln!("ns ui: council {id}: {participant}'s turn was not heard: {e}");
+                None
+            }
+        };
+        (reply.filter(|r| !r.trim().is_empty()), None)
+    }
+
+    /// Whether nobody waits for `participant`'s answer any more: its round was stopped, it left, or
+    /// the council is gone.
+    fn called_off(&self, id: &str, participant: &str) -> bool {
+        self.lock().get(id).is_none_or(|l| {
+            let members = &l.council.members;
+            l.stopping || members.iter().any(|m| m.p.id == participant && m.p.left)
+        })
+    }
+
+    /// Ends `participant`'s turn with the tokens it has `used`: the figure that crossed a limit
+    /// for the first time, and whether that limit is its budget.
+    fn weighed(&self, id: &str, participant: &str, used: Option<u64>) -> Option<(u64, bool)> {
+        self.with_council(id, |l| {
+            l.answering.remove(participant);
+            self.freed.notify_all();
+            let settings = l.council.settings.clone();
+            let m = l
+                .council
+                .members
+                .iter_mut()
+                .find(|m| m.p.id == participant)
+                .ok_or_else(|| CouncilError::Unknown(participant.to_owned()))?;
+            m.used = used.or(m.used);
+            let check = m
+                .used
+                .and_then(|t| domain::usage_check(t, &settings, m.warned).map(|budget| (t, budget)))
+                .filter(|(_, budget)| !(*budget && m.spent));
+            if let Some((_, budget)) = check {
+                if budget {
+                    m.spent = true;
+                } else {
+                    m.warned = true;
+                }
+            }
+            Ok(check)
+        })
+        .ok()
+        .flatten()
+    }
+
+    /// Keep that `participant` was asked and gave no answer, unless it left or its round was
+    /// stopped, which the record says once. It may never have read its message, so it stands where
+    /// `told` says it stood before, and its next one tells it the same again.
+    fn unanswered(&self, id: &str, participant: &str, told: (bool, usize), why: Option<String>) {
+        let missed = self.with_council(id, |l| {
+            let stopping = l.stopping;
+            let member = l
+                .council
+                .members
+                .iter_mut()
+                .find(|m| m.p.id == participant && !m.p.left);
+            let Some(m) = member else { return Ok(false) };
+            (m.introduced, m.p.seen) = told;
+            Ok(!stopping)
+        });
+        if matches!(missed, Ok(true)) {
+            self.record(
+                id,
+                Entry::Unanswered {
+                    participant: participant.to_owned(),
+                    why,
+                },
+            );
+        }
     }
 
     /// Wait until `participant` takes no other turn, then mark it answering: one participant
@@ -233,19 +301,26 @@ impl Councils {
             .collect();
         let independent = settings.independent_first;
         let hide = independent.then_some(question);
-        let first = domain::ask(action, text, independent);
+        let editors = domain::editors(&everyone, &settings.editing);
+        let edit = tools().edit;
+        let first = |to: &str| {
+            let edits = editors.iter().any(|p| p.id == to);
+            domain::ask(action, text, independent, edits.then_some(&edit))
+        };
+        let mut answered = 0;
         for batch in domain::batches(&picked, settings.pace) {
             let ids: Vec<String> = batch.iter().map(|p| p.id.clone()).collect();
-            self.ask_batch(id, question, &ids, hide, &|_| first.clone(), true);
+            answered += self.ask_batch(id, question, &ids, hide, &first, true).len();
         }
+        // One answer alone leaves nothing to exchange.
         let exchanges =
-            picked.len() > 1 && matches!(action, Action::Ask | Action::Challenge | Action::Compare);
+            answered > 1 && matches!(action, Action::Ask | Action::Challenge | Action::Compare);
         loop {
             if !exchanges || settings.autonomy == domain::Autonomy::Manual || self.stopping(id) {
                 break;
             }
             let changed = self
-                .exchange(id, question, &picked, settings.pace, &|_, _| {})
+                .exchange(id, question, &picked, settings.pace, None, &|_, _| {})
                 .iter()
                 .any(|(_, answer)| domain::position(answer) == Some(true));
             if settings.autonomy != domain::Autonomy::Autonomous || !changed {
@@ -261,14 +336,15 @@ impl Councils {
     }
 
     /// One exchange: each of `picked` is shown the others' latest answers to `question` and asked
-    /// to keep or change its position, in the batches `pace` makes. Each answer is handed to
-    /// `heard` as its batch ends; answers every answer given.
+    /// to keep or change its position, in the batches `pace` makes, ending with `closing` too. Each
+    /// answer is handed to `heard` as its batch ends; answers every answer given.
     pub(super) fn exchange(
         &self,
         id: &str,
         question: usize,
         picked: &[&Participant],
         pace: domain::Pace,
+        closing: Option<&str>,
         heard: &dyn Fn(&str, &str),
     ) -> Vec<(String, String)> {
         let latest = self.latest_answers(id, question);
@@ -278,7 +354,7 @@ impl Councils {
                 .filter(|(p, _)| p != pid)
                 .map(|(p, t)| (self.label_of(id, p), t.clone()))
                 .collect();
-            domain::exchange(&theirs)
+            domain::exchange(&theirs, closing)
         };
         let mut all = Vec::new();
         for batch in domain::batches(picked, pace) {
@@ -292,19 +368,26 @@ impl Councils {
         all
     }
 
-    /// The participants `names` reach, by id, in the council's turn order.
+    /// The participants `names` reach, by id, in the order they are named; a group's in the
+    /// council's turn order.
     ///
     /// # Errors
     /// No such council, or a name that is nobody in it.
     pub fn reach(&self, id: &str, names: &[String]) -> Result<Vec<String>, CouncilError> {
         self.with_council(id, |l| {
-            domain::reached(
-                &l.council.participants(),
-                &Target::Named(names.to_vec()),
-                &l.council.settings,
-            )
-            .map(|ps| ps.iter().map(|p| p.id.clone()).collect())
-            .map_err(|n| CouncilError::Invalid(format!("no participant or group is called {n}")))
+            let everyone = l.council.participants();
+            let mut out: Vec<String> = Vec::new();
+            for name in names {
+                let target = Target::Named(vec![name.clone()]);
+                let found = domain::reached(&everyone, &target, &l.council.settings)
+                    .map_err(CouncilError::Invalid)?;
+                for p in found {
+                    if !out.contains(&p.id) {
+                        out.push(p.id.clone());
+                    }
+                }
+            }
+            Ok(out)
         })
     }
 
@@ -382,8 +465,9 @@ impl Councils {
                 heard(&pid, &answer);
             }
         }
-        if consult.exchange && picked.len() > 1 && !self.stopping(id) {
-            self.exchange(id, question, &picked, consult.pace, &heard);
+        let closing = consult.exchange.as_deref();
+        if closing.is_some() && picked.len() > 1 && !self.stopping(id) {
+            self.exchange(id, question, &picked, consult.pace, closing, &heard);
         }
         self.keep(id);
         consult.heard.ended();
@@ -441,7 +525,7 @@ impl Councils {
             .iter()
             .map(|p| p.id.clone())
             .collect();
-            let asked = domain::verify(&revision, &agreed);
+            let asked = domain::verify(&agreed);
             for v in who {
                 if let Some(report) = self.turn(id, &v, None, &asked) {
                     self.record(

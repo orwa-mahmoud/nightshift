@@ -35,7 +35,9 @@ catalog-shifts	personal	owner	the owner's own folder	-	kept
 catalog-tags	personal	owner	the owner's own folder	-	kept
 characters	temporary	core	the shift ends	punch-list	shift-ended
 clock-out-reminder	temporary	core	the shift ends	-	shift-ended
+computer-use	historical	core	filed with the shift by Archive	-	kept
 context-reset	temporary	core	the next session starts	-	shift-ended
+conversations	operational	core	kept while the records name its labels	-	kept
 coordinator-stall	temporary	core	the coordinator works again	-	shift-ended
 cursor-launch	operational	core	the shift ends	-	kept
 deadline	operational	owner	the shift ends	shift-policy	kept
@@ -91,6 +93,7 @@ plans	personal	owner	the owner's own folder	-	kept
 previous-report	derived	core	rebuilt with the receipts index	archive	kept
 product-research	personal	model	the owner's own file	-	kept
 project-decisions	historical	model	kept with the project	-	kept
+project-disk	derived	core	measured again when someone asks for it	shifts archive	kept
 project-snag-log	historical	model	kept with the project	-	kept
 provision-baseline	temporary	core	the provisioning transaction commits or rolls back	provision-transaction	provision-settled
 provision-surface	temporary	core	the provisioning transaction commits or rolls back	provision-transaction	provision-settled

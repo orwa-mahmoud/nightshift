@@ -318,8 +318,29 @@ export interface SettingsPatch {
   readonly characters?: Partial<CharacterSettings>;
 }
 
+/**
+ * Who the person is on their records, for every project on their computer. It lives in their own
+ * Nightshift folder, never in a project; `ns person` reads and changes the same one.
+ */
+export interface PersonSetting {
+  /** The name their records carry; empty while they set none, and Git's is used. */
+  readonly name: string;
+  /** The name of the computer they work on, shown beside theirs; empty when it has none. */
+  readonly computer: string;
+  /** Git's user name, used while `name` is empty; empty when Git has none. A project may set its own. */
+  readonly gitName: string;
+}
+
+/** A change to the person's names: a field left out stays, an empty one is taken off. */
+export interface PersonPatch {
+  readonly name?: string;
+  readonly computer?: string;
+}
+
 export const SETTINGS_PATHS = {
   settings: "/api/settings",
+  /** GET the `PersonSetting`; PUT a `PersonPatch`, which answers it after the change. */
+  person: "/api/settings/person",
   background: "/api/settings/background",
   clientErrors: "/api/client-errors",
 } as const;

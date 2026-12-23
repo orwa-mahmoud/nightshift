@@ -1,6 +1,6 @@
 ns park-needs — park the items whose elevation the owner has not granted.
 
-  ns park-needs --project DIR
+  ns park-needs [--shift NAME] [--project DIR]
 
 Start asks nothing. It arms, parks every item the permission preflight found a gap for, and
 works the rest. This command is that parking step, so it is mechanical rather than remembered:
@@ -9,5 +9,6 @@ older workspace gets a bullet on the parking lot. Running it again adds nothing.
 It reads the preflight's own report, so the guard, the preflight and the parking entry can
 never name different categories.
 
+Without --shift it parks in the shift NIGHTSHIFT_SHIFT names, else in the only one that holds work.
 Prints one `parked <category>: <title>` line per entry added, then `park-needs: added N`.
 Exit: 0 ok · 1 usage · 2 no JSON parser, or the parking entry cannot be written

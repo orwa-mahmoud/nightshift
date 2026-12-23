@@ -11,7 +11,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "evidence-compare: c1 is not a baseline record\n"
+    "text": "evidence-compare: there is no baseline record named c1; baseline records: b1, b2\n"
   },
   "code": 2,
   "changes": []

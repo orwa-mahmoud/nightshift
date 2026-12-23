@@ -11,17 +11,18 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::assignment::Assignment;
+use nightshift_domain::assignment::{Assignment, Unreadable};
+use nightshift_domain::assignment_places::Place;
 use nightshift_domain::plan_edit::{self, Edit, Refused};
-use nightshift_domain::plan_records;
-use nightshift_domain::team::{Builders, Change};
+use nightshift_domain::team::{Builders, Change, Misworded};
 use nightshift_domain::worker_seats::{self, Role};
+use nightshift_domain::{plan_records, punch};
+use nightshift_infra::cast;
 use nightshift_infra::hosts::{known, worker_name_ok};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::worker;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
 use serde_json::{Map, Value};
 
 const ROLES: [&str; 3] = [
@@ -158,16 +159,12 @@ fn check_flags(a: &Args) -> Result<(), Die> {
 
 fn dispatch(a: &Args) -> Result<String, Die> {
     let project = a.project.clone().unwrap_or_else(super::host_project);
-    let workspace = workspace_root(&project)
-        .map_err(|_| die(1, format!("no workspace at {}", project.display())))?;
-    let ns = workspace.join(nightshift_domain::layout::STATE_FOLDER);
+    let workspace = workspace_root(&project).map_err(|e| die(1, e.to_string()))?;
+    let ns = records_folder(&workspace);
     if !ns.is_dir() || ns.is_symlink() {
         return Err(die(
             1,
-            format!(
-                "no .nightshift/ at {} — run Setup first",
-                workspace.display()
-            ),
+            format!("{} — run Setup first", no_records(&workspace)),
         ));
     }
     check_flags(a)?;
@@ -255,21 +252,11 @@ fn set_role(site: &Site, a: &Args) -> Result<String, Die> {
     }
     let mut doc = read_rules(&rules)?;
     let role = role_entry(&mut doc, &a.role)?;
-    set_choices(role, a)?;
-    let text = |key: &str| {
-        role.get(key)
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_owned()
-    };
-    let (host, model, effort) = (text("host"), text("model"), text("effort"));
-    if !effort.is_empty() && model.is_empty() {
-        return Err(Die(
-            2,
-            "an effort needs a model".into(),
-            Some("set a model, or clear the effort"),
-        ));
-    }
+    let before = choices(role);
+    set_choices(site, role, a)?;
+    let set = choices(role);
+    check_choices(&set, set != before)?;
+    let [host, model, effort] = &set;
     let next = nightshift_domain::json::pretty(&Value::Object(doc)) + "\n";
     if let Err(e) = nightshift_domain::rules::scan(&next) {
         return Err(die(1, format!("rules.json would not load: {e}")));
@@ -301,16 +288,44 @@ fn role_entry<'a>(
         .ok_or_else(|| die(1, "could not update rules.json"))
 }
 
-/// Sets the host, model and effort `a` names on the role; an empty one clears it. A host
-/// Nightshift does not know, or a name no host accepts, is refused.
-fn set_choices(role: &mut Map<String, Value>, a: &Args) -> Result<(), Die> {
+/// Refuses a model and an effort that do not go with the host beside them. What the role has already
+/// stays, unless it is `new`.
+fn check_choices([host, model, effort]: &[String; 3], new: bool) -> Result<(), Die> {
+    if !effort.is_empty() && model.is_empty() {
+        return Err(Die(
+            2,
+            "an effort needs a model".into(),
+            Some("set a model, or clear the effort"),
+        ));
+    }
+    if !new {
+        return Ok(());
+    }
+    if let Some(why) = cast::takes_no_model(host, model, effort) {
+        return Err(Die(2, why, Some("clear them: add --model '' --effort ''")));
+    }
+    super::check_model(host, model, effort).map_err(|why| die(2, why))
+}
+
+/// The host, model and effort the role has, each empty when it says none.
+fn choices(role: &Map<String, Value>) -> [String; 3] {
+    ["host", "model", "effort"].map(|key| {
+        role.get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    })
+}
+
+/// Sets the host, model and effort `a` names on the role; an empty one clears it. An agent that
+/// cannot take the role, or a name no host accepts, is refused; the agent it has already stays.
+fn set_choices(site: &Site, role: &mut Map<String, Value>, a: &Args) -> Result<(), Die> {
     if let Some(host) = &a.host {
-        if !host.is_empty() && !known(host) {
-            return Err(Die(
-                2,
-                format!("unknown host {host}"),
-                Some("use a host ns hosts lists"),
-            ));
+        let [has, ..] = choices(role);
+        if !host.is_empty() && *host != has {
+            if let Some(why) = cast::cannot_be(site, &a.role, host) {
+                return Err(die(2, why));
+            }
         }
         role.insert("host".into(), Value::String(host.clone()));
     }
@@ -335,16 +350,12 @@ fn item_file(site: &Site, a: &Args) -> Result<PathBuf, Die> {
         return Err(die(1, "pass --plan or --shift, not both"));
     }
     if !a.plan.is_empty() {
-        let key = nightshift_domain::naming::slug(&a.plan);
-        if key.is_empty() {
-            return Err(die(2, "that plan name has nothing to name a file by"));
-        }
         if nightshift_infra::plans::root(site).is_none() {
             return Err(die(2, "this project keeps its plans in an older layout; preview the move with ns migrate-state, then make it with --apply"));
         }
-        return nightshift_infra::plans::list_of(site, &a.plan)
-            .filter(|f| is_plain_file(f))
-            .ok_or_else(|| die(2, format!("no plan named {}", a.plan)));
+        return nightshift_infra::plans::named(site, &a.plan)
+            .map(|plan| plan.list(site))
+            .map_err(|why| die(2, why));
     }
     if a.shift.is_empty() {
         return Err(die(1, "pass --plan or --shift with --item"));
@@ -352,7 +363,7 @@ fn item_file(site: &Site, a: &Args) -> Result<PathBuf, Die> {
     if !site.keeps_shifts() {
         return Err(die(2, "--shift needs a workspace that keeps named shifts"));
     }
-    super::known_shift(site, &a.shift).map_err(|why| die(2, why))?;
+    site.known_shift(&a.shift).map_err(|why| die(2, why))?;
     let file = site
         .for_shift(&a.shift)
         .path("punch-list")
@@ -370,30 +381,33 @@ fn item(site: &Site, a: &Args) -> Result<String, Die> {
     {
         return Err(die(1, "the id is letters and digits"));
     }
-    let no_item = || die(2, format!("no item {}", a.item));
+    let read = || {
+        fs::read_to_string(&file)
+            .map_err(|e| die(1, format!("could not read {}: {e}", file.display())))
+    };
+    let no_item = |text: &str| die(2, punch::no_item(text, &a.item));
+    let text = read()?;
+    let specs = worker_seats::read(&text, &a.item);
     if a.seats.is_empty() {
-        let text = fs::read_to_string(&file).map_err(|_| no_item())?;
-        return worker_seats::read(&text, &a.item)
+        return specs
             .map(|s| worker_seats::report(&s))
-            .ok_or_else(no_item);
+            .ok_or_else(|| no_item(&text));
     }
+    let there = on_lines(site, &specs.unwrap_or_default());
     let set = a
         .seats
         .iter()
         .map(|(role, spec)| {
-            let words = canon(site, *role, spec)?;
+            let words = canon(site, &there, *role, spec)?;
             Ok((*role, (!words.is_empty()).then(|| role.line(&words))))
         })
         .collect::<Result<Vec<_>, Die>>()?;
     let _held = site_lock(site)?;
-    if !is_plain_file(&file) {
-        return Err(no_item());
-    }
-    let text = fs::read_to_string(&file).map_err(|_| no_item())?;
-    let next = worker_seats::rewrite(&text, &a.item, &set).ok_or_else(no_item)?;
+    let text = read()?;
+    let next = worker_seats::rewrite(&text, &a.item, &set).ok_or_else(|| no_item(&text))?;
     nightshift_infra::write::replace(&file, &next)
         .map_err(|_| die(1, "could not write the item"))?;
-    let specs = worker_seats::read(&next, &a.item).ok_or_else(no_item)?;
+    let specs = worker_seats::read(&next, &a.item).ok_or_else(|| no_item(&next))?;
     Ok(format!(
         "ok item {}\n{}",
         a.item,
@@ -405,22 +419,59 @@ fn refusal(who: &str, why: &str, hint: Option<&'static str>) -> Die {
     Die(2, format!("{who}: {why}"), hint)
 }
 
-/// A role's spec in its written form; empty when it takes the line off.
-fn canon(site: &Site, role: Role, spec: &str) -> Result<String, Die> {
+/// Each agent that a role's spec names, or why it cannot be read.
+fn named_in(site: &Site, role: Role, spec: &str) -> Vec<Result<Assignment, Unreadable>> {
+    let known = |name: &str| cast::known(site, name);
+    let name_ok = |n: &str| worker_name_ok(n);
+    match role {
+        Role::Fallback => worker_seats::fallbacks(spec, &known, &name_ok),
+        _ => vec![Assignment::read(spec, &known, &name_ok)],
+    }
+}
+
+/// The agents that the lines `specs` name.
+fn on_lines(site: &Site, specs: &[String; 3]) -> Vec<Assignment> {
+    Role::ALL
+        .into_iter()
+        .flat_map(|role| named_in(site, role, &specs[role as usize]))
+        .filter_map(Result::ok)
+        .collect()
+}
+
+/// The agents that the plan `text` names, for its shift and for every item that names nobody.
+fn on_plan(site: &Site, text: &str) -> Vec<Assignment> {
+    let team = nightshift_domain::team::Team::of(text);
+    let mut there = on_lines(site, &plan_records::contract_lines(text));
+    there.extend(team.coordinator);
+    there.extend(
+        team.builders
+            .into_iter()
+            .flat_map(|builders| builders.seats)
+            .map(|(_, seat)| seat),
+    );
+    there
+}
+
+/// Refuses what an agent `said` names cannot be given, with the ones that fit. One that is `there`
+/// already stays, whether or not it still fits.
+fn check_seats<'a>(
+    site: &Site,
+    there: &[Assignment],
+    said: impl IntoIterator<Item = &'a Assignment>,
+) -> Result<(), Die> {
+    let new = said.into_iter().filter(|one| !there.contains(one));
+    super::check_seats(site, new).map_err(|why| die(2, why))
+}
+
+/// A role's spec in its written form, over the agents that are `there`; empty when it takes the
+/// line off.
+fn canon(site: &Site, there: &[Assignment], role: Role, spec: &str) -> Result<String, Die> {
     if spec.is_empty() {
         return Ok(String::new());
     }
-    let known = |name: &str| known(name) || worker::custom_load(site, name).is_ok();
+    let known = |name: &str| cast::known(site, name);
     let name_ok = |n: &str| worker_name_ok(n);
-    let why = || {
-        let read = match role {
-            Role::Fallback => worker_seats::fallbacks(spec, &known, &name_ok)
-                .into_iter()
-                .find_map(Result::err),
-            _ => Assignment::read(spec, &known, &name_ok).err(),
-        };
-        read.map(|e| e.to_string())
-    };
+    let read = named_in(site, role, spec);
     let (canon, otherwise, hint) = match role {
         Role::Builder => (
             worker_seats::canon_builder(spec, &known, &name_ok),
@@ -438,35 +489,52 @@ fn canon(site: &Site, role: Role, spec: &str) -> Result<String, Die> {
             Some("for example: cursor model a; claude"),
         ),
     };
-    canon.ok_or_else(|| refusal(role.word(), &why().unwrap_or(otherwise.to_owned()), hint))
+    let Some(canon) = canon else {
+        let misread = read.into_iter().find_map(Result::err);
+        let why = misread.map_or_else(|| otherwise.to_owned(), |e| cast::misnamed(site, &e));
+        return Err(refusal(role.word(), &why, hint));
+    };
+    check_seats(site, there, read.iter().flatten())?;
+    Ok(canon)
 }
 
-/// What the flags ask of the plan's `Main` and `Builders` lines.
-fn shift_change(site: &Site, a: &Args) -> Result<Change, Die> {
+/// What the flags ask of the plan's `Main` and `Builders` lines, over the agents that are `there`.
+fn shift_change(site: &Site, there: &[Assignment], a: &Args) -> Result<Change, Die> {
     let main = match a.coordinator.as_deref() {
         None => None,
         Some("") => Some(None),
         Some(spec) => {
             let known = |name: &str| known(name);
-            let said = Assignment::read(spec, &known, &|n| worker_name_ok(n));
-            Some(Some(
-                said.map_err(|e| refusal("coordinator", &e.to_string(), None))?,
-            ))
+            let said = Assignment::read(spec, &known, &|n| worker_name_ok(n)).map_err(|e| {
+                let role = cast::rules_role(Place::Coordinator);
+                let why = match &e {
+                    Unreadable::UnknownAgent(name) => cast::cannot_be(site, role, name),
+                    _ => None,
+                };
+                refusal(role, &why.unwrap_or_else(|| e.to_string()), None)
+            })?;
+            check_seats(site, there, [&said])?;
+            Some(Some(said))
         }
     };
     let builders = match a.builders.as_deref() {
         None => None,
         Some("") => Some(None),
         Some(words) => {
-            let known = |name: &str| known(name) || worker::custom_load(site, name).is_ok();
-            let read = Builders::strict(words, &known, &|n| worker_name_ok(n));
-            Some(Some(read.map_err(|why| {
+            let known = |name: &str| cast::known(site, name);
+            let read = Builders::strict(words, &known, &|n| worker_name_ok(n)).map_err(|e| {
+                let why = match &e {
+                    Misworded::Entry(misread) => cast::misnamed(site, misread),
+                    Misworded::Form => e.to_string(),
+                };
                 refusal(
                     "builders",
                     &why,
                     Some("for example: at most 3 at once: 2 × claude model opus; 1 × codex"),
                 )
-            })?))
+            })?;
+            check_seats(site, there, read.seats.iter().map(|(_, said)| said))?;
+            Some(Some(read))
         }
     };
     Ok(Change { main, builders })
@@ -489,15 +557,17 @@ fn plan_report(text: &str) -> String {
 fn plan(site: &Site, a: &Args) -> Result<String, Die> {
     let file = item_file(site, a)?;
     let unread = |_| die(1, "could not read the plan");
+    let text = fs::read_to_string(&file).map_err(unread)?;
     if a.seats.is_empty() && !a.shift_flags() {
-        return Ok(plan_report(&fs::read_to_string(&file).map_err(unread)?));
+        return Ok(plan_report(&text));
     }
+    let there = on_plan(site, &text);
     let set = a
         .seats
         .iter()
-        .map(|(role, spec)| Ok((*role, canon(site, *role, spec)?)))
+        .map(|(role, spec)| Ok((*role, canon(site, &there, *role, spec)?)))
         .collect::<Result<Vec<_>, Die>>()?;
-    let change = shift_change(site, a)?;
+    let change = shift_change(site, &there, a)?;
     let _held = site_lock(site)?;
     let mut text = fs::read_to_string(&file).map_err(unread)?;
     let refused = |why: Refused| match why {

@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use nightshift_domain::draft::State;
+use nightshift_domain::outage::Outage;
 use nightshift_infra::drafts;
 use nightshift_infra::site::Site;
 
@@ -319,16 +320,18 @@ fn a_shift_is_filed_whole_and_each_open_record_is_carried_once() {
     assert_eq!(all(&f), before);
 }
 
-#[test]
-fn a_finished_shift_that_never_clocked_out_says_what_files_it() {
-    let f = Fixture::new("whole-armed-done");
+/// Archives a shift with every item done that nobody ended, as what the first try says to run.
+fn files_as_told(name: &str, armed: bool) {
+    let f = Fixture::new(name);
     f.file("state-version", "4\n");
     f.file("rules.json", "{}\n");
     f.file(
         "shifts/night/punch-list.md",
         "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n",
     );
-    f.file("shifts/night/runtime/.shift-armed", "");
+    if armed {
+        f.file("shifts/night/runtime/.shift-armed", "");
+    }
     f.file(
         "shifts/night/runtime/shift-policy.json",
         r#"{"schemaVersion":1,"shiftId":"abcdef0123456789","createdAt":"2026-12-12T08:00:00Z","source":"start-defaults","verificationLevel":"none","toolingPolicy":"auto-add"}"#,
@@ -356,6 +359,12 @@ fn a_finished_shift_that_never_clocked_out_says_what_files_it() {
 }
 
 #[test]
+fn a_finished_shift_that_never_clocked_out_says_what_files_it() {
+    files_as_told("whole-armed-done", true);
+    files_as_told("whole-unarmed-done", false);
+}
+
+#[test]
 fn a_finished_shift_carries_its_open_decisions_and_snags_unasked() {
     let f = night("whole-done");
     f.file(
@@ -367,6 +376,44 @@ fn a_finished_shift_carries_its_open_decisions_and_snags_unasked() {
     assert!(there(&f, "inbox/decisions/colour-ab12.md"));
     assert_eq!(read(&f, "inbox/snag-log.md").matches("a drip").count(), 3);
     assert!(!there(&f, "shifts/night"));
+}
+
+/// Open work written in another script is carried apart, once, and a filing that holds much raw data
+/// says how much.
+#[test]
+fn open_work_in_another_script_is_carried_and_much_raw_data_is_named() {
+    let f = night("whole-script");
+    f.file(
+        "shifts/night/punch-list.md",
+        &LIST.replace("- [ ]", "- [x]").replace("- [-]", "- [x]"),
+    );
+    f.file(
+        "shifts/night/inbox/parking-lot.md",
+        "# Parking lot\n\n- هل نحتفظ بالسجلات القديمة؟\n- هل نحذف الصور؟\n",
+    );
+    f.file(
+        "shifts/night/inbox/snag-log.md",
+        "# Snag log\n\n- صورة مفقودة في الصفحة\n",
+    );
+    f.file(
+        "shifts/night/agents/builder-ab12/runtime/worker-output.log",
+        &"o".repeat(1_200_000),
+    );
+    let (out, code) = ns(&f, &["archive-receipts", "--shift", "night"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("1.2 MB of it is raw data"), "{out}");
+    ns(&f, &["archive-receipts", "--shift", "night"]);
+    let decisions: Vec<String> = fs::read_dir(state(&f).join("inbox/decisions"))
+        .expect("the decisions were carried")
+        .map(|e| fs::read_to_string(e.expect("an entry").path()).expect("it reads"))
+        .collect();
+    for question in ["هل نحتفظ بالسجلات القديمة؟", "هل نحذف الصور؟"]
+    {
+        let holding = decisions.iter().filter(|d| d.contains(question)).count();
+        assert_eq!(holding, 1, "{question}: {decisions:#?}");
+    }
+    let snags = read(&f, "inbox/snag-log.md");
+    assert_eq!(snags.matches("صورة مفقودة").count(), 1, "{snags}");
 }
 
 /// Stands in the way of one destination, then lets it go.
@@ -671,17 +718,31 @@ const ODD: &str = if cfg!(windows) {
 #[test]
 fn a_record_git_ignores_live_is_still_ignored_in_the_archive() {
     let f = night("whole-private");
+    git(&f.project, &["init", "-q", "-b", "main"]);
+    still_ignored(&f, &f.project, ".nightshift/");
+
+    // The same in a repository of the records' own that a team shares.
+    let f = night("whole-private-apart");
+    let own = state(&f);
+    git(&own, &["init", "-q", "-b", "main"]);
+    git(&own, &["remote", "add", "origin", "elsewhere.git"]);
+    still_ignored(&f, &own, "");
+}
+
+/// Requires a shift filed into the archive to show Git no record it hid while the shift was live;
+/// `repository` holds the records and names each with `prefix`.
+fn still_ignored(f: &Fixture, repository: &Path, prefix: &str) {
     let ignore = plugin_root().join("skills/nightshift/references/templates/gitignore.txt");
     f.file(
         ".gitignore",
         &fs::read_to_string(ignore).expect("the shipped rules"),
     );
     f.file(&format!("shifts/night/{ODD}"), "private\n");
-    git(&f.project, &["init", "-q", "-b", "main"]);
-    git(&f.project, &["add", "-A", ".nightshift"]);
-    let seen = |dir: &str| -> Vec<String> {
+    git(repository, &["add", "-A"]);
+    let seen = |folder: &str| -> Vec<String> {
+        let dir = &format!("{prefix}{folder}");
         let all = git(
-            &f.project,
+            repository,
             &[
                 "ls-files",
                 "-z",
@@ -693,22 +754,19 @@ fn a_record_git_ignores_live_is_still_ignored_in_the_archive() {
             ],
         );
         all.split('\0')
-            .filter_map(|p| p.strip_prefix(dir))
+            .filter_map(|p| p.strip_prefix(dir.as_str()))
             .filter(|p| !p.is_empty())
             .map(str::to_owned)
             .collect()
     };
-    let shared = seen(".nightshift/shifts/night/");
+    let shared = seen("shifts/night/");
     assert!(shared.iter().any(|p| p == "punch-list.md"), "{shared:?}");
-    let (out, code) = archive(&f);
+    let (out, code) = archive(f);
     assert_eq!(code, 0, "{out}");
     // A project that shares its records ends the folder's name with the shift's own tag.
-    filed_once_as(&f, "night-abcdef");
-    assert_eq!(
-        read(&f, &format!("archive/night-abcdef/{ODD}")),
-        "private\n"
-    );
-    for path in seen(".nightshift/archive/night-abcdef/") {
+    filed_once_as(f, "night-abcdef");
+    assert_eq!(read(f, &format!("archive/night-abcdef/{ODD}")), "private\n");
+    for path in seen("archive/night-abcdef/") {
         // The shift's page and its index are written while it is filed.
         let made = matches!(
             path.as_str(),
@@ -824,6 +882,35 @@ fn a_filing_stopped_while_it_took_its_archive_name_goes_on_under_that_name() {
         filed_once(&f);
         assert!(!there(&f, "archive/night-shift-2"), "{case}: {out}");
     }
+}
+
+#[test]
+fn a_shift_folder_that_holds_no_work_is_passed_over() {
+    let f = night("whole-beside-empty");
+    f.file("shifts/2026-12-12/.shift-id", "unknown\n");
+    f.file(
+        "shifts/2026-12-12/punch-list.md",
+        "# Punch List\n\n## Gates\n\n_None configured._\n\n## Items\n\n<!-- empty -->\n",
+    );
+    f.file(
+        "shifts/2026-12-12/inbox/snag-log.md",
+        "# Snag Log\n\n---\n\n(empty)\n",
+    );
+    let (out, code) = ns(&f, &["archive-receipts", "--carry-forward"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(there(&f, "archive/night/punch-list.md"), "{out}");
+    assert!(there(&f, "shifts/2026-12-12/punch-list.md"), "{out}");
+
+    // One note in it, and there are two shifts to choose from.
+    let f = night("whole-beside-note");
+    f.file(
+        "shifts/2026-12-12/inbox/snag-log.md",
+        "# Snag Log\n\n---\n\n- a drip · on item 2\n",
+    );
+    let (out, code) = ns(&f, &["archive-receipts", "--carry-forward"]);
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("2026-12-12 night"), "{out}");
+    assert!(there(&f, "shifts/night/punch-list.md"), "{out}");
 }
 
 /// A finished item whose receipt, evidence and drawings Nightshift keeps redrawing.
@@ -1000,4 +1087,44 @@ fn an_item_taken_into_a_plan_from_a_half_filed_shift_leaves_no_open_draft_beside
     // Its stopped item stays in the shift, and so does that one's draft.
     assert_eq!((taken.len(), open()), (1, before - 1), "{taken:?}");
     assert!(taken[0].ends_with("punch-list.md#bb22)"), "{taken:?}");
+}
+
+#[test]
+fn an_older_log_is_filed_with_each_outage_in_two_lines_and_all_else_kept() {
+    let kept = [
+        "# Shift Log",
+        "- 01:00 shift started",
+        "2026-12-12 01:30:00 (UTC+04:00) · cleaner: removed 2 leftover(s), reclaimed 9 bytes, skipped 0, failed 0",
+        "2026-12-12 05:00:00 (UTC+04:00) · watchman: resumed session returned — the night is one thread: claude --resume s1",
+        "2026-12-12 05:10:00 (UTC+04:00) · item 1 ticked · abc",
+    ];
+    let mut log: Vec<String> = kept[..3].iter().map(ToString::to_string).collect();
+    for hour in 2..5 {
+        for n in 1..4 {
+            let at = format!("2026-12-12 0{hour}:0{n}:00 (UTC+04:00) · watchman:");
+            log.push(format!(
+                "{at} site quiet 20m+ with open boxes — resume attempt {n} (--continue fallback)"
+            ));
+            log.push(format!("{at} reviving under launch scope host-default"));
+            log.push(format!("{at} revival child returned without moving the shift — not counting it as a resume"));
+        }
+        log.push(format!("2026-12-12 0{hour}:09:00 (UTC+04:00) · watchman: all 3 attempts failed (Connection refused) — knocking again in 20m"));
+    }
+    log.extend(kept[3..].iter().map(ToString::to_string));
+    let f = night("outages-filed");
+    f.file(
+        "shifts/night/runtime/shift-log.md",
+        &(log.join("\n") + "\n"),
+    );
+    let (said, code) = archive(&f);
+    assert_eq!(code, 0, "{said}");
+    let filed = read(&f, "archive/night/runtime/shift-log.md");
+    for line in kept {
+        assert!(filed.lines().any(|l| l == line), "{line} is gone: {filed}");
+    }
+    assert_eq!(filed.lines().count(), kept.len() + 2, "{filed}");
+    let over = filed.lines().find_map(Outage::of_line).expect("one outage");
+    assert_eq!(over.tries, 9);
+    assert!(over.cause.contains("Connection refused"));
+    assert!(over.from.starts_with("2026-12-12 02:01") && over.to.starts_with("2026-12-12 04:09"));
 }

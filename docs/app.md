@@ -18,7 +18,9 @@ It opens your browser at that project, or at the waiting plan you name, and adds
 list yet. Opening a page starts no work.
 
 One app serves every project and every agent. When it is running already, `ns ui` opens that one and ends.
-When none runs, the command becomes the app and stays until you stop it.
+When none runs, the command becomes the app and stays until you stop it. An agent that is answering then goes
+no further than the command it is running, and its conversation says, once the app is open again, that the
+reply broke off. A message you send there before that command has ended waits for it, then goes.
 
 The link it prints signs one browser in, once, so keep it to yourself; run `ns ui` again for another. The
 browser gets a session of its own, which the page keeps and sends to this app alone, and which ends when the
@@ -38,11 +40,31 @@ only while no other app does.
 A project opens on its own pages: **Plans** holds the work that waits for Start, **Shifts** every shift that
 is not archived yet, paused and finished ones included, **Archive** every archived shift, and **History** what
 the summarized ones delivered, with time and tokens by shift and by model. A shift's page has its
-items, receipts, decisions, messages, log and timeline, and **Stop the shift**.
+items, receipts, decisions, messages, log and timeline, [what it uses of the
+computer](#what-a-shift-uses-of-the-computer), and **Stop the shift**.
 
 **History** in the main menu adds up working time and tokens across every project, by project, by model and,
 once two people have started shifts, by teammate. The period, project, teammate and model filters narrow all
 of it together.
+
+**Records folder**, in a project's menu, names the folder that holds the project's records and what chose it.
+There you rename or move the folder, start fresh in an empty one, or use one that already holds records. The app
+shows what would happen before anything changes. A project whose folder is not there says so on its card and
+its page, with the buttons that put it right. The command is
+[`ns records-folder`](setup.md#keep-the-records-in-another-folder).
+
+**Remove project…**, in the same menu, takes a project off the list and leaves every file where it is, or
+deletes its Nightshift files too. Before anything is deleted the app names the folder, counts what is in it,
+points out the worktrees whose work is saved nowhere else, and asks you to type the project's name. A shift
+at work is stopped first. The project's own files, its Git branches and any other folder with records of the
+project stay. An agent can read what would go; only your own click deletes it. The command is
+[`ns purge-workspace`](commands.md#terminal-controls).
+
+**Your name** is in **Settings**, under **The app**: the name on every decision you answer, receipt you
+review, plan you record and shift you start. While it is empty, Git's name is used and shown there. Name your
+computer too when you work on more than one: your records then read `Ada (laptop)`, and History and the filters
+still count one person. Both are yours for every project and are never written in one. The command is
+`ns person`.
 
 **Archive**, on a finished or paused shift's page, card or table row, moves it whole to the Archive. Its
 unfinished items become drafts, and its open decisions and findings go to the project's own lists; the
@@ -54,6 +76,39 @@ When an agent asks for a longer shift or another rule, its page shows the change
 **Decline**. Nothing changes until you accept. [Which messages count](shift-lifecycle.md#which-messages-count)
 explains why it asks.
 
+## What a shift uses of the computer
+
+**Computer use**, on a shift's page, shows the memory a shift takes, the processor cores it keeps busy, the
+disk its folder and worktrees fill, and its agents at work. Each has the figure now, the highest one with its
+time, and a line over the whole shift. The first figures come within a minute of work, and they stay when the
+shift ends and after it is archived. The command is `ns computer-use`, and an agent in the app's chat reads
+the same figures.
+
+Only what belongs to the shift counts: its sessions, every command they start, its agents and its watchman.
+Another project's sessions and other programs never do.
+
+- Agents that work inside one session are counted, and the page says that their memory cannot be told apart
+  from the session's. Claude Code keeps a record of them; on another agent's program only those the shift
+  was told of are counted.
+- A sample is taken about every half minute. A process that starts and ends between two samples is missed,
+  and so is one that detaches itself from its session, as a server left running in the background does.
+- With no [watchman](how-it-works.md#recovery), samples come with the agents' tool calls, so
+  one long call leaves a gap.
+- The disk is measured about every ten minutes, less often when that takes long, and at the end of the shift.
+- **Could not be read** stands for a figure the system does not tell. The shift goes on. The memory and the
+  processor read so in a conversation whose process Nightshift cannot tell from the others of its program.
+
+**Computer use**, in a project's History, shows the whole project: what its running shifts use together, the
+disk its Nightshift folder fills with every worktree, and the highest figures of each shift. The list of
+projects shows what the running shifts of each use now. The command is `ns computer-use --project-total`.
+When one running shift does not tell a figure, the project's is not told either: the rest would read as all of
+it. The project's disk is measured only when someone looks, at most every ten minutes and beside the answer,
+so the first look has none yet.
+
+The record is one small file in the shift's folder. A long shift's older samples are joined, and the highest
+of each figure is kept. To record nothing, turn off **Record use of the computer** in the settings, for a
+project or for one shift: [`shift.recordComputerUse`](knobs.md#shift-handoff-and-archive).
+
 ## The 3D Floor
 
 **Show on the floor**, on a shift's page, draws the shift as a room. It only watches: nothing on the Floor
@@ -63,7 +118,7 @@ changes what an agent does, except the controls you open by clicking the Coordin
 | --- | --- |
 | A desk | One item in hand. Its Builder, Reviewer, Judges or Coordinator sit around it, each with a role and the character it acts as |
 | The paper on the desk | The item's work. A red pen marks findings, a stamp an approval, and the Coordinator collects it once it is merged |
-| Numbered papers and a board | A competition. Votes open only after every candidate was presented, and the trophy comes with the final verdict. A ranked vote shows each round, who left, and where the votes went |
+| Numbered papers and a board | A competition. Votes open only after every candidate was presented, and the trophy comes with the final verdict. A ranked vote shows each round, who left, and where the votes went. Where the Coordinator decides, the board shows what each Judge recommends, and no vote |
 | A dispenser with a level | What is left of one subscription allowance, with its reset time when the host gives it. Tubes lead to the agents that draw on it |
 | An agent by an empty cup | It waits at a usage limit |
 | A grey cup with a question mark | Nobody said which allowance that agent draws on |

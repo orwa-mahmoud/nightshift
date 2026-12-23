@@ -37,6 +37,10 @@ restated in one line so it is not reopened by accident.
 Saying "just build it" does not leave the room. The agent tells you the room is still open and how
 to leave it.
 
+With nobody to discuss with, no room opens. A headless or scheduled run, or an agent you tell to
+decide everything and ask nothing, writes the plan, notes the choices it made for you and why, and
+stops there. The plan waits for your review, and it can be started at any time.
+
 ## The planning discussion
 
 Every decision lands in the plan's own notebook, `discussion.md`, as the conversation moves: where the
@@ -47,13 +51,17 @@ questions still open.
 - **Session export** · open since 2026-11-14 09:12 (UTC+04:00)
   - Where we are: export format agreed; next, how a partial export reports itself
   - Decided: stream rows instead of buffering — exports reach 2 GB
-  - Rejected: a background job queue — adds a service for one feature
+  - Rejected: buffering the rows — tried on the 2 GB export; 6 GB of memory at its peak, read from the process monitor; the server has 4 GB · conditional, while the server stays that size
   - Open: does an export include archived rows?
 ```
 
 Compaction, a closed tab or a new day loses nothing. The next time you open the room, the agent
-reads the discussion first and picks up where it left off. A rejected option stays rejected unless new
-evidence appears, and then the agent names the evidence next to the original reason.
+reads the discussion first and picks up where it left off.
+
+A rejected option is kept with what was tried, the measured result, how it was measured and why it
+stopped. Its reason is marked open (weak or out of date), conditional (true only while something named
+holds) or closed (clear and proven). Only a closed reason stops a new try: the agent proposes such an
+option again only with new evidence, named next to the original reason.
 
 ## Stress-test the plan
 

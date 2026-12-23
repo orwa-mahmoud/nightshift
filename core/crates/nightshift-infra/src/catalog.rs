@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::catalog::{self as cat, Catalog};
+use nightshift_domain::fits;
 
 use crate::rules_loader::{load_read_only, NoNotice, Strictness};
 use crate::site::Site;
@@ -29,22 +30,26 @@ pub fn names() -> Vec<String> {
         .collect()
 }
 
+/// That no catalog is named `said`, and the ones there are.
+#[must_use]
+pub fn no_catalog(said: &str) -> String {
+    fits::CATALOG.refusal(said, names())
+}
+
 fn home() -> String {
     crate::paths::home().map_or_default(|h| h.display().to_string())
 }
 
-/// A configured path: a tilde, an absolute path, or one relative to the workspace.
+/// Where a configured path leads: from the home folder after a tilde, as it is when it is whole, and
+/// else as the project reads the paths it keeps.
 #[must_use]
-pub fn resolve(workspace: Option<&Path>, path: &str) -> String {
+pub fn resolve(site: Option<&Site>, path: &str) -> PathBuf {
     match path {
-        "" => String::new(),
-        "~" => home(),
-        p if p.starts_with("~/") => format!("{}/{}", home(), &p[2..]),
-        p if nightshift_domain::path_text::is_absolute(p) => p.to_owned(),
-        p => workspace.map_or_else(
-            || p.to_owned(),
-            |w| format!("{}/{p}", w.display().to_string().trim_end_matches('/')),
-        ),
+        "" => PathBuf::new(),
+        "~" => home().into(),
+        p if p.starts_with("~/") => format!("{}/{}", home(), &p[2..]).into(),
+        p if nightshift_domain::path_text::is_absolute(p) => p.into(),
+        p => site.map_or_else(|| p.into(), |site| site.stored_path(p)),
     }
 }
 
@@ -83,12 +88,19 @@ pub fn setting(site: Option<&Site>, name: &str, field: &str) -> Option<(String, 
     (!matches!(v.as_str(), "" | "null" | "[]")).then_some((legacy, v))
 }
 
+/// The setting that holds a catalog's `paths` or `template`: the one in force, else the one a first
+/// value is written to.
+#[must_use]
+pub fn setting_name(site: Option<&Site>, name: &str, field: &str) -> String {
+    setting(site, name, field).map_or_else(|| format!("catalogs.{name}.{field}"), |(key, _)| key)
+}
+
 /// The template in force for a catalog.
 #[must_use]
 pub fn template(plugin: &Path, site: Option<&Site>, name: &str) -> Option<PathBuf> {
     let c = row(name)?;
     match setting(site, name, "template") {
-        Some((_, v)) => Some(PathBuf::from(resolve(site.map(Site::workspace), &v))),
+        Some((_, v)) => Some(resolve(site, &v)),
         None => Some(plugin.join(c.template)),
     }
 }
@@ -103,6 +115,43 @@ pub struct Source {
     pub check: bool,
     pub report: bool,
     pub owned: bool,
+}
+
+/// How the folder of a [`Source`] stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standing {
+    /// Its entries can be read.
+    Readable,
+    /// Nothing is there.
+    Missing,
+    /// It is not a folder, or it cannot be opened.
+    Unreadable,
+}
+
+impl Standing {
+    /// Its name, as a report and the app's contract spell it.
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Readable => "readable",
+            Self::Missing => "missing",
+            Self::Unreadable => "unreadable",
+        }
+    }
+}
+
+impl Source {
+    /// How its folder stands now.
+    #[must_use]
+    pub fn standing(&self) -> Standing {
+        if !self.dir.exists() {
+            Standing::Missing
+        } else if !self.dir.is_dir() || fs::read_dir(&self.dir).is_err() {
+            Standing::Unreadable
+        } else {
+            Standing::Readable
+        }
+    }
 }
 
 fn strings(json: &str) -> Option<Vec<String>> {
@@ -150,7 +199,7 @@ pub fn sources(prefix: &str, plugin: &Path, site: Option<&Site>, name: &str) -> 
             Some(list) => {
                 for one in list.iter().rev().filter(|o| !o.trim().is_empty()) {
                     out.push(Source {
-                        dir: PathBuf::from(resolve(site.map(Site::workspace), one)),
+                        dir: resolve(site, one),
                         label: one.clone(),
                         check: true,
                         report: true,
@@ -183,6 +232,23 @@ pub fn sources(prefix: &str, plugin: &Path, site: Option<&Site>, name: &str) -> 
         });
     }
     out
+}
+
+/// The folders the rules name for the catalog `name` whose entries cannot be read, a sentence each.
+#[must_use]
+pub fn closed_folders(site: &Site, name: &str) -> Vec<String> {
+    sources("", Path::new(""), Some(site), name)
+        .iter()
+        .filter(|source| source.report)
+        .filter_map(|source| {
+            let why = match source.standing() {
+                Standing::Readable => return None,
+                Standing::Missing => "is not there",
+                Standing::Unreadable => "is not a folder that can be opened",
+            };
+            Some(format!("{} {why}, so it adds no entries", source.label))
+        })
+        .collect()
 }
 
 /// One indexed entry.
@@ -441,6 +507,26 @@ fn hold(held: &mut Held, found: Found, general: bool, say: &mut dyn FnMut(Proble
     }
 }
 
+/// The keys of the entries the folder `dir` of a catalog holds itself, one that fails its catalog's
+/// rule among them; with `folders`, the keys of its folders instead.
+#[must_use]
+pub fn keys_held(dir: &Path, folders: bool) -> Vec<String> {
+    let own = Source {
+        dir: dir.to_path_buf(),
+        label: String::new(),
+        check: false,
+        report: false,
+        owned: true,
+    };
+    let mut held = Held::default();
+    scan(&own, "-", dir, "", &mut held, &mut |_| {});
+    if folders {
+        held.groups.into_iter().map(|(key, _)| key).collect()
+    } else {
+        held.entries.into_iter().map(|e| e.key).collect()
+    }
+}
+
 /// What each source holds, in the sources' order; a configured folder that is missing or
 /// unreadable goes to `say`.
 fn held(sources: &[Source], rule: &str, say: &mut dyn FnMut(Problem)) -> Vec<Held> {
@@ -448,22 +534,15 @@ fn held(sources: &[Source], rule: &str, say: &mut dyn FnMut(Problem)) -> Vec<Hel
         .iter()
         .map(|s| {
             let mut held = Held::default();
-            if !s.dir.exists() {
-                if s.report {
-                    say(Problem::folder(format!(
-                        "configured folder missing: {}",
-                        s.label
-                    )));
-                }
-            } else if !s.dir.is_dir() || fs::read_dir(&s.dir).is_err() {
-                if s.report {
-                    say(Problem::folder(format!(
-                        "configured folder unreadable: {}",
-                        s.label
-                    )));
-                }
-            } else {
+            let standing = s.standing();
+            if standing == Standing::Readable {
                 scan(s, rule, &s.dir, "", &mut held, say);
+            } else if s.report {
+                say(Problem::folder(format!(
+                    "configured folder {}: {}",
+                    standing.key(),
+                    s.label
+                )));
             }
             held
         })
@@ -717,6 +796,25 @@ pub fn survey(plugin: &Path, site: Option<&Site>, name: &str) -> Survey {
         folders,
         problems,
     }
+}
+
+/// That the catalog `name` holds no entry `key`, and those of `keys`, the ones it offers.
+#[must_use]
+pub fn none_named(name: &str, key: &str, keys: impl IntoIterator<Item = String>) -> String {
+    format!("in the {name} catalog {}", fits::ENTRY.refusal(key, keys))
+}
+
+/// That the catalog `name` holds no entry `key` for `site`, and the ones it offers there.
+#[must_use]
+pub fn no_entry(plugin: &Path, site: Option<&Site>, name: &str, key: &str) -> String {
+    let held = survey(plugin, site, name);
+    let offered = held
+        .tree
+        .entries
+        .into_iter()
+        .map(|e| e.key)
+        .filter(|k| !hides(&held.hidden_team, k) && !hides(&held.hidden_person, k));
+    none_named(name, key, offered)
 }
 
 /// The file of the entry in force at `key` of the catalog `name` for `site`; `None` when no

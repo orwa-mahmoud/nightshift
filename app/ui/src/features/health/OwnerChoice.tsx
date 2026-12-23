@@ -1,7 +1,9 @@
 import type { HealthFinding } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
+import { leftToRight } from "@core/direction";
 import { Button, Group, Stack, Text } from "@mantine/core";
 import { useLocalStorage } from "@mantine/hooks";
+import { WHOLE_TITLE } from "@shared/ui/whole-title";
 import { useTranslation } from "react-i18next";
 
 /** Where this browser keeps the findings of a project the person left as they are. */
@@ -30,8 +32,8 @@ export const OwnerChoice = ({ projectId, finding, onFix, fixing }: Readonly<{ pr
       </Text>
       <Group gap="xs" wrap="wrap">
         {finding.choices.map(({ shift, fix }) => (
-          <Button key={shift} size="compact-sm" variant="light" disabled={fixing} onClick={() => { onFix(fix); }}>
-            <bdi>{t("choice.fileWith", { shift: shift.split("/").at(-1) })}</bdi>
+          <Button key={shift} size="compact-sm" variant="light" styles={WHOLE_TITLE} disabled={fixing} onClick={() => { onFix(fix); }}>
+            <bdi>{t("choice.fileWith", { shift: leftToRight(shift.split("/").at(-1) ?? shift) })}</bdi>
           </Button>
         ))}
         <Button size="compact-sm" variant="default" disabled={fixing} onClick={() => { setLeft([...left, finding.text]); }}>

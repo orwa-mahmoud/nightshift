@@ -2,9 +2,9 @@
 //! archive. Every step finds what an earlier, interrupted attempt already did and goes on from
 //! there, so the same filing can be tried until nothing is left.
 
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::bytes::size;
 use nightshift_infra::archive_files as files;
 use nightshift_infra::archive_journal;
 use nightshift_infra::carry_forward::{asked_in, Shift, Unfiled};
@@ -15,7 +15,9 @@ use nightshift_infra::revise::{revise, Revised};
 use nightshift_infra::shift_folder::{self, Filing};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::{is_plain_file, is_plain_folder};
-use nightshift_infra::{decision_pages, drafts, older_records, plans, receipts_index, trail};
+use nightshift_infra::{
+    decision_pages, drafts, older_records, plans, receipts_index, retention, trail,
+};
 
 use super::archive_receipts::{release_agents, release_shift_worktree, VERB};
 
@@ -38,6 +40,9 @@ pub(crate) fn held_by(said: &str) -> Option<String> {
         .find_map(|l| l.strip_prefix(HELD_BY.trim_end()))
         .map(|program| program.trim().to_owned())
 }
+
+/// How many bytes of raw data a filed shift holds before its filing names them.
+const WORTH_NAMING: u64 = 1_000_000;
 
 /// How often work written while the shift is filed is carried before what is still left is named.
 const PASSES: u8 = 3;
@@ -135,6 +140,7 @@ impl Whole<'_> {
             if !is_plain_folder(&self.live) {
                 archive_journal::close(self.site, self.run);
                 self.file_older_records();
+                self.name_raw_data();
                 println!("{}", self.filed.display());
                 return 0;
             }
@@ -217,6 +223,17 @@ impl Whole<'_> {
         }
     }
 
+    /// Say how much of what was filed is raw data, when it takes room, and what offers to remove it.
+    fn name_raw_data(&self) {
+        let bytes = retention::raw_bytes(self.site, &self.filed);
+        if bytes >= WORTH_NAMING {
+            println!(
+                "{VERB}: {} of it is raw data: what programs printed, event logs and evidence files. It stays with the shift; ns retain-history --raw offers it for removal and changes nothing by itself",
+                size(bytes)
+            );
+        }
+    }
+
     fn incomplete(&self, left: &[Unfiled]) -> u8 {
         eprintln!(
             "{VERB}: incomplete: the filing of {} is not finished. Left as it is:",
@@ -256,6 +273,7 @@ impl Whole<'_> {
         // The Builders' first: what they made is looked for in the shift's own branch.
         release_agents(self.site, &self.live);
         release_shift_worktree(self.site);
+        nightshift_infra::shift_log::fold_outages(self.site);
         let mut left = self
             .site
             .path("receipts")
@@ -344,12 +362,7 @@ impl Whole<'_> {
         if !is_plain_file(&live) {
             back.insert_str(0, "# Parking lot\n\n---\n\n");
         }
-        std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&live)
-            .and_then(|mut f| f.write_all(back.as_bytes()))
-            .map_err(why)?;
+        nightshift_infra::write::append(&live, &back).map_err(why)?;
         match revise(&filed, text.as_bytes(), Some(left.as_bytes())).map_err(why)? {
             Revised::Done => Ok(()),
             Revised::Changed => Err(format!("{} is still being edited", filed.display())),
@@ -426,7 +439,8 @@ impl Whole<'_> {
         let receipts = self.in_filed("receipts").filter(|dir| dir.is_dir());
         if let Some(dir) = receipts {
             let open = self.unfinished_receipts(&dir);
-            if let Err(e) = receipts_index::write_archive_index(&dir, &self.day(), &open) {
+            if let Err(e) = receipts_index::write_archive_index(self.site, &dir, &self.day(), &open)
+            {
                 note(
                     &dir.display().to_string(),
                     format!("its index was not written: {e}"),

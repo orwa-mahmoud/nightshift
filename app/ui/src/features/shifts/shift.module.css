@@ -88,5 +88,15 @@
 }
 
 @media (max-width: 1100px) {
-  .hero { grid-template-columns: 1fr; }
+  .hero { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* On a phone an agent's name takes the line, and its bar and time the next. */
+@media (max-width: 600px) {
+  .agent {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+  }
+
+  .agent > :first-child { grid-column: 1 / -1; }
 }

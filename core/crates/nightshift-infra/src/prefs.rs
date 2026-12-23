@@ -70,15 +70,25 @@ fn frozen_pref(
     {
         return None;
     }
-    let name = format!("{block}.{key}");
-    if frozen_field(&name).is_none() {
+    if frozen_field(&format!("{block}.{key}")).is_none() {
         return Some(String::new());
     }
-    let value = document.get(block)?.get(key)?;
+    let value = frozen(document, block, key)?;
     if value.is_null() {
         return Some(String::new());
     }
     Some(json_text(&serde_json::to_string(value).unwrap_or_default()))
+}
+
+/// What the policy `document` froze of the setting `block.key`, JSON null for none; `None` where the
+/// rules answer for it.
+pub(crate) fn frozen<'v>(
+    document: &'v serde_json::Map<String, serde_json::Value>,
+    block: &str,
+    key: &str,
+) -> Option<&'v serde_json::Value> {
+    frozen_field(&format!("{block}.{key}"))?;
+    document.get(block)?.get(key)
 }
 
 /// The archive setting the end marker of a shift with no policy recorded; empty for any other.

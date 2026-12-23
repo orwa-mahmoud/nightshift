@@ -1,5 +1,6 @@
 import type { ReceiptDocument, ShiftDetail } from "@contracts/shifts";
-import { CHECK_RESULTS, EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS } from "@contracts/shifts";
+import { HTTP_STATUS } from "@contracts/api";
+import { CHECK_RESULTS, EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS, SHIFT_ERROR_CODES, SHIFT_STATES } from "@contracts/shifts";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import template from "../../../../../plugins/nightshift/skills/nightshift/references/templates/receipt-item.md?raw";
@@ -122,7 +123,7 @@ describe("a receipt laid out by its parts", () => {
     const header = part("header");
     expect(header.getByText("Item 2")).toBeInTheDocument();
     expect(header.getByTestId("receipt-state")).toHaveTextContent("Done");
-    expect(header.getByTestId("receipt-tokens")).toHaveAccessibleName(/Input 800.*Cache read 2,000.*Output 300/);
+    expect(part("sessions").getByTestId("receipt-tokens")).toHaveAccessibleName(/Input 800.*Cache read 2,000.*Output 300/);
     expect(header.getByText(/Cursor · Composer 2\.5, Claude Code · Opus 5/)).toBeInTheDocument();
 
     const stated = part("checks").getAllByTestId("stated-check");
@@ -155,6 +156,7 @@ describe("a receipt laid out by its parts", () => {
   it("shows, beside the receipt, what verification says of the actions on its item, and nothing when none name it", async () => {
     const action = (actionId: string, targets: readonly string[], verification: string) => ({
       payload: { v: 1, action: "item.approve", actionId, workspace: "w", targets, revision: "r", outcome: "approved", at: "2026-11-18T08:00:00Z", actor: "ana", role: "approved", character: null, delegation: null, agent: null, keyId: "k1" },
+      computer: "",
       verification,
       reason: "",
       uncertainTiming: false,
@@ -203,6 +205,15 @@ describe("a receipt laid out by its parts", () => {
     for (const mark of ["## ", "| ---", "<!--", "session-data", "](./", "**"]) expect(text, mark).not.toContain(mark);
     // The only block of code is the output the receipt itself fenced under a check.
     expect([...screen.getByTestId("receipt-view").querySelectorAll("pre")].map((block) => block.textContent)).toEqual(["142 passed"]);
+  });
+
+  it("names the sections that say none in one line, and keeps where the time went out of the last section", async () => {
+    stubFetch(() => new Response(null, { status: 404 }));
+    const table = "<!-- nightshift:time-states -->\n| Where the time went | |\n| --- | --- |\n| working | 41s |\n<!-- /nightshift:time-states -->";
+    await show(`# 2. Keep the column heading.\n\n${USAGE}\n\n## What was delivered\n\nThe heading.\n\n## Tried and rejected\n\n- None.\n\n## Outputs\n\nNone.\n\n${table}`);
+    expect(partsOf()).toEqual(["header", "gates", "delivered", "sessions"]);
+    expect(screen.getByTestId("receipt-none")).toHaveTextContent("Tried and rejected · Outputs");
+    expect(within(screen.getByLabelText("Time and tokens")).getByRole("cell", { name: "41s" })).toBeInTheDocument();
   });
 
   it("shows each gate's recorded result with every attempt in order, and never reads a check that did not run as passed", async () => {
@@ -289,7 +300,7 @@ describe("what ran, under a receipt", () => {
     fireEvent.click(suite.getByRole("button", { name: "Show output" }));
     const output = await suite.findByTestId("command-output");
     expect(output.textContent).toHaveLength(20000);
-    expect(suite.getByText("20000 of 25000 characters")).toBeInTheDocument();
+    expect(suite.getByText("20,000 of 25,000 characters")).toBeInTheDocument();
     fireEvent.click(suite.getByRole("button", { name: "Show more" }));
     await waitFor(() => { expect(suite.getByTestId("command-output").textContent).toHaveLength(25000); });
     expect(suite.queryByRole("button", { name: "Show more" })).toBeNull();
@@ -303,6 +314,23 @@ describe("what ran, under a receipt", () => {
     expect(await suite.findByTestId("command-output-unavailable")).toHaveTextContent("The output is not available");
   });
 
+  it("does not say the output is gone when it could not be read, and reads it again", async () => {
+    let reachable = false;
+    stubFetch(({ url }) => {
+      if (url.endsWith("/commands")) return Response.json(COMMANDS);
+      if (!url.includes("/output")) return new Response(null, { status: 404 });
+      return reachable ? Response.json({ available: true, text: "2 passed", offset: 0, total: 8, cutByHost: false }) : new Response(null, { status: 500 });
+    });
+    await show(shippedReceipt());
+    const suite = within((await screen.findAllByTestId("command-group"))[0] ?? document.body);
+    fireEvent.click(suite.getByRole("button", { name: "Show output" }));
+    expect(await suite.findByRole("alert")).toBeInTheDocument();
+    expect(suite.queryByTestId("command-output-unavailable")).toBeNull();
+    reachable = true;
+    fireEvent.click(suite.getByRole("button", { name: "Try again" }));
+    expect(await suite.findByTestId("command-output")).toHaveTextContent("2 passed");
+  });
+
   it("keeps the receipt's own words where no record of the commands is at hand", async () => {
     stubFetch(() => new Response(null, { status: 404 }));
     await show(`${shippedReceipt()}\n<!-- commands -->\n## What ran\n\n| Command | Stands |\n| --- | --- |\n| \`cargo test\` | passed after 2 failed attempts |\n<!-- /commands -->\n`);
@@ -311,6 +339,25 @@ describe("what ran, under a receipt", () => {
     expect(part.getByText("passed after 2 failed attempts")).toBeInTheDocument();
     expect(screen.queryByTestId("what-ran")).toBeNull();
   });
+
+  it("shows the commands once where one of them names the marks of their block, or the text holds copies", async () => {
+    stubFetch(() => new Response(null, { status: 404 }));
+    const block = "## What ran\n\n| Command | Stands |\n| --- | --- |\n| `grep '<!-- commands -->\\|<!-- /commands -->' notes.md` | passed |\n| `cargo test` | failed |\n<!-- /commands -->\n";
+    const cut = block.slice(block.indexOf("<!-- /commands -->") + "<!-- /commands -->".length);
+    await show(`${shippedReceipt()}\n${cut}\n${block}\n<!-- commands -->\n${block}\n<!-- commands -->\n${block}`);
+    expect(screen.getAllByText("cargo test")).toHaveLength(1);
+  });
+
+  it("opens a long list with the commands that ended badly", async () => {
+    const many = Array.from({ length: 30 }, (_, index) => ({ shown: `step ${String(index + 1)}`, scope: "", attempts: [attempt(1794971400 + index, index === 28 ? "failed" : "passed", null, "")] }));
+    stubFetch(({ url }) => (url.endsWith("/commands") ? Response.json({ groups: many, discrepancies: [] }) : new Response(null, { status: 404 })));
+    await show(shippedReceipt());
+    const ran = within(await screen.findByTestId("what-ran"));
+    expect(ran.getAllByTestId("command-group")).toHaveLength(20);
+    expect(ran.getAllByTestId("command-group")[0]).toHaveTextContent("step 29");
+    fireEvent.click(ran.getByRole("button", { name: "Show all 30" }));
+    expect(ran.getAllByTestId("command-group")).toHaveLength(30);
+  });
 });
 
 describe("what an item promised, first in its receipt", () => {
@@ -318,7 +365,7 @@ describe("what an item promised, first in its receipt", () => {
 
   const PROMISED = ["The export keeps its heading.", "A reader finds the column by name.", "The old file still opens.", "The docs name the column."];
   const withCriteria: ShiftDetail = { ...SHIFT, items: SHIFT.items.map((item) => (item.id === "n2co" ? { ...item, criteria: PROMISED } : item)) };
-  const answers = ["## Done criteria", "", "1. met — `npm test` passes, test \"keeps its heading\"", "2. Not met: the reader still looks the column up by position.", "3. met", ""].join("\n");
+  const answers = ["## Done criteria", "", "1. met — `npm test` passes, test \"keeps its heading\"", "2. Not met: the reader still looks", "   the column up by position.", "3. met", ""].join("\n");
 
   it("answers each criterion with its proof, and counts one with no proof or no answer as not checked", async () => {
     stubFetch(() => new Response(null, { status: 404 }));
@@ -359,13 +406,13 @@ describe("reviewing a finished item from its receipt", () => {
         standing: "sent-back",
         open: 1,
         comments: [
-          { id: "k3f9", kind: "question", by: "Mina", at: "2026-12-13 09:10 (UTC+04:00)", on: "Evidence — Login after", text: "Is this the new heading?", open: false, replies: [{ at: "2026-12-13 10:02 (UTC+04:00)", commit: "abc1234", text: "Yes, since the fix." }] },
-          { id: "n1ot", kind: "note", by: "Mina", at: "2026-12-13 09:12 (UTC+04:00)", on: "Evidence", text: "Nice picture.", open: false, replies: [] },
-          { id: "r2eq", kind: "request", by: "Sam", at: "2026-12-13 09:15 (UTC+04:00)", on: "Not verified", text: "Check it on Windows.", open: true, replies: [] },
+          { id: "k3f9", kind: "question", by: "Mina", computer: "laptop", at: "2026-12-13 09:10 (UTC+04:00)", on: "Evidence — Login after", text: "Is this the new heading?", open: false, replies: [{ at: "2026-12-13 10:02 (UTC+04:00)", commit: "abc1234", text: "Yes, since the fix." }] },
+          { id: "n1ot", kind: "note", by: "Mina", computer: "", at: "2026-12-13 09:12 (UTC+04:00)", on: "Evidence", text: "Nice picture.", open: false, replies: [] },
+          { id: "r2eq", kind: "request", by: "Sam", computer: "", at: "2026-12-13 09:15 (UTC+04:00)", on: "Not verified", text: "Check it on Windows.", open: true, replies: [] },
         ],
         verdicts: [
-          { verdict: "accepted", by: "Mina", at: "2026-12-13 11:00 (UTC+04:00)" },
-          { verdict: "sent-back", by: "Sam", at: "2026-12-13 12:00 (UTC+04:00)", reason: "The PDF still shows the old heading.", to: "the next shift", revision: "r4k2" },
+          { verdict: "accepted", by: "Mina", computer: "laptop", at: "2026-12-13 11:00 (UTC+04:00)" },
+          { verdict: "sent-back", by: "Sam", computer: "", at: "2026-12-13 12:00 (UTC+04:00)", reason: "The PDF still shows the old heading.", to: "the next shift", revision: "r4k2" },
         ],
       },
     ],
@@ -380,7 +427,7 @@ describe("reviewing a finished item from its receipt", () => {
         return Response.json({ review: null });
       }
       if (url === "/api/settings") return Response.json({ settings: { commentKind: "question" }, hasOwnBackground: false });
-      if (url.endsWith("/plans")) return Response.json({ plans: [{ name: "later" }, { name: "polish" }] });
+      if (url.endsWith("/plans")) return Response.json({ plans: [{ key: "later", name: "later" }, { key: "polish", name: "polish" }] });
       return new Response(null, { status: 404 });
     });
     return sent;
@@ -393,11 +440,14 @@ describe("reviewing a finished item from its receipt", () => {
     expect(screen.getByTestId("receipt-review")).toHaveAttribute("data-standing", "sent-back");
     expect(bar.getByText("1 comment waits for the agent")).toBeInTheDocument();
     expect(bar.getAllByTestId("review-verdict").map((line) => line.getAttribute("data-verdict"))).toEqual(["accepted", "sent-back"]);
-    expect(bar.getByText(/The PDF still shows the old heading\. Revision r4k2 went to the next shift\./)).toBeInTheDocument();
+    expect(bar.getByText(/^Accepted by Mina \(laptop\), /)).toBeInTheDocument();
+    expect(bar.getByText(/^Sent back by Sam, /)).toBeInTheDocument();
+    expect(bar.getByText(/The PDF still shows the old heading\. The revision went to the project's drafts, for a later shift\./)).toBeInTheDocument();
 
-    const under = (section: string) => within(screen.getAllByTestId("section-comments").find((block) => block.getAttribute("data-section") === section) ?? document.body);
+    const under = (section: string) => within(screen.getByLabelText(section));
     const evidence = under("Evidence").getAllByTestId("receipt-comment");
     expect(evidence.map((comment) => [comment.getAttribute("data-kind"), comment.getAttribute("data-state")])).toEqual([["question", "resolved"], ["note", "kept"]]);
+    expect(evidence[0]).toHaveTextContent("Mina (laptop) · ");
     expect(within(evidence[0] ?? document.body).getByTestId("comment-reply")).toHaveTextContent("resolved by abc1234Yes, since the fix.");
     expect(within(evidence[1] ?? document.body).queryByTestId("comment-reply")).toBeNull();
     expect(under("Not verified").getByTestId("receipt-comment")).toHaveAttribute("data-state", "open");
@@ -430,11 +480,42 @@ describe("reviewing a finished item from its receipt", () => {
     const form = within(screen.getByTestId("send-back-form"));
     expect(form.getByRole("button", { name: "Send it back" })).toBeDisabled();
     fireEvent.change(form.getByRole("textbox", { name: "Why it goes back" }), { target: { value: "The CSV is wrong too." } });
-    // The next shift is where it goes unless the person says otherwise.
-    expect(form.getByRole("combobox", { name: "Where the revision goes" })).toHaveValue("First for the next shift");
+    // The drafts are where it goes unless the person says otherwise.
+    expect(form.getByRole("combobox", { name: "Where the revision goes" })).toHaveValue("The project's drafts, for a later shift");
     fireEvent.click(form.getByRole("button", { name: "Send it back" }));
     await waitFor(() => { expect(sent).toHaveLength(2); });
     expect(sent[1]).toEqual({ action: "send-back", reason: "The CSV is wrong too.", to: "next" });
+  });
+
+  it("sends an item back into a plan picked from the list or named anew, and into a running shift only while one runs", async () => {
+    const sent = serve();
+    await show(shippedReceipt(), { ...REVIEWED, state: SHIFT_STATES.ended });
+    fireEvent.click(screen.getByRole("button", { name: "Send back" }));
+    const form = within(screen.getByTestId("send-back-form"));
+    fireEvent.change(form.getByRole("textbox", { name: "Why it goes back" }), { target: { value: "The CSV is wrong too." } });
+    fireEvent.click(form.getByRole("combobox", { name: "Where the revision goes" }));
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["The project's drafts, for a later shift", "Into a plan"]);
+    fireEvent.click(screen.getByRole("option", { name: "Into a plan" }));
+    expect(form.getByRole("button", { name: "Send it back" })).toBeDisabled();
+    fireEvent.click(await form.findByRole("combobox", { name: "Plan" }));
+    fireEvent.click(await screen.findByRole("option", { name: "polish" }));
+    fireEvent.click(form.getByRole("button", { name: "Send it back" }));
+    await waitFor(() => { expect(sent).toEqual([{ action: "send-back", reason: "The CSV is wrong too.", to: "plan", plan: "polish" }]); });
+  });
+
+  it("says why Nightshift did not take a decision, and keeps what was written", async () => {
+    stubFetch(({ url, method }) => {
+      if (method === "POST") return Response.json({ error: SHIFT_ERROR_CODES.actionFailed, detail: "The review file cannot be written." }, { status: HTTP_STATUS.conflict });
+      if (url === "/api/settings") return Response.json({ settings: { commentKind: "note" }, hasOwnBackground: false });
+      return new Response(null, { status: 404 });
+    });
+    await show(shippedReceipt(), REVIEWED);
+    fireEvent.click(screen.getByRole("button", { name: "Send back" }));
+    const form = within(screen.getByTestId("send-back-form"));
+    fireEvent.change(form.getByRole("textbox", { name: "Why it goes back" }), { target: { value: "The CSV is wrong too." } });
+    fireEvent.click(form.getByRole("button", { name: "Send it back" }));
+    expect(await form.findByRole("alert")).toHaveTextContent("Nightshift did not do that. The review file cannot be written.");
+    expect(form.getByRole("textbox", { name: "Why it goes back" })).toHaveValue("The CSV is wrong too.");
   });
 
   it("leaves a filed shift's receipt closed, and an open item with nothing to accept", async () => {

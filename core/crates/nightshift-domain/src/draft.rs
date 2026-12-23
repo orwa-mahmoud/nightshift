@@ -146,6 +146,16 @@ impl Draft {
         })
     }
 
+    /// The list that took it, from the link its record keeps: the name people call it, its file as the
+    /// link says it, and the item's id there.
+    #[must_use]
+    pub fn taken_by(&self) -> Option<(&str, &str, &str)> {
+        let link = self.plan.strip_prefix('[')?.strip_suffix(')')?;
+        let (name, to) = link.split_once("](")?;
+        let (file, id) = to.split_once('#')?;
+        Some((name, file, id))
+    }
+
     /// The record as its file holds it.
     #[must_use]
     pub fn text(&self) -> String {
@@ -312,7 +322,7 @@ fn bold_lead(text: &str) -> Option<(String, String)> {
 /// keeps all of it when the title leaves any of them out.
 fn titled_by_its_opening(whole: &str) -> (String, String) {
     let (opening, _) = whole.split_once("\n- ").unwrap_or((whole, ""));
-    let words = opening.split_whitespace().collect::<Vec<_>>().join(" ");
+    let words = crate::line_ends::one_line(opening);
     let (title, _) = decision::headline(&words, "");
     let body = if title == words.trim_end_matches('.') {
         &whole[opening.len()..]

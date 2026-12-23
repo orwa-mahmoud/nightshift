@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { chmod, cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -7,10 +7,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH, ERROR_CODES } from "../contracts/api.js";
 import { CHARACTER_PATHS, type CharacterResponse } from "../contracts/characters.js";
 import { ASK_OWNER_SHIFT, PLAN_LACKS, PLAN_PLACES } from "../contracts/plans.js";
-import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, PlanAgentsResponse, AgentDefaults, RuleSettingsResponse, TemplatesResponse, WorktreeSettings } from "../contracts/plans.js";
+import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, PlanAgentsResponse, AgentDefaults, AgentDefaultsResponse, RuleSettingsResponse, TemplatesResponse, WorktreeSettings } from "../contracts/plans.js";
 import type { ShiftsResponse } from "../contracts/shifts.js";
 import { SKILL_PATHS } from "../contracts/skills.js";
-import { fakeAgentPath, nsCommand, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { fakeAgentPath, nsCommand, personEnv, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const run = promisify(execFile);
 const repo = fileURLToPath(new URL("../..", import.meta.url));
@@ -70,16 +70,6 @@ answered:
 Leave it.
 `;
 
-const cleanEnv = (): NodeJS.ProcessEnv => {
-  const env = { ...process.env };
-  delete env.NIGHTSHIFT_WORKSPACE;
-  delete env.NIGHTSHIFT_SHIFT;
-  return env;
-};
-
-const ns = (verb: string, project: string, args: readonly string[]) =>
-  run(...nsCommand([verb, "--project", project, ...args]), { cwd: project, env: cleanEnv() });
-
 const seedProject = async (root: string): Promise<string> => {
   const project = join(root, "work");
   const state = join(project, ".nightshift");
@@ -108,6 +98,15 @@ describe("plans and decisions", () => {
   let direct: string;
   let harborId: string;
   let projectId: string;
+  /** The home and the settings folder the app runs with; a command from the terminal has the same. */
+  let person: Record<string, string>;
+
+  const ns = (verb: string, folder: string, args: readonly string[]) => {
+    const env = { ...process.env, ...personEnv(person) };
+    delete env.NIGHTSHIFT_WORKSPACE;
+    delete env.NIGHTSHIFT_SHIFT;
+    return run(...nsCommand([verb, "--project", folder, ...args]), { cwd: folder, env });
+  };
 
   const call = async (method: string, path: string, body?: unknown) => {
     const response = await fetch(`${app.url}${path}`, {
@@ -115,7 +114,8 @@ describe("plans and decisions", () => {
       headers: { [AUTH.headerName]: app.key, ...(body === undefined ? {} : { "content-type": "application/json" }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-    return response;
+    // Read in full, also where a test looks at the status alone: an answer left half read breaks when the app closes.
+    return new Response(await response.arrayBuffer(), response);
   };
 
   beforeEach(async () => {
@@ -124,7 +124,8 @@ describe("plans and decisions", () => {
     direct = join(root, "direct");
     await cp(project, direct, { recursive: true });
     const config = await registerProjects(root, [harbor, project]);
-    const env = { HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: plugin };
+    person = { HOME: root, XDG_CONFIG_HOME: config };
+    const env = { ...person, NIGHTSHIFT_PLUGIN_ROOT: plugin };
     // What a plan may name depends on the agents installed, so the test brings its own.
     const agents = await fakeAgentPath(join(root, "bin"), "claude", join(root, "agent-args.json"));
     app = await startServer({ ...env, ...agents });
@@ -149,6 +150,12 @@ describe("plans and decisions", () => {
     expect(await read(call("POST", path, { autoRemoveMerged: false }))).toEqual({ value: false, source: "rules" });
     expect(await read(call("POST", runPath, { autoRemoveMerged: null }))).toEqual({ value: false, source: "rules" });
     expect((await call("POST", path, { autoRemoveMerged: "yes" })).status).toBe(400);
+  });
+
+  it("names the item each decision came up in by its title, whether its shift is live or filed", async () => {
+    const titles = async (id: string) => ((await (await call("GET", `/api/projects/${id}/decisions`)).json()) as { decisions: Decision[] }).decisions.map((decision) => [decision.id, decision.itemTitle]);
+    expect(await titles(projectId)).toEqual([["k7qm", "1. Work this."]]);
+    expect(await titles(harborId)).toContainEqual(["n4rv", "2. Keep the column heading."]);
   });
 
   it("asks live: the settings a project and a run keep, one answer that takes effect once, and a late one as a follow-up", async () => {
@@ -229,6 +236,12 @@ describe("plans and decisions", () => {
     expect(reviewer?.problems.filter((problem) => !("host" in problem))).toEqual([]);
     const candidate = (await who()).find((agent) => agent.place === PLAN_PLACES.candidate && agent.number === 2);
     expect(candidate).toMatchObject({ item: 2, model: { value: "opus", from: "character" }, skills: [] });
+    // What the plan's lines leave open is built by the default agent of its own settings.
+    const planSettings = `/api/projects/${projectId}/settings?plan=alpha`;
+    expect((await call("POST", planSettings, { name: "agents.builder", value: { host: "claude", model: "haiku", effort: "" } })).status).toBe(200);
+    const open = (await who()).find((agent) => agent.place === PLAN_PLACES.candidate && agent.number === 1);
+    expect(open).toMatchObject({ item: 2, host: { value: "claude", from: "plan" }, model: { value: "haiku", from: "plan" } });
+    expect((await call("POST", planSettings, { name: "agents.builder", reset: true })).status).toBe(200);
     const { stdout } = await ns("agents", project, ["--plan", "Alpha", "--item", "aa11"]);
     expect(stdout).toContain(`review codex model gpt-5 as "Ada" (${ada.id}) with personal/charts`);
 
@@ -288,7 +301,7 @@ describe("plans and decisions", () => {
     expect(templates.items.map((entry) => entry.key)).toEqual(["recommended"]);
     const missing = await call("GET", `/api/projects/${harborId}/plans/no-such-plan`);
     expect(missing.status).toBe(404);
-    expect(await missing.json()).toEqual({ error: ERROR_CODES.notFound });
+    expect(await missing.json()).toEqual({ error: ERROR_CODES.notFound, detail: expect.stringContaining("no-such-plan") as string });
   });
 
   it("changes a plan, a decision and who does the work the way ns does", async () => {
@@ -379,7 +392,7 @@ describe("plans and decisions", () => {
       push: { value: false, source: "built-in" },
     });
 
-    // Every setting of the plan starts from the project's; one of its own holds for it alone and says it differs.
+    // A setting of the plan starts from the project's; one of its own holds for it alone and says it differs.
     const settingsOf = async (query: string) => {
       const answer = await call("GET", `/api/projects/${projectId}/settings${query}`);
       expect(answer.status).toBe(200);
@@ -400,6 +413,29 @@ describe("plans and decisions", () => {
     expect((await call("POST", `${projectSettings}?plan=delta`, { name: "shift.isolation", value: "sideways" })).status).toBe(409);
     expect((await call("POST", projectSettings, { name: "shift.push", reset: true })).status).toBe(200);
 
+    // What has no effect for one plan is not offered there, and setting it there says where it belongs.
+    expect((await settingsOf(""))("catalogs.gates.paths")).toMatchObject({ kind: "paths", path: "folder", ordered: true, value: [] });
+    expect(ofPlan("catalogs.gates.paths")).toBeUndefined();
+    const elsewhere = await call("POST", `${projectSettings}?plan=delta`, { name: "catalogs.gates.paths", value: ["gates"] });
+    expect(elsewhere.status).toBe(409);
+    expect(await elsewhere.text()).toContain("for the project");
+
+    // An agent is given with its model and effort together, and a list names the entry it refuses.
+    const seat = { host: "claude", model: "opus", effort: "" };
+    expect((await call("POST", `${projectSettings}?plan=delta`, { name: "agents.builder", value: seat })).status).toBe(200);
+    expect((await settingsOf("?plan=delta"))("agents.builder")).toMatchObject({ kind: "seat", value: seat, source: "own" });
+    const copied = await call("POST", `${projectSettings}?plan=delta`, { name: "shift.copyIn", value: [".env", "../secret"] });
+    expect(copied.status).toBe(409);
+    expect(await copied.text()).toContain("entry 2");
+
+    // A setting that depends on another says so, and counts once that choice is made.
+    expect((await settingsOf("?plan=delta"))("receipts.progressTokens")).toMatchObject({ counts: false, needs: [{ name: "receipts.progressMode", values: ["tokens", "either"], except: false }] });
+    expect((await call("POST", `${projectSettings}?plan=delta`, { name: "receipts.progressMode", value: "either" })).status).toBe(200);
+    expect((await settingsOf("?plan=delta"))("receipts.progressTokens")).toMatchObject({ counts: true });
+    for (const name of ["agents.builder", "receipts.progressMode"]) {
+      expect((await call("POST", `${projectSettings}?plan=delta`, { name, reset: true })).status).toBe(200);
+    }
+
     // A plan written earlier says them in lines of its own: they are read, and leave its text once it is changed.
     const alpha = join(project, ".nightshift/plans/alpha/punch-list.md");
     const older = ALPHA.replace("## Items", "## Shift\n\n- Checks: never\n- Length: 2 hours\n\n## Items");
@@ -409,6 +445,45 @@ describe("plans and decisions", () => {
     expect((await call("POST", `/api/projects/${projectId}/plans/alpha/edits`, { op: "shift", hours: 4 })).status).toBe(200);
     expect(await readFile(alpha, "utf8")).toBe(ALPHA);
     expect(JSON.parse(await readFile(join(project, ".nightshift/plans/alpha/rules.json"), "utf8"))).toEqual({ shift: { verificationProfile: "fast", verificationEvery: "", hours: 4 } });
+  });
+
+  it("names the folder each setting's paths start from", async () => {
+    // The project's one repository sits in a folder of it.
+    await removeFolder(join(project, ".git"));
+    const code = join(project, "code");
+    await mkdir(code);
+    await run("git", ["init", "-q"], { cwd: code });
+    const path = `/api/projects/${projectId}/settings`;
+    const { settings } = (await (await call("GET", path)).json()) as RuleSettingsResponse;
+    const from = (name: string) => settings.find((setting) => setting.name === name)?.pathFrom;
+    const records = join(project, ".nightshift");
+    for (const [name, folder] of [["shift.copyIn", code], ["archive.root", records], ["handoff.templatePath", project]] as const) {
+      expect(await realpath(from(name) ?? ""), name).toBe(await realpath(folder));
+    }
+    expect(from("shift.push")).toBeNull();
+  });
+
+  it("refuses a folder to file in and a file of history rules that would be passed over", async () => {
+    const set = (name: string, value: string) => call("POST", `/api/projects/${projectId}/settings`, { name, value });
+    // Archive could file no shift there, and the history would be kept by the built-in rules.
+    for (const [name, value] of [["archive.root", join(root, "filed")], ["archive.root", "shifts"], ["archive.historyTemplatePath", join(root, "keep.md")]] as const) {
+      const refused = await set(name, value);
+      expect(refused.status, value).toBe(409);
+      expect(await refused.text(), value).toContain("inside");
+    }
+    expect((await set("archive.root", "filed")).status).toBe(200);
+  });
+
+  it("offers an agent the project added to the roles it can take, and not one whose program is not here", async () => {
+    const path = `/api/projects/${projectId}/settings`;
+    const agents = { helper: { command: "git {prompt} {workdir}" }, away: { command: "no-such-program {prompt} {workdir}" } };
+    expect((await call("POST", path, { name: "agents.custom", value: JSON.stringify(agents) })).status).toBe(200);
+    const { settings } = (await (await call("GET", path)).json()) as RuleSettingsResponse;
+    const offered = (name: string) => settings.find((setting) => setting.name === name)?.choices;
+    for (const name of ["agents.builder", "agents.builder.fallback", "agents.reviewer"]) expect(offered(name), name).toEqual(["helper"]);
+    expect(offered("agents.coordinator")).toEqual([]);
+    const defaults = (await (await call("GET", `/api/projects/${projectId}/agent-defaults`)).json()) as AgentDefaultsResponse;
+    expect(defaults.added).toEqual(["helper"]);
   });
 
   it("reads every plain way of saying how an item is checked, after a save and a reopen, without asking for one", async () => {

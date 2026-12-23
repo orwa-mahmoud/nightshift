@@ -7,6 +7,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::draft::Draft;
+use nightshift_domain::fits;
+use nightshift_domain::person::Actor;
 use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::review::{self, Comment, Kind, Reply, Verdict};
 use nightshift_domain::{done_criteria, plan};
@@ -15,11 +17,24 @@ use nightshift_infra::drafts;
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::paths::relative;
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{ids, reviews, write};
+use nightshift_infra::workspace::{check_writable, workspace_root};
+use nightshift_infra::{ids, person, reviews, write};
+
+use super::review_findings;
 
 const USAGE: &str = include_str!("../../usage/review.txt");
 const LOCK_TRIES: u32 = 20;
+/// What can be done with an item's review.
+const ACTIONS: [&str; 8] = [
+    "comment",
+    "reply",
+    "accept",
+    "send-back",
+    "show",
+    review_findings::FINDING,
+    review_findings::FINISH,
+    review_findings::SET_ASIDE,
+];
 
 /// Why a call did nothing: a usage error, or a refusal with what to do about it.
 enum Stop {
@@ -118,11 +133,9 @@ struct Item {
 
 fn item(a: &Args) -> Result<Item, Stop> {
     let project = a.project.clone().unwrap_or_else(super::host_project);
-    let workspace = workspace_root(&project).map_err(|_| {
-        refuse(
-            format!("workspace no workspace at {}", project.display()),
-            "run Setup in the project first",
-        )
+    let workspace = workspace_root(&project).map_err(|e| {
+        let (what, repair) = super::unusable(&e);
+        refuse(what, repair)
     })?;
     let site = Site::choose(&workspace, Some(a.run.clone())).map_err(|e| {
         refuse(
@@ -145,7 +158,7 @@ fn item(a: &Args) -> Result<Item, Stop> {
         .find(|i| i.id == a.item)
         .ok_or_else(|| {
             refuse(
-                format!("item no item {} in shift {run}", a.item),
+                format!("item {}", punch::no_item(&punch, &a.item)),
                 "name the item by the id on its line",
             )
         })?;
@@ -160,20 +173,8 @@ fn item(a: &Args) -> Result<Item, Stop> {
     })
 }
 
-fn who(a: &Args, site: &Site) -> Result<String, Stop> {
-    let by = if a.by.trim().is_empty() {
-        nightshift_infra::git::user_name(site)
-    } else {
-        a.by.clone()
-    };
-    let by = by.split_whitespace().collect::<Vec<_>>().join(" ");
-    if by.is_empty() {
-        return Err(refuse(
-            "name no --by and no Git user name",
-            "pass --by with the name to put on it",
-        ));
-    }
-    Ok(by)
+fn who(a: &Args, site: &Site) -> Result<Actor, Stop> {
+    person::acting(site, a.by.trim()).map_err(|n| refuse(n.what(), n.repair()))
 }
 
 /// `text` with `add` placed before its `place`-th top-level item (counted from 1) after the line
@@ -236,6 +237,7 @@ fn destination(a: &Args, it: &Item) -> Result<(PathBuf, String), Stop> {
             if a.plan.trim().is_empty() {
                 return Err(usage("--to plan needs --plan"));
             }
+            super::note_new_plan(&it.site, &a.plan);
             let started =
                 nightshift_infra::plans::start_named(&it.site, &a.plan).map_err(|why| {
                     refuse(
@@ -264,6 +266,15 @@ fn destination(a: &Args, it: &Item) -> Result<(PathBuf, String), Stop> {
     }
 }
 
+/// The refusal of a comment nobody made, with the ones there are.
+fn no_comment(said: &str, made: &[Comment]) -> Stop {
+    let made = made.iter().map(|c| fits::titled(&c.id, &c.text));
+    refuse(
+        format!("comment {}", fits::COMMENT.refusal(said, made)),
+        "name the comment by its id with --comment",
+    )
+}
+
 /// The finished item a revision came from, linked from a file of the folder `from`.
 fn origin(a: &Args, it: &Item, from: &Path) -> String {
     let link = relative(
@@ -274,8 +285,9 @@ fn origin(a: &Args, it: &Item, from: &Path) -> String {
 }
 
 /// Stage the revision of a finished item as a draft for a later shift.
-fn draft(a: &Args, it: &Item, by: &str, folder: &Path) -> Result<(String, String), Stop> {
-    let unwritten = |why: String| refuse(why, "check that .nightshift/ is writable");
+fn draft(a: &Args, it: &Item, by: &Actor, folder: &Path) -> Result<(String, String), Stop> {
+    let unwritten =
+        |why: String| refuse(format!("draft {why}"), check_writable(it.site.workspace()));
     let criteria = done_criteria::of_label(&it.punch, &it.label);
     let origin = origin(a, it, folder);
     let entry = review::revision_item("", &it.label, &origin, by, &a.reason, &criteria);
@@ -294,7 +306,7 @@ fn draft(a: &Args, it: &Item, by: &str, folder: &Path) -> Result<(String, String
 }
 
 /// Open the revision of a finished item where the person chose, and return its id and place.
-fn revise(a: &Args, it: &Item, by: &str) -> Result<(String, String), Stop> {
+fn revise(a: &Args, it: &Item, by: &Actor) -> Result<(String, String), Stop> {
     if matches!(a.to.as_str(), "" | "next") {
         if let Some(folder) = drafts::folder(&it.site) {
             return draft(a, it, by, &folder);
@@ -341,14 +353,14 @@ fn revise(a: &Args, it: &Item, by: &str) -> Result<(String, String), Stop> {
         fs::create_dir_all(parent).map_err(|e| {
             refuse(
                 format!("folder {} was not made: {e}", parent.display()),
-                "check that .nightshift/ is writable",
+                check_writable(it.site.workspace()),
             )
         })?;
     }
     write::replace(&file, &next).map_err(|e| {
         refuse(
             format!("file {} was not written: {e}", file.display()),
-            "check that .nightshift/ is writable",
+            check_writable(it.site.workspace()),
         )
     })?;
     Ok((id, place_name))
@@ -392,17 +404,12 @@ fn work(a: &Args) -> Result<String, Stop> {
             if a.text.trim().is_empty() {
                 return Err(usage("--text is required"));
             }
-            let comment = record
+            let answered = record
                 .comments
-                .iter_mut()
-                .find(|c| c.id == a.comment)
-                .ok_or_else(|| {
-                    refuse(
-                        format!("comment no comment {} on item {}", a.comment, a.item),
-                        "run ns review show to list them",
-                    )
-                })?;
-            comment.replies.push(Reply {
+                .iter()
+                .position(|c| c.id == a.comment)
+                .ok_or_else(|| no_comment(&a.comment, &record.comments))?;
+            record.comments[answered].replies.push(Reply {
                 at: now,
                 commit: a.commit.clone(),
                 text: a.text.clone(),
@@ -437,17 +444,13 @@ fn work(a: &Args) -> Result<String, Stop> {
             });
             format!("ok sent-back {} {revision} {to}\n", a.item)
         }
-        "" => {
-            return Err(usage(
-                "name what to do: comment, reply, accept, send-back or show",
-            ))
-        }
-        other => return Err(usage(format!("unknown action: {other}"))),
+        "" => return Err(usage(format!("name what to do: {}", ACTIONS.join(", ")))),
+        other => return Err(usage(super::no_action(other, &ACTIONS))),
     };
     reviews::save(&it.record, &it.label, &record).map_err(|e| {
         refuse(
             format!("record {} was not written: {e}", it.record.display()),
-            "check that .nightshift/ is writable",
+            check_writable(it.site.workspace()),
         )
     })?;
     drop(lock);
@@ -456,8 +459,8 @@ fn work(a: &Args) -> Result<String, Stop> {
 
 /// `ns review`.
 pub fn run(args: &[String]) -> u8 {
-    if super::review_findings::is_one(args) {
-        return super::review_findings::run(args);
+    if review_findings::is_one(args) {
+        return review_findings::run(args);
     }
     match parse(args).and_then(|a| work(&a)) {
         Ok(out) => {

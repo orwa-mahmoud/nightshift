@@ -31,10 +31,6 @@ every key). The working directory persists between calls, so never use a bare re
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" doctor
 ```
 
-Then check the owner's templates as Customize's "Template status" describes and print one line
-each under the report. A `behind`, `gone` or `missing` line is a warning, never an action Doctor takes: the owner's
-template is theirs, and Customize is where they compare it with the plugin's file.
-
 Print its report verbatim. Do not summarise away Facts, Warnings, or Actions, and do not re-derive
 anything it already resolved: it reads the project the way the hooks do.
 
@@ -42,7 +38,9 @@ The report answers, in its own words: where the workspace is; the schema version
 and, in a workspace of several repositories, the chosen ones; the punch-list and staged-work counts;
 markers, session, process lease, whether the shift is watched, and the command that brings a watchman back;
 the deadline; work an agent did that cannot be read; a filing that stopped part way and older planning
-records; an interrupted provisioning transaction; every rule it needs; a `resolved policy` block naming
+records; each template of the owner's own, and when the built-in file it was made from has changed, the
+lines that differ (the template is theirs, and Doctor never changes it); an interrupted provisioning
+transaction; every rule it needs; a `resolved policy` block naming
 every effective setting with its source (`built-in`, `rules`, `defaults`, `one-shift` or
 `exact-plan`) and expiry (`shift`, `permanent` or `-`); and a `preflight` fact naming which items
 need an elevation category the resolved policy does not grant. With several shifts, set
@@ -107,7 +105,9 @@ Two repairs the report names are separate owner actions, never Doctor's own:
   and says that nothing is deleted; it is `[blocked]` while a shift is armed, a watchman is alive
   or a lock is held. Relay it as printed. The owner previews it with
   `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" migrate-state` and makes it by running that again with
-  `--apply`. A future version is `[blocked]`: never downgrade a marker.
+  `--apply`. A future version is `[blocked]`: never downgrade a marker. The same command gives each
+  decision that a filed shift's parking lot holds as an entry a file of its own; on a workspace at the
+  current layout Doctor offers that alone, once nothing stands in its way.
 - A local rule profile. Doctor may list the shipped examples in
   `$NIGHTSHIFT_PLUGIN_ROOT/config/profiles/` and say what one would change; applying one is
   Customize's, and Doctor never writes `rules.json`.

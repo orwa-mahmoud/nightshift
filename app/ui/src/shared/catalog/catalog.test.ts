@@ -53,6 +53,26 @@ describe("the action catalog", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it("sends a call that cannot work back to the agent, never to the person", async () => {
+    const catalog = new ActionCatalog();
+    const run = vi.fn();
+    const jsonSchema = {
+      type: "object",
+      properties: { projectId: { type: "string" }, priority: { type: "string" }, tags: { type: "array", items: { type: "string" } } },
+      required: ["projectId"],
+      additionalProperties: false,
+    };
+    catalog.register({ descriptor: { key: "draft.save", kind: ACTION_KINDS.write, description: "x", arguments: NO_ARGUMENTS, jsonSchema }, run });
+    const detailOf = async (args: Readonly<Record<string, unknown>>) => (await catalog.execute({ key: "draft.save", args, idempotencyKey: "same" })).detail;
+    expect(await detailOf({ priority: "high" })).toBe("projectId is required");
+    expect(await detailOf({ projectId: "p", priority: 3 })).toBe("priority must be text");
+    expect(await detailOf({ projectId: "p", tags: ["ux", 4] })).toBe("tags[1] must be text");
+    expect(await detailOf({ projectId: "p", urgency: "high" })).toBe("urgency is not an argument of this action");
+    expect(catalog.pending()).toEqual([]);
+    expect((await catalog.execute({ key: "draft.save", args: { projectId: "p", priority: "high" }, idempotencyKey: "same" })).status).toBe("awaiting-approval");
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it("runs the same idempotency key once", async () => {
     const catalog = new ActionCatalog();
     const run = vi.fn();

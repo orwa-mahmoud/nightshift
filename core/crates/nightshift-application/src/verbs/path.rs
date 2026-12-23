@@ -11,12 +11,13 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::fits::{alike, STATE_KEY};
 use nightshift_domain::layout::{
     is_per_shift, layout_version, shift_name_ok, Layout, UNNAMED_SHIFT,
 };
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::StateDir;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{records_folder, workspace_root};
 
 /// How `--list` writes the shift in a path when none is chosen.
 const ANY_SHIFT: &str = "/<shift>/";
@@ -27,11 +28,14 @@ pub fn run(args: &[String]) -> u8 {
         Ok(parsed) => parsed,
         Err(code) => return code,
     };
-    let Ok(workspace) = workspace_root(&project) else {
-        eprintln!("path: invalid .nightshift-link — Nightshift will not guess a workspace");
-        return 1;
+    let workspace = match workspace_root(&project) {
+        Ok(root) => root,
+        Err(e) => {
+            eprintln!("path: {e}");
+            return 1;
+        }
     };
-    let ns = workspace.join(nightshift_domain::layout::STATE_FOLDER);
+    let ns = records_folder(&workspace);
     let table = match nightshift_infra::layout_table() {
         Ok(table) => table,
         Err(error) => {
@@ -79,7 +83,7 @@ pub fn run(args: &[String]) -> u8 {
     }
     for key in keys {
         let Some(rel) = layout.relative(key, "") else {
-            eprintln!("path: layout {} has no {key}", layout_version(&view));
+            eprintln!("path: {}", no_key(&layout, key));
             return 1;
         };
         if let Some(why) = no_shift.as_ref().filter(|_| of_a_shift(key)) {
@@ -144,7 +148,7 @@ fn parse(args: &[String]) -> Result<(PathBuf, bool, Vec<&str>), u8> {
                 i += 1;
             }
             "-h" | "--help" => {
-                print!("{USAGE}");
+                print!("{}", super::help(USAGE));
                 return Err(1);
             }
             other if other.starts_with('-') => {
@@ -158,6 +162,21 @@ fn parse(args: &[String]) -> Result<(PathBuf, bool, Vec<&str>), u8> {
         }
     }
     Ok((project, list, keys))
+}
+
+/// That the layout keeps no file under `key`, and the keys like it.
+fn no_key(layout: &Layout<'_>, key: &str) -> String {
+    let have: Vec<&str> = layout
+        .table
+        .rows()
+        .iter()
+        .filter(|row| row.kind.resolves() && layout.relative(&row.key, "").is_some())
+        .map(|row| row.key.as_str())
+        .collect();
+    let mut like = alike(key, &have, '-');
+    like.sort_unstable();
+    like.dedup();
+    STATE_KEY.refusal(key, like)
 }
 
 /// Prints every key the layout resolves, once each, with where `at` places it.

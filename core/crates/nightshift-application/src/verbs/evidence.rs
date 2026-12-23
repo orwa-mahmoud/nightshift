@@ -2,13 +2,15 @@
 //! versioned findings ledger, one JSON record per line. Exit 0 ok, 1 usage, 2 contract failure.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use nightshift_domain::evidence_ledger::{self as ledger, Schema};
+use nightshift_domain::fits::LEDGER_FINDING;
 use nightshift_domain::json::canonical;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::site::Site;
+use nightshift_infra::workspace::no_records;
 use serde_json::Value;
 
 /// How long the ledger lock is waited for: fifty tries, ten seconds.
@@ -137,13 +139,13 @@ pub fn run(args: &[String]) -> u8 {
 
 fn open(project_arg: &str, cmd: &Cmd) -> Result<Ledger, Die> {
     let project = abspath(project_arg);
-    let ns = project.join(nightshift_domain::layout::STATE_FOLDER);
     let site = Site::open(&project, super::named_shift())
         .map_err(|e| die(2, format!("the layout table cannot be read: {e}")))?;
     let rel = site
         .layout()
         .relative("evidence", "")
         .unwrap_or_else(|| "evidence".into());
+    let ns = site.state().root().to_path_buf();
     let dir = site.path("evidence").unwrap_or_else(|| ns.join(&rel));
     let l = Ledger {
         jsonl: dir.join(nightshift_domain::layout::FINDINGS_FILE),
@@ -155,7 +157,7 @@ fn open(project_arg: &str, cmd: &Cmd) -> Result<Ledger, Die> {
         dir,
     };
     if !l.ns.is_dir() {
-        return Err(die(1, format!("no .nightshift/ at {project_arg}")));
+        return Err(die(1, no_records(Path::new(project_arg))));
     }
     let kind = nightshift_infra::state_dir::kind(&project);
     if matches!(kind, StateKind::Malformed | StateKind::Future) {
@@ -406,7 +408,8 @@ fn disposition_of(l: &Ledger, id: &str, disposition: &str, ladder: &str) -> Resu
         }
     }
     if !found {
-        return Err(die(2, format!("unknown id {id}")));
+        let there = records.iter().map(ledger::label);
+        return Err(die(2, LEDGER_FINDING.refusal(id, there)));
     }
     write_ledger(l, &records)?;
     Ok(String::new())

@@ -31,7 +31,7 @@ const TALK: readonly KeptEvent[] = [
   kept(12, 4, { kind: "turn-end", isError: false, text: "" }),
 ];
 
-const SESSION: SessionDetail["session"] = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Four questions", state: "idle", createdAt: AT, character: { character: null, from: null } };
+const SESSION: SessionDetail["session"] = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Four questions", state: "idle", askBefore: "writes", createdAt: AT, character: { character: null, from: null } };
 
 let session: SessionDetail["session"];
 let posts: { url: string; body: unknown }[];
@@ -80,6 +80,7 @@ describe("quoting, replying to and rewinding messages", () => {
       if (url === "/api/agents") return Response.json(overviewOf(["claude"], { titles: { claude: "Claude Code" } }));
       if (url === "/api/settings") return Response.json({ settings: { voice: DEFAULT_VOICE, showToolCalls: true }, hasOwnBackground: false });
       if (url.startsWith("/api/agents/")) return new Response(null, { status: 404 });
+      if (url === "/api/projects") return Response.json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
       const detail: SessionDetail = { session, entries: [], pending: [], events: TALK, lastSeq: 12, turn: 4, partial: "", thinking: "", queue: { revision: 0, mode: "each", messages: [] } };
       return Response.json(detail);
     });
@@ -129,10 +130,10 @@ describe("quoting, replying to and rewinding messages", () => {
     expect(message(2)).toHaveAttribute("data-highlighted", "true");
     expect(message(5)).toHaveAttribute("data-highlighted", "false");
 
-    // Replying to a message puts a strip in the composer, and the sent text opens with what it answers.
+    // Replying to a message puts a strip in the composer, where the person writes on at once, and the sent text opens with what it answers.
     await userEvent.click(within(message(5)).getByRole("button", { name: "Reply" }));
     expect(screen.getByTestId("chat-attached-reply")).toHaveTextContent("Replying to: Second answer.");
-    await userEvent.type(screen.getByRole("textbox", { name: "Write a message" }), "Are you sure?");
+    await userEvent.keyboard("Are you sure?");
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => {
       expect(posts).toContainEqual({ url: "/api/chat/sessions/s1/messages", body: { text: "> In reply to message 5:\n> Second answer.\n\nAre you sure?" } });
@@ -163,6 +164,8 @@ describe("quoting, replying to and rewinding messages", () => {
     within(message(4)).getByRole("button", { name: "Edit" }).focus();
     await userEvent.keyboard("{Enter}");
     expect(within(message(4)).getByRole("textbox", { name: "Your message, written again" })).toHaveFocus();
+    await userEvent.keyboard(" And why?");
+    expect(within(message(4)).getByRole("textbox", { name: "Your message, written again" })).toHaveValue("Second question. And why?");
     within(message(4)).getByRole("button", { name: "Cancel" }).focus();
     await userEvent.keyboard("{Enter}");
     await waitFor(() => { expect(within(message(4)).getByRole("button", { name: "Edit" })).toHaveFocus(); });

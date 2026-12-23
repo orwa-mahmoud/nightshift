@@ -90,7 +90,7 @@ pub enum LogLines {
 
 static INTERRUPTION: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"resume attempt|reviv|resumed session|wedge|api down|(^|[^a-z])stall|stop-work|stopped by|pressed esc|quitting time|past the deadline|silent too long|usage limit|moved the coordinator",
+        r"resume attempt|outage (?:started|over)|reviv|resumed session|wedge|api down|(^|[^a-z])stall|stop-work|stopped by|pressed esc|quitting time|past the deadline|silent too long|usage limit|moved the coordinator",
     )
     .expect("the interruption pattern compiles")
 });
@@ -169,7 +169,8 @@ impl ParkScan<'_> {
         )
         .to_lowercase();
         let answered = Regex::new(&format!(" {DOT} ({})", self.dispositions))
-            .is_ok_and(|re| re.is_match(&all));
+            .is_ok_and(|re| re.is_match(&all))
+            || crate::decision::settled(&all);
         let p = std::mem::take(&mut self.cur);
         if self.open && !p.title.is_empty() && !p.title.starts_with("[notice]") && !answered {
             self.out.push(p);
@@ -203,7 +204,7 @@ impl ParkScan<'_> {
             self.add(&t[m.end()..]);
         } else if let Some(rest) = t.strip_prefix("- ") {
             self.bullet(rest);
-        } else if !self.open || (self.mode == 'b' && self.blank && !t.starts_with(' ')) {
+        } else if !self.open || (self.mode == 'b' && self.blank && !t.starts_with([' ', '·'])) {
             self.begin('p', t);
         } else {
             self.add(t);

@@ -52,6 +52,7 @@ const start = () => {
     [
       { path: "/projects/:projectId/plans/:planKey", element: <><PlanActions /><PlanPage /></> },
       { path: "/projects/:projectId", element: <p>Runs of the project</p> },
+      { path: "/projects/:projectId/shifts/:shiftId", element: <p>The shift</p> },
     ],
     { initialEntries: ["/projects/p1/plans/draft"] },
   );
@@ -177,23 +178,25 @@ describe("a plan's view", () => {
     await screen.findAllByTestId("plan-item");
     await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
     const dialog = await screen.findByTestId("start-dialog");
-    expect(within(dialog).getByRole("radio", { name: "Let the agent decide" })).toBeChecked();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Change: Branch" }));
+    expect(await within(dialog).findByRole("radio", { name: "Let the agent decide" })).toBeChecked();
     await userEvent.type(within(dialog).getByRole("textbox", { name: "How to name it (optional)" }), "after the export");
-    await userEvent.click(within(dialog).getByRole("radio", { name: "Use this name" }));
-    const branchBox = within(dialog).getByRole("combobox", { name: "Branch name" });
-    expect(branchBox).toHaveValue("shift/2026-12-06-a-local-ui");
-    expect(within(dialog).getByRole("combobox", { name: "Settings" })).toHaveValue("The project's own rules");
+    // The project's branches are a list of their own, on today's branch.
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Use a branch the project has" }));
+    expect(within(dialog).getByRole("combobox", { name: "Branch" })).toHaveValue("shift/2026-12-06-a-local-ui");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Start a new branch" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Change: How the shift works" }));
+    expect(await within(dialog).findByRole("combobox", { name: "Settings" })).toHaveValue("The project's own rules");
     // The coordinator default is in place, with its effort.
     expect(within(dialog).getByRole("combobox", { name: "Coordinator's agent and model" })).toHaveValue("claude · opus · high");
     expect(within(dialog).queryByTestId("hooks-missing")).toBeNull();
 
-    await userEvent.clear(branchBox);
-    await userEvent.type(branchBox, "shift/retry-the-export");
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "Name of the new branch" }), "shift/retry-the-export");
     await userEvent.click(within(dialog).getByRole("combobox", { name: "Settings" }));
     await userEvent.click(await screen.findByRole("option", { name: "one-core" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Start in the background" }));
     await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "claude", background: true, model: "opus", effort: "high", branch: "shift/retry-the-export", settings: "one-core" } }]); });
-    await waitFor(() => { expect(router.state.location).toMatchObject({ pathname: "/projects/p1", search: "?tab=shifts" }); });
+    await waitFor(() => { expect(router.state.location).toMatchObject({ pathname: "/projects/p1/shifts/draft" }); });
   });
 
   it("says what is wrong with a branch name before the start, keeps both texts, and sends only the one chosen", async () => {
@@ -203,10 +206,10 @@ describe("a plan's view", () => {
     await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
     const dialog = await screen.findByTestId("start-dialog");
     const go = within(dialog).getByRole("button", { name: "Start in the background" });
-    await userEvent.type(within(dialog).getByRole("textbox", { name: "How to name it (optional)" }), "after the main feature");
-    await userEvent.click(within(dialog).getByRole("radio", { name: "Use this name" }));
-    const name = within(dialog).getByRole("combobox", { name: "Branch name" });
-    await userEvent.clear(name);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Change: Branch" }));
+    await userEvent.type(await within(dialog).findByRole("textbox", { name: "How to name it (optional)" }), "after the main feature");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Start a new branch" }));
+    const name = within(dialog).getByRole("textbox", { name: "Name of the new branch" });
     expect(await within(dialog).findByText("Type a name, or let the agent decide.")).toBeInTheDocument();
     expect(go).toBeDisabled();
     await userEvent.type(name, "my new branch");
@@ -215,11 +218,29 @@ describe("a plan's view", () => {
     expect(posts).toEqual([]);
     await userEvent.click(within(dialog).getByRole("radio", { name: "Let the agent decide" }));
     expect(within(dialog).getByRole("textbox", { name: "How to name it (optional)" })).toHaveValue("after the main feature");
-    await userEvent.click(within(dialog).getByRole("radio", { name: "Use this name" }));
-    expect(within(dialog).getByRole("combobox", { name: "Branch name" })).toHaveValue("my new branch");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Start a new branch" }));
+    expect(within(dialog).getByRole("textbox", { name: "Name of the new branch" })).toHaveValue("my new branch");
     await userEvent.click(within(dialog).getByRole("radio", { name: "Let the agent decide" }));
     await userEvent.click(go);
     await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "claude", background: true, model: "opus", effort: "high", branchInstruction: "after the main feature" } }]); });
+  });
+
+  it("starts on a branch the project has, and never on one it does not", async () => {
+    items = MIXED;
+    start();
+    await screen.findAllByTestId("plan-item");
+    await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
+    const dialog = await screen.findByTestId("start-dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Change: Branch" }));
+    await userEvent.click(await within(dialog).findByRole("radio", { name: "Use a branch the project has" }));
+    const list = within(dialog).getByRole("combobox", { name: "Branch" });
+    await userEvent.click(list);
+    await userEvent.keyboard("mian");
+    expect(await within(dialog).findByText("No branch that is free is called that.")).toBeInTheDocument();
+    await userEvent.clear(list);
+    await userEvent.click(await screen.findByRole("option", { name: "main" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Start in the background" }));
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "claude", background: true, model: "opus", effort: "high", branch: "main" } }]); });
   });
 
   it("starts on the plan's own Coordinator with its effort, which the window shows by name", async () => {

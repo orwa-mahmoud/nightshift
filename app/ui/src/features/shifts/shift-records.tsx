@@ -1,11 +1,15 @@
 import type { EvidenceLink, ReceiptLink, ShiftDetail } from "@contracts/shifts";
+import { DESTINATION_KINDS } from "@contracts/delegation";
 import { RECEIPT_KINDS } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
-import { Paper, Stack, Text } from "@mantine/core";
+import { Button, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
+import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance";
 import type { BlockContext } from "@shared/markdown/Blocks";
 import { Blocks } from "@shared/markdown/Blocks";
+import { InlineText } from "@shared/markdown/InlineText";
 import { parseBlocks } from "@shared/markdown/parse";
 import { useReceipt } from "@shared/records/api";
+import { useReceiptLabel } from "@shared/records/receipt-label";
 import { linkedPath, MARKDOWN_FILE, recordFileUrl, recordLinks } from "@shared/records/paths";
 import { ReceiptView } from "@shared/records/ReceiptView";
 import type { RecordEntry } from "@shared/records/RecordReader";
@@ -13,7 +17,10 @@ import { RecordReader } from "@shared/records/RecordReader";
 import { ShiftLogView } from "@shared/records/ShiftLogView";
 import { SummaryCards } from "@shared/records/SummaryCards";
 import { withKeys } from "@shared/ui/keys";
+import { WHOLE_TITLE } from "@shared/ui/whole-title";
+import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
+import { Section } from "@shared/ui/Section";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -21,7 +28,7 @@ import { useTranslation } from "react-i18next";
  * A shift's receipts in the order a person reads them: each item's receipt in item order, then
  * receipts that belong to no item, then the morning pages and the shift's other pages.
  */
-export const receiptOrder = (shift: ShiftDetail): readonly ReceiptLink[] => {
+const receiptOrder = (shift: ShiftDetail): readonly ReceiptLink[] => {
   const place = new Map(shift.items.map((item, index) => [item.id, index]));
   const rank = (receipt: ReceiptLink): number => {
     if (receipt.kind === RECEIPT_KINDS.morning) return shift.items.length + 1;
@@ -29,12 +36,6 @@ export const receiptOrder = (shift: ShiftDetail): readonly ReceiptLink[] => {
     return receipt.itemId === null ? shift.items.length : (place.get(receipt.itemId) ?? shift.items.length);
   };
   return shift.receipts.toSorted((left, right) => rank(left) - rank(right) || left.id.localeCompare(right.id));
-};
-
-/** What a receipt is called in a list: its item's number and title, else its own name. */
-export const receiptLabel = (shift: ShiftDetail, receipt: ReceiptLink): string => {
-  const item = shift.items.find((candidate) => candidate.id === receipt.itemId);
-  return item === undefined ? receipt.id : `${String(item.number)}. ${item.title}`;
 };
 
 /** A receipt's evidence: the files in the folder named after it, which may have no receipt of its own. */
@@ -55,6 +56,43 @@ export const evidenceGroups = (shift: ShiftDetail): readonly EvidenceGroup[] => 
   const receiptOf = (folder: string) => ordered.find((receipt) => receipt.path === `${folder}.md`) ?? null;
   const rank = (group: EvidenceGroup) => (group.receipt === null ? ordered.length : ordered.indexOf(group.receipt));
   return [...byFolder.entries()].map(([folder, files]) => ({ folder, receipt: receiptOf(folder), files })).toSorted((a, b) => rank(a) - rank(b));
+};
+
+/** The shift's receipts in reading order, each opening in full view, beside the evidence kept for them; a shift with no evidence gives them the whole width. */
+export const ReceiptList = ({ shift, onOpen }: Readonly<{ shift: ShiftDetail; onOpen: (receiptId: string) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const labelOf = useReceiptLabel();
+  const link = (receipt: ReceiptLink) => (
+    <Button variant="subtle" size="xs" justify="flex-start" styles={WHOLE_TITLE} onClick={() => { onOpen(receipt.id); }}>
+      <InlineText text={labelOf(shift, receipt)} />
+    </Button>
+  );
+  return (
+    <SimpleGrid cols={{ base: 1, md: shift.evidence.length === 0 ? 1 : 2 }} spacing="md">
+      <Section title={t("sections.receipts")}>
+        {shift.receipts.length === 0 && <Text c="dimmed">{t("none")}</Text>}
+        {receiptOrder(shift).map((receipt) => (
+          <Stack key={receipt.id} gap={0} data-testid="receipt-row" {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.receipt, receipt.id) }}>
+            {link(receipt)}
+          </Stack>
+        ))}
+      </Section>
+      {shift.evidence.length > 0 && (
+        <Section title={t("sections.evidence")}>
+          <Stack gap="sm">
+            {evidenceGroups(shift).map((group) => (
+              <Stack key={group.folder} gap={2} data-testid="evidence-group">
+                {group.receipt === null ? <PathText path={group.folder} size="xs" fw={600} /> : link(group.receipt)}
+                {group.files.map((file) => (
+                  <PathText key={file.id} {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.evidence, file.id) }} path={file.path.slice(group.folder.length + 1)} size="xs" c="dimmed" ps="sm" />
+                ))}
+              </Stack>
+            ))}
+          </Stack>
+        </Section>
+      )}
+    </SimpleGrid>
+  );
 };
 
 /** One file of the shift's receipts folder, read and laid out for what it is. */
@@ -90,15 +128,16 @@ const ReceiptRecord = ({ projectId, shift, receiptId, onOpen }: Readonly<{ proje
 
 /** The shift's receipts, one open at a time, filling the screen, in reading order. */
 export const ReceiptReader = ({ projectId, shift, receiptId, onOpen }: Readonly<{ projectId: string; shift: ShiftDetail; receiptId: string | null; onOpen: (receiptId: string | null) => void }>) => {
+  const labelOf = useReceiptLabel();
   const entries = useMemo<readonly RecordEntry[]>(
     () =>
       receiptOrder(shift).map((receipt) => ({
         key: receipt.id,
-        title: receiptLabel(shift, receipt),
+        title: labelOf(shift, receipt),
         filePath: receipt.path,
         render: () => <ReceiptRecord projectId={projectId} shift={shift} receiptId={receipt.id} onOpen={onOpen} />,
       })),
-    [shift, projectId, onOpen],
+    [shift, projectId, onOpen, labelOf],
   );
   return <RecordReader projectId={projectId} entries={entries} openKey={receiptId} onOpen={onOpen} />;
 };

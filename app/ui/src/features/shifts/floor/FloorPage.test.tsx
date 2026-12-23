@@ -1,7 +1,7 @@
 import type { ShiftDetail } from "@contracts/shifts";
 import type { TimelineKind, TimelineResponse } from "@contracts/timeline";
 import { ActionCatalog } from "@shared/catalog/catalog";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,7 +12,13 @@ import { TOLD_ITEMS, TOLD_TIMELINE, toldAt } from "./activity.fixture";
 import { DECISION_ID, SIX_ITEMS, SIX_TIMELINE } from "./six-shifts.fixture";
 
 const shown: Stage[] = [];
+/** Whether each of them was acted out from the one before. */
+const acted: boolean[] = [];
 const direct = vi.fn();
+const scenes = vi.fn();
+const heard: ((event: unknown) => void)[] = [];
+
+vi.mock("@shared/api/use-app-events", () => ({ useAppEvents: (listener: (event: unknown) => void) => { heard.push(listener); }, useAppStreamOpened: () => undefined }));
 
 // jsdom has no WebGL: the scene is replaced by one that records what the page asks it to show.
 vi.mock("./floor-scene", () => ({
@@ -20,8 +26,12 @@ vi.mock("./floor-scene", () => ({
     readonly busy = false;
     pace = 1;
     readonly build = vi.fn();
-    show(stage: Stage): void {
+    constructor() {
+      scenes();
+    }
+    show(stage: Stage, moved: boolean): void {
       shown.push(stage);
+      acted.push(moved);
     }
     readonly follow = vi.fn();
     readonly repaint = vi.fn();
@@ -95,6 +105,7 @@ const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200
 describe("the shift floor", () => {
   beforeEach(() => {
     shown.length = 0;
+    acted.length = 0;
     stubFetch(({ url }) => {
       if (url.endsWith("/timeline")) return json(TIMELINE);
       if (url.endsWith("/decisions")) return json({ decisions: [] });
@@ -113,6 +124,45 @@ describe("the shift floor", () => {
     renderWithProviders(<RouterProvider router={router} />, { catalog });
     return catalog;
   };
+
+  describe("when an agent joins a running shift", () => {
+    const seated = (stage: Stage | undefined) => stage?.actors.filter(({ seat }) => seat !== null) ?? [];
+    /** Opens a running shift with one item begun, and has a Builder join it once `sitting` people are at a desk. */
+    const join = async (sitting: number, more: object = {}): Promise<number> => {
+      const running = { ...SHIFT, place: "current", archive: null, filedOn: null, state: "armed", ...more };
+      const joined = { ...moment("06:20", "agent-joined", "w1ex"), role: "builder" };
+      const events = [moment("06:00", "start"), moment("06:00", "item-started", "w1ex")];
+      let told: readonly unknown[] = events;
+      stubFetch(({ url }) => {
+        if (url.endsWith("/timeline")) return json({ ...TIMELINE, events: told });
+        if (url.endsWith("/decisions")) return json({ decisions: [] });
+        if (url === "/api/projects") return json({ listPath: "/x", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
+        if (url.endsWith("/commands")) return json({ groups: [], discrepancies: [] });
+        return json(running);
+      });
+      start();
+      await waitFor(() => {
+        expect(shown.at(-1)?.desks.length).toBeGreaterThan(0);
+        expect(seated(shown.at(-1))).toHaveLength(sitting);
+      });
+      const rooms = scenes.mock.calls.length;
+      told = [...events, joined];
+      act(() => { heard.at(-1)?.({ type: "timeline", projectId: "p1", shiftId: SHIFT.id, event: joined }); });
+      await waitFor(() => { expect(seated(shown.at(-1))).toHaveLength(sitting + 1); });
+      return rooms;
+    };
+
+    it("has it come in from the moment before, in the scene already on show", async () => {
+      const rooms = await join(1);
+      const first = shown.findIndex((stage) => seated(stage).length === 2);
+      expect([acted[first], seated(shown[first - 1]).length, scenes.mock.calls.length]).toEqual([true, 1, rooms]);
+    });
+
+    it("leaves the desk of the shift's own agent empty when that one is gone", async () => {
+      await join(0, { gone: "crashed" });
+      expect(shown.flatMap(seated).filter(({ coordinates }) => coordinates)).toEqual([]);
+    });
+  });
 
   it("can follow the action without changing the selected moment", async () => {
     start();
@@ -187,6 +237,22 @@ describe("the shift floor", () => {
     expect(screen.queryByTestId("floor-pause")).not.toBeInTheDocument();
   });
 
+  it("has nobody at work and every item done once the last items of a shift were closed by hand", async () => {
+    const events = [moment("06:00", "start"), moment("06:00", "item-started", "w1ex"), moment("07:00", "item-finished", "w1ex"), moment("07:05", "item-started", "n2co")];
+    stubFetch(({ url }) => {
+      if (url.endsWith("/timeline")) return json({ ...TIMELINE, events });
+      if (url.endsWith("/decisions")) return json({ decisions: [] });
+      if (url === "/api/projects") return json({ listPath: "/x", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
+      return json({ ...SHIFT, place: "live", archive: null, filedOn: null, state: "not-armed" });
+    });
+    start();
+    await waitFor(() => { expect(shown.at(-1)?.papers.map((paper) => paper.state)).toEqual(["done", "done"]); });
+    expect(shown.at(-1)?.actors.filter(({ seat }) => seat !== null)).toEqual([]);
+    expect(screen.queryByTestId("floor-glance-workers")).not.toBeInTheDocument();
+    await userEvent.click(screen.getAllByTestId("floor-moment")[0] ?? document.body);
+    expect(shown.at(-1)?.papers.map((paper) => paper.state)).not.toContain("done");
+  });
+
   it("says nothing of reviews' findings, votes or allowances a shift did not record", async () => {
     start();
     await screen.findAllByTestId("floor-moment");
@@ -223,6 +289,7 @@ describe("the shift floor", () => {
       shift: "export-notes",
       item: "e5ee",
       by: "",
+      computer: "",
       created: "2026-11-18 06:10 (UTC+04:00)",
       answered: "",
       answeredAt: "",
@@ -233,6 +300,7 @@ describe("the shift floor", () => {
       path: "inbox/decisions/which-folder-k7qm.md",
       receipt: null,
       ask: null,
+      itemTitle: null,
       followUp: false,
     };
 

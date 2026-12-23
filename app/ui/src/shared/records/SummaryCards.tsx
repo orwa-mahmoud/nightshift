@@ -3,7 +3,8 @@ import { NAMESPACES } from "@core/constants";
 import { SimpleGrid, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import type { BlockContext } from "@shared/markdown/Blocks";
-import { Blocks, Inlines } from "@shared/markdown/Blocks";
+import { Blocks } from "@shared/markdown/Blocks";
+import { InlineRuns } from "@shared/markdown/InlineText";
 import type { Block, Inline } from "@shared/markdown/parse";
 import { parseInline, plainText, recordParts } from "@shared/markdown/parse";
 import { useMemo } from "react";
@@ -56,7 +57,7 @@ export const SummaryCards = ({ markdown, context = {} }: Readonly<{ markdown: st
               <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
                 {facts.map((fact) => (
                   <Fact key={fact.label} label={fact.label}>
-                    <Inlines inline={fact.value} context={context} />
+                    <InlineRuns inline={fact.value} context={context} />
                     {fact.children.length > 0 && <Blocks blocks={fact.children} context={context} gap={2} />}
                   </Fact>
                 ))}
@@ -96,7 +97,7 @@ export const HistoryEntryCards = ({ entry }: Readonly<{ entry: FiledShift }>) =>
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
               {stated.map((field) => (
                 <Fact key={field} label={t(`entry.fields.${field}`)}>
-                  {field === "duration" ? format.span(entry[field]) : plainText(parseInline(entry[field] ?? ""))}
+                  {field === "duration" ? format.span(entry[field]) : <bdi>{plainText(parseInline(entry[field] ?? ""))}</bdi>}
                 </Fact>
               ))}
             </SimpleGrid>

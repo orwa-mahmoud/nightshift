@@ -39,15 +39,7 @@ thread_local! {
 /// cannot be read.
 pub fn read(site: &Site, key: &str) -> Result<(PathBuf, Profile), String> {
     let Some(file) = catalog::entry_in_force(site, PROFILES, key) else {
-        let held: Vec<String> = keys(site);
-        return Err(if held.is_empty() {
-            format!("the profiles catalog holds no profile {key}")
-        } else {
-            format!(
-                "the profiles catalog has no profile {key}; it holds {}",
-                held.join(", ")
-            )
-        });
+        return Err(catalog::none_named(PROFILES, key, keys(site)));
     };
     let text = fs::read_to_string(&file).map_err(|e| {
         format!(
@@ -138,6 +130,47 @@ pub fn project_pick(site: &Site, catalog: &str, prefix: &str) -> Option<String> 
             None
         }
     }
+}
+
+/// The entry the project's profile picks in `catalog`, as [`project_pick`] reads it: its key, and
+/// its file, `None` for a key that catalog does not hold.
+#[must_use]
+pub fn project_entry(
+    site: &Site,
+    catalog: &str,
+    prefix: &str,
+) -> Option<(String, Option<PathBuf>)> {
+    let key = project_pick(site, catalog, prefix)?;
+    let file = catalog::entry_in_force(site, catalog, &key);
+    Some((key, file))
+}
+
+/// What the profile `key` says of the permission `category`: `allow` or `deny`; `None` when it leaves
+/// it to the project's rules or cannot be read.
+#[must_use]
+pub fn permission(site: &Site, key: &str, category: &str) -> Option<&'static str> {
+    let (_, profile) = read(site, key).ok()?;
+    profile
+        .permissions
+        .iter()
+        .find(|(named, _)| *named == category)
+        .map(|(_, permission)| permission.word())
+}
+
+/// The category whose policy the setting `rule` is.
+#[must_use]
+pub fn category_of(rule: &str) -> Option<&str> {
+    rule.strip_prefix("elevation.")?.strip_suffix(".policy")
+}
+
+/// The project's profile and what it says of the setting `rule`, when that is a permission it
+/// decides, so the project's own value of it does not answer.
+#[must_use]
+pub fn decides(site: &Site, rule: &str) -> Option<(String, &'static str)> {
+    let category = category_of(rule)?;
+    let key = named_in(&crate::settings_view::project_rules(site).ok()?)?;
+    let word = permission(site, &key, category)?;
+    Some((key, word))
 }
 
 /// The rows the permissions of the profile `rows` choose add to the rules, as one `elevation`

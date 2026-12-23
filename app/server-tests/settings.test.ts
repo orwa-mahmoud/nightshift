@@ -3,9 +3,9 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH, ERROR_CODES } from "../contracts/api.js";
-import type { SettingsResponse } from "../contracts/settings.js";
+import type { PersonSetting, SettingsResponse } from "../contracts/settings.js";
 import { SETTINGS_PATHS } from "../contracts/settings.js";
-import { removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { nsChildEnv, nsExit, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 describe("settings over HTTP", () => {
   let root: string;
@@ -88,6 +88,25 @@ describe("settings over HTTP", () => {
     expect(read.settings.theme).toBe("light");
     expect(existsSync(join(folder, "settings.json"))).toBe(false);
     expect(JSON.parse(await readFile(join(folder, "before-app-db", "settings.json"), "utf8"))).toEqual({ theme: "light" });
+  });
+
+  it("keeps the person's names where ns person keeps them, and refuses one a record cannot hold", async () => {
+    const put = (names: unknown) => call(SETTINGS_PATHS.person, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(names) });
+    const read = async () => (await (await call(SETTINGS_PATHS.person)).json()) as PersonSetting;
+    expect(await read()).toMatchObject({ name: "", computer: "" });
+    const saved = await put({ name: "Ada", computer: "laptop" });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({ name: "Ada", computer: "laptop" });
+    const told = await nsExit(["person"], { cwd: root, env: { ...nsChildEnv(), ...env } });
+    expect(told.stdout, told.stderr).toContain("name Ada\ncomputer laptop\n");
+    for (const names of [{ name: "Ada · desk" }, { name: 7 }, null]) {
+      const refused = await put(names);
+      expect(refused.status).toBe(400);
+      expect(((await refused.json()) as { error: string }).error).toBe(ERROR_CODES.invalidSettings);
+    }
+    // A name left out stays, and an empty one is taken off.
+    await put({ computer: "" });
+    expect(await read()).toMatchObject({ name: "Ada", computer: "" });
   });
 
   it("refuses an invalid change with a code", async () => {

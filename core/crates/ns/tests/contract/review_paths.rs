@@ -3,10 +3,14 @@
 //! read in the forms people write, and every command a refusal prints runs as it is printed.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::path::Path;
+use std::path::PathBuf;
 
 use crate::reading::{ended, git};
-use crate::support::{without_worker_marks, Fixture};
+#[cfg(unix)]
+use crate::support::without_worker_marks;
+use crate::support::Fixture;
 use crate::workspace_shift::{commit, hand_out, ns, place, runtime, started};
 
 /// Two items reviewed by the stand-in agent `quick`, as the plan names it.
@@ -68,6 +72,7 @@ fn page(f: &Fixture) -> PathBuf {
 }
 
 /// The commands `said` prints between backticks that begin with `start`.
+#[cfg(unix)]
 pub fn printed(said: &str, start: &str) -> Vec<String> {
     said.split('`')
         .skip(1)

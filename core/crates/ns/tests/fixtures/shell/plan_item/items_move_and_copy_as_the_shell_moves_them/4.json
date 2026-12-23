@@ -14,7 +14,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "plan-item: .nightshift/plans/later/punch-list.md already has item dd44\nplan-item: copy it with --copy so the new item gets its own id\n"
+    "text": "refuse plan-item .nightshift/plans/later/punch-list.md already has item dd44\nplan-item: copy it with --copy so the new item gets its own id\n"
   },
   "code": 2,
   "changes": [

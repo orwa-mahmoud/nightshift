@@ -13,7 +13,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "evidence-unavailable: no such item: 9. Missing.\n"
+    "text": "evidence-unavailable: there is no item named 9. Missing.; items: 1. Hold me., 2. Park me., 3. Note me.\n"
   },
   "code": 1,
   "changes": []

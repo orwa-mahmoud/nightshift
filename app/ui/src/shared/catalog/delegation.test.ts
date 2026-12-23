@@ -1,9 +1,9 @@
 import type { ActionCall } from "@contracts/catalog";
-import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
+import { ACTION_KINDS, APPROVAL_MODES, NO_ARGUMENTS } from "@contracts/catalog";
 import type { Authority, AuthorityAnswer, AuthorityRequest } from "@contracts/delegation";
 import { AUTHORITY, REQUESTER } from "@contracts/delegation";
 import { describe, expect, it, vi } from "vitest";
-import { ActionCatalog, APPROVAL_MODES, type CallOrigin } from "./catalog";
+import { ActionCatalog, type CallOrigin } from "./catalog";
 
 const ANA: CallOrigin = {
   onBehalf: { requester: REQUESTER, representative: "ana", delegation: null, agent: { sessionId: "s1", host: "claude", model: "opus" } },
@@ -124,6 +124,18 @@ describe("an agent's call under the person's delegations", () => {
     answer = AUTHORITY.refuse;
     expect(await catalog.decide("held-1", true)).toMatchObject({ status: "rejected", reason: "not-available" });
     expect(start.run).not.toHaveBeenCalled();
+  });
+
+  it("weighs a change to an open record in that record's project, not in the conversation's", async () => {
+    const catalog = new ActionCatalog();
+    const authority = authorityOf((request) => (request.projectId === "p1" ? AUTHORITY.run : AUTHORITY.ask));
+    catalog.setAuthority(authority.check);
+    const run = vi.fn();
+    catalog.register({ descriptor: { key: "council.stop", kind: ACTION_KINDS.write, description: "Stop the round.", on: { projectId: "p2", councilId: "c1" }, arguments: NO_ARGUMENTS }, run });
+
+    expect((await catalog.execute({ key: "council.stop", args: {}, idempotencyKey: "stop-1" }, ANA)).status).toBe("awaiting-approval");
+    expect(authority.asked[0]?.projectId).toBe("p2");
+    expect(run).not.toHaveBeenCalled();
   });
 
   it("lets the person take over a delegated action while it runs, and keeps who stood behind it", async () => {

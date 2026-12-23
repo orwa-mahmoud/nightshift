@@ -1,41 +1,72 @@
-import { Group, Mesh, Vector3 } from "three";
-import { block } from "./shapes";
+import { BoxGeometry, Color, Euler, Group, InstancedMesh, MathUtils, Matrix4, MeshLambertMaterial, Quaternion, Vector3 } from "three";
+import { CONFETTI } from "./palette";
 
-const PIECES = 26;
-const LASTS = 1.6;
-const FALL = 5.5;
-const COLORS = ["#6f7fd8", "#f2b04c", "#58b09c", "#e57373", "#9b7fd4"];
+/** How a cheer looks: one paper's, and that of the whole plan once every item is done. */
+export const CHEERS = {
+  item: { pieces: 60, lasts: 2.4 },
+  plan: { pieces: 260, lasts: 4 },
+} as const;
+export type Cheer = (typeof CHEERS)[keyof typeof CHEERS];
 
-/** A handful of confetti over a desk whose item was just finished. */
+/** How far before the board the pieces start, so none falls through it. */
+const BEFORE = 0.3;
+const FALL = 3.6;
+/** The air holds the pieces back: none falls faster than this. */
+const FASTEST = 1.9;
+/** The share of its time in which a piece shrinks to nothing. */
+const FADES = 0.35;
+const PIECE = new Vector3(0.16, 0.015, 0.1);
+
+interface Piece {
+  readonly place: Vector3;
+  readonly speed: Vector3;
+  readonly turn: Euler;
+  /** How fast it tumbles about each axis. */
+  readonly tumble: Vector3;
+}
+
+const between = MathUtils.randFloat;
+
+const launched = (width: number): Piece => ({
+  place: new Vector3(between(-0.5, 0.5) * width, 0, 0),
+  speed: new Vector3(between(-1.3, 1.3), between(1.6, 4), between(0.4, 2.2)),
+  turn: new Euler(between(0, Math.PI), between(0, Math.PI), between(0, Math.PI)),
+  tumble: new Vector3(between(2, 7), between(1, 4), between(2, 7)),
+});
+
+/** Confetti before the board: over a paper whose item was just finished, or along the whole plan. */
 export class Burst {
   readonly group = new Group();
-  readonly #speeds: Vector3[] = [];
+  readonly #pieces: readonly Piece[];
+  readonly #mesh: InstancedMesh;
+  readonly #matrix = new Matrix4();
+  readonly #turned = new Quaternion();
+  readonly #size = new Vector3();
   #age = 0;
 
-  constructor(from: Vector3) {
-    this.group.position.copy(from).z += 0.3;
-    for (let index = 0; index < PIECES; index += 1) {
-      const piece = block(0.09, 0.02, 0.06, COLORS[index % COLORS.length] ?? "#ffffff", 0.01);
-      piece.castShadow = false;
-      this.group.add(piece);
-      const angle = (index / PIECES) * Math.PI * 2;
-      const reach = 0.7 + (index % 4) * 0.35;
-      this.#speeds.push(new Vector3(Math.cos(angle) * reach, 2.6 + (index % 5) * 0.4, Math.sin(angle) * reach));
-    }
+  /** `width` is how wide a stretch of the board the pieces start from. */
+  constructor(from: Vector3, width: number, private readonly cheer: Cheer) {
+    this.group.position.copy(from).z += BEFORE;
+    this.#pieces = Array.from({ length: cheer.pieces }, () => launched(width));
+    this.#mesh = new InstancedMesh(new BoxGeometry(PIECE.x, PIECE.y, PIECE.z), new MeshLambertMaterial(), cheer.pieces);
+    this.#mesh.frustumCulled = false;
+    this.#pieces.forEach((_, index) => { this.#mesh.setColorAt(index, new Color(CONFETTI[index % CONFETTI.length])); });
+    this.group.add(this.#mesh);
+    this.live(0);
   }
 
   /** Moves the pieces on by `passed` seconds; false once they have all come down. */
   live(passed: number): boolean {
     this.#age += passed;
-    this.group.children.forEach((piece, index) => {
-      const speed = this.#speeds[index];
-      if (speed === undefined || !(piece instanceof Mesh)) return;
-      speed.y -= FALL * passed;
-      piece.position.addScaledVector(speed, passed);
-      piece.rotation.x += passed * (4 + (index % 3));
-      piece.rotation.z += passed * 5;
-      piece.scale.setScalar(Math.max(0.01, 1 - this.#age / LASTS));
+    const left = 1 - this.#age / this.cheer.lasts;
+    this.#size.setScalar(Math.min(1, Math.max(0, left / FADES)));
+    this.#pieces.forEach(({ place, speed, turn, tumble }, index) => {
+      speed.y = Math.max(-FASTEST, speed.y - FALL * passed);
+      place.addScaledVector(speed, passed);
+      turn.set(turn.x + tumble.x * passed, turn.y + tumble.y * passed, turn.z + tumble.z * passed);
+      this.#mesh.setMatrixAt(index, this.#matrix.compose(place, this.#turned.setFromEuler(turn), this.#size));
     });
-    return this.#age < LASTS;
+    this.#mesh.instanceMatrix.needsUpdate = true;
+    return left > 0;
   }
 }

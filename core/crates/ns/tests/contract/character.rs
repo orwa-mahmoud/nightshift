@@ -3,14 +3,13 @@
 //! with what it took when the person's own change under it.
 
 use std::fs;
-use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use nightshift_infra::app_store::AppStore;
 use serde_json::json;
 
 use crate::agents_gone::stand_in;
 use crate::competition::{ns_with, shift};
+use crate::persons_app::{skill, Person};
 use crate::support::Fixture;
 
 /// Ada has `pdf` switched on and `charts` off; Bo has no skill. `lib` is a library of one skill.
@@ -42,53 +41,6 @@ ps -A -ww -o args= | grep -F "$CLAUDE_PROJECT_DIR" > "$HOME/shown.$NIGHTSHIFT_SH
 echo work >> made.txt
 sleep 3
 "#;
-
-fn skill(folder: &Path, key: &str, body: &str) {
-    fs::create_dir_all(folder.join("refs")).expect("a folder");
-    fs::write(
-        folder.join("SKILL.md"),
-        format!("---\nname: {key}\ndescription: What {key} is for.\n---\n{body}\n"),
-    )
-    .expect("a skill");
-    fs::write(folder.join("refs/more.md"), format!("more of {key}\n")).expect("a file of it");
-}
-
-struct Person {
-    app: PathBuf,
-}
-
-impl Person {
-    fn of(f: &Fixture) -> Self {
-        let app = f.project.join(".home/.config/nightshift/app");
-        fs::create_dir_all(&app).expect("the app folder");
-        let person = Self { app };
-        person.character("m0m0", "Mo", "Mo keeps the plan in view.", &json!([]));
-        person.character(
-            "k3x9",
-            "Ada",
-            "Ada doubts every number.",
-            &json!([
-                { "source": "personal", "key": "pdf", "enabled": true },
-                { "source": "personal", "key": "charts", "enabled": false },
-            ]),
-        );
-        person.character("b2b2", "Bo", "Bo writes short sentences.", &json!([]));
-        skill(&person.app.join("skills/pdf"), "pdf", "PDF BODY");
-        skill(&person.app.join("skills/charts"), "charts", "CHARTS BODY");
-        person
-    }
-
-    fn character(&self, id: &str, name: &str, words: &str, skills: &serde_json::Value) {
-        let record = json!({
-            "id": id, "createdAt": "2026-12-13T08:00:00.000Z", "name": name,
-            "instructions": words, "skills": skills,
-            "preferredSeats": [{ "host": "codex", "model": "codex-only" }],
-        });
-        AppStore::open(&self.app)
-            .and_then(|s| s.put_character(id, &record.to_string()))
-            .expect("the character is kept");
-    }
-}
 
 /// The shift `night` with `LIST`, its person's characters, and a stand-in `claude`.
 fn night(name: &str) -> (Fixture, Person) {
@@ -483,6 +435,18 @@ fn a_coordinator_in_the_background_is_told_who_it_acts_as() {
         told.contains("act as Mo") && told.contains("Mo keeps the plan in view."),
         "{told}"
     );
+    // The list it reads lies in the owner's folder, so its own copy is named before the list.
+    let record = fs::read_to_string(
+        f.project
+            .join(".nightshift/shifts/later/runtime/shift-worktree"),
+    )
+    .expect("the shift's worktree");
+    let own = record
+        .lines()
+        .find_map(|l| l.strip_prefix("path="))
+        .expect("where it is");
+    let names = |what: &str| told.find(what).expect("named in what it is told");
+    assert!(names(own) < names("punch-list.md"), "{told}");
     assert!(!home(&f, "args.later").contains("codex-only"));
     let shown = home(&f, "shown.later");
     assert!(
@@ -771,4 +735,133 @@ fn a_launch_that_fails_leaves_its_error_in_the_log() {
         line.is_some_and(|l| l.to_lowercase().contains(&why))
     };
     assert!(told(&said) && told(&log), "{said}\n{log}");
+}
+
+#[test]
+fn a_character_made_from_the_command_line_is_one_a_line_can_name() {
+    let (f, _) = night("character-made");
+    let words = "Kim reads the whole diff first.";
+    let (said, code) = ns(&f, &["character", "new", "--name", "Kim", "--text", words]);
+    assert_eq!(code, 0, "{said}");
+    let line = said.trim().strip_prefix("ok new ").expect("its words");
+    let (all, _) = ns(&f, &["character", "all"]);
+    assert!(all.contains(&format!("character\t{line}\n")), "{all}");
+    assert!(
+        all.contains("skill\tpersonal/pdf\tWhat pdf is for.\n"),
+        "{all}"
+    );
+    f.file(
+        "shifts/night/punch-list.md",
+        &LIST.replace(r#"as "Mo" (m0m0)"#, line),
+    );
+    let (agents, _) = ns(&f, &["character", "list"]);
+    assert!(agents.contains(&format!("claude {line}\n")), "{agents}");
+    snapshot(&f);
+    let (told, code) = ns(&f, &["character"]);
+    assert!(code == 0 && told.contains(words), "{told}");
+}
+
+/// `ns character` with `args`, which did what they say.
+fn done(f: &Fixture, args: &[&str]) -> String {
+    let mut all = vec!["character"];
+    all.extend(args);
+    let (said, code) = ns(f, &all);
+    assert_eq!(code, 0, "{said}");
+    said
+}
+
+#[test]
+fn a_change_from_the_command_line_sets_what_it_names_and_a_refused_one_sets_nothing() {
+    let (f, _) = night("character-changed");
+    let agents = "claude/work model opus effort high, cursor";
+    let skills = "with personal/charts without personal/pdf";
+    done(
+        &f,
+        &["change", "k3x9", "--agents", agents, "--skills", skills],
+    );
+    let shown = done(&f, &["show", "k3x9"]);
+    for kept in [agents, skills, "Ada doubts every number."] {
+        assert!(shown.contains(kept), "{kept} in {shown}");
+    }
+    for (refused, status) in [
+        (&["change", "nobody", "--name", "Bea"][..], 1),
+        (&["retire", "nobody"], 1),
+        (&["restore", "nobody"], 1),
+        (&["change", "k3x9", "--name", " "], 1),
+        (&["change", "k3x9", "--skills", "with personal/gone"], 1),
+        (&["change", "k3x9", "--name", "Bea", "--agents", "opus"], 1),
+        (&["change", "k3x9"], 2),
+    ] {
+        let mut args = vec!["character"];
+        args.extend(refused);
+        let (said, code) = ns(&f, &args);
+        assert_eq!(code, status, "{refused:?}: {said}");
+    }
+    assert_eq!(done(&f, &["show", "k3x9"]), shown);
+
+    done(
+        &f,
+        &["change", "k3x9", "--agents", "none", "--skills", "none"],
+    );
+    let emptied = done(&f, &["show", "k3x9"]);
+    assert!(
+        !emptied.contains("personal/") && !emptied.contains("opus"),
+        "{emptied}"
+    );
+}
+
+#[test]
+fn a_character_retired_from_the_command_line_takes_no_work_until_it_is_restored() {
+    let (f, _) = night("character-retired");
+    let stands_in_the_way = || done(&f, &["list"]).contains("problem: ");
+    f.file(
+        "shifts/night/punch-list.md",
+        &LIST.replace(r#"quick as "Zed" (z9z9)"#, "quick"),
+    );
+    assert!(!stands_in_the_way());
+    done(&f, &["retire", "k3x9"]);
+    assert!(stands_in_the_way());
+    done(&f, &["restore", "k3x9"]);
+    assert!(!stands_in_the_way());
+}
+
+#[test]
+fn a_library_is_added_and_forgotten_from_the_command_line_and_a_character_keeps_its_skill() {
+    let (f, _) = night("character-library");
+    let folder = f.project.join(".home/team");
+    skill(&folder.join("lint"), "lint", "LINT BODY");
+    let folder = folder.display().to_string();
+    let add = ["library", "add", "--name", "Team", "--path", &folder];
+    let said = done(&f, &add);
+    let id = said
+        .lines()
+        .find_map(|l| l.strip_prefix("ok library add "))
+        .expect("its id");
+    let lint = format!("{id}/lint");
+    assert!(said.contains(&format!("skill\t{lint}\t")), "{said}");
+    done(&f, &["change", "b2b2", "--skills", &format!("with {lint}")]);
+
+    for refused in [
+        &[
+            "library",
+            "add",
+            "--name",
+            "Other",
+            "--path",
+            &format!("{folder}/gone"),
+        ][..],
+        &["library", "remove", "nothing"],
+    ] {
+        let mut args = vec!["character"];
+        args.extend(refused);
+        let (said, code) = ns(&f, &args);
+        assert_eq!(code, 1, "{refused:?}: {said}");
+    }
+
+    let said = done(&f, &["library", "remove", id]);
+    assert!(said.contains(&lint) && said.contains("(b2b2)"), "{said}");
+    assert!(!done(&f, &["all"]).contains(&lint));
+    assert!(done(&f, &["show", "b2b2"]).contains(&lint));
+    done(&f, &add);
+    assert!(done(&f, &["all"]).contains(&lint), "it is offered again");
 }

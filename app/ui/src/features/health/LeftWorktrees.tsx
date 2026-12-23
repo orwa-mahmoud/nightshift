@@ -1,10 +1,12 @@
 import { ACTION_KINDS } from "@contracts/catalog";
 import type { LeftWorktree, WorktreeRemoval } from "@contracts/health";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { leftToRight } from "@core/direction";
 import { Alert, Button, Code, Group, Stack, Text } from "@mantine/core";
 import { enumOf, projectIdField, requiredTextArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
+import { useFormat } from "@shared/format";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
@@ -20,21 +22,32 @@ const REMOVE_KEY = "health.remove-worktree";
 /** How many of the files a worktree stays for are named. */
 const NAMED = 5;
 
+/** Which worktree it is: its folder, the shift it was made for and its branch. */
+const WhichWorktree = ({ worktree, where }: Readonly<{ worktree: LeftWorktree; where: (path: string) => string }>) => {
+  const { t } = useTranslation(NAMESPACES.health);
+  return (
+    <>
+      <PathText path={where(worktree.path)} />
+      <Text size="sm" component="div" style={{ overflowWrap: "anywhere" }}>
+        <bdi>{worktree.shift}</bdi> · {t("maintenance.branch")}: <Code dir="ltr">{worktree.branch}</Code>
+      </Text>
+    </>
+  );
+};
+
 /** One worktree: the shift it was made for, and its Remove, or why it stays. */
 const Worktree = ({ worktree, where, removing, onRemove }: Readonly<{ worktree: LeftWorktree; where: (path: string) => string; removing: boolean; onRemove: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.health);
+  const format = useFormat();
   const more = worktree.files.length - NAMED;
   return (
     <Row testId="left-worktree">
       <Group justify="space-between" wrap="nowrap" align="flex-start">
         <Stack gap={2} style={{ minWidth: 0 }}>
-          <PathText path={where(worktree.path)} />
-          <Text size="sm">
-            {worktree.shift} · {t("maintenance.branch")}: <Code dir="ltr">{worktree.branch}</Code>
-          </Text>
+          <WhichWorktree worktree={worktree} where={where} />
           {worktree.stays !== null && <Text size="xs" c="dimmed">{t(`worktrees.stays.${worktree.stays}`)}</Text>}
           {worktree.files.slice(0, NAMED).map((file) => <PathText key={file} path={file} />)}
-          {more > 0 && <Text size="xs" c="dimmed">{t("worktrees.more", { number: more })}</Text>}
+          {more > 0 && <Text size="xs" c="dimmed">{t("worktrees.more", { number: format.number(more) })}</Text>}
         </Stack>
         {worktree.stays === null && (
           <Button size="compact-sm" variant="light" color="red" style={{ flex: "none" }} leftSection={<IconTrash size={14} />} loading={removing} onClick={onRemove}>
@@ -55,7 +68,9 @@ export const LeftWorktrees = ({ projectId, where }: Readonly<{ projectId: string
   const [asked, setAsked] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [kept, setKept] = useState<WorktreeRemoval | null>(null);
+  const [gone, setGone] = useState<LeftWorktree | null>(null);
   const all = read.data?.worktrees ?? [];
+  const asking = all.find((worktree) => worktree.path === asked);
   const removable = all.filter((worktree) => worktree.stays === null).map((worktree) => worktree.path);
   useAction(
     () => ({
@@ -68,9 +83,11 @@ export const LeftWorktrees = ({ projectId, where }: Readonly<{ projectId: string
       },
       isAvailable: () => removable.length > 0,
       run: async (args) => {
-        const done = await removeWorktree(projectId, requiredTextArgument(args, "path"));
+        const path = requiredTextArgument(args, "path");
+        const done = await removeWorktree(projectId, path);
         queryClient.setQueryData(QUERY_KEYS.leftWorktrees(projectId), { worktrees: done.worktrees });
         setKept(done.removed ? null : done);
+        setGone(done.removed ? (all.find((worktree) => worktree.path === path) ?? null) : null);
         return done;
       },
     }),
@@ -81,6 +98,11 @@ export const LeftWorktrees = ({ projectId, where }: Readonly<{ projectId: string
       <Stack gap="sm" data-testid="left-worktrees">
         <Text size="sm" c="dimmed">{t("worktrees.about")}</Text>
         {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+        {gone !== null && (
+          <Alert color="teal" variant="light" role="status" data-testid="worktree-removed">
+            <Text size="sm" style={{ overflowWrap: "anywhere" }}>{t("worktrees.removed", { folder: leftToRight(where(gone.path)), branch: leftToRight(gone.branch) })}</Text>
+          </Alert>
+        )}
         {kept !== null && (
           <Alert color="orange" variant="light" role="status">
             <Text size="sm">{t("worktrees.kept")}</Text>
@@ -98,10 +120,15 @@ export const LeftWorktrees = ({ projectId, where }: Readonly<{ projectId: string
       <ConfirmDialog
         opened={asked !== null}
         title={t("worktrees.confirm")}
-        body={t("worktrees.confirmBody")}
+        body={
+          <Stack gap="xs">
+            {asking !== undefined && <WhichWorktree worktree={asking} where={where} />}
+            <Text size="sm">{t("worktrees.confirmBody")}</Text>
+          </Stack>
+        }
         action={t("worktrees.remove")}
         onClose={() => { setAsked(null); }}
-        onConfirm={() => { setRemoving(asked); setKept(null); void click(REMOVE_KEY, { projectId, path: asked ?? "" }); }}
+        onConfirm={() => { setRemoving(asked); setKept(null); setGone(null); void click(REMOVE_KEY, { projectId, path: asked ?? "" }); }}
       />
     </Section>
   );

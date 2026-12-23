@@ -3,25 +3,18 @@
 
 use super::{
     export, fs, is_plain_file, preview_of, rules, state_rel, BTreeMap, Basis, Category, Exported,
-    Judged, LogLine, Logged, Path, PidLock, Preview, Site, Standing, Unit, LOG_FILE, LOG_HEADING,
+    Judged, Left, LogLine, Logged, Path, PidLock, Preview, Site, Standing, Unit, LOG_FILE,
+    LOG_HEADING, WHOLE_WORKSPACE,
 };
-
-/// Why nothing at all was done.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Refused {
-    /// A run is armed.
-    Armed(String),
-    /// The rules file cannot be read, the archive root does not resolve, or an export failed.
-    Unsafe(String),
-}
+use crate::said::{said, Said};
 
 /// What an apply did with each approved candidate.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Applied {
     /// `(path, bytes, category, missing)`: missing when it was already gone, which is not expiry.
     pub removed: Vec<(String, u64, Option<Category>, bool)>,
-    pub skipped: Vec<(String, String)>,
-    pub failed: Vec<(String, String)>,
+    pub skipped: Vec<Left>,
+    pub failed: Vec<Left>,
     pub exported: Option<Exported>,
 }
 
@@ -59,18 +52,48 @@ pub(super) fn line(what: Logged, path: &str, detail: String) -> LogLine {
 
 /// Refuse what no removal may go past: a run armed, rules that do not read, no archive root to
 /// record the removal in.
-pub(super) fn removal_refusal(p: &Preview) -> Option<Refused> {
-    if let Some(run) = &p.armed {
-        return Some(Refused::Armed(run.clone()));
+pub(super) fn removal_refusal(p: &Preview) -> Option<Said> {
+    if let Some(shift) = &p.armed {
+        return Some(if shift == WHOLE_WORKSPACE {
+            said!("historyArmed", "refuse to delete while the shift is armed")
+        } else {
+            said!(
+                "historyArmedShift",
+                "refuse to delete while the shift {shift} is armed",
+                shift = shift
+            )
+        });
     }
     if p.settings.unreadable {
-        return Some(Refused::Unsafe(
-            "the rules file cannot be read, so retention removes nothing".into(),
+        return Some(said!(
+            "historyRulesUnread",
+            "the rules file cannot be read, so nothing was removed"
         ));
     }
     p.archive.is_none().then(|| {
-        Refused::Unsafe("the archive root does not resolve, so no removal could be recorded".into())
+        said!(
+            "historyNoArchive",
+            "the archive root does not resolve, so no removal could be recorded; nothing was removed"
+        )
     })
+}
+
+/// That the retention log could not be written, `why`, and what `done` removed before that.
+fn not_logged(done: &Applied, why: &str) -> Said {
+    if done.removed.is_empty() {
+        return said!(
+            "historyNotLogged",
+            "the retention log was not written ({why}); nothing was removed",
+            why = why
+        );
+    }
+    let paths: Vec<&str> = done.removed.iter().map(|r| r.0.as_str()).collect();
+    said!(
+        "historyRemovedNotLogged",
+        "the retention log was not written ({why}); removed: {paths}",
+        why = why,
+        paths = paths.join(" ")
+    )
 }
 
 /// Each approved item as it stands under the lock: the ones that still go, and a skip or a
@@ -93,23 +116,34 @@ pub(super) fn recheck<'a>(
                     "approved, and already gone before the apply: missing, not expired".into(),
                 ));
             } else {
-                let why = "it is no longer an item retention governs".to_owned();
-                log.push(line(Logged::Skipped, rel, why.clone()));
+                let why = said!(
+                    "leftNotGoverned",
+                    "it is no longer an item retention governs"
+                );
+                log.push(line(Logged::Skipped, rel, why.text.clone()));
                 done.skipped.push((rel.clone(), why));
             }
             continue;
         };
         let skip = match &j.standing {
             Standing::Candidate { .. } if j.unit.fingerprint != *fp => {
-                Some("it changed since the preview".to_owned())
+                Some(said!("leftChanged", "it changed since the preview"))
             }
             Standing::Candidate { .. } | Standing::GoesWith(_) => None,
-            Standing::Protected { detail, .. } => Some(format!("it is protected now: {detail}")),
-            Standing::Excluded(p) => Some(format!("the exclusion {p} keeps it now")),
-            Standing::Kept => Some("nothing expires it now".to_owned()),
+            Standing::Protected { detail, .. } => Some(said!(
+                "leftProtected",
+                "it is protected now: {why}",
+                why = detail
+            )),
+            Standing::Excluded(p) => Some(said!(
+                "leftExcluded",
+                "the exclusion {pattern} keeps it now",
+                pattern = p
+            )),
+            Standing::Kept => Some(said!("leftNotExpired", "nothing expires it now")),
         };
         if let Some(why) = skip {
-            log.push(line(Logged::Skipped, rel, why.clone()));
+            log.push(line(Logged::Skipped, rel, why.text.clone()));
             done.skipped.push((rel.clone(), why));
         } else {
             going.push(j);
@@ -132,7 +166,7 @@ pub fn apply(
     approved: &[(String, String)],
     basis: Basis,
     export_to: Option<&Path>,
-) -> Result<Applied, Refused> {
+) -> Result<Applied, Said> {
     let asked: BTreeMap<String, String> = approved
         .iter()
         .filter_map(|(path, fp)| Some((state_rel(site, path)?, fp.clone())))
@@ -148,34 +182,35 @@ pub fn apply(
         .iter()
         .filter(|(p, _)| state_rel(site, p).is_none())
     {
-        done.skipped
-            .push((path.clone(), "not a path inside .nightshift/".into()));
+        let why = said!(
+            "leftOutside",
+            "not a path inside {records}/",
+            records = site.records_name()
+        );
+        done.skipped.push((path.clone(), why));
     }
     let mut going = recheck(site, &now, &asked, &mut done, &mut log);
     if let Some(dir) = export_to.filter(|_| !going.is_empty()) {
         let units: Vec<&Unit> = going.iter().map(|j| &j.unit).collect();
-        let exported = export(site, held, &units, dir).map_err(Refused::Unsafe)?;
+        let exported = export(site, held, &units, dir).map_err(|why| {
+            said!(
+                "historyNotExported",
+                "{why}; nothing was removed",
+                why = why
+            )
+        })?;
         going.retain(|j| exported.items.contains(&j.unit.rel));
         for (rel, why) in &exported.skipped {
-            log.push(line(Logged::Skipped, rel, format!("not exported: {why}")));
-            done.skipped
-                .push((rel.clone(), format!("not exported: {why}")));
+            let why = said!("leftNotExported", "not exported: {why}", why = why);
+            log.push(line(Logged::Skipped, rel, why.text.clone()));
+            done.skipped.push((rel.clone(), why));
         }
         done.exported = Some(exported);
     }
     for j in going {
         expire_one(site, &now, j, &mut done, &mut log);
     }
-    append_log(site, &archive, &log).map_err(|e| {
-        Refused::Unsafe(format!(
-            "the retention log was not written ({e}); removed: {}",
-            done.removed
-                .iter()
-                .map(|r| r.0.as_str())
-                .collect::<Vec<_>>()
-                .join(" ")
-        ))
-    })?;
+    append_log(site, &archive, &log).map_err(|e| not_logged(&done, &e))?;
     Ok(done)
 }
 
@@ -208,8 +243,7 @@ pub(super) fn expire_one(
     let result = if covered {
         Ok(())
     } else {
-        removable(site, u)
-            .and_then(|()| crate::write::drop_path(&u.path).map_err(|e| e.to_string()))
+        removable(site, u).and_then(|()| crate::write::drop_path(&u.path).map_err(|e| system(&e)))
     };
     match result {
         Ok(()) => {
@@ -218,26 +252,41 @@ pub(super) fn expire_one(
             log.push(line(Logged::Expired, &u.rel, detail));
         }
         Err(e) => {
-            log.push(line(Logged::Skipped, &u.rel, format!("not removed: {e}")));
+            log.push(line(
+                Logged::Skipped,
+                &u.rel,
+                format!("not removed: {}", e.text),
+            ));
             done.failed.push((u.rel.clone(), e));
         }
     }
 }
 
+/// What the system said when it would not do it.
+fn system(error: &std::io::Error) -> Said {
+    said!("leftSystem", "{error}", error = error)
+}
+
 /// Whether the item is still a plain file or folder inside the state folder, reached through no
 /// link.
-pub(super) fn removable(site: &Site, u: &Unit) -> Result<(), String> {
-    let ns = crate::paths::resolved(site.state().root()).map_err(|e| e.to_string())?;
-    let meta = fs::symlink_metadata(&u.path).map_err(|e| e.to_string())?;
+pub(super) fn removable(site: &Site, u: &Unit) -> Result<(), Said> {
+    let ns = crate::paths::resolved(site.state().root()).map_err(|e| system(&e))?;
+    let meta = fs::symlink_metadata(&u.path).map_err(|e| system(&e))?;
     if meta.file_type().is_symlink() {
-        return Err("it is a link now".into());
+        return Err(said!("leftLink", "it is a link now"));
     }
     let parent = u
         .path
         .parent()
         .and_then(|p| crate::paths::resolved(p).ok())
-        .ok_or("its folder does not resolve")?;
+        .ok_or_else(|| said!("leftNoFolder", "its folder does not resolve"))?;
     (parent.starts_with(&ns) && parent.join(u.path.file_name().unwrap_or_default()) != ns)
         .then_some(())
-        .ok_or_else(|| "it is not inside .nightshift/ now".to_owned())
+        .ok_or_else(|| {
+            said!(
+                "leftMoved",
+                "it is not inside {records}/ now",
+                records = site.records_name()
+            )
+        })
 }

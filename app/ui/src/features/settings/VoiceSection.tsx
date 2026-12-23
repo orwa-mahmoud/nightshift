@@ -4,11 +4,13 @@ import { LANGUAGES } from "@core/languages";
 import { SegmentedControl, Select, Stack, Switch, Text } from "@mantine/core";
 import { errorCodeOf } from "@shared/api/client";
 import { useUpdateSettings } from "@shared/settings/use-settings";
+import { withSaved } from "@shared/ui/choices";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
+import { useClearButton } from "@shared/ui/use-clear-button";
 import { useSpeechLanguage, useVoiceEngine, useVoiceEngineIds, useVoices } from "@shared/voice/context";
 import { useLanguageName } from "@shared/voice/language-name";
-import { sameLanguage, voiceFor } from "@shared/voice/speech-language";
+import { sameLanguage } from "@shared/voice/speech-language";
 import { useTranslation } from "react-i18next";
 import { SettingRow } from "./SettingRow";
 
@@ -32,9 +34,13 @@ export const VoiceSection = ({ voice, call }: Readonly<Props>) => {
   const languageName = useLanguageName();
   const consent = useUpdateSettings();
   const offered = voices.filter((candidate) => sameLanguage(candidate.language, language));
-  const chosen = voiceFor(offered, language, voice.voices[language]);
+  /** The voice picked for this language; one the engine no longer has stays picked until the person picks another. */
+  const picked = voice.voices[language] ?? null;
+  const isGone = picked !== null && voices.length > 0 && !offered.some((candidate) => candidate.id === picked);
   const tags = new Set([...LANGUAGES.map((entry) => entry.code), ...voices.map((candidate) => candidate.language), ...(voice.language === null ? [] : [voice.language])]);
   const languages = [...tags].map((tag) => ({ value: tag, label: languageName(tag) })).sort((a, b) => a.label.localeCompare(b.label));
+  const voiceField = t("voice.settings.voice.label", { language: languageName(language) });
+  const clearVoice = useClearButton({ label: voiceField });
 
   return (
     <Section title={t("voice.settings.title")}>
@@ -86,29 +92,42 @@ export const VoiceSection = ({ voice, call }: Readonly<Props>) => {
             value={voice.language ?? FOLLOW_APP_LANGUAGE}
             onChange={(value) => { call("voice.set", { language: value ?? FOLLOW_APP_LANGUAGE }); }}
             allowDeselect={false}
+            nothingFoundMessage={tCommon("states.noMatch")}
             searchable
             data={[{ value: FOLLOW_APP_LANGUAGE, label: t("voice.settings.language.app") }, ...languages]}
           />
         )}
       </SettingRow>
-      <SettingRow label={t("voice.settings.voice.label", { language: languageName(language) })} hint={t("voice.settings.voice.hint")} alignTop>
-        {(labelId) =>
-          engine.synthesizer === null ? (
-            <Text size="sm" c="dimmed">
-              {t("voice.settings.voice.unavailable")}
-            </Text>
-          ) : (
-            <Select
-              aria-labelledby={labelId}
-              placeholder={t("voice.settings.voice.engine")}
-              value={voice.voices[language] === undefined ? null : (chosen?.id ?? null)}
-              onChange={(value) => { call("voice.pick", value === null ? { language } : { language, voice: value }); }}
-              searchable
-              clearable
-              data={offered.map((candidate) => ({ value: candidate.id, label: candidate.onDevice ? candidate.name : t("voice.settings.voice.online", { name: candidate.name }) }))}
-            />
-          )
-        }
+      <SettingRow label={voiceField} hint={t("voice.settings.voice.hint")} alignTop>
+        {(labelId) => {
+          if (engine.synthesizer === null || (offered.length === 0 && picked === null)) {
+            return (
+              <Text size="sm" c="dimmed">
+                {engine.synthesizer === null ? t("voice.settings.voice.unavailable") : t("voice.settings.voice.none", { language: languageName(language) })}
+              </Text>
+            );
+          }
+          return (
+            <Stack gap={4}>
+              <Select
+                aria-labelledby={labelId}
+                placeholder={t("voice.settings.voice.engine")}
+                value={picked}
+                onChange={(value) => { call("voice.pick", value === null ? { language } : { language, voice: value }); }}
+                nothingFoundMessage={tCommon("states.noMatch")}
+                searchable
+                clearable
+                clearButtonProps={clearVoice}
+                data={withSaved(offered.map((candidate) => ({ value: candidate.id, label: candidate.onDevice ? candidate.name : t("voice.settings.voice.online", { name: candidate.name }) })), [picked], () => t("voice.settings.voice.goneName"))}
+              />
+              {isGone && (
+                <Text size="xs" c="orange" role="status">
+                  {t("voice.settings.voice.gone")}
+                </Text>
+              )}
+            </Stack>
+          );
+        }}
       </SettingRow>
       <SettingRow label={t("voice.settings.autoRead.label")} hint={t("voice.settings.autoRead.hint")}>
         {(labelId) => <Switch aria-labelledby={labelId} checked={voice.autoRead} onChange={(event) => { call("voice.set", { autoRead: event.currentTarget.checked }); }} />}

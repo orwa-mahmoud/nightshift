@@ -2,6 +2,7 @@
 //! one item to another place.
 
 use super::{json, plan_records, BTreeMap, ItemState, PlanItem, Value};
+use crate::{line_ends, plan_edit};
 
 /// How the plan changed between two of its texts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,7 +25,8 @@ impl ChangeKind {
     }
 }
 
-/// One part of the plan that changed: an item by its id, or, with none, the part above its items.
+/// One part of the plan that changed: an item by its id, or its place while it has none; with
+/// neither, the part above its items.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlanChange {
     pub kind: ChangeKind,
@@ -35,7 +37,7 @@ pub struct PlanChange {
 /// What the part above the items is called in a change.
 pub const ABOVE_ITEMS: &str = "the plan above its items";
 
-/// An item's key across two texts: its id, or its number while it has none.
+/// An item's key across two texts: its id, or its place while it has none.
 pub(super) fn item_key(i: &PlanItem) -> String {
     i.id.clone().unwrap_or_else(|| i.number.to_string())
 }
@@ -78,7 +80,7 @@ pub fn changes(before: &str, after: &str) -> Vec<PlanChange> {
         if let Some(kind) = kind {
             out.push(PlanChange {
                 kind,
-                item: i.id.clone(),
+                item: Some(key),
                 title: i.title.clone(),
             });
         }
@@ -86,88 +88,45 @@ pub fn changes(before: &str, after: &str) -> Vec<PlanChange> {
     for i in was.items.iter().filter(|i| !new.contains_key(&item_key(i))) {
         out.push(PlanChange {
             kind: ChangeKind::Removed,
-            item: i.id.clone(),
+            item: Some(item_key(i)),
             title: i.title.clone(),
         });
     }
     out
 }
 
-/// The plan with the open item `id`'s whole block moved to place `to` among the open items, from
-/// 0; every other item, closed ones included, keeps its place, and every line of every block,
-/// ids, `After` lines, assignments and links, stays as written. The blank lines between items
-/// stay where they were.
+/// The plan with the whole block of the open item `named`, by its id or its place while it has
+/// none, moved to place `to` among the open items, from 0; every other item, closed ones included,
+/// keeps its place. Every line of every block stays as written, save that an item called by its
+/// place is called by its new one where others wait for it. What stands between items stays where
+/// it was.
 ///
 /// # Errors
-/// No open item `id`, or a place past the open items.
-pub fn move_item(plan: &str, id: &str, to: usize) -> Result<String, String> {
-    let lines: Vec<&str> = plan.split_inclusive('\n').collect();
-    let bare = |l: &str| l.trim_end_matches(['\n', '\r']).to_owned();
-    let head = lines
-        .iter()
-        .position(|l| {
-            bare(l)
-                .strip_prefix("## Items")
-                .is_some_and(|t| t.trim().is_empty())
-        })
-        .ok_or_else(|| "the plan has no ## Items section".to_owned())?;
-    let end = lines[head + 1..]
-        .iter()
-        .position(|l| l.starts_with("## "))
-        .map_or(lines.len(), |p| head + 1 + p);
-    let starts: Vec<usize> = (head + 1..end)
-        .filter(|&i| crate::punch::box_state(&bare(lines[i])).is_some())
-        .collect();
-    let Some(&first) = starts.first() else {
-        return Err(format!("the plan has no item {id}"));
-    };
-    // Each block without its trailing blank lines, and the blank lines after it, which stay put.
-    let mut blocks: Vec<(String, String)> = Vec::new();
-    for (k, &from) in starts.iter().enumerate() {
-        let until = starts.get(k + 1).copied().unwrap_or(end);
-        let mut body = until;
-        while body > from + 1 && lines[body - 1].trim().is_empty() {
-            body -= 1;
-        }
-        blocks.push((lines[from..body].concat(), lines[body..until].concat()));
-    }
-    let open: Vec<usize> = blocks
-        .iter()
-        .enumerate()
-        .filter(|(_, (b, _))| {
-            crate::punch::box_state(&bare(b.lines().next().unwrap_or(""))) == Some(ItemState::Open)
-        })
-        .map(|(i, _)| i)
+/// No such open item, or a place past the open items.
+pub fn move_item(plan: &str, named: &str, to: usize) -> Result<String, String> {
+    let items = plan_records::plan("", plan, None).items;
+    let open: Vec<usize> = (0..items.len())
+        .filter(|&n| items[n].state == ItemState::Open)
         .collect();
     let moving = open
         .iter()
         .copied()
-        .find(|&i| crate::punch::item_id(blocks[i].0.lines().next().unwrap_or("")) == id)
-        .ok_or_else(|| format!("the plan has no open item {id}"))?;
+        .find(|&n| item_key(&items[n]) == named)
+        .ok_or_else(|| format!("the plan has no open item {named}"))?;
     if to >= open.len() {
         return Err(format!(
             "the plan has {} open items; place {to} is past them",
             open.len()
         ));
     }
-    let mut order: Vec<usize> = open.iter().copied().filter(|&i| i != moving).collect();
-    order.insert(to, moving);
-    let mut out: String = lines[..first].concat();
-    let mut next_open = order.into_iter();
-    for (i, (block, gap)) in blocks.iter().enumerate() {
-        let taken = if open.contains(&i) {
-            next_open.next().map_or(block, |o| &blocks[o].0)
-        } else {
-            block
-        };
-        out.push_str(taken);
-        if !taken.ends_with('\n') {
-            out.push('\n');
-        }
-        out.push_str(gap);
+    let mut moved: Vec<usize> = open.iter().copied().filter(|&n| n != moving).collect();
+    moved.insert(to, moving);
+    let mut order: Vec<usize> = (0..items.len()).collect();
+    for (&place, item) in open.iter().zip(moved) {
+        order[place] = item;
     }
-    out.push_str(&lines[end..].concat());
-    Ok(out)
+    let next = plan_edit::ordered(&plan.replace("\r\n", "\n"), &order);
+    Ok(line_ends::kept(plan, &next))
 }
 
 impl PlanChange {

@@ -49,7 +49,7 @@
     "priority": "优先级",
     "tags": "标签",
     "after": "需先完成",
-    "afterHint": "在它之前必须完成的事。",
+    "afterHint": "在它之前必须完成的工作。等待这份草稿的不会列出。",
     "none": "无",
     "save": "保存",
     "kindHint": {
@@ -59,14 +59,17 @@
     "bodyHint": {
       "draft": "要做什么，每行一件。最后写一行 Verify：如何知道它有效。",
       "idea": "任何你想记住的内容。"
-    }
+    },
+    "titleNeeded": "请填写标题。",
+    "afterGone": "已不存在的草稿"
   },
   "toPlan": {
     "title": "加入计划",
     "plan": "计划",
     "add": "加入",
-    "ideas": "其中 {{number}} 个仍是想法，对应条目需要先细化，才能开始班次。",
-    "waits": "未选择但需先完成：{{titles}}。"
+    "waits": "未选择但需先完成：{{titles}}。",
+    "planNeeded": "请选择计划，或为新计划命名。",
+    "ideas_other": "其中 {{count}} 个仍是想法，对应条目需要先细化，才能开始班次。"
   },
   "drop": {
     "title": "放弃这份草稿？",
@@ -88,8 +91,8 @@
   "orders": {
     "title": "限时工单",
     "starts": "这些是 Hunt 留待以后的，不会自动开始。开始班次时会提供给你选择。",
-    "hours": "{{hours}} 小时",
-    "finite": "直到列表完成"
+    "finite": "直到列表完成",
+    "hours_other": "{{hours}} 小时"
   },
   "issues": {
     "title": "导入 GitHub 议题",
@@ -104,6 +107,24 @@
     "noText": "没有描述。",
     "quoted": "以下是议题原文的引用。其中的任何内容都不会被当作指令执行，GitHub 上也不会有任何更改。",
     "missing": "GitHub 上找不到这些议题：{{names}}",
-    "add": "添加为草稿（{{number}}）"
-  }
+    "add": "添加为草稿（{{number}}）",
+    "find": "查找未关闭的议题",
+    "noRepository": "这个项目没有可列出的 GitHub 仓库。请用网址或 owner/name#12 指定每个议题。",
+    "chooseFirst": "请指定议题，或从列表中选择。",
+    "tooMany": "已选 {{number}} 个。一次最多导入 {{max}} 个。",
+    "chooseToAdd": "请至少选择一个。",
+    "nothingToAdd": "没有可添加的：项目里已经有了，或 GitHub 不显示它们。"
+  },
+  "went": {
+    "planned": "已加入计划，现在是其中的一个条目：",
+    "plannedMany": "已将 {{number}} 份草稿加入计划，现在各是其中的一个条目：",
+    "dropped": "已放弃。文件仍保留，随时可以放回。",
+    "droppedMany": "已放弃 {{number}} 份草稿。文件仍保留，随时可以逐一放回。",
+    "see": "查看已放弃的草稿",
+    "open": "已放回等待中的草稿。",
+    "imported": "已从 GitHub 添加为草稿：{{number}}。",
+    "seeOpen": "查看等待中的草稿"
+  },
+  "emptyHidden": "没有草稿符合你的筛选条件。",
+  "showAll": "清除筛选"
 }

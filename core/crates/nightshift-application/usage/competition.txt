@@ -11,6 +11,8 @@ ns competition — several candidates for one item, and the verdict that takes t
   ns competition judge   --item ID --candidate N [--with N,N...] [--by WHO] --why TEXT
                          [--recommend] [--shift NAME]
 
+Each takes --project DIR too, for a project other than the one it runs in.
+
 An item asks for a competition in its own lines:
 
   - Candidates: 3, one after the other
@@ -70,7 +72,8 @@ vote     records a Judge's ballot, in place of its earlier one. --examined names
 count    counts the ballots once every Judge has voted or ended, and says what to do next. A Judge
          without a vote is named. While a Judge that never started owes its vote, the count waits:
          start it again, or go on without it with --without, which keeps the Coordinator's reason
-         in the record. Counting again changes nothing.
+         in the record. Counting again changes nothing. Where the Coordinator decides, no vote is
+         counted: it says what each Judge recommends.
 judge    records a verdict: the candidate taken, with --with the candidates whose parts are
          combined into it, who gave it and why. --recommend records a Judge's word before the
          one who decides has chosen; without it the verdict stands. The record,

@@ -29,7 +29,7 @@ export const HooksMissing = ({ host }: Readonly<{ host: string }>) => {
           <Button size="xs" variant="light" loading={query.isFetching} onClick={() => void query.refetch()}>
             {t("start.hooksAgain")}
           </Button>
-          <Anchor component={Link} to={AGENTS_PAGE_PATHS.all} size="sm">
+          <Anchor component={Link} to={AGENTS_PAGE_PATHS.one(host)} size="sm">
             {t(plugin.installed ? "start.hooksAgents" : "start.hooksInstall", { agent })}
           </Anchor>
         </Group>

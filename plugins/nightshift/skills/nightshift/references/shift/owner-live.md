@@ -19,7 +19,8 @@ Add `--shift <name>` when the project has several. `ns extend` adds to the curre
 shortens it; a shift with no deadline has nothing to extend. `ns set-rule` takes any rule of the rules
 file by its full name, or `--unset`, for this shift (`--scope shift`) or for the project from now on
 (`--scope project`). Take `shift` when they did not say. It holds from the next call, in every agent of
-the shift.
+the shift. A rule a running shift does not read is refused with where it belongs: tell the owner that, and
+set it there only if they ask for it there.
 
 Nightshift proves the request from the owner's own message. When the whole of it asks for exactly this
 change ("two more hours", "allow daemons for this shift"), the command makes it. Otherwise the refusal
@@ -50,7 +51,7 @@ Coordinator pings; any other agent parks. If you do not know what the preflight 
 4. Otherwise keep working on another open item. With no other item workable, work the blocked item
    on its default and rework it if the answer differs; never idle.
 5. A reply, as a prompt or as a message in `inbox/messages.md`, is the owner's decision: record it
-   with `ns decide <id> approve --by owner --note "<decision>"` and rework what the default touched.
+   with `ns decide <id> approve --note "<decision>"` and rework what the default touched.
    When a reply could answer more than one waiting question, say so in your reply, name them, and
    keep the defaults until the owner says which. A reply chooses among options inside the shift's
    boundary; it never authorises publishing, merging, deploying, deleting production data, spending

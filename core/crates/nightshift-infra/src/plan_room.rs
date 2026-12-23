@@ -31,6 +31,18 @@ pub fn bound(site: &Site) -> String {
         .replace('\r', "")
 }
 
+/// The words `ns plan-enter` prints about the open room while no conversation holds it. They name
+/// this opening, so a hook that finds them in a command's answer knows the command entered it.
+#[must_use]
+pub fn opening(site: &Site) -> String {
+    let since = site
+        .path("plan-room")
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|t| t.lines().nth(2).map(|l| l.trim_end().to_owned()))
+        .unwrap_or_default();
+    format!("open since {since}")
+}
+
 /// Open the room for `host`, unbound. An open room is left as it is.
 ///
 /// # Errors
@@ -70,19 +82,19 @@ pub fn leave(site: &Site, how: &str) -> io::Result<Vec<String>> {
         format!(" (conversation {bound})")
     };
     crate::shift_log::append(site, &format!("plan room closed by the owner: {how}{tail}"))?;
-    let (mut renamed, mut moved) = (Vec::new(), false);
+    let (mut renamed, mut moves) = (Vec::new(), Vec::new());
     for w in crate::plans::waiting(site) {
         match crate::plans::follow_title(site, &w) {
             Ok(now) if now.key != w.key => {
-                moved = true;
+                moves.push((w.folder(site), now.folder(site)));
                 renamed.push(format!("{} -> {}", w.key, now.key));
             }
             Ok(_) => {}
             Err(e) => renamed.push(format!("{} kept its name: {e}", w.key)),
         }
     }
-    if moved {
-        if let Err(e) = crate::trail::refresh(site, &[]) {
+    if !moves.is_empty() {
+        if let Err(e) = crate::trail::refresh(site, &moves) {
             renamed.push(format!(
                 "links to the renamed plans still name their old folders until ns pages runs: {e}"
             ));
@@ -95,15 +107,14 @@ pub fn leave(site: &Site, how: &str) -> io::Result<Vec<String>> {
 /// plan, or the staging folder of an earlier layout.
 #[must_use]
 pub fn place_name(site: &Site) -> String {
-    if crate::plans::root(site).is_some() {
-        if let Some(rel) = site.layout().relative("plans", "") {
-            return format!(".nightshift/{rel}/");
-        }
+    let kept = |key: &str| site.layout().relative(key, "").is_some();
+    if crate::plans::root(site).is_some() && kept("plans") {
+        return format!("{}/", site.name("plans"));
     }
-    match site.layout().relative("staging", "") {
-        Some(rel) => format!(".nightshift/{rel}/"),
-        None => site.name("drafting-table"),
+    if kept("staging") {
+        return format!("{}/", site.name("staging"));
     }
+    site.name("drafting-table")
 }
 
 /// The first line of each entry in a plain file that none of `dispositions` closes.

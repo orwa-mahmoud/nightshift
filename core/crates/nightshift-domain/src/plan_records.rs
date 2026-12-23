@@ -1,11 +1,14 @@
 //! Waiting plans, parked decisions and the role defaults, as the app shows them, read from the
 //! text of their files.
 
+use std::fmt;
 use std::sync::LazyLock;
 
 use regex::Regex;
 
 use crate::assignment::Assignment;
+use crate::fits::titled;
+use crate::person::{Actor, COMPUTER};
 use crate::punch::{item_line, ItemState};
 use crate::worker_seats::{self, Seat, EARLIER_BUILDER};
 
@@ -71,6 +74,14 @@ pub struct PlanItem {
     pub competition: Option<crate::competition::Plan>,
     /// The lines under its item line, as written.
     pub body: Vec<String>,
+}
+
+/// The item as a list of items names it: its id, else its place in the list, and its title.
+impl fmt::Display for PlanItem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let place = self.number.to_string();
+        f.write_str(&titled(self.id.as_deref().unwrap_or(&place), &self.title))
+    }
 }
 
 /// One waiting plan.
@@ -316,7 +327,11 @@ pub struct Decision {
     pub status: String,
     pub shift: String,
     pub item: String,
-    pub by: String,
+    /// The number and the title of that item in its shift's list; `None` until it is looked up, and
+    /// when the list holds no such item.
+    pub item_title: Option<String>,
+    /// Who answered.
+    pub by: Actor,
     pub created: String,
     /// The `answered` field as written.
     pub answered: String,
@@ -397,16 +412,20 @@ pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
     let after = heading.map_or(0, |at| at + 1);
     let text = body[after.min(body.len())..].join("\n").trim().to_owned();
     let (answered_at, answer) = crate::decision::answered_parts(&field("answered"));
-    let answer = if answer.is_empty() {
-        crate::decision::said_in(&format!("\n{text}\n"))
-    } else {
-        answer
-    };
+    let (written_by, written) = crate::decision::answered_in(markdown);
+    let answer = [
+        answer,
+        crate::decision::said_in(&format!("\n{text}\n")),
+        written,
+    ]
+    .into_iter()
+    .find(|said| !said.is_empty())
+    .unwrap_or_default();
     let notice = crate::decision::is_notice_record(&kind, &title);
     let (title, text) = crate::decision::headline(&title, &text);
     Some(Decision {
         notice,
-        state: crate::decision::State::of(&field("status")),
+        state: crate::decision::standing(markdown),
         archived: path.starts_with(FILED_PREFIX) || path.contains(&format!("/{FILED_PREFIX}")),
         title,
         answered_at,
@@ -417,11 +436,17 @@ pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| field("run")),
         item: field("item"),
-        by: field("by"),
+        by: Actor::new(
+            Some(field("by"))
+                .filter(|by| !by.is_empty())
+                .unwrap_or(written_by),
+            field(COMPUTER),
+        ),
         created: field("created"),
         answered: field("answered"),
         path: path.to_owned(),
         receipt: None,
+        item_title: None,
         card: field(crate::ask::UNTIL)
             .parse()
             .ok()
@@ -449,6 +474,24 @@ pub fn receipt_item_id(file_name: &str) -> Option<String> {
 
 /// Where filed shifts live, relative to the records folder.
 const FILED_PREFIX: &str = "archive/";
+
+/// The folders the shift of a decision may be in, relative to the records folder: the one the
+/// decision is in, then the live one of its shift, then those of `filed` that had its name, each
+/// `(name while it was live, folder)`.
+#[must_use]
+pub fn shift_folders(d: &Decision, filed: &[(String, String)]) -> Vec<String> {
+    let own = d
+        .path
+        .split_once("/inbox/decisions/")
+        .map(|(folder, _)| folder.to_owned());
+    let named =
+        (!d.shift.is_empty()).then(|| format!("{}/{}", crate::layout::SHIFTS_FOLDER, d.shift));
+    let kept = filed
+        .iter()
+        .filter(|(name, _)| *name == d.shift)
+        .map(|(_, folder)| folder.clone());
+    own.into_iter().chain(named).chain(kept).collect()
+}
 
 /// The receipt that names the decision's item and belongs to its shift, a live one first;
 /// `receipts` are `(item id, records-relative path)` pairs, and `filed` each filed shift's name

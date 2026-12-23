@@ -13,8 +13,10 @@ use nightshift_domain::usage_section::{section, Context};
 use crate::clock::{local_time, Precision};
 use crate::hosts;
 use crate::receipt_files::rewrite_keeping_time;
+use crate::shared_text::kept;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
+use crate::workspace::keeper_of;
 use crate::write;
 
 const OVERLAP_UNKNOWN: &str = "Overlap between the dimensions is unknown for this host.";
@@ -34,39 +36,45 @@ fn run_name_ok(name: &str) -> bool {
     !(name.is_empty() || name.starts_with('.') || name.contains(['/', '\\', '\n']))
 }
 
+/// The site of a live item's receipt, on the shift that holds it; `None` for a receipt anywhere
+/// else, such as one already filed.
+fn site_of(receipt: &Path) -> Option<Site> {
+    let up = receipt.parent()?.parent()?;
+    let of_shift = up
+        .parent()
+        .filter(|shifts| {
+            shifts
+                .file_name()
+                .is_some_and(|n| n == nightshift_domain::layout::SHIFTS_FOLDER)
+        })
+        .and_then(Path::parent)
+        .and_then(keeper_of);
+    let (workspace, run) = if let Some(workspace) = of_shift {
+        let run = up.file_name()?.to_string_lossy().into_owned();
+        if !run_name_ok(&run) {
+            return None;
+        }
+        (workspace, Some(run))
+    } else {
+        (keeper_of(up)?, named_shift())
+    };
+    Site::open(&workspace, run).ok()
+}
+
+/// The shift the caller names, when it names one.
+fn named_shift() -> Option<String> {
+    std::env::var("NIGHTSHIFT_SHIFT")
+        .ok()
+        .filter(|r| !r.is_empty())
+}
+
 /// The ledger file of a live item's receipt, kept under the shift's `item-sessions` folder; `None`
 /// for a receipt anywhere else, such as one already filed.
 #[must_use]
 pub fn session_file(receipt: &Path) -> Option<PathBuf> {
-    let up = receipt.parent()?.parent()?;
     let name = receipt.file_name()?.to_string_lossy().into_owned();
-    let (ns, run) = if up
-        .file_name()
-        .is_some_and(|n| n == nightshift_domain::layout::STATE_FOLDER)
-    {
-        (
-            up.to_path_buf(),
-            std::env::var("NIGHTSHIFT_SHIFT")
-                .ok()
-                .filter(|r| !r.is_empty()),
-        )
-    } else {
-        let run = up.file_name()?.to_string_lossy().into_owned();
-        let runs = up.parent()?;
-        let ns = runs.parent()?;
-        let shaped = runs
-            .file_name()
-            .is_some_and(|n| n == nightshift_domain::layout::SHIFTS_FOLDER)
-            && ns
-                .file_name()
-                .is_some_and(|n| n == nightshift_domain::layout::STATE_FOLDER);
-        if !shaped || !run_name_ok(&run) {
-            return None;
-        }
-        (ns.to_path_buf(), Some(run))
-    };
-    let site = Site::open(ns.parent()?, run).ok()?;
-    Some(site.path("item-sessions")?.join(format!("{name}.tsv")))
+    let ledgers = site_of(receipt)?.path("item-sessions")?;
+    Some(ledgers.join(format!("{name}.tsv")))
 }
 
 fn pending(file: &Path) -> PathBuf {
@@ -116,21 +124,8 @@ pub fn ignore_sessions(receipt: &Path) -> io::Result<()> {
     let Some(ns) = receipt.parent().and_then(Path::parent) else {
         return Ok(());
     };
-    if ns
-        .file_name()
-        .is_none_or(|n| n != nightshift_domain::layout::STATE_FOLDER)
-    {
-        return Ok(());
-    }
-    let Some(project) = ns.parent() else {
-        return Ok(());
-    };
-    let Ok(site) = Site::open(
-        project,
-        std::env::var("NIGHTSHIFT_SHIFT")
-            .ok()
-            .filter(|r| !r.is_empty()),
-    ) else {
+    let site = keeper_of(ns).and_then(|workspace| Site::open(&workspace, named_shift()).ok());
+    let Some(site) = site else {
         return Ok(());
     };
     if !site.path("receipts-repo").is_some_and(|p| p.is_dir())
@@ -153,11 +148,7 @@ pub fn ignore_sessions(receipt: &Path) -> io::Result<()> {
     if listed {
         return Ok(());
     }
-    let mut file = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&ignore)?;
-    io::Write::write_all(&mut file, b"\n.item-sessions/\n")
+    write::append(&ignore, "\n.item-sessions/\n")
 }
 
 fn write_state(file: &Path, text: &str) -> io::Result<()> {
@@ -244,7 +235,12 @@ pub fn redraw(receipt: &Path, label: &str, data: &str) -> io::Result<()> {
         fs::write(receipt, format!("# {label}\n"))?;
     }
     let text = fs::read_to_string(receipt)?;
-    let next = rs::redraw(&text, &usage_section(data));
+    let section = usage_section(data);
+    let section = match site_of(receipt) {
+        Some(site) => kept(&site, receipt, &section),
+        None => section,
+    };
+    let next = rs::redraw(&text, &section);
     if fresh {
         write::replace(receipt, &next)
     } else {

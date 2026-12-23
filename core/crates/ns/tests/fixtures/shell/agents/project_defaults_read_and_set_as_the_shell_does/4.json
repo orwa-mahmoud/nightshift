@@ -13,7 +13,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "agents: unknown host vim\nagents: use a host ns hosts lists\n"
+    "text": "agents: there is no agent named vim; agents: antigravity, claude, codex, cursor\n"
   },
   "code": 2,
   "changes": [

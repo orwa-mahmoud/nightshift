@@ -1,13 +1,13 @@
 //! `ns status`: the shift's status for the Status skill. In a workspace that keeps shifts, every shift
 //! gets one line, then the facts of the shift named with `--shift`, by `NIGHTSHIFT_SHIFT`, or the only
-//! one; with several shifts and none named, the shift lines are the report. Exit 0 report printed, 1
-//! usage.
+//! one; with no shift, or several and none named, what they share and the shift lines are the report.
+//! Exit 0 report printed, 1 usage.
 
 use std::path::PathBuf;
 
 use nightshift_infra::site::Site;
 use nightshift_infra::status;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{records_folder, workspace_root};
 
 const USAGE: &str = include_str!("../../usage/status.txt");
 
@@ -25,11 +25,14 @@ pub fn run(args: &[String]) -> u8 {
     let Ok(host) = nightshift_infra::paths::resolved(&project) else {
         return fail(&format!("cannot cd to {}", project.display()));
     };
-    let workspace = workspace_root(&host).unwrap_or_else(|_| host.clone());
-    if !workspace
-        .join(nightshift_domain::layout::STATE_FOLDER)
-        .is_dir()
-    {
+    let workspace = match workspace_root(&host) {
+        Ok(root) => root,
+        Err(e) => {
+            print!("{}", status::unusable(&host, &e));
+            return 0;
+        }
+    };
+    if !records_folder(&workspace).is_dir() {
         print!("{}", status::missing(&workspace));
         return 0;
     }
@@ -47,7 +50,7 @@ pub fn run(args: &[String]) -> u8 {
         named
     };
     if !named.is_empty() {
-        if let Err(e) = super::known_shift(&site, &named) {
+        if let Err(e) = site.known_shift(&named) {
             return fail(&e);
         }
         print!("{}", status::report(&site.for_shift(&named)));

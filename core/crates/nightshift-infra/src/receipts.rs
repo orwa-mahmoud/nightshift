@@ -4,8 +4,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::naming::{number, receipt_basename, slug, title};
+use nightshift_domain::naming::{number, receipt_basename, receipt_basenames, slug, title};
 use nightshift_domain::punch::{item_title_for, items};
+use nightshift_domain::receipt_sessions;
 
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
@@ -25,6 +26,13 @@ fn names_in(dir: &Path) -> Vec<String> {
     });
     names.sort();
     names
+}
+
+/// Whether somebody wrote in the receipt at `file`; one that is absent, or holds only what the
+/// runtime writes, has nobody's words.
+#[must_use]
+pub fn is_written(file: &Path) -> bool {
+    fs::read(file).is_ok_and(|text| receipt_sessions::is_written(&String::from_utf8_lossy(&text)))
 }
 
 /// The receipt an id already names: `*-<id>.md`, `<id>.md`, then `<id>-*.md`.
@@ -47,16 +55,12 @@ pub fn find_id(dir: &Path, id: &str) -> Option<PathBuf> {
 /// A receipt named by label before items had ids: `NN-slug.md`, or the bare `NN.md`.
 #[must_use]
 pub fn legacy_file(dir: &Path, label: &str) -> Option<PathBuf> {
-    let base = receipt_basename(label);
-    if !base.is_empty() {
-        let file = dir.join(format!("{base}.md"));
-        if is_plain_file(&file) {
-            return Some(file);
-        }
-    }
-    let nn = number(label);
-    let file = dir.join(format!("{nn}.md"));
-    (!nn.is_empty() && is_plain_file(&file)).then_some(file)
+    receipt_basenames(label)
+        .into_iter()
+        .chain([number(label)])
+        .filter(|base| !base.is_empty())
+        .map(|base| dir.join(format!("{base}.md")))
+        .find(|file| is_plain_file(file))
 }
 
 /// The name an item's receipt carries now: its number (two digits at least, or its place in the

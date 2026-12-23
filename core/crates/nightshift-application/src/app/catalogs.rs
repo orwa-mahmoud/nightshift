@@ -7,10 +7,12 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Map, Value};
 
 use nightshift_domain::catalog as cat;
-use nightshift_infra::catalog::{self, hides, Problem, Scope, Survey};
+use nightshift_infra::catalog::{self, hides, Problem, Scope, Source, Survey};
+use nightshift_infra::rule_values::path_base;
 use nightshift_infra::site::Site;
 
 use super::contract::value;
+use super::plugin::NoCopy;
 use super::verbs::{self, VerbError};
 use super::{plugin, records};
 
@@ -21,8 +23,8 @@ pub enum CatalogsError {
     NotFound,
     /// The request is not one; the words say what is wrong with it.
     Invalid(String),
-    /// No plugin copy is installed.
-    PluginMissing,
+    /// No copy of the plugin can answer it.
+    NoCopy(NoCopy),
     /// The command refused: the kind its verdict names, and its words.
     Refused { reason: String, detail: String },
     /// The text fails its catalog's check: each problem with its line.
@@ -38,6 +40,13 @@ fn source_of(label: &str) -> &'static str {
         "project" => value("CATALOG_SOURCES", "team"),
         _ => value("CATALOG_SOURCES", "folder"),
     }
+}
+
+/// Whether the source called `label` is the project's: its team's folder, or one its rules name.
+pub(super) fn is_projects(label: &str) -> bool {
+    ["team", "folder"]
+        .map(|s| value("CATALOG_SOURCES", s))
+        .contains(&source_of(label))
 }
 
 fn sources_of(labels: &str) -> Vec<&'static str> {
@@ -134,7 +143,7 @@ fn catalog_json(project: Option<&Path>, name: &str, s: &Survey) -> Value {
 /// The plugin root the catalogs are read from, and the project's site when a project is named.
 /// With none, the catalogs are the ones every project reads: shipped, and the person's own.
 fn ground(project: Option<&Path>) -> Result<(PathBuf, Option<Site>), CatalogsError> {
-    let installed = plugin::locate().ok_or(CatalogsError::PluginMissing)?;
+    let installed = plugin::found().map_err(CatalogsError::NoCopy)?;
     Ok((
         installed.root,
         project.and_then(|p| Site::open(p, None).ok()),
@@ -153,6 +162,54 @@ pub fn all(project: Option<&Path>) -> Result<Value, CatalogsError> {
         .map(|name| catalog_json(project, name, &catalog::survey(&root, site.as_ref(), name)))
         .collect();
     Ok(json!({ "catalogs": catalogs }))
+}
+
+/// One folder the project's settings name: the entries it has in force, and what its files get
+/// wrong.
+fn folder_json(project: &Path, s: &Survey, source: &Source) -> Value {
+    let holds = |file: &Path| file.starts_with(&source.dir);
+    json!({
+        "folder": source.label,
+        "standing": source.standing().key(),
+        "entries": s.tree.entries.iter()
+            .filter(|e| e.source == source.label && holds(&e.file))
+            .map(|e| json!({ "key": e.key, "title": e.title, "description": e.description }))
+            .collect::<Vec<_>>(),
+        "problems": s.problems.iter()
+            .filter(|p| p.file.as_deref().is_some_and(holds))
+            .map(|p| problem_json(Some(project), p))
+            .collect::<Vec<_>>(),
+    })
+}
+
+/// What the project's settings add to the catalog `name`: the folders of a person's own entries,
+/// the first to answer first, and the file a new entry starts from.
+///
+/// # Errors
+/// No such catalog, or no plugin copy is installed.
+pub fn folders(project: &Path, name: &str) -> Result<Value, CatalogsError> {
+    catalog::row(name).ok_or(CatalogsError::NotFound)?;
+    let (root, site) = ground(Some(project))?;
+    let site = site.as_ref();
+    let s = catalog::survey(&root, site, name);
+    let template = catalog::setting(site, name, "template").map(|(_, file)| file);
+    let found = catalog::template(&root, site, name).is_some_and(|file| file.is_file());
+    let setting = catalog::setting_name(site, name, "paths");
+    let from = site.map_or_else(|| project.to_path_buf(), |site| path_base(site, &setting));
+    Ok(json!({
+        "setting": setting,
+        "from": from.display().to_string(),
+        "folders": s.sources.iter()
+            .rev()
+            .filter(|source| source.report)
+            .map(|source| folder_json(project, &s, source))
+            .collect::<Vec<_>>(),
+        "template": {
+            "setting": catalog::setting_name(site, name, "template"),
+            "file": template,
+            "found": found,
+        },
+    }))
 }
 
 /// One entry, open: the entry in force at `key` with its text, or a broken one with what its
@@ -391,7 +448,7 @@ pub fn change(project: Option<&Path>, name: &str, body: &Value) -> Result<Value,
     // With no project the command runs from the plugin's folder, and writes only the person's own.
     let cwd = match project {
         Some(p) => p.to_path_buf(),
-        None => plugin::locate().ok_or(CatalogsError::PluginMissing)?.root,
+        None => plugin::found().map_err(CatalogsError::NoCopy)?.root,
     };
     let held = text.as_deref().map(draft).transpose()?;
     if let Some(file) = &held {
@@ -405,7 +462,7 @@ pub fn change(project: Option<&Path>, name: &str, body: &Value) -> Result<Value,
     }
     match ran {
         Ok(ran) => outcome(&ran),
-        Err(VerbError::PluginMissing) => Err(CatalogsError::PluginMissing),
+        Err(VerbError::NoCopy(why)) => Err(CatalogsError::NoCopy(why)),
         Err(VerbError::Refused { stderr, .. }) => Err(CatalogsError::Refused {
             reason: value("CATALOG_REFUSALS", "refused").to_owned(),
             detail: stderr,

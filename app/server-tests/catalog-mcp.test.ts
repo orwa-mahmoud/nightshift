@@ -3,6 +3,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { API_PATHS, AUTH, ERROR_CODES } from "../contracts/api.js";
+import { argumentProblem } from "../contracts/argument-problem.js";
 import type { ActionCall, ActionDescriptor, AppState, Receipt } from "../contracts/catalog.js";
 import {
   ACTION_KINDS,
@@ -10,7 +11,6 @@ import {
   CATALOG_MCP_PATH,
   RECEIPT_REASONS,
   RECEIPT_STATUSES,
-  checkArguments,
   needsApproval,
 } from "../contracts/catalog.js";
 import { CHAT_PATHS } from "../contracts/chat.js";
@@ -57,7 +57,7 @@ const receiptFor = (call: ActionCall, ran: string[]): Receipt => {
   const base = { key: call.key, idempotencyKey: call.idempotencyKey, state };
   const descriptor = descriptors.find((candidate) => candidate.key === call.key);
   if (descriptor === undefined) return { ...base, status: RECEIPT_STATUSES.rejected, reason: RECEIPT_REASONS.unknownAction };
-  const detail = checkArguments(descriptor.arguments, call.args);
+  const detail = argumentProblem(descriptor.arguments, call.args);
   if (detail !== undefined) return { ...base, status: RECEIPT_STATUSES.rejected, reason: RECEIPT_REASONS.invalidArguments, detail };
   if (call.expectedRevision !== undefined && call.expectedRevision !== revision) {
     return { ...base, status: RECEIPT_STATUSES.stale, reason: RECEIPT_REASONS.staleRevision };

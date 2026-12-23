@@ -15,6 +15,7 @@ mod shifts;
 use std::collections::BTreeSet;
 use std::fs;
 
+use nightshift_domain::fits::OLDER_RECORD;
 use nightshift_domain::inbox;
 use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::punch::digest_bytes;
@@ -30,11 +31,11 @@ pub use shifts::{shifts, ShiftAt};
 /// How many digits of its text's digest name an entry of the notebook.
 const ENTRY_DIGITS: usize = 8;
 
-/// Why a record the project's repository holds stays where it is.
+/// Why a record the team's repository holds stays where it is.
 fn team_holds() -> Said {
     said!(
         "teamHolds",
-        "the project's repository holds it, so it is the team's, and only an edit made and committed there takes it out"
+        "the repository the team shares holds it, so it is the team's, and only an edit made and committed there takes it out"
     )
 }
 
@@ -56,7 +57,7 @@ pub enum Owner {
     AtWork(String),
     /// A plan that waits to be started.
     Plan(String),
-    /// Everyone who shares the project's repository, which holds it.
+    /// Everyone who shares the repository that holds it.
     Team,
     /// It may be of one of these shifts, or of none, for the reason given.
     Unsure { why: Said, shifts: Vec<String> },
@@ -139,11 +140,11 @@ fn text_at(site: &Site, rel: &str) -> Result<Option<String>, String> {
         .map_err(|e| format!("{rel} cannot be read: {e}"))
 }
 
-/// The files under the state folder that the project's own repository holds: what is there is the
-/// team's. Records a state folder keeps in a repository of its own are its owner's alone.
+/// The files under the state folder that the team's repository holds: what is there is the team's.
+/// Records in a private backup are its owner's alone.
 fn team_files(site: &Site) -> Result<BTreeSet<String>, String> {
     let repo = Repo::of(site.workspace());
-    if repo.nested() {
+    if repo.backup {
         return Ok(BTreeSet::new());
     }
     sharing::tracked(&repo)
@@ -347,6 +348,16 @@ impl Older {
             }
         }
     }
+}
+
+/// The record of `all` that a command calls `name`.
+///
+/// # Errors
+/// None is called so, and the ones there are.
+pub fn find<'a>(all: &'a [Older], name: &str) -> Result<&'a Older, String> {
+    all.iter()
+        .find(|older| older.name() == name)
+        .ok_or_else(|| OLDER_RECORD.refusal(name, all.iter().map(Older::name)))
 }
 
 /// The shifts of `known` that `named` names: by folder, else by its last part.

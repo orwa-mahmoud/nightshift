@@ -6,6 +6,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::decision::SEPARATOR;
+use nightshift_domain::person::{Actor, COMPUTER};
 use nightshift_domain::punch::{contract_lines, digest, gates_block, items_normalised, shift_name};
 
 use crate::clock::{local_now, Precision};
@@ -14,6 +16,12 @@ use crate::state_dir::is_plain_file;
 
 /// The actions a plan's record holds, in the order a plan goes through them.
 pub const ACTIONS: [&str; 4] = ["proposed", "approved", "started", "reviewed"];
+
+/// The key a plan's `action` is signed and disputed by.
+#[must_use]
+pub fn action_key(action: &str) -> String {
+    format!("plan.{action}")
+}
 
 /// The revision a plan is at, `<contract>.<gates>.<items>`: twelve hex digits of each part's
 /// digest. Ticking a box changes no part.
@@ -93,6 +101,14 @@ pub fn started_shift(line: &str) -> Option<&str> {
         .filter(|name| !name.is_empty())
 }
 
+/// Who a line of the record names when it holds no name.
+pub const UNKNOWN: &str = "unknown";
+
+/// The part of a line of the record that names the computer `name`, right after the revision.
+fn computer_field(name: &str) -> String {
+    format!("{COMPUTER} {name}")
+}
+
 /// Append one attributed line to `record`, at `plan`'s revision, creating the record under the
 /// plan's heading.
 ///
@@ -102,17 +118,19 @@ pub fn append(
     record: &std::path::Path,
     plan: &str,
     action: &str,
-    name: &str,
+    who: &Actor,
     extras: &[String],
 ) -> io::Result<()> {
     let mut line = format!(
-        "- {action} · {name} · {} · revision {}",
+        "- {action} · {} · {} · revision {}",
+        who.person,
         local_now(Precision::Minute),
         revision(plan)
     );
-    for extra in extras {
-        line.push_str(" · ");
-        line.push_str(extra);
+    let computer = (!who.computer.is_empty()).then(|| computer_field(&who.computer));
+    for part in computer.iter().chain(extras) {
+        line.push_str(SEPARATOR);
+        line.push_str(part);
     }
     if let Some(dir) = record.parent() {
         fs::create_dir_all(dir)?;
@@ -146,9 +164,19 @@ pub fn take(site: &Site, key: &str) -> io::Result<PathBuf> {
     Ok(own)
 }
 
-/// The record's action lines: `(action, name, revision)`; `unknown` for a line without a name.
+/// One action line of a record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    pub action: String,
+    /// [`UNKNOWN`] for a line without a name.
+    pub who: Actor,
+    /// Empty when the line names none.
+    pub revision: String,
+}
+
+/// The record's action lines, in its order.
 #[must_use]
-pub fn lines(file: &Path) -> Vec<(String, String, String)> {
+pub fn lines(file: &Path) -> Vec<Entry> {
     if !is_plain_file(file) {
         return Vec::new();
     }
@@ -160,26 +188,33 @@ pub fn lines(file: &Path) -> Vec<(String, String, String)> {
                 .strip_suffix('\r')
                 .unwrap_or(l)
                 .strip_prefix("- ")?
-                .split(" · ")
+                .split(SEPARATOR)
                 .collect();
             let action = (*f.first()?).to_owned();
             if !ACTIONS.contains(&action.as_str()) {
                 return None;
             }
             let is_rev = |s: &str| s.starts_with("revision ");
-            let name = if f.len() >= 4 && !is_rev(f[1]) && !is_rev(f[2]) {
-                f[1].to_owned()
+            let who = if f.len() >= 4 && !is_rev(f[1]) && !is_rev(f[2]) {
+                let computer = f
+                    .get(4)
+                    .and_then(|p| p.strip_prefix(COMPUTER)?.strip_prefix(' '));
+                Actor::new(f[1], computer.unwrap_or_default())
             } else {
-                "unknown".to_owned()
+                Actor::new(UNKNOWN, "")
             };
-            let rev = f
+            let revision = f
                 .iter()
                 .skip(1)
                 .filter_map(|p| p.strip_prefix("revision "))
                 .next_back()
                 .unwrap_or_default()
                 .to_owned();
-            Some((action, name, rev))
+            Some(Entry {
+                action,
+                who,
+                revision,
+            })
         })
         .collect()
 }

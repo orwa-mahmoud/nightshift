@@ -2,15 +2,15 @@ import { appendFile, cp, mkdir, readdir, readFile, readlink, writeFile } from "n
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { AUTH } from "../contracts/api.js";
+import { AUTH, ERROR_CODES } from "../contracts/api.js";
 import { type AppEvent, EVENT_TYPES } from "../contracts/events.js";
+import { SETTINGS_PATHS } from "../contracts/settings.js";
 import { DIFF_PROBLEMS, ITEM_STATES, SHIFT_ERROR_CODES, SHIFT_OUTCOMES } from "../contracts/shifts.js";
 import type { CommandOutput, ReceiptCommands, ReceiptDocument, ReviewResponse, ShiftActionReceipt, ShiftDetail, ShiftDiffResponse, ShiftsResponse } from "../contracts/shifts.js";
 import type { TimelineEvent, TimelineResponse } from "../contracts/timeline.js";
-import { nextEvent, nsChildEnv, nsExit, pluginRoot, projectIdOf, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { followed, nextEvent, nsChildEnv, nsExit, pluginRoot, projectIdOf, removeFolder, startServer, temporaryFolder, WATCH_START_MS, type RunningServer } from "./support/server.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
-const WATCH_START_MS = 300;
 
 const headers = (app: RunningServer): Record<string, string> => ({
   [AUTH.headerName]: app.key,
@@ -103,6 +103,18 @@ describe("runs over HTTP", () => {
     expect((await fetch(`${base}/receipts/01-drop-empty-log-lines-t1dy/review`, { method: "POST", headers: headers(server), body: JSON.stringify({ action: "applaud" }) })).status).toBe(400);
   });
 
+  it("names whoever reviews in the app as they set, with their computer", async () => {
+    root = await temporaryFolder("nightshift-reviewer-");
+    const project = join(root, "harbor");
+    await cp(harbor, project, { recursive: true });
+    const server = await startListed(root, project, { NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
+    app = server;
+    const named = await fetch(`${server.url}${SETTINGS_PATHS.person}`, { method: "PUT", headers: headers(server), body: JSON.stringify({ name: "Ada", computer: "laptop" }) });
+    expect(named.status).toBe(200);
+    const accepted = await fetch(`${server.url}/api/projects/${projectIdOf(project)}/shifts/tidy-logs/receipts/01-drop-empty-log-lines-t1dy/review`, { method: "POST", headers: headers(server), body: JSON.stringify({ action: "accept" }) });
+    expect(((await accepted.json()) as ReviewResponse).review).toMatchObject({ verdicts: [{ verdict: "accepted", by: "Ada", computer: "laptop" }] });
+  });
+
   it("lists what an item's host reported ran, and reads one command's output from its session on request", async () => {
     root = await temporaryFolder("nightshift-commands-");
     const project = join(root, "harbor");
@@ -187,7 +199,10 @@ describe("runs over HTTP", () => {
     expect(image.status).toBe(200);
     expect(image.headers.get("content-type")).toBe("image/svg+xml");
     expect(image.headers.get("content-security-policy")).toContain("default-src 'none'");
-    expect(await image.text()).toBe(await readFile(join(harbor, ".nightshift/shifts/tidy-logs/receipts/timeline.svg"), "utf8"));
+    // It is drawn in the time zone of the computer that serves it; the file is from another one.
+    const withoutClock = (svg: string) => svg.replace(/\b\d{2}:\d{2}\b/g, "");
+    const drawnBefore = await readFile(join(harbor, ".nightshift/shifts/tidy-logs/receipts/timeline.svg"), "utf8");
+    expect(withoutClock(await image.text())).toBe(withoutClock(drawnBefore));
     for (const refused of ["01-drop-empty-log-lines-t1dy.md", "..%2Frules.json", "%2E%2E/%2E%2E/rules.json", "missing.svg"]) {
       const response = await fetch(`${app.url}/api/projects/${projectId}/shifts/tidy-logs/images/${refused}`, { headers: headers(app) });
       expect(response.status, refused).toBe(404);
@@ -205,7 +220,7 @@ describe("runs over HTTP", () => {
       body: JSON.stringify({ text: " " }),
     });
     expect(empty.status).toBe(400);
-    expect(await empty.json()).toEqual({ error: SHIFT_ERROR_CODES.invalidAction });
+    expect(await empty.json()).toEqual({ error: SHIFT_ERROR_CODES.invalidAction, detail: "text takes words, and cannot be empty" });
   });
 
   it("explains a diff Git cannot read in plain words, and logs Git's own report", async () => {
@@ -312,8 +327,8 @@ describe("runs over HTTP", () => {
     await cp(harbor, project, { recursive: true });
     app = await startListed(root, project);
     const changed = ".nightshift/shifts/tidy-logs/runtime/shift-log.md";
+    await followed(app, join(project, changed), changed);
     const stream = await nextEvent(app, (event) => event.type === EVENT_TYPES.timeline);
-    await new Promise((resolve) => setTimeout(resolve, WATCH_START_MS));
     const line = "2026-12-01 22:45 (UTC+04:00) · watchman: revival returned — the night continues";
     await appendFile(join(project, changed), `\n${line}\n`);
     const event = await stream.event;
@@ -488,6 +503,23 @@ describe("run actions", () => {
       expect(response.status).toBe(409);
       expect(await response.json()).toEqual({ error: SHIFT_ERROR_CODES.pluginMissing });
       expect(await listing(right)).toEqual(before);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("names the plugin copy it found and cannot run, instead of saying none is installed", async () => {
+    const { root, right } = await copies();
+    const empty = join(root, "no-plugin-there");
+    const app = await startListed(root, right, { NIGHTSHIFT_PLUGIN_ROOT: empty });
+    try {
+      const response = await fetch(`${app.url}/api/projects/${projectIdOf(right)}/shifts/tidy-logs/stop`, {
+        method: "POST",
+        headers: headers(app),
+        body: "{}",
+      });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ error: ERROR_CODES.nsRefused, words: { key: "copyNoRuntime", values: { path: empty } } });
     } finally {
       await app.close();
     }

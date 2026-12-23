@@ -1,7 +1,11 @@
 //! The punch list: the contract above `## Items`, and the items below it, each a checkbox line with
 //! a label and, once Start has given it one, a permanent id in a trailing `<!-- id: … -->`.
 
+use std::fmt;
+
 use sha2::{Digest, Sha256};
+
+use crate::fits;
 
 /// Where an item stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,6 +33,17 @@ pub struct Item {
     pub state: ItemState,
     pub label: String,
     pub id: String,
+}
+
+/// The item as a list of items names it: its id, and its label cut to one short line. An item
+/// without an id goes by its label.
+impl fmt::Display for Item {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.id.is_empty() {
+            return f.write_str(&self.label);
+        }
+        f.write_str(&fits::titled(&self.id, &self.label))
+    }
 }
 
 fn is_space(c: char) -> bool {
@@ -285,6 +300,22 @@ pub fn item_ids(text: &str) -> Vec<String> {
         .map(item_id)
         .filter(|id| !id.is_empty())
         .collect()
+}
+
+/// That no item of the list has the id `said`, and the items it has.
+#[must_use]
+pub fn no_item(text: &str, said: &str) -> String {
+    let named = items(text).into_iter().filter(|i| !i.id.is_empty());
+    fits::ITEM.refusal(said, named)
+}
+
+/// That no open item of the list has the id `said`, and the open items it has.
+#[must_use]
+pub fn no_open_item(text: &str, said: &str) -> String {
+    let open = items(text)
+        .into_iter()
+        .filter(|i| i.state == ItemState::Open && !i.id.is_empty());
+    fits::OPEN_ITEM.refusal(said, open)
 }
 
 fn is_items_heading(line: &str) -> bool {
@@ -546,6 +577,13 @@ pub fn id_from_bytes(bytes: [u8; 4]) -> String {
     id
 }
 
+/// The id that `words` give, the same one every time they are read.
+#[must_use]
+pub fn id_from_words(words: &str) -> String {
+    let digest = Sha256::digest(words.as_bytes());
+    id_from_bytes([digest[0], digest[1], digest[2], digest[3]])
+}
+
 static TITLE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
     regex::Regex::new(r"^#\s+Punch\s+List\s*(—|–|-|:)\s*(.*\S)\s*$").expect("compiles")
 });
@@ -557,6 +595,17 @@ pub fn shift_name(text: &str) -> String {
     first_words(text)
         .and_then(|line| TITLE.captures(line))
         .map_or_default(|c| c[2].to_owned())
+}
+
+/// The shift's name from the list's title, or `otherwise` when the list names none.
+#[must_use]
+pub fn shift_name_or(text: &str, otherwise: &str) -> String {
+    let name = shift_name(text);
+    if name.is_empty() {
+        otherwise.to_owned()
+    } else {
+        name
+    }
 }
 
 /// The list under another title: its own title line replaced, or one put above a list with none.

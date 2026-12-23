@@ -1,5 +1,7 @@
 import type { HealthFinding, ProjectHealth } from "@contracts/health";
+import { leftToRight } from "@core/direction";
 import { HEALTH_AREAS, HEALTH_LEVELS, HEALTH_STATES, REPAIR_OUTCOMES, type RepairResponse } from "@contracts/health";
+import { LINE_SIDES } from "@contracts/templates";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -63,6 +65,14 @@ const serve = (repair: RepairResponse = { done: true, outcome: REPAIR_OUTCOMES.d
   return sent;
 };
 
+/** Opens what is about the computer and gives its first finding. */
+const computerFinding = async () => {
+  fireEvent.click(await screen.findByRole("button", { name: /Agents on this computer/ }));
+  const row = screen.getAllByTestId("health-finding").find((each) => each.getAttribute("data-area") === "hooks");
+  if (row === undefined) throw new Error("the finding about the computer is missing");
+  return within(row);
+};
+
 describe("the Health page", () => {
   afterEach(() => {
     cleanup();
@@ -105,6 +115,25 @@ describe("the Health page", () => {
     expect(screen.getByText("Not installed: cursor")).toBeInTheDocument();
   });
 
+  it("keeps every other project when one could not be asked for, and does not call everything fine", async () => {
+    stubFetch(({ url }) => {
+      if (url === "/api/projects") return Response.json({ listPath: "/list", projects: [HARBOR, LOST].map(({ projectId, name }) => ({ id: projectId, name, path: `/work/${name}`, state: "ready" })) });
+      if (url === "/api/projects/p1/health") return Response.json({ ...HARBOR, reports: [] });
+      if (url === "/api/projects/p3/health") return Response.json({ error: "invalid-request" }, { status: 400 });
+      if (url === "/api/agents") return Response.json(overviewOf([]));
+      if (url === "/api/updates") return Response.json(UP_TO_DATE);
+      return new Response(null, { status: 404 });
+    });
+    renderWithProviders(
+      <MemoryRouter>
+        <HealthPage />
+      </MemoryRouter>,
+    );
+    await waitFor(() => { expect(screen.getAllByTestId("health-project").map((line) => line.textContent)).toEqual(["lostCould not be read", "harborFine"]); });
+    expect(screen.getByRole("link", { name: "lost" })).toHaveAttribute("href", "/projects/p3?tab=health");
+    expect(screen.queryByTestId("health-calm")).toBeNull();
+  });
+
   it("runs a broken hook's fix from its button, shows the command it runs, and then the findings as they stand", async () => {
     const sent = serve();
     renderWithProviders(
@@ -112,17 +141,19 @@ describe("the Health page", () => {
         <HealthPanel projectId="p1" />
       </MemoryRouter>,
     );
-    const hook = within((await screen.findAllByTestId("health-finding"))[0] ?? document.body);
+    // The project's own findings stand first; what is about the computer waits in a fold.
+    expect((await screen.findAllByTestId("health-finding"))[0]).toHaveAttribute("data-level", "attention");
+    const hook = await computerFinding();
     expect(hook.getByText(/has no Nightshift plugin, so nothing guards/)).toBeInTheDocument();
     expect(hook.getByTestId("health-command")).toHaveTextContent("ns repair hooks --host claude");
     expect(sent).toEqual([]);
-    fireEvent.click(hook.getByRole("button", { name: "Fix it" }));
+    fireEvent.click(await hook.findByRole("button", { name: "Fix it" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/repairs", body: { fix: ["repair", "hooks", "--host", "claude"] } }]); });
     const done = await screen.findByTestId("health-repair");
     expect(done).toHaveAttribute("data-done", "true");
     expect(done).toHaveTextContent("ok hooks the plugin is installed for claude");
     // The fix cleared it: nothing is broken any more.
-    await waitFor(() => { expect(screen.getByTestId("health-counts")).toHaveTextContent("0 broken · 1 need attention · 3 work"); });
+    await waitFor(() => { expect(screen.getByTestId("health-counts")).toHaveTextContent("Broken: 0 · Need attention: 1 · Working: 2"); });
     expect(screen.getAllByTestId("health-finding").map((row) => row.getAttribute("data-level"))).toEqual(["attention"]);
   });
 
@@ -145,11 +176,43 @@ describe("the Health page", () => {
       </MemoryRouter>,
     );
     fireEvent.click(await screen.findByRole("button", { name: "Leave it" }));
-    expect(screen.queryByRole("button", { name: "File it with day" })).toBeNull();
+    expect(screen.queryByRole("button", { name: `File it with ${leftToRight("day")}` })).toBeNull();
     expect(sent).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Decide again" }));
-    fireEvent.click(screen.getByRole("button", { name: "File it with day" }));
+    fireEvent.click(screen.getByRole("button", { name: `File it with ${leftToRight("day")}` }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/repairs", body: { fix: choices[1]?.fix } }]); });
+  });
+
+  it("shows once, with the difference, a template of the project whose built-in version has changed", async () => {
+    const fix = ["templates", "--seen", "--setting", "archive.historyTemplatePath"];
+    const changed = finding({
+      level: HEALTH_LEVELS.attention,
+      area: HEALTH_AREAS.templates,
+      text: "history clean-up rules: the built-in version has changed",
+      words: { key: "templateChanged", values: { what: { key: "historyRules", values: {} }, path: "docs/history.md", version: "0.62.1" } },
+      fix,
+      difference: [{ side: LINE_SIDES.builtIn, text: "- every question;" }],
+    });
+    // The template is the project's, so each shift's report repeats it.
+    const health: ProjectHealth = { ...HARBOR, reports: ["night", "day"].map((shift) => ({ shift, findings: [changed] })) };
+    const sent: unknown[] = [];
+    stubFetch(({ method, url, body }) => {
+      if (method === "POST") {
+        sent.push(body);
+        return Response.json({ done: true, outcome: REPAIR_OUTCOMES.done, heldBy: null, said: "current", health });
+      }
+      return url === "/api/projects/p1/health" ? Response.json(health) : new Response(null, { status: 404 });
+    });
+    renderWithProviders(
+      <MemoryRouter>
+        <HealthPanel projectId="p1" />
+      </MemoryRouter>,
+    );
+    const row = within(await screen.findByTestId("health-finding"));
+    fireEvent.click(row.getByRole("button", { name: "How the two differ" }));
+    expect(row.getByText("- every question;")).toBeInTheDocument();
+    fireEvent.click(row.getByRole("button", { name: "I have compared them" }));
+    await waitFor(() => { expect(sent).toEqual([{ fix }]); });
   });
 
   it("says in the app's words that an open file kept a shift from the archive, and which program has it", async () => {
@@ -159,7 +222,7 @@ describe("the Health page", () => {
         <HealthPanel projectId="p1" />
       </MemoryRouter>,
     );
-    fireEvent.click(within((await screen.findAllByTestId("health-finding"))[0] ?? document.body).getByRole("button", { name: "Fix it" }));
+    fireEvent.click(await (await computerFinding()).findByRole("button", { name: "Fix it" }));
     const said = await screen.findByTestId("health-repair");
     expect(said).toHaveTextContent("is open in Word");
     expect(said).not.toHaveTextContent("held-by");
@@ -172,7 +235,7 @@ describe("the Health page", () => {
         <HealthPanel projectId="p1" />
       </MemoryRouter>,
     );
-    fireEvent.click(within((await screen.findAllByTestId("health-finding"))[0] ?? document.body).getByRole("button", { name: "Fix it" }));
+    fireEvent.click(await (await computerFinding()).findByRole("button", { name: "Fix it" }));
     const said = await screen.findByTestId("health-repair");
     expect(said).toHaveAttribute("data-done", "false");
     expect(said).toHaveTextContent("The fix would not run. What it said:refuse archive of night is not resumed: its shift is armed");

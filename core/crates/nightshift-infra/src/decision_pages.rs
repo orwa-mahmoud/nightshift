@@ -4,20 +4,18 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::decision::is_marker;
-use nightshift_domain::inbox::read;
+use nightshift_domain::inbox::{closed_up, read_lot, PAGE_HEAD};
+use nightshift_domain::old_list;
 
 use crate::archive;
 use crate::decisions::{store, StoreError};
-use crate::decisions_table::{paths, rows, Page, Rows, Table};
+use crate::decisions_table::{paths, rows, rows_of, sources, Page, Rows, Source, Table};
 use crate::labels::{Labels, PRIORITIES};
 use crate::lock::PidLock;
 use crate::revise::{revise, Revised, ATTEMPTS};
+use crate::shared_text::kept;
 use crate::site::Site;
-use crate::write;
-
-/// What a decisions page opens with.
-const HEAD: &str = "Answer a decision in its own file, or with `ns decide`.";
+use crate::{filed_shift, write};
 
 /// What happened to the parking lot's bullets.
 #[derive(Debug, Default)]
@@ -46,31 +44,19 @@ fn below_rule(text: &str) -> String {
         })
 }
 
-/// The parking lot's bullets as separate entries, each with its marker lines, and what else is
-/// below the rule.
+/// The parking lot's entries, each with its marker lines, and what else is below the rule.
 fn entries(text: &str) -> (Vec<String>, String) {
-    let inbox = read(&below_rule(text));
-    let (left, filed) = inbox.split("*", false);
-    let mut out: Vec<String> = Vec::new();
-    for line in filed.split_terminator('\n') {
-        let line = line.strip_suffix('\r').unwrap_or(line);
-        let starts = line.starts_with("- ") && !is_marker(line);
-        match out.last_mut() {
-            Some(entry) if !starts => {
-                entry.push('\n');
-                entry.push_str(line);
-            }
-            None if !starts => {}
-            _ => out.push(line.to_owned()),
-        }
-    }
-    (out, left)
+    let lot = read_lot(&below_rule(text));
+    let entries = lot.below().map(str::to_owned).collect();
+    (entries, lot.split("*", false).0)
 }
 
-/// The bullets below the parking lot's rule, each with its marker lines, as the lot files them.
+/// The entries below the parking lot's rule, each as a bullet with its marker lines.
 #[must_use]
 pub fn filed(text: &str) -> String {
-    read(&below_rule(text)).split("*", false).1
+    entries(text).0.iter().fold(String::new(), |out, entry| {
+        out + &nightshift_domain::inbox::as_bullet(entry) + "\n"
+    })
 }
 
 /// Write every bullet below the parking lot's rule as its own decision file. The caller holds the
@@ -95,24 +81,7 @@ pub fn import(site: &Site) -> Result<Import, String> {
             Err(StoreError::Failed(why)) => return Err(why),
         }
     }
-    let mut out = String::new();
-    let (mut gap, mut any) = (false, false);
-    for line in left.split_terminator('\n') {
-        if line.starts_with("(empty") {
-            continue;
-        }
-        if line.trim().is_empty() {
-            gap = true;
-            continue;
-        }
-        if gap && any {
-            out.push('\n');
-        }
-        gap = false;
-        any = true;
-        out.push_str(line);
-        out.push('\n');
-    }
+    let mut out = closed_up(&left);
     if !kept.is_empty() {
         if !left.is_empty() {
             out.push('\n');
@@ -165,13 +134,35 @@ fn table(columns: &[&str], rows: &Rows) -> String {
     )
 }
 
+/// The tables of a shift's own page, its decisions and then its notices, from its records
+/// `sources`; each has a blank line after it, and one with no rows is left out.
+pub(crate) fn tables(sources: &[Source], page: Page, priorities: &Labels) -> String {
+    let decisions = rows_of(sources, page, Table::Decisions, priorities);
+    let notices = rows_of(sources, page, Table::Notices, priorities);
+    let mut out = String::new();
+    if !decisions.lines.is_empty() {
+        out.push_str(&table(
+            &["Decision", "Status", "Item", "By", "Date"],
+            &decisions,
+        ));
+        out.push_str("\n\n");
+    }
+    if !notices.lines.is_empty() {
+        out.push_str("## Information\n\n");
+        out.push_str(&table(&["Notice", "During", "Date"], &notices));
+        out.push_str("\n\n");
+    }
+    out
+}
+
 /// The selected shift's parking lot as a table of its decisions and notices, after importing any
-/// bullet typed below the rule. Nothing when no shift is selected or there is nothing to show.
+/// bullet typed below the rule. Nothing when no shift is selected or there is nothing to show, or
+/// for a shift another clone started, whose pages are drawn there.
 ///
 /// # Errors
 /// The import or the page write failed.
 pub fn shift_page(site: &Site) -> Result<(), String> {
-    let (Some(_run), Some(lot), Some(dir)) = (
+    let (Some(run), Some(lot), Some(dir)) = (
         site.selected_shift(),
         site.path("parking-lot"),
         site.path("parked"),
@@ -180,6 +171,9 @@ pub fn shift_page(site: &Site) -> Result<(), String> {
     };
     let is_link = fs::symlink_metadata(&lot).is_ok_and(|m| m.file_type().is_symlink());
     if is_link || !(lot.is_file() || dir.is_dir()) {
+        return Ok(());
+    }
+    if crate::shifts::from_another_clone(site, &run) {
         return Ok(());
     }
     let lock = site.path("lock").ok_or("no lock path")?;
@@ -215,22 +209,9 @@ fn lot_page(site: &Site, lot: &Path, imported: &Import) -> String {
     let root = Path::new(root);
     let found = paths(root, &["receipts", "inbox/decisions"]);
     let priorities = Labels::of(Some(site), PRIORITIES);
-    let decisions = rows(root, &found, Page::Run, Table::Decisions, &priorities);
-    let notices = rows(root, &found, Page::Run, Table::Notices, &priorities);
     let mut page =
-        format!("# Parking lot\n\n{HEAD} A bullet below the line becomes a decision.\n\n");
-    if !decisions.lines.is_empty() {
-        page.push_str(&table(
-            &["Decision", "Status", "Item", "By", "Date"],
-            &decisions,
-        ));
-        page.push_str("\n\n");
-    }
-    if !notices.lines.is_empty() {
-        page.push_str("## Information\n\n");
-        page.push_str(&table(&["Notice", "During", "Date"], &notices));
-        page.push_str("\n\n");
-    }
+        format!("# Parking lot\n\n{PAGE_HEAD} A bullet below the line becomes a decision.\n\n");
+    page.push_str(&tables(&sources(root, &found), Page::Run, &priorities));
     page.push_str("---\n");
     if !imported.left.is_empty() {
         page.push('\n');
@@ -238,6 +219,33 @@ fn lot_page(site: &Site, lot: &Path, imported: &Import) -> String {
         page.push('\n');
     }
     opened(site, lot, &page)
+}
+
+/// The parking lot of the filed shift in `dir`, drawn again from its decisions as they now read. A
+/// list that is no page of its decisions stays as it is.
+///
+/// # Errors
+/// The page could not be read or written.
+pub fn filed_page(site: &Site, dir: &Path) -> Result<(), String> {
+    let lock = site.path("lock").ok_or("no lock path")?;
+    let _held = PidLock::acquire(&lock, 10).ok_or("the site lock is held")?;
+    let records = sources(dir, &paths(dir, &["receipts", "inbox/decisions"]));
+    let priorities = Labels::of(Some(site), PRIORITIES);
+    for list in filed_shift::lists(dir) {
+        let now =
+            fs::read_to_string(&list).map_err(|e| format!("reading {}: {e}", list.display()))?;
+        if !now.lines().any(|line| line.starts_with(PAGE_HEAD)) {
+            continue;
+        }
+        let page = if list.parent() == Some(dir) {
+            Page::Folder
+        } else {
+            Page::Run
+        };
+        let tables = tables(&records, page, &priorities);
+        put(&list, &old_list::page(&now, &[], &tables))?;
+    }
+    Ok(())
 }
 
 /// The shift's parking-lot page and the project's index of every decision, then the links of every
@@ -309,13 +317,13 @@ pub fn index_page(site: &Site) -> Result<(), String> {
     let Some(index) = index_file(site) else {
         return Ok(());
     };
-    let all = project_rows(site).ok_or("archive.root must name a directory inside .nightshift/")?;
+    let all = project_rows(site).ok_or_else(|| archive::root_outside(site))?;
     if all.lines.is_empty() {
         return Ok(());
     }
     let page = format!(
-        "# Decisions\n\n{HEAD}\n\n{}\n",
+        "# Decisions\n\n{PAGE_HEAD}\n\n{}\n",
         table(&["Decision", "Shift", "Status", "Item", "By", "Date"], &all)
     );
-    put(&index, &opened(site, &index, &page))
+    put(&index, &kept(site, &index, &opened(site, &index, &page)))
 }

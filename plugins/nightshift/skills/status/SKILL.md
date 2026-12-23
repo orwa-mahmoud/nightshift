@@ -30,8 +30,10 @@ every key). The working directory persists between calls, so never use a bare re
 
 `ns status` prints a `shift <name>` line per shift (its state, open item and deadline), then every fact of
 one: its items, parked decisions, snags, deadline, whether a watchman watches it, its branch and worktree,
-and a line for each agent with its role, its item, how far it is, what still waits to be merged, and why a
-worktree stays. With several shifts and none named it stops after the list: run
+what a shift at work uses of the computer, and a line for each agent with its role, its item, how far it is,
+what still waits to be merged, and why a worktree stays. `ns computer-use --shift <name>` adds the highest
+figures, of a finished shift too, and `--project-total` in place of `--shift <name>` gives the whole project
+and each of its shifts. With several shifts and none named it stops after the list: run
 `ns status --shift <name>` for the one the owner means, or for each that is at work. `ns doctor` adds the
 checks Status cannot make safely on its own, and every Warning about a path that is not a usable file.
 
@@ -61,6 +63,10 @@ path. The inspectors do not emit them; do not go looking.
 **Messages.** To ask or answer a shift at work, pipe the text to `ns send-message --shift <name>`; it
 prints the shift's messages file. The Coordinator replies there under `## Agent · <time>` after its next
 tool call; read and relay the reply on the owner's next turn.
+
+**Reviewing work.** When the owner comments on a finished item, accepts it or sends it back, record it in
+their name with `ns review` (`ns review --help` has the forms), never by editing the receipt. Sent back, it
+becomes an item of the next shift, of a plan, or of the shift at work.
 
 The project inventory (Doctor describes it) is a separate report the owner asks for by name.
 Status never prints it unasked — a table of packages is not a glance.

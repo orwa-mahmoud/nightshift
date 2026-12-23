@@ -65,13 +65,15 @@
     "save": "保存",
     "remove": "移除",
     "cancel": "取消",
-    "back": "返回"
+    "back": "返回",
+    "clearOf": "清除{{name}}"
   },
   "states": {
     "loading": "正在加载…",
     "empty": "这里还没有内容。",
     "noAccess": "你无权访问这里。",
-    "slow": "加载时间比平时长。"
+    "slow": "加载时间比平时长。",
+    "noMatch": "列表中没有匹配项。"
   },
   "dock": {
     "label": "主导航",
@@ -146,7 +148,7 @@
       },
       "project": {
         "name": "项目页面",
-        "body": "这里有项目的班次和回执、等待开始的计划、搁置给你的决定，以及目录和健康状况。一切都是项目里的 Markdown 文件：应用负责展示，只通过 Nightshift 自己的命令修改。"
+        "body": "这里有项目的班次和回执、等待开始的计划、搁置给你的决定，以及目录和健康状况。这些都保存在项目里的普通文件中，与你的工作放在一起。"
       },
       "assistant": {
         "name": "助手",
@@ -174,6 +176,23 @@
     "title": "{{action}}？",
     "irreversible": "此操作无法撤销。"
   },
+  "folders": {
+    "path": "文件夹",
+    "pathHint": "粘贴文件夹路径，或在下面选一个。",
+    "go": "打开",
+    "up": "上一级文件夹",
+    "home": "主目录",
+    "here": "添加此文件夹",
+    "pick": "添加",
+    "pickNamed": "添加 {{name}}",
+    "hasNightshift": "Nightshift",
+    "empty": "这里没有文件夹。",
+    "file": "文件",
+    "fileHint": "粘贴文件路径，或打开它所在的文件夹并在下方选择。",
+    "hereFile": "使用此路径",
+    "nothing": "此文件夹中没有内容。",
+    "unreadable": "Nightshift 无法打开这个文件夹。请确认它存在，并填写以 / 或 ~ 开头的完整路径。"
+  },
   "updates": {
     "ready": "更新",
     "screens": {
@@ -199,6 +218,79 @@
     "set": "设置优先级",
     "change": "优先级：{{name}}。更改",
     "none": "无优先级",
-    "noPriority": "无优先级"
+    "noPriority": "无优先级",
+    "noneYet": "还没有。请到目录中添加。"
+  },
+  "personAt": "{{name}} ({{computer}})",
+  "connection": {
+    "down": {
+      "title": "Nightshift 已停止",
+      "body": "用打开它时的方式重新启动即可。这个页面会等待，并自动继续。"
+    },
+    "signed-out": {
+      "title": "这个浏览器还没有登录",
+      "body": "Nightshift 每次启动都会在终端里显示一个新链接。在这个浏览器中打开它，这个页面就会自动继续。"
+    }
+  },
+  "difference": {
+    "label": "两个文件逐行对照",
+    "own": "仅在你的文件中",
+    "built-in": "仅在内置版本中"
+  },
+  "copyLine": {
+    "copy": "复制",
+    "copied": "已复制"
+  },
+  "computer": {
+    "measures": {
+      "memory": "内存",
+      "processor": "处理器",
+      "disk": "磁盘",
+      "agents": "工作中的智能体"
+    },
+    "cores_other": "{{amount}} 个核心",
+    "agents_other": "{{count}} 个智能体",
+    "has": "电脑共有 {{amount}}",
+    "unread": "无法读取",
+    "openSetting": "打开设置"
+  },
+  "unsaved": {
+    "title": "不保存就关闭？",
+    "body": "你在这里所做的更改尚未保存，将会丢失。",
+    "action": "不保存并关闭"
+  },
+  "reason": {
+    "watchNotRunning": "只有正在进行的班次才有看守，而这个班次没有在进行。",
+    "watchUnreadable": "无法读取项目的记录：{{error}}",
+    "watchTurnedOff": "看守已在项目设置中关闭：两次查看之间的分钟数设为 0。在那里改成别的数字，项目的班次就会重新有人看守。",
+    "watchNobodyWorks": "还没有智能体在这个班次上工作，所以没有可看守的对象。",
+    "watchNotCreated": "无法创建看守写入记录的文件夹 {{path}}：{{error}}",
+    "watchNotWritten": "无法写入看守的日志 {{path}}：{{error}}",
+    "watchNotStarted": "无法启动看守：{{error}}",
+    "watchExited": "看守在开始看守之前就退出了（退出状态 {{status}}）。",
+    "watchLate": "看守没有在 15 秒内开始看守，因此已被停止。",
+    "watchCoreMissing": "{{folder}} 中缺少 Nightshift 的程序。请安装或更新 Nightshift，然后重试。",
+    "watchLastLine": "{{why}}它最后写下的内容：“{{said}}”",
+    "watchQuoted": "无法启动它，给出的说明是：“{{said}}”",
+    "copyOutdated": "{{path}} 处的 Nightshift 版本是 {{version}}，而此应用需要 {{needed}} 或更高版本。请在那里更新 Nightshift，或用应用自带的核心启动。",
+    "copySkillsOnly": "{{path}} 中只有 Nightshift 的技能，没有背后的程序，因此既不能读取记录，也不能控制班次。请安装完整的插件。",
+    "copyNoRuntime": "{{path}} 中没有 Nightshift。请在那里安装或更新，然后重试。",
+    "copyNoCore": "{{path}} 处的 Nightshift 缺少适用于这台电脑的程序。请用这条命令安装：{{command}}",
+    "copyOfAnother": "{{agent}} 中没有安装 Nightshift，而 {{path}} 处的那份只适用于 {{owner}}。请在 {{agent}} 中安装 Nightshift，然后重试。",
+    "historyBusy": "此项目的记录正在被其他操作更改，所以没有做任何更改。请稍后重试。",
+    "historyArmed": "项目的班次正在运行，所以没有移除任何内容。请停止它，或等它结束，然后重试。",
+    "historyArmedShift": "班次 {{shift}} 正在运行，所以没有移除任何内容。请停止它，或等它结束，然后重试。",
+    "historyRulesUnread": "无法读取项目的设置文件，所以没有移除任何内容。此页面上的规则说明了问题所在。",
+    "historyNoArchive": "找不到项目的归档文件夹，无法记录移除操作。没有移除任何内容。",
+    "historyNotLogged": "无法写入移除日志。没有移除任何内容：{{why}}",
+    "historyRemovedNotLogged": "以下内容已移除，但无法写入移除日志：{{paths}}。原因：{{why}}",
+    "historyNotExported": "{{why}} 没有移除任何内容。",
+    "exportFolder": "文件夹 {{folder}} 无法存放导出文件。请换一个。原因：{{why}}",
+    "exportInside": "该文件夹在 {{records}}/ 中，导出文件可能会连同它保存的内容一起被移除。请选择它之外的文件夹。",
+    "exportNoArchive": "找不到项目的归档文件夹，无法记录这次导出。没有导出任何内容。",
+    "exportFailed": "导出没有完成，所以没有任何内容算作已导出：{{why}}",
+    "restoreNotAFile": "{{archive}} 不是导出生成的文件。请给出以 .tar.gz 结尾的文件的完整路径。",
+    "restoreMismatch": "{{archive}} 的内容与它自带的清单不符，所以没有恢复任何内容。请使用它的另一份副本。问题：{{why}}",
+    "restoreFailed": "恢复没有完成。已放回的文件会保留。原因：{{why}}"
   }
 }

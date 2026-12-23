@@ -17,14 +17,17 @@ mod asking;
 mod plan_changes;
 mod request;
 mod sequence;
+mod target;
 
-pub use asking::{ask, edits_of, idea_item, into_plan, missing_from, stance, Markers, STANCE_LINE};
+pub use asking::{
+    ask, ask_stance, edits_of, idea_item, into_plan, missing_from, stance, Markers, STANCE_LINE,
+};
 
 use request::stages_of;
 pub use request::Request;
 
 pub use plan_changes::{changes, move_item, ChangeKind, PlanChange, ABOVE_ITEMS};
-pub use sequence::{sequence, Sequence, Step, NO_DEPENDENCY};
+pub use sequence::{sequence, Sequence, Step, Unmet};
 
 /// One stage a proposal can go through. A workflow lists them in any order, any number of times.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -244,6 +247,14 @@ impl Proposal {
         }
         let said: BTreeSet<bool> = last.values().filter_map(|a| *a).collect();
         said.len() > 1
+    }
+
+    /// Puts it in `state`; one that is not set aside any more stands for itself again.
+    fn now(&mut self, state: State) {
+        self.state = state;
+        if state != State::SetAside {
+            self.combined_into = None;
+        }
     }
 }
 
@@ -513,9 +524,7 @@ impl Board {
             plan_revision: made.plan_revision.clone(),
             at: made.at.clone(),
         });
-        if p.state != State::Open {
-            p.state = State::Open;
-        }
+        p.now(State::Open);
         Ok(())
     }
 
@@ -534,7 +543,7 @@ impl Board {
                 p.title
             )));
         }
-        p.state = state;
+        p.now(state);
         Ok(())
     }
 
@@ -644,7 +653,7 @@ impl Board {
         let revision = p.latest().map_or(0, |r| r.number);
         p.stage = Some(stage);
         if p.state == State::Later {
-            p.state = State::Open;
+            p.now(State::Open);
         }
         p.routes.push(Route {
             stage,
@@ -714,7 +723,7 @@ impl Board {
     ) -> Result<(), Refusal> {
         let at = self.find(id)?;
         let p = &mut self.proposals[at];
-        p.state = State::Accepted;
+        p.now(State::Accepted);
         p.accepted_revision = Some(plan_revision.to_owned());
         p.item = item;
         self.revision += 1;
@@ -805,12 +814,13 @@ impl Proposal {
                 .map(|n| n.as_str().map(str::to_owned))
                 .collect()
         };
+        let state = State::of(&s("state")?)?;
         Some(Self {
             id: s("id")?,
             title: s("title")?,
             scope: Scope::of(&s("scope")?)?,
             target: s("target"),
-            state: State::of(&s("state")?)?,
+            state,
             stage: s("stage").as_deref().and_then(Stage::of),
             by: s("by")?,
             revisions: list("revisions")?
@@ -861,7 +871,8 @@ impl Proposal {
             position: usize::try_from(v.get("position")?.as_u64()?).ok()?,
             accepted_revision: s("acceptedRevision"),
             item: s("itemId"),
-            combined_into: s("combinedInto"),
+            // Only one set aside is part of another.
+            combined_into: s("combinedInto").filter(|_| state == State::SetAside),
         })
     }
 }
@@ -957,9 +968,9 @@ impl Board {
             "workflow": stage_keys(&self.workflow),
             "proposals": proposals,
             "sequence": {
-                "order": seq.order.iter().map(|s| json!({ "itemId": s.item, "title": s.title, "reason": s.reason })).collect::<Vec<_>>(),
+                "order": seq.order.iter().map(|s| json!({ "itemId": s.item, "number": s.number, "title": s.title, "after": s.after })).collect::<Vec<_>>(),
                 "cycles": seq.cycles,
-                "unmet": seq.unmet.iter().map(|(i, m)| json!({ "itemId": i, "missing": m })).collect::<Vec<_>>(),
+                "unmet": seq.unmet.iter().map(|u| json!({ "item": u.item, "waitsFor": u.waits_for, "later": u.later })).collect::<Vec<_>>(),
             },
             "approved": self.approved.as_ref().map(|a| json!({ "revision": a.revision, "by": a.by, "at": a.at })),
             "dispatched": self.dispatched.as_ref().map(|d| json!({
@@ -981,6 +992,21 @@ mod tests {
             replace: "=======".into(),
             end: ">>>>>>> replace".into(),
         }
+    }
+
+    /// The proposed order: each item by its id, with the numbers of those it waits for.
+    fn order_of(s: &Sequence) -> Vec<(&str, Vec<u64>)> {
+        s.order
+            .iter()
+            .map(|o| (o.item.as_str(), o.after.clone()))
+            .collect()
+    }
+
+    fn unmet_of(s: &Sequence) -> Vec<(u64, u64, bool)> {
+        s.unmet
+            .iter()
+            .map(|u| (u.item, u.waits_for, u.later))
+            .collect()
     }
 
     fn made(id: &str) -> Made {
@@ -1028,6 +1054,49 @@ mod tests {
         )
         .unwrap_err()
         .contains("boardRevision"));
+    }
+
+    #[test]
+    fn a_proposal_about_a_section_names_a_part_the_plan_has() {
+        let about = |scope: Scope, target: Option<&str>| {
+            Change::Add {
+                title: "Care".into(),
+                text: "x".into(),
+                scope,
+                target: target.map(str::to_owned),
+            }
+            .on_plan(PLAN)
+            .map(|change| {
+                let Change::Add { target, .. } = change else {
+                    panic!("a proposal is still added")
+                };
+                target
+            })
+        };
+        for (named, part) in [
+            ("Shift contract", "Shift contract"),
+            ("## shift contract", "Shift contract"),
+            ("bb22", "bb22"),
+            ("2", "bb22"),
+        ] {
+            assert_eq!(
+                about(Scope::Section, Some(named)),
+                Ok(Some(part.to_owned())),
+                "{named}"
+            );
+        }
+        assert_eq!(about(Scope::Idea, None), Ok(None));
+        for (scope, wrong) in [
+            (Scope::Section, Some("Shift contrat")),
+            (Scope::Section, None),
+            (Scope::Idea, Some("cc33")),
+        ] {
+            let why = about(scope, wrong).expect_err("the plan has no such part");
+            assert!(
+                why.contains("Shift contract") && why.contains("aa11 (1. Keep the heading.)"),
+                "the refusal lists what the plan has: {why}"
+            );
+        }
     }
 
     #[test]
@@ -1156,32 +1225,22 @@ mod tests {
     fn the_sequence_honours_after_lines_and_names_cycles_and_unmet_ones_without_rewriting() {
         let plan = "# Punch List — n\n\n## Items\n\n- [ ] **1. A.** <!-- id: a111 -->\n  - After item 3.\n- [ ] **2. B.** <!-- id: b222 -->\n- [ ] **3. C.** <!-- id: c333 -->\n- [x] **4. D.** <!-- id: d444 -->\n- [ ] **5. E.** <!-- id: e555 -->\n  - After items 6 and 7.\n- [ ] **6. F.** <!-- id: f666 -->\n  - After item 5.\n- [ ] **7. G.** <!-- id: g777 -->\n  - After items 4 and 9.\n";
         let s = sequence(plan);
-        let order: Vec<(&str, &str)> = s
-            .order
-            .iter()
-            .map(|o| (o.item.as_str(), o.reason.as_str()))
-            .collect();
+        // Item 7 also names item 4, which is done and holds nobody up.
         assert_eq!(
-            order,
+            order_of(&s),
             [
-                ("b222", NO_DEPENDENCY),
-                ("c333", NO_DEPENDENCY),
-                ("a111", "after item 3"),
-                ("g777", "after item 4"),
-                ("e555", "in a cycle: items 5 and 6"),
-                ("f666", "in a cycle: items 5 and 6"),
+                ("b222", vec![]),
+                ("c333", vec![]),
+                ("a111", vec![3]),
+                ("g777", vec![]),
+                ("e555", vec![6, 7]),
+                ("f666", vec![5]),
             ]
         );
-        assert_eq!(s.cycles, [vec!["e555".to_owned(), "f666".to_owned()]]);
-        // Each names an open item written after it, or one the plan does not hold.
-        let unmet: Vec<(&str, &str)> = s
-            .unmet
-            .iter()
-            .map(|(i, m)| (i.as_str(), m.as_str()))
-            .collect();
+        assert_eq!(s.cycles, [vec![5, 6]]);
         assert_eq!(
-            unmet,
-            [("a111", "3"), ("e555", "6"), ("e555", "7"), ("g777", "9")]
+            unmet_of(&s),
+            [(1, 3, true), (5, 6, true), (5, 7, true), (7, 9, false)]
         );
     }
 
@@ -1192,19 +1251,10 @@ mod tests {
         let moved = move_item(plan, "b222", 0).expect("moved");
         assert_eq!(moved, "# Punch List — n\n\n## Items\n\n- [ ] **2. Build.** <!-- id: b222 -->\n  - After item 1.\n\n- [ ] **1. Fetch.** <!-- id: f111 -->\n  - Worker: codex\n\n- [x] **3. Done.** <!-- id: d333 -->\n\n- [ ] **4. Ship.** <!-- id: s444 -->\n  - After item 2.\n\n## Notes\n\nkept\n");
         let s = sequence(&moved);
-        assert_eq!(s.unmet, [("b222".to_owned(), "1".to_owned())]);
-        let order: Vec<(&str, &str)> = s
-            .order
-            .iter()
-            .map(|o| (o.item.as_str(), o.reason.as_str()))
-            .collect();
+        assert_eq!(unmet_of(&s), [(2, 1, true)]);
         assert_eq!(
-            order,
-            [
-                ("f111", NO_DEPENDENCY),
-                ("b222", "after item 1"),
-                ("s444", "after item 2")
-            ]
+            order_of(&s),
+            [("f111", vec![]), ("b222", vec![1]), ("s444", vec![2])]
         );
         let last = move_item(plan, "f111", 2).expect("moved last");
         assert_eq!(
@@ -1218,6 +1268,68 @@ mod tests {
         assert!(move_item(plan, "b222", 3)
             .unwrap_err()
             .contains("past them"));
+    }
+
+    #[test]
+    fn an_item_called_by_its_place_is_still_waited_for_once_it_moves() {
+        let plan = "# Punch List — n\n\n## Items\n\n- [ ] **Fetch.** <!-- id: f111 -->\n\n- [ ] **Build.** <!-- id: b222 -->\n\n- [ ] **Unnamed.**\n\n- [ ] **Also unnamed.**\n\n- [ ] **Ship.** <!-- id: s333 -->\n  - After items 1 and 2.\n";
+        let moved = move_item(plan, "b222", 3).expect("moved");
+        assert_eq!(moved, "# Punch List — n\n\n## Items\n\n- [ ] **Fetch.** <!-- id: f111 -->\n\n- [ ] **Unnamed.**\n\n- [ ] **Also unnamed.**\n\n- [ ] **Build.** <!-- id: b222 -->\n\n- [ ] **Ship.** <!-- id: s333 -->\n  - After items 1 and 4.\n");
+    }
+
+    #[test]
+    fn an_item_without_an_id_is_moved_and_named_by_its_place() {
+        let plan = "# Punch List — n\n\n## Items\n\n- [ ] **Fetch.**\n\n- [ ] **Build.** <!-- id: b222 -->\n";
+        assert_eq!(
+            move_item(plan, "1", 1).expect("moved"),
+            "# Punch List — n\n\n## Items\n\n- [ ] **Build.** <!-- id: b222 -->\n\n- [ ] **Fetch.**\n"
+        );
+        let after = plan.replace("Fetch", "Fetch twice");
+        let got: Vec<(ChangeKind, Option<String>)> = changes(plan, &after)
+            .into_iter()
+            .map(|c| (c.kind, c.item))
+            .collect();
+        assert_eq!(got, [(ChangeKind::Edited, Some("1".into()))]);
+    }
+
+    #[test]
+    fn an_idea_joins_a_plan_whose_titles_carry_no_numbers_without_one() {
+        let plan = "# Punch List — n\n\n## Items\n\n- [ ] **Fetch.** <!-- id: f111 -->\n  - Verify: it is there.\n";
+        let mut board = Board::default();
+        add(&mut board, "a", Scope::Idea, "Write the guide.");
+        let next = into_plan(plan, board.proposal("a").unwrap(), "cc33", &markers());
+        assert_eq!(
+            next.expect("written"),
+            format!("{plan}\n- [ ] **Proposal a.** <!-- id: cc33 -->\n  - Write the guide.\n")
+        );
+    }
+
+    #[test]
+    fn a_combined_proposal_opened_again_stands_for_itself() {
+        let mut board = Board::default();
+        add(&mut board, "a", Scope::Idea, "one");
+        add(&mut board, "b", Scope::Idea, "two");
+        let ids = ["a".to_owned(), "b".to_owned()];
+        board
+            .combine(&ids, "Both", "one and two", &made("c"))
+            .expect("combined");
+        assert_eq!(
+            board.proposal("a").unwrap().combined_into.as_deref(),
+            Some("c")
+        );
+        board.set_state("a", State::Open).expect("opened again");
+        assert_eq!(board.proposal("a").unwrap().combined_into, None);
+        assert_eq!(
+            board.proposal("b").unwrap().combined_into.as_deref(),
+            Some("c")
+        );
+        // Kept open while still marked, it reads as standing for itself.
+        let mut kept = board.to_json();
+        kept["proposals"][1]["state"] = json!("open");
+        let read = Board::from_json(&kept).expect("it reads");
+        assert_eq!(read.proposal("b").unwrap().combined_into, None);
+        board.revise("b", "two again", &made("b")).expect("revised");
+        assert_eq!(board.proposal("b").unwrap().combined_into, None);
     }
 
     #[test]

@@ -8,10 +8,9 @@ impl Councils {
     /// # Errors
     /// No such council, or a seat that cannot hold a conversation.
     pub fn join(&self, id: &str, joining: &Joining) -> Result<String, CouncilError> {
-        let (project_id, taken) = self.with_council(id, |l| {
-            Ok((l.council.project_id.clone(), l.council.members.clone()))
-        })?;
-        let m = self.member(&project_id, joining, &taken)?;
+        let council = self.with_council(id, |l| Ok(l.council.clone()))?;
+        let plan = self.title(&council);
+        let m = self.member(&council.project_id, &plan, joining, &council.members)?;
         let pid = m.p.id.clone();
         self.with_council(id, |l| {
             l.council.members.push(m);
@@ -26,7 +25,8 @@ impl Councils {
         Ok(pid)
     }
 
-    /// A participant leaves; what it said stays in the council's record.
+    /// A participant leaves; what it said stays in the council's record, and a role only it had goes
+    /// to whom the settings give it by default.
     ///
     /// # Errors
     /// No such council or participant.
@@ -39,7 +39,9 @@ impl Councils {
                 .find(|m| m.p.id == participant && !m.p.left)
                 .ok_or_else(|| CouncilError::Unknown(participant.to_owned()))?;
             m.p.left = true;
-            Ok(m.session.clone())
+            let (gone, session) = (m.p.clone(), m.session.clone());
+            l.council.settings = l.council.settings.clone().without(&gone);
+            Ok(session)
         })?;
         self.record(
             id,
@@ -68,7 +70,7 @@ impl Councils {
             Some(None) => Some(None),
             Some(Some(c)) => Some(Some(self.bound(c)?)),
         };
-        let session = self.with_council(id, |l| {
+        let (council, session) = self.with_council(id, |l| {
             if let Some(label) = &change.label {
                 label_free(&l.council.members, participant, label)?;
             }
@@ -79,8 +81,13 @@ impl Councils {
                 .find(|m| m.p.id == participant)
                 .ok_or_else(|| CouncilError::Unknown(participant.to_owned()))?;
             m.rename(change, character.as_ref());
-            Ok(m.session.clone())
+            let session = m.session.clone();
+            Ok((l.council.clone(), session))
         })?;
+        if change.label.is_some() {
+            let label = council.label(participant);
+            self.name_conversation(&session, &self.title(&council), &label)?;
+        }
         if let Some(bound) = character {
             self.chat
                 .choose_character(&session, bound.map(|b| b.id))

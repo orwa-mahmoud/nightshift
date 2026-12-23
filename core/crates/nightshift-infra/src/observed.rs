@@ -6,28 +6,26 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::events::Kind;
+use nightshift_domain::hardhat_text::only_reads;
+use nightshift_domain::layout::WORKTREES_FOLDER;
 use nightshift_domain::morning_read::gate_commands;
 use nightshift_domain::observed::{self, Observation, Reported};
+use nightshift_domain::shared_text::labels;
 use nightshift_domain::shift_choices::RAN_GATES;
 use serde_json::Value;
 
 use crate::hook_io::field;
 use crate::hosts;
+use crate::shared_text::Shared;
 use crate::site::Site;
-
-/// The folder a shift's worktrees sit in, below a workspace's records.
-const WORKTREES: &str = "worktrees";
 
 /// Where a command ran, relative to the work it belongs to: below the shift's worktree when it
 /// ran in one, else below the workspace; empty at the root, and the folder's own name for one
 /// outside both, so no path of the person's computer is kept.
 fn scope(site: &Site, cwd: &str) -> String {
     let cwd = Path::new(cwd);
-    let records = site
-        .workspace()
-        .join(nightshift_domain::layout::STATE_FOLDER);
     let inside = cwd
-        .strip_prefix(records.join(WORKTREES))
+        .strip_prefix(site.state().root().join(WORKTREES_FOLDER))
         .ok()
         .map(|below| below.components().skip(1).collect::<std::path::PathBuf>())
         .or_else(|| {
@@ -73,6 +71,19 @@ pub fn record(site: &Site, host: &str, session: &str, payload: &str) {
         output: &output,
         exit: of("IN_EXIT").parse().ok().or(exit_inside),
     });
+    // The whole command is known only here: what is kept to show is its first line.
+    let listed = gate_commands(&crate::punch_file::text(site));
+    // A shared list names a gate's paths as shared records do.
+    let placed = if listed.is_empty() {
+        String::new()
+    } else {
+        Shared::of(site).paths(&command)
+    };
+    let gates: Vec<Value> = listed
+        .into_iter()
+        .filter(|gate| command.contains(gate.as_str()) || placed.contains(gate.as_str()))
+        .map(Value::from)
+        .collect();
     let call = of("IN_CALL");
     let seen = Observation {
         at: crate::clock::epoch_now(),
@@ -86,15 +97,10 @@ pub fn record(site: &Site, host: &str, session: &str, payload: &str) {
         session: session.to_owned(),
         failed_tests: observed::failed_tests(&output),
         bytes: output.len() as u64,
+        looks: gates.is_empty() && only_reads(&command),
     };
     let item = crate::usage::active(site).unwrap_or_default();
     let mut data = seen.data();
-    // The whole command is known only here: what is kept to show is its first line.
-    let gates: Vec<Value> = gate_commands(&crate::punch_file::text(site))
-        .into_iter()
-        .filter(|gate| command.contains(gate.as_str()))
-        .map(Value::from)
-        .collect();
     if !gates.is_empty() {
         data.insert(RAN_GATES.to_owned(), gates.into());
     }
@@ -211,14 +217,56 @@ pub fn remember_transcript(session: &str, transcript: &str) {
     }
 }
 
-/// Where the session's transcript was last seen; `None` when it was never remembered.
+/// Whether the transcript of the session with the id `session` is remembered.
 #[must_use]
-pub fn transcript_of(session: &str) -> Option<PathBuf> {
+pub fn remembered(session: &str) -> bool {
+    named(session) && transcripts().is_some_and(|dir| dir.join(session).is_file())
+}
+
+/// The remembered session that `session` is the id or the label of, and where its transcript was
+/// last seen; `None` for one never remembered, and for a label two sessions have.
+#[must_use]
+pub fn transcript_named(session: &str) -> Option<(String, PathBuf)> {
     if !named(session) {
         return None;
     }
-    let held = fs::read_to_string(transcripts()?.join(session)).ok()?;
-    Some(PathBuf::from(held.trim_end())).filter(|p| !p.as_os_str().is_empty())
+    let dir = transcripts()?;
+    let id = if remembered(session) {
+        session.to_owned()
+    } else {
+        let mut alike = fs::read_dir(&dir)
+            .ok()?
+            .filter_map(|e| Some(e.ok()?.file_name().to_string_lossy().into_owned()))
+            .filter(|id| labels(session, id));
+        alike.next().filter(|_| alike.next().is_none())?
+    };
+    let held = fs::read_to_string(dir.join(&id)).ok()?;
+    let transcript = PathBuf::from(held.trim_end());
+    (!transcript.as_os_str().is_empty()).then_some((id, transcript))
+}
+
+/// Where the transcript of `session`, by its id or its label, was last seen; `None` when it was
+/// never remembered.
+#[must_use]
+pub fn transcript_of(session: &str) -> Option<PathBuf> {
+    transcript_named(session).map(|(_, transcript)| transcript)
+}
+
+/// The text of the receipt at `receipt` to hold what was `seen` against. Where Git shares it, both
+/// are told as a shared record tells them.
+#[must_use]
+pub fn beside(site: &Site, receipt: &Path, text: &str, seen: &mut [Observation]) -> String {
+    let Some(mut shared) = Shared::at(site, receipt) else {
+        return text.to_owned();
+    };
+    for one in seen {
+        one.shown = shared.text(&one.shown);
+        one.result = shared.text(&one.result);
+        for name in one.failed_tests.iter_mut().flatten() {
+            *name = shared.text(name);
+        }
+    }
+    shared.text(text)
 }
 
 /// Draw the item's observed commands at the foot of its receipt, in place of the section it had.
@@ -231,16 +279,18 @@ pub fn redraw(site: &Site, receipt: &Path, label: &str) -> std::io::Result<()> {
         return Ok(());
     }
     let text = fs::read_to_string(receipt)?;
-    let groups = observed::groups(&of_item(site, label));
-    let found = observed::discrepancies(&text, &groups);
-    let section = observed::section(&groups, &found, &|at| {
+    let mut seen = of_item(site, label);
+    let told = beside(site, receipt, &text, &mut seen);
+    let groups = observed::groups(&seen);
+    let found = observed::discrepancies(&told, &groups);
+    let section = observed::section(&told, &groups, &found, &|at| {
         crate::clock::local_time(at, crate::clock::Precision::Minute).unwrap_or_default()
     });
     let next = observed::redraw(&text, &section);
     if next == text {
         return Ok(());
     }
-    crate::write::replace(receipt, &next)
+    crate::receipt_files::rewrite_keeping_time(receipt, &next)
 }
 
 /// A part of what a command printed, fetched from the session it ran in.

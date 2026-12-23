@@ -39,7 +39,7 @@ export interface CouncilSettings {
   readonly context: CouncilContext;
   /** No participant sees another's first answer to a question before giving its own. */
   readonly independentFirst: boolean;
-  /** The order turns are taken in, by participant id; empty is the council's own order. */
+  /** The order turns are taken in, by participant id; empty is the council's own order. A change may name a participant by its label, everywhere one is named. */
   readonly turns: readonly string[];
   readonly pace: CouncilPace;
   readonly autonomy: CouncilAutonomy;
@@ -56,7 +56,7 @@ export interface CouncilSettings {
 /** A change to a council's settings: each part named is set, the rest stay. */
 export type CouncilSettingsChange = Partial<CouncilSettings>;
 
-/** Where a participant stands: waiting, answering, or out of the council. */
+/** Where a participant stands: waiting, answering, stopped at the council's budget, or out of the council. */
 export const PARTICIPANT_STATES = { idle: "idle", answering: "answering", stopped: "stopped", left: "left" } as const;
 export type ParticipantState = (typeof PARTICIPANT_STATES)[keyof typeof PARTICIPANT_STATES];
 
@@ -112,9 +112,11 @@ export interface ParticipantChange {
 export const COUNCIL_ENTRY_KINDS = {
   asked: "asked",
   answered: "answered",
+  unanswered: "unanswered",
   edited: "edited",
   verified: "verified",
   decided: "decided",
+  stopped: "stopped",
   joined: "joined",
   left: "left",
   usage: "usage",
@@ -125,10 +127,14 @@ export type CouncilEntry =
   | { readonly kind: "asked"; readonly question: number; readonly by: string; readonly action: CouncilAction; readonly to: readonly string[]; readonly text: string; readonly at: string }
   /** A participant's answer: given alone first, or after seeing the others'; `changed` says whether its position changed, when it said. */
   | { readonly kind: "answered"; readonly question: number; readonly participant: string; readonly independent: boolean; readonly changed: boolean | null; readonly text: string; readonly at: string }
+  /** A participant asked that gave no answer: its turn failed, or it could not be asked; `why` when that was said. */
+  | { readonly kind: "unanswered"; readonly participant: string; readonly why: string | null; readonly at: string }
   /** The plan edited from one revision to the next; `to` null when the edit was refused as made on an older revision. */
   | { readonly kind: "edited"; readonly participant: string; readonly from: string; readonly to: string | null; readonly at: string }
   | { readonly kind: "verified"; readonly participant: string; readonly revision: string; readonly text: string; readonly at: string }
   | { readonly kind: "decided"; readonly question: number; readonly by: string; readonly text: string; readonly at: string }
+  /** The round going on, stopped before everyone asked had answered. */
+  | { readonly kind: "stopped"; readonly by: string; readonly at: string }
   | { readonly kind: "joined"; readonly participant: string; readonly at: string }
   | { readonly kind: "left"; readonly participant: string; readonly at: string }
   /** A participant's usage reached the owner's warning, or its budget, which stops its turns. */

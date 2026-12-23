@@ -40,6 +40,6 @@ fn main() -> ExitCode {
     if let Some(code) = nightshift_application::run(&verb, &rest) {
         return ExitCode::from(code);
     }
-    eprintln!("ns: unknown verb: {verb}");
+    eprintln!("ns: {}", nightshift_application::no_command(&verb));
     ExitCode::from(2)
 }

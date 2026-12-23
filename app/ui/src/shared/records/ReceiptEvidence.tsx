@@ -2,7 +2,8 @@ import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Code, Group, SimpleGrid, Stack, Table, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import type { BlockContext } from "@shared/markdown/Blocks";
-import { Blocks, Inlines } from "@shared/markdown/Blocks";
+import { Blocks } from "@shared/markdown/Blocks";
+import { InlineRuns } from "@shared/markdown/InlineText";
 import type { Block } from "@shared/markdown/parse";
 import { plainText } from "@shared/markdown/parse";
 import { withKeys } from "@shared/ui/keys";
@@ -27,7 +28,7 @@ const FileEntry = ({ file, present }: Readonly<{ file: EvidenceFile; present: bo
     <Group gap="xs" wrap="nowrap" data-testid="evidence-file" data-present={present}>
       <Icon size={16} color={present ? "var(--mantine-color-dimmed)" : "var(--mantine-color-orange-6)"} style={{ flex: "none" }} />
       <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-        {file.label === "" ? file.path : file.label}
+        <bdi>{file.label === "" ? file.path : file.label}</bdi>
       </Text>
       <Code dir="ltr">{file.path}</Code>
       {!present && (
@@ -107,7 +108,7 @@ export const ReceiptEvidence = ({ blocks, context, projectId, shiftId, hasFile }
       {withKeys(evidence.unavailable, plainText).map(({ key, item: line }) => (
         <Alert key={key} color="orange" variant="light" icon={<IconFileOff size={16} />} data-testid="evidence-unavailable">
           <Text size="sm">
-            <Inlines inline={line} context={context} />
+            <InlineRuns inline={line} context={context} />
           </Text>
         </Alert>
       ))}

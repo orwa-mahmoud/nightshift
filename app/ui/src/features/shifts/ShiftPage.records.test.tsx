@@ -91,6 +91,9 @@ let held: Map<string, (response: Response) => void>;
 let timelineImage: number;
 let restored: boolean;
 
+/** What the watchman noted in the folder of each shift, by the path of its record. */
+const NOTED = { "The running one was revived": "shifts/export-notes/inbox/decisions/revived-aa01.md", "The filed one was revived": "archive/2026-11-18/shifts/export-notes/inbox/decisions/revived-aa02.md" };
+
 const answer = (url: string): Response | Promise<Response> => {
   asked.push(url);
   const [, projectId = "", shiftId = "", rest = ""] = /^\/api\/projects\/([^/]+)\/shifts\/([^/]+)(.*)$/.exec(url) ?? [];
@@ -99,7 +102,8 @@ const answer = (url: string): Response | Promise<Response> => {
   if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }, { id: "p2", name: "keel", path: "/work/keel", state: "ready" }] });
   if (url.endsWith("/decisions")) {
     const id = /projects\/([^/]+)\//.exec(url)?.[1] ?? "";
-    return json({ decisions: [{ id: `d${id}`, title: `Keep the name in ${id}`, kind: "decision", status: "open", state: "open", shift: "export-notes", item: "b2bb", by: "", created: "2026-11-18 07:05 (UTC+04:00)", answered: "", answeredAt: "", answer: "", archived: false, notice: false, text: "Keep it?\n\n**Default:** keep it.", path: "inbox/decisions/keep-dddd.md", receipt: null, ask: null, followUp: false, priority: null, tags: [] }] });
+    const question = { id: `d${id}`, title: `Keep the name in ${id}`, kind: "decision", status: "open", state: "open", shift: "export-notes", item: "b2bb", by: "", computer: "", created: "2026-11-18 07:05 (UTC+04:00)", answered: "", answeredAt: "", answer: "", archived: false, notice: false, text: "Keep it?\n\n**Default:** keep it.", path: "inbox/decisions/keep-dddd.md", receipt: null, ask: null, itemTitle: null, followUp: false, priority: null, tags: [] };
+    return json({ decisions: [question, ...Object.entries(NOTED).map(([title, path]) => ({ ...question, id: path.slice(-7, -3), title, path, kind: "notice", notice: true }))] });
   }
   if (shift === undefined) return json({ error: "not-found" }, 404);
   if (rest === "") {
@@ -167,11 +171,22 @@ describe("a shift's records, opened organised", () => {
     ]);
   });
 
+  it.each([
+    ["export-notes", "The running one was revived"],
+    ["2026-11-18~export-notes", "The filed one was revived"],
+  ])("shows on %s only what the watchman noted there, also when another shift had its name", async (shiftId, noted) => {
+    open(`/projects/p1/shifts/${shiftId}?section=decisions`);
+    const page = await pageOf(shiftId);
+    const notices = await within(page).findAllByTestId("decision-notice");
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toHaveTextContent(noted);
+  });
+
   it("moves through the shift's receipts in full view with the arrows and the keys, shows the place, and returns to the page on Escape", async () => {
     open("/projects/p1/shifts/export-notes?section=receipts");
     const page = await pageOf("export-notes");
     // Receipts read in item order, then the morning page, whatever order the files sort in.
-    expect(within(page).getAllByTestId("receipt-row").map((row) => row.textContent)).toEqual(["1. Write it for Harbor export.", "2. Check it for Harbor export.", "morning-2026-11-18-a11ce001"]);
+    expect(within(page).getAllByTestId("receipt-row").map((row) => row.textContent)).toEqual(["1. Write it for Harbor export.", "2. Check it for Harbor export.", "Morning report"]);
     await userEvent.click(within(within(page).getAllByTestId("receipt-row")[0] ?? page).getByRole("button", { name: "1. Write it for Harbor export." }));
     const full = await screen.findByTestId("record-full");
     expect(await within(full).findByText(/Written in p1 for export-notes: 01-write-it-a1aa\./)).toBeInTheDocument();
@@ -330,6 +345,7 @@ describe("a shift's records, opened organised", () => {
     open(`/projects/p1/shifts/${encodeURIComponent("2026-11-28-export-notes-shift-2~export-notes")}?section=receipts`);
     const page = await pageOf("2026-11-28-export-notes-shift-2~export-notes");
     expect(screen.getByText("Harbor export, filed again")).toBeInTheDocument();
+    expect(within(page).getByTestId("archived")).toBeInTheDocument();
     await userEvent.click(within(within(page).getAllByTestId("receipt-row")[0] ?? page).getByRole("button", { name: "1. Write it for Harbor export, filed again." }));
     expect(await screen.findByText(/Written in p1 for 2026-11-28-export-notes-shift-2~export-notes: 01-write-it-a1aa\./)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open the file" })).toHaveAttribute(

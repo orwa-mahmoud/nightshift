@@ -60,6 +60,13 @@ pub fn spelled(text: &str) -> String {
     DRIVE_PATH
         .replace_all(text, |c: &regex::Captures<'_>| {
             let found = c.get(0).expect("a match");
+            // The last letter of a word is no drive, unless it ends an escape such as `\n`.
+            let before = &text[..found.start()];
+            if before.ends_with(|c: char| c.is_ascii_alphanumeric())
+                && ![r"\n", r"\r", r"\t"].iter().any(|e| before.ends_with(e))
+            {
+                return found.as_str().to_owned();
+            }
             // The backslash of an escaped quote right after the path is not the path's.
             let quoted = text[found.end()..].starts_with('"')
                 && found
@@ -87,7 +94,8 @@ pub fn fixture_path(path: &Path) -> String {
 
 /// Files only the core writes and the recorded shell never did: each shift's event logs, its
 /// digests of the log lines it wrote, the work as a launch found it, the calls under way and the
-/// end of the last turn, the machine id their writers carry, the owner's messages kept while a shift is armed, and the person's own note of where a
+/// end of the last turn, what the shift uses of the computer, the machine id their writers carry,
+/// the owner's messages kept while a shift is armed, and the person's own note of where a
 /// session's transcript is. Their own tests check them; a shell comparison leaves them out.
 #[must_use]
 pub fn native_only(path: &Path) -> bool {
@@ -97,12 +105,14 @@ pub fn native_only(path: &Path) -> bool {
         && path
             == ".home/AppData/Local/Microsoft/Windows/PowerShell/StartupProfileData-NonInteractive")
         || path.contains("/runtime/events/")
+        || path.contains("/runtime/computer-use/")
         || path.ends_with("/runtime/.shift-log-own")
         || path.ends_with("/runtime/.worker-mark")
         || path.contains("/runtime/.open-calls/")
         || path.ends_with("/runtime/.turn-end")
         || path.contains("/runtime/owner-requests/")
         || path.ends_with(".config/nightshift/machine-id")
+        || path.ends_with(".config/nightshift/hooks-seen")
         || path.contains(".local/share/nightshift/sessions/")
 }
 
@@ -478,7 +488,9 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
 }
 
-fn run(mut command: Command, fixture: &Fixture, named: Option<&str>) -> (String, String, i32) {
+/// Run `command` in the fixture's project, for the shift `named`: its output, its errors and its
+/// exit code.
+pub fn run(mut command: Command, fixture: &Fixture, named: Option<&str>) -> (String, String, i32) {
     command
         .current_dir(&fixture.project)
         .env_remove("NIGHTSHIFT_SHIFT")
@@ -1069,6 +1081,25 @@ pub fn project_args(rest: &'static [&'static str]) -> impl Fn(&Path) -> Vec<Stri
         v.extend(rest.iter().map(|s| (*s).to_owned()));
         v
     }
+}
+
+/// The project's own profile, chosen for it, whose four picks are entries no catalog holds.
+pub fn profile_of_missing_entries(f: &Fixture) {
+    f.file(
+        "catalogs/profiles/night.md",
+        "# Night\n\nPlan item: gone-item\nPlan contract: gone-contract\nReceipt: gone-receipt\nMorning report: gone-report\n\n## When to use\n\nLong nights.\n",
+    );
+    f.file("rules.json", "{\"plan\": {\"profile\": \"night\"}}\n");
+}
+
+/// `ns verb args` in `fixture`: its output, its errors and its exit code.
+pub fn native(fixture: &Fixture, verb: &str, args: &[&str]) -> (String, String, i32) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .arg(verb)
+        .args(args)
+        .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root());
+    run(command, fixture, None)
 }
 
 /// The plugin folder of the repository, resolved.

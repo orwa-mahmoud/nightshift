@@ -7,7 +7,9 @@ use std::fmt::Write as _;
 mod links;
 mod whole;
 
+pub(crate) use links::{encoded, parts, relative_path, spelled, split_frag, written};
 pub use links::{Change, Links};
+pub(crate) use whole::{ends_before, slashed, starts_after};
 pub use whole::{ordered_homes, Whole};
 
 /// One record of a migration plan, one line each, tab separated.
@@ -45,6 +47,11 @@ pub enum Record {
     Release(String),
     /// A new file and the text it holds: an identity a plan's folder did not have yet.
     Write(String, String),
+    /// A new file for one decision a filed shift's list held, and the text it holds.
+    Decision(String, String),
+    /// A filed shift's list written again as the page that links to its decisions, each of which
+    /// has a file of its own.
+    Page(String),
     /// One line of a file written again, `(file, old line, new line)`: a Git ignore line, a field of
     /// an agent's record or a row of a competition's record that names an old path or role.
     Line(String, String, String),
@@ -85,6 +92,8 @@ impl Record {
             Self::Ignore(a, b) => f(&["ignore", a, b]),
             Self::Release(a) => f(&["release", a]),
             Self::Write(a, _) => f(&["write", a]),
+            Self::Decision(a, _) => f(&["decision", a]),
+            Self::Page(a) => f(&["page", a]),
             Self::Line(a, b, c) => f(&["line", a, b, c]),
             Self::Prune(a) => f(&["prune", a]),
             Self::Schema(a, b, c) => f(&["schema", a, b, c]),
@@ -100,109 +109,101 @@ impl Record {
     pub fn blocks(&self) -> bool {
         matches!(self, Self::Refuse(_) | Self::Conflict(..))
     }
+
+    /// Whether an apply writes, moves or removes something for the record.
+    fn changes(&self) -> bool {
+        !self.blocks()
+            && !matches!(
+                self,
+                Self::State(_)
+                    | Self::Leave(..)
+                    | Self::Stays(..)
+                    | Self::Unknown(_)
+                    | Self::Stray(_)
+                    | Self::Note(_)
+            )
+    }
+}
+
+/// The line an owner reads for `r`; `None` for a record of what is there.
+fn line(r: &Record) -> Option<String> {
+    Some(match r {
+        Record::State(_) => return None,
+        Record::Refuse(why) => format!("refuse    {why}"),
+        Record::Move(a, b) => format!("move      {a} -> {b}"),
+        Record::Sort(a, b) => format!("sort      {a} -> {b}"),
+        Record::Leave(a, b, how) if how == "same" => {
+            format!("leave     {a} (the same content is already at {b})")
+        }
+        Record::Leave(a, b, _) => format!("leave     {a}/ (empty; {b}/ is already there)"),
+        Record::Stays(a, b) => format!("stays     {a} ({b} is another file - keep one by hand, then run this again)"),
+        Record::Conflict(a, _, why) if !why.is_empty() => format!("conflict  {a} {why}"),
+        Record::Conflict(a, b, _) => {
+            format!("conflict  {a} and {b} are both there and differ - keep one by hand")
+        }
+        Record::Rename(a, b, c) => format!("rename    {a}: {b} -> {c}"),
+        Record::Drop(a, b, c) => {
+            format!("drop      {a}: {b} (the same value is already under {c})")
+        }
+        Record::Retire(a, b) => format!("retire    {a}: {b} (no version reads it)"),
+        Record::Link(a, b, c) | Record::Point(a, b, c) => format!("link      {a}: {b} -> {c}"),
+        Record::Path(a, b, c) => format!("path      {a}: {b} -> {c}"),
+        Record::Ignore(a, b) => format!("ignore    {a}: add {b}"),
+        Record::Release(a) => {
+            format!("ignore    {a}: remove the lines an unfinished apply added")
+        }
+        Record::Schema(a, _, c) => format!("schema    {a}: $schema -> {c}"),
+        Record::Write(a, _) => format!("write     {a} (new)"),
+        Record::Decision(a, _) => format!("decision  {a} (new)"),
+        Record::Page(a) => format!("page      {a} (written again: its decisions are in files of their own, and it links to them)"),
+        Record::Line(a, b, c) => format!("line      {a}: {b} -> {c}"),
+        Record::Prune(a) => format!("prune     {a}/ (left empty by the moves above)"),
+        Record::Unknown(a) => format!("unknown   {a} (no Nightshift file has this name; left in place)"),
+        Record::Stray(a) => format!("stray     {a} (an earlier Setup copied a template here and nothing reads it; left in place, safe to delete)"),
+        Record::Note(a) => format!("note      {a}"),
+        Record::Marker(a, b) => format!("marker    state-version {a} -> {b}"),
+    })
 }
 
 /// The plan as lines an owner reads, then the verdict: `apply` after the changes were made.
 #[must_use]
 pub fn render(plan: &[Record], apply: bool) -> String {
     let mut out = String::new();
-    let (mut n, mut stopped, mut stays) = (0, false, false);
-    for r in plan {
-        match r {
-            Record::State(_) => {}
-            Record::Refuse(why) => {
-                put!(out, "  refuse    {why}\n");
-                stopped = true;
-            }
-            Record::Move(a, b) => {
-                put!(out, "  move      {a} -> {b}\n");
-                n += 1;
-            }
-            Record::Sort(a, b) => {
-                put!(out, "  sort      {a} -> {b}\n");
-                n += 1;
-            }
-            Record::Leave(a, b, how) if how == "same" => {
-                put!(out, "  leave     {a} (the same content is already at {b})\n");
-            }
-            Record::Leave(a, b, _) => put!(out, "  leave     {a}/ (empty; {b}/ is already there)\n"),
-            Record::Stays(a, b) => {
-                put!(out, "  stays     {a} ({b} is another file - keep one by hand, then run this again)\n");
-                stays = true;
-            }
-            Record::Conflict(a, _, why) if !why.is_empty() => {
-                put!(out, "  conflict  {a} {why}\n");
-                stopped = true;
-            }
-            Record::Conflict(a, b, _) => {
-                put!(out, "  conflict  {a} and {b} are both there and differ - keep one by hand\n");
-                stopped = true;
-            }
-            Record::Rename(a, b, c) => {
-                put!(out, "  rename    {a}: {b} -> {c}\n");
-                n += 1;
-            }
-            Record::Drop(a, b, c) => {
-                put!(out, "  drop      {a}: {b} (the same value is already under {c})\n");
-                n += 1;
-            }
-            Record::Retire(a, b) => {
-                put!(out, "  retire    {a}: {b} (no version reads it)\n");
-                n += 1;
-            }
-            Record::Link(a, b, c) | Record::Point(a, b, c) => {
-                put!(out, "  link      {a}: {b} -> {c}\n");
-                n += 1;
-            }
-            Record::Path(a, b, c) => {
-                put!(out, "  path      {a}: {b} -> {c}\n");
-                n += 1;
-            }
-            Record::Ignore(a, b) => {
-                put!(out, "  ignore    {a}: add {b}\n");
-                n += 1;
-            }
-            Record::Release(a) => {
-                put!(out, "  ignore    {a}: remove the lines an unfinished apply added\n");
-                n += 1;
-            }
-            Record::Schema(a, _, c) => {
-                put!(out, "  schema    {a}: $schema -> {c}\n");
-                n += 1;
-            }
-            Record::Write(a, _) => {
-                put!(out, "  write     {a} (new)\n");
-                n += 1;
-            }
-            Record::Line(a, b, c) => {
-                put!(out, "  line      {a}: {b} -> {c}\n");
-                n += 1;
-            }
-            Record::Prune(a) => {
-                put!(out, "  prune     {a}/ (left empty by the moves above)\n");
-                n += 1;
-            }
-            Record::Unknown(a) => put!(out, "  unknown   {a} (no Nightshift file has this name; left in place)\n"),
-            Record::Stray(a) => put!(out, "  stray     {a} (an earlier Setup copied a template here and nothing reads it; left in place, safe to delete)\n"),
-            Record::Note(a) => put!(out, "  note      {a}\n"),
-            Record::Marker(a, b) => {
-                put!(out, "  marker    state-version {a} -> {b}\n");
-                n += 1;
-            }
+    let told: Vec<String> = plan.iter().filter_map(line).collect();
+    // One page can hold the same link many times over.
+    for same in told.chunk_by(|a, b| a == b) {
+        match same {
+            [one] => put!(out, "  {one}\n"),
+            [first, ..] => put!(out, "  {first} ({} times)\n", same.len()),
+            [] => {}
         }
     }
-    out.push_str(if stopped {
-        "Refused - nothing was changed.\n"
-    } else if n == 0 && stays {
-        "Nothing was changed: every other file is where the current layout keeps it.\n"
-    } else if n == 0 {
-        "Every file is where the current layout keeps it; nothing to do.\n"
+    let changes = plan.iter().any(Record::changes);
+    let stays = plan.iter().any(|r| matches!(r, Record::Stays(..)));
+    let apart = but_pages(plan);
+    if plan.iter().any(Record::blocks) {
+        out.push_str("Refused - nothing was changed.\n");
+    } else if !changes && stays {
+        out.push_str(
+            "Nothing was changed: every other file is where the current layout keeps it.\n",
+        );
+    } else if !changes {
+        out.push_str("Every file is where the current layout keeps it; nothing to do.\n");
     } else if apply {
-        "Applied. No file was deleted or overwritten.\n"
+        put!(out, "Applied. No file was deleted or overwritten{apart}.\n");
     } else {
-        "Preview only - nothing was changed. Run it again with --apply to make these changes; no file is deleted or overwritten.\n"
-    });
+        put!(out, "Preview only - nothing was changed. Run it again with --apply to make these changes; no file is deleted or overwritten{apart}.\n");
+    }
     out
+}
+
+/// What the promise that no file is overwritten leaves out: the lists `plan` writes again.
+fn but_pages(plan: &[Record]) -> &'static str {
+    if plan.iter().any(|r| matches!(r, Record::Page(_))) {
+        ", apart from each list that becomes a page of links to its decisions"
+    } else {
+        ""
+    }
 }
 
 fn plural(n: usize, one: &str) -> String {
@@ -218,13 +219,24 @@ fn catalog_entries(count: usize) -> String {
     }
 }
 
-/// The move a plan makes, in one line for Doctor and Setup, ending with the command that previews
-/// it; `None` when the plan changes nothing.
+/// What a plan does, as Doctor and Setup offer it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Offer {
+    /// In one line, ending with the command that previews it.
+    pub text: String,
+    /// Whether all it does is give the decisions of filed shifts files of their own, so every file
+    /// is where the current layout keeps it.
+    pub only_decisions: bool,
+}
+
+/// The move a plan makes; `None` when the plan changes nothing.
 #[must_use]
-pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<String> {
+pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<Offer> {
     let (mut moves, mut other, mut marker) = (Vec::new(), String::new(), String::new());
+    // What goes without saying where there is none of it.
+    let some = |n: usize, said: String| if n > 0 { said } else { String::new() };
     let (mut settings, mut links, mut paths, mut sorted, mut n) = (0, 0, 0, 0, 0);
-    let (mut written, mut pruned) = (0, 0);
+    let (mut written, mut pruned, mut decisions, mut pages) = (0, 0, 0, 0);
     for r in plan {
         match r {
             Record::Move(a, b) => moves.push(format!("{a} -> {b}")),
@@ -235,6 +247,8 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<String> {
             Record::Path(..) => paths += 1,
             Record::Ignore(a, b) => put!(other, "; {a} leaves {b} out"),
             Record::Write(..) | Record::Line(..) | Record::Release(..) => written += 1,
+            Record::Decision(..) => decisions += 1,
+            Record::Page(..) => pages += 1,
             Record::Prune(..) => pruned += 1,
             Record::Schema(a, _, c) => put!(other, "; {a} $schema -> {c}"),
             Record::Marker(a, b) => marker = format!("; state-version {a} -> {b}"),
@@ -245,51 +259,65 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<String> {
     if n == 0 {
         return None;
     }
-    let mut out = format!("move the state files into layout {version}");
+    let only_decisions = n == decisions + pages;
+    let of_shifts = format!("the decisions of {}", plural(pages, "filed shift"));
+    let mut out = if only_decisions {
+        format!("give {of_shifts} files of their own")
+    } else {
+        format!("move the state files into layout {version}")
+    };
     if !moves.is_empty() {
         put!(out, ": {}", moves.join(", "));
     }
     out.push_str(&other);
-    if settings > 0 {
-        put!(out, "; {} removed", plural(settings, "retired setting"));
-    }
-    if links > 0 {
-        put!(
-            out,
-            "; {} written again so they still resolve",
-            plural(links, "link")
-        );
-    }
-    if paths > 0 {
-        put!(out, "; {} written again", plural(paths, "plain-text path"));
-    }
-    if written > 0 {
-        let what = if written == 1 {
-            "line or file"
-        } else {
-            "lines or files"
-        };
-        put!(out, "; {written} record {what} written");
-    }
-    if pruned > 0 {
-        put!(
-            out,
-            "; {} the moves leave empty removed",
-            plural(pruned, "folder")
-        );
-    }
-    if sorted > 0 {
-        put!(
-            out,
-            "; {} moved into the catalog's folders",
-            catalog_entries(sorted)
-        );
-    }
+    let holders = if written == 1 {
+        "line or file"
+    } else {
+        "lines or files"
+    };
+    let beside = if only_decisions { 0 } else { pages };
+    out.extend([
+        some(
+            settings,
+            format!("; {} removed", plural(settings, "retired setting")),
+        ),
+        some(
+            links,
+            format!(
+                "; {} written again so they still resolve",
+                plural(links, "link")
+            ),
+        ),
+        some(
+            paths,
+            format!("; {} written again", plural(paths, "plain-text path")),
+        ),
+        some(written, format!("; {written} record {holders} written")),
+        some(beside, format!("; {of_shifts} put into files of their own")),
+        some(
+            pruned,
+            format!(
+                "; {} the moves leave empty removed",
+                plural(pruned, "folder")
+            ),
+        ),
+        some(
+            sorted,
+            format!(
+                "; {} moved into the catalog's folders",
+                catalog_entries(sorted)
+            ),
+        ),
+    ]);
     put!(
         out,
-        "{marker}; no file is deleted or overwritten. Preview it with {command}, then run it again with --apply"
+        "{marker}; no file is deleted or overwritten{}. Preview it with {command}, then run it again with --apply",
+        but_pages(plan)
     );
-    Some(out)
+    Some(Offer {
+        text: out,
+        only_decisions,
+    })
 }
 
 /// A path relative to the state directory, from `path` written against `base`.

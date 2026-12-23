@@ -1,10 +1,16 @@
 import { Vector3 } from "three";
 import type { Desk } from "./desk";
-import { type Pose, POSES, type Robot } from "./robot";
+import { type Pose, POSES } from "./poses";
+import type { Robot } from "./robot";
+import { turnTo } from "./trail";
 
-const PACE = 5.2;
+/** How fast anything goes across the floor, in units a second. */
+export const PACE = 4.4;
 const TURN = 12;
 const ARRIVED = 0.05;
+/** How many seconds sitting down takes, and how fast somebody gets up off its seat. */
+const SITTING = 0.35;
+const RISING = 2.4;
 /** How far ahead of it a figure pushes its desk. */
 const AHEAD = 1.05;
 /** With more than this left to do, a figure hurries, and the more the faster. */
@@ -35,12 +41,12 @@ type Step =
   | { readonly kind: "wait"; readonly wait: Wait }
   | { readonly kind: "settle"; readonly spot: Spot };
 
-const turnTo = (from: number, to: number, share: number): number => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * share;
-
 /** What one figure has to do, one thing after another: walk, push its desk, take a paper, tick a box, sit down. */
 export class Errands {
   readonly #steps: Step[] = [];
   #spent = 0;
+  /** Where it began to sit down from. */
+  readonly #from = new Vector3();
 
   constructor(readonly robot: Robot) {}
 
@@ -72,18 +78,30 @@ export class Errands {
   }
 
   /** Drops everything and is at its place at once. */
-  jump(spot: Spot): void {
+  jump({ at, facing, holds, pose }: Spot): void {
     this.#steps.length = 0;
     this.#spent = 0;
-    this.#take(spot);
-    this.robot.pose(spot.pose, true);
+    this.robot.presence(1);
+    this.robot.group.position.copy(at);
+    this.robot.group.rotation.set(0, facing, 0, "XYZ");
+    this.robot.carry(holds);
+    this.robot.pose(pose, true);
   }
 
-  #take(spot: Spot): void {
-    this.robot.group.position.copy(spot.at);
-    this.robot.group.rotation.y = spot.facing;
-    this.robot.carry(spot.holds);
-    this.robot.pose(spot.pose);
+  /** Lets itself down on its seat and turns to what it does there; whoever sits there already only takes the pose. */
+  #sitDown({ at, facing, holds, pose }: Spot, time: number): number {
+    const { group } = this.robot;
+    if (this.#spent === 0) {
+      this.#from.copy(group.position);
+      this.robot.carry(holds);
+      this.robot.pose(pose);
+    }
+    const lasts = this.#from.distanceTo(at) < ARRIVED ? 0 : SITTING;
+    this.#spent += time;
+    const share = lasts === 0 ? 1 : Math.min(1, this.#spent / lasts);
+    group.position.lerpVectors(this.#from, at, share * (2 - share));
+    group.rotation.y = share === 1 ? facing : turnTo(group.rotation.y, facing, Math.min(1, TURN * time));
+    return share === 1 ? Math.max(this.#spent - lasts, Number.EPSILON) : 0;
   }
 
   #face(facing: number | null | undefined, time: number): void {
@@ -109,10 +127,7 @@ export class Errands {
   /** Spends time on a step; gives what is left once it is over, and nothing while it goes on. */
   #do(step: Step, time: number, hurry: number): number {
     const { group } = this.robot;
-    if (step.kind === "settle") {
-      this.#take(step.spot);
-      return time;
-    }
+    if (step.kind === "settle") return this.#sitDown(step.spot, time);
     if (step.kind === "act") {
       if (this.#spent === 0) this.robot.pose(step.pose);
       this.#face(step.facing, time);
@@ -122,7 +137,7 @@ export class Errands {
       return Math.max(this.#spent - step.seconds, Number.EPSILON);
     }
     if (step.kind === "wait") return this.#wait(step.wait, time);
-    group.position.y = 0;
+    const height = Math.max(0, group.position.y - RISING * time);
     this.robot.pose(step.desk === null ? POSES.walk : POSES.push);
     const way = new Vector3(step.to.x - group.position.x, 0, step.to.z - group.position.z);
     const far = way.length();
@@ -131,6 +146,7 @@ export class Errands {
     const reach = speed * time;
     if (far > reach) group.position.add(way.multiplyScalar(reach / far));
     else group.position.set(step.to.x, 0, step.to.z);
+    group.position.y = height;
     if (step.desk !== null) {
       const { y } = group.rotation;
       step.desk.push(group.position.x + Math.sin(y) * AHEAD, group.position.z + Math.cos(y) * AHEAD, y);

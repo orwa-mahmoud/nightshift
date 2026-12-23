@@ -19,6 +19,7 @@ const ASKED: Decision = {
   shift: "export-notes",
   item: "n2co",
   by: "",
+  computer: "",
   created: "2026-12-13 06:00 (UTC+04:00)",
   answered: "",
   answeredAt: "",
@@ -29,12 +30,12 @@ const ASKED: Decision = {
   path: "shifts/export-notes/inbox/decisions/keep-the-column-name-k7qm.md",
   receipt: null,
   ask: { until: UNTIL, onTimeout: "default", state: "shown" },
-  followUp: false, priority: null, tags: [],
+  itemTitle: null, followUp: false, priority: null, tags: [],
 };
 /** A decision parked by a shift that does not ask live. */
 const PARKED: Decision = { ...ASKED, id: "p0rk", title: "Rename the folder", ask: null };
 
-const PROJECTS: ProjectsResponse = { listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] };
+const PROJECTS: ProjectsResponse = { listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", records: ".nightshift", state: "ready" }] };
 
 interface Server {
   decisions: Decision[];
@@ -103,6 +104,9 @@ describe("a decision a shift asks about, live", () => {
     const server = serve([ASKED]);
     renderWithProviders(<LiveCards />);
     const card = await screen.findByTestId("live-card");
+    fireEvent.click(within(card).getByRole("button", { name: "Send answer" }));
+    expect(within(card).getByText("Write your answer.")).toBeInTheDocument();
+    expect(server.answers).toEqual([]);
     fireEvent.change(within(card).getByRole("textbox", { name: "Your answer, or a note" }), { target: { value: "Use the second one." } });
     fireEvent.click(within(card).getByRole("button", { name: "Send answer" }));
     await waitFor(() => { expect(within(card).getByTestId("card-answered")).toHaveTextContent("Answered by Ana · Use the second one."); });

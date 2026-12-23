@@ -1,7 +1,7 @@
 import { ACTION_KINDS } from "@contracts/catalog";
 import type { ShiftActionReceipt, ShiftDetail, ShiftLeaves, ShiftSummary } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Button, type ButtonProps, List, Stack, Text, Tooltip } from "@mantine/core";
+import { Button, type ButtonProps, List, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { parseInline, plainText } from "@shared/markdown/parse";
@@ -14,8 +14,11 @@ import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
+import { useRoleCounts } from "./AgentsAtWork";
 import { fileShift } from "./api";
-import { isArchivable, isAtWork, isPaused } from "./standing";
+import { type AtWork, headcount } from "./at-work";
+import { isArchivable, isPaused, isUnended, owesEvidence } from "@shared/shifts/standing";
+import { StopShift } from "./StopShift";
 
 /** The catalog action that archives the shift whose page is open. */
 export const ARCHIVE_KEY = "shift.archive";
@@ -44,6 +47,7 @@ const LeftOpen = ({ shifts }: Readonly<{ shifts: readonly ShiftSummary[] }>) => 
   const { t } = useTranslation(NAMESPACES.shifts);
   const many = shifts.length > 1;
   const open = leftOpen(shifts);
+  const lacking = shifts.reduce((sum, { evidenceMissing }) => sum + (evidenceMissing?.length ?? 0), 0);
   const lines = open === null ? [] : (["items", "decisions", "findings"] as const).filter((kind) => open[kind] > 0).map((kind) => ({ kind, number: open[kind] }));
   return (
     <Stack gap="xs" data-testid="archive-leaves">
@@ -59,7 +63,8 @@ const LeftOpen = ({ shifts }: Readonly<{ shifts: readonly ShiftSummary[] }>) => 
           </List>
         </>
       )}
-      {shifts.some(isPaused) && <Text size="sm">{t("archiving.after")}</Text>}
+      {lacking > 0 && <Text size="sm">{t("evidenceMissing.count", { number: lacking })}</Text>}
+      {shifts.some((shift) => isPaused(shift) || owesEvidence(shift)) && <Text size="sm">{t("archiving.after")}</Text>}
     </Stack>
   );
 };
@@ -80,38 +85,45 @@ export const ArchiveDialog = ({ opened, shifts, onClose, onConfirm }: Readonly<{
   );
 };
 
-/** The Archive button of one shift: it asks through `onArchive`, and for a shift at work it stays disabled and says why. Nothing for a shift that cannot be archived at all. */
+/** The Archive button of one shift, which asks through `onArchive`. Nothing for a shift that cannot be archived. */
 export const ArchiveButton = ({ shift, onArchive, ...button }: Readonly<Omit<ButtonProps, "children" | "onClick"> & { shift: ShiftSummary; onArchive: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const atWork = isAtWork(shift);
-  if (!atWork && !isArchivable(shift)) return null;
-  const press = (
+  if (!isArchivable(shift)) return null;
+  return (
     <Button
       variant="default"
       leftSection={<IconArchive size={16} />}
-      // Kept reachable while the shift is at work, so the reason can be read.
-      {...(atWork ? { "data-disabled": true, "aria-disabled": true } : {})}
       data-testid="archive-shift"
       {...button}
       onClick={(event) => {
         event.stopPropagation();
-        if (!atWork) onArchive();
+        onArchive();
       }}
     >
       {t("archiving.label")}
     </Button>
   );
-  return atWork ? <Tooltip label={t("archiving.atWork")}>{press}</Tooltip> : press;
 };
 
-/** The words key of what archiving the shift means where it stands. */
-const aboutKey = (shift: ShiftSummary) => {
-  if (isAtWork(shift)) return "archiving.atWork";
-  return isPaused(shift) ? "archiving.aboutPaused" : "archiving.aboutFinished";
+/** What a shift with no item left open waits for before it can be archived: that somebody ends it. It says who is still at work on it, and stops it right there. */
+const EndFirst = ({ projectId, shift, work }: Readonly<{ projectId: string; shift: ShiftDetail; work: AtWork }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const counts = useRoleCounts();
+  return (
+    <Section title={t("archiving.label")}>
+      <Stack gap="sm" data-testid="end-first">
+        <Text size="sm" c="dimmed">
+          {t("archiving.unended")}
+        </Text>
+        {headcount(work) > 0 && <Text size="sm">{t("archiving.stillAtWork", { agents: counts(work) })}</Text>}
+        <StopShift projectId={projectId} shift={shift} work={work} />
+      </Stack>
+    </Section>
+  );
 };
 
-/** Archiving the shift whose page is open: a finished one, or a paused one instead of going on with it, with what it leaves open said first; a shift at work shows why it waits. Nothing for any other shift. */
-export const ArchiveShift = ({ projectId, shift }: Readonly<{ projectId: string; shift: ShiftDetail }>) => {
+/** Archiving the shift whose page is open: a finished one, or a paused one instead of going on with it, with what it leaves open said first. One that nobody ended yet is stopped here first. Nothing for any other shift. */
+export const ArchiveShift = ({ projectId, shift, work }: Readonly<{ projectId: string; shift: ShiftDetail; /** Who works on it at this moment. */ work: AtWork }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -140,12 +152,13 @@ export const ArchiveShift = ({ projectId, shift }: Readonly<{ projectId: string;
     }),
     [projectId, shift.id, archivable, queryClient, navigate],
   );
-  if (!archivable && !isAtWork(shift)) return null;
+  if (isUnended(shift)) return <EndFirst projectId={projectId} shift={shift} work={work} />;
+  if (!archivable) return null;
   return (
     <Section title={t("archiving.label")}>
       <Stack gap="sm" data-testid="archive-section">
         <Text size="sm" c="dimmed">
-          {t(aboutKey(shift))}
+          {t(isPaused(shift) ? "archiving.aboutPaused" : "archiving.aboutFinished")}
         </Text>
         <ArchiveButton shift={shift} loading={busy !== null} onArchive={() => { setAsking(true); }} />
         {error !== null && <StateView state={{ kind: "failed", message: error }} />}

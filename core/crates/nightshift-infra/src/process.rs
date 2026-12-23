@@ -1,11 +1,13 @@
 //! The one place the core asks the system about processes and starts them: is a pid alive and
 //! still the process that was recorded, what runs under it, how to stop it, and how to start a
 //! program detached or run an owner's command. Every other module goes through these functions,
-//! so the platform split lives here alone: `ps`, `kill`, `lsof` and `sh` on Unix, CIM
-//! (`Win32_Process`), `taskkill` and PowerShell on Windows.
+//! so the platform split lives here alone: `ps`, `kill`, `lsof` and `sh` on Unix, the system's own
+//! process list, CIM (`Win32_Process`) for command lines, `taskkill` and PowerShell on Windows.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, LazyLock};
 
 /// What a liveness check found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,6 +36,10 @@ pub struct Row {
     pub parent: u32,
     /// CPU time used so far, in hundredths of a second, when the system reports it.
     pub cpu: Option<i64>,
+    /// Resident memory, in bytes, when the system reports it.
+    pub memory: Option<u64>,
+    /// How long ago it started, in seconds, when the system reports it.
+    pub age: Option<i64>,
     /// The program's name, without its folder or a Windows `.exe`.
     pub name: String,
 }
@@ -71,6 +77,10 @@ pub fn start_time(pid: &str) -> String {
     sys::start_time(pid)
 }
 
+/// Whether an agent's sandbox has process ids of its own on this system, so that a command inside is
+/// told that a process outside is gone. Elsewhere it is told that it may not ask.
+pub const SANDBOX_HAS_OWN_PIDS: bool = cfg!(target_os = "linux");
+
 /// Whether `pid` is alive and, when a start time was recorded and the system can answer, still
 /// the process that started then.
 #[must_use]
@@ -79,12 +89,82 @@ pub fn recorded(pid: &str, start: &str) -> Alive {
     if alive != Alive::Yes || start.is_empty() {
         return alive;
     }
-    let now = start_time(pid);
+    still(pid, start, &start_time(pid))
+}
+
+/// Whether the running `pid`, which began at `now`, is the process recorded as begun at `start`.
+fn still(pid: &str, start: &str, now: &str) -> Alive {
     if now.is_empty() || now == start || sys::start_time_here(pid) == start {
         Alive::Yes
     } else {
         Alive::No
     }
+}
+
+/// What one listing says of a process: what [`pid_alive`] answers of it, and its [`start_time`].
+type Listed = (Alive, String);
+/// Every process by its id; `None` where the system gives no such listing.
+type Listing = Option<HashMap<u32, Listed>>;
+
+/// Whether recorded processes still run, for an answer that asks about many: each asked of the
+/// system as the question comes up, or all of them answered from one listing.
+#[derive(Clone, Default)]
+pub struct Processes(Option<Arc<LazyLock<Listing>>>);
+
+impl Processes {
+    /// The processes as one listing has them, read at the first question. Where the system gives
+    /// none, or answers without a program being started, each is still asked about on its own.
+    #[must_use]
+    pub fn listed_once() -> Self {
+        Self(Some(Arc::new(LazyLock::new(sys::listing))))
+    }
+
+    /// Whether the answers come from one listing.
+    #[must_use]
+    pub fn are_listed(&self) -> bool {
+        self.0.is_some()
+    }
+
+    /// What the listing says of `pid`. One it does not name may have started since, so the system is
+    /// asked about it on its own.
+    fn found(&self, pid: &str) -> Option<&Listed> {
+        let pid: u32 = pid.parse().ok()?;
+        LazyLock::force(self.0.as_deref()?).as_ref()?.get(&pid)
+    }
+
+    /// As [`pid_alive`].
+    #[must_use]
+    pub fn alive(&self, pid: &str) -> Alive {
+        self.found(pid)
+            .map_or_else(|| pid_alive(pid), |(alive, _)| *alive)
+    }
+
+    /// As [`recorded`].
+    #[must_use]
+    pub fn recorded(&self, pid: &str, start: &str) -> Alive {
+        match self.found(pid) {
+            None => recorded(pid, start),
+            Some((Alive::Yes, now)) if !start.is_empty() => still(pid, start, now),
+            Some((alive, _)) => *alive,
+        }
+    }
+}
+
+/// Whether the sandbox this command runs in hides if the process recorded as `pid` still lives.
+#[must_use]
+pub fn hidden(pid: &str, start: &str) -> bool {
+    crate::hosts::sandbox().is_some()
+        && match recorded(pid, start) {
+            Alive::Unknown => true,
+            Alive::No => SANDBOX_HAS_OWN_PIDS,
+            Alive::Yes | Alive::Invalid => false,
+        }
+}
+
+/// Whether the process `pid` runs, or may run where this command cannot see it.
+#[must_use]
+pub fn may_run(pid: &str) -> bool {
+    matches!(pid_alive(pid), Alive::Yes | Alive::Unknown) || hidden(pid, "")
 }
 
 /// When a process started, in UNIX seconds, to the second or so; `None` when the system cannot say.
@@ -150,19 +230,21 @@ pub fn posix_shell(name: &str) -> std::path::PathBuf {
 /// UTC, round trip, to the microsecond.
 #[cfg(any(windows, test))]
 fn filetime_text(ticks: u64) -> String {
-    const TICKS_PER_SECOND: u64 = 10_000_000;
-    const UNIX_FROM_1601: i64 = 11_644_473_600;
-    let seconds = i64::try_from(ticks / TICKS_PER_SECOND).unwrap_or(i64::MAX) - UNIX_FROM_1601;
-    let micros = ticks % TICKS_PER_SECOND / 10;
-    chrono::DateTime::from_timestamp(seconds, 0).map_or_else(String::new, |at| {
+    let micros = ticks % FILETIME_SECOND / 10;
+    chrono::DateTime::from_timestamp(filetime_epoch(ticks), 0).map_or_else(String::new, |at| {
         format!("{}.{micros:06}0Z", at.format("%Y-%m-%dT%H:%M:%S"))
     })
 }
 
-/// The program a process runs, without its folder; `None` when the system cannot say.
-#[must_use]
-pub fn name(pid: &str) -> Option<String> {
-    numeric(pid).then(|| sys::name(pid)).flatten()
+/// One second in the ticks of a Windows file time.
+#[cfg(any(windows, test))]
+const FILETIME_SECOND: u64 = 10_000_000;
+
+/// A Windows file time in UNIX seconds.
+#[cfg(any(windows, test))]
+fn filetime_epoch(ticks: u64) -> i64 {
+    const UNIX_FROM_1601: i64 = 11_644_473_600;
+    i64::try_from(ticks / FILETIME_SECOND).unwrap_or(i64::MAX) - UNIX_FROM_1601
 }
 
 /// A process's parent id; `None` when the system cannot say.
@@ -234,10 +316,44 @@ pub fn named(name: &str) -> Option<Vec<String>> {
     sys::named(name)
 }
 
-/// Every process with its parent, CPU time and program; `None` when the table cannot be read.
+/// Every process with its parent, CPU time, memory, age and program; `None` when the table cannot
+/// be read.
 #[must_use]
 pub fn table() -> Option<Vec<Row>> {
     sys::table().filter(|rows| !rows.is_empty())
+}
+
+/// How much older than its parent a process can read: both ages are whole seconds.
+const AGE_SLACK: i64 = 1;
+
+/// Whether `child` was started by `parent`. Windows keeps the id of a parent that ended, and may
+/// give it to another program since: a process older than the one with that id is not its child.
+fn started_by(child: &Row, parent: &Row) -> bool {
+    child.parent == parent.pid
+        && child.pid != parent.pid
+        && child
+            .age
+            .zip(parent.age)
+            .is_none_or(|(child, parent)| child <= parent + AGE_SLACK)
+}
+
+/// The processes of `table` with the ids `roots`, each once, then every one below them.
+#[must_use]
+pub fn tree<'a>(table: &'a [Row], roots: &[u32]) -> Vec<&'a Row> {
+    let mut found: Vec<&Row> = table
+        .iter()
+        .filter(|row| roots.contains(&row.pid))
+        .collect();
+    let mut next = 0;
+    while let Some(parent) = found.get(next).copied() {
+        next += 1;
+        for row in table.iter().filter(|row| started_by(row, parent)) {
+            if !found.iter().any(|known| known.pid == row.pid) {
+                found.push(row);
+            }
+        }
+    }
+    found
 }
 
 /// Every process with its full command line; `None` when the table cannot be read.
@@ -251,16 +367,22 @@ pub fn commands() -> Option<Vec<(u32, String)>> {
 /// the system cannot say, or when none of them is named that.
 #[must_use]
 pub fn ancestor(wanted: &str, from: u32) -> Option<String> {
+    ancestor_named(&[wanted], from)
+}
+
+/// [`ancestor`], under any of the names `wanted`. The hook before every tool call climbs here, so
+/// it asks the way that is quickest on this system.
+#[must_use]
+pub fn ancestor_named(wanted: &[&str], from: u32) -> Option<String> {
     const CLIMB: usize = 6;
-    let mut pid = from.to_string();
+    let step = sys::climbing();
+    let mut pid = from;
     for _ in 0..CLIMB {
-        if !numeric(&pid) || pid.parse::<u64>().ok()? <= 1 {
-            return None;
+        let (parent, name) = step(pid).filter(|_| pid > 1)?;
+        if wanted.contains(&name.as_str()) {
+            return Some(pid.to_string());
         }
-        if name(&pid)? == wanted {
-            return Some(pid);
-        }
-        pid = parent(&pid)?;
+        pid = parent;
     }
     None
 }
@@ -637,7 +759,7 @@ pub fn centiseconds(raw: &str) -> Option<i64> {
 
 #[cfg(unix)]
 mod sys {
-    use super::{program, Alive, Inside, Row, Signal};
+    use super::{program, Alive, Inside, Listed, Listing, Row, Signal};
     use std::fmt::Write as _;
     use std::path::Path;
     use std::process::{Command, Stdio};
@@ -658,9 +780,11 @@ mod sys {
         })
     }
 
+    /// The answer is read from what `kill` says, so its language is fixed.
     pub fn alive(pid: &str) -> Alive {
         let Ok(out) = Command::new("kill")
             .args(["-0", pid])
+            .env("LC_ALL", "C")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .output()
@@ -690,6 +814,49 @@ mod sys {
         said(cmd)
     }
 
+    /// Every process, as [`alive`] and [`start_time`] tell each: one that ended and was not
+    /// collected runs nothing, and another user's may not be asked about.
+    pub fn listing() -> Listing {
+        let mut cmd = Command::new("ps");
+        cmd.args([
+            "-ax", "-o", "pid=", "-o", "uid=", "-o", "stat=", "-o", "lstart=",
+        ])
+        .env("LC_ALL", "C")
+        .env("TZ", "UTC0");
+        let out = quiet(cmd).filter(|out| out.status.success())?;
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        let rows: Vec<(u32, &str, &str, &str)> = text.lines().filter_map(listed).collect();
+        let (_, me, _, _) = *rows.iter().find(|(pid, ..)| *pid == std::process::id())?;
+        let told = |(pid, user, state, start): (u32, &str, &str, &str)| -> (u32, Listed) {
+            let alive = if state.starts_with('Z') {
+                Alive::No
+            } else if user == me || me == ROOT {
+                Alive::Yes
+            } else {
+                Alive::Unknown
+            };
+            (pid, (alive, start.to_owned()))
+        };
+        Some(rows.into_iter().map(told).collect())
+    }
+
+    /// The id of the user who may ask about every process.
+    const ROOT: &str = "0";
+
+    /// The id, the user, the state and the start in one line of [`listing`]. The start holds
+    /// spaces, and keeps them as [`start_time`] does.
+    fn listed(line: &str) -> Option<(u32, &str, &str, &str)> {
+        let (pid, rest) = first_word(line)?;
+        let (user, rest) = first_word(rest)?;
+        let (state, start) = first_word(rest)?;
+        Some((pid.parse().ok()?, user, state, start.trim()))
+    }
+
+    /// The first word of `text`, and what comes after it.
+    fn first_word(text: &str) -> Option<(&str, &str)> {
+        text.trim_start().split_once(char::is_whitespace)
+    }
+
     /// The start time as this process's own language and time zone write it, which is how an
     /// earlier version kept it.
     pub fn start_time_here(pid: &str) -> String {
@@ -705,10 +872,6 @@ mod sys {
     pub fn started(pid: &str) -> Option<i64> {
         let lived = super::centiseconds(&ps(pid, &["-o", "etime="])?)? / 100;
         Some(crate::clock::epoch_now() - lived)
-    }
-
-    pub fn name(pid: &str) -> Option<String> {
-        ps(pid, &["-o", "comm="]).map(|c| program(&c))
     }
 
     pub fn parent(pid: &str) -> Option<String> {
@@ -798,10 +961,21 @@ mod sys {
         )
     }
 
+    /// Tells the parent and the program of a process, one question for each: the whole table takes
+    /// as long as a dozen of them.
+    pub fn climbing() -> impl Fn(u32) -> Option<(u32, String)> {
+        |pid: u32| {
+            let said = ps(&pid.to_string(), &["-o", "ppid=", "-o", "comm="])?;
+            let (parent, name) = first_word(&said)?;
+            Some((parent.parse().ok()?, program(name.trim())))
+        }
+    }
+
     pub fn table() -> Option<Vec<Row>> {
         let mut cmd = Command::new("ps");
         cmd.args([
-            "-ax", "-o", "pid=", "-o", "ppid=", "-o", "time=", "-o", "comm=",
+            "-ax", "-o", "pid=", "-o", "ppid=", "-o", "time=", "-o", "rss=", "-o", "etime=", "-o",
+            "comm=",
         ]);
         let out = quiet(cmd)?;
         let text = String::from_utf8_lossy(&out.stdout).into_owned();
@@ -810,11 +984,14 @@ mod sys {
                 .filter_map(|line| {
                     let mut f = line.split_whitespace();
                     let (pid, parent, time) = (f.next()?, f.next()?, f.next()?);
+                    let (resident, elapsed) = (f.next()?, f.next()?);
                     let comm: Vec<&str> = f.collect();
                     Some(Row {
                         pid: pid.parse().ok()?,
                         parent: parent.parse().ok()?,
                         cpu: super::centiseconds(time),
+                        memory: resident.parse::<u64>().ok().map(|kib| kib * 1024),
+                        age: super::centiseconds(elapsed).map(|c| c / 100),
                         name: program(&comm.join(" ")),
                     })
                 })
@@ -983,9 +1160,8 @@ mod sys {
 
     const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    /// The fields one WMI row prints, tab separated: pid, parent, name, CPU in 100 ns units,
-    /// command line.
-    const ROW: &str = "ForEach-Object { \"{0}`t{1}`t{2}`t{3}`t{4}\" -f $_.ProcessId, $_.ParentProcessId, $_.Name, ($_.KernelModeTime + $_.UserModeTime), ($_.CommandLine -replace '[\\r\\n\\t]', ' ') }";
+    /// The fields one WMI row prints, tab separated: pid, command line.
+    const ROW: &str = "ForEach-Object { \"{0}`t{1}\" -f $_.ProcessId, ($_.CommandLine -replace '[\\r\\n\\t]', ' ') }";
 
     /// Nothing: Windows does not tell which folder another process works in. The folder has to be
     /// one that can be read.
@@ -1003,23 +1179,21 @@ mod sys {
 
     struct Cim {
         pid: u32,
-        parent: u32,
-        name: String,
-        cpu: Option<i64>,
         command: String,
     }
 
-    /// Say once, on the error stream, why Windows could not list processes: every check of a
-    /// process reads as unknown until it can.
+    /// Say once, on the error stream, why Windows could not list the command lines of its
+    /// processes: every check of one reads as unknown until it can.
     fn told(why: &str) {
         static TOLD: std::sync::Once = std::sync::Once::new();
         TOLD.call_once(|| eprintln!("ns: Windows could not list its processes: {why}"));
     }
 
-    /// The processes WMI lists under the WQL condition `filter` (empty for every process); `None`
-    /// when the query failed. The query goes through the `[wmisearcher]` accelerator, which loads
-    /// no module: a cmdlet's module would be looked up in an analysis cache that a fresh profile
-    /// rebuilds on every start, slowly, and that starts at the same moment collide on.
+    /// The command lines of the processes WMI lists under the WQL condition `filter` (empty for
+    /// every process); `None` when the query failed. The query goes through the `[wmisearcher]`
+    /// accelerator, which loads no module: a cmdlet's module would be looked up in an analysis
+    /// cache that a fresh profile rebuilds on every start, slowly, and that starts at the same
+    /// moment collide on.
     fn cim(filter: &str) -> Option<Vec<Cim>> {
         let select = if filter.is_empty() {
             String::new()
@@ -1027,7 +1201,7 @@ mod sys {
             format!(" WHERE {filter}")
         };
         let script = format!(
-            "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); ([wmisearcher]\"SELECT ProcessId, ParentProcessId, Name, KernelModeTime, UserModeTime, CommandLine FROM Win32_Process{select}\").Get() | {ROW}"
+            "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); ([wmisearcher]\"SELECT ProcessId, CommandLine FROM Win32_Process{select}\").Get() | {ROW}"
         );
         let out = match powershell(&script).stdin(Stdio::null()).output() {
             Ok(out) => out,
@@ -1048,16 +1222,10 @@ mod sys {
             String::from_utf8_lossy(&out.stdout)
                 .lines()
                 .filter_map(|line| {
-                    let f: Vec<&str> = line.trim_end_matches('\r').splitn(5, '\t').collect();
-                    let [pid, parent, name, cpu, command] = f.as_slice() else {
-                        return None;
-                    };
+                    let (pid, command) = line.trim_end_matches('\r').split_once('\t')?;
                     Some(Cim {
                         pid: pid.parse().ok()?,
-                        parent: parent.parse().ok()?,
-                        name: program(name),
-                        cpu: cpu.parse::<i64>().ok().map(|t| t / 100_000),
-                        command: (*command).to_owned(),
+                        command: command.to_owned(),
                     })
                 })
                 .collect(),
@@ -1080,6 +1248,11 @@ mod sys {
             .unwrap_or_default()
     }
 
+    /// None: Windows tells about each without starting a program.
+    pub fn listing() -> super::Listing {
+        None
+    }
+
     /// The same: Windows gives the time itself, in no language.
     pub fn start_time_here(pid: &str) -> String {
         start_time(pid)
@@ -1095,7 +1268,7 @@ mod sys {
     /// call into the Windows API, with arguments this module owns for the length of the call.
     #[allow(unsafe_code)]
     mod native {
-        use super::super::{filetime_text, Alive};
+        use super::super::{filetime_epoch, filetime_text, Alive};
         use windows_sys::Win32::Foundation::{
             CloseHandle, GetLastError, SetHandleInformation, ERROR_INVALID_PARAMETER, FILETIME,
             HANDLE, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, STILL_ACTIVE,
@@ -1106,6 +1279,9 @@ mod sys {
         use windows_sys::Win32::System::Diagnostics::ToolHelp::{
             CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
             TH32CS_SNAPPROCESS,
+        };
+        use windows_sys::Win32::System::ProcessStatus::{
+            K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
         };
         use windows_sys::Win32::System::Threading::{
             GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -1221,10 +1397,12 @@ mod sys {
             }
         }
 
-        pub fn start_time(pid: u32) -> Option<String> {
-            let Open::Handle(process) = open(pid) else {
-                return None;
-            };
+        fn ticks(time: FILETIME) -> u64 {
+            (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime)
+        }
+
+        /// When a process was created and the processor time it used, both in ticks of 100 ns.
+        fn times(process: &Opened) -> Option<(u64, u64)> {
             let empty = || FILETIME {
                 dwLowDateTime: 0,
                 dwHighDateTime: 0,
@@ -1241,10 +1419,54 @@ mod sys {
                     &raw mut user,
                 )
             };
-            (read != 0).then(|| {
-                filetime_text(
-                    (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime),
-                )
+            (read != 0).then(|| (ticks(created), ticks(kernel) + ticks(user)))
+        }
+
+        pub fn start_time(pid: u32) -> Option<String> {
+            let Open::Handle(process) = open(pid) else {
+                return None;
+            };
+            times(&process).map(|(created, _)| filetime_text(created))
+        }
+
+        /// The memory a process keeps in the computer's, in bytes.
+        fn resident(process: &Opened) -> Option<u64> {
+            let size = u32::try_from(std::mem::size_of::<PROCESS_MEMORY_COUNTERS>()).ok()?;
+            let mut counters = PROCESS_MEMORY_COUNTERS {
+                cb: size,
+                ..PROCESS_MEMORY_COUNTERS::default()
+            };
+            // SAFETY: the handle is open, and `counters`, of the size named, outlives the call.
+            let read = unsafe { K32GetProcessMemoryInfo(process.0, &raw mut counters, size) };
+            (read != 0)
+                .then(|| u64::try_from(counters.WorkingSetSize).ok())
+                .flatten()
+        }
+
+        /// What the system counts for one process; what it does not tell is absent.
+        #[derive(Default)]
+        pub struct Counted {
+            /// When it started, in UNIX seconds.
+            pub started: Option<i64>,
+            /// Its processor time, in hundredths of a second.
+            pub cpu: Option<i64>,
+            /// Its resident memory, in bytes.
+            pub memory: Option<u64>,
+        }
+
+        /// What the system counts for the process `pid`; `None` once it is gone.
+        pub fn counted(pid: u32) -> Option<Counted> {
+            const TICKS_PER_CENTISECOND: u64 = 100_000;
+            let process = match open(pid) {
+                Open::Handle(process) => process,
+                Open::Gone => return None,
+                Open::Unreadable => return Some(Counted::default()),
+            };
+            let times = times(&process);
+            Some(Counted {
+                started: times.map(|(created, _)| filetime_epoch(created)),
+                cpu: times.and_then(|(_, used)| i64::try_from(used / TICKS_PER_CENTISECOND).ok()),
+                memory: resident(&process),
             })
         }
     }
@@ -1253,10 +1475,6 @@ mod sys {
     fn listed(pid: &str) -> Option<native::Listed> {
         let pid: u32 = pid.parse().ok()?;
         native::snapshot()?.into_iter().find(|p| p.pid == pid)
-    }
-
-    pub fn name(pid: &str) -> Option<String> {
-        listed(pid).map(|p| program(&p.exe))
     }
 
     pub fn parent(pid: &str) -> Option<String> {
@@ -1287,17 +1505,33 @@ mod sys {
         })
     }
 
+    /// Tells the parent and the program of a process, from one snapshot of them all.
+    pub fn climbing() -> impl Fn(u32) -> Option<(u32, String)> {
+        let all = native::snapshot().unwrap_or_default();
+        move |pid: u32| {
+            let found = all.iter().find(|p| p.pid == pid)?;
+            Some((found.parent, program(&found.exe)))
+        }
+    }
+
     pub fn table() -> Option<Vec<Row>> {
-        cim("").map(|rows| {
-            rows.into_iter()
-                .map(|r| Row {
-                    pid: r.pid,
-                    parent: r.parent,
-                    cpu: r.cpu,
-                    name: r.name,
+        let now = crate::clock::epoch_now();
+        Some(
+            native::snapshot()?
+                .into_iter()
+                .filter_map(|p| {
+                    let counted = native::counted(p.pid)?;
+                    Some(Row {
+                        pid: p.pid,
+                        parent: p.parent,
+                        cpu: counted.cpu,
+                        memory: counted.memory,
+                        age: counted.started.map(|at| now - at),
+                        name: program(&p.exe),
+                    })
                 })
-                .collect()
-        })
+                .collect(),
+        )
     }
 
     pub fn commands() -> Option<Vec<(u32, String)>> {
@@ -1494,7 +1728,87 @@ mod sys {
 
 #[cfg(test)]
 mod tests {
-    use super::{centiseconds, filetime_text, program};
+    use super::{centiseconds, filetime_text, program, tree, Row};
+
+    fn row(pid: u32, parent: u32, age: i64) -> Row {
+        Row {
+            pid,
+            parent,
+            cpu: Some(0),
+            memory: Some(1),
+            age: Some(age),
+            name: "agent".into(),
+        }
+    }
+
+    #[test]
+    fn a_tree_holds_what_its_roots_started_and_nothing_else() {
+        let table = [
+            row(1, 0, 9_000),
+            row(10, 1, 100),
+            row(11, 10, 90),
+            row(12, 11, 91),
+            row(20, 1, 100),
+            // Started by a program that ended, whose id the process 10 has now.
+            row(30, 10, 5_000),
+        ];
+        let ids =
+            |roots: &[u32]| -> Vec<u32> { tree(&table, roots).iter().map(|row| row.pid).collect() };
+        assert_eq!(ids(&[10]), [10, 11, 12]);
+        assert_eq!(ids(&[11, 10, 77]), [10, 11, 12]);
+        assert_eq!(ids(&[77]), [] as [u32; 0]);
+    }
+
+    #[test]
+    fn one_listing_answers_for_a_process_as_the_system_does_when_asked_of_it_alone() {
+        use super::{pid_alive, recorded, start_time, Alive, Processes};
+
+        let program = if cfg!(windows) { "ping" } else { "sleep" };
+        let args: &[&str] = if cfg!(windows) {
+            &["-n", "60", "127.0.0.1"]
+        } else {
+            &["60"]
+        };
+        let started = || {
+            std::process::Command::new(program)
+                .args(args)
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .expect("it starts")
+        };
+        let (mut runs, mut ended) = (started(), started());
+        let start = start_time(&runs.id().to_string());
+        ended.kill().expect("it is ended");
+        ended.wait().expect("it is gone");
+        let listed = Processes::listed_once();
+        for (pid, start, alive) in [
+            (runs.id().to_string(), start.as_str(), Alive::Yes),
+            (runs.id().to_string(), "", Alive::Yes),
+            (runs.id().to_string(), "Thu Jan  1 00:00:00 1970", Alive::No),
+            (ended.id().to_string(), "", Alive::No),
+            ("no id".to_owned(), "", Alive::Invalid),
+        ] {
+            assert_eq!(listed.recorded(&pid, start), alive, "{pid} {start}");
+            assert_eq!(recorded(&pid, start), alive, "{pid} {start}, asked alone");
+            assert!(!start.is_empty() || listed.alive(&pid) == pid_alive(&pid));
+        }
+        runs.kill().expect("it is ended");
+        runs.wait().expect("it is gone");
+    }
+
+    #[test]
+    fn the_table_tells_the_memory_and_the_age_of_this_process() {
+        let table = super::table().expect("the process table");
+        let mine = table
+            .iter()
+            .find(|row| row.pid == std::process::id())
+            .expect("this process");
+        assert!(mine.memory.is_some_and(|bytes| bytes > 100_000), "{mine:?}");
+        assert!(
+            mine.age.is_some_and(|age| (0..3_600).contains(&age)),
+            "{mine:?}"
+        );
+    }
 
     #[test]
     fn a_windows_file_time_reads_as_the_process_list_writes_a_start() {

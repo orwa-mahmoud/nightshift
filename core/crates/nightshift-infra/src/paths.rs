@@ -6,14 +6,49 @@ use std::path::Path;
 /// there: it is gone when the sandbox ends.
 const SCRATCH_ROOT: &str = "/workspace/scratch";
 
-/// The person's home folder: `HOME`, else `USERPROFILE` (where Windows keeps it); `None` when
-/// neither is set.
-#[must_use]
-pub fn home() -> Option<std::path::PathBuf> {
+/// The folders the person's environment calls home, first the one that counts: `HOME`, then
+/// `USERPROFILE` (where Windows keeps it).
+fn homes() -> impl Iterator<Item = std::path::PathBuf> {
     ["HOME", "USERPROFILE"]
         .into_iter()
-        .find_map(|name| std::env::var_os(name).filter(|v| !v.is_empty()))
+        .filter_map(|name| std::env::var_os(name).filter(|v| !v.is_empty()))
         .map(std::path::PathBuf::from)
+}
+
+/// The person's home folder: `HOME`, else `USERPROFILE`; `None` when neither is set.
+#[must_use]
+pub fn home() -> Option<std::path::PathBuf> {
+    homes().next()
+}
+
+/// Every name the person's home folder goes by: as the environment gives it, and as the disk
+/// resolves it, which differ when it is reached through a link.
+#[must_use]
+pub fn home_names() -> Vec<String> {
+    homes().flat_map(|home| names(&home)).collect()
+}
+
+/// Every name the project folder at `path` goes by: its own, and, inside the person's home folder,
+/// the one that the home as the environment gives it leads to.
+#[must_use]
+pub fn project_names(path: &Path) -> Vec<String> {
+    let mut all = names(path);
+    if let Ok(real) = resolved(path) {
+        all.extend(homes().filter_map(|home| {
+            let inside = real.strip_prefix(resolved(&home).ok()?).ok()?;
+            Some(home.join(inside).display().to_string())
+        }));
+    }
+    all
+}
+
+/// The names `path` goes by: as given, and as the disk resolves it.
+fn names(path: &Path) -> Vec<String> {
+    let given = path.display().to_string();
+    let real = resolved(path).ok().map(|p| p.display().to_string());
+    std::iter::once(given.clone())
+        .chain(real.filter(|real| *real != given))
+        .collect()
 }
 
 /// The person's own Nightshift folder, for the project list, person-wide schedules and catalogs, the
@@ -64,6 +99,24 @@ pub fn resolved_as_far(path: &Path) -> std::path::PathBuf {
         .find_map(|there| Some((there, resolved(there).ok()?)))
         .and_then(|(there, real)| Some(real.join(path.strip_prefix(there).ok()?)))
         .map_or_else(|| path.to_owned(), |p| p.components().collect())
+}
+
+/// `path` as its text alone resolves it: each `.` dropped, and each `..` taken back with the part
+/// before it.
+#[must_use]
+pub fn tidy(path: &Path) -> std::path::PathBuf {
+    use std::path::Component;
+    let mut out = std::path::PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::CurDir => {}
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 /// A Windows path without its `\\?\` prefix: `\\?\C:\x` is `C:\x` and `\\?\UNC\s\x` is `\\s\x`.

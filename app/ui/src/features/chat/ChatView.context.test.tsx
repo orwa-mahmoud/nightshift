@@ -17,7 +17,7 @@ const SAID: readonly ChatEvent[] = [
 ];
 
 const detailOf = (over: Partial<SessionDetail["session"]>, events: readonly ChatEvent[]): SessionDetail => ({
-  session: { id: "s1", host: "claude", connection: null, model: "small-200k", effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "The export", state: "idle", createdAt: "2026-12-13T10:00:00Z", character: { character: null, from: null }, ...over },
+  session: { id: "s1", host: "claude", connection: null, model: "small-200k", effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "The export", state: "idle", askBefore: "writes", createdAt: "2026-12-13T10:00:00Z", character: { character: null, from: null }, ...over },
   entries: [],
   pending: [],
   events: kept(events),
@@ -72,6 +72,7 @@ describe("how much room a conversation has left, by its composer", () => {
       if (url === "/api/agents/claude") return Response.json(CLAUDE);
       if (url === "/api/agents/codex") return Response.json(CODEX);
       if (url === "/api/settings") return Response.json({ settings: { voice: DEFAULT_VOICE, contextThresholds: { amber: 60, red: 80 } }, hasOwnBackground: false });
+      if (url === "/api/projects") return Response.json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
       return Response.json(detail);
     });
   });
@@ -121,6 +122,16 @@ describe("how much room a conversation has left, by its composer", () => {
     await userEvent.click(panel.getByRole("button", { name: "Compact now" }));
     await waitFor(() => { expect(calls).toEqual([{ method: "POST", url: "/api/chat/sessions/s1/compact", body: undefined }]); });
     expect(await panel.findByText("Asked Claude Code to compact. The ring follows once it reports again.")).toBeInTheDocument();
+  });
+
+  it("closes with Escape and gives the focus back to the ring", async () => {
+    detail = detailOf({}, [...SAID, report(50_000, null)]);
+    const ring = await start();
+    await userEvent.click(ring);
+    expect(await screen.findByTestId("context-panel")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByTestId("context-panel")).toBeNull(); });
+    expect(ring).toHaveFocus();
   });
 
   it("holds a switch to a smaller window back when the conversation exceeds it, and lets the person decide", async () => {

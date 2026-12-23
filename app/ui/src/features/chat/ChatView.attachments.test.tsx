@@ -1,4 +1,4 @@
-import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
+import { API_PATHS, ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import type { ChatAttachment, SessionDetail } from "@contracts/chat";
 import { CHAT_PATHS } from "@contracts/chat";
 import { PLAN_PATHS } from "@contracts/plans";
@@ -14,7 +14,7 @@ import { type StubRequest, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { ChatView } from "./ChatView";
 
-const SESSION: SessionDetail["session"] = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "plan", projectId: "p1", shiftId: null, title: "Plan the export", state: "idle", createdAt: "2026-12-13T05:00:00Z", character: { character: null, from: null } };
+const SESSION: SessionDetail["session"] = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "plan", projectId: "p1", shiftId: null, title: "Plan the export", state: "idle", askBefore: "writes", createdAt: "2026-12-13T05:00:00Z", character: { character: null, from: null } };
 const DETAIL: SessionDetail = { session: SESSION, entries: [], pending: [], events: [], lastSeq: 0, turn: 0, partial: "", thinking: "", queue: { revision: 0, mode: "each", messages: [] } };
 
 const attachment = (over: Partial<ChatAttachment>): ChatAttachment => ({
@@ -32,16 +32,19 @@ const attachment = (over: Partial<ChatAttachment>): ChatAttachment => ({
 });
 
 const RECEIPT_PATH = ".nightshift/shifts/2026-12-12/receipts/3-export.md";
-const SHIFT = { id: "export-notes", title: "Export notes", role: "coordinator", archive: null, state: "armed", receipts: [{ id: "3", itemId: "3", path: RECEIPT_PATH, kind: "receipt" }], evidence: [], shiftLog: { path: ".nightshift/shifts/2026-12-12/shift-log.md", lines: [] } };
+const SHIFT = { id: "export-notes", title: "Export notes", role: "coordinator", archive: null, state: "armed", items: [{ id: "3", number: 3, title: "Export the `notes`" }], receipts: [{ id: "3", itemId: "3", path: RECEIPT_PATH, kind: "receipt" }], evidence: [], shiftLog: { path: ".nightshift/shifts/2026-12-12/shift-log.md", lines: [] } };
 
 /** What the server answers each upload, record and message; each test sets its own. */
 let answers: { upload: (request: StubRequest) => Response; send: (request: StubRequest) => Response };
 let calls: StubRequest[];
+/** The projects on the person's list. */
+let listed: { readonly id: string; readonly name: string; readonly path: string; readonly state: string }[];
 
 const created = (body: unknown) => Response.json(body, { status: HTTP_STATUS.created });
 
 beforeEach(() => {
   calls = [];
+  listed = [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }];
   answers = { upload: () => created(attachment({})), send: () => Response.json({ accepted: true, queued: false }, { status: HTTP_STATUS.accepted }) };
   stubFetch((request) => {
     const { url, method } = request;
@@ -56,6 +59,7 @@ beforeEach(() => {
     if (url === "/api/agents") return Response.json(overviewOf(["claude"], { titles: { claude: "Claude Code" } }));
     if (url.startsWith("/api/agents/")) return new Response(null, { status: HTTP_STATUS.notFound });
     if (url === "/api/settings") return Response.json({ settings: { voice: DEFAULT_VOICE, showToolCalls: true }, hasOwnBackground: false });
+    if (url === API_PATHS.projects) return Response.json({ listPath: "/list", projects: listed });
     if (url === fillPath(SHIFT_PATHS.shifts, { projectId: "p1" })) return Response.json({ projectId: "p1", shifts: [SHIFT] });
     if (url === fillPath(SHIFT_PATHS.shift, { projectId: "p1", shiftId: SHIFT.id })) return Response.json(SHIFT);
     if (url === fillPath(PLAN_PATHS.decisions, { projectId: "p1" })) return Response.json({ decisions: [] });
@@ -100,7 +104,7 @@ describe("files and records in a message", () => {
     open(null);
     const box = await screen.findByRole("textbox", { name: "Write a message" });
     // The conversation starts on the first agent the server offers.
-    await waitFor(() => { expect(screen.getByTestId("chat-seat")).toHaveTextContent("Claude Code"); });
+    await waitFor(() => { expect(screen.getByTestId("chat-seat")).toHaveAccessibleName(/Claude Code/); });
     const notes = new File(["the notes"], "notes.txt", { type: "text/plain" });
     fireEvent.drop(screen.getByTestId("chat-composer"), { dataTransfer: { files: [notes], types: ["Files"] } });
 
@@ -116,15 +120,23 @@ describe("files and records in a message", () => {
     expect(sent()[0]?.body).toEqual({ text: "Read these", attachments: ["at2"] });
   });
 
+  it("opens a conversation whose project is off the list, says so, and offers none of its records", async () => {
+    listed = [];
+    open();
+    expect(await screen.findByTestId("chat-off-list")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Write a message" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Attach a record" })).toBeNull();
+  });
+
   it("attaches a shift's receipt from the record menu by its kind and path, and sends it", async () => {
     answers.upload = () => created(attachment({ id: "at3", kind: "record", record: "receipt", name: "3-export.md", mediaType: "text/markdown", path: RECEIPT_PATH, delivery: "path" }));
     open();
     await userEvent.click(await screen.findByRole("button", { name: "Attach a record" }));
     const receipts = await screen.findByRole("group", { name: "Receipts" });
-    await userEvent.click(await within(receipts).findByRole("menuitem", { name: "Export notes: 3-export.md" }));
+    await userEvent.click(await within(receipts).findByRole("menuitem", { name: "Export notes: 3. Export the notes" }));
 
     await waitFor(() => { expect(calls).toHaveLength(1); });
-    expect(calls[0]).toMatchObject({ method: "POST", url: CHAT_PATHS.attachments("s1"), body: { record: "receipt", path: RECEIPT_PATH } });
+    expect(calls[0]).toMatchObject({ method: "POST", url: CHAT_PATHS.attachments("s1"), body: { record: "receipt", path: RECEIPT_PATH, name: "Export notes: 3. Export the notes" } });
     expect(await screen.findByText("Goes as a path the agent reads")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => { expect(sent()).toHaveLength(1); });

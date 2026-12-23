@@ -1,4 +1,4 @@
-//! Where each state file sits under `.nightshift/`.
+//! Where each state file sits in a project's records folder.
 //!
 //! Every path comes from `state-layout.tsv`, the table the plugin ships: a key resolves to the row
 //! with the highest version at or below the workspace's own layout. Layout 4 keeps each shift in its
@@ -10,6 +10,8 @@
 //! given, so nothing guesses between two shifts.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+
+use crate::path_text::is_absolute;
 
 /// The newest layout this runtime writes.
 pub const LAYOUT_VERSION: u32 = 4;
@@ -26,11 +28,15 @@ pub const STARTS_FOLDER: &str = "starts";
 pub const LAYOUT_3_STARTS_FOLDER: &str = "runs";
 /// The folder that holds the plans waiting to start, one folder each.
 pub const PLANS_FOLDER: &str = "plans";
+/// The folder that holds the agents' own copies of the repositories, one folder each.
+pub const WORKTREES_FOLDER: &str = "worktrees";
 /// The folder inside a shift's folder, and inside an agent's, that holds its runtime files.
 pub const RUNTIME_FOLDER: &str = "runtime";
 
-/// The folder in a project that holds its Nightshift records.
+/// The name a project's records folder has unless the project gives it another.
 pub const STATE_FOLDER: &str = ".nightshift";
+/// The file at the top of every records folder that says which layout it has.
+pub const STATE_VERSION_FILE: &str = "state-version";
 /// The file in a project folder that points at records kept in another folder.
 pub const LINK_FILE: &str = ".nightshift-link";
 /// The file inside a shift's `evidence` folder that holds its findings, one JSON record a line.
@@ -39,6 +45,8 @@ pub const FINDINGS_FILE: &str = "findings.jsonl";
 pub const SEGMENTS_FILE: &str = "segments.tsv";
 /// The file inside a shift's `usage` folder that holds its tick and arm marks.
 pub const MARKS_FILE: &str = "marks.tsv";
+/// The file inside a shift's `usage` folder that names the item its own worker has in hand.
+pub const ACTIVE_FILE: &str = "active";
 /// The file inside a shift's `usage` folder that holds its pauses and their reasons.
 pub const PAUSES_FILE: &str = "pauses.tsv";
 /// The file inside a shift's `usage` folder that holds the times work resumed.
@@ -54,6 +62,8 @@ pub const HISTORY_SUBJECTS_FOLDER: &str = "history";
 /// The folder inside that one that holds the delivery summary of each filed shift, one file a shift
 /// named as its archive folder.
 pub const HISTORY_DELIVERY_FOLDER: &str = "shifts";
+/// The folder of a shift that keeps its receipts, each with its evidence in a folder beside it.
+pub const RECEIPTS_FOLDER: &str = "receipts";
 /// The folder inside a shift's folder that holds the folders of its items' agents.
 pub const AGENTS_FOLDER: &str = "agents";
 /// The key of the record that names an agent's shift, item and role.
@@ -105,6 +115,13 @@ pub fn filed_rel(rel: &str) -> &str {
         .and_then(|r| r.strip_prefix('/'))
         .and_then(|r| r.split_once('/'))
         .map_or(rel, |(_, tail)| tail)
+}
+
+/// The live shift whose folder holds the record at `rel` (relative to the state folder).
+#[must_use]
+pub fn shift_of(rel: &str) -> Option<&str> {
+    let inside = rel.strip_prefix(SHIFTS_FOLDER)?.strip_prefix('/')?;
+    inside.split_once('/').map(|(shift, _)| shift)
 }
 
 /// Whether a row's path belongs to one shift.
@@ -442,14 +459,100 @@ impl Layout<'_> {
     }
 }
 
+/// The path of the records folder called `records` in the workspace written as `ws`. One outside
+/// the workspace is called by its full path already.
+#[must_use]
+pub fn records_in(ws: &str, records: &str) -> String {
+    if is_absolute(records) {
+        records.to_owned()
+    } else {
+        format!("{ws}/{records}")
+    }
+}
+
+/// The two folders a session prompt names paths from.
+struct Home<'a> {
+    ws: &'a str,
+    /// The records folder's full path.
+    records: String,
+    /// The name the project gives the records folder, when it is not the default one.
+    own: Option<&'a str>,
+}
+
+/// Where a line names the records folder.
+struct Named {
+    at: usize,
+    len: usize,
+    /// It is written with its full path.
+    full: bool,
+}
+
+/// Whether `c` goes on a name.
+fn in_name(c: char) -> bool {
+    c.is_ascii_alphanumeric() || "._-".contains(c)
+}
+
+/// Whether a name goes on in `rest`. A dot that no name follows ends the sentence, not the name.
+fn name_goes_on(rest: &str) -> bool {
+    rest.trim_start_matches('.').starts_with(in_name)
+}
+
+/// Whether a path goes on from the end of `before`.
+fn goes_on(before: &str) -> bool {
+    before.ends_with(|c: char| in_name(c) || matches!(c, '/' | '\\'))
+}
+
+impl Home<'_> {
+    /// `prefix` without the project's folder at its end, written in full or as `.`.
+    fn before_project<'p>(&self, prefix: &'p str) -> Option<&'p str> {
+        let folder = prefix.strip_suffix(['/', '\\'])?;
+        folder
+            .strip_suffix(self.ws)
+            .or_else(|| folder.strip_suffix('.'))
+            .filter(|before| !goes_on(before))
+    }
+
+    /// The first path of the records in `line`: one that opens with the default name, as a path
+    /// kept in a text always does, or with the project's own name for the folder.
+    fn first_in(&self, line: &str) -> Option<Named> {
+        let find = |name: &str, whole: bool, full: bool| {
+            line.match_indices(name)
+                .map(|(at, _)| at)
+                .find(|&at| {
+                    line[at + name.len()..].starts_with(['/', '\\'])
+                        && !(whole && goes_on(&line[..at]))
+                })
+                .map(|at| Named {
+                    at,
+                    len: name.len(),
+                    full,
+                })
+        };
+        let default = find(STATE_FOLDER, false, false);
+        let Some(own) = self.own else {
+            return default;
+        };
+        [
+            find(&self.records, true, true),
+            find(own, true, false),
+            default,
+        ]
+        .into_iter()
+        .flatten()
+        .min_by_key(|named| named.at)
+    }
+}
+
 /// A text an owner wrote for a session prompt, with `$NIGHTSHIFT_WORKSPACE` and `$NS` filled in and
-/// every `.nightshift/` path written for an older layout moved to where this layout keeps it. A
-/// path already absolute is left as written; a per-shift path is named inside `shift`, and left as
-/// written with no shift. Lines are joined, as the prompt is one line.
+/// every path of the records written for an older layout moved to where this layout keeps it.
+/// `records` is the records folder's name, and a path that opens with the default name leads there
+/// too. A path already absolute is left as written; a per-shift path is named inside `shift`, and
+/// left as written with no shift. Lines are joined, as the prompt is one line.
 #[must_use]
 pub fn expand_injected(
     table: &LayoutTable,
     ws: &str,
+    records: &str,
     version: u32,
     shift: &str,
     text: &str,
@@ -457,14 +560,19 @@ pub fn expand_injected(
     if ws.is_empty() {
         return text.to_owned();
     }
+    let home = Home {
+        ws,
+        records: records_in(ws, records),
+        own: (records != STATE_FOLDER).then_some(records),
+    };
     let text = text
         .replace("$NIGHTSHIFT_WORKSPACE", ws)
-        .replace("$NS", &format!("{ws}/.nightshift"));
+        .replace("$NS", &home.records);
     let rows = shift_paths(table, shift);
     let moves = moves(&rows, version);
     let mut out = String::new();
     for line in text.split('\n') {
-        expand_line(line, ws, &moves, &mut out);
+        expand_line(line, &home, &moves, &mut out);
     }
     out
 }
@@ -513,32 +621,33 @@ fn moves(rows: &[(String, u32, Option<String>)], version: u32) -> Vec<(&str, &st
     moves
 }
 
-/// One line with every relative `.nightshift/` path made absolute under `ws` and moved where
-/// the layout keeps it.
-fn expand_line(line: &str, ws: &str, moves: &[(&str, &str)], out: &mut String) {
-    let word = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
+/// One line with every relative path of the records made absolute and moved where the layout keeps
+/// it.
+fn expand_line(line: &str, home: &Home<'_>, moves: &[(&str, &str)], out: &mut String) {
     let mut s = line;
-    while let Some(at) = s
-        .find(".nightshift/")
-        .into_iter()
-        .chain(s.find(".nightshift\\"))
-        .min()
-    {
-        let (prefix, rest) = s.split_at(at);
-        let chunk = &rest[..".nightshift/".len()];
-        let sep = &chunk[chunk.len() - 1..];
-        out.push_str(prefix);
-        if prefix.ends_with('/') || prefix.ends_with('\\') {
-            out.push_str(chunk);
+    while let Some(named) = home.first_in(s) {
+        let (prefix, rest) = s.split_at(named.at);
+        let (folder, rest) = rest.split_at(named.len);
+        let (sep, rest) = rest.split_at(1);
+        // The default name in the project's folder leads to the folder the project keeps instead.
+        let in_project = home
+            .own
+            .filter(|_| !named.full)
+            .and_then(|_| home.before_project(prefix));
+        if let Some(before) = in_project {
+            out.push_str(before);
+            out.push_str(&home.records);
         } else {
-            out.push_str(ws);
-            out.push_str("/.nightshift");
-            out.push_str(sep);
+            out.push_str(prefix);
+            let absolute = named.full || prefix.ends_with(['/', '\\']);
+            out.push_str(if absolute { folder } else { &home.records });
         }
-        s = &rest[chunk.len()..];
-        if let Some((from, to)) = moves.iter().find(|(from, _)| {
-            s.starts_with(from) && !s[from.len()..].chars().next().is_some_and(word)
-        }) {
+        out.push_str(sep);
+        s = rest;
+        if let Some((from, to)) = moves
+            .iter()
+            .find(|(from, _)| s.strip_prefix(from).is_some_and(|rest| !name_goes_on(rest)))
+        {
             out.push_str(to);
             s = &s[from.len()..];
         }
@@ -603,6 +712,25 @@ mod tests {
             version: Some(version.into()),
             folders: folders.iter().map(|f| (*f).to_owned()).collect(),
             ..Fake::default()
+        }
+    }
+
+    #[test]
+    fn a_prompt_leads_to_the_folder_the_records_are_in() {
+        for records in ["notes", "/x/notes"] {
+            let told = |text: &str| expand_injected(&table(), "/w", records, 4, "night", text);
+            let list = format!("{}/shifts/night/punch-list.md", records_in("/w", records));
+            for text in [
+                ".nightshift/punch-list.md",
+                "./.nightshift/punch-list.md",
+                "$NIGHTSHIFT_WORKSPACE/.nightshift/punch-list.md",
+                "$NS/punch-list.md",
+                &format!("{records}/punch-list.md"),
+            ] {
+                assert_eq!(told(text), list, "{text}");
+            }
+            let beside = "my-notes/punch-list.md";
+            assert_eq!(told(beside), beside);
         }
     }
 

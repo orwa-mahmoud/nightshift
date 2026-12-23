@@ -9,7 +9,9 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::decision::capitalised;
 use crate::judging::{self, Judging, Strategy, UnknownStrategy, Unworkable};
+use crate::line_ends::one_line;
 use crate::written_list;
 
 /// The line that opens a competition. Plans written before it was called `Candidates:` say
@@ -437,10 +439,6 @@ impl Record {
     }
 }
 
-fn one_line(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
 #[must_use]
 pub fn cell(text: &str) -> String {
     let flat = one_line(text).replace('|', "/");
@@ -482,7 +480,11 @@ pub fn judging_text(j: &Judging) -> String {
             put!(out, "- {}\n", one_line(&line));
         }
     }
-    out.push_str("\n| Judge | On | Vote | Why |\n| ---: | --- | --- | --- |\n");
+    let given = capitalised(j.strategy.gives());
+    put!(
+        out,
+        "\n| Judge | On | {given} | Why |\n| ---: | --- | --- | --- |\n"
+    );
     for (n, seat) in &j.judges {
         put!(
             out,
@@ -502,7 +504,7 @@ pub fn judging_text(j: &Judging) -> String {
     }
     let aside = j.set_aside_words(&outcome);
     if !aside.is_empty() {
-        out.push_str("\nBallots that do not count:\n\n");
+        put!(out, "\n{given}s that do not count:\n\n");
         for line in aside {
             put!(out, "- {}\n", one_line(&line));
         }

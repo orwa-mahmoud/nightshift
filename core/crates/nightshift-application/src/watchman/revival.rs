@@ -1,17 +1,30 @@
 //! Bringing a shift back after its session stops: pausing for a limit, the ladder of fresh and
 //! resumed sessions, moving to the next coordinator, and telling the owner when nothing revives it.
 
-use nightshift_domain::leaving::Why;
+use nightshift_domain::outage;
 use nightshift_infra::prompt::Prompt;
 
 use super::{
-    coordinator, disarmed_or_blocked, hold_reason, idle, lease, process, shift_records, usage,
-    watch, Pace, Spawned, Wake, Watch, WatchHost,
+    coordinator, detail, disarmed_or_blocked, hold_reason, idle, lease, process, shift_records,
+    usage, watch, Pace, Spawned, Wake, Watch, WatchHost,
 };
 
 pub(super) fn pause(w: &Watch, why: &str) {
     if let Err(e) = usage::pause(&w.site, why, None) {
         eprintln!("nightshift: the pause was not recorded: {e}");
+    }
+}
+
+/// What a session that goes on is told: the owner's revival prompt, then what still holds a shift
+/// whose items are all done, which such a session would otherwise look at and stop again.
+fn resume_prompt(w: &Watch) -> Prompt {
+    let base = &w.prompt_resume_base;
+    match nightshift_infra::closing::left_to_write(&w.site) {
+        Some(left) => Prompt {
+            text: format!("{}\n\n{}", base.text, left.trim_end()),
+            ..base.clone()
+        },
+        None => base.clone(),
     }
 }
 
@@ -50,7 +63,7 @@ pub(super) fn switch_coordinator(
     let prompt = fresh_prompt(w);
     let failed = |w: &Watch, why: &str| {
         lease::report("restored", lease::restore_interactive(&w.site));
-        w.log(&format!(
+        w.tell(&format!(
             "watchman: could not start the Coordinator on {}: {why}",
             dest.host
         ));
@@ -227,17 +240,11 @@ pub(super) fn rung(
         }
     }
     let label = h.rung_label(w, l.attempt, l.total);
-    if verdict == "idle" {
-        w.log(&format!(
-            "watchman: idle-after-limit — resume attempt {} ({label})",
-            l.attempt
-        ));
-    } else {
-        w.log(&format!(
-            "watchman: site quiet {}m+ with work left — resume attempt {} ({label})",
-            w.interval_min, l.attempt
-        ));
-    }
+    detail(&format!(
+        "watchman: resume attempt {} of {} ({label})",
+        l.attempt, l.total
+    ));
+    w.begin_try();
     match h.spawn(w, l.attempt, l.total) {
         Spawned::Revived => {
             l.end = End::Revived;
@@ -273,8 +280,7 @@ pub(super) fn after_failed_rung(
             return Err(code);
         }
     }
-    let said = nightshift_infra::worker::child_last_line(&w.site);
-    if Why::of_exit(1, &said) == Why::SignedOut {
+    if w.cause() == outage::SIGNED_OUT {
         l.end = End::SignedOut;
         return Ok(false);
     }
@@ -297,6 +303,35 @@ pub(super) fn after_failed_rung(
     Ok(!w.recovery_refused)
 }
 
+/// Record that the session is gone, from its last sign of work on: a watchman finds that out only
+/// at its next look, and nobody worked in between. A session that left no sign is gone from now on,
+/// and a round that tries again adds nothing.
+fn interrupted(w: &Watch, pace: &mut Pace, writer: &str, verdict: &str) {
+    let last = nightshift_infra::turn::last_work(&w.site).max(pace.seen_running);
+    let since = last.map_or_else(
+        || Ok(nightshift_infra::clock::epoch_now()),
+        |last| nightshift_infra::shift_history::session_gone(&w.site, last),
+    );
+    let since = since.unwrap_or_else(|e| {
+        eprintln!("nightshift: the pause was not recorded: {e}");
+        nightshift_infra::clock::epoch_now()
+    });
+    if pace.gone_since.replace(since) == Some(since) {
+        return;
+    }
+    nightshift_infra::events::record_at(
+        &w.site,
+        writer,
+        nightshift_infra::events::note(
+            nightshift_domain::events::Kind::Interrupted,
+            "",
+            "",
+            &format!("the watchman found the session {verdict}"),
+        ),
+        since,
+    );
+}
+
 pub(super) fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verdict: &str) -> Wake {
     if idle::revival_blocked(&w.site) {
         w.note("idle-stuck", "");
@@ -308,21 +343,13 @@ pub(super) fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verd
         return Wake::Next;
     }
     pace.standby_prev.clear();
-    // A session started fresh reads the shift as it stands at this moment.
+    // Either prompt says how the shift stands at this moment.
+    w.prompt_resume = resume_prompt(w);
     w.prompt_fresh = fresh_prompt(w);
     let sid = w.session();
     let writer = nightshift_infra::events::writer(&format!("watchman-{}", w.host));
     if !matches!(verdict, "limited" | "idle") {
-        nightshift_infra::events::record(
-            &w.site,
-            &writer,
-            nightshift_infra::events::note(
-                nightshift_domain::events::Kind::Interrupted,
-                "",
-                "",
-                &format!("the watchman found the session {verdict}"),
-            ),
-        );
+        interrupted(w, pace, &writer, verdict);
     }
     nightshift_infra::events::record(
         &w.site,
@@ -334,12 +361,12 @@ pub(super) fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verd
             &format!("revival after {verdict}"),
         ),
     );
-    match verdict {
-        "wedge" => w.log("watchman: probable wedge — the session sits at an errored turn with nobody there; reviving its conversation"),
-        "limited" => w.log("watchman: the session's turn ended at a usage limit and nothing continued it — reviving its conversation"),
-        "idle" => w.log("watchman: idle-after-limit — the conversation's turn ended at a usage limit and nothing continued it — reviving"),
-        _ => {}
-    }
+    detail(&format!(
+        "watchman: the session {} — reviving it",
+        how_it_stopped(verdict)
+    ));
+    w.recovery_refused = false;
+    pace.round_from = nightshift_infra::clock::epoch_now();
     let l = match climb(w, h, verdict) {
         Ok(l) => l,
         Err(code) => return Wake::Exit(code),
@@ -351,7 +378,7 @@ pub(super) fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verd
         idle::note_busy(&w.site);
     }
     if l.end == End::SignedOut {
-        signed_out(w, h, pace);
+        signed_out(w, h, pace, l.attempt);
     } else if l.end == End::Revived {
         nightshift_infra::events::record(
             &w.site,
@@ -364,7 +391,9 @@ pub(super) fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verd
             ),
         );
         revived(w, h, pace, verdict, sid.is_empty(), &l);
-    } else if !w.recovery_refused && l.end != End::Aborted {
+    } else if w.recovery_refused {
+        pace.failed(w, &w.cause(), l.attempt, None);
+    } else if l.end != End::Aborted {
         failed_revival(w, h, pace, verdict, l.attempt, l.end == End::LimitHeld);
     }
     Wake::Next
@@ -382,22 +411,26 @@ fn still_signed_out(w: &Watch) -> bool {
 
 /// The agent's CLI is signed out, so no launch can take: say it once, in the shift log, to the
 /// owner's notify command and as a notice, then only ask the CLI until it is signed in again.
-fn signed_out(w: &Watch, h: &dyn WatchHost, pace: &mut Pace) {
+fn signed_out(w: &Watch, h: &dyn WatchHost, pace: &mut Pace, tries: usize) {
     // Whether an idle episode was open decides nothing: the session was never reached.
     let _ = idle::after_revival(&w.site, false);
     w.note("signed-out", "");
-    if pace.signed_out {
-        pace.back_off(w.interval_min);
-        return;
-    }
-    pace.signed_out = true;
     let title = crate::host_registry::title(w.host);
     let how = nightshift_infra::hosts::sign_in_command(w.host).map_or_else(
         || "sign it in".to_owned(),
         |command| format!("run `{command}`"),
     );
     let line = format!("{title} is signed out, so the shift waits: {how}, or press Sign in on the app's Agents page, and it goes on by itself");
-    w.log(&format!("watchman: {line}"));
+    pace.failed(
+        w,
+        outage::SIGNED_OUT,
+        tries,
+        Some(&format!("watchman: {line}")),
+    );
+    if pace.signed_out {
+        return;
+    }
+    pace.signed_out = true;
     watch::park_minute(&w.site, &line);
     if !w.notify.is_empty() && !pace.down_notified {
         pace.down_notified = true;
@@ -405,7 +438,7 @@ fn signed_out(w: &Watch, h: &dyn WatchHost, pace: &mut Pace) {
     }
 }
 
-/// A revival took: forget the idle episode, record how, and leave the owner the notice.
+/// A revival took: forget the idle episode, and record how the session had stopped.
 pub(super) fn revived(
     w: &Watch,
     h: &dyn WatchHost,
@@ -416,9 +449,10 @@ pub(super) fn revived(
 ) {
     // Whether an idle episode was open decides nothing once the revival took.
     let _ = idle::after_revival(&w.site, true);
-    pace.down_notified = false;
-    pace.signed_out = false;
-    pace.wait_min = w.interval_min;
+    if let Some(o) = &mut pace.outage {
+        o.tries += l.attempt;
+    }
+    pace.moved(w, outage::BROUGHT_BACK);
     let code = if (w.agent_is_default && l.attempt >= l.total && l.total > 1) || unrecorded {
         "fresh-fallback"
     } else if verdict == "idle" {
@@ -427,13 +461,15 @@ pub(super) fn revived(
         "revived"
     };
     w.note(code, "");
-    let how = match verdict {
+    h.log_revived(w, how_it_stopped(verdict));
+}
+
+/// How the session had stopped, by the verdict on it.
+fn how_it_stopped(verdict: &str) -> &'static str {
+    match verdict {
         "wedge" => "stopped at an errored turn",
         "limited" | "idle" => "stopped at a usage limit",
         _ => "died",
-    };
-    if let Some(line) = h.revived_notice(w, how) {
-        watch::park_minute(&w.site, &line);
     }
 }
 
@@ -452,29 +488,15 @@ pub(super) fn failed_revival(
             w.note("exhausted-retry", "");
         }
     }
-    let child = nightshift_infra::worker::child_last_line(&w.site);
-    let child_note = if child.is_empty() {
-        String::new()
+    let cause = if limit_held {
+        outage::USAGE_LIMIT.to_owned()
     } else {
-        format!(" ({child})")
+        w.cause()
     };
-    let prefix = if verdict == "idle" {
-        "idle-after-limit — "
-    } else {
-        ""
-    };
-    if limit_held {
-        w.log("watchman: the revival met the usage limit again — waiting for the reset, then trying again");
-    } else if h.backoff_due(w) {
-        pace.back_off(w.interval_min);
+    if !limit_held && cause == outage::USAGE_LIMIT {
         pause(w, "usage limit");
-        w.log(&format!("watchman: {prefix}all {attempt} attempts failed{child_note} — backing off, knocking again in {}m", pace.wait_min));
-    } else {
-        w.log(&format!(
-            "watchman: {prefix}all {attempt} attempts failed{child_note} — knocking again in {}m",
-            pace.wait_min
-        ));
     }
+    pace.failed(w, &cause, attempt, Some(&outage::started_line(&cause)));
     if !limit_held && !w.notify.is_empty() && !pace.down_notified {
         pace.down_notified = true;
         notify_down(w, h);

@@ -28,7 +28,9 @@ where it goes; read it when a file puzzles you.
 ## File one shift
 
 1. **Know where it stands.** `ns status --shift <name>` says whether the shift is finished, paused or
-   still at work. `ns status` lists the shifts when the owner named none. Each command files one shift.
+   still at work. `ns status` lists the shifts when the owner named none. A folder with no item, no
+   receipt and no note that never started is not a shift to file: leave it, and do not ask about it.
+   Each command files one shift.
    When this very conversation worked it in this turn, read "Exit 4" below before you start.
 2. **Check its approvals once:** `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" verify`. Put its lines that are not
    `verified` in the summary: they are what this clone could check, never proof that nothing is missing. On
@@ -43,6 +45,8 @@ where it goes; read it when a file puzzles you.
 move to `$NS/inbox/decisions/`, where `ns decide` still answers them, and its open snags to
 `$NS/inbox/snag-log.md`. Each names the shift it came from, and a reference stays in its old place. Then
 the folder moves in one piece, notes and hidden files included, and the command prints where it is. When
+it says how much of that is raw data, tell the owner the size and that History Cleanup can offer it for
+removal. When
 all items are done but the session never clocked out, nothing moves yet: run Stop for that shift, then
 this again.
 
@@ -95,8 +99,9 @@ These belong to the project, not to one shift. After filing, when no shift is at
   folder's `product/opportunity-map.md`, with their evidence and reasons. `candidate`, `building` and
   `parked` stay live. Never change a status while filing.
 
-When the receipts repository exists (`$NS/.git`) and `receiptsAutoCommit` is true in the rules, commit
-after filing, so the move itself has history. The default is false: leave the tree to the owner.
+When the records have a repository of their own (`$NS/.git`), a private backup or one the team shares, and
+`receiptsAutoCommit` is true in the rules, commit after filing, so the move itself has history. The default
+is false: leave the tree to the owner.
 
 ```bash
 git -C "$NS" add -A
@@ -104,7 +109,8 @@ git -C "$NS" -c user.name=nightshift -c user.email=nightshift@localhost \
   -c commit.gpgsign=false commit -q -m "archive"
 ```
 
-Nothing to commit is success. Never add a remote, never push.
+Nothing to commit is success. Never push, to either. One with no remote is the owner's private backup:
+never add a remote to it.
 
 ## Filing asked for at clock-out
 
@@ -127,8 +133,12 @@ interactive session, run the apply line the preview prints, with an `--approve F
 each candidate the owner approved and no other. To keep a copy, add
 `--export <folder outside .nightshift>`; nothing is removed when the export does not verify, and
 `ns retain-history --restore <archive>` puts one back. If any shift is armed or the owner does not confirm,
-stop after the preview. Removal is local: it never runs `git rm` and never rewrites Git history, so a
-tracked copy stays in history and in every other clone.
+stop after the preview. Before asking, say what each candidate's "can come back" line says: from a checked
+copy, by hand from a commit, or not at all. Removal is local: it never runs `git rm` and never rewrites
+Git history.
+
+The raw data of filed shifts (what programs printed, event logs, screenshots) is Cleanup's to offer:
+`/nightshift:history-cleanup`.
 
 Never call `ns retain-history` from start, hooks, status, Doctor, recovery, Cleaner or Organize History.
 Never call `ns archive-receipts` from start, hooks, status, Doctor, or recovery. Never delete
@@ -136,10 +146,10 @@ the live punch list, drafting table, parking lot, rules, current shift files, or
 
 ## Shared records
 
-When Git sees the project's records (`$NS/.gitignore` lets them in), filing works the same and never
-touches the plans waiting under `plans/`, nor planning records the project's repository tracks: they are
-the team's. Each filed folder then ends in a tag of its own, so teammates' clones never file into the same
-folder.
+The records are shared when `$NS/.gitignore` lets them into the project's repository, or when `$NS/` has a
+repository of its own with a remote. Filing works the same in both, and never touches the plans waiting under
+`plans/`, nor planning records that repository tracks: they are the team's. Each filed folder then ends in a
+tag of its own, so teammates' clones never file into the same folder.
 
 Raw evidence stays private until the owner chooses to share it. After filing a shift whose receipts
 carry evidence folders, list those files and ask the owner which, if any, the team should see. Copy

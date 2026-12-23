@@ -8,7 +8,11 @@ Stopping it again changes nothing in its history.
 --project is required. Does not use the current working directory. In a workspace that keeps
 shifts, the stop-work order goes to the one named with --shift, by NIGHTSHIFT_SHIFT, or the only
 one; with several and none named, nothing is stopped and the shifts are listed. The shift log line
-is that reason, or "stopped by owner" when none was given.
+is that reason, or "stopped by owner" when none was given. A shift another clone of the project
+started is refused: it is stopped there.
+
+Run inside a host's sandbox that hides the watchman, this command leaves it to the stop-work order,
+which it obeys within 15 seconds.
 
 The name of one of the shift's agents, as `ns status` prints it, stops that agent alone: its
 process is ended the way a shift ends its agents, and this command waits until it is gone. The

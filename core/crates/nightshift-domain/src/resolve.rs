@@ -3,11 +3,17 @@
 //! both for what it froze.
 
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
 use serde_json::Value;
 
+use crate::layout::{STATE_FOLDER, WORKTREES_FOLDER};
 use crate::policy::Snapshot;
 use crate::rules::{Kind, Row};
+
+/// The folder the agents' worktrees are made in unless the rules name another, as a rule keeps it.
+static WORKTREE_ROOT: LazyLock<String> =
+    LazyLock::new(|| format!("\"{STATE_FOLDER}/{WORKTREES_FOLDER}\""));
 
 /// The elevation categories, in the order the plugin names them.
 pub const CATEGORIES: &[&str] = &[
@@ -85,6 +91,7 @@ pub const GROUP_KEYS: &[&str] = &[
     "shift.itemBudget",
     "shift.prepare",
     "shift.prepareBuilder",
+    "shift.recordComputerUse",
     "shift.teardown",
     "shift.toolingPolicy",
     "shift.verificationEvery",
@@ -105,6 +112,7 @@ const FROZEN: &[(&str, &[&str])] = &[
             "itemBudget",
             "prepare",
             "prepareBuilder",
+            "recordComputerUse",
             "teardown",
             "toolingPolicy",
             "verificationEvery",
@@ -216,7 +224,10 @@ pub fn builtin(name: &str) -> Option<&'static str> {
         "archive.layout" => "\"name\"",
         "archive.root" => "\"archive\"",
         "handoff.detail" => "\"concise\"",
-        "handoff.enabled" | "receipts.enabled" | "shift.autoRemoveMergedWorktrees" => "true",
+        "handoff.enabled"
+        | "receipts.enabled"
+        | "shift.autoRemoveMergedWorktrees"
+        | "shift.recordComputerUse" => "true",
         "shift.commit" => json_bool(crate::shift_choices::DEFAULT_COMMIT),
         "shift.push" => json_bool(crate::shift_choices::DEFAULT_PUSH),
         "handoff.language" => "\"auto\"",
@@ -242,7 +253,7 @@ pub fn builtin(name: &str) -> Option<&'static str> {
         | "shift.verificationEvery"
         | "receipts.evidence.default"
         | "receipts.evidence.unavailable" => "\"\"",
-        "shift.worktreeRoot" => "\".nightshift/worktrees\"",
+        "shift.worktreeRoot" => WORKTREE_ROOT.as_str(),
         "shift.verificationProfile" => "\"fast\"",
         n if n.starts_with("agents.")
             && (block_field("host") || block_field("model") || block_field("effort")) =>

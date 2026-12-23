@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { MINUTE_MS, SECOND_MS } from "@core/time";
 import { EnergyStation } from "./energy";
 import { type Box, routeBetween, type Spot } from "./energy-route";
-import { accentOf, type EnergyConnection, type EnergyDispenser, type EnergyInput, energyState, type EnergyWindow } from "./energy-state";
+import { accentOf } from "@shared/agents/host-look";
+import { type EnergyConnection, type EnergyDispenser, type EnergyInput, energyState, type EnergyWindow } from "./energy-state";
 import type { EnergyWords } from "./energy-words";
 
 const START = Date.parse("2026-12-01T20:00:00Z");

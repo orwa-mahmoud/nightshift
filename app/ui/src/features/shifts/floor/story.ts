@@ -1,5 +1,6 @@
-import { RECORD_KINDS, REVIEW_STEPS, type CompetitionHappening, type ReviewRecord, type TimelineEvent, type TimelineRecord } from "@contracts/timeline";
+import { RECORD_KINDS, REVIEW_STEPS, type CompetitionHappening, type ReviewRecord, STRATEGIES, type Strategy, type TimelineEvent, type TimelineRecord } from "@contracts/timeline";
 import type { ShiftBreak } from "./replay";
+import { GIVEN } from "./scene/competition-state";
 
 /** The steps of a review that no moment of the shift tells: an agent that came or went is one already. */
 const REVIEW_WORDS = {
@@ -13,10 +14,14 @@ const REVIEW_WORDS = {
 const isTold = (step: ReviewRecord["step"]): step is keyof typeof REVIEW_WORDS => step in REVIEW_WORDS;
 
 /** The steps of a competition worth a line of their own. A count tells no more than the votes before it and the result after it. */
-const COMPETITION_WORDS = { presented: "presented", revised: "revised", withdrawn: "withdrawn", withoutJudge: "withoutJudge", ballot: "ballot", recommended: "recommended", verdict: "verdict" } as const satisfies Partial<Record<CompetitionHappening["kind"], string>>;
+const COMPETITION_WORDS = { presented: "presented", revised: "revised", withdrawn: "withdrawn", withoutJudge: "withoutJudge", recommended: "recommended", verdict: "verdict" } as const satisfies Partial<Record<CompetitionHappening["kind"], string>>;
 const isSaid = (kind: CompetitionHappening["kind"]): kind is keyof typeof COMPETITION_WORDS => kind in COMPETITION_WORDS;
+const wordOf = ({ kind }: CompetitionHappening, strategy: Strategy): StepWord | null => {
+  if (kind === "ballot") return GIVEN[strategy];
+  return isSaid(kind) ? COMPETITION_WORDS[kind] : null;
+};
 
-export type StepWord = (typeof REVIEW_WORDS)[keyof typeof REVIEW_WORDS] | "seriousFindings" | (typeof COMPETITION_WORDS)[keyof typeof COMPETITION_WORDS];
+export type StepWord = (typeof REVIEW_WORDS)[keyof typeof REVIEW_WORDS] | "seriousFindings" | (typeof COMPETITION_WORDS)[keyof typeof COMPETITION_WORDS] | (typeof GIVEN)[Strategy];
 
 interface Told {
   readonly id: string;
@@ -47,15 +52,16 @@ const whoIn = (step: CompetitionHappening): Pick<TimelineEvent, "role" | "number
   }
 };
 
-const stepOf = (record: TimelineRecord): readonly StoryLine[] => {
+const stepOf = (record: TimelineRecord, strategies: ReadonlyMap<string | null, Strategy>): readonly StoryLine[] => {
   const { id, at, itemId } = record;
   if (record.kind === RECORD_KINDS.review) {
     if (!isTold(record.step)) return [];
     const word = record.step === REVIEW_STEPS.findings && record.serious === true ? "seriousFindings" : REVIEW_WORDS[record.step];
     return [{ kind: "step", id, at, itemId, word, who: null }];
   }
-  if (record.kind !== RECORD_KINDS.competitionStep || !isSaid(record.step.kind)) return [];
-  return [{ kind: "step", id, at, itemId, word: COMPETITION_WORDS[record.step.kind], who: whoIn(record.step) }];
+  if (record.kind !== RECORD_KINDS.competitionStep) return [];
+  const word = wordOf(record.step, strategies.get(itemId) ?? STRATEGIES.coordinator);
+  return word === null ? [] : [{ kind: "step", id, at, itemId, word, who: whoIn(record.step) }];
 };
 
 const breakOf = (pause: ShiftBreak): readonly StoryLine[] => {
@@ -65,7 +71,8 @@ const breakOf = (pause: ShiftBreak): readonly StoryLine[] => {
 
 /** Everything the floor acts out, in words and in order, each thing told once. */
 export const storyOf = (events: readonly TimelineEvent[], records: readonly TimelineRecord[], pauses: readonly ShiftBreak[]): readonly StoryLine[] => {
-  const lines: readonly StoryLine[] = [...events.map((event) => ({ kind: "moment", id: event.id, at: event.at, event }) as const), ...records.flatMap(stepOf), ...pauses.flatMap(breakOf)];
+  const strategies = new Map(records.flatMap((record) => (record.kind === RECORD_KINDS.competition ? [[record.itemId, record.strategy] as const] : [])));
+  const lines: readonly StoryLine[] = [...events.map((event) => ({ kind: "moment", id: event.id, at: event.at, event }) as const), ...records.flatMap((record) => stepOf(record, strategies)), ...pauses.flatMap(breakOf)];
   const once = new Map(lines.filter(({ at }) => !Number.isNaN(Date.parse(at))).map((line) => [line.id, line]));
   return [...once.values()].sort((left, right) => Date.parse(left.at) - Date.parse(right.at));
 };

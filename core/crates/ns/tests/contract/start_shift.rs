@@ -189,6 +189,9 @@ fn start(f: &Fixture) -> String {
     let out = Command::new(env!("CARGO_BIN_EXE_ns"))
         .arg("start-shift")
         .args(args(&["--plan", "Night Work"])(&f.project))
+        // The person's own folder, where the name they set would be.
+        .env("XDG_CONFIG_HOME", f.project.join(".config"))
+        .env("APPDATA", f.project.join(".config"))
         .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("CLAUDE_PROJECT_DIR")
         .env_remove("CODEX_PROJECT_DIR")
@@ -223,7 +226,8 @@ fn a_second_start_of_the_same_plan_finishes_its_shift_and_starts_no_other() {
     assert_eq!(shifts, ["night-work"], "{first}{again}");
     assert!(id.starts_with("id="), "{first}");
     assert_eq!(identity(&ns.join("shifts/night-work")), id);
-    let id = id.trim().trim_start_matches("id=").to_owned();
+    let id = id.lines().next().unwrap_or_default();
+    let id = id.trim_start_matches("id=").to_owned();
     let by_id = Command::new(env!("CARGO_BIN_EXE_ns"))
         .arg("start-shift")
         .args([
@@ -358,9 +362,9 @@ fn a_project_on_layout_3_is_refused_with_the_migration_command() {
 
 #[test]
 fn a_start_that_names_no_agent_runs_on_the_one_the_plan_names() {
-    let bare = |f: &Fixture| {
+    let bare = |f: &Fixture, plan: &str| {
         let out = Command::new(env!("CARGO_BIN_EXE_ns"))
-            .args(["start-shift", "--plan", "Night Work", "--project"])
+            .args(["start-shift", "--plan", plan, "--project"])
             .arg(&f.project)
             .env_remove("NIGHTSHIFT_SHIFT")
             .env_remove("CLAUDE_PROJECT_DIR")
@@ -375,9 +379,15 @@ fn a_start_that_names_no_agent_runs_on_the_one_the_plan_names() {
     };
     let f = Fixture::new("sr-main");
     site(&f);
-    let (code, _, err) = bare(&f);
+    let (code, _, err) = bare(&f, "Night Work");
     assert_eq!(code, Some(2), "{err}");
     assert!(err.contains("--host is required"), "{err}");
+    let (code, out, err) = bare(&f, "Night Wrok");
+    assert_eq!(code, Some(1), "{out}{err}");
+    assert!(
+        out.contains("there is no waiting plan named Night Wrok") && out.contains("night-work"),
+        "the plan is what is wrong, not its agent: {out}"
+    );
     f.file(
         "plans/night-work/punch-list.md",
         &PLAN.replace(
@@ -385,13 +395,47 @@ fn a_start_that_names_no_agent_runs_on_the_one_the_plan_names() {
             "## Run\n\n- Main: codex model gpt effort high\n\n## Items",
         ),
     );
-    let (code, out, err) = bare(&f);
+    let (code, out, err) = bare(&f, "Night Work");
     assert_eq!(code, Some(0), "{out}{err}");
     assert!(
         out.contains("ok main codex model gpt effort high\n"),
         "{out}"
     );
     assert!(out.contains("ok shift night-work\n"), "{out}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_plan_waits_where_it_is_while_the_git_folder_is_closed() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let f = Fixture::new("sr-git-closed");
+    site(&f);
+    let ns = f.project.join(".nightshift");
+    let git_folder = f.project.join(".git");
+    let mode = |bits| {
+        std::fs::set_permissions(&git_folder, std::fs::Permissions::from_mode(bits))
+            .expect("the folder's mode");
+    };
+    mode(0o555);
+    let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+        .arg("start-shift")
+        .args(["--project", &f.project.display().to_string()])
+        .args(["--host", "codex", "--plan", "Night Work"])
+        .env_remove("NIGHTSHIFT_SHIFT")
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .env_remove("CODEX_PROJECT_DIR")
+        .output()
+        .expect("ns runs");
+    mode(0o755);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(!out.status.success(), "{text}");
+    assert!(text.contains("--add-dir .git"), "{text}");
+    assert!(
+        ns.join("plans/night-work/punch-list.md").is_file(),
+        "{text}"
+    );
+    assert!(!ns.join("shifts/night-work").exists(), "{text}");
 }
 
 #[test]

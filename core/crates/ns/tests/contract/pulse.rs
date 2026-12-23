@@ -5,9 +5,12 @@
 
 use std::path::Path;
 
+use nightshift_infra::site::Site;
 use regex::Regex;
 
-use crate::support::{compare_hook, Fixture, HookCall};
+use crate::support::{
+    agent_at_work, compare_hook, native_hook, profile_of_missing_entries, Fixture, HookCall,
+};
 
 fn normal(t: &str) -> String {
     let t = Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{5,8}( \(UTC[+-][0-9:]+\))?")
@@ -59,6 +62,32 @@ fn armed(f: &Fixture) {
 
 fn payload(session: &str) -> String {
     format!(r#"{{"session_id":"{session}","tool_name":"Bash","tool_input":{{"command":"ls"}}}}"#)
+}
+
+#[test]
+fn calls_made_at_the_same_moment_start_an_item_once() {
+    let f = Fixture::new("pulse-at-once");
+    armed(&f);
+    let p = payload("s1");
+    let pulse = || {
+        let call = HookCall {
+            host: "claude",
+            hook: "pulse",
+            payload: &p,
+            env: &claude,
+        };
+        native_hook(&f, &call)
+    };
+    std::thread::scope(|s| {
+        for _ in 0..8 {
+            s.spawn(pulse);
+        }
+    });
+    let log = f
+        .project
+        .join(".nightshift/shifts/night/runtime/shift-log.md");
+    let log = std::fs::read_to_string(log).expect("the shift log");
+    assert_eq!(log.matches("item 2 started").count(), 1, "{log}");
 }
 
 #[test]
@@ -270,4 +299,75 @@ fn the_pulse_reads_usage_on_each_host() {
         },
         &normal,
     );
+}
+
+#[test]
+fn an_item_is_told_when_the_profile_names_a_receipt_template_no_catalog_holds() {
+    let env = claude;
+    let p = payload("s1");
+    let started = |name: &str, item: &str| {
+        let f = Fixture::new(name);
+        armed(&f);
+        profile_of_missing_entries(&f);
+        f.file(
+            "shifts/night/punch-list.md",
+            &format!("# Punch List — night\n\n## Items\n\n- [ ] **1. Open one.** <!-- id: aa11 -->\n{item}"),
+        );
+        let (reply, _, _) = native_hook(
+            &f,
+            &HookCall {
+                host: "claude",
+                hook: "pulse",
+                payload: &p,
+                env: &env,
+            },
+        );
+        reply
+    };
+    let alone = started("pulse-profile-gone", "  - Do it.\n");
+    assert!(
+        alone.contains("the profile names the receipt template gone-receipt, which the receipts catalog does not hold, so sections: "),
+        "{alone}"
+    );
+    let both = started("pulse-both-gone", "  - Receipt: gone-too\n");
+    assert!(
+        both.contains("the item names the receipt template gone-too and the profile names the receipt template gone-receipt, which the receipts catalog does not hold, so sections: "),
+        "{both}"
+    );
+}
+
+#[test]
+fn an_item_is_logged_as_started_only_once_it_is_taken_up() {
+    let f = Fixture::new("pulse-taken-up");
+    armed(&f);
+    // An agent holds item 2, so the first one its Coordinator may take is item 3.
+    let mut sleeper = agent_at_work(&f);
+    let started = || {
+        let (out, err, code) = native_hook(
+            &f,
+            &HookCall {
+                host: "claude",
+                hook: "pulse",
+                payload: &payload("s1"),
+                env: &claude,
+            },
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        std::fs::read_to_string(
+            f.project
+                .join(".nightshift/shifts/night/runtime/shift-log.md"),
+        )
+        .unwrap_or_default()
+        .matches("item 3 started")
+        .count()
+    };
+    assert_eq!((started(), started()), (0, 0), "nobody took it up");
+    let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
+    let receipt = nightshift_infra::receipts::path(&site, "3. Open three.", None);
+    std::fs::create_dir_all(receipt.parent().expect("a folder")).expect("the receipts folder");
+    std::fs::write(&receipt, "# 3. Open three.\n\nThe page is read first.\n")
+        .expect("the receipt is written");
+    assert_eq!((started(), started()), (1, 1), "told once");
+    sleeper.kill().expect("the sleeper is stopped");
+    sleeper.wait().expect("the sleeper is reaped");
 }

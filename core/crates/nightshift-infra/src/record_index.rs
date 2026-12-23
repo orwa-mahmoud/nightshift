@@ -5,15 +5,16 @@
 
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::person::Actor;
 use nightshift_domain::plan_records::Decision;
-use rusqlite::{params, params_from_iter, Connection};
+use rusqlite::{params, params_from_iter, Connection, Transaction};
 
 /// The version of the tables below and of how a record is read into them, such as the title a
 /// decision is shown under; a file written by another version is rebuilt.
-const SCHEMA: i64 = 5;
+const SCHEMA: i64 = 7;
 
-/// A decision record as the index is told about it: its path below the records folder, and when
-/// and how large the file was.
+/// A file that holds decisions as the index is told about it: its path below the records folder,
+/// and when and how large the file was.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stamp {
     pub path: String,
@@ -139,6 +140,26 @@ fn match_query(words: &str) -> Option<String> {
     (!terms.is_empty()).then(|| terms.join(" AND "))
 }
 
+/// Write the decision `d` of the file at `path`.
+fn put(tx: &Transaction<'_>, path: &str, d: &Decision) -> rusqlite::Result<()> {
+    tx.execute(
+        "INSERT OR REPLACE INTO decisions VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)",
+        params![
+            path, d.id, d.title, d.kind, d.status, d.state.word(), d.shift, d.item, d.by.person,
+            d.created, d.answered, d.answered_at, d.answer, d.notice, d.archived, d.text,
+            d.card.map(|c| c.until),
+            d.card.map_or("", |c| c.on_timeout.word()),
+            d.card.map_or("", |c| c.state.word()),
+            d.follow_up, d.priority, d.tags.join(", "), d.by.computer
+        ],
+    )?;
+    tx.execute(
+        "INSERT INTO decisions_fts (path, id, title, text) VALUES (?1, ?2, ?3, ?4)",
+        params![path, d.id, d.title, format!("{}\n{}", d.text, d.answer)],
+    )?;
+    Ok(())
+}
+
 impl Index {
     /// Open the index at `file`, creating its tables; one written by another version of them is
     /// emptied, to be filled again from the records.
@@ -152,22 +173,28 @@ impl Index {
             .map_err(failed("read its version"))?;
         if found != SCHEMA {
             conn.execute_batch(
-                "DROP TABLE IF EXISTS decisions; DROP TABLE IF EXISTS decisions_fts;",
+                "DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS decisions;
+                 DROP TABLE IF EXISTS decisions_fts;",
             )
             .map_err(failed("drop its old tables"))?;
         }
         conn.execute_batch(
-            "CREATE TABLE IF NOT EXISTS decisions (
-                path TEXT PRIMARY KEY, modified_ns INTEGER NOT NULL, size INTEGER NOT NULL,
-                id TEXT NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL,
+            "CREATE TABLE IF NOT EXISTS files (
+                path TEXT PRIMARY KEY, modified_ns INTEGER NOT NULL, size INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS decisions (
+                path TEXT NOT NULL, id TEXT NOT NULL,
+                title TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL,
                 state TEXT NOT NULL, run TEXT NOT NULL, item TEXT NOT NULL, by TEXT NOT NULL,
                 created TEXT NOT NULL, answered TEXT NOT NULL, answered_at TEXT NOT NULL,
                 answer TEXT NOT NULL, notice INTEGER NOT NULL, archived INTEGER NOT NULL,
                 text TEXT NOT NULL, ask_until INTEGER, ask_on_timeout TEXT NOT NULL,
                 ask_state TEXT NOT NULL, follow_up INTEGER NOT NULL,
-                priority TEXT NOT NULL, tags TEXT NOT NULL
+                priority TEXT NOT NULL, tags TEXT NOT NULL, computer TEXT NOT NULL,
+                PRIMARY KEY (path, id)
             );
-            CREATE VIRTUAL TABLE IF NOT EXISTS decisions_fts USING fts5(path UNINDEXED, title, text);",
+            CREATE VIRTUAL TABLE IF NOT EXISTS decisions_fts
+                USING fts5(path UNINDEXED, id UNINDEXED, title, text);",
         )
         .map_err(failed("create its tables"))?;
         conn.pragma_update(None, "user_version", SCHEMA)
@@ -175,24 +202,23 @@ impl Index {
         Ok(Self { conn })
     }
 
-    /// Bring the index in step with the decision files that exist now: `stamps` names each, and
-    /// `read` gives the record of one whose file is new or changed (`None` for a file that is not
-    /// a decision). A record no longer on disk leaves the index. Answers how many records were
-    /// read again.
+    /// Bring the index in step with the files that exist now: `stamps` names each, and `read` gives
+    /// the decisions of one that is new or changed: one, every one a list holds, or none. What a
+    /// file no longer on disk held leaves the index. Answers how many decisions were read again.
     ///
     /// # Errors
     /// The index cannot be read or written.
     pub fn refresh(
         &mut self,
         stamps: &[Stamp],
-        mut read: impl FnMut(&str) -> Result<Option<Decision>, String>,
+        mut read: impl FnMut(&str) -> Result<Vec<Decision>, String>,
     ) -> Result<usize, String> {
         let mut known: std::collections::BTreeMap<String, (i64, i64)> =
             std::collections::BTreeMap::new();
         {
             let mut rows = self
                 .conn
-                .prepare("SELECT path, modified_ns, size FROM decisions")
+                .prepare("SELECT path, modified_ns, size FROM files")
                 .map_err(failed("list what it holds"))?;
             let listed = rows
                 .query_map([], |r| Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get(2)?))))
@@ -212,37 +238,23 @@ impl Index {
             return Ok(0);
         }
         let tx = self.conn.transaction().map_err(failed("start a change"))?;
-        let gone = known.keys().cloned();
-        for path in gone.chain(fresh.iter().map(|(s, _)| s.path.clone())) {
-            tx.execute("DELETE FROM decisions WHERE path = ?1", [&path])
-                .and_then(|_| tx.execute("DELETE FROM decisions_fts WHERE path = ?1", [&path]))
-                .map_err(failed("drop a record"))?;
+        for path in known.keys().chain(fresh.iter().map(|(s, _)| &s.path)) {
+            for table in ["files", "decisions", "decisions_fts"] {
+                tx.execute(&format!("DELETE FROM {table} WHERE path = ?1"), [path])
+                    .map_err(failed("drop a record"))?;
+            }
         }
         let mut written = 0;
-        for (stamp, decision) in &fresh {
-            let Some(d) = decision else {
-                continue;
-            };
+        for (stamp, decisions) in &fresh {
             tx.execute(
-                "INSERT INTO decisions VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
-                params![
-                    stamp.path, stamp.modified_ns, stamp.size, d.id, d.title, d.kind, d.status,
-                    d.state.word(), d.shift, d.item, d.by, d.created, d.answered, d.answered_at,
-                    d.answer, d.notice, d.archived, d.text,
-                    d.card.map(|c| c.until),
-                    d.card.map_or("", |c| c.on_timeout.word()),
-                    d.card.map_or("", |c| c.state.word()),
-                    d.follow_up, d.priority, d.tags.join(", ")
-                ],
+                "INSERT INTO files VALUES (?1, ?2, ?3)",
+                params![stamp.path, stamp.modified_ns, stamp.size],
             )
-            .and_then(|_| {
-                tx.execute(
-                    "INSERT INTO decisions_fts (path, title, text) VALUES (?1, ?2, ?3)",
-                    params![stamp.path, d.title, format!("{}\n{}", d.text, d.answer)],
-                )
-            })
-            .map_err(failed("write a record"))?;
-            written += 1;
+            .map_err(failed("write a file"))?;
+            for d in decisions {
+                put(&tx, &stamp.path, d).map_err(failed("write a record"))?;
+                written += 1;
+            }
         }
         tx.commit().map_err(failed("finish a change"))?;
         Ok(written)
@@ -277,7 +289,7 @@ impl Index {
         }
         if let Some(found) = match_query(&query.words) {
             bind(
-                "d.path IN (SELECT path FROM decisions_fts WHERE decisions_fts MATCH ?)",
+                "(d.path, d.id) IN (SELECT path, id FROM decisions_fts WHERE decisions_fts MATCH ?)",
                 &found,
             );
         }
@@ -299,7 +311,8 @@ impl Index {
         let sql = format!(
             "SELECT d.path, d.id, d.title, d.kind, d.status, d.state, d.run, d.item, d.by, d.created,
                     d.answered, d.answered_at, d.answer, d.notice, d.archived, d.text,
-                    d.ask_until, d.ask_on_timeout, d.ask_state, d.follow_up, d.priority, d.tags
+                    d.ask_until, d.ask_on_timeout, d.ask_state, d.follow_up, d.priority, d.tags,
+                    d.computer
              FROM decisions d {filter} ORDER BY d.{} {direction}, d.id ASC, d.path ASC",
             query.sort.column()
         );
@@ -309,7 +322,7 @@ impl Index {
             .map_err(failed("read its records"))?;
         let found = rows
             .query_map(params_from_iter(values.iter()), |r| {
-                let status: String = r.get(4)?;
+                let state: String = r.get(5)?;
                 let (until, rule, card_state): (Option<i64>, String, String) =
                     (r.get(16)?, r.get(17)?, r.get(18)?);
                 Ok(Decision {
@@ -326,11 +339,12 @@ impl Index {
                     id: r.get(1)?,
                     title: r.get(2)?,
                     kind: r.get(3)?,
-                    state: nightshift_domain::decision::State::of(&status),
-                    status,
+                    status: r.get(4)?,
+                    state: nightshift_domain::decision::State::of(&state),
                     shift: r.get(6)?,
                     item: r.get(7)?,
-                    by: r.get(8)?,
+                    item_title: None,
+                    by: Actor::new(r.get::<_, String>(8)?, r.get::<_, String>(22)?),
                     created: r.get(9)?,
                     answered: r.get(10)?,
                     answered_at: r.get(11)?,
@@ -374,7 +388,7 @@ mod tests {
                 record(
                     "bb",
                     "approved",
-                    "by: Mina\nanswered: 2026-12-05 09:00 (UTC+04:00) — ship it\n",
+                    "by: Mina\ncomputer: laptop\nanswered: 2026-12-05 09:00 (UTC+04:00) — ship it\n",
                     "Ship the export",
                     "The export is ready.",
                 ),
@@ -402,8 +416,9 @@ mod tests {
         let read = |path: &str| {
             Ok(files
                 .iter()
-                .find(|(p, _)| p == path)
-                .and_then(|(p, t)| decision(p, t)))
+                .filter(|(p, _)| p == path)
+                .filter_map(|(p, t)| decision(p, t))
+                .collect())
         };
         assert_eq!(index.refresh(&stamps, read).expect("it fills"), 3);
         (index, files)
@@ -419,7 +434,7 @@ mod tests {
     }
 
     #[test]
-    fn decisions_are_found_by_state_person_day_and_words_and_come_back_in_order() {
+    fn decisions_are_found_by_state_person_and_day() {
         let dir = std::env::temp_dir().join(format!("ns-index-{}-find", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let (index, _) = filled(&dir);
@@ -445,6 +460,8 @@ mod tests {
             ),
             ["bb"]
         );
+        let all = index.decisions(&Query::default()).expect("it answers");
+        assert_eq!(all[1].by, Actor::new("Mina", "laptop"));
         assert_eq!(
             ids(
                 &index,
@@ -466,6 +483,16 @@ mod tests {
             ),
             ["a"]
         );
+        // Windows removes no file a connection still has open.
+        drop(index);
+        std::fs::remove_dir_all(&dir).expect("the folder is removed");
+    }
+
+    #[test]
+    fn decisions_are_found_by_words_and_kind_and_come_back_in_order() {
+        let dir = std::env::temp_dir().join(format!("ns-index-{}-words", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (index, _) = filled(&dir);
         assert_eq!(
             ids(
                 &index,
@@ -518,7 +545,50 @@ mod tests {
             ),
             ["ccc", "bb", "a"]
         );
-        // Windows removes no file a connection still has open.
+        drop(index);
+        std::fs::remove_dir_all(&dir).expect("the folder is removed");
+    }
+
+    #[test]
+    fn every_decision_of_a_list_is_found_and_leaves_with_it() {
+        let dir = std::env::temp_dir().join(format!("ns-index-{}-list", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut index = Index::open(&dir.join("index.db")).expect("the index opens");
+        let list = Stamp {
+            path: "archive/night/inbox/parking-lot.md".to_owned(),
+            modified_ns: 1,
+            size: 1,
+        };
+        let entry = |id: &str, title: &str, text: &str| {
+            decision(&list.path, &record(id, "open", "", title, text)).expect("a decision")
+        };
+        let held = vec![
+            entry("ab12", "Keep the name", "It is printed already."),
+            entry("cd34", "Ship the export", "· answered by Ada: yes"),
+        ];
+        let stamps = [list.clone()];
+        index
+            .refresh(&stamps, |_| Ok(held.clone()))
+            .expect("it fills");
+        let open = Query {
+            states: vec!["open".into()],
+            ..Query::default()
+        };
+        assert_eq!(ids(&index, &open), ["ab12"]);
+        let words = Query {
+            words: "export".into(),
+            ..Query::default()
+        };
+        let found = index.decisions(&words).expect("it answers");
+        assert_eq!(found.len(), 1, "only the entry that says it");
+        assert_eq!(found[0], held[1], "it comes back as it was read");
+        index
+            .refresh(&[], |_| Ok(Vec::new()))
+            .expect("it refreshes");
+        assert_eq!(
+            ids(&index, &Query::default()),
+            [] as [std::string::String; 0]
+        );
         drop(index);
         std::fs::remove_dir_all(&dir).expect("the folder is removed");
     }
@@ -551,7 +621,7 @@ mod tests {
         let again = index
             .refresh(&stamps, |path| {
                 reads.push(path.to_owned());
-                Ok(decision(path, &answered))
+                Ok(decision(path, &answered).into_iter().collect())
             })
             .expect("it refreshes");
         assert_eq!(
@@ -580,7 +650,6 @@ mod tests {
                 .expect("it is in step"),
             0
         );
-        // Windows removes no file a connection still has open.
         drop(index);
         std::fs::remove_dir_all(&dir).expect("the folder is removed");
     }

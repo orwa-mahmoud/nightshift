@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_infra::policy_view;
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{workspace_root, LINK_FILE};
+use nightshift_infra::workspace::{no_records, workspace_root};
 
 const USAGE: &str = include_str!("../../usage/shift-policy.txt");
 
@@ -21,7 +21,7 @@ const SUBCOMMANDS: &[&str] = &[
 ];
 
 fn usage() -> u8 {
-    eprint!("{USAGE}");
+    eprint!("{}", super::help(USAGE));
     1
 }
 
@@ -109,18 +109,10 @@ pub fn run(args: &[String]) -> u8 {
     let Ok(host) = nightshift_infra::paths::resolved(&project) else {
         return die(&format!("cannot cd to {}", project.display()), 1);
     };
-    let mut workspace = host.clone();
-    if fs::symlink_metadata(host.join(LINK_FILE)).is_ok() {
-        match workspace_root(&host) {
-            Ok(root) => workspace = root,
-            Err(_) => {
-                return die(
-                    "invalid .nightshift-link — Nightshift will not guess a workspace",
-                    2,
-                )
-            }
-        }
-    }
+    let workspace = match workspace_root(&host) {
+        Ok(root) => root,
+        Err(e) => return die(&e.to_string(), 2),
+    };
     let site = match Site::open(&workspace, super::named_shift()) {
         Ok(site) => site,
         Err(error) => return die(&error.to_string(), 2),
@@ -190,7 +182,7 @@ fn archive(site: &Site) -> u8 {
     };
     let Ok(dated) = nightshift_infra::archive::group(site, &nightshift_infra::clock::today(), &id)
     else {
-        return die("archive.root must name a directory inside .nightshift/", 2);
+        return die(&nightshift_infra::archive::root_outside(site), 2);
     };
     if dated.is_symlink() {
         return die("refuse to write through a symlink archive path", 2);
@@ -245,7 +237,7 @@ fn resolve(site: &Site, table: bool) -> u8 {
     let (settings, why) = policy_view::settings(site);
     if table {
         for s in &settings {
-            println!("{}", policy_view::table_line(s));
+            println!("{}", policy_view::table_line(site, s));
         }
     } else {
         let mut map = serde_json::Map::new();
@@ -278,10 +270,7 @@ fn read_defaults(site: &Site) -> (nightshift_domain::defaults::Defaults, bool) {
 fn defaults_set(site: &Site, args: &Args) -> u8 {
     if !site.state().root().is_dir() {
         return die(
-            &format!(
-                "no .nightshift/ at {} — run setup first",
-                site.workspace().display()
-            ),
+            &format!("{} — run setup first", no_records(site.workspace())),
             2,
         );
     }

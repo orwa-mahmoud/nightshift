@@ -2,10 +2,10 @@
 //! taken is the owner's, whatever it holds, so running this twice is safe and makes it a repair.
 
 use std::fs;
-use std::path::PathBuf;
 
 use nightshift_domain::plan::owner_template;
 
+use crate::shifts;
 use crate::site::Site;
 
 macro_rules! template {
@@ -47,7 +47,11 @@ pub const TEMPLATES: [(&str, &str, &str); 10] = [
     ),
 ];
 
-/// What every shift uses, written when no file is named.
+/// The rules file a new project starts with.
+pub const RULES_TEMPLATE: &str =
+    include_str!("../../../../plugins/nightshift/config/nightshift-rules-template.json");
+
+/// What every shift uses, the drafting table shared by them all.
 pub const DEFAULT: [&str; 4] = ["punch-list", "parking-lot", "snag-log", "drafting-table"];
 
 /// Why scaffolding stopped: the exit status and the message.
@@ -56,63 +60,84 @@ pub type Refusal = (u8, String);
 /// One file's outcome: `wrote <rel>` or `kept <rel>`.
 pub type Line = String;
 
-/// The site a per-shift file lands in: the shift named or the only one, else the first shift, claimed
-/// now and named by date.
+/// The site a per-shift file lands in: the shift named or the only one. A shift's folder is made by
+/// what gives it work, a plan that starts or a caller that names it, never by a file on its own.
 ///
 /// # Errors
-/// The caller named no shift folder, several shifts and none named, or no shift could be claimed.
-fn first_shift(site: &Site) -> Result<Site, Refusal> {
-    if let Some(run) = site.selected_shift() {
+/// The caller named no shift folder, named one another clone started, or named none where there is
+/// no single one.
+fn own_shift(site: &Site) -> Result<Site, Refusal> {
+    if let Some(run) = selected_here(site) {
         return Ok(site.for_shift(&run));
     }
-    if let Some(named) = std::env::var("NIGHTSHIFT_SHIFT")
+    let runs = started_here(site);
+    let why = if let Some(named) = named() {
+        site.selected_shift().map_or_else(
+            || format!("NIGHTSHIFT_SHIFT cannot name a shift: {named}"),
+            |s| shifts::started_elsewhere(&s),
+        )
+    } else if runs.is_empty() {
+        "there are no shifts yet - set NIGHTSHIFT_SHIFT to the name of the new one".to_owned()
+    } else {
+        format!(
+            "there are several shifts - set NIGHTSHIFT_SHIFT to one of: {}",
+            runs.join(" ")
+        )
+    };
+    Err((2, format!("scaffold: {why}")))
+}
+
+/// The shift named or the only one, unless another clone started it.
+fn selected_here(site: &Site) -> Option<String> {
+    site.selected_shift()
+        .filter(|s| named().is_some() || !shifts::left_behind(site, s))
+        .filter(|s| !shifts::from_another_clone(site, s))
+}
+
+/// The shifts a person planned in this clone: none that a pull brought.
+fn started_here(site: &Site) -> Vec<String> {
+    let mut all = site.planned_shifts();
+    all.retain(|s| !shifts::left_behind(site, s) && !shifts::from_another_clone(site, s));
+    all
+}
+
+/// The shift the caller names, when it names one.
+fn named() -> Option<String> {
+    std::env::var("NIGHTSHIFT_SHIFT")
         .ok()
         .filter(|n| !n.is_empty())
-    {
-        return Err((
-            2,
-            format!("scaffold: NIGHTSHIFT_SHIFT cannot name a shift: {named}"),
-        ));
-    }
-    let runs = site.planned_shifts();
-    if !runs.is_empty() {
-        return Err((
-            2,
-            format!(
-                "scaffold: there are several shifts - set NIGHTSHIFT_SHIFT to one of: {}",
-                runs.join(" ")
-            ),
-        ));
-    }
-    let dir = crate::shifts::claim(site, &crate::clock::today(), "unknown", "").map_err(|_| {
-        (
-            2,
-            format!(
-                "scaffold: cannot create a shift folder under {}/shifts",
-                site.state().root().display()
-            ),
-        )
-    })?;
-    let run = dir
-        .file_name()
-        .map_or_default(|n| n.to_string_lossy().into_owned());
-    Ok(site.for_shift(&run))
+}
+
+/// Whether this layout keeps `key` in each shift's own folder.
+fn is_per_shift(site: &Site, key: &str) -> bool {
+    site.table()
+        .path_at(nightshift_domain::layout::layout_version(site.state()), key)
+        .is_some_and(nightshift_domain::layout::is_per_shift)
+}
+
+/// What is written when no file is named: what every shift uses, and while the project has no
+/// shift yet only what its shifts share.
+fn unnamed(site: &Site) -> Vec<String> {
+    let none_yet =
+        named().is_none() && selected_here(site).is_none() && started_here(site).is_empty();
+    DEFAULT
+        .iter()
+        .filter(|key| !(none_yet && is_per_shift(site, key)))
+        .map(|key| (*key).to_owned())
+        .collect()
 }
 
 fn write(site: &Site, key: &str, body: Option<&str>) -> Result<Line, Refusal> {
     let mut site = site.clone();
-    let mut home = site.state().root().to_path_buf();
-    let version = nightshift_domain::layout::layout_version(site.state());
-    if site
-        .table()
-        .path_at(version, key)
-        .is_some_and(nightshift_domain::layout::is_per_shift)
-    {
-        site = first_shift(&site)?;
+    let workspace = crate::archive::written_home(&site, "punch-list");
+    let records = crate::archive::written_records(&site, &workspace);
+    let mut home = records.clone();
+    if is_per_shift(&site, key) {
+        site = own_shift(&site)?;
         if let Some(run) = site.selected_shift() {
             let rel = nightshift_domain::layout::shift_dir(site.state(), &run)
                 .unwrap_or_else(|| format!("{}/{run}", nightshift_domain::layout::SHIFTS_FOLDER));
-            home = site.state().root().join(rel);
+            home = format!("{home}/{rel}");
         }
     }
     let (Some(dest), Some(rel)) = (site.path(key), site.layout().relative(key, "")) else {
@@ -126,11 +151,7 @@ fn write(site: &Site, key: &str, body: Option<&str>) -> Result<Line, Refusal> {
             .map_err(|_| (2, format!("scaffold: cannot create {}", dir.display())))?;
     }
     let text = match body {
-        Some(template) => owner_template(
-            template,
-            &site.workspace().display().to_string(),
-            Some(&home.display().to_string()),
-        ),
+        Some(template) => owner_template(template, &workspace, &records, Some(&home)),
         None => "# Shift Log\n".to_owned(),
     };
     if fs::write(&dest, text).is_err() {
@@ -151,15 +172,27 @@ fn kept(site: &Site, key: &str) -> bool {
         .is_some_and(|dest| fs::symlink_metadata(dest).is_ok())
 }
 
-/// Write the named keys, or what every shift uses. Returns one line per file.
+/// Make the folder of the shift's runtime files, for the shift a new punch list is in.
+fn make_runtime_folder(site: &Site) {
+    let Some(armed) = site.path("armed") else {
+        return;
+    };
+    let folder = armed.parent().unwrap_or(&armed);
+    if let Err(e) = fs::create_dir_all(folder) {
+        eprintln!("scaffold: {} was not created: {e}", folder.display());
+    }
+}
+
+/// Write the named keys, or with none named what every shift uses, and note the project on the
+/// person's list. Returns one line per file.
 ///
 /// # Errors
 /// A file or folder could not be written, or a per-shift file has no shift to live in.
 pub fn scaffold(site: &Site, keys: &[String]) -> Result<Vec<Line>, Refusal> {
-    let defaults: Vec<String> = DEFAULT.iter().map(|k| (*k).to_owned()).collect();
-    let keys = if keys.is_empty() { &defaults } else { keys };
+    let asked = !keys.is_empty();
+    let keys = if asked { keys.to_vec() } else { unnamed(site) };
     let mut lines = Vec::new();
-    for key in keys {
+    for key in &keys {
         let template = TEMPLATES
             .iter()
             .find(|(k, _, _)| k == key)
@@ -175,20 +208,29 @@ pub fn scaffold(site: &Site, keys: &[String]) -> Result<Vec<Line>, Refusal> {
             lines.push(write(site, key, Some(template))?);
         }
     }
-    if keys.iter().any(|k| k == "punch-list") {
+    let of_a_shift = keys.iter().any(|k| k == "punch-list");
+    if of_a_shift {
         lines.push(write(site, "shift-log", None)?);
-        if let Some(parent) = site
-            .path("armed")
-            .and_then(|a| a.parent().map(PathBuf::from))
-        {
-            if let Err(e) = fs::create_dir_all(&parent) {
-                eprintln!("scaffold: {} was not created: {e}", parent.display());
-            }
-        }
+        make_runtime_folder(site);
+    }
+    if !asked || of_a_shift {
         if let Err(e) = crate::projects::remember(site.workspace()) {
             eprintln!("{e}");
         }
     }
     lines.retain(|l| !l.is_empty());
     Ok(lines)
+}
+
+/// Write the rules file from the shipped template when the project has none; whether it was written.
+///
+/// # Errors
+/// The file cannot be written.
+pub fn rules(site: &Site) -> Result<bool, String> {
+    let file = site.path("rules").ok_or("the layout keeps no rules file")?;
+    if fs::symlink_metadata(&file).is_ok() {
+        return Ok(false);
+    }
+    crate::write::replace(&file, RULES_TEMPLATE).map_err(|e| format!("{}: {e}", file.display()))?;
+    Ok(true)
 }

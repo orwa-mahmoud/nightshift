@@ -265,12 +265,27 @@ fn portable(text: &str, tokens: &Tokens) -> String {
         .fold(crate::support::spelled(text), |t, (path, token)| {
             whole_paths(&t, &crate::support::spelled(path), token)
         });
-    // The test process names itself as a live pid in some records; elsewhere its digits stay.
-    let pid = std::process::id().to_string();
+    unnumbered(&text)
+}
+
+/// The text with the test process's own number as `<pid>`: some records name it as a live one.
+fn unnumbered(text: &str) -> String {
+    let pid = std::process::id();
     regex::Regex::new(&format!(r"\b{pid}\b"))
         .expect("compiles")
-        .replace_all(&text, "<pid>")
+        .replace_all(text, "<pid>")
         .into_owned()
+}
+
+/// A call's arguments in the one spelling two calls are compared in. A folder and its canonical
+/// path are the same where no link stands in front of it (no `/var` to `/private/var` as on
+/// macOS), so the two forms of a token read as one; a drive path reads as the fixtures spell it;
+/// and a number in a recorded call that happens to be this process's own reads as in the call.
+fn one_spelling(args: &[String]) -> Vec<String> {
+    let token = regex::Regex::new(r"<(root[0-9]+|repo|home)\.c>").expect("compiles");
+    args.iter()
+        .map(|x| unnumbered(&token.replace_all(&crate::support::spelled(x), "<$1>")))
+        .collect()
 }
 
 fn local(text: &str, tokens: &Tokens) -> String {
@@ -344,17 +359,7 @@ fn take_matching(from: &Path, file: &Path, args: &[String]) {
     let Ok(rel) = dir.strip_prefix(&base) else {
         return;
     };
-    let token = regex::Regex::new(r"<(root[0-9]+|repo|home)\.c>").expect("compiles");
-    let one = |a: &[String]| -> Vec<String> {
-        a.iter()
-            .map(|x| {
-                token
-                    .replace_all(&crate::support::spelled(x), "<$1>")
-                    .into_owned()
-            })
-            .collect()
-    };
-    let want = one(args);
+    let want = one_spelling(args);
     // The k-th call with these arguments takes the k-th recording of them, in recorded order.
     let k = SEEN.with(|s| {
         let mut s = s.borrow_mut();
@@ -387,7 +392,7 @@ fn take_matching(from: &Path, file: &Path, args: &[String]) {
                 .filter_map(|v| v.as_str().map(str::to_owned))
                 .collect()
         });
-        if one(&got) == want {
+        if one_spelling(&got) == want {
             if matched == k {
                 fs::write(file, text).expect("the fixture is written");
                 return;
@@ -575,22 +580,9 @@ fn replay(file: &Path, roots: &[PathBuf], tokens: &Tokens, args: &[String]) -> R
             .filter_map(|v| v.as_str().map(str::to_owned))
             .collect()
     });
-    // A folder and its canonical path are one spelling where no link stands in front of it (no
-    // `/var` to `/private/var` as on macOS), so the two forms of a token compare as one; a drive
-    // path in the recorded call reads as the fixtures spell it, as the call's own do.
-    let one = |a: &[String]| -> Vec<String> {
-        let token = regex::Regex::new(r"<(root[0-9]+|repo|home)\.c>").expect("compiles");
-        a.iter()
-            .map(|x| {
-                token
-                    .replace_all(&crate::support::spelled(x), "<$1>")
-                    .into_owned()
-            })
-            .collect()
-    };
     assert_eq!(
-        one(args),
-        one(&recorded),
+        one_spelling(args),
+        one_spelling(&recorded),
         "this call differs from the one recorded in {}",
         file.display()
     );

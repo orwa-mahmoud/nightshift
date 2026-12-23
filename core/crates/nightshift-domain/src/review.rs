@@ -4,6 +4,9 @@
 
 use std::fmt::Write as _;
 
+use crate::line_ends::one_line;
+use crate::person::{Actor, COMPUTER};
+
 /// What a comment is: kept as it is, answered by the agent, or work on the item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -49,7 +52,7 @@ pub struct Reply {
 pub struct Comment {
     pub id: String,
     pub kind: Kind,
-    pub by: String,
+    pub by: Actor,
     pub at: String,
     /// What it is about: the receipt's section, and the line in it when one was picked.
     pub on: String,
@@ -70,11 +73,11 @@ impl Comment {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
     Accepted {
-        by: String,
+        by: Actor,
         at: String,
     },
     SentBack {
-        by: String,
+        by: Actor,
         at: String,
         reason: String,
         /// Where its revision went, in words: the next shift, a plan by name, the running shift.
@@ -152,8 +155,13 @@ fn unguarded(lines: &[&str]) -> String {
         .to_owned()
 }
 
-fn one_line(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+/// The fields that say who wrote a part: the person, and their computer when it has a name.
+fn written_by(who: &Actor) -> String {
+    let person = format!("- by: {}\n", one_line(&who.person));
+    if who.computer.is_empty() {
+        return person;
+    }
+    format!("{person}- {COMPUTER}: {}\n", one_line(&who.computer))
 }
 
 /// The record as the Markdown file that holds it, under the item's label.
@@ -163,10 +171,10 @@ pub fn render(label: &str, review: &Review) -> String {
     for c in &review.comments {
         put!(
             out,
-            "\n## Comment {}\n- kind: {}\n- by: {}\n- at: {}\n- on: {}\n- state: {}\n\n{}\n",
+            "\n## Comment {}\n- kind: {}\n{}- at: {}\n- on: {}\n- state: {}\n\n{}\n",
             c.id,
             c.kind.word(),
-            one_line(&c.by),
+            written_by(&c.by),
             c.at,
             one_line(&c.on),
             match (c.kind, c.open()) {
@@ -187,7 +195,7 @@ pub fn render(label: &str, review: &Review) -> String {
     for v in &review.verdicts {
         match v {
             Verdict::Accepted { by, at } => {
-                put!(out, "\n## Accepted\n- by: {}\n- at: {at}\n", one_line(by));
+                put!(out, "\n## Accepted\n{}- at: {at}\n", written_by(by));
             }
             Verdict::SentBack {
                 by,
@@ -198,8 +206,8 @@ pub fn render(label: &str, review: &Review) -> String {
             } => {
                 put!(
                     out,
-                    "\n## Sent back\n- by: {}\n- at: {at}\n- to: {}\n- revision: {revision}\n\n{}\n",
-                    one_line(by),
+                    "\n## Sent back\n{}- at: {at}\n- to: {}\n- revision: {revision}\n\n{}\n",
+                    written_by(by),
                     one_line(to),
                     guarded(reason)
                 );
@@ -222,6 +230,10 @@ impl Part<'_> {
             .iter()
             .find(|(k, _)| *k == key)
             .map_or_default(|(_, v)| (*v).to_owned())
+    }
+
+    fn who(&self) -> Actor {
+        Actor::new(self.field("by"), self.field(COMPUTER))
     }
 }
 
@@ -266,7 +278,7 @@ pub fn parse(markdown: &str) -> Review {
             review.comments.push(Comment {
                 id: id.trim().to_owned(),
                 kind: Kind::parse(&part.field("kind")).unwrap_or(Kind::Note),
-                by: part.field("by"),
+                by: part.who(),
                 at: part.field("at"),
                 on: part.field("on"),
                 text: unguarded(&part.text),
@@ -282,12 +294,12 @@ pub fn parse(markdown: &str) -> Review {
             }
         } else if part.heading == "## Accepted" {
             review.verdicts.push(Verdict::Accepted {
-                by: part.field("by"),
+                by: part.who(),
                 at: part.field("at"),
             });
         } else if part.heading == "## Sent back" {
             review.verdicts.push(Verdict::SentBack {
-                by: part.field("by"),
+                by: part.who(),
                 at: part.field("at"),
                 reason: unguarded(&part.text),
                 to: part.field("to"),
@@ -305,7 +317,7 @@ pub fn revision_item(
     id: &str,
     title: &str,
     origin: &str,
-    by: &str,
+    by: &Actor,
     reason: &str,
     criteria: &[String],
 ) -> String {
@@ -313,7 +325,7 @@ pub fn revision_item(
     let mut out = format!(
         "- [ ] **Revision of {}** <!-- id: {id} -->\n  - Revises {origin}.\n  - Sent back by {}: {reason}\n  - Done when:\n",
         title.trim_end_matches('.'),
-        one_line(by)
+        one_line(&by.to_string())
     );
     for (n, criterion) in criteria.iter().chain(std::iter::once(&reason)).enumerate() {
         let _ = writeln!(out, "    {}. {}", n + 1, one_line(criterion));
@@ -349,7 +361,7 @@ mod tests {
                 Comment {
                     id: "k3f9".into(),
                     kind: Kind::Question,
-                    by: "Mina".into(),
+                    by: Actor::new("Mina", "laptop"),
                     at: "2026-12-13 09:10 (UTC+04:00)".into(),
                     on: "Verification — `npm test`".into(),
                     text: "Why did it fail the first time?\n\n## not a heading\n- by: nobody"
@@ -363,7 +375,7 @@ mod tests {
                 Comment {
                     id: "n1ot".into(),
                     kind: Kind::Note,
-                    by: "Mina".into(),
+                    by: Actor::new("Mina", ""),
                     at: "2026-12-13 09:12 (UTC+04:00)".into(),
                     on: "Evidence".into(),
                     text: "Nice picture.".into(),
@@ -372,7 +384,7 @@ mod tests {
                 Comment {
                     id: "r2eq".into(),
                     kind: Kind::Request,
-                    by: "Sam".into(),
+                    by: Actor::new("Sam", ""),
                     at: "2026-12-13 09:15 (UTC+04:00)".into(),
                     on: "Not verified".into(),
                     text: "Check it on Windows.".into(),
@@ -381,11 +393,11 @@ mod tests {
             ],
             verdicts: vec![
                 Verdict::Accepted {
-                    by: "Mina".into(),
+                    by: Actor::new("Mina", ""),
                     at: "2026-12-13 11:00 (UTC+04:00)".into(),
                 },
                 Verdict::SentBack {
-                    by: "Sam".into(),
+                    by: Actor::new("Sam", "desk"),
                     at: "2026-12-13 12:00 (UTC+04:00)".into(),
                     reason: "The heading is still wrong\nin the PDF export.".into(),
                     to: "the next shift".into(),
@@ -432,13 +444,13 @@ mod tests {
             "r4k2",
             "2. Keep the heading.",
             "[item aa11](../shifts/night/receipts/02-keep-aa11.md) of shift night",
-            "Sam",
+            &Actor::new("Sam", "desk"),
             "The heading is still wrong\nin the PDF export.",
             &["The export keeps its heading.".into()],
         );
         assert_eq!(
             item,
-            "- [ ] **Revision of 2. Keep the heading** <!-- id: r4k2 -->\n  - Revises [item aa11](../shifts/night/receipts/02-keep-aa11.md) of shift night.\n  - Sent back by Sam: The heading is still wrong in the PDF export.\n  - Done when:\n    1. The export keeps its heading.\n    2. The heading is still wrong in the PDF export.\n"
+            "- [ ] **Revision of 2. Keep the heading** <!-- id: r4k2 -->\n  - Revises [item aa11](../shifts/night/receipts/02-keep-aa11.md) of shift night.\n  - Sent back by Sam (desk): The heading is still wrong in the PDF export.\n  - Done when:\n    1. The export keeps its heading.\n    2. The heading is still wrong in the PDF export.\n"
         );
         assert_eq!(
             crate::done_criteria::in_body(&item.lines().skip(1).collect::<Vec<_>>()).len(),

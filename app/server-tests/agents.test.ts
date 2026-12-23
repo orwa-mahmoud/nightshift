@@ -134,7 +134,7 @@ describe("agents, their connections and their models", () => {
     expect(refused.status).toBe(400);
     // A refusal names its reason for the page's own words, and keeps the same in English for logs and agents.
     const why = (await refused.json()) as ErrorBody & { reason?: string };
-    expect(why.reason).toBe(AGENT_REFUSALS.fields);
+    expect(why.reason).toBe(AGENT_REFUSALS.settingCredential);
     expect(why.detail).toContain("keychain");
     const badKey = await api("PUT", AGENT_PATHS.key("claude"), { key: "short" });
     expect(badKey.status).toBe(400);

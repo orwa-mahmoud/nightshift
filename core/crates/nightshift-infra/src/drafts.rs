@@ -3,11 +3,13 @@
 //! there stays as it was written.
 
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::draft::{circle, Draft, Kind, State};
 use nightshift_domain::inbox::{read, Piece};
-use nightshift_domain::{nav, plan, punch};
+use nightshift_domain::punch::ItemState;
+use nightshift_domain::{fits, nav, plan, punch};
 
 use crate::clock::{epoch_now, local_time, Precision};
 use crate::labels::{Labels, PRIORITIES, TAGS};
@@ -16,7 +18,7 @@ use crate::named_files;
 use crate::paths::relative;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
-use crate::{ids, trail, write};
+use crate::{ids, shared_text, trail, write};
 
 /// How often a busy site lock is tried.
 const LOCK_TRIES: u32 = 50;
@@ -138,6 +140,8 @@ fn add_at(site: &Site, draft: &Draft, at: i64) -> Result<Kept, String> {
         return Err(format!("{} is not a folder", dir.display()));
     }
     let mut draft = draft.clone();
+    draft.title = told(site, &draft.title);
+    draft.body = told(site, &draft.body);
     keyed(site, &mut draft);
     if draft.created.is_empty() {
         draft.created = local_time(at, Precision::Second).unwrap_or_default();
@@ -146,6 +150,15 @@ fn add_at(site: &Site, draft: &Draft, at: i64) -> Result<Kept, String> {
     draft.id = nightshift_domain::decision::file_id(&file.to_string_lossy()).unwrap_or_default();
     write::replace(&file, &draft.text()).map_err(|e| io("writing", &file, &e))?;
     Ok(Kept { draft, file })
+}
+
+/// `text` as the site's draft files hold it.
+#[must_use]
+pub fn told(site: &Site, text: &str) -> String {
+    folder(site).map_or_else(
+        || text.to_owned(),
+        |dir| shared_text::kept(site, &dir.join("draft.md"), text),
+    )
 }
 
 /// Put the catalogs' keys where a draft names a label by the name people read.
@@ -179,23 +192,41 @@ pub fn find(site: &Site, id: &str) -> Option<Kept> {
     all(site).into_iter().find(|k| k.draft.id == id)
 }
 
-/// Check what `id` would wait for: every id is a draft, and none of them waits for `id` in turn.
+/// The draft called `id`.
+///
+/// # Errors
+/// There is none, in words that name the drafts there are.
+pub fn named(site: &Site, id: &str) -> Result<Kept, String> {
+    find(site, id).ok_or_else(|| no_draft(&all(site), id))
+}
+
+/// That none of `all` is the draft `said`, and the ones there are: those that wait first.
+fn no_draft(all: &[Kept], said: &str) -> String {
+    let (waiting, closed): (Vec<&Kept>, Vec<&Kept>) =
+        all.iter().partition(|k| k.draft.state == State::Open);
+    let titled = |k: &Kept| fits::titled(&k.draft.id, &k.draft.title);
+    fits::DRAFT.refusal(said, waiting.into_iter().chain(closed).map(titled))
+}
+
+/// Check what `id` would wait for: every id is a draft, or one `id` waits for already, and none of
+/// them waits for `id` in turn.
 ///
 /// # Errors
 /// An id that is no draft, or the ids that would wait for each other.
 pub fn check_after(site: &Site, id: &str, after: &[String]) -> Result<(), String> {
     let all = all(site);
-    if let Some(unknown) = after
-        .iter()
-        .find(|a| !all.iter().any(|k| k.draft.id == **a))
-    {
-        return Err(format!("no draft {unknown}"));
-    }
     let waits = |one: &str| {
         all.iter()
             .find(|k| k.draft.id == one)
             .map_or_default(|k| k.draft.after.clone())
     };
+    let carried = waits(id);
+    if let Some(unknown) = after
+        .iter()
+        .find(|a| !carried.contains(a) && !all.iter().any(|k| k.draft.id == **a))
+    {
+        return Err(no_draft(&all, unknown));
+    }
     match circle(id, after, &waits) {
         Some(path) => Err(format!(
             "these drafts would wait for each other: {}",
@@ -245,7 +276,8 @@ pub fn put_in(site: &Site, kept: &mut Kept, file: &Path, name: &str) -> Result<S
     if let (Some(from), Some(to)) = (kept.file.parent(), file.parent()) {
         item.body = trail::moved(site, &item.body, from, to);
     }
-    let next = plan::insert_items(&text, &item.item(&id, &lines));
+    let item = shared_text::kept(site, file, &item.item(&id, &lines));
+    let next = plan::insert_items(&text, &item);
     write::replace(file, &next).map_err(|e| io("writing", file, &e))?;
     taken(kept, file, name, &id)?;
     Ok(id)
@@ -268,6 +300,26 @@ pub fn taken(kept: &mut Kept, file: &Path, name: &str, id: &str) -> Result<(), S
         format!("[{name}]({link}#{id})")
     };
     save(kept)
+}
+
+/// The name of the list that took `kept`, while its item there is still open.
+///
+/// # Errors
+/// The list is there and cannot be read.
+pub fn held_by(kept: &Kept) -> Result<Option<String>, String> {
+    let (Some((name, file, id)), Some(folder)) = (kept.draft.taken_by(), kept.file.parent()) else {
+        return Ok(None);
+    };
+    let list = folder.join(file);
+    let text = match fs::read_to_string(&list) {
+        Ok(text) => text,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(io("reading", &list, &e)),
+    };
+    let open = punch::items(&text)
+        .iter()
+        .any(|i| i.id == id && i.state == ItemState::Open);
+    Ok(open.then(|| name.to_owned()))
 }
 
 /// What is left of the table once its entries are files: each line as written, without the blank
@@ -464,6 +516,14 @@ fn rows(
 pub fn build(site: &Site) -> Result<(), String> {
     let _held = hold(site)?;
     build_held(site)
+}
+
+/// Whether the drafting table `text` holds anything somebody typed, an entry or a line of their own,
+/// beside the drafts it lists.
+#[must_use]
+pub fn has_typed(text: &str) -> bool {
+    let (entries, left) = typed(&nav::without(text));
+    !entries.is_empty() || !left.trim().is_empty()
 }
 
 /// Give what a person typed in the table its files, so that whoever lists the drafts sees it too.

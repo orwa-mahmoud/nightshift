@@ -5,6 +5,7 @@
 use std::fmt::Write as _;
 
 use nightshift_domain::competition::{Plan, Record, Standing, Verdict};
+use nightshift_domain::fits;
 use nightshift_domain::judging::{
     listed, numbered, Authority, Ballot, Candidates, Finding, Judging, Reason, Recommended,
     Settled, Strategy, Vote, Without,
@@ -16,7 +17,10 @@ use nightshift_infra::competition::{AgentNow, AgentState};
 use nightshift_infra::judging::{self, Asking, Steps};
 
 use super::super::start_agent::quoted;
-use super::{launch, load, lock, planned, refuse, save, seat_args, usage, Args, Item, Stop};
+use super::{
+    launch, load, lock, no_candidate, planned, read_seat, refuse, save, seat_args, usage, Args,
+    Item, Stop,
+};
 
 /// Who gives the choice nobody made: the recommended candidate, taken at the shift's end.
 const BY_DEFAULT: &str = "the default, no choice from the person";
@@ -134,14 +138,14 @@ impl<'a> Round<'a> {
         let outcome = self.judging.count();
         self.steps.counted(&outcome);
         let mut out = String::new();
-        for line in outcome.rounds_words() {
+        for line in self.judging.count_words(&outcome) {
             put!(out, "count {line}\n");
         }
-        put!(out, "count {}\n", outcome.words());
         if !outcome.missing.is_empty() {
             put!(
                 out,
-                "count No vote from Judge {}.\n",
+                "count No {} from Judge {}.\n",
+                self.strategy.gives(),
                 listed(&outcome.missing)
             );
         }
@@ -281,9 +285,9 @@ fn taken(a: &Args, it: &Item, record: &Record, candidate: usize) -> String {
     let built = record.candidates.iter().find(|c| c.number == candidate);
     let branch = built.map_or("", |c| c.branch.as_str());
     let seat = built
-        .and_then(|c| seat_args(&c.seat))
-        .map_or_default(|seat| {
-            let words: Vec<String> = seat.iter().map(|w| quoted(w)).collect();
+        .and_then(|c| read_seat(&it.site, &c.seat).ok())
+        .map_or_default(|said| {
+            let words: Vec<String> = seat_args(&said).iter().map(|w| quoted(w)).collect();
             format!(" with `ns start-agent --item {id}{} {} --candidate {candidate} --follow-up \"<what failed>\"`", it.reach, words.join(" "))
         });
     format!("candidate {candidate} is taken: run the item's checks with its branch {branch} merged, and keep the merge and tick only when they pass. If one fails, leave the branch unmerged and have its Builder fix it{seat}, then ask the Judges again with {}", asking(a, it).again())
@@ -470,7 +474,7 @@ fn speaks_for(a: &Args, it: &Item, judging: &Judging, judge: usize) -> Result<()
 
 /// Who gives the verdict `ns competition judge` records. An agent speaks under its own name only.
 pub(super) fn speaker(a: &Args, it: &Item) -> Result<String, Stop> {
-    let said = a.by.split_whitespace().collect::<Vec<_>>().join(" ");
+    let said = nightshift_domain::line_ends::one_line(&a.by);
     let Some(caller) = &it.caller else {
         return Ok(if said.is_empty() {
             "the coordinator".to_owned()
@@ -605,7 +609,7 @@ pub(super) fn count(a: &Args, it: &Item) -> Result<String, Stop> {
     if !a.without.is_empty() {
         go_on_without(a, it, &mut round)?;
         let out = format!(
-            "ok the Coordinator goes on without the vote of Judge {}\n{}",
+            "ok the Coordinator goes on without Judge {}\n{}",
             listed(&a.without),
             round.count_or_wait()
         );
@@ -620,15 +624,10 @@ pub(super) fn count(a: &Args, it: &Item) -> Result<String, Stop> {
     }
     let outcome = round.judging.count();
     let mut out = String::new();
-    for line in outcome.rounds_words() {
+    for line in round.judging.count_words(&outcome) {
         put!(out, "count {line}\n");
     }
-    put!(
-        out,
-        "count {}\nnext {}\n",
-        outcome.words(),
-        round.next(outcome.authority)
-    );
+    put!(out, "next {}\n", round.next(outcome.authority));
     Ok(out)
 }
 
@@ -655,7 +654,7 @@ pub(super) fn go_on_unbuilt(
     for n in &a.without {
         if *n > p.count {
             return Err(refuse(
-                format!("candidate item {} has no candidate {n}", a.item),
+                no_candidate(*n, 1..=p.count),
                 format!(
                     "run {} for the candidates there are",
                     it.command("show", &a.item)
@@ -723,7 +722,10 @@ fn go_on_without(a: &Args, it: &Item, round: &mut Round) -> Result<(), Stop> {
     for n in &a.without {
         if !round.judging.judges.contains_key(n) {
             return Err(refuse(
-                format!("count {}: {}", a.item, Reason::UnknownJudge),
+                format!(
+                    "count {}",
+                    fits::JUDGE.refusal(&n.to_string(), round.judging.judges.keys())
+                ),
                 format!(
                     "run {} for the Judges there are",
                     it.command("show", &a.item)
@@ -772,7 +774,8 @@ fn still_waiting(
     }
     Err(refuse(
         format!(
-            "count no vote on the current candidates from Judge {}",
+            "count no {} on the current candidates from Judge {}",
+            judging.strategy.gives(),
             listed(&waiting)
         ),
         asking(a, it).still_to_come(judging, running),

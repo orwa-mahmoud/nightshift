@@ -8,6 +8,7 @@ use std::path::Path;
 
 use nightshift_domain::inbox;
 use nightshift_domain::punch::{count_boxes, open_boxes_anywhere};
+use nightshift_domain::shift_records::ShiftState;
 use nightshift_domain::status::{
     building, deadline_remaining, entry_titles, open_title, opportunity_counts, parked_line,
     transitions,
@@ -15,17 +16,19 @@ use nightshift_domain::status::{
 use nightshift_domain::watch_reason;
 
 use crate::clock::epoch_now;
+use crate::evidence::Lacking;
 use crate::policy_view::{settings, table_line};
 use crate::records::first_line;
 use crate::said::{said, Said};
-use crate::shift_page::{parking_entries, REVIEW_DISPOSITIONS};
+use crate::shift_page::{parking_entries, EVIDENCE_MISSING, REVIEW_DISPOSITIONS};
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder, version_text};
 use crate::watchman_start::{self, Watching};
 use crate::work_mode::WorkMode;
+use crate::workspace::{choice, explained, in_use, Explained, WorkspaceError};
 use crate::{
-    agents, closing, evidence_compare, installs, lease, plugin, prefs, process, receipts, recovery,
-    rules_check, shift_records, work_target, worker,
+    agents, closing, computer_use, evidence_compare, installs, lease, plugin, prefs, process,
+    receipts, recovery, rules_check, shift_history, shift_records, work_target, worker,
 };
 
 /// The text of a plain file.
@@ -44,6 +47,26 @@ fn line_of(path: Option<std::path::PathBuf>, n: usize) -> String {
 fn fact(out: &mut String, label: &str, value: &str) {
     let value = if value.is_empty() { "none" } else { value };
     put!(out, "{label} {value}\n");
+}
+
+/// The report for a project whose records folder cannot be told: what is wrong, and the way to put
+/// it right.
+#[must_use]
+pub fn unusable(project: &Path, why: &WorkspaceError) -> String {
+    let Explained { wrong, fix, .. } = explained(why);
+    format!(
+        "Nightshift Status\nNightshift: not usable at {}\n{}\n{}\n",
+        project.display(),
+        wrong.text,
+        fix.text
+    )
+}
+
+/// The records folder in use, when something chose it.
+fn records_folder(out: &mut String, site: &Site) {
+    if let Some(said) = choice(site.workspace()).ok().and_then(|c| in_use(&c)) {
+        put!(out, "{}\n", said.text);
+    }
 }
 
 /// The report for a workspace with no state folder.
@@ -86,7 +109,8 @@ fn shift_lines(out: &mut String, site: &Site, all: &[String]) {
     }
 }
 
-/// The report of a workspace with several shifts and none named: the shifts are the report.
+/// The report of a workspace with no shift, or with several and none named: what they share, and
+/// the shifts.
 #[must_use]
 pub fn shifts_only(site: &Site) -> String {
     let all = site.planned_shifts();
@@ -96,12 +120,17 @@ pub fn shifts_only(site: &Site) -> String {
         all.len()
     );
     fact(&mut out, "schema", &version_text(site).unwrap_or_default());
+    records_folder(&mut out, site);
+    if work_target::work_mode(site).is_some() {
+        work_place(&mut out, site);
+    }
     shift_lines(&mut out, site, &all);
-    fact(
-        &mut out,
-        "shift",
-        "none named (name one with --shift for its facts)",
-    );
+    let none = if all.is_empty() {
+        "none yet (it gets its folder when a plan starts)"
+    } else {
+        "none named (name one with --shift for its facts)"
+    };
+    fact(&mut out, "shift", none);
     out
 }
 
@@ -401,11 +430,17 @@ pub fn report(site: &Site) -> String {
         "Nightshift Status\nWorkspace:   {}\n",
         site.workspace().display()
     );
-    put!(
-        out,
-        "Shift:       {}\n",
-        if armed { "armed" } else { "not armed" }
-    );
+    let lacking = shift_history::lacking_evidence(site);
+    let stands = if armed {
+        "armed"
+    } else if !lacking.is_empty() {
+        EVIDENCE_MISSING
+    } else if shift_history::finished(site) {
+        "finished"
+    } else {
+        "not armed"
+    };
+    put!(out, "Shift:       {stands}\n");
     if stopped > 0 {
         put!(
             out,
@@ -436,31 +471,57 @@ pub fn report(site: &Site) -> String {
     let checkpoint = worker::checkpoint_token(site);
     put!(out, "last checkpoint: {checkpoint}\n");
     put!(out, "stall attempts: {}\n\nfacts\n", stall_attempts(site));
-    facts(&mut out, site, &all, armed, open, &punch_text);
+    facts(&mut out, site, &all, (armed, &lacking), open, &punch_text);
     out
+}
+
+/// Whether the shift in hand came with a pull from the clone that works it.
+fn elsewhere(site: &Site) -> bool {
+    let shift = site.selected_shift();
+    shift.is_some_and(|name| crate::shifts::from_another_clone(site, &name))
+}
+
+/// Whether the shift is armed, and for one that is not, what its list and its evidence say it waits
+/// for.
+fn armed_fact(site: &Site, (armed, lacking): (bool, &[Lacking]), open: usize) -> &'static str {
+    if armed {
+        return "yes";
+    }
+    if elsewhere(site) {
+        return "no (another clone of this project started the shift, and it goes on only there)";
+    }
+    if open > 0 {
+        return "no (the punch list is a to-do file, not a shift; Start begins one)";
+    }
+    match shift_history::state(site) {
+        ShiftState::NotArmed if !lacking.is_empty() => "no (every item is done and evidence is missing; Start goes on with the shift to add it, or Stop ends it, then Archive files it as it is)",
+        ShiftState::Stopped if !lacking.is_empty() => "no (every item is done and evidence is missing; Start goes on with the shift to add it, or Archive files it as it is)",
+        ShiftState::NotArmed if shift_history::finished(site) => "no (every item is done and nobody ended the shift; Stop ends it, then Archive files it)",
+        _ => "no",
+    }
 }
 
 fn facts(
     out: &mut String,
     site: &Site,
     all: &[String],
-    armed: bool,
+    (armed, lacking): (bool, &[Lacking]),
     open: usize,
     punch_text: &str,
 ) {
     fact(out, "schema", &version_text(site).unwrap_or_default());
+    records_folder(out, site);
     shift_lines(out, site, all);
     if all.len() > 1 {
         fact(out, "shift", &site.selected_shift().unwrap_or_default());
     }
-    if !armed && open > 0 {
+    fact(out, "armed", armed_fact(site, (armed, lacking), open));
+    for item in lacking {
         fact(
             out,
-            "armed",
-            "no (the punch list is a to-do file, not a shift; Start begins one)",
+            "evidence missing",
+            &format!("{} ({})", item.label, item.problems.join(", ")),
         );
-    } else {
-        fact(out, "armed", if armed { "yes" } else { "no" });
     }
     fact(out, "open item", &open_title(punch_text));
     parked(out, site);
@@ -480,13 +541,14 @@ fn facts(
     );
     shift_control(out, site);
     work(out, site);
+    computer(out, site);
     receipt_facts(out, site);
     for line in transitions(&plain_text(site.path("shift-log")).unwrap_or_default(), 3) {
         fact(out, "transition", &line);
     }
     out.push_str("\nresolved policy\n");
     for setting in settings(site).0 {
-        put!(out, "{}\n", table_line(&setting));
+        put!(out, "{}\n", table_line(site, &setting));
     }
     put!(
         out,
@@ -528,17 +590,42 @@ fn staged(out: &mut String, site: &Site, open: usize) {
     }
 }
 
-fn shift_control(out: &mut String, site: &Site) {
-    if site.path("stop").is_some_and(|p| p.is_file()) {
-        let reason = line_of(site.path("stop").filter(|p| is_plain_file(p)), 0);
-        if reason.is_empty() {
-            fact(out, "stop", "present");
-        } else {
-            fact(out, "stop", &format!("present ({reason})"));
-        }
-    } else {
-        fact(out, "stop", "absent");
+/// Whether a stop-work order stands, with its reason.
+fn stop_fact(site: &Site) -> String {
+    if !site.path("stop").is_some_and(|p| p.is_file()) {
+        return "absent".to_owned();
     }
+    let reason = line_of(site.path("stop").filter(|p| is_plain_file(p)), 0);
+    if reason.is_empty() {
+        "present".to_owned()
+    } else {
+        format!("present ({reason})")
+    }
+}
+
+/// What to know of the shift's watchman: what is wrong with it, and that none keeps a shift that
+/// wants one.
+fn watchman_warnings(site: &Site, watching: Watching) -> Vec<String> {
+    let uncovered = matches!(watching, Watching::Stale(_) | Watching::None);
+    let penned = matches!(watching, Watching::Penned(..));
+    let mut warnings = match watching {
+        Watching::Removed(_, sentence)
+        | Watching::Unseen(_, sentence)
+        | Watching::Penned(_, sentence) => vec![sentence.text],
+        _ => Vec::new(),
+    };
+    warnings.extend(stuck_sentence(site));
+    if uncovered && watchman_start::wanted(site) {
+        warnings.push(format!("the shift is armed with open items and nothing is watching it; a crash or usage limit will not be revived until a watchman is back. Run {}", watchman_start::command(site, None)));
+    }
+    if penned && watchman_start::wanted(site) {
+        warnings.push(format!("a watchman started outside the sandbox takes its place and brings the shift back. Run this in a terminal of your own: {}", watchman_start::command(site, None)));
+    }
+    warnings
+}
+
+fn shift_control(out: &mut String, site: &Site) {
+    fact(out, "stop", &stop_fact(site));
     let session = site.path("session").is_some_and(|p| p.is_file());
     fact(out, "session", if session { "bound" } else { "none" });
     let held = lease::load(site).is_some();
@@ -548,31 +635,28 @@ fn shift_control(out: &mut String, site: &Site) {
         if held { "held" } else { "absent or unowned" },
     );
     let watching = watchman_start::watching(site);
-    let alive = matches!(watching, Watching::Alive(_));
+    let alive = matches!(
+        watching,
+        Watching::Alive(_) | Watching::Unseen(..) | Watching::Penned(..)
+    );
     fact(out, "watch reason", &watch_reason_fact(site, alive));
     let state = match &watching {
         Watching::Alive(pid) => format!("alive (pid {pid})"),
+        Watching::Unseen(pid, _) => format!("recorded, out of this command's sight (pid {pid})"),
+        Watching::Penned(pid, _) => format!("inside the agent's sandbox (pid {pid})"),
         Watching::Removed(pid, _) => format!("running from a removed install (pid {pid})"),
         Watching::Stale(pid) => format!("stale (pid {pid})"),
         Watching::Unusable => "not a usable file".to_owned(),
         Watching::None => "none".to_owned(),
     };
     fact(out, "watchman", &state);
-    let uncovered = matches!(watching, Watching::Stale(_) | Watching::None);
-    let mut warnings = match watching {
-        Watching::Removed(_, sentence) => vec![sentence.text],
-        _ => Vec::new(),
-    };
-    warnings.extend(stuck_sentence(site));
-    if uncovered && watchman_start::wanted(site) {
-        warnings.push(format!("the shift is armed with open items and nothing is watching it; a crash or usage limit will not be revived until a watchman is back. Run {}", watchman_start::command(site, None)));
-    }
-    for warning in warnings {
+    for warning in watchman_warnings(site, watching) {
         fact(out, "watchman warning", &warning);
     }
 }
 
-fn work(out: &mut String, site: &Site) {
+/// Where the project's work is done: its mode, its target and the repositories it chose.
+fn work_place(out: &mut String, site: &Site) -> Option<WorkMode> {
     let mode = work_target::work_mode(site);
     fact(out, "work mode", mode.map_or_default(WorkMode::as_str));
     let target = mode
@@ -586,6 +670,11 @@ fn work(out: &mut String, site: &Site) {
         };
         fact(out, "repositories", &chosen);
     }
+    mode
+}
+
+fn work(out: &mut String, site: &Site) {
+    let mode = work_place(out, site);
     let worktrees = crate::checkouts::recorded(site).unwrap_or_default();
     isolation(out, site, mode, &worktrees);
     let shift = site.selected_shift().unwrap_or_default();
@@ -603,6 +692,36 @@ fn work(out: &mut String, site: &Site) {
         for line in crate::worktree_cleanup::lines(site, &agent) {
             fact(out, "worktree of", &line);
         }
+    }
+    let untold = if computer_use::at_work(site) {
+        computer_use::untold_now(site)
+    } else {
+        0
+    };
+    if untold > 0 {
+        fact(
+            out,
+            "subagents",
+            &format!("{untold} more at work inside the shift's sessions"),
+        );
+    }
+}
+
+/// What the shift uses of the computer, while it is at work and once a sample of it was taken.
+fn computer(out: &mut String, site: &Site) {
+    let Some(folder) = site
+        .path(computer_use::RECORD)
+        .filter(|_| computer_use::at_work(site))
+    else {
+        return;
+    };
+    match computer_use::kept(&folder) {
+        Ok(kept) => {
+            if let Some(newest) = kept.samples.last() {
+                fact(out, "computer use", &computer_use::words(newest));
+            }
+        }
+        Err(e) => fact(out, "computer use", &format!("could not be read: {e}")),
     }
 }
 

@@ -1,5 +1,5 @@
-//! A session prompt's `.nightshift/` paths are moved to where the layout keeps them, as the shell
-//! moves them, for a run and for none.
+//! The paths of the records in a session prompt are moved to where the layout keeps them, as the
+//! shell moves them, for a run and for none, and lead to the folder the project keeps them in.
 
 use std::process::Command;
 
@@ -46,6 +46,7 @@ fn injected_paths_expand_as_the_shell_expands_them() {
             let ours = expand_injected(
                 site.table(),
                 &ws,
+                &site.records_name(),
                 nightshift_domain::layout::LAYOUT_VERSION,
                 run.unwrap_or(""),
                 text,

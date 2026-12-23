@@ -10,11 +10,15 @@ import { RouterProvider } from "react-router";
 import { AppTheme } from "./AppTheme";
 import { ErrorBoundary } from "./errors/ErrorBoundary";
 import { PageFailed } from "./errors/PageFailed";
+import { ConnectionNotice } from "./ConnectionNotice";
 import { LiveUpdates } from "./LiveUpdates";
 import { Preferences } from "./Preferences";
-import { router } from "./router";
+import { isAppPage, router } from "./router";
+import { ShiftTarget } from "./ShiftTarget";
 import { catalog } from "./catalog";
 import { ApiError, NETWORK_ERROR } from "@shared/api/client";
+import { AppPagesContext } from "@shared/app-pages";
+import { ShiftTargetProvider } from "@shared/approval/shift-target";
 import { CatalogProvider } from "@shared/catalog/context";
 import { ChatPanelProvider } from "@shared/chat/panel";
 import { LiveCards } from "@shared/decisions/LiveCards";
@@ -24,7 +28,11 @@ const LOST_READ = { times: 3, waitMs: 1000 } as const;
 
 const queryClient = new QueryClient({
   defaultOptions: {
+    // The app's own server answers, whether or not the browser has the internet: nothing waits for it to come back.
+    mutations: { networkMode: "always" },
     queries: {
+      networkMode: "always",
+      refetchOnReconnect: true,
       retry: (failures, error) => failures < LOST_READ.times && error instanceof ApiError && error.code === NETWORK_ERROR,
       retryDelay: LOST_READ.waitMs,
       refetchOnWindowFocus: false,
@@ -50,7 +58,12 @@ export const App = () => (
                 <ChatPanelProvider>
                   <LiveUpdates />
                   <LiveCards />
-                  <RouterProvider router={router} />
+                  <ShiftTargetProvider value={ShiftTarget}>
+                    <AppPagesContext value={isAppPage}>
+                      <RouterProvider router={router} />
+                    </AppPagesContext>
+                  </ShiftTargetProvider>
+                  <ConnectionNotice />
                 </ChatPanelProvider>
               </CatalogProvider>
             </Preferences>

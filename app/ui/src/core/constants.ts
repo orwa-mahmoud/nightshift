@@ -1,9 +1,15 @@
+/** How long after the last key something a person types is looked up, in milliseconds. */
+export const CHECK_AFTER_MS = 250;
+
 /** Every key the query cache uses, so a live event can mark exactly what it changed as stale. */
 export const QUERY_KEYS = {
   projects: ["projects"],
   projectsOverview: ["projects", "overview"],
+  /** What deleting a project's Nightshift files takes. */
+  removal: (projectId: string) => ["projects", projectId, "removal"] as const,
   plugin: ["plugin"],
   settings: ["settings"],
+  person: ["settings", "person"],
   agents: ["agents"],
   updates: ["updates"],
   agent: (host: string) => ["agents", host] as const,
@@ -13,6 +19,8 @@ export const QUERY_KEYS = {
   receiptCommands: (projectId: string, shiftId: string, receiptId: string) => ["shifts", projectId, shiftId, "receipt", receiptId, "commands"] as const,
   commandOutput: (projectId: string, shiftId: string, callId: string) => ["shifts", projectId, shiftId, "command-output", callId] as const,
   plans: (projectId: string) => ["plans", projectId] as const,
+  /** Every plan read so far, with who works each. */
+  everyPlan: ["plans"],
   plan: (projectId: string, planKey: string) => ["plans", projectId, planKey] as const,
   branchName: (projectId: string, name: string) => ["projects", projectId, "branch-name", name] as const,
   planAgents: (projectId: string, planKey: string, asked: string) => ["plans", projectId, planKey, "agents", asked] as const,
@@ -36,9 +44,13 @@ export const QUERY_KEYS = {
   /** Every setting of a project, a waiting plan or a shift. */
   ruleSettingsOf: (projectId: string) => ["rule-settings", projectId] as const,
   ruleSettings: (projectId: string, place: string) => ["rule-settings", projectId, place] as const,
+  /** Under the project's settings, one of which names the rules' file. */
+  historyRules: (projectId: string) => ["rule-settings", projectId, "history-rules"] as const,
   history: (projectId: string) => ["history", projectId] as const,
   /** The records the project's condensed history stands for, checked against its summaries. */
   originals: (projectId: string) => ["history", projectId, "originals"] as const,
+  /** What the project's shifts use of the computer, together and each. */
+  projectComputerUse: (projectId: string) => ["history", projectId, "computer-use"] as const,
   health: ["health"],
   leftWorktrees: (projectId: string) => ["health", "worktrees", projectId] as const,
   projectHealth: (projectId: string) => ["health", projectId] as const,
@@ -46,17 +58,22 @@ export const QUERY_KEYS = {
   cleanHistory: (projectId: string) => ["health", projectId, "clean-history"] as const,
   sharing: (projectId: string) => ["health", projectId, "sharing"] as const,
   room: (projectId: string) => ["health", projectId, "room"] as const,
+  conversation: (projectId: string, label: string) => ["health", projectId, "conversation", label] as const,
   allCatalogs: ["catalogs"],
   catalogs: (place: string) => ["catalogs", place] as const,
   catalogEntry: (place: string, catalog: string, key: string) => ["catalogs", place, catalog, key] as const,
+  catalogFolders: (projectId: string, catalog: string) => ["catalogs", "folders", projectId, catalog] as const,
   /** Under the catalogs, so a change to any catalog reads again which profile each project uses. */
   profileUses: ["catalogs", "profile-uses"] as const,
   usage: ["usage"],
   schedules: ["schedules"],
   shiftDiff: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "diff"] as const,
   timeline: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "timeline"] as const,
+  computerUse: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "computer-use"] as const,
   chatSessions: ["chat", "sessions"],
-  folders: (path: string | null) => ["folders", path ?? "~"] as const,
+  /** Every folder read so far, which says of each whether it is on the list. */
+  everyFolder: ["folders"],
+  folders: (path: string | null, files = false) => ["folders", path ?? "~", files] as const,
   foundProjects: ["projects", "found"],
   chatSession: (sessionId: string) => ["chat", "sessions", sessionId] as const,
   characters: ["characters"],
@@ -64,6 +81,8 @@ export const QUERY_KEYS = {
   skills: ["skills"],
   skill: (source: string, key: string) => ["skills", source, key] as const,
   delegations: ["delegations"],
+  /** What agents wait on the person for. */
+  asks: ["asks"],
   /** Every signed action in a project as verification classifies it; the alerts and keys sit under it, so one change marks all three stale. */
   attestation: (projectId: string) => ["attestation", projectId] as const,
   attestationAlerts: (projectId: string) => ["attestation", projectId, "alerts"] as const,
@@ -76,7 +95,7 @@ export const QUERY_KEYS = {
  * agents on the computer, the plugin, conversations and schedules (which have their own events),
  * folders, characters, skills and delegations. A change to a project's records leaves these as they are.
  */
-export const NOT_RECORD_KEYS: ReadonlySet<string> = new Set([QUERY_KEYS.settings[0], QUERY_KEYS.agents[0], QUERY_KEYS.updates[0], QUERY_KEYS.plugin[0], QUERY_KEYS.chatSessions[0], QUERY_KEYS.schedules[0], QUERY_KEYS.characters[0], QUERY_KEYS.skills[0], QUERY_KEYS.delegations[0], QUERY_KEYS.folders(null)[0]]);
+export const NOT_RECORD_KEYS: ReadonlySet<string> = new Set([QUERY_KEYS.settings[0], QUERY_KEYS.agents[0], QUERY_KEYS.updates[0], QUERY_KEYS.plugin[0], QUERY_KEYS.chatSessions[0], QUERY_KEYS.schedules[0], QUERY_KEYS.characters[0], QUERY_KEYS.skills[0], QUERY_KEYS.delegations[0], QUERY_KEYS.asks[0], QUERY_KEYS.folders(null)[0]]);
 
 /** Word files: one per feature area, plus `common`. */
 export const NAMESPACES = {

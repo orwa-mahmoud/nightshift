@@ -3,13 +3,12 @@
 //! `NIGHTSHIFT_SHIFT`, or the only one; with several shifts and none named, one report per shift.
 //! Exit 0 report printed, 1 usage.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use nightshift_infra::doctor::{self, Finding, Origin};
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{choice, has_link, workspace_root};
 
 const USAGE: &str = include_str!("../../usage/doctor.txt");
 
@@ -18,20 +17,34 @@ fn fail(message: &str) -> u8 {
     1
 }
 
+/// One finding as the Health page reads it.
+fn finding_json(f: &Finding) -> serde_json::Value {
+    let choices: Vec<_> = f
+        .choices
+        .iter()
+        .map(|(shift, fix)| serde_json::json!({ "shift": shift, "fix": fix }))
+        .collect();
+    let mut found = serde_json::json!({
+        "level": f.level.word(),
+        "area": f.area,
+        "text": f.text,
+        "words": f.words.json(),
+        "action": f.action,
+        "advice": f.advice.as_ref().map(nightshift_infra::said::Words::json),
+        "fix": f.fix,
+        "choices": choices,
+    });
+    if !f.difference.is_empty() {
+        found["difference"] = crate::app::templates::lines_json(&f.difference);
+    }
+    found
+}
+
 /// The findings of one report as the Health page reads them, under the shift they are about.
 fn findings_json(shift: Option<&str>, findings: &[Finding]) -> serde_json::Value {
     serde_json::json!({
         "shift": shift,
-        "findings": findings.iter().map(|f| serde_json::json!({
-            "level": f.level.word(),
-            "area": f.area,
-            "text": f.text,
-            "words": f.words.json(),
-            "action": f.action,
-            "advice": f.advice.as_ref().map(nightshift_infra::said::Words::json),
-            "fix": f.fix,
-            "choices": f.choices.iter().map(|(shift, fix)| serde_json::json!({ "shift": shift, "fix": fix })).collect::<Vec<_>>(),
-        })).collect::<Vec<_>>(),
+        "findings": findings.iter().map(finding_json).collect::<Vec<_>>(),
     })
 }
 
@@ -72,11 +85,7 @@ pub fn run(args: &[String]) -> u8 {
         Ok(origin) => origin,
         Err(code) => return code,
     };
-    if !origin
-        .workspace
-        .join(nightshift_domain::layout::STATE_FOLDER)
-        .is_dir()
-    {
+    if !origin.kept.as_ref().is_ok_and(|kept| kept.records.is_dir()) {
         out.one(None, doctor::examine_missing(&origin));
         return out.done();
     }
@@ -128,22 +137,24 @@ fn parse(args: &[String]) -> Result<(PathBuf, String, bool), u8> {
     Ok((project, named, json))
 }
 
-/// Where Doctor looks from `project`: the folder itself, the workspace its link names, and
-/// whether that link is absent, valid or invalid.
+/// Where Doctor looks from `project`: the folder itself, the workspace it belongs to, and which
+/// records folder that one uses, or why none can be told.
 fn origin(project: &Path) -> Result<Origin, u8> {
     let Ok(host) = nightshift_infra::paths::resolved(project) else {
         return Err(fail(&format!("cannot cd to {}", project.display())));
     };
-    let linked = fs::symlink_metadata(host.join(nightshift_domain::layout::LINK_FILE)).is_ok();
-    let (workspace, link) = if linked {
-        workspace_root(&host).map_or_else(|_| (host.clone(), "invalid"), |w| (w, "valid"))
-    } else {
-        (host.clone(), "absent")
+    let (workspace, kept) = match workspace_root(&host) {
+        Ok(root) => {
+            let kept = choice(&root);
+            (root, kept)
+        }
+        Err(e) => (host.clone(), Err(e)),
     };
     Ok(Origin {
+        linked: has_link(&host),
         host,
         workspace,
-        link,
+        kept,
         core: crate::CORE_VERSION,
         contract: crate::app::contract::digest(),
     })
@@ -181,7 +192,7 @@ fn side_by_side<T: Send>(runs: &[String], examine: impl Fn(&str) -> T + Sync) ->
 /// each, or the workspace as a whole when it has at most one shift.
 fn examine_shifts(mut out: Output, site: &Site, origin: &Origin, named: &str) -> u8 {
     if !named.is_empty() {
-        if let Err(e) = super::known_shift(site, named) {
+        if let Err(e) = site.known_shift(named) {
             return fail(&e);
         }
         out.one(Some(named), doctor::examine(&site.for_shift(named), origin));

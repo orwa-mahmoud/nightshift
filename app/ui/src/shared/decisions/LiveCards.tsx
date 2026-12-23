@@ -1,23 +1,29 @@
 import { ERROR_CODES } from "@contracts/api";
 import { DECISION_STATES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
-import { Affix, Alert, Badge, Button, CloseButton, Group, Paper, Stack, Text, Textarea } from "@mantine/core";
+import { Affix, Alert, Badge, Button, CloseButton, Group, Paper, ScrollArea, Stack, Text, Textarea } from "@mantine/core";
 import { IconBell } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ApiError, errorCodeOf } from "../api/client";
+import { ApiError } from "../api/client";
+import { useFailureText } from "../api/failure";
 import { reportError } from "../api/report-error";
 import type { ProjectDecision } from "./answer";
 import { ANSWER_COLOURS, decisionKey, STATE_COLOURS } from "./answer";
-import { Inlines } from "../markdown/Blocks";
-import { parseInline, plainText } from "../markdown/parse";
+import { Blocks } from "../markdown/Blocks";
+import { InlineText } from "../markdown/InlineText";
+import { parseBlocks, parseInline, plainText } from "../markdown/parse";
+import { useUnsaved } from "../ui/use-unsaved";
+import { useWho } from "../who";
 import type { CardAnswer } from "./ask-owner";
 import { answerOnce, useCardDecisions } from "./ask-owner";
 import { refreshDecisions } from "./refresh";
 import { clockOf, SECOND_MS } from "@core/time";
 
 const CARD_WIDTH = 380;
+/** How tall a card's question grows before it scrolls. */
+const QUESTION_HEIGHT = 160;
 
 const canNotify = (): boolean => typeof Notification !== "undefined";
 
@@ -36,7 +42,8 @@ const Standing = ({ decision, now }: Readonly<{ decision: ProjectDecision; now: 
   const left = Math.ceil((card.until * SECOND_MS - now) / SECOND_MS);
   if (left > 0) {
     return (
-      <Badge variant="light" data-testid="card-countdown" aria-label={t("live.left", { time: clockOf(left) })}>
+      // The cards are read out as they arrive; the seconds are not.
+      <Badge variant="light" data-testid="card-countdown" aria-live="off">
         {t("live.left", { time: clockOf(left) })}
       </Badge>
     );
@@ -50,10 +57,14 @@ const Standing = ({ decision, now }: Readonly<{ decision: ProjectDecision; now: 
 
 const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision; now: number; onDismiss: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
-  const { t: tCommon } = useTranslation();
+  const failureText = useFailureText();
+  const unsaved = useUnsaved(onDismiss);
   const queryClient = useQueryClient();
+  const who = useWho();
   const [words, setWords] = useState("");
   const [lost, setLost] = useState(false);
+  /** Whether an answer in words was sent with none. */
+  const [wordless, setWordless] = useState(false);
   const open = decision.state === DECISION_STATES.open;
   const send = useMutation({
     mutationFn: (press: Press) => answerOnce(decision.projectId, decision.id, press.answer, press.note, press.submission),
@@ -81,16 +92,16 @@ const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision
           </Text>
           <Group gap={4} wrap="nowrap">
             {open ? <Standing decision={decision} now={now} /> : <Badge variant="light" color={STATE_COLOURS[decision.state]}>{t(`state.${decision.state}`)}</Badge>}
-            <CloseButton size="sm" aria-label={t("live.dismiss")} onClick={onDismiss} />
+            <CloseButton size="sm" aria-label={t("live.dismiss")} onClick={open ? unsaved.close : onDismiss} />
           </Group>
         </Group>
         <Text fw={600} size="sm" style={{ overflowWrap: "anywhere" }}>
-          <Inlines inline={parseInline(decision.title)} />
+          <InlineText text={decision.title} />
         </Text>
         {decision.text !== "" && (
-          <Text size="sm" lineClamp={6} style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-            {decision.text}
-          </Text>
+          <ScrollArea.Autosize mah={QUESTION_HEIGHT} type="auto" offsetScrollbars="present">
+            <Blocks blocks={parseBlocks(decision.text)} />
+          </ScrollArea.Autosize>
         )}
         {lost && (
           <Alert color="yellow" variant="light" data-testid="card-lost">
@@ -104,12 +115,12 @@ const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision
                 {t("live.lateHint")}
               </Text>
             )}
-            <Textarea aria-label={t("live.words")} placeholder={t("live.words")} value={words} onChange={(event) => { setWords(event.currentTarget.value); }} autosize minRows={1} maxRows={4} />
+            <Textarea aria-label={t("live.words")} placeholder={t("live.words")} value={words} onChange={(event) => { setWords(event.currentTarget.value); setWordless(false); unsaved.setTyped(event.currentTarget.value.trim() !== ""); }} error={wordless && t("answer.wordsNeeded")} autosize minRows={1} maxRows={4} />
             <Group gap="xs" justify="flex-end">
               <Button size="xs" variant="light" color={ANSWER_COLOURS.reject} disabled={send.isPending} onClick={() => { press("reject", words.trim()); }}>
                 {t("live.reject")}
               </Button>
-              <Button size="xs" variant="default" disabled={send.isPending || words.trim() === ""} onClick={() => { press("answer", words.trim()); }}>
+              <Button size="xs" variant="default" disabled={send.isPending} onClick={() => { if (words.trim() === "") setWordless(true); else press("answer", words.trim()); }}>
                 {t("live.send")}
               </Button>
               <Button size="xs" color={ANSWER_COLOURS.approve} loading={send.isPending} onClick={() => { press("approve", words.trim()); }}>
@@ -119,7 +130,7 @@ const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision
             {failed && (
               <Group gap="xs" justify="space-between" wrap="nowrap">
                 <Text size="xs" c="red" role="alert">
-                  {tCommon(`errors.${errorCodeOf(send.error)}`)}
+                  {failureText(send.error)}
                 </Text>
                 {/* The same press again, under the same name, so it can only count once. */}
                 <Button size="compact-xs" variant="subtle" onClick={() => { send.mutate(send.variables); }}>
@@ -130,12 +141,13 @@ const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision
           </>
         ) : (
           <Text size="sm" data-testid="card-answered">
-            {decision.by === "" ? t(`state.${decision.state}`) : t("live.answeredBy", { state: t(`state.${decision.state}`), who: decision.by })}
+            {decision.by === "" ? t(`state.${decision.state}`) : t("live.answeredBy", { state: t(`state.${decision.state}`), who: who(decision) })}
             {decision.answer === "" ? "" : ` · ${decision.answer}`}
             {decision.followUp ? ` · ${t("live.followUp")}` : ""}
           </Text>
         )}
       </Stack>
+      {unsaved.question}
     </Paper>
   );
 };

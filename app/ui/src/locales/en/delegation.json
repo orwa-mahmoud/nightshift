@@ -1,11 +1,10 @@
 {
   "title": "Delegations",
-  "intro": "Decide what a representative may do for you: which projects, actions, conversations and decisions, at which level, and until when. Nothing is delegated until you grant it here, and revoking takes effect at once, even for an action already waiting its turn. With no delegation, every change an agent asks for waits for you.",
+  "intro": "An agent you talk to asks before it changes anything in the app. A delegation lets one make some changes without asking: you say who, which changes, in which projects and until when. You can take it back at any time.",
   "who": {
     "requester": "Asked by",
     "representative": "Representative",
     "agent": "Carried out by",
-    "delegation": "Under delegation",
     "you": "You",
     "noCharacter": "The assistant, with no character",
     "byHand": "You, by hand"
@@ -17,55 +16,58 @@
     "discard": "Discard"
   },
   "form": {
-    "representative": "Representative",
-    "level": "Level",
+    "representative": "Who may act for you",
+    "level": "How far it may go",
     "projects": "Projects",
     "everyProject": "Every project",
-    "actions": "Actions",
-    "everyAction": "Every action its level allows",
-    "sessions": "Conversations it may relay to",
+    "actions": "Changes",
+    "everyAction": "Every change",
+    "sessions": "Conversations it may write in",
     "everySession": "Every conversation in its projects",
-    "decisions": "May answer parked decisions",
+    "decisions": "May answer decisions for you",
     "until": "Until",
-    "untilHint": "Leave empty to keep it until you revoke it."
+    "untilHint": "Leave empty to keep it until you revoke it.",
+    "decisionsHint": "While this is off, your decisions stay yours, whatever else it may change.",
+    "otherChange": "Another change ({{name}})",
+    "sessionsHint": "Pick conversations and it only writes in those. Every other change it wants, such as one to a plan, then waits for you.",
+    "noSessions": "No conversation in these projects.",
+    "noProjects": "No projects yet. Add one on the Projects page.",
+    "untilPast": "That time has passed. Choose a later one, or leave it empty."
   },
   "levels": {
     "read": {
-      "name": "Guidance only",
-      "hint": "Finds things and shows you the way; changes nothing."
+      "name": "Only shows you the way",
+      "hint": "Finds things and opens them for you; changes nothing."
     },
     "draft": {
-      "name": "Drafts",
-      "hint": "Prepares changes for you to send yourself."
+      "name": "Prepares changes",
+      "hint": "You send each one yourself."
     },
     "approve": {
-      "name": "With your approval",
-      "hint": "Carries out the chosen actions once you allow each one."
+      "name": "Asks you each time",
+      "hint": "Makes each of the chosen changes once you allow it."
     },
     "execute": {
-      "name": "Carries out",
-      "hint": "Carries out the chosen actions for you; you can take any of them over."
+      "name": "Acts without asking",
+      "hint": "Makes the chosen changes for you, and still asks before one that cannot be undone. You can take any of them over."
     }
   },
   "actions": {
-    "grant": "Grant",
-    "grantNew": "Grant a delegation",
+    "grant": "Allow",
+    "grantNew": "Let an agent act for you",
     "change": "Change",
     "changeOf": "Change the delegation for {{name}}",
     "revoke": "Revoke",
-    "revokeOf": "Revoke the delegation for {{name}}"
+    "revokeOf": "Revoke the delegation for {{name}}",
+    "revokeBody": "It stops at once, also for a change that already waits. To allow it again, you make a new one."
   },
   "list": {
     "label": "What you delegated",
-    "empty": "Nothing is delegated. Every change an agent asks for waits for you.",
-    "kept": "Revoked and ended",
+    "empty": "No agent acts on its own. Every change one asks for waits for you.",
     "revokedAt": "Revoked {{at}}",
-    "ended": "Ended",
     "projects": "Projects: {{list}}",
-    "actions": "Actions: {{list}}",
+    "actions": "Changes: {{list}}",
     "sessions": "Conversations: {{list}}",
-    "decisionsYes": "May answer parked decisions",
-    "decisionsNo": "Does not answer parked decisions",
     "untilRevoked": "Until you revoke it",
     "until": "Until {{at}}",
     "columns": {
@@ -74,7 +76,6 @@
       "projects": "Projects",
       "actions": "What it may do",
       "sessions": "Conversations",
-      "decisions": "Decisions",
       "until": "Until",
       "standing": "State"
     },
@@ -83,11 +84,15 @@
       "revoked": "Revoked",
       "ended": "Ended"
     },
-    "withConversation": "While “{{title}}” lasts"
+    "withConversation": "While “{{title}}” lasts",
+    "everyChange": "Every change, answering your decisions too",
+    "everyChangeButDecisions": "Every change except answering your decisions",
+    "noChange": "None"
   },
   "history": {
-    "label": "What agents asked for",
-    "empty": "No agent has asked for anything since this window opened.",
+    "label": "Recent requests and changes",
+    "hint": "What agents asked the app for, and the changes only you can make, since this window opened.",
+    "empty": "Nothing yet since this window opened.",
     "takeOver": "Take over",
     "stopShift": "Stop the shift",
     "outcomes": {
@@ -99,7 +104,15 @@
       "refused": "Refused",
       "stale": "Out of date",
       "failed": "Failed"
-    }
+    },
+    "other": {
+      "read": "Look something up",
+      "navigate": "Open a page",
+      "preference": "Change how the app looks or works for you",
+      "write": "Another change",
+      "destructive": "Another change"
+    },
+    "stopBody": "The shift pauses with its unfinished items kept. You can resume it from its page."
   },
   "kinds": {
     "project": "Project",
@@ -113,5 +126,11 @@
     "plan": "Plan",
     "session": "Conversation",
     "council": "Council"
+  },
+  "gone": {
+    "character": "A character that is gone",
+    "project": "A project no longer on your list",
+    "session": "A conversation that is gone",
+    "unread": "A name that could not be read"
   }
 }

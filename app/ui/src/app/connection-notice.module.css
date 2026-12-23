@@ -1,0 +1,20 @@
+/* At the foot of the window, over whatever page is open, clear of a dock there. */
+.notice {
+  position: fixed;
+  inset-block-end: calc(var(--mantine-spacing-md) + 80px);
+  inset-inline: var(--mantine-spacing-md);
+  z-index: calc(var(--layer-assistant) + 1);
+  display: flex;
+  gap: var(--mantine-spacing-sm);
+  align-items: flex-start;
+  width: fit-content;
+  max-width: 520px;
+  margin-inline: auto;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  border-radius: var(--mantine-radius-lg);
+}
+
+.icon {
+  flex: none;
+  color: var(--mantine-color-orange-filled);
+}

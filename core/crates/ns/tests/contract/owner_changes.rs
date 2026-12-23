@@ -3,7 +3,9 @@
 //! and what is refused when no owner asked.
 
 use std::fs;
-use std::process::{Command, Stdio};
+use std::process::Command;
+#[cfg(unix)]
+use std::process::Stdio;
 
 use nightshift_infra::clock::epoch_now;
 use nightshift_infra::site::Site;
@@ -550,8 +552,13 @@ fn a_choice_the_policy_froze_follows_the_rule_and_a_spent_allowance_goes() {
     );
     assert_eq!(policy(&f, "other")["verificationLevel"], "none");
 
-    let unknown = set("elevation.daemon.policy", "allow").expect_err("no such rule");
-    assert!(unknown.contains("is not a rule"), "{unknown}");
+    let unknown = set("elevation.sudos.policy", "allow").expect_err("no such rule");
+    assert!(
+        unknown.contains("elevation.sudo.policy"),
+        "the closest rule: {unknown}"
+    );
+    let nobody = set("agents.builder.host", "clade").expect_err("no such agent");
+    assert!(nobody.contains("claude"), "{nobody}");
     assert!(set("elevation.daemons.policy", "maybe").is_err());
     assert!(
         set("elevation.daemons.pattern", "(").is_err(),
@@ -962,6 +969,50 @@ fn a_terminal_tool_that_is_not_the_hosts_shell_runs_no_owner_command() {
     assert_eq!(told("Write", page), "", "writing about it runs nothing");
 }
 
+#[cfg(unix)]
+#[test]
+fn a_command_that_only_reads_is_refused_for_nothing_it_names() {
+    let (f, _) = project();
+    let told = |cmd: &str| guard(&f, COORDINATOR, &json!({}), cmd, &[]);
+    for reads in [
+        "rg -n \"hook codex prompt-submit|ns extend\" docs | head",
+        "grep -rn 'ns hook claude prompt-submit' docs; git log --oneline -3",
+        "echo 'ns set-rule stallMax 4 --scope shift; ns hook claude prompt-submit'",
+    ] {
+        assert_eq!(told(reads), "", "{reads}");
+    }
+    for runs in [
+        "cat said.json | ns hook claude prompt-submit",
+        "rg -n x docs; ns hook claude prompt-submit < said.json",
+        "echo \"$(ns hook claude prompt-submit < said.json)\"",
+        "echo 'ns hook claude prompt-submit < said.json' | sh",
+        "./cat hook claude prompt-submit",
+    ] {
+        assert!(told(runs).contains("only the host runs the hook"), "{runs}");
+    }
+    // The plan room holds with nothing at work too.
+    disarm(&f);
+    f.file(
+        "runtime/plan-room",
+        "another-conversation\nclaude\n1797000000\n",
+    );
+    for reads in [
+        "rg --files -g '.nightshift/**' | head -40",
+        "ls -la .nightshift/runtime/* 2>/dev/null",
+        "grep -rnE 'plan-(room|exit)' .nightshift",
+    ] {
+        assert_eq!(told(reads), "", "{reads}");
+    }
+    for changes in [
+        "rm .nightshift/runtime/plan-room",
+        "cat empty | tee .nightshift/runtime/plan-room",
+        "ls .nightshift; cat empty > .nightshift/runtime/plan-room",
+        "find .nightshift/runtime -name 'plan-room' -delete",
+    ] {
+        assert!(told(changes).contains("the plan room marker"), "{changes}");
+    }
+}
+
 /// What a hook started through `program` says on its error output; the program finds the core in
 /// `NS`.
 #[cfg(unix)]
@@ -1036,16 +1087,155 @@ fn a_conversation_started_for_one_answer_is_not_the_owners() {
     assert!(refused.contains("no person answers"), "{refused}");
 }
 
+/// Both shifts of [`project`] off duty.
+fn disarm(f: &Fixture) {
+    for shift in ["night", "other"] {
+        fs::remove_file(path(f, &format!("shifts/{shift}/runtime/.shift-armed")))
+            .expect("disarmed");
+    }
+}
+
 #[test]
 fn with_no_shift_armed_a_rule_is_written_directly() {
     let (f, _) = project();
-    for shift in ["night", "other"] {
-        fs::remove_file(path(&f, &format!("shifts/{shift}/runtime/.shift-armed")))
-            .expect("disarmed");
-    }
+    disarm(&f);
     run(&f, &["set-rule", "stallMax", "4", "--scope", "project"]).expect("written");
     let shared = fs::read_to_string(path(&f, "rules.json")).expect("the rules read");
     assert!(shared.contains("\"stallMax\": 4"), "{shared}");
+}
+
+#[test]
+fn a_catalog_folder_that_cannot_be_read_is_said_when_it_is_set() {
+    let (f, _) = project();
+    disarm(&f);
+    fs::create_dir_all(f.project.join("docs/receipts")).expect("a folder");
+    let set = |folders: &str| {
+        let args = [
+            "set-rule",
+            "catalogs.receipts.paths",
+            folders,
+            "--scope",
+            "project",
+        ];
+        run(&f, &args).expect("written")
+    };
+    let said = set(r#"["docs/receipts", "docs/recipts"]"#);
+    assert!(said.contains("note docs/recipts is not there"), "{said}");
+    assert!(!said.contains("note docs/receipts"), "{said}");
+    assert!(!set(r#"["docs/receipts"]"#).contains("note"));
+}
+
+#[test]
+fn a_waiting_plan_keeps_a_rule_of_its_own_while_other_shifts_are_armed() {
+    let (f, _) = project();
+    f.file("plans/later/punch-list.md", PUNCH);
+    let shared = fs::read_to_string(path(&f, "rules.json")).expect("the rules read");
+    let set = |plan: &str, rule: &str, value: &str| {
+        agent_runs(
+            &f,
+            COORDINATOR,
+            &["set-rule", rule, value, "--scope", "plan", "--plan", plan],
+        )
+    };
+    // No shift works by it yet, so it is made as any other line of the plan is.
+    let said = set("later", "shift.prepare", "make ready").expect("set");
+    assert!(said.contains("plan later"), "{said}");
+    let own = fs::read_to_string(path(&f, "plans/later/rules.json")).expect("the plan's rules");
+    assert_eq!(
+        serde_json::from_str::<Value>(&own).expect("JSON"),
+        json!({ "shift": { "prepare": "make ready" } })
+    );
+    assert_eq!(
+        fs::read_to_string(path(&f, "rules.json")).expect("the rules read"),
+        shared
+    );
+
+    let elsewhere =
+        set("later", "catalogs.gates.paths", "[\"gates\"]").expect_err("the project's to set");
+    assert!(elsewhere.contains("--scope project"), "{elsewhere}");
+    let nowhere = set("latr", "stallMax", "4").expect_err("no such plan");
+    assert!(nowhere.contains("later"), "the plans there are: {nowhere}");
+}
+
+#[test]
+fn what_a_running_shift_would_not_read_is_refused_and_an_old_value_can_be_taken_out() {
+    let (f, _) = project();
+    f.file(
+        "shifts/night/rules.json",
+        r#"{"shift": {"prepare": "make ready"}}"#,
+    );
+    let refused = run(
+        &f,
+        &[
+            "set-rule",
+            "shift.prepare",
+            "make again",
+            "--scope",
+            "shift",
+            "--shift",
+            "night",
+        ],
+    )
+    .expect_err("it has started");
+    assert!(refused.contains("shift.prepareBuilder"), "{refused}");
+    // The same value inside its whole block is refused the same way.
+    let block = run(
+        &f,
+        &[
+            "set-rule",
+            "shift",
+            r#"{"prepare": "make again"}"#,
+            "--scope",
+            "shift",
+            "--shift",
+            "night",
+        ],
+    )
+    .expect_err("it has started");
+    assert!(block.contains("shift.prepareBuilder"), "{block}");
+    let own = || fs::read_to_string(path(&f, "shifts/night/rules.json")).expect("its rules");
+    assert!(own().contains("make ready"), "the value it had stays");
+
+    fs::remove_file(path(&f, "shifts/night/runtime/.shift-armed")).expect("disarmed");
+    run(
+        &f,
+        &[
+            "set-rule",
+            "shift.prepare",
+            "--unset",
+            "--scope",
+            "shift",
+            "--shift",
+            "night",
+        ],
+    )
+    .expect("an old value is taken out");
+    assert!(!own().contains("prepare"), "{}", own());
+}
+
+/// A project cannot go without the order a new agent gets: with none in its rules nothing starts in
+/// the background. Going back to the built-in value puts back what Setup writes.
+#[test]
+fn a_message_the_rules_must_have_goes_back_to_the_one_setup_writes() {
+    let (f, _) = project();
+    for name in ["night", "other"] {
+        let armed = path(&f, &format!("shifts/{name}/runtime/.shift-armed"));
+        fs::remove_file(armed).expect("disarmed");
+    }
+    let shipped: Value =
+        serde_json::from_str(nightshift_infra::scaffold::RULES_TEMPLATE).expect("the template");
+    for (rule, own) in [
+        ("freshRevivalPrompt", "Go on."),
+        ("clockOutMessage", "Not yet."),
+    ] {
+        let set = |value: &str| {
+            run(&f, &["set-rule", rule, value, "--scope", "project"]).expect("it is set");
+            let text = fs::read_to_string(path(&f, "rules.json")).expect("the rules read");
+            serde_json::from_str::<Value>(&text).expect("JSON")[rule].clone()
+        };
+        assert_eq!(set(own), own);
+        assert_eq!(set("--unset"), shipped[rule]);
+    }
 }
 
 #[test]
@@ -1154,10 +1344,7 @@ fn how_the_owner_is_asked_is_changed_for_an_armed_shift_by_the_owner_alone() {
     // Set so already, and no shift armed: neither needs anybody.
     let again = ["ask-owner", "--shift", "night", "--on-timeout", "defer"];
     run(&f, &again).expect("it is so already");
-    for shift in ["night", "other"] {
-        fs::remove_file(path(&f, &format!("shifts/{shift}/runtime/.shift-armed")))
-            .expect("disarmed");
-    }
+    disarm(&f);
     let out = run(&f, &["ask-owner", "--mode", "ask"]).expect("written");
     assert!(out.contains("mode ask rules"), "{out}");
 }

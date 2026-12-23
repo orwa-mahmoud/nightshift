@@ -55,7 +55,10 @@ pub fn run(args: &[String]) -> u8 {
         Ok(parsed) => parsed,
         Err(code) => return code,
     };
-    let ws = workspace_root(&project).unwrap_or_else(|_| project.clone());
+    let ws = match workspace_root(&project) {
+        Ok(root) => root,
+        Err(e) => return die(&e.to_string(), 2),
+    };
     let Ok(site) = Site::open(&ws, super::named_shift()) else {
         return 0;
     };
@@ -133,10 +136,7 @@ fn destination(site: &Site, shift: String) -> Result<PathBuf, u8> {
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "unknown".to_owned());
     let Ok(dated) = archive::group(site, &clock::today(), &shift) else {
-        return Err(die(
-            "archive.root must name a directory inside .nightshift/",
-            2,
-        ));
+        return Err(die(&archive::root_outside(site), 2));
     };
     if fs::symlink_metadata(&dated).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err(die("refuse to write through a symlink archive path", 2));

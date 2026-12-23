@@ -173,6 +173,16 @@ pub fn field(doc: &Value, expression: &str) -> String {
     String::new()
 }
 
+/// The first of the expression's alternatives that names a folder: a host may send an empty one
+/// beside the folder it works in.
+fn folder(doc: &Value, expression: &str) -> String {
+    expression
+        .split("//")
+        .map(|alternative| field(doc, alternative))
+        .find(|f| !f.is_empty())
+        .unwrap_or_default()
+}
+
 /// Whether the value at `path` is a plain `false`, which [`field`] reads as nothing said.
 fn says_no(doc: &Value, path: &str) -> bool {
     let Some(path) = steps(path).filter(|p| !p.is_empty()) else {
@@ -226,7 +236,9 @@ pub fn parse_input(host: &str, raw: String) -> HookInput {
         tool: get(&desc(host, "IN_TOOL")),
         call: get(&desc(host, "IN_CALL")),
         command: get(&desc(host, "IN_COMMAND")),
-        cwd: get(&desc(host, "IN_CWD")),
+        cwd: doc
+            .as_ref()
+            .map_or_else(String::new, |d| folder(d, &desc(host, "IN_CWD"))),
         stop_status: get(&desc(host, "IN_STOP_STATUS")),
         waits_on_itself: doc
             .as_ref()
@@ -393,6 +405,16 @@ mod tests {
         let input = parse_input("claude", "rm -rf / {".to_owned());
         assert_eq!(input.command, "rm -rf / {");
         assert_eq!(input.session_id, "");
+    }
+
+    #[test]
+    fn an_empty_working_folder_gives_way_to_the_project_folder_beside_it() {
+        let cwd = |named: &str| {
+            let raw = format!(r#"{{"cwd":"{named}","workspace_roots":["/w/linked"]}}"#);
+            parse_input("cursor", raw).cwd
+        };
+        assert_eq!(cwd(""), "/w/linked");
+        assert_eq!(cwd("/w/linked/src"), "/w/linked/src");
     }
 
     #[test]

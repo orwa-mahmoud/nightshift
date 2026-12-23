@@ -1,3 +1,5 @@
+import type { ComparedLine } from "./templates.js";
+
 /**
  * The health of the projects: what `ns doctor` finds in each, read-only, and the repairs an `ns`
  * command makes. The app runs a repair only when the project's own findings name it.
@@ -29,23 +31,34 @@ export const HEALTH_PATHS = {
 /** The query parameter of the retention preview: `condensed`, with any value. */
 export const RETENTION_QUERY = { condensed: "condensed" } as const;
 
+/** Why Cleaner may take a leftover, or leaves it. */
+export const CLEAN_WHYS = ["shiftFinished", "shiftFiled", "holderExited", "noInstall", "noWatchman", "shiftResumable", "shiftWorking", "linked", "excluded", "notCleaners", "holderRuns", "holderUnknown", "installOpen", "watchmanRuns", "young"] as const;
+export type CleanWhy = (typeof CLEAN_WHYS)[number];
+
+/** Why one leftover goes or stays. */
+export interface CleanReason {
+  /** In the core's English. */
+  readonly reason: string;
+  /** What a page words `reason` from; missing from an older core. */
+  readonly why?: CleanWhy;
+  /** The days the settings keep temporary files for, when they are why it stays. */
+  readonly keepDays?: number | null;
+}
+
 /** A leftover Cleaner may take: a temporary file whose release, as the lifecycle table declares it, now holds. */
-export interface CleanCandidate {
+export interface CleanCandidate extends CleanReason {
   readonly path: string;
   /** The layout key it is. */
   readonly key: string;
   readonly bytes: number;
-  /** Why it may go now. */
-  readonly reason: string;
   /** The keys it is made from. */
   readonly depends: readonly string[];
 }
 
 /** A leftover Cleaner leaves, and why: a working or resumable shift, a held lock, a link, an exclusion, a setting. */
-export interface CleanSkip {
+export interface CleanSkip extends CleanReason {
   readonly path: string;
   readonly key: string;
-  readonly reason: string;
 }
 
 /** A worktree a finished shift left, for the owner to review: Cleaner never removes one. */
@@ -74,12 +87,26 @@ export interface CleanRequest {
   readonly shift?: string;
 }
 
+/** What one recorded pass did. */
+export interface CleanDid {
+  /** Whether it took what it found; a pass that only looked says what could go. */
+  readonly removed: boolean;
+  readonly files: number;
+  readonly bytes: number;
+  /** Leftovers left because they changed since they were found. */
+  readonly changed: number;
+  readonly failed: number;
+}
+
 /** One pass a shift's log recorded. */
 export interface CleanHistoryEntry {
   readonly shift: string;
   /** When the shift log says it happened, as written. */
   readonly at: string;
+  /** The line of the log, in English. */
   readonly text: string;
+  /** What a page words the pass from; null when the line does not say it all, and missing from an older core. */
+  readonly did?: CleanDid | null;
 }
 
 /** How one thing Doctor looked at stands. */
@@ -96,6 +123,7 @@ export const HEALTH_AREAS = {
   deadline: "deadline",
   hosts: "hosts",
   records: "records",
+  templates: "templates",
   versions: "versions",
 } as const;
 export type HealthArea = (typeof HEALTH_AREAS)[keyof typeof HEALTH_AREAS];
@@ -103,7 +131,7 @@ export type HealthArea = (typeof HEALTH_AREAS)[keyof typeof HEALTH_AREAS];
 /**
  * What a page words one of Doctor's sentences from in its own language: a stable key and the values
  * the sentence names. A value is text that stays as it is (a shift, a path, a version, a command),
- * a phrase worded the same way, or a list of phrases.
+ * a moment, a phrase worded the same way, or a list of phrases.
  */
 export interface HealthWords {
   readonly key: string;
@@ -116,7 +144,12 @@ export interface HealthList {
   readonly or: boolean;
 }
 
-export type HealthValue = string | HealthWords | HealthList;
+/** A moment, in seconds since 1970, which a page writes on the reader's clock. */
+export interface HealthMoment {
+  readonly at: number;
+}
+
+export type HealthValue = string | HealthMoment | HealthWords | HealthList;
 
 export interface HealthFinding {
   readonly level: HealthLevel;
@@ -133,6 +166,8 @@ export interface HealthFinding {
   readonly fix: readonly string[] | null;
   /** What only the person can decide: one choice for each shift the record may be of. Doing nothing leaves it as it is. */
   readonly choices: readonly HealthChoice[];
+  /** What a copy and its built-in file say, line by line, for a finding that they differ. */
+  readonly difference?: readonly ComparedLine[];
 }
 
 /** One way to settle a finding: the shift it is about, and the `ns` command's arguments that do it. */
@@ -240,7 +275,7 @@ export interface RetentionPolicy {
   /** How the preview names it: `archiveDays`, `runtimeLogDays` or `policies[N]`. */
   readonly name: string;
   readonly category: RetentionCategory;
-  /** A path pattern under `.nightshift/`, `*` matching any run of characters; `*` covers the whole category. */
+  /** A path pattern under the records folder, `*` matching any run of characters; `*` covers the whole category. */
   readonly scope: string;
   readonly maxAgeDays?: number;
   readonly maxBytes?: number;
@@ -275,6 +310,8 @@ export interface RetentionCandidate {
   /** Each limit that expires it, as `archiveDays=30` or `policies[0].maxCount=3`. */
   readonly rule: string;
   readonly reason: string;
+  /** What a page words each sentence of `reason` from. */
+  readonly reasonWords: readonly HealthWords[];
   readonly bytes: number;
   readonly files: number;
   /** The absolute path of every file that goes with it. */
@@ -291,6 +328,8 @@ export interface RetentionCandidate {
   readonly trackedIn: readonly string[];
   /** What removing it means for other clones, in words a person reads. */
   readonly collaborators: string;
+  /** What a page words each sentence of `collaborators` from. */
+  readonly collaboratorWords: readonly HealthWords[];
   /** Whether a verified export holds it as it is now. */
   readonly exported: boolean;
   /** The export that holds it, when one does. */
@@ -302,7 +341,10 @@ export interface RetentionProtected {
   readonly path: string;
   readonly category: RetentionCategory;
   readonly why: RetentionProtection;
+  /** What keeps it, in the core's English. */
   readonly detail: string;
+  /** What a page words `detail` from. */
+  readonly words: HealthWords;
 }
 
 /** An item an exclusion keeps out of every policy. */
@@ -312,10 +354,13 @@ export interface RetentionExcluded {
   readonly pattern: string;
 }
 
-/** A path under the archive root retention does not read as history, and why. */
+/** A path retention left as it was, and why. */
 export interface RetentionSkipped {
   readonly path: string;
+  /** Why, in the core's English. */
   readonly reason: string;
+  /** What a page words `reason` from. */
+  readonly words: HealthWords;
 }
 
 /** A link in a kept record whose target is gone: expired by retention on a date, or missing. */
@@ -332,10 +377,13 @@ export interface RetentionPreview {
   readonly settings: RetentionSettings;
   /** Settings that cannot be read or are not applied, each saying what retention does instead. */
   readonly problems: readonly string[];
+  /** What a page words each of `problems` from, in the same order. */
+  readonly problemWords: readonly HealthWords[];
   readonly storage: readonly RetentionStorage[];
   readonly candidates: readonly RetentionCandidate[];
   readonly protected: readonly RetentionProtected[];
   readonly excluded: readonly RetentionExcluded[];
+  /** Paths under the archive root retention does not read as history. */
   readonly skipped: readonly RetentionSkipped[];
   readonly missing: readonly RetentionMissing[];
 }
@@ -351,12 +399,12 @@ export interface RetentionApplied {
   /** Each approved candidate removed; `missing` when it was already gone, recorded as missing, not expired. */
   readonly removed: readonly { readonly path: string; readonly bytes: number; readonly missing: boolean }[];
   /** Each approved candidate left: it changed, became unsafe or gained a reference since the preview. */
-  readonly skipped: readonly { readonly path: string; readonly reason: string }[];
-  readonly failed: readonly { readonly path: string; readonly error: string }[];
+  readonly skipped: readonly RetentionSkipped[];
+  readonly failed: readonly { readonly path: string; readonly error: string; readonly words: HealthWords }[];
 }
 
 export interface RetentionExportRequest {
-  /** The folder the archive is written to, outside `.nightshift/`. */
+  /** The folder the archive is written to, outside the records folder. */
   readonly dir: string;
   /** The candidates to export; left out, every candidate of the preview. */
   readonly approved?: readonly Pick<RetentionCandidate, "path" | "fingerprint">[];
@@ -368,7 +416,7 @@ export interface RetentionExported {
   readonly files: number;
   readonly verified: boolean;
   readonly items: readonly string[];
-  readonly skipped: readonly { readonly path: string; readonly reason: string }[];
+  readonly skipped: readonly RetentionSkipped[];
 }
 
 export interface RetentionRestoreRequest {
@@ -381,5 +429,5 @@ export interface RetentionRestored {
   readonly verified: boolean;
   readonly restored: readonly string[];
   /** Files left as they were: already there unchanged, or a different file is there and restore never overwrites. */
-  readonly skipped: readonly { readonly path: string; readonly reason: string }[];
+  readonly skipped: readonly RetentionSkipped[];
 }

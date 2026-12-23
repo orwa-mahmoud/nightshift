@@ -46,7 +46,9 @@
     "sources": "显示",
     "hidden": "显示已隐藏的",
     "none": "这个目录中没有匹配的条目。",
-    "empty": "这个文件夹是空的。"
+    "empty": "这个文件夹是空的。",
+    "nothingYet": "这个目录里还没有内容。",
+    "allHidden": "这个目录里的内容都已隐藏。"
   },
   "topLevel": "顶层",
   "count_other": "{{count}} 个条目",
@@ -98,12 +100,33 @@
     "line": "第 {{line}} 行",
     "whole": "条目",
     "open": "打开并修复",
-    "inEntry": "修复以下问题之前，这个条目不会列入目录："
+    "inEntry": "修复以下问题之前，这个条目不会列入目录：",
+    "known": {
+      "ending": "标题没有说明班次如何结束。请选择结束方式。",
+      "item": "其中没有现成的条目。请添加一个 text 代码块，里面有一行以 - [ ] 开头。",
+      "verify": "现成的条目没有说明如何检查成果。请在它的方框下面加一行 Verify:。",
+      "match": "Match 行必须是 stack、plugin 或 fallback。请选择匹配方式。",
+      "matchMissing": "没有说明匹配方式。请选择。",
+      "matchTwice": "有多个 Match 行。请只保留一个。",
+      "color": "应用不认识这个颜色。请选一个，或写成 # 加六位数字。",
+      "colorTwice": "有多个 Color 行。请只保留一个。",
+      "checkMissing": "它的检查不完整。请填写文件、最少数量和种类。",
+      "checkUnknown": "它的检查里有一行不是带值的 files、min 或 type。",
+      "checkTwice": "它的检查里有重复的内容。files、min 和 type 各保留一行。",
+      "min": "“最少”必须是 1 或更大的整数。",
+      "type": "文件种类必须是 image、text、json 或 any。请选择一个。",
+      "fence": "以 ``` 开头的代码块没有结束。请在它下面单独一行加上 ```。",
+      "body": "只有标题和设置。请在章节里写明它的内容。",
+      "lineMissing": "尚未选择{{fact}}。请选择一个。",
+      "lineEmpty": "{{fact}}为空。请选择一个。",
+      "lineTwice": "{{fact}}出现了多次。请只保留一行。",
+      "permission": "{{fact}}必须是允许、禁止或随项目。请选择一个。"
+    }
   },
   "add": {
     "menu": "添加",
     "folder": "新建文件夹",
-    "entry": "从模板新建条目"
+    "entry": "新条目"
   },
   "folder": {
     "actions": "文件夹 {{title}}",
@@ -122,12 +145,17 @@
     "move": "移动或重命名",
     "hide": "隐藏",
     "show": "重新显示",
+    "showFolder": "重新显示整个文件夹",
     "delete": "删除",
     "use": "放入计划",
     "hunt": "用它开始 Hunt",
     "failed": "无法读取这个条目。",
     "preview": "它在计划中的事项",
-    "receiptUse": "要让每份回执都采用这种形式，请把它的文件写入项目的 rules.json：",
+    "receiptUse": "项目的每份回执都可以采用这种格式。",
+    "receiptProject": "项目",
+    "receiptUseIt": "用于每份回执",
+    "receiptInUse": "此项目的每份回执都采用这种格式。",
+    "receiptSettings": "在项目设置中查看",
     "more": "{{title}} 的更多操作"
   },
   "form": {
@@ -138,18 +166,19 @@
     "copyNote": "你不能在原处更改这个条目。保存时会写入一份取代它的副本。",
     "save": "保存",
     "cancel": "取消",
-    "keep": "保持原样"
+    "choose": "请选择",
+    "notOffered": "{{value}}（已不再提供）",
+    "titleNeeded": "请填写标题。",
+    "halfCheck": "这一项也要填。文件、数量和种类要一起填写；三项都清空则不要求任何文件。"
   },
   "dialog": {
     "where": "位置",
     "folderKey": "所在文件夹",
-    "name": "名称",
-    "nameHelp": "小写英文单词，用连字符连接。",
-    "groupTitle": "标题",
+    "title": "标题",
+    "name": "短名称",
+    "nameHelp": "它的文件就叫这个名字：小写英文单词，用连字符连接。",
     "groupDescription": "文件夹的用途",
     "plan": "计划",
-    "planHelp": "计划的名称。不存在时会新建。",
-    "confirm": "确认",
     "cancel": "取消",
     "newFolder": "新建文件夹",
     "newEntry": "新建条目",
@@ -159,13 +188,29 @@
     "useEntry": "将“{{title}}”放入计划",
     "deleteEntry": "删除“{{title}}”？",
     "deleteEntryBody": "它的文件会从{{scope}}中移除。如果 Nightshift 在同一位置自带条目，会重新使用自带的条目。",
+    "namedBy": "指定它的配置方案：{{profiles}}。在设置中为它们另选之前，会使用推荐的那个，或项目自己的那个。",
     "deleteShipped": "隐藏“{{title}}”？",
     "deleteShippedBody": "这个条目是 Nightshift 自带的，不能删除。可以隐藏，以后再显示。",
     "deleteFolder": "删除文件夹“{{title}}”？",
     "deleteFolderBody": "只能删除空文件夹。",
-    "delete": "删除",
     "hideInstead": "改为隐藏",
-    "project": "项目"
+    "project": "项目",
+    "confirm": {
+      "newFolder": "创建文件夹",
+      "newEntry": "创建并编写",
+      "moveEntry": "移动",
+      "moveFolder": "移动",
+      "copy": "复制并修改",
+      "use": "放入计划",
+      "deleteEntry": "删除",
+      "deleteFolder": "删除"
+    },
+    "nameNeeded": "需要一个短名称。",
+    "nameWrong": "请使用小写英文单词或数字，用连字符连接。general 和 readme 已被占用。",
+    "unmoved": "它现在就在那里。请选择另一个文件夹，或另一个短名称。",
+    "folderHolds_other": "其中还有 {{count}} 个条目，因此不能删除。请先移动或删除它们。",
+    "noProject": "还没有设置好的项目，所以没有地方可放。",
+    "setUpProject": "到项目页面设置一个"
   },
   "refused": {
     "key": "不能使用这个名称。请使用以连字符连接的小写英文单词，文件夹之间用 / 分隔。",
@@ -176,11 +221,14 @@
   },
   "done": {
     "used": "已加入计划 {{plan}}。",
-    "huntStarted": "智能体正在组合班次，对话已在面板中打开。",
-    "needsAgent": "没有安装带有 Nightshift 插件的智能体，无法从应用开始 Hunt。请在智能体页面安装一个。"
+    "openPlan": "打开计划"
   },
   "hunt": {
-    "message": "用 Nightshift Hunt 技能，根据目录条目 `{{key}}` 为这个项目组合一个班次。开始之前先把班次给我看。"
+    "title": "用 {{title}} 开始 Hunt",
+    "go": "开始对话",
+    "message": "用 Nightshift Hunt 技能，根据目录条目 `{{key}}` 为这个项目组合一个班次。开始之前先把班次给我看。",
+    "started": "智能体正在组合班次，对话已在面板中打开。",
+    "needsAgent": "没有安装带有 Nightshift 插件的智能体，无法从应用开始 Hunt。请在智能体页面安装一个。"
   },
   "pluginMissing": "目录随 Nightshift 插件提供，但还没有安装插件。请在智能体页面安装。",
   "page": {
@@ -204,6 +252,29 @@
     "heading": "标题",
     "body": "“{{heading}}”的内容",
     "removeSection": "删除章节“{{heading}}”",
-    "addSection": "添加章节"
+    "addSection": "添加章节",
+    "headingNeeded": "请为章节填写标题。",
+    "removeBody": "其中写的内容也会一起删除。在你保存之前，条目仍会保留它。",
+    "remove": "删除"
+  },
+  "factHelp": {
+    "files": "文件名，或一个模式：*.png 表示所有 PNG 文件。",
+    "min": "这类文件至少要有几个，1 或更多。",
+    "color": "不需要颜色就留空。"
+  },
+  "leave": {
+    "title": "不保存就离开？",
+    "body": "你在“{{title}}”中输入的内容尚未保存，将会丢失。",
+    "go": "离开"
+  },
+  "own": {
+    "title": "你的文件夹",
+    "intro": "存放你自己条目的文件夹，由某个项目额外读取。两个文件夹有相同条目时使用前一个。",
+    "missing": "此文件夹已不存在。请选择它现在的位置，或将其移除。",
+    "unreadable": "无法打开。请确认它是文件夹且你有读取权限。",
+    "template": "新条目的模板",
+    "templateSays": "此项目的新条目以该文件为起点。",
+    "templateBuiltIn": "使用内置模板。",
+    "templateMissing": "该文件不存在。请选择它现在的位置，或改回内置模板。"
   }
 }

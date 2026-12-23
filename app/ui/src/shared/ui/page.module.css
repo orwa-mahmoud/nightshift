@@ -1,13 +1,17 @@
-/* Figures at a glance, as tiles that share the row. */
+/* Figures at a glance, as tiles that share the row, two of them on a phone. */
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: var(--mantine-spacing-md);
 }
 
 .tile {
   border-radius: var(--mantine-radius-lg);
-  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
+  padding: var(--mantine-spacing-md);
+
+  @media (min-width: 48em) {
+    padding-inline: var(--mantine-spacing-lg);
+  }
 }
 
 /* A titled part of a page, on its own panel. */

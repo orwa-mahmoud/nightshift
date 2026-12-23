@@ -14,7 +14,7 @@ ns draft — known work for a later shift, one file each.
 
 A draft is worked out enough to become a plan's item: its body holds the lines the item would
 have. An idea is not worked out yet and needs none. Each is one file
-in .nightshift/staging/drafts/, named by its title and an id; .nightshift/staging/drafting-table.md
+in {records}/staging/drafts/, named by its title and an id; {records}/staging/drafting-table.md
 is the page built from them, and a box or a bullet typed below its line becomes a file too.
 
 list    prints the open ones, most urgent first, drafts before ideas: id, kind, priority, state,
@@ -24,12 +24,14 @@ new     writes one. --body - reads the body from standard input, and --text is t
         are refused.
 set     changes the fields named; an empty value takes a priority, tags or --after off.
 plan    adds each draft named, in that order, to the plan NAME as an item of its own, started when
-        it is not there, and marks it planned. The item and the draft link to each other.
+        it is not there, with a note on stderr that names the plans there are, and marks it planned. The item and the draft link to each other.
         --punch-list adds them to the punch list of the shift in hand instead.
 drop    closes a draft and keeps its file, with the reason.
-reopen  puts a planned or dropped one back on the list. A plan that took it keeps its item.
+reopen  puts a planned or dropped one back on the list. One that is still an open item of the plan
+        that took it is refused: take the item out of the plan first.
 
-A priority or a tag is the key or the name ns catalog-index --catalog priorities (or tags) lists.
+A priority or a tag is the key or the name ns catalog-index --catalog priorities (or tags) lists, or
+one the draft has already.
 
 Prints one verdict per line: `ok new ID PATH`, `ok set ID`, `ok plan ID ITEM PATH`, `ok drop ID`,
 `ok reopen ID`, or `refuse` followed by its `repair`.

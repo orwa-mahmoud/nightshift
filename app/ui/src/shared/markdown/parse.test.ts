@@ -24,6 +24,24 @@ describe("a record's Markdown as blocks", () => {
     expect(code).toEqual({ kind: "code", language: "text", text: "line | not a table\n- not a list" });
   });
 
+  it("reads code and bold words that a wrapped line breaks, but none over a blank line", () => {
+    const [paragraph, list] = parseBlocks("Run `npm run build --if\n  -present`, then **look at\nthe page**. It ends `here.\n\n- one `long\n  command` and more\n");
+    expect(paragraph?.kind === "paragraph" ? paragraph.inline : null).toEqual([
+      { kind: "text", text: "Run " },
+      { kind: "code", text: "npm run build --if -present" },
+      { kind: "text", text: ", then " },
+      { kind: "strong", children: [{ kind: "text", text: "look at\nthe page" }] },
+      { kind: "text", text: ". It ends `here." },
+    ]);
+    expect(list?.kind === "list" ? list.items[0]?.inline.map((run) => run.kind) : null).toEqual(["text", "code", "text"]);
+  });
+
+  it("reads a target between angle brackets, where it may hold spaces", () => {
+    const [paragraph, image] = parseBlocks("See [the page](<./my notes/dusk.md>).\n\n![Before](<./my notes/before.png>)\n");
+    expect(paragraph?.kind === "paragraph" ? paragraph.inline[1] : null).toEqual({ kind: "link", href: "./my notes/dusk.md", children: [{ kind: "text", text: "the page" }] });
+    expect(image).toEqual({ kind: "image", alt: "Before", src: "./my notes/before.png" });
+  });
+
   it("takes a record apart into its title, its lead and its sections in order", () => {
     const parts = recordParts("# 2. Keep the heading.\n\nThe heading stays.\n\n## Evidence\n\nA file.\n\n### Detail\n\nMore.\n\n## Owner's notes\n\n- one\n");
     expect(parts.title).toBe("2. Keep the heading.");

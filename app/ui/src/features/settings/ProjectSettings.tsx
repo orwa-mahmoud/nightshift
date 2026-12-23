@@ -1,33 +1,45 @@
 import { NAMESPACES } from "@core/constants";
-import { Select, Text } from "@mantine/core";
-import { useProjects } from "@shared/projects/use-projects";
+import { Select } from "@mantine/core";
+import { projectChoices, useProjectNames } from "@shared/project-names";
+import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { RuleSettings } from "@shared/settings/RuleSettings";
+import { PROJECT_SETTINGS } from "@shared/settings/rules";
+import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useFound } from "./search";
+import { NoProjects } from "./NoProjects";
+import { SettingSearch, useFound } from "./search";
 
-/** The settings a project's shifts start from, for the project picked: the same screen the project's own page has. */
+/**
+ * The settings a project's shifts start from, for the project picked: the same screen the project's
+ * own page has, searched by the field at the top of the page.
+ */
 export const ProjectSettings = () => {
   const { t } = useTranslation(NAMESPACES.settings);
-  const listed = useProjects().data?.projects ?? [];
+  const projects = useProjects();
+  const names = useProjectNames();
+  const listed = readyProjects(projects.data);
   const [chosen, setChosen] = useState<string | null>(null);
   const projectId = listed.some((project) => project.id === chosen) ? chosen : (listed[0]?.id ?? null);
-  if (!useFound(t("project.title"), t("project.pick"), t("groups.shifts.about"))) return null;
+  const search = useContext(SettingSearch);
+  const named = useFound(t("project.title"), t("project.pick"), t("groups.shifts.about"));
   return (
     <Section title={t("project.title")}>
-      <div data-setting>
-        {projectId === null ? (
-          <Text size="sm" c="dimmed">
-            {t("project.none")}
-          </Text>
-        ) : (
-          <>
-            <Select label={t("project.pick")} value={projectId} onChange={setChosen} allowDeselect={false} data={listed.map((project) => ({ value: project.id, label: project.name }))} w={320} maw="100%" mb="md" />
-            <RuleSettings key={projectId} projectId={projectId} place={{ kind: "project" }} />
-          </>
-        )}
-      </div>
+      {projectId === null ? (
+        <div data-setting={named || undefined}>
+          <QueryState isPending={projects.isPending} error={projects.error} hasData={projects.data !== undefined} onRetry={() => void projects.refetch()}>
+            <NoProjects />
+          </QueryState>
+        </div>
+      ) : (
+        <>
+          <div data-setting={named || undefined}>
+            <Select label={t("project.pick")} value={projectId} onChange={setChosen} allowDeselect={false} data={projectChoices(listed, names)} w={320} maw="100%" mb="md" />
+          </div>
+          <RuleSettings key={projectId} projectId={projectId} place={PROJECT_SETTINGS} search={search} />
+        </>
+      )}
     </Section>
   );
 };

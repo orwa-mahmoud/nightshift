@@ -1,7 +1,8 @@
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Button, Group, Progress, Stack, Text } from "@mantine/core";
+import { Alert, Button, Group, Progress, ScrollArea, Stack, Text } from "@mantine/core";
 import { refreshDecisions } from "@shared/decisions/refresh";
+import { InlineText } from "@shared/markdown/InlineText";
 import { Dialog } from "@shared/ui/Dialog";
 import { useFailureText } from "@shared/api/failure";
 import { enumOf } from "@shared/catalog/arguments";
@@ -17,8 +18,10 @@ import { WALK_ACTIONS } from "./DecisionActions";
 
 const ICONS = { approve: <IconCheck size={14} />, later: <IconClockPause size={14} />, ignore: <IconEyeOff size={14} /> } as const;
 const PERCENT = 100;
+/** How tall the list of what a bulk answer covers grows before it scrolls. */
+const LIST_HEIGHT = 260;
 
-/** What can be done with every open decision the list shows: go through them one by one, or answer them all at once, after a dialog says how many. The filters choose them. */
+/** What can be done with every open decision the list shows: go through them one by one, or answer them all at once, after a dialog names them. The filters choose them. */
 export const BulkAnswerBar = ({ projectId, decisions }: Readonly<{ projectId: string; decisions: readonly ProjectDecision[] }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const { t: tCommon } = useTranslation();
@@ -54,12 +57,12 @@ export const BulkAnswerBar = ({ projectId, decisions }: Readonly<{ projectId: st
     [decisions.map((decision) => decision.id).join("|")],
   );
 
-  const projects = [...new Set(decisions.map((decision) => decision.projectName))];
+  const projects = new Set(decisions.map((decision) => decision.projectId));
   const count = decisions.length;
   if (count < 2 && asked === null) return null;
   return (
     <Group gap="xs" data-testid="bulk-answer">
-      <Text size="sm" c="dimmed">
+      <Text size="sm">
         {t("bulk.shown", { number: count })}
       </Text>
       <Button size="compact-sm" leftSection={<IconPlayerPlay size={14} />} loading={walk.pending} onClick={() => { walk.send({ projectId, decisionIds: decisions.map(decisionKey) }); }}>
@@ -74,10 +77,22 @@ export const BulkAnswerBar = ({ projectId, decisions }: Readonly<{ projectId: st
       <Dialog opened={asked !== null} onClose={() => { if (!answering.isPending) setAsked(null); }} title={asked === null ? "" : t(`bulk.${asked}`)} radius="lg">
         {asked !== null && (
           <Stack gap="md">
-            <Text size="sm">{t(`answer.hints.${asked}`)}</Text>
-            <Text size="sm" c="dimmed">
-              {t("bulk.shown", { number: count })} · {projects.join(", ")}
-            </Text>
+            <Text size="sm">{t(`bulk.hints.${asked}`)}</Text>
+            <ScrollArea.Autosize mah={LIST_HEIGHT} type="auto" offsetScrollbars="present">
+              <Stack gap="xs">
+                {decisions.map((decision) => (
+                  <Text key={decisionKey(decision)} size="sm" fw={600}>
+                    <InlineText text={decision.title} />
+                    {projects.size > 1 && (
+                      <Text span size="xs" c="dimmed" fw={400}>
+                        {" "}
+                        · {decision.projectName}
+                      </Text>
+                    )}
+                  </Text>
+                ))}
+              </Stack>
+            </ScrollArea.Autosize>
             {answering.isPending && <Progress value={(done / Math.max(1, count)) * PERCENT} color={ANSWER_COLOURS[asked]} aria-label={t(`bulk.${asked}`)} />}
             {answering.data !== undefined && answering.data.failed > 0 && (
               <Alert color="red" variant="light" role="alert">

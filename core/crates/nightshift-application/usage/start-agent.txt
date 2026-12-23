@@ -1,7 +1,7 @@
 ns start-agent — start an agent on one item of a running shift: its Builder, its Reviewer, or a
 Builder or a Judge of its competition.
 
-  ns start-agent --project DIR --item ID [--host claude|codex|cursor] [--shift NAME]
+  ns start-agent --project DIR --item ID [--host HOST] [--shift NAME]
                  [--review | --candidate N | --judge N] [--follow-up TEXT]
                  [--model NAME] [--effort LEVEL] [-- CLI-arg...]
   ns start-agent --project DIR --item ID --custom NAME [--shift NAME]
@@ -58,7 +58,7 @@ When the plan says `- Commits: coordinator` under `## Shift`, a Builder leaves i
 in its worktree for the Coordinator to commit there once they are reviewed. The Builder of a
 candidate always commits, since votes go to commits. `ns integrate` merges the work of any.
 
---custom NAME runs the agent CLI that agents.custom.NAME names in rules.json. The command is
+--custom NAME, or --host with that name, runs the agent CLI that agents.custom.NAME names in rules.json. The command is
 that template, with {prompt} and {workdir} filled in. It is never the Coordinator: no
 Nightshift hooks, lease, gate or revival. --model, --effort and arguments after -- are not added. A
 command written on an item line is never read. A custom agent that finishes at once keeps its worktree; its worker-result file records the exit.

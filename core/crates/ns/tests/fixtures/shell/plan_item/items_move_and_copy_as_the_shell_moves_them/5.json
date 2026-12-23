@@ -14,7 +14,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "plan-item: aa11 is ticked in later\nplan-item: untick it, then move it, or leave it in the plan\n"
+    "text": "refuse plan-item aa11 is ticked in later\nplan-item: untick it, then move it, or leave it in the plan\n"
   },
   "code": 2,
   "changes": [

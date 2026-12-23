@@ -1,7 +1,7 @@
 {
   "table": "Open findings",
-  "about": "What shifts found and left open. Everything they fixed stays in each shift's snag log.",
-  "empty": "No finding is open.",
+  "about": "Things shifts noticed and did not fix. Close the ones that are settled, or keep one for later as a draft.",
+  "empty": "No finding is open. When a shift notices something it does not fix, it leaves it here for you.",
   "project": "Carried over from a finished shift",
   "found": "Found {{when}}",
   "kept": "Kept as a draft, linked to its log.",
@@ -21,12 +21,15 @@
   "close": {
     "title": "Close this finding",
     "as": "What became of it",
-    "commit": "Commit that fixed it",
+    "commit": "What fixed it",
     "why": "Why",
     "optional": "Optional",
     "do": "Close it",
     "titleMany": "Close {{number}} findings",
-    "doMany": "Close all {{number}}"
+    "doMany": "Close all {{number}}",
+    "commitHint": "A commit, or a few words.",
+    "commitNeeded": "Say what fixed it.",
+    "whyNeeded": "Say why. The log keeps it."
   },
   "disposition": {
     "fixed": "Fixed",
@@ -46,5 +49,7 @@
     "one": "Choose {{title}}",
     "count": "{{number}} chosen",
     "clear": "Clear"
-  }
+  },
+  "closed": "Closed as “{{as}}”. It stays in its log, with what became of it.",
+  "closedMany": "{{number}} findings closed as “{{as}}”. Each stays in its log, with what became of it."
 }

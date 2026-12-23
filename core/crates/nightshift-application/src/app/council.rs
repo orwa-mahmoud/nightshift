@@ -17,6 +17,8 @@ use nightshift_domain::chat::Purpose;
 use nightshift_domain::council::{
     self as domain, Action, Context, Entry, Participant, Replace, Settings, Target, Tools,
 };
+use nightshift_domain::line_ends::one_line;
+use nightshift_domain::punch::shift_name_or;
 use nightshift_infra::app_store::{AppStore, Lazy};
 
 use super::catalog::Sink;
@@ -24,6 +26,7 @@ use super::chat::{Chat, ChatError, SessionTools};
 use super::contract::value;
 
 mod asking;
+mod following;
 mod members;
 mod plan_files;
 mod record;
@@ -90,16 +93,33 @@ impl Member {
             self.character.clone_from(bound);
         }
     }
+
+    /// Weigh what it has used against `settings`, after they changed: one under its budget again
+    /// takes turns again, and one past it takes no more. Answers its usage when it just ran out.
+    fn weigh(&mut self, settings: &Settings) -> Option<u64> {
+        let reached = |warned| {
+            self.used
+                .and_then(|t| domain::usage_check(t, settings, warned))
+        };
+        let spent = reached(true) == Some(true);
+        let warned = self.warned && reached(false).is_some();
+        let ran_out = spent && !self.spent;
+        (self.spent, self.warned) = (spent, warned);
+        self.used.filter(|_| ran_out)
+    }
 }
 
 /// Checks that `label` is not empty and that no member but `participant` is called it.
 fn label_free(members: &[Member], participant: &str, label: &str) -> Result<(), CouncilError> {
     let taken = members
         .iter()
-        .any(|m| m.p.id != participant && m.p.label.eq_ignore_ascii_case(label));
-    if label.trim().is_empty() || taken {
+        .any(|m| m.p.id != participant && m.p.label.eq_ignore_ascii_case(label.trim()));
+    if label.trim().is_empty() {
+        return Err(CouncilError::Invalid("a participant needs a name".into()));
+    }
+    if taken {
         return Err(CouncilError::Invalid(format!(
-            "another participant is called {label}, or the name is empty"
+            "another participant is called {label}: choose another name"
         )));
     }
     Ok(())
@@ -111,6 +131,9 @@ struct Council {
     project_id: String,
     project: PathBuf,
     plan_key: String,
+    /// The plan's identity; `None` for one kept before councils recorded it, whose plan is gone.
+    plan: Option<String>,
+    /// The plan's title when the council started: its name once the plan is gone.
     title: String,
     created_at: String,
     settings: Settings,
@@ -155,7 +178,7 @@ impl Council {
     fn to_json(&self) -> Value {
         json!({
             "id": self.id, "projectId": self.project_id, "project": self.project.display().to_string(),
-            "planKey": self.plan_key, "title": self.title, "createdAt": self.created_at,
+            "planKey": self.plan_key, "planId": self.plan, "title": self.title, "createdAt": self.created_at,
             "settings": self.settings.to_json(), "questions": self.questions,
             "participants": self.members.iter().map(|m| json!({
                 "id": m.p.id, "label": m.p.label, "groups": m.p.groups,
@@ -217,6 +240,7 @@ impl Council {
             project_id: s("projectId")?,
             project: PathBuf::from(s("project")?),
             plan_key: s("planKey")?,
+            plan: s("planId"),
             title: s("title")?,
             created_at: s("createdAt")?,
             settings: Settings::default().with(v.get("settings")?).ok()?,
@@ -297,8 +321,9 @@ pub struct Consult {
     pub by: String,
     /// No one sees another's answer before giving its own.
     pub independent: bool,
-    /// After the first answers, one exchange in which each sees the others'.
-    pub exchange: bool,
+    /// After the first answers, one exchange in which each sees the others', and what its answer is
+    /// asked to end with; none for no exchange.
+    pub exchange: Option<String>,
     pub pace: domain::Pace,
     pub heard: Arc<dyn Heard>,
 }
@@ -363,6 +388,7 @@ impl Councils {
                 },
             );
         }
+        self.follow_plans(|_| true);
         Ok(())
     }
 
@@ -404,6 +430,7 @@ impl Councils {
     fn member(
         &self,
         project_id: &str,
+        plan: &str,
         joining: &Joining,
         taken: &[Member],
     ) -> Result<Member, CouncilError> {
@@ -435,11 +462,12 @@ impl Councils {
             .or_else(|| character.as_ref().map(|b| b.name.clone()))
             .unwrap_or_else(|| {
                 let host = crate::host_registry::title(&joining.seat.host);
-                joining
-                    .seat
-                    .model
-                    .as_ref()
-                    .map_or(host.clone(), |m| format!("{host} {m}"))
+                joining.seat.model.as_ref().map_or(host.clone(), |m| {
+                    format!(
+                        "{host} {}",
+                        super::agents::model_name(&joining.seat.host, m)
+                    )
+                })
             });
         // Two participants never answer to the same name.
         let mut label = base.clone();
@@ -448,6 +476,7 @@ impl Councils {
             label = format!("{base} {n}");
             n += 1;
         }
+        self.name_conversation(&session.id, plan, &label)?;
         Ok(Member {
             p: Participant {
                 id,
@@ -467,6 +496,19 @@ impl Councils {
         })
     }
 
+    /// Call a participant's conversation by the plan it is about and its own name, rather than by
+    /// the instructions it opens with.
+    fn name_conversation(
+        &self,
+        session: &str,
+        plan: &str,
+        label: &str,
+    ) -> Result<(), CouncilError> {
+        self.chat
+            .entitle(session, &format!("{plan} · {label}"))
+            .map_err(from_chat)
+    }
+
     /// The character `id`, as a participant is given it now.
     fn bound(&self, id: &str) -> Result<Bound, CouncilError> {
         let book = self.chat.book().map_err(from_chat)?;
@@ -481,18 +523,23 @@ impl Councils {
     /// Every participant given the character `id`, as it was when it was given: newest first.
     #[must_use]
     pub fn bound_to(&self, id: &str) -> Vec<Work> {
-        let all = self.lock();
-        let work = all
-            .values()
-            .flat_map(|l| {
-                let c = &l.council;
+        let holds = |c: &Council| {
+            c.members
+                .iter()
+                .any(|m| m.character.as_ref().is_some_and(|b| b.id == id))
+        };
+        let work = self
+            .those(holds)
+            .iter()
+            .flat_map(|(c, _)| {
+                let title = self.title(c);
                 c.members.iter().filter_map(move |m| {
                     let b = m.character.as_ref().filter(|b| b.id == id)?;
                     Some(Work {
                         kind: WorkKind::Participant,
                         id: m.p.id.clone(),
                         council: Some(c.id.clone()),
-                        title: format!("{} · {}", c.title, m.p.label),
+                        title: format!("{title} · {}", m.p.label),
                         host: m.seat.host.clone(),
                         model: m.seat.model.clone(),
                         name_then: b.name.clone(),
@@ -521,27 +568,52 @@ impl Councils {
             .map_err(|e| CouncilError::Store(format!("{e:?}")))?
             .ok_or_else(|| CouncilError::Unknown(project_id.to_owned()))?;
         let project_path = PathBuf::from(&project.path);
-        self.plans
+        let plan = self
+            .plans
             .read(&project_path, plan_key)
             .map_err(|_| CouncilError::Unknown(plan_key.to_owned()))?;
+        let identity = self
+            .plans
+            .identity(&project_path, plan_key)
+            .map_err(CouncilError::Store)?;
+        let defaults = Settings::default();
         let settings = match settings {
-            Some(change) => Settings::default()
-                .with(change)
-                .map_err(|f| CouncilError::Invalid(format!("the setting {f} is not one")))?,
-            None => Settings::default(),
+            Some(change) => defaults.with(change).map_err(CouncilError::Invalid)?,
+            None => defaults.clone(),
         };
+        let title = shift_name_or(&plan.text, plan_key);
         let mut members = Vec::new();
-        for j in joining {
-            let m = self.member(project_id, j, &members)?;
-            members.push(m);
-        }
+        let seated = joining
+            .iter()
+            .enumerate()
+            .try_for_each(|(at, j)| -> Result<(), CouncilError> {
+                let m = self
+                    .member(&project.id, &title, j, &members)
+                    .map_err(|e| of_seat(e, at + 1))?;
+                members.push(m);
+                Ok(())
+            })
+            .and_then(|()| {
+                let everyone: Vec<Participant> = members.iter().map(|m| m.p.clone()).collect();
+                settings
+                    .naming(&everyone, &defaults)
+                    .map_err(CouncilError::Invalid)
+            });
+        let settings = match seated {
+            Ok(settings) => settings,
+            Err(e) => {
+                self.unseat(&members);
+                return Err(e);
+            }
+        };
         let id = nightshift_infra::ids::random_id();
         let council = Council {
             id: id.clone(),
-            project_id: project_id.to_owned(),
+            project_id: project.id,
             project: project_path,
             plan_key: plan_key.to_owned(),
-            title: format!("{} · {plan_key}", project.name),
+            plan: identity,
+            title,
             created_at: now(),
             settings,
             members,
@@ -562,22 +634,53 @@ impl Councils {
         Ok(id)
     }
 
+    /// Take back the conversations of participants whose council did not start.
+    fn unseat(&self, members: &[Member]) {
+        for m in members {
+            if let Err(e) = self.chat.delete(&m.session) {
+                eprintln!(
+                    "ns ui: the conversation {} of a council that did not start stayed: {e:?}",
+                    m.session
+                );
+            }
+        }
+    }
+
     /// Every council of a project, or of every project, newest first.
     #[must_use]
     pub fn list(&self, project_id: Option<&str>) -> Vec<Value> {
-        let all = self.lock();
-        let mut out: Vec<(&String, Value)> = all
-            .values()
-            .filter(|l| project_id.is_none_or(|p| l.council.project_id == p))
-            .map(|l| (&l.council.created_at, Self::summary(l)))
-            .collect();
-        out.sort_by(|a, b| b.0.cmp(a.0));
-        out.into_iter().map(|(_, v)| v).collect()
+        self.follow_plans(|c| c.plan.is_some() && project_id.is_none_or(|p| c.project_id == p));
+        let mut all = self.those(|c| project_id.is_none_or(|p| c.project_id == p));
+        all.sort_by(|(a, _), (b, _)| b.created_at.cmp(&a.created_at));
+        all.iter().map(|(c, busy)| self.summary(c, *busy)).collect()
     }
 
-    fn summary(l: &Live) -> Value {
-        let c = &l.council;
-        json!({ "id": c.id, "projectId": c.project_id, "planKey": c.plan_key, "title": c.title, "createdAt": c.created_at, "busy": l.busy })
+    /// The councils `wanted` picks as they stand, each with whether a round is going on.
+    fn those(&self, wanted: impl Fn(&Council) -> bool) -> Vec<(Council, bool)> {
+        self.lock()
+            .values()
+            .filter(|l| wanted(&l.council))
+            .map(|l| (l.council.clone(), l.busy))
+            .collect()
+    }
+
+    /// What the council is called: what its plan is called now, a shift's title once it started;
+    /// the title it had at the council's start when neither is there any more.
+    fn title(&self, c: &Council) -> String {
+        self.plans
+            .title(&c.project, c.plan_name())
+            .unwrap_or_else(|why| {
+                eprintln!(
+                    "ns ui: what the plan of the planning council {} is called could not be read: {why}",
+                    c.id
+                );
+                None
+            })
+            .unwrap_or_else(|| c.title.clone())
+    }
+
+    fn summary(&self, c: &Council, busy: bool) -> Value {
+        json!({ "id": c.id, "projectId": c.project_id, "planKey": c.plan_key, "title": self.title(c), "createdAt": c.created_at, "busy": busy })
     }
 
     /// A council as the screens show it.
@@ -585,9 +688,9 @@ impl Councils {
     /// # Errors
     /// No such council.
     pub fn detail(&self, id: &str) -> Result<Value, CouncilError> {
-        let (summary, council, answering) = self.with_council(id, |l| {
-            Ok((Self::summary(l), l.council.clone(), l.answering.clone()))
-        })?;
+        self.follow_plans(|c| c.id == id);
+        let (council, busy, answering) =
+            self.with_council(id, |l| Ok((l.council.clone(), l.busy, l.answering.clone())))?;
         let editors: BTreeSet<String> =
             domain::editors(&council.participants(), &council.settings.editing)
                 .iter()
@@ -621,7 +724,7 @@ impl Councils {
             .collect::<Result<Vec<Value>, CouncilError>>()?;
         let revision = self
             .plans
-            .read(&council.project, &council.plan_key)
+            .read(&council.project, council.plan_name())
             .ok()
             .map(|p| p.revision);
         let running: Map<String, Value> = self
@@ -631,7 +734,7 @@ impl Councils {
             .map(|(h, n)| (h, json!(n)))
             .collect();
         Ok(json!({
-            "council": summary,
+            "council": self.summary(&council, busy),
             "settings": council.settings.to_json(),
             "participants": participants,
             "entries": council.entries.iter().map(|(e, at)| record::entry_json(e, at)).collect::<Vec<_>>(),
@@ -643,17 +746,34 @@ impl Councils {
         }))
     }
 
-    /// Change the council's settings: the parts named are set, the rest stay.
+    /// Change the council's settings: the parts named are set, the rest stay. A participant that
+    /// is under its budget again takes turns again.
     ///
     /// # Errors
-    /// No such council, or a setting that is not one, named.
+    /// No such council, a setting that is not one or cannot take its value, or a participant
+    /// named that is nobody in it.
     pub fn change(&self, id: &str, change: &Value) -> Result<(), CouncilError> {
         self.with_council(id, |l| {
-            l.council.settings = l
-                .council
+            let c = &mut l.council;
+            let settings = c
                 .settings
                 .with(change)
-                .map_err(|f| CouncilError::Invalid(format!("the setting {f} is not one")))?;
+                .and_then(|next| next.naming(&c.participants(), &c.settings))
+                .map_err(CouncilError::Invalid)?;
+            for m in &mut c.members {
+                if let Some(tokens) = m.weigh(&settings) {
+                    let participant = m.p.id.clone();
+                    c.entries.push((
+                        Entry::Usage {
+                            participant,
+                            tokens,
+                            budget: true,
+                        },
+                        now(),
+                    ));
+                }
+            }
+            c.settings = settings;
             Ok(())
         })?;
         self.keep(id);
@@ -664,24 +784,44 @@ impl Councils {
     /// in the background as the council's settings say; answers the question's number.
     ///
     /// # Errors
-    /// No such council, a round going on, or a name that is nobody in it.
+    /// No such council, a round going on, a name that is nobody in it, nobody left to answer, or a
+    /// change to the plan asked of nobody who edits it.
     pub fn say(&self, id: &str, message: &Message) -> Result<usize, CouncilError> {
         let (question, asked) = self.with_council(id, |l| {
             if l.busy {
                 return Err(CouncilError::Busy);
             }
+            let everyone = l.council.participants();
             let target = match &message.to {
                 Some(names) if !names.is_empty() => Target::Named(names.clone()),
-                _ => domain::target_of(&message.text),
+                _ => domain::target_of(&message.text, &everyone),
             };
-            let everyone = l.council.participants();
-            let asked: Vec<String> = domain::reached(&everyone, &target, &l.council.settings)
-                .map_err(|n| {
-                    CouncilError::Invalid(format!("no participant or group is called {n}"))
-                })?
+            let reached = domain::reached(&everyone, &target, &l.council.settings)
+                .map_err(CouncilError::Invalid)?;
+            let spent = |id: &str| l.council.members.iter().any(|m| m.p.id == id && m.spent);
+            // One past its budget takes no turn, so it is not asked.
+            let asked: Vec<String> = reached
                 .iter()
+                .filter(|p| !spent(&p.id))
                 .map(|p| p.id.clone())
                 .collect();
+            if asked.is_empty() {
+                return Err(CouncilError::Invalid(
+                    if reached.is_empty() {
+                        "nobody is in this council: add a participant first"
+                    } else {
+                        "everyone this goes to has reached the council's budget: raise the budget, or ask somebody else"
+                    }
+                    .to_owned(),
+                ));
+            }
+            let edits = domain::editors(&everyone, &l.council.settings.editing);
+            if message.action == Action::Apply && !edits.iter().any(|p| asked.contains(&p.id)) {
+                return Err(CouncilError::Invalid(
+                    "nobody this goes to edits the plan: choose who edits it in the council's settings, or send it to whoever does"
+                        .to_owned(),
+                ));
+            }
             l.council.questions += 1;
             l.busy = true;
             l.stopping = false;
@@ -708,43 +848,39 @@ impl Councils {
         Ok(question)
     }
 
-    /// Stop the round going on: every participant's turn is ended and nothing more is asked.
+    /// Stop the round going on: every participant's turn is ended and nothing more is asked. The
+    /// record then says who stopped it, `by`.
     ///
     /// # Errors
     /// No such council.
-    pub fn stop(&self, id: &str) -> Result<(), CouncilError> {
-        let sessions: Vec<String> = self.with_council(id, |l| {
+    pub fn stop(&self, id: &str, by: &str) -> Result<(), CouncilError> {
+        let (sessions, stopped) = self.with_council(id, |l| {
+            let stopped = !l.stopping && (l.busy || !l.answering.is_empty());
             l.stopping = true;
-            Ok(l.council
+            let sessions: Vec<String> = l
+                .council
                 .members
                 .iter()
                 .filter(|m| l.answering.contains(&m.p.id))
                 .map(|m| m.session.clone())
-                .collect())
+                .collect();
+            Ok((sessions, stopped))
         })?;
-        for s in sessions {
-            if let Err(e) = self.chat.stop_session(&s) {
-                eprintln!("ns ui: a council participant's turn in {s} could not be stopped: {e:?}");
-            }
+        if stopped {
+            self.record(id, Entry::Stopped { by: by.to_owned() });
+        }
+        for session in sessions {
+            self.end_session(&session);
         }
         Ok(())
     }
 
-    /// The plan `from` of the project is called `to` now: its councils go with it.
-    pub fn plan_renamed(&self, project_id: &str, from: &str, to: &str) {
-        let ids: Vec<String> = {
-            let mut all = self.lock();
-            all.values_mut()
-                .map(|l| &mut l.council)
-                .filter(|c| c.project_id == project_id && c.plan_key == from)
-                .map(|c| {
-                    to.clone_into(&mut c.plan_key);
-                    c.id.clone()
-                })
-                .collect()
-        };
-        for id in ids {
-            self.keep(&id);
+    /// End the turn a participant takes in its conversation `session`.
+    fn end_session(&self, session: &str) {
+        if let Err(e) = self.chat.stop_session(session) {
+            eprintln!(
+                "ns ui: a council participant's turn in {session} could not be stopped: {e:?}"
+            );
         }
     }
 
@@ -812,7 +948,26 @@ impl Councils {
                 } if *q == question => Some(text.clone()),
                 _ => None,
             })
-            .ok_or_else(|| CouncilError::Unknown(format!("question {question}")))?;
+            .ok_or_else(|| {
+                CouncilError::Invalid(if council.questions == 0 {
+                    "this council was asked nothing yet, so there is no question to decide"
+                        .to_owned()
+                } else {
+                    format!(
+                        "this council has no question {question}: its questions go from 1 to {}",
+                        council.questions
+                    )
+                })
+            })?;
+        if let Err(why) = self.plans.read(&council.project, council.plan_name()) {
+            eprintln!(
+                "ns ui: the plan of the planning council {id} could not be read to decide on it: {why}"
+            );
+            return Err(CouncilError::Invalid(
+                "the plan this council works on no longer waits: it was started, moved or deleted, so there is no record to put the decision on"
+                    .to_owned(),
+            ));
+        }
         let mut positions: Vec<String> = Vec::new();
         for m in &council.members {
             let latest = council.entries.iter().rev().find_map(|(e, _)| match e {
@@ -830,13 +985,13 @@ impl Councils {
         }
         let note = format!(
             "council {} · question {question}: {} · {} · decided: {}",
-            council.title,
+            self.title(&council),
             one_line(&asked),
             positions.join(" | "),
             one_line(text)
         );
         self.plans
-            .decide(&council.project, &council.plan_key, by, &note)
+            .decide(&council.project, council.plan_name(), by, &note)
             .map_err(CouncilError::Store)?;
         self.record(
             id,
@@ -890,7 +1045,7 @@ impl Councils {
         let (project, key) = self
             .lock()
             .get(id)
-            .map(|l| (l.council.project.clone(), l.council.plan_key.clone()))
+            .map(|l| (l.council.project.clone(), l.council.plan_name().to_owned()))
             .ok_or_else(|| format!("no council {id}"))?;
         let stale = |now: &PlanText| {
             format!(
@@ -951,25 +1106,31 @@ impl Councils {
     }
 }
 
-fn one_line(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+/// Says which participant of a council's start a refusal is about, by its place from 1.
+fn of_seat(e: CouncilError, at: usize) -> CouncilError {
+    match e {
+        CouncilError::Invalid(why) => CouncilError::Invalid(format!("participant {at}: {why}")),
+        other => other,
+    }
 }
 
 impl SessionTools for Councils {
     fn tools(&self, session: &str) -> Vec<Value> {
-        let Some((_, _, edits)) = self.seat_of(session) else {
+        if self.seat_of(session).is_none() {
             return Vec::new();
-        };
+        }
         let t = tools();
-        let mut out = vec![json!({
-            "name": t.read,
-            "description": "Reads the council's plan: its text and the revision it is at. An edit names the revision it was made on.",
-            "inputSchema": { "type": "object", "properties": {} },
-        })];
-        if edits {
-            out.push(json!({
+        // An agent reads this list once, and the owner can make it an editor later: everyone is
+        // offered the edit, and the call answers who may make it now.
+        vec![
+            json!({
+                "name": t.read,
+                "description": "Reads the council's plan: its text and the revision it is at. An edit names the revision it was made on.",
+                "inputSchema": { "type": "object", "properties": {} },
+            }),
+            json!({
                 "name": t.edit,
-                "description": "Edits the council's plan. Each edit replaces text that occurs exactly once with new text, in order. Name the revision you read: an edit made on an older revision is refused with the plan as it now stands.",
+                "description": "Edits the council's plan, for a participant who edits it; anyone else is refused. Each edit replaces text that occurs exactly once with new text, in order. Name the revision you read: an edit made on an older revision is refused with the plan as it now stands.",
                 "inputSchema": { "type": "object", "properties": {
                     "revision": { "type": "string", "description": "The revision you read with the read tool." },
                     "edits": { "type": "array", "items": { "type": "object", "properties": {
@@ -977,9 +1138,8 @@ impl SessionTools for Councils {
                         "replace": { "type": "string", "description": "What it becomes." },
                     }, "required": ["find", "replace"] } },
                 }, "required": ["revision", "edits"] },
-            }));
-        }
-        out
+            }),
+        ]
     }
 
     fn call(
@@ -999,7 +1159,7 @@ impl SessionTools for Councils {
             let (project, key) = self
                 .lock()
                 .get(&id)
-                .map(|l| (l.council.project.clone(), l.council.plan_key.clone()))?;
+                .map(|l| (l.council.project.clone(), l.council.plan_name().to_owned()))?;
             return Some(
                 self.plans
                     .read(&project, &key)

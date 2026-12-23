@@ -1,14 +1,17 @@
 //! The live shifts under `shifts/`: their names, how a shift's folder is named by `shifts.layout`
 //! from the date, the shift and its name, and the folder a plan's own folder moves into at Start,
-//! tagged on a site that shares its receipts so teammates' shifts never meet.
+//! tagged on a site that shares its shifts so teammates' never meet.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::decisions::ParkNotice;
 use crate::rules_loader::{load, Strictness};
+use crate::sharing::{self, Repo};
 use crate::site::Site;
+use crate::state_dir::is_plain_file;
 
 /// The folder the live shifts are kept in.
 fn root(site: &Site) -> PathBuf {
@@ -30,6 +33,88 @@ pub fn names(site: &Site) -> Vec<String> {
     names.sort();
     names
 }
+
+/// Whether the folder of `shift` holds files in its runtime folder alone. That is no shift, but
+/// what this computer kept to itself of one that a pull filed.
+#[must_use]
+pub fn left_behind(site: &Site, shift: &str) -> bool {
+    let log = site.for_shift(shift).path("shift-log");
+    let Some(runtime) = log.as_deref().and_then(Path::parent) else {
+        return false;
+    };
+    let own = runtime.parent().unwrap_or(runtime);
+    // One that cannot be read may hold anything.
+    crate::shift_folder::entries(own).is_ok_and(|files| {
+        !files.is_empty() && files.iter().all(|file| own.join(file).starts_with(runtime))
+    })
+}
+
+/// What a Start writes into a shift's runtime folder before anybody works the shift, and Git's
+/// rules keep in the clone it was started in.
+const WRITTEN_BY_START: [&str; 2] = ["shift-log", "shift-policy"];
+
+/// Whether the live shift `shift` was started in another clone and came with a pull. One that
+/// cannot be told is taken to be: a shift of this clone left waiting loses nothing, and one another
+/// clone works on must not be worked twice.
+#[must_use]
+pub fn from_another_clone(site: &Site, shift: &str) -> bool {
+    pulled(site, shift).unwrap_or_else(|why| {
+        eprintln!("nightshift: where the shift {shift} was started could not be told: {why}");
+        true
+    })
+}
+
+fn pulled(site: &Site, shift: &str) -> Result<bool, String> {
+    Ok(Brought::to(site)?.has(site, shift))
+}
+
+/// What the repository that shares the records holds of them, which tells the live shifts another
+/// clone started; nothing where no repository shares any.
+pub struct Brought(BTreeSet<String>);
+
+impl Brought {
+    /// The files the repository that shares the records of `site` tracks.
+    ///
+    /// # Errors
+    /// Git cannot list them.
+    pub fn to(site: &Site) -> Result<Self, String> {
+        if !site.keeps_shifts() || !crate::archive::may_share(site) {
+            return Ok(Self(BTreeSet::new()));
+        }
+        let repo = Repo::of(site.workspace());
+        if !repo.shared() {
+            return Ok(Self(BTreeSet::new()));
+        }
+        sharing::tracked(&repo).map(Self)
+    }
+
+    /// Whether it brought `shift`: it tracks the punch list, and nothing a Start writes stands
+    /// beside it but what the repository brought too. Any other file of the runtime folder proves
+    /// nothing: a command that only looks at a shift may leave one there.
+    #[must_use]
+    pub fn has(&self, site: &Site, shift: &str) -> bool {
+        let own = site.for_shift(shift);
+        let brought = |key: &str| {
+            own.layout()
+                .relative(key, "")
+                .is_some_and(|rel| self.0.contains(&rel))
+        };
+        let started = WRITTEN_BY_START
+            .iter()
+            .any(|key| own.path(key).is_some_and(|file| is_plain_file(&file)) && !brought(key));
+        brought("punch-list") && !started
+    }
+}
+
+/// Why the shift `shift`, started in another clone, is not gone on with.
+#[must_use]
+pub fn started_elsewhere(shift: &str) -> String {
+    format!("{shift} was started in another clone of this project and came with a pull, so it goes on only there")
+}
+
+/// What a person does instead of going on with a shift another clone started.
+pub const INSTEAD: &str =
+    "to work on what it leaves open, write a plan of your own for it and start that plan";
 
 /// How shift folders are named: `date`, `shift`, `name` or `date-name`; `name` unless the rules
 /// say.
@@ -53,8 +138,12 @@ fn plain_root(site: &Site) -> io::Result<PathBuf> {
     Ok(root)
 }
 
+/// The code of its own that ends a shift's folder where Git shares anything a shift opens with.
 fn tag(site: &Site) -> String {
-    if crate::archive::site_shares(site, "receipts") {
+    let shared = ["punch-list", "receipts"]
+        .iter()
+        .any(|record| crate::archive::site_shares(site, record));
+    if shared {
         crate::archive::share_tag()
     } else {
         String::new()
@@ -78,22 +167,6 @@ pub fn destination(site: &Site, date: &str, name: &str) -> io::Result<PathBuf> {
     while fs::symlink_metadata(&dir).is_ok() {
         n += 1;
         dir = root.join(format!("{base}-shift-{n}"));
-    }
-    Ok(dir)
-}
-
-/// Claim a shift folder for the shift `id` named `name` on `date`, and return it.
-///
-/// # Errors
-/// The shifts folder is a link, or the folder could not be made.
-pub fn claim(site: &Site, date: &str, id: &str, name: &str) -> io::Result<PathBuf> {
-    let root = plain_root(site)?;
-    fs::create_dir_all(&root)?;
-    let id = if id.is_empty() { "unknown" } else { id };
-    let dir = crate::archive::named_dir(&root, &layout(site), date, id, name, &tag(site))?;
-    if fs::symlink_metadata(&dir).is_err() {
-        fs::create_dir_all(&dir)?;
-        fs::write(dir.join(".shift-id"), format!("{id}\n"))?;
     }
     Ok(dir)
 }

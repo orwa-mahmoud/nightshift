@@ -2,7 +2,9 @@
 //! a subset is shared by rewriting only Nightshift's block of the ignore file, Nightshift stages
 //! nothing, personal records keep their own history in each person's room, pulled instructions are
 //! data until accepted, a conflict is reconciled with plain Git without losing either side, and
-//! the same works offline with no repository at all.
+//! the same works offline with no repository at all. A team's records behave the same in the
+//! project's repository and in one of their own, and a private backup stays its owner's alone. What
+//! others get names nobody's computer, and records that already do are cleaned only when asked.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -10,7 +12,18 @@ use std::process::Command;
 
 use serde_json::Value;
 
-use crate::support::{clean, git_identity};
+use nightshift_infra::site::Site;
+
+use crate::support::{clean, execute, git_identity, plugin_root, spelled};
+
+const RULES: &str =
+    include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
+/// A plan that names its shift's folder, and links to a file of the project beside the records.
+const PLAN: &str = "# Punch List — Harbor\n\n## Shift contract\n\nBuild what [the project](../../../README.md) says, and keep notes in $SHIFT/receipts.\n\n## Items\n\n- [ ] **1. Pier.** <!-- id: aa11 -->\n";
+
+/// A conversation's id as its host gives it, and what shared records call it.
+const CONVERSATION: &str = "5c0e8a1f-6a2b-4c3d-9e4f-0a1b2c3d4e5f";
+const LABEL: &str = "5c0e8a1f";
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
@@ -66,16 +79,27 @@ fn ns(project: &Path, home: &Path, args: &[&str]) -> Value {
 }
 
 fn ns_raw(project: &Path, home: &Path, args: &[&str]) -> (String, String, i32) {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    let mut command = ns_command(project, home);
     command
         .args(&args[..1])
         .arg("--project")
         .arg(project)
-        .args(&args[1..])
+        .args(&args[1..]);
+    execute(command, None)
+}
+
+/// `ns` as the person whose home is `home` runs it in `project`.
+fn ns_command(project: &Path, home: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
         .current_dir(project)
         .env("HOME", home)
-        .env("XDG_CONFIG_HOME", home.join(".config"));
-    crate::support::execute(command, None)
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root())
+        .env_remove("NIGHTSHIFT_SHIFT")
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .env_remove("CODEX_PROJECT_DIR");
+    command
 }
 
 fn write(path: &Path, text: &str) {
@@ -259,6 +283,10 @@ fn room_with_history(c: &Clones) -> PathBuf {
         "# Idea\n\nSee [the sketch](sketch.md).\n",
     );
     write(&room_dir.join("notes/sketch.md"), "# Sketch\n");
+    write(
+        &room_dir.join("notes/.DS_Store"),
+        "left by a file manager\n",
+    );
     git(&room_dir, &["add", "-A"]);
     git(&room_dir, &["commit", "-q", "-m", "a personal note"]);
     assert_eq!(git(&room_dir, &["remote"]), "");
@@ -432,6 +460,11 @@ fn still_tracked_then_follow(c: &Clones) {
 
 fn promote_from_the_room(c: &Clones, room_dir: &Path) {
     let Clones { a, home_a, .. } = c;
+    // What can be promoted is listed, without the room's own files, its Git history or hidden files.
+    assert_eq!(
+        strings(&ns(a, home_a, &["room"])["records"]),
+        ["notes/idea.md", "notes/sketch.md"]
+    );
     // Promoting a room record previews its dependency, then copies it without staging.
     let promote = ns(a, home_a, &["room", "--promote", "notes/idea.md"]);
     assert_eq!(promote["applied"], false);
@@ -537,4 +570,868 @@ fn a_room_layout_moves_only_personal_keys_the_project_does_not_share() {
         room.join("drafts/table.md"),
         "the resolver reads the room"
     );
+}
+
+/// Which repository a team shares its records through.
+#[derive(Debug, Clone, Copy)]
+enum Kept {
+    /// The project's, beside the code.
+    WithTheCode,
+    /// One of their own, inside `.nightshift/`.
+    Apart,
+}
+
+impl Kept {
+    const BOTH: [Self; 2] = [Self::WithTheCode, Self::Apart];
+}
+
+/// One member of a team: a clone of the project, and the home of the person who works in it.
+struct Member {
+    kept: Kept,
+    project: PathBuf,
+    home: PathBuf,
+}
+
+/// Commits everything in `repository` and pushes it.
+fn save(repository: &Path) {
+    git(repository, &["add", "-A"]);
+    git(repository, &["commit", "-q", "-m", "save"]);
+    git(repository, &["push", "-q", "origin", "HEAD:main"]);
+}
+
+impl Member {
+    /// The member `name` in a new clone of the project.
+    fn join(s: &Scratch, kept: Kept, name: &str) -> Self {
+        git(&s.0, &["clone", "-q", "code.git", name]);
+        let member = Self {
+            kept,
+            project: s.0.join(name),
+            home: s.0.join(format!("home-{name}")),
+        };
+        fs::create_dir_all(&member.home).expect("the home is made");
+        if matches!(kept, Kept::Apart) {
+            let state = format!("{name}/.nightshift");
+            git(&s.0, &["clone", "-q", "records.git", &state]);
+        }
+        member
+    }
+
+    fn state(&self) -> PathBuf {
+        self.project.join(".nightshift")
+    }
+
+    /// The repository that holds the records.
+    fn repository(&self) -> PathBuf {
+        match self.kept {
+            Kept::WithTheCode => self.project.clone(),
+            Kept::Apart => self.state(),
+        }
+    }
+
+    fn write(&self, rel: &str, text: &str) {
+        write(&self.state().join(rel), text);
+    }
+
+    fn read(&self, rel: &str) -> String {
+        fs::read_to_string(self.state().join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
+    }
+
+    /// What `ns <args>` says, and its exit code.
+    fn says(&self, args: &[&str]) -> (String, i32) {
+        let (out, err, code) = ns_raw(&self.project, &self.home, args);
+        (format!("{out}{err}"), code)
+    }
+
+    /// Starts what `which` names, in the conversation already open.
+    fn start(&self, which: [&str; 2]) -> (String, i32) {
+        self.says(&["start-shift", which[0], which[1], "--host", "claude"])
+    }
+
+    /// The hook `name` of [`CONVERSATION`], which works the member's shift, after it ran `command`.
+    fn hook(&self, name: &str, command: &str) {
+        let payload = serde_json::json!({
+            "session_id": CONVERSATION, "hook_event_name": "PostToolUse", "tool_name": "Bash",
+            "tool_input": { "command": command }, "cwd": self.project,
+            "tool_use_id": format!("call-{}", command.len()),
+            "tool_response": {
+                "stdout": format!("in {}\n", self.home.display()), "stderr": "", "interrupted": false
+            }
+        })
+        .to_string();
+        let mut ns = ns_command(&self.project, &self.home);
+        ns.args(["hook", "claude", name])
+            .env("CLAUDE_PROJECT_DIR", &self.project)
+            .env("NIGHTSHIFT_WATCH", "0");
+        let (out, err, code) = execute(ns, Some(payload.as_bytes()));
+        assert_eq!(code, 0, "{out}{err}");
+    }
+
+    fn said_in(&self, file: &str) -> String {
+        fs::read_to_string(self.repository().join(file)).unwrap_or_default()
+    }
+
+    /// The files others have of this clone, or get with its next push, that hold one of `words`.
+    fn holding(&self, words: &[&str]) -> Vec<String> {
+        let shared = [
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+        ];
+        git(&self.repository(), &shared)
+            .split('\0')
+            .filter(|file| {
+                let text = self.said_in(file);
+                words.iter().any(|w| file.contains(w) || text.contains(w))
+            })
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn accept(&self) {
+        ns(&self.project, &self.home, &["share", "--accept"]);
+    }
+
+    /// The instructions from others that wait for this member's yes.
+    fn waiting(&self) -> Vec<String> {
+        let state = ns(&self.project, &self.home, &["share"]);
+        let list = state["pulled"].as_array().expect("a list");
+        list.iter()
+            .map(|p| format!(".nightshift/{}", p["path"].as_str().expect("a path")))
+            .collect()
+    }
+
+    fn pull(&self) {
+        git(
+            &self.repository(),
+            &["pull", "-q", "--no-rebase", "origin", "main"],
+        );
+    }
+
+    fn shifts(&self) -> Vec<String> {
+        nightshift_infra::shifts::names(&Site::open(&self.project, None).expect("the site opens"))
+    }
+}
+
+/// Two members of a team that shares its records through the repository `kept` names: the plan
+/// `harbor` that `a` wrote waits, and `b` has accepted it and the rules.
+fn team(s: &Scratch, kept: Kept) -> [Member; 2] {
+    git(&s.0, &["init", "-q", "--bare", "code.git"]);
+    git(&s.0, &["init", "-q", "--bare", "records.git"]);
+    let a = Member::join(s, kept, "a");
+    write(&a.project.join("README.md"), "# Harbor\n");
+    let shipped = fs::read_to_string(
+        plugin_root().join("skills/nightshift/references/templates/gitignore.txt"),
+    );
+    a.write(".gitignore", &shipped.expect("the shipped ignore file"));
+    a.write("state-version", "4\n");
+    a.write("rules.json", RULES);
+    a.write("plans/harbor/punch-list.md", PLAN);
+    if matches!(kept, Kept::Apart) {
+        write(&a.project.join(".gitignore"), ".nightshift/\n");
+        save(&a.project);
+    }
+    save(&a.repository());
+    let b = Member::join(s, kept, "b");
+    b.accept();
+    [a, b]
+}
+
+#[test]
+fn only_what_others_changed_waits_for_a_yes() {
+    let rules = ".nightshift/rules.json";
+    for kept in Kept::BOTH {
+        let s = Scratch::new(&format!("own-{kept:?}"));
+        let [a, b] = team(&s, kept);
+        assert_eq!(
+            a.waiting(),
+            Vec::<String>::new(),
+            "{kept:?}: a wrote it all"
+        );
+
+        // Written over what was accepted, in the folder and then committed.
+        b.write("rules.json", &format!("{RULES}\n"));
+        assert_eq!(b.waiting(), Vec::<String>::new(), "{kept:?}");
+        save(&b.repository());
+        assert_eq!(b.waiting(), Vec::<String>::new(), "{kept:?}");
+        let (said, code) = b.start(["--plan", "harbor"]);
+        assert_eq!(code, 0, "{kept:?}: {said}");
+
+        // Written over what nobody accepted, it still brings the other person's change along.
+        a.pull();
+        assert_eq!(a.waiting(), [rules], "{kept:?}");
+        a.write("rules.json", &format!("{RULES}\n\n"));
+        save(&a.repository());
+        assert_eq!(a.waiting(), [rules], "{kept:?}");
+        a.accept();
+        assert_eq!(a.waiting(), Vec::<String>::new(), "{kept:?}");
+    }
+}
+
+#[test]
+fn rules_and_plans_a_pull_changed_wait_for_a_yes_wherever_the_records_are_kept() {
+    for kept in Kept::BOTH {
+        let s = Scratch::new(&format!("pulled-{kept:?}"));
+        let [a, b] = team(&s, kept);
+        a.write("rules.json", &format!("{RULES}\n"));
+        a.write(
+            "plans/harbor/punch-list.md",
+            &PLAN.replace("Pier", "Long pier"),
+        );
+        save(&a.repository());
+        b.pull();
+
+        let (said, code) = b.start(["--plan", "harbor"]);
+        assert_ne!(code, 0, "{kept:?}: {said}");
+        for path in ["plans/harbor/punch-list.md", "rules.json"] {
+            assert!(
+                said.contains(&format!("explain pulled .nightshift/{path}")),
+                "{kept:?} names {path}: {said}"
+            );
+        }
+        assert!(b.shifts().is_empty(), "{kept:?}: nothing started");
+
+        b.accept();
+        let (said, code) = b.start(["--plan", "harbor"]);
+        assert_eq!(code, 0, "{kept:?}: {said}");
+        assert_eq!(b.shifts().len(), 1, "{kept:?}: {said}");
+    }
+}
+
+#[test]
+fn a_shift_a_teammate_started_goes_on_only_in_their_clone() {
+    for kept in Kept::BOTH {
+        let s = Scratch::new(&format!("theirs-{kept:?}"));
+        let [a, b] = team(&s, kept);
+        let (said, code) = a.start(["--plan", "harbor"]);
+        assert_eq!(code, 0, "{kept:?}: {said}");
+        let shift = a.shifts().remove(0);
+        // The evidence of an item stays with its worker, so no page others open links to it.
+        let receipts = format!("shifts/{shift}/receipts");
+        a.write(&format!("{receipts}/01-pier-aa11.md"), "# 1. Pier.\n");
+        a.write(&format!("{receipts}/01-pier-aa11/look.txt"), "It holds.\n");
+        a.says(&["pages"]);
+        for page in ["README.md", "receipts/README.md"] {
+            let page = a.read(&format!("shifts/{shift}/{page}"));
+            assert!(page.contains("evidence (not shared)"), "{kept:?}: {page}");
+        }
+        save(&a.repository());
+        b.pull();
+        // Its pages are drawn where it is worked, so a look at them here changes no file others get.
+        b.says(&["pages"]);
+        let changed = git(&b.repository(), &["status", "--porcelain"]);
+        assert_eq!(changed, "", "{kept:?}");
+        // Nothing of it asks for a yes, since no shift started here follows it.
+        assert_eq!(b.waiting(), Vec::<String>::new(), "{kept:?}");
+        assert_eq!(b.shifts(), std::slice::from_ref(&shift), "{kept:?}");
+
+        // Setup run again and a look at the project leave it as it came, so the pull that files it
+        // leaves no folder behind.
+        for look in [
+            &["scaffold"][..],
+            &["status"],
+            &["doctor"],
+            &["path", "punch-list"],
+            &["punch-list", "next"],
+            &["shift-policy", "resolve", "--table"],
+            &["draft", "list"],
+            &["start-preflight", "--host", "claude"],
+        ] {
+            let (said, _) = b.says(look);
+            let written = b.state().join(format!("shifts/{shift}/runtime"));
+            assert!(!written.exists(), "{kept:?} {look:?}: {said}");
+        }
+        for hook in ["session-start", "hardhat", "pulse", "clock-out-gate"] {
+            b.hook(hook, "ls");
+            let written = b.state().join(format!("shifts/{shift}/runtime"));
+            assert!(!written.exists(), "{kept:?} {hook}");
+        }
+        let (said, _) = b.says(&["status"]);
+        let theirs = "another clone of this project started the shift";
+        assert!(said.contains(theirs), "{kept:?}: {said}");
+        let (said, code) = b.start(["--plan", "harbor"]);
+        assert_ne!(code, 0, "{kept:?} by its plan: {said}");
+        let elsewhere = format!("{shift} was started in another clone");
+        let project = b.project.to_string_lossy().into_owned();
+        let stop = |verb| b.says(&[verb, "--project", &project, "--shift", &shift]);
+        for (how, (said, code)) in [
+            ("stopped", stop("stop-shift")),
+            ("reset", stop("reset-shift")),
+            ("by its name", b.start(["--shift", &shift])),
+            (
+                "as the only one",
+                b.says(&["start-preflight", "--host", "claude"]),
+            ),
+        ] {
+            assert_ne!(code, 0, "{kept:?} {how}: {said}");
+            assert!(said.contains(&elsewhere), "{kept:?} {how}: {said}");
+        }
+
+        // It goes on where it was started, and a plan of the teammate's own starts beside it.
+        a.accept();
+        let (said, code) = a.start(["--shift", &shift]);
+        assert_eq!(code, 0, "{kept:?}: {said}");
+        let light = PLAN.replace("Harbor", "Light");
+        b.write("plans/light/punch-list.md", &light);
+        let (said, code) = b.start(["--plan", "light"]);
+        assert_eq!(code, 0, "{kept:?}: {said}");
+        assert_eq!(b.shifts().len(), 2, "{kept:?}: {said}");
+    }
+}
+
+#[test]
+fn a_finished_shift_of_a_teammates_does_not_keep_others_from_starting_theirs() {
+    for kept in Kept::BOTH {
+        let s = Scratch::new(&format!("over-{kept:?}"));
+        let [a, b] = team(&s, kept);
+        let (said, code) = a.start(["--plan", "harbor"]);
+        assert_eq!(code, 0, "{kept:?}: {said}");
+        let list = format!("shifts/{}/punch-list.md", a.shifts().remove(0));
+        a.write(&list, &a.read(&list).replace("- [ ]", "- [x]"));
+        save(&a.repository());
+        b.pull();
+
+        b.write(
+            "plans/light/punch-list.md",
+            &PLAN.replace("Harbor", "Light"),
+        );
+        let (said, code) = b.says(&["start-preflight", "--host", "claude"]);
+        assert_eq!(code, 0, "{kept:?}: {said}");
+        assert!(said.contains("plans=1"), "{kept:?}: {said}");
+
+        // Once it is filed, only what this clone kept to itself of it is left, which is no shift.
+        let theirs = list.trim_end_matches("/punch-list.md");
+        b.write(&format!("{theirs}/runtime/last-rules.json"), "{}\n");
+        fs::remove_dir_all(a.state().join(theirs)).expect("it goes");
+        save(&a.repository());
+        b.pull();
+        for look in ["status", "pages", "scaffold"] {
+            b.says(&[look]);
+            let here = b.state().join(theirs);
+            for page in ["punch-list.md", "README.md", "receipts/README.md"] {
+                assert!(!here.join(page).exists(), "{kept:?} {look} wrote {page}");
+            }
+        }
+    }
+}
+
+/// A drawn page lists what both people wrote once, and nobody has a conflict to settle or a changed
+/// file they never touched.
+#[test]
+fn pages_drawn_in_two_clones_merge_by_themselves_and_are_drawn_right_again() {
+    for kept in Kept::BOTH {
+        let s = Scratch::new(&format!("drawn-{kept:?}"));
+        let [a, b] = team(&s, kept);
+        let choices = ["plans=shared", "decisions=shared", "receipts=shared"];
+        let set = choices.iter().flat_map(|c| ["--set", c]);
+        let share: Vec<&str> = ["share", "--apply"].into_iter().chain(set).collect();
+        ns(&a.project, &a.home, &share);
+        a.says(&["pages"]);
+        save(&a.repository());
+        b.pull();
+        b.accept();
+        // Reading what waits here, a plan of a teammate's among it, changes no file others get.
+        a.write("plans/quay/punch-list.md", &PLAN.replace("harbor", "quay"));
+        save(&a.repository());
+        b.pull();
+        b.accept();
+        b.says(&["start-preflight", "--host", "claude"]);
+        let changed = git(&b.repository(), &["status", "--porcelain"]);
+        assert_eq!(changed, "", "{kept:?}");
+
+        for (member, title) in [(&a, "Paint the pier"), (&b, "Count the boats")] {
+            let new = ["draft", "new", "--title", title, "--text", "By summer."];
+            let (out, code) = member.says(&new);
+            assert_eq!(code, 0, "{out}");
+            git(&member.repository(), &["add", "-A"]);
+            git(&member.repository(), &["commit", "-q", "-m", title]);
+        }
+        git(&a.repository(), &["push", "-q", "origin", "HEAD:main"]);
+        b.pull();
+        // The new draft is a teammate's word and waits for a yes; the page that lists it is not.
+        let waiting = b.waiting();
+        assert_eq!(waiting.len(), 1, "{kept:?}: {waiting:?}");
+        assert!(waiting[0].contains("/drafts/"), "{kept:?}: {waiting:?}");
+        let (out, code) = b.says(&["pages"]);
+        assert_eq!(code, 0, "{out}");
+        let table = b.read("staging/drafting-table.md");
+        for title in ["Paint the pier", "Count the boats"] {
+            assert_eq!(table.matches(title).count(), 1, "{kept:?}: {table}");
+        }
+        assert!(!table.contains("<<<<<<<"), "{table}");
+
+        // What somebody types in the page itself is their word again.
+        // Drawing the page again may only have put the two in order, which is a change to save, or none.
+        b.accept();
+        git(&b.repository(), &["add", "-A"]);
+        let kept_page = ["commit", "-q", "--allow-empty", "-m", "draw the pages"];
+        git(&b.repository(), &kept_page);
+        git(&b.repository(), &["push", "-q", "origin", "HEAD:main"]);
+        a.pull();
+        let page = "staging/drafting-table.md";
+        a.write(page, &format!("{}\nPaint it red.\n", a.read(page)));
+        save(&a.repository());
+        b.pull();
+        assert_eq!(b.waiting(), [format!(".nightshift/{page}")], "{kept:?}");
+    }
+}
+
+#[test]
+fn a_shared_shift_has_a_code_of_its_own_and_names_nobodys_folder() {
+    for kept in Kept::BOTH {
+        let s = Scratch::new(&format!("named-{kept:?}"));
+        let [a, _b] = team(&s, kept);
+        let (said, code) = a.says(&["plan-new", "--name", "Lighthouse"]);
+        assert_eq!(code, 0, "{kept:?}: {said}");
+        let (said, code) = a.start(["--plan", "harbor"]);
+        assert_eq!(code, 0, "{kept:?}: {said}");
+
+        let shift = a.shifts().remove(0);
+        let own = shift.strip_prefix("harbor-").unwrap_or_default();
+        assert!(
+            own.len() == 6 && own.bytes().all(|b| b.is_ascii_hexdigit()),
+            "{kept:?}: {shift}"
+        );
+        let list = format!("shifts/{shift}/punch-list.md");
+        assert!(
+            a.read(&list)
+                .contains(&format!("./.nightshift/shifts/{shift}/receipts")),
+            "{kept:?}: {}",
+            a.read(&list)
+        );
+        let folder = a.project.to_string_lossy();
+        for written in [list.as_str(), "plans/lighthouse/punch-list.md"] {
+            assert!(
+                !a.read(written).contains(&*folder),
+                "{kept:?}: {written} names {folder}"
+            );
+        }
+    }
+}
+
+#[test]
+fn doctor_names_a_private_file_git_tracks_with_the_command_that_stops_it() {
+    for kept in Kept::BOTH {
+        let s = Scratch::new(&format!("tracked-{kept:?}"));
+        let [a, _b] = team(&s, kept);
+        a.write("runtime/note", "private\n");
+        git(&a.state(), &["add", "-f", "runtime/note"]);
+        let named = "Git tracks .nightshift/runtime/note,";
+        let command = format!(
+            "git -C \"{}\" rm --cached --quiet -- \"runtime/note\"",
+            spelled(&a.state().to_string_lossy())
+        );
+        let (said, _) = a.says(&["doctor"]);
+        assert!(
+            said.contains(named) && said.contains(&command),
+            "{kept:?}: {said}"
+        );
+
+        git(
+            &a.state(),
+            &["rm", "--cached", "--quiet", "--", "runtime/note"],
+        );
+        assert_eq!(a.read("runtime/note"), "private\n", "{kept:?}");
+        let (said, _) = a.says(&["doctor"]);
+        assert!(!said.contains(named), "{kept:?}: {said}");
+    }
+}
+
+/// A repository with one commit whose records `ns setup-project` made, and its person's home.
+fn set_up(s: &Scratch, ignored: &str) -> (PathBuf, PathBuf) {
+    let (project, home) = (s.0.join("p"), s.0.join("home"));
+    fs::create_dir_all(&home).expect("the home folder is made");
+    write(&project.join(".gitignore"), ignored);
+    git(&project, &["init", "-q", "-b", "main"]);
+    git(&project, &["add", "-A"]);
+    git(&project, &["commit", "-q", "-m", "start"]);
+    let (out, err, code) = ns_raw(&project, &home, &["setup-project"]);
+    assert_eq!(code, 0, "{out}{err}");
+    write(&project.join(".nightshift/runtime/note"), "private\n");
+    (project, home)
+}
+
+/// The records Git would add to `project` now.
+fn seen_by_git(project: &Path) -> Vec<String> {
+    git(project, &["ls-files", "--others", "--exclude-standard"])
+        .lines()
+        .map(|file| {
+            file.strip_prefix(".nightshift/")
+                .unwrap_or_else(|| panic!("{file} is no record"))
+                .to_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn a_new_projects_records_reach_git_only_as_far_as_the_person_shares_them() {
+    let s = Scratch::new("new");
+    let (project, home) = set_up(&s, "dist/\n");
+    assert_eq!(git(&project, &["status", "--porcelain", "-uall"]), "");
+    let state = ns(&project, &home, &["share"]);
+    assert_eq!(category(&state, "rules")["choice"], "personal");
+
+    let preview = ns(&project, &home, &["share", "--set", "rules=shared"]);
+    let sharing = strings(&preview["sharing"]);
+    assert!(sharing.contains(&"rules.json".to_owned()), "{preview}");
+    assert!(
+        seen_by_git(&project).is_empty(),
+        "a preview changes nothing"
+    );
+
+    let set = ["share", "--set", "rules=shared", "--apply"];
+    ns(&project, &home, &set);
+    assert_eq!(
+        seen_by_git(&project),
+        [
+            ".gitattributes",
+            ".gitignore",
+            "rules.json",
+            "state-version"
+        ]
+    );
+    let state = ns(&project, &home, &["share"]);
+    assert_eq!(category(&state, "rules")["choice"], "shared");
+    assert_eq!(category(&state, "plans")["choice"], "personal");
+}
+
+#[test]
+fn a_first_choice_shares_a_shifts_records_and_none_of_its_private_files() {
+    let s = Scratch::new("first");
+    let (project, home) = set_up(&s, "dist/\n");
+    let shared = [
+        "archive/2026-11-02/receipts/01-pier-aa11.md",
+        "shifts/night/inbox/snag-log.md",
+        "shifts/night/punch-list.md",
+        "shifts/night/receipts/01-pier-aa11.md",
+    ];
+    let private = [
+        "archive/2026-11-02/receipts/01-pier-aa11/log.txt",
+        "archive/2026-11-02/runtime/watch-log",
+        "archive/history-index.md",
+        "archive/history/summary.md",
+        "shifts/night/inbox/messages.md",
+        "shifts/night/receipts/01-pier-aa11/log.txt",
+        "shifts/night/runtime/watch-log",
+    ];
+    for file in shared.iter().chain(&private) {
+        write(&project.join(".nightshift").join(file), "text\n");
+    }
+    let mut set = vec!["share", "--apply"];
+    for choice in ["plans=shared", "receipts=shared"] {
+        set.extend(["--set", choice]);
+    }
+    ns(&project, &home, &set);
+    let seen = seen_by_git(&project);
+    for file in shared {
+        assert!(seen.contains(&file.to_owned()), "{file}: {seen:?}");
+    }
+    for file in private {
+        assert!(!seen.contains(&file.to_owned()), "{file}: {seen:?}");
+    }
+}
+
+#[test]
+fn private_files_git_sees_are_named_and_the_first_choice_closes_them() {
+    // As earlier versions left the records: with no ignore rules, or with the person's own alone.
+    for own in ["", "*.bak\n"] {
+        let s = Scratch::new(&format!("open-{}", own.len()));
+        let (project, home) = set_up(&s, "dist/\n");
+        fs::remove_file(project.join(".git/info/exclude")).expect("the rule goes");
+        let rules = project.join(".nightshift/.gitignore");
+        if !own.is_empty() {
+            write(&rules, own);
+        }
+        let private = "runtime/note".to_owned();
+        assert!(seen_by_git(&project).contains(&private));
+        let warning = "Git sees the private files of this computer in .nightshift/";
+        let (said, _, _) = ns_raw(&project, &home, &["doctor"]);
+        assert!(said.contains(warning), "{own:?}: {said}");
+
+        let set = ["share", "--set", "evidence=personal", "--apply"];
+        ns(&project, &home, &set);
+        let seen = seen_by_git(&project);
+        assert!(!seen.contains(&private), "{own:?}: {seen:?}");
+        assert!(
+            seen.contains(&"rules.json".to_owned()),
+            "what nobody asked to change stays as it was: {own:?}: {seen:?}"
+        );
+        let kept = fs::read_to_string(&rules).expect("the records' ignore rules");
+        assert!(kept.contains(own), "{own:?}: {kept}");
+        let (said, _, _) = ns_raw(&project, &home, &["doctor"]);
+        assert!(!said.contains(warning), "{own:?}: {said}");
+    }
+}
+
+#[test]
+fn a_line_of_the_persons_that_leaves_the_records_out_is_named_and_kept() {
+    let s = Scratch::new("own-line");
+    let own = "dist/\n.nightshift/\n";
+    let (project, home) = set_up(&s, own);
+    let set = ["share", "--set", "rules=shared", "--apply"];
+    let applied = ns(&project, &home, &set);
+    assert_eq!(applied["leftOutBy"]["file"], ".gitignore");
+    assert_eq!(applied["leftOutBy"]["line"], ".nightshift/");
+    let file = project.join(".gitignore");
+    assert_eq!(fs::read_to_string(&file).expect("the person's file"), own);
+    assert_eq!(seen_by_git(&project), Vec::<String>::new());
+
+    // Without that line the choice made earlier holds, and Git sees no more than it.
+    write(&file, "dist/\n");
+    let seen = git(&project, &["status", "--porcelain", "-uall"]);
+    assert!(seen.contains("/rules.json"), "{seen}");
+    assert!(!seen.contains("/runtime/"), "{seen}");
+}
+
+#[test]
+fn setup_goes_on_where_gits_folder_takes_no_rule_and_says_what_to_add() {
+    let s = Scratch::new("no-rule");
+    let (project, home) = (s.0.join("p"), s.0.join("home"));
+    fs::create_dir_all(&home).expect("the home folder is made");
+    fs::create_dir_all(&project).expect("the project is made");
+    git(&project, &["init", "-q", "-b", "main"]);
+    // A file where Git keeps the folder of its rules, so none can be written.
+    let rules = project.join(".git/info");
+    if rules.is_dir() {
+        fs::remove_dir_all(&rules).expect("the rules go");
+    }
+    write(&rules, "not a folder\n");
+    let (out, err, code) = ns_raw(&project, &home, &["setup-project"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let warned = out.lines().find(|line| line.starts_with("warn "));
+    assert!(
+        warned.is_some_and(|line| line.contains("a line .nightshift/ in")),
+        "{out}"
+    );
+}
+
+#[test]
+fn share_names_the_repository_that_holds_the_records_and_changes_what_it_shares() {
+    for kept in Kept::BOTH {
+        let s = Scratch::new(&format!("holds-{kept:?}"));
+        let [a, _b] = team(&s, kept);
+        let shot = "shifts/night/runtime/evidence/pier.png";
+        a.write(shot, "png\n");
+        let state = ns(&a.project, &a.home, &["share"]);
+        assert_eq!(
+            state["repository"],
+            spelled(&a.repository().to_string_lossy()),
+            "{kept:?}"
+        );
+        assert_eq!(
+            path_entry(&state, "plans/harbor/punch-list.md")["git"],
+            "tracked",
+            "{kept:?}"
+        );
+        assert_eq!(
+            state["unfollowable"],
+            Value::Array(Vec::new()),
+            "{kept:?}: teammates have the project's own files"
+        );
+
+        let set = ["share", "--set", "evidence=shared", "--apply"];
+        let applied = ns(&a.project, &a.home, &set);
+        assert_eq!(applied["applied"], true, "{kept:?}: {applied}");
+        let visible = git(&a.repository(), &["status", "--porcelain", "-uall"]);
+        assert!(visible.contains(shot), "{kept:?}: {visible}");
+        assert_eq!(staged(&a.repository()), "", "{kept:?}");
+    }
+}
+
+#[test]
+fn records_in_a_private_backup_are_shared_with_nobody() {
+    let s = Scratch::new("backup");
+    let [a, _b] = team(&s, Kept::Apart);
+    git(&a.state(), &["remote", "remove", "origin"]);
+    a.write("rules.json", &format!("{RULES}\n"));
+    git(&a.state(), &["commit", "-q", "-am", "a rule of my own"]);
+
+    let (said, code) = a.start(["--plan", "harbor"]);
+    assert_eq!(code, 0, "nothing waits for a yes: {said}");
+    assert_eq!(a.shifts(), ["harbor"], "a folder nobody else can meet");
+    let list = a.read("shifts/harbor/punch-list.md");
+    let folder = a.project.to_string_lossy();
+    assert!(list.contains(&*folder), "{list}");
+
+    git(&a.state(), &["add", "-A"]);
+    git(&a.state(), &["commit", "-q", "-m", "the shift"]);
+    let (said, code) = a.start(["--shift", "harbor"]);
+    assert_eq!(code, 0, "its own shift goes on: {said}");
+    let (said, code) = a.says(&["share", "--set", "evidence=shared", "--apply"]);
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("no remote"), "{said}");
+}
+
+#[test]
+fn a_shift_worked_ended_and_filed_names_neither_the_home_folder_nor_a_conversation() {
+    for kept in Kept::BOTH {
+        // A name with a dot in it: a shown command leaves out one long enough to be a key.
+        let s = Scratch::new(&format!("nameless.{kept:?}"));
+        let [a, b] = team(&s, kept);
+        let (said, code) = a.start(["--plan", "harbor"]);
+        assert_eq!(code, 0, "{kept:?}: {said}");
+        let shift = a.shifts().remove(0);
+        let site = Site::open(&a.project, Some(shift.clone())).expect("the site opens");
+        let own = |rel: &str| format!("shifts/{shift}/{rel}");
+        let [home, project] = [&a.home, &a.project].map(|p| p.display().to_string());
+        let notes = a.home.join("notes.md").display().to_string();
+        let resume = format!("claude --resume {CONVERSATION}");
+        let nameless = |when: &str| {
+            let named: Vec<String> = a
+                .holding(&[&home, &project, CONVERSATION])
+                .iter()
+                .map(|file| format!("{file}: {}", a.said_in(file)))
+                .collect();
+            assert!(named.is_empty(), "{kept:?} {when}: {named:#?}");
+        };
+        a.write(&own("runtime/.shift-armed"), "");
+        a.write(
+            &own("runtime/.shift-session"),
+            &format!("{CONVERSATION}\n\n\n\nclaude\n"),
+        );
+        a.hook("pulse", "true");
+        a.hook("pulse", &format!("{resume} -p \"read {notes}\""));
+
+        // What an agent writes by hand, and what the watchman tells the person.
+        let receipt = nightshift_infra::receipts::path(&site, "1. Pier.", None);
+        write(
+            &receipt,
+            &format!(
+                "# 1. Pier\n\nBuilt in {} from {notes}.\n",
+                a.project.join("pier").display()
+            ),
+        );
+        nightshift_infra::watch::park(&site, &format!("the shift was revived: {resume}"));
+        let list = own("punch-list.md");
+        a.write(&list, &a.read(&list).replace("- [ ]", "- [x]"));
+        a.hook("pulse", "true");
+        nameless("at work");
+        let text = fs::read_to_string(&receipt).expect("the receipt reads");
+        assert!(
+            text.replace('\\', "/")
+                .contains("Built in pier from ~/notes.md.")
+                && text.contains(&format!("claude --resume {LABEL} -p")),
+            "{kept:?}: {text}"
+        );
+        let opener = format!("ns conversation {LABEL}");
+        assert!(!a.holding(&[&opener]).is_empty(), "{kept:?}: the notice");
+
+        let (said, code) = a.says(&["stop-shift", "--shift", &shift]);
+        assert_eq!(code, 0, "{kept:?}: {said}");
+        a.hook("clock-out-gate", "true");
+        nameless("ended");
+        let (said, code) = a.says(&["archive-receipts", "--shift", &shift]);
+        assert_eq!(code, 0, "{kept:?}: {said}");
+        assert!(a.shifts().is_empty(), "{kept:?}: {said}");
+        nameless("filed");
+
+        // The person who ran it opens the conversation from the notice; a teammate cannot.
+        let (said, code) = a.says(&["conversation", LABEL]);
+        assert_eq!(code, 0, "{kept:?}: {said}");
+        assert_eq!(said.lines().next(), Some(resume.as_str()), "{kept:?}");
+        save(&a.repository());
+        b.pull();
+        let (said, code) = b.says(&["conversation", LABEL]);
+        assert_eq!(code, 1, "{kept:?}: {said}");
+    }
+}
+
+#[test]
+fn records_that_name_the_computer_are_listed_and_only_the_chosen_ones_are_cleaned() {
+    let s = Scratch::new("naming");
+    let [a, _b] = team(&s, Kept::WithTheCode);
+    let home = a.home.display().to_string();
+    let resume = format!("claude --resume {CONVERSATION}");
+    let text = format!("# 1. Pier\n\nRead {home}/notes.md, then {resume}\n");
+    let [first, second] =
+        ["monday", "tuesday"].map(|shift| format!("shifts/{shift}/receipts/01-pier-aa11.md"));
+    a.write(&first, &text);
+    a.write(&second, &text);
+    let plan = "plans/harbor/punch-list.md";
+    a.write(
+        plan,
+        &format!("{PLAN}\nThe notes are in {home}/notes.md.\n"),
+    );
+    let mut rules: Value = serde_json::from_str(RULES).expect("the template");
+    rules["watchAgent"] = format!("{home}/cli/agent").into();
+    a.write("rules.json", &rules.to_string());
+    a.accept();
+
+    // Each record with why it is not one to clean, when it is not.
+    let listed = |state: &Value| -> Vec<(String, Value)> {
+        let all = state["naming"].as_array().into_iter().flatten();
+        all.map(|n| {
+            let path = n["path"].as_str().unwrap_or_default();
+            (path.to_owned(), n["fixed"].clone())
+        })
+        .collect()
+    };
+    let settings = ("rules.json".to_owned(), Value::from("settings"));
+    let state = ns(&a.project, &a.home, &["share"]);
+    assert_eq!(
+        listed(&state),
+        [
+            (plan.to_owned(), Value::Null),
+            settings.clone(),
+            (first.clone(), Value::Null),
+            (second.clone(), Value::Null),
+        ],
+        "{state}"
+    );
+
+    let preview = ns(&a.project, &a.home, &["share", "--clean", &first]);
+    assert_eq!(preview["applied"], false, "{preview}");
+    assert_eq!(a.read(&first), text, "a preview changes nothing");
+    let applied = ns(
+        &a.project,
+        &a.home,
+        &["share", "--clean", &first, plan, "--apply"],
+    );
+    assert_eq!(applied["applied"], true, "{applied}");
+    assert_eq!(
+        a.read(&first),
+        format!("# 1. Pier\n\nRead ~/notes.md, then ns conversation {LABEL}\n")
+    );
+    assert_eq!(a.read(&second), text, "nobody chose it");
+    let (said, code) = a.says(&["share", "--clean", "rules.json", "--apply"]);
+    assert_eq!(code, 1, "{said}");
+    assert_eq!(a.read("rules.json"), rules.to_string(), "{said}");
+
+    let state = ns(&a.project, &a.home, &["share"]);
+    assert_eq!(
+        listed(&state),
+        [settings, (second, Value::Null)],
+        "what is left: {state}"
+    );
+    assert_eq!(
+        state["pulled"],
+        Value::Array(Vec::new()),
+        "the plan the person accepted stays accepted: {state}"
+    );
+    let (said, code) = a.says(&["conversation", LABEL]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(said.lines().next(), Some(resume.as_str()));
+}
+
+#[test]
+fn a_shared_archive_keeps_the_raw_data_of_older_shifts_personal() {
+    let s = Scratch::new("filed-raw");
+    let [a, _b] = team(&s, Kept::WithTheCode);
+    a.write(".gitignore", "/runtime/\n/archive/\n");
+    let raw = [
+        "archive/2026-11-02/usage-unknown/segments.tsv",
+        "archive/2026-11-02/run/events/session.jsonl",
+        "archive/2026-11-02/shift-log.md",
+    ];
+    for file in raw {
+        a.write(file, "raw\n");
+    }
+    let receipt = "archive/2026-11-02/receipts/01-pier.md";
+    a.write(receipt, "# 1. Pier\n");
+    let set = ["share", "--set", "receipts=shared", "--apply"];
+    ns(&a.project, &a.home, &set);
+    let visible = git(&a.project, &["status", "--porcelain", "-uall"]);
+    assert!(visible.contains(receipt), "{visible}");
+    assert!(!raw.iter().any(|file| visible.contains(file)), "{visible}");
 }

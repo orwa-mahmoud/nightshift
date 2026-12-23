@@ -15,7 +15,9 @@ use nightshift_application::attestation::{
 use nightshift_application::ports::{Signatures, SshKeygen};
 use nightshift_domain::attestation::{Agent, Role, Signed, Verification};
 use nightshift_domain::calendar::utc_text;
+use nightshift_domain::person::Actor;
 use nightshift_infra::attestation::Vault;
+use nightshift_infra::plan_record;
 use nightshift_infra::site::Site;
 use serde_json::Value;
 
@@ -100,8 +102,9 @@ fn pull(clone: &Path) {
 }
 
 impl World {
-    fn new() -> Self {
-        let root = std::env::temp_dir().join(format!("ns-attestation-{}", std::process::id()));
+    fn new(name: &str) -> Self {
+        let root =
+            std::env::temp_dir().join(format!("ns-attestation-{}-{name}", std::process::id()));
         clean(&root);
         fs::create_dir_all(&root).expect("the world is made");
         let root = nightshift_infra::paths::resolved(&root).expect("the world resolves");
@@ -167,6 +170,20 @@ fn approve(item: &str) -> ActionRequest {
         role: Some(Role::Approved),
         ..ActionRequest::default()
     }
+}
+
+fn approve_plan() -> ActionRequest {
+    ActionRequest {
+        action: "plan.approved".into(),
+        targets: vec!["plan:night".into()],
+        ..approve("aa01")
+    }
+}
+
+/// `who` approves the plan in its own record in `clone`, with nothing signed.
+fn approve_in_record(clone: &Path, who: &Actor) {
+    let record = clone.join(".nightshift/plans/night/plan-record.md");
+    plan_record::append(&record, PLAN, "approved", who, &[]).expect("the record takes the line");
 }
 
 fn verdicts(report: &Report) -> BTreeMap<String, (Verification, String)> {
@@ -293,7 +310,7 @@ struct Scene {
 /// Alice approves four items and routes the fifth to Bob in her clone; Bob approves it in his;
 /// a third person commits both; each clone attributes every action to who signed it.
 fn shared_approvals() -> Scene {
-    let w = World::new();
+    let w = World::new("shared");
     let (alice, alice_desk, bob, mallory) = (
         Person::new(&w.root, "alice"),
         Person::new(&w.root, "alice-desk"),
@@ -620,12 +637,42 @@ fn grants(s: &Scene) -> (String, String) {
         let signed = Signed {
             payload,
             signature: Some(signature),
+            computer: String::new(),
+            goes_by: None,
         };
         nightshift_infra::attestation::append_action(ctx.site, None, "attest-agent", &signed)
             .expect("planted");
         signed
     });
     (by_agent.signed.payload.action_id, late.payload.action_id)
+}
+
+/// An approval whoever holds the lost laptop signs with its key and writes into the record.
+fn planted(
+    ctx: &Context<'_>,
+    alice: &Person,
+    laptop: &nightshift_infra::attestation::HeldKey,
+    original: &Signed,
+) -> Signed {
+    let mut payload = original.payload.clone();
+    payload.action_id = "stolen".into();
+    payload.at = (ctx.clock)();
+    let signature = SshKeygen(&alice.vault)
+        .sign(
+            laptop,
+            nightshift_domain::attestation::NAMESPACE,
+            payload.canonical().as_bytes(),
+        )
+        .expect("signs");
+    let signed = Signed {
+        payload,
+        signature: Some(signature),
+        computer: String::new(),
+        goes_by: None,
+    };
+    nightshift_infra::attestation::append_action(ctx.site, None, "attest-thief", &signed)
+        .expect("planted");
+    signed
 }
 
 /// A lost laptop revoked from Alice's other device, and a clone that has not yet seen it.
@@ -651,6 +698,19 @@ fn lost_device(s: &Scene, original: &Signed, by_agent: &str, late: &str) {
     });
     let doubt = w.clock.tick();
     with(w, alice_desk, a, "attest-desk", |ctx| {
+        assert!(
+            matches!(
+                ops::revoke(
+                    ctx,
+                    present,
+                    &laptop.key_id,
+                    Some("2100-01-01T00:00:00Z"),
+                    None
+                ),
+                Err(AttestError::Invalid(_))
+            ),
+            "in doubt since a time that has not come"
+        );
         ops::revoke(ctx, present, &laptop.key_id, Some(&doubt), None)
             .expect("the desktop revokes the laptop");
     });
@@ -662,23 +722,7 @@ fn lost_device(s: &Scene, original: &Signed, by_agent: &str, late: &str) {
         ));
     });
     let stolen = with(w, alice, a, "attest-alice", |ctx| {
-        let mut payload = original.payload.clone();
-        payload.action_id = "stolen".into();
-        payload.at = (ctx.clock)();
-        let signature = SshKeygen(&alice.vault)
-            .sign(
-                laptop,
-                nightshift_domain::attestation::NAMESPACE,
-                payload.canonical().as_bytes(),
-            )
-            .expect("signs");
-        let signed = Signed {
-            payload,
-            signature: Some(signature),
-        };
-        nightshift_infra::attestation::append_action(ctx.site, None, "attest-thief", &signed)
-            .expect("planted");
-        signed
+        planted(ctx, alice, laptop, original)
     });
 
     let report = with(w, alice, a, "attest-view", |ctx| {
@@ -859,6 +903,30 @@ fn enforced(s: &Scene, fresh: &Path) {
     assert!(err.contains("warn"), "{err}");
 }
 
+/// A record keeps the names it was given for good, and a shift's stream is a folder of that name.
+#[test]
+fn an_action_names_a_shift_and_an_agent_the_project_has() {
+    let w = World::new("named-wrong");
+    let alice = Person::new(&w.root, "alice");
+    let clone = w.clone("clone-a");
+    let sign = |more: &[&str]| {
+        let noted = ["--action", "item.note", "--target", "item:aa01"];
+        let args = [&["sign"][..], &noted, &["--outcome", "noted"], more].concat();
+        ns(&alice, &clone, &args)
+    };
+    let (_, err, code) = sign(&["--unsigned", "--shift", "nihgt"]);
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("nihgt"), "{err}");
+    assert!(!clone.join(".nightshift/shifts/nihgt").exists());
+    let (_, err, code) = sign(&["--agent-session", "s9", "--host", "claud"]);
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("codex"), "it names the agents: {err}");
+    // A change of a key that is misspelled asks nobody to confirm it.
+    let (_, err, code) = ns(&alice, &clone, &["keys", "endrose", "k1"]);
+    assert_eq!(code, 1, "{err}");
+    assert!(err.contains("endorse"), "{err}");
+}
+
 #[test]
 fn signed_work_is_attributed_and_verified_across_clones() {
     let scene = shared_approvals();
@@ -867,4 +935,137 @@ fn signed_work_is_attributed_and_verified_across_clones() {
     let (by_agent, late) = grants(&scene);
     lost_device(&scene, &original, &by_agent, &late);
     moved_offline_and_enforced(&scene);
+}
+
+/// `ns person` with `args` as `p`: what it prints.
+fn named(p: &Person, clone: &Path, args: &[&str]) -> String {
+    let (out, err, code) = ns(p, clone, &[&["person"][..], args].concat());
+    assert_eq!(code, 0, "{out}{err}");
+    out
+}
+
+#[test]
+fn a_person_who_changes_their_name_keeps_what_they_signed_and_goes_on_signing() {
+    let w = World::new("renamed");
+    let alice = Person::new(&w.root, "alice");
+    let a = w.clone("clone-a");
+    let present = Presence::Confirmed;
+    with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::register(ctx, present, Some("alice"), "laptop", None).expect("alice registers")
+    });
+    assert!(named(&alice, &a, &[]).starts_with("name alice\n"));
+    let signs = || {
+        with(&w, &alice, &a, "attest-alice", |ctx| {
+            ops::record(ctx, Signer::Person(present), &approve_plan()).expect("she approves it")
+        })
+        .signed
+    };
+    let earlier = signs();
+
+    named(&alice, &a, &["--name", "Ada", "--computer", "laptop"]);
+    let later = signs();
+    // The plan's own record names her as she is known now.
+    let ada = Actor::new("Ada", "laptop");
+    approve_in_record(&a, &ada);
+
+    let (report, own) = with(&w, &alice, &a, "attest-view", |ctx| {
+        (
+            ops::verify(ctx).expect("verify"),
+            ops::own_names(ctx).expect("her names"),
+        )
+    });
+    for signed in [&earlier, &later] {
+        assert_eq!(
+            of(&report, &signed.payload.action_id),
+            Verification::Verified,
+            "{report:?}"
+        );
+    }
+    assert_eq!(
+        (earlier.who(), later.who()),
+        (Actor::new("alice", ""), Actor::new("alice", "laptop"))
+    );
+    assert_eq!(
+        report.actions.len(),
+        2,
+        "the record's line is the action she signed: {report:?}"
+    );
+    assert!(own.contains("alice") && own.contains("Ada"));
+    assert!(!report
+        .actions
+        .iter()
+        .any(|c| own.iter().any(|name| ops::alerts_for(name, c))));
+
+    // Under her new name she registers a key of its own, and signs with it from then on.
+    let renamed = with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::register(ctx, present, None, "laptop", None).expect("a key under the new name")
+    });
+    assert_eq!(renamed.person, "Ada");
+    assert_eq!(signs().who(), ada);
+    let keys = with(&w, &alice, &a, "attest-view", |ctx| {
+        ops::keys(ctx).expect("the keys read")
+    });
+    assert_eq!(keys["person"], "Ada");
+    let listed = keys["keys"].as_array().expect("a list");
+    assert_eq!(listed.len(), 2);
+    assert!(listed.iter().all(|k| k["mine"] == true), "{keys}");
+}
+
+#[test]
+fn a_signed_action_that_goes_by_somebody_elses_name_hides_no_claim_in_it() {
+    let w = World::new("claimed-name");
+    let (alice, mallory) = (
+        Person::new(&w.root, "alice"),
+        Person::new(&w.root, "mallory"),
+    );
+    let a = w.clone("clone-a");
+    let present = Presence::Confirmed;
+    for (person, name, writer) in [
+        (&alice, "alice", "attest-alice"),
+        (&mallory, "mallory", "attest-mallory"),
+    ] {
+        with(&w, person, &a, writer, |ctx| {
+            ops::register(ctx, present, Some(name), "laptop", None).expect("a key is registered")
+        });
+    }
+    named(&mallory, &a, &["--name", "alice"]);
+    let made = with(&w, &mallory, &a, "attest-mallory", |ctx| {
+        ops::record(ctx, Signer::Person(present), &approve_plan()).expect("mallory signs")
+    });
+    assert_eq!(made.signed.goes_by.as_deref(), Some("alice"));
+    approve_in_record(&a, &Actor::new("alice", ""));
+
+    let report = with(&w, &alice, &a, "attest-view", |ctx| {
+        ops::verify(ctx).expect("verify")
+    });
+    let claims: Vec<Verification> = report
+        .actions
+        .iter()
+        .filter(|c| c.payload.actor == "alice")
+        .map(|c| c.verdict.verification)
+        .collect();
+    assert_eq!(claims, [Verification::Unsigned], "{report:?}");
+}
+
+#[test]
+fn a_name_kept_with_the_signing_keys_is_the_persons_name() {
+    let w = World::new("earlier-name");
+    let alice = Person::new(&w.root, "alice");
+    let a = w.clone("clone-a");
+    let trust = alice.vault.folder().join("trust.json");
+    fs::create_dir_all(alice.vault.folder()).expect("her folder is made");
+    fs::write(&trust, "{\"person\":\"alice\",\"keys\":[]}\n").expect("the store is written");
+    assert!(named(&alice, &a, &[]).starts_with("name alice\n"));
+    let refused = with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::register(ctx, Presence::Confirmed, Some("Ada"), "laptop", None)
+    });
+    assert!(matches!(refused, Err(AttestError::Invalid(_))));
+    let key = with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::register(ctx, Presence::Confirmed, None, "laptop", None).expect("she registers")
+    });
+    assert_eq!(key.person, "alice");
+    // It is kept once: with her own setting, no longer with the keys.
+    let store = fs::read_to_string(&trust).expect("the store reads");
+    assert!(!store.contains("alice\""), "{store}");
+    assert!(named(&alice, &a, &[]).starts_with("name alice\n"));
 }

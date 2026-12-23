@@ -1,90 +1,203 @@
 //! `ns scaffold`: copy the state templates into the workspace, never over an existing file.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use nightshift_infra::scaffold::{scaffold, TEMPLATES};
+use nightshift_infra::sharing::{self, Repo};
 use nightshift_infra::site::Site;
-use nightshift_infra::{control, setup};
+use nightshift_infra::workspace::{records_name, workspace_regardless, WorkspaceError};
+use nightshift_infra::{control, receipts_ignore, records_move, setup};
 
 const USAGE: &str = include_str!("../../usage/scaffold.txt");
+/// The file that says what others get of the records.
+const SHARED_RULES: &str = "gitignore";
 
 fn fail(message: &str, code: u8) -> u8 {
     eprintln!("scaffold: {message}");
     code
 }
 
-/// `ns scaffold --project <ws> [--list] [<file>...]`. Exit 0 done, 1 usage, 2 refused.
-pub fn run(args: &[String]) -> u8 {
-    let mut project = super::default_project();
-    let (mut list, mut keys) = (false, Vec::<String>::new());
-    let mut i = 0;
-    while i < args.len() {
-        let a = args[i].as_str();
-        match a {
-            "--project" => {
-                let Some(v) = args.get(i + 1) else {
-                    return fail("--project needs a value", 1);
-                };
-                project = PathBuf::from(v);
-                i += 1;
+/// Make `folder` the records folder of the project at `project`, which has no records yet; `Err` is
+/// the exit status of the refusal, already printed.
+fn keep_records_in(project: &Path, folder: &Path) -> Result<(), u8> {
+    let made = workspace_regardless(project)
+        .map_err(|e| e.to_string())
+        .and_then(|workspace| Site::open(&workspace, None).map_err(|e| e.to_string()))
+        .and_then(|site| records_move::begin(&site, folder));
+    match made {
+        Ok(lines) => {
+            for line in lines {
+                println!("{line}");
             }
-            "--list" => list = true,
+            Ok(())
+        }
+        Err(why) => Err(fail(&why, 2)),
+    }
+}
+
+/// What a call of `ns scaffold` asks for.
+struct Asked {
+    project: PathBuf,
+    records: Option<PathBuf>,
+    list: bool,
+    receipts: bool,
+    keys: Vec<String>,
+}
+
+/// What `args` ask for; `Err` is the exit status of a call that ends here, already answered.
+fn asked(args: &[String]) -> Result<Asked, u8> {
+    let mut asked = Asked {
+        project: super::default_project(),
+        records: None,
+        list: false,
+        receipts: false,
+        keys: Vec::new(),
+    };
+    let mut rest = args.iter();
+    while let Some(a) = rest.next() {
+        let mut value = || {
+            rest.next()
+                .map(PathBuf::from)
+                .ok_or_else(|| fail(&format!("{a} needs a value"), 1))
+        };
+        match a.as_str() {
+            "--project" => asked.project = value()?,
+            "--records-folder" => asked.records = Some(value()?),
+            "--list" => asked.list = true,
             "-h" | "--help" => {
-                print!("{USAGE}");
-                return 1;
+                print!("{}", super::help(USAGE));
+                return Err(1);
             }
             "work-orders" | "opportunity-map" | "product-research" | "plan-record" => {
-                keys.push(a.to_owned());
+                asked.keys.push(a.to_owned());
             }
-            "product" => keys.extend(["opportunity-map".to_owned(), "product-research".to_owned()]),
-            "shared" => keys.extend(["gitignore".to_owned(), "gitattributes".to_owned()]),
-            other if other.starts_with('-') => return fail(&format!("unknown argument: {other}"), 1),
+            "product" => asked
+                .keys
+                .extend(["opportunity-map", "product-research"].map(str::to_owned)),
+            "receipts-repo" => asked.receipts = true,
+            "shared" => asked
+                .keys
+                .extend([SHARED_RULES, "gitattributes"].map(str::to_owned)),
+            other if other.starts_with('-') => {
+                return Err(fail(&format!("unknown argument: {other}"), 1));
+            }
             other => {
-                return fail(
-                    &format!("{other} is not a file scaffold writes on request (work-orders, product, plan-record, shared)"),
+                return Err(fail(
+                    &format!("{other} is not a file scaffold writes on request (work-orders, product, plan-record, shared, receipts-repo)"),
                     1,
-                )
+                ));
             }
         }
-        i += 1;
     }
-    if list {
+    Ok(asked)
+}
+
+/// Bring the project's ignore lines up to date, and say whether they changed.
+fn complete_ignores(site: &Site) -> Result<(), u8> {
+    let file = site.name("gitignore");
+    match receipts_ignore::complete(site) {
+        Ok(wrote) => {
+            println!("{} {file}", if wrote { "wrote" } else { "kept" });
+            Ok(())
+        }
+        Err(e) => Err(fail(&format!("{file} was not written: {e}"), 2)),
+    }
+}
+
+/// The project at `project` with its records folder made, in the folder `records` when it names one.
+fn opened(project: &Path, records: Option<&Path>) -> Result<Site, u8> {
+    if !project.is_dir() {
+        return Err(fail(&format!("cannot cd to {}", project.display()), 1));
+    }
+    if let Some(folder) = records {
+        keep_records_in(project, folder)?;
+    }
+    let workspace = control::resolve(project)
+        .map_err(|e| match e {
+            WorkspaceError::Project(_) => fail(&format!("cannot cd to {}", project.display()), 1),
+            e => fail(&e.to_string(), 2),
+        })?
+        .workspace;
+    let site = Site::open(&workspace, super::named_shift()).map_err(|_| {
+        let records =
+            super::records_in(&workspace.display().to_string(), &records_name(&workspace));
+        fail(&format!("cannot create {records}"), 2)
+    })?;
+    setup::ensure_state_dir(&site).map_err(|_| {
+        fail(
+            &format!("cannot create {}", site.state().root().display()),
+            2,
+        )
+    })?;
+    Ok(site)
+}
+
+/// Whether the project at `project` has a records folder.
+fn has_records(project: &Path) -> bool {
+    workspace_regardless(project).is_ok_and(|workspace| Repo::of(&workspace).state.exists())
+}
+
+/// Keep a records folder that was just made out of Git, until the person shares from it. A Git
+/// folder nothing can be written to leaves that to them.
+fn keep_private(site: &Site) {
+    let records = site.records_name();
+    match sharing::hidden_whole(&Repo::of(site.workspace())) {
+        Ok(false) => {}
+        Ok(true) => println!(
+            "hidden {records}/ from Git, in this copy of the repository; ns share shares records"
+        ),
+        Err(why) => println!(
+            "warn {why}; a line {records}/ in the repository's .gitignore keeps it private"
+        ),
+    }
+}
+
+/// What Git sees once the files are there: the shared rules when they were asked for, and nothing of
+/// a records folder that was just made.
+fn settle_sharing(site: &Site, keys: &[String], new: bool) -> u8 {
+    if keys.iter().any(|key| key == SHARED_RULES) {
+        if let Err(why) = sharing::shown_again(&Repo::of(site.workspace())) {
+            return fail(&why, 2);
+        }
+    }
+    if new {
+        keep_private(site);
+    }
+    0
+}
+
+/// `ns scaffold --project <ws> [--records-folder <folder>] [--list] [<file>...]`. Exit 0 done,
+/// 1 usage, 2 refused.
+pub fn run(args: &[String]) -> u8 {
+    let asked = match asked(args) {
+        Ok(asked) => asked,
+        Err(code) => return code,
+    };
+    if asked.list {
         for (_, file, _) in TEMPLATES {
             println!("{file}");
         }
         return 0;
     }
-    if !project.is_dir() {
-        return fail(&format!("cannot cd to {}", project.display()), 1);
-    }
-    let workspace = match control::resolve(&project) {
-        Ok(r) => r.workspace,
-        Err(2) => {
-            return fail(
-                "invalid .nightshift-link — Nightshift will not guess a workspace",
-                2,
-            )
+    let new = !has_records(&asked.project);
+    let site = match opened(&asked.project, asked.records.as_deref()) {
+        Ok(site) => site,
+        Err(code) => return code,
+    };
+    if asked.receipts {
+        if let Err(code) = complete_ignores(&site) {
+            return code;
         }
-        Err(_) => return fail(&format!("cannot cd to {}", project.display()), 1),
-    };
-    let Ok(site) = Site::open(&workspace, super::named_shift()) else {
-        return fail(
-            &format!("cannot create {}/.nightshift", workspace.display()),
-            2,
-        );
-    };
-    if setup::ensure_state_dir(&site).is_err() {
-        return fail(
-            &format!("cannot create {}", site.state().root().display()),
-            2,
-        );
+        if asked.keys.is_empty() {
+            return 0;
+        }
     }
-    match scaffold(&site, &keys) {
+    match scaffold(&site, &asked.keys) {
         Ok(lines) => {
             for l in lines {
                 println!("{l}");
             }
-            0
+            settle_sharing(&site, &asked.keys, new)
         }
         Err((code, message)) => {
             eprintln!("{message}");

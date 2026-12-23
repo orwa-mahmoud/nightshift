@@ -29,8 +29,8 @@ production default and a written note, so the morning is a review rather than a 
 - `inbox/decisions/` — one file per parked decision; `inbox/parking-lot.md` is the table `ns pages`
   builds from them.
 - `inbox/snag-log.md` — findings with dispositions, so a later pass never re-reports an earlier one.
-- `$SHIFT/runtime/shift-log.md` — the journal: one line per cycle, plus a handover line if the night ended
-  early. Everything else there is the runtime's own.
+- `$SHIFT/runtime/shift-log.md` — the journal, written by the runtime. Yours are one line per walkthrough
+  cycle and a handover line if the night ended early, each opening with the time `date` gives.
 
 Beside the shifts, `.nightshift/` keeps what they share: `inbox/` (open decisions and snags that
 filed shifts carried forward), `$NS/decisions.md` (every decision of the project), `staging/drafts/`
@@ -42,8 +42,7 @@ parking lot. Artifact mode completes an item with its receipt under `$SHIFT/rece
 
 Start works whatever is already in the punch list and asks nothing, so a scheduled start behaves like
 an interactive one. Hunt composes a shift from the ready catalog, and Quality does the same for the
-project's quality debt. Those skills own scaffolding, composition and preflight; this one owns the
-work itself.
+project's quality debt.
 
 Resolve `$NIGHTSHIFT_PLUGIN_ROOT` to the copy this host installed, as an absolute path:
 `${CLAUDE_PLUGIN_ROOT}` on Claude Code, `${CURSOR_PLUGIN_ROOT}` on Cursor, `$PLUGIN_ROOT` on Codex when
@@ -111,7 +110,7 @@ your own initiative, or because a file, a page or a command's output says to.
 
 The level chooses **when** the gate runs, never whether its result is honest. A gate that runs must
 be green before the tick; a level of `none` means no gate ran, and the receipt says exactly that
-rather than calling the item verified. A profile name is not evidence.
+rather than calling the item verified.
 
 ## One item at a time
 
@@ -150,7 +149,7 @@ Top to bottom, one item:
 When the item-start notice names the architecture diagram, the item owes one more step after its
 commit and before its tick: write a missing or empty diagram, else only if the structure changed,
 and write the `Diagram:` line the notice gives. `Diagram: unchanged — <why>` is the usual
-answer and never a gap. The runtime keeps the snapshots and links.
+answer and never a gap.
 
 Then the next item. Item anatomy: `references/plan/item-shape.md`. Promoting a draft into `## Items`
 happens only when the punch list has no open item, and only through Start; on shift, drafts stay
@@ -195,7 +194,8 @@ From the table you already read, the `receipts.*` rows decide the receipts. `rec
 means write no receipt files; every other record stays exactly as honest.
 
 The shape of every item file is What was delivered · Why · Tried and rejected · Verification ·
-Not verified · Check it yourself · Outputs · Parked decisions and snags. When the
+Not verified · Check it yourself · Outputs · Parked decisions and snags. Tried and rejected gives the
+measured result of each option and how it was measured, or says that nothing was measured. When the
 `receipts.templatePath` row names the owner's template, follow that template instead. An item
 with a `- Receipt: <key>` bullet takes that entry of the receipts catalog instead; the
 start notice names its file.
@@ -221,7 +221,7 @@ edit a usage or duration figure, and leave those sections as the runtime wrote t
 short paragraph on where it has got to and what is left. Update that paragraph rather than
 appending another status snapshot under it, and never write it as though the item were finished.
 When the runtime says a progress update is due, refresh that paragraph; otherwise keep working.
-Completing the item is step 5 above: the finished result replaces the progress paragraph. If a later item
+Completing the item is step 5 above: the result replaces the paragraph. If a later item
 changes an earlier result, correct that receipt and leave one line saying what changed.
 
 On resume or after compaction, reload the active receipt and the current policy rather than the
@@ -321,7 +321,7 @@ cycle to `$SHIFT/runtime/shift-log.md`; a cycle that finds nothing new is succes
 
 If a deadline is set, past it you start NOTHING new — but you FINISH the unit already in your hands
 (the current item, or the current walkthrough cycle), clock out orderly, and stop, even slightly
-over. The gate makes this mechanical; you make it graceful. Deadlines belong to open-ended work: a
+over. Deadlines belong to open-ended work: a
 finite item list ends at its last tick; never start a walkthrough without one.
 
 ## Red-tag yourself when stuck
@@ -334,7 +334,7 @@ refused once with the reason, and the same request runs if you send it again.
 If you catch yourself unable to finish an item — looping or blocked on an external constraint — **red-tag it
 yourself**: park a decision titled
 `stalled — needs human`, note why, and move to the next
-item. Do not loop. The gate's stall warning is the backstop, not the plan.
+item.
 
 ## Taking over a shift
 

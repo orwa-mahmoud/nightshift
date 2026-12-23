@@ -6,22 +6,39 @@ import { QUERY_KEYS } from "@core/constants";
 import { LiveUpdates } from "./LiveUpdates";
 
 const heard: ((event: unknown) => void)[] = [];
-vi.mock("@shared/api/use-app-events", () => ({ useAppEvents: (listener: (event: unknown) => void) => { heard.push(listener); } }));
+vi.mock("@shared/api/use-app-events", () => ({ useAppEvents: (listener: (event: unknown) => void) => { heard.push(listener); }, useAppStreamOpened: () => undefined }));
+
+/** Which of `keys` the screens read again after `event`. */
+const readAgain = (keys: readonly (readonly unknown[])[], event: unknown) => {
+  const client = new QueryClient();
+  for (const key of keys) client.setQueryData(key, { held: true });
+  render(
+    <QueryClientProvider client={client}>
+      <LiveUpdates />
+    </QueryClientProvider>,
+  );
+  act(() => { heard.at(-1)?.(event); });
+  return keys.filter((key) => client.getQueryState(key)?.isInvalidated === true);
+};
 
 describe("live updates", () => {
   afterEach(() => { heard.length = 0; });
 
   it("refreshes what reads a project's records when they change, and leaves the agents and the settings", () => {
-    const client = new QueryClient();
-    const keys = [QUERY_KEYS.shifts("p1"), QUERY_KEYS.decisions("p1"), QUERY_KEYS.agents, QUERY_KEYS.agent("cursor"), QUERY_KEYS.settings, QUERY_KEYS.plugin];
-    for (const key of keys) client.setQueryData(key, { held: true });
-    render(
-      <QueryClientProvider client={client}>
-        <LiveUpdates />
-      </QueryClientProvider>,
-    );
-    act(() => { heard.at(-1)?.({ type: EVENT_TYPES.recordsChanged, projectId: "p1", paths: ["shifts/a/punch-list.md"], at: "2026-12-15T00:00:00Z" }); });
-    const stale = keys.filter((key) => client.getQueryState(key)?.isInvalidated === true);
-    expect(stale).toEqual([QUERY_KEYS.shifts("p1"), QUERY_KEYS.decisions("p1")]);
+    const records = [QUERY_KEYS.shifts("p1"), QUERY_KEYS.decisions("p1")];
+    const others = [QUERY_KEYS.agents, QUERY_KEYS.agent("cursor"), QUERY_KEYS.settings, QUERY_KEYS.plugin];
+    const event = { type: EVENT_TYPES.recordsChanged, projectId: "p1", paths: ["shifts/a/punch-list.md"], at: "2026-12-15T00:00:00Z" };
+    expect(readAgain([...records, ...others], event)).toEqual(records);
+  });
+
+  it("refreshes the conversations with the list, since one can be in another project by then", () => {
+    const listing = [QUERY_KEYS.projects, QUERY_KEYS.folders("/work"), QUERY_KEYS.chatSessions];
+    expect(readAgain([...listing, QUERY_KEYS.settings], { type: EVENT_TYPES.projectsChanged, at: "2026-12-15T00:00:00Z" })).toEqual(listing);
+  });
+
+  it("refreshes the characters, the skills and what names a character when one changes outside the page", () => {
+    const naming = [QUERY_KEYS.characters, QUERY_KEYS.skills, QUERY_KEYS.chatSessions, QUERY_KEYS.council("c1"), QUERY_KEYS.planAgents("p1", "plan", "")];
+    const event = { type: EVENT_TYPES.charactersChanged, at: "2026-12-15T00:00:00Z" };
+    expect(readAgain([...naming, QUERY_KEYS.shifts("p1")], event)).toEqual(naming);
   });
 });

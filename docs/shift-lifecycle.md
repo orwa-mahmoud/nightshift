@@ -13,7 +13,8 @@ give a running shift more time, and change one of its rules.
 | Filed | `.nightshift/archive/<name>/` | Archive moves the whole folder |
 
 The name comes from the plan's title: a plan titled Night Work uses `plans/night-work/`,
-`shifts/night-work/` and `archive/night-work/`. A plan may begin under a working title; its folder takes
+`shifts/night-work/` and `archive/night-work/`. It keeps the title's letters and digits, of any script, and
+two plans with different titles never share a folder. A plan may begin under a working title; its folder takes
 the title's name when you leave the plan room. A second shift of the same name ends in `-shift-2`. What
 makes a shift itself is the identity kept in its folder, never its name.
 [`shifts.layout` and `archive.layout`](knobs.md#shift-handoff-and-archive) name the folders by date or by
@@ -38,7 +39,8 @@ the project's inbox and its list of decisions, the catalogs and the schedules. T
 [state map](../plugins/nightshift/skills/nightshift/references/shift/state-map.md) names every file and who
 writes it.
 
-Setup also makes an empty shift folder, named by the day, so there is a punch list to write in at once.
+A shift's folder is made when the shift is: Setup makes none, and a folder that holds no work is passed
+over by a command that names no shift, such as Archive.
 
 ## Start, and the branch it works on
 
@@ -122,7 +124,7 @@ with your words. A shift with no deadline has nothing to extend, and `ns extend`
 
 ## Change a rule during a shift
 
-While a shift is armed, the agent cannot edit the rules. You can still change any of them by asking:
+While a shift is armed, the agent cannot edit the rules. You can still change them by asking:
 
 ```bash
 ns set-rule elevation.daemons.policy allow --scope shift
@@ -132,6 +134,10 @@ ns set-rule stallMax 4 --scope project
 `--scope shift` holds for that shift and its agents alone. `--scope project` writes the shared
 `rules.json` and stays after the shift. The change holds from the next command, in every agent of the
 shift. `--unset` takes a value out again. With no shift armed, edit the file or ask, as always.
+
+A setting a running shift no longer reads, such as `shift.prepare`, is refused for it, with
+[where it counts](knobs.md#where-a-setting-counts). A plan that waits takes its own with
+`--scope plan --plan <name>`; that changes no running shift, so it needs no request of yours.
 
 ## Which messages count
 

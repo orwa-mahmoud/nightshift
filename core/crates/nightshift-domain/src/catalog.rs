@@ -18,6 +18,9 @@ pub const GROUP: &str = "README";
 /// What the line that gives a label its colour opens with.
 const COLOR: &str = "Color:";
 
+/// The keys an evidence entry's check block holds, all of them or no block at all.
+const CHECK_KEYS: [&str; 3] = ["files", "min", "type"];
+
 /// Whether `text` is a colour a label can have: a name, or six hexadecimal digits after `#`.
 fn colour_valid(text: &str) -> bool {
     match text.strip_prefix('#') {
@@ -453,9 +456,9 @@ impl Scan {
 
     /// The end of a check block, which must name every key.
     fn close_check(&mut self) {
-        for k in ["files", "min", "type"] {
+        for k in CHECK_KEYS {
             if !self.keys.iter().any(|s| s == k) {
-                self.fail("missing key");
+                self.fail(&format!("missing key: {k}"));
             }
         }
         self.inside = Inside::Prose;
@@ -467,7 +470,7 @@ impl Scan {
         };
         let v = v.trim_matches([' ', '\t']);
         if !matches!(v, "stack" | "plugin" | "fallback") {
-            self.fail("invalid match");
+            self.fail("invalid match: it is stack, plugin or fallback");
         }
         if self.metadata_seen {
             self.fail("duplicate match");
@@ -662,7 +665,7 @@ pub fn fact_names(rule: &str) -> &'static [&'static str] {
         "match" => &["match"],
         "label" => &["color"],
         crate::profile::RULE => &crate::profile::FACTS,
-        r if r.starts_with("fence:") => &["files", "min", "type"],
+        r if r.starts_with("fence:") => &CHECK_KEYS,
         _ => &[],
     }
 }
@@ -677,10 +680,29 @@ fn read_lines(text: &str) -> Vec<(usize, String)> {
         .collect()
 }
 
+/// Set the line that `opens` with a fact's name to `given`: written over the one `headed` holds, or
+/// added below the heading. With nothing given it stays, and goes when `goes` says so.
+fn set_line(lines: &mut Vec<String>, headed: &str, opens: &str, given: Option<String>, goes: bool) {
+    let held = read_lines(headed)
+        .iter()
+        .find(|(_, l)| l.starts_with(opens))
+        .map(|(n, _)| *n);
+    match (given, held) {
+        (Some(v), Some(n)) => lines[n] = format!("{opens} {v}"),
+        (Some(v), None) => lines
+            .splice(1..1, [String::new(), format!("{opens} {v}")])
+            .for_each(drop),
+        (None, Some(n)) if goes => drop(lines.remove(n)),
+        (None, _) => {}
+    }
+}
+
 /// `text` with its heading and the facts its rule reads set from a form: the title and the
 /// description go into the first H1 (with a shift's `ending` between them), a gate stack's
 /// `match` into its `Match:` line, a label's `color` into its `Color:` line, and an evidence entry's `files`, `min` and `type` into its
-/// check block. A part the text lacks is added; a fact left empty is left as the text has it.
+/// check block. A part the text lacks is added; a fact left empty is left as the text has it. What
+/// an entry may go without is taken out when the form empties it: a label's colour, and a check
+/// block whose three keys are all empty.
 #[must_use]
 pub fn revised(
     text: &str,
@@ -695,8 +717,8 @@ pub fn revised(
             .find(|(n, v)| n == name && !v.trim().is_empty())
             .map(|(_, v)| v.trim().to_owned())
     };
+    let emptied = |name: &str| given.iter().any(|(n, v)| n == name && v.trim().is_empty());
     let mut lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
-    let read = read_lines(text);
     let ending = fact("ending").or_else(|| {
         facts(text, rule)
             .into_iter()
@@ -711,31 +733,41 @@ pub fn revised(
         parts.push(description.trim().to_owned());
     }
     let h1 = format!("# {}", parts.join(" — "));
-    match read.iter().find(|(_, l)| l.starts_with("# ")) {
+    match read_lines(text).iter().find(|(_, l)| l.starts_with("# ")) {
         Some((n, _)) => lines[*n] = h1,
         None => lines.splice(0..0, [h1, String::new()]).for_each(drop),
     }
-    for (of, name, opens) in [("match", "match", "Match:"), ("label", "color", COLOR)] {
-        if rule != of {
-            continue;
-        }
-        if let Some(v) = fact(name) {
-            match read.iter().find(|(_, l)| l.starts_with(opens)) {
-                Some((n, _)) => lines[*n] = format!("{opens} {v}"),
-                None => lines
-                    .splice(1..1, [String::new(), format!("{opens} {v}")])
-                    .for_each(drop),
-            }
-        }
+    let headed = lines.join("\n");
+    match rule {
+        "match" => set_line(&mut lines, &headed, "Match:", fact("match"), false),
+        "label" => set_line(&mut lines, &headed, COLOR, fact("color"), emptied("color")),
+        _ => {}
     }
     if let Some(lang) = rule.strip_prefix("fence:") {
-        set_block(&mut lines, text, lang, &fact);
+        if CHECK_KEYS.iter().all(|name| emptied(name)) {
+            drop_block(&mut lines, &headed, lang);
+        } else {
+            set_block(&mut lines, &headed, lang, &fact);
+        }
     }
     if rule == crate::profile::RULE {
         let read = read_lines(&lines.join("\n"));
         crate::profile::set_lines(&mut lines, &read, &fact);
     }
     lines.join("\n")
+}
+
+/// Take an entry's check block out, with its fence lines, when it has one.
+fn drop_block(lines: &mut Vec<String>, text: &str, lang: &str) {
+    let read = read_lines(text);
+    let Some(at) = read.iter().position(|(_, l)| fence_line(l, lang)) else {
+        return;
+    };
+    let past = read[at + 1..]
+        .iter()
+        .find(|(_, l)| fence_line(l, ""))
+        .map_or(lines.len(), |(n, _)| n + 1);
+    lines.drain(read[at].0..past);
 }
 
 /// Set the keys of an entry's check block from a form, adding the block at the end when the text
@@ -746,7 +778,7 @@ fn set_block(
     lang: &str,
     fact: &dyn Fn(&str) -> Option<String>,
 ) {
-    let names = ["files", "min", "type"];
+    let names = CHECK_KEYS;
     if names.iter().all(|n| fact(n).is_none()) {
         return;
     }
@@ -788,31 +820,29 @@ fn set_block(
 }
 
 fn check_line(line: &str, keys: &mut Vec<String>, out: &mut Vec<String>) {
-    let Some((key, rest)) = line.split_once(':') else {
-        out.push("unknown key".to_owned());
+    let held = line
+        .split_once(':')
+        .map(|(key, rest)| (key, rest.trim_start()))
+        .filter(|(key, value)| CHECK_KEYS.contains(key) && !value.is_empty());
+    let Some((key, value)) = held else {
+        out.push(format!(
+            "unknown key: each line is one of {}, with its value",
+            CHECK_KEYS.join(", ")
+        ));
         return;
     };
-    let value = rest.trim_start();
-    if key.is_empty() || !key.bytes().all(|b| b.is_ascii_lowercase()) || value.is_empty() {
-        out.push("unknown key".to_owned());
-        return;
-    }
-    if !matches!(key, "files" | "min" | "type") {
-        out.push("unknown key".to_owned());
-        return;
-    }
     if keys.iter().any(|k| k == key) {
-        out.push("duplicate key".to_owned());
+        out.push(format!("duplicate key: {key}"));
         return;
     }
     if key == "min"
         && !(value.starts_with(|c: char| ('1'..='9').contains(&c))
             && value.bytes().all(|b| b.is_ascii_digit()))
     {
-        out.push("invalid min".to_owned());
+        out.push("invalid min: it is a whole number, 1 or more".to_owned());
     }
     if key == "type" && !matches!(value, "image" | "text" | "json" | "any") {
-        out.push("invalid type".to_owned());
+        out.push("invalid type: it is image, text, json or any".to_owned());
     }
     keys.push(key.to_owned());
 }
@@ -973,7 +1003,10 @@ mod tests {
             "# Screens — pages\n\n```evidence-check\nfiles: *.png\nmin: zero\ntype: image\n```\n";
         assert_eq!(
             problems_at(entry, "fence:evidence-check"),
-            vec![(Some(5), "invalid min".to_owned())]
+            vec![(
+                Some(5),
+                "invalid min: it is a whole number, 1 or more".to_owned()
+            )]
         );
         assert_eq!(
             problems_at("# Go — go.mod\n\nprose\n", "match"),
@@ -1036,6 +1069,36 @@ mod tests {
                 ("min", "1".to_owned()),
                 ("type", "text".to_owned())
             ]
+        );
+    }
+
+    #[test]
+    fn a_form_takes_out_only_what_an_entry_may_go_without() {
+        let empty = |names: &[&str]| -> Vec<(String, String)> {
+            names
+                .iter()
+                .map(|n| ((*n).to_owned(), String::new()))
+                .collect()
+        };
+        let label = "# Urgent\n\nColor: red\nNow.\n";
+        assert_eq!(
+            revised(label, "label", "Urgent", "", &empty(&["color"])),
+            "# Urgent\n\nNow.\n"
+        );
+        let kind =
+            "# S — p\n\nLook.\n```evidence-check\nfiles: *.png\nmin: 1\ntype: image\n```\nAgain.\n";
+        let rule = "fence:evidence-check";
+        assert_eq!(
+            revised(kind, rule, "S", "p", &empty(&CHECK_KEYS)),
+            "# S — p\n\nLook.\nAgain.\n"
+        );
+        // Half a check is none: what is left stays whole.
+        assert_eq!(revised(kind, rule, "S", "p", &empty(&["min"])), kind);
+        let gate = "# Go\n\nMatch: stack\n";
+        assert_eq!(
+            revised(gate, "match", "Go", "", &empty(&["match"])),
+            gate,
+            "a gate cannot go without its match"
         );
     }
 

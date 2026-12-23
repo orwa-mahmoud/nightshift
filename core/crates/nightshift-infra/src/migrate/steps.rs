@@ -47,9 +47,11 @@ pub(super) enum Step {
         to: String,
         sort: bool,
     },
+    /// A new file; `decision` says it holds a decision a filed shift's list held.
     Write {
         file: String,
         text: String,
+        decision: bool,
     },
     Prune(String),
     Settings {
@@ -61,6 +63,13 @@ pub(super) enum Step {
         file: String,
         after: String,
         lines: Vec<Line>,
+    },
+    /// A filed shift's list, whose text has the digest `was`, written as the page of its
+    /// decisions, each in a file of its own by then.
+    Page {
+        file: String,
+        was: String,
+        text: String,
     },
     /// A symbolic link pointed at its target's new place.
     Point {
@@ -286,7 +295,7 @@ impl Step {
     fn take(&self, disk: &Disk<'_>) -> io::Result<()> {
         match self {
             Self::Move { from, to, .. } => disk.rename(from, to),
-            Self::Write { file, text } => {
+            Self::Write { file, text, .. } => {
                 if entry(&disk.abs(file)) {
                     return Ok(());
                 }
@@ -318,6 +327,19 @@ impl Step {
                     None => Ok(()),
                 }
             }
+            Self::Page { file, text, .. } => {
+                let Some(found) = disk.text(file)? else {
+                    return Ok(());
+                };
+                match self.written(&found)? {
+                    Some(page) => disk.write(file, &page),
+                    None if found == *text => Ok(()),
+                    None => {
+                        eprintln!("migrate-state: {file} was written since the first apply and stays as it is; its decisions are in files of their own beside it");
+                        Ok(())
+                    }
+                }
+            }
             Self::Ignore { file, .. } => {
                 let path = disk.abs(file);
                 let text = if entry(&path) {
@@ -346,6 +368,9 @@ impl Step {
                 (doc != was).then(|| format!("{}\n", nightshift_domain::json::pretty(&doc)))
             }
             Self::Edit { after, lines, .. } => edited(text, after, lines),
+            Self::Page {
+                was, text: page, ..
+            } => (digest_bytes(text.as_bytes()) == *was).then(|| page.clone()),
             Self::Schema { old, new, .. } => {
                 Some(replace_schema(text, old, new)).filter(|now| now != text)
             }
@@ -369,6 +394,7 @@ impl Step {
             }
             Self::Settings { file, .. }
             | Self::Edit { file, .. }
+            | Self::Page { file, .. }
             | Self::Schema { file, .. }
             | Self::Ignore { file, .. } => fs::read_to_string(root.join(file))
                 .ok()
@@ -386,7 +412,12 @@ impl Step {
                 sort: true,
             } => vec![Record::Sort(from, to)],
             Self::Move { from, to, .. } => vec![Record::Move(from, to)],
-            Self::Write { file, text } => vec![Record::Write(file, text)],
+            Self::Write {
+                file,
+                text,
+                decision: true,
+            } => vec![Record::Decision(file, text)],
+            Self::Write { file, text, .. } => vec![Record::Write(file, text)],
             Self::Prune(dir) => vec![Record::Prune(dir)],
             Self::Settings { file, changes } => changes
                 .into_iter()
@@ -400,6 +431,7 @@ impl Step {
                 .into_iter()
                 .map(|l| Record::Line(file.clone(), l.old, l.new))
                 .collect(),
+            Self::Page { file, .. } => vec![Record::Page(file)],
             Self::Point { link, old, new } => vec![Record::Point(link, old, new)],
             Self::Schema { file, old, new } => vec![Record::Schema(file, old, new)],
             Self::Ignore { file, swaps, add } => swaps
@@ -419,7 +451,11 @@ impl Step {
     fn json(&self) -> Value {
         match self {
             Self::Move { from, to, sort } => json!(["move", from, to, sort]),
-            Self::Write { file, text } => json!(["write", file, text]),
+            Self::Write {
+                file,
+                text,
+                decision,
+            } => json!(["write", file, text, decision]),
             Self::Prune(dir) => json!(["prune", dir]),
             Self::Settings { file, changes } => {
                 let changes: Vec<Value> = changes
@@ -436,6 +472,7 @@ impl Step {
                 let lines: Vec<Value> = lines.iter().map(|l| json!([l.at, l.old, l.new])).collect();
                 json!(["edit", file, after, lines])
             }
+            Self::Page { file, was, text } => json!(["page", file, was, text]),
             Self::Point { link, old, new } => json!(["point", link, old, new]),
             Self::Schema { file, old, new } => json!(["schema", file, old, new]),
             Self::Ignore { file, swaps, add } => {
@@ -459,6 +496,8 @@ impl Step {
             "write" => Self::Write {
                 file: text(v, 1)?,
                 text: text(v, 2)?,
+                // A journal an earlier version wrote says nothing of it.
+                decision: v.get(3).and_then(Value::as_bool).unwrap_or(false),
             },
             "prune" => Self::Prune(text(v, 1)?),
             "settings" => Self::Settings {
@@ -482,6 +521,11 @@ impl Step {
                         new: text(l, 2)?,
                     })
                 })?,
+            },
+            "page" => Self::Page {
+                file: text(v, 1)?,
+                was: text(v, 2)?,
+                text: text(v, 3)?,
             },
             "point" => Self::Point {
                 link: text(v, 1)?,

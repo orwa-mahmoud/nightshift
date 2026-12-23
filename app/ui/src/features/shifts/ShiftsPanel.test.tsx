@@ -1,10 +1,10 @@
 import type { ShiftSummary, ShiftsResponse } from "@contracts/shifts";
 import { AGENT_ROLES, PAUSE_REASONS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
-import { TIMELINE_KINDS } from "@contracts/timeline";
+import { LEAVE_REASONS, TIMELINE_KINDS } from "@contracts/timeline";
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import { QUERY_KEYS } from "@core/constants";
 import { useQueryClient } from "@tanstack/react-query";
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -116,6 +116,34 @@ describe("a project's shifts", () => {
     expect(cards.map((card) => card.getAttribute("data-shift"))).toEqual(["tonight", "halted", "done"]);
     expect(screen.getByTestId("pause-line")).toHaveTextContent("Its deadline passed.");
     expect(await screen.findByTestId("agents-at-work")).toHaveTextContent("4 agents working now: 1 Coordinator · 1 Builder · 2 Judges");
+  });
+
+  it("finds a shift by the standing it shows: one nobody works on is not among the running ones", async () => {
+    const listed: ShiftsResponse = {
+      projectId: "p1",
+      shifts: [
+        { ...SHIFT, id: "reset", title: "reset", state: SHIFT_STATES.notArmed, open: 1, ticked: 1 },
+        { ...SHIFT, id: "deserted", title: "deserted", state: SHIFT_STATES.armed, gone: LEAVE_REASONS.crashed, open: 1 },
+        { ...SHIFT, id: "tonight", title: "tonight", state: SHIFT_STATES.armed, open: 1 },
+      ],
+    };
+    const quiet = (shiftId: string) => ({ projectId: "p1", shiftId, events: [], decisions: { parked: 0, answered: 0 }, after: {}, seats: [], records: [] });
+    stubFetch(({ url }) => Response.json(url.endsWith("/timeline") ? quiet(url.split("/").at(-2) ?? "") : listed));
+    renderWithProviders(
+      <MemoryRouter>
+        <ShiftsPanel projectId="p1" />
+      </MemoryRouter>,
+    );
+    const shown = () => screen.getAllByTestId("shift-card").map((card) => card.getAttribute("data-shift"));
+    const standsAs = async (standing: string) => {
+      await userEvent.click(await screen.findByRole("button", { name: "Filter" }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: standing }));
+    };
+    await screen.findAllByTestId("shift-card");
+    await standsAs("Nobody at work");
+    await waitFor(() => { expect(shown()).toEqual(["deserted"]); });
+    await standsAs("Paused");
+    await waitFor(() => { expect(shown()).toEqual(["reset"]); });
   });
 
   it("points to the Archive when every shift is filed", async () => {

@@ -1,6 +1,6 @@
 ns start-shift — start a named plan as a shift of its own, or go on with a paused shift.
 
-  ns start-shift --project DIR (--plan NAME | --shift NAME) [--host claude|codex|cursor] [--background] [--settings NAME]
+  ns start-shift --project DIR (--plan NAME | --shift NAME) [--host HOST] [--background] [--settings NAME]
                [--branch NAME | --branch-instruction TEXT] [--model NAME] [--effort LEVEL] [--hours N | --until TIME]
                [-- CLI-arg...]
 
@@ -23,7 +23,7 @@ Without --host the shift starts on the agent the plan's `Main:` line names, unde
 model and effort written there: `- Main: claude model opus effort high`. --host, --model and --effort
 win over that line. A paused shift whose plan names none goes on with the agent that worked it.
 
-A started shift is written to the plan's record with the Git user name of whoever started it.
+A started shift is written to the plan's record with the name of whoever started it (see ns person).
 
 --settings selects a member's settings file, settings/<NAME>.json, for this shift alone: its
 values are laid over the team's rules.json, beneath the shift's own rules file, and reach every
@@ -43,11 +43,11 @@ identity finishes that shift instead of making a second one. A project on an ear
 refused with the migration command.
 
 A paused shift goes on in place: the same folder, worktrees, punch list and history. --shift names
-it by its folder. --plan finds it too, by its plan's identity, or by its name when one live shift
-alone has that name; with several the command lists them and starts none. A finished shift, every
-item of it done, is not started again: its plan written anew starts as another shift. A worktree
-whose folder is gone is made again on the shift's own branch; when that branch is gone too, or is
-checked out elsewhere, nothing starts and the refusal says so.
+it by its folder. --plan finds it too, by its plan's identity, or by its name or the folder its plan
+waited in when that means one live shift alone; with several the command lists them and starts none.
+A finished shift, every item of it done, is not started again: its plan written anew starts as
+another shift. A worktree whose folder is gone is made again on the shift's own branch; when that
+branch is gone too, or is checked out elsewhere, nothing starts and the refusal says so.
 
 The length a plan names counts from the shift's first start. A deadline that passed while the shift
 was paused is said and dropped, and the shift goes on without one. --hours, from now, or --until, a

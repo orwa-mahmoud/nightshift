@@ -6,7 +6,6 @@ use std::path::PathBuf;
 
 use nightshift_domain::carry;
 use nightshift_domain::draft::Draft;
-use nightshift_domain::naming::slug;
 use nightshift_domain::punch::{item_ids, titled, ItemState};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::plans::{self, Waiting};
@@ -17,6 +16,9 @@ use nightshift_infra::{drafts, ids, plan_choice, trail, write};
 
 const USAGE: &str = include_str!("../../usage/plan.txt");
 const LOCK_TRIES: u32 = 20;
+
+/// What can be done with a waiting plan.
+const ACTIONS: [&str; 3] = ["rename", "duplicate", "delete"];
 
 /// A refusal: its exit status and what stood in the way.
 type Refusal = (u8, String);
@@ -39,7 +41,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
             flag @ ("--project" | "--to") => {
                 let value = words.next().ok_or(format!("{flag} needs a value"))?;
                 if flag == "--to" {
-                    a.to = value.split_whitespace().collect::<Vec<_>>().join(" ");
+                    a.to = nightshift_domain::line_ends::one_line(value);
                 } else {
                     a.project = Some(value.into());
                 }
@@ -56,8 +58,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
             Err(format!("name the plan to {}", a.action))
         }
         "rename" | "duplicate" | "delete" => Ok(a),
-        "" => Err("name what to do: rename, duplicate or delete".to_owned()),
-        other => Err(format!("unknown action: {other}")),
+        "" => Err(format!("name what to do: {}", ACTIONS.join(", "))),
+        other => Err(super::no_action(other, &ACTIONS)),
     }
 }
 
@@ -74,7 +76,7 @@ pub fn run(args: &[String]) -> u8 {
             0
         }
         Err((code, why)) => {
-            eprintln!("plan: {why}");
+            eprintln!("refuse plan {why}");
             code
         }
     }
@@ -82,17 +84,22 @@ pub fn run(args: &[String]) -> u8 {
 
 fn act(a: &Args) -> Result<String, Refusal> {
     let project = a.project.clone().unwrap_or_else(super::default_project);
-    let site = workspace_root(&project)
+    let workspace = workspace_root(&project).map_err(|e| (1, e.to_string()))?;
+    let site = Site::open(&workspace, None)
         .ok()
-        .and_then(|w| Site::open(&w, None).ok())
         .filter(|s| s.state().root().is_dir())
         .ok_or_else(|| (1, format!("no workspace at {}", project.display())))?;
     let _held = site
         .path("lock")
         .and_then(|lock| PidLock::acquire(&lock, LOCK_TRIES))
         .ok_or_else(|| (1, "the lock is busy".to_owned()))?;
-    let plan = plans::find(&site, &a.plan)
-        .ok_or_else(|| (2, format!("no waiting plan is called {}", a.plan)))?;
+    // What cannot be undone happens only to a plan named as it is now.
+    let named = if a.action == "delete" {
+        plans::exact
+    } else {
+        plans::find
+    };
+    let plan = named(&site, &a.plan).ok_or_else(|| (2, plans::no_plan(&site, &a.plan)))?;
     match a.action.as_str() {
         "rename" => rename(&site, &plan, &a.to),
         "duplicate" => duplicate(&site, &plan, &a.to),
@@ -101,11 +108,7 @@ fn act(a: &Args) -> Result<String, Refusal> {
 }
 
 fn shown(site: &Site, plan: &Waiting) -> String {
-    let list = plan.list(site);
-    list.strip_prefix(site.state().root()).map_or_else(
-        |_| list.display().to_string(),
-        |r| format!(".nightshift/{}", r.to_string_lossy().replace('\\', "/")),
-    )
+    super::shown(site, &plan.list(site))
 }
 
 fn text_of(site: &Site, plan: &Waiting) -> Result<String, Refusal> {
@@ -113,24 +116,17 @@ fn text_of(site: &Site, plan: &Waiting) -> Result<String, Refusal> {
         .map_err(|e| (1, format!("reading {}: {e}", shown(site, plan))))
 }
 
-/// The folder's name `name` gives, free for a plan to take.
+/// The folder's name for a plan to be titled `name`, which no other plan may be called.
 fn free_key(site: &Site, plan: Option<&Waiting>, name: &str) -> Result<String, Refusal> {
-    let key = slug(name);
-    if key.is_empty() {
-        return Err((
-            1,
-            format!("{name} has no letters or digits to name a folder by"),
-        ));
-    }
-    let own = |w: &Waiting| plan.is_some_and(|p| p.key == w.key);
-    let taken = plans::find(site, name).is_some_and(|w| !own(&w))
-        || plans::root(site).is_some_and(|root| {
-            plan.is_none_or(|p| p.key != key) && fs::symlink_metadata(root.join(&key)).is_ok()
-        });
-    if taken {
+    if plans::titled(site, name).is_some_and(|w| plan.is_none_or(|p| p.key != w.key)) {
         return Err((2, format!("another plan is called {name}")));
     }
-    Ok(key)
+    plans::free_key(site, name, plan).ok_or_else(|| {
+        (
+            1,
+            format!("{name} has no letters or digits to name a folder by"),
+        )
+    })
 }
 
 /// The project's schedules that start the plan, each with its file and text.
@@ -175,16 +171,9 @@ fn rename(site: &Site, plan: &Waiting, name: &str) -> Result<String, Refusal> {
         }
     }
     if now.key != plan.key {
-        refresh(site, &[(folder(site, plan), folder(site, &now))]);
+        refresh(site, &[(plan.folder(site), now.folder(site))]);
     }
     Ok(format!("renamed {}", shown(site, &now)))
-}
-
-/// The plan's folder, inside the records folder.
-fn folder(site: &Site, plan: &Waiting) -> String {
-    plan.dir
-        .strip_prefix(site.state().root())
-        .map_or_default(|r| r.to_string_lossy().replace('\\', "/"))
 }
 
 fn refresh(site: &Site, moves: &[(String, String)]) {
@@ -244,13 +233,11 @@ fn keep_items(site: &Site, plan: &Waiting, title: &str) -> Result<Vec<String>, R
 }
 
 fn delete(site: &Site, plan: &Waiting, keep: bool) -> Result<String, Refusal> {
-    if let Some((file, _)) = schedules(site, plan).first() {
+    if let Some((_, text)) = schedules(site, plan).first() {
+        let schedule = nightshift_domain::record::get(text, "name");
         return Err((
             2,
-            format!(
-                "a schedule starts it, {}; remove the schedule first",
-                file.display()
-            ),
+            format!("the schedule {schedule} starts it; remove that schedule first"),
         ));
     }
     let title = plan.title(site);

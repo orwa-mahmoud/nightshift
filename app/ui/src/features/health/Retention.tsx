@@ -2,9 +2,11 @@ import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import type { RetentionApplied, RetentionCandidate, RetentionExported, RetentionRestored } from "@contracts/health";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
+import { leftToRight } from "@core/direction";
 import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useFormat } from "@shared/format";
+import { useRecordsName } from "@shared/projects/use-projects";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
@@ -44,7 +46,12 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
   const format = useFormat();
   const queryClient = useQueryClient();
   const { click, busy, error } = useClick();
+  // Each says beside its own field why it did not run.
+  const exporting = useClick();
+  const restoring = useClick();
   const preview = useRetentionPreview(projectId);
+  const name = useRecordsName(projectId);
+  const records = name === undefined ? "the records folder" : `${name}/`;
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const [confirming, setConfirming] = useState(false);
   const [applied, setApplied] = useState<RetentionApplied | null>(null);
@@ -78,7 +85,7 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
     () => ({
       descriptor: {
         key: APPLY_KEY,
-        kind: ACTION_KINDS.write,
+        kind: ACTION_KINDS.destructive,
         description: "Remove exactly the named candidates of the current retention preview, as it showed them. Each is rechecked under the site lock; one that changed, became unsafe or gained a reference is skipped with its reason. Removal is local: Git history and other clones keep tracked copies.",
         projectArgument: "projectId",
         arguments: NO_ARGUMENTS,
@@ -101,12 +108,12 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
       descriptor: {
         key: EXPORT_KEY,
         kind: ACTION_KINDS.write,
-        description: "Export retention candidates, the named ones or every one, to a compressed archive in a folder outside .nightshift/, with a manifest of SHA-256 digests, verified by reading it back. Removes nothing.",
+        description: `Export retention candidates, the named ones or every one, to a compressed archive in a folder outside ${records}, with a manifest of SHA-256 digests, verified by reading it back. Removes nothing.`,
         projectArgument: "projectId",
         arguments: NO_ARGUMENTS,
         jsonSchema: {
           type: "object",
-          properties: { projectId: project, dir: { type: "string", minLength: 1, description: "The folder the archive is written to." }, paths: candidatePaths("Candidates to export; left out, every candidate.") },
+          properties: { projectId: project, dir: { type: "string", minLength: 1, description: "The whole path of the folder the archive is written to; ~ is the person's home folder." }, paths: candidatePaths("Candidates to export; left out, every candidate.") },
           required: ["projectId", "dir"],
           additionalProperties: false,
         },
@@ -119,7 +126,7 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
         return answer;
       },
     }),
-    [projectId, paths.join("|"), queryClient],
+    [projectId, paths.join("|"), records, queryClient],
   );
 
   useAction(
@@ -130,7 +137,7 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
         description: "Restore an exported retention archive into the project, verified against its manifest. A file already there is never overwritten.",
         projectArgument: "projectId",
         arguments: NO_ARGUMENTS,
-        jsonSchema: { type: "object", properties: { projectId: project, archive: { type: "string", minLength: 1, description: "The archive an export wrote." } }, required: ["projectId", "archive"], additionalProperties: false },
+        jsonSchema: { type: "object", properties: { projectId: project, archive: { type: "string", minLength: 1, description: "The whole path of the archive an export wrote; ~ is the person's home folder." } }, required: ["projectId", "archive"], additionalProperties: false },
       },
       run: async (args) => {
         const answer = await restoreRetention(projectId, { archive: requiredTextArgument(args, "archive") });
@@ -150,7 +157,7 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
 
   const exportTo = (dir: string) => {
     setExported(null);
-    void click(EXPORT_KEY, approved.length === 0 ? { projectId, dir } : { projectId, dir, paths: approved.map((candidate) => candidate.path) });
+    void exporting.click(EXPORT_KEY, approved.length === 0 ? { projectId, dir } : { projectId, dir, paths: approved.map((candidate) => candidate.path) });
   };
 
   return (
@@ -166,16 +173,18 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
             <Stack gap="md">
               {armed !== null && (
                 <Alert color="orange" variant="light" data-testid="retention-armed">
-                  {t("retention.armed", { shift: armed })}
+                  {t("retention.armed", { shift: leftToRight(armed) })}
                 </Alert>
               )}
               <Part title={t("retention.candidates")}>
                 <Text size="sm" data-testid="retention-summary">
-                  {t("retention.summary", { count: candidates.length, size: format.bytes(bytesOf(candidates)) })}
+                  {candidates.length === 0 ? t("retention.nothing") : t("retention.summary", { count: candidates.length, size: format.bytes(bytesOf(candidates)) })}
                 </Text>
-                <Text size="sm" c="dimmed">
-                  {t("retention.gitNote")}
-                </Text>
+                {candidates.length > 0 && (
+                  <Text size="sm" c="dimmed">
+                    {t("retention.gitNote")}
+                  </Text>
+                )}
                 {candidates.map((candidate) => (
                   <CandidateView
                     key={candidate.path}
@@ -209,14 +218,23 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
             <Text size="sm" c="dimmed">
               {t("retention.exportIntro")}
             </Text>
-            <PathAction label={t("retention.exportDir")} button={t("retention.exportButton")} busy={busy === EXPORT_KEY} onRun={exportTo} />
+            {candidates.length === 0 ? (
+              <Text size="sm">{t("retention.nothing")}</Text>
+            ) : (
+              <>
+                <Text size="sm">{t(approved.length === 0 ? "retention.exportsAll" : "retention.exportsApproved")}</Text>
+                <PathAction label={t("retention.exportDir")} hint={t("retention.exportHint")} button={t("retention.exportButton")} busy={exporting.busy !== null} onRun={exportTo} />
+              </>
+            )}
+            {exporting.error !== null && <StateView state={{ kind: "failed", message: exporting.error }} />}
             {exported !== null && <ExportResult exported={exported} where={where} />}
           </Part>
           <Part title={t("retention.restore")}>
             <Text size="sm" c="dimmed">
               {t("retention.restoreIntro")}
             </Text>
-            <PathAction label={t("retention.restoreArchive")} button={t("retention.restoreButton")} busy={busy === RESTORE_KEY} onRun={(archive) => { setRestored(null); void click(RESTORE_KEY, { projectId, archive }); }} />
+            <PathAction label={t("retention.restoreArchive")} hint={t("retention.restoreHint")} button={t("retention.restoreButton")} busy={restoring.busy !== null} onRun={(archive) => { setRestored(null); void restoring.click(RESTORE_KEY, { projectId, archive }); }} />
+            {restoring.error !== null && <StateView state={{ kind: "failed", message: restoring.error }} />}
             {restored !== null && <RestoreResult restored={restored} where={where} />}
           </Part>
         </Fold>

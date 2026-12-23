@@ -1,13 +1,18 @@
 //! What a schedule asks for, the seat it names and the checks it passes before it is saved.
 
-use super::{Schedule, ScheduleError, Seat, Value, NEEDS_CHAT, NEEDS_WORKER};
+use std::path::{Path, PathBuf};
+
+use super::{Place, Schedule, ScheduleError, Seat, Value, NEEDS_CHAT, NEEDS_WORKER};
+use crate::app::plan_agents;
 
 /// What a schedule asks of its agent: the launch it makes, and the agent, model and effort it names.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Wanted {
     pub id: String,
-    /// A plan's shift rather than a prompt's conversation.
-    pub plan: bool,
+    /// The plan whose shift it starts; `None` for a prompt's conversation.
+    pub plan: Option<String>,
+    /// The project it runs in.
+    pub project: Option<PathBuf>,
     pub host: Option<String>,
     pub model: Option<String>,
     pub effort: Option<String>,
@@ -19,16 +24,24 @@ impl Wanted {
     pub fn of(s: &Schedule) -> Self {
         Self {
             id: s.id.clone(),
-            plan: s.starts_plan(),
+            plan: s.plan.clone().filter(|_| s.starts_plan()),
+            project: Place::of(s).project,
             host: s.host.clone(),
             model: s.model.clone(),
             effort: s.effort.clone(),
         }
     }
 
-    /// What a schedule would ask once `fields` are laid over `base`.
-    pub(super) fn with_fields(base: Option<&Schedule>, fields: Option<&Value>) -> Self {
-        let mut wanted = base.map_or_default(Self::of);
+    /// What a schedule in `project` would ask once `fields` are laid over `base`.
+    pub(super) fn with_fields(
+        project: Option<&Path>,
+        base: Option<&Schedule>,
+        fields: Option<&Value>,
+    ) -> Self {
+        let mut wanted = Self {
+            project: project.map(Path::to_path_buf),
+            ..base.map_or_default(Self::of)
+        };
         let named = |key: &str| {
             fields
                 .and_then(|f| f.get(key))
@@ -45,17 +58,33 @@ impl Wanted {
             }
         }
         if let Some(plan) = named("plan") {
-            wanted.plan = !plan.is_empty();
+            wanted.plan = Some(plan).filter(|p| !p.is_empty());
         } else if named("prompt").is_some_and(|p| !p.is_empty()) {
-            wanted.plan = false;
+            wanted.plan = None;
         }
         wanted
+    }
+
+    /// The seat the plan's own Coordinator comes to, as Start would find it; `None` for a prompt,
+    /// and for a plan that leaves its Coordinator open.
+    fn coordinator(&self) -> Result<Option<Seat>, String> {
+        let (Some(project), Some(plan)) = (&self.project, &self.plan) else {
+            return Ok(None);
+        };
+        let Some(own) = plan_agents::coordinator(project, plan)? else {
+            return Ok(None);
+        };
+        Ok(Seat::parse(&own.host).map(|seat| Seat {
+            model: own.model,
+            effort: own.effort,
+            ..seat
+        }))
     }
 }
 
 /// The seat a schedule runs on. Its agent is `host` or `host/connection`; a schedule that names
-/// none runs on the configured schedule default, else on the first installed agent that offers
-/// what the launch needs. A model or an effort the schedule names is kept as written, whichever
+/// none runs on its plan's own Coordinator, else on the configured schedule default, else on the
+/// first installed agent that offers what the launch needs. A model or an effort the schedule names is kept as written, whichever
 /// way the agent was found.
 ///
 /// # Errors
@@ -68,10 +97,13 @@ pub fn seat_of(wanted: &Wanted) -> Result<Seat, String> {
             .ok_or_else(|| {
                 format!("`{host}` is not an agent: name it as `host` or `host/connection`")
             })?,
-        None if wanted.plan => crate::app::agents::schedule_default(
-            |host| crate::host_registry::worker_unavailable(host).is_none(),
-            NEEDS_WORKER,
-        )?,
+        None if wanted.plan.is_some() => match wanted.coordinator()? {
+            Some(seat) => seat,
+            None => crate::app::agents::schedule_default(
+                |host| crate::host_registry::worker_unavailable(host).is_none(),
+                NEEDS_WORKER,
+            )?,
+        },
         None => crate::app::agents::schedule_default(
             |host| crate::host_registry::chat_unavailable(host).is_none(),
             NEEDS_CHAT,
@@ -93,7 +125,7 @@ pub fn seat_of(wanted: &Wanted) -> Result<Seat, String> {
 /// What the agent cannot do or apply, and what to do instead.
 pub fn check(wanted: &Wanted) -> Result<Seat, String> {
     let seat = seat_of(wanted)?;
-    if wanted.plan {
+    if wanted.plan.is_some() {
         if let Some(why) = crate::host_registry::worker_unavailable(&seat.host) {
             return Err(why);
         }

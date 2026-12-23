@@ -8,18 +8,33 @@ use std::path::Path;
 use serde_json::{json, Value};
 
 use super::contract::value;
+use super::plugin::NoCopy;
 use super::projects::{self, State, Summary};
-use super::verbs;
+use super::verbs::{self, VerbError};
+use crate::verbs::clean::Logged;
 
-/// Why a repair was not run.
+/// Why a health or retention request was not answered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HealthError {
     /// No such project.
     NotFound,
-    /// The request names no fix the project's findings offer.
+    /// The request does not read, or names no fix the project's findings offer.
     Invalid(String),
-    /// The project list cannot be read.
+    /// No copy of the plugin can do it.
+    NoCopy(NoCopy),
+    /// Nightshift would not do it: why in English, and what a page words that from when it is told.
+    Refused { why: String, words: Option<Value> },
+    /// The project list, or what a command printed, cannot be read.
     Unreadable(String),
+}
+
+impl From<VerbError> for HealthError {
+    fn from(e: VerbError) -> Self {
+        match e {
+            VerbError::NoCopy(why) => Self::NoCopy(why),
+            VerbError::Refused { stderr, .. } => Self::Unreadable(stderr),
+        }
+    }
 }
 
 fn failed(p: &Summary, why: &str) -> Value {
@@ -28,9 +43,10 @@ fn failed(p: &Summary, why: &str) -> Value {
 }
 
 /// One project's health: Doctor's reports, or that it is not set up, or why Doctor did not run.
+/// Doctor also reads a project whose records folder cannot be used, and says what is wrong with it.
 #[must_use]
 pub fn of(p: &Summary) -> Value {
-    if !matches!(p.state, State::Ready | State::Older) {
+    if matches!(p.state, State::NotSetUp | State::Missing) {
         return json!({ "projectId": p.id, "name": p.name, "state": value("HEALTH_STATES", "notSetUp"), "reports": [], "detail": null });
     }
     let folder = Path::new(&p.path);
@@ -49,10 +65,8 @@ pub fn of(p: &Summary) -> Value {
             ),
         },
         Ok(ran) => failed(p, ran.stderr.trim()),
-        Err(verbs::VerbError::PluginMissing) => {
-            failed(p, "no Nightshift runtime is installed for the app")
-        }
-        Err(verbs::VerbError::Refused { stderr, .. }) => failed(p, &stderr),
+        Err(VerbError::NoCopy(why)) => failed(p, &why.to_string()),
+        Err(VerbError::Refused { stderr, .. }) => failed(p, &stderr),
     }
 }
 
@@ -134,11 +148,8 @@ pub fn repair(id: &str, body: &Value) -> Result<Value, HealthError> {
                 .collect::<Vec<_>>()
                 .join("\n"),
         ),
-        Err(verbs::VerbError::PluginMissing) => (
-            None,
-            "no Nightshift runtime is installed for the app".to_owned(),
-        ),
-        Err(verbs::VerbError::Refused { stderr, .. }) => (None, stderr),
+        Err(VerbError::NoCopy(why)) => (None, why.to_string()),
+        Err(VerbError::Refused { stderr, .. }) => (None, stderr),
     };
     let held = crate::verbs::archive_final::held_by(&said);
     let outcome = outcome(code);
@@ -202,8 +213,7 @@ pub fn remove_worktree(id: &str, body: &Value) -> Result<Value, HealthError> {
         path,
     ]
     .map(str::to_owned);
-    let ran = verbs::run(Path::new(&p.path), &args, &[])
-        .map_err(|e| HealthError::Unreadable(format!("removing a worktree: {e:?}")))?;
+    let ran = verbs::run(Path::new(&p.path), &args, &[])?;
     let mut answer = worktrees(id)?;
     answer["removed"] = json!(ran.code == Some(0));
     answer["said"] = json!(format!("{}{}", ran.stdout, ran.stderr).trim());
@@ -221,8 +231,7 @@ pub fn support_file(id: &str) -> Result<Value, HealthError> {
         "--project".to_owned(),
         p.path.clone(),
     ];
-    let said = verbs::run_accepted(Path::new(&p.path), &args, &[], |c| c == 0)
-        .map_err(|e| HealthError::Unreadable(format!("saving a support file: {e:?}")))?;
+    let said = verbs::run_accepted(Path::new(&p.path), &args, &[], |c| c == 0)?;
     said.lines()
         .find_map(|l| l.strip_prefix("Support bundle: "))
         .map(
@@ -263,8 +272,7 @@ fn clean(id: &str, shift: Option<&str>, apply: bool) -> Result<Value, HealthErro
         args.push("--apply".to_owned());
     }
     // A pass with a removal that failed still answers what it did.
-    let out = super::verbs::run_accepted(path, &args, &[], |c| c == 0 || c == 3)
-        .map_err(|e| HealthError::Unreadable(format!("{e:?}")))?;
+    let out = verbs::run_accepted(path, &args, &[], |c| c == 0 || c == 3)?;
     // The dispatcher names the workspace a writing verb changes on a line of its own first.
     let printed = out.lines().find(|l| l.starts_with('{')).unwrap_or_default();
     serde_json::from_str(printed)
@@ -283,7 +291,7 @@ pub fn clean_history(id: &str) -> Result<Value, HealthError> {
     for shift in &shifts {
         for line in shift.shift_log.iter().flat_map(|log| log.lines.iter()) {
             if let Some((at, text)) = line.split_once(" · ") {
-                if text.starts_with(CLEANER_LINE) {
+                if Logged::is_pass(text) {
                     entries.push((at.to_owned(), shift.live_name.clone(), text.to_owned()));
                 }
             }
@@ -291,9 +299,8 @@ pub fn clean_history(id: &str) -> Result<Value, HealthError> {
     }
     entries.sort_by(|a, b| b.0.cmp(&a.0));
     Ok(serde_json::json!({
-        "entries": entries.into_iter().map(|(at, shift, text)| serde_json::json!({ "shift": shift, "at": at, "text": text })).collect::<Vec<_>>(),
+        "entries": entries.into_iter().map(|(at, shift, text)| serde_json::json!({
+            "shift": shift, "at": at, "did": Logged::read(&text).map(Logged::json), "text": text,
+        })).collect::<Vec<_>>(),
     }))
 }
-
-/// How a Cleaner pass opens its line in a shift's log.
-const CLEANER_LINE: &str = "cleaner: ";

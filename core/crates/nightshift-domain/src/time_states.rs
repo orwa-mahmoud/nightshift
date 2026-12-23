@@ -142,19 +142,42 @@ pub fn lane(claims: &[Claim], worker: &str, start: i64, end: i64) -> Vec<Stretch
     out
 }
 
-/// One lane per worker, over every item it worked: each `(worker, from, to)` session claims its
+/// One session: who worked it, on which host and model, and from when to when.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Session {
+    /// The shift or the agent, so two agents of one model are two; empty when the record names none.
+    pub worker: String,
+    /// `host/model`.
+    pub host: String,
+    pub from: i64,
+    pub to: i64,
+}
+
+/// One lane per worker and the host it worked on, over every item it worked: each session claims its
 /// worker's time working, and the shift's `claims` lay their states over it. Totals read from these
-/// lanes count a worker's moment once, however many items its sessions touched.
+/// lanes count a worker's moment once, however many items its sessions touched. Sessions whose
+/// record names no worker are told apart by their host.
 #[must_use]
-pub fn worker_lanes(claims: &[Claim], sessions: &[(String, i64, i64)]) -> Vec<Vec<Stretch>> {
-    let mut workers: BTreeMap<&str, Vec<(i64, i64)>> = BTreeMap::new();
-    for (worker, from, to) in sessions {
-        workers.entry(worker).or_default().push((*from, *to));
+pub fn worker_lanes(claims: &[Claim], sessions: &[Session]) -> Vec<Vec<Stretch>> {
+    let mut workers: BTreeMap<&str, Vec<&Session>> = BTreeMap::new();
+    for s in sessions {
+        let who = if s.worker.is_empty() {
+            &s.host
+        } else {
+            &s.worker
+        };
+        workers.entry(who).or_default().push(s);
     }
-    workers
-        .into_iter()
-        .map(|(worker, spans)| session_lane(claims, worker, &spans, State::Working.label()))
-        .collect()
+    let mut lanes = Vec::new();
+    for mut own in workers.into_values() {
+        own.sort_by_key(|s| (s.from, s.to));
+        for on_host in own.chunk_by(|a, b| a.host == b.host) {
+            let spans: Vec<(i64, i64)> = on_host.iter().map(|s| (s.from, s.to)).collect();
+            let host = &on_host[0].host;
+            lanes.push(session_lane(claims, host, &spans, State::Working.label()));
+        }
+    }
+    lanes
 }
 
 /// One worker's lane over its sessions' `spans`, from the first start to the last end: each span
@@ -209,19 +232,27 @@ pub fn elapsed(lanes: &[Vec<Stretch>]) -> Totals {
     out
 }
 
-/// Accumulated worker time per state: every lane's stretches summed.
+/// Accumulated worker time per state: every lane's stretches summed. Time no record explains is
+/// nobody's: it counts once, and only while no worker was in any other state.
 #[must_use]
 pub fn accumulated(lanes: &[Vec<Stretch>]) -> Totals {
     let mut out = Totals::new();
-    for s in lanes.iter().flatten() {
+    for s in lanes
+        .iter()
+        .flatten()
+        .filter(|s| s.state != State::NoActivity)
+    {
         *out.entry(s.state).or_default() += s.to - s.from;
+    }
+    if let Some(unexplained) = elapsed(lanes).get(&State::NoActivity) {
+        out.insert(State::NoActivity, *unexplained);
     }
     out
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{accumulated, elapsed, lane, Claim, State, UNEXPLAINED};
+    use super::{accumulated, elapsed, lane, worker_lanes, Claim, Session, State, UNEXPLAINED};
 
     fn claim(from: i64, to: i64, state: State, worker: &str) -> Claim {
         Claim {
@@ -265,11 +296,46 @@ mod tests {
         assert_eq!(s.len(), 3);
     }
 
+    fn session(worker: &str, host: &str, from: i64, to: i64) -> Session {
+        Session {
+            worker: worker.into(),
+            host: host.into(),
+            from,
+            to,
+        }
+    }
+
+    #[test]
+    fn agents_of_one_model_side_by_side_each_count() {
+        let sessions = [
+            session("night", "claude/opus", 0, 10),
+            session("night", "claude/opus", 80, 100),
+            session("night-builder-a", "claude/opus", 10, 90),
+            session("night-builder-b", "claude/opus", 10, 70),
+        ];
+        let lanes = worker_lanes(&[], &sessions);
+        assert_eq!(accumulated(&lanes)[&State::Working], 10 + 20 + 80 + 60);
+        assert_eq!(elapsed(&lanes)[&State::Working], 100);
+        // The first waited for the other two, which nobody has to explain.
+        assert_eq!(accumulated(&lanes).get(&State::NoActivity), None);
+    }
+
+    #[test]
+    fn a_limit_of_one_host_does_not_hold_the_worker_that_moved_to_another() {
+        let claims = [claim(10, 60, State::UsageLimit, "claude")];
+        let sessions = [
+            session("night", "claude/opus", 0, 20),
+            session("night", "codex/gpt", 20, 60),
+        ];
+        let lanes = worker_lanes(&claims, &sessions);
+        assert_eq!(accumulated(&lanes)[&State::Working], 10 + 40);
+        assert_eq!(accumulated(&lanes)[&State::UsageLimit], 10);
+    }
+
     #[test]
     fn a_worker_on_two_items_counts_a_pause_once() {
-        use super::worker_lanes;
         let claims = [claim(10, 20, State::UsageLimit, "")];
-        let sessions = [("a".to_owned(), 0, 15), ("a".to_owned(), 15, 30)];
+        let sessions = [session("a", "h", 0, 15), session("a", "h", 15, 30)];
         let lanes = worker_lanes(&claims, &sessions);
         assert_eq!(lanes.len(), 1);
         assert_eq!(accumulated(&lanes)[&State::UsageLimit], 10);

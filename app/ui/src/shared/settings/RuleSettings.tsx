@@ -1,266 +1,179 @@
-import type { RuleSetting } from "@contracts/plans";
+import type { RuleSetting, RuleSettingsResponse } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
-import { Accordion, Badge, Button, Checkbox, Group, NumberInput, Select, Stack, Switch, Text, Textarea, TextInput } from "@mantine/core";
-import { useFailureText } from "@shared/api/failure";
+import { Accordion, Badge, Box, Button, Checkbox, Group, Stack, Text, TextInput } from "@mantine/core";
+import { useRecordsName } from "@shared/projects/use-projects";
 import { QueryState } from "@shared/ui/QueryState";
-import { useEffect, useMemo, useState } from "react";
+import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
+import { memo, useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { groupOf, RULE_GROUPS, useRuleWords } from "./rule-words";
-import { type SettingsPlace, useRuleSettings, useSetRuleSetting } from "./rules";
+import { type SettingsPlace, useRuleSettings } from "./rules";
+import { RuleSettingRow } from "./RuleSettingRow";
+import { type Branch, branchesOf, isUnusedOlderName, settingsTree, type SettingsTree } from "./settings-tree";
+import classes from "./settings.module.css";
 
-const JSON_INDENT = 2;
+const ICON = 16;
 
-/** A value as the screen writes it. */
-const useShown = () => {
+interface PlaceProps {
+  readonly projectId: string;
+  /** What the project calls its records folder. */
+  readonly records: string | undefined;
+  readonly place: SettingsPlace;
+  readonly tree: SettingsTree;
+  /** Whether the shift has ended, so nothing can change any more. */
+  readonly ended: boolean;
+}
+
+/** Settings one under the other, each followed by the ones its choice makes count. */
+const Branches = ({ branches, ...at }: PlaceProps & Readonly<{ branches: readonly Branch[] }>) => (
+  <Stack gap={0}>
+    {branches.map(({ setting, under }) => (
+      <div key={setting.name}>
+        <RuleSettingRow setting={setting} {...at} />
+        {under.length > 0 && (
+          <Box className={classes.under}>
+            <Branches branches={under} {...at} />
+          </Box>
+        )}
+      </div>
+    ))}
+  </Stack>
+);
+
+/** Whether a setting, or one that counts because of it, differs from the project's. */
+const hasDiffering = ({ setting, under }: Branch): boolean => setting.differs || under.some(hasDiffering);
+
+/** Settings in their groups, each said in a line. They stand open while somebody looks for some of them. */
+const Groups = ({ branches, isOpen, ...at }: PlaceProps & Readonly<{ branches: readonly Branch[]; isOpen: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const { choice } = useRuleWords();
-  return (value: unknown, choices: readonly string[] = []): string => {
-    if (value === null || value === undefined) return t("rules.none");
-    if (value === "") return t("rules.empty");
-    if (typeof value === "boolean") return t(value ? "rules.on" : "rules.off");
-    if (typeof value !== "string") return JSON.stringify(value);
-    return choices.includes(value) ? choice(value) : value;
-  };
-};
-
-type Save = (value: unknown) => void;
-
-/** What a field for words or a number holds to begin with. */
-const typedOf = (value: unknown): string => (typeof value === "string" || typeof value === "number" ? String(value) : "");
-
-/** Words or a number, saved when the person leaves the field or presses Enter. */
-const Typed = ({ setting, label, disabled, onSave }: Readonly<{ setting: RuleSetting; label: string; disabled: boolean; onSave: Save }>) => {
-  const start = typedOf(setting.value);
-  const [typed, setTyped] = useState<string>(start);
-  useEffect(() => { setTyped(start); }, [start]);
-  const save = () => {
-    if (typed === start) return;
-    if (setting.kind !== "number") { onSave(typed); return; }
-    if (typed.trim() === "") {
-      if (setting.nullable) onSave(null);
-      else setTyped(start);
-      return;
-    }
-    const n = Number(typed);
-    if (Number.isInteger(n) && (setting.minimum === null || n >= setting.minimum)) onSave(n);
-    else setTyped(start);
-  };
-  const keys = (event: React.KeyboardEvent) => { if (event.key === "Enter") { event.preventDefault(); save(); } };
-  const least = setting.minimum === null ? {} : { min: setting.minimum };
-  return setting.kind === "number" ? (
-    <NumberInput aria-label={label} size="xs" w={140} {...least} allowDecimal={false} value={typed} onChange={(v) => { setTyped(String(v)); }} onBlur={save} onKeyDown={keys} disabled={disabled} />
-  ) : (
-    <TextInput aria-label={label} size="xs" w={260} value={typed} onChange={(event) => { setTyped(event.currentTarget.value); }} onBlur={save} onKeyDown={keys} disabled={disabled} />
-  );
-};
-
-/** A list or a block, written as JSON and saved with its button. */
-const JsonField = ({ setting, label, disabled, onSave }: Readonly<{ setting: RuleSetting; label: string; disabled: boolean; onSave: Save }>) => {
-  const { t } = useTranslation(NAMESPACES.plans);
-  const start = (setting.value ?? null) === null ? "" : JSON.stringify(setting.value, null, JSON_INDENT);
-  const [typed, setTyped] = useState(start);
-  const [wrong, setWrong] = useState(false);
-  useEffect(() => { setTyped(start); setWrong(false); }, [start]);
-  const save = () => {
-    try {
-      onSave(JSON.parse(typed) as unknown);
-      setWrong(false);
-    } catch {
-      setWrong(true);
-    }
-  };
+  const [open, setOpen] = useState<string[]>([]);
+  const groups = RULE_GROUPS.map((group) => ({ group, held: branches.filter(({ setting }) => groupOf(setting.name) === group) })).filter(({ held }) => held.length > 0);
   return (
-    <Stack gap={4} w={320}>
-      <Textarea aria-label={label} size="xs" autosize minRows={2} maxRows={10} ff="monospace" value={typed} onChange={(event) => { setTyped(event.currentTarget.value); }} error={wrong ? t("rules.notJson") : undefined} disabled={disabled} />
-      <Button size="compact-xs" variant="light" style={{ alignSelf: "flex-end" }} disabled={disabled || typed === start} onClick={save}>
-        {t("rules.save")}
-      </Button>
-    </Stack>
-  );
-};
-
-/** The control a setting's kind takes. */
-const Control = ({ setting, label, disabled, onSave }: Readonly<{ setting: RuleSetting; label: string; disabled: boolean; onSave: Save }>) => {
-  const { t } = useTranslation(NAMESPACES.plans);
-  const { choice: choiceName } = useRuleWords();
-  switch (setting.kind) {
-    case "switch":
-      return <Switch aria-label={label} checked={setting.value === true} disabled={disabled} onChange={(event) => { onSave(event.currentTarget.checked); }} />;
-    case "choice":
-      return (
-        <Select
-          aria-label={label}
-          size="xs"
-          w={220}
-          data={setting.choices.map((choice) => ({ value: choice, label: choice === "" ? t("rules.empty") : choiceName(choice) }))}
-          value={typeof setting.value === "string" ? setting.value : null}
-          onChange={(value) => { if (value !== null) onSave(value); }}
-          allowDeselect={false}
-          disabled={disabled}
-          comboboxProps={{ withinPortal: false }}
-        />
-      );
-    case "json":
-      return <JsonField setting={setting} label={label} disabled={disabled} onSave={onSave} />;
-    default:
-      return <Typed setting={setting} label={label} disabled={disabled} onSave={onSave} />;
-  }
-};
-
-/** What stands for a kind of value nothing sets: off, or no words. */
-const emptyOf = (value: unknown): unknown => {
-  if (typeof value === "boolean") return false;
-  return typeof value === "string" ? "" : null;
-};
-
-/** Whether a file writes the value that would stand anyway: nothing to mark, and nothing to go back to. */
-const standsAnyway = (value: unknown, otherwise: unknown): boolean => {
-  if ((value ?? null) === null) return (otherwise ?? null) === null || otherwise === "";
-  return JSON.stringify(value) === JSON.stringify(otherwise ?? emptyOf(value));
-};
-
-/** One setting: its name, what it does, whose value it is, its control, and the way back to the value it would otherwise have. */
-const Row = ({ projectId, place, setting }: Readonly<{ projectId: string; place: SettingsPlace; setting: RuleSetting }>) => {
-  const { t } = useTranslation(NAMESPACES.plans);
-  const shown = useShown();
-  const said = useRuleWords().words(setting.name);
-  const name = said?.name ?? setting.name;
-  const hint = said?.hint ?? setting.description;
-  const failure = useFailureText();
-  const change = useSetRuleSetting(projectId, place);
-  const own = place.kind !== "project";
-  const otherwise = own ? (setting.project ?? setting.builtIn) : setting.builtIn;
-  const stands = standsAnyway(setting.value, otherwise);
-  const canReset = !stands && setting.source === (own ? "own" : "project");
-  const disabled = change.isPending || !setting.changeable;
-  return (
-    <Stack gap={4} py={6} data-testid="rule-setting" data-name={setting.name} data-source={setting.source} data-differs={setting.differs}>
-      <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
-        <Stack gap={2} style={{ flex: "1 1 280px", minWidth: 0 }}>
-          {/* The name in the rules file stays at hand, for whoever writes it there. */}
-          <Text size="sm" fw={500} title={setting.name}>
-            {name}
-          </Text>
-          {hint !== "" && (
-            <Text size="xs" c="dimmed">
-              {hint}
-            </Text>
-          )}
-          <Group gap={6}>
-            {!stands && setting.source !== "built-in" && (
-              <Badge size="xs" variant="light" color={setting.source === "own" ? "blue" : "gray"}>
-                {t(`rules.source.${own ? place.kind : "project"}.${setting.source}`)}
-              </Badge>
-            )}
-            {setting.differs && (
-              <Badge size="xs" variant="light" color="orange">
-                {t("rules.differs")}
-              </Badge>
-            )}
-            {canReset && (
-              <Text size="xs" c="dimmed">
-                {t(own ? "rules.projectSays" : "rules.defaultSays", { value: shown(otherwise, setting.choices) })}
+    // Without an animation, a search that opens every group lays the page out once.
+    <Accordion multiple variant="separated" transitionDuration={0} keepMounted={false} value={isOpen ? groups.map(({ group }) => group) : open} onChange={setOpen}>
+      {groups.map(({ group, held }) => (
+        <Accordion.Item key={group} value={group}>
+          <Accordion.Control>
+            <Group gap="xs">
+              <Text size="sm" fw={600}>
+                {t(`rules.groups.${group}`)}
               </Text>
-            )}
-          </Group>
-          {!setting.changeable && (
+              {held.some(hasDiffering) && (
+                <Badge size="xs" variant="light" color="orange">
+                  {t("rules.differs")}
+                </Badge>
+              )}
+            </Group>
             <Text size="xs" c="dimmed">
-              {t("rules.deadlineElsewhere")}
+              {t(`rules.groupFor.${group}`)}
             </Text>
-          )}
-        </Stack>
-        <Group gap="xs" align="flex-start" wrap="nowrap">
-          <Control setting={setting} label={name} disabled={disabled} onSave={(value) => { change.mutate({ name: setting.name, value }); }} />
-          {canReset && setting.changeable && (
-            <Button size="compact-xs" variant="subtle" disabled={change.isPending} onClick={() => { change.mutate({ name: setting.name, reset: true }); }}>
-              {t(own ? "rules.useProject" : "rules.useDefault")}
-            </Button>
-          )}
-        </Group>
-      </Group>
-      {change.error !== null && (
-        <Text size="xs" c="red" role="alert">
-          {failure(change.error)}
-        </Text>
-      )}
-    </Stack>
+          </Accordion.Control>
+          <Accordion.Panel>
+            <Branches branches={held} {...at} />
+          </Accordion.Panel>
+        </Accordion.Item>
+      ))}
+    </Accordion>
   );
 };
 
-/** The names a catalog's folders and template had before the catalogs block: shown only where a rules file still uses one. */
-const OLDER_NAMES = ["edgeCases.", "gates.", "receipts.evidence.kind"] as const;
-const isOlderName = (name: string): boolean => OLDER_NAMES.some((older) => name.startsWith(older));
+/** The settings `isWanted` takes, wherever they are, each under the choice it counts with. */
+const Found = ({ isWanted, nothing, ...at }: PlaceProps & Readonly<{ isWanted: (setting: RuleSetting) => boolean; nothing: string }>) => {
+  const { tree } = at;
+  const shown = new Set(tree.all.filter(isWanted).flatMap(tree.chainOf).map((setting) => setting.name));
+  const branches = branchesOf(tree, (setting) => shown.has(setting.name));
+  if (branches.length === 0) {
+    return (
+      <Text size="sm" c="dimmed">
+        {nothing}
+      </Text>
+    );
+  }
+  return <Groups {...at} branches={branches} isOpen />;
+};
+
+/** The settings people change most, and on demand every other one in its group. */
+const FirstThenMore = ({ first, ...at }: PlaceProps & Readonly<{ first: readonly string[] }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const [more, setMore] = useState(false);
+  const { tree } = at;
+  const isFirst = (setting: RuleSetting): boolean => tree.chainOf(setting).some(({ name }) => first.includes(name));
+  const place = ({ setting }: Branch): number => first.indexOf(setting.name);
+  const top = branchesOf(tree, (setting) => setting.counts && isFirst(setting)).toSorted((one, other) => place(one) - place(other));
+  const Chevron = more ? IconChevronDown : IconChevronRight;
+  return (
+    <>
+      <Branches {...at} branches={top} />
+      <Button variant="subtle" size="xs" style={{ alignSelf: "flex-start" }} leftSection={<Chevron size={ICON} />} aria-expanded={more} onClick={() => { setMore(!more); }}>
+        {t("rules.more")}
+      </Button>
+      {more && <Groups {...at} branches={branchesOf(tree, (setting) => setting.counts && !isFirst(setting))} isOpen={false} />}
+    </>
+  );
+};
+
+interface ListProps extends Omit<PlaceProps, "tree" | "ended"> {
+  readonly settings: RuleSettingsResponse;
+  /** The words to look for; empty shows the first settings and the rest on demand. */
+  readonly search: string;
+  readonly onlyDiffering: boolean;
+}
+
+/** `text` as the search compares it: a word is found with its hyphen or without it. */
+const folded = (text: string): string => text.toLocaleLowerCase().replace(/(?<=\p{L})-(?=\p{L})/gu, "");
+
+const SettingsList = memo(function SettingsList({ settings, search, onlyDiffering, ...where }: ListProps) {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const { words: wordsOf } = useRuleWords();
+  const tree = useMemo(() => settingsTree(settings.settings.filter((setting) => !isUnusedOlderName(setting))), [settings]);
+  const at = { ...where, tree, ended: settings.ended };
+  const words = folded(search.trim());
+  if (words === "" && !onlyDiffering) return <FirstThenMore {...at} first={settings.first} />;
+  const isFound = (setting: RuleSetting): boolean => {
+    const own = wordsOf(setting.name, where.records);
+    const said = folded([setting.name, own?.name, own?.hint ?? setting.description].join(" "));
+    return words.split(/\s+/).every((word) => said.includes(word));
+  };
+  return <Found {...at} isWanted={(setting) => (!onlyDiffering || setting.differs) && isFound(setting)} nothing={t(onlyDiffering && words === "" ? "rules.noneDiffer" : "rules.noMatch")} />;
+});
 
 /**
- * Every setting of the rules file at one place: the project's own, or a waiting plan's or a shift's,
- * which start from the project's and hold a change for themselves alone. Each shows its value, whose
- * it is and a way back; a plan or a shift also shows which differ from the project.
+ * The settings that have an effect at one place: the project's own, or a waiting plan's or a shift's,
+ * which start from the project's and hold a change for themselves alone. Those people change most
+ * stand first, and one that counts only with a choice stands under it while that choice is made. A
+ * plan or a shift also shows which differ from the project, and a shift that has ended shows what was
+ * in force. A screen that has a search of its own passes its words as `search`, and no second field
+ * is drawn. A letter shows as it is typed, and the settings follow once the computer has time for
+ * them. `opensAt` names a setting a link leads to: the search starts with it, and clearing the search
+ * shows the rest.
  */
-export const RuleSettings = ({ projectId, place }: Readonly<{ projectId: string; place: SettingsPlace }>) => {
+export const RuleSettings = ({ projectId, place, search, opensAt = null }: Readonly<{ projectId: string; place: SettingsPlace; search?: string; opensAt?: string | null }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
+  const { words } = useRuleWords();
   const settings = useRuleSettings(projectId, place);
-  const [search, setSearch] = useState("");
+  const records = useRecordsName(projectId);
+  const [typed, setTyped] = useState(() => (opensAt === null ? "" : (words(opensAt, undefined)?.name ?? opensAt)));
+  const found = useDeferredValue(typed);
   const [onlyDiffering, setOnlyDiffering] = useState(false);
-  const [open, setOpen] = useState<string[]>([]);
-  const all = useMemo(() => settings.data?.settings ?? [], [settings.data]);
-  const differing = all.filter((setting) => setting.differs).length;
-  const words = search.trim().toLowerCase();
-  const { words: wordsOf } = useRuleWords();
-  const said = (setting: RuleSetting): string => [setting.name, wordsOf(setting.name)?.name, wordsOf(setting.name)?.hint ?? setting.description].join(" ").toLowerCase();
-  const shownSettings = all.filter((setting) => (!onlyDiffering || setting.differs) && (words === "" || said(setting).includes(words)) && !(isOlderName(setting.name) && setting.source === "built-in"));
-  const groups = RULE_GROUPS.filter((group) => shownSettings.some((setting) => groupOf(setting.name) === group));
-  const filtering = words !== "" || onlyDiffering;
+  const { data } = settings;
   return (
-    <QueryState isPending={settings.isPending} error={settings.error} hasData={settings.data !== undefined} onRetry={() => void settings.refetch()}>
-      <Stack gap="sm" data-testid="rule-settings" data-place={place.kind}>
-        <Text size="sm" c="dimmed">
-          {t(`rules.intro.${place.kind}`)}
-        </Text>
-        <Group gap="md" align="center" wrap="wrap">
-          <TextInput size="xs" w={260} placeholder={t("rules.search")} aria-label={t("rules.search")} value={search} onChange={(event) => { setSearch(event.currentTarget.value); }} />
-          {place.kind !== "project" && (
-            <Checkbox size="xs" label={t("rules.onlyDiffering", { number: differing })} checked={onlyDiffering} onChange={(event) => { setOnlyDiffering(event.currentTarget.checked); }} />
-          )}
-        </Group>
-        {shownSettings.length === 0 ? (
+    <QueryState isPending={settings.isPending} error={settings.error} hasData={data?.settings !== undefined} onRetry={() => void settings.refetch()}>
+      {data?.settings !== undefined && (
+        <Stack gap="sm" data-testid="rule-settings" data-place={place.kind} data-ended={data.ended}>
           <Text size="sm" c="dimmed">
-            {t(onlyDiffering && words === "" ? "rules.noneDiffer" : "rules.noMatch")}
+            {t(data.ended ? "rules.ended" : `rules.intro.${place.kind}`)}
           </Text>
-        ) : (
-          <Accordion multiple variant="separated" value={filtering ? [...groups] : open} onChange={setOpen}>
-            {groups.map((group) => {
-              const inGroup = shownSettings.filter((setting) => groupOf(setting.name) === group);
-              const changed = inGroup.filter((setting) => setting.differs).length;
-              return (
-                <Accordion.Item key={group} value={group}>
-                  <Accordion.Control>
-                    <Group gap="xs">
-                      <Text size="sm" fw={600}>
-                        {t(`rules.groups.${group}`)}
-                      </Text>
-                      <Text size="xs" c="dimmed">
-                        {t("rules.count", { number: inGroup.length })}
-                      </Text>
-                      {changed > 0 && (
-                        <Badge size="xs" variant="light" color="orange">
-                          {t("rules.differingCount", { number: changed })}
-                        </Badge>
-                      )}
-                    </Group>
-                  </Accordion.Control>
-                  <Accordion.Panel>
-                    <Stack gap={0}>
-                      {inGroup.map((setting) => (
-                        <Row key={setting.name} projectId={projectId} place={place} setting={setting} />
-                      ))}
-                    </Stack>
-                  </Accordion.Panel>
-                </Accordion.Item>
-              );
-            })}
-          </Accordion>
-        )}
-      </Stack>
+          {(search === undefined || place.kind !== "project") && (
+            <Group gap="md" align="center" wrap="wrap">
+              {search === undefined && <TextInput size="xs" w={260} placeholder={t("rules.search")} aria-label={t("rules.search")} value={typed} onChange={(event) => { setTyped(event.currentTarget.value); }} />}
+              {place.kind !== "project" && (
+                <Checkbox size="xs" label={t("rules.onlyDiffering", { number: data.settings.filter((setting) => setting.differs).length })} checked={onlyDiffering} onChange={(event) => { setOnlyDiffering(event.currentTarget.checked); }} />
+              )}
+            </Group>
+          )}
+          <SettingsList projectId={projectId} records={records} place={place} settings={data} search={search ?? found} onlyDiffering={onlyDiffering} />
+        </Stack>
+      )}
     </QueryState>
   );
 };

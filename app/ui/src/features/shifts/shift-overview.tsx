@@ -1,8 +1,7 @@
 import { scaledText, TYPE_SCALE } from "@core/theme";
 import type { ItemState, ShiftDetail, ShiftItem } from "@contracts/shifts";
-import { AGENT_ROLES, BRANCH_NAMED_BY, ITEM_STATES, SHIFT_STATES, SHIFT_WATCH } from "@contracts/shifts";
+import { AGENT_ROLES, BRANCH_NAMED_BY, ITEM_STATES, SHIFT_PLACES, SHIFT_STATES, SHIFT_WATCH } from "@contracts/shifts";
 import type { TimelineEvent, TimelineResponse } from "@contracts/timeline";
-import { Inlines } from "@shared/markdown/Blocks";
 import { parseInline, plainText } from "@shared/markdown/parse";
 import { classNames } from "@core/class-names";
 import { NAMESPACES } from "@core/constants";
@@ -13,7 +12,7 @@ import { modelColourOf, modelNameOf } from "@shared/models/models";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import surfaces from "@shared/ui/surfaces.module.css";
-import { IconBolt, IconCalendarTime, IconEye, IconEyeOff, IconGavel, IconGitBranch, IconUsers } from "@tabler/icons-react";
+import { IconArchive, IconBolt, IconCalendarTime, IconEye, IconEyeOff, IconGavel, IconGitBranch } from "@tabler/icons-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentsAtWork } from "./AgentsAtWork";
@@ -23,34 +22,32 @@ import type { Cast } from "./floor/cast";
 import { useWorkerName } from "./floor/FloorGlance";
 import type { FloorWorker } from "./floor/replay";
 import { crewOf, neverWorked, type ShiftPace, workersOf } from "./shift-insights";
+import { isDoneUnrecorded } from "@shared/shifts/standing";
 import { departuresOf, useDepartureWords } from "./floor/departures";
-import { byDay, MOMENT_MARKS } from "./moments";
+import { byDay, markOfMoment } from "./moments";
 import type { ShiftDecisions } from "./shift-decisions";
 import moments from "./moments.module.css";
 import classes from "./shift.module.css";
 import { InlineText } from "@shared/markdown/InlineText";
 
-/** The colour each state of an item is written in. */
+/** The colour each state of an item is shown in, by its name. */
 export const ITEM_COLOURS: Readonly<Record<ItemState, string>> = {
-  [ITEM_STATES.open]: "var(--mantine-color-gray-5)",
-  [ITEM_STATES.ticked]: "var(--mantine-color-teal-6)",
-  [ITEM_STATES.stopped]: "var(--mantine-color-orange-6)",
+  [ITEM_STATES.open]: "gray",
+  [ITEM_STATES.ticked]: "teal",
+  [ITEM_STATES.stopped]: "orange",
 };
 
 /** An open item that has started and is not done yet. */
-const WORKING_COLOUR = "var(--mantine-color-blue-6)";
+const WORKING_COLOUR = "blue";
 
 const PERCENT = 100;
 
-/** Who worked the shift, its time window and its decisions, in one line under its name. */
+/** When the shift ran, its branch, its watchman and its decisions, in one line under its name. */
 export const ShiftMeta = ({ shift, pace }: Readonly<{ shift: ShiftDetail; pace: ShiftPace }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const format = useFormat();
-  const crew = crewOf(shift);
   const host = (name: string) => tAgents(`hosts.${name}`, { defaultValue: name });
-  const coordinatorHosts = crew[0]?.hosts.map(host).join(", ") ?? "";
-  const agentHosts = [...new Set(crew.slice(1).flatMap((group) => group.hosts))].map(host).join(", ");
   const decisions = pace.decisionsParked;
   return (
     <Group gap="lg" c="dimmed">
@@ -58,17 +55,14 @@ export const ShiftMeta = ({ shift, pace }: Readonly<{ shift: ShiftDetail; pace: 
         <Group gap={6}>
           <IconCalendarTime size={14} />
           <Text size="sm">
-            {format.range(pace.startAt, pace.endAt)}
+            {shift.state === SHIFT_STATES.armed && shift.gone === undefined ? t("item.since", { time: format.dateTime(pace.startAt) }) : format.range(pace.startAt, pace.endAt)}
           </Text>
         </Group>
       )}
-      {coordinatorHosts !== "" && (
-        <Group gap={6}>
-          <IconUsers size={14} />
-          <Text size="sm">
-            {t("meta.crew", { coordinator: coordinatorHosts })}
-            {agentHosts !== "" && ` · ${t("meta.agents", { hosts: agentHosts })}`}
-          </Text>
+      {shift.place === SHIFT_PLACES.filed && (
+        <Group gap={6} data-testid="archived">
+          <IconArchive size={14} />
+          <Text size="sm">{shift.filedOn === null ? t("archived") : t("filed", { date: format.calendarDate(shift.filedOn) })}</Text>
         </Group>
       )}
       {shift.branch !== undefined && (
@@ -102,7 +96,7 @@ export const ShiftMeta = ({ shift, pace }: Readonly<{ shift: ShiftDetail; pace: 
   );
 };
 
-/** Everyone at work on the shift at this moment: how many in each role, then who each is and the item it holds. */
+/** Everyone at work on the shift at this moment: who each is and the item it holds, counted by role once they are several. */
 const WorkingNow = ({ shift, work, cast }: Readonly<{ shift: ShiftDetail; work: AtWork; cast: Cast }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const workerName = useWorkerName();
@@ -111,6 +105,15 @@ const WorkingNow = ({ shift, work, cast }: Readonly<{ shift: ShiftDetail; work: 
     const number = shift.items.find((item) => item.id === worker.itemId)?.number;
     return number === undefined ? workerName(worker) : t("floor.onItem", { who: workerName(worker), number });
   };
+  const [only, ...others] = work.agents;
+  // One agent is counted by its own line, and its model by the line under it.
+  if (only !== undefined && others.length === 0 && work.subagents === 0) {
+    return (
+      <Text size="sm" data-testid="agent-at-work">
+        {placeOf(only)}
+      </Text>
+    );
+  }
   return (
     <Stack gap={6}>
       <AgentsAtWork work={work} />
@@ -120,6 +123,11 @@ const WorkingNow = ({ shift, work, cast }: Readonly<{ shift: ShiftDetail; work: 
             {[placeOf(worker), agentName(worker, Number.MAX_SAFE_INTEGER)].filter((part) => part !== null).join(" · ")}
           </Text>
         ))}
+        {work.subagents > 0 && (
+          <Text component="li" size="xs" c="dimmed">
+            {t("atWork.itemUnknown")}
+          </Text>
+        )}
       </Stack>
     </Stack>
   );
@@ -136,9 +144,14 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
   const crew = workersOf(shift);
   const longest = Math.max(1, ...crew.map((group) => group.seconds));
   const took = neverWorked(shift) ? null : pace.tookSeconds;
+  const unrecorded = isDoneUnrecorded(shift) || shift.elsewhere !== undefined;
+  /** What stands where the time would, for a shift nobody worked. */
+  const unworked = t(unrecorded ? "hero.noTime" : "hero.notStarted");
   const sequential = pace.oneAfterAnotherSeconds;
-  const saving = took !== null && sequential !== null && sequential > took ? 1 - took / sequential : null;
+  // Two times that read the same have nothing to compare, whatever the seconds behind them say.
+  const saving = took !== null && sequential !== null && sequential > took && format.duration(sequential) !== format.duration(took) ? 1 - took / sequential : null;
   const roleSaid = shift.role === AGENT_ROLES.coordinator ? t("hero.coordinator") : workerName(shift);
+  const leftSaid = shift.open === 0 && shift.stopped === 0 ? t("hero.allDone") : t("hero.toGo", { count: shift.open });
   return (
     <div className={classes.hero}>
       {shift.parentId === null && (
@@ -150,17 +163,14 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
               roundCaps
               sections={total === 0 ? [] : [{ value: (done / total) * PERCENT, color: "teal" }]}
               label={
-                <Text ta="center" fw={700} fz="xl">
-                  {done}
+                <Text ta="center" fw={700} fz="lg" aria-label={t("hero.ticked", { ticked: done, total })}>
+                  <bdi dir="ltr">{`${format.number(done)}/${format.number(total)}`}</bdi>
                 </Text>
               }
             />
             <Stack gap={2}>
               <Text fz={scaledText(TYPE_SCALE.figure)} fw={600}>
-                {shift.open === 0 && shift.stopped === 0 ? t("hero.allDone") : t("hero.toGo", { count: shift.open })}
-              </Text>
-              <Text size="sm" c="dimmed">
-                {t("hero.ticked", { ticked: done, total })}
+                {total === 0 ? t("hero.noItems") : leftSaid}
               </Text>
               {/* The figure above already says how many are open; a stopped one needs its own word. */}
               {shift.stopped > 0 && (
@@ -174,9 +184,9 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
       )}
       <Section title={t("hero.time")}>
         <Text fz={scaledText(TYPE_SCALE.figure)} fw={600}>
-          {took === null && neverWorked(shift) ? t("hero.notStarted") : format.duration(took)}
+          {neverWorked(shift) ? unworked : format.duration(took)}
         </Text>
-        {took !== null && shift.state !== SHIFT_STATES.armed && (
+        {took !== null && shift.state === SHIFT_STATES.ended && (
           <Text size="sm" c="dimmed">
             {t("hero.startToFinish")}
           </Text>
@@ -211,14 +221,14 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
           {shift.role === AGENT_ROLES.coordinator && shift.state === SHIFT_STATES.armed && <WorkingNow shift={shift} work={work} cast={cast} />}
           {crew.length === 0 && shift.state !== SHIFT_STATES.armed && (
             <Text size="sm" c="dimmed">
-              {t("hero.noAgent")}
+              {t(unrecorded ? "hero.noAgentRecorded" : "hero.noAgent")}
             </Text>
           )}
           {crew.map((group) => (
             <div key={group.key} className={classes.agent} data-testid="crew-group">
               <Group gap={8} wrap="nowrap">
                 <span className={classes.swatch} style={{ background: group.colour }} />
-                <Text fw={600} truncate>
+                <Text fw={600} truncate dir="auto">
                   {group.name ?? t("modelNotRecorded")}
                 </Text>
                 <Text size="xs" c="dimmed" truncate>
@@ -261,6 +271,7 @@ const useChips = (shift: ShiftDetail, cast: Cast) => {
     label: [...(role === undefined ? [] : [role]), ...(model === null ? [] : [modelNameOf(model) ?? t("modelNotRecorded")]), tAgents(`hosts.${host}`, { defaultValue: host })].join(" · "),
     colour: modelColourOf(model ?? host),
   });
+  const alone = shift.agents.length === 0 && shift.items.every((item) => item.builder === null);
   return (item: ShiftItem, work: AtWork) => {
     const now = work.agents.map((worker) => ({
       key: worker.id,
@@ -273,8 +284,9 @@ const useChips = (shift: ShiftDetail, cast: Cast) => {
       return agent.models.map((model) => chip(`${agent.id}-${model.model}`, model.model, model.host, role));
     });
     if (worked.length > 0) return worked;
-    // One left to the Coordinator shows the Coordinator.
     if (item.state === ITEM_STATES.open && item.builder !== null) return [chip("planned", item.builder.model ?? null, item.builder.host)];
+    // One left to the Coordinator names it where others work too; alone, it would be on every card.
+    if (alone) return [];
     const own = shift.models.find((model) => crewOf(shift)[0]?.hosts.includes(model.host));
     return own === undefined ? [] : [chip("planned", own.model, own.host)];
   };
@@ -297,7 +309,8 @@ const ItemCard = ({ item, work, chips, seconds, since, handovers, onOpen }: Read
           {working ? t("item.working") : t(`item.${item.state}`)}
         </Text>
       </Group>
-      <Text size="sm" fw={500} lineClamp={2}>
+      {/* The receipt a card opens says the whole title; a card that opens nothing says it itself. */}
+      <Text size="sm" fw={500} {...(receiptId === null ? {} : { lineClamp: 2 })} dir="auto" className={surfaces.ownWords}>
         <InlineText text={item.title} />
       </Text>
       <Group gap={6} wrap="wrap">
@@ -317,7 +330,7 @@ const ItemCard = ({ item, work, chips, seconds, since, handovers, onOpen }: Read
       ))}
     </>
   );
-  const look = { className: classNames(classes.card, surfaces.solid), style: { "--state-colour": colour }, "data-testid": "shift-item" };
+  const look = { className: classNames(classes.card, surfaces.solid), style: { "--state-colour": `var(--mantine-color-${colour}-6)` }, "data-testid": "shift-item" };
   if (receiptId === null) {
     return (
       <Paper {...look} data-receipt="none">
@@ -335,11 +348,15 @@ const ItemCard = ({ item, work, chips, seconds, since, handovers, onOpen }: Read
   );
 };
 
+/** A shift's items in the order of its list, each as a card. */
 export const ItemCards = ({ shift, work, cast, timeline, pace, onOpen }: Readonly<{ shift: ShiftDetail; work: AtWork; cast: Cast; timeline: TimelineResponse | undefined; pace: ShiftPace; onOpen: (receiptId: string) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
   const words = useDepartureWords();
   const changes = useMemo(() => (timeline === undefined ? null : departuresOf(shift, timeline)), [shift, timeline]);
   const chipsOf = useChips(shift, cast);
-  const workOn = (item: ShiftItem): AtWork => ({ ...work, agents: work.agents.filter((worker) => worker.itemId === item.id) });
+  // No record says which item a subagent it does not name is for.
+  const workOn = (item: ShiftItem): AtWork => ({ ...work, agents: work.agents.filter((worker) => worker.itemId === item.id), subagents: 0 });
+  if (shift.items.length === 0) return <StateView state={{ kind: "empty", message: t("noItems") }} />;
   return (
     <div className={classes.cards}>
       {shift.items.map((item) => (
@@ -377,13 +394,13 @@ export const Moments = ({ shift, events, decisions, empty, onOpenDecision }: Rea
             <ol className={moments.list}>
               {ofDay.map((event) => {
                 const number = numberOf(event.itemId);
-                const mark = MOMENT_MARKS[event.kind];
+                const mark = markOfMoment(event);
                 const MarkIcon = mark.icon;
                 const about = [event.left === null ? null : t(`floor.left.${event.left}`), event.said, event.title].filter((part) => part !== null).join(" · ");
                 const decision = decisions.decisions.find((candidate) => candidate.id === event.decisionId);
                 const words = about === "" ? (decision?.title ?? "") : about;
                 return (
-                  <Box component="li" key={event.id} className={moments.moment} __vars={{ "--mark": `var(--mantine-color-${mark.colour}-6)`, "--mark-soft": `var(--mantine-color-${mark.colour}-light)` }} data-kind={event.kind}>
+                  <Box component="li" key={event.id} className={moments.moment} __vars={{ "--mark": `var(--mantine-color-${mark.colour}-6)`, "--mark-words": `var(--mantine-color-${mark.colour}-text)`, "--mark-soft": `var(--mantine-color-${mark.colour}-light)` }} data-kind={event.kind}>
                     <Text size="xs" c="dimmed" className={moments.time}>
                       {format.time(event.at)}
                     </Text>
@@ -407,14 +424,14 @@ export const Moments = ({ shift, events, decisions, empty, onOpenDecision }: Rea
                         )}
                       </Group>
                       {words !== "" && decision === undefined && (
-                        <Text size="sm" c="dimmed" lineClamp={2} title={plainText(parseInline(words))} className={moments.about}>
-                          <Inlines inline={parseInline(words)} />
+                        <Text size="sm" c="dimmed" lineClamp={2} dir="auto" title={plainText(parseInline(words))} className={classNames(surfaces.ownWords, moments.about)}>
+                          <InlineText text={words} />
                         </Text>
                       )}
                       {decision !== undefined && (
                         <UnstyledButton className={moments.opens} title={plainText(parseInline(words))} onClick={() => { onOpenDecision(decision); }}>
-                          <Text component="span" size="sm" lineClamp={2} className={moments.about}>
-                            <Inlines inline={parseInline(words)} />
+                          <Text component="span" size="sm" lineClamp={2} dir="auto" className={classNames(surfaces.ownWords, moments.about)}>
+                            <InlineText text={words} />
                           </Text>
                         </UnstyledButton>
                       )}

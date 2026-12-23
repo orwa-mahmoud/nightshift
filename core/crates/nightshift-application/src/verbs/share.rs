@@ -1,19 +1,27 @@
 //! `ns share`: what the project shares through Git and what stays the person's, and the one way
 //! Nightshift changes it. Each category of records is a set of layout keys; whether a path is
-//! shared is what Git's ignore rules make of it, asked of Git itself. A change rewrites only
-//! Nightshift's own block of `.nightshift/.gitignore`, keeps every line the person wrote, and
-//! checks the index again afterwards. Nothing here stages, untracks, commits, pushes or touches a
-//! remote. Shared rules, plans and catalogs that changed since the person accepted them are data
-//! until `--accept` records their revisions in the person's room.
+//! shared is what Git's ignore rules make of it, asked of Git itself, in the repository that holds
+//! the records: the project's, the records folder's own, or another one around it. A change
+//! rewrites only Nightshift's own block of that folder's `.gitignore`, keeps every line the person
+//! wrote, and checks the index again afterwards. Nothing here stages, untracks, commits, pushes or
+//! touches a remote. Shared rules, plans and catalogs that changed since the person accepted them
+//! are data until `--accept` records their revisions in the person's room. A record that names this
+//! computer, by a path of it or a conversation's id, is listed, and written without it only by
+//! `--clean`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
-use nightshift_domain::layout::{layout_version, RowKind};
+use nightshift_domain::fits::INSTRUCTION;
+use nightshift_domain::layout::{layout_version, shift_of, RowKind};
 use nightshift_domain::lifecycle::FileClass;
 use nightshift_domain::sharing::{self, Category, Choice, Choices, Sensitive, Target};
-use nightshift_infra::sharing::{self as git_sharing, Repo, Tree};
+use nightshift_infra::drafts;
+use nightshift_infra::paths::tidy;
+use nightshift_infra::shared_records::{self, Fixed, Holding};
+use nightshift_infra::sharing::{self as git_sharing, OwnCommits, Repo, Tree};
+use nightshift_infra::shifts::Brought;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 use serde_json::{json, Value};
@@ -21,6 +29,8 @@ use serde_json::{json, Value};
 const USAGE: &str = include_str!("../../usage/share.txt");
 /// The name a probe gives one instance of a `*` segment, for a key with no instance on disk yet.
 const PROBE: &str = "_";
+/// The layout key of the folder that holds the filed shifts.
+const ARCHIVE: &str = "archive";
 
 fn fail(message: &str, code: u8) -> u8 {
     eprintln!("share: {message}");
@@ -44,14 +54,13 @@ impl Project {
     pub fn open(project: &Path) -> Result<Self, String> {
         let host = nightshift_infra::paths::resolved(project)
             .map_err(|e| format!("cannot cd to {}: {e}", project.display()))?;
-        let workspace = workspace_root(&host).map_err(|_| {
-            "invalid .nightshift-link — Nightshift will not guess a workspace".to_owned()
-        })?;
+        let workspace = workspace_root(&host).map_err(|e| e.to_string())?;
         let site = Site::open(&workspace, None).map_err(|e| e.to_string())?;
         if !site.state().root().is_dir() {
             return Err(format!(
-                "{} has no .nightshift/ folder; run Setup first",
-                workspace.display()
+                "{} has no {}/ folder; run Setup first",
+                workspace.display(),
+                site.records_name()
             ));
         }
         let repo = Repo::of(&workspace);
@@ -81,6 +90,21 @@ impl Project {
         Some((path.trim_end_matches('/').to_owned(), dir))
     }
 
+    /// What `targets` mean to share: a named path as it is, a pattern as the paths it names on disk.
+    fn wanted_by(&self, targets: &[Target]) -> Vec<String> {
+        targets
+            .iter()
+            .filter(|t| t.choice == Choice::Shared)
+            .flat_map(|t| {
+                if t.literal {
+                    vec![t.path.clone()]
+                } else {
+                    self.instances(&t.path)
+                }
+            })
+            .collect()
+    }
+
     /// Every path on disk `pattern` names, a `*` matching one visible name.
     fn instances(&self, pattern: &str) -> Vec<String> {
         let want: Vec<&str> = pattern.split('/').collect();
@@ -103,6 +127,11 @@ impl Project {
             .collect()
     }
 
+    /// A path the person typed, from the records folder.
+    fn typed(&self, named: &str) -> Result<String, String> {
+        sharing::inside_path(self.site.below_records(named), &self.site.records_name())
+    }
+
     fn is_dir(&self, rel: &str) -> bool {
         self.tree.dirs.iter().any(|d| d == rel)
     }
@@ -120,9 +149,13 @@ impl Project {
     /// Why the state file `rel` should not leave the person's machine.
     fn sensitive(&self, rel: &str) -> Option<Sensitive> {
         let name = rel.rsplit('/').next().unwrap_or(rel);
-        sharing::by_name(name).or_else(|| {
+        let by_key = || {
             let key = self.key_of(rel)?;
             sharing::by_key(&key, self.classes.get(&key)?.lifecycle)
+        };
+        sharing::by_name(name).or_else(by_key).or_else(|| {
+            let (archive, _) = self.pattern(ARCHIVE)?;
+            sharing::is_filed_private(&archive, rel).then_some(Sensitive::Runtime)
         })
     }
 
@@ -133,13 +166,18 @@ impl Project {
         Ok((text, sharing::recorded(&block), block))
     }
 
-    /// The targets `choices` covers, in the order the block carries them out: categories first,
-    /// then the paths the person named, shallowest first.
+    /// The targets `choices` covers, in the order the block carries them out: categories first, then
+    /// the raw data a shared archive keeps personal, then the paths the person named, shallowest
+    /// first.
     fn targets(&self, choices: &Choices) -> Vec<Target> {
         let mut out = Vec::new();
+        let mut raw = Vec::new();
         for (category, choice) in &choices.categories {
             for key in category.keys() {
                 if let Some((path, dir)) = self.pattern(key) {
+                    if *key == ARCHIVE && *choice == Choice::Shared {
+                        raw.extend(sharing::filed_private(&path));
+                    }
                     out.push(Target {
                         path,
                         dir,
@@ -149,6 +187,7 @@ impl Project {
                 }
             }
         }
+        out.append(&mut raw);
         let mut named: Vec<(&String, &Choice)> = choices.paths.iter().collect();
         named.sort_by_key(|(p, _)| (p.split('/').count(), (*p).clone()));
         for (path, choice) in named {
@@ -198,10 +237,9 @@ impl Project {
     }
 
     fn strip(&self, from_top: &BTreeSet<String>) -> BTreeSet<String> {
-        let prefix = format!("{}/", self.repo.state_rel);
         from_top
             .iter()
-            .filter_map(|p| p.strip_prefix(&prefix).map(str::to_owned))
+            .filter_map(|p| self.repo.in_state(p).map(str::to_owned))
             .collect()
     }
 
@@ -214,12 +252,28 @@ impl Project {
 
     /// The state paths Git would ignore were the ignore file `text`.
     fn ignored_with(&self, text: &str) -> Result<BTreeSet<String>, String> {
-        let (paths, dirs) = self.every_path();
-        Ok(self.strip(&git_sharing::ignored_with(&self.repo, text, &paths, &dirs)?))
+        self.ignored_in(&self.repo, text)
     }
 
-    /// The block that carries out `choices` over the person's own lines in `text`.
-    fn block(&self, text: &str, choices: &Choices) -> Result<Vec<String>, String> {
+    /// As [`ignored_with`](Self::ignored_with), under the rules of `repo`.
+    fn ignored_in(&self, repo: &Repo, text: &str) -> Result<BTreeSet<String>, String> {
+        let (paths, dirs) = self.every_path();
+        Ok(self.strip(&git_sharing::ignored_with(repo, text, &paths, &dirs)?))
+    }
+
+    /// Whether Git sees every record of `category`, those that are not there yet included.
+    fn sees(&self, category: Category, ignored: &BTreeSet<String>) -> bool {
+        category
+            .keys()
+            .iter()
+            .filter_map(|key| self.pattern(key))
+            .flat_map(|(pattern, _)| self.probes(&pattern))
+            .all(|rel| !hidden(ignored, &rel))
+    }
+
+    /// The block that carries out `choices` over the person's own lines in `text`, under the rules
+    /// of `repo`.
+    fn block(&self, repo: &Repo, text: &str, choices: &Choices) -> Result<Vec<String>, String> {
         let targets = self.targets(choices);
         let (person, _) = sharing::split(text);
         let person = person.join("\n");
@@ -239,9 +293,7 @@ impl Project {
             .flatten()
             .map(|p| self.repo.from_top(p))
             .collect();
-        let closed = self.strip(&git_sharing::ignored_with(
-            &self.repo, &person, &asked, &asked,
-        )?);
+        let closed = self.strip(&git_sharing::ignored_with(repo, &person, &asked, &asked)?);
         let is_closed = |folder: &str| {
             probes
                 .get(folder)
@@ -285,58 +337,56 @@ fn choice_word(shared: bool) -> &'static str {
     }
 }
 
-/// A path lexically resolved: `.` dropped, `..` taken back.
-fn tidy(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for part in path.components() {
-        match part {
-            Component::ParentDir => {
-                out.pop();
-            }
-            Component::CurDir => {}
-            other => out.push(other),
-        }
-    }
-    out
-}
-
 /// One link a shared record holds, resolved.
 enum Resolved {
     Outside,
     Missing,
-    /// A path inside the workspace, named from the repository's top.
-    Inside(String),
+    /// A record, named from the state folder.
+    Record(String),
+    /// Another file of the workspace, named from the top of the repository the workspace is in.
+    Beside(String),
 }
 
-fn resolve_link(p: &Project, record: &str, target: &str) -> Resolved {
+/// `path` as Git spells it.
+fn slashed(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
+/// What the link `target` of `record` names; `around` is the repository the workspace is in. A
+/// record is one of the project's wherever the project keeps its records.
+fn resolve_link(p: &Project, around: &Repo, record: &str, target: &str) -> Resolved {
     let workspace = nightshift_infra::paths::resolved(p.site.workspace())
         .unwrap_or_else(|_| p.site.workspace().to_path_buf());
-    let state = workspace.join(nightshift_domain::layout::STATE_FOLDER);
+    let state = p.site.state().root();
     let from = state.join(record);
-    let base = from.parent().unwrap_or(&state);
+    let base = from.parent().unwrap_or(state);
     let candidates = if nightshift_domain::path_text::is_absolute(target) {
         vec![tidy(Path::new(target))]
     } else {
-        vec![tidy(&base.join(target)), tidy(&workspace.join(target))]
+        vec![tidy(&base.join(target)), tidy(&p.site.stored_path(target))]
     };
-    if candidates.iter().all(|c| !c.starts_with(&workspace)) {
+    let inside = |path: &Path| path.starts_with(&workspace) || path.starts_with(state);
+    if candidates.iter().all(|c| !inside(c)) {
         return Resolved::Outside;
     }
     let Some(found) = candidates
         .iter()
-        .find(|c| c.starts_with(&workspace) && fs::symlink_metadata(c).is_ok())
+        .find(|c| inside(c) && fs::symlink_metadata(c).is_ok())
     else {
-        return if candidates[0].starts_with(&workspace) {
+        return if inside(&candidates[0]) {
             Resolved::Missing
         } else {
             Resolved::Outside
         };
     };
-    let top = &p.repo.top;
-    Resolved::Inside(found.strip_prefix(top).map_or_else(
-        |_| found.display().to_string(),
-        |r| r.to_string_lossy().replace('\\', "/"),
-    ))
+    if let Ok(rel) = found.strip_prefix(state) {
+        return Resolved::Record(slashed(rel));
+    }
+    Resolved::Beside(
+        found
+            .strip_prefix(&around.top)
+            .map_or_else(|_| found.display().to_string(), slashed),
+    )
 }
 
 /// One category's sharing as it stands: every path its patterns reach, each path the person
@@ -349,7 +399,6 @@ fn category_state(
     (tracked, ignored): (&BTreeSet<String>, &BTreeSet<String>),
 ) -> Value {
     let mut paths: Vec<Value> = Vec::new();
-    let mut all_shared = true;
     let mut patterns = Vec::new();
     for key in category.keys() {
         let Some((pattern, _)) = p.pattern(key) else {
@@ -357,7 +406,6 @@ fn category_state(
         };
         for rel in p.probes(&pattern) {
             let shared = !hidden(ignored, &rel);
-            all_shared &= shared;
             if !rel.split('/').any(|s| s == PROBE) {
                 paths.push(json!({
                     "path": rel, "key": key, "choice": choice_word(shared),
@@ -381,7 +429,7 @@ fn category_state(
     let choice = choices
         .categories
         .get(&category)
-        .map_or_else(|| choice_word(all_shared), |c| c.word());
+        .map_or_else(|| choice_word(p.sees(category, ignored)), |c| c.word());
     json!({ "category": category.word(), "choice": choice, "paths": paths })
 }
 
@@ -419,8 +467,22 @@ pub(super) fn state(p: &Project) -> Result<Value, String> {
         "unfollowable": unfollowable,
         "reconstructable": reconstructable,
         "sensitive": sensitive,
+        "naming": naming(&shared_records::holding(&p.site, visible)?),
         "pulled": pulled(p, &tracked)?,
     }))
+}
+
+/// The records that name this computer, as the contract's `NamingRecord`s.
+fn naming(files: &[Holding]) -> Vec<Value> {
+    files
+        .iter()
+        .map(|f| {
+            json!({
+                "path": f.path, "paths": f.paths, "conversations": f.conversations,
+                "fixed": f.fixed.map(Fixed::word),
+            })
+        })
+        .collect()
 }
 
 /// The links in the shared Markdown records others cannot follow, and the records whose every
@@ -430,6 +492,7 @@ fn links(
     visible: &[&String],
     ignored: &BTreeSet<String>,
 ) -> Result<(Vec<Value>, Vec<String>), String> {
+    let around = Repo::around(p.site.workspace());
     let mut found: Vec<(String, String, Resolved)> = Vec::new();
     let mut records = Vec::new();
     for rel in visible.iter().filter(|f| {
@@ -442,22 +505,21 @@ fn links(
             .map_err(|e| format!("{} cannot be read: {e}", path.display()))?;
         records.push((*rel).clone());
         for target in sharing::links(&text) {
-            let resolved = resolve_link(p, rel, &target);
+            let resolved = resolve_link(p, &around, rel, &target);
             found.push(((*rel).clone(), target, resolved));
         }
     }
-    let state_prefix = format!("{}/", p.repo.state_rel);
-    let outside_state: Vec<String> = found
+    let beside: Vec<String> = found
         .iter()
         .filter_map(|(_, _, r)| match r {
-            Resolved::Inside(t) if !t.starts_with(&state_prefix) => Some(t.clone()),
+            Resolved::Beside(t) => Some(t.clone()),
             _ => None,
         })
         .collect();
-    let ignored_outside = if p.repo.online {
-        git_sharing::ignored_now(&p.repo, &outside_state)?
+    let ignored_beside = if around.online {
+        git_sharing::ignored_now(&around, &beside)?
     } else {
-        outside_state.iter().cloned().collect()
+        beside.iter().cloned().collect()
     };
     let mut unfollowable = Vec::new();
     let mut broken: BTreeSet<String> = BTreeSet::new();
@@ -465,12 +527,8 @@ fn links(
         let why = match resolved {
             Resolved::Outside => Some("outside"),
             Resolved::Missing => Some("missing"),
-            Resolved::Inside(t) => {
-                let personal = t
-                    .strip_prefix(&state_prefix)
-                    .map_or_else(|| ignored_outside.contains(&t), |rel| hidden(ignored, rel));
-                personal.then_some("personal")
-            }
+            Resolved::Record(rel) => hidden(ignored, &rel).then_some("personal"),
+            Resolved::Beside(t) => ignored_beside.contains(&t).then_some("personal"),
         };
         if let Some(why) = why {
             broken.insert(from.clone());
@@ -484,30 +542,55 @@ fn links(
     Ok((unfollowable, reconstructable))
 }
 
-/// The shared rules, plans and catalogs whose content differs from the revision the person last
-/// accepted, recorded in their room.
+/// The shared rules, plans and catalogs that hold something from others the person has not accepted:
+/// their content differs from the revision recorded in the person's room, and not by what was
+/// written on this computer alone.
 fn pulled(p: &Project, tracked: &BTreeSet<String>) -> Result<Vec<Value>, String> {
     let accepted = match nightshift_infra::room::folder(p.site.workspace()) {
         Some(room) => nightshift_infra::room::accepted(&room)?,
         None => BTreeMap::new(),
     };
+    let changed: Vec<_> = instructions(p, tracked)?
+        .into_iter()
+        .filter(|(rel, _, revision)| accepted.get(rel) != Some(revision))
+        .collect();
+    if changed.is_empty() {
+        return Ok(Vec::new());
+    }
+    let own = OwnCommits::of(&p.repo)?;
     let mut out = Vec::new();
-    for (rel, category, revision) in instructions(p, tracked)? {
+    for (rel, category, revision) in changed {
         let before = accepted.get(&rel);
-        if before != Some(&revision) {
+        let known = |text: &[u8]| before == Some(&sharing::revision(text));
+        if !own.wrote(&p.repo, &rel, known)? {
             out.push(json!({ "path": rel, "category": category.word(), "revision": revision, "accepted": before }));
         }
     }
     Ok(out)
 }
 
-/// Every tracked file of a category that instructs a shift, with its category and revision now.
+/// Whether a shift of this clone could ever follow the tracked file `rel`: not a plan's identity,
+/// and nothing of a shift another clone started, which goes on only there.
+fn is_followed(p: &Project, brought: &Brought, rel: &str) -> bool {
+    let is = |key: &str| {
+        p.pattern(key)
+            .is_some_and(|(pat, _)| sharing::covers(&pat, rel))
+    };
+    !is("plan-identity")
+        && !is("shift-identity")
+        && !shift_of(rel).is_some_and(|name| brought.has(&p.site, name))
+}
+
+/// Every tracked file of a category that instructs a shift of this clone, with its category and
+/// revision now. The drafting table is one once somebody typed in it; else it only lists the drafts.
 fn instructions(
     p: &Project,
     tracked: &BTreeSet<String>,
 ) -> Result<Vec<(String, Category, String)>, String> {
+    let brought = Brought::to(&p.site)?;
+    let table = p.site.path("drafting-table");
     let mut out = Vec::new();
-    for rel in tracked {
+    for rel in tracked.iter().filter(|rel| is_followed(p, &brought, rel)) {
         let Some(category) = Category::ALL
             .into_iter()
             .filter(|c| c.instructs())
@@ -526,6 +609,9 @@ fn instructions(
         }
         let bytes =
             fs::read(&path).map_err(|e| format!("{} cannot be read: {e}", path.display()))?;
+        if table.as_ref() == Some(&path) && !drafts::has_typed(&String::from_utf8_lossy(&bytes)) {
+            continue;
+        }
         out.push((rel.clone(), category, sharing::revision(&bytes)));
     }
     Ok(out)
@@ -565,39 +651,76 @@ pub(super) fn accept(p: &Project, named: &[String]) -> Result<Value, String> {
     let wanted: Vec<String> = if named.is_empty() {
         now.keys().cloned().collect()
     } else {
-        named
-            .iter()
-            .map(|n| sharing::inside_path(n))
-            .collect::<Result<_, _>>()?
+        named.iter().map(|n| p.typed(n)).collect::<Result<_, _>>()?
     };
     for rel in wanted {
         let rev = now
             .get(&rel)
-            .ok_or_else(|| format!("{rel} is not a shared rule, plan or catalog Git tracks"))?;
+            .ok_or_else(|| INSTRUCTION.refusal(&rel, now.keys()))?;
         accepted.insert(rel, rev.clone());
     }
     nightshift_infra::room::record_accepted(&room, &accepted)?;
     state(p)
 }
 
+/// The first rules of a records folder, over what its ignore file says already: everything is private
+/// but the kinds of record Git sees now, which `choices` then share.
+fn first_rules(p: &Project, own: &str, seen: &BTreeSet<String>, choices: &mut Choices) -> String {
+    for category in Category::ALL.into_iter().filter(|c| p.sees(*c, seen)) {
+        choices.categories.entry(category).or_insert(Choice::Shared);
+    }
+    let gap = if own.is_empty() { "" } else { "\n" };
+    format!("{}{gap}{own}", sharing::PRIVATE)
+}
+
+/// Writes the records' ignore rules, and what sharing needs besides; the tracked records those rules
+/// keep out.
+fn write_rules(p: &Project, ignore: &str, shares: bool) -> Result<Vec<String>, String> {
+    let records = p.site.state().root();
+    if p.repo.backup {
+        return Err(format!(
+            "{} keeps a repository of its own with no remote, a private backup the project's Git cannot see into; nothing was changed",
+            records.display()
+        ));
+    }
+    git_sharing::write_ignore(records, ignore)?;
+    if shares {
+        git_sharing::write_merges(records)?;
+        git_sharing::shown_again(&p.repo)?;
+    }
+    Ok(git_sharing::tracked_ignored(&p.repo)?.into_iter().collect())
+}
+
 /// What setting `asked` would do, or did with `apply`, as the contract's `SharingChangeAnswer`.
 ///
 /// # Errors
-/// A target or choice that does not read, a state folder that keeps its own repository, or Git or
-/// the ignore file that cannot be read or written.
+/// A target or choice that does not read, a state folder that keeps a private backup, or Git or the
+/// ignore file that cannot be read or written.
 pub(super) fn change(
     p: &Project,
     asked: &[(String, String)],
     apply: bool,
 ) -> Result<Value, String> {
-    let (text, mut choices, before_block) = p.choices()?;
-    for (target, choice) in asked {
-        choices.set(target, choice)?;
-    }
-    let after_block = p.block(&text, &choices)?;
-    let after_text = sharing::with_block(&text, &after_block);
+    let (mut text, mut choices, before_block) = p.choices()?;
     let before = p.ignored_now()?;
-    let after = p.ignored_with(&after_text)?;
+    let first = !p.repo.has_rules() || git_sharing::is_open(&p.repo)?;
+    if first {
+        text = first_rules(p, &text, &before, &mut choices);
+    }
+    let records = p.site.records_name();
+    for (target, choice) in asked {
+        choices.set(p.site.below_records(target), choice, &records)?;
+    }
+    let targets = p.targets(&choices);
+    let shares = targets.iter().any(|t| t.choice == Choice::Shared);
+    let repo = if shares {
+        p.repo.opened()
+    } else {
+        p.repo.clone()
+    };
+    let after_block = p.block(&repo, &text, &choices)?;
+    let after_text = sharing::with_block(&text, &after_block);
+    let after = p.ignored_in(&repo, &after_text)?;
     let tracked = git_sharing::tracked(&p.repo)?;
     let files = &p.tree.files;
     let sharing_now: Vec<&String> = files
@@ -613,38 +736,27 @@ pub(super) fn change(
         .copied()
         .filter(|f| tracked.contains(*f))
         .collect();
-    let sensitive: Vec<Value> = files
+    let seen: Vec<&String> = files.iter().filter(|f| !hidden(&after, f)).collect();
+    let sensitive: Vec<Value> = seen
         .iter()
-        .filter(|f| !hidden(&after, f))
         .filter_map(|f| {
             p.sensitive(f)
                 .map(|k| json!({ "path": f, "kind": k.word() }))
         })
         .collect();
-    let unshareable: Vec<String> = p
-        .targets(&choices)
-        .iter()
-        .filter(|t| t.choice == Choice::Shared)
-        .flat_map(|t| {
-            if t.literal {
-                vec![t.path.clone()]
-            } else {
-                p.instances(&t.path)
-            }
-        })
-        .filter(|rel| hidden(&after, rel))
-        .collect();
-    let mut unexpected: Vec<String> = Vec::new();
-    if apply {
-        if p.repo.nested() {
-            return Err(format!(
-                "{} keeps a repository of its own, so the project's Git cannot see into it; nothing was changed",
-                p.site.state().root().display()
-            ));
-        }
-        git_sharing::write_ignore(p.site.state().root(), &after_text)?;
-        unexpected = git_sharing::tracked_ignored(&p.repo)?.into_iter().collect();
-    }
+    let mut unshareable = p.wanted_by(&targets);
+    unshareable.retain(|rel| hidden(&after, rel));
+    let left_out = if unshareable.is_empty() {
+        None
+    } else {
+        git_sharing::left_out_by(&p.repo)?
+    };
+    let named = shared_records::holding(&p.site, seen)?;
+    let unexpected = if apply {
+        write_rules(p, &after_text, shares)?
+    } else {
+        Vec::new()
+    };
     Ok(json!({
         "managedBefore": before_block,
         "managedAfter": after_block,
@@ -653,9 +765,83 @@ pub(super) fn change(
         "stillTracked": still_tracked,
         "unexpected": unexpected,
         "unshareable": unshareable,
+        "leftOutBy": left_out.map(|by| json!({ "file": by.file, "line": by.line })),
         "sensitive": sensitive,
+        "naming": naming(&named),
         "applied": apply,
     }))
+}
+
+/// What writing the records `asked` names (files, or folders for all they hold) without this
+/// computer's paths and conversation ids would do, or did with `apply`, as the contract's
+/// `CleaningAnswer`. A record of a named folder that is not to be written again is left.
+///
+/// # Errors
+/// A path named that is not a record, or one that is not to be written again; or a record that
+/// cannot be read or written.
+pub(super) fn clean(p: &Project, asked: &[String], apply: bool) -> Result<Value, String> {
+    let mut files: BTreeSet<&String> = BTreeSet::new();
+    let mut alone: BTreeSet<String> = BTreeSet::new();
+    for raw in asked {
+        let rel = p.typed(raw)?;
+        let below = format!("{rel}/");
+        let found = p
+            .tree
+            .files
+            .iter()
+            .filter(|f| **f == rel || f.starts_with(&below));
+        let before = files.len();
+        files.extend(found);
+        if files.len() == before && !p.tree.files.contains(&rel) && !p.is_dir(&rel) {
+            return Err(format!(
+                "{rel} is not a file or folder in {}/",
+                p.site.records_name()
+            ));
+        }
+        alone.insert(rel);
+    }
+    let (left, cleaning): (Vec<Holding>, Vec<Holding>) = shared_records::holding(&p.site, files)?
+        .into_iter()
+        .partition(|f| f.fixed.is_some() && !alone.contains(&f.path));
+    shared_records::check(&cleaning)?;
+    if apply {
+        let accepted = own_instructions(p)?;
+        shared_records::clean(&p.site, &cleaning)?;
+        keep_accepted(p, accepted)?;
+    }
+    Ok(json!({ "cleaning": naming(&cleaning), "left": naming(&left), "applied": apply }))
+}
+
+/// The shared instructions that stand at the revision the person accepted, and their room.
+fn own_instructions(p: &Project) -> Result<Option<(PathBuf, Vec<String>)>, String> {
+    let Some(room) = nightshift_infra::room::folder(p.site.workspace()) else {
+        return Ok(None);
+    };
+    let accepted = nightshift_infra::room::accepted(&room)?;
+    let own = instructions(p, &git_sharing::tracked(&p.repo)?)?
+        .into_iter()
+        .filter(|(rel, _, revision)| accepted.get(rel) == Some(revision))
+        .map(|(rel, _, _)| rel)
+        .collect();
+    Ok(Some((room, own)))
+}
+
+/// Keep the person's acceptance of the instructions in `own`, which only they cleaned since.
+fn keep_accepted(p: &Project, own: Option<(PathBuf, Vec<String>)>) -> Result<(), String> {
+    let Some((room, own)) = own else {
+        return Ok(());
+    };
+    let mut accepted = nightshift_infra::room::accepted(&room)?;
+    let before = accepted.clone();
+    for (rel, _, revision) in instructions(p, &git_sharing::tracked(&p.repo)?)? {
+        if own.contains(&rel) {
+            accepted.insert(rel, revision);
+        }
+    }
+    if accepted == before {
+        return Ok(());
+    }
+    nightshift_infra::room::record_accepted(&room, &accepted)
 }
 
 /// The lines `ns share` prints for a state.
@@ -697,6 +883,7 @@ fn print_state(v: &Value) {
     for x in list("sensitive") {
         println!("sensitive {} {}", s(&x["kind"]), s(&x["path"]));
     }
+    print_naming("names", &v["naming"]);
     for x in list("pulled") {
         let was = x["accepted"].as_str().unwrap_or("never");
         println!(
@@ -707,7 +894,43 @@ fn print_state(v: &Value) {
     }
 }
 
-fn print_change(v: &Value) {
+/// One line for each record that names this computer: what it names, and why it is not one
+/// `--clean` writes again.
+fn print_naming(word: &str, records: &Value) {
+    for x in records.as_array().into_iter().flatten() {
+        let mut what = Vec::new();
+        if x["paths"] == true {
+            what.push("a path".to_owned());
+        }
+        match x["conversations"].as_u64().unwrap_or_default() {
+            0 => {}
+            1 => what.push("1 conversation".to_owned()),
+            n => what.push(format!("{n} conversations")),
+        }
+        let fixed = x["fixed"]
+            .as_str()
+            .map_or_default(|why| format!(" ({why}, never cleaned)"));
+        println!(
+            "{word} {}: {}{fixed}",
+            x["path"].as_str().unwrap_or_default(),
+            what.join(" and ")
+        );
+    }
+}
+
+fn print_clean(v: &Value) {
+    let applied = v["applied"] == true;
+    print_naming(if applied { "cleaned" } else { "cleans" }, &v["cleaning"]);
+    print_naming("leaves", &v["left"]);
+    if applied {
+        println!("applied paths and conversation ids of this computer were written out of these records; nothing was staged");
+    } else {
+        println!("preview nothing was changed: --apply writes these records");
+    }
+}
+
+/// The lines `ns share --set` prints for a change of the block in `ignore_file`.
+fn print_change(v: &Value, ignore_file: &str) {
     let list = |field: &str| -> Vec<String> {
         v[field]
             .as_array()
@@ -740,13 +963,18 @@ fn print_change(v: &Value) {
             x["path"].as_str().unwrap_or_default()
         );
     }
+    if let (Some(file), Some(line)) = (
+        v["leftOutBy"]["file"].as_str(),
+        v["leftOutBy"]["line"].as_str(),
+    ) {
+        println!("explain the line {line} in {file} leaves the whole records folder out of Git: once your choice is applied, take that line out to share these");
+    }
+    print_naming("names", &v["naming"]);
     if !list("stillTracked").is_empty() || !list("unexpected").is_empty() {
         println!("explain ignoring a tracked file does not withdraw it: Git keeps the copies already committed, and the file stays tracked until you untrack it yourself");
     }
     if v["applied"] == true {
-        println!(
-            "applied .nightshift/.gitignore: only Nightshift's block changed; nothing was staged"
-        );
+        println!("applied {ignore_file}: only Nightshift's own lines changed; nothing was staged");
     } else {
         println!("preview nothing was changed: --apply writes Nightshift's block");
     }
@@ -759,7 +987,33 @@ struct Asked {
     json: bool,
     set: Vec<(String, String)>,
     apply: bool,
-    accept: Option<Vec<String>>,
+    /// The paths `--accept` or `--clean` names, and which of them was asked.
+    paths: Option<(PathsVerb, Vec<String>)>,
+}
+
+impl Asked {
+    /// Why what was asked does not go together, when it does not.
+    fn conflict(&self) -> Option<&'static str> {
+        match &self.paths {
+            Some((PathsVerb::Accept, _)) if !self.set.is_empty() || self.apply => {
+                Some("--accept takes no --set or --apply")
+            }
+            Some((PathsVerb::Clean, _)) if !self.set.is_empty() => Some("--clean takes no --set"),
+            Some((PathsVerb::Clean, paths)) if paths.is_empty() => {
+                Some("--clean needs the files or folders to clean")
+            }
+            None if self.apply && self.set.is_empty() => {
+                Some("--apply needs a --set or a --clean to carry out")
+            }
+            _ => None,
+        }
+    }
+}
+
+/// The two requests that take paths.
+enum PathsVerb {
+    Accept,
+    Clean,
 }
 
 fn parse(args: &[String]) -> Result<Asked, u8> {
@@ -777,7 +1031,17 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
             }
             "--json" => asked.json = true,
             "--apply" => asked.apply = true,
-            "--accept" => asked.accept = Some(Vec::new()),
+            "--accept" | "--clean" => {
+                if asked.paths.is_some() {
+                    return Err(fail("--accept and --clean are asked one at a time", 2));
+                }
+                let verb = if a == "--clean" {
+                    PathsVerb::Clean
+                } else {
+                    PathsVerb::Accept
+                };
+                asked.paths = Some((verb, Vec::new()));
+            }
             "--set" => {
                 let Some((target, choice)) = args.get(i + 1).and_then(|v| v.split_once('=')) else {
                     return Err(fail(
@@ -789,29 +1053,44 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
                 i += 1;
             }
             "-h" | "--help" => {
-                print!("{USAGE}");
+                print!("{}", super::help(USAGE));
                 return Err(2);
             }
             other if other.starts_with('-') => {
                 return Err(fail(&format!("unknown argument: {other}"), 2))
             }
-            path => match asked.accept.as_mut() {
-                Some(paths) => paths.push(path.to_owned()),
+            path => match asked.paths.as_mut() {
+                Some((_, paths)) => paths.push(path.to_owned()),
                 None => return Err(fail(&format!("unknown argument: {path}"), 2)),
             },
         }
         i += 1;
     }
-    if asked.accept.is_some() && (!asked.set.is_empty() || asked.apply) {
-        return Err(fail("--accept takes no --set or --apply", 2));
+    match asked.conflict() {
+        Some(why) => Err(fail(why, 2)),
+        None => Ok(asked),
     }
-    if asked.apply && asked.set.is_empty() {
-        return Err(fail("--apply needs a --set to carry out", 2));
-    }
-    Ok(asked)
 }
 
-/// `ns share [--project DIR] [--json] [--set <target>=<choice>]... [--apply] | --accept [PATH]...`.
+/// Says of each path `set` names that the records folder holds nothing there: the choice waits for
+/// it, and a category written wrong reads as such a path.
+fn note_absent(p: &Project, set: &[(String, String)]) {
+    for (target, _) in set.iter().filter(|(t, _)| Category::parse(t).is_none()) {
+        let Ok(rel) = p.typed(target) else {
+            continue;
+        };
+        if !p.tree.files.contains(&rel) && !p.is_dir(&rel) {
+            super::note(&format!(
+                "{}/ has no {rel} yet, so the choice waits for it; categories: {}",
+                p.site.records_name(),
+                Category::ALL.map(Category::word).join(", ")
+            ));
+        }
+    }
+}
+
+/// `ns share [--project DIR] [--json] [--set <target>=<choice>]... [--apply] | --accept [PATH]... |
+/// --clean PATH... [--apply]`.
 /// Exit: 0 done · 1 refused · 2 usage.
 pub fn run(args: &[String]) -> u8 {
     let asked = match parse(args) {
@@ -823,18 +1102,27 @@ pub fn run(args: &[String]) -> u8 {
         Ok(p) => p,
         Err(e) => return fail(&e, 1),
     };
-    let (answer, is_change) = if let Some(named) = &asked.accept {
-        (accept(&p, named), false)
-    } else if asked.set.is_empty() {
-        (state(&p), false)
-    } else {
-        (change(&p, &asked.set, asked.apply), true)
+    let answer = match &asked.paths {
+        Some((PathsVerb::Accept, named)) => accept(&p, named),
+        Some((PathsVerb::Clean, named)) => clean(&p, named, asked.apply),
+        None if asked.set.is_empty() => state(&p),
+        None => {
+            note_absent(&p, &asked.set);
+            change(&p, &asked.set, asked.apply)
+        }
     };
-    match answer {
-        Ok(v) if asked.json => println!("{v}"),
-        Ok(v) if is_change => print_change(&v),
-        Ok(v) => print_state(&v),
+    let v = match answer {
+        Ok(v) => v,
         Err(e) => return fail(&e, 1),
+    };
+    match &asked.paths {
+        _ if asked.json => println!("{v}"),
+        Some((PathsVerb::Clean, _)) => print_clean(&v),
+        None if !asked.set.is_empty() => {
+            let ignore_file = p.site.state().root().join(git_sharing::IGNORE_FILE);
+            print_change(&v, &super::shown(&p.site, &ignore_file));
+        }
+        _ => print_state(&v),
     }
     0
 }

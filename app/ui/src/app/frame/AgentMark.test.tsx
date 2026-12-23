@@ -1,3 +1,4 @@
+import { inOwnOrder } from "@core/direction";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -15,7 +16,7 @@ describe("the mark an agent's move leaves", () => {
     renderWithProviders(
       <RouterProvider router={router} />,
     );
-    expect(await screen.findByText("The chat “Which shifts ended?” changed the screen.")).toBeInTheDocument();
+    expect(await screen.findByText(`The chat “${inOwnOrder("Which shifts ended?")}” changed the screen.`)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Take the screen back" }));
     expect(`${router.state.location.pathname}${router.state.location.search}`).toBe("/decisions?q=harbor");
     expect(done).toHaveBeenCalled();

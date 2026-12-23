@@ -1,13 +1,25 @@
-//! Where filed shifts live: the archive root, a folder inside `.nightshift/` that no live record
-//! shares.
+//! Where filed shifts live: the archive root, a folder inside the records folder that no live
+//! record shares.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::layout::records_in;
+use nightshift_domain::path_text::is_absolute;
+
 use crate::prefs::pref;
+use crate::sharing::{Repo, IGNORE_FILE};
 use crate::shift_folder::CLAIM;
 use crate::site::Site;
 use crate::write;
+
+/// The folders of records in use, which the archive never shares.
+const LIVE: [&str; 7] = [
+    "receipts", "inbox", "staging", "product", "runtime", "shifts", "plans",
+];
+
+/// The field of a claim that names no shift id: the live shift that made it.
+const CLAIMED_FOR: &str = "shift";
 
 /// A nested path under the state folder, refused when any part is empty, hidden or a link, an
 /// existing part is not a folder, or the deepest existing part resolves outside the state folder.
@@ -47,24 +59,37 @@ pub fn state_path(ns: &Path, rel: &str) -> Option<PathBuf> {
 /// the state folder.
 #[must_use]
 pub fn root(site: &Site) -> Option<PathBuf> {
-    let mut name = pref(site, "archive", "root");
-    if name.is_empty() {
-        name = site.layout().relative("archive", "")?;
-    }
-    for key in [
-        "receipts", "inbox", "staging", "product", "runtime", "shifts", "plans",
-    ] {
-        let Some(live) = site.layout().relative(key, "") else {
-            continue;
-        };
-        if name == live || name.starts_with(&format!("{live}/")) {
-            return None;
-        }
-    }
-    state_path(site.state().root(), &name)
+    root_named(site, &pref(site, "archive", "root")).ok()
 }
 
-fn is_link(path: &Path) -> bool {
+/// The archive root an `archive.root` of `named` gives; empty for the layout's own.
+///
+/// # Errors
+/// Nothing can be filed there: why, and which folders can be named.
+pub fn root_named(site: &Site, named: &str) -> Result<PathBuf, String> {
+    let own = site
+        .layout()
+        .relative("archive", "")
+        .ok_or_else(|| root_outside(site))?;
+    let name: &str = if named.is_empty() { &own } else { named };
+    let records = site.records_name();
+    let live = LIVE
+        .into_iter()
+        .filter_map(|key| site.layout().relative(key, ""))
+        .find(|live| name == live || name.starts_with(&format!("{live}/")));
+    if let Some(live) = live {
+        return Err(format!(
+            "archive.root cannot be {name}: {records}/{live}/ holds records in use; name another folder inside {records}/, such as {own}"
+        ));
+    }
+    state_path(site.state().root(), name).ok_or_else(|| {
+        format!(
+            "archive.root cannot be {name}: finished shifts are filed inside {records}/; name a folder by its path from there, such as {own}, with no hidden folder, link or file on the way"
+        )
+    })
+}
+
+pub(crate) fn is_link(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
 }
 
@@ -92,17 +117,17 @@ pub(crate) fn unclaimed(dir: &Path) -> bool {
 /// The folder under `root` a shift gets by `layout`, claimed for it with a `.shift-id` record:
 /// a name another shift holds takes `-shift-2`, `-shift-3` and so on, and a shift filed again
 /// comes back to its own, by its id alone: a shift whose id is not known yet never takes a
-/// folder another shift claimed, whatever their names and dates. A candidate that is a link or
-/// not a folder is returned as it is, for the caller to refuse. `tag` ends the name on a site
-/// that shares its records.
+/// folder another shift claimed, whatever their names and dates, and its claim says which live
+/// shift `run` made it. A candidate that is a link or not a folder is returned as it is, for the
+/// caller to refuse. `tag` ends the name on a site that shares its records.
 ///
 /// # Errors
 /// A folder or its record could not be written.
-pub fn named_dir(
+fn named_dir(
     root: &Path,
     layout: &str,
     date: &str,
-    id: &str,
+    (id, run): (&str, Option<&str>),
     name: &str,
     tag: &str,
 ) -> std::io::Result<PathBuf> {
@@ -113,27 +138,23 @@ pub fn named_dir(
     if !tag.is_empty() {
         base = format!("{base}-{tag}");
     }
-    let claim = |dir: &Path| write::replace(&dir.join(CLAIM), &format!("{id}\n"));
+    let text = run.map_or_else(
+        || format!("{id}\n"),
+        |run| format!("{id}\n{CLAIMED_FOR}={run}\n"),
+    );
+    let claim = |dir: &Path| write::replace(&dir.join(CLAIM), &text);
     let mut dir = root.join(&base);
     let mut n = 1;
     loop {
         if is_link(&dir) || (dir.exists() && !dir.is_dir()) {
             return Ok(dir);
         }
-        if !dir.exists() {
+        if !dir.exists() || unclaimed(&dir) {
             fs::create_dir_all(&dir)?;
             claim(&dir)?;
             return Ok(dir);
         }
-        let owner = match shift_id_of(&dir) {
-            Some(o) => Some(o),
-            None if unclaimed(&dir) => {
-                claim(&dir)?;
-                Some(id.to_owned())
-            }
-            None => None,
-        };
-        if id != "unknown" && owner.as_deref() == Some(id) {
+        if id != "unknown" && shift_id_of(&dir).as_deref() == Some(id) {
             return Ok(dir);
         }
         n += 1;
@@ -141,23 +162,49 @@ pub fn named_dir(
     }
 }
 
-/// Whether Git shares this record of the site: the site keeps its own `.gitignore`, sits inside a
-/// Git repository, and Git's rules let the record in.
+/// The archive folder the live shift `run` took while its records gave no id, as a filing that
+/// stopped before the first record moved leaves it: it holds nothing but that claim.
+fn begun_for(root: &Path, run: &str) -> Option<PathBuf> {
+    let mut dirs: Vec<PathBuf> = fs::read_dir(root)
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .collect();
+    dirs.sort();
+    dirs.into_iter().find(|dir| {
+        !is_link(dir)
+            && crate::records::field(&dir.join(CLAIM), CLAIMED_FOR).as_deref() == Some(run)
+            && !crate::shift_folder::holds_records(dir)
+    })
+}
+
+/// Whether the site's records could be shared at all, told from its folder alone: it has ignore
+/// rules of its own, or a repository of its own.
+#[must_use]
+pub fn may_share(site: &Site) -> bool {
+    let state = site.state().root();
+    state.join(IGNORE_FILE).is_file() || crate::git::holds_repository(state)
+}
+
+/// Whether Git shares the record at `path`, there or yet to be written: others get the site's
+/// records from the repository that holds them, and Git's rules let this one in.
+#[must_use]
+pub fn shares(site: &Site, path: &Path) -> bool {
+    let state = site.state().root();
+    if !may_share(site) {
+        return false;
+    }
+    let Ok(rel) = path.strip_prefix(state) else {
+        return false;
+    };
+    let rel = rel.to_string_lossy().replace('\\', "/");
+    let hidden = crate::git::succeeds(state, &["check-ignore", "-q", "--no-index", "--", &rel]);
+    !hidden && Repo::of(site.workspace()).shared()
+}
+
+/// Whether Git shares this kind of record of the site, by one record of it that may not be there.
 #[must_use]
 pub fn site_shares(site: &Site, record: &str) -> bool {
-    let ns = site.state().root();
-    if !ns.is_dir() || !ns.join(".gitignore").is_file() || ns.join(".git").exists() {
-        return false;
-    }
-    let inside = std::process::Command::new("git")
-        .arg("-C")
-        .arg(ns)
-        .args(["rev-parse", "--is-inside-work-tree"])
-        .output()
-        .is_ok_and(|o| o.status.success());
-    if !inside {
-        return false;
-    }
     let now = |key: &str, instance: &str| {
         site.table()
             .path_at(nightshift_domain::layout::LAYOUT_VERSION, key)
@@ -168,6 +215,7 @@ pub fn site_shares(site: &Site, record: &str) -> bool {
         "decisions" => now("plan-threads", "plan").map(|p| format!("{p}/thread.md")),
         "drafts" => now("drafts", "").map(|p| format!("{p}/draft.md")),
         "rules" => now("rules", ""),
+        "punch-list" => now("punch-list", "shift"),
         "receipts" => now("receipts", "shift").map(|p| format!("{p}/receipt.md")),
         "summaries" => {
             let mut archive = pref(site, "archive", "root");
@@ -178,13 +226,40 @@ pub fn site_shares(site: &Site, record: &str) -> bool {
         }
         _ => None,
     };
-    let Some(probe) = probe else { return false };
-    !std::process::Command::new("git")
-        .arg("-C")
-        .arg(ns)
-        .args(["check-ignore", "-q", "--no-index", "--", &probe])
-        .status()
-        .is_ok_and(|s| s.success())
+    probe.is_some_and(|probe| shares(site, &site.state().root().join(probe)))
+}
+
+/// The project's folder as a punch list or a plan writes it: `.` where Git shares `record`, since
+/// each clone of the project is somewhere else, else its place on the disk.
+#[must_use]
+pub fn written_home(site: &Site, record: &str) -> String {
+    if site_shares(site, record) {
+        ".".to_owned()
+    } else {
+        site.workspace().display().to_string()
+    }
+}
+
+/// The records folder as a punch list or a plan writes it, where it writes the project's folder as
+/// `home`, which [`written_home`] gives: its place on the disk, or the way to it from the project
+/// where `home` names no place.
+#[must_use]
+pub fn written_records(site: &Site, home: &str) -> String {
+    let records = site.records_name();
+    if home == "." && is_absolute(&records) {
+        let workspace = crate::paths::resolved_as_far(site.workspace());
+        return crate::paths::relative(&workspace.display().to_string(), &records);
+    }
+    records_in(home, &records)
+}
+
+/// What is said of an `archive.root` that leads out of the records of `site`.
+#[must_use]
+pub fn root_outside(site: &Site) -> String {
+    format!(
+        "archive.root must name a directory inside {}/",
+        site.records_name()
+    )
 }
 
 /// Six random hex digits naming one run or filed shift on a shared site.
@@ -193,12 +268,18 @@ pub fn share_tag() -> String {
     crate::ids::random_hex(6)
 }
 
-/// The folder one shift is filed into, by the archive layout.
+/// The folder one shift is filed into: the one it claimed at an earlier ending, whatever day that
+/// was and whatever it was called then, or at a filing that stopped before anything moved, else a
+/// new one named by the archive layout.
 ///
 /// # Errors
 /// The archive root is refused or the folder could not be claimed.
 pub fn archive_dir(site: &Site, date: &str, id: &str, name: &str) -> Result<PathBuf, String> {
-    let root = root(site).ok_or("archive.root must name a directory inside .nightshift/")?;
+    let root = root(site).ok_or_else(|| root_outside(site))?;
+    let run = site.selected_shift().filter(|_| id == "unknown");
+    if let Some(own) = folder_of(site, id).or_else(|| begun_for(&root, run.as_deref()?)) {
+        return Ok(own);
+    }
     let tag = if site_shares(site, "summaries") {
         if id == "unknown" {
             share_tag()
@@ -208,7 +289,8 @@ pub fn archive_dir(site: &Site, date: &str, id: &str, name: &str) -> Result<Path
     } else {
         String::new()
     };
-    named_dir(&root, &layout(site), date, id, name, &tag).map_err(|e| e.to_string())
+    let claimant = (id, run.as_deref());
+    named_dir(&root, &layout(site), date, claimant, name, &tag).map_err(|e| e.to_string())
 }
 
 /// How the site names its archive folders: `archive.layout`, by the plan's name when it says
@@ -262,7 +344,8 @@ pub fn group(site: &Site, date: &str, id: &str) -> Result<PathBuf, String> {
     archive_dir(site, date, id, &name)
 }
 
-/// The archive folder a shift with that id claimed.
+/// The archive folder a shift with that id claimed. When several carry its claim, the one that
+/// holds its punch list is the shift, and the others were left by an earlier ending of it.
 #[must_use]
 pub fn folder_of(site: &Site, id: &str) -> Option<PathBuf> {
     if id.is_empty()
@@ -277,8 +360,13 @@ pub fn folder_of(site: &Site, id: &str) -> Option<PathBuf> {
         .map(|e| e.path())
         .collect();
     dirs.sort();
-    dirs.into_iter()
-        .find(|d| d.is_dir() && !is_link(d) && shift_id_of(d).as_deref() == Some(id))
+    dirs.retain(|d| d.is_dir() && !is_link(d) && shift_id_of(d).as_deref() == Some(id));
+    let list = site
+        .layout()
+        .relative("punch-list", "")
+        .map(|rel| nightshift_domain::layout::filed_rel(&rel).to_owned())?;
+    let whole = dirs.iter().position(|d| d.join(&list).is_file());
+    dirs.into_iter().nth(whole.unwrap_or_default())
 }
 
 /// The shift policy filed for that shift, where it is filed now or under the older names.

@@ -4,17 +4,19 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::allowance::Observation;
 use nightshift_domain::layout::{
-    LayoutTable, AGENTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER, MARKS_FILE, PAUSES_FILE, RESUMES_FILE,
-    STATE_FOLDER,
+    LayoutTable, ACTIVE_FILE, AGENTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER, MARKS_FILE, PAUSES_FILE,
+    RESUMES_FILE,
 };
 use nightshift_domain::shift_records::{self as records, AgentRole};
 use nightshift_domain::shift_timeline::{self, Moment, Records};
-use nightshift_infra::allowance;
+use nightshift_infra::filed_shift::MORNING;
+use nightshift_infra::workspace::{records_folder, records_name};
+use nightshift_infra::{allowance, computer_use, project_disk};
 
 use super::contract::value;
 use super::records::{
     agents_of, archive_folder, current_id, file_names, filed_shift, filed_shifts, has_extension,
-    head, in_folder, in_shift, layout, shared, shift_dir, Filed, RecordError, MORNING,
+    head, in_folder, in_shift, layout, listed_decisions, shared, shift_dir, Filed, RecordError,
 };
 
 /// A receipt file the timeline reads: a Markdown receipt that is not an index, a morning page, a
@@ -142,10 +144,9 @@ fn read_shift(
     let own: Vec<(String, String)> = read_all(&own_dir, file_names(&own_dir, is_decision)?)?
         .into_iter()
         .filter(|(_, text)| !nightshift_domain::carry::is_reference(text))
+        .chain(listed_decisions(project, dir)?)
         .collect();
-    let carried_dir = project
-        .join(STATE_FOLDER)
-        .join(shared(table, "project-decisions")?);
+    let carried_dir = records_folder(project).join(shared(table, "project-decisions")?);
     let carried: Vec<(String, String)> =
         read_all(&carried_dir, file_names(&carried_dir, is_decision)?)?
             .into_iter()
@@ -166,6 +167,7 @@ fn read_shift(
         pauses: head(&usage.join(PAUSES_FILE))?,
         resumes: head(&usage.join(RESUMES_FILE))?,
         marks: head(&usage.join(MARKS_FILE))?,
+        in_hand: head(&usage.join(ACTIVE_FILE))?,
         mornings: read_all(&receipts_dir, file_names(&receipts_dir, is_morning)?)?
             .into_iter()
             .map(|(_, t)| t)
@@ -293,7 +295,7 @@ fn carried_touched(
     (shifts, carried): (&str, &str),
     file: &str,
 ) -> Result<Vec<String>, RecordError> {
-    let root = project.join(STATE_FOLDER);
+    let root = records_folder(project);
     let Some(text) = head(&root.join(carried).join(file))? else {
         return Ok(Vec::new());
     };
@@ -313,14 +315,15 @@ fn carried_touched(
     Ok(ids)
 }
 
-/// The shifts whose timelines the project-relative `paths` may have changed, by id: a live or
-/// filed shift's own records, and a carried decision's shift.
+/// The shifts whose timelines the records at `paths` may have changed, by id: a live or filed
+/// shift's own records, and a carried decision's shift. Each path opens with the records folder as
+/// the project names it.
 ///
 /// # Errors
 /// The records cannot be read.
 pub fn shifts_touched(project: &Path, paths: &[String]) -> Result<Vec<String>, RecordError> {
     let table = layout()?;
-    let state = format!("{STATE_FOLDER}/");
+    let state = format!("{}/", records_name(project));
     let shifts = format!("{}/", shared(&table, "shifts")?);
     let archive = format!("{}/", archive_folder(&table, project)?);
     let carried = format!("{}/", shared(&table, "project-decisions")?);
@@ -350,12 +353,23 @@ pub fn shifts_touched(project: &Path, paths: &[String]) -> Result<Vec<String>, R
 
 /// Whether nothing an open screen shows follows from a change at `path`, inside the records folder.
 /// An agent's runtime folder and the event streams change with every tool call: of those only the
-/// streams a timeline tells count, and the folder that holds them as it appears.
+/// streams a timeline tells count, and the folder that holds them as it appears. What a shift uses
+/// of the computer is written every half minute, and the disk of its project as somebody asks for
+/// it; the pages that show them read them again by themselves.
 ///
 /// # Errors
-/// The layout keeps no events folder.
+/// The layout keeps no events folder, or none for what a shift or a project uses of the computer.
 pub fn is_silent(path: &str) -> Result<bool, RecordError> {
-    let events = in_shift(&layout()?, "events")?;
+    let table = layout()?;
+    let used = in_shift(&table, computer_use::RECORD)?;
+    if path.ends_with(&format!("/{used}")) || path.contains(&format!("/{used}/")) {
+        return Ok(true);
+    }
+    let disk = shared(&table, project_disk::PLACE)?;
+    if path == disk || path.starts_with(&format!("{disk}/")) {
+        return Ok(true);
+    }
+    let events = in_shift(&table, "events")?;
     let runtime = events.split('/').next().unwrap_or(&events);
     let Some((folder, name)) = path.rsplit_once('/') else {
         return Ok(false);
@@ -394,6 +408,11 @@ mod tests {
         }
         for unheard in [
             "shifts/night/runtime/events/runtime-m1.jsonl",
+            "shifts/night/runtime/computer-use",
+            "shifts/night/runtime/computer-use/samples.tsv",
+            "shifts/night/runtime/computer-use/reading",
+            "runtime/project-disk",
+            "runtime/project-disk/measured",
             "shifts/night/agents/builder-aa11/runtime/worker-output",
             "shifts/night/agents/builder-aa11/runtime/events/session-s1-m1.jsonl",
         ] {

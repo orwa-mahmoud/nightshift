@@ -3,11 +3,11 @@ import { Anchor, Stack, Text } from "@mantine/core";
 import { AGENTS_PAGE_PATHS } from "@shared/agents/paths";
 import { SignInAgent } from "@shared/agents/SignInAgent";
 import { connectionOf, useAgents, useAgentTitle } from "@shared/agents/use-agents";
+import { type BlockContext, Inlines } from "@shared/markdown/Blocks";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
 
 /** The agent refused the turn until it is signed in: what a person does about it on this connection, then sends again. */
-export const SignInNote = ({ host, connection }: Readonly<{ host: string; connection: string | null }>) => {
+export const SignInNote = ({ host, connection, links }: Readonly<{ host: string; connection: string | null; links: BlockContext }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const agent = useAgentTitle()(host);
   const info = useAgents().agents.find((candidate) => candidate.host === host);
@@ -19,9 +19,9 @@ export const SignInNote = ({ host, connection }: Readonly<{ host: string; connec
         {t(usesKey ? "thread.signIn.keyRefused" : "thread.signIn.needed", { agent })}
       </Text>
       {usesKey && (
-        <Anchor component={Link} to={AGENTS_PAGE_PATHS.all} size="sm">
-          {t("thread.signIn.openAgents")}
-        </Anchor>
+        <Text size="sm">
+          <Inlines inline={[{ kind: "link", href: AGENTS_PAGE_PATHS.one(host), children: [{ kind: "text", text: t("thread.signIn.openAgent", { agent }) }] }]} context={links} />
+        </Text>
       )}
       {!usesKey && info !== undefined && command !== null && (
         <>

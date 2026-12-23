@@ -59,7 +59,7 @@ describe("an item's competition on its shift's page", () => {
     expect(item.getByText("the item's own Builder")).toBeInTheDocument();
     expect(item.getByRole("link", { name: "Read its account" })).toHaveAttribute("href", expect.stringContaining("candidates/candidate-1.md"));
     expect(item.getByTestId("competition-judge")).toHaveTextContent("Judge 1 · claude · opus · Ended");
-    expect(item.getByTestId("competition-verdict")).toHaveTextContent("Candidate 1 is recommendedBy judge 1 · 2026-12-13 10:00It passes the bench.");
+    expect(item.getByTestId("competition-verdict")).toHaveTextContent(/^Candidate 1 is recommendedBy Judge 1 · .+It passes the bench\.$/);
     expect(item.getByTestId("competition-waits")).toHaveTextContent("This item waits for your choice.");
   });
 
@@ -86,17 +86,24 @@ describe("an item's competition on its shift's page", () => {
     expect(confirm).toBeDisabled();
     fireEvent.click(form.getByRole("combobox", { name: "Take" }));
     // Only the candidates that were made can be taken.
-    expect(screen.queryByRole("option", { name: "Candidate 3" })).toBeNull();
-    fireEvent.click(await screen.findByRole("option", { name: "Candidate 2" }));
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["Candidate 1 · claude · opus", "Candidate 2 · codex"]);
+    fireEvent.click(screen.getByRole("option", { name: "Candidate 2 · codex" }));
     // The label names both the field and its list of choices; the field is the one to open.
     const combine = form.getAllByLabelText("Combine parts of").find((element) => element.tagName === "INPUT");
     if (combine === undefined) throw new Error("the field to combine candidates is not on the form");
     fireEvent.click(combine);
-    fireEvent.click(await screen.findByRole("option", { name: "Candidate 1" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Candidate 1 · claude · opus" }));
     fireEvent.change(form.getByRole("textbox", { name: "Why" }), { target: { value: "Two is simpler; keep the tests from one." } });
     fireEvent.click(confirm);
     await waitFor(() => { expect(sent).toEqual([{ take: 2, with: [1], why: "Two is simpler; keep the tests from one." }]); });
     expect(await screen.findByText("Your choice is recorded. The shift is told and merges it.")).toBeInTheDocument();
+  });
+
+  it("offers no candidate that is still being built", async () => {
+    const building: ItemCompetition = { ...COMPETITION, verdicts: [], candidates: [candidate(1, { state: CANDIDATE_STATES.running }), candidate(2, { state: CANDIDATE_STATES.running })] };
+    renderWithProviders(<Competitions projectId="p1" shift={shiftWith([building])} />);
+    expect(await screen.findByTestId("item-competition")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Choose a candidate" })).toBeNull();
   });
 
   it("shows the choice that stands first, marks its candidate, and offers no choice on a filed shift", async () => {
@@ -134,6 +141,23 @@ describe("an item's competition on its shift's page", () => {
     expect(votes).toHaveTextContent("The vote of Judge 3 moves to candidate 2.");
     // The agents are gone; the record still names who judged.
     expect(screen.getAllByTestId("competition-judge")).toHaveLength(3);
+  });
+
+  it("tells what the Judges recommend where the Coordinator decides, and never of a counted vote", async () => {
+    const examined = [1, 2].map((number) => ({ number, revisions: { shop: `r${String(number)}` } }));
+    const advice = voted({
+      strategy: "coordinator",
+      candidates: examined,
+      ballots: [1, 3].map((judge) => ({ judge, choice: 2, examined })),
+      outcome: { finding: "not-put-to-vote", winner: null, tied: [], authority: "coordinator", needed: null, rounds: [{ totals: [{ candidate: 1, votes: 0 }, { candidate: 2, votes: 2 }], eliminated: null, transfers: [] }], missing: [2], setAside: [] },
+      settled: { by: "coordinator", candidate: 1, with: [] },
+    });
+    renderWithProviders(<Competitions projectId="p1" shift={shiftWith([{ ...COMPETITION, strategy: "coordinator", judging: advice }])} />);
+    const told = await screen.findByTestId("competition-votes");
+    expect(told).toHaveTextContent("Judge 1 recommends candidate 2.");
+    expect(told).toHaveTextContent("Judge 2 has not recommended a candidate.");
+    expect(told).toHaveTextContent("Candidate 1 wins.");
+    expect(told).not.toHaveTextContent(/vote|round/i);
   });
 
   it("names no winner while a Judge has not voted", async () => {

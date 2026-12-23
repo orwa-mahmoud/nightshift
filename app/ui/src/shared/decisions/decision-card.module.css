@@ -1,0 +1,4 @@
+/* On a phone the answers put their icons away, so all of them share one line. */
+@media (max-width: 600px) {
+  .answers :global(.mantine-Button-section) { display: none; }
+}

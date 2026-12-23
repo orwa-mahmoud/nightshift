@@ -25,8 +25,10 @@ use nightshift_application::app::look_up::LookUp;
 use nightshift_application::app::schedules::Scheduler;
 use nightshift_application::app::skills::Skills;
 use nightshift_application::app::{catalog, connectors, contract, find, plans, projects, settings};
+use nightshift_domain::fits::{titled, PLAN};
+use nightshift_infra::migrate;
 use nightshift_infra::site::Site;
-use nightshift_infra::{migrate, workspace};
+use nightshift_infra::workspace::{self, WorkspaceError};
 use tiny_http::{Request, Server};
 
 pub use answer::Answer;
@@ -226,9 +228,12 @@ fn page_to_open(options: &Options) -> Result<String, String> {
         None if options.server != Own::Shared => return home(),
         None => std::env::current_dir().map_err(|e| format!("this folder cannot be read: {e}"))?,
     };
-    let held = workspace::workspace_root(&folder)
-        .ok()
-        .filter(|root| root.join(nightshift_domain::layout::STATE_FOLDER).is_dir());
+    let held = match workspace::folders(&folder) {
+        Ok(found) => found.records.is_dir().then_some(found.workspace),
+        Err(WorkspaceError::Project(_)) => None,
+        // Its page says why its records folder cannot be used, and puts it right.
+        Err(_) => nightshift_infra::paths::resolved(&folder).ok(),
+    };
     let Some(root) = held else {
         return if options.project.is_some() || options.plan.is_some() {
             Err(format!("{} holds no Nightshift project", folder.display()))
@@ -237,11 +242,10 @@ fn page_to_open(options: &Options) -> Result<String, String> {
         };
     };
     let path = root.to_string_lossy();
-    let listed = projects::list()?.1.into_iter().find(|p| p.path == path);
-    let project = if let Some(project) = listed {
+    let project = if let Some(project) = projects::at(&path)? {
         project
     } else {
-        let added = projects::add(&path)?;
+        let (_, added) = projects::add(&path, true)?;
         println!("Added {} to the app's projects.", added.name);
         added
     };
@@ -259,7 +263,10 @@ fn page_to_open(options: &Options) -> Result<String, String> {
         .iter()
         .find(|p| p.key == wanted)
         .or_else(|| waiting.iter().find(|p| p.name == wanted))
-        .ok_or_else(|| format!("{} has no waiting plan {wanted}", project.name))?;
+        .ok_or_else(|| {
+            let there = waiting.iter().map(|p| titled(&p.key, &p.name));
+            format!("in {}, {}", project.name, PLAN.refusal(wanted, there))
+        })?;
     Ok(find::plan_path(&project.id, &plan.key))
 }
 
@@ -360,10 +367,13 @@ fn start(options: &Options) -> Result<(), u8> {
     let turn = app_folder.join(SCHEDULES_TURN);
     let kept = conversations(&hub, app_folder, port).map_err(not_started)?;
     let start_lines = ui::start_lines(&screens.lines);
-    let scheduler = Scheduler::new(Box::new(ChatPrompts(Arc::clone(&kept.chat))));
+    let scheduler = Scheduler::new(Box::new(ChatPrompts {
+        chat: Arc::clone(&kept.chat),
+        skills: Arc::clone(&kept.skills),
+    }));
     if options.server == Own::Isolated {
-        // Its screens list them; the person's own app runs them.
-        scheduler.reload();
+        // Its screens list them and can run one by hand; the person's own app runs them on time.
+        scheduler.list_only();
     } else {
         scheduler.start(&turn);
     }
@@ -582,6 +592,7 @@ fn conversations(
         },
         app_folder,
     );
+    boards.load().map_err(|e| format!("{e:?}"))?;
     Ok(Conversations {
         chat,
         councils,

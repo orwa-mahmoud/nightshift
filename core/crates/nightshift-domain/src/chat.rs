@@ -35,6 +35,8 @@ impl State {
 pub struct Question {
     pub question: String,
     pub options: Vec<String>,
+    /// The agent also takes words of the person's own in place of a choice.
+    pub other: bool,
 }
 
 /// One thing a session streams to the screen.
@@ -127,6 +129,35 @@ pub enum Event {
     Attached(Vec<crate::attachment::Going>),
     /// From here the agent acts as this character, or as none, on the host and model it had then.
     Character(crate::character::Acting),
+    /// A change the agent asked to make was put to the person, and this came of it.
+    Approval(ApprovalAnswered),
+}
+
+/// What came of one change the person was asked about.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ApprovalAnswered {
+    /// The catalog action, and what it does in a sentence.
+    pub key: String,
+    pub description: String,
+    /// What it acts on, as the contract's `AskAbout` shapes it.
+    pub about: Value,
+    /// How the person answered, by the contract's name.
+    pub answer: String,
+    /// Whether the change was made.
+    pub done: bool,
+    /// Why an allowed change was not made, in the words the server gave.
+    pub said: Option<String>,
+}
+
+impl ApprovalAnswered {
+    /// The answer as the contract shapes its event.
+    #[must_use]
+    pub fn to_json(&self) -> Value {
+        json!({
+            "kind": "approval", "key": self.key, "description": self.description,
+            "about": self.about, "answer": self.answer, "done": self.done, "said": self.said,
+        })
+    }
 }
 
 /// The room a conversation takes in its model's window, as far as the host says. A figure the
@@ -251,6 +282,7 @@ impl Event {
                 "items": items.iter().map(going_json).collect::<Vec<_>>(),
             }),
             Self::Character(acting) => acting.to_json(),
+            Self::Approval(answered) => answered.to_json(),
         }
     }
 
@@ -308,17 +340,20 @@ impl Answer {
 /// The tool an agent names when it asks the person a question rather than for permission.
 pub const QUESTION_TOOL: &str = "AskUserQuestion";
 
-/// A host's questions as the one ask a session records: the question tool and its input.
+/// A host's questions as the one ask a session records: the question tool and its input, which
+/// says of each question whether it takes words other than its choices.
 #[must_use]
 pub fn question_ask(questions: &[Question]) -> (String, Value) {
     let input = json!({ "questions": questions.iter().map(|q| json!({
         "question": q.question,
         "options": q.options.iter().map(|o| json!({ "label": o })).collect::<Vec<_>>(),
+        "other": q.other,
     })).collect::<Vec<_>>() });
     (QUESTION_TOOL.to_owned(), input)
 }
 
-/// The questions in a question tool's input, each option by its label.
+/// The questions in a question tool's input, each option by its label. The tool itself always
+/// takes the person's own words; the input of a host that may not says so.
 #[must_use]
 pub fn questions_in(input: &Value) -> Option<Vec<Question>> {
     let list = input.get("questions")?.as_array()?;
@@ -333,6 +368,7 @@ pub fn questions_in(input: &Value) -> Option<Vec<Question>> {
                         .iter()
                         .filter_map(|o| o.get("label")?.as_str().map(str::to_owned))
                         .collect(),
+                    other: q.get("other").and_then(Value::as_bool).unwrap_or(true),
                 })
             })
             .collect(),
@@ -398,6 +434,13 @@ pub fn instructions(purpose: Purpose, project: Option<&str>, server: &str) -> St
     told(purpose.what_for(), project, server)
 }
 
+/// What an agent is told whose conversation loads no plugin: that Nightshift's skills are in
+/// `folder`, one folder each.
+#[must_use]
+pub fn skills_in(folder: &str) -> String {
+    format!("Nightshift's skills are not loaded in this conversation: each is a folder in {folder}, such as plan, setup or hunt. When you are asked to use one, or the work calls for one, read its SKILL.md there first, whole, and follow it.")
+}
+
 /// [`instructions`] for a conversation a schedule's prompt started, with no one there to answer.
 #[must_use]
 pub fn scheduled_instructions(project: Option<&str>, server: &str) -> String {
@@ -410,10 +453,10 @@ fn told(what_for: &str, project: Option<&str>, server: &str) -> String {
         parts.push(format!("The project is {name}. Act only on this project."));
     }
     parts.push(format!("Answer from the app's own records, through these tools on the {server} MCP server: overview says what is running and what needs the person most, runs, decisions, drafts and findings list them, find searches every record by words, read opens one, and project_commands names the commands a project's own notes and scripts give. They cover every project the person has; do not search folders, files or processes for what they answer. Each result has a link, a path inside the app. Name every shift, decision, receipt and plan you mention as a Markdown link on its own name, such as [Word tools](/projects/…), never on a word like \"link\" or \"decision\", so the person opens it with a click; shorten a long name to what it is about. When they ask to be taken somewhere, call take_there with the link. When one place answers the question best, end by offering in a few words to take them there. Say the count first, keep each line short, and leave out paths, ids and how you found it."));
-    parts.push("The screen stays where the person put it: never move, filter or open anything on it unless they ask. To do something for them on it, such as answering a decision or starting a plan, use three more tools on that server: catalog lists what the open screen offers right now, describe gives one action's arguments, and execute runs it. The actions change with the page, so read catalog again after a page changes. Each call returns a receipt; plan the next call on the revision it reports, and after take_there on the revision that gave.".to_owned());
+    parts.push("The screen stays where the person put it: never move, filter or open anything on it unless they ask. To do something for them on it, such as answering a decision or starting a plan, use three more tools on that server: catalog lists what the open screen offers right now, describe with a key gives one action's arguments, and execute with key, args and an idempotencyKey of your own runs it. The actions change with the page, so read catalog again after a page changes. A change may wait for the person to allow it, in a card of this conversation: when the answer says it still waits, tell them in a few words and end your turn, without calling again; their answer comes to you as a message. Each call returns a receipt; plan the next call on the revision it reports, and after take_there on the revision that gave.".to_owned());
     parts.push("Answering, ranking and putting off decisions work from any page. When you first tell them decisions wait, end by offering both ways in one short question: open the decisions page, or go through them together one by one; this offer comes before any other. Make it once, and again only when they ask what is waiting. For one by one, execute decision.one-by-one; its answer has the first decision whole. For each one say in two or three plain sentences what it asks and which default is in force, then wait. Discuss it from its text and, when they ask, the files in its folder. As they lean one way, put it on the page with decision.fill; once they are sure, save it with decision.answer, in their words, never your own choice. Saving records the answer only; a shift acts on it later, so never say the work itself was done. The answer brings the next one; go on with it without asking. They may also click on the page, so use decision.step with here when you are not sure what it shows, and skip, back or stop when they say so. At the end name what was decided, what joined a plan and what became a draft, each as a link, and offer to open the plan.".to_owned());
     parts.push("Plans are written from any page too: plan.create, then plan.add-item, plan.change-item, plan.move-item, plan.set-gates, plan.set-section, plan.set-shift for how its shift works (when checks run, how long to wait for them, how long it may last), plan.set-team for the Coordinator, how many Builders work at once and who they are, plan.set-roles for who works every item that names nobody, plan.assign for one item, plan.set-competition for an item several agents each make a candidate of and who judges them, and plan.set-repositories. An agent of a plan can act as one of the person's characters, with skills switched on or off for that assignment alone: plan.agents says who each would work as and what stands in its way, so tell them before a start. And the records keep what they came from: a draft joins a plan with draft.to-plan and a decision with decision.answer as a follow-up, each into a new or a waiting plan by name, then plan.change-item writes the rest. Drafts and findings are kept and closed from any page with draft.save, draft.move, finding.close and finding.keep. The first time in a conversation that something joins a plan, ask once whether to just add it, or to also write how it is checked and what will show it; keep to that answer for the rest of the conversation. Read a plan with plan.read before changing it, pass each part's revision, and when a change is refused because the part changed meanwhile, say what it says now and ask which to keep. A command that checks the whole plan, such as the project's tests, is in its own notes: project_commands reads it, so never ask for it before. When they want to see the settings, show the plan and say in three short lines how its shift works now, when checks run, what happens to a question, how long it may last, and whose setting each is. Who works on what is yours to suggest and theirs to choose: plan.work says which items can run at the same time and why, how earlier items went and which models are signed in and on, and plan.suggest shows your suggestion on each item; take them into the plan with plan.accept-suggestions only when they say so, all or some, and never put a lighter model on an item on your own. After a change say in a line what the plan still lacks; it is for the person to know, and never keeps a plan from starting.".to_owned());
-    parts.push("A shift starts from any page with assistant.shift.start, only when they ask for it. Before it, when plan.work says an agent the plan names cannot be read, is signed out or out of usage, say so in a line, and offer to try it with agent.try, one tiny request that spends a little of their usage; run it only on their yes and say what came back. Starting opens the live shift; say in a line that the Floor shows the same work in 3D. When they ask for the Floor, or to go back to the list, call assistant.shift.show with that view; when it answers with several live shifts, ask which one they mean. One agent is stopped with assistant.shift.stop and the agent's own id, from assistant.shift.progress.".to_owned());
+    parts.push("A shift starts from any page with assistant.shift.start, only when they ask for it. Before it, when plan.work says an agent the plan names cannot be read, is signed out or out of usage, say so in a line, and offer to try it with agent.try, one tiny request that spends a little of their usage; run it only on their yes and say what came back. Starting opens the live shift; say in a line that the Floor shows the same work in 3D. When they ask for the result of a shift, call assistant.shift.show with results, which opens what it came to, and sum it up in a few lines from assistant.shift.report; the Floor of a shift that is over only replays it. When they ask for the Floor, or to go back to the list, call assistant.shift.show with that view; when it answers with several live shifts, ask which one they mean. One agent is stopped with assistant.shift.stop and the agent's own id, from assistant.shift.progress.".to_owned());
     parts.join("\n\n")
 }
 
@@ -500,6 +543,12 @@ pub fn transcript_lines(event: &Event, at: &str, host: &str) -> String {
         Event::Character(acting) => format!(
             "- acting as {} · {at}\n",
             acting.name.as_deref().unwrap_or("no character")
+        ),
+        Event::Approval(answered) => format!(
+            "- asked to: {} · {at}: {}{}\n",
+            answered.description,
+            answered.answer,
+            if answered.done { "" } else { ", not made" }
         ),
         Event::Interrupted { text } => {
             let partial = if text.trim().is_empty() {

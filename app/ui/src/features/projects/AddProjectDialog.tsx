@@ -1,143 +1,129 @@
 import { ERROR_CODES } from "@contracts/api";
-import type { FolderEntry, ProjectSummary } from "@contracts/projects";
+import { RECEIPT_STATUSES } from "@contracts/catalog";
+import { ADD_OUTCOMES, type AddProjectResponse, type ProjectSummary } from "@contracts/projects";
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Badge, Box, Button, Group, ScrollArea, Stack, Text, TextInput, Tooltip, UnstyledButton } from "@mantine/core";
-import { Dialog } from "@shared/ui/Dialog";
-import { errorCodeOf } from "@shared/api/client";
+import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { clickCall, useCatalog } from "@shared/catalog/context";
-import { QueryState } from "@shared/ui/QueryState";
-import { StateView } from "@shared/ui/StateView";
-import { IconArrowUp, IconFolder, IconHome } from "@tabler/icons-react";
+import { useReceiptProblem } from "@shared/catalog/receipt-problem";
+import { FolderDialog, type Taken } from "@shared/folders/FolderDialog";
+import { projectById, useProjects } from "@shared/projects/use-projects";
+import { PathText } from "@shared/ui/PathText";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useFolders } from "./api";
-import { useReceiptProblem } from "@shared/catalog/receipt-problem";
-import { RECEIPT_STATUSES } from "@contracts/catalog";
 
-const FolderRow = ({ entry, onOpen, onAdd }: Readonly<{ entry: FolderEntry; onOpen: () => void; onAdd: () => void }>) => {
+/** A folder that was not added, because it is a project of the list, or is inside a project that has records. */
+interface Standing {
+  readonly outcome: typeof ADD_OUTCOMES.already | typeof ADD_OUTCOMES.inside;
+  /** The folder that was to be added. */
+  readonly folder: string;
+  /** The project it is, or is inside of. */
+  readonly project: ProjectSummary;
+}
+
+/** Why a folder was not added when a project answers for it already; null when it was. */
+const standingOf = (folder: string, { outcome, project }: AddProjectResponse): Standing | null =>
+  outcome === ADD_OUTCOMES.already || outcome === ADD_OUTCOMES.inside ? { outcome, folder, project } : null;
+
+/** Says which project answers for the folder already, and offers to open that one, or to add the folder all the same when it is only inside it. */
+const AnsweredBy = ({ standing, busy, onOpen, onAddOwn }: Readonly<{ standing: Standing; busy: boolean; onOpen: () => void; onAddOwn: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
+  const { outcome, project } = standing;
   return (
-    <Group justify="space-between" wrap="nowrap" gap="xs" data-testid="folder-row">
-      <UnstyledButton onClick={onOpen} style={{ flex: 1, minWidth: 0 }}>
-        <Group gap="xs" wrap="nowrap">
-          <IconFolder size={16} />
-          <Text size="sm" truncate>
-            {entry.name}
-          </Text>
-          {entry.hasNightshift && (
-            <Badge size="xs" variant="light" color="teal">
-              {t("add.hasNightshift")}
-            </Badge>
+    <Alert color="blue" variant="light" role="status" data-testid="folder-standing">
+      <Stack gap="xs">
+        <Text size="sm">{t(`add.${outcome}`, { name: project.name })}</Text>
+        <PathText path={project.path} size="xs" c="dimmed" />
+        <Group gap="xs">
+          <Button size="xs" autoFocus loading={busy} onClick={onOpen}>
+            {t("add.openNamed", { name: project.name })}
+          </Button>
+          {outcome === ADD_OUTCOMES.inside && (
+            <Button size="xs" variant="default" disabled={busy} onClick={onAddOwn}>
+              {t("add.own")}
+            </Button>
           )}
         </Group>
-      </UnstyledButton>
-      <Button size="compact-xs" variant="light" onClick={onAdd}>
-        {t("add.pick")}
-      </Button>
-    </Group>
+      </Stack>
+    </Alert>
   );
 };
 
-/**
- * Picks a folder the server lists, from home or a pasted path, and adds it through the catalog. A
- * browser cannot hand over a real path, so the server reads the folders.
- */
-export const AddProjectDialog = ({ opened, onClose, onAdded }: Readonly<{ opened: boolean; onClose: () => void; onAdded: (project: ProjectSummary) => void }>) => {
+interface Props {
+  readonly opened: boolean;
+  readonly onClose: () => void;
+  readonly onAdded: (project: ProjectSummary) => void;
+  /** Opens a project of the list. */
+  readonly onOpen: (projectId: string) => void;
+}
+
+/** Picks a folder and adds it to the person's projects through the catalog. A folder that a project of the list answers for already opens that one instead. */
+export const AddProjectDialog = ({ opened, onClose, onAdded, onOpen }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.projects);
+  const { t: tCommon } = useTranslation();
   const catalog = useCatalog();
   const problemOf = useReceiptProblem();
   const failure = useFailureText();
-  const [path, setPath] = useState<string | null>(null);
-  // What the person wrote in the path box; until they write, it shows the folder listed.
-  const [typed, setTyped] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const folders = useFolders(path, opened);
-  const listing = folders.data;
-  const written = typed ?? listing?.path ?? "";
-  const go = (folder: string | null) => {
-    setTyped(null);
-    setPath(folder);
+  const [busy, setBusy] = useState(false);
+  const [standing, setStanding] = useState<Standing | null>(null);
+  const projects = useProjects();
+  const forget = () => {
+    setError(null);
+    setStanding(null);
+  };
+  const open = (projectId: string) => {
+    forget();
+    onOpen(projectId);
   };
 
-  const add = (folder: string) => {
+  /** Adds a folder and answers what came of it; null when it failed, which is then on the screen. */
+  const add = async (folder: string, own: boolean): Promise<AddProjectResponse | null> => {
     setError(null);
-    catalog.execute(clickCall("project.add", { path: folder })).then(
-      (receipt) => {
-        if (receipt.status !== RECEIPT_STATUSES.executed) {
-          setError(problemOf(receipt));
-          return;
-        }
-        const project = (receipt.result as { project?: ProjectSummary } | undefined)?.project;
-        if (project !== undefined) onAdded(project);
-        onClose();
-      },
-      (cause: unknown) => {
-        reportUnexplained(cause, "project.add");
-        setError(failure(cause));
-      },
-    );
+    setBusy(true);
+    try {
+      const receipt = await catalog.execute(clickCall("project.add", { path: folder, ...(own ? { own } : {}) }));
+      if (receipt.status === RECEIPT_STATUSES.executed) return receipt.result as AddProjectResponse;
+      setError(receipt.code === ERROR_CODES.invalidRequest ? tCommon("folders.unreadable") : problemOf(receipt));
+    } catch (cause: unknown) {
+      reportUnexplained(cause, "project.add");
+      setError(failure(cause));
+    } finally {
+      setBusy(false);
+    }
+    return null;
+  };
+  const addFolder = async (folder: string, own = false) => {
+    // The offer to add it as its own project stays until that is done.
+    if (!own) setStanding(null);
+    const answer = await add(folder, own);
+    if (answer === null) return;
+    const answeredBy = standingOf(folder, answer);
+    setStanding(answeredBy);
+    if (answeredBy !== null) return;
+    onAdded(answer.project);
+    onClose();
+  };
+  /** Opens the project that answers for the folder; one that is not on the list yet is added first. */
+  const openStanding = async ({ project }: Standing) => {
+    if (projectById(projects.data, project.id) === undefined && (await add(project.path, false)) === null) return;
+    open(project.id);
+  };
+  /** A folder that is a project of the list is opened there, not added again. */
+  const listedAs = (folder: Readonly<{ path: string; projectId?: string | null }>): Taken | null => {
+    const { projectId } = folder;
+    if (projectId == null) return null;
+    const name = projectById(projects.data, projectId)?.name ?? folder.path;
+    return { badge: t("add.inList"), says: t("add.already", { name }), button: t("add.openProject"), label: t("add.openNamed", { name }), onPress: () => { open(projectId); } };
+  };
+  const close = () => {
+    forget();
+    onClose();
   };
 
   return (
-    <Dialog opened={opened} onClose={onClose} size="lg" title={t("add.title")}>
-      <Stack gap="sm">
-        <Group gap="xs" align="flex-end" wrap="nowrap">
-          <TextInput
-            style={{ flex: 1 }}
-            label={t("add.path")}
-            description={t("add.pathHint")}
-            value={written}
-            onChange={(event) => { setTyped(event.currentTarget.value); }}
-            onKeyDown={(event) => { if (event.key === "Enter") setPath(written); }}
-            dir="ltr"
-          />
-          <Button variant="default" onClick={() => { setPath(written); }}>
-            {t("add.go")}
-          </Button>
-        </Group>
-        <Group gap="xs">
-          <Tooltip label={t("add.home")}>
-            <ActionIcon variant="subtle" aria-label={t("add.home")} onClick={() => { go(listing?.home ?? null); }}>
-              <IconHome size={16} />
-            </ActionIcon>
-          </Tooltip>
-          <Tooltip label={t("add.up")}>
-            <ActionIcon variant="subtle" aria-label={t("add.up")} disabled={listing?.parent == null} onClick={() => { go(listing?.parent ?? null); }}>
-              <IconArrowUp size={16} />
-            </ActionIcon>
-          </Tooltip>
-          <Button size="xs" ml="auto" disabled={listing === undefined} onClick={() => { if (listing !== undefined) add(listing.path); }}>
-            {t("add.here")}
-          </Button>
-        </Group>
-        {/* One height while folders load and change, so the dialog and its buttons stay where they are. */}
-        <Box h="50dvh">
-          <QueryState
-            isPending={folders.isPending}
-            error={folders.error}
-            hasData={folders.data !== undefined}
-            onRetry={() => void folders.refetch()}
-            {...(errorCodeOf(folders.error) === ERROR_CODES.invalidRequest ? { failureMessage: t("add.unreadable") } : {})}
-          >
-            {listing !== undefined && (
-              <ScrollArea h="100%">
-                <Stack gap={6}>
-                  {listing.entries.length === 0 && (
-                    <Text size="sm" c="dimmed">
-                      {t("add.empty")}
-                    </Text>
-                  )}
-                  {listing.entries.map((entry) => (
-                    <FolderRow key={entry.path} entry={entry} onOpen={() => { go(entry.path); }} onAdd={() => { add(entry.path); }} />
-                  ))}
-                </Stack>
-              </ScrollArea>
-            )}
-          </QueryState>
-        </Box>
-        {error !== null && <StateView state={{ kind: "failed", message: error }} />}
-      </Stack>
-    </Dialog>
+    <FolderDialog opened={opened} title={t("add.title")} error={error} busy={busy} takenAs={listedAs} onChange={forget} onClose={close} onPick={(folder) => void addFolder(folder)}>
+      {standing !== null && <AnsweredBy standing={standing} busy={busy} onOpen={() => void openStanding(standing)} onAddOwn={() => void addFolder(standing.folder, true)} />}
+    </FolderDialog>
   );
 };

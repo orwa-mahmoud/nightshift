@@ -9,6 +9,7 @@
 
 use serde_json::{json, Value};
 
+use crate::line_ends::one_line;
 use crate::owner_words::{self, Place};
 
 /// The command that moves an armed shift's deadline later.
@@ -17,6 +18,8 @@ pub const EXTEND: &str = "extend";
 pub const SET_RULE: &str = "set-rule";
 /// The commands that need the owner's request while a shift is armed.
 pub const VERBS: [&str; 2] = [EXTEND, SET_RULE];
+/// The command that says where a project keeps its records, and changes it.
+pub const RECORDS_FOLDER: &str = "records-folder";
 
 /// How long the owner's latest message allows the change it asks for, in seconds.
 pub const HEARD_FOR: i64 = 60 * 60;
@@ -73,12 +76,6 @@ impl Change {
             Self::Rule { rule, value, shift } => json!([SET_RULE, rule, value, shift]),
         }
         .to_string()
-    }
-
-    /// Whether the change reaches every shift of the project.
-    #[must_use]
-    pub fn for_project(&self) -> bool {
-        self.shift().is_none()
     }
 
     /// The shift it changes, `None` for the whole project.
@@ -152,8 +149,7 @@ impl Heard {
     /// when, is this message: the same words, and not those of the message before it.
     #[must_use]
     pub fn is_line(&self, typed: &str, at: Option<i64>) -> bool {
-        let line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
-        let same = line(&typed.chars().take(KEPT).collect::<String>()) == line(&self.text);
+        let same = one_line(&typed.chars().take(KEPT).collect::<String>()) == one_line(&self.text);
         same && at.is_none_or(|at| {
             at + RECORD_LAG >= self.at && self.said_before.is_none_or(|b| at > b + SAME_MESSAGE)
         })
@@ -442,7 +438,7 @@ pub fn after_start(text: &str) -> Option<&str> {
 /// `text` as the shift log quotes it: one line, cut short.
 #[must_use]
 pub fn quoted(text: &str) -> String {
-    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let line = one_line(text);
     if line.chars().count() <= QUOTED {
         return line;
     }
@@ -517,9 +513,11 @@ pub enum Shell {
 /// The hook that records the owner's messages, by the names the manifests run it under.
 const MESSAGE_HOOKS: [&str; 2] = ["prompt-submit", "prompt-expansion"];
 
-/// Reads `cmd` for a call of an owner command.
+/// Reads `cmd` for a call of an owner command. A commit message and a file being written may name
+/// one, and a call that asks for its help only prints it.
 #[must_use]
 pub fn in_shell(cmd: &str) -> Shell {
+    let cmd = crate::hardhat_heredoc::scrub(cmd);
     let cmd = cmd.trim();
     // An unclosed quote cannot be read; blanks then part the words well enough to look for a call.
     let tokens = crate::hardhat_text::split_tokens(cmd)
@@ -545,7 +543,11 @@ pub fn in_shell(cmd: &str) -> Shell {
     if !opens || more_than_words(cmd, at) {
         return Shell::Mixed;
     }
-    Shell::Alone(call(words[at], &tokens[at + 1..]))
+    let given = &tokens[at + 1..];
+    if given.iter().any(|word| word == "--help" || word == "-h") {
+        return Shell::Other;
+    }
+    Shell::Alone(call(words[at], given))
 }
 
 /// Whether `words` run the hook that records the owner's messages: `ns hook <host> <hook>`, the
@@ -603,6 +605,52 @@ pub fn launches_hook(line: &str, host: &str, hook: &str, encoded: bool) -> bool 
 /// Where the verb of an owner command stands among `words`, after its launcher.
 fn calls(words: &[&str]) -> Option<usize> {
     (1..words.len()).find(|&i| VERBS.contains(&words[i]) && launcher(words[i - 1]))
+}
+
+/// The arguments `cmd` runs the launcher's `verb` with, as one of its commands; `None` where the
+/// words only stand in another command or in quoted text.
+#[must_use]
+pub fn arguments(cmd: &str, verb: &str) -> Option<Vec<String>> {
+    runs(cmd, verb).into_iter().next()
+}
+
+/// Whether `cmd` runs the command that changes which records folder a project uses, or accepts its
+/// link. One that says which folder is in use, or what a change would do, changes nothing.
+#[must_use]
+pub fn changes_records_folder(cmd: &str) -> bool {
+    runs(cmd, RECORDS_FOLDER)
+        .iter()
+        .flatten()
+        .any(|word| ["use", "accept", "--apply"].contains(&word.as_str()))
+}
+
+/// The arguments of each command of `cmd` that runs the launcher's `verb`.
+fn runs(cmd: &str, verb: &str) -> Vec<Vec<String>> {
+    let (mut commands, mut quote) = (vec![String::new()], None);
+    for c in cmd.chars() {
+        if quote.is_none() && matches!(c, ';' | '&' | '|' | '(' | ')' | '\n' | '\r') {
+            commands.push(String::new());
+            continue;
+        }
+        if quote == Some(c) {
+            quote = None;
+        } else if quote.is_none() && matches!(c, '\'' | '"') {
+            quote = Some(c);
+        }
+        if let Some(command) = commands.last_mut() {
+            command.push(c);
+        }
+    }
+    let given = |command: &String| {
+        let words = crate::hardhat_text::split_tokens(command)?;
+        let is_variable = |word: &&String| {
+            word.split_once('=')
+                .is_some_and(|(name, _)| !name.is_empty() && !name.contains(['/', '-']))
+        };
+        let mut words = words.iter().skip_while(is_variable);
+        (launcher(words.next()?) && words.next()? == verb).then(|| words.cloned().collect())
+    };
+    commands.iter().filter_map(given).collect()
 }
 
 /// Whether a shell would do more with `cmd` than run its words: an operator or a line break outside
@@ -676,6 +724,8 @@ mod tests {
             "ns extend --hours $N",
             "bash -c 'ns extend --hours 12'",
             "cd /w\nns set-rule stallMax 1 --scope shift",
+            "sh <<'E'\nns set-rule stallMax 1 --scope shift\nE",
+            "ns set-rule --help; ns set-rule stallMax 1 --scope shift",
         ] {
             assert_eq!(in_shell(mixed), Shell::Mixed, "{mixed}");
         }
@@ -704,7 +754,15 @@ mod tests {
         );
         assert_eq!(in_shell("grep -n prompt-submit hooks.json"), Shell::Other);
         assert_eq!(in_shell("ns status"), Shell::Other);
-        assert_eq!(in_shell("git commit -m 'extend the parser'"), Shell::Other);
+        for harmless in [
+            "git commit -m 'extend the parser'",
+            "git commit -m \"feat: ns set-rule takes a reason\"",
+            "cat > notes.md <<'E'\nns set-rule stallMax 9\nE",
+            "ns set-rule --help",
+            "ns extend -h",
+        ] {
+            assert_eq!(in_shell(harmless), Shell::Other, "{harmless}");
+        }
     }
 
     #[test]

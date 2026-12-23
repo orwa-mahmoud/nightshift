@@ -16,8 +16,9 @@ use nightshift_domain::shift_records::ShiftState;
 
 use crate::clock::{local_time, Precision};
 use crate::paths::relative;
-use crate::receipt_files::cell;
+use crate::receipt_files::{cell, private_evidence};
 use crate::records;
+use crate::shared_text::kept;
 use crate::shift_history;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
@@ -146,13 +147,23 @@ pub fn parking_entries(site: &Site) -> Option<PathBuf> {
     Some(cache)
 }
 
-/// The shift's state as its markers and its items say it.
+/// How a finished shift that lacks evidence its owner asked for stands.
+pub const EVIDENCE_MISSING: &str = "finished, evidence missing";
+
+/// The shift's state as its markers and its items say it: one whose items are all done says so,
+/// also when nobody ended it, and that evidence is missing when it is.
 #[must_use]
 pub fn shift_state(site: &Site) -> &'static str {
+    if !shift_history::lacking_evidence(site).is_empty() {
+        return EVIDENCE_MISSING;
+    }
+    let finished = shift_history::finished(site);
     match shift_history::state(site) {
-        ShiftState::Stopped => "stopped",
         ShiftState::Ended => "ended",
         ShiftState::Armed => "armed",
+        ShiftState::Stopped if finished => "finished (stopped)",
+        ShiftState::Stopped => "stopped",
+        ShiftState::NotArmed if finished => "finished (nobody ended it)",
         ShiftState::NotArmed => "not armed",
     }
 }
@@ -191,7 +202,7 @@ pub fn write_page(site: &Site) -> std::io::Result<()> {
         return Ok(());
     }
     let text = page_text(site, &run, &from);
-    write::replace(&page, &text)
+    write::replace(&page, &kept(site, &page, &text))
 }
 
 fn page_text(site: &Site, run: &str, from: &Path) -> String {
@@ -323,6 +334,7 @@ fn items_section(site: &Site, punch_text: &str, rel: Option<&str>, receipts: &Pa
         .filter(|i| i.state.as_str() == "ticked")
         .count();
     put!(out, "- Items: {done} done, {} total\n", items.len());
+    let private = private_evidence(site, receipts);
     let rows: Vec<String> = items
         .iter()
         .map(|it| {
@@ -330,7 +342,7 @@ fn items_section(site: &Site, punch_text: &str, rel: Option<&str>, receipts: &Pa
             let base = crate::receipts::base(site, &it.label, id);
             let cellv = match rel {
                 Some(r) if !base.is_empty() && receipts.join(format!("{base}.md")).is_file() => {
-                    cell(receipts, &format!("{base}.md")).replace("./", r)
+                    cell(receipts, &format!("{base}.md"), &private).replace("./", r)
                 }
                 _ => String::new(),
             };
@@ -384,10 +396,10 @@ fn record_links(
         .path("shift-plan-record")
         .filter(|p| p.is_file())
         .or_else(|| {
-            let key = nightshift_domain::naming::slug(shift);
-            (!shift.is_empty() && !key.is_empty())
-                .then(|| crate::plan_record::staged_file(site, &key))
-                .flatten()
+            nightshift_domain::naming::keys(shift)
+                .iter()
+                .filter_map(|key| crate::plan_record::staged_file(site, key))
+                .find(|p| p.is_file())
         });
     let wanted = [
         (Some(receipts.join("README.md")), "Receipts"),

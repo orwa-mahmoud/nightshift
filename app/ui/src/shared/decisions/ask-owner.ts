@@ -7,6 +7,7 @@ import { skipToken, useQueries, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { getJson, sendJson } from "../api/client";
 import { fillPath } from "../api/paths";
+import { useProjectNames } from "../project-names";
 import { useProjects } from "../projects/use-projects";
 import type { ProjectDecision } from "./answer";
 import { decisionsQuery } from "./use-open-decisions";
@@ -29,6 +30,7 @@ export const answerOnce = (projectId: string, decisionId: string, answer: CardAn
 /** Every decision of every project that a shift put on the owner's screen, each with its project. */
 export const useCardDecisions = (): readonly ProjectDecision[] => {
   const projects = useProjects();
+  const names = useProjectNames();
   const listed = useMemo(() => projects.data?.projects ?? [], [projects.data]);
   const decisions = useQueries({
     queries: listed.map((project) => decisionsQuery(project.id)),
@@ -39,9 +41,9 @@ export const useCardDecisions = (): readonly ProjectDecision[] => {
       listed.flatMap((project, index) =>
         (decisions[index]?.decisions ?? [])
           .filter((decision: Decision) => decision.ask !== null && !decision.notice && !decision.archived)
-          .map((decision) => ({ ...decision, projectId: project.id, projectName: project.name })),
+          .map((decision) => ({ ...decision, projectId: project.id, projectName: names.get(project.id) ?? project.name })),
       ),
-    [listed, decisions],
+    [listed, names, decisions],
   );
 };
 

@@ -79,6 +79,9 @@ pub fn run(hook: &Hook) -> u8 {
     // A failed count is not zero: an unreadable punch list leaves the shift standing. So does a
     // done shift that lacks what the clock-out gate holds it for.
     if punch_file::count(&punch, ' ').unwrap_or(1) == 0 && !closing::done_shift_held(&site) {
+        if ended_with_no_stop(hook) && owns_shift(hook, &site, session, (&record, &lease_file)) {
+            crate::watchman::session_ended(&site);
+        }
         return 0;
     }
     if !owns_shift(hook, &site, session, (&record, &lease_file)) {
@@ -96,7 +99,7 @@ pub fn run(hook: &Hook) -> u8 {
     }
     // The session is over while the shift is not: what passes until something works again is a
     // gap nobody spent, recorded so the duration line can list it.
-    if let Err(e) = usage::pause(&site, "the session ended and the shift was revived", None) {
+    if let Err(e) = usage::pause(&site, usage::SESSION_GONE, None) {
         eprintln!("nightshift: the pause was not recorded: {e}");
     }
     0
@@ -142,6 +145,15 @@ fn lease_holder(hook: &Hook, site: &Site, session: &str) -> bool {
         generation: &generation,
     };
     lease::allows(site, &who) == Allows::Yes
+}
+
+/// Whether the session ended in a way before which this host runs no stop hook, so nothing has
+/// clocked a finished shift out.
+fn ended_with_no_stop(hook: &Hook) -> bool {
+    hosts::field(hook.host, "END_REASONS_WITHOUT_STOP")
+        .unwrap_or_default()
+        .split_whitespace()
+        .any(|reason| reason == hook.input.end_reason)
 }
 
 /// The reason the session ended, when it is one the host counts as the owner's own.

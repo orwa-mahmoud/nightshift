@@ -6,10 +6,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use nightshift_domain::layout::{STATE_FOLDER, WORKTREES_FOLDER};
 use nightshift_infra::branches::Branches;
 use nightshift_infra::site::Site;
 use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_mode::WorkMode;
+use nightshift_infra::workspace::check_writable;
 use nightshift_infra::{
     checkouts, clock, prefs, records, resources, shift_branch, shift_log, work_target,
     worktree_release,
@@ -85,26 +87,6 @@ pub(super) fn free_branch(tops: &[PathBuf], base: &str) -> Option<String> {
         .find(|b| all.iter().all(|a| a.find(b).is_none() && !a.clash(b)))
 }
 
-/// The branch name a shift's title gives: lowercase, runs of anything else as one dash, forty
-/// characters at most.
-fn name_slug(title: &str) -> String {
-    let lower = title.to_ascii_lowercase();
-    let mut out = String::new();
-    let mut dash = false;
-    for b in lower.bytes() {
-        if b.is_ascii_lowercase() || b.is_ascii_digit() {
-            out.push(char::from(b));
-            dash = false;
-        } else if !dash {
-            out.push('-');
-            dash = true;
-        }
-    }
-    let out = out.strip_prefix('-').unwrap_or(&out);
-    let out = out.strip_suffix('-').unwrap_or(out);
-    out.chars().take(40).collect()
-}
-
 /// The branch a shift gets when its start names none: `shift/<date>-<name>`, after the punch
 /// list's title, or the shift's id when that has none.
 pub(super) fn default_branch(site: &Site, shift_id: &str) -> String {
@@ -121,7 +103,8 @@ pub(super) fn default_name(list: &str) -> String {
 }
 
 fn named_after(list: &str, shift_id: &str) -> String {
-    let mut name = name_slug(&nightshift_domain::punch::shift_name(list));
+    let mut name =
+        nightshift_domain::naming::branch_words(&nightshift_domain::punch::shift_name(list));
     if name.is_empty() {
         name = shift_id.chars().take(8).collect();
     }
@@ -629,7 +612,10 @@ impl Phase<'_> {
             return Err(Self::refuse(
                 v,
                 &format!("could not record {}", plan.wt.display()),
-                "check that .nightshift/ is writable, then run Start again",
+                &format!(
+                    "{}, then run Start again",
+                    check_writable(self.site.workspace())
+                ),
             ));
         }
         Ok(())
@@ -673,7 +659,7 @@ fn kept(site: &Site, o: &Opts, v: &mut Verdicts, shift_id: &str) -> Option<u8> {
     Some(0)
 }
 
-fn absolute_git_dir(checkout: &Path, flag: &str) -> Option<PathBuf> {
+pub(super) fn absolute_git_dir(checkout: &Path, flag: &str) -> Option<PathBuf> {
     let dir = git(checkout, &["rev-parse", flag])?;
     nightshift_infra::paths::resolved(checkout.join(dir)).ok()
 }
@@ -776,7 +762,7 @@ fn prepared(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
     if !o.dry_run {
         if let Err(why) = shift_branch::keep_up(site) {
             v.refuse(&format!("worktree {why}"));
-            v.repair("check that .nightshift/ is writable, then run this again");
+            v.repair(&crate::verbs::write_again(site));
             return 1;
         }
     }
@@ -826,11 +812,11 @@ fn prepared(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
 pub(super) fn worktree_root(site: &Site) -> PathBuf {
     let mut root = prefs::pref(site, "shift", "worktreeRoot");
     if root.is_empty() {
-        ".nightshift/worktrees".clone_into(&mut root);
+        root = format!("{STATE_FOLDER}/{WORKTREES_FOLDER}");
     }
     if nightshift_domain::path_text::is_absolute(&root) {
         PathBuf::from(root)
     } else {
-        site.workspace().join(root)
+        site.stored_path(&root)
     }
 }

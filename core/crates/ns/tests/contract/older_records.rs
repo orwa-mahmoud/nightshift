@@ -3,6 +3,7 @@
 //! waits, is shared, is still open or could be more than one shift's stays and is named.
 
 use std::fs;
+use std::path::Path;
 
 use nightshift_application::attestation::{self as ops, ActionRequest, Context, Presence, Signer};
 use nightshift_application::ports::SshKeygen;
@@ -309,10 +310,23 @@ fn a_state_repository_of_its_own_is_reconciled_and_a_team_s_records_are_left() {
 
     let team = filed("older-team");
     git(&team.project, &["init", "-q"]);
-    git(&team.project, &["add", "-A"]);
-    git(&team.project, &["commit", "-q", "-m", "Share the plans"]);
-    let before = all(&team);
-    let (out, code) = repair(&team, &[]);
+    left_to_the_team(&team, &team.project);
+
+    // The same records are the team's too once the state folder's own repository has a remote.
+    let apart = filed("older-team-apart");
+    let records = state(&apart);
+    git(&records, &["init", "-q"]);
+    git(&records, &["remote", "add", "origin", "elsewhere.git"]);
+    left_to_the_team(&apart, &records);
+}
+
+/// Requires a repair and a migration to leave the older records of `team` where they are, once
+/// `repository` holds them, whoever names them.
+fn left_to_the_team(team: &Fixture, repository: &Path) {
+    git(repository, &["add", "-A"]);
+    git(repository, &["commit", "-q", "-m", "Share the plans"]);
+    let before = all(team);
+    let (out, code) = repair(team, &[]);
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("staging/records/night.md stays"), "{out}");
     // Not even when somebody names it.
@@ -328,13 +342,13 @@ fn a_state_repository_of_its_own_is_reconciled_and_a_team_s_records_are_left() {
         )[..8]
     );
     for name in ["staging/records/night.md", entry.as_str()] {
-        let (out, code) = repair(&team, &["--file", name, "--shift", "night"]);
+        let (out, code) = repair(team, &["--file", name, "--shift", "night"]);
         assert_eq!(code, 2, "{out}");
         assert!(out.contains("it is the team's"), "{out}");
     }
-    let (out, code) = ns(&team, &["migrate-state", "--apply"]);
+    let (out, code) = ns(team, &["migrate-state", "--apply"]);
     assert_eq!(code, 0, "{out}");
-    assert_eq!(all(&team), before, "{out}");
+    assert_eq!(all(team), before, "{out}");
 }
 
 #[test]

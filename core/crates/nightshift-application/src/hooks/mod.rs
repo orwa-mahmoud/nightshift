@@ -15,10 +15,12 @@ mod subagent_stop;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::state_kind::StateKind;
 use nightshift_infra::hook_io::{self, HookInput};
 use nightshift_infra::host_adapter::{self, HostAdapter};
 use nightshift_infra::site::Site;
-use nightshift_infra::{hosts, open_calls, plugin, turn, workspace};
+use nightshift_infra::workspace::WorkspaceError;
+use nightshift_infra::{hooks_seen, hosts, open_calls, plugin, state_dir, turn, workspace};
 
 /// What a hook runs with: its host, the payload it read and the plugin copy answering.
 pub struct Hook {
@@ -37,6 +39,23 @@ impl Hook {
     /// The workspace the host's folder belongs to, following its link.
     pub fn workspace(&self) -> Option<PathBuf> {
         workspace::workspace_root(Path::new(&self.host_dir())).ok()
+    }
+
+    /// The workspace the host's folder belongs to, for a hook that can stop the work. `None` when its
+    /// chosen records folder is not there or its link waits for the person: no shift can be at work
+    /// there, so the work goes on, as in a project that has never used Nightshift.
+    ///
+    /// # Errors
+    /// The link names no folder, or a recovered worker cannot reach the records of its shift; the
+    /// words say what is wrong and how to put it right.
+    pub fn guarded(&self) -> Result<Option<PathBuf>, String> {
+        match workspace::workspace_root(Path::new(&self.host_dir())) {
+            Ok(root) => Ok(Some(root)),
+            Err(WorkspaceError::Gone { .. } | WorkspaceError::Unaccepted { .. }) if !revival() => {
+                Ok(None)
+            }
+            Err(e) => Err(e.to_string()),
+        }
     }
 
     /// The workspace's site, resolved for this conversation's shift.
@@ -106,8 +125,7 @@ fn cold(host: &str, stop: bool) -> bool {
         return false;
     };
     let dir = PathBuf::from(dir);
-    let link = dir.join(nightshift_domain::layout::LINK_FILE);
-    if std::fs::symlink_metadata(&link).is_ok() {
+    if workspace::is_chosen(&dir) {
         return false;
     }
     let Ok(site) = Site::open(&dir, crate::verbs::named_shift()) else {
@@ -151,21 +169,24 @@ pub fn run(args: &[String]) -> u8 {
         eprintln!("nightshift: hooks/run.sh has no hook named \"{hook_arg}\" for {host_arg}");
         return 2;
     };
-    if cold(host, *stop) {
+    let pass = || {
         if *stop {
             Hook::say(&hook_io::release(host));
         }
-        return 0;
-    }
+        0
+    };
     let plugin_root = plugin::root();
     if let Some(root) = &plugin_root {
         let owner = hosts::installing_host(root);
-        if owner != "any" && owner != host {
-            if *stop {
-                Hook::say(&hook_io::release(host));
-            }
-            return 0;
+        if owner != hosts::ANY_HOST && owner != host {
+            return pass();
         }
+        if let Err(e) = hooks_seen::note(host, &plugin::version(root, Some(host))) {
+            eprintln!("nightshift: that {host} runs these hooks was not recorded: {e}");
+        }
+    }
+    if cold(host, *stop) {
+        return pass();
     }
     let handed = pulse::detached_payload();
     let input = hook_io::read_input(
@@ -174,12 +195,25 @@ pub fn run(args: &[String]) -> u8 {
             .as_deref()
             .or_else(|| args.get(2).map(String::as_str)),
     );
-    body(&Hook {
+    let hook = Hook {
         host,
         adapter,
         input,
         plugin_root,
-    })
+    };
+    if never_set_up(&hook) {
+        return pass();
+    }
+    body(&hook)
+}
+
+/// Whether the host works in a folder that was never set up for Nightshift. No hook has anything to
+/// guard or keep there, and none makes the folder Nightshift's state lives in.
+fn never_set_up(hook: &Hook) -> bool {
+    !revival()
+        && hook
+            .workspace()
+            .is_some_and(|workspace| state_dir::kind(&workspace) == StateKind::Absent)
 }
 
 /// `plan-exit` or `start` when the owner's prompt is an exit command: its first word is

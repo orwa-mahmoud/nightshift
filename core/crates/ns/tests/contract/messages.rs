@@ -55,7 +55,10 @@ fn send_message_answers_as_the_shell_does() {
     );
     let two = |f: &Fixture| {
         runs(f);
-        f.file("shifts/day/punch-list.md", "## Items\n");
+        f.file(
+            "shifts/day/punch-list.md",
+            "## Items\n\n- [ ] **1. One.**\n",
+        );
     };
     compare_writes_as(
         "send-message",

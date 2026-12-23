@@ -20,7 +20,7 @@ const BO = characterOf("bo", "Bo");
 const OLD = characterOf("old", "Old", { retired: true });
 
 const detailOf = (character: SessionDetail["session"]["character"], events: readonly ChatEvent[] = []): SessionDetail => ({
-  session: { id: "s1", host: "claude", connection: null, model: "opus", effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "A talk", state: "idle", createdAt: AT, character },
+  session: { id: "s1", host: "claude", connection: null, model: "opus", effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "A talk", state: "idle", askBefore: "writes", createdAt: AT, character },
   entries: [],
   pending: [],
   events: [...events, { kind: "message", role: "assistant", text: "Ready." } as const].map((event, index) => ({ seq: index + 1, turn: 1, at: AT, event })),
@@ -36,11 +36,12 @@ let characters: CharactersResponse;
 let plain: boolean;
 let sent: StubRequest[];
 
-const open = async () => {
+const open = async (options?: Parameters<typeof renderWithProviders>[1]) => {
   renderWithProviders(
     <MemoryRouter>
       <ChatView sessionId="s1" place="page" />
     </MemoryRouter>,
+    options,
   );
   await screen.findByText("Ready.");
 };
@@ -99,6 +100,13 @@ describe("a conversation's character", () => {
     expect(sent[1]).toMatchObject({ url: CHARACTER_PATHS.choices, body: { scope: "session", target: "s1", character: null } });
     // Choosing never changed the conversation's seat.
     expect(sent.some((request) => request.method === "PATCH")).toBe(false);
+  });
+
+  it("opens the list of characters inside the options, so choosing in it is not a press outside them", async () => {
+    await open({ asInBrowser: true });
+    await openOptions();
+    await userEvent.click(await screen.findByRole("combobox", { name: "Character for this conversation", hidden: true }));
+    expect(screen.getByTestId("chat-options")).toContainElement(await screen.findByRole("option", { name: "Bo", hidden: true }));
   });
 
   it("moves the conversation to the character's preferred seat only when asked", async () => {

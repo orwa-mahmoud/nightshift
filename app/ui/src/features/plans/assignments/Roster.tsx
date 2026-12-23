@@ -1,5 +1,6 @@
 import { NAMESPACES } from "@core/constants";
 import { Button, Collapse, Group, Stack, Text } from "@mantine/core";
+import { useFormat } from "@shared/format";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AssignedAgents } from "./AssignedAgents";
@@ -14,6 +15,7 @@ export const Roster = () => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { projectId, plan, agents = [] } = usePlanInHand();
   const words = useAgentWords(projectId);
+  const format = useFormat();
   const [opened, setOpened] = useState(false);
   return (
     <Stack gap="xs" data-testid="roster">
@@ -33,7 +35,7 @@ export const Roster = () => {
               <li key={JSON.stringify(line)} className={classes.listed} data-testid="roster-agent">
                 <Text size="xs" c="dimmed">
                   {agent.item === null ? words.role(line) : t("agents.onItem", { role: words.role(line), item: agent.item })}
-                  {agent.count > 1 ? ` × ${String(agent.count)}` : ""}
+                  {agent.count > 1 ? ` × ${format.number(agent.count)}` : ""}
                 </Text>
                 <AssignmentSummary line={line} said={saidAt(plan, line)} />
               </li>

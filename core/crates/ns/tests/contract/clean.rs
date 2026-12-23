@@ -157,7 +157,13 @@ fn clean_follows_the_owners_exclusions_and_keeps_a_held_lock() {
         "{out}"
     );
     assert!(!out.contains("shifts/day/"), "--shift names one run: {out}");
-    assert_eq!(clean(&f, &["--shift", "nope"]).1, 1);
+    assert_eq!(
+        clean(&f, &["--shift", "nope"]),
+        (
+            "clean: there is no shift named nope; shifts: day, dusk, night\n".to_owned(),
+            1
+        )
+    );
     assert!(Path::new(&at(&f, "runtime/.lock.d")).exists());
 }
 

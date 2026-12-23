@@ -5,7 +5,8 @@ ns plan-item — move or copy one item from one plan into another.
 The id is the <!-- id: ... --> comment on the item's line. The block is that line and the
 lines under it, up to the next top-level box or heading. It is inserted at the end of the
 target plan's ## Items section. A target plan that does not exist is created the same way
-plan-new starts a plan. A copy leaves the source plan untouched and gives the new block a
+plan-new starts a plan, and a note on stderr names the plans there are, in case it was
+misspelled. A copy leaves the source plan untouched and gives the new block a
 fresh id. A move writes the target plan first and the source plan second, both while the
 site lock is held, so a failure leaves the item in the source plan.
 

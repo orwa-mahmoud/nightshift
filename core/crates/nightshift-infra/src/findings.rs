@@ -10,11 +10,12 @@ use regex::Regex;
 
 use nightshift_domain::draft::Draft;
 use nightshift_domain::finding::{self, Finding};
-use nightshift_domain::{decision, punch};
+use nightshift_domain::{decision, fits, punch};
 
 use crate::clock::today;
 use crate::drafts::{self, Kept};
 use crate::paths::relative;
+use crate::shared_text;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::{trail, write};
@@ -88,10 +89,11 @@ pub fn open(site: &Site) -> Result<Vec<Found>, String> {
 }
 
 /// Write `said` and today's day at the end of the finding's bullet. The caller holds the site lock.
-fn write_end(found: &Found, said: &str) -> Result<(), String> {
+fn write_end(site: &Site, found: &Found, said: &str) -> Result<(), String> {
     let file = &found.file;
     let shown = file.display();
     let text = fs::read_to_string(file).map_err(|e| format!("reading {shown}: {e}"))?;
+    let said = shared_text::kept(site, file, said);
     let said = format!("{said}{}{}", decision::SEPARATOR, today());
     let next = finding::closed(&found.shift, &text, &found.finding.id, &said)
         .ok_or_else(|| format!("no open finding {}", found.finding.id))?;
@@ -142,29 +144,30 @@ fn linked(site: &Site, why: &str, here: &Path) -> String {
 /// No open finding has that id, the lock is busy, or the log could not be written.
 pub fn close(site: &Site, id: &str, disposition: &str, why: &str) -> Result<(), String> {
     let _held = drafts::hold(site)?;
-    let found = one(site, id)?;
+    let found = named(site, id)?;
     let why = &linked(
         site,
         why,
         found.file.parent().unwrap_or_else(|| Path::new("")),
     );
-    let said = match (disposition, why.as_str()) {
-        (_, "") => disposition.to_owned(),
-        ("fixed", why) => format!("fixed in {why}"),
-        (_, why) => format!("{disposition}: {why}"),
-    };
-    write_end(&found, &said)
+    write_end(site, &found, &finding::disposed(disposition, why))
 }
 
-fn one(site: &Site, id: &str) -> Result<Found, String> {
-    open(site)?
-        .into_iter()
-        .find(|f| f.finding.id == id)
-        .ok_or_else(|| format!("no open finding {id}"))
+/// The open finding `id` names.
+///
+/// # Errors
+/// A log could not be read, or no open finding has that id; the refusal names those there are.
+pub fn named(site: &Site, id: &str) -> Result<Found, String> {
+    let open = open(site)?;
+    if let Some(found) = open.iter().find(|f| f.finding.id == id) {
+        return Ok(found.clone());
+    }
+    let titled = |f: &Found| fits::titled(&f.finding.id, &f.finding.title);
+    Err(fits::FINDING.refusal(id, open.iter().map(titled)))
 }
 
 /// What a draft's `from` calls the finding it came from.
-fn named(id: &str) -> String {
+fn origin(id: &str) -> String {
     format!("finding {id}")
 }
 
@@ -175,14 +178,14 @@ fn named(id: &str) -> String {
 pub fn to_draft(site: &Site, id: &str) -> Result<Kept, String> {
     let folder = drafts::folder(site).ok_or("this workspace keeps no drafts")?;
     let _held = drafts::hold(site)?;
-    let mark = format!("{}]", named(id));
+    let mark = format!("{}]", origin(id));
     if let Some(kept) = drafts::all(site)
         .into_iter()
         .find(|k| k.draft.from.contains(&mark))
     {
         return Ok(kept);
     }
-    let found = one(site, id)?;
+    let found = named(site, id)?;
     let shown = |p: &Path| p.display().to_string();
     let here = found.file.parent().unwrap_or_else(|| Path::new(""));
     let log = if found.shift.is_empty() {
@@ -198,13 +201,14 @@ pub fn to_draft(site: &Site, id: &str) -> Result<Kept, String> {
             body: trail::moved(site, &rest, here, &folder),
             from: format!(
                 "[{log}, {}]({})",
-                named(id),
+                origin(id),
                 relative(&shown(&folder), &shown(&found.file))
             ),
             ..Draft::default()
         },
     )?;
     write_end(
+        site,
         &found,
         &format!(
             "answered: kept for later as the draft [{}]({})",

@@ -11,7 +11,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "start-preflight: unknown host: nobody\n"
+    "text": "start-preflight: there is no agent named nobody; agents: antigravity, claude, codex, cursor\n"
   },
   "code": 2,
   "changes": []

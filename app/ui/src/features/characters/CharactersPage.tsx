@@ -4,29 +4,32 @@ import type { TFunction } from "i18next";
 import type { Character, CharacterChange, CharacterChoice, CharactersResponse, EffectiveCharacter } from "@contracts/characters";
 import { CHARACTER_EXAMPLES, CHARACTER_SCOPES } from "@contracts/characters";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Group, Stack, Text } from "@mantine/core";
+import { Anchor, Badge, Button, Group, Stack, Text } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
 import { useAgentTitle } from "@shared/agents/use-agents";
 import { chooseCharacter, createCharacter, changeCharacter, refreshCharacters, useCharacters } from "@shared/characters/api";
 import { CharacterAvatar, CharacterPicker, useCharacterLookup, usePlainView } from "@shared/characters/characters";
+import { EXAMPLE_KEYS, type ExampleKey } from "@shared/characters/examples";
+import { useProjectNames } from "@shared/project-names";
 import { useProjects } from "@shared/projects/use-projects";
+import { PROJECTS_LIST_PATH } from "@shared/project-tabs";
+import { useSettingsTrail } from "@shared/more-pages";
 import { PageHeading, PagePrimary } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
+import { useUnsaved } from "@shared/ui/use-unsaved";
 import { IconHistory, IconPencil } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { CharacterForm } from "./CharacterForm";
 import { type CharacterDraft, changeOf, creationOf, draftOf, EMPTY_DRAFT } from "./draft";
 import { useCharacterActions } from "./use-character-actions";
 import { SkillLibrary } from "./SkillLibrary";
 import { useCall } from "./use-call";
 import { WorkHistory } from "./WorkHistory";
-
-type ExampleKey = keyof typeof CHARACTER_EXAMPLES;
-const EXAMPLE_KEYS = Object.keys(CHARACTER_EXAMPLES) as ExampleKey[];
 
 /** Every change the page makes, each the same for a click and for the assistant, followed by reading the characters again. */
 export const useCharacterChanges = () => {
@@ -123,7 +126,7 @@ const CharacterCard = ({ character, acts }: Readonly<{ character: Character; act
         <CharacterName character={character} />
         <CharacterState character={character} />
       </Group>
-      {character.instructions !== "" && <Text size="sm" lineClamp={3}>{character.instructions}</Text>}
+      {character.instructions !== "" && <Text size="sm" lineClamp={3} dir="auto">{character.instructions}</Text>}
       {skillKeysOf(character) !== "" && (
         <Text size="xs" c="dimmed">
           {t("list.skills", { list: skillKeysOf(character) })}
@@ -136,7 +139,7 @@ const CharacterCard = ({ character, acts }: Readonly<{ character: Character; act
 
 const characterColumns = (t: TFunction<typeof NAMESPACES.characters>, actions: string, acts: CharacterActs): ColumnInput<Character>[] => [
   { key: "name", header: t("list.columns.name"), sortable: true, sortValue: (character) => character.name, accessor: (character) => <CharacterName character={character} /> },
-  { key: "instructions", header: t("list.columns.instructions"), accessor: (character) => <Text size="sm" lineClamp={2}>{character.instructions}</Text> },
+  { key: "instructions", header: t("list.columns.instructions"), accessor: (character) => <Text size="sm" lineClamp={2} dir="auto">{character.instructions}</Text> },
   { key: "skills", header: t("list.columns.skills"), accessor: skillKeysOf },
   {
     key: "state",
@@ -153,11 +156,12 @@ const characterColumns = (t: TFunction<typeof NAMESPACES.characters>, actions: s
 const Choices = ({ response, changes }: Readonly<{ response: CharactersResponse; changes: CharacterChanges }>) => {
   const { t } = useTranslation(NAMESPACES.characters);
   const projects = useProjects();
+  const projectNames = useProjectNames();
   const lookup = useCharacterLookup();
   const call = useCall("character.choose");
   const personal: EffectiveCharacter = { character: response.personDefault, from: response.personDefault === null ? null : CHARACTER_SCOPES.person };
   const choose = (choice: CharacterChoice) => { void call.run(() => changes.choose(choice)); };
-  const defaultName = lookup(response.personDefault)?.name ?? t("pick.none");
+  const defaultName = lookup(response.personDefault)?.name ?? t(response.personDefault === null ? "pick.none" : "pick.gone");
   // With no character and no choice made, every picker would open onto nothing.
   if (response.characters.length === 0 && response.personDefault === null && Object.keys(response.projects).length === 0) {
     return (
@@ -188,33 +192,43 @@ const Choices = ({ response, changes }: Readonly<{ response: CharactersResponse;
         <Text size="sm" fw={500}>
           {t("choices.projects")}
         </Text>
-        {(projects.data?.projects ?? []).length === 0 && <Text size="xs" c="dimmed">{t("choices.noProjects")}</Text>}
-        {(projects.data?.projects ?? []).map((project) => {
-          const own = response.projects[project.id] ?? null;
-          const effective: EffectiveCharacter = own === null ? personal : { character: own, from: CHARACTER_SCOPES.project };
-          return (
-            <Group key={project.id} justify="space-between" wrap="nowrap" data-testid="character-choice" data-scope="project" data-project={project.id}>
-              <Stack gap={0} style={{ minInlineSize: 0 }}>
-                <Text size="sm" truncate>
-                  {project.name}
-                </Text>
-                {own === null && (
-                  <Text size="xs" c="dimmed">
-                    {t("choices.followsDefault", { name: defaultName })}
+        <QueryState isPending={projects.isPending} error={projects.error} hasData={projects.data !== undefined} onRetry={() => void projects.refetch()}>
+          {projects.data?.projects.length === 0 && (
+            <Text size="xs" c="dimmed">
+              {t("choices.noProjects")}{" "}
+              <Anchor inherit component={Link} to={PROJECTS_LIST_PATH}>
+                {t("choices.addProject")}
+              </Anchor>
+            </Text>
+          )}
+          {projects.data?.projects.map((project) => {
+            const name = projectNames.get(project.id) ?? project.name;
+            const own = response.projects[project.id] ?? null;
+            const effective: EffectiveCharacter = own === null ? personal : { character: own, from: CHARACTER_SCOPES.project };
+            return (
+              <Group key={project.id} justify="space-between" wrap="nowrap" data-testid="character-choice" data-scope="project" data-project={project.id}>
+                <Stack gap={0} style={{ minInlineSize: 0 }}>
+                  <Text size="sm" truncate>
+                    {name}
                   </Text>
-                )}
-              </Stack>
-              <CharacterPicker
-                effective={effective}
-                scope={CHARACTER_SCOPES.project}
-                label={t("choices.projectOf", { project: project.name })}
-                place={project.name}
-                busy={call.pending}
-                onChoose={(character) => { choose({ scope: CHARACTER_SCOPES.project, target: project.id, character }); }}
-              />
-            </Group>
-          );
-        })}
+                  {own === null && (
+                    <Text size="xs" c="dimmed">
+                      {t("choices.followsDefault", { name: defaultName })}
+                    </Text>
+                  )}
+                </Stack>
+                <CharacterPicker
+                  effective={effective}
+                  scope={CHARACTER_SCOPES.project}
+                  label={t("choices.projectOf", { project: name })}
+                  place={name}
+                  busy={call.pending}
+                  onChoose={(character) => { choose({ scope: CHARACTER_SCOPES.project, target: project.id, character }); }}
+                />
+              </Group>
+            );
+          })}
+        </QueryState>
         {call.error !== null && <StateView state={{ kind: "failed", message: call.error }} />}
       </Stack>
     </Section>
@@ -232,6 +246,7 @@ type Editing = { readonly kind: "new"; readonly draft: CharacterDraft } | { read
 export const CharactersPage = () => {
   const { t } = useTranslation(NAMESPACES.characters);
   const { t: tCommon } = useTranslation();
+  const trail = useSettingsTrail("characters");
   const characters = useCharacters();
   const changes = useCharacterChanges();
   const plain = usePlainView();
@@ -239,6 +254,10 @@ export const CharactersPage = () => {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [workOf, setWorkOf] = useState<Character | null>(null);
   const save = useCall(editing?.kind === "change" ? "character.change" : "character.create");
+  const { setTyped, done, close, question } = useUnsaved(() => {
+    setEditing(null);
+    save.clear();
+  });
   useCharacterActions(characters.data, changes);
   const response = characters.data;
   const acts = useMemo<CharacterActs>(() => ({ changes, onEdit: (character) => { setEditing({ kind: "change", character }); }, onWork: setWorkOf }), [changes]);
@@ -252,13 +271,13 @@ export const CharactersPage = () => {
   const submit = (draft: CharacterDraft) => {
     if (editing === null) return;
     const work = editing.kind === "new" ? () => changes.create(creationOf(draft)) : () => changes.change(editing.character.id, changeOf(editing.character, draft));
-    void save.run(work).then((done) => { if (done) setEditing(null); });
+    void save.run(work).then((saved) => { if (saved) done(); });
   };
   return (
     <QueryState isPending={characters.isPending} error={characters.error} hasData={response !== undefined} onRetry={() => void characters.refetch()}>
       {response !== undefined && (
         <Stack gap="lg">
-          <PageHeading name={t("title")} />
+          <PageHeading name={t("title")} trail={trail} />
           <Text size="sm">{t("intro")}</Text>
           {plain && (
             <Text size="sm" c="dimmed" role="status" data-testid="plain-notice">
@@ -287,20 +306,20 @@ export const CharactersPage = () => {
           )}
           <Choices response={response} changes={changes} />
           <SkillLibrary />
-          <Dialog opened={editing !== null} onClose={() => { setEditing(null); }} title={editing?.kind === "change" ? t("actions.editOf", { name: editing.character.name }) : t("new.title")} size="lg">
+          <Dialog opened={editing !== null} onClose={close} title={editing?.kind === "change" ? t("actions.editOf", { name: editing.character.name }) : t("new.title")} size="lg">
             {editing !== null && (
-              <Stack gap="sm">
-                <CharacterForm
-                  initial={editing.kind === "change" ? draftOf(editing.character) : editing.draft}
-                  creating={editing.kind === "new"}
-                  busy={save.pending}
-                  onSave={submit}
-                  onCancel={() => { setEditing(null); }}
-                />
-                {save.error !== null && <StateView state={{ kind: "failed", message: save.error }} />}
-              </Stack>
+              <CharacterForm
+                initial={editing.kind === "change" ? draftOf(editing.character) : editing.draft}
+                creating={editing.kind === "new"}
+                busy={save.pending}
+                problem={save.error !== null && <StateView state={{ kind: "failed", message: save.error }} />}
+                onTyped={setTyped}
+                onSave={submit}
+                onCancel={close}
+              />
             )}
           </Dialog>
+          {question}
           <Dialog opened={workOf !== null} onClose={() => { setWorkOf(null); }} title={workOf === null ? "" : t("work.title", { name: workOf.name })} size="lg">
             {workOf !== null && <WorkHistory characterId={workOf.id} agentTitle={title} />}
           </Dialog>

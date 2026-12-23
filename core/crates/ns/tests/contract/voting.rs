@@ -746,6 +746,12 @@ fn judges_of_an_older_plan_recommend_and_the_coordinator_decides() {
         shown.contains("count The Judges only recommend."),
         "{shown}"
     );
+    let (counted, code) = competition(&f, &["count"]);
+    assert_eq!(code, 0, "{counted}");
+    assert!(
+        counted.starts_with("count Judge 1 recommends candidate 2.\ncount Judge 2 recommends candidate 2.\ncount The Judges only recommend.\nnext the Coordinator decides"),
+        "{counted}"
+    );
     // The earlier way for a Judge to give its word is taken from that Judge, under its own number.
     let (out, code) = competition_as(
         &f,
@@ -797,6 +803,14 @@ fn judges_of_an_older_plan_recommend_and_the_coordinator_decides() {
         out.contains("Candidate 1 was taken, by the coordinator"),
         "{out}"
     );
+    assert!(
+        out.contains("| Judge | On | Recommendation | Why |"),
+        "{out}"
+    );
+    // Nothing was put to a vote, so no round of one is told.
+    for told in [&shown, &counted, &out] {
+        assert!(!told.contains("Round 1"), "{told}");
+    }
 }
 
 #[test]
@@ -817,8 +831,11 @@ fn a_plans_item_keeps_the_strategy_it_is_given_beside_its_judges() {
         code == 2 && out.contains("majority vote needs Judges"),
         "{out}"
     );
-    let (out, code) = run("bb22", &["set", "--judge", "nobody at all; codex"]);
-    assert!(code == 2 && out.contains("nobody at all"), "{out}");
+    let (out, code) = run("bb22", &["set", "--judge", "nobody; codex"]);
+    assert!(
+        code == 2 && out.contains("there is no agent named nobody; agents: "),
+        "{out}"
+    );
     let (out, code) = run("bb22", &["set", "--judging", "coin toss"]);
     assert!(code == 1 && out.contains("coin toss"), "{out}");
     let (out, code) = run(
@@ -1156,7 +1173,10 @@ fn the_candidates_there_are_go_to_the_judges_when_a_builder_cannot_start() {
     for built in ["2=", "3="] {
         let (out, code) = competition(&f, &["start"]);
         assert_eq!(code, 1, "{out}");
-        assert!(out.contains("refuse candidate 1 did not start"), "{out}");
+        assert!(
+            out.contains("refuse candidate 1 there is no agent named missing"),
+            "{out}"
+        );
         wait_for(&f, |shown| {
             let offered = shown.lines().find_map(|l| l.strip_prefix("examined "));
             !shown.contains(" running on ") && offered.is_some_and(|l| l.contains(built))

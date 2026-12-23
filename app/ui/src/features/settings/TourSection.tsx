@@ -1,5 +1,5 @@
 import { NAMESPACES } from "@core/constants";
-import { Button } from "@mantine/core";
+import { Button, Group } from "@mantine/core";
 import { useUpdateSettings } from "@shared/settings/use-settings";
 import { Section } from "@shared/ui/Section";
 import { useTranslation } from "react-i18next";
@@ -14,9 +14,11 @@ export const TourSection = () => {
     <Section title={t("tour.title")}>
       <SettingRow label={t("tour.label")} hint={t("tour.hint")}>
         {(labelId) => (
-          <Button variant="default" aria-describedby={labelId} loading={update.isPending} onClick={() => { update.mutate({ tourSeen: false }); }}>
-            {t("tour.open")}
-          </Button>
+          <Group justify="flex-end">
+            <Button variant="default" aria-describedby={labelId} loading={update.isPending} onClick={() => { update.mutate({ tourSeen: false }); }}>
+              {t("tour.open")}
+            </Button>
+          </Group>
         )}
       </SettingRow>
       <SaveProblem error={update.error} />

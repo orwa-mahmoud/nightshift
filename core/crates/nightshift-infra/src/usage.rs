@@ -2,7 +2,7 @@
 //! and the item the running span is charged to.
 
 use std::fs;
-use std::io::{self, Write as _};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::usage::{self as domain, Reading};
@@ -15,7 +15,7 @@ use crate::write;
 
 const SEGMENTS: &str = nightshift_domain::layout::SEGMENTS_FILE;
 const MARKS: &str = nightshift_domain::layout::MARKS_FILE;
-const ACTIVE: &str = "active";
+const ACTIVE: &str = nightshift_domain::layout::ACTIVE_FILE;
 const ITEM_START: &str = "item-start";
 
 fn missing() -> io::Error {
@@ -100,11 +100,10 @@ pub fn mark(
         .or_else(|| host_totals(site))
         .unwrap_or_default();
     let at = at.unwrap_or_else(epoch_now);
-    let mut file = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(dir.join(MARKS))?;
-    file.write_all(format!("{at}\t{label}\t{total}\t{kind}\t{hosts}\n").as_bytes())?;
+    append(
+        &dir.join(MARKS),
+        &format!("{at}\t{label}\t{total}\t{kind}\t{hosts}"),
+    )?;
     // A paused shift is resumed by the first tool call, which records it.
     if kind == "resume" && !crate::shift_history::is_open(site) {
         crate::events::record(
@@ -413,6 +412,8 @@ const PAUSES: &str = nightshift_domain::layout::PAUSES_FILE;
 const RESUMES: &str = nightshift_domain::layout::RESUMES_FILE;
 /// The marker of a pause nothing has worked since.
 pub(crate) const PAUSE_OPEN: &str = "pause-open";
+/// Why nobody worked while a session was gone, until another took its place.
+pub const SESSION_GONE: &str = "the session ended and the shift was revived";
 
 fn is_link(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
@@ -428,11 +429,13 @@ fn digits(value: &str) -> Option<i64> {
 }
 
 fn append(path: &Path, line: &str) -> io::Result<()> {
-    fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)?
-        .write_all(format!("{line}\n").as_bytes())
+    crate::write::append(path, &format!("{line}\n"))
+}
+
+/// Whether the last pause recorded still stands: nothing has worked since.
+#[must_use]
+pub fn pause_stands(site: &Site) -> bool {
+    dir(site).is_some_and(|d| d.join(PAUSE_OPEN).is_file())
 }
 
 /// Record a gap that was not work, starting at `at` or now. A shift that is itself paused has no
@@ -542,6 +545,19 @@ fn pause_records(site: &Site, how: pauses::Reading) -> Option<pauses::Records> {
         &fs::read_to_string(file).ok()?,
         how,
     ))
+}
+
+/// When the pause that has not ended began; `None` while work goes on.
+#[must_use]
+pub fn paused_since(site: &Site) -> Option<i64> {
+    pause_records(
+        site,
+        pauses::Reading {
+            partial_last: false,
+            unnamed: None,
+        },
+    )?
+    .open_since()
 }
 
 /// The not-work inside a span, and the reason of the last pause counted: `seconds\treason`.

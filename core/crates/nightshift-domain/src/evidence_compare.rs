@@ -2,10 +2,12 @@
 //! baseline's source classed by id and digest against what the baseline recorded, the source's
 //! own availability above every row, and the completion mode's verdict.
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 use serde_json::Value;
 
+use crate::fits::BASELINE;
 use crate::json::{compact, string as json_string};
 
 /// The class names in byte order: the summary and the verdict read this one list.
@@ -363,15 +365,15 @@ fn die<T>(code: u8, message: String) -> Result<T, Refusal> {
 }
 
 fn baseline_of(recs: &[Record], baseline: &str) -> Result<usize, Refusal> {
-    let seen = recs.iter().any(|r| r.id_t == baseline);
-    match recs
+    let found = recs
         .iter()
-        .position(|r| r.id_t == baseline && r.is_baseline())
-    {
-        Some(b) => Ok(b),
-        None if seen => die(2, format!("{baseline} is not a baseline record")),
-        None => die(2, format!("no baseline record with id {baseline}")),
+        .position(|r| r.id_t == baseline && r.is_baseline());
+    if let Some(b) = found {
+        return Ok(b);
     }
+    let there = recs.iter().filter(|r| r.is_baseline());
+    let ids: BTreeSet<&str> = there.map(|r| r.id_t.as_str()).collect();
+    die(2, BASELINE.refusal(baseline, ids))
 }
 
 fn check(s: &Scope) -> Result<(), Refusal> {

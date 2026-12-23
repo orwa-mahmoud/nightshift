@@ -46,10 +46,11 @@ const Row = ({ label, detail, onClick }: Readonly<{ label: string; detail: strin
 export const FloorGlance = ({
   state,
   seatedAt,
+  subagents,
   agentOf,
   decisionTitle,
   onPick,
-}: Readonly<{ state: FloorState; /** The item whose desk the coordinator sits at; null at its own. */ seatedAt: string | null; /** The agent and model a worker is; null when the records do not say. */ agentOf: (worker: FloorWorker) => string | null; decisionTitle: (decisionId: string) => string; onPick: (pick: FloorPick) => void }>) => {
+}: Readonly<{ state: FloorState; /** The item whose desk the coordinator sits at; null at its own. */ seatedAt: string | null; /** How many subagents work at this moment that no record names. */ subagents: number; /** The agent and model a worker is; null when the records do not say. */ agentOf: (worker: FloorWorker) => string | null; decisionTitle: (decisionId: string) => string; onPick: (pick: FloorPick) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const workerName = useWorkerName();
@@ -77,7 +78,7 @@ export const FloorGlance = ({
       </Section>
     );
   const tries = (station: FloorStation) => t("floor.tries", { count: station.tries });
-  const empty = Object.values(glance).every((list: readonly unknown[]) => list.length === 0);
+  const empty = subagents === 0 && Object.values(glance).every((list: readonly unknown[]) => list.length === 0);
 
   return (
     <Stack gap="xs" data-testid="floor-glance">
@@ -86,7 +87,7 @@ export const FloorGlance = ({
           {t("floor.glance.nothing")}
         </Text>
       )}
-      {glance.workers.length > 0 && (
+      {(glance.workers.length > 0 || subagents > 0) && (
         <Section name="workers">
           <Text size="xs" c="dimmed">
             {t("floor.atOnce", { count: glance.active.length })}
@@ -99,6 +100,7 @@ export const FloorGlance = ({
               onClick={() => { onPick({ kind: "worker", workerId: worker.id }); }}
             />
           ))}
+          {subagents > 0 && <Text size="xs">{t("atWork.subagents", { count: subagents })}</Text>}
         </Section>
       )}
       {stations("blocked", (station) => t("floor.waitsOn", { items: station.waitingOn.map(itemName).join(", ") }))}

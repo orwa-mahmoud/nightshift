@@ -1,0 +1,20 @@
+.candidates code { overflow-wrap: anywhere; }
+
+/* On a narrow screen each candidate is one wrapping line without the column heads, and what it does not have yet is left out. */
+@media (max-width: 48em) {
+  .candidates,
+  .candidates tbody { display: block; }
+
+  .candidates thead,
+  .candidates td[data-none="true"] { display: none; }
+
+  .candidates tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    padding-block: 8px;
+  }
+
+  .candidates td { padding: 0; }
+}

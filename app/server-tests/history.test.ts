@@ -39,10 +39,20 @@ describe("history and usage over HTTP", () => {
     expect(history.usage.total).toMatchObject({ workingSeconds: 8100, pausedSeconds: 1200, input: 2300, output: 900 });
     expect(history.usage.total.pauses).toEqual([{ reason: "usage limit", seconds: 1200 }]);
     // What its agents spent is the shift's, and each shift stands once.
-    expect(history.usage.byShift.map((run) => [run.shift, run.filed, run.teammate])).toEqual([
-      ["export-notes", true, "mina"],
-      ["tidy-logs", false, "jules"],
+    expect(history.usage.byShift.map((run) => [run.shift, run.id, run.title, run.filed, run.teammate])).toEqual([
+      ["export-notes", "export-notes~export-notes", "Export notes to a folder", true, "mina"],
+      ["tidy-logs", "tidy-logs", "Tidy the logs", false, "jules"],
     ]);
+  });
+
+  it("counts a person who works on two computers once", async () => {
+    const started = (computer: string, shift: string) => `# Record — ${shift}\n\n- started · mina · 2026-11-20 09:00 (UTC+04:00) · revision 6f5e4d3c2b1a · computer ${computer} · shift ${shift}\n`;
+    await writeFile(join(project, ".nightshift", "archive", "export-notes", "plan-record.md"), started("laptop", "export-notes"));
+    await writeFile(join(project, ".nightshift", "shifts", "tidy-logs", "plan-record.md"), started("desk", "tidy-logs"));
+    const { usage } = (await (await call(app, API_PATHS.projectHistory.replace(":projectId", projectIdOf(project)))).json()) as ProjectHistory;
+    expect(usage.teammates).toEqual(["mina"]);
+    expect(usage.byTeammate.map((each) => each.teammate)).toEqual(["mina"]);
+    expect(usage.byShift.map((run) => run.teammate)).toEqual(["mina", "mina"]);
   });
 
   it("shows the shifts a project files in a folder of its own choice, and opens one", async () => {

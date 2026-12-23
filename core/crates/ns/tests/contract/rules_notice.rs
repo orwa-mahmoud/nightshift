@@ -115,3 +115,51 @@ fn a_broken_rules_file_parks_one_notice_as_the_shell_does() {
     );
     assert_eq!(tree(&native_site), parked);
 }
+
+/// A program that cannot check a pattern, one whose `PATH` leads to no working `grep`, holds rules for
+/// broken that every other program reads. The two take turns, as an agent and the open app do.
+#[cfg(unix)]
+#[test]
+fn rules_only_one_program_cannot_check_are_told_about_once() {
+    let fixture = crate::competition::shift(
+        "notice-two-programs",
+        "- [ ] **1. One.** <!-- id: aa11 -->\n",
+    );
+    let rules = |pattern: &str| {
+        serde_json::json!({ "elevation": { "sudo": { "pattern": pattern, "policy": "allow" } } })
+            .to_string()
+    };
+    fixture.file("rules.json", &rules("sudo"));
+    let bin = fixture.project.join(".home/bin");
+    std::fs::create_dir_all(&bin).expect("a folder");
+    crate::agents_gone::stand_in(&fixture, &bin.join("grep"), "exit 2\n");
+    let path = std::env::var("PATH").unwrap_or_default();
+    let without_grep = format!("{}:{path}", bin.display());
+    let read = |path: &str| {
+        crate::competition::ns_with(
+            &fixture,
+            &["shift-policy", "resolve", "--table"],
+            &[("PATH", path.to_owned())],
+        )
+    };
+    let told = || {
+        crate::support::files_under(
+            &[fixture
+                .project
+                .join(".nightshift/shifts/night/inbox/decisions")],
+            &|file| file.display().to_string().contains("rules-json-broke"),
+        )
+        .len()
+    };
+    let (_, err, code) = read(&path);
+    assert_eq!(code, 0, "{err}");
+    for _ in 0..3 {
+        read(&without_grep);
+        read(&path);
+    }
+    assert_eq!(told(), 1, "one notice about these rules");
+    fixture.file("rules.json", &rules("doas"));
+    read(&path);
+    read(&without_grep);
+    assert_eq!(told(), 2, "other rules are told about again");
+}

@@ -1,0 +1,65 @@
+import { API_PATHS, ERROR_CODES, HTTP_STATUS } from "@contracts/api";
+import { getJson } from "@shared/api/client";
+import { QueryState } from "@shared/ui/QueryState";
+import { useQuery } from "@tanstack/react-query";
+import { screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubFetch } from "../../test/fetch-stub";
+import { renderWithProviders } from "../../test/render";
+import { ConnectionNotice } from "./ConnectionNotice";
+import { LiveUpdates } from "./LiveUpdates";
+
+/** How the app behind the page stands: answering with this word, stopped, or started again. */
+let app: { readonly says: string } | "stopped" | "restarted";
+
+const Reader = () => {
+  const read = useQuery({ queryKey: ["words"], queryFn: () => getJson<{ words: string }>(API_PATHS.projects) });
+  return (
+    <>
+      <button type="button" onClick={() => void read.refetch()}>
+        Look again
+      </button>
+      <QueryState isPending={read.isPending} error={read.error} hasData={read.data !== undefined} onRetry={() => undefined}>
+        <p>{read.data?.words}</p>
+      </QueryState>
+    </>
+  );
+};
+
+describe("the app behind the page stops and comes back", () => {
+  beforeEach(() => {
+    app = { says: "before" };
+    stubFetch(() => {
+      if (app === "stopped") throw new TypeError("Failed to fetch");
+      if (app === "restarted") return Response.json({ error: ERROR_CODES.unauthorized }, { status: HTTP_STATUS.unauthorized });
+      return Response.json({ words: app.says });
+    });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("says so once, keeps what the page showed, and reads everything again by itself", async () => {
+    renderWithProviders(
+      <>
+        <LiveUpdates />
+        <Reader />
+        <ConnectionNotice />
+      </>,
+    );
+    await screen.findByText("before");
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    app = "stopped";
+    screen.getByRole("button", { name: "Look again" }).click();
+    await screen.findByText("Nightshift has stopped");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByText("before")).toBeVisible();
+
+    app = "restarted";
+    await screen.findByText("This browser is not signed in", undefined, { timeout: 5000 });
+    expect(screen.getByText("before")).toBeVisible();
+
+    app = { says: "after" };
+    await screen.findByText("after", undefined, { timeout: 5000 });
+    await waitFor(() => { expect(screen.queryByRole("alert")).toBeNull(); });
+  });
+});

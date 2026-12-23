@@ -2,6 +2,7 @@ import { ATTACHMENT_DELIVERIES } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Anchor, Blockquote, Button, Group, Stack, Text, Textarea, Tooltip, VisuallyHidden } from "@mantine/core";
 import { useAgentTitle, useModelName } from "@shared/agents/use-agents";
+import { useConnectionLabel } from "@shared/agents/use-seat-name";
 import { usePlainView } from "@shared/characters/characters";
 import { excerptOf, parseMessage, type ReplyTarget } from "@shared/chat/quoting";
 import { useFormat } from "@shared/format";
@@ -10,10 +11,12 @@ import { Blocks } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";
 import { useReturnFocus } from "@shared/hooks/use-return-focus";
 import { withKeys } from "@shared/ui/keys";
+import { writeOn } from "@shared/ui/write-on";
 import { IconArrowBackUp, IconPencil, IconQuote } from "@tabler/icons-react";
 import { type ReactNode, type Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
+import { ApprovalNote } from "./ApprovalNote";
 import { AttachmentChip } from "./attachments";
 import classes from "./chat.module.css";
 import type { AgentBlock, ThreadItem } from "./chat-thread";
@@ -184,19 +187,19 @@ const Person = ({ item, sessionId, actions, selected, highlighted, onQuoted, onJ
           </Anchor>
         )}
         {withKeys(parts.quotes, (quote) => quote).map(({ key, item: quote }) => (
-          <Blockquote key={key} p="xs" radius="sm" data-testid="chat-quoted" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: "var(--mantine-font-size-sm)" }}>
+          <Blockquote key={key} dir="auto" p="xs" radius="sm" data-testid="chat-quoted" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: "var(--mantine-font-size-sm)" }}>
             {quote}
           </Blockquote>
         ))}
         {draft === null ? (
           parts.body !== "" && (
-            <Text size="sm" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+            <Text size="sm" dir="auto" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
               {parts.body}
             </Text>
           )
         ) : (
           <Stack gap={6} data-testid="chat-edit">
-            <Textarea aria-label={t("thread.editLabel")} value={draft} onChange={(event) => { setDraft(event.currentTarget.value); }} autosize minRows={1} maxRows={8} autoFocus />
+            <Textarea dir="auto" aria-label={t("thread.editLabel")} value={draft} onChange={(event) => { setDraft(event.currentTarget.value); }} autosize minRows={1} maxRows={8} ref={writeOn} />
             <Text size="xs" c="dimmed">
               {t("thread.editHint")}
             </Text>
@@ -230,19 +233,28 @@ type NoteItem = Extract<ThreadItem, { kind: "note" }>;
 const characterText = (t: ChatT, item: Extract<NoteItem, { note: "character" }>): string =>
   item.character === null ? t("thread.character.none") : t("thread.character.now", { name: item.name ?? item.character });
 
-/** The names a note gives what switched: an agent by its title, a model by the name its agent lists. */
+/** The names a note gives what switched: an agent by its title, a connection by the person's name for it, a model by the name its agent lists. */
 interface Names {
   readonly agent: (host: string) => string;
+  readonly connection: (id: string) => string;
   readonly model: (id: string) => string;
 }
 
 /** What a plain note says: the part that switched, that the turn was interrupted or failed, or its own text. */
-const noteText = (t: ChatT, item: Exclude<NoteItem, { note: "compaction" | "character" | "rewind" | "signIn" | "trust" }>, names: Names): string => {
+const noteText = (t: ChatT, item: Exclude<NoteItem, { note: "compaction" | "character" | "rewind" | "signIn" | "trust" | "approval" }>, names: Names): string => {
   const named = (value: string) => {
     if (value === "") return t("thread.theDefault");
-    if (item.note === "switch" && item.what === "host") return names.agent(value);
-    if (item.note === "switch" && item.what === "model") return names.model(value);
-    return value;
+    if (item.note !== "switch") return value;
+    switch (item.what) {
+      case "host":
+        return names.agent(value);
+      case "connection":
+        return names.connection(value);
+      case "model":
+        return names.model(value);
+      default:
+        return value;
+    }
   };
   switch (item.note) {
     case "switch":
@@ -264,7 +276,8 @@ const CharacterNote = ({ item }: Readonly<{ item: Extract<NoteItem, { note: "cha
   const { t } = useTranslation(NAMESPACES.chat);
   const plain = usePlainView();
   const title = useAgentTitle();
-  const seat = [title(item.host), item.model].filter((part): part is string => part !== null && part !== "").join(" · ");
+  const model = useModelName();
+  const seat = [title(item.host), ...(item.model === null || item.model === "" ? [] : [model(item.model)])].join(" · ");
   const said = plain ? t("thread.character.plain", { seat }) : characterText(t, item);
   return (
     <Text size="xs" c="dimmed" data-testid="chat-note" data-note="character" data-character={plain ? undefined : (item.character ?? "")} style={{ overflowWrap: "anywhere" }}>
@@ -274,10 +287,11 @@ const CharacterNote = ({ item }: Readonly<{ item: Extract<NoteItem, { note: "cha
 };
 
 /** A quiet line in the thread: something happened to the conversation, and nobody said it. */
-const Note = ({ item, host, connection, onOpenSession }: Readonly<{ item: NoteItem; host: string; connection: string | null; onOpenSession: ((sessionId: string) => void) | undefined }>) => {
+const Note = ({ item, host, connection, links, onOpenSession }: Readonly<{ item: NoteItem; host: string; connection: string | null; links: BlockContext; onOpenSession: ((sessionId: string) => void) | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const agent = useAgentTitle();
   const model = useModelName();
+  const connectionLabel = useConnectionLabel();
   if (item.note === "compaction") {
     return item.summary === "" ? (
       <Text size="xs" c="dimmed" data-testid="chat-note" data-note="compaction">
@@ -288,15 +302,16 @@ const Note = ({ item, host, connection, onOpenSession }: Readonly<{ item: NoteIt
         <Text component="summary" size="xs" c="dimmed" style={{ cursor: "pointer" }}>
           {t("thread.compacted")}
         </Text>
-        <Text size="xs" c="dimmed" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }} mt={4}>
+        <Text size="xs" c="dimmed" dir="auto" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }} mt={4}>
           {item.summary}
         </Text>
       </details>
     );
   }
-  if (item.note === "signIn") return <SignInNote host={host} connection={connection} />;
+  if (item.note === "signIn") return <SignInNote host={host} connection={connection} links={links} />;
   if (item.note === "trust") return <TrustNote host={host} folder={item.folder} command={item.command} />;
   if (item.note === "character") return <CharacterNote item={item} />;
+  if (item.note === "approval") return <ApprovalNote item={item} />;
   if (item.note === "rewind") {
     return (
       <Text size="xs" c="dimmed" data-testid="chat-note" data-note="rewind" data-how={item.how} style={{ overflowWrap: "anywhere" }}>
@@ -309,7 +324,7 @@ const Note = ({ item, host, connection, onOpenSession }: Readonly<{ item: NoteIt
       </Text>
     );
   }
-  const said = noteText(t, item, { agent, model });
+  const said = noteText(t, item, { agent, connection: (id) => connectionLabel(host, id), model });
   return (
     <Text size="xs" c={item.note === "error" || item.note === "failed" ? "red" : "dimmed"} data-testid="chat-note" data-note={item.note} style={{ overflowWrap: "anywhere" }}>
       {said}
@@ -380,7 +395,7 @@ export const Thread = ({ items, sessionId = null, host, connection = null, showT
       {items.map((item) => {
         if (item.kind === "person") return <Person key={item.key} item={item} sessionId={sessionId} onJump={jump} {...shared} />;
         if (item.kind === "agent") return <Agent key={item.key} block={item} host={host} links={links} showTools={showTools} readKey={readKeyOf?.(item.key)} {...shared} />;
-        return <Note key={item.key} item={item} host={host} connection={connection} onOpenSession={onOpenSession} />;
+        return <Note key={item.key} item={item} host={host} connection={connection} links={links} onOpenSession={onOpenSession} />;
       })}
     </div>
   );

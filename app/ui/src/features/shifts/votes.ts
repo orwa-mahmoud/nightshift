@@ -23,9 +23,9 @@ const recordOf = ({ strategy, judges, candidates, ballots, asked, outcome, settl
   };
 };
 
-/** What a competition's vote has come to: the result as it stands, then every ballot, round and transfer; null while no Judge was asked. */
+/** What a competition's ballots have come to: the result as it stands, then every ballot, round and transfer; null while no Judge was asked, or none is named. */
 export const votesOf = ({ judging }: Pick<ItemCompetition, "judging">): { readonly result: readonly CompetitionFact[]; readonly count: readonly CompetitionFact[] } | null => {
-  if (judging === null) return null;
+  if (judging === null || judging.judges.length === 0) return null;
   const state = competitionAt(recordOf(judging), { at: Number.MAX_SAFE_INTEGER, gesture: 0 });
   const result = resolutionFacts(state);
   return { result, count: factsOf(state).slice(result.length) };

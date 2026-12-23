@@ -1,16 +1,21 @@
 //! A project's waiting plans, its open decisions, the role defaults and the shipped contract
 //! template, and the changes a person makes to them, which go through the plugin's own verbs.
 
+use std::collections::hash_map::Entry;
+use std::collections::HashMap;
 use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use nightshift_domain::assignment_places;
-use nightshift_domain::layout::{LAYOUT_VERSION, STATE_FOLDER};
-use nightshift_domain::naming::slug;
+use nightshift_domain::assignment_places::{self, Place};
+use nightshift_domain::fits;
+use nightshift_domain::layout::LAYOUT_VERSION;
+use nightshift_domain::old_list::shift_folder;
 use nightshift_domain::plan_records::{self as records, Decision, Plan};
-use nightshift_domain::punch::is_item_id;
+use nightshift_domain::punch::{is_item_id, items, Item};
 use nightshift_domain::worker_seats::Role;
+use nightshift_infra::cast;
+use nightshift_infra::filed_shift;
 use nightshift_infra::owner_request;
 use nightshift_infra::record_index::{self, Index, Query, Stamp};
 use nightshift_infra::rule_change::{self, Scope, StatedBy};
@@ -18,10 +23,14 @@ use nightshift_infra::settings_view;
 use nightshift_infra::site::Site;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::work_target;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{records_folder, workspace_root};
 use nightshift_infra::worktree_cleanup;
 
-use super::records::{folder_names, has_extension, layout, text, RecordError};
+use super::plan_edits;
+use super::plugin::NoCopy;
+use super::records::{
+    archive_folder, folder_names, has_extension, in_folder, layout, text, RecordError,
+};
 use super::verbs::{self, VerbError};
 
 /// The folders a walk for decisions and receipts does not enter: other checkouts, a shift's own
@@ -32,16 +41,12 @@ const SKIPPED: [&str; 4] = [
     nightshift_domain::layout::AGENTS_FOLDER,
     ".git",
 ];
-/// The answers `ns decide` takes; `dismiss` is for a notice alone.
-const ANSWERS: [&str; 7] = [
-    "approve",
-    "reject",
-    "answer",
-    "follow-up",
-    "later",
-    "ignore",
-    "dismiss",
-];
+/// The answers `ns decide` takes for a decision.
+pub(super) const ANSWERS: [&str; 6] = ["approve", "reject", "answer", FOLLOW_UP, "later", "ignore"];
+/// The answer that names a plan for the decision's item.
+pub(super) const FOLLOW_UP: &str = "follow-up";
+/// What `ns decide` takes for a notice alone.
+const DISMISS: &str = "dismiss";
 /// The exit status `ns decide` gives an answer that lost to an earlier one.
 const DECIDE_ANSWERED: i32 = 3;
 const ROLES: [&str; 3] = ["coordinator", "builder", "reviewer"];
@@ -49,8 +54,6 @@ const ROLES: [&str; 3] = ["coordinator", "builder", "reviewer"];
 pub(super) const DECISIONS_DIR: &str = "inbox/decisions";
 /// The folder name that holds a shift's receipts.
 const RECEIPTS_DIR: &str = "receipts";
-/// An open decision's status.
-pub(super) const OPEN: &str = "open";
 
 /// Why a plans operation did not answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,8 +62,8 @@ pub enum PlansError {
     NotFound,
     /// The request cannot be done as asked.
     Invalid,
-    /// No plugin copy is installed.
-    PluginMissing,
+    /// No copy of the plugin can do it.
+    NoCopy(NoCopy),
     /// The plugin's verb refused, with its reason when it gave one a person can read.
     Refused(Option<String>),
     /// The decision already has an answer from someone else; it is carried, as it now stands.
@@ -85,7 +88,7 @@ impl From<RecordError> for PlansError {
 impl From<VerbError> for PlansError {
     fn from(e: VerbError) -> Self {
         match e {
-            VerbError::PluginMissing => Self::PluginMissing,
+            VerbError::NoCopy(why) => Self::NoCopy(why),
             VerbError::Refused { stderr, .. } => Self::Refused(verbs::reason(&stderr)),
         }
     }
@@ -96,10 +99,10 @@ fn folder(project: &Path, key: &str) -> Result<std::path::PathBuf, PlansError> {
     let rel = table
         .path_at(LAYOUT_VERSION, key)
         .ok_or_else(|| PlansError::Unreadable(format!("the layout keeps no {key}")))?;
-    Ok(project.join(STATE_FOLDER).join(rel))
+    Ok(records_folder(project).join(rel))
 }
 
-fn site(project: &Path) -> Result<nightshift_infra::site::Site, PlansError> {
+pub(super) fn site(project: &Path) -> Result<nightshift_infra::site::Site, PlansError> {
     nightshift_infra::site::Site::open(project, None)
         .map_err(|e| PlansError::Unreadable(format!("the layout table: {e:?}")))
 }
@@ -198,85 +201,150 @@ fn walk(root: &Path, rel: &str, found: &mut Vec<String>) -> Result<(), PlansErro
     Ok(())
 }
 
-/// Each decision linked to the receipt its shift keeps for its item, live or filed.
-fn link_receipts(
+/// Each decision linked to its shift's records, live or filed: the receipt they keep for its item,
+/// and that item's title.
+fn link_shifts(
     project: &Path,
     decisions: &mut [Decision],
     receipts: &[(String, String)],
 ) -> Result<(), PlansError> {
     let table = layout()?;
+    let root = records_folder(project);
     let mut filed = Vec::new();
     for shift in super::records::filed_shifts(&table, project)? {
-        let folder = super::records::relative(&project.join(STATE_FOLDER), &shift.dir);
+        let folder = super::records::relative(&root, &shift.dir);
         filed.push((shift.live_name(&table)?, folder));
     }
+    // A shift parks many decisions, so its list is read once.
+    let mut lists: HashMap<String, Vec<Item>> = HashMap::new();
     for d in decisions {
         d.receipt = records::linked_receipt(d, receipts, &filed);
+        if !is_item_id(&d.item) {
+            continue;
+        }
+        for folder in records::shift_folders(d, &filed) {
+            let items = match lists.entry(folder) {
+                Entry::Occupied(read) => read.into_mut(),
+                Entry::Vacant(new) => {
+                    let list = in_folder(&table, &root.join(new.key()), "punch-list")?;
+                    // A list that cannot be read leaves its decisions without their item's title.
+                    let read = text(&list).unwrap_or_else(|e| {
+                        eprintln!("ns ui: the items of {}: {e:?}", list.display());
+                        None
+                    });
+                    new.insert(read.map_or_default(|list| items(&list)))
+                }
+            };
+            if let Some(item) = items.iter().find(|i| i.id == d.item) {
+                d.item_title = Some(item.label.clone());
+                break;
+            }
+        }
     }
     Ok(())
 }
 
-/// Every parked decision, each linked to the receipt its shift filed for its item, by id.
+/// Where a project keeps its decisions, and the receipts they link to; every path is relative to
+/// the records folder.
+struct Places {
+    site: Site,
+    /// The folder filed shifts are in.
+    archive: String,
+    /// The file of each decision, and the parking lot of each filed shift.
+    decisions: Vec<String>,
+    /// Each receipt after the id of its item.
+    receipts: Vec<(String, String)>,
+}
+
+impl Places {
+    fn of(project: &Path) -> Result<Self, PlansError> {
+        let site = site(project)?;
+        let archive = archive_folder(site.table(), project)?;
+        let mut paths = Vec::new();
+        walk(site.state().root(), "", &mut paths)?;
+        let (mut decisions, mut receipts) = (Vec::new(), Vec::new());
+        for path in paths {
+            let (dir, file) = path.rsplit_once('/').unwrap_or(("", path.as_str()));
+            let is_file = dir == DECISIONS_DIR || dir.ends_with(&format!("/{DECISIONS_DIR}"));
+            if is_file || shift_folder(&path, &archive).is_some() {
+                decisions.push(path);
+            } else if dir.ends_with(&format!("/{RECEIPTS_DIR}")) && file != "README.md" {
+                if let Some(id) = records::receipt_item_id(file) {
+                    receipts.push((id, path));
+                }
+            }
+        }
+        Ok(Self {
+            site,
+            archive,
+            decisions,
+            receipts,
+        })
+    }
+
+    /// The decisions at `path`: the one its file is, or each one the parking lot of a filed shift
+    /// still holds as an entry.
+    fn read(&self, path: &str) -> Result<Vec<Decision>, RecordError> {
+        let root = self.site.state().root();
+        let file = root.join(path);
+        let found = match shift_folder(path, &self.archive) {
+            Some(shift) => filed_shift::listed(&self.site, &root.join(shift), &file)?,
+            None => text(&file)?.into_iter().collect(),
+        };
+        Ok(found
+            .iter()
+            .filter_map(|markdown| records::decision(path, markdown))
+            .collect())
+    }
+
+    /// Each file that holds decisions as the record index is told about it; one that went since
+    /// the folders were listed is left out.
+    fn stamps(&self) -> Vec<Stamp> {
+        let root = self.site.state().root();
+        self.decisions
+            .iter()
+            .filter_map(|path| {
+                let meta = std::fs::metadata(root.join(path)).ok()?;
+                let modified_ns = meta
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX));
+                Some(Stamp {
+                    path: path.clone(),
+                    modified_ns,
+                    size: i64::try_from(meta.len()).unwrap_or(i64::MAX),
+                })
+            })
+            .collect()
+    }
+}
+
+/// Every parked decision, each linked to its shift's records, by id.
 ///
 /// # Errors
 /// The records cannot be read.
 pub fn all_decisions(project: &Path) -> Result<Vec<Decision>, PlansError> {
-    let root = project.join(STATE_FOLDER);
-    let mut paths = Vec::new();
-    walk(&root, "", &mut paths)?;
+    let places = Places::of(project)?;
     let mut decisions = Vec::new();
-    let mut receipts = Vec::new();
-    for path in paths {
-        let (dir, file) = path.rsplit_once('/').unwrap_or(("", path.as_str()));
-        if dir == DECISIONS_DIR || dir.ends_with(&format!("/{DECISIONS_DIR}")) {
-            if let Some(markdown) = text(&root.join(&path))? {
-                decisions.extend(records::decision(&path, &markdown));
-            }
-        } else if dir.ends_with(&format!("/{RECEIPTS_DIR}")) && file != "README.md" {
-            if let Some(id) = records::receipt_item_id(file) {
-                receipts.push((id, path.clone()));
-            }
-        }
+    for path in &places.decisions {
+        decisions.extend(places.read(path)?);
     }
-    link_receipts(project, &mut decisions, &receipts)?;
+    link_shifts(project, &mut decisions, &places.receipts)?;
     decisions.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(decisions)
 }
 
 /// The decisions of the project that `query` asks for, in its order: every state, live and filed,
-/// notices marked as notices, each linked to the receipt its shift filed for its item. They are
-/// found through the project's record index, brought in step with the files first, so only a
-/// record that changed is read again.
+/// notices marked as notices, each linked to its shift's records. They are found through the
+/// project's record index, brought in step with the files first, so only a record that changed is
+/// read again.
 ///
 /// # Errors
 /// The records or the index cannot be read.
 pub fn decisions(project: &Path, query: &Query) -> Result<Vec<Decision>, PlansError> {
-    let root = project.join(STATE_FOLDER);
-    let mut paths = Vec::new();
-    walk(&root, "", &mut paths)?;
-    let (mut stamps, mut receipts) = (Vec::new(), Vec::new());
-    for path in paths {
-        let (dir, file) = path.rsplit_once('/').unwrap_or(("", path.as_str()));
-        if dir == DECISIONS_DIR || dir.ends_with(&format!("/{DECISIONS_DIR}")) {
-            let Ok(meta) = std::fs::metadata(root.join(&path)) else {
-                continue;
-            };
-            let modified_ns = meta
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map_or(0, |d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX));
-            stamps.push(Stamp {
-                path,
-                modified_ns,
-                size: i64::try_from(meta.len()).unwrap_or(i64::MAX),
-            });
-        } else if dir.ends_with(&format!("/{RECEIPTS_DIR}")) && file != "README.md" {
-            if let Some(id) = records::receipt_item_id(file) {
-                receipts.push((id, path));
-            }
-        }
-    }
+    let places = Places::of(project)?;
+    let stamps = places.stamps();
     let unreadable = |why: String| {
         eprintln!("ns ui: the decisions of {}: {why}", project.display());
         PlansError::Unreadable(why)
@@ -284,11 +352,10 @@ pub fn decisions(project: &Path, query: &Query) -> Result<Vec<Decision>, PlansEr
     let file = record_index::path(project).ok_or_else(|| {
         unreadable("no per-user data folder for the record index: set HOME".to_owned())
     })?;
-    let read = |path: &str| -> Result<Option<Decision>, String> {
-        match text(&root.join(path)) {
-            Ok(markdown) => Ok(markdown.and_then(|m| records::decision(path, &m))),
-            Err(e) => Err(format!("{path} could not be read: {e:?}")),
-        }
+    let read = |path: &str| -> Result<Vec<Decision>, String> {
+        places
+            .read(path)
+            .map_err(|e| format!("{path} could not be read: {e:?}"))
     };
     let held = record_index::hold(&file).map_err(&unreadable)?;
     let found = Index::open(&file)
@@ -310,17 +377,29 @@ pub fn decisions(project: &Path, query: &Query) -> Result<Vec<Decision>, PlansEr
         }
     };
     drop(held);
-    link_receipts(project, &mut decisions, &receipts)?;
+    link_shifts(project, &mut decisions, &places.receipts)?;
     Ok(decisions)
+}
+
+/// Who works for a project where a plan names nobody.
+pub struct AgentDefaults {
+    /// The Coordinator, the Builder and the Reviewer its rules name.
+    pub seats: [records::RoleSeat; 3],
+    /// The agents the project added, which can be a Builder and a Reviewer.
+    pub added: Vec<String>,
 }
 
 /// The role defaults in the project's rules.
 ///
 /// # Errors
 /// The rules file cannot be read.
-pub fn agent_defaults(project: &Path) -> Result<[records::RoleSeat; 3], PlansError> {
+pub fn agent_defaults(project: &Path) -> Result<AgentDefaults, PlansError> {
     let rules = folder(project, "rules")?;
-    Ok(records::role_defaults(text(&rules)?.as_deref()))
+    let builder = cast::rules_role(Place::Builder);
+    Ok(AgentDefaults {
+        seats: records::role_defaults(text(&rules)?.as_deref()),
+        added: Site::open(project, None).map_or_default(|site| cast::added_for(&site, builder)),
+    })
 }
 
 /// The profiles a new plan can choose, each with the plan contract and plan item template it picks,
@@ -427,10 +506,7 @@ pub(super) fn base(verb: &str, project: &Path) -> Vec<String> {
 ///
 /// # Errors
 /// The request is not one, no plugin, or the verb refused.
-pub fn set_agent_defaults(
-    project: &Path,
-    body: &Value,
-) -> Result<[records::RoleSeat; 3], PlansError> {
+pub fn set_agent_defaults(project: &Path, body: &Value) -> Result<AgentDefaults, PlansError> {
     let f = object(body, &["role", "host", "model", "effort"])?;
     let role = f
         .get("role")
@@ -469,7 +545,7 @@ fn in_catalog(site: &nightshift_infra::site::Site, field: &str, key: &str) -> Re
 /// request names by their keys, each left out the one in use.
 ///
 /// # Errors
-/// The request is not one, no plugin, or the verb refused.
+/// The request is not one, a waiting plan has that name, no plugin, or the verb refused.
 pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
     let f = object(body, &["name", "contract", "itemTemplate", "profile"])?;
     let name = line(f.get("name").ok_or(PlansError::Invalid)?)?
@@ -479,6 +555,11 @@ pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
         return Err(PlansError::Invalid);
     }
     let site = site(project)?;
+    if nightshift_infra::plans::titled(&site, &name).is_some() {
+        return Err(PlansError::Refused(Some(format!(
+            "a plan called {name} is waiting already; open that one, or give the new one another name"
+        ))));
+    }
     let mut args = base("plan-new", project);
     args.extend(["--name".to_owned(), name.clone()]);
     for (field, flag) in [
@@ -496,7 +577,28 @@ pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
         }
     }
     run(project, &args)?;
-    plan(project, &slug(&name)).map_err(|_| PlansError::Refused(None))
+    plan(project, &key_of(&site, &name)?).map_err(|_| PlansError::Refused(None))
+}
+
+/// The key of the waiting plan just written under the title `name`.
+fn key_of(site: &nightshift_infra::site::Site, name: &str) -> Result<String, PlansError> {
+    nightshift_infra::plans::taking(site, name)
+        .map(|w| w.key)
+        .ok_or(PlansError::Refused(None))
+}
+
+/// What the verbs call the plan a person named `name` for something to go into. A new plan whose
+/// name is another plan's folder is started first: by that name a verb would take the other one.
+pub(super) fn destination(project: &Path, name: &str) -> Result<String, PlansError> {
+    use nightshift_infra::plans::{taking, titled};
+    let site = site(project)?;
+    if titled(&site, name).is_some() || taking(&site, name).is_none() {
+        return Ok(name.to_owned());
+    }
+    let mut args = base("plan-new", project);
+    args.extend(["--name".to_owned(), name.to_owned()]);
+    run(project, &args)?;
+    key_of(&site, name)
 }
 
 /// What was done with a whole plan, or with where one of its items is.
@@ -534,7 +636,7 @@ pub fn manage(project: &Path, key: &str, body: &Value) -> Result<Managed, PlansE
             let mut args = base("plan", project);
             args.extend([op, key.to_owned(), "--to".to_owned(), name.clone()]);
             said(&args)?;
-            Ok(Managed::Under(slug(&name)))
+            Ok(Managed::Under(key_of(&site(project)?, &name)?))
         }
         "delete" => {
             let mut args = base("plan", project);
@@ -550,15 +652,16 @@ pub fn manage(project: &Path, key: &str, body: &Value) -> Result<Managed, PlansE
             Ok(Managed::Deleted(kept))
         }
         "item" => {
-            let to = word("to")?;
+            let item = plan_edits::item(f, &assign_ids(project, key)?)?;
+            let to = destination(project, &word("to")?)?;
             let mut args = base("plan-item", project);
-            args.extend([word("item")?, "--from".to_owned(), key.to_owned()]);
+            args.extend([item, "--from".to_owned(), key.to_owned()]);
             args.extend(["--to".to_owned(), to.clone()]);
             if flag("copy") {
                 args.push("--copy".to_owned());
             }
             said(&args)?;
-            Ok(Managed::Item(slug(&to)))
+            Ok(Managed::Item(key_of(&site(project)?, &to)?))
         }
         _ => Err(PlansError::Invalid),
     }
@@ -613,10 +716,9 @@ pub(super) fn role_lines(f: &Map<String, Value>) -> Result<Vec<(Role, String)>, 
 /// # Errors
 /// No such plan, the request is not one, no plugin, or the verb refused.
 pub fn assign(project: &Path, key: &str, item: &str, body: &Value) -> Result<Plan, PlansError> {
-    let target = plans(project)?
-        .into_iter()
-        .find(|p| p.key == key)
-        .ok_or(PlansError::Refused(None))?;
+    if plans(project)?.iter().all(|p| p.key != key) {
+        return Err(PlansError::Refused(None));
+    }
     if !is_item_id(item) {
         return Err(PlansError::Invalid);
     }
@@ -627,7 +729,7 @@ pub fn assign(project: &Path, key: &str, item: &str, body: &Value) -> Result<Pla
     let mut args = base("agents", project);
     args.extend([
         "--plan".to_owned(),
-        target.name,
+        key.to_owned(),
         "--item".to_owned(),
         item.to_owned(),
     ]);
@@ -740,7 +842,7 @@ pub fn start_options(project: &Path, key: &str) -> Result<StartOptions, PlansErr
         })
         .collect();
     settings.sort();
-    let [coordinator, _, _] = agent_defaults(project)?;
+    let [coordinator, _, _] = agent_defaults(project)?.seats;
     let (branch, branches) = crate::verbs::start_preflight::branches(&site, &list);
     Ok(StartOptions {
         branch,
@@ -751,19 +853,35 @@ pub fn start_options(project: &Path, key: &str) -> Result<StartOptions, PlansErr
     })
 }
 
+/// Refuse an `id` no decision or notice can have, in words that name the open ones.
+fn check_open_id(project: &Path, id: &str, notices: bool) -> Result<(), PlansError> {
+    if is_item_id(id) {
+        return Ok(());
+    }
+    let open: Vec<String> = all_decisions(project)?
+        .iter()
+        .filter(|d| d.notice == notices && !d.archived && d.state.is_open())
+        .map(|d| fits::titled(&d.id, &d.title))
+        .collect();
+    let kind = if notices {
+        fits::NOTICE
+    } else {
+        fits::DECISION
+    };
+    Err(PlansError::Refused(Some(kind.refusal(id, open))))
+}
+
 /// Answer the decision `id`.
 ///
 /// # Errors
 /// The request is not one, no plugin, or the verb refused.
 pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansError> {
-    if !is_item_id(id) {
-        return Err(PlansError::Invalid);
-    }
     let f = object(body, &["answer", "by", "note", "plan", "submission"])?;
     let answer = line(f.get("answer").ok_or(PlansError::Invalid)?)?;
-    if !ANSWERS.contains(&answer.as_str()) {
+    if answer != DISMISS && !ANSWERS.contains(&answer.as_str()) {
         return Err(PlansError::Invalid);
     }
+    check_open_id(project, id, answer == DISMISS)?;
     let by = f
         .get("by")
         .map(line)
@@ -779,7 +897,7 @@ pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansE
     let submission = f.get("submission").map(line).transpose()?;
     if by.as_deref() == Some("")
         || plan_name.as_deref() == Some("")
-        || (answer == "follow-up" && plan_name.is_none())
+        || (answer == FOLLOW_UP && plan_name.is_none())
         || (answer == "answer" && note.as_deref().is_none_or(|n| n.trim().is_empty()))
         || submission.as_deref().is_some_and(|s| {
             s.is_empty() || !s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
@@ -787,6 +905,9 @@ pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansE
     {
         return Err(PlansError::Invalid);
     }
+    let plan_name = plan_name
+        .map(|name| destination(project, &name))
+        .transpose()?;
     let mut args = base("decide", project);
     args.extend([id.to_owned(), answer]);
     for (flag, v) in [
@@ -824,9 +945,10 @@ pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansE
 /// The request is not one, no plugin, or the verb refused.
 pub fn label(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansError> {
     let f = object(body, &["priority", "tags"])?;
-    if !is_item_id(id) || f.is_empty() {
+    if f.is_empty() {
         return Err(PlansError::Invalid);
     }
+    check_open_id(project, id, false)?;
     let mut args = base("decide", project);
     args.extend([id.to_owned(), "label".to_owned()]);
     if let Some(priority) = f.get("priority") {
@@ -978,7 +1100,7 @@ pub fn worktrees(
     Ok((on, by))
 }
 
-/// Every setting of the project, of one waiting plan or of one shift, after the change `body` asks
+/// The settings of the project, of one waiting plan or of one shift, after the change `body` asks
 /// for, when it asks for one: `name`, the setting's full name, and either `value`, its new value,
 /// or `reset` true, which takes the place's own value off so the next one answers.
 ///
@@ -989,7 +1111,7 @@ pub fn settings(
     project: &Path,
     place: &settings_view::Place,
     body: Option<&Value>,
-) -> Result<Vec<settings_view::Row>, PlansError> {
+) -> Result<settings_view::View, PlansError> {
     let workspace = workspace_root(project).map_err(|_| PlansError::NotFound)?;
     let site = Site::open(&workspace, None).map_err(|e| PlansError::Unreadable(e.to_string()))?;
     if let settings_view::Place::Plan(key) = place {

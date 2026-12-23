@@ -1,13 +1,16 @@
 import type { AttachRecordRequest, RecordAttachment } from "@contracts/chat";
 import { RECORD_ATTACHMENTS } from "@contracts/chat";
-import type { ShiftDetail } from "@contracts/shifts";
+import type { ReceiptLink, ShiftDetail } from "@contracts/shifts";
 import { AGENT_ROLES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
+import { leftToRight } from "@core/direction";
 import { ActionIcon, Loader, Menu, ScrollArea, Text, Tooltip } from "@mantine/core";
 import { useProjectShifts } from "@shared/decisions/ask-owner";
 import { decisionsQuery } from "@shared/decisions/use-open-decisions";
+import { parseInline, plainText } from "@shared/markdown/parse";
 import { usePlans } from "@shared/plans/use-plans";
 import { shiftQuery } from "@shared/records/api";
+import { useReceiptLabel } from "@shared/records/receipt-label";
 import { IconFileText } from "@tabler/icons-react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -29,13 +32,16 @@ export interface RecordChoice {
 /** The last part of a record's path, which is what a person calls the file. */
 const fileName = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 
-/** A shift's receipts, evidence and shift log, each by its path inside the project as the shift's own screen names it. */
-const shiftChoices = (shift: ShiftDetail, named: (shift: string, name: string) => string) => {
-  const title = shift.title === "" ? shift.id : shift.title;
+/** The words a record is called by, without the marks its writer gave them. */
+const words = (written: string): string => plainText(parseInline(written));
+
+/** A shift's receipts, evidence and shift log, each called as the shift's own screen calls it and asked for by its path inside the project. */
+const shiftChoices = (shift: ShiftDetail, receiptName: (shift: ShiftDetail, receipt: ReceiptLink) => string, named: (shift: string, name: string) => string) => {
+  const title = shift.title === "" ? leftToRight(shift.id) : words(shift.title);
   const choice = (record: RecordAttachment, path: string, label: string): RecordChoice => ({ key: `${record}:${path}`, label, request: { record, path } });
   return {
-    receipts: shift.receipts.map((receipt) => choice(RECORD_ATTACHMENTS.receipt, receipt.path, named(title, fileName(receipt.path)))),
-    evidence: shift.evidence.map((evidence) => choice(RECORD_ATTACHMENTS.evidence, evidence.path, named(title, fileName(evidence.path)))),
+    receipts: shift.receipts.map((receipt) => choice(RECORD_ATTACHMENTS.receipt, receipt.path, named(title, words(receiptName(shift, receipt))))),
+    evidence: shift.evidence.map((evidence) => choice(RECORD_ATTACHMENTS.evidence, evidence.path, named(title, leftToRight(fileName(evidence.path))))),
     shiftLog: shift.shiftLog === null ? [] : [choice(RECORD_ATTACHMENTS.shiftLog, shift.shiftLog.path, title)],
   };
 };
@@ -51,13 +57,14 @@ const useRecordChoices = (projectId: string, shiftId: string | null, open: boole
   const details = useQueries({ queries: shiftIds.map((id) => ({ ...shiftQuery(projectId, id), enabled: open })) });
   const decisions = useQuery({ ...decisionsQuery(projectId), enabled: open });
   const plans = usePlans(projectId, open);
+  const receiptName = useReceiptLabel();
   const named = (shift: string, name: string) => t("attachments.records.inShift", { shift, name });
-  const fromShifts = details.flatMap((detail) => (detail.data === undefined ? [] : [shiftChoices(detail.data, named)]));
+  const fromShifts = details.flatMap((detail) => (detail.data === undefined ? [] : [shiftChoices(detail.data, receiptName, named)]));
   const groups: Record<RecordAttachment, RecordChoice[]> = {
     [RECORD_ATTACHMENTS.receipt]: fromShifts.flatMap((shift) => shift.receipts),
     [RECORD_ATTACHMENTS.decision]: (decisions.data?.decisions ?? [])
       .filter((decision) => !decision.archived)
-      .map((decision) => ({ key: `decision:${decision.path}`, label: decision.title, request: { record: RECORD_ATTACHMENTS.decision, path: decision.path } })),
+      .map((decision) => ({ key: `decision:${decision.path}`, label: words(decision.title), request: { record: RECORD_ATTACHMENTS.decision, path: decision.path } })),
     [RECORD_ATTACHMENTS.plan]: (plans.data?.plans ?? []).flatMap((plan) => (plan.path === null ? [] : [{ key: `plan:${plan.path}`, label: plan.name, request: { record: RECORD_ATTACHMENTS.plan, path: plan.path } }])),
     [RECORD_ATTACHMENTS.evidence]: fromShifts.flatMap((shift) => shift.evidence),
     [RECORD_ATTACHMENTS.shiftLog]: fromShifts.flatMap((shift) => shift.shiftLog),
@@ -83,13 +90,13 @@ export const RecordMenu = ({ projectId, shiftId, onPick, disabled = false }: Rea
   const filled = Object.values(RECORD_ATTACHMENTS).filter((record) => groups[record].length > 0);
   return (
     <Menu opened={open} onChange={setOpen} position="top-end" withinPortal>
-      <Menu.Target>
-        <Tooltip label={t("attachments.attachRecord")}>
+      <Tooltip label={t("attachments.attachRecord")}>
+        <Menu.Target>
           <ActionIcon variant="subtle" color="gray" size="lg" aria-label={t("attachments.attachRecord")} disabled={disabled}>
             <IconFileText size={18} />
           </ActionIcon>
-        </Tooltip>
-      </Menu.Target>
+        </Menu.Target>
+      </Tooltip>
       <Menu.Dropdown data-testid="record-menu">
         <ScrollArea.Autosize mah={MENU_HEIGHT} type="auto">
           {filled.map((record) => (
@@ -97,7 +104,7 @@ export const RecordMenu = ({ projectId, shiftId, onPick, disabled = false }: Rea
               <Menu.Label>{t(`attachments.records.${record}`)}</Menu.Label>
               {groups[record].map((choice) => (
                 <Menu.Item key={choice.key} onClick={() => { onPick(choice); }}>
-                  <Text size="sm" truncate maw={320} dir="auto">
+                  <Text size="sm" maw={320} dir="auto" style={{ overflowWrap: "anywhere" }}>
                     {choice.label}
                   </Text>
                 </Menu.Item>

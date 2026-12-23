@@ -2,11 +2,11 @@
 //! the deadline, and a stop-work order.
 
 use super::{
-    command, fs, is_link, layout_note, migrate, offer, policy_view, Act, Origin, Record, Report,
-    Seen, ShiftPolicy, Site, StateKind, LAYOUT_VERSION,
+    command, fs, is_link, migrate, offer, policy_view, Act, Offer, Origin, Record, Report, Seen,
+    ShiftPolicy, Site, StateKind, LAYOUT_VERSION,
 };
 use super::{Listed, Said, Value, Words};
-use crate::said::said;
+use crate::said::{said, Moment};
 use crate::{deadline as deadlines, progress, status};
 
 /// The runtime markers as read, reported after the state version.
@@ -76,7 +76,7 @@ pub(super) fn markers(r: &mut Report, site: &Site, seen: &mut Seen) -> Markers {
 pub(super) fn state(r: &mut Report, site: &Site, seen: &Seen, m: &Markers) {
     match seen.kind {
         StateKind::Current | StateKind::Legacy => {
-            version_fact(r, seen);
+            version_fact(r, seen, &site.records_name());
             if let Ok(plan) = migrate::plan(site) {
                 migrate_offer(r, &plan.records);
             }
@@ -117,8 +117,27 @@ pub(super) fn state(r: &mut Report, site: &Site, seen: &Seen, m: &Markers) {
     marker_facts(r, seen, m);
 }
 
-/// The state version of a current or legacy workspace.
-pub(super) fn version_fact(r: &mut Report, seen: &Seen) {
+/// What an older layout version keeps where, in the folder `records`.
+fn layout_note(version: &str, records: &str) -> Said {
+    match version {
+        "0" | "1" => said!(
+            "layoutNote.top",
+            "keeps every state file at the top of {records}/",
+            records = records
+        ),
+        "3" => said!(
+            "layoutNote.runs",
+            "keeps its shifts under runs/ and its plans as files under staging/plans/"
+        ),
+        _ => said!(
+            "layoutNote.beside",
+            "keeps the shift's own files beside the shared ones, not in a shift folder"
+        ),
+    }
+}
+
+/// The state version of a current or legacy workspace, whose records folder is called `records`.
+pub(super) fn version_fact(r: &mut Report, seen: &Seen, records: &str) {
     if seen.kind == StateKind::Current {
         r.fact(said!(
             "stateCurrent",
@@ -128,22 +147,15 @@ pub(super) fn version_fact(r: &mut Report, seen: &Seen) {
     } else if seen.version.is_empty() || seen.version == "0" {
         r.fact(said!(
             "stateUnmarked",
-            "state version 0 (legacy — no state-version marker; every state file sits at the top of .nightshift/)"
+            "state version 0 (legacy — no state-version marker; every state file sits at the top of {records}/)",
+            records = records
         ));
     } else {
-        let note = match seen.version.as_str() {
-            "0" | "1" => "top",
-            "3" => "runs",
-            _ => "beside",
-        };
         r.fact(said!(
             "stateEarlier",
             "state version {version} ({layout})",
             version = seen.version,
-            layout = super::keyed(
-                format!("layoutNote.{note}"),
-                layout_note(&seen.version).to_owned()
-            )
+            layout = layout_note(&seen.version, records)
         ));
     }
 }
@@ -179,21 +191,41 @@ pub(super) fn migrate_offer(r: &mut Report, plan: &[Record]) {
             ));
         }
     }
-    let Some(text) = offer(plan, &command("migrate-state"), LAYOUT_VERSION) else {
+    let Some(Offer {
+        text,
+        only_decisions,
+    }) = offer(plan, &command("migrate-state"), LAYOUT_VERSION)
+    else {
         return;
     };
     // The page says what to do in a line of its own; the text report lists each move.
+    let key = if only_decisions {
+        "decisionsOffer"
+    } else {
+        "migrateOffer"
+    };
     let offered = Said {
         text,
         words: Words {
-            key: "migrateOffer".to_owned(),
+            key: key.to_owned(),
             values: vec![
                 ("version", Value::Text(LAYOUT_VERSION.to_string())),
                 ("command", Value::Text(command("migrate-state"))),
             ],
         },
     };
-    if let Some(Record::Refuse(why)) = plan.iter().find(|p| matches!(p, Record::Refuse(_))) {
+    let refused = plan.iter().find_map(|p| match p {
+        Record::Refuse(why) => Some(why),
+        _ => None,
+    });
+    if only_decisions {
+        // The lists read well as they are, so nothing is said while the change cannot be made.
+        if refused.is_none() {
+            r.act(Act::Confirm, offered);
+        }
+        return;
+    }
+    if let Some(why) = refused {
         r.warn(said!(
             "moveWaits",
             "the move into layout {version} waits: {why}",
@@ -251,22 +283,21 @@ pub(super) fn migrate_offer(r: &mut Report, plan: &[Record]) {
 
 /// The deadline file against the policy's deadline.
 pub(super) fn deadline(r: &mut Report, site: &Site) {
-    let raw = deadline_file(r, site);
+    let file = deadline_file(r, site);
     let policy = match policy_view::shift_policy(site) {
         ShiftPolicy::Ok(s) => s
             .document
             .get("deadlineEpoch")
             .and_then(serde_json::Value::as_u64)
-            .and_then(|_| deadlines::in_policy(site))
-            .map(|v| v.to_string()),
+            .and_then(|_| deadlines::in_policy(site)),
         _ => None,
     };
-    if let Some(p) = policy.filter(|p| !raw.is_empty() && *p != raw) {
+    if let Some((file, policy)) = file.zip(policy).filter(|(file, policy)| file != policy) {
         r.warn(said!(
             "deadlineDiffers",
             "deadline file {file} does not match shift-policy deadlineEpoch {policy}; the gate honours the earlier value",
-            file = raw,
-            policy = p
+            file = Moment(file),
+            policy = Moment(policy)
         ));
         r.act(
             Act::Confirm,
@@ -278,8 +309,8 @@ pub(super) fn deadline(r: &mut Report, site: &Site) {
     }
 }
 
-/// The deadline file's digits, reported as a fact or a warning; empty when there is none to compare.
-fn deadline_file(r: &mut Report, site: &Site) -> String {
+/// The deadline the file names, reported as a fact or a warning; `None` when there is none to compare.
+fn deadline_file(r: &mut Report, site: &Site) -> Option<i64> {
     let path = site.path("deadline").unwrap_or_default();
     if is_link(&path) {
         r.warn(said!(
@@ -288,13 +319,13 @@ fn deadline_file(r: &mut Report, site: &Site) -> String {
             marker = "deadline"
         ));
         r.reset();
-        return String::new();
+        return None;
     }
     if !path.is_file() {
         r.fact(said!("noDeadline", "deadline=none"));
-        return String::new();
+        return None;
     }
-    let mut raw: String = fs::read_to_string(&path)
+    let raw: String = fs::read_to_string(&path)
         .unwrap_or_default()
         .chars()
         .filter(|c| !c.is_whitespace())
@@ -305,29 +336,26 @@ fn deadline_file(r: &mut Report, site: &Site) -> String {
             "deadline is not a UNIX epoch — watchmen compare integer seconds"
         ));
         r.reset();
-        return String::new();
+        return None;
     }
     // While an extension is being written, both places already hold the new deadline.
-    if let Some(at) = deadlines::in_file(site) {
-        raw = at.to_string();
-    }
-    let at: i64 = raw.parse().unwrap_or(i64::MAX);
+    let at = deadlines::in_file(site).unwrap_or_else(|| raw.parse().unwrap_or(i64::MAX));
     let now = crate::clock::epoch_now();
     if now >= at {
         r.fact(said!(
             "deadlinePassed",
             "deadline={epoch} remaining=0s (elapsed)",
-            epoch = raw
+            epoch = Moment(at)
         ));
     } else {
         r.fact(said!(
             "deadline",
             "deadline={epoch} remaining={seconds}s",
-            epoch = raw,
+            epoch = Moment(at),
             seconds = at - now
         ));
     }
-    raw
+    Some(at)
 }
 
 /// What the armed, stopped, ended and staged state means for the next step.
@@ -362,7 +390,11 @@ pub(super) fn shift_state(
         );
     }
     stop_lines(r, origin, seen);
-    if site.path("punch-list").is_some_and(|p| p.is_file()) && seen.open == 0 {
+    let finished = site.path("punch-list").is_some_and(|p| p.is_file()) && seen.open == 0;
+    if finished && site.selected_shift().is_some() {
+        r.fact(said!("listDone", "punch list has no open items"));
+    } else if finished {
+        // Every shift of an earlier layout is written in the project's one list.
         r.fact(said!(
             "noOpenItems",
             "punch list has no open items — leftover Shift contract and Gates still bind the next Hunt or Start cut"

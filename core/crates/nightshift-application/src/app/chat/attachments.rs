@@ -1,8 +1,9 @@
 //! What a message carries besides its words. A file the person drops, pastes or picks is written
 //! to the conversation's own folder as it arrives, never held whole, and goes to the agent as an
 //! image or by its path, as the agent's host takes it. One of the project's own records goes by
-//! its path and is never copied. Each is checked again when its message goes out, so a message is
-//! never sent without a file it names.
+//! its path and is never copied; it is found again when the project keeps its records in another
+//! folder. Each is checked again when its message goes out, so a message is never sent without a
+//! file it names.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -13,8 +14,10 @@ use nightshift_domain::attachment::{
     self as domain, Attachment, Delivery, Going, ImageBy, Kind, Outgoing, Refusal, Takes,
 };
 use nightshift_domain::layout::STATE_FOLDER;
+use nightshift_infra::workspace::records_folder;
 
 use super::super::contract::{entries, value, values};
+use super::super::records::{inside, relative};
 use super::{Chat, ChatError};
 
 /// The folder of the app's folder that holds each conversation's attachments, one folder each.
@@ -31,20 +34,30 @@ const FOLDER_TYPE: &str = "inode/directory";
 const MARKDOWN_TYPE: &str = "text/markdown";
 const ANY_TYPE: &str = "application/octet-stream";
 
-fn stored_json(a: &Attachment) -> String {
+/// The attachment as it is kept; a record with its `place` in the records folder, which stays the
+/// same when that folder is moved.
+fn stored_json(a: &Attachment, place: Option<&str>) -> String {
     json!({
         "kind": a.kind.key(), "name": a.name, "mediaType": a.media_type, "bytes": a.bytes,
-        "path": a.path, "record": a.record,
+        "path": a.path, "record": a.record, "place": place,
     })
     .to_string()
 }
 
-fn from_stored(id: &str, text: &str) -> Result<Attachment, ChatError> {
+/// The place in the default records folder of a record kept without its place.
+fn default_place(a: &Attachment) -> Option<String> {
+    let path = a.path.replace('\\', "/");
+    let (_, place) = path.rsplit_once(&format!("/{STATE_FOLDER}/"))?;
+    (a.kind == Kind::Record).then(|| place.to_owned())
+}
+
+/// The attachment kept as `text`, and a record's place in the records folder.
+fn from_stored(id: &str, text: &str) -> Result<(Attachment, Option<String>), ChatError> {
     let v: Value = serde_json::from_str(text)
         .map_err(|e| ChatError::Store(format!("the attachment {id} is not JSON: {e}")))?;
     let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_owned);
     let lacks = || ChatError::Store(format!("the attachment {id} lacks a field it needs"));
-    Ok(Attachment {
+    let a = Attachment {
         id: id.to_owned(),
         kind: s("kind")
             .as_deref()
@@ -55,7 +68,9 @@ fn from_stored(id: &str, text: &str) -> Result<Attachment, ChatError> {
         bytes: v.get("bytes").and_then(Value::as_u64).ok_or_else(lacks)?,
         path: s("path").ok_or_else(lacks)?,
         record: s("record"),
-    })
+    };
+    let place = s("place").or_else(|| default_place(&a));
+    Ok((a, place))
 }
 
 fn refusal_json(r: Refusal) -> Value {
@@ -95,17 +110,9 @@ fn record_type(path: &Path) -> String {
 /// A record's path inside `project`'s records folder, as the record views name it (from the
 /// project or from the records folder), checked to stay inside it, links followed.
 fn record_path(project: &Path, given: &str) -> Option<PathBuf> {
-    let inside = given
-        .strip_prefix(STATE_FOLDER)
-        .and_then(|rest| rest.strip_prefix('/'))
-        .unwrap_or(given)
-        .trim_end_matches('/');
-    let plain = nightshift_domain::path_text::is_plain_relative(inside);
-    if !plain {
-        return None;
-    }
-    let root = nightshift_infra::paths::resolved(project.join(STATE_FOLDER)).ok()?;
-    let real = nightshift_infra::paths::resolved(root.join(inside)).ok()?;
+    let root = nightshift_infra::paths::resolved(records_folder(project)).ok()?;
+    let place = inside(project, &root, given.trim_end_matches('/'))?;
+    let real = nightshift_infra::paths::resolved(root.join(place)).ok()?;
     real.starts_with(&root).then_some(real)
 }
 
@@ -171,12 +178,32 @@ impl Chat {
         ))
     }
 
-    /// One of the conversation's attachments; one of another conversation is not found.
-    fn attachment_of(&self, id: &str, attachment: &str) -> Result<Attachment, ChatError> {
-        match self.with_store(|store| store.attachment(attachment))? {
-            Some((session, text)) if session == id => from_stored(attachment, &text),
-            _ => Err(ChatError::Unknown(attachment.to_owned())),
+    /// The project whose records the conversation carries.
+    fn project_of(&self, id: &str) -> Result<PathBuf, ChatError> {
+        let s = self.lock();
+        let l = s.get(id).ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
+        if l.stored.summary.project_id.is_none() {
+            return Err(ChatError::Invalid(
+                "only a conversation about a project carries its records".into(),
+            ));
         }
+        Ok(PathBuf::from(&l.stored.cwd))
+    }
+
+    /// One of the conversation's attachments; one of another conversation is not found. A record
+    /// that is no longer where it was attached is looked for in the folder the project keeps its
+    /// records in now.
+    fn attachment_of(&self, id: &str, attachment: &str) -> Result<Attachment, ChatError> {
+        let (mut a, place) = match self.with_store(|store| store.attachment(attachment))? {
+            Some((session, text)) if session == id => from_stored(attachment, &text)?,
+            _ => return Err(ChatError::Unknown(attachment.to_owned())),
+        };
+        if let Some(place) = place.filter(|_| !Path::new(&a.path).exists()) {
+            if let Some(found) = record_path(&self.project_of(id)?, &place) {
+                a.path = found.display().to_string();
+            }
+        }
+        Ok(a)
     }
 
     /// The attachment as it stands now, against the conversation's agent as it is now.
@@ -208,8 +235,8 @@ impl Chat {
             .collect()
     }
 
-    fn keep(&self, id: &str, a: &Attachment) -> Result<Value, ChatError> {
-        self.with_store(|store| store.put_attachment(id, &a.id, &stored_json(a)))?;
+    fn keep(&self, id: &str, a: &Attachment, place: Option<&str>) -> Result<Value, ChatError> {
+        self.with_store(|store| store.put_attachment(id, &a.id, &stored_json(a, place)))?;
         Ok(Self::view_of(a, &self.takes(id)?, self.person_limit()?))
     }
 
@@ -284,32 +311,31 @@ impl Chat {
                 path: path.display().to_string(),
                 record: None,
             },
+            None,
         )
     }
 
     /// Attach one of the project's own records by its path inside the project, as the record
-    /// views name it. Nothing is copied: the agent reads the record where it is.
+    /// views name it. `name` is what the person knows it by; without one it goes by its file's
+    /// name. Nothing is copied: the agent reads the record where it is.
     ///
     /// # Errors
     /// No such session, a conversation with no project, a record kind the contract does not
     /// name, or a path that is not a record inside the project's records folder.
-    pub fn attach_record(&self, id: &str, record: &str, path: &str) -> Result<Value, ChatError> {
+    pub fn attach_record(
+        &self,
+        id: &str,
+        record: &str,
+        path: &str,
+        name: Option<&str>,
+    ) -> Result<Value, ChatError> {
         if !values("RECORD_ATTACHMENTS").contains(&record) {
             return Err(ChatError::Invalid(format!(
                 "record is one of {}",
                 values("RECORD_ATTACHMENTS").join(", ")
             )));
         }
-        let project = {
-            let s = self.lock();
-            let l = s.get(id).ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
-            if l.stored.summary.project_id.is_none() {
-                return Err(ChatError::Invalid(
-                    "only a conversation about a project carries its records".into(),
-                ));
-            }
-            PathBuf::from(&l.stored.cwd)
-        };
+        let project = self.project_of(id)?;
         let real =
             record_path(&project, path).ok_or_else(|| ChatError::Unknown(path.to_owned()))?;
         let bytes = if real.is_dir() {
@@ -319,19 +345,25 @@ impl Chat {
                 .map_err(|e| ChatError::Store(format!("reading {} failed: {e}", real.display())))?
                 .len()
         };
+        // One line, as every name in a message's list of what it carries.
+        let called = name
+            .map(nightshift_domain::line_ends::one_line)
+            .filter(|n| !n.is_empty());
         self.keep(
             id,
             &Attachment {
                 id: nightshift_infra::ids::random_id(),
                 kind: Kind::Record,
-                name: real
-                    .file_name()
-                    .map_or_else(|| path.to_owned(), |n| n.to_string_lossy().into_owned()),
+                name: called.unwrap_or_else(|| {
+                    real.file_name()
+                        .map_or_else(|| path.to_owned(), |n| n.to_string_lossy().into_owned())
+                }),
                 media_type: record_type(&real),
                 bytes,
                 path: real.display().to_string(),
                 record: Some(record.to_owned()),
             },
+            Some(&relative(&records_folder(&project), &real)),
         )
     }
 

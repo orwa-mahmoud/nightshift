@@ -1,4 +1,4 @@
-import type { AgentInfo, AgentsOverview, ConnectionSettings, ModelSettings } from "@contracts/agents";
+import type { AgentInfo, ConnectionSettings, ModelSettings } from "@contracts/agents";
 import { AGENT_PATHS, CONNECTION_IDS } from "@contracts/agents";
 import { sendJson } from "@shared/api/client";
 
@@ -23,6 +23,3 @@ export const removeModel = (host: string, connection: string, model: string) => 
 
 /** The connection a launch that names none runs on; null goes back to the agent's own choice. */
 export const setDefaultConnection = (host: string, connection: string | null) => sendJson<AgentInfo>(AGENT_PATHS.defaultConnection(host), "PUT", { connection });
-
-/** What a schedule that names no agent runs on; null leaves it to the agents installed. */
-export const setScheduleDefault = (seat: string | null) => sendJson<AgentsOverview>(AGENT_PATHS.scheduleDefault, "PUT", { seat });

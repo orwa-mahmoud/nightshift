@@ -9,20 +9,25 @@ use serde_json::{json, Map, Value};
 use nightshift_domain::calendar::{utc_epoch, utc_text};
 use nightshift_domain::decision::State as Standing;
 use nightshift_domain::find::Kind;
+use nightshift_domain::fits;
 use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::scheduled::parse_stamp;
 use nightshift_domain::shift_records::ShiftState;
 use nightshift_domain::told_commands;
 
-use nightshift_infra::labels::Labels;
+use nightshift_infra::clock::recorded_at;
+use nightshift_infra::labels::{self, Labels, PRIORITIES, TAGS};
+use nightshift_infra::process::Processes;
 
 use super::chat::{Chat, SessionDoor, SessionTools};
+use super::computer_use::{self, ComputerUse, ProjectUse};
 use super::contract::{text, value};
 use super::council::Councils;
 use super::find;
 use super::mcp::Door;
-use super::projects::{self, State, Summary};
+use super::named_projects;
+use super::projects::Summary;
 use super::shifts::{self, Role, Shift};
 use super::{drafts, findings, overview, plans, records};
 
@@ -51,9 +56,27 @@ fn project_file(folder: &Path, name: &str) -> Result<Option<String>, String> {
     }
 }
 
+/// Whether `said` is what `project` is called: by its name alone, or as an answer that names several
+/// calls it.
+fn is_called(project: &Summary, said: &str) -> bool {
+    let alone = nightshift_domain::project::name(&project.path);
+    project.name.eq_ignore_ascii_case(said) || alone.eq_ignore_ascii_case(said)
+}
+
 /// The commands a project names: in its notes, in `package.json` and in its Makefile.
 fn commands_tool(found: &[Summary]) -> Result<Value, String> {
-    let project = found.first().ok_or("no such project")?;
+    let project = match found {
+        [project] => project,
+        [] => return Err("no such project".to_owned()),
+        several => {
+            let names: Vec<&str> = several.iter().map(|p| p.name.as_str()).collect();
+            return Err(format!(
+                "{} projects have that name; say which one: {}",
+                names.len(),
+                names.join(", ")
+            ));
+        }
+    };
     let folder = Path::new(&project.path);
     let mut notes = Map::new();
     for name in NOTES {
@@ -123,6 +146,23 @@ const STATES: [ShiftState; 4] = [
     ShiftState::NotArmed,
 ];
 
+/// The states a list of decisions can be asked for; the first when none is asked for.
+const DECISION_STATES: [&str; 3] = ["open", "answered", "all"];
+/// The states a list of drafts can be asked for; the first when none is asked for.
+const DRAFT_STATES: [&str; 4] = ["open", "planned", "dropped", "all"];
+
+/// The state of `states` the arguments ask for: the first when they name none.
+fn state_of<'a>(args: &Map<String, Value>, states: &[&'a str]) -> Result<&'a str, String> {
+    let Some(word) = given(args, "state") else {
+        return Ok(states[0]);
+    };
+    states
+        .iter()
+        .find(|s| **s == word)
+        .copied()
+        .ok_or_else(|| fits::STATE.refusal(word, states))
+}
+
 /// When a shift's log says something last happened, as it was written.
 fn last_seen(shift: &Shift) -> Option<(i64, String)> {
     shift
@@ -144,14 +184,18 @@ pub(super) fn shift_json(project: &Summary, shift: &Shift) -> Value {
     let working = shift
         .items
         .iter()
-        .find(|i| i.state == ItemState::Open)
-        .filter(|_| shift.state == ShiftState::Armed && shift.gone.is_none())
+        .find(|i| shift.in_hand.contains(&i.id))
+        .filter(|_| shift.gone.is_none())
         .map(|i| plain(&i.title));
     json!({
-        "shift": plain(&shift.title), "project": project.name, "state": state_word(shift.state),
+        "shift": plain(&shift.title), "project": project.name, "state": state_word(shift.standing()),
+        // Another clone of the project started it, and only that one goes on with it.
+        "startedInAnotherClone": shift.elsewhere.is_some(),
         // Armed, and whoever worked it is gone.
         "nobodyAtWork": shift.gone.is_some(),
         "itemsDone": shift.count(ItemState::Ticked), "items": shift.items.len(),
+        // Of a finished shift, the items whose evidence was asked for and is not there.
+        "evidenceMissing": (!shift.evidence_missing.is_empty()).then_some(&shift.evidence_missing),
         "workingOn": working, "lastActivity": last_seen(shift).map(|(_, stamp)| stamp),
         "lastActivityAt": last_seen(shift).map(|(at, _)| utc_text(at)),
         "link": link,
@@ -170,10 +214,10 @@ fn decision_link(project: &str, id: &str) -> String {
 fn decision_json(project: &Summary, d: &Decision) -> Value {
     json!({
         "decision": plain(&d.title), "project": project.name, "state": d.state.word(),
-        "shift": d.shift, "item": plain(&d.item), "parked": d.created,
+        "shift": d.shift, "item": plain(d.item_title.as_deref().unwrap_or(&d.item)), "parked": d.created,
         "answer": (!d.answer.is_empty()).then_some(&d.answer),
         "priority": (!d.priority.is_empty()).then_some(&d.priority), "tags": d.tags, "id": d.id, "projectId": project.id,
-        "link": decision_link(&project.id, &d.id),
+        "filedWithItsShift": d.archived, "link": decision_link(&project.id, &d.id),
     })
 }
 
@@ -218,9 +262,9 @@ fn across<T>(
 }
 
 /// The shifts of a project, newest first: its agents' records belong to them.
-pub(super) fn shifts(project: &Summary) -> Result<Vec<Shift>, String> {
-    let mut all =
-        shifts::all(Path::new(&project.path)).map_err(|e| unreadable(project, "shifts", e))?;
+pub(super) fn shifts(project: &Summary, processes: &Processes) -> Result<Vec<Shift>, String> {
+    let mut all = shifts::all_asking(Path::new(&project.path), processes)
+        .map_err(|e| unreadable(project, "shifts", e))?;
     all.retain(|r| r.role == Role::Shift && !r.is_empty_and_unstarted());
     all.sort_by_key(|r| std::cmp::Reverse(last_seen(r).map(|(at, _)| at)));
     Ok(all)
@@ -230,7 +274,7 @@ pub(super) fn decisions_of(project: &Summary) -> Result<Vec<Decision>, String> {
     let mut all = plans::all_decisions(Path::new(&project.path))
         .map_err(|e| unreadable(project, "decisions", e))?;
     all.retain(|d| !d.notice);
-    all.sort_by_key(|d| std::cmp::Reverse(parse_stamp(&d.created)));
+    all.sort_by_key(|d| std::cmp::Reverse(recorded_at(&d.created)));
     Ok(all)
 }
 
@@ -251,13 +295,14 @@ fn shifts_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value,
             STATES
                 .into_iter()
                 .find(|s| state_word(*s) == word)
-                .ok_or_else(|| format!("{word} is no state of a shift"))?,
+                .ok_or_else(|| fits::STATE.refusal(word, STATES.map(state_word)))?,
         ),
     };
+    let processes = Processes::listed_once();
     let (mut out, missing) = across(projects, |p| {
-        Ok(shifts(p)?
+        Ok(shifts(p, &processes)?
             .iter()
-            .filter(|r| state.is_none_or(|s| r.state == s))
+            .filter(|r| state.is_none_or(|s| r.standing() == s))
             .filter(|r| says(given(args, "words"), &r.title))
             .map(|r| (last_seen(r).map(|(at, _)| at), shift_json(p, r)))
             .collect())
@@ -297,12 +342,44 @@ fn carries(
         })
 }
 
+/// Refuses an empty answer whose priority or tag names no label of `projects`: nothing carries it
+/// because there is no such label, which is not the same as none being left.
+fn known_labels(projects: &[Summary], args: &Map<String, Value>) -> Result<(), String> {
+    for (name, asked) in [
+        (PRIORITIES, given(args, "priority")),
+        (TAGS, given(args, "tag")),
+    ] {
+        let Some(word) = asked.filter(|word| !word.eq_ignore_ascii_case(NONE_SET)) else {
+            continue;
+        };
+        // A project whose labels cannot be read is named in the answer already.
+        let held: Vec<Labels> = projects
+            .iter()
+            .filter_map(|p| labels_of(p).ok())
+            .map(|(priorities, tags)| if name == PRIORITIES { priorities } else { tags })
+            .collect();
+        if held.iter().any(|labels| labels.key_of(word).is_some()) {
+            continue;
+        }
+        let mut offered: Vec<&str> = Vec::new();
+        for key in held.iter().flat_map(Labels::offered) {
+            if !offered.contains(&key) {
+                offered.push(key);
+            }
+        }
+        if !offered.is_empty() {
+            return Err(labels::none_named(name, word, offered));
+        }
+    }
+    Ok(())
+}
+
 fn labels_of(project: &Summary) -> Result<(Labels, Labels), String> {
     drafts::labels(Path::new(&project.path)).map_err(|e| unreadable(project, "labels", e))
 }
 
-fn decisions_tool(projects: &[Summary], args: &Map<String, Value>) -> Value {
-    let state = given(args, "state").unwrap_or("open");
+fn decisions_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value, String> {
+    let state = state_of(args, &DECISION_STATES)?;
     let (mut out, missing) = across(projects, |p| {
         let labels = labels_of(p)?;
         Ok(decisions_of(p)?
@@ -323,18 +400,21 @@ fn decisions_tool(projects: &[Summary], args: &Map<String, Value>) -> Value {
                 let open = d.state == Standing::Open;
                 (
                     (!open, labels.0.rank(&d.priority)),
-                    std::cmp::Reverse(parse_stamp(&d.created)),
+                    std::cmp::Reverse(recorded_at(&d.created)),
                     decision_json(p, d),
                 )
             })
             .collect())
     });
+    if out.is_empty() {
+        known_labels(projects, args)?;
+    }
     out.sort_by_key(|(rank, at, _)| (*rank, *at));
-    listed(
+    Ok(listed(
         "decisions",
         out.into_iter().map(|(_, _, d)| d).collect(),
         &missing,
-    )
+    ))
 }
 
 fn draft_json(project: &Summary, d: &drafts::Listed) -> Value {
@@ -349,8 +429,8 @@ fn draft_json(project: &Summary, d: &drafts::Listed) -> Value {
 }
 
 /// The drafts and ideas of `projects`, the most urgent first in each.
-fn drafts_tool(projects: &[Summary], args: &Map<String, Value>) -> Value {
-    let state = given(args, "state").unwrap_or("open");
+fn drafts_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value, String> {
+    let state = state_of(args, &DRAFT_STATES)?;
     let (out, missing) = across(projects, |p| {
         let labels = labels_of(p)?;
         let waiting =
@@ -367,13 +447,18 @@ fn drafts_tool(projects: &[Summary], args: &Map<String, Value>) -> Value {
             .map(|d| draft_json(p, d))
             .collect())
     });
-    listed("drafts", out, &missing)
+    if out.is_empty() {
+        known_labels(projects, args)?;
+    }
+    Ok(listed("drafts", out, &missing))
 }
 
 /// The findings the snag logs of `projects` leave open, the newest shift's first in each.
 fn findings_tool(projects: &[Summary], args: &Map<String, Value>) -> Value {
+    let processes = Processes::listed_once();
     let (out, missing) = across(projects, |p| {
-        let open = findings::open(Path::new(&p.path)).map_err(|e| unreadable(p, "snag logs", e))?;
+        let open = findings::open_asking(Path::new(&p.path), &processes)
+            .map_err(|e| unreadable(p, "snag logs", e))?;
         Ok(open
             .iter()
             .filter(|f| {
@@ -452,6 +537,40 @@ fn clipped(markdown: &str) -> String {
     out
 }
 
+/// What a shift uses of the computer, in words: a conversation asks for the figures, not the chart.
+fn computer_use_json(used: &ComputerUse) -> Value {
+    json!({
+        "recording": used.recording,
+        "now": used.now.as_ref().map(nightshift_infra::computer_use::words),
+        "highest": used.highest.map(|figures| figures.to_string()),
+        "insideSession": used.inside_session(),
+    })
+}
+
+/// The same for a whole project, with the newest of its shifts.
+fn project_use_json(project: &Summary, used: &ProjectUse) -> Value {
+    let shifts: Vec<Value> = used
+        .shifts
+        .iter()
+        .take(LISTED)
+        .map(|shift| {
+            json!({
+                "shift": plain(&shift.title),
+                "now": shift.now.as_ref().map(nightshift_infra::computer_use::words),
+                "highest": shift.highest.map(|figures| figures.to_string()),
+                "link": find::shift_path(&project.id, &shift.id),
+            })
+        })
+        .collect();
+    json!({
+        "recording": used.recording,
+        "now": used.now.map(|now| now.to_string()),
+        "disk": used.disk.to_string(),
+        "shifts": shifts,
+        "shiftsInAll": used.shifts.len(),
+    })
+}
+
 fn read_shift(
     project: &Summary,
     id: &str,
@@ -493,6 +612,8 @@ fn read_shift(
         .iter()
         .map(|c| json!({ "command": c.command, "result": c.result.key() }))
         .collect();
+    let used = computer_use::of(folder, id).map_err(gone)?;
+    out["computerUse"] = computer_use_json(&used);
     out["toLookAt"] = review
         .findings
         .iter()
@@ -545,7 +666,13 @@ fn read_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value, S
             out["text"] = json!(clipped(&found.draft.body));
             Ok(out)
         }
-        (None, _) => Ok(overview::answer(std::slice::from_ref(project))),
+        (None, _) => {
+            let used =
+                computer_use::of_project(folder).map_err(|e| unreadable(project, "shifts", e))?;
+            let mut out = overview::answer(std::slice::from_ref(project));
+            out["computerUse"] = project_use_json(project, &used);
+            Ok(out)
+        }
         _ => Err(format!("{link} is a page the person reads in the app")),
     }
 }
@@ -572,25 +699,18 @@ impl LookUp {
             .upgrade()
             .and_then(|chat| chat.session(session).ok())
             .and_then(|s| s.project_id);
-        let all: Vec<Summary> = projects::list()?
-            .1
-            .into_iter()
-            .filter(|p| p.state == State::Ready)
-            .filter(|p| bound.as_ref().is_none_or(|id| *id == p.id))
-            .collect();
+        let mut all = named_projects::ready()?;
+        all.retain(|p| bound.as_ref().is_none_or(|id| *id == p.id));
         let Some(wanted) = given(args, "project") else {
             return Ok(all);
         };
         let names: Vec<String> = all.iter().map(|p| p.name.clone()).collect();
         let found: Vec<Summary> = all
             .into_iter()
-            .filter(|p| p.name.eq_ignore_ascii_case(wanted) || p.id == wanted)
+            .filter(|p| p.id == wanted || is_called(p, wanted))
             .collect();
         if found.is_empty() {
-            return Err(format!(
-                "no project is named {wanted}; the projects are {}",
-                names.join(", ")
-            ));
+            return Err(fits::PROJECT.refusal(wanted, names));
         }
         Ok(found)
     }
@@ -660,12 +780,12 @@ impl SessionTools for LookUp {
             }), &[]),
             tool("decisions", "Decisions the shifts left for the person, the most urgent first, then the newest, with the shift and item each came from.", &json!({
                 "project": project, "words": words,
-                "state": { "type": "string", "enum": ["open", "answered", "all"], "description": "Left out, the open ones." },
+                "state": { "type": "string", "enum": DECISION_STATES, "description": "Left out, the open ones." },
                 "priority": priority, "tag": tag,
             }), &[]),
             tool("drafts", "Work kept for a later shift: drafts ready to become a plan's items and ideas not worked out yet, the most urgent first, with what each waits for.", &json!({
                 "project": project, "words": words,
-                "state": { "type": "string", "enum": ["open", "planned", "dropped", "all"], "description": "Left out, the ones still waiting." },
+                "state": { "type": "string", "enum": DRAFT_STATES, "description": "Left out, the ones still waiting." },
                 "priority": priority, "tag": tag,
             }), &[]),
             tool("findings", "What shifts found and left open, with the shift, the item and what was seen.", &json!({
@@ -674,7 +794,7 @@ impl SessionTools for LookUp {
             tool("find", "The shifts, items, receipts, evidence, decisions, findings, drafts, plans and conversations a request names, best first. Words such as failed, running, yesterday or receipt narrow it.", &json!({
                 "project": project, "request": { "type": "string", "description": "What to look for, in a few words." },
             }), &["request"]),
-            tool("read", "One record whole, by its link: a shift with its items, checks and what to look at, a receipt, a decision, a finding, a draft or a plan.", &json!({
+            tool("read", "One record whole, by its link: a shift with its items, its checks, what it uses of the computer and what to look at, a receipt, a decision, a finding, a draft, a plan, or a project with what it and each of its shifts use of the computer.", &json!({
                 "link": { "type": "string", "description": "The link of a result." },
             }), &["link"]),
             tool("projectCommands", "The commands a project's own notes and scripts name, such as how it is tested or built. Read it before asking the person for such a command.", &json!({
@@ -700,9 +820,10 @@ impl SessionTools for LookUp {
                 .and_then(|p| shifts_tool(&p, args))
         } else if is("decisions") {
             self.projects(session, args)
-                .map(|p| decisions_tool(&p, args))
+                .and_then(|p| decisions_tool(&p, args))
         } else if is("drafts") {
-            self.projects(session, args).map(|p| drafts_tool(&p, args))
+            self.projects(session, args)
+                .and_then(|p| drafts_tool(&p, args))
         } else if is("findings") {
             self.projects(session, args)
                 .map(|p| findings_tool(&p, args))

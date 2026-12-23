@@ -1,8 +1,14 @@
-import { CanvasTexture, CapsuleGeometry, CylinderGeometry, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, type Object3D, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace } from "three";
+import { type BufferGeometry, CanvasTexture, CapsuleGeometry, CylinderGeometry, Float32BufferAttribute, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, type Object3D, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
-const CORNER_STEPS = 3;
-const AROUND = 24;
+/** The order in which what can be seen through is drawn, from the far end of the room: the later is over the earlier. */
+export const DRAWN = { outside: -1, flow: 1, glass: 2, names: 3 } as const;
+
+/** What is smaller than this is seen from too far away for a fine edge. */
+const SMALL = 0.05;
+const cornerSteps = (radius: number): number => (radius < SMALL ? 1 : 3);
+const around = (radius: number): number => (radius < SMALL * 2 ? 12 : 24);
 
 export type Solid = Mesh<RoundedBoxGeometry | CylinderGeometry | SphereGeometry | CapsuleGeometry, MeshStandardMaterial>;
 
@@ -17,15 +23,15 @@ const solid = (geometry: Solid["geometry"], color: string, more?: MeshStandardMa
 
 /** A box with soft edges. */
 export const block = (width: number, height: number, depth: number, color: string, radius = 0.06, more?: MeshStandardMaterialParameters): Solid =>
-  solid(new RoundedBoxGeometry(width, height, depth, CORNER_STEPS, Math.min(radius, width / 2, height / 2, depth / 2)), color, more);
+  solid(new RoundedBoxGeometry(width, height, depth, cornerSteps(radius), Math.min(radius, width / 2, height / 2, depth / 2)), color, more);
 
 /** A round post, a cup, a lamp's shade: a cylinder, wider at one end when asked. */
-export const post = (top: number, bottom: number, height: number, color: string, more?: MeshStandardMaterialParameters): Solid => solid(new CylinderGeometry(top, bottom, height, AROUND), color, more);
+export const post = (top: number, bottom: number, height: number, color: string, more?: MeshStandardMaterialParameters): Solid => solid(new CylinderGeometry(top, bottom, height, around(Math.max(top, bottom))), color, more);
 
-export const ball = (radius: number, color: string, more?: MeshStandardMaterialParameters): Solid => solid(new SphereGeometry(radius, AROUND, AROUND / 2), color, more);
+export const ball = (radius: number, color: string, more?: MeshStandardMaterialParameters): Solid => solid(new SphereGeometry(radius, around(radius), around(radius) / 2), color, more);
 
 /** A body or an arm: a cylinder with round ends. */
-export const capsule = (radius: number, length: number, color: string, more?: MeshStandardMaterialParameters): Solid => solid(new CapsuleGeometry(radius, length, 8, AROUND), color, more);
+export const capsule = (radius: number, length: number, color: string, more?: MeshStandardMaterialParameters): Solid => solid(new CapsuleGeometry(radius, length, around(radius) / 3, around(radius)), color, more);
 
 /** Puts a shape where it stands in its group, and hands it back. */
 export const at = <T extends Object3D>(shape: T, x: number, y: number, z: number): T => {
@@ -49,10 +55,64 @@ const letGo = (material: Material | Material[]): void => {
   }
 };
 
+/** Parts too small for their shadow to be seen. */
+export const shadowless = <T extends Object3D>(...parts: readonly T[]): readonly T[] => {
+  for (const part of parts) part.castShadow = false;
+  return parts;
+};
+
+/** A solid that only its colour and its place tell from others of its kind: it has no name to be found by, and nothing of it is printed or see-through. */
+const isPlain = (node: Object3D): node is Solid => isMesh(node) && node.name === "" && node.material instanceof MeshStandardMaterial && node.material.map === null && !node.material.transparent;
+
+const finishOf = ({ castShadow, receiveShadow, material: { roughness, metalness, flatShading, emissive, emissiveIntensity } }: Solid): string => JSON.stringify([castShadow, receiveShadow, roughness, metalness, flatShading, emissive.getHex(), emissiveIntensity]);
+
+const paintedShape = ({ geometry, material: { color } }: Solid, place: Matrix4): BufferGeometry => {
+  const shape = (geometry.index === null ? geometry.clone() : geometry.toNonIndexed()).applyMatrix4(place);
+  shape.deleteAttribute("uv");
+  shape.setAttribute("color", new Float32BufferAttribute(Array.from({ length: shape.getAttribute("position").count }, () => color.toArray()).flat(), 3));
+  return shape;
+};
+
+/**
+ * Draws the plain solids of a group as few as there are finishes, so a figure or a shelf of books costs
+ * a handful of draws instead of dozens. Whatever moves or changes colour by itself is named as `apart`
+ * and stays as it is, with all it holds.
+ */
+export const fuse = <T extends Object3D>(group: T, ...apart: readonly Object3D[]): T => {
+  group.updateMatrixWorld(true);
+  const home = group.matrixWorld.clone().invert();
+  const alike = new Map<string, Solid[]>();
+  const gather = (node: Object3D): void => {
+    if (apart.includes(node)) return;
+    if (isPlain(node)) alike.set(finishOf(node), [...(alike.get(finishOf(node)) ?? []), node]);
+    for (const child of node.children) gather(child);
+  };
+  for (const child of group.children) gather(child);
+  for (const solids of alike.values()) {
+    const [first] = solids;
+    if (first === undefined || solids.length < 2) continue;
+    const shapes = solids.map((each) => paintedShape(each, new Matrix4().multiplyMatrices(home, each.matrixWorld)));
+    const { roughness, metalness, flatShading, emissive, emissiveIntensity } = first.material;
+    const fused = new Mesh(mergeGeometries(shapes), new MeshStandardMaterial({ vertexColors: true, roughness, metalness, flatShading, emissive, emissiveIntensity }));
+    Object.assign(fused, { castShadow: first.castShadow, receiveShadow: first.receiveShadow });
+    for (const shape of shapes) shape.dispose();
+    for (const each of solids) {
+      // What hangs on a solid that is drawn with the others stays where it was.
+      for (const child of each.children.slice()) group.attach(child);
+      each.removeFromParent();
+      each.geometry.dispose();
+      each.material.dispose();
+    }
+    group.add(fused);
+  }
+  return group;
+};
+
 /** Takes a part out of the scene and frees what it holds on the graphics card. */
 export const discard = (root: Object3D): void => {
   root.removeFromParent();
   root.traverse((node) => {
+    if (node instanceof InstancedMesh) node.dispose();
     if (isMesh(node)) {
       node.geometry.dispose();
       letGo(node.material);

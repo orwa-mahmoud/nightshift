@@ -10,6 +10,7 @@ use crate::clock::{local_now, Precision};
 use crate::process::{recorded, Alive};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
+use crate::workspace::{workspace_root, WorkspaceError};
 use nightshift_domain::agent_line;
 
 fn is_link(path: &Path) -> bool {
@@ -72,12 +73,27 @@ pub fn watchman_command_ok(pid: &str, script: &str) -> bool {
         || (!script.is_empty() && out.contains(script))
 }
 
-/// Stand the watchman down: `stopped`, empty when there was none, or `Err` with `unverified`
-/// when the recorded process cannot be shown to be it.
+/// Why a recorded watchman was left running.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Left {
+    /// The recorded process could not be shown to be the watchman, or would not stop.
+    Unverified,
+    /// The sandbox this command runs in hides it, as the sentence says.
+    Unseen(String),
+}
+
+/// Whether `pid` names a process a signal may go to: a number, and neither 0 nor the first process.
+fn names_a_process(pid: &str) -> bool {
+    !pid.is_empty()
+        && pid.bytes().all(|b| b.is_ascii_digit())
+        && !pid.parse::<u64>().is_ok_and(|p| p <= 1)
+}
+
+/// Stand the watchman down: `stopped`, or empty when there was none.
 ///
 /// # Errors
-/// The recorded watchman could not be verified or would not stop.
-pub fn stop_watchman(site: &Site) -> Result<String, String> {
+/// The recorded watchman was left running, and why.
+pub fn stop_watchman(site: &Site) -> Result<String, Left> {
     let (Some(file), tick) = (site.path("watchman"), site.path("watchman-tick")) else {
         return Ok(String::new());
     };
@@ -96,12 +112,17 @@ pub fn stop_watchman(site: &Site) -> Result<String, String> {
         clear();
         return Ok(String::new());
     };
-    if pid.is_empty()
-        || !pid.bytes().all(|b| b.is_ascii_digit())
-        || pid.parse::<u64>().is_ok_and(|p| p <= 1)
-    {
+    if !names_a_process(&pid) {
         clear();
         return Ok(String::new());
+    }
+    if let Some(sentence) = crate::watchman_start::unseen(site) {
+        if crate::watchman_start::penned(&file).is_none() {
+            return Err(Left::Unseen(sentence.text));
+        }
+        // One inside a sandbox starts no agent, and stands down once its record is gone.
+        clear();
+        return Ok("stopped".into());
     }
     match recorded(&pid, &start) {
         Alive::No => {
@@ -109,13 +130,13 @@ pub fn stop_watchman(site: &Site) -> Result<String, String> {
             return Ok(String::new());
         }
         Alive::Yes => {}
-        _ => return Err("unverified".into()),
+        _ => return Err(Left::Unverified),
     }
     if start.is_empty() && !watchman_command_ok(&pid, &script) {
-        return Err("unverified".into());
+        return Err(Left::Unverified);
     }
     if !term(&pid) && crate::process::pid_alive(&pid) == Alive::Yes {
-        return Err("unverified".into());
+        return Err(Left::Unverified);
     }
     clear();
     Ok("stopped".into())
@@ -173,50 +194,67 @@ fn place_stop(written: &Path, stop: &Path, reason: &str) -> std::io::Result<bool
     }
 }
 
+/// Write the stop-work order `stop` with its `reason`, unless one stands there already.
+fn order_stop(stop: &Path, reason: &str) {
+    if stop.exists() && !is_link(stop) {
+        return;
+    }
+    if let Err(e) = crate::write::drop_path(stop) {
+        eprintln!("ns: could not remove {}: {e}", stop.display());
+    }
+    if let Err(e) = fs::write(
+        stop,
+        format!("{reason} · {}\n", local_now(Precision::Second)),
+    ) {
+        eprintln!("ns: the agent's stop-work order was not written: {e}");
+    }
+}
+
+/// TERM to the agent's process, said when it cannot be sent.
+fn end_agent(pid: &str) {
+    if !term_group(pid) {
+        eprintln!("ns: the agent's process {pid} could not be signalled");
+    }
+}
+
+/// Stop the worker of an agent without a lease, whose host is none Nightshift knows: its process is
+/// the one its worker recorded.
+fn stop_unleased(site: &Site, agent: &str) -> Result<String, String> {
+    let recorded = |key| crate::agents::worker_result(site, agent, key).unwrap_or_default();
+    let pid = recorded("pid");
+    if pid.is_empty() || crate::hosts::known(&recorded("host")) {
+        return Ok("absent".into());
+    }
+    if crate::process::hidden(&pid, "") {
+        return Err("unverified".into());
+    }
+    if crate::process::pid_alive(&pid) != Alive::Yes {
+        return Ok("absent".into());
+    }
+    end_agent(&pid);
+    Ok("stopped".into())
+}
+
 /// Stop an agent's worker: `stopped`, `absent`, or `Err` when it cannot be verified.
 ///
 /// # Errors
 /// The recorded worker could not be shown to be the agent's.
 pub fn agent_stop(site: &Site, agent: &str, reason: &str) -> Result<String, String> {
     let one = site.for_shift(agent);
-    let stop = one.path("stop").ok_or("no stop path")?;
-    if !stop.exists() || is_link(&stop) {
-        if let Err(e) = crate::write::drop_path(&stop) {
-            eprintln!("ns: could not remove {}: {e}", stop.display());
-        }
-        if let Err(e) = fs::write(
-            &stop,
-            format!("{reason} · {}\n", local_now(Precision::Second)),
-        ) {
-            eprintln!("ns: the agent's stop-work order was not written: {e}");
-        }
-    }
+    order_stop(&one.path("stop").ok_or("no stop path")?, reason);
     let lease = crate::lease::load(&one).filter(|l| !l.pid.is_empty());
     let Some(lease) = lease else {
-        let pid = crate::agents::worker_result(site, agent, "pid").unwrap_or_default();
-        let host = crate::agents::worker_result(site, agent, "host").unwrap_or_default();
-        if !pid.is_empty()
-            && !crate::hosts::known(&host)
-            && crate::process::pid_alive(&pid) == Alive::Yes
-        {
-            if !term_group(&pid) {
-                eprintln!("ns: the agent's process {pid} could not be signalled");
-            }
-            return Ok("stopped".into());
-        }
-        return Ok("absent".into());
+        return stop_unleased(site, agent);
     };
+    if crate::process::hidden(&lease.pid, &lease.start) {
+        return Err("unverified".into());
+    }
     match recorded(&lease.pid, &lease.start) {
         Alive::No => return Ok("absent".into()),
         Alive::Yes => {}
         _ => return Err("unverified".into()),
     }
-    if !term_group(&lease.pid) {
-        eprintln!(
-            "ns: the agent's process {} could not be signalled",
-            lease.pid
-        );
-    }
+    end_agent(&lease.pid);
     Ok("stopped".into())
 }
 
@@ -384,17 +422,10 @@ pub struct Resolved {
 /// Resolve `--project`: the host folder, and the workspace it links to or itself.
 ///
 /// # Errors
-/// 1 when the folder is not there, 2 when its link is invalid.
-pub fn resolve(project: &Path) -> Result<Resolved, u8> {
-    if project.as_os_str().is_empty() {
-        return Err(1);
-    }
-    let host = crate::paths::resolved(project).map_err(|_| 1_u8)?;
-    let link = host.join(nightshift_domain::layout::LINK_FILE);
-    let workspace = if link.exists() || is_link(&link) {
-        crate::workspace::workspace_root(&host).map_err(|_| 2_u8)?
-    } else {
-        host.clone()
-    };
+/// The folder is not there, or its choice of a records folder cannot be followed.
+pub fn resolve(project: &Path) -> Result<Resolved, WorkspaceError> {
+    let host =
+        crate::paths::resolved(project).map_err(|_| WorkspaceError::Project(project.into()))?;
+    let workspace = workspace_root(&host)?;
     Ok(Resolved { host, workspace })
 }

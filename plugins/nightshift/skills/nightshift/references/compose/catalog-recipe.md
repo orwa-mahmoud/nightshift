@@ -59,12 +59,14 @@ rejected is never raised twice.
 
 `templates/shift-entry.md` shows it. The title line carries the name, the ending, and one line on
 what the shift is for: `# <Name> — <finite|open-ended> — <one line>`. **When to use** says when an
-owner would choose it, what they wake up to, which projects it supports, and the receipt it
-writes. **Item** holds the box ready to paste under `## Items`, in a `text` fence: an imperative
-title ending in a full stop, then one bullet each for how the work is discovered, the working loop,
-what it will never do, the ending condition stated as a test, and the Verify line: the commands
-that must pass before each commit or artifact receipt. An optional **Example** shows what a finished shift leaves for review;
-the app shows it as the entry's picture, and an agent reads it as the result to aim for.
+owner would choose it, what they wake up to, and which projects it supports. **For the agent** holds
+what only the agent needs, such as the receipt it writes and the work modes it refuses; the app
+leaves it off the entry's page. **Item** holds the box ready to paste under `## Items`, in a `text`
+fence: an imperative title ending in a full stop, then one bullet each for how the work is
+discovered, the working loop, what it will never do, the ending condition stated as a test, and the
+Verify line: the commands that must pass before each commit or artifact receipt. An optional
+**Example** shows what a finished shift leaves for review; the app shows it as the entry's picture,
+and an agent reads it as the result to aim for.
 
 ## Narrow entries
 

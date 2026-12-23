@@ -19,8 +19,10 @@ renders it again on demand, and `/nightshift:archive` files it with the shift.
 
 The page opens with a `Receipts:` line linking the index, `[index](./README.md)`. Directly under
 that, a `Policy record:` line names `accepted`, `absent — the shift wrote no policy`, or
-`malformed — the policy file is present but unreadable or fails the schema`. Each section below
-carries its `handoff.sections` id in brackets.
+`malformed — the policy file is present but unreadable or fails the schema`. When the profile in
+force names a morning report its catalog does not hold, a `Morning report:` line follows with the
+name, and the usual sections are shown. Each section below carries its `handoff.sections` id in
+brackets.
 
 1. **How it ended** (`shift`) — the shift id, host, and work target; when it started and ended, in your
    local time with its offset; how it ended (done, a stop-work order, quitting time, or a
@@ -60,7 +62,7 @@ carries its `handoff.sections` id in brackets.
    `git log --stat <first>^..<last>`, left out only when the shift has no commits. In artifact mode
    it states that it does not apply.
 5. **Interruptions** (`interruptions`) — what the runtime wrote into the shift log since the shift
-   started: watchman revivals and resume attempts, API failures, stalls, usage-limit waits, and
+   started: outages and the watchman's revivals, API failures, stalls, usage-limit waits, and
    how the shift was stopped.
 6. **Decisions for you** (`parked`) — every decision still waiting in the parking lot, in full:
    wrapped lines are joined, never cut, with the default chosen so work could continue and how to

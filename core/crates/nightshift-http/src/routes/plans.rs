@@ -7,26 +7,28 @@ use serde_json::{json, Value};
 use nightshift_application::app::contract::{error, path_match, status, text, value};
 use nightshift_application::app::plans::{self, Managed, PlansError};
 use nightshift_application::app::{plan_agents, plan_edits};
-use nightshift_application::app::{projects, who_works};
+use nightshift_application::app::{projects, shifts, who_works};
 use nightshift_domain::assignment_places::{self, Assigned, Written};
 use nightshift_domain::competition::{Pace, Plan as Competition};
 use nightshift_domain::plan_edit;
 use nightshift_domain::plan_records::{Decision, HostSeat, Plan, RoleSeat};
 use nightshift_domain::repositories;
+use nightshift_domain::rule_effect::{Names, Need};
+use nightshift_domain::rule_schema::Field;
 use nightshift_domain::worker_choice::name_ok;
 use nightshift_infra::cast;
 use nightshift_infra::record_index::{Query, Sort};
 use nightshift_infra::rule_change::StatedBy;
-use nightshift_infra::settings_view::Place;
+use nightshift_infra::settings_view::{Place, Row};
 
-use super::{internal, item_state, Call};
+use super::{internal, item_state, no_copy, Call};
 use crate::Answer;
 
 pub(super) fn failed(what: &str, e: PlansError) -> Answer {
     let (code, key) = match e {
         PlansError::NotFound => ("notFound", "notFound"),
         PlansError::Invalid => ("badRequest", "invalidRequest"),
-        PlansError::PluginMissing => ("conflict", "pluginMissing"),
+        PlansError::NoCopy(why) => return no_copy(&why),
         PlansError::Refused(why) => {
             return Answer::error(status("conflict"), error("nsRefused"), why.as_deref())
         }
@@ -181,8 +183,8 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
 
 fn decision_json(d: &Decision) -> Value {
     json!({
-        "id": d.id, "title": d.title, "kind": d.kind, "status": d.status, "shift": d.shift, "item": d.item,
-        "by": d.by, "created": d.created, "answered": d.answered, "answeredAt": d.answered_at,
+        "id": d.id, "title": d.title, "kind": d.kind, "status": d.status, "shift": d.shift, "item": d.item, "itemTitle": d.item_title,
+        "by": d.by.person, "computer": d.by.computer, "created": d.created, "answered": d.answered, "answeredAt": d.answered_at,
         "answer": d.answer, "state": d.state.word(), "archived": d.archived, "notice": d.notice,
         "text": d.text, "path": d.path, "receipt": d.receipt,
         "ask": d.card.map(|c| json!({ "until": c.until, "onTimeout": c.on_timeout.word(), "state": c.state.word() })),
@@ -262,14 +264,16 @@ fn start_options_json(o: &plans::StartOptions) -> Value {
     })
 }
 
-fn agent_defaults_json(seats: &[RoleSeat; 3]) -> Value {
+fn agent_defaults_json(defaults: &plans::AgentDefaults) -> Value {
     let one = role_seat_json;
+    let seats = &defaults.seats;
     json!({
         "agents": {
             value("SEAT_ROLES", "coordinator"): one(&seats[0]),
             value("SEAT_ROLES", "builder"): one(&seats[1]),
             value("SEAT_ROLES", "reviewer"): one(&seats[2]),
-        }
+        },
+        "added": defaults.added,
     })
 }
 
@@ -282,19 +286,28 @@ pub(super) fn ok(v: &Value) -> Answer {
     Answer::json(status("ok"), v)
 }
 
+/// The change a POST asks for; none for a GET.
+fn change_asked(call: &Call) -> Result<Option<Value>, Answer> {
+    match call.method {
+        "GET" => Ok(None),
+        "POST" => body(call).map(Some),
+        _ => Err(Answer::not_found()),
+    }
+}
+
+/// The shift the address names, by its id.
+fn shift_asked(call: &Call) -> Option<String> {
+    nightshift_domain::url_text::query_value(call.url, text("ASK_OWNER_SHIFT"))
+}
+
 /// A setting of the project, or of the one shift `shift` names: whose it is, and the change a POST
 /// asks for.
 fn setting_call(call: &Call, p: &Path) -> Result<(Option<String>, Option<Value>), Answer> {
-    let shift = nightshift_domain::url_text::query_value(call.url, text("ASK_OWNER_SHIFT"))
-        .map(|id| nightshift_application::app::shifts::action_name(p, &id))
+    let shift = shift_asked(call)
+        .map(|id| shifts::action_name(p, &id))
         .transpose()
         .map_err(|_| Answer::not_found())?;
-    let change = match call.method {
-        "GET" => None,
-        "POST" => Some(body(call)?),
-        _ => return Err(Answer::not_found()),
-    };
-    Ok((shift, change))
+    Ok((shift, change_asked(call)?))
 }
 
 /// Whether merged Builder worktrees are removed by themselves: read with GET, changed with POST.
@@ -339,16 +352,57 @@ fn ask_owner(call: &Call, p: &Path) -> Answer {
     )
 }
 
-/// Every setting of the project, of the waiting plan `?plan=` names, or of the shift `?shift=`
-/// names: read with GET, one changed with POST.
+/// One choice a setting counts together with.
+fn need_json(need: &Need) -> Value {
+    json!({ "name": need.name, "values": need.values, "except": need.except })
+}
+
+/// One field of a setting's rows or entries.
+fn field_json(field: &Field) -> Value {
+    json!({
+        "name": field.name,
+        "kind": field.kind.key(),
+        "choices": field.choices,
+        "minimum": field.minimum,
+        "required": field.required,
+        "description": field.description,
+    })
+}
+
+/// One setting with its value at the place asked for.
+fn setting_json(r: &Row) -> Value {
+    json!({
+        "name": r.leaf.name,
+        "kind": r.leaf.kind.key(),
+        "choices": r.leaf.choices,
+        "open": r.leaf.open,
+        "ordered": r.leaf.ordered,
+        "path": r.leaf.path.map(Names::key),
+        "pathFrom": r.path_from.as_ref().map(|p| p.display().to_string()),
+        "fields": r.leaf.fields.iter().map(field_json).collect::<Vec<_>>(),
+        "minimum": r.leaf.minimum,
+        "nullable": r.leaf.nullable,
+        "description": r.leaf.description,
+        "value": r.value,
+        "source": r.source.key(),
+        "project": r.project,
+        "builtIn": r.built_in,
+        "differs": r.differs(),
+        "changeable": r.changeable,
+        "needs": r.needs.iter().map(need_json).collect::<Vec<_>>(),
+        "counts": r.counts,
+    })
+}
+
+/// The settings that have an effect for the project, for the waiting plan `?plan=` names, or for the
+/// shift `?shift=` names, a filed one included: read with GET, one changed with POST.
 fn settings(call: &Call, p: &Path) -> Answer {
-    let (shift, change) = match setting_call(call, p) {
-        Ok(asked) => asked,
-        Err(a) => return a,
-    };
     let plan = nightshift_domain::url_text::query_value(call.url, text("SETTINGS_PLAN"));
-    let place = match (shift, plan) {
-        (Some(shift), None) => Place::Shift(shift),
+    let place = match (shift_asked(call), plan) {
+        (Some(id), None) => match shifts::settings_place(p, &id) {
+            Ok(place) => place,
+            Err(_) => return Answer::not_found(),
+        },
         (None, Some(plan)) => Place::Plan(plan),
         (None, None) => Place::Project,
         (Some(_), Some(_)) => {
@@ -359,29 +413,18 @@ fn settings(call: &Call, p: &Path) -> Answer {
             )
         }
     };
+    let change = match change_asked(call) {
+        Ok(change) => change,
+        Err(a) => return a,
+    };
     plans::settings(p, &place, change.as_ref()).map_or_else(
         |e| failed("reading or changing the settings", e),
-        |rows| {
-            let all: Vec<Value> = rows
-                .iter()
-                .map(|r| {
-                    json!({
-                        "name": r.leaf.name,
-                        "kind": r.leaf.kind.key(),
-                        "choices": r.leaf.choices,
-                        "minimum": r.leaf.minimum,
-                        "nullable": r.leaf.nullable,
-                        "description": r.leaf.description,
-                        "value": r.value,
-                        "source": r.source.key(),
-                        "project": r.project,
-                        "builtIn": r.built_in,
-                        "differs": r.differs(),
-                        "changeable": r.changeable,
-                    })
-                })
-                .collect();
-            ok(&json!({ "settings": all }))
+        |view| {
+            ok(&json!({
+                "settings": view.rows.iter().map(setting_json).collect::<Vec<_>>(),
+                "first": view.first,
+                "ended": view.ended,
+            }))
         },
     )
 }
@@ -542,27 +585,21 @@ fn plans_answer(call: &Call, p: &Path) -> Answer {
     }
 }
 
-/// Rename, duplicate or delete a plan, or move one of its items: the councils and the proposal
-/// board the app keeps for a renamed plan go with it.
-pub fn manage_route(shared: &super::Shared, call: &Call) -> Option<Answer> {
+/// Rename, duplicate or delete a plan, or move one of its items.
+pub fn manage_route(call: &Call) -> Option<Answer> {
     let holes = path_match(value("PLAN_PATHS", "manage"), crate::path_of(call.url))
         .filter(|_| call.method == "POST")?;
-    let (id, key) = (&holes[0], &holes[1]);
-    let p = match project(id) {
+    let p = match project(&holes[0]) {
         Ok(p) => p,
         Err(a) => return Some(a),
     };
-    Some(with_body(call, |b| match plans::manage(&p, key, &b) {
-        Ok(Managed::Under(now)) => {
-            if b["op"] == "rename" && now != *key {
-                shared.councils.plan_renamed(id, key, &now);
-                shared.boards.plan_renamed(id, key, &now);
-            }
-            ok(&json!({ "planKey": now, "drafts": [] }))
+    Some(with_body(call, |b| {
+        match plans::manage(&p, &holes[1], &b) {
+            Ok(Managed::Under(now)) => ok(&json!({ "planKey": now, "drafts": [] })),
+            Ok(Managed::Deleted(drafts)) => ok(&json!({ "planKey": null, "drafts": drafts })),
+            Ok(Managed::Item(plan)) => ok(&json!({ "planKey": plan, "drafts": [] })),
+            Err(e) => failed("changing a plan", e),
         }
-        Ok(Managed::Deleted(drafts)) => ok(&json!({ "planKey": null, "drafts": drafts })),
-        Ok(Managed::Item(plan)) => ok(&json!({ "planKey": plan, "drafts": [] })),
-        Err(e) => failed("changing a plan", e),
     }))
 }
 

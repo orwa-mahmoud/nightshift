@@ -1,8 +1,11 @@
 //! Reading a schedule request: where the schedule lives, its id and the fields it sets.
 
+use nightshift_infra::workspace::records_folder;
+
+use crate::app::find::no_project;
+
 use super::{
     list, projects, value, PathBuf, Schedule, ScheduleError, Value, ID_MAX, LAYOUT_VERSION,
-    STATE_FOLDER,
 };
 
 /// Where a schedule lives: the person's own folder, or a project's.
@@ -24,7 +27,7 @@ impl Place {
     pub(super) fn folder(&self) -> Result<PathBuf, ScheduleError> {
         let name = schedules_folder()?;
         match (&self.project, self.person) {
-            (Some(project), false) => Ok(project.join(STATE_FOLDER).join(name)),
+            (Some(project), false) => Ok(records_folder(project).join(name)),
             _ => nightshift_infra::paths::user_folder()
                 .map(|f| f.join(name))
                 .ok_or_else(|| {
@@ -72,9 +75,7 @@ pub fn place_of(target: &Value) -> Result<Place, ScheduleError> {
             person: false,
             project: Some(PathBuf::from(p.path)),
         }),
-        None => Err(ScheduleError::Invalid(format!(
-            "no project {id} in the person's project list"
-        ))),
+        None => Err(ScheduleError::Invalid(no_project(id))),
     }
 }
 

@@ -7,6 +7,8 @@ use std::path::PathBuf;
 
 use serde_json::{json, Map, Value};
 
+use nightshift_domain::delegation::AskBefore;
+
 use super::contract::{list, number, number_in, pattern, value, values};
 
 /// The app's own folder inside the person's Nightshift folder.
@@ -18,6 +20,8 @@ const ATTACHMENTS: &str = "attachments";
 const CHARACTERS: &str = "characters";
 /// How the app's conversations use the machine and an agent's context.
 const CHAT: &str = "chat";
+/// How full a conversation is when its ring turns amber, then red.
+const CONTEXT_THRESHOLDS: &str = "contextThresholds";
 /// The voice settings' field, and the parts of it kept entry by entry.
 const VOICE: &str = "voice";
 const MODELS: &str = "models";
@@ -67,7 +71,7 @@ pub fn defaults() -> Value {
         "tourSeen": false,
         "updateChecks": true,
         ASK_BEFORE: value("APPROVAL_POLICIES", "writes"),
-        "contextThresholds": {
+        CONTEXT_THRESHOLDS: {
             "amber": number_in("CONTEXT_THRESHOLDS", "amber"),
             "red": number_in("CONTEXT_THRESHOLDS", "red"),
         },
@@ -237,14 +241,8 @@ fn field(key: &str, v: &Value) -> Result<Value, Invalid> {
         "showToolCalls" | "tourSeen" | "updateChecks" => {
             v.is_boolean().then(|| v.clone()).ok_or_else(fail)
         }
-        "contextThresholds" => nested("contextThresholds", v, |k, f| {
-            matches!(k, "amber" | "red")
-                && whole(
-                    f,
-                    number_in("CONTEXT_THRESHOLDS", "min"),
-                    number_in("CONTEXT_THRESHOLDS", "max"),
-                )
-                .is_some()
+        CONTEXT_THRESHOLDS => nested(CONTEXT_THRESHOLDS, v, |k, f| {
+            matches!(k, "amber" | "red") && ring_mark(f).is_some()
         }),
         "language" => {
             let code = regex::Regex::new(LANGUAGE_CODE).expect("compiles");
@@ -285,11 +283,36 @@ fn field(key: &str, v: &Value) -> Result<Value, Invalid> {
     }
 }
 
-/// Whether the person chose never to be asked about an agent's changes. Settings that cannot be
-/// read ask.
+/// A percent the ring may turn amber or red at.
+fn ring_mark(v: &Value) -> Option<u64> {
+    whole(
+        v,
+        number_in("CONTEXT_THRESHOLDS", "min"),
+        number_in("CONTEXT_THRESHOLDS", "max"),
+    )
+}
+
+/// Why `settings` cannot stand together, though each could alone, and what to enter instead: the
+/// ring would turn red before it turns amber. `None` when they can.
+fn conflict(settings: &Value) -> Option<String> {
+    let mark = |name: &str| ring_mark(&settings[CONTEXT_THRESHOLDS][name]);
+    let (amber, red) = (mark("amber")?, mark("red")?);
+    (amber > red).then(|| {
+        format!(
+            "Red cannot be lower than amber, and the ring would turn amber at {amber}% and red at {red}%. Enter a whole number from {} to {red} for amber, or from {amber} to {} for red.",
+            number_in("CONTEXT_THRESHOLDS", "min"),
+            number_in("CONTEXT_THRESHOLDS", "max"),
+        )
+    })
+}
+
+/// Which of an agent's changes a new conversation asks the person about first.
 #[must_use]
-pub fn never_asks() -> bool {
-    read().is_ok_and(|now| now.settings[ASK_BEFORE] == json!(value("APPROVAL_POLICIES", "never")))
+pub fn ask_before(settings: &Value) -> AskBefore {
+    settings[ASK_BEFORE]
+        .as_str()
+        .and_then(AskBefore::from_key)
+        .unwrap_or_default()
 }
 
 /// A change, checked field by field; anything unknown or out of range is refused by its name.
@@ -304,8 +327,8 @@ pub fn parse_patch(body: &Value) -> Result<Map<String, Value>, Invalid> {
         .collect()
 }
 
-/// `current` with `patch` applied; `dock`, `colors` and `voice` change only the parts the patch
-/// names, and the voice settings' keyed parts only the entries it names.
+/// `current` with `patch` applied: a setting made of parts changes only the parts the patch names,
+/// and the voice settings' keyed parts only the entries it names.
 #[must_use]
 pub fn apply(current: &Value, patch: &Map<String, Value>) -> Value {
     let mut next = current.clone();
@@ -313,7 +336,10 @@ pub fn apply(current: &Value, patch: &Map<String, Value>) -> Value {
         match (key.as_str(), next.get_mut(key.as_str())) {
             (VOICE, Some(Value::Object(kept))) => apply_voice(kept, v),
             (MODELS, Some(Value::Object(kept))) => apply_models(kept, v),
-            ("dock" | "colors" | ATTACHMENTS | CHARACTERS, Some(Value::Object(kept))) => {
+            (
+                "dock" | "colors" | CONTEXT_THRESHOLDS | ATTACHMENTS | CHARACTERS | CHAT,
+                Some(Value::Object(kept)),
+            ) => {
                 for (k, part) in v.as_object().into_iter().flatten() {
                     kept.insert(k.clone(), part.clone());
                 }
@@ -431,6 +457,10 @@ pub fn from_stored(stored: Option<&Value>) -> (Value, Vec<String>) {
             Ok(patch) => settings = apply(&settings, &patch),
             Err(e) => dropped.push(e.field),
         }
+    }
+    if conflict(&settings).is_some() {
+        settings[CONTEXT_THRESHOLDS] = defaults()[CONTEXT_THRESHOLDS].take();
+        dropped.push(CONTEXT_THRESHOLDS.into());
     }
     (settings, dropped)
 }
@@ -573,27 +603,40 @@ fn write(settings: &Value) -> Result<(), String> {
     AppStore::open(&folder()?)?.set_preference(app_store::SETTINGS, &text)
 }
 
-/// Apply a checked change and keep it.
-///
-/// # Errors
-/// The settings cannot be read or written.
-pub fn update(patch: &Map<String, Value>) -> Result<Current, String> {
-    let current = read()?;
-    let settings = apply(&current.settings, patch);
+/// Why a change of the settings was not kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChangeError {
+    /// The settings cannot stand together after it; the words say why and what to enter.
+    Conflict(String),
+    /// The settings cannot be read or written.
+    Failed(String),
+}
+
+fn keep(settings: Value, has_own_background: bool) -> Result<Current, String> {
     write(&settings)?;
     Ok(Current {
         settings,
-        has_own_background: current.has_own_background,
+        has_own_background,
     })
 }
 
-fn choose_background(choice: &str) -> Map<String, Value> {
-    let mut patch = Map::new();
-    patch.insert(
-        "background".into(),
-        json!(value("BACKGROUND_CHOICES", choice)),
-    );
-    patch
+/// Apply a checked change and keep it.
+///
+/// # Errors
+/// The settings cannot stand together after the change, or cannot be read or written.
+pub fn update(patch: &Map<String, Value>) -> Result<Current, ChangeError> {
+    let current = read().map_err(ChangeError::Failed)?;
+    let settings = apply(&current.settings, patch);
+    if let Some(why) = conflict(&settings) {
+        return Err(ChangeError::Conflict(why));
+    }
+    keep(settings, current.has_own_background).map_err(ChangeError::Failed)
+}
+
+fn choose_background(choice: &str) -> Result<Current, String> {
+    let mut current = read()?;
+    current.settings["background"] = json!(value("BACKGROUND_CHOICES", choice));
+    keep(current.settings, current.has_own_background)
 }
 
 /// Keep `image` as the person's background, in place of any earlier one, and choose it.
@@ -608,7 +651,7 @@ pub fn set_background(image: &Image) -> Result<Current, String> {
     nightshift_infra::write::replace_bytes(&path, &image.bytes)
         .map_err(|e| format!("writing the background to {} failed: {e}", path.display()))?;
     remove_backgrounds_except(&dir, Some(&image.content_type))?;
-    update(&choose_background("own"))
+    choose_background("own")
 }
 
 fn remove_backgrounds_except(dir: &std::path::Path, keep: Option<&str>) -> Result<(), String> {
@@ -636,7 +679,7 @@ pub fn remove_background() -> Result<Current, String> {
     remove_backgrounds_except(&folder()?, None)?;
     let current = read()?;
     if current.settings["background"] == json!(value("BACKGROUND_CHOICES", "own")) {
-        return update(&choose_background("shipped"));
+        return choose_background("shipped");
     }
     Ok(current)
 }
@@ -646,7 +689,8 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        apply, attachment_limit, defaults, from_stored, handoff_chars, idle_stop, parse_patch,
+        apply, attachment_limit, conflict, defaults, from_stored, handoff_chars, idle_stop,
+        parse_patch,
     };
 
     #[test]
@@ -765,6 +809,56 @@ mod tests {
             next["dock"],
             json!({ "side": "right", "visibility": "shown" })
         );
+        let next = apply(
+            &defaults(),
+            &parse_patch(
+                &json!({ "chat": { "handoffChars": 9000 }, "contextThresholds": { "amber": 50 } }),
+            )
+            .unwrap(),
+        );
+        assert_eq!(
+            idle_stop(&next),
+            idle_stop(&defaults()),
+            "how much a joining agent reads leaves the idle stop as it was"
+        );
+        assert_eq!(handoff_chars(&next), Some(9000));
+        assert_eq!(
+            next["contextThresholds"],
+            json!({ "amber": 50, "red": defaults()["contextThresholds"]["red"] })
+        );
+    }
+
+    #[test]
+    fn red_is_never_lower_than_amber_whichever_mark_a_change_moves() {
+        let marks = json!({ "contextThresholds": { "amber": 60, "red": 80 } });
+        let (start, _) = from_stored(Some(&marks));
+        let after = |change| {
+            let marks = json!({ "contextThresholds": change });
+            let patch = parse_patch(&marks).expect("the change is one");
+            conflict(&apply(&start, &patch))
+        };
+        for (change, amber, red) in [
+            (json!({ "amber": 90 }), "from 1 to 80", "from 90 to 100"),
+            (json!({ "red": 50 }), "from 1 to 50", "from 60 to 100"),
+        ] {
+            let why = after(change).expect("red is lower than amber");
+            assert!(why.contains(amber) && why.contains(red), "{why}");
+        }
+        assert_eq!(after(json!({ "amber": 80 })), None, "both at one mark");
+        assert_eq!(after(json!({ "amber": 85, "red": 95 })), None);
+        let kept = json!({ "theme": "dark", "contextThresholds": { "amber": 90, "red": 70 } });
+        let (read, dropped) = from_stored(Some(&kept));
+        assert_eq!(read["contextThresholds"], defaults()["contextThresholds"]);
+        assert_eq!(read["theme"], "dark");
+        assert_eq!(dropped, ["contextThresholds"]);
+    }
+
+    #[test]
+    fn a_kept_setting_with_a_part_missing_reads_with_that_part_as_it_starts() {
+        let (read, dropped) = from_stored(Some(&json!({ "chat": { "handoffChars": 9000 } })));
+        assert_eq!(dropped, Vec::<String>::new());
+        assert_eq!(idle_stop(&read), idle_stop(&defaults()));
+        assert_eq!(handoff_chars(&read), Some(9000));
     }
 
     #[test]

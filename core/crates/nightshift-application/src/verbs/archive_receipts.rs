@@ -16,13 +16,14 @@ use nightshift_infra::checkouts;
 use nightshift_infra::filed_copies::Copies;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::{self, is_plain_file, is_plain_folder};
+use nightshift_infra::workspace::{no_records, WorkspaceError};
 use nightshift_infra::worktree_cleanup::{
     enabled, sweep, Fate, Looked, Swept, When, BUSY, SETTING,
 };
 use nightshift_infra::worktree_release::{release, Released};
 use nightshift_infra::{
-    archive, control, decision_pages, drafts, gate_usage, lock, prefs, receipts, receipts_index,
-    records, shift_folder, shift_history, shift_page, unfinished, work_target,
+    archive, computer_use, control, decision_pages, drafts, gate_usage, lock, prefs, receipts,
+    receipts_index, records, shift_folder, shift_history, shift_page, unfinished, work_target,
 };
 
 const USAGE: &str = include_str!("../../usage/archive-receipts.txt");
@@ -108,21 +109,14 @@ fn open_site(o: &Opts) -> Result<Site, u8> {
     }
     let ws = match control::resolve(&o.project) {
         Ok(r) => r.workspace,
-        Err(2) => {
-            return Err(fail(
-                "invalid .nightshift-link — Nightshift will not guess a workspace",
-                2,
-            ))
-        }
-        Err(_) => return Err(cannot()),
+        Err(WorkspaceError::Project(_)) => return Err(cannot()),
+        Err(e) => return Err(fail(&e.to_string(), 2)),
     };
     match state_dir::kind(&ws) {
         k @ (StateKind::Malformed | StateKind::Future) => {
             return Err(fail(&refuse_message(k), 2));
         }
-        StateKind::Absent => {
-            return Err(fail(&format!("no .nightshift/ at {}", ws.display()), 2));
-        }
+        StateKind::Absent => return Err(fail(&no_records(&ws), 2)),
         _ => {}
     }
     Site::choose(&ws, o.run.clone()).map_err(|e| fail(&e, 2))
@@ -203,8 +197,10 @@ fn destination(
         return archive::state_path(site.state().root(), &begun.dest).ok_or_else(|| {
             fail(
                 &format!(
-                    "the filing of {} was begun into {}, which is not a plain folder inside .nightshift/",
-                    begun.run, begun.dest
+                    "the filing of {} was begun into {}, which is not a plain folder inside {}/",
+                    begun.run,
+                    begun.dest,
+                    site.records_name()
                 ),
                 2,
             )
@@ -215,8 +211,7 @@ fn destination(
     } else {
         None
     };
-    archive::group(site, date, shift_id)
-        .map_err(|_| fail("archive.root must name a directory inside .nightshift/", 2))
+    archive::group(site, date, shift_id).map_err(|_| fail(&archive::root_outside(site), 2))
 }
 
 /// Where this shift's records go and whose they are.
@@ -253,7 +248,13 @@ fn target(
     begun: Option<&archive_journal::Journal>,
 ) -> Result<Target, u8> {
     let Some(root) = archive::root(site) else {
-        return Err(fail("archive.root must name a directory inside .nightshift/ — an absolute path, a path with .., or a symlink is not supported", 2));
+        return Err(fail(
+            &format!(
+                "{} — an absolute path, a path with .., or a symlink is not supported",
+                archive::root_outside(site)
+            ),
+            2,
+        ));
     };
     let policy_id = work_target::policy_shift_id(site).unwrap_or_default();
     let shift_id = filing_id(site, rotate, begun);
@@ -315,13 +316,16 @@ fn file_receipts(f: &mut Filing, open: &[String]) -> Result<(), Fatal> {
     Ok(())
 }
 
-/// The shift's own records follow it once it has ended: its usage readings, its policy, its log.
+/// The shift's own records follow it once it has ended: its usage readings, what it used of the
+/// computer, its policy, its log.
 fn file_own(site: &Site, f: &mut Filing, t: &Target, lines: &mut Vec<String>) -> Result<(), Fatal> {
-    if let Some(usage) = site.path("usage").filter(|u| is_plain_folder(u)) {
-        let name = usage
-            .file_name()
-            .map_or_default(|n| n.to_string_lossy().into_owned());
-        f.file_folder(&usage, &t.group.join(filed(site, "usage")), &name)?;
+    for key in ["usage", computer_use::RECORD] {
+        if let Some(record) = site.path(key).filter(|folder| is_plain_folder(folder)) {
+            let name = record
+                .file_name()
+                .map_or_default(|n| n.to_string_lossy().into_owned());
+            f.file_folder(&record, &t.group.join(filed(site, key)), &name)?;
+        }
     }
     let policy_rel = filed(site, "shift-policy");
     if let Some(policy) = site.path("shift-policy").filter(|p| is_plain_file(p)) {
@@ -876,26 +880,28 @@ fn file(site: &Site, o: &Opts) -> Result<(), u8> {
     }
     rebuild(site);
     let t = target(site, &date, rotate, begun.as_ref())?;
-    if rotate {
-        if let Err(why) = nightshift_infra::resources::release_all(site, &run) {
-            eprintln!("{VERB}: {why}");
-        }
+    let released = if rotate {
+        nightshift_infra::resources::release_all(site, &run)
+    } else {
+        Ok(())
+    };
+    if let Err(why) = released {
+        eprintln!("{VERB}: {why}");
     }
     let whole = whole_shift(site, &run, &t, begun.as_ref(), &date);
-    if rotate {
-        if let Some(whole) = whole {
-            return file_whole(&whole, &t, o);
-        }
+    if let Some(whole) = whole.filter(|_| rotate) {
+        return file_whole(&whole, &t, o);
     }
     file_closed(site, o, (&run, &date, rotate), &t)?;
-    if armed {
+    // One that is armed no more and has nothing left to do waits for the same.
+    if armed || (!rotate && shift_history::finished(site)) {
         println!("{VERB}: {}", not_over(site, &run));
     }
     Ok(())
 }
 
-/// Why an armed shift stays where it is, and what files it: one with nothing left to do waits only
-/// for its clock-out, which no session may come back to make.
+/// Why a shift nobody ended stays where it is, and what files it: one with nothing left to do waits
+/// only for its clock-out, which no session may come back to make.
 fn not_over(site: &Site, run: &str) -> String {
     let punch = site.path("punch-list").unwrap_or_default();
     let (name, flag) = if run.is_empty() {
@@ -1071,9 +1077,12 @@ fn file_closed_records(
     repoint(f, site, &prefiled, &repointed);
     f.copies.renew(&copies).map_err(unnoted)?;
     if f.dest.is_dir() {
-        if let Err(e) =
-            receipts_index::write_archive_index(&f.dest, &receipts_index::shift_date(site), &open)
-        {
+        if let Err(e) = receipts_index::write_archive_index(
+            site,
+            &f.dest,
+            &receipts_index::shift_date(site),
+            &open,
+        ) {
             eprintln!("{VERB}: the archive index was not written: {e}");
         }
     }
@@ -1085,8 +1094,9 @@ fn file_closed_records(
     Ok(())
 }
 
-/// Readies the filing: keeps filed run records out of the receipts repository and, for a shift
-/// that rotates, writes its run page unless a resumed filing has it, and notes the filing began.
+/// Readies the filing: keeps filed raw data out of the receipts repository, writes the records of a
+/// shift that never ended as others may read them and, for a shift that rotates, writes its run page
+/// unless a resumed filing has it, and notes the filing began.
 fn prepare(
     site: &Site,
     run: &str,
@@ -1094,12 +1104,15 @@ fn prepare(
     (date, o): (&str, &Opts),
     (rotate, whole): (bool, bool),
 ) {
-    if let Err(e) = files::anchor_runtime_ignore(site) {
+    if let Err(e) = nightshift_infra::receipts_ignore::complete(site) {
         eprintln!(
-            "{VERB}: could not anchor {}/ in {}; filed shifts' runtime records stay out of the receipts repository ({e})",
-            nightshift_domain::layout::RUNTIME_FOLDER,
+            "{VERB}: {} could not be completed, so the receipts repository may take in the raw data of filed shifts ({e})",
             site.name("gitignore")
         );
+    }
+    // The end of a shift does this too, and a shift can be filed without one.
+    if !site.path("ended").is_some_and(|f| f.is_file()) {
+        nightshift_infra::shared_records::settle(site);
     }
     if !rotate {
         return;

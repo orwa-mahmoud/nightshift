@@ -56,7 +56,7 @@ order, the deadline, the policy and the other markers below.
 | `staging/drafts/<slug>-<id>.md` | The owner, in the file, in the app or with `ns draft`; Archive, for the unfinished items of a shift filed for good | A planned or dropped draft keeps its file and its `status` |
 | `staging/drafting-table.md` | Rebuilt, from the drafts | A bullet typed below its line becomes a draft |
 | `staging/work-orders.md` | Hunt; `ns scaffold work-orders` creates it | Start cuts an order out of it |
-| `shifts/<shift>/inbox/decisions/<slug>-<id>.md` | The agent, or the runtime from a bullet in the parking lot | Header `kind`, `shift`, `item`, `status` (`open`, `approved`, `rejected`, `answered`, `ignored`, `follow-up`), `created`, `by`, `answered`. A `kind: notice` is information, not a question |
+| `shifts/<shift>/inbox/decisions/<slug>-<id>.md` | The agent, or the runtime from a bullet in the parking lot | Header `kind`, `shift`, `item`, `status` (`open`, `approved`, `rejected`, `answered`, `ignored`, `follow-up`), `created`, `by`, `computer` when the person named theirs, `answered`. A `kind: notice` is information, not a question |
 | `shifts/<shift>/inbox/parking-lot.md` | Rebuilt, from the decision files | A bullet below its `---` line becomes a decision |
 | `shifts/<shift>/inbox/snag-log.md` | Any agent of the shift, by appending | One `- ` bullet each: `finding · evidence · disposition · date` |
 | `shifts/<shift>/inbox/messages.md` | The owner's messages and the Coordinator's replies | Private, never shared through Git |
@@ -87,7 +87,7 @@ order, the deadline, the policy and the other markers below.
 | `runtime/work-target`, `runtime/work-mode` | Setup, with `ns work-target` | The repository, the folder, or the chosen repositories |
 | `shifts/<shift>/runtime/shift-policy.json` | Composition, or Start's snapshot | Frozen while armed, except by `ns extend` and `ns set-rule` |
 | `shifts/<shift>/runtime/deadline` | Start, from the composed hours; `ns extend` | UNIX epoch seconds |
-| `.gitignore`, `.git/` | Setup | What Git shares, and the optional receipts repository; never pushed |
+| `.gitignore`, `.git/` | Setup | What Git shares, and the records' own repository when they have one: a private backup with no remote, never pushed, or with a remote the one the team shares, which the owner pushes |
 
 ### Where work happens
 
@@ -100,9 +100,12 @@ order, the deadline, the policy and the other markers below.
 | `shifts/<shift>/runtime/characters/` | Start, or an agent's first need | The shift's private copy of each character and skill it uses |
 | `shifts/<shift>/runtime/evidence/findings.jsonl` | The agent, through `ns evidence` | The ledger, appended only |
 | `shifts/<shift>/runtime/usage/`, `events/`, `budget.tsv` | The runtime | Measured time and tokens, and what happened when. Never written or estimated by an agent |
-| `shifts/<shift>/runtime/watchman.log` | The watchman | Why it did not arm, and any error after |
+| `shifts/<shift>/runtime/computer-use/` | The runtime | What the shift used of the computer, in small samples. Read it with `ns computer-use` |
+| `shifts/<shift>/runtime/watchman.log` | The watchman | Why it did not arm, each try to revive the session, and any error after |
 | `runtime/scheduled.log` | Scheduled starts | The output of each |
 | `runtime/capabilities.json` | The agent, after a tooling commit | A cache; the manifests decide |
+| `runtime/conversations` | The runtime, while the records are shared | The conversation behind each short label a shared record names. `ns conversation <label>` prints how to open it |
+| `runtime/project-disk/` | The runtime, when someone asks for the project's figures | The disk its records and worktrees take, as last measured. Read it with `ns computer-use --project-total` |
 | `archive/` | Archive | Filed shifts, `history-index.md`, and `history/` from History cleanup. Only `ns retain-history --apply` removes from it |
 
 ### Markers the runtime keeps

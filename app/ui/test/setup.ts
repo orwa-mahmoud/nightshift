@@ -31,7 +31,12 @@ Element.prototype.hasPointerCapture = () => false;
 // jsdom has no font loading; Mantine's growing text areas listen for it.
 Object.defineProperty(document, "fonts", { configurable: true, value: new EventTarget() });
 
-afterEach(() => { cleanup(); });
+// A browser tab keeps its session storage between pages, and its address keeps a list's filters; each test is a tab of its own.
+afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
+  window.history.replaceState(null, "", "/");
+});
 
 // How long a screen has to show what a test waits for. A page's first render imports its whole
 // module graph, which takes seconds when every test file runs at once; the test's own time limit

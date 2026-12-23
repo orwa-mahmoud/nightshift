@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::decision::file_id;
-use nightshift_domain::naming::slug;
+use nightshift_domain::naming::short_name;
 use nightshift_domain::record;
 
 use crate::ids;
@@ -40,6 +40,18 @@ fn taken(dir: &Path) -> Vec<String> {
         .collect()
 }
 
+/// The name of the file of the record titled `heading` whose id is `id`: the title's slug, then the
+/// id, or the id alone for a title that gives no slug.
+#[must_use]
+pub fn file_name(heading: &str, id: &str) -> String {
+    let slug = short_name(heading);
+    if slug.is_empty() {
+        format!("{id}.md")
+    } else {
+        format!("{slug}-{id}.md")
+    }
+}
+
 /// A path in `dir` for a new record titled `heading`, named by the title's slug and a fresh id.
 /// The caller holds the site lock.
 ///
@@ -50,13 +62,7 @@ pub fn new_file(site: &Site, dir: &Path, heading: &str) -> Result<PathBuf, Strin
     for _ in 0..NAME_TRIES {
         let id = ids::fresh(site, &taken).ok_or("no fresh id")?;
         taken.push(id.clone());
-        let s = slug(heading);
-        let base = if s.is_empty() {
-            format!("{id}.md")
-        } else {
-            format!("{s}-{id}.md")
-        };
-        let dest = dir.join(base);
+        let dest = dir.join(file_name(heading, &id));
         if fs::symlink_metadata(&dest).is_err() {
             return Ok(dest);
         }

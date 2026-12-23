@@ -84,7 +84,7 @@ export const PlanContract = ({ plan, onEdit }: Readonly<{ plan: Plan; onEdit?: (
     <Accordion multiple variant="separated" defaultValue={[]} data-testid="plan-contract">
       {sections.map((section, index) => (
         <Accordion.Item key={keyOf(section, index)} value={keyOf(section, index)}>
-          <Accordion.Control>{section.heading === "" ? t("contractOpening") : section.heading}</Accordion.Control>
+          <Accordion.Control>{section.heading === "" ? t("contractOpening") : <InlineText text={section.heading} />}</Accordion.Control>
           <Accordion.Panel>
             <Blocks blocks={section.blocks} />
             {onEdit !== undefined && section.heading !== "" && (

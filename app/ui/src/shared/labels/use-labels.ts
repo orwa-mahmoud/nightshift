@@ -5,6 +5,7 @@ import { queryOptions, useQueries } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import { getJson } from "../api/client";
 import { fillPath } from "../api/paths";
+import { noneNamed } from "../catalog/arguments";
 
 const NONE: LabelsResponse = { priorities: [], tags: [] };
 
@@ -17,24 +18,30 @@ const merged = (lists: readonly (readonly Label[])[]): Label[] => {
   return [...all.values()];
 };
 
+/** The labels of several projects together, each once, in their catalogs' order. */
+export const allLabels = (read: readonly LabelsResponse[]): LabelsResponse => ({ priorities: merged(read.map((labels) => labels.priorities)), tags: merged(read.map((labels) => labels.tags)) });
+
 export const labelsQuery = (projectId: string) => queryOptions({ queryKey: QUERY_KEYS.labels(projectId), queryFn: ({ signal }) => getJson<LabelsResponse>(fillPath(DRAFT_PATHS.labels, { projectId }), signal) });
 
-/** The key of the label `said` names, by its key or its name in any case; one that names none says which there are. */
-export const labelKeyOf = (labels: readonly Label[], said: string, what: string): string => {
-  if (said === "") return "";
+/**
+ * The key of the label `said` names, by its key or its name in any case; one that names none says
+ * which there are. A label the record carries already stays, also once its catalog lost it.
+ */
+export const labelKeyOf = (labels: readonly Label[], said: string, what: string, carried: readonly (string | null)[] = []): string => {
+  if (said === "" || carried.includes(said)) return said;
   const found = labels.find((label) => [label.key, label.name].some((word) => word.toLowerCase() === said.trim().toLowerCase()));
-  if (found === undefined) throw new Error(`no ${what} is called ${said}; there are ${labels.map((label) => label.name).join(", ")}`);
+  if (found === undefined) throw noneNamed(what, said, labels.map((label) => label.name));
   return found.key;
 };
 
+/** What each project's labels were read as; the same list again while nothing in it changed. */
+const labelsRead = (results: readonly { readonly data: LabelsResponse | undefined }[]) => results.map((result) => result.data);
+
 /** The priorities and tags each of the projects can carry, in their catalogs' order, and all of them together for a filter. */
 export const useLabelsOf = (projectIds: readonly string[]) => {
-  const results = useQueries({
-    queries: projectIds.map(labelsQuery),
-  });
-  const read = results.map((result) => result.data);
-  const byProject = useMemo(() => new Map(projectIds.map((projectId, index) => [projectId, read[index] ?? NONE])), [projectIds.join("|"), ...read]);
-  const all = useMemo<LabelsResponse>(() => ({ priorities: merged([...byProject.values()].map((labels) => labels.priorities)), tags: merged([...byProject.values()].map((labels) => labels.tags)) }), [byProject]);
+  const read = useQueries({ queries: projectIds.map(labelsQuery), combine: labelsRead });
+  const byProject = useMemo(() => new Map(projectIds.map((projectId, index) => [projectId, read[index] ?? NONE])), [projectIds.join("|"), read]);
+  const all = useMemo(() => allLabels([...byProject.values()]), [byProject]);
   const of = useCallback((projectId: string): LabelsResponse => byProject.get(projectId) ?? NONE, [byProject]);
   return { of, all };
 };

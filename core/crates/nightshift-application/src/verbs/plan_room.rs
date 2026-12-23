@@ -7,9 +7,8 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::naming::slug;
 use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{archive, git, hosts, plan_record, plan_room, scaffold, shift_log};
+use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
+use nightshift_infra::{archive, hosts, plan_record, plan_room, scaffold, shift_log};
 
 const ENTER_USAGE: &str = include_str!("../../usage/plan-enter.txt");
 const EXIT_USAGE: &str = include_str!("../../usage/plan-exit.txt");
@@ -25,21 +24,11 @@ fn fail(verb: &str, message: &str, code: u8) -> u8 {
 
 /// The site of `project`'s workspace, or the message that says why there is none.
 fn site_of(verb: &str, project: &Path, setup_hint: &str) -> Result<Site, u8> {
-    let Ok(ws) = workspace_root(project) else {
-        return Err(fail(
-            verb,
-            &format!("no workspace at {}", project.display()),
-            1,
-        ));
-    };
-    let ns = ws.join(nightshift_domain::layout::STATE_FOLDER);
+    let ws = workspace_root(project).map_err(|e| fail(verb, &e.to_string(), 1))?;
+    let ns = records_folder(&ws);
     let link = fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink());
     if !ns.is_dir() || link {
-        return Err(fail(
-            verb,
-            &format!("no .nightshift/ at {}{setup_hint}", ws.display()),
-            1,
-        ));
+        return Err(fail(verb, &format!("{}{setup_hint}", no_records(&ws)), 1));
     }
     Site::open(&ws, super::named_shift())
         .map_err(|e| fail(verb, &format!("the layout table cannot be read: {e}"), 1))
@@ -181,7 +170,7 @@ pub fn run_enter(args: &[String]) -> u8 {
         })
         .unwrap_or_else(|| hosts::legacy_default().to_owned());
     if !hosts::known(&host) {
-        return fail("plan-enter", &format!("unknown host: {host}"), 1);
+        return fail("plan-enter", &hosts::no_host(&host), 1);
     }
     let site = match site_of("plan-enter", Path::new(&project), " — run Setup first") {
         Ok(site) => site,
@@ -190,7 +179,10 @@ pub fn run_enter(args: &[String]) -> u8 {
     if plan_room::is_open(&site) {
         let bound = plan_room::bound(&site);
         if bound.is_empty() {
-            println!("plan room already open, waiting for its conversation: run : nightshift-plan-probe next");
+            println!(
+                "plan room already {}, bound to no conversation yet",
+                plan_room::opening(&site)
+            );
         } else {
             println!("plan room already open, bound to conversation {bound}");
         }
@@ -207,7 +199,7 @@ pub fn run_enter(args: &[String]) -> u8 {
     if let Err(e) = shift_log::append(&site, &format!("plan room opened ({host})")) {
         eprintln!("plan-enter: the shift log was not written: {e}");
     }
-    println!("plan room open: run : nightshift-plan-probe as the next tool call to bind it to this conversation");
+    println!("plan room {}", plan_room::opening(&site));
     println!("plan goes in {}", plan_room::place_name(&site));
     record(&site);
     0
@@ -266,12 +258,10 @@ struct Opened {
 fn open_plan(pairs: &[(String, String)], plan: &str) -> Result<Opened, u8> {
     let project: PathBuf =
         value(pairs, "--project").map_or_else(super::host_project, PathBuf::from);
-    let Ok(ws) = workspace_root(&project) else {
-        return Err(refuse(
-            &format!("workspace no workspace at {}", project.display()),
-            Some("run Setup in the project first"),
-        ));
-    };
+    let ws = workspace_root(&project).map_err(|e| {
+        let (what, repair) = super::unusable(&e);
+        refuse(&what, Some(&repair))
+    })?;
     let site = match Site::open(&ws, super::named_shift()) {
         Ok(site) => site,
         Err(e) => {
@@ -281,32 +271,28 @@ fn open_plan(pairs: &[(String, String)], plan: &str) -> Result<Opened, u8> {
             ))
         }
     };
-    let key = slug(plan);
-    if key.is_empty() {
+    if slug(plan).is_empty() {
         return Err(refuse(
             &format!("plan {plan} has no letters or digits to name it by"),
             None,
         ));
     }
-    let Some(record_file) = plan_record::file(&site, &key) else {
+    let Some(record_file) = plan_record::file(&site, plan) else {
         return Err(refuse(
             "layout this workspace keeps no plan records",
             Some("preview the move to the current layout with ns migrate-state, make it with --apply"),
         ));
     };
-    let plan_file = nightshift_infra::plans::list_of(&site, plan).unwrap_or_default();
-    let Some(text) = fs::read_to_string(&plan_file)
-        .ok()
-        .filter(|_| is_plain_file(&plan_file))
-    else {
-        return Err(refuse(
-            &format!("plan no plan named {plan} in {}", site.name("plans")),
-            Some("list the waiting plans with ns plan-enter"),
-        ));
-    };
+    let waiting = nightshift_infra::plans::named(&site, plan)
+        .map_err(|why| refuse(&format!("plan {why}"), None))?;
+    let plan_file = waiting.list(&site);
+    let text = fs::read_to_string(&plan_file).map_err(|e| {
+        let shown = super::shown(&site, &plan_file);
+        refuse(&format!("plan {shown} could not be read: {e}"), None)
+    })?;
     Ok(Opened {
         site,
-        key,
+        key: waiting.key,
         file: plan_file,
         record: record_file,
         text,
@@ -356,13 +342,13 @@ pub fn run_record(args: &[String]) -> u8 {
     let rev = plan_record::revision(&text);
     if action.is_empty() {
         println!("revision {rev}");
-        for (a, name, at) in plan_record::lines(&record_file) {
-            let at = if at.is_empty() {
-                "unknown".to_owned()
+        for line in plan_record::lines(&record_file) {
+            let at: &str = if line.revision.is_empty() {
+                plan_record::UNKNOWN
             } else {
-                at
+                &line.revision
             };
-            println!("record {a} by {name} at {at}");
+            println!("record {} by {} at {at}", line.action, line.who);
         }
         return 0;
     }
@@ -388,24 +374,12 @@ struct Plan<'a> {
     record: &'a Path,
 }
 
-/// Append one attributed line for `p`, the name from `--by` or the Git user.
+/// Append one attributed line for `p`, in the name of `--by` or of the person who runs it.
 fn add(site: &Site, pairs: &[(String, String)], p: &Plan<'_>) -> u8 {
-    let by = value(pairs, "--by")
-        .filter(|b| !b.is_empty())
-        .unwrap_or_else(|| git::user_name(site));
-    let by: String = by.chars().filter(|c| *c != '\r' && *c != '\n').collect();
-    if by.trim().is_empty() {
-        return refuse(
-            "name no --by and no Git user name to record",
-            Some("pass --by with the name to put on the record"),
-        );
-    }
-    if by.contains(" · ") {
-        return refuse(
-            &format!("name {by} holds the record's separator"),
-            Some("pass a name without ' · '"),
-        );
-    }
+    let who = match super::acting(site, &value(pairs, "--by").unwrap_or_default()) {
+        Ok(who) => who,
+        Err(code) => return code,
+    };
     let mut extras = Vec::new();
     if let Some(run) = value(pairs, "--shift").filter(|r| !r.is_empty()) {
         extras.push(plan_record::shift_field(&run));
@@ -414,17 +388,17 @@ fn add(site: &Site, pairs: &[(String, String)], p: &Plan<'_>) -> u8 {
         let note: String = note.chars().filter(|c| *c != '\r' && *c != '\n').collect();
         extras.push(format!("note {note}"));
     }
-    if plan_record::append(p.record, p.text, p.action, &by, &extras).is_err() {
+    if plan_record::append(p.record, p.text, p.action, &who, &extras).is_err() {
         return refuse(
             &format!(
                 "record could not write {}/{}.md",
                 site.name("plan-records"),
                 p.key
             ),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(site)),
         );
     }
-    println!("ok record {} by {by} at revision {}", p.action, p.rev);
+    println!("ok record {} by {who} at revision {}", p.action, p.rev);
     0
 }
 
@@ -448,17 +422,19 @@ pub fn run_write(args: &[String]) -> u8 {
             2,
         );
     };
-    let Ok(next) = fs::read_to_string(&from) else {
+    let Ok(given) = fs::read_to_string(&from) else {
         return refuse(
             &format!("from {from} cannot be read as text"),
             Some("pass the file that holds the plan's new text"),
         );
     };
     // The plan is read again under the lock, so the revision it is checked at is the one written over.
-    let site = match open_plan(&pairs, &plan) {
-        Ok(o) => o.site,
+    let was = match open_plan(&pairs, &plan) {
+        Ok(o) => o,
         Err(code) => return code,
     };
+    let site = &was.site;
+    let next = nightshift_infra::shared_text::revised(site, &was.file, &was.text, &given);
     let Some(_held) = site
         .path("lock")
         .and_then(|l| nightshift_infra::lock::PidLock::acquire(&l, LOCK_TRIES))
@@ -482,7 +458,7 @@ pub fn run_write(args: &[String]) -> u8 {
     if let Err(e) = nightshift_infra::write::replace(&opened.file, &next) {
         return refuse(
             &format!("write {} could not be written: {e}", opened.file.display()),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(site)),
         );
     }
     println!("ok written revision {}", plan_record::revision(&next));

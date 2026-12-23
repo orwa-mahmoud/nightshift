@@ -14,8 +14,8 @@ import { DecisionsList } from "./DecisionsList";
 import { DECISIONS_PAGE_PATHS, ONE_BY_ONE, oneByOnePath } from "./paths";
 
 const decision = (id: string, title: string, priority: string | null): Decision => ({
-  id, title, priority, kind: "decision", status: "open", state: DECISION_STATES.open, shift: "dusk", item: "n2co", by: "", created: "2026-12-15 20:00 (UTC+04:00)", answered: "", answeredAt: "", answer: "",
-  archived: false, notice: false, text: `About ${title}.\n\n**Default:** keep it.`, path: `.nightshift/inbox/decisions/x-${id}.md`, receipt: null, ask: null, followUp: false, tags: [],
+  id, title, priority, kind: "decision", status: "open", state: DECISION_STATES.open, shift: "dusk", item: "n2co", by: "", computer: "", created: "2026-12-15 20:00 (UTC+04:00)", answered: "", answeredAt: "", answer: "",
+  archived: false, notice: false, text: `About ${title}.\n\n**Default:** keep it.`, path: `.nightshift/inbox/decisions/x-${id}.md`, receipt: null, ask: null, itemTitle: null, followUp: false, tags: [],
 });
 
 const label = (key: string, name: string) => ({ key, name, when: "", color: "red", hidden: false });
@@ -36,7 +36,7 @@ const change = (id: string, to: Partial<Decision>) => {
 const answered = (id: string, body: { answer: string; note?: string; plan?: string }): Response => {
   if (records.get(id)?.state !== DECISION_STATES.open) return Response.json({ error: "decision-answered", decision: records.get(id) }, { status: 409 });
   answers.push({ id, answer: body.answer, note: body.note });
-  const took = { "follow-up": `[${body.plan ?? ""}](../../staging/plans/evening-work.md#aa11)`, later: `Put off into the draft [Draft of ${id}](../../staging/drafts/draft-of-${id}-dr${id}.md).` }[body.answer] ?? "";
+  const took = { "follow-up": `[${body.plan ?? ""}](../../plans/evening-work/punch-list.md#aa11)`, later: `Put off into the draft [Draft of ${id}](../../staging/drafts/draft-of-${id}-dr${id}.md).` }[body.answer] ?? "";
   return Response.json({ decision: change(id, { state: STATE_OF[body.answer] ?? DECISION_STATES.open, answer: body.note ?? "", text: `${records.get(id)?.text ?? ""}\n\n## Answer\n\n${took}` }) });
 };
 
@@ -84,7 +84,7 @@ describe("going through decisions one by one", () => {
     await question("Bell");
     await press("Approve");
     await question("Buoy");
-    expect(screen.getByTestId("one-by-one-saved")).toHaveTextContent("ApprovedBell");
+    expect(within(screen.getByRole("dialog")).getByTestId("decision-saved")).toHaveTextContent("ApprovedBell");
     await press("Next record");
     await question("Lamp");
     await press("Approve");
@@ -105,7 +105,7 @@ describe("going through decisions one by one", () => {
     expect(first).toMatchObject({ position: 1, of: 4, stillOpen: 4, onThePage: { decisionId: "b2", folder: "/work/harbor", priorities: ["High", "Low"] } });
     await question("Bell");
     await say(WALK_ACTIONS.fill, { decisionId: "b2", answer: "reject", note: "it rings twice" });
-    expect(await screen.findByLabelText("Why (the shift reads this)")).toHaveValue("it rings twice");
+    expect(await screen.findByLabelText("Why (optional, the shift reads this)")).toHaveValue("it rings twice");
     expect(answers).toEqual([]);
 
     const second = await say("decision.answer", { projectId: "p1", decisionId: "b2", answer: "reject", note: "it rings twice" });
@@ -114,7 +114,7 @@ describe("going through decisions one by one", () => {
     const third = await say("decision.answer", { projectId: "p1", decisionId: "d4", answer: "later", priority: "High" });
     expect(records.get("d4")?.priority).toBe("high");
     expect(third).toMatchObject({ onThePage: { decisionId: "a1" } });
-    await say("decision.answer", { projectId: "p1", decisionId: "a1", answer: "follow-up", plan: "Evening work" });
+    await say("decision.answer", { projectId: "p1", decisionId: "a1", answer: "follow-up", plan: "Evening work", newPlan: true });
     const done = await say("decision.answer", { projectId: "p1", decisionId: "c3", answer: "answer", note: "use the long one" });
     expect(done).toMatchObject({
       finished: true,
@@ -124,6 +124,22 @@ describe("going through decisions one by one", () => {
       stillOpen: [],
     });
     expect(await screen.findByRole("link", { name: "Open Evening work" })).toHaveAttribute("href", "/projects/p1/plans/evening-work");
+  });
+
+  it("passes by one filed with its shift, unless it is named", async () => {
+    change("b2", { archived: true });
+    const { say } = open("/");
+    expect(await say(WALK_ACTIONS.start, { projectId: "p1" })).toMatchObject({ of: 3, onThePage: { decisionId: "d4" } });
+    expect(await say(WALK_ACTIONS.start, { projectId: "p1", decisionIds: ["b2"] })).toMatchObject({ of: 1, onThePage: { decisionId: "b2" } });
+  });
+
+  it("refuses to go through a decision nobody knows, or to fill in a plan nobody has, and names the ones there are", async () => {
+    const { catalog, say } = open("/");
+    const refused = async (key: string, args: Record<string, unknown>) => (await catalog.execute({ key, args, idempotencyKey: `refused-${key}` }, AGENT)).detail;
+    expect(await refused(WALK_ACTIONS.start, { projectId: "p1", decisionIds: ["b2", "bell"] })).toContain("b2 (Bell)");
+    await say(WALK_ACTIONS.start, { projectId: "p1" });
+    expect(await refused(WALK_ACTIONS.fill, { decisionId: "b2", answer: "follow-up", plan: "Evning work" })).toContain("there is no waiting plan named Evning work");
+    expect(await say(WALK_ACTIONS.fill, { decisionId: "b2", answer: "follow-up", plan: "Evening work", newPlan: true })).toMatchObject({ form: { plan: "Evening work" } });
   });
 
   it("never answers one twice: another window's answer stays, and the walk passes it by", async () => {

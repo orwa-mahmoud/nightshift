@@ -9,16 +9,18 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 use nightshift_domain::agent_line;
-use nightshift_domain::assignment::Assignment;
+use nightshift_domain::assignment::{Assignment, Unreadable};
 use nightshift_domain::assignment_pick::character_id;
 use nightshift_domain::assignment_places::{self, Misread, Place, Placed};
 use nightshift_domain::assignment_resolve::{Available, Effective, Offer, Origin, Unusable};
 use nightshift_domain::character::{shift_brief, Book, Character};
+use nightshift_domain::fits;
 use nightshift_domain::layout::AGENT_RECORD;
 use nightshift_domain::plan_records::{self, HostSeat, RoleSeat};
+use nightshift_domain::rule_schema::SEAT;
 use nightshift_domain::rules::AGENTS_BLOCK;
 use nightshift_domain::skill::{Package, SkillRef, SKILL_FILE};
 use nightshift_domain::worker_choice::name_ok;
@@ -243,7 +245,7 @@ pub fn shapes_its_agent(placed: &Placed) -> bool {
 /// The project's default agent for `role`, as its rules name it: each part empty when they do not.
 #[must_use]
 pub fn project_seat(site: &Site, role: &str) -> RoleSeat {
-    ["host", "model", "effort"].map(|field| {
+    SEAT.map(|field| {
         let v = prefs::pref(site, AGENTS_BLOCK, &format!("{role}.{field}"));
         if v == "null" {
             String::new()
@@ -251,6 +253,20 @@ pub fn project_seat(site: &Site, role: &str) -> RoleSeat {
             v
         }
     })
+}
+
+/// The default agent for `role` of a plan that waits, when `own`, its own rules, name one: a part
+/// they leave out is the project's.
+#[must_use]
+pub fn plan_seat(site: &Site, own: &Map<String, Value>, role: &str) -> Option<RoleSeat> {
+    let said = own.get(AGENTS_BLOCK)?.get(role)?;
+    let mut seat = project_seat(site, role);
+    for (part, name) in seat.iter_mut().zip(SEAT) {
+        if let Some(value) = said.get(name) {
+            value.as_str().unwrap_or_default().clone_into(part);
+        }
+    }
+    Some(seat)
 }
 
 /// The rules' word for the agents of `place`.
@@ -292,6 +308,79 @@ pub fn effective(
 #[must_use]
 pub fn known(site: &Site, name: &str) -> bool {
     hosts::known(name) || worker::custom_load(site, name).is_ok()
+}
+
+/// The custom agents the project's rules define.
+fn added(site: &Site) -> Vec<String> {
+    worker::custom_rules(site).map_or_default(|rules| worker::custom_names(&rules))
+}
+
+/// Every agent the project can name: the hosts, then the custom agents its rules define.
+#[must_use]
+pub fn agents(site: &Site) -> Vec<String> {
+    hosts::names()
+        .into_iter()
+        .map(str::to_owned)
+        .chain(added(site))
+        .collect()
+}
+
+/// The agents the project added that can take `role`, a role as the rules call it, on this computer.
+#[must_use]
+pub fn added_for(site: &Site, role: &str) -> Vec<String> {
+    let mut names = added(site);
+    names.retain(|name| cannot_be(site, role, name).is_none());
+    names
+}
+
+/// Why `host` is given neither a model nor an effort: the project added it, and it runs its own
+/// command. `None` for a host, and when neither is named.
+#[must_use]
+pub fn takes_no_model(host: &str, model: &str, effort: &str) -> Option<String> {
+    let names_one = !model.is_empty() || !effort.is_empty();
+    (names_one && !host.is_empty() && !hosts::known(host))
+        .then(|| format!("{host} runs the command in rules.json and takes no model or effort"))
+}
+
+/// Why `name` is no agent the project can use: what keeps the custom agent of that name from
+/// running, else that there is none and the agents there are. `None` for an agent it can use.
+#[must_use]
+pub fn no_agent(site: &Site, name: &str) -> Option<String> {
+    if known(site, name) {
+        return None;
+    }
+    let agents = agents(site);
+    if agents.iter().any(|agent| agent == name) {
+        return worker::custom_load(site, name).err();
+    }
+    Some(fits::AGENT.refusal(name, agents))
+}
+
+/// Why `name` cannot be the project's agent for `role`, a role as the rules call it: as [`no_agent`]
+/// says, and for the Coordinator also that the project added it, since a shift is watched and brought
+/// back only on a host. `None` for an agent that can.
+#[must_use]
+pub fn cannot_be(site: &Site, role: &str, name: &str) -> Option<String> {
+    if role != rules_role(Place::Coordinator) || hosts::known(name) {
+        return no_agent(site, name);
+    }
+    if !agents(site).iter().any(|agent| agent == name) {
+        return Some(hosts::no_host(name));
+    }
+    Some(format!(
+        "{name} is an agent of your own, which works items and cannot coordinate a shift; agents that can: {}",
+        hosts::names().join(", ")
+    ))
+}
+
+/// Why words that name an agent cannot be read in the project: for an agent it does not have, the
+/// ones it has.
+#[must_use]
+pub fn misnamed(site: &Site, why: &Unreadable) -> String {
+    match why {
+        Unreadable::UnknownAgent(name) => no_agent(site, name).unwrap_or_else(|| why.to_string()),
+        _ => why.to_string(),
+    }
 }
 
 /// The character and skills the agent of `site` works with: an agent's from its record, the

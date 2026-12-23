@@ -11,7 +11,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "start-preflight: unknown phase: later\n"
+    "text": "start-preflight: there is no phase named later; phases: preflight, snapshot, worktree, bind\n"
   },
   "code": 2,
   "changes": []

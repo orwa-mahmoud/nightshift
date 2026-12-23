@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -118,6 +118,28 @@ describe("schedules over HTTP, written through ns schedule", () => {
     expect(runs).toHaveLength(2);
     expect(runs.find((start) => start.shift === "night")).toMatchObject({ ended: null, outcome: null });
     expect(runs.find((start) => start.session === "a-conversation")).toMatchObject({ outcome: "stopped" });
+  });
+
+  it("ends a plan's run when its shift leaves its work, with when that was and what it used", async () => {
+    const target = { scope: "project", projectId: projectIdOf(project) };
+    expect((await call("POST", SCHEDULE_PATHS.schedules, { target, fields: DAILY })).status).toBe(201);
+    const schedule = await only();
+    const shift = join(project, ".nightshift", "shifts", "night");
+    await mkdir(join(shift, "runtime", "usage"), { recursive: true });
+    await writeFile(join(shift, "punch-list.md"), "# Punch List — Night\n\n## Items\n\n- [x] **1. Tidy the logs.** <!-- id: k7q2 -->\n");
+    await writeFile(join(shift, "runtime", ".shift-armed"), "");
+    await writeFile(join(shift, "runtime", "usage", "segments.tsv"), "/t.jsonl\tclaude\tclaude-haiku-5-5\ttranscript\t1\tinput=0,output=0\tinput=40,cache_read=9000,output=1500\n");
+    await run(...nsCommand(["schedule", "add", "--schedule", schedule.id, "--shift", "night"]), { cwd: project, env: personEnv({ ...nsChildEnv(), ...env }) });
+    await app.close();
+    app = await startServer(env, ["--schedules"]);
+    const runs = async () => ((await (await call("POST", SCHEDULE_PATHS.starts, { target, id: schedule.id })).json()) as { starts: ScheduleStart[] }).starts;
+    expect(await only()).toMatchObject({ running: true });
+    expect(await runs()).toEqual([expect.objectContaining({ shift: "night", ended: null, outcome: null })]);
+
+    await writeFile(join(shift, "runtime", ".ended"), `endedAt=${String(Date.parse("2026-12-12T04:10:00Z") / 1000)}\n`);
+    await rm(join(shift, "runtime", ".shift-armed"));
+    await expect.poll(runs, { timeout: 15_000 }).toEqual([expect.objectContaining({ shift: "night", ended: "2026-12-12T04:10:00Z", outcome: "done", tokens: 1540 })]);
+    expect(await only()).toMatchObject({ running: false });
   });
 
   it("records the times a closed app missed as one stretch, none dropped, however long it was closed", async () => {

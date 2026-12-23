@@ -152,6 +152,25 @@ describe("a conversation as it happened", () => {
     expect(screen.getByText("The agent stopped before it finished this reply.")).toBeInTheDocument();
   });
 
+  it("draws no command as running once its turn is over, and one that a message was sent into as running", () => {
+    const call = (seq: number, id: string, turn = 1): KeptEvent => kept(seq, { kind: "tool-call", id, name: "Bash", input: { command: "sleep 90" } }, turn);
+    const said = (seq: number, turn: number): KeptEvent => kept(seq, { kind: "message", role: "user", text: "Go." }, turn);
+    const runningIn = (events: readonly KeptEvent[]): string[] =>
+      threadOf(events).flatMap((item) => (item.kind === "agent" ? item.tools.filter((tool) => tool.running).map((tool) => tool.id) : []));
+    const sentInto = [said(1, 1), call(2, "t1"), said(3, 2)];
+    expect(runningIn(sentInto)).toEqual(["t1"]);
+    const over: readonly ChatEvent[] = [{ kind: "interrupted", text: "" }, { kind: "turn-end", isError: false, text: "" }];
+    for (const end of over) {
+      const ended = [...sentInto, kept(4, end, 2)];
+      expect(runningIn(ended)).toEqual([]);
+      // The next turn's command runs again.
+      expect(runningIn([...ended, said(5, 3), call(6, "t2", 3)])).toEqual(["t2"]);
+    }
+    renderWithProviders(<Thread items={threadOf([...sentInto, kept(4, { kind: "interrupted", text: "" }, 2)])} host="claude" showTools />);
+    expect(screen.getByTestId("tool-call")).toHaveAttribute("data-state", "unknown");
+    expect(screen.queryByTestId("tool-running")).toBeNull();
+  });
+
   it("says how to sign the agent in when it refused the turn for that, in place of the agent's own error", async () => {
     stubFetch(({ url }) => Response.json(url === "/api/agents" ? overviewOf(["claude"]) : agentOf("claude", [], { signInCommand: "claude auth login" })));
     const refused = [
@@ -182,6 +201,19 @@ describe("a conversation as it happened", () => {
     await userEvent.click(link);
     expect(followed).toEqual(["/projects/p1/shifts/word-tools"]);
     expect(screen.queryByRole("link", { name: /this/ })).toBeNull();
+  });
+
+  it("names a file an agent points at by its words, never as a page of the app", async () => {
+    stubFetch(({ url }) => Response.json(url === "/api/agents" ? overviewOf(["codex"]) : agentOf("codex")));
+    const items = threadOf([
+      kept(1, { kind: "message", role: "user", text: "Where?" }),
+      kept(2, { kind: "message", role: "assistant", text: "In [notes/dusk.md](/work/tidepool/notes/dusk.md:3), by [the rule](/work/tidepool/rules.md)." }),
+      kept(3, { kind: "turn-end", isError: false, text: "" }),
+    ]);
+    renderWithProviders(<MemoryRouter><Thread items={items} host="codex" showTools /></MemoryRouter>);
+    expect(await screen.findByText("notes/dusk.md")).toHaveAttribute("title", "/work/tidepool/notes/dusk.md:3");
+    expect(screen.getByText("/work/tidepool/rules.md")).toBeInTheDocument();
+    expect(screen.queryByRole("link")).toBeNull();
   });
 
   it("says which folder to trust, and where, when the agent refused to work in it", async () => {
@@ -247,7 +279,7 @@ describe("a conversation that loses its connection", () => {
 
   it("adds what follows on, drops what it has seen, and asks again after a gap or a break", async () => {
     window.EventSource = SpokenEventSource as unknown as typeof EventSource;
-    const session: SessionDetail["session"] = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Fix it", state: "working", createdAt: AT, character: { character: null, from: null } };
+    const session: SessionDetail["session"] = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Fix it", state: "working", askBefore: "writes", createdAt: AT, character: { character: null, from: null } };
     const first = TURN.slice(0, 6);
     let detail: SessionDetail = { session, entries: [], pending: [], events: first, lastSeq: 6, turn: 1, partial: "", thinking: "", queue: { revision: 0, mode: "each", messages: [] } };
     let asked = 0;

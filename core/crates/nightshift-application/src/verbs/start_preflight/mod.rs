@@ -12,10 +12,13 @@ pub(crate) use worktrees::{branches, unready, unready_alone};
 
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::fits;
+use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_infra::site::Site;
 use nightshift_infra::starting::{self, Busy, Held};
 use nightshift_infra::verdicts::Verdicts;
-use nightshift_infra::{hosts, workspace};
+use nightshift_infra::workspace::{self, ChosenBy, Folders};
+use nightshift_infra::{hosts, shifts};
 
 const USAGE: &str = include_str!("../../../usage/start-preflight.txt");
 
@@ -37,6 +40,8 @@ pub enum Phase {
 }
 
 impl Phase {
+    const NAMES: [&str; 4] = ["preflight", "snapshot", "worktree", "bind"];
+
     fn parse(name: &str) -> Option<Self> {
         match name {
             "preflight" => Some(Self::Preflight),
@@ -73,7 +78,7 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
                     "--host" => v.clone_into(&mut o.host),
                     _ => {
                         o.phase = Phase::parse(v)
-                            .ok_or_else(|| usage_error(&format!("unknown phase: {v}")))?;
+                            .ok_or_else(|| usage_error(&fits::PHASE.refusal(v, Phase::NAMES)))?;
                     }
                 }
                 i += 2;
@@ -92,7 +97,7 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
     if o.host.is_empty() {
         o.host = hosts::env_host();
     } else if !hosts::known(&o.host) {
-        return Err(usage_error(&format!("unknown host: {}", o.host)));
+        return Err(usage_error(&hosts::no_host(&o.host)));
     }
     Ok(o)
 }
@@ -112,8 +117,8 @@ fn exists_or_link(p: &Path) -> bool {
     std::fs::symlink_metadata(p).is_ok()
 }
 
-/// The workspace this start acts on, refusing a project it cannot resolve, a link that names no
-/// workspace, a host that opened another workspace, and a folder with no site.
+/// The folder this start was given and the workspace it acts on, refusing a project it cannot
+/// resolve and one whose records folder cannot be used.
 fn resolve(o: &Opts, v: &mut Verdicts) -> Result<(PathBuf, PathBuf), u8> {
     let Some(host_root) = nightshift_infra::paths::resolved(&o.project)
         .ok()
@@ -126,18 +131,41 @@ fn resolve(o: &Opts, v: &mut Verdicts) -> Result<(PathBuf, PathBuf), u8> {
         v.repair("invoke Start from the host-opened project folder");
         return Err(1);
     };
-    let mut ws = host_root.clone();
-    if exists_or_link(&host_root.join(nightshift_domain::layout::LINK_FILE)) {
-        if let Ok(w) = workspace::workspace_root(&host_root) {
-            ws = w;
-            v.ok(&format!("link {} -> {}", host_root.display(), ws.display()));
-        } else {
-            v.refuse("link .nightshift-link does not name one existing Nightshift workspace");
-            v.repair("rewrite .nightshift-link with one absolute path to a directory that already holds .nightshift/, or run link-workspace with an owner-provided path");
-            return Err(1);
-        }
+    let found = workspace::folders(&host_root).map_err(|e| {
+        let (what, repair) = super::unusable(&e);
+        v.refuse(&what);
+        v.repair(&repair);
+        1_u8
+    })?;
+    chosen(&host_root, &found, v);
+    Ok((host_root, found.workspace))
+}
+
+/// Says what chose the records this start uses: the person's list, or the link of the folder it was
+/// given.
+fn chosen(host_root: &Path, found: &Folders, v: &mut Verdicts) {
+    let listed = workspace::choice(&found.workspace)
+        .ok()
+        .filter(|kept| kept.by == ChosenBy::List)
+        .and_then(|kept| workspace::in_use(&kept));
+    if let Some(said) = listed {
+        v.ok(&said.text);
+        return;
     }
-    Ok((host_root, ws))
+    if !workspace::has_link(host_root) {
+        return;
+    }
+    // A link that names the records folder itself leaves the project its own workspace.
+    let named = if workspace::records_name(host_root) == STATE_FOLDER {
+        &found.workspace
+    } else {
+        &found.records
+    };
+    v.ok(&format!(
+        "link {} -> {}",
+        host_root.display(),
+        named.display()
+    ));
 }
 
 fn binding(host_root: &Path, ws: &Path, v: &mut Verdicts) -> Result<(), u8> {
@@ -149,11 +177,7 @@ fn binding(host_root: &Path, ws: &Path, v: &mut Verdicts) -> Result<(), u8> {
     if opened == host_root {
         return Ok(());
     }
-    let bound = if exists_or_link(&opened.join(nightshift_domain::layout::LINK_FILE)) {
-        workspace::workspace_root(&opened).unwrap_or_else(|_| opened.clone())
-    } else {
-        opened.clone()
-    };
+    let bound = workspace::workspace_root(&opened).unwrap_or_else(|_| opened.clone());
     if bound == ws {
         return Ok(());
     }
@@ -173,15 +197,16 @@ fn binding(host_root: &Path, ws: &Path, v: &mut Verdicts) -> Result<(), u8> {
     Err(1)
 }
 
-fn site_check(host_root: &Path, ws: &Path, v: &mut Verdicts) -> Result<Site, u8> {
-    let ns = ws.join(nightshift_domain::layout::STATE_FOLDER);
+fn site_check(host_root: &Path, ws: &Path, o: &Opts, v: &mut Verdicts) -> Result<Site, u8> {
+    let ns = workspace::records_folder(ws);
     let is_link = std::fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink());
     let site = (!is_link && ns.is_dir())
         .then(|| Site::open(ws, super::named_shift()).ok())
         .flatten();
     let Some(site) = site else {
         v.refuse(&format!(
-            "workspace no usable .nightshift/ at {}",
+            "workspace no usable {}/ at {}",
+            workspace::records_name(ws),
             ws.display()
         ));
         v.repair("run Nightshift setup in this project before starting a shift");
@@ -192,12 +217,42 @@ fn site_check(host_root: &Path, ws: &Path, v: &mut Verdicts) -> Result<Site, u8>
         .filter_map(|k| site.path(k))
         .any(|p| exists_or_link(&p))
     {
-        v.refuse(&format!("workspace {} has no Nightshift site - .nightshift/ holds no punch list, rules, staged work or work target", ws.display()));
+        v.refuse(&format!("workspace {} has no Nightshift site - {}/ holds no punch list, rules, staged work or work target", ws.display(), site.records_name()));
         v.repair(&format!("if the shift lives in another folder, link it from here with ns link-workspace --host-root \"{}\" --workspace <that folder>, then run Start again", host_root.display()));
         v.repair("otherwise run Nightshift setup in this project before starting a shift");
         return Err(1);
     }
+    // A dry run is also made for a plan that is yet to become the shift it names.
+    if !o.dry_run {
+        named_shift_is_there(&site, v)?;
+    }
     Ok(site)
+}
+
+/// Refuses a named shift that is not there, before anything is written under its name: a folder
+/// made for it would stand in the way of the plan of that name. One another clone started is
+/// refused too, before a record written into it can pass for a start of this clone's.
+fn named_shift_is_there(site: &Site, v: &mut Verdicts) -> Result<(), u8> {
+    let Some(name) = super::named_shift().filter(|n| !n.is_empty() && site.keeps_shifts()) else {
+        return Ok(());
+    };
+    let Err(why) = Site::choose(site.workspace(), Some(name.clone())) else {
+        if shifts::from_another_clone(site, &name) {
+            v.refuse(&format!("shift {}", shifts::started_elsewhere(&name)));
+            v.repair(shifts::INSTEAD);
+            return Err(1);
+        }
+        return Ok(());
+    };
+    v.refuse(&format!("shift {why}"));
+    if nightshift_infra::plans::list_of(site, &name).is_some() {
+        v.repair(&format!(
+            "{name} is a plan that waits: start it with ns start-shift --plan \"{name}\""
+        ));
+    } else {
+        v.repair("set NIGHTSHIFT_SHIFT to one of those shifts, or leave it out to start the plan that waits");
+    }
+    Err(1)
 }
 
 /// The start lock of the site's shift, which a step of `ns start-shift` finds held for it. A dry
@@ -217,7 +272,7 @@ fn held(site: &Site, o: &Opts, v: &mut Verdicts) -> Result<Option<Held>, u8> {
     })
 }
 
-/// `ns start-preflight --project DIR [--host claude|codex|cursor]
+/// `ns start-preflight --project DIR [--host HOST]
 /// [--phase preflight|snapshot|worktree|bind] [--dry-run]`.
 pub fn run(args: &[String]) -> u8 {
     let o = match parse(args) {
@@ -234,7 +289,7 @@ pub fn run(args: &[String]) -> u8 {
     if let Err(code) = binding(&host_root, &ws, &mut v) {
         return code;
     }
-    let site = match site_check(&host_root, &ws, &mut v) {
+    let site = match site_check(&host_root, &ws, &o, &mut v) {
         Ok(s) => s,
         Err(code) => return code,
     };

@@ -22,7 +22,7 @@ use nightshift_domain::shift_records::{Sender, ShiftState};
 use nightshift_domain::shift_review::{Check, Review};
 use nightshift_infra::owner_request::InApp;
 
-use super::{internal, item_state, Call};
+use super::{internal, item_state, no_copy, Call};
 use crate::Answer;
 
 /// A receipt image opened on its own runs no script and loads nothing.
@@ -40,11 +40,7 @@ pub(super) fn record_error(what: &str, e: RecordError) -> Answer {
 
 fn verb_error(e: &VerbError) -> Answer {
     match e {
-        VerbError::PluginMissing => Answer::error(
-            status("conflict"),
-            value("SHIFT_ERROR_CODES", "pluginMissing"),
-            None,
-        ),
+        VerbError::NoCopy(why) => no_copy(why),
         VerbError::Refused { stderr, .. } => refused(verbs::reason(stderr).as_deref()),
     }
 }
@@ -63,6 +59,15 @@ fn invalid_action() -> Answer {
         status("badRequest"),
         value("SHIFT_ERROR_CODES", "invalidAction"),
         None,
+    )
+}
+
+/// The answer to a request with a field that cannot take its value, saying what the field takes.
+fn unfit(wrong: &shift_actions::Invalid) -> Answer {
+    Answer::error(
+        status("badRequest"),
+        value("SHIFT_ERROR_CODES", "invalidAction"),
+        Some(&wrong.says()),
     )
 }
 
@@ -132,8 +137,20 @@ fn summary(project: &Path, shift: &Shift) -> Value {
         "pause": shifts::standing_pause(shift).unwrap_or_default().as_ref().map(pause_json),
         "leaves": leaves_json(project, shift),
     });
+    if let Some(there) = &shift.elsewhere {
+        told["elsewhere"] = json!({ "by": there.by });
+    }
     if let Some(why) = shift.gone {
         told["gone"] = json!(value("LEAVE_REASONS", why.key()));
+    }
+    if let Some(at) = shift.idle_since {
+        told["idleSince"] = json!(utc_text(at));
+    }
+    if shift.subagents > 0 {
+        told["subagents"] = json!(shift.subagents);
+    }
+    if !shift.evidence_missing.is_empty() {
+        told["evidenceMissing"] = json!(shift.evidence_missing);
     }
     told
 }
@@ -238,8 +255,9 @@ fn choose_candidate(project_id: &str, shift_id: &str, item: &str, body: &[u8]) -
         Ok(v) => v.unwrap_or(Value::Null),
         Err(a) => return a,
     };
-    let Ok(choice) = shift_actions::parse_choice(&parsed) else {
-        return invalid_action();
+    let choice = match shift_actions::parse_choice(&parsed) {
+        Ok(choice) => choice,
+        Err(wrong) => return unfit(&wrong),
     };
     let (shift, _) = match shifts::one(&project, shift_id) {
         Ok(found) => found,
@@ -421,16 +439,20 @@ fn item_review_json(r: &shifts::ItemReview) -> Value {
         "standing": r.review.standing().word(),
         "open": r.review.open(),
         "comments": r.review.comments.iter().map(|c| json!({
-            "id": c.id, "kind": c.kind.word(), "by": c.by, "at": c.at, "on": c.on, "text": c.text,
+            "id": c.id, "kind": c.kind.word(), "by": c.by.person, "computer": c.by.computer, "at": c.at,
+            "on": c.on, "text": c.text,
             "open": c.open(),
             "replies": c.replies.iter().map(|reply| json!({
                 "at": reply.at, "commit": reply.commit, "text": reply.text,
             })).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
         "verdicts": r.review.verdicts.iter().map(|v| match v {
-            Verdict::Accepted { by, at } => json!({ "verdict": "accepted", "by": by, "at": at }),
+            Verdict::Accepted { by, at } => json!({
+                "verdict": "accepted", "by": by.person, "computer": by.computer, "at": at,
+            }),
             Verdict::SentBack { by, at, reason, to, revision } => json!({
-                "verdict": "sent-back", "by": by, "at": at, "reason": reason, "to": to, "revision": revision,
+                "verdict": "sent-back", "by": by.person, "computer": by.computer, "at": at,
+                "reason": reason, "to": to, "revision": revision,
             }),
         }).collect::<Vec<_>>(),
     })
@@ -446,8 +468,9 @@ fn review(project_id: &str, shift_id: &str, receipt_id: &str, body: &[u8]) -> An
         Ok(v) => v.unwrap_or(Value::Null),
         Err(a) => return a,
     };
-    let Ok(action) = shift_actions::parse_review(&parsed) else {
-        return invalid_action();
+    let action = match shift_actions::parse_review(&parsed) {
+        Ok(action) => action,
+        Err(wrong) => return unfit(&wrong),
     };
     let (shift, _) = match shifts::one(&project, shift_id) {
         Ok(found) => found,
@@ -628,8 +651,8 @@ fn acted(outcome: &str, shift_id: &str) -> Answer {
 /// A start's answer: the shift, and why nothing watches it when its watchman did not arm.
 fn started_json(started: &shift_actions::Started) -> Value {
     let mut answer = receipt_of("started", &started.shift);
-    if let Some(reason) = &started.unwatched {
-        answer["unwatched"] = json!({ "reason": reason });
+    if let Some(why) = &started.unwatched {
+        answer["unwatched"] = json!({ "reason": why.text, "words": why.words.json() });
     }
     answer
 }
@@ -644,8 +667,9 @@ fn watch(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
         Ok(v) => v,
         Err(a) => return a,
     };
-    let Ok(connection) = shift_actions::parse_watch(parsed.as_ref()) else {
-        return invalid_action();
+    let connection = match shift_actions::parse_watch(parsed.as_ref()) {
+        Ok(connection) => connection,
+        Err(wrong) => return unfit(&wrong),
     };
     let (shift, _) = match shifts::one(&project, shift_id) {
         Ok(found) => found,
@@ -653,7 +677,12 @@ fn watch(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
     };
     match shift_actions::arm_watchman(&project, &shift, connection.as_deref()) {
         Ok(()) => acted("watched", shift_id),
-        Err(e) => verb_error(&e),
+        Err(shift_actions::NotArmed::Because(why)) => Answer::refusal(
+            status("conflict"),
+            value("SHIFT_ERROR_CODES", "actionFailed"),
+            &why,
+        ),
+        Err(shift_actions::NotArmed::Verb(e)) => verb_error(&e),
     }
 }
 
@@ -714,8 +743,9 @@ fn change(
         Ok(v) => v.unwrap_or(Value::Null),
         Err(a) => return a,
     };
-    let Ok(asked) = parse(&parsed) else {
-        return invalid_action();
+    let asked = match parse(&parsed) {
+        Ok(asked) => asked,
+        Err(wrong) => return unfit(&wrong),
     };
     let name = match shifts::action_name(&project, shift_id) {
         Ok(n) => n,
@@ -838,8 +868,9 @@ fn resume(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
         Ok(v) => v.unwrap_or_else(|| json!({})),
         Err(a) => return a,
     };
-    let Ok(request) = shift_actions::parse_resume(&parsed) else {
-        return invalid_action();
+    let request = match shift_actions::parse_resume(&parsed) {
+        Ok(request) => request,
+        Err(wrong) => return unfit(&wrong),
     };
     let (shift, _) = match shifts::one(&project, shift_id) {
         Ok(found) => found,
@@ -886,8 +917,9 @@ fn stop(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
         Ok(v) => v,
         Err(a) => return a,
     };
-    let Ok(reason) = shift_actions::parse_stop(parsed.as_ref()) else {
-        return invalid_action();
+    let reason = match shift_actions::parse_stop(parsed.as_ref()) {
+        Ok(reason) => reason,
+        Err(wrong) => return unfit(&wrong),
     };
     let name = match shifts::action_name(&project, shift_id) {
         Ok(n) => n,
@@ -930,8 +962,9 @@ fn message(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
         Ok(v) => v.unwrap_or(Value::Null),
         Err(a) => return a,
     };
-    let Ok(text) = shift_actions::parse_message(&parsed) else {
-        return invalid_action();
+    let text = match shift_actions::parse_message(&parsed) {
+        Ok(text) => text,
+        Err(wrong) => return unfit(&wrong),
     };
     let name = match shifts::action_name(&project, shift_id) {
         Ok(n) => n,
@@ -972,6 +1005,12 @@ fn read_route(call: &Call, path: &str) -> Option<Answer> {
     }
     if let Some(h) = path_match(text("TIMELINE_PATH"), path) {
         return Some(super::timeline::answer(&h[0], &h[1]));
+    }
+    if let Some(h) = path_match(text("COMPUTER_USE_PATH"), path) {
+        return Some(super::computer_use::answer(&h[0], &h[1]));
+    }
+    if let Some(h) = path_match(text("PROJECT_COMPUTER_USE_PATH"), path) {
+        return Some(super::computer_use::project_answer(&h[0]));
     }
     if let Some(h) = at("diff") {
         return Some(diff(&h[0], &h[1]));

@@ -19,6 +19,10 @@ use crate::{
     subagent_work,
 };
 
+/// The fields of the ending record that name the worker which ended the shift.
+const LEAVING_PID: &str = "workerPid";
+const LEAVING_START: &str = "workerStart";
+
 /// A rules-file knob: the session override when one is set, else the file's top-level value.
 #[must_use]
 pub fn rule(site: &Site, key: &str, env: &str) -> String {
@@ -60,10 +64,28 @@ fn release_lease(site: &Site) {
     }
 }
 
+/// The lines of the ending record that name the worker which holds the shift as it ends, by its
+/// process: it goes on for a moment after the lease that names it is gone. Empty for a
+/// conversation, whose process lives on between its turns.
+fn leaving(site: &Site) -> String {
+    lease::load(site)
+        .filter(|l| !l.nonce.is_empty() && !l.pid.is_empty())
+        .map_or_default(|l| format!("{LEAVING_PID}={}\n{LEAVING_START}={}\n", l.pid, l.start))
+}
+
+/// The worker that ended the site's shift, by its process, while that still runs.
+#[must_use]
+pub fn still_leaving(site: &Site) -> Option<String> {
+    let ended = site.path("ended").filter(|e| is_plain_file(e))?;
+    let pid = crate::records::field(&ended, LEAVING_PID).filter(|pid| !pid.is_empty())?;
+    let start = crate::records::field(&ended, LEAVING_START).unwrap_or_default();
+    (crate::process::recorded(&pid, &start) == crate::process::Alive::Yes).then_some(pid)
+}
+
 /// Record the ending. A shift that is done gets what its filing needs: its archive folder, claimed
 /// now under its name, and when the owner asked for filing at clock-out, the pending-filing
 /// marker. One that only paused claims nothing in the archive and is never due for filing.
-fn record_ending(site: &Site, id: &str, paused: bool) {
+fn record_ending(site: &Site, id: &str, paused: bool, leaving: &str) {
     let text = site
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
@@ -90,7 +112,7 @@ fn record_ending(site: &Site, id: &str, paused: bool) {
             String::new()
         };
         let record = format!(
-            "shiftId={id}\narchiveRoot={}\narchiveLayout={}\nshiftName={name}\narchiveFolder={folder}\nhost={host}\n{keeps}endedAt={}\n",
+            "shiftId={id}\narchiveRoot={}\narchiveLayout={}\nshiftName={name}\narchiveFolder={folder}\nhost={host}\n{keeps}{leaving}endedAt={}\n",
             pref(site, "archive", "root"),
             archive::layout(site),
             epoch_now()
@@ -399,7 +421,8 @@ pub fn end(site: &Site, summary: &str) -> bool {
     let (Some(ended), Some(armed)) = (site.path("ended"), site.path("armed")) else {
         return false;
     };
-    if crate::write::marker(&ended, "").is_err() {
+    let leaving = leaving(site);
+    if crate::write::marker(&ended, &leaving).is_err() {
         shift_log::note(
             site,
             &format!("clock-out refused: cannot write {}", site.name("ended")),
@@ -423,11 +446,13 @@ pub fn end(site: &Site, summary: &str) -> bool {
     }
     let id = crate::work_target::policy_shift_id(site).unwrap_or_default();
     // The morning page reads endedAt from this record, so it is written before the page.
-    record_ending(site, if id.is_empty() { "unknown" } else { &id }, paused);
+    let named = if id.is_empty() { "unknown" } else { &id };
+    record_ending(site, named, paused, &leaving);
     draw_records(site, &id);
     if !paused {
         file_records(site, &id);
     }
+    crate::shared_records::settle(site);
     receipts_commit(site, summary);
     if site.path("pending-filing").is_some_and(|p| p.is_file()) {
         shift_log::note(
@@ -436,6 +461,7 @@ pub fn end(site: &Site, summary: &str) -> bool {
         );
     }
     end_watchman(site);
+    crate::computer_use::start_last(site);
     crate::worktree_cleanup::start(site, true);
     whistle(site, summary);
     is_plain_file(&ended) && !armed.exists()

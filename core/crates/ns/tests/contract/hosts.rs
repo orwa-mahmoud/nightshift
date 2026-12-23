@@ -1,7 +1,7 @@
 //! `ns hosts` reports each host the way the shell runtime does: installed or not, the version
 //! token, the sign-in answer and the model list, from fake CLIs that print known text.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::support::{fake_program, system_path, Answer};
@@ -18,20 +18,11 @@ fn run(mut command: Command, path: &str, project: &Path) -> (String, String, i32
     crate::support::execute(command, None)
 }
 
-#[test]
-fn hosts_matches_the_shell_runtime() {
-    let root = std::env::temp_dir().join(format!("ns-hosts-contract-{}", std::process::id()));
-    let bin = root.join("bin");
-    std::fs::create_dir_all(&bin).expect("the folder is created");
-    std::fs::create_dir_all(root.join("project/.nightshift")).expect("the project is created");
-    std::fs::write(
-        root.join("project/.nightshift/rules.json"),
-        "{\"agents\": {\"custom\": {\"my-cli\": {\"command\": \"mycli --shift\"}, \"gone\": {\"command\": \"nope x\"}}}}\n",
-    )
-    .expect("the rules are written");
-    fake_program(&bin, "mycli", &[]);
+/// The agents' programs in `bin`, each answering as its own does.
+fn agents_in(bin: &Path) {
+    fake_program(bin, "mycli", &[]);
     fake_program(
-        &bin,
+        bin,
         "claude",
         &[
             Answer {
@@ -47,7 +38,7 @@ fn hosts_matches_the_shell_runtime() {
         ],
     );
     fake_program(
-        &bin,
+        bin,
         "codex",
         &[
             Answer {
@@ -63,7 +54,7 @@ fn hosts_matches_the_shell_runtime() {
         ],
     );
     fake_program(
-        &bin,
+        bin,
         "agent",
         &[
             Answer {
@@ -89,6 +80,20 @@ fn hosts_matches_the_shell_runtime() {
             },
         ],
     );
+}
+
+#[test]
+fn hosts_matches_the_shell_runtime() {
+    let root = std::env::temp_dir().join(format!("ns-hosts-contract-{}", std::process::id()));
+    let bin = root.join("bin");
+    std::fs::create_dir_all(&bin).expect("the folder is created");
+    std::fs::create_dir_all(root.join("project/.nightshift")).expect("the project is created");
+    std::fs::write(
+        root.join("project/.nightshift/rules.json"),
+        "{\"agents\": {\"custom\": {\"my-cli\": {\"command\": \"mycli --shift\"}, \"gone\": {\"command\": \"nope x\"}}}}\n",
+    )
+    .expect("the rules are written");
+    agents_in(&bin);
     let path = system_path(&bin);
     let project = root.join("project");
     let script =
@@ -111,5 +116,152 @@ fn hosts_matches_the_shell_runtime() {
             "ns hosts {args:?}"
         );
     }
+    // An agent the project adds is answered by its name too.
+    let added = |rest: &[&str]| {
+        let mut native = Command::new(env!("CARGO_BIN_EXE_ns"));
+        native.arg("hosts").args(rest);
+        run(native, &path, &project)
+    };
+    let (out, said, code) = added(&["my-cli"]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(out, "custom my-cli\ncommand mycli\ninstalled yes\n");
+    let (out, said, code) = added(&["--json", "gone"]);
+    assert_eq!(code, 0, "{said}");
+    let facts: serde_json::Value = serde_json::from_str(&out).expect("the answer is JSON");
+    assert_eq!(facts["custom"], "gone");
+    assert_eq!(facts["installed"], false);
     crate::support::clean(&root);
+}
+
+/// A project, and a `codex` that lists gpt-5 at low and at high, and a smaller model without efforts.
+struct Listing {
+    root: PathBuf,
+    project: PathBuf,
+}
+
+impl Listing {
+    fn new(name: &str) -> Self {
+        let root = std::env::temp_dir().join(format!("ns-{name}-{}", std::process::id()));
+        let project = root.join("project");
+        std::fs::create_dir_all(root.join("bin")).expect("the folder is created");
+        std::fs::create_dir_all(project.join(".nightshift")).expect("the project is created");
+        std::fs::write(project.join(".nightshift/state-version"), "4\n").expect("the layout");
+        std::fs::write(project.join(".nightshift/rules.json"), "{}\n").expect("the rules");
+        fake_program(
+            &root.join("bin"),
+            "codex",
+            &[
+                Answer {
+                    arg: "--version",
+                    out: &["codex-cli 0.9.1"],
+                    err: &[],
+                },
+                Answer {
+                    arg: "debug",
+                    out: &["{\"models\":[{\"slug\":\"gpt-5\",\"supported_reasoning_levels\":[{\"effort\":\"low\"},{\"effort\":\"high\"}]},{\"slug\":\"gpt-5-mini\"}]}"],
+                    err: &[],
+                },
+            ],
+        );
+        Self { root, project }
+    }
+
+    fn ns(&self, args: &[&str]) -> (String, String, i32) {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+        command
+            .args(args)
+            .env("XDG_DATA_HOME", self.root.join("data"));
+        run(command, &system_path(&self.root.join("bin")), &self.project)
+    }
+}
+
+impl Drop for Listing {
+    fn drop(&mut self) {
+        crate::support::clean(&self.root);
+    }
+}
+
+/// A schedule may give an effort alone: the agent runs its own model, which is one it lists.
+#[test]
+fn a_schedule_takes_an_effort_one_of_the_agents_models_runs_at() {
+    let listing = Listing::new("hosts-effort");
+    let add = |effort: &str| {
+        let what = ["schedule", "add", "--name", "Tidy", "--prompt", "Tidy up."];
+        let when = ["--cadence", "daily", "--time", "07:00"];
+        let who = ["--host", "codex", "--effort", effort];
+        listing.ns(&[&what[..], &when, &who].concat())
+    };
+    assert_eq!(add("hihg").2, 0, "nothing was listed yet");
+    listing.ns(&["hosts", "codex"]);
+    let (_, said, code) = add("hihg");
+    assert_eq!(code, 1);
+    assert!(
+        said.contains("codex runs its models at low, high, not at hihg"),
+        "{said}"
+    );
+    assert_eq!(add("high").2, 0);
+}
+
+/// What a host last listed is what a command compares with: a model it did not list is taken and
+/// said to be unlisted, and an effort its listed model lacks is refused with the ones it takes.
+#[test]
+fn a_command_says_a_model_is_unlisted_and_refuses_an_effort_the_model_lacks() {
+    let listing = Listing::new("hosts-models");
+    let project = &listing.project;
+    let rules = project.join(".nightshift/rules.json");
+    let ns = |args: &[&str]| listing.ns(args);
+    let set = |model: &str, effort: &str| {
+        ns(&[
+            "agents", "--role", "builder", "--host", "codex", "--model", model, "--effort", effort,
+        ])
+    };
+    let (_, said, code) = set("gpt-9", "low");
+    assert_eq!((said.as_str(), code), ("", 0), "nothing was listed yet");
+    let (listed, _, _) = ns(&["hosts", "codex"]);
+    assert!(listed.contains("model gpt-5"), "{listed}");
+    let (_, said, code) = set("gpt-5", "high");
+    assert_eq!((said.as_str(), code), ("", 0));
+    let held = std::fs::read_to_string(&rules).expect("the rules");
+    let (_, said, code) = set("gpt-5", "xhigh");
+    assert_eq!(code, 2);
+    assert!(
+        said.contains("codex runs gpt-5 at low, high, not at xhigh"),
+        "{said}"
+    );
+    assert_eq!(std::fs::read_to_string(&rules).expect("the rules"), held);
+    let (out, said, code) = set("gpt-9", "xhigh");
+    assert_eq!(code, 0, "{said}");
+    assert!(out.contains("model gpt-9"), "{out}");
+    assert!(
+        said.contains("codex did not list the model gpt-9"),
+        "{said}"
+    );
+    // An agent a plan's line has already stays beside a new one.
+    let plan = project.join(".nightshift/plans/later");
+    std::fs::create_dir_all(&plan).expect("the plan's folder");
+    std::fs::write(
+        plan.join("punch-list.md"),
+        "# Later\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Fallback: codex model gpt-5 effort xhigh\n",
+    )
+    .expect("the plan is written");
+    let fallback = |spec: &str| {
+        ns(&[
+            "agents",
+            "--plan",
+            "later",
+            "--item",
+            "aa11",
+            "--fallback",
+            spec,
+        ])
+    };
+    let (out, said, code) =
+        fallback("codex model gpt-5 effort xhigh; codex model gpt-5 effort low");
+    assert_eq!(code, 0, "{said}");
+    assert!(
+        out.contains("effort xhigh") && out.contains("effort low"),
+        "{out}"
+    );
+    let (_, said, code) = fallback("codex model gpt-5 effort max");
+    assert_eq!(code, 2, "{said}");
 }

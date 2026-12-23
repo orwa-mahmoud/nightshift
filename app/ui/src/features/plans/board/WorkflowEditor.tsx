@@ -1,6 +1,6 @@
 import type { ProposalStage } from "@contracts/board";
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Badge, Button, Group, Select, Stack, Text } from "@mantine/core";
+import { ActionIcon, Badge, Button, Group, Select, Stack, Text, useDirection } from "@mantine/core";
 import { IconArrowLeft, IconArrowRight, IconX } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -23,6 +23,8 @@ export const WorkflowEditor = ({ stages, name, follows, onChange, onFollow }: Re
   onFollow?: () => void;
 }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
+  const { dir } = useDirection();
+  const [Earlier, Later] = dir === "rtl" ? [IconArrowRight, IconArrowLeft] : [IconArrowLeft, IconArrowRight];
   const [adding, setAdding] = useState<ProposalStage | null>(null);
   const place = { name };
   const swap = (index: number, other: number) => {
@@ -45,11 +47,11 @@ export const WorkflowEditor = ({ stages, name, follows, onChange, onFollow }: Re
             return (
               <Group key={`${String(index)}-${stage}`} gap={2} wrap="nowrap" role="listitem" data-stage={stage}>
                 <ActionIcon size="xs" variant="subtle" color="gray" disabled={index === 0} aria-label={t("board.workflow.earlier", at)} onClick={() => { swap(index, index - 1); }}>
-                  <IconArrowLeft size={12} />
+                  <Earlier size={12} />
                 </ActionIcon>
                 <Badge variant="light">{t(`board.stages.${stage}`)}</Badge>
                 <ActionIcon size="xs" variant="subtle" color="gray" disabled={index === stages.length - 1} aria-label={t("board.workflow.later", at)} onClick={() => { swap(index, index + 1); }}>
-                  <IconArrowRight size={12} />
+                  <Later size={12} />
                 </ActionIcon>
                 <ActionIcon size="xs" variant="subtle" color="red" aria-label={t("board.workflow.remove", at)} onClick={() => { onChange(stages.filter((_, other) => other !== index)); }}>
                   <IconX size={12} />
@@ -67,7 +69,8 @@ export const WorkflowEditor = ({ stages, name, follows, onChange, onFollow }: Re
           data={STAGES.map((stage) => ({ value: stage, label: t(`board.stages.${stage}`) }))}
           value={adding}
           onChange={(value) => { setAdding(oneOf(STAGES, value)); }}
-          comboboxProps={{ withinPortal: false }}
+          placeholder={t("board.workflow.pick")}
+          allowDeselect={false}
           style={{ minInlineSize: 140 }}
         />
         <Button size="xs" variant="light" disabled={adding === null} onClick={() => { if (adding !== null) { onChange([...stages, adding]); setAdding(null); } }}>

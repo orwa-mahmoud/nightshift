@@ -2,13 +2,15 @@ import type { Receipt } from "@contracts/catalog";
 import { RECEIPT_REASONS, RECEIPT_STATUSES } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Button, Group, Paper, Stack, Text } from "@mantine/core";
-import { reportError } from "@shared/api/report-error";
 import { CALL_STATES, type CallRecord } from "@shared/catalog/catalog";
-import { clickCall, useCallHistory, useCatalog } from "@shared/catalog/context";
+import { useCallHistory, useCatalog } from "@shared/catalog/context";
+import { useActionClick } from "@shared/catalog/use-action-click";
 import { OnBehalfLines } from "@shared/delegation/OnBehalf";
 import { useChangeWords } from "@shared/delegation/change-words";
 import { REPRESENTATIVE_KEYS } from "@shared/delegation/guidance";
 import { useFormat } from "@shared/format";
+import { ConfirmButton } from "@shared/ui/ConfirmButton";
+import { StateView } from "@shared/ui/StateView";
 import surfaces from "@shared/ui/surfaces.module.css";
 import { useTranslation } from "react-i18next";
 
@@ -46,15 +48,13 @@ const Entry = ({ record }: Readonly<{ record: CallRecord }>) => {
   const outcome = outcomeOf(record);
   const open = outcome === "queued" || outcome === "running" || outcome === "waiting";
   const shift = startedShift(record);
-  const stopShift = (target: { projectId: string; shiftId: string }) => {
-    catalog.execute(clickCall(REPRESENTATIVE_KEYS.stopShift, { ...target, reason: "" })).catch((error: unknown) => { reportError(error, REPRESENTATIVE_KEYS.stopShift); });
-  };
+  const stop = useActionClick(REPRESENTATIVE_KEYS.stopShift);
   return (
     <Paper p="sm" radius="md" className={surfaces.solid} data-testid="call-record" data-key={record.key} data-outcome={outcome}>
       <Stack gap={6}>
         <Group justify="space-between" wrap="nowrap">
           <Group gap="xs" wrap="nowrap" style={{ minInlineSize: 0 }}>
-            <Text size="sm" fw={500} title={record.key}>{says(record.key, record.key)}</Text>
+            <Text size="sm" fw={500}>{says(record.key, t(`history.other.${record.kind}`))}</Text>
             <Badge variant="light" color={COLORS[outcome]}>
               {t(`history.outcomes.${outcome}`)}
             </Badge>
@@ -71,11 +71,10 @@ const Entry = ({ record }: Readonly<{ record: CallRecord }>) => {
             </Button>
           )}
           {shift !== null && (
-            <Button size="compact-xs" variant="subtle" color="red" onClick={() => { stopShift(shift); }}>
-              {t("history.stopShift")}
-            </Button>
+            <ConfirmButton size="compact-xs" variant="subtle" loading={stop.pending} label={t("history.stopShift")} body={t("history.stopBody")} onConfirm={() => { stop.send({ ...shift, reason: "" }); }} />
           )}
         </Group>
+        {stop.problem !== null && <StateView state={{ kind: "failed", message: stop.problem }} />}
       </Stack>
     </Paper>
   );
@@ -88,6 +87,7 @@ export const CallHistory = () => {
   if (history.length === 0) return <Text size="sm" c="dimmed">{t("history.empty")}</Text>;
   return (
     <Stack gap="sm" data-testid="call-history">
+      <Text size="sm" c="dimmed">{t("history.hint")}</Text>
       {history.map((record) => (
         <Entry key={record.idempotencyKey} record={record} />
       ))}

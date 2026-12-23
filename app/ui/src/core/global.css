@@ -94,6 +94,26 @@ body {
   font-size: var(--mantine-font-size-sm);
 }
 
+/* A field takes the direction of what is typed in it, and an empty one the page's. */
+.mantine-Input-wrapper[dir="auto"] {
+  direction: inherit;
+}
+
+.mantine-Input-wrapper[dir="auto"] > :is(input, textarea) {
+  unicode-bidi: plaintext;
+}
+
+/* What an alert says often names a folder or a file: a long one breaks where it must and stays inside. */
+.mantine-Alert-message { overflow-wrap: anywhere; }
+
+/* On the tint of an alert a link takes the alert's own text colour, and its line marks it. */
+.mantine-Alert-root .mantine-Anchor-root {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.mantine-Slider-root .mantine-Slider-markLabel { color: var(--mantine-color-dimmed); }
+
 /* High contrast: solid panels with a clear edge, brighter quiet text and stronger borders. */
 :root[data-contrast="high"][data-mantine-color-scheme="light"] {
   --surface-glass: var(--mantine-color-body);

@@ -1,5 +1,5 @@
 //! `ns character`: who an agent of a shift acts as, one of its skills read when the work calls for
-//! it, and every agent a punch list names with what it would work as.
+//! it, every agent a punch list names with what it would work as, and the person's own characters.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -16,6 +16,10 @@ use nightshift_infra::workspace::workspace_root;
 use crate::casting;
 use nightshift_domain::assignment_resolve::Problem;
 
+mod own;
+
+use own::Wrong;
+
 const USAGE: &str = include_str!("../../usage/character.txt");
 
 /// What the command does, by the word after its name.
@@ -27,6 +31,7 @@ struct Args {
     project: Option<String>,
     shift: Option<String>,
     plan: Option<String>,
+    own: own::Given,
     /// What is left: the word, then the skill and the file.
     words: Vec<String>,
 }
@@ -44,6 +49,12 @@ fn parse(args: &[String]) -> Result<Args, u8> {
             "--project" => &mut out.project,
             "--shift" => &mut out.shift,
             "--plan" => &mut out.plan,
+            "--name" => &mut out.own.name,
+            "--mark" => &mut out.own.mark,
+            "--text" => &mut out.own.text,
+            "--agents" => &mut out.own.agents,
+            "--skills" => &mut out.own.skills,
+            "--path" => &mut out.own.path,
             "-h" | "--help" => {
                 print!("{USAGE}");
                 return Err(0);
@@ -114,16 +125,17 @@ fn skill(site: &Site, named: &str, file: Option<&str>) -> Result<Vec<u8>, String
 
 /// Every agent the punch list of `site`, or of the waiting plan `plan`, names.
 fn list(site: &Site, plan: Option<&str>) -> Result<String, String> {
-    let file = match plan {
-        Some(plan) => plans::list_of(site, plan)
-            .ok_or_else(|| format!("no plan called {plan} waits in this project"))?,
+    let waiting = plan.map(|plan| plans::named(site, plan)).transpose()?;
+    let file = match &waiting {
+        Some(plan) => plan.list(site),
         None => site
             .path("punch-list")
             .ok_or("this layout keeps no punch list")?,
     };
     let text =
         fs::read_to_string(&file).map_err(|e| format!("reading {} failed: {e}", file.display()))?;
-    let (seen, misread) = casting::all(site, &text, None)?;
+    let key = waiting.as_ref().map(|w| w.key.as_str());
+    let (seen, misread) = casting::all(site, key, &text, None)?;
     let mut out = String::new();
     for s in &seen {
         let who = casting::words(&s.place);
@@ -147,20 +159,32 @@ fn list(site: &Site, plan: Option<&str>) -> Result<String, String> {
     Ok(out)
 }
 
-/// `ns character [skill SOURCE/KEY [FILE] | list] [--shift NAME | --plan NAME] [--project DIR]`.
+/// `ns character [skill SOURCE/KEY [FILE] | list] [--shift NAME | --plan NAME] [--project DIR]`,
+/// or a word for the person's own characters; see [`own`].
 pub fn run(args: &[String]) -> u8 {
     let a = match parse(args) {
         Ok(a) => a,
         Err(code) => return code,
     };
+    let words: Vec<&str> = a.words.iter().map(String::as_str).collect();
+    match own::run(&words, &a.own) {
+        Some(Ok(text)) => {
+            print!("{text}");
+            return 0;
+        }
+        Some(Err(Wrong::Refused(why))) => return refused(&why),
+        Some(Err(Wrong::Usage)) => return usage_error(own::OPTIONS),
+        None if !a.own.is_empty() => return usage_error(own::OPTIONS),
+        None => {}
+    }
     let project = a
         .project
         .as_ref()
         .map_or_else(super::host_project, PathBuf::from);
-    let Ok(workspace) = workspace_root(&project) else {
-        return refused(&format!("no workspace at {}", project.display()));
+    let workspace = match workspace_root(&project) {
+        Ok(root) => root,
+        Err(e) => return refused(&e.to_string()),
     };
-    let words: Vec<&str> = a.words.iter().map(String::as_str).collect();
     if a.plan.is_some() && (words != [LIST] || a.shift.is_some()) {
         return usage_error("--plan goes with list, and without --shift");
     }
@@ -185,7 +209,9 @@ pub fn run(args: &[String]) -> u8 {
             Ok(()) => 0,
             Err(e) => refused(&format!("it could not be printed: {e}")),
         },
-        Ok(None) => usage_error("use no word, skill SOURCE/KEY [FILE], or list"),
+        Ok(None) => usage_error(
+            "use no word, skill SOURCE/KEY [FILE], list, or a word for your own characters: all, show, new, change, retire, restore, library",
+        ),
         Err(why) => refused(&why),
     }
 }

@@ -1,44 +1,11 @@
 import type { ChatSettings } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
+import { isWholeWithin } from "@shared/hooks/use-saved-number";
 import { useChatSettings, useUpdateSettings } from "@shared/settings/use-settings";
 import { Section } from "@shared/ui/Section";
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SaveProblem, SettingNumber } from "./SettingInputs";
 import { SettingRow } from "./SettingRow";
-import { SaveProblem, SavingNumberInput } from "./SettingInputs";
-
-/** One whole-number chat setting: it saves when the box is left or Enter is pressed, and 0 sets no limit. */
-const ChatNumber = ({ field, suffix }: Readonly<{ field: keyof ChatSettings; suffix: string }>) => {
-  const { t } = useTranslation(NAMESPACES.settings);
-  const current = useChatSettings()[field];
-  const update = useUpdateSettings();
-  const [value, setValue] = useState<number | string>(current);
-  useEffect(() => { setValue(current); }, [current]);
-  const save = () => {
-    const next = Number(value);
-    if (value === "" || !Number.isInteger(next) || next < 0) {
-      setValue(current);
-      return;
-    }
-    if (next !== current) update.mutate({ chat: { [field]: next } });
-  };
-  return (
-    <SettingRow label={t(`chat.${field}.label`)} hint={t(`chat.${field}.hint`)}>
-      {(labelId) => (
-        <SavingNumberInput
-          aria-labelledby={labelId}
-          value={value}
-          onChange={setValue}
-          onSave={save}
-          suffix={` ${suffix}`}
-          min={0}
-          allowDecimal={false}
-          w={160}
-        />
-      )}
-    </SettingRow>
-  );
-};
 
 /**
  * Conversations: how long an idle agent keeps its process, and how much of an earlier conversation
@@ -46,11 +13,29 @@ const ChatNumber = ({ field, suffix }: Readonly<{ field: keyof ChatSettings; suf
  */
 export const ChatSection = () => {
   const { t } = useTranslation(NAMESPACES.settings);
+  const chat = useChatSettings();
   const update = useUpdateSettings();
+  const row = (field: keyof ChatSettings, unit: string) => (
+    <SettingRow label={t(`chat.${field}.label`)} hint={t(`chat.${field}.hint`)}>
+      {(labelId) => (
+        <SettingNumber
+          labelId={labelId}
+          value={chat[field]}
+          saving={update.isPending}
+          takes={isWholeWithin(0)}
+          needs={t("chat.needs")}
+          onSave={(value) => { update.mutate({ chat: { [field]: value } }); }}
+          suffix={` ${unit}`}
+          min={0}
+          allowDecimal={false}
+        />
+      )}
+    </SettingRow>
+  );
   return (
     <Section title={t("chat.title")}>
-      <ChatNumber field="idleStopMinutes" suffix={t("chat.idleStopMinutes.unit")} />
-      <ChatNumber field="handoffChars" suffix={t("chat.handoffChars.unit")} />
+      {row("idleStopMinutes", t("chat.idleStopMinutes.unit"))}
+      {row("handoffChars", t("chat.handoffChars.unit"))}
       <SaveProblem error={update.error} />
     </Section>
   );

@@ -10,6 +10,7 @@
 use std::path::Path;
 use std::process::Command;
 
+use nightshift_domain::outage::{self, Outage};
 use regex::Regex;
 
 use crate::support::{
@@ -65,6 +66,27 @@ if (-not $open.IsMatch($text)) {
 [IO.File]::WriteAllText($list, $open.Replace($text, '- [x]', 1))
 "#;
 const FAIL_PS: &str = "[IO.File]::AppendAllText((Join-Path (Get-Location) '.nightshift/agent-calls'), \"called`n\")\nexit 1\n";
+
+/// The start of an agent that fails twelve times, does its work once, fails three more times and
+/// then works, each time for the same cause with another request id.
+const OUTAGE: &str = r#"#!/usr/bin/env bash
+before=$(grep -c called .nightshift/agent-calls 2>/dev/null)
+before=${before:-0}
+if [ "$before" -lt 12 ] || { [ "$before" -gt 12 ] && [ "$before" -lt 16 ]; }; then
+  echo called >>.nightshift/agent-calls
+  echo "model not found (request req_$before)"
+  exit 1
+fi
+"#;
+const OUTAGE_PS: &str = r#"$calls = Join-Path (Get-Location) '.nightshift/agent-calls'
+$before = 0
+if (Test-Path $calls) { $before = [IO.File]::ReadAllLines($calls).Length }
+if ($before -lt 12 -or ($before -gt 12 -and $before -lt 16)) {
+  [IO.File]::AppendAllText($calls, "called`n")
+  "model not found (request req_$before)"
+  exit 1
+}
+"#;
 
 fn rules() -> String {
     let template = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -206,6 +228,197 @@ fn a_failing_agent_is_retried_every_wake() {
 }
 
 #[test]
+fn an_agent_brought_back_to_a_done_shift_is_told_what_is_missing_and_the_shift_ends() {
+    for host in ["claude", "codex", "antigravity"] {
+        let f = Fixture::new(&format!("watch-held-{host}"));
+        site(&f, host, TICKED);
+        f.file("receipts/1.md", "# 1.\n\nShipped the one item.\n");
+        // Its last tool call was long enough ago for every host to call the session gone.
+        let last = nightshift_infra::clock::epoch_now() - 3_600;
+        f.file(".shift-pulse", &format!("{last} - - 0 -\n"));
+        // It writes the page only when its order names it, as an agent that sees every item done does.
+        for (name, body) in [
+            (
+                "obey.sh",
+                "#!/usr/bin/env bash\necho called >>.nightshift/agent-calls\ncase \"$*\" in\n*receipts/architecture.md*) printf '# Architecture\\n\\nOne module.\\n' >.nightshift/receipts/architecture.md ;;\nesac\n",
+            ),
+            (
+                "obey.ps1",
+                "[IO.File]::AppendAllText((Join-Path (Get-Location) '.nightshift/agent-calls'), \"called`n\")\nif (\"$args\" -like '*receipts/architecture.md*') { [IO.File]::WriteAllText((Join-Path (Get-Location) '.nightshift/receipts/architecture.md'), \"# Architecture`n`nOne module.`n\") }\n",
+            ),
+        ] {
+            std::fs::write(f.project.join(name), body).expect("the agent is written");
+        }
+        let args = ["--agent", "bash <project>/obey.sh", "--max-wakes", "5"];
+        let (_, err, _) = native_watchman(&f, &call(host, &args));
+        let ended = f.project.join(".nightshift/.ended").exists();
+        assert!(
+            ended,
+            "{host}: the shift ended: {err}{}",
+            read(&f, "shift-log.md")
+        );
+        // Once to write what is missing, once to clock out.
+        assert_eq!(read(&f, "agent-calls").lines().count(), 2, "{host}: {err}");
+    }
+}
+
+#[test]
+fn a_shift_whose_agent_runs_no_hooks_keeps_its_watchman_after_failed_tries() {
+    let f = Fixture::new("watch-no-hooks");
+    site(&f, "codex", OPEN);
+    // No hook ran, so no conversation is recorded: only the launch says whose shift it is.
+    std::fs::remove_file(f.project.join(".nightshift/.shift-session")).expect("no session");
+    f.file("worker-result", "host=codex\nexit=0\n");
+    let last = nightshift_infra::clock::epoch_now() - 3_600;
+    f.file(".shift-pulse", &format!("{last} - - 0 -\n"));
+    let args = ["--agent", "bash <project>/fail.sh", "--max-wakes", "2"];
+    let (_, err, _) = native_watchman(&f, &call("codex", &args));
+    let log = read(&f, "shift-log.md");
+    assert!(!log.contains("shift is owned by"), "{log}{err}");
+    assert!(read(&f, "agent-calls").lines().count() > 3, "{log}{err}");
+}
+
+/// The owner's rules, with `agent`, one of the scripts beside the site, as the one that brings the
+/// shift back.
+fn rules_with_agent(f: &Fixture, agent: &str) -> String {
+    let script = f.project.join(agent).display().to_string();
+    let command = if cfg!(windows) {
+        format!("powershell.exe -NoProfile -ExecutionPolicy Bypass -File {script}.ps1")
+    } else {
+        format!("bash {script}.sh")
+    };
+    let mut all: serde_json::Value = serde_json::from_str(&rules()).expect("the rules are JSON");
+    all["watchAgent"] = command.into();
+    all.to_string()
+}
+
+#[test]
+fn a_rule_changed_while_the_watch_runs_holds_from_its_next_look() {
+    let f = Fixture::new("watch-follows-rules");
+    site(&f, "claude", OPEN);
+    closing_records(&f);
+    // The first agent brings nothing back, and the owner names another while it runs.
+    for (name, body) in [
+        (
+            "swap.sh",
+            "#!/usr/bin/env bash\ncp .nightshift/next.json .nightshift/rules.json\nexit 1\n",
+        ),
+        (
+            "swap.ps1",
+            "Copy-Item -Force '.nightshift/next.json' '.nightshift/rules.json'\nexit 1\n",
+        ),
+    ] {
+        std::fs::write(f.project.join(name), body).expect("the agent is written");
+    }
+    f.file("rules.json", &rules_with_agent(&f, "swap"));
+    f.file("next.json", &rules_with_agent(&f, "tick"));
+    let (_, err, _) = native_watchman(&f, &call("claude", &["--max-wakes", "5"]));
+    let list = std::fs::read_to_string(f.project.join(".nightshift/punch-list.md")).expect("reads");
+    assert!(list.contains("- [x]"), "the second agent worked: {err}");
+}
+
+#[test]
+fn the_time_a_dead_session_lay_there_is_not_work() {
+    let f = Fixture::new("watch-gap");
+    site(&f, "claude", OPEN);
+    let last = nightshift_infra::clock::epoch_now() - 3_600;
+    f.file(".shift-pulse", &format!("{last} - - 0 -\n"));
+    // Two rounds fail to bring it back: the gap is one, from its last tool call on.
+    let args = ["--agent", "bash <project>/fail.sh", "--max-wakes", "2"];
+    let (_, err, _) = native_watchman(&f, &call("claude", &args));
+    let pauses = read(&f, "usage/pauses.tsv");
+    let gone = format!(
+        "{}\tthe session ended and the shift was revived\n",
+        last + 1
+    );
+    assert_eq!(pauses, gone, "{err}");
+}
+
+#[test]
+fn only_a_usage_limit_is_told_as_one() {
+    for (name, words, is_limit) in [
+        (
+            "connection",
+            "API Error: Can't reach the API server (ENOTFOUND)",
+            false,
+        ),
+        ("limit", "You've hit your 5-hour limit", true),
+    ] {
+        let f = Fixture::new(&format!("watch-cause-{name}"));
+        site(&f, "claude", OPEN);
+        let record = f.project.join("conversation.jsonl");
+        let error = serde_json::json!({
+            "type": "assistant",
+            "isApiErrorMessage": true,
+            "message": { "content": [{ "type": "text", "text": words }] },
+        });
+        std::fs::write(&record, format!("{error}\n")).expect("the conversation is written");
+        f.file(
+            ".shift-session",
+            &format!("s1\n{}\n\n\nclaude\n", record.display()),
+        );
+        set_modified(
+            &record,
+            std::time::SystemTime::now() - std::time::Duration::from_hours(1),
+        );
+        for (script, body) in [
+            (
+                "says.sh",
+                format!("#!/usr/bin/env bash\necho \"{words}\"\nexit 1\n"),
+            ),
+            ("says.ps1", format!("\"{words}\"\nexit 1\n")),
+        ] {
+            std::fs::write(f.project.join(script), body).expect("the agent is written");
+        }
+        let args = ["--agent", "bash <project>/says.sh", "--max-wakes", "1"];
+        let (_, err, _) = native_watchman(&f, &call("claude", &args));
+        let (log, pauses) = (read(&f, "shift-log.md"), read(&f, "usage/pauses.tsv"));
+        assert_eq!(
+            log.contains(&outage::started_line(outage::USAGE_LIMIT)),
+            is_limit,
+            "{log}{err}"
+        );
+        assert_eq!(log.contains(words), !is_limit, "{log}{err}");
+        assert_eq!(pauses.contains("usage limit"), is_limit, "{pauses}{err}");
+    }
+}
+
+#[test]
+fn an_outage_takes_two_lines_and_its_tries_come_further_apart_until_the_shift_moves() {
+    let f = Fixture::new("watch-outage");
+    site(&f, "claude", "## Items\n- [ ] **1.**\n- [ ] **2.**\n");
+    closing_records(&f);
+    f.file("receipts/2.md", "# 2.\n\nShipped the other item.\n");
+    for (name, body) in [
+        ("outage.sh", [OUTAGE, TICK].concat()),
+        ("outage.ps1", [OUTAGE_PS, TICK_PS].concat()),
+    ] {
+        std::fs::write(f.project.join(name), body).expect("the agent is written");
+    }
+    let args = ["--agent", "bash <project>/outage.sh", "--max-wakes", "9"];
+    let (_, err, _) = native_watchman(&f, &call("claude", &args));
+    let log = std::fs::read_to_string(f.project.join(".nightshift/shift-log.md")).expect("reads");
+    let over: Vec<Outage> = log.lines().filter_map(Outage::of_line).collect();
+    let tries: Vec<usize> = over.iter().map(|o| o.tries).collect();
+    assert_eq!(tries, [13, 4], "{log}\n{err}");
+    assert!(over
+        .iter()
+        .all(|o| o.cause.contains("model not found") && o.ended == outage::BROUGHT_BACK));
+    assert_eq!(log.matches("outage started").count(), 2, "{log}");
+    assert_eq!(log.matches("resumed session returned").count(), 2, "{log}");
+    assert_eq!(
+        log.lines().count(),
+        8,
+        "armed, two outages and a clock-out: {log}"
+    );
+    let waits: Vec<&str> = err
+        .lines()
+        .filter_map(|l| l.split_once("next look in ").map(|(_, wait)| wait))
+        .collect();
+    assert_eq!(waits, ["20m", "40m", "60m", "60m", "20m"], "{err}");
+}
+
+#[test]
 fn a_ticked_shift_is_clocked_out_once() {
     for host in ["claude", "codex", "antigravity"] {
         compare_watchman(
@@ -220,6 +433,33 @@ fn a_ticked_shift_is_clocked_out_once() {
             ),
             &normal,
         );
+    }
+}
+
+/// The agent sent to clock a finished shift out comes back and the shift still stands, as it does
+/// while an agent holds the plugin's hooks back: the watchman ends it, and once.
+#[test]
+fn a_finished_shift_its_agent_cannot_clock_out_is_ended_by_the_watchman() {
+    let long_ago = std::time::SystemTime::now() - std::time::Duration::from_hours(2);
+    for host in ["claude", "codex", "antigravity"] {
+        let f = Fixture::new(&format!("watch-no-hook-{host}"));
+        site(&f, host, TICKED);
+        closing_records(&f);
+        for quiet in [".shift-armed", ".shift-session", "punch-list.md"] {
+            set_modified(&f.project.join(".nightshift").join(quiet), long_ago);
+        }
+        let args = ["--agent", "bash <project>/fail.sh", "--max-wakes", "3"];
+        let (_, err, code) = native_watchman(&f, &call(host, &args));
+        assert_eq!(code, 0, "{host}: {err}");
+        let log = read(&f, "shift-log.md");
+        assert!(
+            f.project.join(".nightshift/.ended").exists()
+                && !f.project.join(".nightshift/.shift-armed").exists(),
+            "{host}: the shift ended: {log}{err}"
+        );
+        assert_eq!(read(&f, "agent-calls"), "called\n", "{host}: {log}");
+        let why = read(&f, ".watch-reason");
+        assert_eq!(why.lines().next(), Some("completed"), "{host}: {log}");
     }
 }
 
@@ -420,14 +660,17 @@ fn morning_page(f: &Fixture) -> String {
         .unwrap_or_default()
 }
 
-/// A Cursor worker exits with every box ticked: its ending ends the shift only once the item's
-/// receipt and the diagram are written, and says what is missing in the shift log until then.
+/// A background worker whose agent ran no hook exits with every box ticked, as a headless Cursor
+/// always does and Codex does until its person trusts the hooks: its ending ends the shift only once
+/// the item's receipt and the diagram are written, and says what is missing in the shift log until
+/// then.
 #[test]
-fn cursor_worker_done_ends_a_ticked_shift_only_once_its_closing_records_are_there() {
-    for written in [false, true] {
-        let f = Fixture::new(&format!("worker-done-records-{written}"));
-        site(&f, "cursor", TICKED);
-        f.file(".shift-lease", "s1\ncursor\n1\nnonce1\n\n\n");
+fn worker_done_ends_a_ticked_shift_only_once_its_closing_records_are_there() {
+    let each = ["cursor", "codex"].map(|host| [(host, false), (host, true)]);
+    for (host, written) in each.into_iter().flatten() {
+        let f = Fixture::new(&format!("worker-done-records-{host}-{written}"));
+        site(&f, host, TICKED);
+        f.file(".shift-lease", &format!("s1\n{host}\n1\nnonce1\n\n\n"));
         if written {
             closing_records(&f);
         }
@@ -442,7 +685,7 @@ fn cursor_worker_done_ends_a_ticked_shift_only_once_its_closing_records_are_ther
             .env("HOME", &f.project)
             .env("NIGHTSHIFT_LEASE_NONCE", "nonce1")
             .env("NIGHTSHIFT_LEASE_GENERATION", "1")
-            .env("NIGHTSHIFT_HOST", "cursor")
+            .env("NIGHTSHIFT_HOST", host)
             .env(
                 "NIGHTSHIFT_PLUGIN_ROOT",
                 Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"),

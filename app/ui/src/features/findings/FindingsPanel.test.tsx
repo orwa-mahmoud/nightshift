@@ -53,9 +53,11 @@ describe("a project's open findings", () => {
     show();
     await userEvent.click((await card(LAMP.title)).getByRole("button", { name: "Close" }));
     const dialog = within(await screen.findByTestId("close-finding"));
-    expect(dialog.getByRole("button", { name: "Close it" })).toBeDisabled();
+    await userEvent.click(dialog.getByRole("button", { name: "Close it" }));
+    expect(await dialog.findByText("Say what fixed it.")).toBeInTheDocument();
+    expect(sent).toEqual([]);
     await userEvent.click(dialog.getByRole("radio", { name: "Not a problem" }));
-    await userEvent.type(dialog.getByRole("textbox", { name: "Why" }), "It is a candle.");
+    await userEvent.type(dialog.getByRole("textbox", { name: /Why/ }), "It is a candle.");
     await userEvent.click(dialog.getByRole("button", { name: "Close it" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/findings/25e6eff9/close", body: { as: "rejected-because", note: "It is a candle." } }]); });
     await waitFor(() => { expect(screen.queryByText(LAMP.title)).toBeNull(); });
@@ -80,7 +82,29 @@ describe("a project's open findings", () => {
     await userEvent.type(dialog.getByRole("textbox"), "abc1234");
     await userEvent.click(dialog.getByRole("button", { name: "Close all 2" }));
     await waitFor(() => { expect(sent).toEqual(["25e6eff9", "0aa1bb2c"].map((id) => ({ url: `/api/projects/p1/findings/${id}/close`, body: { as: "fixed", note: "abc1234" } }))); });
-    expect(await screen.findByText("No finding is open.")).toBeInTheDocument();
+    expect(await screen.findByText(/^No finding is open\./)).toBeInTheDocument();
+  });
+
+  it("closes only what is left when a first try stopped halfway", async () => {
+    let refuses = true;
+    stubFetch(({ url, method, body }) => {
+      if (method !== "POST") return Response.json({ findings: left });
+      if (refuses && url.includes(DOOR.id)) return Response.json({ error: "ns-refused", detail: "the log is busy" }, { status: 409 });
+      sent.push({ url, body });
+      left = left.filter((finding) => !url.includes(finding.id));
+      return Response.json({ findings: left });
+    });
+    show();
+    await card(LAMP.title);
+    for (const finding of [LAMP, DOOR]) await userEvent.click(screen.getByRole("checkbox", { name: `Choose ${finding.title}` }));
+    await userEvent.click(within(screen.getByTestId("picked")).getByRole("button", { name: "Close" }));
+    const dialog = within(await screen.findByTestId("close-finding"));
+    await userEvent.type(dialog.getByRole("textbox"), "abc1234");
+    await userEvent.click(dialog.getByRole("button", { name: "Close all 2" }));
+    expect(await dialog.findByRole("alert")).toBeInTheDocument();
+    refuses = false;
+    await userEvent.click(dialog.getByRole("button", { name: "Close all 2" }));
+    await waitFor(() => { expect(sent.map(({ url }) => url)).toEqual([LAMP.id, DOOR.id].map((id) => `/api/projects/p1/findings/${id}/close`)); });
   });
 
   it("opens the finding a link names", async () => {

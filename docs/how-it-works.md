@@ -229,10 +229,11 @@ hooks rather than with a prompt, so it holds however the request is worded and h
 conversation runs.
 
 **State.** `/nightshift:plan` runs `ns plan-enter`, which writes `.nightshift/runtime/plan-room`. The
-agent's very next tool call is a probe that binds the room to that conversation, by the same rule
-that binds a shift to its session. Only the bound conversation is fenced; every other conversation in
-the project works normally. The conversation working an armed shift cannot bind it: the probe takes
-the room back and says why, because a fenced shift could neither work nor clock out.
+command's answer names this opening, and the hook that runs after the command binds the room to the
+conversation that ran it, however the host wrapped the command. A subagent's call binds nothing. Only
+the bound conversation is fenced; every other conversation in the project works normally, and one that
+tries to enter is refused. The conversation working an armed shift cannot enter either: the command is
+refused and says why, because a fenced shift could neither work nor clock out.
 
 **Reminder and limits.** While the room binds a conversation, each message you send carries a
 planning reminder on Claude Code and Codex. The edit tools write only the plan's own folder and the
@@ -298,9 +299,9 @@ distinguish that child from another conversation, so only the child carrying the
 admitted. Once bound, unrelated conversations are free again.
 
 Native Windows runs the same core with the same lease and marker contract. It identifies the host
-ancestor through `Win32_Process`, verifies a recorded PID with its creation time, and gives the
-lease and session records an access list of their own. Task Scheduler generation is the Windows
-counterpart to launchd, cron, and systemd generation. The complete parity and the conservative
+ancestor through the system's own process list, verifies a recorded PID with its creation time, and
+gives the lease and session records an access list of their own. Task Scheduler generation is the
+Windows counterpart to launchd, cron, and systemd generation. The complete parity and the conservative
 limits around process evidence, login state, and filesystems are documented in
 [Native Windows](windows.md#native-windows).
 
@@ -323,7 +324,9 @@ acting.
 
 Codex SessionEnd stands the watchman down: closing, archiving, or an idle unload (about 30
 minutes with no client) is pause-recovery. The punch list stays; Start re-arms. A crash that
-never fires SessionEnd still revives. A fresh `.shift-pulse` or a growing rollout keeps
+never fires SessionEnd still revives. Codex cannot be started from inside its own sandbox, where Start
+launches the watchman, so the next hook, which Codex runs outside the sandbox, starts a watchman there
+in its place. A fresh `.shift-pulse` or a growing rollout keeps
 the watchman standing by. A live process that stays quiet for `idleWindowMinutes` (30 when
 that knob is absent) — stale pulse, unchanged transcript, under a second of CPU across its
 process tree, and no build, test, or browser child — is stopped and revived like a dead one.
@@ -433,9 +436,14 @@ A headless revival appends to the recorded Claude conversation, but an IDE panel
 open does not reload turns written by that external process. Close and reopen the recorded thread
 from conversation history to see the current transcript. When a recorded session ID exists, the
 watchman writes `claude --resume <session-id>` plus Cursor and VS Code deep links to
-`parking-lot.md` after the headless subprocess exits successfully—which may not be until that session
-finishes. The recovered session needs no owner monitoring: it continues against the punch list, and
-`shift-log.md` records the `resume attempt` for optional inspection.
+`shift-log.md` after the headless subprocess exits successfully—which may not be until that session
+finishes. The recovered session needs no owner monitoring: it continues against the punch list. For
+optional inspection, `shift-log.md` says when an outage started and how it ended, and
+`runtime/watchman.log` has each try.
+
+The shift log stays on the computer that ran the shift. A record that Git shares, such as a notice or the
+morning report, says `ns conversation <label>` in place of the command and the links. Run that on the
+computer that ran the shift to get them, or press **How to open the conversation** on a notice in the app.
 
 Writing in the unchanged panel takes the shift back: the message hands the shift to that conversation,
 the background session ends, and the agent starts by saying so and reading what that session left. The
@@ -470,7 +478,8 @@ ns.ps1 stop-shift --project C:\absolute\task\root
 ```
 
 Add `--shift <name>` when several shifts are present. The command writes the shift's `STOP` marker,
-stands down its verified watchman, and stops its verified agents. The gate honors the order at
+stands down its verified watchman, and stops its verified agents. A watchman that the host's sandbox
+hides from the command obeys the marker itself within 15 seconds. The gate honors the order at
 the next stop attempt and writes the shift's `.ended` marker. The deadline and punch list stay.
 Reset (`ns reset-shift`) drops runtime markers and the deadline. Purge
 deletes that project's `.nightshift/` after an exact `--confirm-path`. None of them uninstall the
@@ -484,12 +493,24 @@ Open boxes remain open, preserving the exact stopping point, and Start
 ## Receipts
 
 Nightshift leaves receipts, timestamps, cycle logs, parked decisions, and snag dispositions under
-`.nightshift/`; work-target commits live in the project's own Git history. The state folder is
+`.nightshift/`; work-target commits live in the project's own Git history. As shipped, the state folder is
 ignored by the project repository. Setup can
-optionally version it in a separate local-only Git repository. That repository is off by default;
+optionally version it in a separate local-only Git repository, a private backup that is off by default:
 Nightshift gives it no remote and never pushes it. Clock-out and Archive commit it with `git -C`,
 identity `nightshift@localhost`, and `commit.gpgsign=false` so a global signing requirement cannot
 stall a headless snapshot.
+
+A team can share the records instead, from either of two places: the project's repository, or a repository
+of the records' own inside `.nightshift/`. The second is shared once it has a remote, which you add and push
+to yourself. Both behave the same: rules and plans a pull changed wait for your yes, a shift a teammate
+started stays theirs, each shift's folder ends in a code of its own, Doctor names tracked files that should
+stay private, and `ns share` works in the repository that holds the records.
+
+A shared record names nobody's computer. A path in the workspace is written from the workspace root, any
+other path in the home folder from `~`, and a conversation as `ns conversation <label>`; its real id stays in
+`.nightshift/runtime/conversations`, which Git does not share. Records written before sharing began stay as
+they are until you say so: `ns share` and the app's Sharing section list the ones that hold a home path or an
+id, and clean the ones you name. Totals of time and tokens count a label and its id as one conversation.
 
 The gate blocks every turn that ends with work still open, and the reason it returns is the owner's `clockOutMessage`. With `clockOutReminderMode` set to `changed-only` it sends that message when something actually moved and one short line when nothing did — and anything it cannot be sure about, including a compacted conversation, counts as moved. The block never becomes optional and its reason is never empty.
 
@@ -523,11 +544,18 @@ the same project stay outside the gate. Closing the origin tab is not a clean se
 once a session is recorded. Do not arm the Claude or Codex watchman from a Cursor session.
 Add the public GitHub repo as a Cursor marketplace source
 (`.cursor-plugin/marketplace.json` at the repo root, same role as the Claude
-marketplace file). The Cursor CLI (`agent`), including
-print mode (`agent -p`), runs the hooks shipped with an installed plugin. When every box is
-ticked and no record the clock-out gate asks for is missing, a stop-work order is present, or the
-deadline has passed, and the bound session is gone or idle, the Cursor watchman runs the same
-ending as the stop hook and does not wait on a headless turn to fire it. A project
+marketplace file). The Cursor CLI (`agent`) runs the hooks shipped with an installed plugin. Its
+print mode (`agent -p`) runs the tool and session-end hooks, and neither the stop hook nor the
+prompt hook: the guards, the pulse and the receipts' notices work there, and nothing holds a turn
+that ends with open boxes. A shift with every box ticked and no record the clock-out gate asks for
+missing is clocked out as the session ends. The Cursor watchman covers the rest: it revives a shift
+whose turn ended early, and when every box is ticked and no such record is missing, a stop-work order
+is present, or the deadline has passed, and the bound session is gone or idle, it runs the same
+ending as the stop hook. A conversation held
+over Cursor's Agent Client Protocol server (`agent acp`), as the app's chats are, runs no hook at
+all and loads no plugin. The app tells such a chat where the skills of the Nightshift copy installed in
+Cursor are, and the chat reads the one it is asked to use. A plan room opened from it holds back no
+command: the chat plans because the skill says so. A project
 `.cursor/hooks.json` is a separate source and is not required. One that points at
 Nightshift's own hook scripts runs those hooks a second time, so Setup does not write
 that file. Remove it while the plugin is installed; Doctor names the file.
@@ -569,7 +597,10 @@ Nightshift resolves two locations and persists both decisions:
   stored in `.nightshift/runtime/work-target` and the mode in `.nightshift/runtime/work-mode` (`repository` when that file is absent). A plugin or
   marketplace manifest may sit at a repository work-target root or under `plugins/<name>/`.
 
-State resolution never searches parent or sibling folders. Work-target resolution accepts the
+The records folder is `.nightshift/` in the workspace unless [another one was
+chosen](setup.md#keep-the-records-in-another-folder). Your own project list is asked first, then the
+project's `.nightshift-link`, then `.nightshift/`. A choice that leads nowhere is an error with its reason,
+never a step to the next one. State resolution never searches parent or sibling folders. Work-target resolution accepts the
 opened repository or exactly one immediate, non-hidden child repository. A symlinked child is not treated as a nested checkout. Several candidates require an
 explicit choice.
 
@@ -584,7 +615,8 @@ repo/                  ← state workspace and work target
 ```
 
 Setup may create an optional local receipts repository inside `.nightshift/`; it never adds a
-remote.
+remote. Give that repository a remote yourself and its records are [shared with your
+team](setup.md#share-the-records-from-a-repository-of-their-own).
 
 ### Parent with one repository (supported)
 
@@ -661,6 +693,22 @@ documentation writing, and research-synthesis entries inherit that contract. Ent
 repository are skipped in a plain folder; [Shift modes](shift-modes.md#tools-and-workspaces) lists
 them.
 
+### Records folder of another name or place
+
+The same project with its records outside it, in a folder of your choice:
+
+```text
+shop/                  ← state workspace and work target
+├── .git/
+└── .nightshift-link   ← one line: ../records/shop
+records/
+└── shop/              ← the shifts and records
+```
+
+`ns records-folder` [moves them there](setup.md#keep-the-records-in-another-folder). A link Git tracks holds a
+relative path that counts from the main checkout, so each clone and each worktree of it finds the same
+folder.
+
 ### Linked task root (explicit opt-in)
 
 If the host task and state workspace must be different folders, create one explicit link:
@@ -675,9 +723,9 @@ Native Windows runs the same verb: `ns.ps1 link-workspace` with `--host-root` an
 
 The task root receives a machine-local `.nightshift-link`, excluded through Git's local
 `info/exclude` when applicable. This file is a trust boundary: it must be a regular file—not a
-symlink—with exactly one absolute path to an existing directory that already owns `.nightshift/`.
-Blank extra lines, relative paths, missing targets, symlinks, and targets without `.nightshift/`
-fail closed.
+symlink—with exactly one path, absolute or from the folder the link is in, to an existing workspace or records
+folder. Blank extra lines, missing targets, symlinks, and targets that hold no records fail closed, and a
+link that came through Git and leads outside the project waits until you accept it.
 
 The linked workspace becomes authoritative for every state read and write; no state is copied.
 The link does not choose the code repository—that remains the linked workspace's persisted

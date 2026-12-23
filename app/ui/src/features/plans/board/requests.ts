@@ -25,6 +25,12 @@ export const stagesOf = (board: BoardDetail, proposal: Proposal): readonly Propo
 
 export const responsesTo = (proposal: Proposal, revision: number): ProposalResponse[] => proposal.responses.filter((response) => response.revision === revision);
 
+/** Each participant's latest answer to the proposal's latest revision. */
+export const latestAnswers = (proposal: Proposal): ProposalResponse[] => {
+  const latest = latestRevision(proposal);
+  return latest === null ? [] : [...new Map(responsesTo(proposal, latest.number).map((response) => [response.participant, response])).values()];
+};
+
 /** Whether the answers to a revision part ways: one holds it as it stands and another does not, or anyone does not. */
 export const disagrees = (responses: readonly ProposalResponse[]): boolean => responses.some((response) => response.agrees === false);
 

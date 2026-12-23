@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use nightshift_infra::decisions::{parking_add, StoreError};
 use nightshift_infra::shift_page::parking_entries;
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
 
 const USAGE: &str = include_str!("../../usage/park-needs.txt");
 
@@ -27,28 +27,22 @@ fn entry(category: &str, title: &str) -> String {
 
 /// `ns park-needs --project DIR`.
 pub fn run(args: &[String]) -> u8 {
-    let project = match parse(args) {
-        Ok(project) => project,
+    let (project, shift) = match parse(args) {
+        Ok(asked) => asked,
         Err(code) => return code,
     };
     let workspace = match workspace(&project) {
         Ok(workspace) => workspace,
         Err(code) => return code,
     };
-    if !workspace
-        .join(nightshift_domain::layout::STATE_FOLDER)
-        .is_dir()
-    {
-        eprintln!(
-            "park-needs: no .nightshift/ at {} — run setup first",
-            workspace.display()
-        );
+    if !records_folder(&workspace).is_dir() {
+        eprintln!("park-needs: {} — run setup first", no_records(&workspace));
         return 2;
     }
-    let site = match Site::open(&workspace, super::named_shift()) {
+    let site = match Site::choose(&workspace, shift) {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("park-needs: the layout table cannot be read: {e}");
+            eprintln!("park-needs: {e}");
             return 2;
         }
     };
@@ -77,18 +71,22 @@ pub fn run(args: &[String]) -> u8 {
     0
 }
 
-/// The project the arguments name; the exit status when they ask for the usage or are not ones
-/// the verb takes.
-fn parse(args: &[String]) -> Result<PathBuf, u8> {
-    let mut project = super::default_project();
+/// The project and the shift the arguments name; the exit status when they ask for the usage or are
+/// not ones the verb takes.
+fn parse(args: &[String]) -> Result<(PathBuf, Option<String>), u8> {
+    let (mut project, mut shift) = (super::default_project(), None);
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--project" => {
+            flag @ ("--project" | "--shift") => {
                 let Some(v) = args.get(i + 1) else {
                     return Err(usage());
                 };
-                project = v.into();
+                if flag == "--shift" {
+                    shift = Some(v.clone());
+                } else {
+                    project = v.into();
+                }
                 i += 2;
             }
             "-h" | "--help" => return Err(usage()),
@@ -98,7 +96,7 @@ fn parse(args: &[String]) -> Result<PathBuf, u8> {
             }
         }
     }
-    Ok(project)
+    Ok((project, shift))
 }
 
 /// The workspace of `project`: the folder itself, or the one its link names.
@@ -107,11 +105,8 @@ fn workspace(project: &Path) -> Result<PathBuf, u8> {
         eprintln!("park-needs: cannot cd to {}", project.display());
         return Err(1);
     };
-    if fs::symlink_metadata(host.join(nightshift_domain::layout::LINK_FILE)).is_err() {
-        return Ok(host);
-    }
-    workspace_root(&host).map_err(|_| {
-        eprintln!("park-needs: invalid .nightshift-link — Nightshift will not guess a workspace");
+    workspace_root(&host).map_err(|e| {
+        eprintln!("park-needs: {e}");
         1
     })
 }

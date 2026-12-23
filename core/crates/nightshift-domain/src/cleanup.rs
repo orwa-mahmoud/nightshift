@@ -2,6 +2,8 @@
 //! release holds, and never anything else. Every decision is made from facts read on disk just
 //! before it, never from a file's age alone, and every skip says why.
 
+use std::fmt;
+
 use crate::lifecycle::Release;
 
 /// Where a shift stands, for its leftovers.
@@ -51,20 +53,99 @@ pub struct Facts {
 }
 
 /// Why a leftover may go, or why it stays.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Verdict {
-    Take(&'static str),
-    Skip(String),
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Why {
+    ShiftFinished,
+    ShiftFiled,
+    HolderExited,
+    NoInstall,
+    NoWatchman,
+    ShiftResumable,
+    ShiftWorking,
+    Linked,
+    Excluded,
+    /// Only its producer or the owner removes it.
+    NotCleaners,
+    HolderRuns,
+    /// Nothing names what holds it.
+    HolderUnknown,
+    InstallOpen,
+    WatchmanRuns,
+    /// It is younger than the days the owner's settings keep disposable files for.
+    Young(u64),
 }
 
-fn run_stands(standing: Standing) -> Result<&'static str, String> {
-    match standing {
-        Standing::Finished => Ok("its shift finished"),
-        Standing::Filed => Ok("its shift is filed"),
-        Standing::Resumable => {
-            Err("its shift stopped with work open and can be resumed".to_owned())
+impl Why {
+    /// The name a page words it by.
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::ShiftFinished => "shiftFinished",
+            Self::ShiftFiled => "shiftFiled",
+            Self::HolderExited => "holderExited",
+            Self::NoInstall => "noInstall",
+            Self::NoWatchman => "noWatchman",
+            Self::ShiftResumable => "shiftResumable",
+            Self::ShiftWorking => "shiftWorking",
+            Self::Linked => "linked",
+            Self::Excluded => "excluded",
+            Self::NotCleaners => "notCleaners",
+            Self::HolderRuns => "holderRuns",
+            Self::HolderUnknown => "holderUnknown",
+            Self::InstallOpen => "installOpen",
+            Self::WatchmanRuns => "watchmanRuns",
+            Self::Young(_) => "young",
         }
-        Standing::Working => Err("its shift is working".to_owned()),
+    }
+
+    /// The days the owner's settings keep it for, when they are why it stays.
+    #[must_use]
+    pub fn keep_days(self) -> Option<u64> {
+        match self {
+            Self::Young(days) => Some(days),
+            _ => None,
+        }
+    }
+}
+
+impl fmt::Display for Why {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let said = match self {
+            Self::ShiftFinished => "its shift finished",
+            Self::ShiftFiled => "its shift is filed",
+            Self::HolderExited => "its holder exited",
+            Self::NoInstall => "no provisioning transaction is open",
+            Self::NoWatchman => "no watchman runs",
+            Self::ShiftResumable => "its shift stopped with work open and can be resumed",
+            Self::ShiftWorking => "its shift is working",
+            Self::Linked => "it is a link, which Cleaner never follows",
+            Self::Excluded => "your settings exclude it",
+            Self::NotCleaners => "only its producer or you remove it",
+            Self::HolderRuns => "the process holding it still runs",
+            Self::HolderUnknown => "no holder it can name: it is not a lock Cleaner recognises",
+            Self::InstallOpen => "a provisioning transaction is still open",
+            Self::WatchmanRuns => "the watchman still runs",
+            Self::Young(days) => {
+                return write!(f, "your settings keep disposable files for {days} days");
+            }
+        };
+        f.write_str(said)
+    }
+}
+
+/// Whether a leftover may go, and why.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    Take(Why),
+    Skip(Why),
+}
+
+fn run_stands(standing: Standing) -> Result<Why, Why> {
+    match standing {
+        Standing::Finished => Ok(Why::ShiftFinished),
+        Standing::Filed => Ok(Why::ShiftFiled),
+        Standing::Resumable => Err(Why::ShiftResumable),
+        Standing::Working => Err(Why::ShiftWorking),
     }
 }
 
@@ -72,34 +153,27 @@ fn run_stands(standing: Standing) -> Result<&'static str, String> {
 #[must_use]
 pub fn judge(f: &Facts) -> Verdict {
     match f.guard {
-        Guard::Linked => {
-            return Verdict::Skip("it is a link, which Cleaner never follows".to_owned())
-        }
-        Guard::Excluded => return Verdict::Skip("your settings exclude it".to_owned()),
+        Guard::Linked => return Verdict::Skip(Why::Linked),
+        Guard::Excluded => return Verdict::Skip(Why::Excluded),
         Guard::None => {}
     }
     let why = match f.release {
-        Release::Kept => Err("only its producer or you remove it".to_owned()),
+        Release::Kept => Err(Why::NotCleaners),
         Release::ShiftEnded => run_stands(f.standing),
         // A lock is taken only when its holder is gone and nothing could come back for it.
         Release::HolderExited => match f.holder_alive {
-            Some(true) => Err("the process holding it still runs".to_owned()),
-            None => Err("no holder it can name: it is not a lock Cleaner recognises".to_owned()),
-            Some(false) => run_stands(f.standing).map(|_| "its holder exited"),
+            Some(true) => Err(Why::HolderRuns),
+            None => Err(Why::HolderUnknown),
+            Some(false) => run_stands(f.standing).map(|_| Why::HolderExited),
         },
-        Release::ProvisionSettled if f.provision_open => {
-            Err("a provisioning transaction is still open".to_owned())
-        }
-        Release::ProvisionSettled => Ok("no provisioning transaction is open"),
-        Release::WatchmanGone if f.watchman_runs => Err("the watchman still runs".to_owned()),
-        Release::WatchmanGone => Ok("no watchman runs"),
+        Release::ProvisionSettled if f.provision_open => Err(Why::InstallOpen),
+        Release::ProvisionSettled => Ok(Why::NoInstall),
+        Release::WatchmanGone if f.watchman_runs => Err(Why::WatchmanRuns),
+        Release::WatchmanGone => Ok(Why::NoWatchman),
     };
     match why {
         Err(skip) => Verdict::Skip(skip),
-        Ok(_) if f.age_days < f.keep_days => Verdict::Skip(format!(
-            "your settings keep disposable files for {} days",
-            f.keep_days
-        )),
+        Ok(_) if f.age_days < f.keep_days => Verdict::Skip(Why::Young(f.keep_days)),
         Ok(take) => Verdict::Take(take),
     }
 }
@@ -142,7 +216,7 @@ mod tests {
         };
         assert_eq!(
             judge(&lock(Some(false), Standing::Finished)),
-            Verdict::Take("its holder exited")
+            Verdict::Take(Why::HolderExited)
         );
         assert!(matches!(
             judge(&lock(Some(true), Standing::Finished)),
@@ -168,7 +242,7 @@ mod tests {
             guard: Guard::Linked,
             ..facts(Release::ShiftEnded, Standing::Finished)
         };
-        assert!(matches!(judge(&linked), Verdict::Skip(s) if s.contains("link")));
+        assert_eq!(judge(&linked), Verdict::Skip(Why::Linked));
         let excluded = Facts {
             guard: Guard::Excluded,
             ..facts(Release::ShiftEnded, Standing::Finished)
@@ -179,7 +253,7 @@ mod tests {
             keep_days: 7,
             ..facts(Release::ShiftEnded, Standing::Finished)
         };
-        assert!(matches!(judge(&young), Verdict::Skip(s) if s.contains("7 days")));
+        assert_eq!(judge(&young), Verdict::Skip(Why::Young(7)));
         // However old, scratch of a working shift stays.
         let old = Facts {
             age_days: 10_000,
@@ -195,7 +269,7 @@ mod tests {
             ..facts(Release::WatchmanGone, Standing::Working)
         };
         assert!(matches!(judge(&tick(true)), Verdict::Skip(_)));
-        assert_eq!(judge(&tick(false)), Verdict::Take("no watchman runs"));
+        assert_eq!(judge(&tick(false)), Verdict::Take(Why::NoWatchman));
         let open = Facts {
             provision_open: true,
             ..facts(Release::ProvisionSettled, Standing::Finished)

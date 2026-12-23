@@ -117,6 +117,19 @@ export interface FloorState {
 /** The floor whose coordinator is gone, as the app finds it although no moment says so: its desk is empty. */
 export const withoutCoordinator = (state: FloorState): FloorState => ({ ...state, workers: state.workers.filter((worker) => worker.id !== COORDINATOR) });
 
+/** The floor of a shift that is over although no moment says so, as when its last items were closed by hand: they are done, and nobody is at work. */
+export const finishedFloor = (state: FloorState, items: readonly ShiftItem[]): FloorState => {
+  const ticked = new Set(items.filter((item) => item.state === ITEM_STATES.ticked).map(({ id }) => id));
+  return {
+    ...state,
+    stations: state.stations.map((station) => (ticked.has(station.itemId) ? { ...station, state: STATION_STATES.done, failed: false, left: null, waitingOn: [] } : station)),
+    workers: [],
+    paused: false,
+    pause: null,
+    ended: true,
+  };
+};
+
 /** The key its words go by: a Builder with a number makes that candidate. */
 export const roleKey = (role: WorkerRole, number: number | null): WorkerRole | "candidate" => (role === AGENT_ROLES.builder && number !== null ? "candidate" : role);
 

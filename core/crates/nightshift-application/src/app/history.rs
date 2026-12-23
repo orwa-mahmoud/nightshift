@@ -5,23 +5,28 @@
 use std::collections::HashSet;
 use std::path::Path;
 
+use nightshift_domain::archive::is_known_id;
 use nightshift_domain::delivery::{self, Coverage, Delivery};
 use nightshift_domain::history_index::{self, FiledShift};
 use nightshift_domain::layout::{
-    HISTORY_DELIVERY_FOLDER, HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER, LEGACY_HISTORY_HEADING,
-    LEGACY_HISTORY_INDEX_FILE, STATE_FOLDER,
+    LayoutTable, HISTORY_DELIVERY_FOLDER, HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER,
+    LEGACY_HISTORY_HEADING, LEGACY_HISTORY_INDEX_FILE, SEGMENTS_FILE,
 };
-use nightshift_domain::naming::slug;
+use nightshift_domain::naming::{keys, short_name};
 use nightshift_domain::session_spend;
+use nightshift_domain::shift_records::{punch_title, segments, Tokens};
 use nightshift_domain::usage_rollup::{self, Filter, Overview, Place, Placed};
 use nightshift_infra::plan_record;
 
+use nightshift_infra::gate_usage;
 use nightshift_infra::shift_folder::CLAIM;
+use nightshift_infra::site::Site;
+use nightshift_infra::workspace::records_folder;
 
 use super::projects::{self, State, Summary};
 use super::records::{
-    archive_folder, file_names, filed_shifts, folder_names, has_extension, head, in_folder, layout,
-    shared, Filed, RecordError,
+    agents_of, archive_root, file_names, filed_shifts, folder_names, has_extension, head,
+    in_folder, layout, shared, Filed, RecordError,
 };
 use super::timeline::is_receipt;
 
@@ -67,9 +72,9 @@ fn kept<T: Default>(what: &str, read: Result<T, RecordError>) -> T {
     })
 }
 
-/// The person who last started the shift whose folder is `dir`, by the Git user name its record
-/// keeps; `None` when no name was recorded.
-fn started_by(table: &nightshift_domain::layout::LayoutTable, dir: &Path) -> Option<String> {
+/// The person who last started the shift whose folder is `dir`, as its record names them, on
+/// whichever computer; `None` when no name was recorded.
+pub(super) fn started_by(table: &LayoutTable, dir: &Path) -> Option<String> {
     let record = kept(
         "a shift's record",
         in_folder(table, dir, "shift-plan-record").map(Some),
@@ -77,8 +82,8 @@ fn started_by(table: &nightshift_domain::layout::LayoutTable, dir: &Path) -> Opt
     plan_record::lines(&record)
         .into_iter()
         .rev()
-        .find(|(action, name, _)| action == "started" && name != "unknown")
-        .map(|(_, name, _)| name)
+        .find(|line| line.action == "started" && line.who.person != plan_record::UNKNOWN)
+        .map(|line| line.who.person)
 }
 
 /// The session lines of the receipt file `name`: its ledger once the shift keeps one, which the
@@ -96,7 +101,7 @@ pub(super) fn receipt_lines(receipts: &Path, ledgers: &Path, name: &str) -> Vec<
 }
 
 /// A shift's session lines, every item's.
-fn session_lines(table: &nightshift_domain::layout::LayoutTable, dir: &Path) -> Vec<String> {
+fn session_lines(table: &LayoutTable, dir: &Path) -> Vec<String> {
     let read = || -> Result<Vec<String>, RecordError> {
         let receipts = in_folder(table, dir, "receipts")?;
         let ledgers = in_folder(table, dir, "item-sessions")?;
@@ -110,42 +115,76 @@ fn session_lines(table: &nightshift_domain::layout::LayoutTable, dir: &Path) -> 
     kept(&format!("the sessions of {}", dir.display()), read())
 }
 
+/// All that the shift in `dir` and its agents spent, on its items and beside them.
+fn spent(table: &LayoutTable, dir: &Path) -> Tokens {
+    let own = |folder: &Path| {
+        let usage = in_folder(table, folder, "usage");
+        let read = usage.and_then(|usage| head(&usage.join(SEGMENTS_FILE)));
+        segments(kept("a shift's usage", read).as_deref()).0
+    };
+    kept("a shift's agents", agents_of(dir))
+        .iter()
+        .fold(own(dir), |all, (_, _, agent)| all.plus(own(agent)))
+}
+
+/// The lines of what the live shift `name` and its agents have in hand.
+fn lines_in_hand(project: &Path, name: &str) -> Vec<String> {
+    match Site::open(project, Some(name.to_owned())) {
+        Ok(site) => gate_usage::all_in_hand(&site)
+            .into_iter()
+            .map(|own| own.line)
+            .collect(),
+        Err(e) => {
+            eprintln!("ns ui: what the shift {name} has in hand could not be read: {e:?}");
+            Vec::new()
+        }
+    }
+}
+
 fn sessions_of(project: &Summary) -> Vec<Placed> {
     let path = Path::new(&project.path);
     let read = || -> Result<Vec<Placed>, RecordError> {
         let table = layout()?;
-        let root = path.join(STATE_FOLDER);
+        let root = records_folder(path);
         let shifts = shared(&table, "shifts")?;
-        let mut dirs: Vec<(String, std::path::PathBuf, bool)> = folder_names(&root.join(&shifts))?
-            .into_iter()
-            .map(|n| (n.clone(), root.join(&shifts).join(n), false))
-            .collect();
+        let mut dirs: Vec<(String, String, std::path::PathBuf, bool)> =
+            folder_names(&root.join(&shifts))?
+                .into_iter()
+                .map(|n| (n.clone(), n.clone(), root.join(&shifts).join(n), false))
+                .collect();
         for filed in kept("the archive", filed_shifts(&table, path)) {
             let name = kept("a filed shift's name", filed.live_name(&table).map(Some))
                 .unwrap_or_else(|| filed.name.clone());
-            dirs.push((name, filed.dir, true));
+            dirs.push((name, filed.id(), filed.dir, true));
         }
         let mut out = Vec::new();
         // A shift part of which is filed already has the same sessions in both places.
         let mut counted = HashSet::new();
-        for (name, dir, filed) in dirs {
+        for (name, id, dir, filed) in dirs {
             let teammate = started_by(&table, &dir);
             let at = Place {
                 project_id: project.id.clone(),
                 project_name: project.name.clone(),
                 shift: name,
+                shift_id: id,
+                shift_title: punch_title(punch_list(&table, &dir).as_deref()),
                 filed,
                 teammate,
             };
             let mut lines = session_lines(&table, &dir);
+            if !filed {
+                lines.extend(lines_in_hand(path, &at.shift));
+            }
+            let found = lines.len();
             lines.retain(|line| !counted.contains(&(at.shift.clone(), line.clone())));
+            let is_whole = lines.len() == found;
             counted.extend(lines.iter().map(|line| (at.shift.clone(), line.clone())));
             let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
-            out.extend(
-                session_spend::dedupe(&refs)
-                    .iter()
-                    .map(|s| usage_rollup::place(s, &at)),
-            );
+            let mut sessions = session_spend::dedupe(&refs);
+            if is_whole {
+                sessions.extend(session_spend::beside_items(spent(&table, &dir), &sessions));
+            }
+            out.extend(sessions.iter().map(|s| usage_rollup::place(s, &at)));
         }
         Ok(out)
     };
@@ -199,14 +238,35 @@ fn kept_shifts(project: &Path) -> Vec<Kept> {
 
 /// The index `entries`, each with the filed shift whose records it is about, which no two share: the
 /// one with its identity, since a folder may have been renamed since, else one in its folder that no
-/// identity tells apart from it, the one named as its title first. Several shifts may share a folder.
+/// identity tells apart from it, the one named as its title first, else the one its evidence is
+/// in. An entry may open with the shift's identity in place of its folder. Several shifts may share
+/// a folder.
 fn entries_of(entries: Vec<FiledShift>, shifts: &[Kept]) -> Vec<Entry> {
-    let same_id = |e: &FiledShift, (_, id): &Kept| id.is_some() && *id == e.shift_id;
-    let same_folder = |e: &FiledShift, (filed, id): &Kept| {
-        filed.archive == e.folder && (id.is_none() || e.shift_id.is_none())
+    let same_id = |e: &FiledShift, (_, id): &Kept| {
+        id.as_deref().is_some_and(|id| {
+            is_known_id(id) && (e.shift_id.as_deref() == Some(id) || e.folder == id)
+        })
     };
-    let same_name = |e: &FiledShift, of: &Kept| same_folder(e, of) && of.0.name == slug(&e.title);
-    let ways: [Same; 3] = [&same_id, &same_name, &same_folder];
+    let told_apart = |e: &FiledShift, id: &Option<String>| {
+        id.as_deref().is_some_and(is_known_id) && e.shift_id.as_deref().is_some_and(is_known_id)
+    };
+    let same_folder =
+        |e: &FiledShift, (filed, id): &Kept| filed.archive == e.folder && !told_apart(e, id);
+    let same_evidence = |e: &FiledShift, (filed, id): &Kept| {
+        !told_apart(e, id)
+            && e.field("evidence").is_some_and(|named| {
+                named
+                    .split(['/', ' ', '(', ')', '[', ']', '{', '}', ',', ';', '`'])
+                    .any(|part| part == filed.archive)
+            })
+    };
+    // Earlier releases cut a long title inside a word, and kept its English letters alone.
+    let named_after = |name: &str, title: &str| {
+        name == short_name(title) || keys(title).iter().any(|key| key == name)
+    };
+    let same_name =
+        |e: &FiledShift, of: &Kept| same_folder(e, of) && named_after(&of.0.name, &e.title);
+    let ways: [Same; 4] = [&same_id, &same_name, &same_folder, &same_evidence];
     let mut own: Vec<Option<usize>> = vec![None; entries.len()];
     for same in ways {
         for (at, entry) in entries.iter().enumerate() {
@@ -226,11 +286,18 @@ fn entries_of(entries: Vec<FiledShift>, shifts: &[Kept]) -> Vec<Entry> {
         .collect()
 }
 
+/// The list of the shift whose folder is `dir`; `None` without one.
+fn punch_list(table: &LayoutTable, dir: &Path) -> Option<String> {
+    kept(
+        "a shift's punch list",
+        in_folder(table, dir, "punch-list").and_then(|list| head(&list)),
+    )
+}
+
 /// The items the filed shift's own list has ticked, each `(id, label)`; `None` without a list.
 fn completed(filed: &Filed) -> Option<Vec<(String, String)>> {
-    let list = layout().and_then(|table| head(&in_folder(&table, &filed.dir, "punch-list")?));
-    let text = kept("a filed punch list", list)?;
-    Some(delivery::completed(&text))
+    let table = kept("the layout table", layout().map(Some))?;
+    Some(delivery::completed(&punch_list(&table, &filed.dir)?))
 }
 
 /// The delivery summaries the archive keeps, the newest folder first.
@@ -286,8 +353,7 @@ pub fn of(id: &str) -> Result<Option<(Summary, History)>, String> {
         return Ok(Some((project, empty)));
     }
     let archive = layout()
-        .and_then(|t| archive_folder(&t, Path::new(&project.path)))
-        .map(|a| Path::new(&project.path).join(STATE_FOLDER).join(a))
+        .and_then(|t| archive_root(&t, Path::new(&project.path)))
         .map_err(|e| format!("{e:?}"))?;
     let index = index_text(&archive);
     let index_path = index
@@ -324,4 +390,42 @@ pub fn overview(filter: &Filter) -> Result<Overview, String> {
         .flat_map(sessions_of)
         .collect();
     Ok(usage_rollup::roll_up_filtered(&sessions, filter))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn filed(folder: &str, id: &str) -> Kept {
+        let filed = Filed {
+            archive: folder.to_owned(),
+            name: folder.to_owned(),
+            dir: folder.into(),
+        };
+        (filed, Some(id.to_owned()))
+    }
+
+    #[test]
+    fn an_entry_finds_its_shift_by_an_identity_in_its_heading_or_by_its_evidence() {
+        let shifts = [
+            filed("2026-09-24", "unknown"),
+            filed("2026-11-28-one-source-shift-3", "7fabbeb59bec2c7e"),
+            filed("2026-11-28-one-source", "94a35aebf4fd908b"),
+        ];
+        let (entries, _) = history_index::parse(
+            "# Archived shifts\n\n## 7fabbeb59bec2c7e — One source (0.42.0)\n\nhost: claude\n\n## unavailable — Clock-out integrity (0.23.0)\n\nhost: claude\nevidence: archive/2026-09-24/{punch-list.md, receipts/}\n\n## 2026-11-28-gone — Another one\n\nhost: claude · shift 0000000000000000\nevidence: 2026-11-28-one-source/\n",
+        );
+        let records: Vec<_> = entries_of(entries, &shifts)
+            .into_iter()
+            .map(|e| e.records)
+            .collect();
+        assert_eq!(
+            records,
+            [
+                Some(shifts[1].0.id()),
+                Some(shifts[0].0.id()),
+                None::<String>
+            ]
+        );
+    }
 }

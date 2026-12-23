@@ -1,4 +1,5 @@
 import type { AgentInfo } from "@contracts/agents";
+import type { CharacterSeat } from "@contracts/characters";
 import type { ChangeSessionRequest, ChatSessionSummary } from "@contracts/chat";
 import type { ShiftSummary } from "@contracts/shifts";
 import { chatHost } from "@shared/agents/use-agents";
@@ -40,10 +41,20 @@ export const nextChosen = (chosen: Chosen, update: ChangeSessionRequest): Chosen
   return { ...chosen, ...(update.model === undefined ? {} : { model: update.model }), ...(update.effort === undefined ? {} : { effort: update.effort }) };
 };
 
-/** The connection a switch lands on: the new agent's default, the connection asked for, or the one the conversation has. */
+/** The change that moves a conversation onto a seat: to another agent, every part of the seat; on the same agent, only the parts that differ. */
+export const seatChangeOf = (session: Pick<ChatSessionSummary, "host" | "connection" | "model" | "effort">, seat: CharacterSeat): ChangeSessionRequest => {
+  if (seat.host !== session.host) return { host: seat.host, connection: seat.connection, model: seat.model, effort: seat.effort };
+  return {
+    ...(seat.connection === session.connection ? {} : { connection: seat.connection }),
+    ...(seat.model === session.model ? {} : { model: seat.model }),
+    ...(seat.effort === session.effort ? {} : { effort: seat.effort }),
+  };
+};
+
+/** The connection a switch lands on: the connection asked for, the new agent's default, or the one the conversation has. */
 export const destinationConnection = (update: ChangeSessionRequest, session: ChatSessionSummary | null): string | null => {
-  if (update.host !== undefined) return null;
   if (update.connection !== undefined) return update.connection;
+  if (update.host !== undefined) return null;
   return session?.connection ?? null;
 };
 

@@ -2,7 +2,7 @@
   "table": "Schedules",
   "onlyWhileOpen": "Schedules run only while this app is running. A time that passes while it is closed is recorded as missed.",
   "problems": "These schedule files could not be read:",
-  "empty": "No schedules yet.",
+  "empty": "No schedules yet. A schedule gives an agent a prompt, or starts a plan, at the times you choose.",
   "add": "Add a schedule",
   "columns": {
     "name": "Schedule",
@@ -22,6 +22,13 @@
     "weekly": "Weekly",
     "monthly": "Monthly",
     "once": "Once"
+  },
+  "when": {
+    "every": "Every {{span}}",
+    "daily": "Daily at {{time}}",
+    "weekly": "Weekly on {{days}} at {{time}}",
+    "monthly": "Monthly on day {{day}} at {{time}}",
+    "once": "Once, {{date}} at {{time}}"
   },
   "state": {
     "running": "Running",
@@ -48,7 +55,7 @@
     "took": "Took",
     "tokens": "Tokens",
     "link": "Opened",
-    "session": "Conversation {{id}}",
+    "session": "Conversation",
     "shift": "Shift {{id}}",
     "unfinished": "Still running"
   },
@@ -98,16 +105,50 @@
     "more": "More options",
     "less": "Fewer options",
     "skill": "Skill",
+    "skillHint": "A skill the agent has itself is not listed. Name it in the prompt.",
+    "skillsNone": "Your library has no skills yet.",
+    "openSkills": "Add one on the Characters page",
+    "skillsUnread": "Your skills could not be read. Try again in a moment.",
+    "skillOther": "{{skill}} is not in your library. The agent follows it if it has a skill of that name itself.",
+    "timezoneOwn": "Left empty, it follows this computer's own time zone: {{zone}}.",
+    "timezoneGone": "{{zone}} is not a time zone the app knows, so the schedule cannot run. Pick another.",
+    "monthdayShort": "In a shorter month it runs on the last day.",
+    "plansNone": "This project has no plan waiting to start.",
+    "openPlans": "Write a plan",
+    "plansUnread": "This project's plans could not be read.",
+    "planGone": "{{plan}} is no longer waiting, so it cannot be started. Pick another plan.",
+    "planOnce": "A plan is worked once. After that, this schedule has nothing left to start.",
+    "projectsUnread": "Your projects could not be read, so a schedule can only belong to you for now.",
+    "contextHint": "What the agent should know besides the prompt. It is given each time.",
+    "limitHint": "The run is stopped once this much time has passed. Left empty, it has no limit.",
+    "leave": {
+      "title": "Close without saving?",
+      "body": "What you wrote for the agent will be lost.",
+      "action": "Close without saving"
+    },
+    "problems": {
+      "name": "Give the schedule a name.",
+      "nameLong": "Use at most {{max}} characters.",
+      "every": "Enter a whole number, 1 or more.",
+      "time": "Enter the time it starts.",
+      "weekdays": "Pick at least one day.",
+      "monthday": "Enter a day from 1 to {{max}}.",
+      "date": "Pick the day it runs.",
+      "datePast": "This time has passed. Pick a later day or time.",
+      "prompt": "Write what the agent should do.",
+      "heading": "No line may be just \"## Prompt\" or \"## Context\". Change that line.",
+      "plan": "Pick the plan to start.",
+      "planProject": "Pick a project, then the plan to start.",
+      "limit": "Enter a whole number of minutes, 1 or more, or leave it empty."
+    },
     "context": "Context",
     "host": "Agent",
     "hostDefault": "Left empty, it runs on the schedule default: {{seat}}.",
-    "hostDefaultInstalled": "Left empty, it runs on the first installed agent that can. Set a schedule default on the Agents page to choose.",
+    "hostDefaultInstalled": "Left empty, it runs on the first installed agent that can. To choose one for every schedule, open Settings and go to Schedules.",
     "hostNoChat": "{{agent}} holds no conversation with the app, so it cannot run a prompt. Choose another agent.",
     "hostNoWorker": "{{agent}} cannot work a plan unattended. Choose an agent that can.",
     "model": "Model",
     "effort": "Effort",
-    "effortNone": "{{agent}} takes no effort here: it runs each model at its own level, so leave this empty.",
-    "effortInModel": "{{agent}} carries the effort in the model's id, so an effort needs a model.",
     "overlap": "If it is still running",
     "overlapSkip": "Skip the new run",
     "overlapQueue": "Run it after",
@@ -124,7 +165,8 @@
     },
     "changeTitle": "Change {{name}}",
     "saveChanges": "Save the changes",
-    "whereStays": "A schedule stays where it belongs. To move it, add it there and remove this one."
+    "whereStays": "A schedule stays where it belongs. To move it, add it there and remove this one.",
+    "hostOfPlan": "Left empty, it runs on the plan's own Coordinator, else on the schedule default."
   },
   "weekdays": {
     "sun": "Sun",
@@ -147,5 +189,6 @@
     "all": "All runs",
     "empty": "No schedule has run yet.",
     "unread": "The runs of these schedules could not be read: {{names}}"
-  }
+  },
+  "planAgent": "The plan's Coordinator"
 }

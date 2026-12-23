@@ -158,7 +158,8 @@ pub fn session_line(site: &Site, n: usize) -> String {
         .to_owned()
 }
 
-/// The host the session runs on: the record's fifth line, else the lease's, else Claude Code.
+/// The host the session runs on: the record's fifth line, else the lease's, else the one a worker of
+/// the shift was launched on, else Claude Code.
 #[must_use]
 pub fn session_host(site: &Site) -> String {
     let h: String = session_line(site, 5)
@@ -171,14 +172,21 @@ pub fn session_host(site: &Site) -> String {
     crate::lease::load(site)
         .map(|l| l.host)
         .filter(|h| !h.is_empty())
+        .or_else(|| launch_host(site))
         .unwrap_or_else(|| crate::hosts::legacy_default().to_owned())
+}
+
+/// The host the shift's last worker was launched on; `None` when nothing launched one.
+fn launch_host(site: &Site) -> Option<String> {
+    Some(launched_with(site, "host")).filter(|h| !h.is_empty())
 }
 
 /// The host the shift's own records name; `None` for a shift no conversation or worker has held.
 #[must_use]
 pub fn recorded_host(site: &Site) -> Option<String> {
     let held = site.path("session").is_some_and(|f| is_plain_file(&f))
-        || crate::lease::load(site).is_some();
+        || crate::lease::load(site).is_some()
+        || launch_host(site).is_some();
     held.then(|| session_host(site))
 }
 
@@ -302,7 +310,6 @@ pub fn hook_copies(site: &Site, host: &str, window: i64) -> Vec<(String, String)
 /// # Errors
 /// The record cannot be read, appended to or cut back.
 pub fn note_hook_copy(site: &Site, host: &str, session: &str, root: &Path) -> std::io::Result<()> {
-    use std::io::Write as _;
     const ONCE_A: i64 = 60;
     const KEEP_LINES: usize = 500;
     const KEEP_SECONDS: i64 = 86_400;
@@ -345,12 +352,10 @@ pub fn note_hook_copy(site: &Site, host: &str, session: &str, root: &Path) -> st
         std::fs::create_dir_all(parent)?;
     }
     let version = crate::plugin::version(&root, Some(host));
-    let mut out = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&file)?;
-    writeln!(out, "{now}\t{host}\t{session}\t{root_text}\t{version}")?;
-    drop(out);
+    crate::write::append(
+        &file,
+        &format!("{now}\t{host}\t{session}\t{root_text}\t{version}\n"),
+    )?;
     let text = std::fs::read_to_string(&file)?;
     if text.lines().count() > KEEP_LINES {
         let cut = now - KEEP_SECONDS;
@@ -410,4 +415,32 @@ pub fn budget_hard_open(site: &Site) -> Option<String> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn hooks_that_answer_at_once_each_keep_a_whole_line() {
+        let ws = std::env::temp_dir().join(format!("ns-hook-lines-{}", std::process::id()));
+        std::fs::create_dir_all(ws.join(".nightshift/runtime")).unwrap();
+        std::fs::write(ws.join(".nightshift/state-version"), "4\n").unwrap();
+        std::thread::scope(|scope| {
+            for thread in 0..8 {
+                let ws = &ws;
+                scope.spawn(move || {
+                    let site = crate::site::Site::open(ws, None).unwrap();
+                    for n in 0..40 {
+                        super::note_hook_copy(&site, "claude", &format!("s{thread}-{n}"), ws)
+                            .unwrap();
+                    }
+                });
+            }
+        });
+        let kept = std::fs::read_to_string(ws.join(".nightshift/runtime/hook-copies")).unwrap();
+        std::fs::remove_dir_all(&ws).unwrap();
+        assert_eq!(kept.lines().count(), 320);
+        for line in kept.lines() {
+            assert_eq!(line.split('\t').count(), 5, "torn: {line}");
+        }
+    }
 }

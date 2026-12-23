@@ -15,6 +15,8 @@ use nightshift_infra::app_store::{AppStore, Lazy};
 use super::catalog::Delegated;
 use super::chat::{Chat, ChatError};
 use super::contract::list;
+use super::find::no_project;
+use super::projects::Ids;
 
 /// Why a delegations request did not do what was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,6 +29,12 @@ pub enum DelegationError {
     Store(String),
 }
 
+impl From<String> for DelegationError {
+    fn from(why: String) -> Self {
+        Self::Invalid(why)
+    }
+}
+
 /// Every delegation of the person.
 pub struct Delegations {
     chat: Arc<Chat>,
@@ -37,9 +45,25 @@ fn record(d: &Delegation) -> Result<String, DelegationError> {
     serde_json::to_string(&d.to_json()).map_err(|e| DelegationError::Store(e.to_string()))
 }
 
+/// Whether the catalog action `key` starts or stops a shift.
+fn moves_shift(key: &str) -> bool {
+    list("SHIFT_ACTIONS").iter().any(|a| a == key)
+}
+
 /// Whether the catalog action `key` answers one of the owner's decisions.
 fn answers_decision(key: &str) -> bool {
     list("DECISION_ACTIONS").iter().any(|a| a == key)
+}
+
+/// The delegation with every project it names by the id of one of the project's other folders under
+/// the project's own.
+fn current_projects(ids: &Ids, mut d: Delegation) -> Delegation {
+    for project in &mut d.projects {
+        if let Some(now) = ids.replaced(project) {
+            *project = now;
+        }
+    }
+    d
 }
 
 /// The delegation with every action an earlier app named by a key that has changed under its key now.
@@ -79,13 +103,14 @@ impl Delegations {
     /// A delegation cannot be read.
     pub fn list(&self) -> Result<Vec<Delegation>, DelegationError> {
         let kept = self.with_store(AppStore::delegations)?;
+        let ids = Ids::read();
         let mut all = kept
             .iter()
             .map(|(id, text)| {
                 serde_json::from_str::<Value>(text)
                     .map_err(|e| format!("the delegation {id} is not JSON: {e}"))
                     .and_then(|v| Delegation::from_json(&v))
-                    .map(current_actions)
+                    .map(|d| current_projects(&ids, current_actions(d)))
                     .map_err(DelegationError::Store)
             })
             .collect::<Result<Vec<_>, _>>()?;
@@ -115,22 +140,37 @@ impl Delegations {
             .ok_or_else(|| DelegationError::Unknown(id.to_owned()))
     }
 
-    /// What a delegation names must exist: a character that takes new work, the projects and the
-    /// sessions.
-    fn check(&self, d: &Delegation) -> Result<(), DelegationError> {
-        if let Some(c) = &d.representative {
+    /// What `d` names must exist: a character that takes new work, the projects and the sessions.
+    /// What `before` it was changed named already stays, though it is retired or gone by now.
+    fn check(&self, d: &Delegation, before: Option<&Delegation>) -> Result<(), DelegationError> {
+        let projects = before.map_or(&[][..], |b| b.projects.as_slice());
+        let sessions = before.map_or(&[][..], |b| b.sessions.as_slice());
+        if let Some(c) = d
+            .representative
+            .as_ref()
+            .filter(|_| before.is_none_or(|b| b.representative != d.representative))
+        {
             self.chat
                 .book()
                 .map_err(|e| DelegationError::Store(format!("{e:?}")))?
                 .usable(c)
                 .map_err(DelegationError::Invalid)?;
         }
-        for p in &d.projects {
+        for p in d.projects.iter().filter(|p| !projects.contains(p)) {
             super::projects::by_id(p)
                 .map_err(DelegationError::Store)?
-                .ok_or_else(|| DelegationError::Invalid(format!("there is no project {p}")))?;
+                .ok_or_else(|| DelegationError::Invalid(no_project(p)))?;
         }
-        for s in d.sessions.iter().chain(&d.conversation) {
+        let conversation = d
+            .conversation
+            .iter()
+            .filter(|_| before.is_none_or(|b| b.conversation != d.conversation));
+        for s in d
+            .sessions
+            .iter()
+            .filter(|s| !sessions.contains(s))
+            .chain(conversation)
+        {
             self.chat.session(s).map_err(|e| match e {
                 ChatError::Unknown(_) => {
                     DelegationError::Invalid(format!("there is no session {s}"))
@@ -164,8 +204,12 @@ impl Delegations {
             nightshift_infra::clock::epoch_now(),
         )
         .map_err(DelegationError::Invalid)?;
-        self.check(&granted)?;
+        self.check(&granted, None)?;
         self.keep(&granted)?;
+        // What already waits for the person goes ahead when this covers it.
+        if let Err(e) = self.chat.bridge().reconsider() {
+            eprintln!("ns ui: what a new delegation covers still waits for the person: {e}");
+        }
         Ok(granted)
     }
 
@@ -173,13 +217,14 @@ impl Delegations {
     /// own click reaches this.
     ///
     /// # Errors
-    /// No such delegation, it is revoked, or a field cannot take its value.
+    /// No such delegation, it is revoked, or a field cannot take its value or newly names what is
+    /// not there.
     pub fn change(&self, id: &str, change: &Value) -> Result<Delegation, DelegationError> {
-        let changed = self
-            .find(id)?
+        let before = self.find(id)?;
+        let changed = before
             .changed(change, nightshift_infra::clock::epoch_now())
             .map_err(DelegationError::Invalid)?;
-        self.check(&changed)?;
+        self.check(&changed, Some(&before))?;
         self.keep(&changed)?;
         Ok(changed)
     }
@@ -223,13 +268,21 @@ impl Delegations {
         request: &Request,
         kind: Option<ActionKind>,
     ) -> Result<Answer, DelegationError> {
-        Ok(domain::decide(
+        let decided = domain::decide(
             &self.list()?,
             request,
             kind,
             answers_decision(&request.action),
             nightshift_infra::clock::epoch_now(),
-        ))
+        );
+        let conversation = request
+            .conversation
+            .as_ref()
+            .and_then(|id| self.chat.session(id).ok());
+        Ok(match conversation {
+            Some(asks) => decided.in_mode(asks.ask_before, kind, moves_shift(&request.action)),
+            None => decided,
+        })
     }
 
     /// Every kept receipt of a call an agent made for the person, each with who stood behind it
@@ -263,7 +316,7 @@ impl Delegated for Delegations {
 
 #[cfg(test)]
 mod tests {
-    use nightshift_domain::delegation::{ActionKind, Authority, Level};
+    use nightshift_domain::delegation::{ActionKind, AskBefore, Authority, Level};
 
     use super::super::contract::values;
 
@@ -272,6 +325,10 @@ mod tests {
         assert_eq!(values("DELEGATION_LEVELS"), Level::ALL.map(Level::key));
         assert_eq!(values("AUTHORITY"), Authority::ALL.map(Authority::key));
         assert_eq!(values("ACTION_KINDS"), ActionKind::ALL.map(ActionKind::key));
+        assert_eq!(
+            values("APPROVAL_POLICIES"),
+            AskBefore::ALL.map(AskBefore::key)
+        );
         assert_eq!(
             values("DESTINATION_KINDS"),
             nightshift_domain::find::Kind::ALL.map(nightshift_domain::find::Kind::key)

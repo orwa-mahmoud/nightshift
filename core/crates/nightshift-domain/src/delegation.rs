@@ -112,6 +112,52 @@ impl ActionKind {
     }
 }
 
+/// Which of an agent's changes the person is asked about before they run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AskBefore {
+    /// Every change to a record.
+    #[default]
+    Writes,
+    /// Only what cannot simply be undone, or starts or stops a shift.
+    Destructive,
+    /// None: every change runs.
+    Never,
+}
+
+impl AskBefore {
+    /// Every choice, as the catalog contract orders them.
+    pub const ALL: [Self; 3] = [Self::Writes, Self::Destructive, Self::Never];
+
+    /// The catalog contract's key for the choice.
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Writes => "writes",
+            Self::Destructive => "destructive",
+            Self::Never => "never",
+        }
+    }
+
+    /// The choice its contract key names.
+    #[must_use]
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|a| a.key() == key)
+    }
+
+    /// Whether the person is asked before an action of `kind`; `moves_shift` says it starts or
+    /// stops a shift. A kind that is not known is weighed as one that cannot be undone.
+    #[must_use]
+    pub fn asks(self, kind: Option<ActionKind>, moves_shift: bool) -> bool {
+        let changes = kind.is_none_or(ActionKind::changes_records);
+        let lasting = moves_shift || matches!(kind, None | Some(ActionKind::Destructive));
+        match self {
+            Self::Never => false,
+            Self::Destructive => changes && lasting,
+            Self::Writes => changes,
+        }
+    }
+}
+
 /// One delegation, as the person granted and last changed it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Delegation {
@@ -365,6 +411,21 @@ pub struct Answer {
 }
 
 impl Answer {
+    /// This answer in a conversation that asks as `mode` says: a change it does not ask about runs
+    /// instead of waiting. What a delegation refuses or only drafts stays so.
+    #[must_use]
+    pub fn in_mode(self, mode: AskBefore, kind: Option<ActionKind>, moves_shift: bool) -> Self {
+        if self.authority != Authority::Ask || mode.asks(kind, moves_shift) {
+            return self;
+        }
+        Self {
+            authority: Authority::Run,
+            delegation: None,
+            reason: "the person lets this conversation make such a change without asking"
+                .to_owned(),
+        }
+    }
+
     /// As the contract's `AuthorityAnswer` shapes it.
     #[must_use]
     pub fn to_json(&self) -> Value {

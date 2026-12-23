@@ -1,10 +1,8 @@
 //! The rules a shift reads: the rules file, member settings, and the watch settings and prompts.
 
-use super::{exists_or_link, fs, records, rules_check, Check, Main, Verdicts};
+use nightshift_infra::scaffold::RULES_TEMPLATE;
 
-/// The shipped rules template, written when a site has no rules file.
-pub(super) const RULES_TEMPLATE: &str =
-    include_str!("../../../../../../../plugins/nightshift/config/nightshift-rules-template.json");
+use super::{exists_or_link, fs, records, rules_check, Check, Main, Verdicts};
 
 /// The ask tools whose policy the rules must state.
 pub(super) const ASK_TOOLS: [&str; 3] = ["AskUserQuestion", "request_user_input", "AskQuestion"];
@@ -25,13 +23,19 @@ impl Main<'_> {
                 true
             }
             Check::Broken(reason) => {
-                v.refuse(&format!(
-                    "rules rules.json is not the accepted shape: {reason}"
-                ));
-                v.repair(&format!(
-                    "fix that named reason in {} or re-run Setup; never half-apply a broken file",
-                    rules.display()
-                ));
+                // The rules are not at fault where this system can check no pattern in them.
+                if let Some(why) = nightshift_infra::elevation::unchecked() {
+                    v.refuse(&format!("rules {why}"));
+                    v.repair("give this command a temporary folder it can write in, and grep on its PATH, then run it again");
+                } else {
+                    v.refuse(&format!(
+                        "rules rules.json is not the accepted shape: {reason}"
+                    ));
+                    v.repair(&format!(
+                        "fix that named reason in {} or re-run Setup; never half-apply a broken file",
+                        rules.display()
+                    ));
+                }
                 false
             }
             Check::Missing if exists_or_link(&rules) => {
@@ -79,7 +83,7 @@ impl Main<'_> {
                     paths.len()
                 ));
                 for path in paths {
-                    println!("explain pulled .nightshift/{path}");
+                    println!("explain pulled {}/{path}", self.site.records_name());
                 }
                 v.repair("review them with ns share, then accept them with ns share --accept");
             }

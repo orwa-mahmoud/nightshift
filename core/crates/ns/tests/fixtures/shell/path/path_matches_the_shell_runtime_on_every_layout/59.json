@@ -8,7 +8,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "path: layout 4 has no no-such-key\n"
+    "text": "path: there is no state key named no-such-key: ns path --list prints every one this layout has\n"
   },
   "code": 1,
   "changes": []

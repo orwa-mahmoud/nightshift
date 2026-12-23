@@ -10,6 +10,7 @@ use serde_json::Value;
 
 use nightshift_domain::decision::{decision_file, parse, Context};
 use nightshift_domain::draft::{Draft, Kind};
+use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_domain::plan_edit::{apply, Edit, Parts};
 use nightshift_infra::clock::{local_now, Precision};
 use nightshift_infra::plans::start_named;
@@ -105,6 +106,7 @@ fn decide(site: &Site, p: &Value) -> Result<(), String> {
             run: String::new(),
             item: String::new(),
             created: local_now(Precision::Minute),
+            answered: String::new(),
         };
         let file = named_files::new_file(site, &dir, title)?;
         write::replace(&file, &decision_file(&bullet, &context)).map_err(|e| e.to_string())?;
@@ -186,7 +188,10 @@ fn make(root: &Path, p: &Value) -> Result<PathBuf, String> {
     for (path, held) in files(p, "files") {
         put(&dir.join(path), held)?;
     }
-    put(&dir.join(".gitignore"), ".nightshift/\n__pycache__/\n")?;
+    put(
+        &dir.join(".gitignore"),
+        &format!("{STATE_FOLDER}/\n__pycache__/\n"),
+    )?;
     git(&dir, &["init", "-q", "-b", "main"])?;
     git(&dir, &["add", "-A"])?;
     git(
@@ -256,7 +261,7 @@ pub fn run(args: &[String]) -> u8 {
         };
         println!("ok sample {}", dir.display());
         if add {
-            if let Err(why) = projects::change(Change::Add, &dir.display().to_string()) {
+            if let Err(why) = projects::change(Change::AddAsOwn, &dir.display().to_string()) {
                 eprintln!("sample-projects: {} was not added: {why}", dir.display());
                 return 1;
             }

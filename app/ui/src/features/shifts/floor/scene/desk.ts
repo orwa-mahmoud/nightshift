@@ -1,11 +1,12 @@
-import { Color, Group, Mesh, MeshBasicMaterial, type Object3D } from "three";
+import { Color, Group, Mesh, MeshBasicMaterial, type Object3D, Vector3 } from "three";
 import { STATION_STATES } from "../replay";
 import { type Chair, type DeskSize, SIDES } from "../seating";
 import type { Paper } from "../stage";
 import { SEAT_HEIGHT } from "./bench";
+import { PACE } from "./errands";
 import { type FloorPalette, MATERIALS } from "./palette";
 import { chairOf, DESK, PAPER, SCREEN, widthOf, WORKPLACE } from "./plan";
-import { at, badge, block, discard, drawing, FONT, named, nameTag, post, type Solid, writeLines } from "./shapes";
+import { at, badge, block, discard, drawing, FONT, fuse, named, nameTag, post, shadowless, type Solid, writeLines } from "./shapes";
 
 const TOP = DESK.top;
 const HEIGHT = DESK.height;
@@ -70,6 +71,7 @@ class Seat {
     this.#tinted = [cushion, back];
     this.#turns.add(back, at(block(0.074, 0.38, 0.055, MATERIALS.metal), 0, 0.46, -0.315));
     this.group.add(cushion, at(post(0.04, 0.04, 0.3, MATERIALS.metal), 0, 0.25, 0), at(post(0.2, 0.24, 0.07, MATERIALS.metal), 0, 0.06, 0), this.#turns);
+    fuse(this.group, cushion, this.#turns);
     at(this.group, x, 0, z);
     this.face(facing);
   }
@@ -100,8 +102,9 @@ class Workplace {
     const keyboard = at(block(0.6, 0.03, 0.2, MATERIALS.shell, 0.012), 0.24, TOP + 0.015, 0.3);
     keyboard.rotation.y = chairOf({ side: SIDES.near, index }).facing + Math.PI;
     for (const z of [-0.051, 0.016, 0.074]) keyboard.add(at(block(0.515, 0.009, 0.03, MATERIALS.metal, 0.004), 0, 0.015, z));
-    this.#mug = [at(post(0.07, 0.06, 0.14, VACANT), MUG.x, TOP + 0.07, MUG.z), at(block(0.065, 0.08, 0.032, VACANT, 0.015), MUG.x + 0.071, TOP + 0.072, MUG.z)];
+    this.#mug = shadowless(at(post(0.07, 0.06, 0.14, VACANT), MUG.x, TOP + 0.07, MUG.z), at(block(0.065, 0.08, 0.032, VACANT, 0.015), MUG.x + 0.071, TOP + 0.072, MUG.z));
     this.group.add(stand, keyboard, ...this.#mug, at(post(0.058, 0.058, 0.01, "#492c26"), MUG.x, TOP + 0.141, MUG.z));
+    fuse(this.group, this.screen, ...this.#mug);
     this.group.position.x = index * WORKPLACE;
   }
 
@@ -132,8 +135,7 @@ const organizer = (): Group => {
     for (const sign of [-1, 1]) tray.add(at(block(0.019, 0.083, 0.47, MATERIALS.metal), sign * 0.187, 0.035, 0));
     group.add(tray);
   }
-  group.add(at(post(0.064, 0.04, 0.132, MATERIALS.pot), -0.22, TOP + 0.089, 0.325), at(block(0.176, 0.053, 0.14, MATERIALS.ink), -0.22, TOP + 0.03, 0.325));
-  return group;
+  return fuse(group.add(at(post(0.064, 0.04, 0.132, MATERIALS.pot), -0.22, TOP + 0.089, 0.325), at(block(0.176, 0.053, 0.14, MATERIALS.ink), -0.22, TOP + 0.03, 0.325)));
 };
 
 const keyOf = ({ side, index }: Chair): string => `${side}${String(index)}`;
@@ -179,6 +181,7 @@ export class Desk {
     this.#shade = at(post(0.06, 0.16, 0.16, MATERIALS.bulb, { emissive: new Color(MATERIALS.bulb), emissiveIntensity: 0 }), -0.16, 0.5, 0);
     this.#glow = new MeshBasicMaterial({ color: MATERIALS.bulb, transparent: true, opacity: 0, depthWrite: false });
     this.#lamp.add(at(post(0.11, 0.12, 0.03, MATERIALS.metal), 0, 0.015, 0), arm, this.#shade, at(new Mesh(post(0.14, 0.42, 0.46, MATERIALS.bulb).geometry, this.#glow), -0.16, 0.22, 0));
+    fuse(this.#lamp, this.#shade);
 
     const lit = { emissive: new Color(palette.decision), emissiveIntensity: 0.35 };
     this.speech = block(0.62, 0.5, 0.14, palette.decision, 0.14, lit);
@@ -241,11 +244,12 @@ export class Desk {
       for (const z of [-0.34, 0.34]) {
         const wheel = at(post(0.07, 0.07, 0.06, MATERIALS.metal), x, 0.07, z);
         wheel.rotation.z = Math.PI / 2;
-        wheel.add(at(block(0.022, 0.068, 0.09, MATERIALS.shell), 0, 0, 0));
-        this.#wheels.push(wheel);
+        wheel.add(...shadowless(block(0.022, 0.068, 0.09, MATERIALS.shell)));
+        this.#wheels.push(...shadowless(wheel));
         this.#frame.add(wheel);
       }
     }
+    fuse(this.#frame, ...this.#wheels);
     at(this.#lamp, left + width - 0.135, TOP, -0.34);
   }
 
@@ -264,6 +268,14 @@ export class Desk {
   /** Everybody gets up. */
   clear(): void {
     for (const side of Object.values(SIDES)) for (let index = 0; this.#seats.has(keyOf({ side, index })); index += 1) this.seat({ side, index }, null);
+  }
+
+  /** Everybody gets up, and nothing of theirs stays on it. */
+  empty(palette: FloorPalette): void {
+    this.clear();
+    this.clearTop(false);
+    this.layAside(false);
+    this.show(null, palette);
   }
 
   face(chair: Chair, angle: number): void {
@@ -285,10 +297,10 @@ export class Desk {
     if (there) this.group.visible = true;
   }
 
-  /** Rolls to the place it stands in, or is there at once where `still`. */
+  /** Rolls to the place it stands in, no faster than somebody walks, or is there at once where `still`. */
   place(x: number, z: number, still = false): void {
     this.#place = { x, z };
-    if (still) this.live(0, 1);
+    if (still) this.live(0, Infinity);
   }
 
   /** Lays its item's paper on the desk and the work on its screens. */
@@ -340,8 +352,7 @@ export class Desk {
     this.group.visible = this.#there || size > 0.02;
     if (this.#place !== null) {
       const { position, rotation } = this.group;
-      position.x += (this.#place.x - position.x) * share;
-      position.z += (this.#place.z - position.z) * share;
+      position.add(new Vector3(this.#place.x - position.x, 0, this.#place.z - position.z).multiplyScalar(share).clampLength(0, PACE * passed));
       rotation.y += Math.atan2(Math.sin(-rotation.y), Math.cos(-rotation.y)) * share;
     }
     if (!this.bubble.visible) return;

@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::{self, Write as _};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::retention::sha256_hex;
@@ -81,11 +81,7 @@ impl Copies {
         if let Some(dir) = file.parent() {
             fs::create_dir_all(dir)?;
         }
-        fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(file)?
-            .write_all(format!("{digest}\t{name}\n").as_bytes())
+        crate::write::append(file, &format!("{digest}\t{name}\n"))
     }
 
     /// Every copy that is as it was written.

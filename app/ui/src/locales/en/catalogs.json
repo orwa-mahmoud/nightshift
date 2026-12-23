@@ -46,7 +46,9 @@
     "sources": "Show",
     "hidden": "Show hidden",
     "none": "Nothing in this catalog matches.",
-    "empty": "This folder holds nothing yet."
+    "empty": "This folder holds nothing yet.",
+    "nothingYet": "This catalog holds nothing yet.",
+    "allHidden": "Everything in this catalog is hidden."
   },
   "topLevel": "Top level",
   "count_one": "{{count}} entry",
@@ -100,12 +102,33 @@
     "line": "Line {{line}}",
     "whole": "The entry",
     "open": "Open it to fix it",
-    "inEntry": "This entry is not in the catalog until this is fixed:"
+    "inEntry": "This entry is not in the catalog until this is fixed:",
+    "known": {
+      "ending": "The heading does not say how the shift ends. Choose its ending.",
+      "item": "It has no ready item. Add a text block that holds a line starting with - [ ].",
+      "verify": "Its ready item does not say how to check the work. Add a Verify: line below its box.",
+      "match": "Its Match line must say stack, plugin or fallback. Choose what it is matched as.",
+      "matchMissing": "It does not say what it is matched as. Choose that.",
+      "matchTwice": "It has more than one Match line. Keep one.",
+      "color": "Its colour is not one the app knows. Pick one, or write it as # and six digits.",
+      "colorTwice": "It has more than one Color line. Keep one.",
+      "checkMissing": "Its check is not whole. Fill in the files, how many at least, and their kind.",
+      "checkUnknown": "Its check holds a line that is not files, min or type with a value.",
+      "checkTwice": "Its check says the same thing twice. Keep one line for each of files, min and type.",
+      "min": "At least takes a whole number, 1 or more.",
+      "type": "The kind of file must be image, text, json or any. Choose one.",
+      "fence": "A block that opens with ``` is never closed. Add ``` on a line of its own below it.",
+      "body": "It holds only its title and settings. Write what it is about in a section.",
+      "lineMissing": "{{fact}} is not chosen. Choose one.",
+      "lineEmpty": "{{fact}} is empty. Choose one.",
+      "lineTwice": "{{fact}} is there more than once. Keep one line.",
+      "permission": "{{fact}} must be allowed, denied or the project's own. Choose one."
+    }
   },
   "add": {
     "menu": "Add",
     "folder": "New folder",
-    "entry": "New entry from the template"
+    "entry": "New entry"
   },
   "folder": {
     "actions": "Folder {{title}}",
@@ -124,12 +147,17 @@
     "move": "Move or rename",
     "hide": "Hide",
     "show": "Show again",
+    "showFolder": "Show its whole folder again",
     "delete": "Delete",
     "use": "Put into a plan",
     "hunt": "Start a hunt from it",
     "failed": "The entry could not be read.",
     "preview": "Its item in a plan",
-    "receiptUse": "To make this the shape every receipt takes, put its file in the project's rules.json:",
+    "receiptUse": "Every receipt of a project can take this shape.",
+    "receiptProject": "Project",
+    "receiptUseIt": "Use it for every receipt",
+    "receiptInUse": "Every receipt of this project takes this shape.",
+    "receiptSettings": "See it in the project's settings",
     "more": "More for {{title}}"
   },
   "form": {
@@ -140,18 +168,19 @@
     "copyNote": "This entry is not yours to change where it is. Saving writes a copy that takes its place.",
     "save": "Save",
     "cancel": "Cancel",
-    "keep": "Leave as it is"
+    "choose": "Choose one",
+    "notOffered": "{{value}} (no longer offered)",
+    "titleNeeded": "Give it a title.",
+    "halfCheck": "Fill this in too. The files, how many and their kind go together; empty all three to ask for no file."
   },
   "dialog": {
     "where": "Where",
     "folderKey": "Inside",
-    "name": "Name",
-    "nameHelp": "Lowercase words joined by hyphens.",
-    "groupTitle": "Title",
+    "title": "Title",
+    "name": "Short name",
+    "nameHelp": "Its file is called this: lowercase English words joined by hyphens.",
     "groupDescription": "What the folder is for",
     "plan": "Plan",
-    "planHelp": "A plan's name. One that does not exist is started.",
-    "confirm": "Confirm",
     "cancel": "Cancel",
     "newFolder": "New folder",
     "newEntry": "New entry",
@@ -161,13 +190,30 @@
     "useEntry": "Put {{title}} into a plan",
     "deleteEntry": "Delete {{title}}?",
     "deleteEntryBody": "Its file is removed from {{scope}}. If Nightshift ships an entry at the same place, that one is used again.",
+    "namedBy": "Profiles that name it: {{profiles}}. Until another is chosen for them in Settings, they use the recommended one, or a project's own.",
     "deleteShipped": "Hide {{title}}?",
     "deleteShippedBody": "This entry comes with Nightshift, so it cannot be deleted. It can be hidden, and shown again later.",
     "deleteFolder": "Delete the folder {{title}}?",
     "deleteFolderBody": "Only an empty folder can be deleted.",
-    "delete": "Delete",
     "hideInstead": "Hide it",
-    "project": "Project"
+    "project": "Project",
+    "confirm": {
+      "newFolder": "Make the folder",
+      "newEntry": "Make it and write it",
+      "moveEntry": "Move",
+      "moveFolder": "Move",
+      "copy": "Copy and change it",
+      "use": "Put into the plan",
+      "deleteEntry": "Delete",
+      "deleteFolder": "Delete"
+    },
+    "nameNeeded": "It needs a short name.",
+    "nameWrong": "Use lowercase English words or digits, joined by hyphens. General and readme are taken.",
+    "unmoved": "It is there now. Choose another folder, or another short name.",
+    "folderHolds_one": "It still holds {{count}} entry, so it cannot be deleted. Move or delete that first.",
+    "folderHolds_other": "It still holds {{count}} entries, so it cannot be deleted. Move or delete them first.",
+    "noProject": "No project is set up yet, so there is nowhere to put it.",
+    "setUpProject": "Set one up in Projects"
   },
   "refused": {
     "key": "That name cannot be used. Use lowercase words joined by hyphens, with / between folders.",
@@ -178,11 +224,14 @@
   },
   "done": {
     "used": "Added to the plan {{plan}}.",
-    "huntStarted": "An agent is composing the shift. Its conversation is open in the panel.",
-    "needsAgent": "No agent with the Nightshift plugin is installed, so a hunt cannot start from the app. Install one from the Agents page."
+    "openPlan": "Open the plan"
   },
   "hunt": {
-    "message": "Use the Nightshift Hunt skill to compose a shift for this project from the catalog entry `{{key}}`. Show me the shift before you start it."
+    "title": "Hunt from {{title}}",
+    "go": "Start the conversation",
+    "message": "Use the Nightshift Hunt skill to compose a shift for this project from the catalog entry `{{key}}`. Show me the shift before you start it.",
+    "started": "An agent is composing the shift. Its conversation is open in the panel.",
+    "needsAgent": "No agent with the Nightshift plugin is installed, so a hunt cannot start from the app. Install one from the Agents page."
   },
   "pluginMissing": "The catalogs come with the Nightshift plugin, and no copy of it is installed. Install it from the Agents page.",
   "page": {
@@ -207,6 +256,29 @@
     "heading": "Heading",
     "body": "Text of {{heading}}",
     "removeSection": "Remove the section {{heading}}",
-    "addSection": "Add a section"
+    "addSection": "Add a section",
+    "headingNeeded": "Give the section a heading.",
+    "removeBody": "Everything written in it goes too. The entry keeps it until you save.",
+    "remove": "Remove"
+  },
+  "factHelp": {
+    "files": "The file's name, or a pattern: *.png is every PNG file.",
+    "min": "How many of these files there must be, 1 or more.",
+    "color": "Leave it empty for no colour."
+  },
+  "leave": {
+    "title": "Leave without saving?",
+    "body": "What you typed into {{title}} is not saved, and will be lost.",
+    "go": "Leave"
+  },
+  "own": {
+    "title": "Your folders",
+    "intro": "Folders with entries of your own that one project reads besides these. Where two hold the same entry, the first is used.",
+    "missing": "This folder is not there any more. Pick it where it is now, or take it off.",
+    "unreadable": "This cannot be opened. Check that it is a folder and that you may read it.",
+    "template": "Template for a new entry",
+    "templateSays": "The file a new entry of this project starts from.",
+    "templateBuiltIn": "The built-in template is used.",
+    "templateMissing": "This file is not there. Choose it where it is now, or go back to the built-in one."
   }
 }

@@ -1,4 +1,4 @@
-import { ActionIcon, Anchor, Box, Group, Modal, Text, Title, Tooltip, useDirection } from "@mantine/core";
+import { ActionIcon, Anchor, Box, Group, Modal, Text, Tooltip, useDirection } from "@mantine/core";
 import { IconArrowsMaximize, IconArrowsMinimize, IconChevronLeft, IconChevronRight, IconFileText, IconX } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -123,9 +123,9 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
   const filePath = entry?.filePath ?? null;
   const heading = (
     // The heading takes the focus a reader opens with, so no button wears a focus ring the person did not tab to.
-    <Title order={2} size="h4" style={{ overflowWrap: "anywhere", outline: "none" }} tabIndex={-1} data-autofocus data-testid="record-title">
+    <Box component="span" display="block" style={{ overflowWrap: "anywhere", outline: "none" }} tabIndex={-1} data-autofocus data-testid="record-title">
       <InlineText text={title} />
-    </Title>
+    </Box>
   );
   const actions = (
     <Group gap={4} wrap="nowrap" style={{ flex: "none" }}>

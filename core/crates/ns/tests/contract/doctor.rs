@@ -387,3 +387,26 @@ fn doctor_reads_an_entry_however_it_is_written_and_leaves_other_programs_alone()
     assert!(!said.contains("copies-ns"), "{said}");
     assert!(!said.contains("reads-ns"), "{said}");
 }
+
+/// A filed shift's list that still holds its decisions reads well as it is, so the change is
+/// offered, and nothing is said while a shift at work keeps it from being made.
+#[test]
+fn doctor_offers_files_to_old_decisions_only_when_they_can_be_written() {
+    let f = Fixture::new("dr-old-decisions");
+    f.file("state-version", "4\n");
+    f.file(
+        "archive/2026-01-08-night/inbox/parking-lot.md",
+        "# Parking lot\n\n---\n\n- Keep the name? · answered by Ada: yes\n",
+    );
+    f.file(
+        "shifts/day/punch-list.md",
+        "# Punch List — Day\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
+    );
+    let home = f.project.join(".home");
+    let offer = "give the decisions of 1 filed shift files of their own";
+    let said = doctor_at(&f, &home);
+    assert!(said.contains(offer), "{said}");
+    f.file("shifts/day/runtime/.shift-armed", "");
+    let said = doctor_at(&f, &home);
+    assert!(!said.contains(offer), "{said}");
+}

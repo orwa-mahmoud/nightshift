@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use nightshift_infra::receipts_index::write_archive_index;
+use nightshift_infra::site::Site;
 
 fn folders(root: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(root) else {
@@ -53,6 +54,7 @@ fn pages(dir: &Path) -> Vec<(String, String)> {
 fn archive_indexes_match_the_shell() {
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
     let temp = std::env::temp_dir().join(format!("ns-archive-index-{}", std::process::id()));
+    let site = Site::open(&temp, None).expect("the layout table reads");
     let mut found = Vec::new();
     for ws in crate::support::sample_workspaces() {
         let mut here = Vec::new();
@@ -85,7 +87,8 @@ fn archive_indexes_match_the_shell() {
             crate::recorded::shell(&mut command)
         };
         assert!(out.status.success(), "shell index of {}", dir.display());
-        write_archive_index(&ours, "2026-12-12", &[open.to_owned()]).expect("the index is written");
+        write_archive_index(&site, &ours, "2026-12-12", &[open.to_owned()])
+            .expect("the index is written");
         for ((pa, a), (pb, b)) in pages(&ours).iter().zip(&pages(&theirs)) {
             assert_eq!(pa, pb, "files of {}", dir.display());
             for (x, y) in a.lines().zip(b.lines()) {

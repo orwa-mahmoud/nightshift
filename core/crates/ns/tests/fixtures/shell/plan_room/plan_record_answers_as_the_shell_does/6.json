@@ -8,7 +8,7 @@
     "missing"
   ],
   "stdout": {
-    "text": "refuse plan no plan named missing in .nightshift/plans\nrepair list the waiting plans with ns plan-enter\n"
+    "text": "refuse plan there is no waiting plan named missing; plans: b-plan, fast-start\n"
   },
   "stderr": {
     "text": ""

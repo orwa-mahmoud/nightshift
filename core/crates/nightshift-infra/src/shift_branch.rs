@@ -92,7 +92,7 @@ pub fn by_coordinator(site: &Site, instruction: &str) -> std::io::Result<bool> {
     if by != NamedBy::Default {
         return Ok(false);
     }
-    let said = instruction.split_whitespace().collect::<Vec<_>>().join(" ");
+    let said = nightshift_domain::line_ends::one_line(instruction);
     let said = if said.is_empty() {
         kept.unwrap_or_default()
     } else {

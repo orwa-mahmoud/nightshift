@@ -33,7 +33,7 @@
       "root": 0,
       "path": ".nightshift/archive/night/.shift-id",
       "bytes": {
-        "text": "unknown\n"
+        "text": "unknown\nshift=night\n"
       },
       "keptTime": false
     },

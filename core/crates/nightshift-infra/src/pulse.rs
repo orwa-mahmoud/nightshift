@@ -35,6 +35,9 @@ use crate::state_dir::is_plain_file;
 use crate::{active, agents, architecture, gate_usage, receipt_files, receipt_ledger};
 use crate::{receipts as receipt_paths, shift_history, shift_log, usage};
 
+/// Where a pulse keeps the label of the item that comes first and that nobody took up yet.
+const WAITS: &str = "waits";
+
 /// The heading an owner's message opens with in the messages file.
 pub const MESSAGE_OWNER: &str = "## Owner · ";
 /// The heading an agent's reply opens with.
@@ -348,23 +351,24 @@ fn bullet<'a>(block: &'a str, field: &str) -> Option<&'a str> {
 
 /// The receipt template an item that names none follows, and whose it is: the owner's
 /// `receipts.templatePath`, else the receipt the profile in force picks; empty when neither names
-/// one, so the shipped sections are written.
-fn shift_receipt_template(site: &Site) -> (String, &'static str) {
+/// one, so the shipped sections are written. A key the receipts catalog does not hold is named in
+/// `unheld`.
+fn shift_receipt_template(site: &Site, unheld: &mut Vec<String>) -> (String, &'static str) {
     let owner = receipts(site, "templatePath");
     if !owner.is_empty() {
-        return (owner, "the owner's template");
+        return (site.stored_name(&owner), "the owner's template");
     }
-    crate::profile::project_pick(site, "receipts", "ns pulse")
-        .and_then(|key| crate::catalog::entry_in_force(site, "receipts", &key))
-        .map_or_else(
-            || (String::new(), "the owner's template"),
-            |file| {
-                (
-                    file.to_string_lossy().into_owned(),
-                    "the profile's receipt template",
-                )
-            },
-        )
+    match crate::profile::project_entry(site, "receipts", "ns pulse") {
+        Some((_, Some(file))) => (
+            file.to_string_lossy().into_owned(),
+            "the profile's receipt template",
+        ),
+        Some((key, None)) => {
+            unheld.push(format!("the profile names the receipt template {key}"));
+            (String::new(), "the owner's template")
+        }
+        None => (String::new(), "the owner's template"),
+    }
 }
 
 /// The approach clause on an item-start notice: the sections to write, or the template to follow
@@ -372,57 +376,62 @@ fn shift_receipt_template(site: &Site) -> (String, &'static str) {
 /// large evidence goes when the item or the shift asks for evidence.
 fn receipt_sections(site: &Site, label: &str) -> String {
     let base = receipt_paths::base(site, label, None);
-    let folder_for = || format!("{}/{base}/", site.name("receipts"));
     let block = punch::item_text(&crate::punch_file::text(site), Some(label));
     let asked = block
         .as_deref()
         .and_then(|b| bullet(b, "Evidence"))
         .is_some();
-    let mut shift_default = String::new();
-    let folder = if asked {
-        folder_for()
+    let shift_default = if asked {
+        String::new()
     } else {
-        shift_default = receipts(site, "evidence.default");
-        if shift_default.is_empty() {
-            String::new()
-        } else {
-            folder_for()
-        }
+        receipts(site, "evidence.default")
+    };
+    let folder = if asked || !shift_default.is_empty() {
+        format!("{}/{base}/", site.name("receipts"))
+    } else {
+        String::new()
     };
     let named = block
         .as_deref()
         .and_then(|b| bullet(b, "Receipt"))
         .filter(|key| !key.is_empty());
-    let mut out = String::new();
-    let (template, whose) = match named.map(|key| {
-        (
-            key,
-            crate::catalog::entry_in_force(site, "receipts", key)
-                .map(|f| f.to_string_lossy().into_owned()),
-        )
-    }) {
-        Some((_, Some(file))) => (file, "the item's receipt template"),
-        Some((key, None)) => {
-            nightshift_domain::put!(
-                out,
-                "the item names the receipt template {key}, which the receipts catalog does not hold, so "
-            );
-            shift_receipt_template(site)
+    let mut unheld = Vec::new();
+    let held = named.and_then(|key| {
+        let file = crate::catalog::entry_in_force(site, "receipts", key);
+        if file.is_none() {
+            unheld.push(format!("the item names the receipt template {key}"));
         }
-        None => shift_receipt_template(site),
+        file
+    });
+    let (template, whose) = match held {
+        Some(file) => (
+            file.to_string_lossy().into_owned(),
+            "the item's receipt template",
+        ),
+        None => shift_receipt_template(site, &mut unheld),
     };
-    if template.is_empty() {
-        if folder.is_empty() {
+    let mut out = String::new();
+    if !unheld.is_empty() {
+        nightshift_domain::put!(
+            out,
+            "{}, which the receipts catalog does not hold, so ",
+            unheld.join(" and ")
+        );
+    }
+    match (template.is_empty(), folder.is_empty()) {
+        (true, true) => {
             out.push_str("sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Check it yourself · Outputs · Parked decisions and snags.");
             return out;
         }
-        out.push_str("sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Evidence · Check it yourself · Outputs · Parked decisions and snags");
-    } else {
-        nightshift_domain::put!(out, "follow {whose} at {template}");
-        if folder.is_empty() {
+        (true, false) => out.push_str("sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Evidence · Check it yourself · Outputs · Parked decisions and snags"),
+        (false, true) => {
+            nightshift_domain::put!(out, "follow {whose} at {template}");
             return out;
         }
-        out.push_str(", linking the evidence wherever that template puts it");
+        (false, false) => nightshift_domain::put!(
+            out,
+            "follow {whose} at {template}, linking the evidence wherever that template puts it"
+        ),
     }
     if !shift_default.is_empty() {
         nightshift_domain::put!(
@@ -555,6 +564,9 @@ fn receipts_notice(site: &Site) -> Option<String> {
         return None;
     }
     let dir = site.path("usage")?;
+    // An agent that makes several calls at once runs a pulse for each: one tells it of the change,
+    // and the others read what that one saw. One that cannot wait leaves it to the next pulse.
+    let _one_at_a_time = PidLock::acquire(&site.path("lock")?, LOCK_TRIES)?;
     let prev_active = previous_get(&dir, "active").unwrap_or_default();
     let prev_ticked: usize = previous_get(&dir, "ticked")
         .filter(|t| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()))
@@ -583,8 +595,15 @@ fn receipts_notice(site: &Site) -> Option<String> {
     if ticked > prev_ticked {
         lines.extend(new_tick_lines(site, &labels_file, &now_labels));
     }
-    if !active.is_empty() && active != prev_active {
-        lines.push(started_line(site, &active));
+    let comes = !active.is_empty() && active != prev_active;
+    if comes {
+        lines.push(comes_line(site, &active));
+    }
+    // An item can come first in the list long before anybody takes it up.
+    let waits = previous_get(&dir, WAITS).is_some_and(|label| label == active);
+    let taken_up = active.is_empty() || active::is_taken_up(site, &active);
+    if taken_up && (comes || waits) {
+        log_start(site, &active);
     }
     // A Builder and a Judge in a competition keep no receipt of their own to report progress in.
     let competing =
@@ -592,7 +611,8 @@ fn receipts_notice(site: &Site) -> Option<String> {
     if let Some(due) = report_due(site).filter(|_| !competing) {
         lines.push(due);
     }
-    remember_pulse(&dir, (&active, ticked), &now_file, &labels_file);
+    let waiting = if taken_up { "" } else { active.as_str() };
+    remember_pulse(&dir, (&active, ticked, waiting), &now_file, &labels_file);
     (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
@@ -610,16 +630,20 @@ fn new_tick_lines(site: &Site, labels_file: &Path, now_labels: &[String]) -> Vec
         .collect()
 }
 
-/// The start line for the item now `active`, its receipt label tracked first: an item carried
-/// from an earlier shift may have been renumbered or retitled since.
-fn started_line(site: &Site, active: &str) -> String {
+/// What the agent is told of the item now `active`, its receipt label tracked first: an item
+/// carried from an earlier shift may have been renumbered or retitled since.
+fn comes_line(site: &Site, active: &str) -> String {
     if let Err(e) =
         receipt_files::track_label(&receipt_paths::path(site, active, None), active, &today())
     {
         eprintln!("nightshift: the receipt label was not tracked: {e}");
     }
-    // The shift log records the start, so the shift's timeline shows the item in hand while it is
-    // worked, not only once its session is counted.
+    start_line(site, active)
+}
+
+/// The shift log records that the item `active` was taken up, so the shift's timeline shows the item
+/// in hand while it is worked, not only once its session is counted.
+fn log_start(site: &Site, active: &str) {
     if let Some(number) = active
         .split_once('.')
         .map(|(n, _)| n)
@@ -629,14 +653,14 @@ fn started_line(site: &Site, active: &str) -> String {
             eprintln!("nightshift: the shift log did not take item {number}'s start: {e}");
         }
     }
-    start_line(site, active)
 }
 
-/// What this pulse saw, kept in `dir` for the next one: the active item and ticked count, and
-/// the ticked labels at `now_file` moved to `labels_file`.
+/// What this pulse saw, kept in `dir` for the next one: the active item, the ticked count and the
+/// active item's label again in `waiting` while nobody took it up, and the ticked labels at
+/// `now_file` moved to `labels_file`.
 fn remember_pulse(
     dir: &Path,
-    (active, ticked): (&str, usize),
+    (active, ticked, waiting): (&str, usize, &str),
     now_file: &Path,
     labels_file: &Path,
 ) {
@@ -645,10 +669,11 @@ fn remember_pulse(
         if previous.is_symlink() {
             best(fs::remove_file(&previous), &previous);
         }
-        best(
-            fs::write(&previous, format!("active\t{active}\nticked\t{ticked}\n")),
-            &previous,
-        );
+        let mut seen = format!("active\t{active}\nticked\t{ticked}\n");
+        if !waiting.is_empty() {
+            nightshift_domain::put!(seen, "{WAITS}\t{waiting}\n");
+        }
+        best(fs::write(&previous, seen), &previous);
     }
     if labels_file.is_symlink() {
         best(fs::remove_file(labels_file), labels_file);

@@ -12,7 +12,8 @@ use sha2::{Digest, Sha256};
 pub enum Category {
     /// A shift folder under the archive root.
     FiledShifts,
-    /// A historical log the agent's host writes outside any run, kept until the owner clears it.
+    /// A log a program writes: the scheduled starts', kept outside any shift until the owner clears
+    /// it, and those inside a filed shift.
     RuntimeLogs,
     /// One item's evidence inside a filed shift.
     Evidence,
@@ -105,39 +106,54 @@ impl Policy {
     }
 }
 
+/// Why something of the rules file's `retention.policies` list is not applied. `field` is its place
+/// there, as `retention.policies[0].maxCount`, and `value` what it holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unapplied {
+    /// It is not a list, so no policy applies.
+    NotAList,
+    /// The entry is not an object, so it is no policy.
+    NotAPolicy { field: String },
+    /// No policy has such a field.
+    UnknownField { field: String },
+    /// The policy names no category, so it does not apply.
+    NotACategory { field: String, value: String },
+    /// The policy's scope is no path pattern, so it does not apply.
+    NotAPattern { field: String, value: String },
+    /// The limit is not a whole number, so it keeps everything.
+    NotANumber { field: String, value: String },
+}
+
 /// The policies the rules file's `retention.policies` list holds, and one problem for each entry
 /// or field that is not applied, saying why. A limit that cannot be read keeps everything.
 #[must_use]
-pub fn read_policies(text: &str) -> (Vec<Policy>, Vec<String>) {
+pub fn read_policies(text: &str) -> (Vec<Policy>, Vec<Unapplied>) {
     let mut problems = Vec::new();
     let Ok(Value::Array(entries)) = serde_json::from_str::<Value>(text) else {
-        problems.push("retention.policies is not a list of policies; no policy applies".to_owned());
-        return (Vec::new(), problems);
+        return (Vec::new(), vec![Unapplied::NotAList]);
     };
     let mut out = Vec::new();
     for (index, entry) in entries.iter().enumerate() {
         let name = format!("policies[{index}]");
+        let at = |field: &str| format!("retention.{name}.{field}");
         let Some(fields) = entry.as_object() else {
-            problems.push(format!(
-                "retention.{name} is not an object; it is not applied"
-            ));
+            problems.push(Unapplied::NotAPolicy {
+                field: format!("retention.{name}"),
+            });
             continue;
         };
         for key in fields
             .keys()
             .filter(|k| !POLICY_FIELDS.contains(&k.as_str()))
         {
-            problems.push(format!(
-                "retention.{name}.{key} is not a policy field; it is ignored"
-            ));
+            problems.push(Unapplied::UnknownField { field: at(key) });
         }
         let word = fields.get("category").and_then(Value::as_str).unwrap_or("");
         let Some(category) = Category::parse(word) else {
-            let known: Vec<&str> = Category::ALL.iter().map(|c| c.word()).collect();
-            problems.push(format!(
-                "retention.{name}.category is {word:?}, not one of {}; the policy is not applied",
-                known.join(", ")
-            ));
+            problems.push(Unapplied::NotACategory {
+                field: at("category"),
+                value: format!("{word:?}"),
+            });
             continue;
         };
         let scope = match fields.get("scope") {
@@ -145,22 +161,22 @@ pub fn read_policies(text: &str) -> (Vec<Policy>, Vec<String>) {
             Some(Value::String(s)) if s.is_empty() || s == "*" => None,
             Some(Value::String(s)) => Some(s.clone()),
             Some(other) => {
-                problems.push(format!(
-                    "retention.{name}.scope is {other}, not a path pattern; the policy is not applied"
-                ));
+                problems.push(Unapplied::NotAPattern {
+                    field: at("scope"),
+                    value: other.to_string(),
+                });
                 continue;
             }
         };
-        let mut limit = |field: &str| {
-            match fields.get(field) {
+        let mut limit = |field: &str| match fields.get(field) {
             None => 0,
             Some(v) => v.as_u64().unwrap_or_else(|| {
-                problems.push(format!(
-                    "retention.{name}.{field} is {v}, not a whole number; that limit keeps everything"
-                ));
+                problems.push(Unapplied::NotANumber {
+                    field: at(field),
+                    value: v.to_string(),
+                });
                 0
             }),
-        }
         };
         let (max_age_days, max_bytes, max_count) =
             (limit("maxAgeDays"), limit("maxBytes"), limit("maxCount"));
@@ -176,8 +192,8 @@ pub fn read_policies(text: &str) -> (Vec<Policy>, Vec<String>) {
     (out, problems)
 }
 
-/// A path pattern as the rules write it, relative to the state folder: a leading `./` or
-/// `.nightshift/` and a trailing `/` say nothing more.
+/// A path pattern as the rules write it, relative to the records folder: a leading `./` or default
+/// name of that folder and a trailing `/` say nothing more.
 fn pattern_text(pattern: &str) -> &str {
     let mut p = pattern.trim();
     while let Some(rest) = p.strip_prefix("./") {
@@ -236,11 +252,34 @@ pub struct Item<'a> {
     pub age_days: Option<u64>,
 }
 
-/// Why the policies expire an item: each limit that does, and its words.
+/// A limit of the policy named `policy` that an item is past, and what it `keeps`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Past {
+    /// It is `days` old.
+    Age {
+        policy: String,
+        days: u64,
+        keeps: u64,
+    },
+    /// It is `number` from the newest.
+    Count {
+        policy: String,
+        number: u64,
+        keeps: u64,
+    },
+    /// It and everything newer take `total` bytes.
+    Size {
+        policy: String,
+        total: u64,
+        keeps: u64,
+    },
+}
+
+/// Why the policies expire an item: each limit that does, by its rule and by what it is past.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Expiry {
     pub rules: Vec<String>,
-    pub reasons: Vec<String>,
+    pub past: Vec<Past>,
 }
 
 /// Which of `items` the `policies` expire. Each policy counts and sizes its own category within
@@ -255,10 +294,10 @@ pub fn expire(items: &[Item<'_>], policies: &[Policy]) -> Vec<Option<Expiry>> {
             let item = &items[i];
             total = total.saturating_add(item.bytes);
             let number = u64::try_from(rank).unwrap_or(u64::MAX).saturating_add(1);
-            for (rule, reason) in policy.hits(item.age_days, number, total) {
+            for (rule, past) in policy.hits(item.age_days, number, total) {
                 let e = out[i].get_or_insert_with(Expiry::default);
                 e.rules.push(rule);
-                e.reasons.push(reason);
+                e.past.push(past);
             }
         }
     }
@@ -289,34 +328,38 @@ fn newest_first(items: &[Item<'_>], policy: &Policy) -> Vec<usize> {
 
 impl Policy {
     /// Each limit of this policy that expires an item `age` days old, `number` from the newest,
-    /// with `total` bytes counting everything newer: its rule and its words.
-    fn hits(&self, age: Option<u64>, number: u64, total: u64) -> Vec<(String, String)> {
-        let mut hits: Vec<(String, String)> = Vec::new();
-        if let Some(age) = age.filter(|a| self.max_age_days > 0 && *a >= self.max_age_days) {
+    /// with `total` bytes counting everything newer: its rule and what the item is past.
+    fn hits(&self, age: Option<u64>, number: u64, total: u64) -> Vec<(String, Past)> {
+        let mut hits = Vec::new();
+        let policy = || self.name.clone();
+        if let Some(days) = age.filter(|a| self.max_age_days > 0 && *a >= self.max_age_days) {
             hits.push((
                 self.label("maxAgeDays", self.max_age_days),
-                format!(
-                    "{age} days old; {} keeps {} days",
-                    self.name, self.max_age_days
-                ),
+                Past::Age {
+                    policy: policy(),
+                    days,
+                    keeps: self.max_age_days,
+                },
             ));
         }
         if self.max_count > 0 && number > self.max_count {
             hits.push((
                 self.label("maxCount", self.max_count),
-                format!(
-                    "number {number} from the newest; {} keeps the newest {}",
-                    self.name, self.max_count
-                ),
+                Past::Count {
+                    policy: policy(),
+                    number,
+                    keeps: self.max_count,
+                },
             ));
         }
         if self.max_bytes > 0 && total > self.max_bytes {
             hits.push((
                 self.label("maxBytes", self.max_bytes),
-                format!(
-                    "{total} bytes with everything newer; {} keeps {} bytes",
-                    self.name, self.max_bytes
-                ),
+                Past::Size {
+                    policy: policy(),
+                    total,
+                    keeps: self.max_bytes,
+                },
             ));
         }
         hits

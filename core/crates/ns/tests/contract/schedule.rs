@@ -433,6 +433,60 @@ fn schedule_in(f: &Fixture, rest: &[&str]) -> (String, i32) {
 }
 
 #[test]
+fn a_schedule_an_agent_or_a_time_zone_nobody_has_is_refused_with_the_ones_that_fit() {
+    let f = Fixture::new("schedule-fits");
+    site(&f);
+    let (out, code) = schedule_in(&f, &["show", "abdc"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("there is no schedule named abdc; schedules: abcd (Nightly tests)"),
+        "{out}"
+    );
+    let (out, code) = schedule_in(&f, &["show", "--start", "r132"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("there is no run named r132; runs: r123 (2026-12-12T00:05:00Z)"),
+        "{out}"
+    );
+    let record = f
+        .project
+        .join(".nightshift/schedules/nightly-tests-abcd.md");
+    let read = || std::fs::read_to_string(&record).expect("the record is there");
+    let kept = read();
+    for (flag, said, fits) in [
+        ("--host", "clade", "claude"),
+        ("--timezone", "Europe/Dubai", "Asia/Dubai"),
+    ] {
+        let (out, code) = schedule_in(&f, &["change", "abcd", flag, said]);
+        assert_eq!(code, 1, "{out}");
+        assert!(out.contains(said) && out.contains(fits), "{out}");
+    }
+    assert_eq!(read(), kept);
+}
+
+#[test]
+fn what_a_schedule_has_stays_when_nothing_has_that_name_any_more() {
+    let f = Fixture::new("schedule-kept");
+    site(&f);
+    let gone = "timezone: Mars/Base\nkind: prompt\nhost: clade\n";
+    f.file(
+        "schedules/nightly-tests-abcd.md",
+        &DAILY.replace("kind: prompt\n", gone),
+    );
+    let same = ["--host", "clade", "--timezone", "Mars/Base"];
+    let named = ["change", "abcd", "--name", "Tests at night"];
+    let (out, code) = schedule_in(&f, &[named, same].concat());
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains("Tests at night") && out.contains("clade"),
+        "{out}"
+    );
+    let (out, code) = schedule_in(&f, &["change", "abcd", "--model", "opus"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("there is no agent named clade"), "{out}");
+}
+
+#[test]
 fn a_cleanup_schedule_starts_no_agent_and_belongs_to_a_project() {
     let f = Fixture::new("schedule-clean");
     site(&f);
@@ -983,4 +1037,28 @@ fn the_preflight_refuses_an_entry_that_would_not_run() {
     let (out, err, code) = printed(&f.project, &f.project, &path, &rest);
     assert_eq!(code, 1, "{out}");
     assert!(err.contains("cron keeps 999 characters"), "{err}");
+}
+
+#[test]
+fn a_plans_schedule_runs_on_the_plans_own_coordinator_until_it_names_an_agent() {
+    use nightshift_application::app::schedules::{seat_of, Wanted};
+
+    let f = Fixture::new("schedule-coordinator");
+    site(&f);
+    f.file("state-version", "4\n");
+    f.file(
+        "plans/export/punch-list.md",
+        "# Export\n\n## Shift\n\n- Main: cursor model auto\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
+    );
+    let project = f.project.display().to_string();
+    let runs_on = |agent: &str| {
+        let record = format!("---\nid: pl4n\nscope: project\nname: Export\nstatus: active\ncadence: daily\ntime: 04:05\nkind: plan\nplan: export\n{agent}overlap: skip\nmissed: run\ncreated: 2026-12-12 09:00 (UTC+04:00)\n---\n# Export\n");
+        let schedule =
+            nightshift_domain::scheduled::parse(&record, "export-pl4n.md", Some(&project))
+                .expect("the schedule reads");
+        let seat = seat_of(&Wanted::of(&schedule)).expect("an agent is found");
+        (seat.host, seat.model)
+    };
+    assert_eq!(runs_on(""), ("cursor".into(), Some("auto".into())));
+    assert_eq!(runs_on("host: claude\n"), ("claude".into(), None));
 }

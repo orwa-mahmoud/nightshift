@@ -6,6 +6,7 @@ use nightshift_infra::decision_pages;
 use nightshift_infra::drafts;
 use nightshift_infra::history::history_table;
 use nightshift_infra::receipts_index::write_index;
+use nightshift_infra::shifts::{self, Brought};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 
@@ -35,26 +36,26 @@ pub fn run(args: &[String]) -> u8 {
             other => return fail(&format!("pages: unknown argument: {other}"), 1),
         }
     }
-    let Ok(workspace) = workspace_root(&project) else {
-        return fail(
-            "pages: invalid .nightshift-link - Nightshift will not guess a workspace",
-            1,
-        );
+    let workspace = match workspace_root(&project) {
+        Ok(root) => root,
+        Err(e) => return fail(&format!("pages: {e}"), 1),
     };
-    let Ok(site) = Site::open(&workspace, super::named_shift()) else {
-        return fail(
-            "pages: invalid .nightshift-link - Nightshift will not guess a workspace",
-            1,
-        );
+    let site = match Site::open(&workspace, super::named_shift()) {
+        Ok(site) => site,
+        Err(e) => return fail(&format!("pages: the layout table cannot be read: {e}"), 1),
     };
     let Some(root) = archive::root(&site) else {
-        return fail(
-            "pages: archive.root must name a directory inside .nightshift/",
-            2,
-        );
+        return fail(&format!("pages: {}", archive::root_outside(&site)), 2);
     };
     let mut ok = report(history_table(&root).map_err(|e| e.to_string()));
-    for run in nightshift_infra::shifts::names(&site) {
+    let brought = match Brought::to(&site) {
+        Ok(brought) => brought,
+        Err(why) => return fail(&format!("pages: {why}"), 2),
+    };
+    let own = shifts::names(&site)
+        .into_iter()
+        .filter(|name| !shifts::left_behind(&site, name) && !brought.has(&site, name));
+    for run in own {
         let one = site.for_shift(&run);
         let built = write_index(&one, false)
             .map_err(|e| e.to_string())

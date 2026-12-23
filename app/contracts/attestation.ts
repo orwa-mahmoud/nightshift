@@ -48,6 +48,8 @@ export interface ActionPayload {
 /** One action as verification sees it. */
 export interface VerifiedAction {
   readonly payload: ActionPayload;
+  /** The computer it was recorded on; empty when it had no name. No signature covers it. */
+  readonly computer: string;
   readonly verification: Verification;
   /** Why, in words a person reads: which key, which revocation, which revision moved. */
   readonly reason: string;
@@ -99,11 +101,17 @@ export interface RosterKey {
   readonly trusted: boolean;
   /** One of the person's own keys: the screens offer rotate and revoke only on these. */
   readonly mine: boolean;
+  /** The name it was registered under, such as the device's. */
+  readonly label: string;
+  /** Its private half is kept on this device. */
+  readonly here: boolean;
   /** For an agent's key: what it may sign and until when. */
   readonly grant: { readonly actions: readonly string[]; readonly until: string | null } | null;
 }
 
 export interface KeysResponse {
+  /** The name a new key of the person's is registered under: the one they set, or Git's. Null when there is neither. */
+  readonly person: string | null;
   readonly keys: readonly RosterKey[];
 }
 

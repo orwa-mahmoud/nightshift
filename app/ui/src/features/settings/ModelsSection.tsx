@@ -1,30 +1,35 @@
 import type { AgentConnection, AgentInfo, AgentModel } from "@contracts/agents";
-import type { ModelPreferences, ModelPreferencesPatch, ModelRole } from "@contracts/settings";
+import type { ModelPreferences, ModelPreferencesPatch } from "@contracts/settings";
 import { MODEL_ROLES, modelConnectionKey } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { toggled } from "@core/lists";
-import { ActionIcon, Badge, Button, Group, Paper, Select, Stack, Switch, Text, TextInput, UnstyledButton } from "@mantine/core";
-import { isUnreported, MODEL_STANDINGS, type ModelStanding, moved, ordered, type PickContext, standingOf } from "@shared/agents/model-choices";
+import { ActionIcon, Anchor, Button, Group, Paper, Select, Stack, Switch, Text, TextInput, UnstyledButton } from "@mantine/core";
+import { isUnreported, MODEL_STANDINGS, type ModelStanding, moved, ordered, standingOf } from "@shared/agents/model-choices";
 import { familiesOf } from "@shared/agents/model-families";
-import { isSetUp, modelLabel, useAgents, useConnectionName } from "@shared/agents/use-agents";
+import { AGENTS_PAGE_PATHS } from "@shared/agents/paths";
+import { isSetUp, modelLabel, useAgents, useAgentTitle, useConnectionName } from "@shared/agents/use-agents";
+import { useProjectNames } from "@shared/project-names";
 import { useProjects } from "@shared/projects/use-projects";
 import { useModelPreferences, useUpdateSettings } from "@shared/settings/use-settings";
+import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
+import { StateView } from "@shared/ui/StateView";
 import { IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconGripVertical } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
+import { choicesOf, contextOf, orderPatch, type Scope } from "./model-scope";
 import { useFound } from "./search";
 import { SaveProblem } from "./SettingInputs";
 
 const ICON = 14;
+/** The least a model's name keeps beside its controls; on a narrower screen they go under it. */
+const MODEL_NAME_ROOM = "1 1 10rem";
 /** A list longer than this can be searched. */
 const SEARCHED_FROM = 8;
 const ALL = "all";
 const ROLE_PREFIX = "role:";
 const PROJECT_PREFIX = "project:";
-
-/** Whose order the list shows and changes: every picker's, one role's, or one project's. */
-type Scope = { readonly kind: "all" } | { readonly kind: "role"; readonly role: ModelRole } | { readonly kind: "project"; readonly projectId: string };
 
 const scopeOf = (value: string): Scope => {
   if (value.startsWith(ROLE_PREFIX)) {
@@ -42,24 +47,10 @@ const hasOwnOrder = (preferences: ModelPreferences, scope: Scope, key: string): 
   return false;
 };
 
-/** The picker a scope orders models for: one role's, one project's, or every picker's. */
-const contextOf = (scope: Scope): PickContext => {
-  if (scope.kind === "role") return { role: scope.role };
-  if (scope.kind === "project") return { projectId: scope.projectId };
-  return {};
-};
-
 /** How much a model row stands out: faint while dragged, a little faint while hidden or turned off. */
 const rowOpacity = (dragging: boolean, standing: ModelStanding): number => {
   if (dragging) return 0.5;
   return standing === MODEL_STANDINGS.shown ? 1 : 0.7;
-};
-
-/** The change that sets, or with null forgets, a connection's order in one scope. */
-const orderPatch = (scope: Scope, key: string, order: readonly string[] | null): ModelPreferencesPatch => {
-  if (scope.kind === "role") return { roles: { [scope.role]: { [key]: order } } };
-  if (scope.kind === "project") return { projects: { [scope.projectId]: { [key]: order } } };
-  return { connections: { [key]: { order: order ?? [] } } };
 };
 
 interface ConnectionProps {
@@ -79,6 +70,7 @@ interface Listed {
 /** One connection's models: dragged or stepped into order, each shown or hidden, offered or turned off. */
 const ConnectionModels = ({ agent, connection, preferences, scope, save }: Readonly<ConnectionProps>) => {
   const { t } = useTranslation(NAMESPACES.settings);
+  const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const connectionName = useConnectionName();
   const key = modelConnectionKey(agent.host, connection.id);
   const context = contextOf(scope);
@@ -88,7 +80,7 @@ const ConnectionModels = ({ agent, connection, preferences, scope, save }: Reado
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const preset = connection.models.find((model) => model.default);
-  const choices = preferences.connections[key] ?? { order: [], hidden: [], disabled: [] };
+  const choices = choicesOf(preferences, key);
   const place = (id: string, to: number) => {
     const next = moved(ids, id, to);
     if (next.join("\n") !== ids.join("\n")) save(orderPatch(scope, key, next));
@@ -101,7 +93,7 @@ const ConnectionModels = ({ agent, connection, preferences, scope, save }: Reado
       <Group
         key={model.id}
         gap="xs"
-        wrap="nowrap"
+        justify="space-between"
         draggable
         onDragStart={(event) => {
           setDragged(model.id);
@@ -120,42 +112,46 @@ const ConnectionModels = ({ agent, connection, preferences, scope, save }: Reado
         data-model={model.id}
         data-standing={standing}
       >
-        <IconGripVertical size={ICON} aria-label={t("models.drag", { model: name })} style={{ cursor: "grab", flex: "none" }} />
-        <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
-          <Text size="sm" truncate>
-            {name}
-          </Text>
-          {model.alias !== null && (
-            <Text size="xs" c="dimmed" dir="ltr" truncate>
-              {model.id}
+        <Group gap="xs" wrap="nowrap" style={{ flex: MODEL_NAME_ROOM, minWidth: 0 }}>
+          <IconGripVertical size={ICON} aria-label={t("models.drag", { model: name })} style={{ cursor: "grab", flex: "none" }} />
+          <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
+            <Text size="sm" truncate>
+              {name}
             </Text>
-          )}
-        </Stack>
-        {isUnreported(agent, connection.models, model.id) && (
-          <Badge size="xs" variant="outline" color="orange" style={{ flex: "none" }} data-testid="model-unreported">
-            {t("models.unreported", { agent: agent.title })}
-          </Badge>
-        )}
-        <ActionIcon variant="subtle" color="gray" size="sm" disabled={at === 0} aria-label={t("models.up", { model: name })} onClick={() => { place(model.id, beside[at - 1]?.index ?? index); }}>
-          <IconArrowUp size={ICON} />
-        </ActionIcon>
-        <ActionIcon variant="subtle" color="gray" size="sm" disabled={at === beside.length - 1} aria-label={t("models.down", { model: name })} onClick={() => { place(model.id, beside[at + 1]?.index ?? index); }}>
-          <IconArrowDown size={ICON} />
-        </ActionIcon>
-        <Switch
-          size="xs"
-          label={t("models.shown")}
-          aria-label={t("models.showLabel", { model: name })}
-          checked={!choices.hidden.includes(model.id)}
-          onChange={(event) => { save({ connections: { [key]: { hidden: toggled(choices.hidden, model.id, !event.currentTarget.checked) } } }); }}
-        />
-        <Switch
-          size="xs"
-          label={t("models.offered")}
-          aria-label={t("models.offerLabel", { model: name })}
-          checked={!choices.disabled.includes(model.id)}
-          onChange={(event) => { save({ connections: { [key]: { disabled: toggled(choices.disabled, model.id, !event.currentTarget.checked) } } }); }}
-        />
+            {model.alias !== null && (
+              <Text size="xs" c="dimmed" dir="ltr" truncate>
+                {model.id}
+              </Text>
+            )}
+            {isUnreported(agent, connection.models, model.id) && (
+              <Text size="xs" c="orange" data-testid="model-unreported">
+                {t("models.unreported", { agent: agent.title })}
+              </Text>
+            )}
+          </Stack>
+        </Group>
+        <Group gap="xs" wrap="nowrap">
+          <ActionIcon variant="subtle" color="gray" size="sm" disabled={at === 0} aria-label={t("models.up", { model: name })} onClick={() => { place(model.id, beside[at - 1]?.index ?? index); }}>
+            <IconArrowUp size={ICON} />
+          </ActionIcon>
+          <ActionIcon variant="subtle" color="gray" size="sm" disabled={at === beside.length - 1} aria-label={t("models.down", { model: name })} onClick={() => { place(model.id, beside[at + 1]?.index ?? index); }}>
+            <IconArrowDown size={ICON} />
+          </ActionIcon>
+          <Switch
+            size="xs"
+            label={t("models.shown")}
+            aria-label={t("models.showLabel", { model: name })}
+            checked={!choices.hidden.includes(model.id)}
+            onChange={(event) => { save({ connections: { [key]: { hidden: toggled(choices.hidden, model.id, !event.currentTarget.checked) } } }); }}
+          />
+          <Switch
+            size="xs"
+            label={t("models.offered")}
+            aria-label={t("models.offerLabel", { model: name })}
+            checked={!choices.disabled.includes(model.id)}
+            onChange={(event) => { save({ connections: { [key]: { disabled: toggled(choices.disabled, model.id, !event.currentTarget.checked) } } }); }}
+          />
+        </Group>
       </Group>
     );
   };
@@ -196,7 +192,7 @@ const ConnectionModels = ({ agent, connection, preferences, scope, save }: Reado
         </Group>
         {open && (
           <Stack gap="xs">
-            {models.length > SEARCHED_FROM && <TextInput size="xs" aria-label={t("models.search")} placeholder={t("models.search")} value={search} onChange={(event) => { setSearch(event.currentTarget.value); }} />}
+            {models.length > SEARCHED_FROM && <TextInput size="xs" aria-label={tAgents("models.search")} placeholder={tAgents("models.search")} value={search} onChange={(event) => { setSearch(event.currentTarget.value); }} />}
             {models.length === 0 && (
               <Text size="sm" c="dimmed">
                 {t("models.none")}
@@ -212,7 +208,7 @@ const ConnectionModels = ({ agent, connection, preferences, scope, save }: Reado
             {listed.filter((each) => !inUse(each)).map((each, at, beside) => row(each, at, beside))}
             {models.length > 0 && listed.length === 0 && (
               <Text size="sm" c="dimmed">
-                {t("models.notFound")}
+                {tAgents("models.notFound")}
               </Text>
             )}
           </Stack>
@@ -229,39 +225,52 @@ const ConnectionModels = ({ agent, connection, preferences, scope, save }: Reado
  */
 export const ModelsSection = () => {
   const { t } = useTranslation(NAMESPACES.settings);
+  const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const preferences = useModelPreferences();
-  const { agents } = useAgents();
+  const { overview, entries, agents } = useAgents();
+  const agentTitle = useAgentTitle();
   const projects = useProjects();
+  const projectNames = useProjectNames();
   const update = useUpdateSettings();
   const [scopeValue, setScopeValue] = useState(ALL);
   const scope = scopeOf(scopeValue);
   const installed = agents.filter((agent) => agent.installed);
+  /** Some agents have not answered yet, and the ones whose answer could not be read. */
+  const isAsking = entries.some(({ query }) => query.isPending);
+  const silent = entries.filter(({ query }) => query.isError && query.data === undefined);
   const scopes = [
     { value: ALL, label: t("models.scope.all") },
     ...Object.values(MODEL_ROLES).map((role) => ({ value: `${ROLE_PREFIX}${role}`, label: t(`models.scope.roles.${role}`) })),
-    ...(projects.data?.projects ?? []).map((project) => ({ value: `${PROJECT_PREFIX}${project.id}`, label: t("models.scope.project", { name: project.name }) })),
+    ...(projects.data?.projects ?? []).map((project) => ({ value: `${PROJECT_PREFIX}${project.id}`, label: t("models.scope.project", { name: projectNames.get(project.id) ?? project.name }) })),
   ];
   // An order kept for a role or a project names the connection's models as they stand; the general order is never touched by it.
   const save = (patch: ModelPreferencesPatch) => { update.mutate({ models: patch }); };
   const found = useFound(t("models.title"), t("models.intro"), ...installed.map((agent) => agent.title), ...installed.flatMap((agent) => agent.connections.flatMap((connection) => connection.models.map(modelLabel))));
   if (!found) return null;
   return (
-    <Section title={t("models.title")}>
+    <Section>
       <Stack gap="sm" data-testid="models-section" data-setting>
         <Text size="sm" c="dimmed">
           {t("models.intro")}
         </Text>
         <Select label={t("models.scope.label")} data={scopes} value={scopeValue} onChange={(value) => { setScopeValue(value ?? ALL); }} allowDeselect={false} w={320} maw="100%" />
         <SaveProblem error={update.error} />
-        {installed.length === 0 ? (
-          <Text size="sm" c="dimmed">
-            {t("models.noAgents")}
-          </Text>
-        ) : (
-          installed.flatMap((agent) =>
-            agent.connections.filter(isSetUp).map((connection) => <ConnectionModels key={modelConnectionKey(agent.host, connection.id)} agent={agent} connection={connection} preferences={preferences} scope={scope} save={save} />),
-          )
+        {installed.flatMap((agent) =>
+          agent.connections.filter(isSetUp).map((connection) => <ConnectionModels key={modelConnectionKey(agent.host, connection.id)} agent={agent} connection={connection} preferences={preferences} scope={scope} save={save} />),
         )}
+        <QueryState isPending={overview.isPending || (installed.length === 0 && isAsking)} error={overview.error} hasData={overview.data !== undefined && !(installed.length === 0 && isAsking)} onRetry={() => void overview.refetch()}>
+          {installed.length === 0 && silent.length === 0 && (
+            <Text size="sm" c="dimmed">
+              {t("models.noAgents")}{" "}
+              <Anchor inherit component={Link} to={AGENTS_PAGE_PATHS.all}>
+                {tAgents("seat.openAgents")}
+              </Anchor>
+            </Text>
+          )}
+          {silent.map(({ host, query }) => (
+            <StateView key={host} state={{ kind: "failed", message: t("models.unread", { agent: agentTitle(host) }), onRetry: () => { void query.refetch(); } }} />
+          ))}
+        </QueryState>
       </Stack>
     </Section>
   );

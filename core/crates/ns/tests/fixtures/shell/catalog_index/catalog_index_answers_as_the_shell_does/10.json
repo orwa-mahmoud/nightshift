@@ -13,7 +13,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "catalog-index: unknown catalog: nope\n"
+    "text": "catalog-index: there is no catalog named nope; catalogs: shifts, evidence, gates, edge-cases, receipts, plan-items, plan-contracts, morning-reports, profiles, priorities, tags\n"
   },
   "code": 1,
   "changes": []

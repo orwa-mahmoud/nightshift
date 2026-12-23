@@ -18,11 +18,11 @@ use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::work_target::Worktree;
 use nightshift_infra::worktree_release::same;
-use nightshift_infra::{bases, prefs, records, repositories, worktree_release};
+use nightshift_infra::{bases, hosts, paths, prefs, records, repositories, worktree_release};
 
 use super::worktree::{
-    current_branch, default_branch, default_name, exists_or_link, free_branch, git, has_branch,
-    on_branch, prepare, worktree_root,
+    absolute_git_dir, current_branch, default_branch, default_name, exists_or_link, free_branch,
+    git, has_branch, on_branch, prepare, worktree_root,
 };
 use super::Opts;
 
@@ -455,8 +455,16 @@ impl Phase<'_> {
     }
 }
 
+/// The folder of `p` as a path from the workspace, which is how a file picked in it is written.
+fn folder_of(site: &Site, p: &Part) -> Option<PathBuf> {
+    let top = paths::resolved(&p.top).ok()?;
+    let from = paths::resolved(site.workspace()).ok()?;
+    top.strip_prefix(from).ok().map(Path::to_path_buf)
+}
+
 /// The files of `shift.copyIn`, each with the repository it is copied in: `<repository>/<path>`
-/// names one repository's file, and a plain path the file of every repository that has it.
+/// names one repository's file, by the repository's name or its folder, and a plain path the file
+/// of every repository that has it.
 fn copies(site: &Site, v: &mut Verdicts, parts: &[Part]) -> Vec<(String, String)> {
     let listed = prefs::pref(site, "shift", "copyIn");
     let entries: Vec<String> = serde_json::from_str(&listed).unwrap_or_default();
@@ -472,12 +480,16 @@ fn copies(site: &Site, v: &mut Verdicts, parts: &[Part]) -> Vec<(String, String)
         let before = out.len();
         let has =
             |p: &Part, file: &str| nightshift_infra::state_dir::is_plain_file(&p.top.join(file));
-        let named = entry
-            .split_once('/')
-            .and_then(|(name, file)| Some((parts.iter().find(|p| p.name == name)?, file)))
-            .filter(|(p, file)| has(p, file));
-        if let Some((p, file)) = named {
-            out.push((p.name.clone(), file.to_owned()));
+        let below = |p: &Part, folder: &Path| {
+            let file = paths::shown(Path::new(entry).strip_prefix(folder).ok()?);
+            has(p, &file).then(|| (p.name.clone(), file))
+        };
+        let named = parts
+            .iter()
+            .find_map(|p| below(p, Path::new(&p.name)))
+            .or_else(|| parts.iter().find_map(|p| below(p, &folder_of(site, p)?)));
+        if let Some(one) = named {
+            out.push(one);
         } else {
             out.extend(
                 parts
@@ -592,7 +604,7 @@ fn ready(site: &Site, o: &Opts, v: &mut Verdicts, shift_id: &str, tell: bool) ->
     };
     let unwritten = |v: &mut Verdicts, e: &std::io::Error| {
         v.refuse(&format!("worktree its record was not written: {e}"));
-        v.repair("check that .nightshift/ is writable, then run this again");
+        v.repair(&crate::verbs::write_again(site));
         1
     };
     for p in &parts {
@@ -622,7 +634,7 @@ const NO_NAME: &str =
 
 /// What keeps a shift of the plan `text` from getting its worktree in the repositories it works in,
 /// on `branch` or, when that is empty, on one of its own: read before anything moves.
-pub fn unready(site: &Site, branch: &str, text: &str) -> Vec<String> {
+pub fn unready(site: &Site, host: &str, branch: &str, text: &str) -> Vec<String> {
     let scope = match in_scope(site, text) {
         Ok(scope) => scope,
         Err(wrong) => return wrong,
@@ -659,6 +671,11 @@ pub fn unready(site: &Site, branch: &str, text: &str) -> Vec<String> {
     if branch.is_empty() && free_branch(&tops(site, &scope), &default_name(text)).is_none() {
         wrong.push(NO_NAME.to_owned());
     }
+    wrong.extend(
+        scope
+            .iter()
+            .find_map(|r| git_closed(host, &site.workspace().join(&r.path))),
+    );
     wrong.extend(no_room(&phase.root));
     wrong
 }
@@ -677,6 +694,24 @@ fn no_room(root: &Path) -> Option<String> {
     ))
 }
 
+/// Why git can make no branch in the checkout `top`; `None` when it can. A host that fences its
+/// commands in may hold the git folder closed, which the folder's permissions do not show, so a file
+/// is made there and removed.
+fn git_closed(host: &str, top: &Path) -> Option<String> {
+    let folder = absolute_git_dir(top, "--git-common-dir")?;
+    let trial = folder.join(format!("nightshift-{}", std::process::id()));
+    let why = fs::write(&trial, "")
+        .and_then(|()| fs::remove_file(&trial))
+        .err()?;
+    let way = hosts::field(host, "GIT_CLOSED")
+        .filter(|way| !way.is_empty())
+        .unwrap_or_else(|| "make that folder writable".to_owned());
+    Some(format!(
+        "the shift's branch cannot be made: {} cannot be written ({why}); {way}",
+        folder.display()
+    ))
+}
+
 /// The commit the checkout `top` stands on.
 fn first_commit(top: &Path) -> Result<String, String> {
     git(top, &["rev-parse", "--verify", "--quiet", "HEAD"])
@@ -686,7 +721,7 @@ fn first_commit(top: &Path) -> Result<String, String> {
 
 /// What keeps a shift of the plan `text` in a project with one repository from getting its worktree
 /// on `branch` or, when that is empty, on one of its own.
-pub fn unready_alone(site: &Site, branch: &str, text: &str) -> Vec<String> {
+pub fn unready_alone(site: &Site, host: &str, branch: &str, text: &str) -> Vec<String> {
     let Ok(top) = nightshift_infra::work_target::owner_work_target(site) else {
         // The preflight names a work target that cannot be found.
         return Vec::new();
@@ -712,6 +747,7 @@ pub fn unready_alone(site: &Site, branch: &str, text: &str) -> Vec<String> {
     } else if all.find(branch).is_none() {
         wrong.extend(first_commit(&top).err());
     }
+    wrong.extend(git_closed(host, &top));
     wrong.extend(no_room(&worktree_root(site)));
     wrong
 }

@@ -27,7 +27,7 @@ import { SHIFTS_PAGE_PATHS } from "./paths";
 import { PauseLine } from "./PausedShift";
 import { byStanding, withAgents } from "./shift-insights";
 import { ShiftCard, shiftColumns } from "./shift-list";
-import { isArchivable, isPaused, standingKey, STANDING_COLOURS, standingOf } from "./standing";
+import { isArchivable, isPaused, isUnended, LIVE_STANDINGS, placeInList, standingKey, STANDING_COLOURS, standingOf } from "@shared/shifts/standing";
 import { enumOf, projectIdField, textListArgument } from "@shared/catalog/arguments";
 
 /** The catalog action that archives shifts of the Shifts tab, one or several. */
@@ -35,13 +35,17 @@ const ARCHIVE_MANY_KEY = "shifts.archive";
 
 const NO_ITEMS: ReadonlyMap<string, AtWork> = new Map();
 
-/** What a shift that is not filed does now: who works on it, why it is paused, or that it is finished and waits to be filed. */
+/** What a shift that is not filed does now: who works on it, why it is paused, or that it is finished and lacks evidence or waits to be ended or filed. */
 const NowLine = ({ shift, work }: Readonly<{ shift: ShiftSummary; work: AtWork | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   if (isPaused(shift)) return <PauseLine pause={shift.pause} />;
   if (shift.state === SHIFT_STATES.armed) return work === undefined ? null : <AgentsAtWork work={work} />;
-  if (shift.state !== SHIFT_STATES.ended) return null;
-  return <Text size="xs" c="dimmed">{t("notFiled")}</Text>;
+  if (standingOf(shift) !== SHIFT_STATES.ended) return null;
+  const waits = (): string => {
+    if (shift.evidenceMissing !== undefined) return t("evidenceMissing.count", { number: shift.evidenceMissing.length });
+    return t(isUnended(shift) ? "notEnded" : "notFiled");
+  };
+  return <Text size="xs" c="dimmed">{waits()}</Text>;
 };
 
 /** A shift's standing, with what it is doing now under it. */
@@ -60,7 +64,8 @@ const standingColumn = (t: TFunction<typeof NAMESPACES.shifts>, works: ReadonlyM
   key: "state",
   header: t("columns.standing"),
   sortable: true,
-  filter: { type: "select", external: true, options: Object.values(SHIFT_STATES).map((state) => ({ value: state, label: t(`state.${state}`) })) },
+  sortValue: placeInList,
+  filter: { type: "select", external: true, options: LIVE_STANDINGS.map((standing) => ({ value: standing, label: t(`state.${standing}`) })), getValue: standingOf },
   accessor: (shift) => <StandingCell shift={shift} work={works.get(shift.id)} />,
 });
 
@@ -82,7 +87,7 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const queryClient = useQueryClient();
   const { call, busy, error } = useClick();
   const archivable = shifts.filter(isArchivable);
-  const finished = archivable.filter((shift) => shift.state === SHIFT_STATES.ended);
+  const finished = archivable.filter((shift) => standingOf(shift) === SHIFT_STATES.ended);
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const picked = archivable.filter((shift) => chosen.includes(shift.id));
   /** The shifts the archive dialog asks about, kept while it closes so its words do not change under it. */
@@ -97,7 +102,8 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       ),
     [choose, chosen, t],
   );
-  const archiveOne = useCallback((shift: ShiftSummary) => <ArchiveButton shift={shift} size="xs" loading={busy !== null && asked.some((one) => one.id === shift.id)} onArchive={() => { ask([shift]); }} />, [ask, asked, busy]);
+  // A paused shift is there to go on with: its own page and the tick beside it archive it.
+  const archiveOne = useCallback((shift: ShiftSummary) => isPaused(shift) ? null : <ArchiveButton shift={shift} size="xs" loading={busy !== null && asked.some((one) => one.id === shift.id)} onArchive={() => { ask([shift]); }} />, [ask, asked, busy]);
   const columns = useMemo(
     () => [
       { key: "pick", header: t("archiving.pick"), accessor: pick },
@@ -179,7 +185,7 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
     <QueryState isPending={read.isPending} error={read.error} hasData={read.data !== undefined} onRetry={() => void read.refetch()}>
       {shifts.length === 0 ? (
         <Stack gap="xs" align="center">
-          <StateView state={{ kind: "empty", message: whole.length === 0 ? t("empty") : t("emptyArchived") }} />
+          <StateView state={{ kind: "empty", message: whole.length === 0 ? t("empty") : t("emptyArchived"), action: { label: t("openPlans"), onClick: () => void navigate(projectTabPath(projectId, "plans")) } }} />
           {whole.length > 0 && (
             <Anchor component={Link} to={projectTabPath(projectId, "archive")} size="sm">
               {t("openArchive")}

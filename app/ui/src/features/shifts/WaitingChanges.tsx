@@ -3,14 +3,18 @@ import type { ExtendRequest, RuleChangeRequest, ShiftDetail, WaitingChange } fro
 import { SHIFT_PLACES, SHIFT_STATES, WAITING_CHANGES } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { isoOfEpoch, MINUTE_S } from "@core/time";
-import { Button, Group, Stack, Text } from "@mantine/core";
+import { Button, Group, Skeleton, Stack, Text } from "@mantine/core";
 import { requiredTextArgument, textArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
+import { ShownValue } from "@shared/settings/fields/ShownValue";
+import { useRuleWords } from "@shared/settings/rule-words";
+import { PROJECT_SETTINGS, useRuleSettings } from "@shared/settings/rules";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { answerChange, askToChangeRule, askToExtend, extendShift } from "./api";
 
@@ -35,28 +39,55 @@ const ruleRequest = (args: Readonly<Record<string, unknown>>): RuleChangeRequest
   return args.unset === true ? { rule, scope, unset: true } : { rule, scope, value: textArgument(args.value) };
 };
 
-/** One change in the person's language. */
-const useChangeWords = () => {
+/** A setting's new value as it is asked for: JSON for a number, a switch or a list, else the text itself. */
+const askedValue = (value: string): unknown => {
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+};
+
+type LaterDeadline = Extract<WaitingChange, { readonly kind: typeof WAITING_CHANGES.extend }>;
+type NewValue = Extract<WaitingChange, { readonly kind: typeof WAITING_CHANGES.rule }>;
+
+/** A later deadline an agent asks for, in the person's language. */
+const DeadlineLine = ({ change }: Readonly<{ change: LaterDeadline }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
-  return (change: WaitingChange): string => {
-    if (change.kind === WAITING_CHANGES.extend) {
-      return change.hours === null
-        ? t("waitingChanges.until", { when: format.dateTime(instantOf(change.until ?? "")) })
-        : t("waitingChanges.extend", { length: format.duration(change.hours * HOUR_S) });
-    }
-    const { rule, value, scope } = change;
-    if (value === null) return t(`waitingChanges.unset.${scope}`, { rule });
-    return t(`waitingChanges.set.${scope}`, { rule, value });
-  };
+  return change.hours === null
+    ? t("waitingChanges.until", { when: format.dateTime(instantOf(change.until ?? "")) })
+    : t("waitingChanges.extend", { length: format.duration(change.hours * HOUR_S) });
+};
+
+/** A setting an agent asks to change, with its new value as the settings show it; a setting the app does not know stays as written. */
+const SettingLine = ({ change, projectId }: Readonly<{ change: NewValue; projectId: string }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const { t: tPlans } = useTranslation(NAMESPACES.plans);
+  const { words } = useRuleWords();
+  const settings = useRuleSettings(projectId, PROJECT_SETTINGS);
+  const { value, scope } = change;
+  const rule = words(change.rule, undefined)?.name ?? change.rule;
+  if (value === null) return t(`waitingChanges.unset.${scope}`, { rule });
+  if (settings.isPending) return <Skeleton component="span" display="block" height="1lh" />;
+  const line = (said: string): string => t(`waitingChanges.set.${scope}`, { rule, value: said });
+  const setting = settings.data?.settings.find(({ name }) => name === change.rule);
+  if (setting === undefined) return line(value === "" ? tPlans("rules.empty") : value);
+  return <ShownValue projectId={projectId} setting={setting} value={askedValue(value)}>{line}</ShownValue>;
 };
 
 /** The changes of a running shift that agents asked for: the person accepts or declines each. */
 export const WaitingChanges = ({ shift, projectId }: Readonly<{ shift: ShiftDetail; projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const queryClient = useQueryClient();
-  const words = useChangeWords();
   const { call, busy, error } = useClick();
+  /** The change last answered, whose own button shows that it is on its way. */
+  const [answered, setAnswered] = useState<{ readonly id: string; readonly accept: boolean } | null>(null);
+  const answer = (id: string, accept: boolean) => {
+    setAnswered({ id, accept });
+    call(ACTIONS.answer, { changeId: id, accept });
+  };
+  const isOnItsWay = (id: string, accept: boolean): boolean => busy === ACTIONS.answer && answered?.id === id && answered.accept === accept;
   const live = shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.armed;
   const refresh = () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.shifts(projectId) });
 
@@ -147,12 +178,14 @@ export const WaitingChanges = ({ shift, projectId }: Readonly<{ shift: ShiftDeta
       <Stack gap="md" data-testid="waiting-changes">
         {shift.waitingChanges.map((change) => (
           <Stack key={change.id} gap="xs">
-            <Text size="sm">{words(change)}</Text>
+            <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+              {change.kind === WAITING_CHANGES.extend ? <DeadlineLine change={change} /> : <SettingLine change={change} projectId={projectId} />}
+            </Text>
             <Group gap="xs">
-              <Button size="xs" loading={busy === ACTIONS.answer} onClick={() => { call(ACTIONS.answer, { changeId: change.id, accept: true }); }}>
+              <Button size="xs" loading={isOnItsWay(change.id, true)} disabled={busy !== null} onClick={() => { answer(change.id, true); }}>
                 {t("waitingChanges.accept")}
               </Button>
-              <Button size="xs" variant="default" disabled={busy !== null} onClick={() => { call(ACTIONS.answer, { changeId: change.id, accept: false }); }}>
+              <Button size="xs" variant="default" loading={isOnItsWay(change.id, false)} disabled={busy !== null} onClick={() => { answer(change.id, false); }}>
                 {t("waitingChanges.decline")}
               </Button>
             </Group>

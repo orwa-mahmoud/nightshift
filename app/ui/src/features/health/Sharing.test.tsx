@@ -1,5 +1,6 @@
 import type { ProjectsResponse } from "@contracts/projects";
-import type { PromoteAnswer, Room, SharingChangeAnswer, SharingState } from "@contracts/sharing";
+import { leftToRight } from "@core/direction";
+import type { CleaningAnswer, NamingRecord, PromoteAnswer, Room, SharingChangeAnswer, SharingState } from "@contracts/sharing";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { PERSON_CLICK_HEADER } from "@contracts/delegation";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -16,6 +17,9 @@ const RECEIPT = `${ROOT}/.nightshift/shifts/night/receipts/item-1.md`;
 const RULES = `${ROOT}/.nightshift/rules.md`;
 const NOTE = `${ROOT}/.nightshift/plans/notes.md`;
 
+const NAMES_COMPUTER: NamingRecord = { path: RECEIPT, paths: true, conversations: 2, fixed: null };
+const NAMING_SETTINGS: NamingRecord = { path: `${ROOT}/.nightshift/rules.json`, paths: true, conversations: 0, fixed: "settings" };
+
 const STATE: SharingState = {
   solo: true,
   categories: [
@@ -25,8 +29,9 @@ const STATE: SharingState = {
   ],
   unfollowable: [{ from: PLAN, to: `${ROOT}/.nightshift/shifts/night/evidence/shot.png`, why: "missing" }],
   reconstructable: [RULES],
-  repository: ROOT,
+  repository: `${ROOT}/.nightshift`,
   sensitive: [{ path: `${ROOT}/.nightshift/.env`, kind: "environment" }],
+  naming: [],
   pulled: [
     { path: RULES, category: "rules", revision: "b2c3", accepted: "a1b2" },
     { path: PLAN, category: "plans", revision: "f00d", accepted: null },
@@ -41,7 +46,9 @@ const PREVIEW: SharingChangeAnswer = {
   stillTracked: [PLAN],
   unexpected: [],
   unshareable: [RULES],
+  leftOutBy: { file: ".gitignore", line: ".nightshift/" },
   sensitive: [],
+  naming: [NAMES_COMPUTER, NAMING_SETTINGS],
   applied: false,
 };
 
@@ -54,6 +61,7 @@ const ROOM: Room = {
     { key: "scratchpad", path: "/home/me/scratch", refused: null },
     { key: "plan", path: "/home/me/plans", refused: "the project shares it" },
   ],
+  records: ["plans/draft.md", "plans/notes.md"],
 };
 
 const PROMOTE_PREVIEW: PromoteAnswer = {
@@ -64,7 +72,7 @@ const PROMOTE_PREVIEW: PromoteAnswer = {
   applied: false,
 };
 
-const PROJECTS: ProjectsResponse = { listPath: "/home/projects.md", projects: [{ id: "p1", name: "harbor", path: ROOT, state: "ready" }] };
+const PROJECTS: ProjectsResponse = { listPath: "/home/projects.md", projects: [{ id: "p1", name: "harbor", path: ROOT, records: ".nightshift", state: "ready" }] };
 
 let posts: { url: string; body: unknown }[];
 /** Whether each POST came as the person's own click. */
@@ -81,6 +89,12 @@ const start = () => {
   return catalog;
 };
 
+/** Picks one of the records the room holds. */
+const pickRecord = async (record: string) => {
+  await userEvent.click(screen.getByRole("combobox", { name: "Record" }));
+  await userEvent.click(await screen.findByRole("option", { name: record }));
+};
+
 const bodyOf = (body: unknown): Record<string, unknown> => (typeof body === "object" && body !== null ? Object.fromEntries(Object.entries(body)) : {});
 
 describe("Sharing", () => {
@@ -95,6 +109,7 @@ describe("Sharing", () => {
       if (url === "/api/projects/p1/sharing") return Response.json(STATE);
       if (url === "/api/projects/p1/sharing/change") return Response.json(bodyOf(body).apply === true ? APPLIED : PREVIEW);
       if (url === "/api/projects/p1/sharing/accept") return Response.json(STATE);
+      if (url === "/api/projects/p1/sharing/clean") return Response.json({ cleaning: [NAMES_COMPUTER], left: [], applied: true } satisfies CleaningAnswer);
       if (url === "/api/projects/p1/room") return Response.json(ROOM);
       if (url === "/api/projects/p1/room/history") return Response.json({ ...ROOM, history: true });
       if (url === "/api/projects/p1/room/promote") return Response.json(bodyOf(body).apply === true ? { ...PROMOTE_PREVIEW, applied: true } : PROMOTE_PREVIEW);
@@ -111,6 +126,7 @@ describe("Sharing", () => {
   it("shows each category and path with what Git holds, the links others cannot follow, and what should not be shared", async () => {
     start();
     expect(await screen.findByTestId("sharing-solo")).toBeInTheDocument();
+    expect(within(screen.getByTestId("sharing-repository")).getByText(`${ROOT}/.nightshift`)).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Where Plans lives" })).toHaveValue("shared");
     expect(screen.getByRole("combobox", { name: "Where Receipts lives" })).toHaveValue("personal");
     const note = screen.getByRole("combobox", { name: "Where .nightshift/plans/notes.md lives" });
@@ -118,8 +134,8 @@ describe("Sharing", () => {
     // The files of a category that all follow it stay folded until asked for.
     for (const files of screen.getAllByRole("button", { name: /files? (or|and) folders?/, expanded: false })) fireEvent.click(files);
     const noteRow = within(note.closest("[data-testid='sharing-path']") ?? document.body);
-    expect(noteRow.getByText("Ignored")).toBeInTheDocument();
-    expect(screen.getAllByTestId("sharing-git").map((badge) => badge.textContent)).toEqual(["Tracked in Git", "Ignored", "Tracked in Git", "Not tracked"]);
+    expect(noteRow.getByText("Left out of Git")).toBeInTheDocument();
+    expect(screen.getAllByTestId("sharing-git").map((badge) => badge.textContent)).toEqual(["In Git", "Left out of Git", "In Git", "Not in Git yet"]);
     const link = within(screen.getByTestId("sharing-unfollowable"));
     expect(link.getByText(".nightshift/shifts/night/evidence/shot.png")).toBeInTheDocument();
     expect(link.getByText("It points at a path that does not exist.")).toBeInTheDocument();
@@ -149,7 +165,7 @@ describe("Sharing", () => {
     expect(within(screen.getByTestId("sharing-will-share")).getByText(".nightshift/shifts/night/receipts/item-1.md")).toBeInTheDocument();
     const tracked = within(screen.getByTestId("sharing-still-tracked"));
     expect(tracked.getByText(".nightshift/plans/harbor.md")).toBeInTheDocument();
-    expect(tracked.getByText(/Ignoring a tracked path cannot withdraw it/)).toBeInTheDocument();
+    expect(tracked.getByText(/Leaving a file out from now on does not take it back/)).toBeInTheDocument();
     expect(within(screen.getByTestId("sharing-unshareable")).getByText(".nightshift/rules.md")).toBeInTheDocument();
     expect(screen.queryByTestId("sharing-applied")).toBeNull();
   });
@@ -165,18 +181,40 @@ describe("Sharing", () => {
     // The preview goes as a plain request; the apply, the person's own click, says so.
     expect(clicked).toEqual([false, true]);
     expect(unexpected.getByText(".nightshift/shifts/night/shift.log")).toBeInTheDocument();
-    expect(unexpected.getByText(/Untrack them yourself/)).toBeInTheDocument();
-    expect(screen.getByTestId("sharing-applied")).toHaveTextContent("nothing was staged");
+    expect(unexpected.getByText(/Take them out of Git yourself/)).toBeInTheDocument();
+    expect(screen.getByTestId("sharing-applied")).toHaveTextContent("Others see the change once you commit and push it.");
+  });
+
+  it("shows which records a change would share name the computer, and cleans only the ones the person chose, before anything is applied", async () => {
+    const catalog = start();
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Where Receipts lives" }), "shared");
+    expect(screen.queryByTestId("sharing-naming")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Preview the change" }));
+    const [receipt, settings] = await screen.findAllByTestId("sharing-naming");
+    expect(receipt).toHaveTextContent("A path of your computer · 2 conversations");
+    expect(within(settings ?? document.body).queryByRole("checkbox")).toBeNull();
+    const refused = await catalog.execute({ key: "sharing.clean", args: { projectId: "p1", paths: [RECEIPT] }, idempotencyKey: "agent-clean" });
+    expect(refused.status).toBe("rejected");
+    const clean = screen.getByRole("button", { name: "Clean the selected" });
+    expect(clean).toBeDisabled();
+    await userEvent.click(screen.getByRole("checkbox", { name: `Clean ${leftToRight(".nightshift/shifts/night/receipts/item-1.md")}` }));
+    expect(posts).toHaveLength(1);
+    await userEvent.click(clean);
+    await screen.findByTestId("sharing-cleaned");
+    expect(posts[1]).toEqual({ url: "/api/projects/p1/sharing/clean", body: { paths: [RECEIPT] } });
+    // The preview is read again, so what is left to clean is current; nothing is applied.
+    expect(posts[2]).toEqual({ url: "/api/projects/p1/sharing/change", body: { set: [{ target: "receipts", choice: "shared" }], apply: false } });
+    expect(clicked).toEqual([false, true, false]);
   });
 
   it("binds a pulled change only once the person accepts it, and accepts only what they picked", async () => {
     start();
     const rows = await screen.findAllByTestId("sharing-pulled");
-    expect(rows[0]).toHaveTextContent("Revision b2c3 · accepted: a1b2");
+    expect(rows[0]).toHaveTextContent(`Revision ${leftToRight("b2c3")} · accepted: ${leftToRight("a1b2")}`);
     expect(rows[1]).toHaveTextContent("never accepted");
     const accept = screen.getByRole("button", { name: "Accept the selected" });
     expect(accept).toBeDisabled();
-    await userEvent.click(screen.getByRole("checkbox", { name: "Accept .nightshift/rules.md" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: `Accept ${leftToRight(".nightshift/rules.md")}` }));
     expect(posts).toEqual([]);
     await userEvent.click(accept);
     await screen.findByTestId("sharing-accepted");
@@ -200,27 +238,26 @@ describe("Sharing", () => {
   it("previews a promote with its links and sensitive content before anything is copied", async () => {
     start();
     await screen.findByTestId("room-location");
-    await userEvent.type(screen.getByRole("combobox", { name: "Personal record" }), "plans/notes.md");
-    expect(screen.queryByRole("button", { name: "Copy it into the shared tree" })).toBeNull();
+    await pickRecord("plans/notes.md");
+    expect(screen.queryByRole("button", { name: "Copy it into the project" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Preview" }));
     const preview = within(await screen.findByTestId("room-promote-preview"));
     expect(posts).toEqual([{ url: "/api/projects/p1/room/promote", body: { path: "plans/notes.md", apply: false } }]);
     expect(preview.getByText("/home/me/.nightshift/rooms/p1/plans/draft.md")).toBeInTheDocument();
     expect(preview.getByText("A secret")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Copy it into the shared tree" }));
+    await userEvent.click(screen.getByRole("button", { name: "Copy it into the project" }));
     await screen.findByTestId("room-promoted");
     expect(posts.at(-1)).toEqual({ url: "/api/projects/p1/room/promote", body: { path: "plans/notes.md", apply: true } });
   });
 
-  it("asks for a new promote preview once the path changes", async () => {
+  it("asks for a new promote preview once another record is picked", async () => {
     start();
     await screen.findByTestId("room-location");
-    const field = screen.getByRole("combobox", { name: "Personal record" });
-    await userEvent.type(field, "plans/notes.md");
+    await pickRecord("plans/notes.md");
     await userEvent.click(screen.getByRole("button", { name: "Preview" }));
     await screen.findByTestId("room-promote-preview");
-    await userEvent.type(field, "x");
-    expect(screen.queryByRole("button", { name: "Copy it into the shared tree" })).toBeNull();
+    await pickRecord("plans/draft.md");
+    expect(screen.queryByRole("button", { name: "Copy it into the project" })).toBeNull();
   });
 
   it("previews for an agent without asking, and refuses every change an agent asks for: only the person's click applies one", async () => {
@@ -264,7 +301,7 @@ describe("Sharing", () => {
     const catalog = start();
     await screen.findByTestId("sharing-solo");
     const receipt = await catalog.execute({ key: "sharing.preview", args: { projectId: "p1", set: [{ target: "/etc/passwd", choice: "shared" }] }, idempotencyKey: "agent-bad" });
-    expect(receipt.status).toBe("failed");
+    expect(receipt).toMatchObject({ status: "rejected", reason: "invalid-arguments" });
     expect(posts).toEqual([]);
   });
 });

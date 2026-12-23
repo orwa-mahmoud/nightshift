@@ -50,7 +50,8 @@ Before leaving a remote shift unattended, verify:
 
 Install and run the host and plugin inside the devcontainer. Keep the repository and
 `.nightshift/` on a bind mount or named volume that survives container replacement. A
-`.nightshift-link` may connect paths only inside the container's namespace.
+`.nightshift-link` may connect paths only inside the container's namespace: a relative one holds on the host
+and in the container when both see the two folders side by side.
 
 Ending an exec connection does not end recovery while the container and its user processes remain
 alive. An editor disconnect has the same process boundary but remains an attended owner check rather

@@ -199,7 +199,10 @@ fn a_color_that_is_none_and_an_order_that_names_nothing_are_refused_and_write_no
         "high,nowhere",
     ]);
     assert_eq!(code, 2);
-    assert!(err.contains("no entry nowhere"), "{err}");
+    assert!(
+        err.contains("there is no entry named nowhere; entries: "),
+        "{err}"
+    );
     let (code, out, _) = place.ns(&["catalog", "order", "--catalog", "gates", "--keys", "rust"]);
     assert_eq!(code, 1);
     assert!(out.contains("keeps its own order"), "{out}");

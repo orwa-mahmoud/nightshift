@@ -6,16 +6,18 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use nightshift_domain::shared_text::BETWEEN;
 use nightshift_infra::host_adapter::CLAUDE_STREAM_ARGS;
+use nightshift_infra::hosts;
 use nightshift_infra::limits;
 use nightshift_infra::process::{self, Alive};
 use nightshift_infra::progress;
 use nightshift_infra::prompt::Prompt;
-use nightshift_infra::revival::{self, Child, Revival};
+use nightshift_infra::revival::{self, Revival};
 use nightshift_infra::shift_records::session_line;
 use nightshift_infra::watch;
 
-use super::{Clocked, Spawned, Watch, WatchHost};
+use super::{detail, Clocked, Spawned, Watch, WatchHost};
 
 /// The longest project folder name Claude Code writes before it shortens it.
 const PROJECT_NAME_MAX: usize = 200;
@@ -230,10 +232,10 @@ impl Claude {
         w.link_work_target();
         let scope = nightshift_infra::recovery::effective_scope(&w.site, "claude");
         if nightshift_infra::recovery::refusal(&scope).is_some() {
-            w.refuse_scope(&scope, true);
+            w.refuse_scope(&scope);
             return Spawned::Failed;
         }
-        w.log(&format!("watchman: reviving under launch scope {scope}"));
+        detail(&format!("watchman: reviving under launch scope {scope}"));
         let before = progress::read(&w.site).snapshot;
         let mut argv: Vec<String> = agent.split_whitespace().map(str::to_owned).collect();
         if w.agent_is_default {
@@ -258,14 +260,8 @@ impl Claude {
                 prompt: order,
             },
         );
-        if child == Child::HandedOver {
-            return Spawned::Aborted;
-        }
-        if child == Child::LeaseRefused {
-            w.log(
-                "watchman: process lease transfer failed — not spawning beside an unfenced session",
-            );
-            return Spawned::Failed;
+        if let Some(ended) = w.cut_short(child) {
+            return ended;
         }
         let t = Self::resolve_transcript(w);
         let limited = limits::claude_limit_turn(Path::new(&t), false)
@@ -273,7 +269,7 @@ impl Claude {
         if watch::revival_proved(&w.site, w.interval_min, &before, limited) {
             return Spawned::Revived;
         }
-        w.log("watchman: revival child returned without moving the shift — not counting it as a resume");
+        detail("watchman: revival child returned without moving the shift — not counting it as a resume");
         Spawned::Failed
     }
 }
@@ -289,9 +285,6 @@ fn newer(file: &Path, than: &Path) -> bool {
 
 impl WatchHost for Claude {
     fn setup(&mut self, w: &mut Watch) {
-        if w.agent_is_default {
-            "claude --continue -p".clone_into(&mut w.agent);
-        }
         w.transcripts = std::env::var("NIGHTSHIFT_WATCH_TRANSCRIPTS")
             .ok()
             .filter(|t| !t.is_empty())
@@ -362,33 +355,19 @@ impl WatchHost for Claude {
         nightshift_infra::lease::report("restored", result);
     }
 
-    fn revived_notice(&self, w: &Watch, how: &str) -> Option<String> {
-        let id = w.session();
-        if id.is_empty() {
-            w.log("watchman: resumed session returned — re-checking next wake");
-            return Some(format!(
-                "the shift session {how} and the watchman revived it (details in shift-log.md)."
-            ));
-        }
-        w.log(&format!("watchman: resumed session returned — the night is one thread: claude --resume {id} · vscode://anthropic.claude-code/open?session={id}"));
-        Some(format!("the shift session {how} and the watchman revived it. One thread: claude --resume {id} · cursor://anthropic.claude-code/open?session={id} · vscode://anthropic.claude-code/open?session={id}"))
-    }
-
-    fn backoff_due(&self, w: &Watch) -> bool {
-        let t = Self::resolve_transcript(w);
-        !t.is_empty() && limits::claude_api_limited_tail(Path::new(&t))
+    fn log_revived(&self, w: &Watch, how: &str) {
+        let ways = hosts::open_conversation(w.host, &w.session(), &w.project);
+        let next = if ways.is_empty() {
+            "re-checking next wake".to_owned()
+        } else {
+            format!("the night is one thread: {}", ways.join(BETWEEN))
+        };
+        w.log(&format!(
+            "watchman: resumed session returned after it {how} — {next}"
+        ));
     }
 
     fn transcript(&self, w: &Watch) -> String {
         Self::resolve_transcript(w)
-    }
-
-    fn resume_command(&self, w: &Watch) -> String {
-        let id = w.session();
-        if id.is_empty() {
-            String::new()
-        } else {
-            format!("claude --resume {id}")
-        }
     }
 }

@@ -50,6 +50,8 @@ describe("attributed actions over HTTP", () => {
     await writeFile(join(state, "state-version"), "4\n");
     await writeFile(join(state, "rules.json"), await readFile(join(pluginRoot, "config/nightshift-rules-template.json")));
     await writeFile(join(state, "plans/night/punch-list.md"), PLAN);
+    await mkdir(join(state, "shifts/night"), { recursive: true });
+    await writeFile(join(state, "shifts/night/punch-list.md"), PLAN);
     config = join(root, "config");
     await mkdir(join(config, "nightshift"), { recursive: true });
     await writeFile(join(config, "nightshift", "projects.md"), `${project}\n`);
@@ -62,16 +64,51 @@ describe("attributed actions over HTTP", () => {
     await removeFolder(root);
   });
 
+  it("lets a conversation's agent sign what any of its grants from the app covers, and nothing else", async () => {
+    await change({ op: "register", label: "laptop", person: "alice" });
+    const grant = (actions: readonly string[]) => change({ op: "grant", agentSession: "chat-1", actions, until: null });
+    const sign = (action: string) =>
+      nsExit(["sign", "--action", action, "--target", "plan:night", "--outcome", "done", "--shift", "night"], { cwd: project, env: { ...env(), NIGHTSHIFT_CHAT: "chat-1" } });
+
+    const ungranted = await sign("plan.approved");
+    expect(ungranted.code).toBe(2);
+    expect(ungranted.stderr).toContain("chat-1");
+
+    for (const action of ["plan.proposed", "plan.approved", "plan.started"]) expect((await grant([action])).status).toBe(HTTP_STATUS.ok);
+    const [first] = (await keys()).keys.filter((k) => k.grant?.actions.includes("plan.proposed"));
+    expect((await change({ op: "revoke", keyId: first?.keyId })).status).toBe(HTTP_STATUS.ok);
+
+    for (const action of ["plan.approved", "plan.started"]) {
+      const signed = await sign(action);
+      expect(signed.code, signed.stderr).toBe(0);
+    }
+    for (const action of ["plan.proposed", "plan.reviewed"]) expect((await sign(action)).code).toBe(2);
+    const signed = (await verified()).actions.filter((a) => a.payload.agent?.sessionId === "chat-1");
+    expect(signed.map((a) => [a.payload.action, a.verification, a.authority?.held]).sort()).toEqual([["plan.approved", "verified", true], ["plan.started", "verified", true]]);
+  });
+
+  it("signs with the grant whose delegation the action names", async () => {
+    await change({ op: "register", label: "laptop", person: "alice" });
+    for (const delegation of [{ delegation: "d1" }, {}]) {
+      expect((await change({ op: "grant", agentSession: "s1", actions: ["item.execute"], until: null, ...delegation })).status).toBe(HTTP_STATUS.ok);
+    }
+    const sign = (id: string, ...delegation: readonly string[]) => cli(["sign", "--agent-session", "s1", "--action", "item.execute", "--action-id", id, "--target", "item:aa01", "--outcome", "done", ...delegation]);
+    for (const signed of [await sign("plain"), await sign("delegated", "--delegation", "d1")]) expect(signed.code, signed.stderr).toBe(0);
+    const made = (await verified()).actions.filter((a) => a.payload.agent?.sessionId === "s1");
+    expect(made.map((a) => [a.payload.actionId, a.authority?.held]).sort()).toEqual([["delegated", true], ["plain", true]]);
+  });
+
   it("changes keys only on the person's own click, and the screens, the command line and the alerts agree", async () => {
     for (const headers of [{}, { [PERSON_CLICK_HEADER]: "1" }, FROM_THE_APP]) {
       const refused = await change({ op: "register", label: "laptop", person: "alice" }, headers);
       expect(refused.status).toBe(HTTP_STATUS.forbidden);
       expect(((await refused.json()) as { error: string }).error).toBe(ERROR_CODES.forbiddenOrigin);
     }
-    expect((await keys()).keys).toEqual([]);
+    expect(await keys()).toEqual({ person: null, keys: [] });
 
     expect((await change({ op: "register", label: "laptop", person: "alice" })).status).toBe(HTTP_STATUS.ok);
-    const [laptop] = (await keys()).keys;
+    const { person, keys: [laptop] } = await keys();
+    expect(person).toBe("alice");
     expect(laptop).toMatchObject({ person: "alice", kind: "device", mine: true, trusted: true, trustedByMe: true, revokedAt: null, authorizedBy: null });
     expect(laptop?.fingerprint).toMatch(/^SHA256:/);
 

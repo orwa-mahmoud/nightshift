@@ -1,5 +1,6 @@
 {
   "table": "Agents",
+  "about": "The AI agents on this computer that Nightshift can put to work. Open one to sign in, give it a key, choose its models, or install Nightshift in it.",
   "hosts": {
     "claude": "Claude Code",
     "codex": "Codex",
@@ -22,13 +23,13 @@
     "subscription": "Subscription",
     "api-key": "API key",
     "none": "Not connected",
-    "unknown": "Sign-in not visible",
+    "unknown": "Sign-in not checked",
     "custom": "Own connection"
   },
   "plugin": {
     "current": "Nightshift {{version}}",
-    "currentNoVersion": "Installed",
-    "old": "Update to {{min}} or later",
+    "currentNoVersion": "Nightshift installed",
+    "old": "Nightshift needs an update",
     "missing": "No Nightshift",
     "installedLine": "Nightshift {{version}} is installed.",
     "oldLine": "Nightshift {{version}} is older than this app needs ({{min}} or later).",
@@ -39,13 +40,13 @@
     "confirmTitle": "Install Nightshift into {{agent}}?",
     "confirmBody": "The app runs {{agent}}'s own plugin command to install the latest Nightshift from its marketplace.",
     "confirm": "Install",
-    "skillsOnly": "Skills only",
-    "unusable": "Needs an update",
-    "unknown": "Can't tell",
+    "skillsOnly": "Nightshift's skills only",
+    "unusable": "Nightshift needs an update",
+    "unknown": "Nightshift not visible",
     "skillsOnlyLine": "Only Nightshift's skills are installed in {{agent}}. The skills answer, and nothing supervises a shift until the full plugin is installed.",
-    "unusableLine": "Nightshift in {{agent}} is too old to run a shift. Update it in {{agent}}.",
+    "unusableLine": "The Nightshift in {{agent}} cannot run shifts until it is updated.",
     "unknownLine": "The app cannot see whether Nightshift is installed in {{agent}}.",
-    "behind": "Update ready"
+    "behind": "Nightshift update ready"
   },
   "steps": {
     "title": "Steps",
@@ -58,6 +59,8 @@
     "hint": "One line, 8 to 512 characters, no spaces. It is kept in this computer's keychain and given only to {{agent}}.",
     "save": "Save the key",
     "remove": "Remove the key",
+    "removeBody": "{{agent}} goes back to its own sign-in. To use a key again, enter it again.",
+    "removeOwnBody": "{{connection}} cannot be used until you save a key for it again.",
     "noKeychain": "This computer has no keychain the app can use, so it cannot keep an API key."
   },
   "models": {
@@ -66,42 +69,45 @@
     "count_other": "{{count}} models",
     "none": "No models listed",
     "ownDefault": "Uses its own default model",
-    "of": "Models of {{connection}}",
     "cannotList": "{{agent}} has no way to list its models. Add the ones you use.",
     "add": "Add a model",
     "addHint": "A model {{agent}} does not list stays usable wherever {{agent}} accepts it.",
     "id": "Model id",
+    "idNeeded": "Enter the model's id, as the agent itself takes it.",
+    "idListed": "This connection already lists this model. Choose Edit beside it to change it.",
     "alias": "Your name for it",
     "window": "Context window, in tokens",
+    "windowNeeded": "Enter a whole number above 0, or leave the box empty when you do not know it.",
     "capabilities": "Capabilities",
     "efforts": "Effort levels",
-    "listHint": "Separate with commas.",
+    "addWord": "Add “{{word}}”",
+    "typeWord": "Type a word to add it.",
+    "wordShape": "Write one word, in English letters and digits, without spaces.",
     "save": "Save the model",
     "edit": "Edit",
+    "editOne": "Edit {{model}}",
     "showIds": "Show each id",
     "hideIds": "Hide the ids",
     "forget": "Forget your settings",
+    "forgetOne": "Forget your settings for {{model}}",
+    "forgetListed": "Your name for {{model}}, its window, capabilities and effort levels are forgotten. It stays listed as {{agent}} describes it.",
+    "forgetAdded": "{{model}} leaves this list. You can add it again by its id.",
     "configured": "Added by hand",
     "windowOf": "{{tokens}} tokens",
-    "isDefault": "Default"
+    "isDefault": "Default",
+    "search": "Find a model",
+    "notFound": "No model matches."
   },
   "status": {
     "title": "On this computer",
     "cli": "Command line",
-    "signIn": "Sign-in",
-    "signedIn": {
-      "yes": "Signed in",
-      "no": "Not signed in",
-      "unknown": "Can't tell"
-    },
-    "runtime": "Nightshift in it",
     "hooks": "Hooks",
     "hooksState": {
       "on": "Running",
       "off": "Not running",
       "unknown": "Can't tell"
     },
-    "signedInUntil": "until {{date}}",
+    "signedInUntil": "Signed in until",
     "endsSoon": "This sign-in ends soon, and using the agent does not extend it. Sign in again so a shift is not stopped by it."
   },
   "offers": {
@@ -120,7 +126,7 @@
     }
   },
   "connections": {
-    "title": "Connections",
+    "title": "Connections and models",
     "default": "Default connection",
     "defaultHint": "A conversation, a plan or a schedule that names no connection runs on this one.",
     "isDefault": "Default",
@@ -135,16 +141,25 @@
     "settings": "Settings: {{names}}",
     "add": "Add a connection",
     "addTitle": "A connection of your own",
-    "id": "Id",
+    "editOne": "Edit {{connection}}",
+    "id": "Short name",
     "idHint": "Lower-case letters, digits and hyphens.",
+    "idKept": "Conversations, plans and schedules find the connection by this name, so it stays.",
+    "idTaken": "This agent already has a connection with this short name.",
+    "idNeeded": "Enter a short name for the connection.",
     "label": "Name",
     "providerLabel": "Provider",
-    "keyVariableLabel": "Variable its key travels in",
+    "keyVariableLabel": "Environment variable for its key",
     "keyVariableHint": "Leave empty when the connection needs no key.",
+    "keyUnused": "Without a variable the saved key is not used, and it stays in the keychain. To delete it, remove the key first.",
+    "newKey": "New key",
+    "keyKept": "A key is saved. Leave this empty to keep it as it is.",
     "settingsLabel": "Settings",
     "settingsHint": "One NAME=value a line. A key or a token never goes here: save it as the connection's key, which is kept in the keychain.",
+    "settingsLine": "Write each line as NAME=value, such as AWS_REGION=eu-west-1.",
     "save": "Save the connection",
     "remove": "Remove the connection",
+    "removeBody": "{{connection}} goes, with its saved key and the models added to it. A conversation, a plan or a schedule set to it cannot run until you pick another.",
     "keySaved": "A key is saved for this connection.",
     "keyLabel": "Key for {{connection}}"
   },
@@ -152,12 +167,6 @@
     "missing": "The app found no Nightshift runtime, so it can read no record and steer no shift. Each agent's command line, sign-in and models are still shown.",
     "unusable": "The Nightshift runtime the app found cannot run.",
     "incompatible": "The Nightshift runtime the app found is older than this app needs."
-  },
-  "scheduleDefault": {
-    "title": "Schedule default",
-    "hint": "What a schedule that names no agent runs on, as an agent, then a model and an effort when chosen. Left empty, it is the first installed agent that can do what the schedule asks.",
-    "save": "Save",
-    "first": "The first installed agent that can do it"
   },
   "configProblem": "Your agents configuration cannot be used, so the app shows the agents without it.",
   "done": "Done",
@@ -171,6 +180,9 @@
     "key-shape": "An API key is one line of 8 to 512 characters with no spaces.",
     "connection-id": "A connection's name uses lower-case letters, digits, hyphens, underscores and dots.",
     "model-id": "A model's id is one word, with no spaces.",
+    "key-variable": "Write the variable's name in capital letters, digits and _, such as WORK_API_KEY.",
+    "setting-name": "A setting's name uses capital letters, digits and _, such as AWS_REGION. Check each line.",
+    "setting-credential": "One of these settings looks like a key or a token. Take it out, name its variable above, and save its value as the connection's key.",
     "fields": "One of the fields holds something it cannot take. Check each one and try again.",
     "seat-text": "Write an agent, an agent and connection as agent/connection, or either followed by model and effort."
   },
@@ -220,8 +232,28 @@
     "action": "Sign in to {{agent}}",
     "running": "Finish in the browser. This updates by itself.",
     "failed": "The sign-in did not finish.",
-    "terminal": "Or run this in a terminal:",
-    "copy": "Copy",
-    "copied": "Copied"
+    "terminal": "Or run this in a terminal:"
+  },
+  "seat": {
+    "openAgents": "Open the Agents page",
+    "reading": "Asking your agents what they can do…",
+    "unread": "Your agents could not be read. Try again in a moment.",
+    "noAgent": "No agent on this computer can do this yet. Set one up first.",
+    "gone": "{{agent}} is not set up on this computer, so this may not run. Set it up, or pick another.",
+    "model": {
+      "default": "The agent's own default",
+      "agentFirst": "Pick the agent first.",
+      "reading": "Asking {{agent}} which models it has…",
+      "unread": "{{agent}} did not say which models it has. Try again in a moment.",
+      "unlisted": "There is no model of {{agent}} to pick. Add one, or show one you hid in Settings."
+    },
+    "effort": {
+      "default": "The model's own",
+      "none": "{{agent}} runs each model at its own effort, so there is none to pick.",
+      "modelFirst": "{{agent}} takes the effort from the model. Pick the model first.",
+      "carried": "This model has its effort in its name. For another effort, pick the model that names it.",
+      "unlisted": "{{agent}} does not say which efforts it takes. Add them to a model by hand.",
+      "gone": "This model does not list the effort {{effort}}. Pick another, or clear it."
+    }
   }
 }

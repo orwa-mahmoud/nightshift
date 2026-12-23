@@ -77,7 +77,9 @@ const settled = async (window: Window) => {
   await waitFor(() => { expect(window.catalog.state().theme).toBe("light"); });
 };
 
-const DISPATCHING = [REPRESENTATIVE_KEYS.conversation, REPRESENTATIVE_KEYS.relay, REPRESENTATIVE_KEYS.convene, REPRESENTATIVE_KEYS.join, REPRESENTATIVE_KEYS.prepare, REPRESENTATIVE_KEYS.progress, REPRESENTATIVE_KEYS.startShift, REPRESENTATIVE_KEYS.report, REPRESENTATIVE_KEYS.stopShift];
+const DISPATCHING = [REPRESENTATIVE_KEYS.conversation, REPRESENTATIVE_KEYS.relay, REPRESENTATIVE_KEYS.convene, REPRESENTATIVE_KEYS.join, REPRESENTATIVE_KEYS.prepare, REPRESENTATIVE_KEYS.startShift, REPRESENTATIVE_KEYS.stopShift];
+/** What only reads or leads somewhere, which a shift that is over is asked for too. */
+const READING = [REPRESENTATIVE_KEYS.find, REPRESENTATIVE_KEYS.go, REPRESENTATIVE_KEYS.progress, REPRESENTATIVE_KEYS.report];
 
 describe("finding a place and going there", () => {
   beforeEach(() => {
@@ -126,12 +128,12 @@ describe("finding a place and going there", () => {
     expect(second.router.state.location.pathname).toBe("/");
   });
 
-  it("offers nothing that dispatches work on a replay, and still finds and goes there", async () => {
+  it("offers nothing that dispatches work on a replay, and still reads, finds and goes there", async () => {
     const window = openWindow("/projects/p1/shifts/r-mon/floor");
     await window.view.findByText("Replay");
     const keys = window.catalog.list().map((entry) => entry.key);
     for (const key of DISPATCHING) expect(keys).not.toContain(key);
-    expect(keys).toEqual(expect.arrayContaining([REPRESENTATIVE_KEYS.find, REPRESENTATIVE_KEYS.go]));
+    expect(keys).toEqual(expect.arrayContaining(READING));
     const receipt = await window.catalog.execute({ key: REPRESENTATIVE_KEYS.startShift, args: { projectId: "p1", planKey: "plan", branch: "main", host: "claude" }, idempotencyKey: "replay-start" });
     expect(receipt).toMatchObject({ status: "rejected", reason: "not-available" });
     expect(sent).toEqual([]);
@@ -142,7 +144,7 @@ describe("finding a place and going there", () => {
     await settled(window);
     expect(window.view.queryByTestId("chat-panel")).toBeNull();
     const keys = window.catalog.list().map((entry) => entry.key);
-    expect(keys).toEqual(expect.arrayContaining([...DISPATCHING, REPRESENTATIVE_KEYS.find, REPRESENTATIVE_KEYS.go]));
+    expect(keys).toEqual(expect.arrayContaining([...DISPATCHING, ...READING]));
     const receipt = await window.catalog.execute(clickCall(REPRESENTATIVE_KEYS.startShift, { projectId: "p1", planKey: "inspection", branch: "nightly", host: "claude" }));
     expect(receipt).toMatchObject({ status: "executed", result: { shiftId: "r-new" } });
     expect(sent).toEqual([expect.objectContaining({ url: "/api/projects/p1/shifts", method: "POST", body: { plan: "inspection", host: "claude", background: true, branch: "nightly" } })]);
@@ -158,6 +160,14 @@ describe("finding a place and going there", () => {
     expect(window.router.state.location.pathname).toBe("/projects/p1/shifts/r-new");
   });
 
+  it("refuses a model with no agent to run it, rather than starting on another one", async () => {
+    const window = openWindow();
+    await settled(window);
+    const receipt = await window.catalog.execute(clickCall(REPRESENTATIVE_KEYS.startShift, { projectId: "p1", planKey: "inspection", model: "opus" }));
+    expect(receipt).toMatchObject({ status: "failed", detail: expect.stringContaining("model needs host") as unknown });
+    expect(sent).toEqual([]);
+  });
+
   it("goes between a live shift's list and its Floor from any page, and moves nothing when several are live", async () => {
     const window = openWindow();
     await settled(window);
@@ -165,10 +175,14 @@ describe("finding a place and going there", () => {
     live = ["r-a", "r-b"];
     expect(await show({ view: "floor" })).toMatchObject({ status: "executed", result: { shown: null, live: [{ project: "harbor", title: "Shift r-a", link: "/projects/p1/shifts/r-a/floor" }, { title: "Shift r-b" }] } });
     expect(window.router.state.location.pathname).toBe("/");
+    // A project that is not on the list is refused with the ones that are, never answered as one with nothing live.
+    expect(await show({ view: "floor", projectId: "gone" })).toMatchObject({ detail: "there is no project named gone; there are p1 (harbor)" });
     live = ["r-a"];
     await show({ view: "floor" });
     expect(window.router.state.location.pathname).toBe("/projects/p1/shifts/r-a/floor");
     live = ["r-a", "r-b"];
+    // A project nobody has is never read as one where nothing runs.
+    expect(await show({ view: "list", projectId: "p9" })).toMatchObject({ status: "failed", detail: expect.stringContaining("p1 (harbor)") as unknown });
     // The shift on the page is the one meant, however many are live.
     await show({ view: "list" });
     expect(window.router.state.location.pathname).toBe("/projects/p1/shifts/r-a");

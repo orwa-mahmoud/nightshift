@@ -11,7 +11,10 @@ use crate::attestation::{
 };
 use crate::ports::SshKeygen;
 use nightshift_domain::attestation::{Agent, Character, Role};
+use nightshift_domain::fits::AGENT;
+use nightshift_domain::person::Actor;
 use nightshift_infra::attestation::Vault;
+use nightshift_infra::cast;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 
@@ -113,7 +116,7 @@ fn site(args: &Args) -> Result<Site, String> {
         .map_or_else(super::default_project, std::path::PathBuf::from);
     let host = nightshift_infra::paths::resolved(&project)
         .map_err(|_| format!("cannot cd to {}", project.display()))?;
-    let workspace = workspace_root(&host).unwrap_or(host);
+    let workspace = workspace_root(&host).map_err(|e| e.to_string())?;
     Site::open(&workspace, None).map_err(|e| format!("the layout table cannot be read: {e}"))
 }
 
@@ -171,7 +174,7 @@ fn line(c: &Checked) -> String {
         c.verdict.verification.word(),
         p.action_id,
         p.action,
-        p.actor,
+        Actor::new(p.actor.as_str(), c.computer.as_str()),
         p.targets.join(","),
         c.verdict.reason
     )
@@ -272,11 +275,11 @@ pub fn run_verify(raw: &[String]) -> u8 {
             Ok(r) => r,
             Err(e) => return refused(VERB, &e),
         };
-        let me = match ops::person(ctx) {
-            Ok(p) => p.unwrap_or_default(),
+        let mine = match ops::own_names(ctx) {
+            Ok(names) => names,
             Err(e) => return refused(VERB, &e),
         };
-        let alert = |c: &Checked| ops::alerts_for(&me, c);
+        let alert = |c: &Checked| mine.iter().any(|name| ops::alerts_for(name, c));
         let only: Option<&dyn Fn(&Checked) -> bool> = args.flag("--alerts").then_some(&alert);
         if args.flag("--json") {
             print_json(&report.to_json(only));
@@ -313,9 +316,17 @@ fn request(args: &Args) -> Result<ActionRequest, String> {
         }),
         _ => return Err("--character, --character-name and --controlled-by go together".into()),
     };
-    let agent = match (args.one("agent-session"), args.one("host")) {
-        (Some(session), host) => Some(Agent {
-            session_id: session.to_owned(),
+    // An agent the app started is its conversation, which is what the person grants a key to.
+    let session = args.one("agent-session").map(str::to_owned).or_else(|| {
+        if args.flag("--unsigned") {
+            None
+        } else {
+            nightshift_infra::owner_request::app_conversation()
+        }
+    });
+    let agent = match (session, args.one("host")) {
+        (Some(session_id), host) => Some(Agent {
+            session_id,
             host: host.unwrap_or_default().to_owned(),
             model: args.one("model").map(str::to_owned),
         }),
@@ -335,12 +346,31 @@ fn request(args: &Args) -> Result<ActionRequest, String> {
         role,
         action_id: args.one("action-id").map(str::to_owned),
         revision: args.one("revision").map(str::to_owned),
-        run: args.one("run").map(str::to_owned),
+        run: args.one("shift").map(str::to_owned),
         actor: args.one("actor").map(str::to_owned),
         character,
         delegation: args.one("delegation").map(str::to_owned),
         agent,
     })
+}
+
+/// Checks the shift and the agent `req` names, which its record then keeps for good.
+///
+/// # Errors
+/// The project has no such shift or agent, said with the ones it has.
+fn check_names(site: &Site, req: &ActionRequest) -> Result<(), String> {
+    if let Some(shift) = req.run.as_ref().filter(|_| site.keeps_shifts()) {
+        site.known_shift(shift)?;
+    }
+    let host = req.agent.as_ref().map_or("", |agent| agent.host.as_str());
+    if host.is_empty() {
+        return Ok(());
+    }
+    let agents = cast::agents(site);
+    if agents.iter().any(|agent| agent == host) {
+        return Ok(());
+    }
+    Err(AGENT.refusal(host, agents))
 }
 
 /// `ns sign --action KEY --target ID… --outcome TEXT [options]`.
@@ -358,7 +388,7 @@ pub fn run_sign(raw: &[String]) -> u8 {
         "role",
         "action-id",
         "revision",
-        "run",
+        "shift",
         "actor",
         "character",
         "character-name",
@@ -383,6 +413,9 @@ pub fn run_sign(raw: &[String]) -> u8 {
     }
     let session = req.agent.as_ref().map(|a| a.session_id.clone());
     with_context(VERB, &args, |ctx| {
+        if let Err(why) = check_names(ctx.site, &req) {
+            return fail(VERB, REFUSED, &why);
+        }
         let signer = if args.flag("--unsigned") {
             Signer::Unsigned
         } else if let Some(s) = &session {
@@ -433,7 +466,12 @@ pub fn run_dispute(raw: &[String]) -> u8 {
     })
 }
 
-fn keys_change(ctx: &Context<'_>, args: &Args, op: &str, rest: &[String]) -> u8 {
+/// The changes `ns keys` makes.
+const KEY_CHANGES: [&str; 6] = ["register", "endorse", "revoke", "rotate", "trust", "grant"];
+
+/// Makes the change of a key `op` names, once the person confirms it: what it did, or the exit
+/// status of its refusal.
+fn keys_change(ctx: &Context<'_>, args: &Args, op: &str, rest: &[String]) -> Result<String, u8> {
     const VERB: &str = "keys";
     let what = match op {
         "register" => format!(
@@ -447,14 +485,11 @@ fn keys_change(ctx: &Context<'_>, args: &Args, op: &str, rest: &[String]) -> u8 
         ),
         other => format!("{other} {}", rest.join(" ")),
     };
-    let presence = match present(VERB, &what) {
-        Ok(p) => p,
-        Err(code) => return code,
-    };
+    let asked = || present(VERB, &what);
     let done: Result<String, AttestError> = match (op, rest) {
         ("register", []) => ops::register(
             ctx,
-            presence,
+            asked()?,
             args.one("person"),
             args.one("label").unwrap_or("device"),
             args.one("recovery"),
@@ -463,11 +498,11 @@ fn keys_change(ctx: &Context<'_>, args: &Args, op: &str, rest: &[String]) -> u8 
             let fp = nightshift_domain::roster::fingerprint(&k.public_key).unwrap_or_default();
             format!("registered\t{}\t{fp}\ncompare\tread this fingerprint to the people who verify your work, over a channel other than this repository", k.key_id)
         }),
-        ("endorse", [id]) => ops::endorse(ctx, presence, id).map(|_| format!("endorsed\t{id}")),
-        ("revoke", [id]) => ops::revoke(ctx, presence, id, args.one("uncertain-since"), None)
+        ("endorse", [id]) => ops::endorse(ctx, asked()?, id).map(|_| format!("endorsed\t{id}")),
+        ("revoke", [id]) => ops::revoke(ctx, asked()?, id, args.one("uncertain-since"), None)
             .map(|_| format!("revoked\t{id}")),
-        ("rotate", [id]) => ops::rotate(ctx, presence, id).map(|k| format!("rotated\t{id}\t{}", k.key_id)),
-        ("trust", [id, fp]) => ops::trust_key(ctx, presence, id, fp).map(|()| format!("trusted\t{id}")),
+        ("rotate", [id]) => ops::rotate(ctx, asked()?, id).map(|k| format!("rotated\t{id}\t{}", k.key_id)),
+        ("trust", [id, fp]) => ops::trust_key(ctx, asked()?, id, fp).map(|()| format!("trusted\t{id}")),
         ("grant", []) => {
             let actions: Vec<String> = args
                 .one("actions")
@@ -479,7 +514,7 @@ fn keys_change(ctx: &Context<'_>, args: &Args, op: &str, rest: &[String]) -> u8 
                 .collect();
             ops::grant(
                 ctx,
-                presence,
+                asked()?,
                 &GrantRequest {
                     session: args.one("agent-session").unwrap_or_default(),
                     actions: &actions,
@@ -489,15 +524,16 @@ fn keys_change(ctx: &Context<'_>, args: &Args, op: &str, rest: &[String]) -> u8 
             )
             .map(|k| format!("granted\t{}\t{}", k.key_id, k.session.unwrap_or_default()))
         }
-        _ => return fail(VERB, FAILED, &format!("{op} takes other arguments; see ns keys --help")),
-    };
-    match done {
-        Ok(said) => {
-            println!("{said}");
-            DONE
+        _ => {
+            let why = if KEY_CHANGES.contains(&op) {
+                format!("{op} takes other arguments; see ns keys --help")
+            } else {
+                super::no_action(op, &KEY_CHANGES)
+            };
+            return Err(fail(VERB, FAILED, &why));
         }
-        Err(e) => refused(VERB, &e),
-    }
+    };
+    done.map_err(|e| refused(VERB, &e))
 }
 
 /// `ns keys [--json]`, or `ns keys register|endorse|revoke|rotate|trust|grant …`.
@@ -524,7 +560,13 @@ pub fn run_keys(raw: &[String]) -> u8 {
     };
     with_context(VERB, &args, |ctx| {
         if let Some((op, rest)) = args.words.split_first() {
-            return keys_change(ctx, &args, op, rest);
+            return match keys_change(ctx, &args, op, rest) {
+                Ok(said) => {
+                    println!("{said}");
+                    DONE
+                }
+                Err(code) => code,
+            };
         }
         let listed = match ops::keys(ctx) {
             Ok(v) => v,

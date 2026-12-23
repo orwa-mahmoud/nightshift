@@ -4,6 +4,9 @@
 use regex::Regex;
 use serde_json::{Map, Value};
 
+use crate::closest::closest;
+use crate::rule_effect::{self, Names};
+
 /// The schema of one rule, and the keys that lead to it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Rule<'a> {
@@ -76,24 +79,34 @@ fn type_of(value: &Value) -> &'static str {
 
 /// The types a schema takes, as a sentence names them.
 fn types(schema: &Value) -> String {
-    match schema.get("type") {
-        Some(Value::String(t)) => t.clone(),
-        Some(Value::Array(all)) => all
-            .iter()
-            .filter_map(Value::as_str)
-            .collect::<Vec<_>>()
-            .join(" or "),
-        _ => "value".to_owned(),
+    let named: Vec<&str> = type_words(schema)
+        .into_iter()
+        .map(|t| match t {
+            "string" => "words",
+            "integer" => "a whole number",
+            "number" => "a number",
+            "boolean" => "true or false",
+            "array" => "a list",
+            "object" => "a block of fields",
+            "null" => "null for none",
+            other => other,
+        })
+        .collect();
+    if named.is_empty() {
+        "a value".to_owned()
+    } else {
+        named.join(", or ")
     }
 }
 
-/// What keeps `value` from being what `schema` describes; `at` is its name.
-fn check(schema: &Value, value: &Value, at: &str) -> Result<(), String> {
+/// What keeps `value` from being what `schema` describes; `at` is its name, and `listed` whether it
+/// is an entry of a list or a part of one.
+fn check(schema: &Value, value: &Value, at: &str, listed: bool) -> Result<(), String> {
     if !takes(schema, type_of(value)) {
-        return Err(format!("{at} takes a JSON {}", types(schema)));
+        return Err(format!("{at} takes {}", types(schema)));
     }
     bounded(schema, value, at)?;
-    parts(schema, value, at)
+    parts(schema, value, at, listed)
 }
 
 /// The enum, minimum, length and shape `schema` names for `value`.
@@ -131,26 +144,58 @@ fn bounded(schema: &Value, value: &Value, at: &str) -> Result<(), String> {
         let shape =
             Regex::new(pattern).map_err(|e| format!("the shape of {at} cannot be read: {e}"))?;
         if !shape.is_match(text) {
-            return Err(format!("{at} does not have the shape {pattern}"));
+            return Err(rule_effect::shape(at).map_or_else(
+                || format!("{at} does not have the shape {pattern}"),
+                |words| format!("{at} is {words}"),
+            ));
         }
     }
     Ok(())
 }
 
-/// Each item or member of `value`, and each key `schema` requires.
-fn parts(schema: &Value, value: &Value, at: &str) -> Result<(), String> {
-    if let (Some(each), Some(all)) = (schema.get("items"), value.as_array()) {
-        for (i, item) in all.iter().enumerate() {
-            check(each, item, &format!("{at}[{i}]"))?;
+/// Each entry of the list `all`, by its place in it: what an entry is, that it is not blank, and,
+/// where the schema wants each once, that it is not there already.
+fn entries(schema: &Value, all: &[Value], at: &str) -> Result<(), String> {
+    let Some(each) = schema.get("items") else {
+        return Ok(());
+    };
+    let once = schema.get("uniqueItems") == Some(&Value::Bool(true));
+    for (i, item) in all.iter().enumerate() {
+        let name = format!("entry {} of {at}", i + 1);
+        if item.as_str().is_some_and(|text| text.trim().is_empty()) {
+            return Err(format!("{name} is empty"));
         }
+        check(each, item, &name, true)?;
+        if once && all[..i].contains(item) {
+            return Err(format!("{name} is in the list already"));
+        }
+    }
+    Ok(())
+}
+
+/// Each entry or member of `value`, and each key `schema` requires.
+fn parts(schema: &Value, value: &Value, at: &str, listed: bool) -> Result<(), String> {
+    if let Some(all) = value.as_array() {
+        entries(schema, all, at)?;
     }
     let Some(all) = value.as_object() else {
         return Ok(());
     };
     for (key, inner) in all {
-        let name = format!("{at}.{key}");
-        let each = member(schema, key).ok_or_else(|| format!("{name} is not a rule"))?;
-        check(each, inner, &name)?;
+        let name = if listed {
+            format!("{key} of {at}")
+        } else {
+            format!("{at}.{key}")
+        };
+        let each = member(schema, key).ok_or_else(|| {
+            if schema.get("patternProperties").is_some() {
+                let words = rule_effect::shape(at).unwrap_or("of another shape");
+                format!("{key:?} cannot be a name in {at}: a name is {words}")
+            } else {
+                format!("there is no rule named {name}")
+            }
+        })?;
+        check(each, inner, &name, listed)?;
     }
     let needed = schema.get("required").and_then(Value::as_array);
     for key in needed.into_iter().flatten().filter_map(Value::as_str) {
@@ -167,8 +212,14 @@ impl Rule<'_> {
         self.path.join(".")
     }
 
+    /// Whether the rule is a block whose [`SEAT`] parts together say who works.
+    #[must_use]
+    pub fn is_seat(&self) -> bool {
+        is_seat(self.schema)
+    }
+
     /// The value `text` gives this rule: the text itself for one that takes words, JSON for any
-    /// other.
+    /// other. A seat names each of its parts, the ones left out as none.
     ///
     /// # Errors
     /// What the rule takes instead.
@@ -177,27 +228,95 @@ impl Rule<'_> {
         let value = if takes(self.schema, "string") {
             Value::String(text.to_owned())
         } else {
-            serde_json::from_str(text)
-                .map_err(|_| format!("{name} takes a JSON {}", types(self.schema)))?
+            serde_json::from_str(text).map_err(|_| {
+                let written = match self.schema.get("type").and_then(Value::as_str) {
+                    Some("array") => ", written as JSON, such as [\"one\", \"two\"]",
+                    Some("object") => ", written as JSON",
+                    _ => "",
+                };
+                format!("{name} takes {}{written}", types(self.schema))
+            })?
         };
-        check(self.schema, &value, &name)?;
-        Ok(value)
+        check(self.schema, &value, &name, false)?;
+        Ok(if self.is_seat() {
+            whole_seat(value)
+        } else {
+            value
+        })
     }
 
-    /// What `doc` holds for this rule.
+    /// What `doc` holds for this rule; for a seat, the parts of it that are there.
     #[must_use]
-    pub fn of<'v>(&self, doc: &'v Map<String, Value>) -> Option<&'v Value> {
+    pub fn of(&self, doc: &Map<String, Value>) -> Option<Value> {
         let (first, rest) = self.path.split_first()?;
-        rest.iter().try_fold(doc.get(first)?, |at, key| at.get(key))
+        let held = rest
+            .iter()
+            .try_fold(doc.get(first)?, |at, key| at.get(key))?;
+        if !self.is_seat() {
+            return Some(held.clone());
+        }
+        let parts: Map<String, Value> = SEAT
+            .iter()
+            .filter_map(|part| Some(((*part).to_owned(), held.get(*part)?.clone())))
+            .collect();
+        (!parts.is_empty()).then_some(Value::Object(parts))
     }
 
-    /// Set this rule in `doc`, or with `None` take it out, with each block that is then empty.
+    /// What `docs`, the one that answers first at the front, say of this rule together: the value of
+    /// the first that has one, and for a seat each part from the first that has that part.
+    #[must_use]
+    pub fn among(&self, docs: &[&Map<String, Value>]) -> Option<Value> {
+        let mut held = docs.iter().filter_map(|doc| self.of(doc));
+        let first = held.next()?;
+        if !self.is_seat() {
+            return Some(first);
+        }
+        let mut seat = first;
+        for later in held {
+            if let (Some(seat), Value::Object(later)) = (seat.as_object_mut(), later) {
+                for (part, value) in later {
+                    seat.entry(part).or_insert(value);
+                }
+            }
+        }
+        Some(whole_seat(seat))
+    }
+
+    /// Set this rule in `doc`, or with `None` take it out, with each block that is then empty. A seat
+    /// is set and taken out by its parts, so what else its block holds stays.
     ///
     /// # Errors
     /// A block on the way holds something other than an object.
     pub fn put(&self, doc: &mut Map<String, Value>, value: Option<&Value>) -> Result<(), String> {
-        put(doc, &self.path, value).map_err(|key| format!("{key} in the rules file is not a block"))
+        let not_a_block = |key: String| format!("{key} in the rules file is not a block");
+        if !self.is_seat() {
+            return put(doc, &self.path, value).map_err(not_a_block);
+        }
+        let given = value.and_then(Value::as_object);
+        let others = given
+            .into_iter()
+            .flat_map(Map::keys)
+            .map(String::as_str)
+            .filter(|key| !SEAT.contains(key));
+        for part in SEAT.into_iter().chain(others) {
+            let mut path = self.path.clone();
+            path.push(part.to_owned());
+            put(doc, &path, given.and_then(|v| v.get(part))).map_err(not_a_block)?;
+        }
+        Ok(())
     }
+}
+
+/// `value`, the parts of a seat, with each part it leaves out as none.
+fn whole_seat(mut value: Value) -> Value {
+    if let Some(parts) = value.as_object_mut() {
+        for part in SEAT {
+            parts
+                .entry(part)
+                .or_insert_with(|| Value::String(String::new()));
+        }
+    }
+    value
 }
 
 fn put(doc: &mut Map<String, Value>, path: &[String], value: Option<&Value>) -> Result<(), String> {
@@ -241,8 +360,20 @@ pub enum Kind {
     Choice,
     /// Words of the person's own.
     Text,
-    /// A list or a block, written as JSON.
-    Json,
+    /// A list of words of the person's own.
+    Words,
+    /// A list picked from known words.
+    Picks,
+    /// A list of folders or files.
+    Paths,
+    /// An agent with its model and effort: the [`SEAT`] parts of a block, set together.
+    Seat,
+    /// A list of agents, each with its model and effort.
+    Seats,
+    /// A list of rows with the same fields.
+    Rows,
+    /// A block of entries, each under a name of the person's own, with the same fields.
+    Entries,
 }
 
 impl Kind {
@@ -254,9 +385,31 @@ impl Kind {
             Self::Number => "number",
             Self::Choice => "choice",
             Self::Text => "text",
-            Self::Json => "json",
+            Self::Words => "words",
+            Self::Picks => "picks",
+            Self::Paths => "paths",
+            Self::Seat => "seat",
+            Self::Seats => "seats",
+            Self::Rows => "rows",
+            Self::Entries => "entries",
         }
     }
+}
+
+/// The parts that together say who works: an agent, its model and its effort.
+pub const SEAT: [&str; 3] = ["host", "model", "effort"];
+
+/// One field of a row or of a named entry.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Field {
+    /// Its name in the entry; a dot leads into a block of it.
+    pub name: String,
+    pub kind: Kind,
+    pub choices: Vec<String>,
+    pub minimum: Option<i64>,
+    /// An entry without it is refused.
+    pub required: bool,
+    pub description: String,
 }
 
 /// One setting of the rules file: the name `ns set-rule` takes, how its value is given, and what the
@@ -265,8 +418,17 @@ impl Kind {
 pub struct Leaf {
     pub name: String,
     pub kind: Kind,
-    /// For a choice, the words it takes, in the schema's order.
+    /// For a choice and for picks, the words it takes, in the schema's order. For a seat and a list of
+    /// seats, the agents the project added that can take it.
     pub choices: Vec<String>,
+    /// For picks, whether a word that is not among them is taken too.
+    pub open: bool,
+    /// For a list, whether its order counts.
+    pub ordered: bool,
+    /// For words and for a list of paths, what each path names on the disk.
+    pub path: Option<Names>,
+    /// For rows and entries, what one of them holds.
+    pub fields: Vec<Field>,
     /// For a number, the least it takes.
     pub minimum: Option<i64>,
     /// For a number, whether it may also be left empty.
@@ -283,52 +445,130 @@ fn type_words(schema: &Value) -> Vec<&str> {
     }
 }
 
-fn leaf(name: String, schema: &Value) -> Leaf {
+/// The words a schema lists for a value.
+fn listed_words(schema: &Value) -> Vec<String> {
+    let all = schema.get("enum").and_then(Value::as_array);
+    all.into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect()
+}
+
+fn description(schema: &Value) -> String {
+    schema
+        .get("description")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// Whether a block of this schema says who works.
+fn is_seat(schema: &Value) -> bool {
+    let named = schema.get("properties");
+    named.is_some_and(|p| SEAT.iter().all(|part| p.get(part).is_some()))
+}
+
+/// How a value of `schema` is given for the setting `name`; `None` for one no screen can draw.
+fn kind_of(name: &str, schema: &Value) -> Option<Kind> {
     let types = type_words(schema);
-    let not_null: Vec<&str> = types.iter().copied().filter(|t| *t != "null").collect();
-    let choices: Vec<String> =
-        schema
-            .get("enum")
-            .and_then(Value::as_array)
-            .map_or_else(Vec::new, |all| {
-                all.iter()
-                    .filter_map(Value::as_str)
-                    .map(str::to_owned)
-                    .collect()
+    let not_null: Vec<&str> = types.into_iter().filter(|t| *t != "null").collect();
+    match not_null.as_slice() {
+        ["boolean"] => Some(Kind::Switch),
+        ["integer"] => Some(Kind::Number),
+        ["string"] if schema.get("enum").is_some() => Some(Kind::Choice),
+        ["string"] => Some(Kind::Text),
+        ["object"] if schema.get("patternProperties").is_some() => Some(Kind::Entries),
+        ["array"] => {
+            let each = schema.get("items")?;
+            if is_seat(each) {
+                Some(Kind::Seats)
+            } else if each.get("properties").is_some() {
+                Some(Kind::Rows)
+            } else if each.get("enum").is_some() {
+                Some(Kind::Picks)
+            } else if rule_effect::path(name).is_some() {
+                Some(Kind::Paths)
+            } else {
+                Some(Kind::Words)
+            }
+        }
+        _ => None,
+    }
+}
+
+/// The fields an entry of `schema` holds, those of a block inside it by their dotted names.
+fn fields(schema: &Value, at: &str, out: &mut Vec<Field>) {
+    let needed = schema.get("required").and_then(Value::as_array);
+    let named = schema.get("properties").and_then(Value::as_object);
+    for (key, inner) in named.into_iter().flatten() {
+        let name = if at.is_empty() {
+            key.clone()
+        } else {
+            format!("{at}.{key}")
+        };
+        if inner.get("properties").is_some() {
+            fields(inner, &name, out);
+        } else if let Some(kind) = kind_of(&name, inner) {
+            out.push(Field {
+                kind,
+                choices: listed_words(inner),
+                minimum: inner.get("minimum").and_then(Value::as_i64),
+                // A block that may be left out needs none of what it holds.
+                required: at.is_empty()
+                    && needed.is_some_and(|all| all.iter().any(|k| k.as_str() == Some(key))),
+                description: description(inner),
+                name,
             });
-    let kind = match not_null.as_slice() {
-        _ if !choices.is_empty() => Kind::Choice,
-        ["boolean"] => Kind::Switch,
-        ["integer"] => Kind::Number,
-        ["string"] => Kind::Text,
-        _ => Kind::Json,
+        }
+    }
+}
+
+/// The setting `name` of `schema` with the kind `kind`.
+fn leaf(name: &str, schema: &Value, kind: Kind) -> Leaf {
+    let each = match kind {
+        Kind::Picks | Kind::Rows => schema.get("items"),
+        Kind::Entries => schema
+            .get("patternProperties")
+            .and_then(Value::as_object)
+            .and_then(|all| all.values().next()),
+        _ => None,
     };
+    let mut holds = Vec::new();
+    if let Some(each) = each {
+        fields(each, "", &mut holds);
+    }
     Leaf {
-        name,
         kind,
-        choices,
+        choices: listed_words(each.unwrap_or(schema)),
+        open: false,
+        ordered: type_words(schema).contains(&"array") && rule_effect::ordered(name),
+        path: rule_effect::path(name),
+        fields: holds,
         minimum: schema.get("minimum").and_then(Value::as_i64),
-        nullable: kind == Kind::Number && types.contains(&"null"),
-        description: schema
-            .get("description")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned(),
+        nullable: kind == Kind::Number && type_words(schema).contains(&"null"),
+        description: description(schema),
+        name: name.to_owned(),
     }
 }
 
 fn walk(schema: &Value, at: &str, skip: &[&str], out: &mut Vec<Leaf>) {
     let Some(named) = schema.get("properties").and_then(Value::as_object) else {
-        out.push(leaf(at.to_owned(), schema));
+        out.extend(kind_of(at, schema).map(|kind| leaf(at, schema, kind)));
         return;
     };
+    let seat = is_seat(schema);
+    if seat {
+        out.push(leaf(at, schema, Kind::Seat));
+    }
     for (key, inner) in named {
         let name = if at.is_empty() {
             key.clone()
         } else {
             format!("{at}.{key}")
         };
-        if key.starts_with('$') || skip.contains(&name.as_str()) {
+        let part = seat && SEAT.contains(&key.as_str());
+        if part || key.starts_with('$') || skip.contains(&name.as_str()) {
             continue;
         }
         walk(inner, &name, skip, out);
@@ -336,13 +576,33 @@ fn walk(schema: &Value, at: &str, skip: &[&str], out: &mut Vec<Leaf>) {
 }
 
 /// Every setting `schema` describes, in its order: each named key that holds no further named keys,
-/// by the full name [`find`] takes. A block of free keys, such as a list of custom agents, is one
-/// setting written as JSON. The blocks `skip` names are left out with all they hold.
+/// by the full name [`find`] takes, and one for the parts of a block that together say who works. A
+/// block of free keys, such as the agents a person adds, is one setting. The blocks `skip` names are
+/// left out with all they hold.
 #[must_use]
 pub fn leaves(schema: &Value, skip: &[&str]) -> Vec<Leaf> {
     let mut out = Vec::new();
     walk(schema, "", skip, &mut out);
     out
+}
+
+/// That `schema` has no rule called `said`, and the ones that come closest to it.
+#[must_use]
+pub fn no_rule(schema: &Value, said: &str) -> String {
+    let mut names = Vec::new();
+    for leaf in leaves(schema, &[]) {
+        if leaf.kind == Kind::Seat {
+            names.extend(SEAT.map(|part| format!("{}.{part}", leaf.name)));
+        }
+        names.push(leaf.name);
+    }
+    let refused = format!("there is no rule named {said}");
+    let like = closest(said, &names);
+    if like.is_empty() {
+        refused
+    } else {
+        format!("{refused}; rules like it: {}", like.join(", "))
+    }
 }
 
 #[cfg(test)]
@@ -412,7 +672,7 @@ mod tests {
         };
         assert!(read("elevation.daemons.policy", "yes").is_err_and(|e| e.contains("deny, allow")));
         assert!(read("stallMax", "-1").is_err());
-        assert!(read("stallMax", "many").is_err_and(|e| e.contains("integer")));
+        assert!(read("stallMax", "many").is_err_and(|e| e.contains("whole number")));
         assert!(read("receiptsAutoCommit", "true").is_ok());
         assert_eq!(
             find(&schema, "toolDeny.mcp__a.b").map(|r| r.path),
@@ -427,7 +687,7 @@ mod tests {
         let mut doc: Map<String, Value> =
             serde_json::from_str(r#"{"stallMax": 2}"#).expect("parses");
         rule.put(&mut doc, Some(&"allow".into())).expect("set");
-        assert_eq!(rule.of(&doc), Some(&"allow".into()));
+        assert_eq!(rule.of(&doc), Some("allow".into()));
         rule.put(&mut doc, None).expect("taken out");
         assert_eq!(Value::Object(doc).to_string(), r#"{"stallMax":2}"#);
     }
@@ -456,7 +716,7 @@ mod tests {
                 ("shift.hours", Kind::Number),
                 ("shift.isolation", Kind::Choice),
                 ("shift.commit", Kind::Switch),
-                ("shift.copyIn", Kind::Json),
+                ("shift.copyIn", Kind::Paths),
             ]
         );
         assert!(all[1].nullable && !all[0].nullable);
@@ -469,5 +729,117 @@ mod tests {
                 l.name
             );
         }
+    }
+
+    #[test]
+    fn every_setting_the_plugin_ships_is_one_a_screen_can_draw() {
+        fn names(schema: &Value, at: &str, out: &mut Vec<String>) {
+            let Some(named) = schema.get("properties").and_then(Value::as_object) else {
+                out.push(at.to_owned());
+                return;
+            };
+            for (key, inner) in named.iter().filter(|(key, _)| !key.starts_with('$')) {
+                let at = if at.is_empty() {
+                    key.clone()
+                } else {
+                    format!("{at}.{key}")
+                };
+                names(inner, &at, out);
+            }
+        }
+        let schema = schema();
+        let all = leaves(&schema, &[]);
+        let of = |name: &str| all.iter().find(|l| l.name == name);
+        let mut there = Vec::new();
+        names(&schema, "", &mut there);
+        for name in there {
+            // The three parts of a seat are given together, under the block's name.
+            let seat = name
+                .rsplit_once('.')
+                .filter(|(_, part)| SEAT.contains(part))
+                .and_then(|(block, _)| of(block));
+            assert!(
+                of(&name).or(seat).is_some(),
+                "{name} has no kind a screen draws"
+            );
+        }
+        let kind = |name: &str| of(name).map(|l| l.kind);
+        assert_eq!(kind("planRoom.blockedTools"), Some(Kind::Words));
+        assert_eq!(kind("catalogs.gates.paths"), Some(Kind::Paths));
+        assert_eq!(kind("agents.builder"), Some(Kind::Seat));
+        assert_eq!(kind("agents.builder.fallback"), Some(Kind::Seats));
+        let sections = of("handoff.sections").expect("a setting");
+        assert_eq!(sections.kind, Kind::Picks);
+        assert!(sections.ordered && sections.choices.contains(&"baseline".to_owned()));
+        let custom = of("agents.custom").expect("a setting");
+        let held: Vec<(&str, bool)> = custom
+            .fields
+            .iter()
+            .map(|f| (f.name.as_str(), f.required))
+            .collect();
+        assert_eq!(custom.kind, Kind::Entries);
+        assert_eq!(held[0], ("command", true));
+        assert!(held.contains(&("usage.inputTokens", false)), "{held:?}");
+        let limits = of("retention.policies").expect("a setting");
+        assert_eq!(limits.kind, Kind::Rows);
+        assert!(limits.fields[0].kind == Kind::Choice && limits.fields[0].required);
+    }
+
+    #[test]
+    fn a_list_is_refused_with_the_entry_that_is_wrong() {
+        let schema = schema();
+        let refused = |name: &str, text: &str| {
+            find(&schema, name)
+                .unwrap_or_else(|| panic!("{name} is a rule"))
+                .read(text)
+                .expect_err("it is refused")
+        };
+        let blank = refused("shift.copyIn", r#"[".env", " "]"#);
+        assert!(blank.contains("entry 2 of shift.copyIn"), "{blank}");
+        let unknown = refused("handoff.sections", r#"["items", "weather"]"#);
+        assert!(
+            unknown.contains("entry 2") && unknown.contains("baseline"),
+            "{unknown}"
+        );
+        let twice = refused("handoff.sections", r#"["items", "usage", "items"]"#);
+        assert!(twice.contains("entry 3"), "{twice}");
+        let field = refused(
+            "retention.policies",
+            r#"[{"category": "receipts"}, {"category": "receipts", "maxCount": -1}]"#,
+        );
+        assert!(field.contains("maxCount of entry 2"), "{field}");
+        let name = refused("agents.custom", r#"{"My Agent": {"command": "x"}}"#);
+        assert!(
+            name.contains("My Agent") && name.contains("hyphens"),
+            "{name}"
+        );
+    }
+
+    #[test]
+    fn a_seat_is_set_whole_and_the_rest_of_its_block_stays() {
+        let schema = schema();
+        let rule = find(&schema, "agents.coordinator").expect("a rule");
+        let doc = |text: &str| -> Map<String, Value> { serde_json::from_str(text).expect("JSON") };
+        let project = doc(
+            r#"{"agents": {"coordinator": {"host": "claude", "model": "opus", "fallback": [{"host": "codex"}]}}}"#,
+        );
+        let seat = |host: &str, model: &str| serde_json::json!({ "host": host, "model": model, "effort": "" });
+        let mut changed = project.clone();
+        let cursor = rule.read(r#"{"host": "cursor"}"#).expect("a seat");
+        rule.put(&mut changed, Some(&cursor)).expect("set");
+        assert_eq!(rule.of(&changed), Some(seat("cursor", "")), "no old model");
+        let fallback = |doc: &Map<String, Value>| {
+            doc["agents"]["coordinator"]["fallback"][0]["host"] == "codex"
+        };
+        assert!(fallback(&changed));
+        rule.put(&mut changed, None).expect("taken out");
+        assert!(rule.of(&changed).is_none() && fallback(&changed));
+
+        // A narrower file that names the model alone leaves the host to the wider one.
+        let own = doc(r#"{"agents": {"coordinator": {"model": "sonnet"}}}"#);
+        assert_eq!(
+            rule.among(&[&own, &project]),
+            Some(seat("claude", "sonnet"))
+        );
     }
 }

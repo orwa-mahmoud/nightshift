@@ -103,6 +103,15 @@ pub fn parse_moment(text: &str) -> Result<i64, String> {
         .ok_or_else(|| format!("the clock here skips {text} or shows it twice that day; add the offset, as in +04:00"))
 }
 
+/// When a record says a thing happened, as a UNIX epoch: its full stamp, a moment as
+/// [`parse_moment`] reads one, or a day alone, which counts from its start. `None` for other text.
+#[must_use]
+pub fn recorded_at(stamp: &str) -> Option<i64> {
+    nightshift_domain::scheduled::parse_stamp(stamp)
+        .or_else(|| parse_moment(stamp).ok())
+        .or_else(|| parse_moment(&format!("{stamp}T00:00")).ok())
+}
+
 /// The moment `at` as someone who wrote at `from` would name it, on this computer's clock.
 #[must_use]
 pub fn moment_after(from: i64, at: i64) -> Option<nightshift_domain::owner_words::Moment> {
@@ -120,6 +129,12 @@ pub fn moment_after(from: i64, at: i64) -> Option<nightshift_domain::owner_words
 #[must_use]
 pub fn epoch_now() -> i64 {
     Local::now().timestamp()
+}
+
+/// Now, in milliseconds since 1970.
+#[must_use]
+pub fn epoch_millis() -> i64 {
+    Local::now().timestamp_millis()
 }
 
 /// Today's local date, `YYYY-MM-DD`.
@@ -178,6 +193,17 @@ mod tests {
         for wrong in ["", "tomorrow", "12", "2026-13-01T00:00", "-5"] {
             assert_eq!(parse_moment(wrong).is_ok(), wrong == "12", "{wrong}");
         }
+    }
+
+    #[test]
+    fn a_recorded_day_counts_from_its_start() {
+        assert_eq!(
+            recorded_at("2026-01-05"),
+            parse_local("2026-01-05T00:00:00")
+        );
+        assert_eq!(recorded_at("1970-01-01 01:00 (UTC+01:00)"), Some(0));
+        assert_eq!(recorded_at(""), None);
+        assert_eq!(recorded_at("last week"), None);
     }
 
     #[test]

@@ -12,7 +12,7 @@
     " "
   ],
   "stdout": {
-    "text": "refuse name no --by and no Git user name to record\nrepair pass --by with the name to put on the record\n"
+    "text": "refuse name no --by, no name set and no Git user name\nrepair set your name with ns person --name \"Your Name\", or pass --by\n"
   },
   "stderr": {
     "text": ""

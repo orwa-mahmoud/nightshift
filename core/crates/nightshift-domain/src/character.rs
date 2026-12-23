@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use serde_json::{json, Map, Value};
 
 use crate::agent_identity::Seat;
+use crate::fits;
 use crate::skill::SkillRef;
 
 /// The kind a conversation's character event is kept under.
@@ -79,7 +80,9 @@ impl CharacterSkill {
         })
     }
 
-    fn to_json(&self) -> Value {
+    /// As the app contract shapes it.
+    #[must_use]
+    pub fn to_json(&self) -> Value {
         json!({ "source": self.skill.source, "key": self.skill.key, "enabled": self.enabled })
     }
 }
@@ -399,7 +402,7 @@ pub fn shift_brief(
             format!(
                 "- {}: {}",
                 crate::assignment::skill_words(skill),
-                description.split_whitespace().collect::<Vec<_>>().join(" ")
+                crate::line_ends::one_line(description)
             )
         }));
         parts.push(list.join("\n"));
@@ -423,13 +426,20 @@ impl Book {
         self.characters.iter().find(|c| c.id == id)
     }
 
+    /// That no character has the id `said`, and the ones there are that `meant` says it can be.
+    #[must_use]
+    pub fn no_character(&self, said: &str, meant: impl Fn(&Character) -> bool) -> String {
+        let there = self.characters.iter().filter(|c| meant(c));
+        fits::CHARACTER.refusal(said, there.map(|c| fits::titled(&c.id, &c.name)))
+    }
+
     /// The character `id` when it can be chosen for new work.
     ///
     /// # Errors
     /// No such character, or it is retired, in words a person reads.
     pub fn usable(&self, id: &str) -> Result<&Character, String> {
         match self.find(id) {
-            None => Err(format!("there is no character {id}")),
+            None => Err(self.no_character(id, |c| !c.retired)),
             Some(c) if c.retired => Err(format!(
                 "{} is retired, and a retired character takes no new work",
                 c.name

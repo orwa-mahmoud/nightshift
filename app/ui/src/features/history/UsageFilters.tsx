@@ -1,5 +1,6 @@
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Select, TextInput } from "@mantine/core";
+import { useClearButtons } from "@shared/ui/use-clear-button";
 import { IconCalendar, IconFolder, IconSparkles, IconUser } from "@tabler/icons-react";
 import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -82,12 +83,13 @@ interface Props {
 /** The period, project, teammate and model the History page counts, set from the page bar. */
 export const UsageFilters = ({ filter, choices, projects, teammates, reversed }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.history);
+  const clearButton = useClearButtons();
   const { state } = filter;
   const today = dayValue(new Date());
   const chosen = choices.some((choice) => choice.name === state.model) ? state.model : null;
   const narrowed = state.period !== PERIODS.all || state.model !== null || state.project !== null || state.teammate !== null;
   return (
-    <Group gap="xs">
+    <Group gap="xs" wrap="nowrap">
       <Select
         size="sm"
         w={176}
@@ -135,6 +137,7 @@ export const UsageFilters = ({ filter, choices, projects, teammates, reversed }:
         placeholder={t("filters.allProjects")}
         value={projects.some((project) => project.projectId === state.project) ? state.project : null}
         clearable
+        clearButtonProps={clearButton(t("filters.project"))}
         searchable
         nothingFoundMessage={t("filters.noProject")}
         onChange={filter.setProject}
@@ -150,6 +153,7 @@ export const UsageFilters = ({ filter, choices, projects, teammates, reversed }:
           placeholder={t("filters.allTeammates")}
           value={state.teammate !== null && teammates.includes(state.teammate) ? state.teammate : null}
           clearable
+          clearButtonProps={clearButton(t("filters.teammate"))}
           searchable
           nothingFoundMessage={t("filters.noTeammate")}
           onChange={filter.setTeammate}
@@ -165,6 +169,7 @@ export const UsageFilters = ({ filter, choices, projects, teammates, reversed }:
         placeholder={t("filters.allModels")}
         value={chosen}
         clearable
+        clearButtonProps={clearButton(t("filters.model"))}
         searchable
         nothingFoundMessage={t("filters.noModel")}
         onChange={filter.setModel}

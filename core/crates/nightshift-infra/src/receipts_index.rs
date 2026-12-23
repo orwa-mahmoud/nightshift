@@ -1,6 +1,7 @@
 //! The receipts index of a live receipts folder, and of a filed one: the head, the timeline,
 //! the rows and totals, the database diagrams, and each receipt's navigation line.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -12,7 +13,7 @@ use nightshift_domain::receipt_cells::{time_cell, Cells};
 use nightshift_domain::receipts_index::{self as index, Interval, Row};
 use nightshift_domain::timeline::{timeline, Colours};
 
-use crate::receipt_files::{cell, rewrite_keeping_time};
+use crate::receipt_files::{cell, private_evidence, rewrite_keeping_time};
 use crate::receipt_ledger::{refresh, session_data, usage_cells};
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
@@ -223,6 +224,21 @@ fn tz_offset(epoch: i64) -> i64 {
         .map_or(0, |m| i64::from(m.offset().local_minus_utc()))
 }
 
+/// The chart and its summary, in the time zone of the first session.
+fn drawn(
+    rows: &[Interval],
+    states: Option<&[nightshift_domain::time_states::Claim]>,
+    name: &str,
+    date: &str,
+) -> Option<(Option<String>, String)> {
+    let first = rows
+        .iter()
+        .filter_map(|r| r.start.parse::<i64>().ok())
+        .min();
+    let tz = first.map_or(0, tz_offset);
+    timeline(rows, states, &Colours::read(COLOURS), tz, name, date)
+}
+
 /// The timeline image link and the summary; the chart is written to `svg`, or removed.
 fn timeline_text(
     rows: &[Interval],
@@ -231,12 +247,7 @@ fn timeline_text(
     name: &str,
     date: &str,
 ) -> (String, String) {
-    let first = rows
-        .iter()
-        .filter_map(|r| r.start.parse::<i64>().ok())
-        .min();
-    let tz = first.map_or(0, tz_offset);
-    match timeline(rows, states, &Colours::read(COLOURS), tz, name, date) {
+    match drawn(rows, states, name, date) {
         None => {
             remove_stale(svg);
             (String::new(), String::new())
@@ -252,7 +263,6 @@ fn timeline_text(
     }
 }
 
-/// What one receipt contributes to an index.
 /// What a shift's records say about where its time went: the claims, when there are any to draw,
 /// and the event ids its streams disagree about.
 #[derive(Default)]
@@ -272,6 +282,7 @@ impl Time {
     }
 }
 
+/// What the receipts contribute to an index.
 struct Gathered {
     rows: Vec<Row>,
     intervals: Vec<Interval>,
@@ -284,22 +295,20 @@ struct Gathered {
     usage_off: bool,
     time_off: bool,
     turns: String,
+    private: BTreeSet<String>,
 }
 
 impl Gathered {
     /// Give each item's receipt the time its workers spent in each state, from the shift's claims
     /// laid over that item's sessions. A receipt the block cannot be written to keeps its text.
     fn write_state_totals(&self, claims: &[nightshift_domain::time_states::Claim]) {
-        use nightshift_domain::time_states::{accumulated, worker_lanes, State};
+        use nightshift_domain::time_states::{accumulated, worker_lanes, Session, State};
         for (receipt, row) in self.nav.iter().zip(&self.rows) {
-            let sessions: Vec<(String, i64, i64)> = self
+            let sessions: Vec<Session> = self
                 .intervals
                 .iter()
                 .filter(|i| i.label == row.label)
-                .filter_map(|i| {
-                    let (from, to) = (i.start.parse::<i64>().ok()?, i.end.parse::<i64>().ok()?);
-                    Some((i.host.clone(), from, to.max(from)))
-                })
+                .filter_map(Interval::session)
                 .collect();
             if sessions.is_empty() || !receipt.is_file() {
                 continue;
@@ -329,7 +338,8 @@ impl Gathered {
         }
     }
 
-    fn new() -> Self {
+    /// Nothing gathered yet, in a folder whose evidence folders `private` stay on this computer.
+    fn new(private: BTreeSet<String>) -> Self {
         Self {
             rows: Vec::new(),
             intervals: Vec::new(),
@@ -342,6 +352,7 @@ impl Gathered {
             usage_off: false,
             time_off: false,
             turns: String::new(),
+            private,
         }
     }
 
@@ -387,7 +398,7 @@ impl Gathered {
             usage: cells.usage.clone(),
             work: cells.work.to_string(),
             pause: cells.pause.to_string(),
-            link: cell(dir, &name),
+            link: cell(dir, &name, &self.private),
             time: cells.time.clone(),
         });
         self.nav.push(receipt.to_path_buf());
@@ -506,10 +517,7 @@ pub fn write_index(site: &Site, remaining: bool) -> io::Result<()> {
     }
     let date = shift_date(site);
     let owner = owner_shift(&dir);
-    let punch = site
-        .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
-        .unwrap_or_default();
+    let punch = punch_text(site);
     let g = gather(site, &dir, &punch, &owner, remaining, true)?;
     let time = Time::of(site);
     if let Some(claims) = &time.claims {
@@ -543,7 +551,12 @@ fn gather(
     remaining: bool,
     refreshing: bool,
 ) -> io::Result<Gathered> {
-    let mut g = Gathered::new();
+    let private = if refreshing {
+        private_evidence(site, dir)
+    } else {
+        BTreeSet::new()
+    };
+    let mut g = Gathered::new(private);
     for item in nightshift_domain::punch::items(punch) {
         let id = (!item.id.is_empty()).then_some(item.id.as_str());
         let receipt = dir.join(format!(
@@ -569,15 +582,40 @@ fn gather(
     Ok(g)
 }
 
-/// Every session interval of the shift's items, read without writing anything.
+/// Every session interval of the shift's items and what it has in hand now, read without writing
+/// anything.
 #[must_use]
 pub fn shift_intervals(site: &Site) -> Vec<Interval> {
     let dir = crate::receipts::dir(site);
-    let punch = site
-        .path("punch-list")
+    let owner = owner_shift(&dir);
+    let mut out =
+        gather(site, &dir, &punch_text(site), &owner, false, false).map_or_default(|g| g.intervals);
+    out.extend(
+        crate::gate_usage::all_in_hand(site)
+            .iter()
+            .flat_map(|own| index::intervals(&own.label, &owner, &own.line)),
+    );
+    out
+}
+
+/// The shift's timeline as its records tell it now, with the work in hand. `None` when there is
+/// nothing to draw, or when the shift is over and its time was recorded on another computer: the one
+/// in its receipts folder tells more then.
+#[must_use]
+pub fn timeline_now(site: &Site) -> Option<String> {
+    let time = Time::of(site);
+    if time.claims.is_none() && !site.is_live() {
+        return None;
+    }
+    let rows = shift_intervals(site);
+    let name = nightshift_domain::punch::shift_name(&punch_text(site));
+    drawn(&rows, time.claims.as_deref(), &name, &shift_date(site))?.0
+}
+
+fn punch_text(site: &Site) -> String {
+    site.path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
-        .unwrap_or_default();
-    gather(site, &dir, &punch, &owner_shift(&dir), false, false).map_or_default(|g| g.intervals)
+        .unwrap_or_default()
 }
 
 /// The shift's overview page follows its index; a page that cannot be written leaves the index.
@@ -629,13 +667,13 @@ fn filed_receipts(dir: &Path) -> Vec<(String, PathBuf)> {
 ///
 /// # Errors
 /// A receipt's navigation line could not be written.
-pub fn write_archive_index(dir: &Path, date: &str, open: &[String]) -> io::Result<()> {
+pub fn write_archive_index(site: &Site, dir: &Path, date: &str, open: &[String]) -> io::Result<()> {
     let index_file = dir.join("README.md");
     if !is_plain_folder(dir) || is_link(&index_file) {
         return Ok(());
     }
     let owner = owner_shift(dir);
-    let mut g = Gathered::new();
+    let mut g = Gathered::new(private_evidence(site, dir));
     for (label, receipt) in filed_receipts(dir) {
         let name = receipt
             .file_name()

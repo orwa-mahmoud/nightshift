@@ -4,6 +4,7 @@
 
 use std::fs;
 
+use nightshift_domain::fits::FORMAT;
 use nightshift_domain::normalize::{digest_preimage, parse, render, safe, Format, Source};
 use nightshift_domain::punch::digest_bytes;
 
@@ -52,7 +53,7 @@ pub fn run(args: &[String]) -> u8 {
         return fail("--top takes a whole number");
     }
     let Some(fmt) = Format::named(&format) else {
-        return fail(&format!("unknown format: {format}"));
+        return fail(&FORMAT.refusal(&format, Format::ALL.map(Format::name)));
     };
     let unavailable = |why: &str| {
         println!("unavailable {}: {why}", fmt.name());

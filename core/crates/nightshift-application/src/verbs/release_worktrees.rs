@@ -57,8 +57,7 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
 }
 
 fn release(o: Opts) -> Result<bool, String> {
-    let workspace = workspace_root(&o.project)
-        .map_err(|_| format!("no workspace at {}", o.project.display()))?;
+    let workspace = workspace_root(&o.project).map_err(|e| e.to_string())?;
     if let Some(path) = &o.worktree {
         let (gone, line) = crate::left_worktrees::remove(&workspace, path)?;
         println!("{} {line}", if gone { "ok" } else { "warn" });

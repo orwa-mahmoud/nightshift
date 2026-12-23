@@ -10,7 +10,7 @@
     "Ana"
   ],
   "stdout": {
-    "text": "refuse no decision zz00\nrepair open decisions: ww77\n"
+    "text": "refuse decision there is no decision named zz00; open decisions: ww77 (A carried choice)\nrepair give a decision's id, as the list of decisions shows it\n"
   },
   "stderr": {
     "text": ""

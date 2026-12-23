@@ -2,11 +2,12 @@
 //! and finding one already at work: the one its pid file names, or one whose command line still
 //! names the workspace after its pid file went.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 use crate::control::{pidfile, watchman_command_ok};
 use crate::process::{recorded, Alive};
+use crate::said::{said, Said};
 use crate::site::Site;
 
 /// The live watchman the pid file names: the process alive now is the one recorded (same start
@@ -21,13 +22,80 @@ pub fn holder(file: &Path) -> Option<String> {
     (!start.is_empty() || watchman_command_ok(&pid, &script)).then_some(pid)
 }
 
+/// What opens the pid file's line naming the host whose sandbox holds the watchman.
+pub(crate) const PENNED: &str = "sandbox:";
+
+/// The host whose sandbox holds the watchman of the pid file. It keeps watch there, and cannot start
+/// that host's CLI again.
+#[must_use]
+pub fn penned(file: &Path) -> Option<String> {
+    if !crate::state_dir::is_plain_file(file) {
+        return None;
+    }
+    let text = std::fs::read_to_string(file).ok()?;
+    text.lines()
+        .find_map(|line| line.strip_prefix(PENNED))
+        .map(str::to_owned)
+}
+
+fn penned_said(pid: &str, host: &str) -> Said {
+    said!(
+        "watchmanPenned",
+        "the watchman (pid {pid}) runs inside the {agent} sandbox, where {agent} cannot be started again, so nothing brings the shift back after a crash or a usage limit",
+        pid = pid,
+        agent = title(host)
+    )
+}
+
+/// What is said of the site's recorded watchman when the sandbox this command runs in hides whether
+/// it lives; `None` when that can be told.
+#[must_use]
+pub fn unseen(site: &Site) -> Option<Said> {
+    let sandbox = crate::hosts::sandbox()?;
+    let file = site.path("watchman")?;
+    let [pid, start, ..] = pidfile(&file)?;
+    // Its command line, too, is hidden there.
+    let unread = || recorded(&pid, &start) == Alive::Yes && holder(&file).is_none();
+    if !crate::process::hidden(&pid, &start) && !unread() {
+        return None;
+    }
+    let changed = |path: &Path| {
+        let at = std::fs::metadata(path).ok()?.modified().ok()?;
+        let since = at.duration_since(std::time::UNIX_EPOCH).ok()?;
+        i64::try_from(since.as_secs()).ok()
+    };
+    // A watchman marks each wake; one that has not woken yet wrote its pid file when it started.
+    let woke = site
+        .path("watchman-tick")
+        .and_then(|tick| changed(&tick))
+        .or_else(|| changed(&file));
+    Some(said!(
+        "watchmanUnseen",
+        "the recorded watchman (pid {pid}) cannot be checked from inside the {agent} sandbox, which hides the processes outside it; it last woke at {at}",
+        pid = pid,
+        agent = title(sandbox),
+        at = woke.map_or_default(crate::deadline::spoken)
+    ))
+}
+
+/// A host's name as its owner reads it.
+fn title(host: &str) -> String {
+    crate::hosts::field(host, "TITLE").unwrap_or_default()
+}
+
 /// How a site is watched.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Watching {
     /// The watchman `pid` watches it.
     Alive(String),
+    /// The watchman `pid` is recorded, and the sandbox this command runs in hides whether it lives:
+    /// the sentence says so.
+    Unseen(String, Said),
+    /// The watchman `pid` runs inside an agent's sandbox, so it brings nothing back: the sentence
+    /// says so.
+    Penned(String, Said),
     /// The watchman `pid` runs, from a plugin copy that was removed: the sentence says so.
-    Removed(String, crate::said::Said),
+    Removed(String, Said),
     /// The pid file names `pid`, which is no watchman's any more.
     Stale(String),
     /// The pid file's place holds something else.
@@ -36,10 +104,11 @@ pub enum Watching {
 }
 
 impl Watching {
-    /// Whether a watchman is at work, whichever copy it runs from.
+    /// Whether a watchman that can bring the shift back is at work, as far as can be told, whichever
+    /// copy it runs from.
     #[must_use]
     pub fn at_work(&self) -> bool {
-        matches!(self, Self::Alive(_) | Self::Removed(..))
+        matches!(self, Self::Alive(_) | Self::Unseen(..) | Self::Removed(..))
     }
 }
 
@@ -56,8 +125,16 @@ pub fn watching(site: &Site) -> Watching {
     let Some(pid) = pidfile(&file).map(|[pid, ..]| pid).filter(numeric) else {
         return Watching::None;
     };
-    if holder(&file).is_none() {
+    let unseen = unseen(site);
+    if unseen.is_none() && holder(&file).is_none() {
         return Watching::Stale(pid);
+    }
+    if let Some(host) = penned(&file) {
+        let sentence = penned_said(&pid, &host);
+        return Watching::Penned(pid, sentence);
+    }
+    if let Some(sentence) = unseen {
+        return Watching::Unseen(pid, sentence);
     }
     match crate::status::removed_install(site, &file, &pid) {
         Some(sentence) => Watching::Removed(pid, sentence),
@@ -69,6 +146,42 @@ pub fn watching(site: &Site) -> Watching {
 #[must_use]
 pub fn turned_off(site: &Site) -> bool {
     crate::shift_end::rule(site, "watchMinutes", "NIGHTSHIFT_WATCH").parse::<u64>() == Ok(0)
+}
+
+/// Why the app starts no watchman for a shift.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NothingToWatch {
+    /// The shift is paused, over or was never started.
+    NotRunning,
+    /// The project's records cannot be read, for this reason.
+    Unreadable(String),
+    /// The owner turned the watchman off.
+    TurnedOff,
+    /// No conversation and no worker has held the shift yet.
+    NobodyWorks,
+}
+
+impl NothingToWatch {
+    /// The reason in words.
+    #[must_use]
+    pub fn said(&self) -> Said {
+        match self {
+            Self::NotRunning => said!(
+                "watchNotRunning",
+                "only a running shift has a watchman, and this one is not running"
+            ),
+            Self::Unreadable(error) => said!(
+                "watchUnreadable",
+                "the project's records cannot be read: {error}",
+                error = error
+            ),
+            Self::TurnedOff => said!(
+                "watchTurnedOff",
+                "watchMinutes is 0 in the project's rules, so its shifts run without a watchman"
+            ),
+            Self::NobodyWorks => said!("watchNobodyWorks", "no agent works this shift yet"),
+        }
+    }
 }
 
 /// Whether the site's shift goes on and is to be watched: armed with open items, not stopped,
@@ -185,30 +298,6 @@ pub fn live_for_project(workspace: &Path, run: &str) -> Option<String> {
                 && crate::process::pid_alive(pid) == Alive::Yes;
             hit.then(|| pid.to_owned())
         })
-}
-
-/// The folder that owns a `.nightshift/` path: given a path inside the state folder, its parent.
-#[must_use]
-pub fn state_dir_owner(path: &Path) -> PathBuf {
-    let Ok(dir) = crate::paths::resolved(path) else {
-        return path.to_path_buf();
-    };
-    let mut probe = dir.as_path();
-    loop {
-        if probe
-            .file_name()
-            .is_some_and(|n| n == nightshift_domain::layout::STATE_FOLDER)
-            && !probe.join(nightshift_domain::layout::STATE_FOLDER).is_dir()
-        {
-            return probe
-                .parent()
-                .map_or_else(|| PathBuf::from("/"), Path::to_path_buf);
-        }
-        match probe.parent() {
-            Some(p) if p != Path::new("/") && !p.as_os_str().is_empty() => probe = p,
-            _ => return dir,
-        }
-    }
 }
 
 /// Whether the shift log gained the watchman's `armed` line after `from` bytes.

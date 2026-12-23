@@ -1,0 +1,151 @@
+import type { Catalog, CatalogEntry, CatalogScope } from "@contracts/catalogs";
+import { CATALOG_ACTIONS } from "@contracts/catalogs";
+import { NAMESPACES } from "@core/constants";
+import { Button, convertHsvaTo, Group, isColorValid, parseColor, SimpleGrid, Stack, Text, TextInput } from "@mantine/core";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { Choice } from "../ui/choices";
+import { useCatalogChange } from "./api";
+import { FactField } from "./FactField";
+import { Refusal } from "./Refusal";
+import { type CatalogPlace, DEFAULT_SCOPE, scopeOf, scopesFor } from "./scopes";
+import { ScopeSelect } from "./ScopeSelect";
+import { joinHeading, splitHeading } from "./sections";
+import { SectionsEditor } from "./SectionsEditor";
+import { useSections } from "./use-sections";
+import { CHECK_FACT_NAMES, COLOUR_FACT } from "./words";
+
+/** One value of a fact as a person picks it. */
+export type FactOption = Choice;
+
+type Facts = Readonly<Record<string, string>>;
+
+/** What a person typed into an entry's form and has not saved. */
+export interface EntryDraft {
+  readonly title: string;
+  readonly description: string;
+  readonly facts: Facts;
+  /** The text below the heading. */
+  readonly below: string;
+}
+
+interface Props {
+  readonly place: CatalogPlace;
+  readonly catalog: Catalog;
+  readonly entry: CatalogEntry;
+  readonly text: string;
+  readonly onDone: () => void;
+  /** The facts the form asks for; the catalog's own unless the page shows some itself. */
+  readonly facts?: readonly string[];
+  /** What a fact is picked from, when the page knows more than the words of its kind; null for any other. */
+  readonly options?: (fact: string) => readonly FactOption[] | null;
+  /** Whether the lines before the first section are asked for. A profile keeps its choices there, which have fields of their own. */
+  readonly intro?: boolean;
+  /** What was typed when the form was last open, which it opens with again. */
+  readonly kept?: EntryDraft | null;
+  /** Told what is typed and not saved, or null when there is nothing to lose. */
+  readonly onTyped?: (draft: EntryDraft | null) => void;
+}
+
+/** A colour as an entry holds one, in six digits; anything that is not a colour stays as typed, for the check to name. */
+const sixDigits = (colour: string): string => (isColorValid(colour) ? convertHsvaTo("hex", parseColor(colour)) : colour);
+
+/** The facts a save sends: a colour in six digits, and all of a check's facts when none of them is left, so the check is taken out. */
+const sentFacts = (changed: Facts, checkLeft: number): Facts => {
+  const colour = changed[COLOUR_FACT];
+  const emptied = CHECK_FACT_NAMES.some((name) => changed[name] !== undefined) && checkLeft === 0;
+  return {
+    ...changed,
+    ...(colour === undefined ? {} : { [COLOUR_FACT]: sixDigits(colour) }),
+    ...(emptied ? Object.fromEntries(CHECK_FACT_NAMES.map((name) => [name, ""])) : {}),
+  };
+};
+
+/** An entry open for editing in place: its fields as a form, its text beside them. Saving checks it first. */
+export const EntryForm = ({ place, catalog, entry, text, onDone, facts: asked = catalog.factNames, options, intro = true, kept = null, onTyped }: Readonly<Props>) => {
+  const { t } = useTranslation(NAMESPACES.catalogs);
+  const send = useCatalogChange(place, catalog.name);
+  const own = scopeOf(entry.source);
+  const [split] = useState(() => splitHeading(text));
+  const [title, setTitle] = useState(kept?.title ?? entry.title);
+  const [description, setDescription] = useState(kept?.description ?? entry.description);
+  const sections = useSections(kept?.below ?? split.after);
+  const scopes = scopesFor(place);
+  const [scope, setScope] = useState<CatalogScope>(own ?? DEFAULT_SCOPE);
+  /** The facts the person changed in their fields. The text holds every other one, and may be edited there. */
+  const [facts, setFacts] = useState<Facts>(kept?.facts ?? {});
+  /** Whether Save was pressed while something was missing, so the fields say what. */
+  const [pressed, setPressed] = useState(false);
+  const savedFact = (name: string): string => entry.facts.find((fact) => fact.name === name)?.value ?? "";
+  const factValue = (name: string): string => facts[name] ?? savedFact(name);
+
+  const checkMissing = CHECK_FACT_NAMES.filter((name) => factValue(name).trim() === "");
+  const checkLeft = CHECK_FACT_NAMES.length - checkMissing.length;
+  const halfCheck = CHECK_FACT_NAMES.some((name) => facts[name] !== undefined) && checkLeft > 0 && checkMissing.length > 0;
+  const untitled = title.trim() === "";
+
+  const isTyped = title !== entry.title || description !== entry.description || Object.keys(facts).length > 0 || sections.text !== split.after;
+  useEffect(() => {
+    onTyped?.(isTyped ? { title, description, facts, below: sections.text } : null);
+  }, [isTyped, title, description, facts, sections.text]);
+  const done = () => {
+    onTyped?.(null);
+    onDone();
+  };
+  const save = () => {
+    setPressed(true);
+    if (untitled || halfCheck || sections.unnamed) return;
+    send.mutate(
+      { action: CATALOG_ACTIONS.save, scope, key: entry.key, title: title.trim(), description: description.trim(), facts: sentFacts(facts, checkLeft), text: joinHeading({ ...split, after: sections.text }) },
+      { onSuccess: done },
+    );
+  };
+  return (
+    <form
+      data-testid="entry-form"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        save();
+      }}
+    >
+      <Stack gap="md">
+        <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
+          <Stack gap="sm">
+            <TextInput label={t("form.title")} value={title} onChange={(event) => { setTitle(event.currentTarget.value); }} required error={untitled ? t("form.titleNeeded") : undefined} dir="auto" />
+            <TextInput label={t("form.description")} value={description} onChange={(event) => { setDescription(event.currentTarget.value); }} dir="auto" />
+            {asked.map((name) => (
+              <FactField
+                key={name}
+                name={name}
+                value={factValue(name)}
+                saved={savedFact(name)}
+                options={options?.(name) ?? null}
+                error={pressed && halfCheck && checkMissing.includes(name) ? t("form.halfCheck") : undefined}
+                onChange={(next) => { setFacts((current) => ({ ...current, [name]: next })); }}
+              />
+            ))}
+            {own === null ? (
+              <>
+                <ScopeSelect label={t("form.saveTo")} scopes={scopes} value={scope} onChange={setScope} />
+                <Text size="xs" c="dimmed">
+                  {t("form.copyNote")}
+                </Text>
+              </>
+            ) : null}
+          </Stack>
+          <SectionsEditor edited={sections} intro={intro} checked={pressed} />
+        </SimpleGrid>
+        <Refusal error={send.error} />
+        <Group justify="flex-end" gap="xs">
+          <Button variant="default" onClick={done} disabled={send.isPending}>
+            {t("form.cancel")}
+          </Button>
+          <Button type="submit" loading={send.isPending}>
+            {t("form.save")}
+          </Button>
+        </Group>
+      </Stack>
+    </form>
+  );
+};

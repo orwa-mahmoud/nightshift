@@ -73,6 +73,14 @@ fn last_sign(site: &Site) -> i64 {
     pulse_epoch(site).or_else(taken).unwrap_or(0)
 }
 
+/// When the shift's session last showed it was at work: its last tool call, or what it wrote in its
+/// transcript since. `None` when it left no sign.
+#[must_use]
+pub fn last_work(site: &Site) -> Option<i64> {
+    let written = transcript(site, &session_line(site, 1)).and_then(|t| seconds(&t));
+    pulse_epoch(site).max(written)
+}
+
 /// Where the transcript of `session` is: the conversation record says, or, once a stop-work order
 /// dropped it, what its tool calls left on record.
 #[must_use]
@@ -95,13 +103,29 @@ pub fn over(site: &Site, host: &str, session: &str) -> bool {
         return false;
     }
     let last = last_sign(site);
+    if open_calls::broken_off(site).is_some_and(|at| at >= last) {
+        return true;
+    }
     let told = last_end(site)
         .filter(|(_, whose)| session.is_empty() || whose == session)
         .map(|(at, _)| at);
     if told.into_iter().chain(closed(site)).any(|at| at >= last) {
         return true;
     }
-    // A transcript that ends inside a turn counts for as long as a silent session does.
-    let patience = said.map_or(THINKS, |_| crate::idle::window(site) * 60);
-    epoch_now() - last >= patience
+    epoch_now() >= last + patience(site, said)
+}
+
+/// How long a silent turn counts as at work, in seconds, when the transcript says `said` of it. One
+/// that ends inside a turn counts for as long as a silent session does.
+fn patience(site: &Site, said: Option<bool>) -> i64 {
+    said.map_or(THINKS, |_| crate::idle::window(site) * 60)
+}
+
+/// When `session`, silent from now on, no longer counts as in a turn; `None` while a call of it runs.
+#[must_use]
+pub fn silent_until(site: &Site, host: &str, session: &str) -> Option<i64> {
+    let said = hosts::adapter(host)
+        .zip(transcript(site, session))
+        .and_then(|(adapter, transcript)| adapter.turn_over(&transcript));
+    (!open_calls::any(site)).then(|| last_sign(site) + patience(site, said))
 }

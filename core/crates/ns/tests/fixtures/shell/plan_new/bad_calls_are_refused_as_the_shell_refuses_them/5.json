@@ -11,7 +11,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "plan-new: !!! has no letters or digits to name a file by\n"
+    "text": "refuse plan-new !!! has no letters or digits to name a folder by\n"
   },
   "code": 1,
   "changes": []

@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH, HTTP_STATUS } from "../contracts/api.js";
 import { PERSON_CLICK_HEADER } from "../contracts/delegation.js";
-import type { PromoteAnswer, Room, SharingChangeAnswer, SharingState } from "../contracts/sharing.js";
+import type { CleaningAnswer, ConversationWays, PromoteAnswer, Room, SharingChangeAnswer, SharingState } from "../contracts/sharing.js";
 import { FOLLOW_CATEGORY, SHARING_CATEGORIES, SHARING_PATHS } from "../contracts/sharing.js";
 import { pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
@@ -73,7 +73,42 @@ describe("sharing and the room from the app", () => {
     expect(refused.status).toBe(HTTP_STATUS.badRequest);
   });
 
+  it("cleans the records the person chose, and still opens the conversation one of them named", async () => {
+    const id = "5c0e8a1f-6a2b-4c3d-9e4f-0a1b2c3d4e5f";
+    const receipts = join(project, ".nightshift", "shifts", "night", "receipts");
+    const receipt = join(receipts, "01-pier.md");
+    await mkdir(receipts);
+    await writeFile(receipt, `# Pier\n\nRead ${join(project, "README.md")}. The conversation: claude --resume ${id}\n`);
+    const named = ((await (await send(SHARING_PATHS.sharing, "GET")).json()) as SharingState).naming.find((one) => one.path === "shifts/night/receipts/01-pier.md");
+    expect(named, app.log()).toMatchObject({ paths: true, conversations: 1, fixed: null });
+
+    const cleaning = { paths: [named?.path] };
+    expect((await send(SHARING_PATHS.clean, "POST", cleaning)).status).toBe(HTTP_STATUS.forbidden);
+    expect(await readFile(receipt, "utf8")).toContain(id);
+
+    const cleaned = await send(SHARING_PATHS.clean, "POST", cleaning, byPerson);
+    expect(cleaned.status, app.log()).toBe(HTTP_STATUS.ok);
+    expect(((await cleaned.json()) as CleaningAnswer).cleaning).toHaveLength(1);
+    expect(await readFile(receipt, "utf8")).toBe("# Pier\n\nRead README.md. The conversation: ns conversation 5c0e8a1f\n");
+
+    const opened = await send(SHARING_PATHS.conversation.replace(":label", "5c0e8a1f"), "GET");
+    expect(opened.status, app.log()).toBe(HTTP_STATUS.ok);
+    expect(((await opened.json()) as ConversationWays).agents[0]?.ways[0]).toBe(`claude --resume ${id}`);
+  });
+
+  /** A teammate's change of the rules, pulled into the project. */
+  const pullFromTeammate = async () => {
+    const theirs = join(root, "teammate");
+    const as = ["-c", "user.name=Mira", "-c", "user.email=mira@example.invalid", "-C", theirs];
+    await git("clone", "-q", project, theirs);
+    const rules = join(theirs, ".nightshift", "rules.json");
+    await writeFile(rules, JSON.stringify({ ...(JSON.parse(await readFile(rules, "utf8")) as object), watchMinutes: 25 }));
+    await git(...as, "commit", "-q", "-am", "Look every 25 minutes");
+    await git("pull", "-q", "--ff-only", theirs, "HEAD");
+  };
+
   it("accepts pulled instructions into the room, gives the room its history and previews a promotion", async () => {
+    await pullFromTeammate();
     const pulled = (await (await send(SHARING_PATHS.sharing, "GET")).json()) as SharingState;
     expect(pulled.pulled.length).toBeGreaterThan(0);
     expect((await send(SHARING_PATHS.accept, "POST", { paths: [] })).status).toBe(HTTP_STATUS.forbidden);

@@ -8,11 +8,12 @@ use std::process::Command;
 
 use nightshift_domain::gate;
 use nightshift_domain::punch;
-use nightshift_domain::session_words::{decode, encode, extra, host_words};
+use nightshift_domain::session_words::{decode, encode, extra, host_words, SHIFT_FIELD};
 use nightshift_domain::usage::{field, span_hosts};
 use nightshift_domain::usage_turns::span_fields;
 
 use crate::clock::{local_time, Precision};
+use crate::shared_text::Shared;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::{
@@ -58,25 +59,17 @@ pub fn mark_arm_at(site: &Site, transcripts: &[&Path], at: i64) -> std::io::Resu
         let id = usage::transcript_id(t);
         let table = fs::read_to_string(&segments).unwrap_or_default();
         if !table.lines().any(|l| l.starts_with(&format!("{id}\t"))) {
-            let mut f = fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(&segments)?;
-            std::io::Write::write_all(
-                &mut f,
-                format!("{id}\tclaude\t\ttranscript-incremental\t{bytes}\t\t\t\n").as_bytes(),
+            crate::write::append(
+                &segments,
+                &format!("{id}\tclaude\t\ttranscript-incremental\t{bytes}\t\t\t\n"),
             )?;
         }
     }
     let generation =
         crate::ids::shift_id(site).ok_or_else(|| std::io::Error::other("no shift id"))?;
-    let mut f = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(dir.join(nightshift_domain::layout::MARKS_FILE))?;
-    std::io::Write::write_all(
-        &mut f,
-        format!("{at}\tarm\t\t\t\t{generation}\n").as_bytes(),
+    crate::write::append(
+        &dir.join(nightshift_domain::layout::MARKS_FILE),
+        &format!("{at}\tarm\t\t\t\t{generation}\n"),
     )?;
     crate::events::record(
         site,
@@ -150,12 +143,19 @@ fn commits(site: &Site, start: i64, end: i64) -> String {
     all.join(",")
 }
 
-fn progress_note(receipt: &Path) -> String {
+/// The first line of what the agent wrote in `receipt`, as far as a session's record keeps it. It is
+/// put as shared records are before it is cut, since half a path is no path any more.
+fn progress_note(site: &Site, receipt: &Path) -> String {
     let text = fs::read_to_string(receipt).unwrap_or_default();
-    nightshift_domain::receipt_sessions::model_lines(&text)
+    let written = nightshift_domain::receipt_sessions::model_lines(&text);
+    let Some(line) = written
         .lines()
         .find(|l| !l.starts_with('#') && !l.trim().is_empty())
-        .map_or_default(|l| l.chars().take(160).collect())
+    else {
+        return String::new();
+    };
+    let line = Shared::at(site, receipt).map_or_else(|| line.to_owned(), |mut s| s.text(line));
+    line.chars().take(160).collect()
 }
 
 /// The span the last two marks enclose: its figures, the hosts whose readings moved, its clock
@@ -184,7 +184,7 @@ fn bound_hosts(site: &Site) -> (String, String) {
 fn span(site: &Site) -> Option<Span> {
     let last = usage::last_item(site)?;
     let mut cells = last.split('\t');
-    let mut fields = cells.next().unwrap_or("").to_owned();
+    let fields = cells.next().unwrap_or("").to_owned();
     let seconds: i64 = cells.next().unwrap_or("0").parse().unwrap_or(0);
     let marks = marks_text(site);
     let lines: Vec<&str> = marks.split_terminator('\n').collect();
@@ -194,17 +194,7 @@ fn span(site: &Site) -> Option<Span> {
         1 => (col(lines[0], 4), col(lines[0], 4)),
         n => (col(lines[n - 2], 4), col(lines[n - 1], 4)),
     };
-    let mut hosts = span_hosts(&earlier, &later);
-    let mut source = hosts.clone();
-    if hosts.is_empty() && records::session_present(site) {
-        (hosts, source) = bound_hosts(site);
-        if source.is_empty() {
-            fields.clear();
-        }
-    }
-    if !format!("{earlier}{later}").is_empty() && (!source.is_empty() || hosts.is_empty()) {
-        fields = span_fields(&earlier, &later, "cursor", &source);
-    }
+    let (fields, hosts) = span_figures(site, (&earlier, &later), fields);
     let end = lines
         .last()
         .map(|l| col(l, 0))
@@ -219,14 +209,93 @@ fn span(site: &Site) -> Option<Span> {
     })
 }
 
-/// The session line's figures: working time, input, output, and the named fields up to the
-/// checkpoint.
-fn figures(
+/// What a span spent and the hosts that spent it, from the host totals at its two ends; `fields` is
+/// what all of them spent together.
+fn span_figures(
     site: &Site,
-    label: &str,
-    sp: &mut Span,
-    receipt: &Path,
-) -> (String, String, String, String) {
+    (earlier, later): (&str, &str),
+    mut fields: String,
+) -> (String, String) {
+    let mut hosts = span_hosts(earlier, later);
+    let mut source = hosts.clone();
+    if hosts.is_empty() && records::session_present(site) {
+        (hosts, source) = bound_hosts(site);
+        if source.is_empty() {
+            fields.clear();
+        }
+    }
+    if !format!("{earlier}{later}").is_empty() && (!source.is_empty() || hosts.is_empty()) {
+        fields = span_fields(earlier, later, "cursor", &source);
+    }
+    (fields, hosts)
+}
+
+/// The item a run has in hand, and the line its session would have if it closed now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InHand {
+    pub label: String,
+    pub line: String,
+}
+
+/// How the line of a session in hand says it ended.
+const NOT_ENDED: &str = "in-hand";
+
+/// The work a run has in hand since the last mark closed the work before it, up to its last sign of
+/// work, or to where a pause that has not ended began. `None` for a run that is not at work or holds
+/// no item.
+#[must_use]
+pub fn in_hand(site: &Site) -> Option<InHand> {
+    if !site.is_live() || !accounting(site) {
+        return None;
+    }
+    let label = usage::active(site)?;
+    let start = usage::last_mark_at(site)?;
+    let end = crate::turn::last_work(site)?
+        .min(crate::clock::epoch_now())
+        .min(usage::paused_since(site).unwrap_or(i64::MAX));
+    if end <= start {
+        return None;
+    }
+    let marks = marks_text(site);
+    let earlier = marks
+        .lines()
+        .last()
+        .and_then(|l| l.split('\t').nth(4))
+        .unwrap_or("");
+    let later = usage::host_totals(site).unwrap_or_default();
+    let spent = usage::since_last_mark(site).0;
+    let (fields, hosts) = span_figures(site, (earlier, &later), spent);
+    let mut sp = Span {
+        fields,
+        hosts,
+        start,
+        end,
+        nr: 0,
+    };
+    let (work, input, output, extras) = figures(site, &mut sp);
+    let run = site.selected_shift().unwrap_or_default();
+    Some(InHand {
+        label,
+        line: format!(
+            "- {start} {end} {work} {input} {output} {NOT_ENDED} {extras} {SHIFT_FIELD}={run}"
+        ),
+    })
+}
+
+/// What the shift has in hand and each of its agents, the shift's own first.
+#[must_use]
+pub fn all_in_hand(site: &Site) -> Vec<InHand> {
+    let shift = site.selected_shift().unwrap_or_default();
+    let agents = crate::agents::of(site, &shift);
+    std::iter::once(in_hand(site))
+        .chain(agents.iter().map(|agent| in_hand(&site.for_shift(agent))))
+        .flatten()
+        .collect()
+}
+
+/// The session line's figures: working time, input, output, and the named fields that say what was
+/// measured.
+fn figures(site: &Site, sp: &mut Span) -> (String, String, String, String) {
     let paused = usage::paused_between(site, sp.start, sp.end).unwrap_or_else(|| "0".to_owned());
     let (paused_sec, why) = paused
         .split_once('\t')
@@ -255,7 +324,6 @@ fn figures(
     if !sp.hosts.is_empty() {
         put!(extras, " host={}", sp.hosts);
     }
-    context_extras(site, (label, sp.start, sp.end), receipt, &mut extras);
     (work, input, output, extras)
 }
 
@@ -302,7 +370,7 @@ fn context_extras(
     if !commits.is_empty() {
         put!(extras, " commits={commits}");
     }
-    let note = progress_note(receipt);
+    let note = progress_note(site, receipt);
     if !note.is_empty() {
         put!(extras, " note={}", encode(&note));
     }
@@ -325,7 +393,8 @@ fn context_extras(
 pub fn session_row(site: &Site, label: &str, ended: &str) {
     let Some(mut sp) = span(site) else { return };
     let receipt = crate::receipts::path(site, label, None);
-    let (work, input, output, mut extras) = figures(site, label, &mut sp, &receipt);
+    let (work, input, output, mut extras) = figures(site, &mut sp);
+    context_extras(site, (label, sp.start, sp.end), &receipt, &mut extras);
     let prev = receipt_ledger::session_data(&receipt)
         .ok()
         .and_then(|d| d.lines().last().map(str::to_owned))
@@ -489,6 +558,7 @@ pub fn usage_tick(site: &Site, label: &str) {
     if let Err(e) = receipts_index::write_index(site, false) {
         eprintln!("ns: the receipts index was not rewritten: {e}");
     }
+    crate::shared_records::settle(site);
 }
 
 /// When a tick of `label` after `since` was recorded late, its time, token total and hosts from
@@ -624,13 +694,7 @@ pub fn uncharged_labels(site: &Site, observe: bool) -> std::io::Result<Vec<Strin
         observe,
     );
     if !added.is_empty() {
-        let mut f = fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&reopened)?;
-        for line in added {
-            std::io::Write::write_all(&mut f, format!("{line}\n").as_bytes())?;
-        }
+        crate::write::append(&reopened, &format!("{}\n", added.join("\n")))?;
     }
     Ok(labels)
 }

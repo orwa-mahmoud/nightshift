@@ -2,6 +2,8 @@
 //! names, colours and order are the owner's; a record holds only the key.
 
 use nightshift_domain::catalog as cat;
+use nightshift_domain::decision::{tags_of, Bullet};
+use nightshift_domain::fits;
 
 use crate::catalog;
 use crate::site::Site;
@@ -106,6 +108,67 @@ impl Labels {
             .map(|l| l.key.as_str())
             .collect()
     }
+}
+
+/// Put the keys of the catalogs where the bullet wrote a label's name. A label the catalogs do not
+/// hold stays as written.
+pub fn set_keys(site: &Site, bullet: &mut Bullet) {
+    let keyed = |catalog: &str, said: &str| {
+        Labels::of(Some(site), catalog)
+            .key_of(said)
+            .unwrap_or(said)
+            .to_owned()
+    };
+    if !bullet.priority.is_empty() {
+        bullet.priority = keyed(PRIORITIES, &bullet.priority);
+    }
+    if !bullet.tags.is_empty() {
+        let tags: Vec<String> = tags_of(&bullet.tags)
+            .iter()
+            .map(|t| keyed(TAGS, t))
+            .collect();
+        bullet.tags = tags.join(", ");
+    }
+}
+
+/// That the catalog `name` has no label `said`, and those of `offered`.
+#[must_use]
+pub fn none_named<'a>(
+    name: &str,
+    said: &str,
+    offered: impl IntoIterator<Item = &'a str>,
+) -> String {
+    let kind = if name == PRIORITIES {
+        fits::PRIORITY
+    } else {
+        fits::TAG
+    };
+    kind.refusal(said, offered)
+}
+
+/// The keys `said` names in the catalog `name`, parted by commas. One of `carried`, which the record
+/// holds already, stays whatever the catalog holds now.
+///
+/// # Errors
+/// What names no label, and the way on.
+pub fn named(
+    site: &Site,
+    name: &str,
+    said: &str,
+    carried: &[String],
+) -> Result<Vec<String>, (String, String)> {
+    let labels = Labels::of(Some(site), name);
+    tags_of(said)
+        .into_iter()
+        .map(|one| match labels.key_of(&one) {
+            Some(key) => Ok(key.to_owned()),
+            None if carried.contains(&one) => Ok(one),
+            None => Err((
+                none_named(name, &one, labels.offered()),
+                format!("take one of them, or add it to the {name} catalog first"),
+            )),
+        })
+        .collect()
 }
 
 #[cfg(test)]

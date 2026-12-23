@@ -23,7 +23,12 @@ export interface ProjectUsage {
 
 export interface ShiftUsage {
   readonly projectId: string;
+  /** The name it had while it was live. */
   readonly shift: string;
+  /** Its id in the app, which its page opens at, live or filed. */
+  readonly id: string;
+  /** What its list is headed with; null when its records hold no list. */
+  readonly title: string | null;
   readonly filed: boolean;
   readonly teammate: string | null;
   readonly totals: UsageTotals;
@@ -36,7 +41,7 @@ export interface ModelUsage {
 }
 
 export interface TeammateUsage {
-  /** Who started the shifts, by the Git user name recorded then; null for the shifts with none. */
+  /** Who started the shifts, by the name recorded then, on whichever computer; null for the shifts with none. */
   readonly teammate: string | null;
   readonly totals: UsageTotals;
 }

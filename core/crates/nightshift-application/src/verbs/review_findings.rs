@@ -4,6 +4,8 @@
 
 use std::path::PathBuf;
 
+use nightshift_domain::fits;
+use nightshift_domain::punch;
 use nightshift_domain::review_page::{self, Verdict};
 use nightshift_domain::review_step::Step;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
@@ -14,13 +16,12 @@ use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 use nightshift_infra::{competition, punch_file, reading, receipts, review_record};
 
-const FINDING: &str = "finding";
-const FINISH: &str = "finish";
-const SET_ASIDE: &str = "set-aside";
+pub(super) const FINDING: &str = "finding";
+pub(super) const FINISH: &str = "finish";
+pub(super) const SET_ASIDE: &str = "set-aside";
 const SERIOUS: &str = "--serious";
 /// How many times the site lock is tried, 0.2 seconds apart.
 const LOCK_TRIES: u32 = 50;
-const WRITABLE: &str = "check that .nightshift/ is writable, then run this again";
 
 /// Whether `args` ask for one of these actions.
 pub fn is_one(args: &[String]) -> bool {
@@ -115,11 +116,9 @@ struct Review {
 
 fn open(a: &Args) -> Result<Review, u8> {
     let project = a.project.clone().unwrap_or_else(super::host_project);
-    let workspace = workspace_root(&project).map_err(|_| {
-        super::refuse(
-            &format!("workspace no workspace at {}", project.display()),
-            Some("run Setup in the project first"),
-        )
+    let workspace = workspace_root(&project).map_err(|e| {
+        let (what, repair) = super::unusable(&e);
+        super::refuse(&what, Some(&repair))
     })?;
     let named = Some(a.shift.clone()).filter(|s| !s.is_empty());
     let own = Site::choose(&workspace, named).map_err(|e| {
@@ -141,30 +140,36 @@ fn open(a: &Args) -> Result<Review, u8> {
         None => (own, None),
     };
     let shift = site.selected_shift().unwrap_or_default();
-    let found = nightshift_domain::punch::items(&punch_file::text(&site))
+    let list = punch_file::text(&site);
+    let found = punch::items(&list)
         .into_iter()
         .find(|i| i.id == a.item)
         .ok_or_else(|| {
             super::refuse(
-                &format!("item no item {} in shift {shift}", a.item),
+                &format!("item {}", punch::no_item(&list, &a.item)),
                 Some("name the item by the id on its line"),
             )
         })?;
-    let last = || reading::reviews(&site, &shift, &a.item).last().copied();
-    let asked = Some(a.review).filter(|n| *n > 0);
-    let none = || {
+    let base = receipts::base(&site, &found.label, Some(&found.id));
+    let reviews = reading::reviews(&site, &shift, &a.item);
+    let held = |n: &u32| review_record::file(&site, &base, *n).is_file();
+    let none = |said: &str| {
+        let made = reviews.iter().filter(|n| held(n));
         super::refuse(
-            &format!("review item {} has no such review", a.item),
+            &format!("review {}", fits::REVIEW.refusal(said, made)),
             Some(&format!(
                 "start one with `ns start-agent --item {} --review --shift {shift}`",
                 a.item
             )),
         )
     };
-    let number = own_number.or(asked).or_else(last).ok_or_else(none)?;
-    let base = receipts::base(&site, &found.label, Some(&found.id));
-    if !review_record::file(&site, &base, number).is_file() {
-        return Err(none());
+    let asked = Some(a.review).filter(|n| *n > 0);
+    let number = own_number
+        .or(asked)
+        .or_else(|| reviews.last().copied())
+        .ok_or_else(|| none(""))?;
+    if !held(&number) {
+        return Err(none(&number.to_string()));
     }
     Ok(Review {
         reviewer: agent_name(&shift, AgentRole::Review(number), &a.item),
@@ -206,7 +211,7 @@ impl Review {
             let page = review_record::file(&self.site, &self.base, number);
             super::refuse(
                 &format!("review {} was not written: {e}", page.display()),
-                Some(WRITABLE),
+                Some(&super::write_again(&self.site)),
             )
         })
     }
@@ -321,8 +326,13 @@ impl Review {
         }
         Err(super::refuse(
             &format!(
-                "finding review {} has no finding {}",
-                self.number, a.finding
+                "finding {}",
+                fits::REVIEW_FINDING.refusal(
+                    &a.finding.to_string(),
+                    page.findings
+                        .iter()
+                        .map(|f| fits::titled(&f.number.to_string(), &f.what))
+                )
             ),
             Some(&format!(
                 "read the page {}",

@@ -12,7 +12,9 @@
     "ready": "Ready",
     "older": "Needs migrating",
     "missing": "Folder missing",
-    "not-set-up": "Not set up"
+    "not-set-up": "Not set up",
+    "records-gone": "Records folder missing",
+    "link-waits": "Waits for your yes"
   },
   "older": "An earlier version of Nightshift set this project up. Migrate it to open it here.",
   "migrate": {
@@ -24,12 +26,109 @@
     "moves": "Records that move to their new places: {{number}}",
     "settings": "Settings that take their new names: {{number}}",
     "links": "Links written again so they still open: {{number}}",
+    "decisions": "Decisions that get files of their own: {{number}}",
     "shared": "If your team shares these records through Git, one person migrates and commits, and the others pull and then migrate too.",
     "blocked": "Something stands in the way. The list says what to put right.",
     "show": "Show the full list",
     "hide": "Hide the full list",
     "again": "Check again",
     "notNow": "Not now"
+  },
+  "records": {
+    "open": "Records folder",
+    "title": "Where {{name}} keeps its records",
+    "holds": "This project's plans, shifts and receipts are in this folder:",
+    "chosenBy": {
+      "list": "You chose it on this computer.",
+      "link": "The project's link file, .nightshift-link, names it.",
+      "default": "It is the usual folder; no other was chosen."
+    },
+    "differs": "The project's link file, .nightshift-link, names another folder: {{other}}. Your choice on this computer comes first.",
+    "what": "What would you like to do?",
+    "ways": {
+      "move": {
+        "label": "Rename or move this folder",
+        "hint": "Everything in it goes along: plans, shifts, receipts and history.",
+        "folder": "New name or place",
+        "does": "Everything in {{from}} moves to {{to}}, and the project uses it there from then on.",
+        "go": "Move the records"
+      },
+      "fresh": {
+        "label": "Start fresh in an empty folder",
+        "hint": "The records you have now are not touched, and you can go back to them.",
+        "folder": "Name or place of the empty folder",
+        "does": "Nightshift sets up a new, empty records folder in {{to}} and uses it from then on.",
+        "go": "Start fresh"
+      },
+      "use": {
+        "label": "Use a folder that already holds records",
+        "hint": "One this project used before, for example. Nothing is moved.",
+        "folder": "Folder that holds the records",
+        "does": "From then on the project uses the records that are already in {{to}}. Nothing is moved.",
+        "go": "Use this folder"
+      }
+    },
+    "stays": "{{from}} stays exactly as it is, and you can go back to it at any time.",
+    "folderHint": "A name is a folder inside the project. A whole path, starting with / or ~, can be anywhere.",
+    "before": "Folders this project used before",
+    "share": {
+      "label": "Tell everyone who shares this project through Git",
+      "hint": "Writes the folder into the project's link file, .nightshift-link, for you to commit. Left off, the change stays on this computer."
+    },
+    "shares": "The project's link file, .nightshift-link, names the folder for everyone else. Commit it so that they get it.",
+    "nothingYet": "Nothing changes yet. You see first what would happen.",
+    "look": "See what would happen",
+    "blocked": "This cannot be done, and nothing has changed. The reason:",
+    "done": "{{name}} keeps its records in {{folder}} now.",
+    "commit": "If your team shares these records through Git, the move is there for you to commit.",
+    "inUse": "This project uses the records in {{folder}}, the folder you chose on this computer. The project's link file names another one: {{other}}.",
+    "change": "Change the folder",
+    "trouble": {
+      "badLink": "The project's link file, .nightshift-link, does not lead to a folder with records, so Nightshift cannot tell where they are. Choose the folder they are in.",
+      "unaccepted": "This project came with a link to a records folder outside it: {{folder}}. Nothing in that folder is used until you agree.",
+      "left": "The folder chosen for this project's records is not there: {{folder}}. Records of this project are in {{left}}.",
+      "linkGone": "This project's link leads to a records folder that is not there: {{folder}}.",
+      "gone": "The folder chosen for this project's records is not there: {{folder}}.",
+      "goneHelp": "If it is on a drive that is not connected, connect the drive. If it was moved or renamed, choose it where it is now.",
+      "earlier": "An earlier folder of this project still holds records, and you can go back to it: {{folder}}.",
+      "choose": "Choose a folder",
+      "accept": "Use this folder",
+      "move": "Move the records there",
+      "keep": "Use them where they are",
+      "setUp": "Set that folder up"
+    },
+    "place": "The whole path: {{folder}}",
+    "refused": {
+      "recordsUnnamed": "Write a folder's name or path first.",
+      "recordsNameUnusable": "A folder for the records cannot have a tab or a line break in its name. Choose another name.",
+      "recordsAlreadyThere": "The records are in {{folder}} already. Choose another name or place.",
+      "recordsShiftAtWork": "The shift {{shift}} is at work in these records. Stop it first, then check again.",
+      "recordsShiftAtWorkUnnamed": "A shift is at work in these records. Stop it first, then check again.",
+      "recordsWatchmanAtWork": "The watchman of this project still runs. Stop its shift, give the watchman a moment to leave, then check again.",
+      "recordsBeingWritten": "Something else is writing these records right now. Check again in a moment.",
+      "recordsInWorktree": "{{folder}} is inside {{worktree}}, a Git worktree that can be removed with everything in it. Choose a place outside it.",
+      "recordsOfAnother": "{{folder}} holds the records of another project, {{project}}. Choose another folder.",
+      "recordsNeedOwnFolder": "{{folder}} is the project's own folder, or holds it. Choose a folder for the records alone.",
+      "recordsInGit": "{{folder}} is in a folder that Git keeps for itself. Choose another place.",
+      "recordsInScratch": "{{folder}} is in a folder for temporary files, which the computer empties. Choose another place.",
+      "recordsInRecords": "{{folder}} is inside the records folder {{records}}. Choose a place outside it.",
+      "recordsAroundRecords": "{{folder}} already holds the records folder {{records}}. Choose a folder that does not.",
+      "recordsNameTaken": "A folder called {{name}} keeps the records of the folder it is in, so {{folder}} would belong to another project. Choose another name.",
+      "recordsLinkName": "{{name}} is the name of the project's link file. Choose another name.",
+      "recordsFolderTaken": "{{folder}} is there already, and nothing is moved over it. Choose a name that is still free.",
+      "recordsFolderHeld": "{{folder}} already holds records. To go on with them, choose “Use a folder that already holds records”. To start fresh, choose another folder.",
+      "recordsFolderNotEmpty": "{{folder}} is not empty. Choose an empty folder, or a name that is still free.",
+      "recordsFolderMissing": "{{folder}} is not there. Check the name, or connect the drive it is on.",
+      "recordsFolderHasNone": "{{folder}} holds no Nightshift records. Choose the folder the records themselves are in.",
+      "recordsNotThere": "{{folder}} is not there, so there is nothing to move. If it is on a drive that is not connected, connect the drive.",
+      "recordsOlder": "An earlier version of Nightshift wrote the records in {{folder}}. Press “Migrate” on this project first, then move them.",
+      "recordsNewer": "A newer version of Nightshift wrote these records. Update Nightshift first.",
+      "recordsUnreadable": "Nightshift cannot tell which version wrote these records, so it does not move them. This project's Health says what is wrong.",
+      "recordsFolderIsLink": "{{folder}} only links to the folder that holds the records, and a link cannot be moved. Leave the records where they are, or start fresh in another folder.",
+      "recordsSubmodules": "The worktree {{worktree}} holds Git submodules, and Git cannot move such a worktree. Remove that worktree first, then check again.",
+      "recordsIgnoredByGit": "Others get these records through Git, and Git is told to leave {{folder}} out. Choose another name, or take that rule out of .gitignore first.",
+      "recordsUnchecked": "Nightshift could not check this change, so it does not make it. The reason: {{why}}"
+    }
   },
   "plugin": {
     "installed": "Nightshift {{version}} found",
@@ -44,33 +143,34 @@
     "shifts": "Shifts",
     "waiting": "Waiting for you",
     "plans": "Plans",
-    "drafts": "Drafts"
+    "drafts": "Drafts",
+    "computer": "Computer use"
   },
   "add": {
     "open": "Add a project",
     "title": "Add a project",
-    "path": "Folder",
-    "pathHint": "Paste a folder's path, or pick one below.",
-    "go": "Open",
-    "up": "Up one folder",
-    "home": "Home",
-    "here": "Add this folder",
-    "pick": "Add",
-    "hasNightshift": "Nightshift",
-    "empty": "No folders here.",
-    "unreadable": "Nightshift cannot open that folder. Check that it exists and that the path is whole, starting with / or ~.",
     "added": "{{name}} is on your list.",
     "setUp": "Set up Nightshift in {{name}}",
     "settingUp": "A conversation that sets up {{name}} is open in the panel.",
     "needsPlugin": "None of your agents has the Nightshift plugin yet, so none can set this project up. Install it from the agents screen first.",
     "toAgents": "Open the agents screen",
-    "setUpDone": "{{name}} is set up and ready."
+    "setUpDone": "{{name}} is set up and ready.",
+    "notAdded": "Not added: {{name}}. Check that the folder is still there, then add it with “Add a project”.",
+    "already": "{{name}} is in your list already.",
+    "inside": "This folder is inside {{name}}, a project that already has Nightshift.",
+    "inList": "In your list",
+    "openProject": "Open project",
+    "openNamed": "Open project {{name}}",
+    "own": "Add it as its own project"
   },
-  "remove": "Remove from the list",
-  "removeHint": "Its folder and records stay where they are.",
   "setup": {
     "title": "Set up Nightshift in {{name}}",
-    "intro": "Every choice starts on the value Nightshift ships with. Change what you want, or set up as it is; each one can be changed later.",
+    "intro": "Make the choices below, or leave them as they are. Everything can be changed later.",
+    "recordsFolder": {
+      "label": "Folder for the records",
+      "hint": "Plans, shifts and receipts are kept in it. A name is a folder inside the project. A whole path, starting with / or ~, can be anywhere.",
+      "gone": "The folder chosen for this project's records is not there: {{folder}}. Setting up makes it again, empty. If your records are on a drive that is not connected, connect that drive instead."
+    },
     "mode": {
       "label": "What the folder is",
       "hint": "A repository gets one commit per finished item. A folder of notes gets a receipt per item and no commits.",
@@ -90,16 +190,16 @@
       }
     },
     "execution": {
-      "label": "When a composed shift starts",
-      "hint": "A shift put together from the catalog can start at once, or wait for you to read it first.",
+      "label": "When an agent prepares a shift for you",
+      "hint": "Say what you want in your own words, and an agent writes the list of items. It can start on it at once, or wait until you have read it.",
       "options": {
         "run-direct": "Start at once",
         "review-first": "Wait for my review"
       }
     },
     "toolingPolicy": {
-      "label": "Missing tooling",
-      "hint": "What a shift does when the project has no linter, formatter or test runner for the work.",
+      "label": "When a tool is missing",
+      "hint": "What an agent does when the project has nothing to check its code or run its tests with.",
       "options": {
         "auto-add": "Add what is missing",
         "review-missing": "Propose it and wait",
@@ -107,26 +207,27 @@
       }
     },
     "hours": {
-      "label": "Hours a composed shift runs",
+      "label": "How many hours such a shift runs",
       "hint": "Leave empty for a shift that ends when its list is done.",
       "none": "Until the list is done"
     },
     "worktree": {
-      "label": "Give each shift its own worktree",
-      "hint": "The shift works in a separate checkout on its own branch, so your open files are never touched."
+      "label": "Give each shift a folder of its own",
+      "hint": "Each shift works in its own copy of the project, on its own branch, so your open files are never touched."
     },
     "autoRemoveMergedWorktrees": {
-      "label": "Automatically remove merged Builder worktrees",
-      "hint": "A Builder works on its item in a Git worktree, a folder of its own. With this on, that folder is removed once the item is done, its work is reviewed, merged in every repository and checked, and no agent uses it. Branches, commits, receipts, reviews and votes are kept, and so is a worktree that holds anything not committed. With this off, every Builder's worktree stays, also when the shift is archived."
+      "label": "Remove folders whose work is finished",
+      "hint": "Each agent that works on an item uses a folder of its own. The folder goes once that work is merged and checked, unless something in it is not committed yet. The branch and the receipts stay."
     },
-    "later": "The project's checks are not detected on this screen. Their place stays empty until you fill it in, or ask an agent to propose them in a chat.",
+    "later": "Nightshift does not know this project's checks yet, such as the command that runs its tests. Add them later, or ask an agent in a chat to propose them.",
     "go": "Set up",
     "chat": "Set up in a chat with an agent instead",
-    "refused": "Setup did not finish. This is what it said:"
+    "refused": "Setup did not finish. This is what it said:",
+    "more": "More choices"
   },
   "now": {
-    "running": "{{shift}} is running · {{done}} of {{total}} done",
-    "deserted": "Nobody at work on {{shift}} · {{done}} of {{total}} done",
+    "running": "{{shift}} is running",
+    "deserted": "Nobody at work on {{shift}}",
     "decisions_one": "{{count}} decision waits for you",
     "decisions_other": "{{count}} decisions wait for you",
     "findings_one": "{{count}} open finding",
@@ -137,6 +238,72 @@
     "drafts_other": "{{count}} drafts waiting",
     "nothing": "Nothing here yet",
     "unreadable": "Its records could not be read. See Health",
-    "idle": "Nothing is waiting"
+    "idle": "Nothing is waiting",
+    "damaged": "Its settings file is damaged. See Health",
+    "failed": "What goes on in your projects could not be read, so their shifts, plans and decisions are not shown.",
+    "itemsDone": "{{done}} of {{total}} done"
+  },
+  "more": "More for {{name}}",
+  "damaged": "This project's settings file cannot be used, so no shift can start here.",
+  "damagedGo": "See what to do in Health",
+  "gone": "Nightshift cannot find this project's folder: {{path}}. Put the folder back, or remove the project from the list.",
+  "goneGo": "Open the projects list",
+  "removal": {
+    "open": "Remove project…",
+    "title": "Remove {{name}}",
+    "what": "What to remove",
+    "list": {
+      "label": "Take it off the list",
+      "hint": "Every file stays where it is, and you can add the project again at any time."
+    },
+    "files": {
+      "label": "Also delete its Nightshift files",
+      "hint": "Deletes the folder that holds its shifts, plans, drafts, decisions and receipts.",
+      "go": "Delete its Nightshift files"
+    },
+    "reading": "Looking at its Nightshift files…",
+    "unread": "Nightshift could not look at its files, so they cannot be deleted now.",
+    "older": "The Nightshift behind these screens cannot delete them yet. Update it first.",
+    "whyNot": {
+      "missing": "The project's folder is not there, so there is nothing to delete.",
+      "not-set-up": "It has no Nightshift files yet.",
+      "records-gone": "The folder with its records is not there. It was deleted already, or it is on a drive that is not connected.",
+      "bad-link": "Its link file, .nightshift-link, does not name one folder, so Nightshift cannot tell which files are its own.",
+      "link-waits": "Its link leads to a folder outside the project, and you have not accepted it yet.",
+      "used-by-others": "The same folder is needed by {{projects}}.",
+      "not-records": "The folder chosen for its records holds other files, so nothing in it is deleted.",
+      "unsafe": "The folder with its records only links to another one, or holds more than the records, so the app does not delete it.",
+      "install-open": "A shift began installing something and that is not settled. What undoes it is in this folder, so finish or undo the install first; the project's Health page says how."
+    },
+    "atWork": "Work is going on in this project. To delete its files, stop this first:",
+    "folder": "This folder is deleted, with everything in it:",
+    "count": "{{kind}}: {{number}}",
+    "uncounted": "could not be counted",
+    "counts": {
+      "shifts": "Shifts",
+      "archived": "Archived shifts",
+      "plans": "Plans",
+      "drafts": "Drafts",
+      "decisions": "Decisions that wait for you",
+      "receipts": "Receipts"
+    },
+    "folders": "These folders are part of the project and go off the list with it:",
+    "unsaved": "This work is saved nowhere else and would be lost:",
+    "unsavedOn": "On the branch {{branch}}",
+    "unsavedNoBranch": "On no branch",
+    "shared": "Others get these files through Git. They are deleted on this computer only, and Git shows them as deleted until someone commits that or brings them back.",
+    "stays": "What stays: the project's own files, its Git branches and commits, the conversations about it in this app, and the Nightshift plugin.",
+    "kept": "These folders stay as well:",
+    "confirm": "Type the project's name, {{name}}, to turn the button on",
+    "left": "Not everything could be deleted. What is left:",
+    "leftNext": "The project stays on the list. Close what still uses these files, then delete what is left.",
+    "again": "Delete what is left",
+    "refused": {
+      "changed": "What this project keeps changed since you opened this, so nothing was deleted. See what goes now, then decide again.",
+      "at-work": "A shift is at work in this project, so nothing was deleted. Stop it first.",
+      "busy": "Something is writing this project's records right now, so nothing was deleted. Try again in a moment."
+    },
+    "removed": "{{name}} is off your list. Its files stay where they are.",
+    "purged": "{{name}} is off your list, and its Nightshift files in {{folder}} are deleted."
   }
 }

@@ -20,9 +20,10 @@
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 }
 
-/* The frame's room: what a dock takes from its edge, the strip at the top, and the widest the page grows. */
+/* The frame's room: what a dock and the assistant's button take from their edges, the strip at the top, and the widest the page grows. */
 .room {
   --dock-room: 96px;
+  --assistant-room: 88px;
   --content-max: 1440px;
   /* A side dock is pushed against only by what it covers: its room less the empty margin beside the page. */
   --side-room: max(var(--mantine-spacing-md), calc(var(--dock-room) - max(0px, (100vw - var(--content-max)) / 2)));
@@ -38,6 +39,35 @@
 .column[data-dock="left"] { padding-inline-start: var(--side-room); }
 .column[data-dock="right"] { padding-inline-end: var(--side-room); }
 
+/* What an agent makes the app say over the page: at the window's foot, in its middle and clear of a dock there. */
+.said {
+  --said-foot: 24px;
+  position: fixed;
+  inset-block-end: var(--said-foot);
+  inset-inline: var(--mantine-spacing-md);
+  width: fit-content;
+  max-width: min(560px, calc(100vw - 2 * var(--mantine-spacing-md)));
+  margin-inline: auto;
+  z-index: var(--layer-agent-mark);
+}
+
+:global(:root):has(nav[data-side="bottom"]) .said { --said-foot: 88px; }
+
+/* An agent waits for the person in a conversation that is not on screen. */
+.notice {
+  composes: said;
+}
+
+/* A conversation on screen has its message box at the foot, so the notice stands below the window's bar. */
+.notice[data-at="top"] { inset-block: calc(var(--top-strip) + 8px) auto; }
+
+/* An agent moved the screen. While another waits too, this stands above that notice's one line. */
+.moved {
+  composes: said;
+}
+
+:global(:root):has(.notice[data-at="foot"]) .moved { inset-block-end: calc(var(--said-foot) + 56px); }
+
 /*
  * The page scrolls in its own area below the strip at the top of the window, so nothing on the
  * page ever passes under the page card in that strip.
@@ -50,9 +80,10 @@
   overscroll-behavior: contain;
 }
 
+/* The page's end scrolls clear of the assistant's button, so it never covers the last row's own. */
 .content {
   composes: column;
-  padding-block: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+  padding-block: var(--mantine-spacing-xs) var(--assistant-room);
 }
 
 /*
@@ -66,6 +97,7 @@
 
 .content:has([data-fill-page]) {
   height: 100%;
+  padding-block-end: var(--mantine-spacing-md);
 }
 
 /* The page's last rows keep a bottom dock's room. */
@@ -177,6 +209,24 @@
   display: none;
 }
 
+.barTools > .barGroup { flex: none; }
+
+/* An open search field gives way before anything beside it does. */
+.barTools > .barGroup:last-child:has(input) {
+  flex: 0 1000 auto;
+  min-width: min(9em, 100%);
+}
+
+/* Where the bar is one line, a page's sections give way next: they scroll, and the tools after them stay in view. */
+@media (min-width: 601px) {
+  .barTools > .barSections {
+    flex: 0 1 auto;
+    min-width: 10em;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+
 /*
  * A phone has no room for all of it in one line: the name and the actions share the first, where a
  * long name shortens before a button does, and the tools scroll on a second one of their own.
@@ -194,8 +244,11 @@
     min-height: 44px;
   }
 
-  /* The assistant's button sits above the dock there, so the page's end clears both. */
-  .content[data-dock="bottom"] { padding-block-end: calc(var(--dock-room) + 60px); }
+  /* The assistant's button sits above the dock there, so the page's end clears both; a page that fills the window shows no such button. */
+  .content[data-dock="bottom"]:not(:has([data-fill-page])) { padding-block-end: calc(var(--dock-room) + 60px); }
+
+  .said,
+  :global(:root):has(nav[data-side="bottom"]) .said { --said-foot: calc(var(--assistant-floor) + 64px); }
 
   .pageIcon { grid-area: 1 / 1; }
 

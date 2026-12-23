@@ -83,6 +83,7 @@ export const useAttestationActions = (projectId: string, verification: VerifyRes
         key: "attestation.dispute",
         kind: ACTION_KINDS.write,
         description: "Dispute one action: the dispute is recorded as a new action signed as you, the agent, and the original stays as it was.",
+        on: { projectId },
         arguments: {
           type: "object",
           properties: { actionId: actionIdOf, reason: { type: "string", description: "Why the action is disputed, in words a person reads." } },

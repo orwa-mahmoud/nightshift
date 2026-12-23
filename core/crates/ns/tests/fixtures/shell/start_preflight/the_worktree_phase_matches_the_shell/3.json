@@ -11,7 +11,7 @@
     "--dry-run"
   ],
   "stdout": {
-    "text": "ok host claude\nok workspace <root0.c>\nok worktree dry-run - would add <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63 on shift/2026-12-12-night-work-n-code-more\n"
+    "text": "ok host claude\nok workspace <root0.c>\nok worktree dry-run - would add <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63 on shift/2026-12-12-night-work-ünïcode-more\n"
   },
   "stderr": {
     "text": ""

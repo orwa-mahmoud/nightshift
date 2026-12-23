@@ -11,7 +11,9 @@ mod catalog_index;
 mod character;
 pub mod clean;
 mod competition;
+mod computer_use;
 mod continuity_handoff;
+mod conversation;
 mod decide;
 mod doctor;
 mod draft;
@@ -23,6 +25,7 @@ pub mod experience;
 mod export_support;
 mod extend;
 mod files;
+mod history_rules;
 mod hosts;
 mod integrate;
 mod link_workspace;
@@ -33,6 +36,7 @@ mod normalize_output;
 mod pages;
 mod park_needs;
 mod path;
+mod person;
 mod plan;
 mod plan_item;
 mod plan_new;
@@ -43,12 +47,13 @@ mod projects;
 mod provision;
 mod punch_list;
 mod recall;
+mod records_folder;
 mod release_worktrees;
 pub(crate) mod repair;
 mod repair_leftovers;
 mod repair_older;
 pub(crate) mod replaced;
-mod retain_history;
+pub(crate) mod retain_history;
 mod review;
 mod review_findings;
 mod room;
@@ -71,12 +76,15 @@ pub(crate) mod start_shift;
 pub(crate) mod start_watchman;
 mod status;
 mod stop_shift;
+mod templates;
 mod tick;
 mod time_states;
 mod wait_agents;
 mod work_mode;
 mod work_target;
 mod worker_done;
+
+use nightshift_domain::layout::records_in;
 
 /// A verb's entry point.
 pub type Verb = fn(&[String]) -> u8;
@@ -95,102 +103,205 @@ fn version(args: &[String]) -> u8 {
     0
 }
 
+/// Where a help text names the project's records folder.
+const RECORDS: &str = "{records}";
+
+/// The help text `usage` as it is printed: `{records}` is the records folder of the project it is
+/// asked in.
+fn help(usage: &str) -> String {
+    use nightshift_infra::workspace::{project_of, records_name, workspace_root};
+    let records = workspace_root(&project_of(&host_project())).map_or_else(
+        |_| nightshift_domain::layout::STATE_FOLDER.to_owned(),
+        |workspace| records_name(&workspace),
+    );
+    ["/canonical", "."]
+        .into_iter()
+        .fold(usage.to_owned(), |text, folder| {
+            text.replace(
+                &format!("{folder}/{RECORDS}"),
+                &records_in(folder, &records),
+            )
+        })
+        .replace(RECORDS, &records)
+}
+
+/// What is refused, and what puts it right, when the folders of a project cannot be told.
+pub(crate) fn unusable(error: &nightshift_infra::workspace::WorkspaceError) -> (String, String) {
+    let told = nightshift_infra::workspace::explained(error);
+    (format!("workspace {}", told.wrong.text), told.fix.text)
+}
+
+/// The repair of a refusal whose record in the project of `site` could not be written.
+fn write_again(site: &nightshift_infra::site::Site) -> String {
+    format!(
+        "{}, then run this again",
+        nightshift_infra::workspace::check_writable(site.workspace())
+    )
+}
+
+/// `file` as a message names it: a record of `site` from the workspace, any other file in full.
+fn shown(site: &nightshift_infra::site::Site, file: &std::path::Path) -> String {
+    file.strip_prefix(site.state().root()).map_or_else(
+        |_| file.display().to_string(),
+        |rel| {
+            format!(
+                "{}/{}",
+                site.records_name(),
+                rel.to_string_lossy().replace('\\', "/")
+            )
+        },
+    )
+}
+
 /// The verb a conversation waits for its agents with.
 pub(crate) const WAIT_AGENTS: &str = "wait-agents";
 
 /// Every verb this binary answers, by the name `ns` takes.
-const VERBS: &[(&str, Verb)] = &[
-    ("archive-receipts", archive_receipts::run),
-    ("agents", agents::run),
-    ("competition", competition::run),
-    ("dispute", attest::run_dispute),
-    ("keys", attest::run_keys),
-    ("sign", attest::run_sign),
-    ("verify", attest::run_verify),
-    ("catalog", catalog::run),
-    ("catalog-index", catalog_index::run),
-    ("character", character::run),
-    ("clean", clean::run),
-    ("continuity-handoff", continuity_handoff::run),
-    ("custom-done", worker_done::run_custom),
-    ("ask-owner", ask_owner::run),
-    ("decide", decide::run),
-    ("doctor", doctor::run),
-    ("draft", draft::run),
-    ("snag", snag::run),
-    ("evidence", evidence::run),
-    ("evidence-archive", evidence_archive::run),
-    ("evidence-compare", evidence_compare::run),
-    ("evidence-unavailable", evidence_unavailable::run),
-    ("export-support", export_support::run),
-    ("extend", extend::run),
-    ("files", files::run),
-    ("hook", crate::hooks::run),
-    ("hosts", hosts::run),
-    ("integrate", integrate::run),
-    ("link-workspace", link_workspace::run),
-    ("migrate-state", migrate_state::run),
-    ("morning-receipt", morning_receipt::run),
-    ("pages", pages::run),
-    ("normalize-output", normalize_output::run),
-    ("park-needs", park_needs::run),
-    ("path", path::run),
-    ("plan", plan::run),
-    ("plan-enter", plan_room::run_enter),
-    ("plan-exit", plan_room::run_exit),
-    ("plan-item", plan_item::run),
-    ("plan-new", plan_new::run),
-    ("plan-record", plan_room::run_record),
-    ("plan-settings", plan_settings::run),
-    ("plan-write", plan_room::run_write),
-    ("preflight-needs", preflight_needs::run),
-    ("projects", projects::run),
-    ("provision", provision::run),
-    ("provision-recover", provision::run_recover),
-    ("punch-list", punch_list::run),
-    ("purge-workspace", stop_shift::run_purge),
-    ("reset-shift", stop_shift::run_reset),
-    ("retain-history", retain_history::run),
-    ("sample-projects", sample_projects::run),
-    ("scaffold", scaffold::run),
-    ("schedule", schedule::run),
-    ("recall", recall::run),
-    ("name-branch", name_branch::run),
-    ("release-worktrees", release_worktrees::run),
-    ("repair", repair::run),
-    ("set-rule", set_rule::run),
-    ("setup-project", setup_project::run),
-    ("experience", experience::run),
-    ("review", review::run),
-    ("room", room::run),
-    ("send-message", send_message::run),
-    ("share", share::run),
-    ("shift-estimate", shift_estimate::run),
-    ("shift-policy", shift_policy::run),
-    ("start-agent", start_agent::run),
-    ("start-preflight", start_preflight::run),
-    ("start-shift", start_shift::run),
-    ("start-watchman", start_watchman::run),
-    ("status", status::run),
-    ("tick", tick::run),
-    ("time-states", time_states::run),
-    ("version", version),
-    ("stop-shift", stop_shift::run_stop),
-    (WAIT_AGENTS, wait_agents::run),
-    ("watchman", crate::watchman::run),
-    ("work-mode", work_mode::run),
-    ("work-target", work_target::run),
-    ("worker-done", worker_done::run),
+/// A verb with its own help text, which `--help` prints.
+macro_rules! verb {
+    ($name:literal, $run:path) => {
+        (
+            $name,
+            $run,
+            include_str!(concat!("../../usage/", $name, ".txt")),
+        )
+    };
+}
+
+const VERBS: &[(&str, Verb, &str)] = &[
+    verb!("archive-receipts", archive_receipts::run),
+    verb!("agents", agents::run),
+    verb!("competition", competition::run),
+    verb!("dispute", attest::run_dispute),
+    verb!("keys", attest::run_keys),
+    verb!("sign", attest::run_sign),
+    verb!("verify", attest::run_verify),
+    verb!("catalog", catalog::run),
+    verb!("catalog-index", catalog_index::run),
+    verb!("character", character::run),
+    verb!("clean", clean::run),
+    verb!("computer-use", computer_use::run),
+    verb!("continuity-handoff", continuity_handoff::run),
+    verb!("conversation", conversation::run),
+    verb!("ask-owner", ask_owner::run),
+    verb!("decide", decide::run),
+    verb!("doctor", doctor::run),
+    verb!("draft", draft::run),
+    verb!("snag", snag::run),
+    verb!("evidence-archive", evidence_archive::run),
+    verb!("evidence-unavailable", evidence_unavailable::run),
+    verb!("export-support", export_support::run),
+    verb!("extend", extend::run),
+    verb!("files", files::run),
+    verb!("history-rules", history_rules::run),
+    verb!("hosts", hosts::run),
+    verb!("integrate", integrate::run),
+    verb!("migrate-state", migrate_state::run),
+    verb!("morning-receipt", morning_receipt::run),
+    verb!("pages", pages::run),
+    verb!("normalize-output", normalize_output::run),
+    verb!("park-needs", park_needs::run),
+    verb!("path", path::run),
+    verb!("person", person::run),
+    verb!("plan", plan::run),
+    verb!("plan-enter", plan_room::run_enter),
+    verb!("plan-exit", plan_room::run_exit),
+    verb!("plan-item", plan_item::run),
+    verb!("plan-new", plan_new::run),
+    verb!("plan-record", plan_room::run_record),
+    verb!("plan-settings", plan_settings::run),
+    verb!("plan-write", plan_room::run_write),
+    verb!("preflight-needs", preflight_needs::run),
+    verb!("projects", projects::run),
+    verb!("provision", provision::run),
+    verb!("provision-recover", provision::run_recover),
+    verb!("punch-list", punch_list::run),
+    verb!("purge-workspace", stop_shift::run_purge),
+    verb!("reset-shift", stop_shift::run_reset),
+    verb!("retain-history", retain_history::run),
+    verb!("sample-projects", sample_projects::run),
+    verb!("scaffold", scaffold::run),
+    verb!("schedule", schedule::run),
+    verb!("recall", recall::run),
+    verb!("records-folder", records_folder::run),
+    verb!("name-branch", name_branch::run),
+    verb!("release-worktrees", release_worktrees::run),
+    verb!("repair", repair::run),
+    verb!("set-rule", set_rule::run),
+    verb!("setup-project", setup_project::run),
+    verb!("experience", experience::run),
+    verb!("review", review::run),
+    verb!("room", room::run),
+    verb!("send-message", send_message::run),
+    verb!("share", share::run),
+    verb!("shift-estimate", shift_estimate::run),
+    verb!("shift-policy", shift_policy::run),
+    verb!("start-agent", start_agent::run),
+    verb!("start-preflight", start_preflight::run),
+    verb!("start-shift", start_shift::run),
+    verb!("start-watchman", start_watchman::run),
+    verb!("status", status::run),
+    verb!("tick", tick::run),
+    verb!("templates", templates::run),
+    verb!("time-states", time_states::run),
+    verb!("stop-shift", stop_shift::run_stop),
+    verb!("wait-agents", wait_agents::run),
+    verb!("work-mode", work_mode::run),
+    verb!("work-target", work_target::run),
+    // What Nightshift runs itself, and what takes no arguments.
+    ("computer-use-sample", computer_use::run_sample, ""),
+    ("custom-done", worker_done::run_custom, ""),
+    ("evidence", evidence::run, ""),
+    ("evidence-compare", evidence_compare::run, ""),
+    ("hook", crate::hooks::run, ""),
+    ("link-workspace", link_workspace::run, ""),
+    ("version", version, ""),
+    ("watchman", crate::watchman::run, ""),
+    ("worker-done", worker_done::run, ""),
 ];
 
 /// Every verb's name, in table order.
 pub fn names() -> impl Iterator<Item = &'static str> {
-    VERBS.iter().map(|(n, _)| *n)
+    VERBS.iter().map(|(n, _, _)| *n)
+}
+
+/// Every command a person can give `ns`: the verbs, and the three answered outside the table.
+pub fn commands() -> impl Iterator<Item = &'static str> {
+    names().chain([
+        crate::UI_VERB,
+        crate::INSTALL_CORE_VERB,
+        crate::INSTALL_UI_VERB,
+    ])
+}
+
+/// That no command is named `said`, and the ones like it.
+pub fn no_command(said: &str) -> String {
+    use nightshift_domain::fits::{alike, VERB};
+    VERB.refusal(said, alike(said, &commands().collect::<Vec<_>>(), '-'))
+}
+
+/// What the verb called `name` is for: the first sentence of its help text, empty for a verb that
+/// has none.
+pub fn about(name: &str) -> String {
+    let text = VERBS
+        .iter()
+        .find(|(n, _, _)| *n == name)
+        .map_or_default(|(_, _, usage)| *usage);
+    let opening = text.split("\n\n").next().unwrap_or_default();
+    let said = opening.split_once(" — ").map_or_default(|(_, said)| said);
+    let said = nightshift_domain::line_ends::one_line(said);
+    said.split_once(". ")
+        .map_or(said.as_str(), |(first, _)| first)
+        .trim_end_matches('.')
+        .to_owned()
 }
 
 /// The verb called `name`.
 pub fn find(name: &str) -> Option<Verb> {
-    VERBS.iter().find(|(n, _)| *n == name).map(|(_, v)| *v)
+    VERBS
+        .iter()
+        .find(|(n, _, _)| *n == name)
+        .map(|(_, v, _)| *v)
 }
 
 /// The project a verb acts on when no `--project` is given: the host's project folder, else the
@@ -227,6 +338,14 @@ pub fn owner_change(
     }
 }
 
+/// Whether `call`, one of the owner's two commands, changes a plan that waits and nothing of a shift.
+#[must_use]
+pub fn changes_a_plan(call: &[String]) -> bool {
+    use nightshift_domain::owner_request::SET_RULE;
+    call.split_first()
+        .is_some_and(|(verb, args)| verb == SET_RULE && set_rule::of_a_plan(args))
+}
+
 /// The changes a call of `ns ask-owner` with `args` asks for, each as the call of `ns set-rule` that
 /// makes it.
 ///
@@ -241,22 +360,15 @@ pub fn named_shift() -> Option<String> {
     std::env::var("NIGHTSHIFT_SHIFT").ok()
 }
 
-/// Checks that `named` is one of the shifts `site` keeps; the error names it and lists the shifts
-/// there are.
-pub fn known_shift(site: &nightshift_infra::site::Site, named: &str) -> Result<(), String> {
-    let known = nightshift_domain::layout::shift_name_ok(named)
-        && nightshift_domain::layout::shift_dir(site.state(), named)
-            .is_some_and(|d| site.state().root().join(d).is_dir());
-    if known {
-        return Ok(());
+/// Checks the shift a command that reads one was given, in a workspace that keeps shifts.
+///
+/// # Errors
+/// There is no shift of that name, and the shifts there are.
+fn check_shift(site: &nightshift_infra::site::Site) -> Result<(), String> {
+    match site.layout().named_shift {
+        Some(name) if !name.is_empty() && site.keeps_shifts() => site.known_shift(name),
+        _ => Ok(()),
     }
-    let all = site.planned_shifts();
-    let list = if all.is_empty() {
-        "none".to_owned()
-    } else {
-        all.join(" ")
-    };
-    Err(format!("there is no shift named {named}; shifts: {list}"))
 }
 
 /// The launch scope and the program of the agent of `host` that coordinates the shift of `site`, once
@@ -289,10 +401,22 @@ fn host_ready(
     ))
 }
 
-/// The repair of an agent's program that ended as it was started: it takes a command line, so the
-/// app leaves it out.
-pub(crate) const CLI_OPTION: &str =
+/// The repairs of an agent's program that ended as it was started. Each takes a command line, so
+/// the app leaves them out.
+pub(crate) const CLI_REPAIRS: [&str; 2] = [CLI_OPTION, CLI_TRUST];
+const CLI_OPTION: &str =
     "read the message and the CLI's --help, add the option after --, and retry";
+const CLI_TRUST: &str = "if you trust the files of this project, run";
+
+/// What to do about `host`'s program that ended as it was started and `said` why: run `again`,
+/// which ends in the `--` its own options follow. The option that trusts a folder is known, and is
+/// the person's to give.
+fn cli_repair(host: &str, said: &str, again: &str) -> String {
+    nightshift_infra::hosts::trust_asked(host, said).map_or_else(
+        || format!("{CLI_OPTION}: {again}"),
+        |flag| format!("{CLI_TRUST}: {again} {flag}"),
+    )
+}
 
 /// Print a refused verdict and, when there is one, the repair that follows it; the exit status a
 /// refusal returns.
@@ -304,6 +428,16 @@ fn refuse(verdict: &str, repair: Option<&str>) -> u8 {
     1
 }
 
+/// Who acts in the project of `site`: `by` when the call names somebody, else the person who runs
+/// it. The exit status of the refusal, already printed, when no name can go on the record.
+fn acting(
+    site: &nightshift_infra::site::Site,
+    by: &str,
+) -> Result<nightshift_domain::person::Actor, u8> {
+    nightshift_infra::person::acting(site, by)
+        .map_err(|nameless| refuse(&nameless.what(), Some(nameless.repair())))
+}
+
 /// How the Coordinator goes on while an agent of `shift` is still at work: it never waits in its turn.
 fn once_it_ended(shift: &str, then: &str) -> String {
     format!(
@@ -311,10 +445,94 @@ fn once_it_ended(shift: &str, then: &str) -> String {
     )
 }
 
+/// The hosts `--host` takes.
+fn hosts_to_pass() -> String {
+    format!(
+        "--host takes one of {}",
+        nightshift_infra::hosts::names().join(", ")
+    )
+}
+
 /// What a `--host` that names no registered host is told, with the hosts there are.
-fn unknown_host() -> String {
-    let names = nightshift_infra::hosts::names()
-        .iter()
-        .fold(String::new(), |s, n| s + n + " ");
-    format!("--host must name a host in hosts/: {names}")
+fn unknown_host(said: &str) -> String {
+    if said.is_empty() {
+        return format!("--host is required: {}", hosts_to_pass());
+    }
+    nightshift_infra::hosts::no_host(said)
+}
+
+/// Checks the model and the effort a command gives an agent of `host` by what the host listed when
+/// it was last asked. A model the host did not list is taken, and said to be unlisted.
+///
+/// # Errors
+/// The host cannot be started with the two together, or it lists the model and that one does not
+/// take the effort.
+fn check_model(host: &str, model: &str, effort: &str) -> Result<(), String> {
+    use nightshift_infra::hosts;
+    use nightshift_infra::offered_models::{standing, Standing};
+    if hosts::known(host) {
+        nightshift_domain::worker_choice::launch_choice(
+            &hosts::spelling(host),
+            model,
+            effort,
+            &[],
+        )?;
+    }
+    match standing(host, model, effort) {
+        Ok(Standing::Listed) => {}
+        Ok(Standing::NoEffort(why)) => return Err(why),
+        // Without a list the model is taken as it is.
+        Ok(Standing::Unlisted(unlisted)) | Err(unlisted) => note(&unlisted),
+    }
+    Ok(())
+}
+
+/// Checks each agent `said` names for the project of `site`: its model and effort as
+/// [`check_model`] does, its character and its skills by the ones there are.
+///
+/// # Errors
+/// What one of them cannot be given, with the ones that fit.
+fn check_seats<'a>(
+    site: &nightshift_infra::site::Site,
+    said: impl IntoIterator<Item = &'a nightshift_domain::assignment::Assignment>,
+) -> Result<(), String> {
+    let said: Vec<_> = said.into_iter().collect();
+    for seat in said.iter().filter_map(|one| one.seat.as_ref()) {
+        check_model(
+            &seat.host,
+            seat.model.as_deref().unwrap_or_default(),
+            seat.effort.as_deref().unwrap_or_default(),
+        )?;
+    }
+    let mut shaped = said.iter().filter(|one| one.shapes_its_agent()).peekable();
+    if shaped.peek().is_none() {
+        return Ok(());
+    }
+    let casting = crate::casting::Casting::of(site)?;
+    shaped.try_for_each(|one| casting.check_named(one))
+}
+
+/// What opens a line that tells the caller something and refuses nothing.
+pub(crate) const NOTE: &str = "note: ";
+
+/// Tells the caller `words` beside what the verb does.
+fn note(words: &str) {
+    eprintln!("{NOTE}{words}");
+}
+
+/// Says that `said` names none of the plans that wait, so what is added goes into a new plan of
+/// that name; nothing while no plan waits, when the name can be no other plan's misspelled.
+fn note_new_plan(site: &nightshift_infra::site::Site, said: &str) {
+    use nightshift_infra::plans;
+    if plans::taking(site, said).is_none() && !plans::waiting(site).is_empty() {
+        note(&format!(
+            "{}. It goes into a new plan of that name",
+            plans::no_plan(site, said)
+        ));
+    }
+}
+
+/// That `said` is none of the actions a verb takes, and the ones it does.
+fn no_action(said: &str, actions: &[&str]) -> String {
+    nightshift_domain::fits::ACTION.refusal(said, actions)
 }

@@ -255,6 +255,39 @@ fn a_shift_started_on_another_agent_than_the_apps_has_its_own_watchman() {
 }
 
 #[test]
+fn a_background_start_says_when_the_agent_holds_the_hooks_back() {
+    let trusted = "\n[hooks.state.\"nightshift@nightshift:hooks/codex/hooks.json:stop:0:0\"]\ntrusted_hash = \"x\"\n";
+    for (name, record, warned) in [
+        ("start-hooks-held", "", true),
+        ("start-hooks-trusted", trusted, false),
+    ] {
+        let person = Person::new(name, &[CODEX_COPY]);
+        let config = person.home.join(".codex/config.toml");
+        let enabled = std::fs::read_to_string(&config).expect("Codex's record");
+        std::fs::write(&config, enabled + record).expect("what the person trusted");
+        let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+            .args(["start-shift", "--plan", "night-work"])
+            .args(["--host", "codex", "--background"])
+            .current_dir(&person.f.project)
+            .env_clear()
+            .env("PATH", system_path(&person.home.join("cli")))
+            .env("HOME", &person.home)
+            .env("XDG_CONFIG_HOME", person.home.join("config"))
+            .env("XDG_DATA_HOME", person.home.join("data"))
+            .env("NIGHTSHIFT_PLUGIN_ROOT", person.home.join(CODEX_COPY))
+            .stdin(Stdio::null())
+            .output()
+            .expect("ns runs");
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success(), "{said}");
+        let told = said
+            .lines()
+            .any(|l| l.starts_with("warn hooks ") && l.contains("trust Nightshift hooks"));
+        assert_eq!(told, warned, "{said}");
+    }
+}
+
+#[test]
 fn a_start_on_an_agent_with_no_copy_is_refused_before_the_plan_moves() {
     let person = Person::new("app-no-copy", &[CODEX_COPY]);
     let app = App::opened_from(&person, CODEX_COPY);
@@ -278,16 +311,22 @@ fn a_start_whose_watchman_did_not_arm_says_why_and_can_try_again() {
     let app = App::opened_from(&person, CLAUDE_COPY);
     let (status, answer) = app.start("claude");
     assert_eq!(status, 200, "{answer}");
-    let names_the_log = |why: &Value| {
-        why.as_str()
-            .is_some_and(|why| why.contains("watchman.log was not written"))
+    let names_the_log = |why: &Value, words: &Value| {
+        let holds = |said: &Value, part: &str| said.as_str().is_some_and(|s| s.contains(part));
+        holds(why, "watchman.log was not written")
+            && words["key"] == "watchNotWritten"
+            && holds(&words["values"]["path"], "watchman.log")
     };
-    assert!(names_the_log(&answer["unwatched"]["reason"]), "{answer}");
+    let why = &answer["unwatched"];
+    assert!(names_the_log(&why["reason"], &why["words"]), "{answer}");
 
     let watch = format!("{}/night-work/watchman", app.shifts());
     let (status, answer) = app.call("POST", &watch, &json!({}));
     assert_eq!(status, 409, "{answer}");
-    assert!(names_the_log(&answer["detail"]), "{answer}");
+    assert!(
+        names_the_log(&answer["detail"], &answer["words"]),
+        "{answer}"
+    );
 
     std::fs::remove_dir(person.state(&format!("{SHIFT}/runtime/watchman.log")))
         .expect("the log's place is free");
@@ -307,6 +346,25 @@ fn a_start_whose_watchman_did_not_arm_says_why_and_can_try_again() {
     let (status, answer) = app.call("POST", &watch, &json!({}));
     assert_eq!(status, 409, "a stopped shift is never watched: {answer}");
     assert!(person.watchman().is_none());
+}
+
+#[test]
+fn a_name_that_nothing_has_is_answered_with_the_names_there_are() {
+    let person = Person::new("app-misspelled", &[CLAUDE_COPY]);
+    let app = App::opened_from(&person, CLAUDE_COPY);
+    let project = app.shifts().trim_end_matches("/shifts").to_owned();
+    for (path, there) in [
+        (format!("{project}/plans/nite-work"), "night-work"),
+        (
+            format!("{project}x/plans/night-work"),
+            &project["/api/projects/".len()..],
+        ),
+    ] {
+        let (status, answer) = app.call("GET", &path, &Value::Null);
+        assert_eq!(status, 404, "{answer}");
+        let why = answer["detail"].as_str().unwrap_or_default();
+        assert!(why.contains(there), "{path}: {answer}");
+    }
 }
 
 #[test]

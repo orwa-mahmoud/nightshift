@@ -1,13 +1,17 @@
+import type { ComputerUse } from "@contracts/computer-use";
+import { COMPUTER_USE_PATH } from "@contracts/computer-use";
 import type { ExtendRequest, ResumeRequest, RuleChangeRequest, ShiftActionReceipt, ShiftDiffResponse, ShiftsResponse, WaitingChangeAnswer } from "@contracts/shifts";
 import { SHIFT_PATHS } from "@contracts/shifts";
 import type { TimelineResponse } from "@contracts/timeline";
 import { TIMELINE_PATH } from "@contracts/timeline";
 import { QUERY_KEYS } from "@core/constants";
-import { getJson, sendJson } from "@shared/api/client";
+import { getJson, getJsonIfKnown, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
+import { COMPUTER_USE_EVERY_MS } from "@shared/computer-use/figures";
 import { PERSON_CLICK } from "@shared/delegation/api";
 import { shiftQuery } from "@shared/records/api";
 import { queryOptions, useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { completeUse } from "./computer-use";
 
 export const useShifts = (projectId: string) =>
   useQuery({ queryKey: QUERY_KEYS.shifts(projectId), queryFn: ({ signal }) => getJson<ShiftsResponse>(fillPath(SHIFT_PATHS.shifts, { projectId }), signal) });
@@ -18,6 +22,21 @@ export const useShiftDiff = (projectId: string, shiftId: string) =>
   useQuery({
     queryKey: QUERY_KEYS.shiftDiff(projectId, shiftId),
     queryFn: ({ signal }) => getJson<ShiftDiffResponse>(fillPath(SHIFT_PATHS.diff, { projectId, shiftId }), signal),
+  });
+
+/** What a shift uses of the computer; null from an older core, which has no such answer. */
+export const readComputerUse = async (projectId: string, shiftId: string, signal?: AbortSignal): Promise<ComputerUse | null> => {
+  const answer = await getJsonIfKnown<Partial<ComputerUse>>(fillPath(COMPUTER_USE_PATH, { projectId, shiftId }), signal);
+  return answer === null ? null : completeUse(answer);
+};
+
+/** What a shift uses of the computer, read again for as long as it is `live`. */
+export const useComputerUse = (projectId: string, shiftId: string, { enabled, live }: Readonly<{ enabled: boolean; live: boolean }>) =>
+  useQuery({
+    queryKey: QUERY_KEYS.computerUse(projectId, shiftId),
+    queryFn: ({ signal }) => readComputerUse(projectId, shiftId, signal),
+    enabled,
+    refetchInterval: ({ state }) => (live && state.data !== null ? COMPUTER_USE_EVERY_MS : false),
   });
 
 export const stopShift = (projectId: string, shiftId: string, reason: string | null) =>

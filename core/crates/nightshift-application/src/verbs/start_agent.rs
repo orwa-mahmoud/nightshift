@@ -15,7 +15,7 @@ use nightshift_domain::agent_line;
 use nightshift_domain::commit_policy::Commits;
 use nightshift_domain::layout::AGENT_RECORD;
 use nightshift_domain::leaving::Why;
-use nightshift_domain::punch::{items, ItemState};
+use nightshift_domain::punch::{items, no_open_item, ItemState};
 use nightshift_domain::reading::Read;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_domain::team::Team;
@@ -175,12 +175,17 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
             "--follow-up is for a Builder; start a new review instead",
         ));
     }
-    check_worker(&o)?;
+    check_custom(&o)?;
     if !o.subagent.is_empty() {
-        if o.host != "claude" {
-            return Err(usage_error(
-                "--subagent names a Claude Code subagent; pass --host claude",
-            ));
+        let followed: Vec<&str> = hosts::names()
+            .into_iter()
+            .filter(|h| hosts::field(h, "SUBAGENTS").as_deref() == Some("1"))
+            .collect();
+        if !followed.contains(&o.host.as_str()) {
+            return Err(usage_error(&format!(
+                "--subagent names a subagent whose work Nightshift can follow; pass --host {}",
+                followed.join(" or ")
+            )));
         }
         if !o.extra.is_empty() {
             return Err(usage_error(
@@ -252,15 +257,23 @@ fn parse_flags(args: &[String]) -> Result<Opts, u8> {
     Ok(o)
 }
 
-/// Checks who runs the agent: a host Nightshift knows, or a custom agent, which takes no host,
-/// model, effort or extra arguments.
-fn check_worker(o: &Opts) -> Result<(), u8> {
+/// Takes the agent `--host` names in the project of `site`: a host as it is, and an agent the
+/// project added as `--custom` names it. With neither, the plan says who it is.
+fn take_named(site: &Site, o: &mut Opts) -> Result<(), u8> {
+    if o.host.is_empty() || hosts::known(&o.host) {
+        return Ok(());
+    }
+    if let Some(why) = cast::no_agent(site, &o.host) {
+        return Err(usage_error(&why));
+    }
+    o.custom = std::mem::take(&mut o.host);
+    check_custom(o)
+}
+
+/// Checks what goes with a custom agent, which takes no host, model, effort or extra arguments.
+fn check_custom(o: &Opts) -> Result<(), u8> {
     if o.custom.is_empty() {
-        // With neither, the plan says who it is.
-        if o.host.is_empty() || hosts::known(&o.host) {
-            return Ok(());
-        }
-        return Err(usage_error(&super::unknown_host()));
+        return Ok(());
     }
     if !o.host.is_empty() {
         return Err(usage_error("--custom and --host cannot both be set"));
@@ -642,23 +655,21 @@ impl Agent<'_> {
 /// The parent shift, checked: a live shift in a project that keeps several, not an agent, with no stop
 /// order.
 fn parent_site(o: &Opts) -> Result<Site, u8> {
-    let Ok(ws) = workspace::workspace_root(&o.project) else {
-        return Err(super::refuse(
-            &format!("workspace no workspace at {}", o.project.display()),
-            Some("run Setup in the project first"),
-        ));
-    };
-    let ns = ws.join(nightshift_domain::layout::STATE_FOLDER);
+    let ws = workspace::workspace_root(&o.project).map_err(|e| {
+        let (what, repair) = super::unusable(&e);
+        super::refuse(&what, Some(&repair))
+    })?;
+    let ns = workspace::records_folder(&ws);
     if !nightshift_infra::state_dir::is_plain_folder(&ns) {
         return Err(super::refuse(
-            &format!("workspace no .nightshift/ at {}", ws.display()),
+            &format!("workspace {}", workspace::no_records(&ws)),
             Some("run Setup in the project first"),
         ));
     }
     let named = (!o.parent.is_empty()).then(|| o.parent.clone());
     let probe = Site::open(&ws, None).map_err(|_| {
         super::refuse(
-            &format!("workspace no .nightshift/ at {}", ws.display()),
+            &format!("workspace {}", workspace::no_records(&ws)),
             Some("run Setup in the project first"),
         )
     })?;
@@ -697,6 +708,9 @@ fn parent_site(o: &Opts) -> Result<Site, u8> {
     Ok(site)
 }
 
+/// What to do about a model or an effort the host does not take.
+pub(super) const CHOICE_REPAIR: &str = "change the model or the effort, then run this again";
+
 /// Refuses a model and an effort the agent's host cannot take together.
 fn check_choice(o: &Opts) -> Result<(), u8> {
     if !o.custom.is_empty() || o.model.is_empty() && o.effort.is_empty() {
@@ -704,12 +718,7 @@ fn check_choice(o: &Opts) -> Result<(), u8> {
     }
     launch_choice(&hosts::spelling(&o.host), &o.model, &o.effort, &o.extra)
         .map(drop)
-        .map_err(|e| {
-            super::refuse(
-                &format!("worker {e}"),
-                Some("change the model or the effort, then run this again"),
-            )
-        })
+        .map_err(|e| super::refuse(&format!("worker {e}"), Some(CHOICE_REPAIR)))
 }
 
 /// An ended agent with work is resumed in place: its ending and stop order lifted, armed again.
@@ -766,7 +775,7 @@ fn resume(h: &mut Agent, running: &str) -> Result<(), u8> {
         h.resume = false;
         return Err(super::refuse(
             &format!("armed could not write {}", armed.display()),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(&h.site)),
         ));
     }
     drop(held);
@@ -812,7 +821,7 @@ fn write_record(h: &Agent) -> Result<(), u8> {
                 "agent its record {} could not be written",
                 h.site.name(AGENT_RECORD)
             ),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(&h.site)),
         ));
     }
     Ok(())
@@ -880,7 +889,7 @@ fn claim(h: &mut Agent, legacy: &Path) -> Result<(), u8> {
         h.undo();
         return Err(super::refuse(
             "agent the instruction could not be kept with its records",
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(&h.site)),
         ));
     }
     write_record(h)
@@ -892,7 +901,7 @@ fn make_agent_dir(h: &Agent, running: &str) -> Result<(), u8> {
         if fs::create_dir_all(up).is_err() {
             return Err(super::refuse(
                 &format!("agent its folder {} could not be made", up.display()),
-                Some("check that .nightshift/ is writable, then run this again"),
+                Some(&super::write_again(&h.site)),
             ));
         }
     }
@@ -910,7 +919,7 @@ fn make_agent_dir(h: &Agent, running: &str) -> Result<(), u8> {
             "agent its folder {} could not be made: {e}",
             h.dir.display()
         ),
-        Some("check that .nightshift/ is writable, then run this again"),
+        Some(&super::write_again(&h.site)),
     ))
 }
 
@@ -1136,9 +1145,8 @@ fn settle(h: &Agent, pid: u32, before: &[Option<String>]) -> Result<(), u8> {
         return Err(super::refuse(
             &verdict,
             Some(&format!(
-                "the worktree and branch were left as they are; {}: {}",
-                super::CLI_OPTION,
-                h.retry()
+                "the worktree and branch were left as they are; {}",
+                super::cli_repair(&h.o.host, &msg, &h.retry())
             )),
         ));
     }
@@ -1148,10 +1156,13 @@ fn settle(h: &Agent, pid: u32, before: &[Option<String>]) -> Result<(), u8> {
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
         .unwrap_or_default();
-    let retry = format!("{}: {}", super::CLI_OPTION, h.retry());
+    let retry = super::cli_repair(&h.o.host, &msg, &h.retry());
     let repair = nightshift_infra::agents::taken_over_by(&punch, &h.o.item, &h.o.host)
         .filter(|_| !h.role.reads_only())
-        .map_or_else(|| retry.clone(), |fallback| format!("hand the item to its fallback: {fallback}; only when the message asks for an option, {retry}"));
+        .map_or_else(
+            || retry.clone(),
+            |fallback| format!("hand the item to its fallback: {fallback}; or {retry}"),
+        );
     Err(super::refuse(&verdict, Some(&repair)))
 }
 
@@ -1211,7 +1222,7 @@ fn declare(h: &Agent, work: &Path) -> Result<(), u8> {
     if let Err(why) = subagent_work::declare(&h.site, &h.parent, &h.label, &declared) {
         return Err(super::refuse(
             &format!("subagent {} was not recorded: {why}", o.subagent),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(&h.site)),
         ));
     }
     let verb = if h.resume {
@@ -1515,6 +1526,7 @@ fn hand_out<'a>(
 
 fn start(mut o: Opts) -> Result<(), u8> {
     let parent = parent_site(&o)?;
+    take_named(&parent, &mut o)?;
     let list = parent
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
@@ -1525,28 +1537,30 @@ fn start(mut o: Opts) -> Result<(), u8> {
         .map(|i| i.label)
     else {
         return Err(super::refuse(
-            &format!(
-                "item no open item with id {} in {}",
-                o.item,
-                parent.name("punch-list")
-            ),
-            Some("pass the id of an open item, from its <!-- id: --> comment"),
+            &format!("item {}", no_open_item(&list, &o.item)),
+            Some("pass the id of an open item"),
         ));
     };
+    let names_model = !o.model.is_empty() || !o.effort.is_empty();
     let settled = seat::settle(&parent, &mut o)?;
     if o.custom.is_empty() && !hosts::known(&o.host) {
         return Err(usage_error(&format!(
             "the plan names nobody for this agent. {}",
-            super::unknown_host()
+            super::hosts_to_pass()
         )));
     }
     check_choice(&o)?;
+    if names_model {
+        super::check_model(&o.host, &o.model, &o.effort)
+            .map_err(|why| super::refuse(&format!("worker {why}"), Some(CHOICE_REPAIR)))?;
+    }
     let o = &o;
     let custom = if o.custom.is_empty() {
         None
     } else {
         Some(worker::custom_load(&parent, &o.custom).map_err(|e| {
-            super::refuse(&format!("worker {e}"), Some("define it under agents.custom in rules.json, or work the item in the shift itself"))
+            let why = cast::no_agent(&parent, &o.custom).unwrap_or(e);
+            super::refuse(&format!("worker {why}"), Some("name one of them, define it under agents.custom in rules.json, or work the item in the shift itself"))
         })?)
     };
     let given = hand_out(o, parent, label, &settled, custom.as_ref(), &list)?;
@@ -1577,7 +1591,7 @@ fn start(mut o: Opts) -> Result<(), u8> {
         h.undo();
         return Err(super::refuse(
             &format!("armed could not write {}", armed.display()),
-            Some("check that .nightshift/ is writable, then run this again"),
+            Some(&super::write_again(&h.site)),
         ));
     }
     h.tell_review();

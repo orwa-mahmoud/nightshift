@@ -1,8 +1,9 @@
-import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AddProjectResponse, FolderListing, FoundProjectsResponse, MigrateResponse, ProjectsResponse } from "../contracts/projects.js";
-import { PROJECT_PATHS } from "../contracts/projects.js";
+import { ADD_OUTCOMES, FOLDER_FILES_PARAM, PROJECT_PATHS } from "../contracts/projects.js";
+import { SHIFT_PATHS } from "../contracts/shifts.js";
 import { call as callServer, pluginRoot, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 describe("adding projects from the app", () => {
@@ -42,6 +43,14 @@ describe("adding projects from the app", () => {
     expect(listing.parent).toBe(root);
   });
 
+  it("lists a folder's files with the hidden ones when a file is picked", async () => {
+    const harbor = join(root, "work", "harbor");
+    await writeFile(join(harbor, ".env.test"), "PORT=1\n");
+    const listing = (await (await call(`${PROJECT_PATHS.folders}?path=${encodeURIComponent("~/work/harbor")}&${FOLDER_FILES_PARAM}=1`)).json()) as FolderListing;
+    expect(listing.files).toContainEqual({ name: ".env.test", path: join(harbor, ".env.test") });
+    expect(listing.entries.map((entry) => entry.name)).toContain(".nightshift");
+  });
+
   it("lists every subfolder of a crowded folder, none left out", async () => {
     const crowded = join(root, "crowded");
     const names = Array.from({ length: 700 }, (_, index) => `repo-${String(index).padStart(3, "0")}`);
@@ -70,6 +79,20 @@ describe("adding projects from the app", () => {
     expect(await readFile(join(state, "shifts", "night", "punch-list.md"), "utf8")).toContain("**1. One.**");
   });
 
+  it("counts the decisions an old list holds in a preview, and gives each a file once told to", async () => {
+    const shift = join(root, "work", "harbor", ".nightshift", "archive", "2026-01-08-night", "inbox");
+    await mkdir(shift, { recursive: true });
+    await writeFile(join(shift, "parking-lot.md"), "# Parking lot\n\n---\n\n- Keep the name? · answered by Ada: yes\n- Which colour? · Default: blue\n");
+    const added = (await (await call(PROJECT_PATHS.add, { path: join(root, "work", "harbor") })).json()) as AddProjectResponse;
+    expect(added.project.state).toBe("ready");
+    const migrate = async (apply: boolean) => (await (await call(PROJECT_PATHS.migrate, { projectId: added.project.id, apply })).json()) as MigrateResponse;
+    expect(await migrate(false)).toMatchObject({ done: false, able: true, decisions: 2 });
+    await expect(readdir(join(shift, "decisions"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await migrate(true)).toMatchObject({ done: true, decisions: 2 });
+    expect(await readdir(join(shift, "decisions"))).toHaveLength(2);
+    expect(await migrate(false)).toMatchObject({ decisions: 0 });
+  });
+
   it("finds the projects the agents worked in through ns projects, and drops one once it is on the list", async () => {
     const sessions = join(root, ".claude", "projects", "-harbor");
     await mkdir(sessions, { recursive: true });
@@ -79,6 +102,36 @@ describe("adding projects from the app", () => {
     expect(found.projects).toEqual([{ name: "harbor", path: harbor }]);
     await call(PROJECT_PATHS.add, { path: harbor });
     expect(((await (await call(PROJECT_PATHS.found)).json()) as FoundProjectsResponse).projects).toEqual([]);
+  });
+
+  it("shows a project once with the repository whose link names it, and still answers to the repository's id", async () => {
+    const harbor = await realpath(join(root, "work", "harbor"));
+    const code = join(harbor, "code");
+    await mkdir(code);
+    const alone = (await (await call(PROJECT_PATHS.add, { path: code, own: true })).json()) as AddProjectResponse;
+    await writeFile(join(code, ".nightshift-link"), `${harbor}\n`);
+    const again = (await (await call(PROJECT_PATHS.add, { path: harbor })).json()) as AddProjectResponse;
+    expect(again).toMatchObject({ outcome: ADD_OUTCOMES.already, project: { name: "harbor", path: harbor, state: "ready" } });
+
+    const listed = (await (await call("/api/projects")).json()) as ProjectsResponse;
+    expect(listed.projects.map((project) => [project.path, project.otherIds])).toEqual([[harbor, [alone.project.id]]]);
+    expect((await call(SHIFT_PATHS.shifts.replace(":projectId", alone.project.id))).status).toBe(200);
+    const listing = (await (await call(`${PROJECT_PATHS.folders}?path=${encodeURIComponent(harbor)}`)).json()) as FolderListing;
+    expect(listing.projectId).toBe(again.project.id);
+    expect(listing.entries.map((entry) => entry.projectId)).toEqual([again.project.id]);
+
+    expect((await call(PROJECT_PATHS.remove, { projectId: alone.project.id })).status).toBe(204);
+    expect(((await (await call("/api/projects")).json()) as ProjectsResponse).projects).toEqual([]);
+  });
+
+  it("names the project a folder is inside, and adds the folder only when told that it is one of its own", async () => {
+    const docs = join(root, "work", "harbor", "docs");
+    await mkdir(docs);
+    const inside = (await (await call(PROJECT_PATHS.add, { path: docs })).json()) as AddProjectResponse;
+    expect(inside).toMatchObject({ outcome: ADD_OUTCOMES.inside, project: { name: "harbor" } });
+    expect(((await (await call("/api/projects")).json()) as ProjectsResponse).projects).toEqual([]);
+    const own = (await (await call(PROJECT_PATHS.add, { path: docs, own: true })).json()) as AddProjectResponse;
+    expect(own).toMatchObject({ outcome: ADD_OUTCOMES.added, project: { name: "docs" } });
   });
 
   it("adds a folder through ns projects, and removes it again", async () => {

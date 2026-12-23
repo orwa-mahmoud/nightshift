@@ -1,10 +1,23 @@
 import { ACTION_KINDS } from "@contracts/catalog";
 import { FOLLOW_APP_LANGUAGE, SPEECH_LANGUAGE, VOICE_ENGINES, VOICE_ID_MAX, VOICE_MODES, type SettingsPatch, type VoiceEngineId, type VoiceMode, type VoicePatch } from "@contracts/settings";
+import { noneNamed, titled } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
+import { useVoices } from "@shared/voice/context";
+import type { Voice } from "@shared/voice/port";
+import { sameLanguage } from "@shared/voice/speech-language";
 
 const speechLanguage = (value: unknown): string => {
   if (typeof value !== "string" || !SPEECH_LANGUAGE.test(value)) throw new Error(`the language must be a tag such as en or ar-SA, not ${JSON.stringify(value)}`);
   return value;
+};
+
+/** The engine's voice for `language` that `said` names, by its id or its name; taken as it is said while the engine lists none. */
+const voiceNamed = (voices: readonly Voice[], language: string, said: string): string => {
+  if (voices.length === 0) return said;
+  const offered = voices.filter((voice) => sameLanguage(voice.language, language));
+  const found = offered.find((voice) => voice.id === said) ?? offered.find((voice) => voice.name === said);
+  if (found === undefined) throw noneNamed(`voice for ${language}`, said, offered.map((voice) => titled(voice.id, voice.name)));
+  return found.id;
 };
 
 /**
@@ -13,6 +26,8 @@ const speechLanguage = (value: unknown): string => {
  * engine is theirs alone to give, on the screen that asks for it, so no action sets it.
  */
 export const useVoiceActions = (save: (patch: SettingsPatch) => Promise<unknown>): void => {
+  const voices = useVoices();
+
   useAction(
     () => ({
       descriptor: {
@@ -67,9 +82,10 @@ export const useVoiceActions = (save: (patch: SettingsPatch) => Promise<unknown>
         if (picked !== undefined && (typeof picked !== "string" || picked === "" || picked.length > VOICE_ID_MAX)) {
           throw new Error(`the voice must be a name of 1 to ${String(VOICE_ID_MAX)} characters`);
         }
-        return save({ voice: { voices: { [speechLanguage(args.language)]: picked ?? null } } });
+        const language = speechLanguage(args.language);
+        return save({ voice: { voices: { [language]: picked === undefined ? null : voiceNamed(voices, language, picked) } } });
       },
     }),
-    [save],
+    [save, voices],
   );
 };

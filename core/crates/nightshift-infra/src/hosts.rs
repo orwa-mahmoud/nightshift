@@ -8,6 +8,7 @@ use std::sync::{LazyLock, RwLock};
 use std::time::{Duration, Instant};
 
 use nightshift_domain::agent_identity::Model;
+use nightshift_domain::shared_text;
 use nightshift_domain::worker_choice::{EffortSpelling, Spelling};
 
 use crate::host_adapter::HostAdapter;
@@ -109,6 +110,12 @@ pub fn known(name: &str) -> bool {
     entries().iter().any(|e| e.name == name)
 }
 
+/// That no registered host is named `said`, and the hosts there are.
+#[must_use]
+pub fn no_host(said: &str) -> String {
+    nightshift_domain::fits::AGENT.refusal(said, names())
+}
+
 /// The adapter `host` registered.
 #[must_use]
 pub fn adapter(host: &str) -> Option<&'static (dyn HostAdapter + Sync)> {
@@ -121,6 +128,111 @@ pub fn adapter(host: &str) -> Option<&'static (dyn HostAdapter + Sync)> {
 pub fn field(host: &str, name: &str) -> Option<String> {
     let source = entries().iter().find(|e| e.name == host)?.descriptor;
     Some(assigned(source, &format!("NS_HOST_{name}=")).unwrap_or_default())
+}
+
+/// The flag that has `host`'s CLI trust the folder it runs in, when `said` is it refusing one the
+/// person has not trusted yet.
+#[must_use]
+pub fn trust_asked(host: &str, said: &str) -> Option<String> {
+    let set = |name| field(host, name).filter(|value| !value.is_empty());
+    said.contains(&set("UNTRUSTED_WORDS")?)
+        .then(|| set("TRUST_FLAG"))
+        .flatten()
+}
+
+/// The ways a person opens one of `host`'s conversations, as its descriptor spells them.
+fn openers(host: &str) -> Vec<String> {
+    field(host, "OPEN_CONVERSATION")
+        .unwrap_or_default()
+        .split(" ; ")
+        .map(str::trim)
+        .filter(|way| !way.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// How a person opens the conversation `id` of `host` that works in `workspace`: the command of the
+/// host's CLI, then each link; none without an id, or for a host that names no way.
+#[must_use]
+pub fn open_conversation(host: &str, id: &str, workspace: &Path) -> Vec<String> {
+    if id.is_empty() {
+        return Vec::new();
+    }
+    let workspace = workspace.display().to_string();
+    openers(host)
+        .into_iter()
+        .map(|way| {
+            way.replace(shared_text::ID, id)
+                .replace(shared_text::WORKSPACE, &workspace)
+        })
+        .collect()
+}
+
+/// The command that opens the conversation `id` of `host` in a terminal; empty when there is none.
+#[must_use]
+pub fn resume_command(host: &str, id: &str, workspace: &Path) -> String {
+    open_conversation(host, id, workspace)
+        .into_iter()
+        .next()
+        .unwrap_or_default()
+}
+
+/// What each registered host's text about its own conversations looks like.
+#[must_use]
+pub fn conversation_words() -> Vec<shared_text::Host> {
+    names()
+        .into_iter()
+        .map(|name| shared_text::Host {
+            name: name.to_owned(),
+            folder: field(name, "PLUGIN_DIR")
+                .unwrap_or_default()
+                .split('/')
+                .next()
+                .unwrap_or_default()
+                .to_owned(),
+            openers: openers(name),
+        })
+        .collect()
+}
+
+/// The host that keeps the transcript at `transcript` in its folder of the person's home; empty when
+/// none registered does.
+#[must_use]
+pub fn keeping(transcript: &Path) -> String {
+    let path = transcript.to_string_lossy().replace('\\', "/");
+    conversation_words()
+        .into_iter()
+        .find(|h| !h.folder.is_empty() && path.contains(&format!("/{}/", h.folder)))
+        .map_or_default(|h| h.name)
+}
+
+/// The host whose sandbox holds this command, by the variables it sets there; `None` outside one.
+#[must_use]
+pub fn sandbox() -> Option<&'static str> {
+    let set = |name: &str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+    names()
+        .into_iter()
+        .find(|host| field(host, "SANDBOX_ENV").is_some_and(|all| all.split_whitespace().any(set)))
+}
+
+/// The process of `host` that this one was started by, under any name its CLI has; `None` when none
+/// is near or the system cannot say.
+#[must_use]
+pub fn process_above(host: &str) -> Option<String> {
+    let known = ["BIN", "BIN_ALIASES"]
+        .map(|name| field(host, name).unwrap_or_default())
+        .join(" ");
+    let names: Vec<&str> = std::iter::once(host)
+        .chain(known.split_whitespace())
+        .collect();
+    crate::process::ancestor_named(&names, std::process::id())
+}
+
+/// What a person types in `host` to call the Nightshift skill `name`.
+#[must_use]
+pub fn typed_skill(host: &str, name: &str) -> String {
+    let prefix = field(host, "SKILL_PREFIX").unwrap_or_default();
+    format!("{prefix}{name}")
 }
 
 /// Whether the descriptor's `NS_HOST_<FIELD>` list, words separated by spaces, holds `word`.
@@ -752,7 +864,7 @@ pub fn env_names(host: &str) -> bool {
 }
 
 /// What a copy answers to that no host installed, such as a checkout's.
-const ANY_HOST: &str = "any";
+pub const ANY_HOST: &str = "any";
 
 /// The host whose plugin directory holds the copy at `root`, or `any`.
 #[must_use]
@@ -824,6 +936,17 @@ pub fn env_host() -> String {
 #[cfg(test)]
 mod tests {
     use super::listed_models;
+
+    #[test]
+    fn a_folder_a_program_does_not_trust_names_the_flag_that_trusts_it() {
+        let said = "\u{26a0} Workspace Trust Required Cursor Agent can execute code";
+        assert_eq!(
+            super::trust_asked("cursor", said).as_deref(),
+            Some("--trust")
+        );
+        assert_eq!(super::trust_asked("cursor", "Not logged in"), None);
+        assert_eq!(super::trust_asked("codex", said), None);
+    }
 
     /// A CLI that renews its sign-in after it has answered must not be cut off before it is saved.
     #[cfg(unix)]

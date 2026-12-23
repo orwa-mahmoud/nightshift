@@ -2,9 +2,12 @@
 //! the receipts, what is staged and the inbox.
 
 use super::{
-    count_boxes, first_line, fs, inbox, is_plain_file, open_boxes_anywhere, policy_view, provision,
-    shift_records, status, Act, PathBuf, Report, Seen, ShiftPolicy, Site, REVIEW_DISPOSITIONS,
+    command, count_boxes, first_line, fs, inbox, is_plain_file, open_boxes_anywhere, policy_view,
+    provision, shift_records, status, Act, PathBuf, Report, Seen, ShiftPolicy, Site,
+    REVIEW_DISPOSITIONS,
 };
+use crate::paths::shown;
+use crate::records_move;
 use crate::said::said;
 
 /// The resolved policy lines, after the snapshot's own check.
@@ -26,8 +29,30 @@ pub(super) fn policy(r: &mut Report, site: &Site) -> Vec<String> {
     policy_view::settings(site)
         .0
         .iter()
-        .map(policy_view::table_line)
+        .map(|s| policy_view::table_line(site, s))
         .collect()
+}
+
+/// A move of the records folder that was cut short once the folder was in its new place.
+pub(super) fn moved(r: &mut Report, site: &Site) {
+    let Some(was) = records_move::unfinished(site) else {
+        return;
+    };
+    let records = shown(site.state().root());
+    r.warn(said!(
+        "recordsUnfinished",
+        "the records moved from {was} to {records}, and something still names the earlier place",
+        was = shown(&was),
+        records = records
+    ));
+    r.act(
+        Act::Confirm,
+        said!(
+            "recordsUnfinished",
+            "finish the move with {command}",
+            command = format!("{} \"{records}\" --apply", command("records-folder move"))
+        ),
+    );
 }
 
 /// An install that stopped mid-flight, as the recovery agent diagnoses it.
@@ -95,7 +120,6 @@ pub(super) fn plain(path: Option<PathBuf>) -> String {
 pub(super) fn punch(
     r: &mut Report,
     site: &Site,
-    link: &str,
     seen: &mut Seen,
     unusable: bool,
 ) -> (usize, usize, usize) {
@@ -115,23 +139,21 @@ pub(super) fn punch(
             ));
         }
     }
-    if link != "invalid" {
-        let tally = crate::preflight_needs::assess(site).tally();
+    let tally = crate::preflight_needs::assess(site).tally();
+    r.fact(said!(
+        "preflight",
+        "preflight: {count} open items, {gapped} with gaps",
+        count = tally.items,
+        gapped = tally.gapped
+    ));
+    if tally.gaps.is_empty() {
+        r.fact(said!("preflightNoGaps", "gaps: none"));
+    } else {
         r.fact(said!(
-            "preflight",
-            "preflight: {count} open items, {gapped} with gaps",
-            count = tally.items,
-            gapped = tally.gapped
+            "preflightGaps",
+            "gaps: {gaps}",
+            gaps = tally.gaps.join(", ")
         ));
-        if tally.gaps.is_empty() {
-            r.fact(said!("preflightNoGaps", "gaps: none"));
-        } else {
-            r.fact(said!(
-                "preflightGaps",
-                "gaps: {gaps}",
-                gaps = tally.gaps.join(", ")
-            ));
-        }
     }
     receipt_lines(r, site, unusable);
     staged_counts(r, site)

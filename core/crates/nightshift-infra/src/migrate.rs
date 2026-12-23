@@ -13,6 +13,7 @@ mod halves;
 mod ignore;
 mod layout4;
 mod links;
+mod old_lists;
 mod place;
 mod records;
 mod settings;
@@ -35,11 +36,13 @@ use nightshift_domain::state_kind::{refuse_message, StateKind};
 use serde_json::Value;
 
 use layout4::Place;
+use old_lists::NewFiles;
 use steps::{Disk, Setting, Step, Steps};
 
 use crate::process::{recorded, Alive};
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder, kind, version_text};
+use crate::workspace::no_records;
 
 const RULES_TEMPLATE: &str =
     include_str!("../../../../plugins/nightshift/config/nightshift-rules-template.json");
@@ -938,6 +941,18 @@ pub struct Migration {
     steps: Steps,
 }
 
+impl Migration {
+    /// Whether it gives decisions of filed shifts files of their own, which the project's index of
+    /// decisions then lists.
+    #[must_use]
+    pub fn files_decisions(&self) -> bool {
+        self.steps
+            .list
+            .iter()
+            .any(|step| matches!(step, Step::Page { .. }))
+    }
+}
+
 /// The name of every shift marked at work, wherever its layout keeps it; empty for one a layout
 /// without shift folders keeps.
 #[must_use]
@@ -968,10 +983,7 @@ pub fn plan(site: &Site) -> Result<Migration, String> {
     let ws = site.workspace();
     match kind(ws) {
         StateKind::Absent => {
-            return Err(format!(
-                "no .nightshift/ at {} - run Setup first",
-                ws.display()
-            ));
+            return Err(format!("{} - run Setup first", no_records(ws)));
         }
         k @ (StateKind::Future | StateKind::Malformed) => return Err(refuse_message(k)),
         _ => {}
@@ -1069,8 +1081,9 @@ impl Plan<'_> {
         } else {
             self.written_home()?
         };
-        let edits = self.rewrites(&map, &home, &mut out);
-        let ignore = self.ignores(&map, &mut out)?;
+        let mut new = NewFiles::default();
+        let edits = self.rewrites(&map, &home, &mut new, &mut out)?;
+        let ignore = self.ignores(&map, &new.made, &mut out)?;
         self.schema(&mut out);
         self.unknowns(&mut out);
         if let Some(log) = self.cur("scheduled-log") {
@@ -1128,9 +1141,10 @@ fn steps_of(records: &[Record]) -> Vec<Step> {
                 to: to.clone(),
                 sort: matches!(r, Record::Sort(..)),
             }),
-            Record::Write(file, text) => writes.push(Step::Write {
+            Record::Write(file, text) | Record::Decision(file, text) => writes.push(Step::Write {
                 file: file.clone(),
                 text: text.clone(),
+                decision: matches!(r, Record::Decision(..)),
             }),
             Record::Prune(dir) => prunes.push(Step::Prune(dir.clone())),
             Record::Rename(f, old, new) => set(f, Setting::Rename(old.clone(), new.clone())),

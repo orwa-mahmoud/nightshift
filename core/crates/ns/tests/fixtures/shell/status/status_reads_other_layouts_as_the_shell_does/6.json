@@ -6,7 +6,7 @@
     "<root0.c>"
   ],
   "stdout": {
-    "text": "Nightshift Status\nWorkspace:   <root0.c>\nShifts:      0\n\nfacts\nschema 4\nshift none named (name one with --shift for its facts)\n"
+    "text": "Nightshift Status\nWorkspace:   <root0.c>\nShifts:      0\n\nfacts\nschema 4\nwork mode repository\nwork target none\nshift none yet (it gets its folder when a plan starts)\n"
   },
   "stderr": {
     "text": ""

@@ -70,16 +70,55 @@ describe("a project's drafts", () => {
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/drafts/la1p", body: { priority: "critical" } }]); });
   });
 
+  it("ranks a draft that has no priority yet", async () => {
+    show("/projects/p1?tab=drafts");
+    await userEvent.click((await card(GLOW)).getByRole("button", { name: "Set the priority" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Critical" }));
+    await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/drafts/gl2w", body: { priority: "critical" } }]); });
+  });
+
+  it("takes the priority a draft has already as done", async () => {
+    show("/projects/p1?tab=drafts");
+    await userEvent.click((await card(LAMP)).getByRole("button", { name: "Priority: High. Change it" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "High" }));
+    await waitFor(() => { expect(screen.queryByRole("menu")).toBeNull(); });
+    expect(sent).toEqual([]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("writes a new draft with what the person chose", async () => {
     show();
     await userEvent.click(await screen.findByRole("button", { name: "New draft" }));
     const editor = within(await screen.findByTestId("draft-editor"));
-    expect(editor.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.click(editor.getByRole("button", { name: "Save" }));
+    expect(await editor.findByText("Give it a title.")).toBeInTheDocument();
+    expect(sent).toEqual([]);
     await userEvent.type(editor.getByRole("textbox", { name: /Title/ }), "Dim the hall");
     await userEvent.type(editor.getByRole("textbox", { name: /What it holds/ }), "- Verify: it dims.");
     await userEvent.click(editor.getByRole("button", { name: "Save" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/drafts", body: { title: "Dim the hall", kind: "draft", body: "- Verify: it dims.", priority: "", tags: [], after: [] } }]); });
     await waitFor(() => { expect(screen.queryByTestId("draft-editor")).toBeNull(); });
+  });
+
+  it("saves a draft that carries a tag its catalog no longer has, and leaves the tag as it is", async () => {
+    const calls = sent;
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST") {
+        calls.push({ url, body });
+        return Response.json({ draft: LAMP });
+      }
+      if (url.endsWith("/labels")) return Response.json(LABELS);
+      return Response.json({ ...WAITING, drafts: [{ ...LAMP, tags: ["bug", "retired"] }] });
+    });
+    show();
+    await userEvent.click((await card(LAMP)).getByRole("button", { name: "More actions: Fix the lamp" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+    const editor = within(await screen.findByTestId("draft-editor"));
+    await userEvent.type(editor.getByRole("textbox", { name: /Title/ }), " now");
+    await userEvent.click(editor.getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(calls).toHaveLength(1); });
+    expect(calls[0]).toMatchObject({ url: "/api/projects/p1/drafts/la1p", body: { title: "Fix the lamp now" } });
+    expect(calls[0]?.body).not.toHaveProperty("tags");
   });
 
   it("puts the chosen drafts into a new plan, after naming what is still an idea", async () => {
@@ -89,11 +128,11 @@ describe("a project's drafts", () => {
     await userEvent.click(within(screen.getByTestId("picked")).getByRole("button", { name: "Add to a plan" }));
     const dialog = within(await screen.findByTestId("to-plan"));
     expect(dialog.getByText(/1 of these is still an idea/)).toBeInTheDocument();
-    await userEvent.type(await dialog.findByRole("combobox", { name: "Plan" }), "Lights");
-    expect(dialog.getByText("Starts a new plan: Lights")).toBeInTheDocument();
+    await userEvent.type(await dialog.findByRole("textbox", { name: "Plan" }), "Lights");
     await userEvent.click(dialog.getByRole("button", { name: "Add" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/drafts-to-plan", body: { drafts: ["la1p", "gl2w"], plan: "Lights" } }]); });
     await waitFor(() => { expect(screen.queryByTestId("picked")).toBeNull(); });
+    expect(await screen.findByRole("status")).toHaveTextContent("2 drafts added to a plan");
   });
 
   it("drops a draft with a reason, and says why when it could not", async () => {
@@ -109,6 +148,53 @@ describe("a project's drafts", () => {
     await userEvent.click(dialog.getByRole("button", { name: "Drop" }));
     await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
     expect(sent.at(-1)).toEqual({ url: "/api/projects/p1/drafts/la1p/move", body: { move: "drop", reason: "Sold the lamp" } });
+    // What was dropped is one click away, to put it back.
+    await userEvent.click(within(await screen.findByRole("status")).getByRole("button", { name: "See what was dropped" }));
+    expect(screen.getByRole("radio", { name: "Dropped" })).toBeChecked();
+  });
+
+  it("offers what a draft can wait for without the ones that wait for it, and keeps one that is gone", async () => {
+    stubFetch(({ url }) => {
+      if (url.endsWith("/labels")) return Response.json(LABELS);
+      return Response.json({ ...WAITING, drafts: [{ ...LAMP, after: ["gon3"] }, GLOW, { ...LAMP, id: "ha1l", title: "Dim the hall" }] });
+    });
+    show();
+    await userEvent.click((await card(LAMP)).getByRole("button", { name: "More actions: Fix the lamp" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+    const editor = within(await screen.findByTestId("draft-editor"));
+    expect(editor.getAllByText("A draft that is gone")).not.toHaveLength(0);
+    await userEvent.click(editor.getByRole("combobox", { name: /Waits for/ }));
+    expect(await screen.findByRole("option", { name: "Dim the hall" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: GLOW.title })).toBeNull();
+  });
+
+  it("brings issues in, keeps what was named while they are looked at, and says how many were added", async () => {
+    const issue = { url: "https://github.com/o/r/issues/7", repository: "o/r", number: 7, title: "Lamp flickers", body: "It does.", labels: [], open: true, already: null };
+    stubFetch(({ url, method, body }) => {
+      if (url.endsWith("/labels")) return Response.json(LABELS);
+      if (url.endsWith("/bring-in")) {
+        sent.push({ url, body });
+        return Response.json({ titles: [issue.title] });
+      }
+      if (url.endsWith("/github-issues")) return Response.json(method === "GET" ? { repository: null, issues: [] } : { issues: [{ said: "o/r#7", issue }, { said: issue.url, issue }] });
+      return Response.json(WAITING);
+    });
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: "Import GitHub issues" }));
+    const chosen = await screen.findByRole("textbox", { name: "Name issues" });
+    await userEvent.type(chosen, `o/r#7 ${issue.url}{Enter}`);
+    expect(await screen.findAllByTestId("read-issue")).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByRole("textbox", { name: "Name issues" })).toHaveValue(`o/r#7 ${issue.url}`);
+    await userEvent.click(screen.getByRole("button", { name: "Show the chosen ones (2)" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Add as drafts (1)" }));
+    expect(await screen.findByText(/Added from GitHub as drafts: 1/)).toBeInTheDocument();
+    expect(sent).toEqual([{ url: "/api/projects/p1/github-issues/bring-in", body: { issues: [issue.url] } }]);
+  });
+
+  it("leads from a draft a plan took to that plan's page", async () => {
+    show(`/projects/p1?tab=drafts&highlight=draft:${DONE.id}`);
+    expect(within(await screen.findByTestId("draft-view")).getByRole("link", { name: "Spring" })).toHaveAttribute("href", "/projects/p1/plans/spring");
   });
 
   it("opens the draft a link names, over the list that holds it", async () => {

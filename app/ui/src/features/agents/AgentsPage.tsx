@@ -1,25 +1,25 @@
 import type { AgentInfo, AgentsOverview } from "@contracts/agents";
 import { CONNECTIONS, CONNECTION_IDS, RUNTIME_STATES, SIGN_IN_STATES } from "@contracts/agents";
 import { ACTION_KINDS } from "@contracts/catalog";
-import { MODEL_ROLES } from "@contracts/settings";
-import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Autocomplete, Badge, Button, Group, Skeleton, Stack, Text } from "@mantine/core";
-import { type AgentEntry, useAgentTitle, useAgents, useModelChoices } from "@shared/agents/use-agents";
+import { NAMESPACES } from "@core/constants";
+import { Alert, Badge, Group, Skeleton, Stack, Text } from "@mantine/core";
+import { type AgentEntry, useAgentTitle, useAgents } from "@shared/agents/use-agents";
 import { useFailureText } from "@shared/api/failure";
+import { useReason } from "@shared/api/reason";
+import { AGENT_PARAM, CONNECTION_PARAM } from "@shared/agents/paths";
 import { useAction } from "@shared/catalog/context";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
 import { QueryState } from "@shared/ui/QueryState";
-import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { PageHeading } from "@shared/ui/PageActions";
 import { IconRobot } from "@tabler/icons-react";
 import type { ColumnInput } from "@adapttable/mantine";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router";
 import { familiesOf } from "@shared/agents/model-families";
-import { Section } from "@shared/ui/Section";
-import { installPlugin, removeKey, setScheduleDefault } from "./api";
-import { type AgentsT, Failure, installedText, PluginState, useStoreAgent } from "./parts";
+import { installPlugin, removeKey } from "./api";
+import { type AgentsT, installedText, PluginState, useStoreAgent } from "./parts";
 import { AgentDialog } from "./AgentDialog";
 import { enumOf } from "@shared/catalog/arguments";
 
@@ -31,7 +31,19 @@ const CONNECTION_COLORS: Readonly<Record<AgentInfo["connection"], string>> = {
 };
 
 /** The agent's CLI did not say whether it is signed in, and no key is saved: the app cannot tell how it connects. */
-const connectionUnknown = (agent: AgentInfo) => agent.connection === CONNECTIONS.none && agent.signedIn === SIGN_IN_STATES.unknown;
+const UNKNOWN_CONNECTION = SIGN_IN_STATES.unknown;
+
+/** How the agent is connected, as its badge and the table's filter say it. */
+const connectionSaid = (agent: AgentInfo) => (agent.connection === CONNECTIONS.none && agent.signedIn === SIGN_IN_STATES.unknown ? UNKNOWN_CONNECTION : agent.connection);
+
+const ConnectionBadge = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
+  const { t } = useTranslation(NAMESPACES.agents);
+  return (
+    <Badge variant="light" color={CONNECTION_COLORS[agent.connection]} data-testid="agent-connection">
+      {t(`connection.${connectionSaid(agent)}`)}
+    </Badge>
+  );
+};
 
 /** A cell of an agent's row: its own loading mark until that agent answers, and nothing once it failed. */
 const AgentCell = ({ entry, children }: Readonly<{ entry: AgentEntry; children: (agent: AgentInfo) => ReactNode }>) => {
@@ -40,6 +52,9 @@ const AgentCell = ({ entry, children }: Readonly<{ entry: AgentEntry; children: 
   if (entry.query.isPending) return <Skeleton height={14} width={80} radius="sm" aria-label={t("states.loading")} data-testid="agent-loading" />;
   return null;
 };
+
+/** Nothing is known of the agent. One that was read before keeps its facts when a later look fails. */
+const hasFailed = (entry: AgentEntry): boolean => entry.query.isError && entry.query.data === undefined;
 
 /** The failed agent's reason, in the row's first data column; the dialog offers a retry. */
 const AgentFailure = ({ entry }: Readonly<{ entry: AgentEntry }>) => {
@@ -71,26 +86,17 @@ const AgentCard = ({ entry }: Readonly<{ entry: AgentEntry }>) => {
         <IconRobot size={18} color="var(--mantine-primary-color-filled)" style={{ flex: "none" }} />
         <CardTitle fw={600}>{title(entry.host)}</CardTitle>
       </Group>
-      {entry.query.isError ? (
+      {hasFailed(entry) ? (
         <AgentFailure entry={entry} />
       ) : (
         <Text component="div" size="sm" c="dimmed">
-          <AgentCell entry={entry}>{(agent) => installedText(t, agent)}</AgentCell>
+          <AgentCell entry={entry}>{(agent) => (agent.installed ? `${installedText(t, agent)} · ${modelsText(t, agent)}` : installedText(t, agent))}</AgentCell>
         </Text>
       )}
-      {/* An agent that is not on the computer has no Nightshift to speak of. */}
-      <AgentCell entry={entry}>{(agent) => (agent.installed ? <PluginState agent={agent} /> : null)}</AgentCell>
-      <Group justify="space-between">
-        <AgentCell entry={entry}>
-          {(agent) => (
-            <Badge variant="light" color={CONNECTION_COLORS[agent.connection]} data-testid="agent-connection">
-              {connectionUnknown(agent) ? t("connection.unknown") : t(`connection.${agent.connection}`)}
-            </Badge>
-          )}
-        </AgentCell>
-        <Text size="xs" c="dimmed">
-          <AgentCell entry={entry}>{(agent) => modelsText(t, agent)}</AgentCell>
-        </Text>
+      <Group gap="xs">
+        <AgentCell entry={entry}>{(agent) => <ConnectionBadge agent={agent} />}</AgentCell>
+        {/* An agent that is not on the computer has no Nightshift to speak of. */}
+        {entry.query.data?.installed === true && <PluginState agent={entry.query.data} />}
       </Group>
     </Stack>
   );
@@ -103,7 +109,7 @@ const agentColumns = (t: AgentsT, title: (host: string) => string): ColumnInput<
     key: "version",
     header: t("columns.installed"),
     accessor: (entry) =>
-      entry.query.isError ? (
+      hasFailed(entry) ? (
         <AgentFailure entry={entry} />
       ) : (
         <AgentCell entry={entry}>
@@ -115,22 +121,14 @@ const agentColumns = (t: AgentsT, title: (host: string) => string): ColumnInput<
     key: "connection",
     header: t("columns.connection"),
     sortable: true,
-    sortValue: (entry) => entry.query.data?.connection ?? "",
+    sortValue: (entry) => (entry.query.data === undefined ? "" : connectionSaid(entry.query.data)),
     filter: {
       type: "select",
       external: true,
-      options: Object.values(CONNECTIONS).map((connection) => ({ value: connection, label: t(`connection.${connection}`) })),
-      getValue: (entry) => entry.query.data?.connection,
+      options: [...Object.values(CONNECTIONS), UNKNOWN_CONNECTION].map((connection) => ({ value: connection, label: t(`connection.${connection}`) })),
+      getValue: (entry) => (entry.query.data === undefined ? undefined : connectionSaid(entry.query.data)),
     },
-    accessor: (entry) => (
-      <AgentCell entry={entry}>
-        {(agent) => (
-          <Badge variant="light" color={CONNECTION_COLORS[agent.connection]} data-testid="agent-connection">
-            {connectionUnknown(agent) ? t("connection.unknown") : t(`connection.${agent.connection}`)}
-          </Badge>
-        )}
-      </AgentCell>
-    ),
+    accessor: (entry) => <AgentCell entry={entry}>{(agent) => <ConnectionBadge agent={agent} />}</AgentCell>,
   },
   { key: "models", header: t("columns.models"), sortable: true, sortValue: (entry) => entry.query.data?.models.length ?? 0, accessor: (entry) => <AgentCell entry={entry}>{(agent) => modelsText(t, agent)}</AgentCell> },
   { key: "plugin", header: t("columns.plugin"), accessor: (entry) => <AgentCell entry={entry}>{(agent) => <PluginState agent={agent} />}</AgentCell> },
@@ -139,13 +137,14 @@ const agentColumns = (t: AgentsT, title: (host: string) => string): ColumnInput<
 /** What the app's own runtime cannot do, said once above the agents; each agent's own facts stand whatever it says. */
 const RuntimeNotice = ({ overview }: Readonly<{ overview: AgentsOverview }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
+  const reason = useReason();
   const { runtime, configProblem } = overview;
   return (
     <>
       {runtime.state !== RUNTIME_STATES.usable && (
         <Alert color={runtime.state === RUNTIME_STATES.missing ? "gray" : "orange"} data-testid="runtime-notice">
           <Text size="sm">{t(`runtime.${runtime.state}`)}</Text>
-          {runtime.detail !== null && <Text size="xs" c="dimmed" dir="ltr">{runtime.detail}</Text>}
+          {runtime.detail !== null && <Text size="xs" c="dimmed" dir="auto">{reason(runtime.detail, runtime.words ?? undefined)}</Text>}
         </Alert>
       )}
       {configProblem !== null && (
@@ -158,44 +157,15 @@ const RuntimeNotice = ({ overview }: Readonly<{ overview: AgentsOverview }>) => 
   );
 };
 
-/** What a schedule that names no agent runs on: one of the agents' seats, or anything typed. */
-const ScheduleDefault = ({ overview }: Readonly<{ overview: AgentsOverview }>) => {
-  const { t } = useTranslation(NAMESPACES.agents);
-  const queryClient = useQueryClient();
-  const choices = useModelChoices({ connections: true, role: MODEL_ROLES.coordinator, keep: [overview.scheduleDefault] });
-  const [seat, setSeat] = useState(overview.scheduleDefault ?? "");
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<unknown>(null);
-  const save = () => {
-    setFailed(null);
-    setBusy(true);
-    setScheduleDefault(seat.trim() === "" ? null : seat.trim())
-      .then(
-        (saved) => queryClient.setQueryData(QUERY_KEYS.agents, saved),
-        (cause: unknown) => { setFailed(cause); },
-      )
-      .finally(() => { setBusy(false); });
-  };
-  return (
-    <Stack gap="xs">
-      <Group align="flex-end" gap="xs">
-        <Autocomplete style={{ flex: 1 }} aria-label={t("scheduleDefault.title")} placeholder={t("scheduleDefault.first")} description={t("scheduleDefault.hint")} data={choices.map((choice) => choice.value)} value={seat} onChange={setSeat} dir="ltr" />
-        <Button size="sm" variant="light" loading={busy} disabled={seat.trim() === (overview.scheduleDefault ?? "")} onClick={save}>
-          {t("scheduleDefault.save")}
-        </Button>
-      </Group>
-      {failed !== null && <Failure cause={failed} />}
-    </Stack>
-  );
-};
-
 /** Every agent on the computer: installed or not, how it is connected, its models, and Nightshift in it. */
 export const AgentsPage = () => {
   const { t } = useTranslation(NAMESPACES.agents);
   const { overview, entries, agents: list } = useAgents({ fresh: true });
   const store = useStoreAgent();
   const title = useAgentTitle();
-  const [openHost, setOpenHost] = useState<string | null>(null);
+  // The open agent is in the address: a link leads straight to it, and Back closes it.
+  const [params, setParams] = useSearchParams();
+  const openHost = params.get(AGENT_PARAM);
   const [focusKey, setFocusKey] = useState(false);
   const hosts = entries.map((entry) => entry.host);
   const keyHosts = list.filter((agent) => agent.installed && agent.takesApiKey).map((agent) => agent.host);
@@ -203,7 +173,14 @@ export const AgentsPage = () => {
   const installHosts = list.filter((agent) => agent.installed && agent.plugin.installable && !(agent.plugin.installed && agent.plugin.compatible)).map((agent) => agent.host);
   const open = (host: string, withKey: boolean) => {
     setFocusKey(withKey);
-    setOpenHost(host);
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set(AGENT_PARAM, host);
+      return next;
+    });
+  };
+  const forget = (...names: readonly string[]) => {
+    setParams((current) => new URLSearchParams([...current].filter(([name]) => !names.includes(name))), { replace: true });
   };
 
   useAction(
@@ -295,7 +272,7 @@ export const AgentsPage = () => {
   const opened = entries.find((entry) => entry.host === openHost) ?? null;
   return (
     <Stack gap="lg">
-      <PageHeading name={t("table")} />
+      <PageHeading name={t("table")} info={t("about")} />
       {overview.data !== undefined && <RuntimeNotice overview={overview.data} />}
       <QueryState isPending={overview.isPending} error={overview.error} hasData={overview.data !== undefined} onRetry={() => void overview.refetch()}>
         <CatalogTable<AgentEntry>
@@ -308,12 +285,14 @@ export const AgentsPage = () => {
           card={agentCard}
         />
       </QueryState>
-      {overview.data !== undefined && (
-        <Section title={t("scheduleDefault.title")}>
-          <ScheduleDefault overview={overview.data} />
-        </Section>
-      )}
-      <AgentDialog entry={opened} keychainAvailable={overview.data?.keychainAvailable ?? false} focusKey={focusKey} onClose={() => { setOpenHost(null); }} />
+      <AgentDialog
+        entry={opened}
+        keychainAvailable={overview.data?.keychainAvailable ?? false}
+        focusKey={focusKey}
+        askedConnection={params.get(CONNECTION_PARAM)}
+        onConnectionOpen={() => { forget(CONNECTION_PARAM); }}
+        onClose={() => { forget(AGENT_PARAM, CONNECTION_PARAM); }}
+      />
     </Stack>
   );
 };

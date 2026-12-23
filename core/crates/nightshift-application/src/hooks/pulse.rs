@@ -7,8 +7,8 @@ use std::path::Path;
 use nightshift_domain::state_kind::StateKind;
 use nightshift_infra::site::Site;
 use nightshift_infra::{
-    agent_edits, allowance, hook_io, hosts, open_calls, process, pulse, state_dir, subagent_work,
-    usage, worktree_cleanup,
+    agent_edits, allowance, computer_use, hook_io, hosts, open_calls, plan_room, process, pulse,
+    state_dir, subagent_work, usage, worktree_cleanup,
 };
 
 use super::Hook;
@@ -103,6 +103,7 @@ pub fn run(hook: &Hook) -> u8 {
     let Some(site) = hook.site(&workspace) else {
         return 0;
     };
+    bind_plan_room(hook, &site);
     // A host plugin loaded inside another host's conversation would only stamp a stale reading
     // onto records the other host's own copy keeps.
     if hook.adapter.stands_down(&site, &hook.input.transcript) {
@@ -129,6 +130,36 @@ fn ended_call(hook: &Hook, site: &Site) -> bool {
         eprintln!("nightshift: the end of this call was not recorded: {e}");
         false
     })
+}
+
+/// Binds the open plan room to the conversation whose own command just entered it: the command's
+/// answer names this opening, or, where the answer was cut or the host hands over none, the command
+/// runs the verb. A room opened by the conversation that works the shift is taken back.
+fn bind_plan_room(hook: &Hook, site: &Site) {
+    let input = &hook.input;
+    if !input.agent_id.is_empty()
+        || !super::hardhat::shell_tool(hook.host, &input.tool)
+        || !plan_room::is_open(site)
+        || !plan_room::bound(site).is_empty()
+    {
+        return;
+    }
+    let opening = plan_room::opening(site);
+    if !input.raw.contains(&opening)
+        && !super::hardhat::enters_plan_room(hook.host, site, &input.tool, &input.command)
+    {
+        return;
+    }
+    if super::hardhat::works_shift(site, &input.session_id) {
+        if input.raw.contains(&format!("plan room {opening}")) {
+            report(
+                plan_room::withdraw(site, &input.session_id),
+                "plan room to take back",
+            );
+        }
+    } else if !plan_room::bind(site, &input.session_id, hook.host) {
+        eprintln!("nightshift: the plan room was not bound to this conversation");
+    }
 }
 
 /// Whose tool call the hook fired for.
@@ -182,16 +213,22 @@ fn tick(hook: &Hook, site: &Site, draws: &str, ran: bool) {
     if site.is_live() && pulse::owner_ok(site, session) {
         agent_edits::note(site, hook.host, &hook.input);
         worktree_cleanup::start(site, false);
+        computer_use::start(site);
     }
     // An event whose reply the host drops leaves it to the next one that can tell the outcome.
-    let rearmed = if detached() {
-        String::new()
+    let [rearmed, moved] = if detached() {
+        [String::new(), String::new()]
     } else {
-        super::rearm::after_block(hook, site, session)
+        [
+            super::rearm::after_block(hook, site, session),
+            super::rearm::out_of_sandbox(hook, site, session),
+        ]
     };
     let notices = [
         pulse::notices_for(site, session, hook.host),
         rearmed,
+        moved,
+        started_agent(hook, site),
         repeated.clone(),
     ]
     .into_iter()
@@ -209,6 +246,28 @@ fn tick(hook: &Hook, site: &Site, draws: &str, ran: bool) {
         nightshift_infra::loop_guard::said(session);
     }
     Hook::say(&reply);
+}
+
+/// What the coordinator is told when it started an agent from its own conversation that no record of
+/// the shift names: until one does, nobody can see which item it works on.
+fn started_agent(hook: &Hook, site: &Site) -> String {
+    let input = &hook.input;
+    if !input.agent_id.is_empty() || !site.is_live() || !pulse::owner_ok(site, &input.session_id) {
+        return String::new();
+    }
+    let payload = serde_json::from_str(&input.raw).unwrap_or_default();
+    let said = |key| hook_io::field(&payload, &hosts::field(hook.host, key).unwrap_or_default());
+    let id = said("IN_STARTED");
+    if id.is_empty()
+        || said("IN_GOES_ON").is_empty()
+        || subagent_work::agent_of(site, &id).is_some()
+    {
+        return String::new();
+    }
+    format!(
+        "agent {id} works in this conversation, and the shift does not know on which item. If it works one, run `ns start-agent --item <id> --host {} --subagent {id}` now: the item then shows who works on it, and its time and tokens. Give each agent one item.",
+        hook.host
+    )
 }
 
 /// Takes the usage reading, when one is wanted, and the item marks, each from the transcript

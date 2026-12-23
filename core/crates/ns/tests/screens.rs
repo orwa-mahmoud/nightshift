@@ -265,6 +265,33 @@ fn screens_for_another_core_fall_back_to_the_ones_beside_the_core() {
     assert_eq!(unfit.page("/"), "<title>screens 0.2.0</title>");
 }
 
+/// npm replaces the screens the launcher names while the app runs on the core it started with.
+#[test]
+fn screens_replaced_while_the_app_runs_never_meet_a_core_they_were_not_built_for() {
+    let home = Home::new("replaced");
+    let ours = home.contract();
+    let named = home.root.join("node_modules/nightshift-ui/dist");
+    install(&named, "0.2.0", &ours);
+    let screens = [("NIGHTSHIFT_APP_UI_ROOT", named.to_str().unwrap())];
+    let app = App::start_with(&home, &[], &screens);
+    assert_eq!(app.page("/"), "<title>screens 0.2.0</title>");
+
+    install(&named, "0.2.1", &ours);
+    assert_eq!(app.page("/"), "<title>screens 0.2.1</title>");
+
+    install(&named, "0.3.0", "the next core's");
+    let notice = app.page("/projects/any");
+    assert!(!notice.contains("screens 0.3.0"), "{notice}");
+    assert!(notice.contains("start it again"), "{notice}");
+
+    install(&home.store().join("0.2.0"), "0.2.0", &ours);
+    assert_eq!(app.page("/"), "<title>screens 0.2.0</title>");
+    drop(app);
+
+    let chosen = App::start_with(&home, &[], &screens);
+    assert_eq!(chosen.page("/"), "<title>screens 0.3.0</title>");
+}
+
 /// Releases of the screens on a mirror made of files, and what the registry says is published.
 #[cfg(unix)]
 mod published {

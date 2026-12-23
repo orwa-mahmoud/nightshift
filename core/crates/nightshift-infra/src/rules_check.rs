@@ -4,9 +4,11 @@
 
 use std::path::Path;
 
+use nightshift_domain::fits;
 use nightshift_domain::rules::{Kind, Row};
 
 use crate::decisions::ParkNotice;
+use crate::record_files::entries;
 use crate::rules_loader::{ingest, json_text, load, Strictness};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
@@ -57,7 +59,11 @@ pub fn member_problems(site: &Site, name: &str) -> Vec<String> {
     };
     let file = dir.join(format!("{name}.json"));
     if !is_plain_file(&file) {
-        return vec![format!("settings/{name}.json is not there")];
+        return vec![match entries(&dir) {
+            Ok((_, files)) => fits::MEMBER_SETTINGS
+                .refusal(name, files.iter().filter_map(|f| f.strip_suffix(".json"))),
+            Err(e) => format!("settings/ cannot be listed: {e}"),
+        }];
     }
     match ingest(&file) {
         Ok(_) => Vec::new(),
@@ -134,20 +140,12 @@ const WATCH_SETTINGS: [(&str, &str, bool); 3] = [
 /// session variable or the rules file, a prompt expanded as the watchman injects it.
 #[must_use]
 pub fn empty_watch_settings(site: &Site) -> Vec<&'static str> {
-    let ws = site.workspace().display().to_string();
-    let run = site.selected_shift().unwrap_or_default();
     WATCH_SETTINGS
         .into_iter()
         .filter(|(key, var, injected)| {
             let value = rule(site, key, std::env::var(var).ok().as_deref());
             let value = if *injected {
-                nightshift_domain::layout::expand_injected(
-                    site.table(),
-                    &ws,
-                    nightshift_domain::layout::layout_version(site.state()),
-                    &run,
-                    &value,
-                )
+                site.expand(&value)
             } else {
                 value
             };

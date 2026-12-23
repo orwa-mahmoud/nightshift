@@ -1,6 +1,8 @@
 import { ERROR_CODES } from "@contracts/api";
+import type { ApprovalPolicy } from "@contracts/catalog";
 import type {
   AnswerRequest,
+  AskBeforeRequest,
   AttachRecordRequest,
   AttachmentsRefused,
   ChangeSessionRequest,
@@ -17,6 +19,7 @@ import type {
 import { ATTACHMENT_NAME_PARAM, CHAT_PATHS } from "@contracts/chat";
 import { QUERY_KEYS } from "@core/constants";
 import { ApiError, getJson, sendJson } from "../api/client";
+import { PERSON_CLICK } from "../delegation/api";
 import { useQuery } from "@tanstack/react-query";
 
 export interface SessionsResponse {
@@ -33,8 +36,12 @@ export const useSessionDetail = (sessionId: string | null) =>
     enabled: sessionId !== null,
   });
 
+/** Starts a conversation; when it asks before a change is taken only as the person's own choice. */
 export const startSession = (request: StartSessionRequest) =>
-  sendJson<ChatSessionSummary>(CHAT_PATHS.sessions, "POST", request);
+  sendJson<ChatSessionSummary>(CHAT_PATHS.sessions, "POST", request, undefined, request.askBefore === undefined ? undefined : PERSON_CLICK);
+
+/** Changes when a conversation asks before a change, which only the person does. */
+export const setAskBefore = (sessionId: string, askBefore: ApprovalPolicy) => sendJson<ChatSessionSummary>(CHAT_PATHS.session(sessionId), "PATCH", { askBefore } satisfies AskBeforeRequest, undefined, PERSON_CLICK);
 
 /** Sends a message with what it carries, by attachment id. */
 export const sendMessage = (sessionId: string, text: string, attachments: readonly string[] = []) => {

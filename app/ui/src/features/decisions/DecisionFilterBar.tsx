@@ -1,4 +1,5 @@
 import { FilterPopover, SearchField, ShapeTools, SortMenu } from "@shared/table/TableTools";
+import { IN_POPOVER } from "@shared/ui/in-popover";
 import { InPageBar } from "@shared/ui/PageActions";
 import { DECISION_STATES } from "@contracts/plans";
 import type { LabelsResponse } from "@contracts/drafts";
@@ -6,6 +7,8 @@ import { NAMESPACES } from "@core/constants";
 import { LabelFilters } from "@shared/labels/LabelFilters";
 import { keysOf, keysText, type Labelled } from "@shared/labels/use-labels";
 import { Button, Chip, Group, Select, SimpleGrid, Stack, TextInput } from "@mantine/core";
+import { type Choice, withSaved } from "@shared/ui/choices";
+import { useClearButtons } from "@shared/ui/use-clear-button";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { IconLayoutGrid, IconTable, IconX } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
@@ -15,10 +18,10 @@ import { DEFAULT_FILTERS, type DecisionFilters, GROUPS, narrowedBy, SORTS, STATE
 
 /** What each narrowing filter can be set to, from the decisions there are. */
 export interface FilterOptions {
-  readonly projects: readonly { readonly value: string; readonly label: string }[];
-  readonly shifts: readonly string[];
-  readonly items: readonly string[];
-  readonly people: readonly string[];
+  readonly projects: readonly Choice[];
+  readonly shifts: readonly Choice[];
+  readonly items: readonly Choice[];
+  readonly people: readonly Choice[];
   /** The labels a decision can carry, and the decisions there are. */
   readonly labels: LabelsResponse;
   readonly records: readonly Labelled[];
@@ -47,6 +50,8 @@ interface Props {
  */
 export const DecisionFilterBar = ({ filters, onChange, onClear, options, showProject }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
+  const { t: tCommon } = useTranslation();
+  const clearButton = useClearButtons();
   const [words, setWords] = useState(filters.words);
   // The box follows the address when that changes under it: Back, a link, or Clear.
   useEffect(() => { setWords(filters.words); }, [filters.words]);
@@ -57,23 +62,25 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
   }, [words, filters.words, onChange]);
   const narrowed = narrowedBy(filters);
   const changed = (Object.keys(DEFAULT_FILTERS) as (keyof DecisionFilters)[]).some((name) => name !== "view" && filters[name] !== DEFAULT_FILTERS[name]);
-  const pick = (name: "shift" | "item" | "by" | "project", choices: readonly (string | { readonly value: string; readonly label: string })[]) => (
+  const pick = (name: "shift" | "item" | "by" | "project", choices: readonly Choice[]) => (
     <Select
       label={t(`filters.${name}`)}
       placeholder={t("filters.any")}
-      data={[...choices]}
+      data={withSaved(choices, [filters[name]], name === "project" || name === "item" ? () => t("filters.gone") : undefined)}
+      nothingFoundMessage={choices.length === 0 ? t("filters.none") : tCommon("states.noMatch")}
       value={filters[name] === "" ? null : filters[name]}
       onChange={(value) => {
         // A shift belongs to a project and an item to a shift, so a wider choice lets go of the narrower ones.
         onChange({ [name]: value ?? "", ...(name === "project" ? { shift: "", item: "" } : {}), ...(name === "shift" ? { item: "" } : {}) });
       }}
       clearable
+      clearButtonProps={clearButton(t(`filters.${name}`))}
       searchable
-      comboboxProps={{ withinPortal: false }}
+      comboboxProps={IN_POPOVER}
     />
   );
-  const day = (name: "parkedFrom" | "parkedTo" | "answeredFrom" | "answeredTo") => (
-    <TextInput type="date" label={t(`filters.${name}`)} value={filters[name]} onChange={(event) => { onChange({ [name]: event.currentTarget.value }); }} />
+  const day = (name: "parkedFrom" | "parkedTo" | "answeredFrom" | "answeredTo", from = "") => (
+    <TextInput type="date" label={t(`filters.${name}`)} value={filters[name]} error={filters[name] !== "" && filters[name] < from && t("filters.daysReversed")} onChange={(event) => { onChange({ [name]: event.currentTarget.value }); }} />
   );
   return (
     <Stack gap="sm" data-testid="decision-filters">
@@ -116,13 +123,13 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
                 onChange={(filter) => { onChange({ priorities: keysText(filter.priorities), tags: keysText(filter.tags) }); }}
               />
               {day("parkedFrom")}
-              {day("parkedTo")}
+              {day("parkedTo", filters.parkedFrom)}
               {/* An open decision has no answer, so who and when are asked only of the others. */}
               {filters.state !== DECISION_STATES.open && (
                 <>
                   <div className={styles.wide}>{pick("by", options.people)}</div>
                   {day("answeredFrom")}
-                  {day("answeredTo")}
+                  {day("answeredTo", filters.answeredFrom)}
                 </>
               )}
             </SimpleGrid>
@@ -138,7 +145,7 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
         />
       </InPageBar>
       <InPageBar slot="search">
-        <SearchField label={t("filters.search")} value={words} onChange={setWords} standing />
+        <SearchField label={tCommon("tableTools.search")} value={words} onChange={setWords} standing />
       </InPageBar>
     </Stack>
   );

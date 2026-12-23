@@ -28,17 +28,17 @@ export const ItemSuggestion = ({ projectId, planKey, suggestion }: Readonly<{ pr
             </Text>
           </Group>
           <Group gap="xs" wrap="nowrap" style={{ flex: "none" }}>
-            <Button size="compact-xs" variant="subtle" color="gray" loading={ignoring.pending} onClick={() => { ignoring.send(named); }}>
+            <Button size="compact-xs" variant="subtle" color="gray" loading={ignoring.pending} disabled={taking.pending} onClick={() => { ignoring.send(named); }}>
               {t("suggest.ignore")}
             </Button>
             {!empty && (
-              <Button size="compact-xs" variant="light" loading={taking.pending} onClick={() => { taking.send(named); }}>
+              <Button size="compact-xs" variant="light" loading={taking.pending} disabled={ignoring.pending} onClick={() => { taking.send(named); }}>
                 {t("suggest.accept")}
               </Button>
             )}
           </Group>
         </Group>
-        <Text size="sm">{suggestion.why}</Text>
+        <Text size="sm" dir="auto">{suggestion.why}</Text>
         {suggestion.files.length > 0 && (
           <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
             {t("suggest.files", { files: suggestion.files.join(", ") })}

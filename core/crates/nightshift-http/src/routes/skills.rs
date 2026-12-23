@@ -47,11 +47,16 @@ pub fn route(shared: &Shared, call: &Call) -> Option<Answer> {
         return (call.method == "POST").then(|| one("created", skills.customize(&body(call))));
     }
     if path == value("SKILL_PATHS", "libraries") {
-        return (call.method == "POST")
-            .then(|| answered("created", skills.add_library(&body(call))));
+        return (call.method == "POST").then(|| {
+            let added = skills.add_library(&body(call));
+            answered("created", added.and_then(|_| skills.list()))
+        });
     }
     if let Some(holes) = path_match(value("SKILL_PATHS", "library"), path) {
-        return (call.method == "DELETE").then(|| answered("ok", skills.remove_library(&holes[0])));
+        return (call.method == "DELETE").then(|| {
+            let removed = skills.remove_library(&holes[0]);
+            answered("ok", removed.and_then(|()| skills.list()))
+        });
     }
     let holes = path_match(value("SKILL_PATHS", "skill"), path)?;
     let r = SkillRef {

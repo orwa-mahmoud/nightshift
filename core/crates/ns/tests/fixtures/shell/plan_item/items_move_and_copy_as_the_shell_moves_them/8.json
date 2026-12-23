@@ -14,7 +14,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "plan-item: Busy is the punch list of the live shift busy\nplan-item: stop it with ns stop-shift --shift busy, then move the item\n"
+    "text": "refuse plan-item Busy is the punch list of the live shift busy\nplan-item: stop it with ns stop-shift --shift busy, then move the item\n"
   },
   "code": 2,
   "changes": [

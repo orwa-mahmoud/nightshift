@@ -4,12 +4,17 @@
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::{
-    layout_version, selected_shift, shifts, Layout, LayoutTable, TableError,
+    expand_injected, layout_version, selected_shift, shifts, Layout, LayoutTable, TableError,
+    STATE_FOLDER,
 };
+use nightshift_domain::path_text::is_absolute;
+use nightshift_domain::{inbox, punch};
 
+use crate::process::Processes;
 use crate::state_dir::StateDir;
+use crate::workspace::{name_from, records_folder};
 
-/// A workspace and its `.nightshift/` folder.
+/// A workspace and its records folder.
 #[derive(Clone)]
 pub struct Site {
     workspace: PathBuf,
@@ -18,6 +23,8 @@ pub struct Site {
     named_shift: Option<String>,
     /// The personal keys the person's room moves out of the shared tree.
     moved: Vec<(String, PathBuf)>,
+    /// What says whether the processes its records name still run.
+    processes: Processes,
 }
 
 impl Site {
@@ -29,11 +36,34 @@ impl Site {
         let table = crate::layout_table()?;
         Ok(Self {
             workspace: workspace.to_path_buf(),
-            state: StateDir::new(workspace.join(nightshift_domain::layout::STATE_FOLDER)),
+            state: StateDir::new(records_folder(workspace)),
             moved: crate::room::moved(workspace, &table),
             table,
             named_shift,
+            processes: Processes::default(),
         })
+    }
+
+    /// The project's default folder, no shift of it named, where it is still there while the
+    /// project keeps its records in another.
+    #[must_use]
+    pub(crate) fn default_left(&self) -> Option<Self> {
+        let root = self.workspace.join(STATE_FOLDER);
+        (self.records_name() != STATE_FOLDER && root.is_dir()).then(|| self.kept_in(root))
+    }
+
+    /// The same project with its records read from the folder `root`, no shift of them named and
+    /// nothing of them in the person's room.
+    #[must_use]
+    pub(crate) fn kept_in(&self, root: PathBuf) -> Self {
+        Self {
+            workspace: self.workspace.clone(),
+            state: StateDir::new(root),
+            table: self.table.clone(),
+            named_shift: None,
+            moved: Vec::new(),
+            processes: self.processes.clone(),
+        }
     }
 
     #[must_use]
@@ -100,6 +130,63 @@ impl Site {
             .collect()
     }
 
+    /// The site once for every shift a person planned, with that shift named; this one alone where the
+    /// layout keeps no shift folders.
+    #[must_use]
+    pub fn each_shift(&self) -> Vec<Self> {
+        if self.keeps_shifts() {
+            self.planned_shifts()
+                .iter()
+                .map(|name| self.for_shift(name))
+                .collect()
+        } else {
+            vec![self.clone()]
+        }
+    }
+
+    /// Checks that `name` is one of the shifts the project keeps.
+    ///
+    /// # Errors
+    /// There is no shift of that name, and the shifts there are.
+    pub fn known_shift(&self, name: &str) -> Result<(), String> {
+        let known = nightshift_domain::layout::shift_name_ok(name)
+            && nightshift_domain::layout::shift_dir(&self.state, name)
+                .is_some_and(|dir| self.state.root().join(dir).is_dir());
+        if known {
+            return Ok(());
+        }
+        Err(nightshift_domain::fits::SHIFT.refusal(name, self.planned_shifts()))
+    }
+
+    /// Whether the shift `name` holds no work: no item in its punch list, no start and no ending, and
+    /// nothing in its inbox or its receipts. A folder made for a shift that never came is one.
+    fn holds_no_work(&self, name: &str) -> bool {
+        let site = self.for_shift(name);
+        // What cannot be read may hold anything.
+        let gone = |e: &std::io::Error| e.kind() == std::io::ErrorKind::NotFound;
+        let absent = |key: &str| {
+            site.path(key)
+                .is_none_or(|p| std::fs::symlink_metadata(p).is_err_and(|e| gone(&e)))
+        };
+        let no_files = |key: &str| {
+            site.path(key).is_none_or(|p| {
+                std::fs::read_dir(p).map_or_else(|e| gone(&e), |mut all| all.next().is_none())
+            })
+        };
+        let nothing_in = |key: &str, empty: fn(&str) -> bool| {
+            site.path(key).is_none_or(|p| {
+                std::fs::read_to_string(p).map_or_else(|e| gone(&e), |text| empty(&text))
+            })
+        };
+        ["armed", "ended", "stop"].into_iter().all(absent)
+            && ["parked", "receipts"].into_iter().all(no_files)
+            && nothing_in("punch-list", |t| punch::items(t).is_empty())
+            && nothing_in("parking-lot", |t| {
+                inbox::read_lot(t).entries().next().is_none()
+            })
+            && nothing_in("snag-log", |t| inbox::read(t).entries().next().is_none())
+    }
+
     /// The shift the selected agent works for; `None` for the shift itself.
     #[must_use]
     pub fn parent_shift(&self) -> Option<String> {
@@ -108,7 +195,7 @@ impl Site {
     }
 
     /// The site a command acts on: in a workspace that keeps shifts, the shift `named`, else the one
-    /// `NIGHTSHIFT_SHIFT` names, else the only shift.
+    /// `NIGHTSHIFT_SHIFT` names, else the only shift, or the only one that holds work.
     ///
     /// # Errors
     /// The state folder cannot be read, the name is not a shift, or there are several shifts or none
@@ -126,26 +213,20 @@ impl Site {
         let own = site.planned_shifts();
         let list = own.join(" ");
         match name {
-            Some(n) => {
-                let ok = nightshift_domain::layout::shift_name_ok(&n)
-                    && nightshift_domain::layout::shift_dir(site.state(), &n)
-                        .is_some_and(|r| site.state().root().join(r).is_dir());
-                if ok {
-                    Ok(site.for_shift(&n))
-                } else {
-                    Err(format!(
-                        "there is no shift named {n}; shifts: {}",
-                        if list.is_empty() { "none" } else { &list }
-                    ))
-                }
-            }
+            Some(n) => site.known_shift(&n).map(|()| site.for_shift(&n)),
             None if own.len() == 1 => Ok(site.for_shift(&own[0])),
             None if own.is_empty() => {
                 Err("there are no shifts yet; start a plan with ns start-shift".into())
             }
-            None => Err(format!(
-                "there are several shifts; name one with --shift: {list}"
-            )),
+            None => {
+                let mut with_work = own.iter().filter(|name| !site.holds_no_work(name));
+                match (with_work.next(), with_work.next()) {
+                    (Some(only), None) => Ok(site.for_shift(only)),
+                    _ => Err(format!(
+                        "there are several shifts; name one with --shift: {list}"
+                    )),
+                }
+            }
         }
     }
 
@@ -158,7 +239,33 @@ impl Site {
             table: self.table.clone(),
             named_shift: Some(run.to_owned()),
             moved: self.moved.clone(),
+            processes: self.processes.clone(),
         }
+    }
+
+    /// The same site, for one answer that asks about many of the processes its records name: they
+    /// are listed once, here and in every shift of it.
+    #[must_use]
+    pub fn listing_processes_once(&self) -> Self {
+        let mut site = self.clone();
+        if !site.processes.are_listed() {
+            site.processes = Processes::listed_once();
+        }
+        site
+    }
+
+    /// The same site, whose recorded processes `processes` answers for: one listing serves every
+    /// project of an answer that reads several.
+    #[must_use]
+    pub fn asking(mut self, processes: &Processes) -> Self {
+        self.processes = processes.clone();
+        self
+    }
+
+    /// What says whether the processes its records name still run.
+    #[must_use]
+    pub fn processes(&self) -> &Processes {
+        &self.processes
     }
 
     /// Whether a shift is armed and has not ended: in the shift named or the only shift, or, with
@@ -211,14 +318,88 @@ impl Site {
         self.clone()
     }
 
-    /// The path of `key` as a message names it, `.nightshift/<path>`.
+    /// The records folder as a message names it, with no `/` at its end: by its default name unless
+    /// the project gives it another name or place.
+    #[must_use]
+    pub fn records_name(&self) -> String {
+        name_from(&self.workspace, self.state.root())
+    }
+
+    /// The path of `key` as a message names it: in the folder [`records_name`](Self::records_name)
+    /// names.
     #[must_use]
     pub fn name(&self, key: &str) -> String {
         format!(
-            ".nightshift/{}",
+            "{}/{}",
+            self.records_name(),
             self.layout()
                 .relative(key, "")
                 .unwrap_or_else(|| key.to_owned())
+        )
+    }
+
+    /// The part of `stored`, a path kept in a record or a rule, that is inside the records folder:
+    /// one that opens with the default name means the folder in use, whatever it is called. `None`
+    /// for every other path, and where the folder has that name.
+    fn in_renamed<'a>(&self, stored: &'a str) -> Option<&'a str> {
+        let inside = stored
+            .strip_prefix("./")
+            .unwrap_or(stored)
+            .strip_prefix(STATE_FOLDER)
+            .filter(|rest| rest.is_empty() || rest.starts_with('/'))?;
+        (self.records_name() != STATE_FOLDER).then_some(inside)
+    }
+
+    /// Where `stored`, a path kept in a record or a rule, leads: from the workspace, or, when it
+    /// opens with the default name of the records folder, from that folder.
+    #[must_use]
+    pub fn stored_path(&self, stored: &str) -> PathBuf {
+        match self.in_renamed(stored) {
+            Some(inside) => self.state.root().join(inside.trim_start_matches('/')),
+            None => self.workspace.join(stored),
+        }
+    }
+
+    /// `stored`, a path kept in a record or a rule, as a message names it: one in the records by
+    /// the folder the project keeps them in.
+    #[must_use]
+    pub fn stored_name(&self, stored: &str) -> String {
+        self.in_renamed(stored).map_or_else(
+            || stored.to_owned(),
+            |inside| format!("{}{inside}", self.records_name()),
+        )
+    }
+
+    /// `named`, a path a person typed, from inside the records folder when it opens with the name
+    /// the project gave that folder. Every other path stays as it was typed, and so does one that
+    /// is a record as it stands.
+    #[must_use]
+    pub fn below_records<'a>(&self, named: &'a str) -> &'a str {
+        let records = self.records_name();
+        if records == STATE_FOLDER {
+            return named;
+        }
+        let is_record =
+            !is_absolute(named) && std::fs::symlink_metadata(self.state.root().join(named)).is_ok();
+        let inside = named
+            .strip_prefix("./")
+            .unwrap_or(named)
+            .strip_prefix(records.as_str())
+            .and_then(|rest| rest.strip_prefix('/'));
+        inside.filter(|_| !is_record).unwrap_or(named)
+    }
+
+    /// `text`, which an owner wrote for a session prompt, with the project's folders and the paths
+    /// of its records filled in for the shift this site selects.
+    #[must_use]
+    pub fn expand(&self, text: &str) -> String {
+        expand_injected(
+            &self.table,
+            &self.workspace.display().to_string(),
+            &self.records_name(),
+            layout_version(&self.state),
+            &self.selected_shift().unwrap_or_default(),
+            text,
         )
     }
 }

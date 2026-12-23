@@ -218,7 +218,8 @@ fn quoted(text: &str) -> String {
 }
 
 /// A skill as a line writes it: bare when it is one plain word, else in quotes.
-pub(crate) fn skill_words(s: &SkillRef) -> String {
+#[must_use]
+pub fn skill_words(s: &SkillRef) -> String {
     let words = format!("{}/{}", s.source, s.key);
     let plain = words.ends_with(char::is_alphanumeric)
         && words

@@ -35,6 +35,17 @@ pub(super) struct Swap {
     pub(super) keep: bool,
 }
 
+impl Swap {
+    /// The record of this swap in the ignore file `file`.
+    fn record(&self, file: &str) -> Record {
+        if self.keep {
+            Record::Ignore(file.to_owned(), self.new.clone())
+        } else {
+            Record::Line(file.to_owned(), self.old.clone(), self.new.clone())
+        }
+    }
+}
+
 /// Whether `text` holds every record out of Git for an apply under way.
 pub(super) fn held(text: &str) -> bool {
     text.lines().any(|l| l == HOLD[0])
@@ -120,6 +131,8 @@ struct Placed<'a> {
     repo: Repo,
     map: &'a Moves,
     files: Vec<String>,
+    /// Each file the migration adds, after the record it is made from.
+    new: &'a [(String, String)],
     /// Every file and folder once the moves are made.
     after: BTreeSet<String>,
 }
@@ -128,13 +141,15 @@ impl Plan<'_> {
     /// The ignore file once the moves of `map` are made, as a step and the records that name its
     /// changes: each line that names an earlier place written for the current one, the old line
     /// kept while records stay at its place, the lines a shared project's plans need, and a line
-    /// for every private file no other line would keep private.
+    /// for every private file no other line would keep private. Each file of `new` is as private as
+    /// the record before it, which it is made from.
     ///
     /// # Errors
     /// Git, which says what is private, cannot answer.
     pub(super) fn ignores(
         &self,
         map: &Moves,
+        new: &[(String, String)],
         out: &mut Vec<Record>,
     ) -> Result<Option<Step>, String> {
         let Some(file) = self.cur("gitignore") else {
@@ -148,7 +163,7 @@ impl Plan<'_> {
             return Ok(None);
         }
         let text = released(&fs::read_to_string(&path).unwrap_or_default());
-        let placed = self.placed_files(map)?;
+        let placed = self.placed_files(map, new)?;
         let kept = !map.is_empty() && read_by_clones(&placed.repo, &file, &text);
         let swaps = self.swaps(&text, (map, &placed.after), kept);
         let mut add = Vec::new();
@@ -162,22 +177,20 @@ impl Plan<'_> {
         if kept && swaps.iter().any(|s| s.keep) {
             add.push(CARRIED.to_owned());
         }
-        if !map.is_empty() && self.git_reads(&placed.repo) {
-            match exposed(&placed, &text, &swapped(&text, &swaps, &add)) {
-                Ok(lines) => add.extend(lines),
-                Err(why) if !placed.repo.online => out.push(Record::Note(format!(
-                    "Git could not check which records {file} keeps private, so only the lines that name a moved folder changed: {why}"
-                ))),
-                Err(why) => return Err(why),
-            }
+        let changes = !(map.is_empty() && new.is_empty());
+        let shown = if changes && self.git_reads(&placed.repo) {
+            exposed(&placed, &text, &swapped(&text, &swaps, &add))
+        } else {
+            Ok(Vec::new())
+        };
+        match shown {
+            Ok(lines) => add.extend(lines),
+            Err(why) if !placed.repo.online => out.push(Record::Note(format!(
+                "Git could not check which records {file} keeps private, so only the lines that name a moved folder changed: {why}"
+            ))),
+            Err(why) => return Err(why),
         }
-        for s in &swaps {
-            out.push(if s.keep {
-                Record::Ignore(file.clone(), s.new.clone())
-            } else {
-                Record::Line(file.clone(), s.old.clone(), s.new.clone())
-            });
-        }
+        out.extend(swaps.iter().map(|s| s.record(&file)));
         out.extend(add.iter().map(|l| Record::Ignore(file.clone(), l.clone())));
         Ok((!swaps.is_empty() || !add.is_empty()).then_some(Step::Ignore { file, swaps, add }))
     }
@@ -212,20 +225,23 @@ impl Plan<'_> {
     }
 
     /// Whether Git shares any of `paths` under the state folder's own ignore file, an unfinished
-    /// apply's hold aside. A state folder with no ignore file, or a repository of its own, is
-    /// shared with nobody.
+    /// apply's hold aside.
     ///
     /// # Errors
     /// Git cannot answer.
     pub(super) fn shares(&self, paths: &[String]) -> Result<bool, String> {
         let repo = self.repo();
-        let file = self.ns.join(sharing::IGNORE_FILE);
-        if !repo.online || paths.is_empty() || !is_plain_file(&file) {
+        if !repo.online || paths.is_empty() {
             return Ok(false);
         }
-        let text = fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+        let file = self.ns.join(sharing::IGNORE_FILE);
+        let text = if is_plain_file(&file) {
+            fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?
+        } else {
+            String::new()
+        };
         let own = released(&text);
-        if own.is_empty() {
+        if !repo.shared_under(!own.is_empty()) {
             return Ok(false);
         }
         let probes: Vec<String> = paths.iter().map(|p| repo.from_top(p)).collect();
@@ -233,20 +249,24 @@ impl Plan<'_> {
         Ok(probes.iter().any(|p| !ignored.contains(p)))
     }
 
-    /// The repository that sees the records: the state folder's own when it keeps one, which the
-    /// project's cannot look into.
+    /// The repository that sees the records; none does beside a private backup, which the project's
+    /// cannot look into.
     pub(super) fn repo(&self) -> Repo {
         let mut repo = Repo::of(self.site.workspace());
-        repo.online &= !repo.nested();
+        repo.online &= !repo.backup;
         repo
     }
 
     /// Whether a Git repository reads the state folder's ignore rules, or would.
     fn git_reads(&self, repo: &Repo) -> bool {
-        repo.online || repo.nested() || entry(&self.ns.join(sharing::IGNORE_FILE))
+        repo.online || repo.backup || entry(&self.ns.join(sharing::IGNORE_FILE))
     }
 
-    fn placed_files<'m>(&self, map: &'m Moves) -> Result<Placed<'m>, String> {
+    fn placed_files<'m>(
+        &self,
+        map: &'m Moves,
+        new: &'m [(String, String)],
+    ) -> Result<Placed<'m>, String> {
         let tree = sharing::tree(&self.ns)?;
         let after = tree
             .files
@@ -258,6 +278,7 @@ impl Plan<'_> {
             repo: self.repo(),
             map,
             files: tree.files,
+            new,
             after,
         })
     }
@@ -387,7 +408,7 @@ impl Plan<'_> {
 }
 
 /// Whether other clones read the ignore file `file`, which reads `text` without an unfinished
-/// apply's hold: the project's repository carries it. Their private files are where they were
+/// apply's hold: the repository they share carries it. Their private files are where they were
 /// until each of them migrates, so every line that covers an earlier place stays. One Git
 /// cannot be asked about is taken for shared.
 fn read_by_clones(repo: &Repo, file: &str, text: &str) -> bool {
@@ -411,20 +432,22 @@ enum Named {
 /// at its new place under `now`: the topmost folder that holds only private files, or the file.
 fn exposed(placed: &Placed<'_>, was: &str, now: &str) -> Result<Vec<String>, String> {
     let repo = &placed.repo;
-    let paths: Vec<String> = placed.files.iter().map(|f| repo.from_top(f)).collect();
-    let private = sharing::ignored_with(repo, was, &paths, &[])?;
     let place = |p: &str| carried(placed.map, p);
-    let moved: Vec<String> = placed
+    let files: Vec<(&String, String)> = placed
         .files
         .iter()
-        .map(|f| repo.from_top(&place(f)))
+        .map(|file| (file, place(file)))
+        .chain(placed.new.iter().map(|(from, file)| (from, file.clone())))
         .collect();
+    let paths: Vec<String> = files.iter().map(|(from, _)| repo.from_top(from)).collect();
+    let private = sharing::ignored_with(repo, was, &paths, &[])?;
+    let moved: Vec<String> = files.iter().map(|(_, at)| repo.from_top(at)).collect();
     let still = sharing::ignored_moved(repo, now, &moved, &place)?;
     // Each folder once the moves are made, with whether every file below it is private.
     let mut closed: BTreeMap<String, bool> = BTreeMap::new();
     let mut shown: Vec<String> = Vec::new();
-    for ((file, path), moved) in placed.files.iter().zip(&paths).zip(&moved) {
-        let (at, kept) = (place(file), private.contains(path));
+    for (((_, at), path), moved) in files.into_iter().zip(&paths).zip(&moved) {
+        let kept = private.contains(path);
         let mut dir = at.as_str();
         while let Some(cut) = dir.rfind('/') {
             dir = &dir[..cut];

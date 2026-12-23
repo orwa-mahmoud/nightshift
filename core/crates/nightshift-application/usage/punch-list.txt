@@ -1,8 +1,11 @@
 ns punch-list — the gates block and one item, printed exactly as the owner wrote them.
 
-  ns punch-list --project <ws> next        the gates block, then the first still-open item
-  ns punch-list --project <ws> item <item> the gates block, then that item, named by its
-                                           number, its id, or its whole label
+  ns punch-list [--shift NAME] [--project DIR] next
+      the gates block, then the first still-open item
+  ns punch-list [--shift NAME] [--project DIR] item <item>
+      the gates block, then that item, named by its number, its id, or its whole label
+
+Without --shift it reads the shift NIGHTSHIFT_SHIFT names, else the only one that holds work.
 
 The `## Gates` block may legitimately change mid-shift, so an item needs it fresh — and reading
 the whole punch list to see one block is thousands of tokens per item on a long list. This prints

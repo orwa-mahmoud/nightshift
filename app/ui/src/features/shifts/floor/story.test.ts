@@ -16,6 +16,12 @@ describe("the story of a shift in words", () => {
     expect(story.map(({ at }) => Date.parse(at))).toEqual(story.map(({ at }) => Date.parse(at)).sort((left, right) => left - right));
   });
 
+  it("tells of a recommendation, not a vote, where the Coordinator decides", () => {
+    const records = TOLD_RECORDS.map((record) => (record.kind === "competition" ? { ...record, strategy: "coordinator" as const } : record));
+    const told = storyOf([], records, []).flatMap((line) => (line.kind === "step" && line.who?.role === "judge" ? [line.word] : []));
+    expect(told).toEqual(["advice", "advice", "advice"]);
+  });
+
   it("names the Judge that voted and the candidate it is about", () => {
     const who = storyOf([], TOLD_RECORDS, []).flatMap((line) => (line.kind === "step" && line.who !== null ? [line.who] : []));
     expect(who.map(({ role, number }) => `${role ?? ""}${String(number)}`)).toEqual(["builder1", "builder2", "builder3", "judge1", "judge2", "judge3"]);

@@ -2,8 +2,8 @@ import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ERROR_CODES } from "../contracts/api.js";
-import { CATALOG_ACTIONS, CATALOG_REFUSALS, CATALOG_SCOPES, CATALOG_SOURCES } from "../contracts/catalogs.js";
-import type { Catalog, CatalogChange, CatalogChangeResult, CatalogEntryDetail, CatalogRefusedBody, CatalogsResponse } from "../contracts/catalogs.js";
+import { CATALOG_ACTIONS, CATALOG_FOLDER_STANDINGS, CATALOG_REFUSALS, CATALOG_SCOPES, CATALOG_SOURCES, CATALOGS_PATHS } from "../contracts/catalogs.js";
+import type { Catalog, CatalogChange, CatalogChangeResult, CatalogEntryDetail, CatalogFoldersResponse, CatalogRefusedBody, CatalogsResponse, ProfileUsesResponse } from "../contracts/catalogs.js";
 import { call, pluginRoot, projectIdOf, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const GATE = "\n## Detect\n\nA lint config at the top level.\n\nMatch: stack\n";
@@ -79,12 +79,31 @@ describe("the catalogs page", () => {
       source: CATALOG_SOURCES.team,
       location: ".nightshift/catalogs/gates/house/broken.md",
       line: 5,
-      text: "invalid match",
+      text: "invalid match: it is stack, plugin or fallback",
     });
     const broken = (await (await entryOf("gates", "house/broken")).json()) as CatalogEntryDetail;
     expect(broken.text).toContain("Match: sometimes");
     expect(broken.problems.map((problem) => problem.line)).toEqual([5]);
     expect((await entryOf("gates", "house/nothing")).status).toBe(404);
+  });
+
+  it("tells what each folder the project's settings name brings, and which of them cannot be read", async () => {
+    await mkdir(join(project, "checks"), { recursive: true });
+    await writeFile(join(project, "checks", "spelling.md"), `# Spelling — the words we use${GATE}`);
+    await writeFile(join(project, "checks", "loose.md"), "# Loose — no match line\n\n## Detect\n\nMatch: sometimes\n");
+    await writeFile(join(project, "notes.md"), "notes\n");
+    const rules = join(project, ".nightshift", "rules.json");
+    await writeFile(rules, JSON.stringify({ ...(JSON.parse(await readFile(rules, "utf8")) as object), catalogs: { gates: { paths: ["checks", "gone", "notes.md"] } } }));
+    const read = (await (await send(CATALOGS_PATHS.folders.replace(":projectId", projectId).replace(":catalog", "gates"))).json()) as CatalogFoldersResponse;
+    expect(read.setting).toBe("catalogs.gates.paths");
+    expect(read.from).toBe(project);
+    expect(read.folders.map(({ folder, standing }) => [folder, standing])).toEqual([
+      ["checks", CATALOG_FOLDER_STANDINGS.readable],
+      ["gone", CATALOG_FOLDER_STANDINGS.missing],
+      ["notes.md", CATALOG_FOLDER_STANDINGS.unreadable],
+    ]);
+    expect(read.folders[0]).toMatchObject({ entries: [{ key: "spelling", title: "Spelling", description: "the words we use" }], problems: [{ key: "loose" }] });
+    expect(read.template).toEqual({ setting: "catalogs.gates.template", file: null, found: true });
   });
 
   it("moves an entry to its new folder and copies a shipped one into the team's catalog", async () => {
@@ -107,6 +126,17 @@ describe("the catalogs page", () => {
     const again = await change("gates", { action: CATALOG_ACTIONS.copy, scope: CATALOG_SCOPES.team, key: shipped.key });
     expect(again.status).toBe(409);
     expect((await again.json()) as CatalogRefusedBody).toMatchObject({ error: ERROR_CODES.catalogRefused, reason: CATALOG_REFUSALS.taken });
+  });
+
+  it("says which profiles a project answers from its own catalog, beside the one it chose", async () => {
+    const shipped = (await catalogOf("profiles")).entries[0];
+    if (shipped === undefined) throw new Error("the plugin ships no profile");
+    for (const [scope, to] of [[CATALOG_SCOPES.person, "nights"], [CATALOG_SCOPES.person, "mine"], [CATALOG_SCOPES.team, "nights"]] as const) {
+      expect((await change("profiles", { action: CATALOG_ACTIONS.copy, scope, key: shipped.key, to })).status).toBe(200);
+    }
+    expect((await send(CATALOGS_PATHS.projectProfile.replace(":projectId", projectId), { profile: "nights" })).status).toBe(200);
+    const uses = (await (await send(CATALOGS_PATHS.profileUses)).json()) as ProfileUsesResponse;
+    expect(uses.projects).toEqual([{ id: projectId, name: "work", profile: "nights", own: ["nights"] }]);
   });
 
   it("hides for the person alone, and for the team in the project", async () => {
@@ -144,7 +174,7 @@ describe("the catalogs page", () => {
     expect(refused.status).toBe(400);
     const body = (await refused.json()) as CatalogRefusedBody;
     expect(body.error).toBe(ERROR_CODES.catalogBroken);
-    expect(body.problems).toEqual([{ key: null, source: null, location: null, line: 3, text: "invalid match" }]);
+    expect(body.problems).toEqual([{ key: null, source: null, location: null, line: 3, text: "invalid match: it is stack, plugin or fallback" }]);
     expect(await readFile(file, "utf8")).toBe(before);
   });
 

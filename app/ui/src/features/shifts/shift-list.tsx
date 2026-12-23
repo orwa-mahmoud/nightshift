@@ -9,7 +9,7 @@ import { useFormat } from "@shared/format";
 import type { TFunction } from "i18next";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { standingKey, STANDING_COLOURS, standingOf } from "./standing";
+import { isDoneUnrecorded, standingKey, STANDING_COLOURS, standingOf } from "@shared/shifts/standing";
 
 type Words = TFunction<typeof NAMESPACES.shifts>;
 type Format = ReturnType<typeof useFormat>;
@@ -87,12 +87,14 @@ export const ShiftCard = ({ shift, children, pick, actions }: Readonly<{ shift: 
       <ShiftProgress shift={shift} />
       <Text size="xs" c="dimmed">{t("itemCount", { ticked: shift.ticked, total: itemsOf(shift) })}</Text>
       {children}
-      <Text size="xs" c="dimmed">
-        {/* A shift that worked and counted no tokens kept no usage record; it did not work for free. */}
-        {tokensOf(shift) === 0 && shift.time.workingSeconds > 0
-          ? t("timeNoTokens", { time: format.duration(shift.time.workingSeconds) })
-          : t("timeAndTokens", { time: format.duration(shift.time.workingSeconds), tokens: format.compact(tokensOf(shift)) })}
-      </Text>
+      {!isDoneUnrecorded(shift) && (
+        <Text size="xs" c="dimmed">
+          {/* A shift that worked and counted no tokens kept no usage record; it did not work for free. */}
+          {tokensOf(shift) === 0 && shift.time.workingSeconds > 0
+            ? t("timeNoTokens", { time: format.duration(shift.time.workingSeconds) })
+            : t("timeAndTokens", { time: format.duration(shift.time.workingSeconds), tokens: format.compact(tokensOf(shift)) })}
+        </Text>
+      )}
       <ShiftModels shift={shift} />
       {actions}
     </Stack>

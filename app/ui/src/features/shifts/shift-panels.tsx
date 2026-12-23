@@ -1,9 +1,9 @@
-import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import type { ShiftDetail, ShiftMessage } from "@contracts/shifts";
 import { AGENT_ROLES, MESSAGE_SENDERS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Button, Divider, Group, Paper, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import { Button, Divider, Group, Paper, Stack, Text, Textarea } from "@mantine/core";
+import { requiredTextArgument, textArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
@@ -12,34 +12,28 @@ import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useRoleCounts } from "./AgentsAtWork";
 import { messageShift, stopShift } from "./api";
 import type { AtWork } from "./at-work";
-import { useAgentPlace } from "./agent-place";
-import { plainText, parseInline } from "@shared/markdown/parse";
+import { isUnended } from "@shared/shifts/standing";
+import { STOP_KEY, StopShift } from "./StopShift";
+import { Blocks } from "@shared/markdown/Blocks";
+import { parseBlocks } from "@shared/markdown/parse";
 import { withKeys } from "@shared/ui/keys";
 
-/** What the stop button asks before it stops: exactly what stops, and everyone who stops with it. */
-const useStopWords = (projectId: string, shift: ShiftDetail, work: AtWork) => {
-  const { t } = useTranslation(NAMESPACES.shifts);
-  const { who } = useAgentPlace(projectId, shift);
-  const counts = useRoleCounts();
-  if (shift.role !== AGENT_ROLES.coordinator) return { label: t("actions.stopAgent"), title: t("actions.stopAgentTitle", { who }), body: t("actions.stopAgentBody") };
-  const others = work.agents.length === 0 ? [] : [t("actions.stopsWith", { agents: counts(work.agents) })];
-  return { label: t("actions.stop"), title: t("actions.stopTitle", { title: plainText(parseInline(shift.title)) }), body: [t("actions.stopBody"), ...others].join(" ") };
-};
+const MESSAGE_KEY = "shift.message";
 
 /** Message or stop a running shift, or one of its agents, and its thread of messages. */
 export const ShiftActions = ({ shift, projectId, work }: Readonly<{ shift: ShiftDetail; projectId: string; /** Who works on it at this moment. */ work: AtWork }>) => {
-  const stopWords = useStopWords(projectId, shift, work);
   const { t } = useTranslation(NAMESPACES.shifts);
   const queryClient = useQueryClient();
   const [message, setMessage] = useState("");
-  const [reason, setReason] = useState("");
-  const { call, error } = useClick();
+  const { call, busy, error } = useClick();
   // An agent that is gone has nothing to stop and reads no message; a shift whose Coordinator is gone can still be stopped.
   const present = shift.gone === undefined || shift.role === AGENT_ROLES.coordinator;
   const live = shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.armed && present;
+  // Once no item is open, the Stop button stands with archiving, which waits for it.
+  const unended = isUnended(shift);
+  const stoppable = live || unended;
   const refresh = () =>
     void queryClient.invalidateQueries({
       queryKey: QUERY_KEYS.shifts(projectId),
@@ -48,7 +42,7 @@ export const ShiftActions = ({ shift, projectId, work }: Readonly<{ shift: Shift
   useAction(
     () => ({
       descriptor: {
-        key: "shift.stop",
+        key: STOP_KEY,
         kind: ACTION_KINDS.destructive,
         description: "Issue a stop-work order to the open shift; unfinished items stay open. On the page of one agent, only that agent stops.",
         on: { projectId, shiftId: shift.id },
@@ -64,20 +58,21 @@ export const ShiftActions = ({ shift, projectId, work }: Readonly<{ shift: Shift
           additionalProperties: false,
         },
       },
-      isAvailable: () => live,
+      isAvailable: () => stoppable,
       run: async (args) => {
-        const result = await stopShift(projectId, shift.id, typeof args.reason === "string" && args.reason !== "" ? args.reason : null);
+        const why = textArgument(args.reason).trim();
+        const result = await stopShift(projectId, shift.id, why === "" ? null : why);
         refresh();
         return result;
       },
     }),
-    [projectId, shift.id, live],
+    [projectId, shift.id, stoppable],
   );
 
   useAction(
     () => ({
       descriptor: {
-        key: "shift.message",
+        key: MESSAGE_KEY,
         kind: ACTION_KINDS.write,
         description: "Send the open shift a message; the shift reads it at its next step.",
         on: { projectId, shiftId: shift.id },
@@ -89,7 +84,11 @@ export const ShiftActions = ({ shift, projectId, work }: Readonly<{ shift: Shift
         },
       },
       isAvailable: () => live,
-      run: async (args) => messageShift(projectId, shift.id, String(args.text)),
+      run: async (args) => {
+        const result = await messageShift(projectId, shift.id, requiredTextArgument(args, "text"));
+        refresh();
+        return result;
+      },
     }),
     [projectId, shift.id, live],
   );
@@ -102,17 +101,18 @@ export const ShiftActions = ({ shift, projectId, work }: Readonly<{ shift: Shift
       <MessageThread messages={messages} />
       {live && (
         <>
-          <Textarea value={message} onChange={(event) => { setMessage(event.currentTarget.value); }} placeholder={t("actions.messagePlaceholder")} autosize minRows={2} />
+          <Textarea aria-label={t("actions.message")} value={message} onChange={(event) => { setMessage(event.currentTarget.value); }} placeholder={t("actions.messagePlaceholder")} autosize minRows={2} dir="auto" />
           <Group justify="flex-end">
-            <Button size="xs" disabled={message.trim() === ""} onClick={() => { call("shift.message", { text: message }, () => { setMessage(""); }); }}>
+            <Button size="xs" loading={busy === MESSAGE_KEY} disabled={message.trim() === ""} onClick={() => { call(MESSAGE_KEY, { text: message }, () => { setMessage(""); }); }}>
               {t("actions.send")}
             </Button>
           </Group>
-          <Divider />
-          <Group gap="xs" wrap="nowrap">
-            <TextInput size="xs" style={{ flex: 1 }} value={reason} onChange={(event) => { setReason(event.currentTarget.value); }} placeholder={t("actions.stopReason")} />
-            <ConfirmButton size="xs" variant="light" {...stopWords} onConfirm={() => { call("shift.stop", reason === "" ? {} : { reason }, () => { setReason(""); }); }} />
-          </Group>
+          {!unended && (
+            <>
+              <Divider />
+              <StopShift projectId={projectId} shift={shift} work={work} />
+            </>
+          )}
         </>
       )}
       {error !== null && <StateView state={{ kind: "failed", message: error }} />}
@@ -140,9 +140,7 @@ export const MessageThread = ({ messages }: Readonly<{ messages: readonly ShiftM
           <Text size="xs" c="dimmed">
             {t(`from.${message.from}`)} · {format.dateTime(message.time)}
           </Text>
-          <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
-            {message.text}
-          </Text>
+          <Blocks blocks={parseBlocks(message.text)} />
         </Paper>
       ))}
     </Stack>

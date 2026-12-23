@@ -6,27 +6,44 @@
 //! `--restore` puts one back. Exit 0 previewed, applied, exported or restored; 1 usage; 2 armed or
 //! refused; 3 a removal failed or an export or restore did not verify.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::bytes::size;
 use nightshift_domain::retention::Category;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::retention::{
-    self, Applied, Basis, Exported, Judged, Preview, Refused, Restored, Standing,
+    self, Applied, Basis, Exported, Judged, Left, Missing, Preview, Restored, Standing,
 };
+use nightshift_infra::said;
+use nightshift_infra::said::Said;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::kind;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::workspace::{no_records, workspace_root};
 use serde_json::{json, Value};
 
 const USAGE: &str = include_str!("../../usage/retain-history.txt");
 /// How many times a change tries the site lock.
 const LOCK_TRIES: u32 = 20;
+/// The field of a `--json` answer that says in English why nothing was done; `words` holds what a
+/// page words it from.
+pub(crate) const REFUSED: &str = "refused";
 
 fn fail(message: &str, code: u8) -> u8 {
     eprintln!("retain-history: {message}");
     code
+}
+
+/// Says why nothing, or not all, of what was asked was done: on stderr, and as the JSON answer when
+/// one is wanted.
+fn refuse(as_json: bool, why: &Said, code: u8) -> u8 {
+    if as_json {
+        println!(
+            "{}",
+            json!({ REFUSED: why.text, "words": why.words.json() })
+        );
+    }
+    fail(&why.text, code)
 }
 
 /// What `ns retain-history` was asked.
@@ -35,6 +52,8 @@ struct Asked {
     project: PathBuf,
     json: bool,
     basis: Basis,
+    /// Each link to a record that is gone is wanted, not only how many there are.
+    links: bool,
     apply: bool,
     approved: Vec<(String, String)>,
     export: Option<PathBuf>,
@@ -76,6 +95,8 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
             "--apply" => asked.apply = true,
             "--json" => asked.json = true,
             "--condensed" => asked.basis = Basis::Condensed,
+            "--raw" => asked.basis = Basis::Raw,
+            "--links" => asked.links = true,
             "-h" | "--help" => {
                 print!("{USAGE}");
                 return Err(1);
@@ -100,32 +121,17 @@ fn open_site(project: &Path) -> Result<Site, u8> {
     let Ok(host) = nightshift_infra::paths::resolved(project) else {
         return Err(fail(&format!("cannot cd to {}", project.display()), 1));
     };
-    let linked = fs::symlink_metadata(host.join(nightshift_domain::layout::LINK_FILE)).is_ok();
-    let workspace = if linked {
-        workspace_root(&host).map_err(|_| {
-            fail(
-                "invalid .nightshift-link — Nightshift will not guess a workspace",
-                2,
-            )
-        })?
-    } else {
-        host
-    };
+    let workspace = workspace_root(&host).map_err(|e| fail(&e.to_string(), 2))?;
     match kind(&workspace) {
         k @ (StateKind::Malformed | StateKind::Future) => return Err(fail(&refuse_message(k), 2)),
-        StateKind::Absent => {
-            return Err(fail(
-                &format!("no .nightshift/ at {}", workspace.display()),
-                2,
-            ))
-        }
+        StateKind::Absent => return Err(fail(&no_records(&workspace), 2)),
         _ => {}
     }
     Site::open(&workspace, None)
         .map_err(|e| fail(&format!("the layout table cannot be read: {e}"), 2))
 }
 
-/// `ns retain-history [--project DIR] [--json] [--condensed] [--apply --approve FINGERPRINT:PATH ...]
+/// `ns retain-history [--project DIR] [--json] [--condensed | --raw] [--links] [--apply --approve FINGERPRINT:PATH ...]
 /// [--export DIR] [--restore ARCHIVE]`.
 pub fn run(args: &[String]) -> u8 {
     let asked = match parse(args) {
@@ -139,9 +145,9 @@ pub fn run(args: &[String]) -> u8 {
     if asked.restore.is_none() && !asked.apply && asked.export.is_none() {
         let preview = retention::preview(&site, asked.basis);
         if asked.json {
-            println!("{}", preview_json(&site, &preview));
+            println!("{}", preview_json(&site, &preview, asked.basis));
         } else {
-            print_preview(&site, &preview, asked.basis);
+            print_preview(&site, &preview, &asked);
         }
         return 0;
     }
@@ -149,7 +155,11 @@ pub fn run(args: &[String]) -> u8 {
         return fail("this workspace keeps no site lock", 2);
     };
     let Some(held) = PidLock::acquire(&lock, LOCK_TRIES) else {
-        return fail("another writer holds the site lock; nothing was changed", 2);
+        let why = said!(
+            "historyBusy",
+            "another writer holds the site lock; nothing was changed"
+        );
+        return refuse(asked.json, &why, 2);
     };
     if let Some(archive) = &asked.restore {
         return restore(&site, &held, archive, asked.json);
@@ -164,22 +174,44 @@ fn abs(site: &Site, rel: &str) -> String {
     site.state().root().join(rel).display().to_string()
 }
 
+/// The candidates in the order they are offered: by path, and raw data the biggest first.
+fn offered(p: &Preview, basis: Basis) -> Vec<&Judged> {
+    let mut all: Vec<&Judged> = p.candidates().collect();
+    if basis == Basis::Raw {
+        all.sort_by_key(|j| std::cmp::Reverse(j.unit.bytes));
+    }
+    all
+}
+
 fn category_of(j: &Judged) -> &'static str {
     j.unit.category.word()
 }
 
+/// Several sentences as one line of English.
+fn line_of(said: &[Said]) -> String {
+    let all: Vec<&str> = said.iter().map(|one| one.text.as_str()).collect();
+    all.join("; ")
+}
+
+/// What a page words each of several sentences from.
+fn words_of(said: &[Said]) -> Vec<Value> {
+    said.iter().map(|one| one.words.json()).collect()
+}
+
 fn candidate_json(site: &Site, p: &Preview, j: &Judged) -> Value {
-    let (rules, reasons) = match &j.standing {
-        Standing::Candidate { rules, reasons } => (rules.join(", "), reasons.join("; ")),
-        _ => (String::new(), String::new()),
+    let (rules, reasons): (&[String], &[Said]) = match &j.standing {
+        Standing::Candidate { rules, reasons } => (rules, reasons),
+        _ => (&[], &[]),
     };
     let repos = p.tracked_in(&j.unit);
+    let collaborators = p.collaborators(&j.unit);
     let held = p.export_of(&j.unit);
     json!({
         "path": abs(site, &j.unit.rel),
         "category": category_of(j),
-        "rule": rules,
-        "reason": reasons,
+        "rule": rules.join(", "),
+        "reason": line_of(reasons),
+        "reasonWords": words_of(reasons),
         "bytes": j.unit.bytes,
         "files": j.unit.files.len(),
         "contents": j.unit.files.iter().map(|(rel, _, _)| abs(site, rel)).collect::<Vec<_>>(),
@@ -188,14 +220,16 @@ fn candidate_json(site: &Site, p: &Preview, j: &Judged) -> Value {
         "fingerprint": j.unit.fingerprint,
         "dependencies": j.dependencies.iter().map(|d| abs(site, d)).collect::<Vec<_>>(),
         "tracked": !repos.is_empty(),
-        "trackedIn": repos.iter().map(|r| r.name).collect::<Vec<_>>(),
-        "collaborators": p.collaborators(&j.unit),
+        "trackedIn": repos.iter().map(|r| r.name.text.as_str()).collect::<Vec<_>>(),
+        "collaborators": line_of(&collaborators),
+        "collaboratorWords": words_of(&collaborators),
+        "recoverable": p.recoverable(&j.unit),
         "exported": held.is_some(),
         "exportedTo": held.map(|h| h.archive.clone()),
     })
 }
 
-fn preview_json(site: &Site, p: &Preview) -> Value {
+fn preview_json(site: &Site, p: &Preview, basis: Basis) -> Value {
     let s = &p.settings;
     let policies: Vec<Value> = s
         .policies
@@ -228,7 +262,8 @@ fn preview_json(site: &Site, p: &Preview) -> Value {
     for j in &p.judged {
         if let Standing::Protected { why, detail, .. } = &j.standing {
             protected.push(json!({
-                "path": abs(site, &j.unit.rel), "category": category_of(j), "why": why.word(), "detail": detail,
+                "path": abs(site, &j.unit.rel), "category": category_of(j), "why": why.word(),
+                "detail": detail.text, "words": detail.words.json(),
             }));
         }
     }
@@ -244,14 +279,23 @@ fn preview_json(site: &Site, p: &Preview) -> Value {
             "exclude": s.exclude,
             "pin": s.pin,
         },
-        "problems": s.problems,
+        "problems": s.problems.iter().map(|problem| problem.text.as_str()).collect::<Vec<_>>(),
+        "problemWords": words_of(&s.problems),
         "storage": storage,
-        "candidates": p.candidates().map(|j| candidate_json(site, p, j)).collect::<Vec<_>>(),
+        "room": p.room(site).iter().map(|(what, files, bytes)| json!({ "what": what, "files": files, "bytes": bytes })).collect::<Vec<_>>(),
+        "candidates": offered(p, basis).into_iter().map(|j| candidate_json(site, p, j)).collect::<Vec<_>>(),
         "protected": protected,
         "excluded": excluded,
-        "skipped": p.skipped.iter().map(|(rel, reason)| json!({ "path": abs(site, rel), "reason": reason })).collect::<Vec<_>>(),
+        "skipped": left_json(site, &p.skipped),
         "missing": p.missing.iter().map(|m| json!({ "from": abs(site, &m.from), "to": abs(site, &m.to), "expiredOn": m.expired_on })).collect::<Vec<_>>(),
     })
+}
+
+/// Each path left, why in English, and what a page words that from.
+fn left_json(site: &Site, left: &[Left]) -> Vec<Value> {
+    left.iter()
+        .map(|(rel, why)| json!({ "path": abs(site, rel), "reason": why.text, "words": why.words.json() }))
+        .collect()
 }
 
 /// The limits the preview was judged by, and what is wrong with them.
@@ -285,13 +329,20 @@ fn print_settings(site: &Site, p: &Preview) {
     }
     println!("Precedence:     pins and protections, then exclusions, then the strictest policy; 0 or none keeps everything");
     for problem in &s.problems {
-        println!("Problem:        {problem}");
+        println!("Problem:        {}", problem.text);
     }
 }
 
-fn print_preview(site: &Site, p: &Preview, basis: Basis) {
+fn print_preview(site: &Site, p: &Preview, asked: &Asked) {
+    let basis = asked.basis;
     let s = &p.settings;
     print_settings(site, p);
+    if basis == Basis::Raw {
+        println!("\nWhat takes room in the filed shifts, the biggest first");
+        for (what, files, bytes) in p.room(site) {
+            println!("  {:>10}  {files} file(s)  {what}", size(bytes));
+        }
+    }
     println!("\nStorage");
     for c in Category::ALL {
         let of: Vec<&Judged> = p.judged.iter().filter(|j| j.unit.category == c).collect();
@@ -303,11 +354,14 @@ fn print_preview(site: &Site, p: &Preview, basis: Basis) {
             of.iter().map(|j| j.unit.bytes).sum::<u64>()
         );
     }
-    let candidates: Vec<&Judged> = p.candidates().collect();
+    let candidates = offered(p, basis);
     println!();
     if candidates.is_empty() {
         println!("Eligible: none");
-        if s.policies
+        if basis == Basis::Raw {
+            println!("No filed shift holds raw data that can go; the written records stay.");
+        } else if s
+            .policies
             .iter()
             .all(|p| p.max_age_days == 0 && p.max_bytes == 0 && p.max_count == 0)
         {
@@ -322,6 +376,7 @@ fn print_preview(site: &Site, p: &Preview, basis: Basis) {
         }
     }
     print_kept(p);
+    print_gone(&p.missing, asked.links);
     if !candidates.is_empty() {
         println!(
             "\nPreview only. After explicit confirmation, remove exactly the approved candidates with:"
@@ -333,9 +388,10 @@ fn print_preview(site: &Site, p: &Preview, basis: Basis) {
         let flag = match basis {
             Basis::Policies => "",
             Basis::Condensed => "--condensed ",
+            Basis::Raw => "--raw ",
         };
         println!("  ns retain-history {flag}--apply {}", approvals.join(" "));
-        println!("Add --export DIR to write them to a verified archive first.");
+        println!("Add --export DIR, a folder outside the workspace, to keep a copy: it is written and checked first, and nothing is removed unless the copy is whole.");
     }
 }
 
@@ -354,18 +410,12 @@ fn print_candidate(p: &Preview, j: &Judged) {
         rules.join(","),
         j.unit.bytes
     );
-    println!("    why:        {}", reasons.join("; "));
+    println!("    why:        {}", line_of(reasons));
     if !j.dependencies.is_empty() {
         println!("    linked from: {}", j.dependencies.join(" "));
     }
-    println!("    git:        {}", p.collaborators(&j.unit));
-    println!(
-        "    recoverable: {}",
-        p.export_of(&j.unit).map_or_else(
-            || "no: not exported; removal cannot be undone from Nightshift".to_owned(),
-            |h| format!("yes: exported to {}", h.archive)
-        )
-    );
+    println!("    git:        {}", line_of(&p.collaborators(&j.unit)));
+    println!("    can come back: {}", p.recoverable(&j.unit));
 }
 
 fn print_kept(p: &Preview) {
@@ -379,10 +429,11 @@ fn print_kept(p: &Preview) {
         for j in protected {
             if let Standing::Protected { why, detail, rules } = &j.standing {
                 println!(
-                    "  {}  {}  {}: {detail} (would expire by {})",
+                    "  {}  {}  {}: {} (would expire by {})",
                     j.unit.rel,
                     j.unit.category.word(),
                     why.word(),
+                    detail.text,
                     rules.join(",")
                 );
             }
@@ -391,10 +442,23 @@ fn print_kept(p: &Preview) {
     for (j, pattern) in p.excluded() {
         println!("Excluded  {}  by {pattern}", j.unit.rel);
     }
-    for (rel, reason) in &p.skipped {
-        println!("Skipped   {rel}: {reason}");
+    for (rel, why) in &p.skipped {
+        println!("Skipped   {rel}: {}", why.text);
     }
-    for m in &p.missing {
+}
+
+/// The links to records that are gone: how many there are, and each one when it is `asked` for.
+fn print_gone(missing: &[Missing], asked: bool) {
+    if missing.is_empty() {
+        return;
+    }
+    let expired = missing.iter().filter(|m| m.expired_on.is_some()).count();
+    println!(
+        "\nLinks to records that are gone: {}, {expired} of them removed by retention.{}",
+        missing.len(),
+        if asked { "" } else { " --links lists them." }
+    );
+    for m in missing.iter().filter(|_| asked) {
         match &m.expired_on {
             Some(on) => println!(
                 "Expired   {} links to {}, expired by retention {on}",
@@ -411,8 +475,8 @@ fn print_kept(p: &Preview) {
 fn applied_json(site: &Site, done: &Applied) -> Value {
     json!({
         "removed": done.removed.iter().map(|(rel, bytes, _, missing)| json!({ "path": abs(site, rel), "bytes": bytes, "missing": missing })).collect::<Vec<_>>(),
-        "skipped": done.skipped.iter().map(|(rel, reason)| json!({ "path": abs(site, rel), "reason": reason })).collect::<Vec<_>>(),
-        "failed": done.failed.iter().map(|(rel, error)| json!({ "path": abs(site, rel), "error": error })).collect::<Vec<_>>(),
+        "skipped": left_json(site, &done.skipped),
+        "failed": done.failed.iter().map(|(rel, why)| json!({ "path": abs(site, rel), "error": why.text, "words": why.words.json() })).collect::<Vec<_>>(),
         "export": done.exported.as_ref().map(|e| exported_json(site, e)),
     })
 }
@@ -423,7 +487,7 @@ fn exported_json(site: &Site, e: &Exported) -> Value {
         "files": e.files,
         "verified": !e.archive.is_empty(),
         "items": e.items.iter().map(|r| abs(site, r)).collect::<Vec<_>>(),
-        "skipped": e.skipped.iter().map(|(rel, reason)| json!({ "path": abs(site, rel), "reason": reason })).collect::<Vec<_>>(),
+        "skipped": left_json(site, &e.skipped),
     })
 }
 
@@ -433,13 +497,13 @@ fn restored_json(site: &Site, r: &Restored) -> Value {
         "files": r.files,
         "verified": true,
         "restored": r.restored.iter().map(|rel| abs(site, rel)).collect::<Vec<_>>(),
-        "skipped": r.skipped.iter().map(|(rel, reason)| json!({ "path": abs(site, rel), "reason": reason })).collect::<Vec<_>>(),
+        "skipped": left_json(site, &r.skipped),
     })
 }
 
 fn print_exported(e: &Exported) {
-    for (rel, reason) in &e.skipped {
-        println!("not exported\t{rel}\t{reason}");
+    for (rel, why) in &e.skipped {
+        println!("not exported\t{rel}\t{}", why.text);
     }
     if e.archive.is_empty() {
         println!("exported nothing: no item could be exported");
@@ -467,17 +531,21 @@ fn print_applied(done: &Applied, approved: usize) {
             println!("expired\t{rel}\t{bytes}");
         }
     }
-    for (rel, reason) in &done.skipped {
-        println!("skipped\t{rel}\t{reason}");
+    for (rel, why) in &done.skipped {
+        println!("skipped\t{rel}\t{}", why.text);
     }
-    for (rel, error) in &done.failed {
-        println!("failed\t{rel}\t{error}");
+    for (rel, why) in &done.failed {
+        println!("failed\t{rel}\t{}", why.text);
     }
     println!(
-        "removed {} of {approved} approved; skipped {}, failed {}; each is recorded in the retention log. Git history and other clones keep what they tracked.",
+        "removed {} of {approved} approved; skipped {}, failed {}; each is recorded in the retention log. {}",
         done.removed.iter().filter(|r| !r.3).count(),
         done.skipped.len(),
-        done.failed.len()
+        done.failed.len(),
+        done.exported.as_ref().filter(|e| !e.archive.is_empty()).map_or_else(
+            || "No copy was made, so what no commit and no earlier copy holds is gone for good.".to_owned(),
+            |e| format!("The checked copy is at {}; ns retain-history --restore brings it back.", e.archive)
+        )
     );
 }
 
@@ -497,14 +565,7 @@ fn apply(site: &Site, held: &PidLock, asked: &Asked) -> u8 {
             }
             u8::from(!done.failed.is_empty()) * 3
         }
-        Err(Refused::Armed(run)) if run == "workspace" => {
-            fail("refuse to delete while the shift is armed", 2)
-        }
-        Err(Refused::Armed(run)) => fail(
-            &format!("refuse to delete while the shift {run} is armed"),
-            2,
-        ),
-        Err(Refused::Unsafe(why)) => fail(&format!("{why}; nothing was removed"), 2),
+        Err(why) => refuse(asked.json, &why, 2),
     }
 }
 
@@ -533,7 +594,7 @@ fn export_only(site: &Site, held: &PidLock, asked: &Asked) -> u8 {
             }
             0
         }
-        Err(why) => fail(&why, 3),
+        Err(why) => refuse(asked.json, &why, 3),
     }
 }
 
@@ -546,8 +607,8 @@ fn restore(site: &Site, held: &PidLock, archive: &Path, as_json: bool) -> u8 {
                 for rel in &r.restored {
                     println!("restored\t{rel}");
                 }
-                for (rel, reason) in &r.skipped {
-                    println!("skipped\t{rel}\t{reason}");
+                for (rel, why) in &r.skipped {
+                    println!("skipped\t{rel}\t{}", why.text);
                 }
                 println!(
                     "restored {} of {} file(s) from {}, each verified against its manifest",
@@ -558,6 +619,6 @@ fn restore(site: &Site, held: &PidLock, archive: &Path, as_json: bool) -> u8 {
             }
             0
         }
-        Err(why) => fail(&why, 3),
+        Err(why) => refuse(as_json, &why, 3),
     }
 }

@@ -122,7 +122,8 @@ pub fn at_work(site: &Site, live: &Path) -> Option<String> {
         let dir = shift_dir(site.state(), agent).map(|rel| site.state().root().join(rel));
         dirs.extend(dir.filter(|d| !dirs.contains(d)));
     }
-    process_in(site, &dirs).or_else(|| {
+    let unseen = || watchman_start::unseen(site).map(|said| said.text);
+    process_in(site, &dirs).or_else(unseen).or_else(|| {
         agents
             .iter()
             .find(|agent| agents::may_write(site, agent))
@@ -147,6 +148,12 @@ fn process_in(site: &Site, dirs: &[PathBuf]) -> Option<String> {
         if let [_, _, _, _, pid, start] = lines.as_slice() {
             if !pid.is_empty() && process::recorded(pid, start) == process::Alive::Yes {
                 return Some(whose("process", pid));
+            }
+            if process::hidden(pid, start) {
+                return Some(format!(
+                    "process {pid} of {} cannot be checked from inside the agent's sandbox, only from a terminal outside it",
+                    dir.display()
+                ));
             }
         }
         let held = fs::read_to_string(at("lease-lock")?.join("pid")).ok()?;

@@ -156,6 +156,16 @@ impl Strategy {
         self != Self::Coordinator
     }
 
+    /// What a Judge gives, as a sentence names it.
+    #[must_use]
+    pub fn gives(self) -> &'static str {
+        if self.is_vote() {
+            "vote"
+        } else {
+            "recommendation"
+        }
+    }
+
     /// Who gives the verdict a vote finds, as a verdict names them.
     #[must_use]
     pub fn verdict_by(self) -> &'static str {
@@ -339,7 +349,7 @@ pub enum Finding {
     TiedLast(Vec<usize>),
     /// No ballot counts.
     NoValidBallots,
-    /// The strategy leaves the choice to the Coordinator; the totals are recommendations.
+    /// The strategy leaves the choice to the Coordinator; the ballots are recommendations.
     NotPutToVote,
 }
 
@@ -439,7 +449,7 @@ pub struct Outcome {
     pub authority: Authority,
     /// How many votes win; none where the strategy holds no vote.
     pub needed: Option<usize>,
-    /// Every round in order: one for a majority vote, none when no ballot counts.
+    /// Every round in order: one for a majority vote, none when no ballot counts or no vote is held.
     pub rounds: Vec<Round>,
     /// The Judges with no ballot that counts.
     pub missing: Vec<usize>,
@@ -631,14 +641,10 @@ impl Judging {
             Strategy::Majority => Some(more_than_half(self.judges.len())),
             Strategy::Ranked => Some(more_than_half(standing.len())),
         };
-        let (rounds, finding) = if standing.is_empty() {
-            let finding = match self.strategy {
-                Strategy::Coordinator => Finding::NotPutToVote,
-                Strategy::Majority | Strategy::Ranked => Finding::NoValidBallots,
-            };
-            (Vec::new(), finding)
-        } else {
-            self.rounds(&standing, needed)
+        let (rounds, finding) = match needed {
+            None => (Vec::new(), Finding::NotPutToVote),
+            Some(_) if standing.is_empty() => (Vec::new(), Finding::NoValidBallots),
+            Some(needed) => self.rounds(&standing, needed),
         };
         let authority = match finding {
             _ if self.owner_decides => Authority::Owner,
@@ -660,13 +666,9 @@ impl Judging {
         }
     }
 
-    /// The rounds and what they found. A single choice is counted once; a ranking is counted
+    /// The rounds of a vote and what they found. A single choice is counted once; a ranking is counted
     /// again after each elimination, until a candidate wins or last place is tied.
-    fn rounds(
-        &self,
-        standing: &BTreeMap<usize, &Ballot>,
-        needed: Option<usize>,
-    ) -> (Vec<Round>, Finding) {
+    fn rounds(&self, standing: &BTreeMap<usize, &Ballot>, needed: usize) -> (Vec<Round>, Finding) {
         let mut remaining: BTreeSet<usize> = self.candidates.keys().copied().collect();
         let mut rounds = Vec::new();
         loop {
@@ -681,10 +683,6 @@ impl Judging {
             for candidate in held.values() {
                 *round.totals.entry(*candidate).or_default() += 1;
             }
-            let Some(needed) = needed else {
-                rounds.push(round);
-                return (rounds, Finding::NotPutToVote);
-            };
             let winner = round.totals.iter().find(|(_, votes)| **votes >= needed);
             if let Some((winner, _)) = winner {
                 let finding = Finding::Won(*winner);
@@ -1317,7 +1315,7 @@ mod tests {
         let outcome = j.count();
         assert_eq!(outcome.finding, Finding::NotPutToVote);
         assert_eq!(outcome.authority, Authority::Coordinator);
-        assert_eq!(outcome.rounds[0].totals[&3], 2);
+        assert_eq!(outcome.rounds, []);
         j.ballots.clear();
         assert_eq!(j.count().finding, Finding::NotPutToVote);
     }

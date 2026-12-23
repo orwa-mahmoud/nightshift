@@ -1,7 +1,7 @@
 import type { CleanHistoryEntry, CleanPass, CleanRequest, ProjectHealth, LeftWorktreesResponse, RepairResponse, SupportFile as SavedSupportFile, WorktreeRemoval } from "@contracts/health";
-import { HEALTH_PATHS } from "@contracts/health";
-import { PROJECT_STATES } from "@contracts/projects";
-import type { PromoteAnswer, PromoteRequest, PulledAcceptance, Room, SharingChange, SharingChangeAnswer, SharingState } from "@contracts/sharing";
+import { HEALTH_PATHS, HEALTH_STATES } from "@contracts/health";
+import { PROJECT_STATES, type ProjectSummary } from "@contracts/projects";
+import type { Cleaning, CleaningAnswer, PromoteAnswer, PromoteRequest, PulledAcceptance, Room, SharingChange, SharingChangeAnswer, SharingState } from "@contracts/sharing";
 import { SHARING_PATHS } from "@contracts/sharing";
 import { PERSON_CLICK } from "@shared/delegation/api";
 import { QUERY_KEYS } from "@core/constants";
@@ -12,8 +12,11 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 
 const projectHealthQuery = (projectId: string) => ({ queryKey: QUERY_KEYS.projectHealth(projectId), queryFn: ({ signal }: { readonly signal: AbortSignal }) => getJson<ProjectHealth>(fillPath(HEALTH_PATHS.project, { projectId }), signal) });
 
+/** A project whose health could not be asked for: said in its own line, beside the ones that answered. */
+const unreadHealth = ({ id, name }: ProjectSummary): ProjectHealth => ({ projectId: id, name, state: HEALTH_STATES.failed, reports: [], detail: null });
+
 /**
- * Every listed project's health, each read on its own, so one that takes long holds back no other.
+ * Every listed project's health, each read on its own, so one that takes long or fails holds back no other.
  * Doctor only reads, so asking changes nothing.
  */
 export const useHealth = () => {
@@ -21,12 +24,16 @@ export const useHealth = () => {
   const listed = (list.data?.projects ?? []).filter((project) => project.state !== PROJECT_STATES.missing);
   const reads = useQueries({ queries: listed.map((project) => projectHealthQuery(project.id)) });
   return {
-    read: reads.flatMap((read) => (read.data === undefined ? [] : [read.data])),
-    /** The projects still being read, by name. */
-    reading: listed.filter((_, index) => reads[index]?.isPending === true).map((project) => project.name),
+    read: listed.flatMap((project, index) => {
+      const read = reads[index];
+      if (read?.data !== undefined) return [read.data];
+      return read?.isError === true ? [unreadHealth(project)] : [];
+    }),
+    /** The projects still being read. */
+    reading: listed.filter((_, index) => reads[index]?.isPending === true),
     isPending: list.isPending,
     isFetching: reads.some((read) => read.isFetching),
-    error: list.error ?? reads.find((read) => read.error !== null)?.error ?? null,
+    error: list.error,
     refetch: () => Promise.all([list, ...reads].map((read) => read.refetch())),
   };
 };
@@ -86,6 +93,9 @@ export const changeSharing = (projectId: string, change: SharingChange) =>
 
 /** Accepts pulled rules, plans or catalogs, so they bind from now on: the person's own click only. */
 export const acceptPulled = (projectId: string, acceptance: PulledAcceptance) => sendJson<SharingState>(fillPath(SHARING_PATHS.accept, { projectId }), "POST", acceptance, undefined, PERSON_CLICK);
+
+/** Writes the records chosen without what names the person's computer: the person's own click only. */
+export const cleanRecords = (projectId: string, cleaning: Cleaning) => sendJson<CleaningAnswer>(fillPath(SHARING_PATHS.clean, { projectId }), "POST", cleaning, undefined, PERSON_CLICK);
 
 /** Where the person's room is, and whether it keeps its own history. */
 export const useRoom = (projectId: string) => useQuery({ queryKey: QUERY_KEYS.room(projectId), queryFn: ({ signal }) => getJson<Room>(fillPath(SHARING_PATHS.room, { projectId }), signal) });

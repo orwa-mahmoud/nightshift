@@ -9,11 +9,17 @@ use nightshift_domain::decision::tags_of;
 use nightshift_domain::draft::{Draft, Kind, State};
 use nightshift_infra::clock::{local_now, Precision};
 use nightshift_infra::drafts::{self, Kept};
-use nightshift_infra::labels::{Labels, PRIORITIES, TAGS};
+use nightshift_infra::labels::{self, PRIORITIES, TAGS};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 
 const USAGE: &str = include_str!("../../usage/draft.txt");
+
+/// What can be done with drafts.
+const ACTIONS: [&str; 7] = ["list", "show", "new", "set", "plan", "drop", "reopen"];
+
+/// The repair of an id no draft has.
+const BY_ID: &str = "give a draft's id, as the list of drafts shows it";
 
 /// Why a call ended early: its usage, or a refusal with its repair.
 enum Stop {
@@ -33,11 +39,8 @@ fn refuse(what: impl Into<String>, repair: impl Into<String>) -> Stop {
 }
 
 /// A file that could not be written, or a lock that is held.
-fn unwritten(why: String) -> Stop {
-    refuse(
-        why,
-        "check that .nightshift/ is writable, then run this again",
-    )
+fn unwritten(site: &Site, why: String) -> Stop {
+    refuse(why, super::write_again(site))
 }
 
 #[derive(Default)]
@@ -102,9 +105,12 @@ fn parse(args: &[String]) -> Result<Args, Stop> {
 
 fn site_of(a: &Args) -> Result<Site, Stop> {
     let project = a.project.clone().unwrap_or_else(super::host_project);
-    let site = workspace_root(&project)
+    let workspace = workspace_root(&project).map_err(|e| {
+        let (what, repair) = super::unusable(&e);
+        refuse(what, repair)
+    })?;
+    let site = Site::open(&workspace, super::named_shift())
         .ok()
-        .and_then(|w| Site::open(&w, super::named_shift()).ok())
         .filter(|s| s.state().root().is_dir());
     let site = site.ok_or_else(|| {
         refuse(
@@ -138,20 +144,9 @@ fn tidy(text: &str) -> String {
     text.replace("\r\n", "\n").trim_matches('\n').to_owned()
 }
 
-/// The keys `said` names in `catalog`.
-fn keys(site: &Site, catalog: &str, said: &str) -> Result<Vec<String>, Stop> {
-    let labels = Labels::of(Some(site), catalog);
-    tags_of(said)
-        .iter()
-        .map(|one| {
-            labels.key_of(one).map(str::to_owned).ok_or_else(|| {
-                refuse(
-                    format!("{one} is none of the {catalog}"),
-                    format!("use one of: {}", labels.offered().join(", ")),
-                )
-            })
-        })
-        .collect()
+/// The keys `said` names in `catalog`; one the draft has already stays.
+fn keys(site: &Site, catalog: &str, said: &str, carried: &[String]) -> Result<Vec<String>, Stop> {
+    labels::named(site, catalog, said, carried).map_err(|(what, repair)| refuse(what, repair))
 }
 
 /// Put the fields the call names into `draft`.
@@ -160,7 +155,7 @@ fn fill(site: &Site, a: &Args, draft: &mut Draft) -> Result<(), Stop> {
         if title.is_empty() {
             return usage("--title needs words");
         }
-        title.clone_into(&mut draft.title);
+        draft.title = drafts::told(site, title);
     }
     if let Some(kind) = &a.kind {
         draft.kind = Kind::parse(kind)
@@ -170,28 +165,32 @@ fn fill(site: &Site, a: &Args, draft: &mut Draft) -> Result<(), Stop> {
         return usage("pass --body or --text, not both");
     }
     if let Some(from) = &a.body {
-        draft.body = tidy(&body_of(from)?);
+        draft.body = drafts::told(site, &tidy(&body_of(from)?));
     }
     if let Some(text) = &a.text {
-        draft.body = tidy(text);
+        draft.body = drafts::told(site, &tidy(text));
     }
     if let Some(from) = &a.from {
         from.clone_into(&mut draft.from);
     }
     if let Some(priority) = &a.priority {
-        let named = keys(site, PRIORITIES, priority)?;
+        let named = keys(
+            site,
+            PRIORITIES,
+            priority,
+            std::slice::from_ref(&draft.priority),
+        )?;
         if named.len() > 1 {
             return usage("a draft has one priority");
         }
         draft.priority = named.concat();
     }
     if let Some(tags) = &a.tags {
-        draft.tags = keys(site, TAGS, tags)?;
+        draft.tags = keys(site, TAGS, tags, &draft.tags)?;
     }
     if let Some(after) = &a.after {
         let after = tags_of(after);
-        drafts::check_after(site, &draft.id, &after)
-            .map_err(|why| refuse(why, "ns draft list prints the ids"))?;
+        drafts::check_after(site, &draft.id, &after).map_err(|why| refuse(why, BY_ID))?;
         draft.after = after;
     }
     Ok(())
@@ -201,12 +200,7 @@ fn found(site: &Site, id: &str) -> Result<Kept, Stop> {
     if id.is_empty() {
         return usage("an id is required");
     }
-    drafts::find(site, id).ok_or_else(|| {
-        refuse(
-            format!("no draft {id}"),
-            "ns draft list --all prints the ids",
-        )
-    })
+    drafts::named(site, id).map_err(|why| refuse(why, BY_ID))
 }
 
 fn line(kept: &Kept) -> String {
@@ -259,13 +253,13 @@ fn change(site: &Site, a: &Args) -> Result<String, Stop> {
         "set" => {
             let mut kept = found(site, &a.id)?;
             fill(site, a, &mut kept.draft)?;
-            drafts::save(&kept).map_err(unwritten)?;
+            drafts::save(&kept).map_err(|why| unwritten(site, why))?;
             Ok(format!("ok set {}\n", a.id))
         }
         "plan" => plan(site, a),
         "drop" | "reopen" => settle(site, a),
-        "" => usage("name what to do: list, show, new, set, plan, drop or reopen"),
-        other => usage(format!("unknown action: {other}")),
+        "" => usage(format!("name what to do: {}", ACTIONS.join(", "))),
+        other => usage(super::no_action(other, &ACTIONS)),
     }
 }
 
@@ -278,7 +272,7 @@ fn new(site: &Site, a: &Args) -> Result<String, Stop> {
     }
     let mut draft = Draft::default();
     fill(site, a, &mut draft)?;
-    let kept = drafts::add(site, &draft).map_err(unwritten)?;
+    let kept = drafts::add(site, &draft).map_err(|why| unwritten(site, why))?;
     let path = kept
         .file
         .strip_prefix(site.workspace())
@@ -302,12 +296,15 @@ fn plan(site: &Site, a: &Args) -> Result<String, Stop> {
         .collect::<Result<Vec<Kept>, Stop>>()?;
     if let Some(Kept { draft, .. }) = all.iter().find(|k| k.draft.state == State::Planned) {
         return Err(refuse(
-            format!("draft {} is in {} already", draft.id, draft.plan),
+            format!("{} is in {} already", draft.id, draft.plan),
             format!(
-                "open that plan, or put the draft back first with ns draft reopen {}",
+                "open that plan, or take the item out of it and run ns draft reopen {}",
                 draft.id
             ),
         ));
+    }
+    if !a.punch_list {
+        super::note_new_plan(site, &a.plan);
     }
     let mut said = String::new();
     for kept in &mut all {
@@ -322,7 +319,8 @@ fn plan(site: &Site, a: &Args) -> Result<String, Stop> {
     Ok(said)
 }
 
-/// Drops a draft, with the reason when one is given, or puts it back among the ones that wait.
+/// Drops a draft, with the reason when one is given, or puts it back among the ones that wait. One
+/// whose item a plan still holds stays there, so the same work is never on both lists.
 fn settle(site: &Site, a: &Args) -> Result<String, Stop> {
     let mut kept = found(site, &a.id)?;
     if a.action == "drop" {
@@ -334,11 +332,17 @@ fn settle(site: &Site, a: &Args) -> Result<String, Stop> {
             format!("{now} — {}", a.reason)
         };
     } else {
+        if let Some(plan) = drafts::held_by(&kept).map_err(|why| unwritten(site, why))? {
+            return Err(refuse(
+                format!("draft {} is still an item of {plan}", a.id),
+                format!("take the item out of {plan} first, then put the draft back"),
+            ));
+        }
         kept.draft.state = State::Open;
         kept.draft.closed.clear();
         kept.draft.plan.clear();
     }
-    drafts::save(&kept).map_err(unwritten)?;
+    drafts::save(&kept).map_err(|why| unwritten(site, why))?;
     Ok(format!("ok {} {}\n", a.action, a.id))
 }
 
@@ -356,7 +360,7 @@ fn punch_list(site: &Site, kept: &mut Kept) -> Result<(String, PathBuf), Stop> {
     let name = site
         .selected_shift()
         .map_or_else(|| "the punch list".to_owned(), |run| format!("shift {run}"));
-    let id = drafts::put_in(site, kept, &file, &name).map_err(unwritten)?;
+    let id = drafts::put_in(site, kept, &file, &name).map_err(|why| unwritten(site, why))?;
     Ok((id, file))
 }
 
@@ -364,7 +368,7 @@ fn work(args: &[String]) -> Result<String, Stop> {
     let a = parse(args)?;
     if matches!(a.action.as_str(), "list" | "show") {
         let site = site_of(&a)?;
-        drafts::settle(&site).map_err(unwritten)?;
+        drafts::settle(&site).map_err(|why| unwritten(&site, why))?;
         if a.action == "list" {
             return Ok(list(&site, &a));
         }
@@ -376,9 +380,9 @@ fn work(args: &[String]) -> Result<String, Stop> {
         });
     }
     let site = site_of(&a)?;
-    let _held = drafts::hold(&site).map_err(unwritten)?;
+    let _held = drafts::hold(&site).map_err(|why| unwritten(&site, why))?;
     // What a person typed in the table is written first, so a change never goes before it.
-    drafts::build_held(&site).map_err(unwritten)?;
+    drafts::build_held(&site).map_err(|why| unwritten(&site, why))?;
     let said = change(&site, &a)?;
     drafts::build_held(&site).map_err(|why| {
         refuse(
@@ -392,7 +396,7 @@ fn work(args: &[String]) -> Result<String, Stop> {
 /// `ns draft`.
 pub fn run(args: &[String]) -> u8 {
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        print!("{USAGE}");
+        print!("{}", super::help(USAGE));
         return 2;
     }
     match work(args) {
@@ -404,6 +408,8 @@ pub fn run(args: &[String]) -> u8 {
             eprintln!("draft: {why}");
             2
         }
-        Err(Stop::Refused { what, repair }) => super::refuse(&what, Some(&repair)),
+        Err(Stop::Refused { what, repair }) => {
+            super::refuse(&format!("draft {what}"), Some(&repair))
+        }
     }
 }

@@ -1,7 +1,7 @@
 import type { CheckResult, CriterionAnswer, TokenCount } from "@contracts/shifts";
 import { CHECK_RESULTS, CRITERION_ANSWERS, RECEIPT_IMAGE_TYPES } from "@contracts/shifts";
 import type { Block, Inline, ListItem, RecordSection } from "@shared/markdown/parse";
-import { lineRest, plainText, recordParts } from "@shared/markdown/parse";
+import { lineRest, parseBlocks, plainText, recordParts } from "@shared/markdown/parse";
 
 /** One working session an item's receipt records. */
 export interface ReceiptSession {
@@ -30,12 +30,18 @@ export interface ReceiptParts {
   readonly sections: readonly RecordSection[];
   /** What the receipt's own text says ran, kept for a reader whose computer holds no record of the commands. */
   readonly ran: RecordSection | null;
+  /** Where the item's time went, as the runtime wrote it under the receipt. */
+  readonly timeStates: readonly Block[];
 }
 
-const USAGE_BLOCK = /<!-- usage -->[\s\S]*?<!-- \/usage -->/;
-/** The commands the runtime observed, which the view draws from their records and not from this text. */
-const COMMANDS_BLOCK = /<!-- commands -->([\s\S]*?)<!-- \/commands -->/;
-const NAV_BLOCK = /<!-- nightshift:nav -->[\s\S]*?<!-- \/nightshift:nav -->/;
+// The mark of a block opens a line: a command the receipt lists may name one inside its own.
+const USAGE_BLOCK = /^<!-- usage -->[\s\S]*?^<!-- \/usage -->/m;
+/** The commands the runtime observed, which the view draws from their records and not from this text. A receipt may hold copies of the block, and one may lack its first mark. */
+const COMMANDS_BLOCK = /^(?:<!-- commands -->\n)?(## What ran\n[\s\S]*?)^<!-- \/commands -->/gm;
+/** What is left of a copy that was cut inside one of its rows: from the rest of that row to the end mark. */
+const CUT_COMMANDS = /^(?!\||#|<!--).*\|\n(?:(?!#|<!--).*\n)*<!-- \/commands -->/gm;
+const NAV_BLOCK = /^<!-- nightshift:nav -->[\s\S]*?^<!-- \/nightshift:nav -->/m;
+const TIME_STATES_BLOCK = /^<!-- nightshift:time-states -->([\s\S]*?)^<!-- \/nightshift:time-states -->/m;
 const TOKENS = /<!-- tokens (\d+) (\d+) (\d+) (\d+) (\d+) -->/;
 const SESSION_DATA = /<!-- session-data\n([\s\S]*?)-->/;
 /** The number a title opens with: digits, a dot and a space. */
@@ -84,8 +90,8 @@ export const receiptParts = (markdown: string): ReceiptParts => {
     .split("\n")
     .map(sessionOf)
     .filter((session) => session !== null);
-  const ran = COMMANDS_BLOCK.exec(markdown)?.[1] ?? "";
-  const parts = recordParts(markdown.replace(USAGE_BLOCK, "").replace(NAV_BLOCK, "").replace(COMMANDS_BLOCK, ""));
+  const ran = [...markdown.matchAll(COMMANDS_BLOCK)].at(-1)?.[1] ?? "";
+  const parts = recordParts(markdown.replace(USAGE_BLOCK, "").replace(NAV_BLOCK, "").replace(COMMANDS_BLOCK, "").replace(CUT_COMMANDS, "").replace(TIME_STATES_BLOCK, ""));
   const numbered = numberedTitle(parts.title ?? "");
   return {
     number: numbered?.number ?? null,
@@ -95,6 +101,7 @@ export const receiptParts = (markdown: string): ReceiptParts => {
     lead: parts.lead,
     sections: parts.sections,
     ran: recordParts(ran).sections[0] ?? null,
+    timeStates: parseBlocks(TIME_STATES_BLOCK.exec(markdown)?.[1] ?? ""),
   };
 };
 
@@ -114,6 +121,18 @@ export const RECEIPT_SECTIONS = {
 } as const;
 
 export type ReceiptSectionKind = keyof typeof RECEIPT_SECTIONS;
+
+const NONE = /^none\.?$/i;
+
+/** Whether a section says only that there is nothing to say, as `None.` or `- None.`. */
+export const saysNone = (blocks: readonly Block[]): boolean => {
+  const [block] = blocks;
+  if (block === undefined) return true;
+  if (blocks.length > 1) return false;
+  if (block.kind === "paragraph") return NONE.test(plainText(block.inline).trim());
+  const [item] = block.kind === "list" ? block.items : [];
+  return block.kind === "list" && block.items.length === 1 && item?.children.length === 0 && NONE.test(plainText(item.inline).trim());
+};
 
 /** One check as the receipt's verification section writes it. */
 export interface StatedCheck {

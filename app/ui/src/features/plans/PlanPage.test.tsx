@@ -1,5 +1,5 @@
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
-import type { Plan, AgentDefaults } from "@contracts/plans";
+import type { AgentDefaults, AgentSeat, Plan, SeatRole } from "@contracts/plans";
 import type { ModelPreferences } from "@contracts/settings";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { clickCall } from "@shared/catalog/context";
@@ -31,6 +31,7 @@ let posts: { url: string; body: unknown }[];
 let refuseAssignment: boolean;
 let shown: Plan;
 let workerDefaultsAvailable: boolean;
+let workers: AgentDefaults;
 
 const start = () => {
   const catalog = new ActionCatalog();
@@ -54,6 +55,16 @@ const openItem = async (): Promise<HTMLElement> => {
   return item;
 };
 
+/** Opens the project defaults on a plan's page, and answers the fields of a role by its name. */
+const openDefaults = async (): Promise<(role: string) => HTMLElement> => {
+  start();
+  await userEvent.click(await screen.findByRole("radio", { name: "Who works" }));
+  const defaults = (await screen.findByRole("heading", { name: "Project defaults" })).closest("section");
+  if (defaults === null) throw new Error("no project defaults section");
+  await userEvent.click(await within(defaults).findByRole("button", { name: "Change" }));
+  return (role) => within(defaults).getByRole("group", { name: role });
+};
+
 /** Opens a role's fields and picks one option in the field called `field`. */
 const pick = async (item: HTMLElement, role: string, field: string, option: string) => {
   await userEvent.click(within(item).getByRole("button", { name: `Change: ${role}` }));
@@ -70,6 +81,7 @@ describe("the plan screen", () => {
     shown = PLAN;
     refuseAssignment = false;
     workerDefaultsAvailable = true;
+    workers = WORKERS;
     claudeModels = ["opus"];
     modelChoices = { connections: {}, roles: {}, projects: {} };
     stubFetch(({ url, method, body }) => {
@@ -77,7 +89,11 @@ describe("the plan screen", () => {
       if (method === "POST") {
         posts.push({ url, body });
         if (url.endsWith("/edits") && refuseAssignment) return json({ error: "plan-not-saved" }, 409);
-        if (url.endsWith("/agent-defaults")) return json({ agents: WORKERS });
+        if (url.endsWith("/agent-defaults")) {
+          const { role, ...seat } = body as AgentSeat & { readonly role: SeatRole };
+          workers = { ...workers, [role]: seat };
+          return json({ agents: workers });
+        }
         if (url.endsWith("/shifts")) return json({ outcome: "started", shiftId: "alpha-run" });
         return json({ plan: shown });
       }
@@ -87,10 +103,10 @@ describe("the plan screen", () => {
       if (url === "/api/agents/claude") return json(agentOf("claude", claudeModels));
       if (url === "/api/settings") return json({ settings: { models: modelChoices }, hasOwnBackground: false });
       if (url === "/api/agents/codex") return json(agentOf("codex", ["gpt-5"]));
-      if (url.endsWith("/start-options")) return json({ branch: "main", branches: ["main", "shift/alpha"], settings: ["mina"], coordinator: WORKERS.coordinator, planRoomOpen: false });
+      if (url.endsWith("/start-options")) return json({ branch: "main", branches: ["main", "shift/alpha"], settings: ["mina"], coordinator: workers.coordinator, planRoomOpen: false });
       if (url.endsWith("/work")) return json({ work: NO_WORK });
       if (url.endsWith("/agent-defaults")) {
-        return workerDefaultsAvailable ? json({ agents: WORKERS }) : json({ error: ERROR_CODES.internal }, HTTP_STATUS.internalError);
+        return workerDefaultsAvailable ? json({ agents: workers }) : json({ error: ERROR_CODES.internal }, HTTP_STATUS.internalError);
       }
       return json({ plan: shown });
     });
@@ -110,8 +126,8 @@ describe("the plan screen", () => {
     const roles = within(await screen.findByTestId("plan-item")).getByTestId("plan-item-roles");
     expect(roles).toHaveTextContent("Builder:The Coordinator");
     await waitFor(() => { expect(roles).toHaveTextContent("Reviewer:codex · gpt-5"); });
-    expect(roles).toHaveTextContent("Takes over, 1:claude · opus");
-    expect(roles).toHaveTextContent("Takes over, 2:antigravity");
+    expect(roles).toHaveTextContent("Stand-in 1:claude · opus");
+    expect(roles).toHaveTextContent("Stand-in 2:antigravity");
   });
 
   it("shows an item's text and the contract, and writes one changed line with the others as they were", async () => {
@@ -144,6 +160,16 @@ describe("the plan screen", () => {
     expect(await listed("Reviewer")).toEqual(["claude · opus", "claude · haiku"]);
   });
 
+  it("takes the first agent that fits what is typed on Enter", async () => {
+    start();
+    const item = await openItem();
+    await userEvent.click(within(item).getByRole("button", { name: "Change: Reviewer" }));
+    await userEvent.click(within(item).getByRole("combobox", { name: "Agent and model of Reviewer" }));
+    await userEvent.keyboard("opus{Enter}");
+    await waitFor(() => { expect(posts).toHaveLength(1); });
+    expect(posts[0]?.body).toMatchObject({ op: "agent", at: "reviewer", to: { host: "claude", model: "opus" } });
+  });
+
   it("says why a line was not written", async () => {
     refuseAssignment = true;
     start();
@@ -152,25 +178,39 @@ describe("the plan screen", () => {
     expect(await within(item).findByText(/^Reviewer was not changed\. The plan was not saved/)).toBeInTheDocument();
   });
 
-  it("saves a project default that is set, and offers no save for one that is not", async () => {
-    start();
-    await userEvent.click(await screen.findByRole("radio", { name: "Checks and settings" }));
-    const defaults = (await screen.findByRole("heading", { name: "Project defaults" })).closest("section");
-    if (defaults === null) throw new Error("no project defaults section");
-    await userEvent.click(await within(defaults).findByRole("button", { name: "Change" }));
-    const saves = await within(defaults).findAllByRole("button", { name: "Save" });
-    const [coordinator, helper] = saves;
-    expect(helper).toBeDisabled();
-    if (coordinator === undefined) throw new Error("no save for the coordinator");
-    await userEvent.click(coordinator);
-    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/agent-defaults", body: { role: "coordinator", host: "claude", model: "opus", effort: "" } }]); });
+  it("offers to save a project default once it is changed, and takes it off again", async () => {
+    const fieldsOf = await openDefaults();
+    const coordinator = fieldsOf("Coordinator");
+    expect(within(fieldsOf("Builder")).getByRole("button", { name: "Save" })).toBeDisabled();
+    const save = within(coordinator).getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    await userEvent.click(within(coordinator).getByRole("combobox", { name: "Coordinator" }));
+    await userEvent.click(await screen.findByRole("option", { name: "codex · gpt-5" }));
+    await userEvent.click(save);
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/agent-defaults", body: { role: "coordinator", host: "codex", model: "gpt-5", effort: "" } }]); });
+    expect(await within(coordinator).findByText("Saved")).toBeInTheDocument();
+    expect(save).toBeDisabled();
+    await userEvent.click(within(coordinator).getByRole("button", { name: "Clear Coordinator" }));
+    await userEvent.click(save);
+    await waitFor(() => { expect(posts[1]).toEqual({ url: "/api/projects/p1/agent-defaults", body: { role: "coordinator", host: "", model: "", effort: "" } }); });
+  });
+
+  it("shows a project default's effort and keeps it when only the model changes", async () => {
+    workers = { ...WORKERS, coordinator: { host: "claude", model: "opus", effort: "high" } };
+    claudeModels = ["opus", "haiku"];
+    const coordinator = (await openDefaults())("Coordinator");
+    expect(within(coordinator).getByRole("combobox", { name: "Effort of Coordinator" })).toHaveValue("high");
+    await userEvent.click(within(coordinator).getByRole("combobox", { name: "Coordinator" }));
+    await userEvent.click(await screen.findByRole("option", { name: "claude · haiku" }));
+    await userEvent.click(within(coordinator).getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/agent-defaults", body: { role: "coordinator", host: "claude", model: "haiku", effort: "high" } }]); });
   });
 
   it("keeps the plan visible and retries when the project defaults cannot be loaded", async () => {
     workerDefaultsAvailable = false;
     start();
     expect(await screen.findByText(/Keep the contract\./)).toBeInTheDocument();
-    await userEvent.click(await screen.findByRole("radio", { name: "Checks and settings" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "Who works" }));
     const alert = await screen.findByRole("alert");
 
     workerDefaultsAvailable = true;

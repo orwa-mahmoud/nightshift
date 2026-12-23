@@ -37,8 +37,10 @@ Native Windows PowerShell: `Get-Location` and
 | You see | Meaning |
 |---|---|
 | `.nightshift/` directory | This folder holds the project's shifts and records. |
-| `.nightshift-link` file, no directory | This task root points at another workspace. |
-| neither | Nightshift is not set up here. |
+| `.nightshift-link` file | The records are in the folder it names, or in the workspace there. |
+| neither | Nightshift is not set up in this folder, or your own project list names the place of its records. |
+
+`ns records-folder` prints the folder in use, what chose it, and what is wrong when it cannot be used.
 
 An absent `.nightshift/` is not a crash. Run setup from the project you want Nightshift to change
 (`/nightshift:setup`). ChatGPT scratch paths
@@ -55,8 +57,7 @@ ns link-workspace \
 
 Native Windows runs the same verb: `ns.ps1 link-workspace --host-root <path> --workspace <path>`.
 
-The target must already contain `.nightshift/`. Relative, missing, multiline, and symlink pointers
-are rejected.
+Both paths are absolute, and the target must already hold records.
 
 ## 1. A command says the project is in an earlier layout
 
@@ -89,12 +90,22 @@ wc -l .nightshift-link
 cat .nightshift-link
 ```
 
-A valid link is a regular file (not a symlink) with **exactly one absolute path** to a directory
-that contains `.nightshift/`. Anything else fails closed: hooks and skills will not guess.
+A valid link is a regular file (not a symlink) with **exactly one path**: the records folder itself, or a
+workspace that has one. The path is absolute, or relative to the folder the link is in, with `/` between
+folders on every system. Anything else fails closed: hooks and skills will not guess.
 
-**Repair.** Remove the broken file and run `ns link-workspace --host-root <path> --workspace <path>`
-again (native Windows: `ns.ps1 link-workspace`, same flags), or work from the workspace
-that already owns `.nightshift/`. Do not hand-write a relative path.
+**Repair.** `ns records-folder` says what is wrong and names the command that puts it right:
+
+| It says | What to do |
+|---|---|
+| The folder is not there | Connect its drive, or bring it back. `ns records-folder use <folder>` when it is somewhere else by now, `ns records-folder fresh <folder> --apply` to set a new, empty one up in its place. |
+| The folder is not there, and records are in another one | Bring the folder back. When a move to it was cut short, run the same `ns records-folder move <folder> --apply` again. `ns records-folder use <other folder>` uses the records in the other one. |
+| The link came through Git and leads outside the project | Look at that folder, then `ns records-folder accept`. |
+| The link names no folder with records | `ns records-folder use <folder>` names the right one. |
+
+To work with another workspace's records again, remove the broken file and run
+`ns link-workspace --host-root <path> --workspace <path>` (native Windows: `ns.ps1 link-workspace`, same
+flags), or work from that workspace.
 
 ## 3. Wrong workspace or work target
 
@@ -274,8 +285,8 @@ Stand-down is success when the night already reached a declared ending. Matching
 | `a claude session is live in this project` | Claude Code | Another Claude process in the project; revival refused to avoid two writers. |
 | Codex process or rollout still growing | Codex | Alive; stood by. A live-but-errored Codex session is **not** revived. |
 | `watchMinutes missing` / `cannot arm` | both | Unreadable rules. See §4. |
-| `all N attempts failed` | Claude Code | Revival failed; the next knock comes at the interval. |
-| `backing off, knocking again in Mm` | Claude Code | The last error named a limit. The wait doubles, up to an hour; a pulse or a revival puts it back to the interval. |
+| `outage started` | all | The session stopped and no try brought it back, for the cause the line names. The watchman keeps trying, waiting twice as long each time the cause is the same, up to an hour. A stop-work order, the deadline and a session that works again are still seen in time. |
+| `outage over` | all | The outage's start, end, number of tries and cause, and how it ended. The tries themselves are in `runtime/watchman.log`. |
 | `is signed out, so the shift waits` | all | The agent's CLI is signed out. The watchman says it once and only asks the CLI until it is signed in, then goes on. |
 | `the armed marker is gone` | both | `.shift-armed` is no longer there. Nothing is armed, so nothing is watched. Start re-arms. |
 | `the watchman pidfile is gone` / `another watchman owns this site` | Claude Code | `.nightshift/shifts/night-work/runtime/.watchman` was removed or claimed by another loop. |
@@ -286,6 +297,17 @@ re-run start. After a watchman stood down over a blocked session, your next mess
 brings it back. If the wrong-host watchman stood down, leave it — the recorded host's watchman is
 the one that should be running. If you pressed Esc and wanted the night to continue, resume that
 session yourself; the watchman will not.
+
+**Codex: the watchman and the sandbox.** Codex cannot be started again from inside its own sandbox, so a
+watchman that Start launches there brings nothing back. The next Nightshift hook, which Codex runs outside
+the sandbox, starts one outside in its place: the shift log says `moves outside it`, and so does the
+conversation. When neither does, Codex does not run the hooks (see §12). Start the watchman in the project
+from a terminal of your own with `ns start-watchman --host codex`, or type `$nightshift:start` after a crash.
+
+A command that Codex runs inside its sandbox cannot see the processes outside it. Status and Doctor then say
+that the watchman `cannot be checked from inside the Codex sandbox`, and when it last woke: that is not a
+stopped watchman. Run `ns status` in a terminal of your own for a certain answer. Stop works from inside:
+the watchman obeys the stop-work order within 15 seconds, and Start can go on after that.
 
 **Claude Code signs out.** Its sign-in ends on a fixed date, and using it does not move that date. The Agents
 page shows the date and asks for a new sign-in in its last days. For a computer that works unattended for
@@ -302,15 +324,17 @@ with sanitized markers only.
 **Check.** An already-open Claude Code or Codex conversation panel may not reload turns appended by
 a headless resume. The unchanged error screen therefore does not prove recovery failed, and the
 owner does not need to watch the recovery. The headless session continues against the punch list; if
-you want confirmation, see the shift's page in the app, or `shift-log.md` for the watchman's
-revival attempt. If the stale process later reports that the shift continued
+you want confirmation, see the shift's page in the app, or `runtime/watchman.log` for the watchman's
+tries. If the stale process later reports that the shift continued
 in a recovered process, the process lease is working: its tool call was rejected before execution.
 
 **Repair.** Close and reopen the recorded conversation from the IDE's conversation history. When a
 Claude session ID was recorded, Nightshift writes its `claude --resume <session-id>` command and
-IDE deep links to `parking-lot.md` after the headless subprocess exits successfully. That may not
-happen until the revived session finishes. `shift-log.md` provides an optional live receipt through its
-`resume attempt` entry. Codex records its recovery in the shift log; reopen the durable thread from
+IDE deep links to `shift-log.md` after the headless subprocess exits successfully. That may not
+happen until the revived session finishes. Until then `runtime/watchman.log` shows the try under way.
+A record that Git shares says `ns conversation <label>` instead, which prints the command and the links
+on the computer that ran the shift.
+Codex records its recovery in the shift log; reopen the durable thread from
 history only when you want to inspect or interact with it.
 
 To take over from the stale panel, write in it: the shift is handed to that conversation and the

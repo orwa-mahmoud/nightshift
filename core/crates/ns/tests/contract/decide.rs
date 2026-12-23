@@ -5,9 +5,13 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use nightshift_domain::decision::{standing, State};
+use nightshift_domain::record;
+use nightshift_infra::filed_shift;
+use nightshift_infra::site::Site;
 use regex::Regex;
 
-use crate::support::Fixture;
+use crate::support::{native, Fixture};
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
@@ -177,4 +181,91 @@ fn decisions_are_answered_as_the_shell_answers_them() {
         plan.contains("Do it later?") && plan.contains("Another later?"),
         "the shell's plan: {plan}"
     );
+}
+
+#[test]
+fn the_app_tells_a_refusal_whole() {
+    let f = Fixture::new("refusals");
+    site(&f);
+    let told = |args: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+        command
+            .args(args)
+            .arg("--project")
+            .arg(&f.project)
+            .current_dir(&f.project)
+            .env("HOME", f.project.join(".home"))
+            .env("NIGHTSHIFT_PLUGIN_ROOT", crate::support::plugin_root());
+        let (out, err, code) = crate::support::execute(command, None);
+        assert_eq!(code, 1, "{args:?}: {out}{err}");
+        nightshift_application::app::verbs::reason(&out).unwrap_or_default()
+    };
+    for (args, opens) in [
+        (
+            &["draft", "new", "--title", "Faster start", "--tags", "zz"][..],
+            "There is no tag named zz; tags: ",
+        ),
+        (
+            &["draft", "show", "zz00"],
+            "There is no draft named zz00: there are no drafts yet",
+        ),
+        (
+            &["decide", "qq11", "label", "--tags", "zz"],
+            "There is no tag named zz; tags: ",
+        ),
+        (
+            &["decide", "zz00", "approve", "--by", "Ana"],
+            "There is no decision named zz00; open decisions: ",
+        ),
+        (
+            &["snag", "draft", "zz00"],
+            "There is no open finding named zz00",
+        ),
+    ] {
+        let said = told(args);
+        assert!(said.starts_with(opens), "{args:?}: {said}");
+    }
+}
+
+/// A decision filed with its shift is answered as any other. One that its list still holds as an
+/// entry says how to give it a file, and keeps its id when it gets one.
+#[test]
+fn an_old_decision_takes_an_answer_once_it_has_a_file() {
+    let f = Fixture::new("decide-filed");
+    f.file("state-version", "4\n");
+    let place = "archive/2026-01-08-night";
+    f.file(
+        &format!("{place}/inbox/parking-lot.md"),
+        "# Parking lot\n\n---\n\n- Which colour? · Default: blue\n",
+    );
+    let shift = f.project.join(".nightshift").join(place);
+    let list = shift.join("inbox/parking-lot.md");
+    let project = Site::open(&f.project, None).expect("the project opens");
+    let entries = filed_shift::listed(&project, &shift, &list).expect("the list reads");
+    let id = record::get(&entries[0], "id");
+    let answer = [id.as_str(), "approve", "--by", "Ana"];
+
+    let (out, err, code) = native(&f, "decide", &answer);
+    assert_eq!(code, 1, "{out}{err}");
+    let said = nightshift_application::app::verbs::reason(&out).unwrap_or_default();
+    assert!(
+        said.starts_with("\"Which colour?\" is an entry of an old list"),
+        "{said}"
+    );
+
+    let (out, err, code) = native(&f, "migrate-state", &["--apply"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let (out, err, code) = native(&f, "decide", &answer);
+    assert_eq!(code, 0, "{out}{err}");
+    let texts: Vec<String> = std::fs::read_dir(shift.join("inbox/decisions"))
+        .expect("the decisions list")
+        .map(|e| std::fs::read_to_string(e.expect("an entry").path()).expect("it reads"))
+        .collect();
+    let [text] = texts.as_slice() else {
+        panic!("one decision, one file: {texts:?}");
+    };
+    assert_eq!(standing(text), State::Approved, "{text}");
+    assert_eq!(record::get(text, "by"), "Ana", "{text}");
+    let page = std::fs::read_to_string(&list).expect("the page reads");
+    assert!(page.contains("| Ana |"), "the page has the answer: {page}");
 }

@@ -5,8 +5,9 @@ import { QUERY_KEYS } from "@core/constants";
 import { projectIdField, requiredTextArgument, textArgument, textListArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { labelKeyOf, labelsQuery } from "@shared/labels/use-labels";
+import { NEW_PLAN_ARGUMENT, planMeant } from "@shared/plans/plan-argument";
 import { useQueryClient } from "@tanstack/react-query";
-import { bringIssuesIn, draftsToPlan, moveDraft, readIssues, saveDraft } from "./api";
+import { bringIssuesIn, draftsQuery, draftsToPlan, moveDraft, readIssues, saveDraft } from "./api";
 
 export const DRAFT_ACTIONS = { save: "draft.save", move: "draft.move", dropMany: "drafts.drop", readIssues: "drafts.issues.read", bringIn: "drafts.issues.bring-in", toPlan: "draft.to-plan" } as const;
 
@@ -28,14 +29,17 @@ const DRAFT = { type: "string", description: "The draft's id, as the look-ups an
 export const DraftActions = () => {
   const queryClient = useQueryClient();
   const changed = (projectId: string) => Promise.all([QUERY_KEYS.drafts(projectId), QUERY_KEYS.projectsOverview].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
-  /** The fields with a label named by its name or its key. */
-  const labelled = async (projectId: string, fields: DraftFields): Promise<DraftFields> => {
-    if (fields.priority === undefined && fields.tags === undefined) return fields;
+  const draftOf = async (projectId: string, draftId: string) => (draftId === "" ? undefined : (await queryClient.query(draftsQuery(projectId))).drafts.find((each) => each.id === draftId));
+  /** The fields to save: a label named by its name or its key, and the labels the draft carries already left out when they stay as they are. */
+  const labelled = async (projectId: string, draftId: string, { priority, tags, ...fields }: DraftFields): Promise<DraftFields> => {
+    if (priority === undefined && tags === undefined) return fields;
     const labels = await queryClient.query(labelsQuery(projectId));
+    const draft = await draftOf(projectId, draftId);
+    const sameTags = draft !== undefined && tags?.join() === draft.tags.join();
     return {
       ...fields,
-      ...(fields.priority === undefined ? {} : { priority: labelKeyOf(labels.priorities, fields.priority, "priority") }),
-      ...(fields.tags === undefined ? {} : { tags: fields.tags.map((tag) => labelKeyOf(labels.tags, tag, "tag")) }),
+      ...(priority === undefined || priority === draft?.priority ? {} : { priority: labelKeyOf(labels.priorities, priority, "priority") }),
+      ...(tags === undefined || sameTags ? {} : { tags: tags.map((tag) => labelKeyOf(labels.tags, tag, "tag", draft?.tags)) }),
     };
   };
 
@@ -51,7 +55,7 @@ export const DraftActions = () => {
           type: "object",
           properties: {
             projectId: PROJECT,
-            draftId: { ...DRAFT, description: "The id of the draft to change; empty writes a new one." },
+            draftId: { ...DRAFT, description: "The id of the draft to change; left out, a new one is written." },
             title: { type: "string", description: "What it is, in a few words. Needed for a new one." },
             kind: { type: "string", enum: Object.values(DRAFT_KINDS), description: "A draft is ready to become a plan's item; an idea is not yet." },
             body: { type: "string", description: "The Markdown below the title." },
@@ -59,14 +63,18 @@ export const DraftActions = () => {
             tags: { type: "array", items: { type: "string" }, description: "The tags it carries, by name." },
             after: { type: "array", items: { type: "string" }, description: "The ids of the drafts that must be done first." },
           },
-          required: ["projectId", "draftId"],
+          required: ["projectId"],
           additionalProperties: false,
         },
       },
       run: async (args) => {
         const projectId = requiredTextArgument(args, "projectId");
         const draftId = textArgument(args.draftId);
-        const draft = await saveDraft(projectId, draftId === "" ? null : draftId, await labelled(projectId, fieldsOf(args)));
+        const fields = await labelled(projectId, draftId, fieldsOf(args));
+        // A draft that is already as asked stays as it is, and nothing is sent.
+        const asked = Object.keys(fields).length === 0 ? await draftOf(projectId, draftId) : undefined;
+        if (asked !== undefined) return asked;
+        const draft = await saveDraft(projectId, draftId === "" ? null : draftId, fields);
         await changed(projectId);
         return draft;
       },
@@ -79,7 +87,7 @@ export const DraftActions = () => {
       descriptor: {
         key: DRAFT_ACTIONS.toPlan,
         kind: ACTION_KINDS.write,
-        description: "Put one or several drafts into a plan as its items, in the order named. A plan that is not there is started. Starts no shift.",
+        description: "Put one or several drafts into a plan that waits, or with newPlan into a new one, as its items, in the order named. Starts no shift.",
         projectArgument: "projectId",
         arguments: NO_ARGUMENTS,
         jsonSchema: {
@@ -87,7 +95,8 @@ export const DraftActions = () => {
           properties: {
             projectId: PROJECT,
             drafts: { type: "array", items: { type: "string" }, description: "The drafts' ids, in order." },
-            plan: { type: "string", description: "The plan's name, or a new one." },
+            plan: { type: "string", description: "The plan's name." },
+            newPlan: NEW_PLAN_ARGUMENT,
           },
           required: ["projectId", "drafts", "plan"],
           additionalProperties: false,
@@ -95,8 +104,8 @@ export const DraftActions = () => {
       },
       run: async (args) => {
         const projectId = requiredTextArgument(args, "projectId");
-        const plan = requiredTextArgument(args, "plan");
         const taken = textListArgument(args.drafts, "drafts");
+        const plan = await planMeant(queryClient, projectId, requiredTextArgument(args, "plan"), args.newPlan);
         await draftsToPlan(projectId, taken, plan);
         await Promise.all([changed(projectId), queryClient.invalidateQueries({ queryKey: QUERY_KEYS.plans(projectId) })]);
         return { plan, drafts: taken };

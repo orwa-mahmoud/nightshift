@@ -22,6 +22,7 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_SESSION_LOADER` | The CLI flag that loads a plugin folder for one session, followed by the folder. A headless launch on a host with no Nightshift copy installed passes it with the launching copy's folder. Empty means the host has none, and such a launch is refused until the plugin is installed. |
 | `NS_HOST_MANIFEST_DIR` | The plugin's manifest folder for this host, which carries the version. |
 | `NS_HOST_TITLE` | The host's name as the owner reads it. |
+| `NS_HOST_SKILL_PREFIX` | What a person types before a Nightshift skill's name in this host, as its messages spell it. |
 | `NS_HOST_BIN` | The CLI `ns hosts` looks up on PATH. Empty means this host has no CLI to probe. |
 | `NS_HOST_VERSION_ARGS` | Arguments that print the CLI's version and exit. |
 | `NS_HOST_AUTH_ARGS` | Arguments that print whether the CLI is signed in and exit. Empty means the CLI cannot say, and `ns hosts` reports sign-in as unknown. |
@@ -35,12 +36,14 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_GUIDE_URL` | The host's own install and sign-in steps. |
 | `NS_HOST_PLUGIN_INSTALL`, `NS_HOST_PLUGIN_UPDATE` | The CLI's own arguments that install and update the plugin, each command separated by ` ; `, with `@SOURCE@` for the marketplace source and `@ID@` for the plugin's id. Empty means only the host's own app can. |
 | `NS_HOST_PLUGIN_INSTALL_STEPS`, `NS_HOST_PLUGIN_UPDATE_STEPS` | What Doctor tells a person to do where the host's CLI has no such command. |
+| `NS_HOST_OPEN_CONVERSATION` | How a person opens one of the host's conversations: its CLI's command first, then any link, separated by ` ; `, with `@ID@` for the conversation's id and `@WORKSPACE@` for the project's folder. The watchman names them in the shift log, `ns conversation` prints them for a conversation's short label, and a shared record holds that command in their place. Empty means the host has no way. |
 | `NS_HOST_CHAT_COMPACT` | How a conversation with the app is compacted when the person asks: `request` when the host's connector has a request for it, or the message the host reads as that request, such as a slash command. Empty means the host has no way to compact on request. |
 | `NS_HOST_CHAT_FORK` | How the host carries a conversation on from an earlier message: `turn` when its connector forks the conversation through an earlier turn. Empty means a new conversation is started and told what was said up to that point. |
 | `NS_HOST_CHAT_IMAGES` | The media types a conversation with the app takes as images, separated by spaces. Empty means it takes no image; one still goes by its path when the host reads paths. |
 | `NS_HOST_CHAT_IMAGE_BYTES` | The largest image the host takes, counted as the base64 text that carries it. A larger one goes by its path. Empty means the host states no limit. |
 | `NS_HOST_CHAT_IMAGE_BY` | How an image goes: `data` inside the message, or `path` for a host that reads the image from its path. A host whose protocol says, when a conversation opens, whether its prompts take images is held to that answer. |
 | `NS_HOST_CHAT_FILES` | How the agent reaches a file attached to a message: `path` when it reads files on the computer that runs the app. Empty means it cannot, and a file that cannot go as an image is refused with the reason. |
+| `NS_HOST_CHAT_SKILLS` | `1` when a conversation with the app loads the skills of the installed plugin. Empty means it does not, and its instructions name the folder of the installed copy's skills. |
 | `NS_HOST_CHAT_EFFORT` | How a conversation with the app takes an effort: `native` when the host's connector passes the level on its own, `model` when the level is part of the model id. Empty means a conversation has no separate effort. |
 | `NS_HOST_PROJECT_ENV` | Variables, in order, that name the project. Then the payload `cwd`, then the working directory. The first is the one a worker the runtime starts is given. |
 | `NS_HOST_SESSION_ENV` | Variables that name the conversation a command runs in. |
@@ -71,12 +74,17 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_CONTEXT`, `NS_HOST_CONTEXT_EVENTS` | The template that hands the model extra context, with `@EVENT@` for the event name, and the events that carry it. |
 | `NS_HOST_SILENT_EVENTS` | Space-separated events whose hook output this host ignores. The pulse for one of them returns once the payload is read and finishes with its streams closed. |
 | `NS_HOST_OWNER_END_REASONS`, `NS_HOST_END_REASON_DEFAULT` | Session-end reasons that are the owner's hand on the door (`*` for every reason), and the reason a payload without one reports. |
+| `NS_HOST_END_REASONS_WITHOUT_STOP` | Session-end reasons before which the host runs no stop hook: a shift with every item ticked is clocked out then. Left out where a stop hook always runs. |
 | `NS_HOST_VOUCHES_ANCESTRY` | `1` when the hook's process ancestry identifies the interactive conversation, so its pid and start time are recorded. |
+| `NS_HOST_SUBAGENTS` | `1` when a subagent of the Coordinator's own conversation can work an item, with `ns start-agent --subagent`. It promises a hook when a subagent stops, and a record of its own whose end the core can read. Left out where the host has neither. |
+| `NS_HOST_IN_STARTED`, `NS_HOST_IN_GOES_ON` | For a host with `NS_HOST_SUBAGENTS`: the paths in a post-tool payload to the id of a subagent the call started, and to whether it goes on working after the call. The Coordinator is then told how to put it on its item. |
 | `NS_HOST_USAGE_SOURCE` | `transcript` when token use is read from the transcript the payload names, `payload` when it rides on the payload itself. |
 | `NS_HOST_USAGE_OVERLAP` | What is already counted inside what in the host's token figures, said once in the receipts. |
 | `NS_HOST_SCOPE_ENV`, `NS_HOST_SCOPE_FROM_ARGS` | Where the session's launch scope is read: variables the host sets with it, or the ancestor process arguments when one of the listed variables is set. |
 | `NS_HOST_LAUNCH_SCOPES` | The recorded scopes a revival may name on the host's command line. |
 | `NS_HOST_UNRECORDED_SCOPE` | What Start says when the host records no launch scope at all, so inheriting one cannot work. |
+| `NS_HOST_SANDBOX_ENV`, `NS_HOST_SANDBOXED_WATCHMAN` | Variables set in a command the host's sandbox holds, and what Start says of a watchman started there, which cannot start the host's CLI again. The shift's next hook, which the host runs outside its sandbox, starts one there in its place. A command inside the sandbox says of a process it cannot see that it cannot be checked, not that it is gone. Left out where the host has no such sandbox. |
+| `NS_HOST_GIT_CLOSED` | What Start tells the person when the host's sandbox keeps the project's git folder from being written. Left out where the host has no such sandbox. |
 | `NS_HOST_SCHEDULE_AGENT` | The headless command a scheduled entry runs. Empty means the host has no scheduled entry. |
 | `NS_HOST_SCHEDULE_AGENT_FULL` | The scheduled entry's command with full access, for `schedule.codexAccess` `full`. Empty means the host has one access only. |
 | `NS_HOST_SCHEDULE_ACCESS_NOTE` | What `ns schedule` tells the owner of an entry that runs with the narrower access. `schedule.accessNote` in `rules.json` replaces it. |

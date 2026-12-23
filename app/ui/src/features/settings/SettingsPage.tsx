@@ -19,12 +19,13 @@ import { Button, FileButton, Group, Radio, SegmentedControl, Select, Stack, Text
 import { errorCodeOf } from "@shared/api/client";
 import { useClick } from "@shared/catalog/use-click";
 import { useRemoveBackground, useAskBefore, useSetBackground, useSettings } from "@shared/settings/use-settings";
-import { type ReactNode, useCallback, useState } from "react";
+import { memo, type ReactNode, Suspense, useCallback, useDeferredValue, useRef, useState } from "react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { InPageBar, PageHeading } from "@shared/ui/PageActions";
 import { SearchField } from "@shared/table/TableTools";
 import { useViewParam } from "@shared/hooks/use-view-param";
+import { SETTINGS_GROUP_PARAM } from "@shared/more-pages";
 import { Section } from "@shared/ui/Section";
 import { IconPhotoUp, IconRestore } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -36,12 +37,14 @@ import { TextScaleSlider } from "./TextScaleSlider";
 import { VoiceSection } from "./VoiceSection";
 import { ProjectSettings } from "./ProjectSettings";
 import { ReviewSection } from "./ReviewSection";
+import { ScheduleAgentSection } from "./ScheduleAgentSection";
 import { ContextSection } from "./ContextSection";
 import { AttachmentsSection } from "./AttachmentsSection";
 import { AskBeforeSection } from "./AskBeforeSection";
 import { ChatSection } from "./ChatSection";
 import { CharactersSection } from "./CharactersSection";
 import { ModelsSection } from "./ModelsSection";
+import { PersonSection } from "./PersonSection";
 import { ProfilesSection } from "./profiles/ProfilesSection";
 import { MoreSection } from "./MoreSection";
 import { TourSection } from "./TourSection";
@@ -80,6 +83,68 @@ const MutationError = ({ error }: Readonly<{ error: Error | null }>) => {
   return <StateView state={{ kind: "failed", message: t(`errors.${errorCodeOf(error)}`) }} />;
 };
 
+const isSearch = (search: string): boolean => search.trim() !== "";
+
+interface GroupsProps {
+  /** What each group holds. */
+  readonly parts: Readonly<Record<SettingsGroup, ReactNode>>;
+  /** Why the last change was not saved; null when it was. */
+  readonly problem: string | null;
+}
+
+/** The group on show, or whatever a search finds in all of them. */
+const FoundGroups = memo(function FoundGroups({ parts, problem, group, search }: GroupsProps & Readonly<{ group: SettingsGroup; search: string }>) {
+  const { t } = useTranslation(NAMESPACES.settings);
+  const searching = isSearch(search);
+  return (
+    <SettingSearch.Provider value={search}>
+      <div className={classes.groups} data-searching={searching}>
+        {Object.values(GROUPS).filter((each) => searching || each === group).map((each) => (
+          <section key={each} className={classes.group} aria-label={t(`groups.${each}.name`)} data-testid="settings-group" data-group={each}>
+            <div>
+              <Title order={2} size="h4">
+                {t(`groups.${each}.name`)}
+              </Title>
+              <Text size="sm">{t(`groups.${each}.about`)}</Text>
+            </div>
+            <Stack gap="lg">
+              {/* A group still waiting for its words leaves the field and the others on show. */}
+              <Suspense fallback={null}>{parts[each]}</Suspense>
+            </Stack>
+          </section>
+        ))}
+        {searching && (
+          <div className={classes.nothing}>
+            <StateView state={{ kind: "empty", message: t("search.none") }} />
+          </div>
+        )}
+        {problem !== null && (
+          <div className={classes.problem}>
+            <StateView state={{ kind: "failed", message: problem }} />
+          </div>
+        )}
+      </div>
+    </SettingSearch.Provider>
+  );
+});
+
+/** The search, the groups' menu and the groups. A letter shows as it is typed, and the groups follow once the computer has time for them. */
+const SearchedGroups = (groups: GroupsProps) => {
+  const { t } = useTranslation(NAMESPACES.settings);
+  const [group, show] = useViewParam<SettingsGroup>(SETTINGS_GROUP_PARAM, Object.values(GROUPS));
+  const [search, setSearch] = useState("");
+  const found = useDeferredValue(search);
+  return (
+    <>
+      <InPageBar slot="search">
+        <SearchField label={t("search.label")} value={search} onChange={setSearch} standing />
+      </InPageBar>
+      <GroupMenu current={isSearch(search) ? null : group} onChoose={(next) => { setSearch(""); show(next); }} />
+      <FoundGroups {...groups} group={group} search={found} />
+    </>
+  );
+};
+
 /** Each part saves itself the moment it changes; there is no page-wide save. */
 export const SettingsPage = () => {
   const { t } = useTranslation(NAMESPACES.settings);
@@ -91,11 +156,13 @@ export const SettingsPage = () => {
   const call = (key: string, args: Record<string, unknown>): void => { void run(key, args); };
   const setBackground = useSetBackground();
   const removeBackground = useRemoveBackground();
+  /** Clears the picked file, so the same one can be picked again after it could not be kept. */
+  const chooseAgain = useRef<() => void>(null);
+  const sendBackground = (file: File | null) => {
+    if (file !== null) setBackground.mutate(file, { onSettled: () => { chooseAgain.current?.(); } });
+  };
   const current = settings.data?.settings;
   const bodyPixels = useFontPixels();
-  const [group, show] = useViewParam<SettingsGroup>("section", Object.values(GROUPS));
-  const [search, setSearch] = useState("");
-  const searching = search.trim() !== "";
 
   /** One part of the look picked from its named choices. */
   const choiceRow = (action: string, field: ChoiceField, value: string, data: readonly { value: string; label: string }[]) => (
@@ -105,7 +172,7 @@ export const SettingsPage = () => {
   );
 
   /** What each group holds, once the settings are there to show. */
-  const parts: Readonly<Record<SettingsGroup, ReactNode>> | null = current === undefined || settings.data === undefined ? null : {
+  const parts: GroupsProps["parts"] | null = current === undefined || settings.data === undefined ? null : {
     [GROUPS.look]: (
       <>
         <Section title={t("theme.label")}>
@@ -157,12 +224,12 @@ export const SettingsPage = () => {
                 <Radio.Group aria-labelledby={labelId} value={current.background} onChange={(value) => { call("background.set", { background: value }); }}>
                   <Stack gap="sm">
                     <Radio value={BACKGROUND_CHOICES.shipped} label={t("background.shipped")} />
-                    <Radio value={BACKGROUND_CHOICES.own} label={t("background.own")} disabled={!settings.data.hasOwnBackground} />
+                    <Radio value={BACKGROUND_CHOICES.own} label={t("background.own")} description={settings.data.hasOwnBackground ? undefined : t("background.ownFirst")} disabled={!settings.data.hasOwnBackground} />
                     <Radio value={BACKGROUND_CHOICES.none} label={t("background.none")} />
                   </Stack>
                 </Radio.Group>
                 <Group gap="sm">
-                  <FileButton onChange={(file) => { if (file !== null) setBackground.mutate(file); }} accept={BACKGROUND_IMAGE_TYPES.join(",")}>
+                  <FileButton resetRef={chooseAgain} onChange={sendBackground} accept={BACKGROUND_IMAGE_TYPES.join(",")}>
                     {(props) => (
                       <Button {...props} variant="default" size="sm" leftSection={<IconPhotoUp size={16} />} loading={setBackground.isPending}>
                         {t("background.upload")}
@@ -228,6 +295,7 @@ export const SettingsPage = () => {
       <>
         <ProjectSettings />
         <ReviewSection commentKind={current.commentKind} />
+        <ScheduleAgentSection />
       </>
     ),
     [GROUPS.chat]: (
@@ -247,6 +315,7 @@ export const SettingsPage = () => {
     [GROUPS.voice]: <VoiceSection voice={current.voice} call={call} />,
     [GROUPS.app]: (
       <>
+        <PersonSection />
         <UpdatesSection />
         <TourSection />
         <MoreSection title={t("more.title")} pages={["delegations", "attestation"]} />
@@ -259,35 +328,7 @@ export const SettingsPage = () => {
       {parts !== null && (
         <div className={classes.layout}>
           <PageHeading name={t("title")} />
-          <InPageBar slot="search">
-            <SearchField label={t("search.label")} value={search} onChange={setSearch} standing />
-          </InPageBar>
-          <GroupMenu current={searching ? null : group} onChoose={(next) => { setSearch(""); show(next); }} />
-          <SettingSearch.Provider value={search}>
-            <div className={classes.groups} data-searching={searching}>
-              {Object.values(GROUPS).filter((each) => searching || each === group).map((each) => (
-                <section key={each} className={classes.group} aria-label={t(`groups.${each}.name`)} data-testid="settings-group" data-group={each}>
-                  <div>
-                    <Title order={2} size="h4">
-                      {t(`groups.${each}.name`)}
-                    </Title>
-                    <Text size="sm">{t(`groups.${each}.about`)}</Text>
-                  </div>
-                  <Stack gap="lg">{parts[each]}</Stack>
-                </section>
-              ))}
-              {searching && (
-                <div className={classes.nothing}>
-                  <StateView state={{ kind: "empty", message: t("search.none") }} />
-                </div>
-              )}
-              {callProblem !== null && (
-                <div className={classes.problem}>
-                  <StateView state={{ kind: "failed", message: callProblem }} />
-                </div>
-              )}
-            </div>
-          </SettingSearch.Provider>
+          <SearchedGroups parts={parts} problem={callProblem} />
         </div>
       )}
     </QueryState>
