@@ -412,6 +412,8 @@ const PAUSES: &str = nightshift_domain::layout::PAUSES_FILE;
 const RESUMES: &str = nightshift_domain::layout::RESUMES_FILE;
 /// The marker of a pause nothing has worked since.
 pub(crate) const PAUSE_OPEN: &str = "pause-open";
+/// Why nobody worked while a session was gone, until another took its place.
+pub const SESSION_GONE: &str = "the session ended and the shift was revived";
 
 fn is_link(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
@@ -428,6 +430,12 @@ fn digits(value: &str) -> Option<i64> {
 
 fn append(path: &Path, line: &str) -> io::Result<()> {
     crate::write::append(path, &format!("{line}\n"))
+}
+
+/// Whether the last pause recorded still stands: nothing has worked since.
+#[must_use]
+pub fn pause_stands(site: &Site) -> bool {
+    dir(site).is_some_and(|d| d.join(PAUSE_OPEN).is_file())
 }
 
 /// Record a gap that was not work, starting at `at` or now. A shift that is itself paused has no

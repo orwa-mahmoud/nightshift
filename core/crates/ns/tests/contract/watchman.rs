@@ -267,6 +267,23 @@ fn a_rule_changed_while_the_watch_runs_holds_from_its_next_look() {
 }
 
 #[test]
+fn the_time_a_dead_session_lay_there_is_not_work() {
+    let f = Fixture::new("watch-gap");
+    site(&f, "claude", OPEN);
+    let last = nightshift_infra::clock::epoch_now() - 3_600;
+    f.file(".shift-pulse", &format!("{last} - - 0 -\n"));
+    // Two rounds fail to bring it back: the gap is one, from its last tool call on.
+    let args = ["--agent", "bash <project>/fail.sh", "--max-wakes", "2"];
+    let (_, err, _) = native_watchman(&f, &call("claude", &args));
+    let pauses = read(&f, "usage/pauses.tsv");
+    let gone = format!(
+        "{}\tthe session ended and the shift was revived\n",
+        last + 1
+    );
+    assert_eq!(pauses, gone, "{err}");
+}
+
+#[test]
 fn an_outage_takes_two_lines_and_its_tries_come_further_apart_until_the_shift_moves() {
     let f = Fixture::new("watch-outage");
     site(&f, "claude", "## Items\n- [ ] **1.**\n- [ ] **2.**\n");

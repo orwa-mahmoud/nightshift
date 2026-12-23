@@ -290,6 +290,35 @@ pub(super) fn after_failed_rung(
     Ok(!w.recovery_refused)
 }
 
+/// Record that the session is gone, from its last sign of work on: a watchman finds that out only
+/// at its next look, and nobody worked in between. A session that left no sign is gone from now on,
+/// and a round that tries again adds nothing.
+fn interrupted(w: &Watch, pace: &mut Pace, writer: &str, verdict: &str) {
+    let last = nightshift_infra::turn::last_work(&w.site).max(pace.seen_running);
+    let since = last.map_or_else(
+        || Ok(nightshift_infra::clock::epoch_now()),
+        |last| nightshift_infra::shift_history::session_gone(&w.site, last),
+    );
+    let since = since.unwrap_or_else(|e| {
+        eprintln!("nightshift: the pause was not recorded: {e}");
+        nightshift_infra::clock::epoch_now()
+    });
+    if pace.gone_since.replace(since) == Some(since) {
+        return;
+    }
+    nightshift_infra::events::record_at(
+        &w.site,
+        writer,
+        nightshift_infra::events::note(
+            nightshift_domain::events::Kind::Interrupted,
+            "",
+            "",
+            &format!("the watchman found the session {verdict}"),
+        ),
+        since,
+    );
+}
+
 pub(super) fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verdict: &str) -> Wake {
     if idle::revival_blocked(&w.site) {
         w.note("idle-stuck", "");
@@ -306,16 +335,7 @@ pub(super) fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verd
     let sid = w.session();
     let writer = nightshift_infra::events::writer(&format!("watchman-{}", w.host));
     if !matches!(verdict, "limited" | "idle") {
-        nightshift_infra::events::record(
-            &w.site,
-            &writer,
-            nightshift_infra::events::note(
-                nightshift_domain::events::Kind::Interrupted,
-                "",
-                "",
-                &format!("the watchman found the session {verdict}"),
-            ),
-        );
+        interrupted(w, pace, &writer, verdict);
     }
     nightshift_infra::events::record(
         &w.site,

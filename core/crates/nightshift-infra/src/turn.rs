@@ -73,6 +73,14 @@ fn last_sign(site: &Site) -> i64 {
     pulse_epoch(site).or_else(taken).unwrap_or(0)
 }
 
+/// When the shift's session last showed it was at work: its last tool call, or what it wrote in its
+/// transcript since. `None` when it left no sign.
+#[must_use]
+pub fn last_work(site: &Site) -> Option<i64> {
+    let written = transcript(site, &session_line(site, 1)).and_then(|t| seconds(&t));
+    pulse_epoch(site).max(written)
+}
+
 /// Where the transcript of `session` is: the conversation record says, or, once a stop-work order
 /// dropped it, what its tool calls left on record.
 #[must_use]

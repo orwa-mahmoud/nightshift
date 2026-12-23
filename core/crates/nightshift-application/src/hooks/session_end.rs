@@ -99,7 +99,7 @@ pub fn run(hook: &Hook) -> u8 {
     }
     // The session is over while the shift is not: what passes until something works again is a
     // gap nobody spent, recorded so the duration line can list it.
-    if let Err(e) = usage::pause(&site, "the session ended and the shift was revived", None) {
+    if let Err(e) = usage::pause(&site, usage::SESSION_GONE, None) {
         eprintln!("nightshift: the pause was not recorded: {e}");
     }
     0

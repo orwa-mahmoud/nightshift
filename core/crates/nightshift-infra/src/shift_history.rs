@@ -100,10 +100,7 @@ fn why(site: &Site) -> (PauseWhy, String) {
 
 /// The last pause recorded, when nothing has worked since it.
 fn open_pause(site: &Site) -> Option<PauseWhy> {
-    let dir = usage::dir(site)?;
-    if !dir.join(usage::PAUSE_OPEN).is_file() {
-        return None;
-    }
+    let dir = usage::dir(site).filter(|_| usage::pause_stands(site))?;
     let text = fs::read_to_string(dir.join(PAUSES_FILE)).ok()?;
     PauseWhy::parse(text.lines().last()?.split('\t').nth(1)?)
 }
@@ -157,21 +154,41 @@ pub fn pause(site: &Site, why: PauseWhy, said: &str, at: i64) -> io::Result<bool
 /// How long after work was last seen the records of that same work may still be written, in seconds.
 const SETTLES: i64 = 60;
 
+/// The first moment after the work that ended at `from` was written down: a pause that began earlier
+/// would end with those records.
+fn settled(site: &Site, from: i64) -> i64 {
+    usage::recorded_moments(site)
+        .filter(|at| (from..from + SETTLES).contains(at))
+        .max()
+        .unwrap_or(from)
+        + 1
+}
+
+/// The session on the shift is gone, and the last sign of its work was at `last`: what passes until
+/// something works again is a pause in the shift's readings. One that stands already, from a turn
+/// that failed or a session that said it ended, is that gap. Gives when it began.
+///
+/// # Errors
+/// The pause could not be recorded.
+pub fn session_gone(site: &Site, last: i64) -> io::Result<i64> {
+    if let Some(at) = usage::last_pause(site).filter(|_| usage::pause_stands(site)) {
+        return Ok(at);
+    }
+    let from = settled(site, last);
+    usage::pause(site, usage::SESSION_GONE, Some(from))?;
+    Ok(from)
+}
+
 /// Nothing worked on the shift from `from` to `to`, and it is at work again: the gap is a pause in
 /// its history and its readings. One that falls inside a pause or a usage limit adds nothing.
 ///
 /// # Errors
 /// The pause could not be recorded.
 pub fn quiet(site: &Site, from: i64, to: i64) -> io::Result<()> {
-    if usage::dir(site).is_none_or(|d| d.join(usage::PAUSE_OPEN).is_file()) {
+    if usage::dir(site).is_none() || usage::pause_stands(site) {
         return Ok(());
     }
-    // The pause begins once the last work is written down, or it would end with those records.
-    let from = usage::recorded_moments(site)
-        .filter(|at| (from..from + SETTLES).contains(at))
-        .max()
-        .unwrap_or(from)
-        + 1;
+    let from = settled(site, from);
     if from >= to {
         return Ok(());
     }
@@ -201,7 +218,7 @@ pub fn pause_at_end(site: &Site, at: i64) {
 /// # Errors
 /// The resume could not be recorded.
 pub fn worked(site: &Site) -> io::Result<()> {
-    if !usage::dir(site).is_some_and(|d| d.join(usage::PAUSE_OPEN).is_file()) {
+    if !usage::pause_stands(site) {
         return Ok(());
     }
     let resumed = is_open(site);

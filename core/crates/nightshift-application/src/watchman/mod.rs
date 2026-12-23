@@ -489,6 +489,10 @@ struct Pace {
     clock_wait_said: bool,
     /// When the round of tries under way began.
     round_from: i64,
+    /// When the session was last seen running without a word, as a long command leaves it.
+    seen_running: Option<i64>,
+    /// Since when the session last found gone was gone.
+    gone_since: Option<i64>,
     outage: Option<Trying>,
 }
 
@@ -683,6 +687,8 @@ fn watch_loop(w: &mut Watch, h: &mut dyn WatchHost) -> u8 {
         wait_min: w.interval_min,
         clock_wait_said: false,
         round_from: 0,
+        seen_running: None,
+        gone_since: None,
         outage: None,
     };
     let mut immediate = std::env::var("NIGHTSHIFT_WATCH_IMMEDIATE").as_deref() == Ok("1");
@@ -1036,13 +1042,16 @@ fn stand_by(w: &Watch, pace: &mut Pace, verdict: &str, detail: String) -> Wake {
             "esc".clone_into(&mut pace.standby_prev);
             pace.down_notified = false;
         }
-        "silent" => pace.standby(
-            w,
-            "silent",
-            "silent-standby",
-            "the shift session is alive with a quiet transcript — long silent work; standing by",
-            "",
-        ),
+        "silent" => {
+            pace.seen_running = Some(nightshift_infra::clock::epoch_now());
+            pace.standby(
+                w,
+                "silent",
+                "silent-standby",
+                "the shift session is alive with a quiet transcript — long silent work; standing by",
+                "",
+            );
+        }
         "tabs" => pace.standby(
             w,
             "tabs",
