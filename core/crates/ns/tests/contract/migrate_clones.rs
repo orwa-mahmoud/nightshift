@@ -569,6 +569,7 @@ fn a_clone_with_private_files_still_to_move_is_told_so() {
 }
 
 /// A project of one person in the folder `at`, its live list written when it was in `written`.
+#[cfg(unix)]
 fn alone(at: &Path, written: &Path) -> Clone {
     fs::create_dir_all(at).expect("the folder is made");
     let c = Clone::at(at.to_path_buf(), at.to_path_buf());

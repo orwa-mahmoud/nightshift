@@ -4,8 +4,8 @@
 
 use std::path::Path;
 
-use crate::character::Person;
-use crate::support::{compare_writes, Fixture};
+use crate::persons_app::Person;
+use crate::support::{compare_writes, native, Fixture};
 
 fn rules() -> String {
     let template = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -132,15 +132,10 @@ fn an_items_lines_read_and_set_as_the_shell_does() {
 }
 
 /// What `ns <verb>` says on the project, and its exit status.
-fn ns(f: &Fixture, verb: &str, rest: &[&str]) -> (String, Option<i32>) {
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_ns"))
-        .arg(verb)
-        .args(args(&f.project, rest))
-        .env("HOME", &f.project)
-        .output()
-        .expect("ns runs");
-    let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
-    (text(&out.stdout) + &text(&out.stderr), out.status.code())
+fn ns(f: &Fixture, verb: &str, rest: &[&str]) -> (String, i32) {
+    let project = f.project.display().to_string();
+    let (out, err, code) = native(f, verb, &[&["--project", &project], rest].concat());
+    (out + &err, code)
 }
 
 /// An agent the project adds takes the place of a Builder and a Reviewer as a host does. It cannot
@@ -159,7 +154,7 @@ fn an_agent_the_project_adds_is_a_default_for_the_roles_it_can_take() {
     };
     for role in ["builder", "reviewer"] {
         let (said, code) = set(role, ["--host", "echoer"]);
-        assert_eq!(code, Some(0), "{said}");
+        assert_eq!(code, 0, "{said}");
         assert!(said.contains(&format!("role {role} host echoer")), "{said}");
     }
     let (read, _) = ns(&f, "agents", &[]);
@@ -177,12 +172,12 @@ fn an_agent_the_project_adds_is_a_default_for_the_roles_it_can_take() {
         ("builder", ["--model", "opus"], "takes no model or effort"),
     ] {
         let (said, code) = set(role, rest);
-        assert_eq!(code, Some(2), "{said}");
+        assert_eq!(code, 2, "{said}");
         assert!(said.contains(why), "{said}");
     }
     assert_eq!(ns(&f, "agents", &[]).0, read);
     let (said, code) = ns(&f, "start-shift", &["--plan", "later", "--host", "echoer"]);
-    assert_eq!(code, Some(2), "{said}");
+    assert_eq!(code, 2, "{said}");
     assert!(said.contains("echoer is an agent of your own"), "{said}");
 }
 
@@ -190,7 +185,7 @@ fn an_agent_the_project_adds_is_a_default_for_the_roles_it_can_take() {
 fn a_word_at_fault_in_a_plans_agents_is_named_and_nothing_is_written() {
     let f = Fixture::new("agents-misnamed");
     site(&f);
-    Person::at(&f.project);
+    Person::of(&f);
     let run = |verb: &str, rest: &[&str]| ns(&f, verb, rest);
     let file = f.project.join(".nightshift/plans/later/punch-list.md");
     let held = std::fs::read_to_string(&file).expect("the plan");
@@ -201,7 +196,7 @@ fn a_word_at_fault_in_a_plans_agents_is_named_and_nothing_is_written() {
         &["--plan", "later", "--builders", "2 × claude modle opus"],
     ] {
         let (said, code) = run("agents", rest);
-        assert_eq!(code, Some(2), "{said}");
+        assert_eq!(code, 2, "{said}");
     }
     assert!(run("agents", &["--plan", "later", "--builder", "vim"])
         .0
@@ -209,7 +204,7 @@ fn a_word_at_fault_in_a_plans_agents_is_named_and_nothing_is_written() {
     let zed = ["--plan", "later", "--builder", "codex as \"Zed\" (z9z9)"];
     let (said, code) = run("agents", &zed);
     assert!(
-        code == Some(2) && said.contains("there is no character named z9z9; characters: "),
+        code == 2 && said.contains("there is no character named z9z9; characters: "),
         "{said}"
     );
     assert!(said.contains("k3x9 (Ada)"), "{said}");
@@ -220,7 +215,7 @@ fn a_word_at_fault_in_a_plans_agents_is_named_and_nothing_is_written() {
 fn a_plans_agents_characters_and_competition_are_set_read_back_and_cleared() {
     let f = Fixture::new("agents-characters");
     site(&f);
-    Person::at(&f.project);
+    Person::of(&f);
     let run = |verb: &str, rest: &[&str]| ns(&f, verb, rest);
     let file = f.project.join(".nightshift/plans/later/punch-list.md");
     let before = std::fs::read_to_string(&file).expect("the plan");
@@ -239,7 +234,7 @@ fn a_plans_agents_characters_and_competition_are_set_read_back_and_cleared() {
             same,
         ],
     );
-    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(code, 0, "{said}");
     let (read, _) = run("agents", &["--plan", "later"]);
     assert_eq!(read, format!("coordinator {ada}\nbuilders at most 2 at once: 1 × codex as no character\nbuilder \nreview {same}\nfallback \n"));
     let (said, code) = run(
@@ -260,7 +255,7 @@ fn a_plans_agents_characters_and_competition_are_set_read_back_and_cleared() {
             "majority",
         ],
     );
-    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(code, 0, "{said}");
     let (read, _) = run(
         "competition",
         &["show", "--plan", "later", "--item", "aa11"],
@@ -291,7 +286,7 @@ fn a_plans_agents_characters_and_competition_are_set_read_back_and_cleared() {
             "",
         ],
     );
-    assert_eq!(code, Some(0));
+    assert_eq!(code, 0);
     assert_eq!(
         std::fs::read_to_string(&file)
             .expect("the plan")

@@ -74,6 +74,7 @@ mod pages;
 mod path;
 mod paused_shift;
 mod person;
+mod persons_app;
 mod plan_item;
 mod plan_new;
 mod plan_room;
@@ -121,6 +122,8 @@ mod shift_estimate;
 mod shift_page;
 mod shift_policy;
 mod shift_records;
+mod shift_titles;
+#[cfg(unix)]
 mod start_again;
 mod start_agent;
 mod start_preflight;

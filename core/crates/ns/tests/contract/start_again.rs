@@ -325,7 +325,6 @@ fn one_works_it(p: &Project, before: usize, said: &[(String, i32)]) {
     assert_eq!(others, said.len() - 1, "{said:#?}");
 }
 
-#[cfg(unix)]
 #[test]
 fn starts_at_the_same_instant_leave_one_agent_and_say_who_it_is() {
     let p = Project::new("again-race");
@@ -345,7 +344,6 @@ fn starts_at_the_same_instant_leave_one_agent_and_say_who_it_is() {
     p.end_workers();
 }
 
-#[cfg(unix)]
 #[test]
 fn a_worker_that_ended_its_turn_is_gone_before_another_starts() {
     let p = Project::new("again-leaving");
@@ -377,7 +375,6 @@ fn a_worker_that_ended_its_turn_is_gone_before_another_starts() {
     p.end_workers();
 }
 
-#[cfg(unix)]
 #[test]
 fn a_shift_worked_in_a_conversation_is_neither_joined_nor_taken() {
     let p = Project::new("again-conversation");
@@ -412,7 +409,6 @@ fn a_shift_worked_in_a_conversation_is_neither_joined_nor_taken() {
 
 /// A host whose process no hook records, as Codex is, ends in the middle of a tool call: nothing
 /// ever says that the call ended.
-#[cfg(unix)]
 #[test]
 fn a_conversation_that_died_in_a_tool_call_leaves_its_shift() {
     let p = Project::new("again-crashed");
@@ -470,7 +466,6 @@ fn a_conversation_that_died_in_a_tool_call_leaves_its_shift() {
 const INTERRUPTED: &str = r#"{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}"#;
 const CALLS: &str = r#"{"type":"assistant","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","name":"Bash"}]}}"#;
 
-#[cfg(unix)]
 #[test]
 fn an_open_conversation_keeps_its_shift_while_its_turn_goes_on() {
     let p = Project::new("again-in-turn");
@@ -503,7 +498,6 @@ fn an_open_conversation_keeps_its_shift_while_its_turn_goes_on() {
     p.end_workers();
 }
 
-#[cfg(unix)]
 #[test]
 fn an_open_conversation_with_no_turn_gives_up_a_stopped_shift() {
     for (name, last, more) in [
@@ -530,7 +524,6 @@ fn an_open_conversation_with_no_turn_gives_up_a_stopped_shift() {
     }
 }
 
-#[cfg(unix)]
 #[test]
 fn a_conversation_that_was_closed_does_not_keep_its_shift() {
     let p = Project::new("again-closed");
@@ -547,7 +540,6 @@ fn a_conversation_that_was_closed_does_not_keep_its_shift() {
     p.end_workers();
 }
 
-#[cfg(unix)]
 #[test]
 fn a_start_lock_whose_process_id_another_program_has_does_not_block_the_shift() {
     let p = Project::new("again-lock");
@@ -561,7 +553,6 @@ fn a_start_lock_whose_process_id_another_program_has_does_not_block_the_shift() 
     p.end_workers();
 }
 
-#[cfg(unix)]
 #[test]
 fn a_start_beside_a_running_worker_says_what_it_did_not_apply() {
     let p = Project::new("again-options");
@@ -597,7 +588,6 @@ fn a_start_beside_a_running_worker_says_what_it_did_not_apply() {
     p.end_workers();
 }
 
-#[cfg(unix)]
 #[test]
 fn a_stopped_shift_goes_on_with_the_model_it_was_worked_on() {
     let p = Project::new("again-model");
@@ -620,7 +610,6 @@ fn a_stopped_shift_goes_on_with_the_model_it_was_worked_on() {
     p.end_workers();
 }
 
-#[cfg(unix)]
 #[test]
 fn a_conversation_that_starts_as_a_worker_is_launched_leaves_the_shift_to_it() {
     let p = Project::new("again-late-bind");
@@ -645,7 +634,6 @@ fn a_conversation_that_starts_as_a_worker_is_launched_leaves_the_shift_to_it() {
     p.end_workers();
 }
 
-#[cfg(unix)]
 #[test]
 fn a_shift_whose_worktree_is_gone_goes_on_from_its_own_commits_or_not_at_all() {
     let p = Project::new("again-worktree");
@@ -697,7 +685,6 @@ fn a_shift_whose_worktree_is_gone_goes_on_from_its_own_commits_or_not_at_all() {
     goes_on("its branch is back");
 }
 
-#[cfg(unix)]
 #[test]
 fn a_passed_deadline_is_said_and_never_keeps_a_shift_or_comes_back() {
     let p = Project::new("again-deadline");
@@ -749,7 +736,6 @@ fn a_passed_deadline_is_said_and_never_keeps_a_shift_or_comes_back() {
     assert!(code == 1 && said.contains("a time still to come"), "{said}");
 }
 
-#[cfg(unix)]
 #[test]
 fn a_shift_stopped_with_every_item_done_is_not_started_again() {
     let p = Project::new("again-done");
@@ -781,55 +767,4 @@ fn a_shift_stopped_with_every_item_done_is_not_started_again() {
         !p.0.project.join(".nightshift/shifts/night-work").exists(),
         "{said}"
     );
-}
-
-#[test]
-fn a_shift_goes_on_under_a_title_of_any_script() {
-    let p = Project::new("again-script");
-    let title = "Исправить вход";
-    let list = PLAN.replace("Night Work", title);
-    p.0.file("plans/waiting/punch-list.md", &list);
-    // One an earlier release named by its date, for it could name no folder after the title.
-    p.0.file(
-        "shifts/2026-11-18/punch-list.md",
-        &list.replace(title, "登录"),
-    );
-    let (said, code) = p.ns(&["start-shift", "--plan", title, "--host", "claude"], None);
-    assert_eq!(code, 0, "{said}");
-    for shift in ["исправить-вход", "2026-11-18"] {
-        let (said, code) = p.ns(&["start-shift", "--shift", shift, "--host", "claude"], None);
-        assert_eq!(code, 0, "{shift}: {said}");
-    }
-}
-
-#[test]
-fn a_plan_is_started_by_its_own_name_and_never_in_place_of_another() {
-    let p = Project::new("again-named");
-    let list = |title: &str| PLAN.replace("Night Work", title);
-    for (folder, title) in [("c", "C#"), ("c-2", "C++"), ("old", "Old")] {
-        p.0.file(&format!("plans/{folder}/punch-list.md"), &list(title));
-    }
-    let start = |by: &str, name: &str| p.ns(&["start-shift", by, name, "--host", "claude"], None);
-    let starts = |by: &str, name: &str, shift: &str| {
-        let (said, code) = start(by, name);
-        assert_eq!(code, 0, "{name}: {said}");
-        assert!(
-            said.contains(&format!("ok shift {shift}\n")),
-            "{name}: {said}"
-        );
-    };
-    // The second Start of a plan goes on with its shift, by its folder and by its title.
-    for name in ["c", "c", "C#"] {
-        starts("--plan", name, "c");
-    }
-    assert!(p.0.project.join(".nightshift/plans/c-2").is_dir());
-    for name in ["c-2", "c-2", "C++"] {
-        starts("--plan", name, "c-shift-2");
-    }
-    starts("--plan", "c", "c");
-    // What named a plan by the folder it had, as a schedule does, still starts it.
-    let (said, code) = p.ns(&["plan", "rename", "old", "--to", "Café"], None);
-    assert_eq!(code, 0, "{said}");
-    starts("--plan", "old", "café");
-    starts("--shift", "cafe\u{301}", "café");
 }

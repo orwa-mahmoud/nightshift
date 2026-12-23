@@ -1,6 +1,8 @@
 //! An agent whose process is gone is told as gone to whoever reads the run, before anyone logs it.
 
-use nightshift_infra::agents::{dropped_out, gone_unsaid, of, surely_ended, worker_result};
+use nightshift_infra::agents::{dropped_out, gone_unsaid, of};
+#[cfg(unix)]
+use nightshift_infra::agents::{surely_ended, worker_result};
 use nightshift_infra::site::Site;
 
 use crate::support::{agent_at_work, Fixture};

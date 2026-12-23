@@ -3,14 +3,13 @@
 //! with what it took when the person's own change under it.
 
 use std::fs;
-use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use nightshift_infra::app_store::AppStore;
 use serde_json::json;
 
 use crate::agents_gone::stand_in;
 use crate::competition::{ns_with, shift};
+use crate::persons_app::{skill, Person};
 use crate::support::Fixture;
 
 /// Ada has `pdf` switched on and `charts` off; Bo has no skill. `lib` is a library of one skill.
@@ -42,58 +41,6 @@ ps -A -ww -o args= | grep -F "$CLAUDE_PROJECT_DIR" > "$HOME/shown.$NIGHTSHIFT_SH
 echo work >> made.txt
 sleep 3
 "#;
-
-fn skill(folder: &Path, key: &str, body: &str) {
-    fs::create_dir_all(folder.join("refs")).expect("a folder");
-    fs::write(
-        folder.join("SKILL.md"),
-        format!("---\nname: {key}\ndescription: What {key} is for.\n---\n{body}\n"),
-    )
-    .expect("a skill");
-    fs::write(folder.join("refs/more.md"), format!("more of {key}\n")).expect("a file of it");
-}
-
-pub struct Person {
-    app: PathBuf,
-}
-
-impl Person {
-    fn of(f: &Fixture) -> Self {
-        Self::at(&f.project.join(".home"))
-    }
-
-    /// The person whose home is `home`, with the characters Mo, Ada and Bo.
-    pub fn at(home: &Path) -> Self {
-        let app = home.join(".config/nightshift/app");
-        fs::create_dir_all(&app).expect("the app folder");
-        let person = Self { app };
-        person.character("m0m0", "Mo", "Mo keeps the plan in view.", &json!([]));
-        person.character(
-            "k3x9",
-            "Ada",
-            "Ada doubts every number.",
-            &json!([
-                { "source": "personal", "key": "pdf", "enabled": true },
-                { "source": "personal", "key": "charts", "enabled": false },
-            ]),
-        );
-        person.character("b2b2", "Bo", "Bo writes short sentences.", &json!([]));
-        skill(&person.app.join("skills/pdf"), "pdf", "PDF BODY");
-        skill(&person.app.join("skills/charts"), "charts", "CHARTS BODY");
-        person
-    }
-
-    fn character(&self, id: &str, name: &str, words: &str, skills: &serde_json::Value) {
-        let record = json!({
-            "id": id, "createdAt": "2026-12-13T08:00:00.000Z", "name": name,
-            "instructions": words, "skills": skills,
-            "preferredSeats": [{ "host": "codex", "model": "codex-only" }],
-        });
-        AppStore::open(&self.app)
-            .and_then(|s| s.put_character(id, &record.to_string()))
-            .expect("the character is kept");
-    }
-}
 
 /// The shift `night` with `LIST`, its person's characters, and a stand-in `claude`.
 fn night(name: &str) -> (Fixture, Person) {

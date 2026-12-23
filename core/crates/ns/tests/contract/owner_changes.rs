@@ -3,7 +3,9 @@
 //! and what is refused when no owner asked.
 
 use std::fs;
-use std::process::{Command, Stdio};
+use std::process::Command;
+#[cfg(unix)]
+use std::process::Stdio;
 
 use nightshift_infra::clock::epoch_now;
 use nightshift_infra::site::Site;

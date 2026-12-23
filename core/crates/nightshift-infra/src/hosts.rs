@@ -937,8 +937,6 @@ pub fn env_host() -> String {
 mod tests {
     use super::listed_models;
 
-    /// A CLI that renews its sign-in after it has answered must not be cut off before it is saved.
-    #[cfg(unix)]
     #[test]
     fn a_folder_a_program_does_not_trust_names_the_flag_that_trusts_it() {
         let said = "\u{26a0} Workspace Trust Required Cursor Agent can execute code";
@@ -950,6 +948,8 @@ mod tests {
         assert_eq!(super::trust_asked("codex", said), None);
     }
 
+    /// A CLI that renews its sign-in after it has answered must not be cut off before it is saved.
+    #[cfg(unix)]
     #[test]
     fn a_cli_finishes_what_it_is_doing_once_it_has_answered() {
         use std::os::unix::fs::PermissionsExt as _;
