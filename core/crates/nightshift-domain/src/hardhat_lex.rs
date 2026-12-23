@@ -174,7 +174,7 @@ impl Verb<'_> {
             let mut rest = rest.chars();
             match rest.next() {
                 // What follows in the word is the ending of the copy it keeps.
-                Some('i') => self.inplace = true,
+                Some('i' | 'I') => self.inplace = true,
                 Some('e' | 'f') => self.sed_script(rest.as_str()),
                 _ => {}
             }
@@ -665,6 +665,7 @@ mod tests {
         assert_eq!(targets("rm -f a b"), ["a", "b"]);
         assert_eq!(targets("cp -t dest src"), ["dest", "src"]);
         assert_eq!(targets("sed -i 's/a/b/' f.txt"), ["f.txt"]);
+        assert_eq!(targets("sed -I '' 's/a/b/' f.txt"), ["f.txt"]);
         assert_eq!(targets("sed 's/a/b/' f.txt"), Vec::<String>::new());
         assert_eq!(targets("bash -c 'rm x'"), ["x"]);
         assert_eq!(targets("echo $(touch y)"), ["y", "echo"]);
