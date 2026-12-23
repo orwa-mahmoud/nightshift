@@ -10,7 +10,7 @@ import { ASK_OWNER_SHIFT, PLAN_LACKS, PLAN_PLACES } from "../contracts/plans.js"
 import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, PlanAgentsResponse, AgentDefaults, AgentDefaultsResponse, RuleSettingsResponse, TemplatesResponse, WorktreeSettings } from "../contracts/plans.js";
 import type { ShiftsResponse } from "../contracts/shifts.js";
 import { SKILL_PATHS } from "../contracts/skills.js";
-import { fakeAgentPath, nsCommand, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { fakeAgentPath, nsCommand, personEnv, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const run = promisify(execFile);
 const repo = fileURLToPath(new URL("../..", import.meta.url));
@@ -102,7 +102,7 @@ describe("plans and decisions", () => {
   let person: Record<string, string>;
 
   const ns = (verb: string, folder: string, args: readonly string[]) => {
-    const env = { ...process.env, ...person };
+    const env = { ...process.env, ...personEnv(person) };
     delete env.NIGHTSHIFT_WORKSPACE;
     delete env.NIGHTSHIFT_SHIFT;
     return run(...nsCommand([verb, "--project", folder, ...args]), { cwd: folder, env });

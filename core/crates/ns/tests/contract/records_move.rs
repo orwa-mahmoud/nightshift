@@ -425,7 +425,7 @@ fn doctor_names_a_move_whose_last_step_is_missing_until_it_is_finished() {
     app.done(&["records-folder", "move", "notes", "--apply"]);
     assert!(!b.ns("app", &["doctor"]).0.contains(half_done));
     let order = fs::read_to_string(b.path("app/notes/staging/work-orders.md"));
-    assert!(order.is_ok_and(|text| text.contains(&place("app/notes/plans/first"))));
+    assert!(order.is_ok_and(|text| spelled(&text).contains(&b.shown("app/notes/plans/first"))));
 }
 
 #[test]

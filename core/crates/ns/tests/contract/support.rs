@@ -60,6 +60,13 @@ pub fn spelled(text: &str) -> String {
     DRIVE_PATH
         .replace_all(text, |c: &regex::Captures<'_>| {
             let found = c.get(0).expect("a match");
+            // The last letter of a word is no drive, unless it ends an escape such as `\n`.
+            let before = &text[..found.start()];
+            if before.ends_with(|c: char| c.is_ascii_alphanumeric())
+                && ![r"\n", r"\r", r"\t"].iter().any(|e| before.ends_with(e))
+            {
+                return found.as_str().to_owned();
+            }
             // The backslash of an escaped quote right after the path is not the path's.
             let quoted = text[found.end()..].starts_with('"')
                 && found
