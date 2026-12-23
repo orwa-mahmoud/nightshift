@@ -52,7 +52,7 @@
     "exportHistory": "Export the history",
     "restoreHistory": "Restore history",
     "organizeHistory": "Organize the history",
-    "changeHistoryRules": "Change what history cleanup keeps",
+    "changeHistoryRules": "Change what history clean-up keeps",
     "resetHistoryRules": "Use the built-in history rules again",
     "compareHistoryRules": "Note that the history rules were compared",
     "changeExtraHistoryRules": "Change your extra history rules",

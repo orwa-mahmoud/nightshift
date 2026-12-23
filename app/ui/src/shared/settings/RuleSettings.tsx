@@ -119,16 +119,19 @@ interface ListProps extends Omit<PlaceProps, "tree" | "ended"> {
   readonly onlyDiffering: boolean;
 }
 
+/** `text` as the search compares it: a word is found with its hyphen or without it. */
+const folded = (text: string): string => text.toLocaleLowerCase().replace(/(?<=\p{L})-(?=\p{L})/gu, "");
+
 const SettingsList = memo(function SettingsList({ settings, search, onlyDiffering, ...where }: ListProps) {
   const { t } = useTranslation(NAMESPACES.plans);
   const { words: wordsOf } = useRuleWords();
   const tree = useMemo(() => settingsTree(settings.settings.filter((setting) => !isUnusedOlderName(setting))), [settings]);
   const at = { ...where, tree, ended: settings.ended };
-  const words = search.trim().toLocaleLowerCase();
+  const words = folded(search.trim());
   if (words === "" && !onlyDiffering) return <FirstThenMore {...at} first={settings.first} />;
   const isFound = (setting: RuleSetting): boolean => {
     const own = wordsOf(setting.name, where.records);
-    const said = [setting.name, own?.name, own?.hint ?? setting.description].join(" ").toLocaleLowerCase();
+    const said = folded([setting.name, own?.name, own?.hint ?? setting.description].join(" "));
     return words.split(/\s+/).every((word) => said.includes(word));
   };
   return <Found {...at} isWanted={(setting) => (!onlyDiffering || setting.differs) && isFound(setting)} nothing={t(onlyDiffering && words === "" ? "rules.noneDiffer" : "rules.noMatch")} />;

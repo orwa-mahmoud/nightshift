@@ -154,7 +154,7 @@ const changed = (rules: HistoryRules, { action, text = "" }: HistoryRulesChange)
 };
 
 /** The history rules as the project's settings show them, and the changes sent to them. */
-const openRules = async (rules: HistoryRules) => {
+const openRules = async (rules: HistoryRules, search: string = HISTORY_RULES_SETTING) => {
   const sent: unknown[] = [];
   let now = rules;
   stubFetch(({ url, method, body }) => {
@@ -167,13 +167,18 @@ const openRules = async (rules: HistoryRules) => {
     return Response.json({ rules: now });
   });
   // A search opens the group the setting is in.
-  renderWithProviders(<RuleSettings projectId="p1" place={PROJECT_SETTINGS} search={HISTORY_RULES_SETTING} />);
+  renderWithProviders(<RuleSettings projectId="p1" place={PROJECT_SETTINGS} search={search} />);
   return { panel: within(await screen.findByTestId("history-rules")), sent };
 };
 
 describe("the history rules in a project's settings", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it.each(["clean-up", "cleanup", "rules"])("are found by the word %s", async (word) => {
+    const { panel } = await openRules(BUILT_IN, word);
+    expect(panel.getByText("every decision;")).toBeInTheDocument();
   });
 
   it("shows the built-in rules in full, and saves the whole text a person edited as theirs", async () => {

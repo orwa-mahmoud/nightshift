@@ -1317,7 +1317,7 @@
         },
         "historyTemplatePath": {
           "name": "历史清理保留什么",
-          "hint": "说明它的 Markdown 文件。留空则用内置的。"
+          "hint": "写有这些规则的 Markdown 文件。留空则用内置的规则。"
         }
       },
       "shifts": {

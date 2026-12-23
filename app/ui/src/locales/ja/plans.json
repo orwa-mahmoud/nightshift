@@ -1317,7 +1317,7 @@
         },
         "historyTemplatePath": {
           "name": "履歴の整理で残すもの",
-          "hint": "それを書いた Markdown ファイル。空なら内蔵のもの。"
+          "hint": "そのルールを書いた Markdown ファイル。空なら内蔵のルール。"
         }
       },
       "shifts": {

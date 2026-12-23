@@ -1323,8 +1323,8 @@
           "hint": "A Markdown file in the project. Empty uses the built-in one."
         },
         "historyTemplatePath": {
-          "name": "What history cleanup keeps",
-          "hint": "A Markdown file that says it. Empty uses the built-in one."
+          "name": "What history clean-up keeps",
+          "hint": "Its rules, in a Markdown file. Empty uses the built-in ones."
         }
       },
       "shifts": {
@@ -1377,8 +1377,8 @@
           }
         },
         "exclude": {
-          "name": "Left alone by the cleanup",
-          "hint": "The cleanup of old records never looks at these. Path patterns inside {{records}}.",
+          "name": "Left alone by the clean-up",
+          "hint": "The clean-up of old records never looks at these. Path patterns inside {{records}}.",
           "empty": "Nothing is left out."
         },
         "pin": {
