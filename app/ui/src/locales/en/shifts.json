@@ -406,6 +406,11 @@
       "ended": "ended"
     },
     "morning": "Morning report",
+    "pages": {
+      "architecture": "Diagram of the parts",
+      "previous-report": "Earlier report",
+      "shift-map": "Files the shift changed"
+    },
     "none": "Nothing noted under: {{sections}}"
   },
   "checks": {

@@ -400,6 +400,11 @@
       "ended": "終了"
     },
     "morning": "朝のレポート",
+    "pages": {
+      "architecture": "構成図",
+      "previous-report": "以前のレポート",
+      "shift-map": "シフトが変更したファイル"
+    },
     "none": "記載なし: {{sections}}"
   },
   "checks": {

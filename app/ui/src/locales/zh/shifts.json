@@ -400,6 +400,11 @@
       "ended": "已结束"
     },
     "morning": "晨间报告",
+    "pages": {
+      "architecture": "组成部分图",
+      "previous-report": "较早的报告",
+      "shift-map": "班次改动的文件"
+    },
     "none": "以下部分没有内容：{{sections}}"
   },
   "checks": {

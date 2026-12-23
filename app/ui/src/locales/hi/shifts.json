@@ -406,6 +406,11 @@
       "ended": "समाप्त"
     },
     "morning": "सुबह की रिपोर्ट",
+    "pages": {
+      "architecture": "हिस्सों का आरेख",
+      "previous-report": "पिछली रिपोर्ट",
+      "shift-map": "शिफ़्ट ने बदली फ़ाइलें"
+    },
     "none": "इनमें कुछ दर्ज नहीं: {{sections}}"
   },
   "checks": {

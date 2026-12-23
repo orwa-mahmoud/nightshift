@@ -430,6 +430,11 @@
       "ended": "انتهى"
     },
     "morning": "تقرير الصباح",
+    "pages": {
+      "architecture": "مخطط الأجزاء",
+      "previous-report": "تقرير سابق",
+      "shift-map": "الملفات التي غيّرتها الوردية"
+    },
     "none": "لا شيء مسجَّل تحت: {{sections}}"
   },
   "checks": {
