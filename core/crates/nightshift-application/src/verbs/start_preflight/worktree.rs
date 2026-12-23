@@ -817,6 +817,6 @@ pub(super) fn worktree_root(site: &Site) -> PathBuf {
     if nightshift_domain::path_text::is_absolute(&root) {
         PathBuf::from(root)
     } else {
-        crate::verbs::stored_path(site, &root)
+        site.stored_path(&root)
     }
 }

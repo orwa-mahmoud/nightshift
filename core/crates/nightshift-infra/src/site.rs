@@ -338,6 +338,38 @@ impl Site {
         )
     }
 
+    /// The part of `stored`, a path kept in a record or a rule, that is inside the records folder:
+    /// one that opens with the default name means the folder in use, whatever it is called. `None`
+    /// for every other path, and where the folder has that name.
+    fn in_renamed<'a>(&self, stored: &'a str) -> Option<&'a str> {
+        let inside = stored
+            .strip_prefix("./")
+            .unwrap_or(stored)
+            .strip_prefix(STATE_FOLDER)
+            .filter(|rest| rest.is_empty() || rest.starts_with('/'))?;
+        (self.records_name() != STATE_FOLDER).then_some(inside)
+    }
+
+    /// Where `stored`, a path kept in a record or a rule, leads: from the workspace, or, when it
+    /// opens with the default name of the records folder, from that folder.
+    #[must_use]
+    pub fn stored_path(&self, stored: &str) -> PathBuf {
+        match self.in_renamed(stored) {
+            Some(inside) => self.state.root().join(inside.trim_start_matches('/')),
+            None => self.workspace.join(stored),
+        }
+    }
+
+    /// `stored`, a path kept in a record or a rule, as a message names it: one in the records by
+    /// the folder the project keeps them in.
+    #[must_use]
+    pub fn stored_name(&self, stored: &str) -> String {
+        self.in_renamed(stored).map_or_else(
+            || stored.to_owned(),
+            |inside| format!("{}{inside}", self.records_name()),
+        )
+    }
+
     /// `named`, a path a person typed, from inside the records folder when it opens with the name
     /// the project gave that folder. Every other path stays as it was typed, and so does one that
     /// is a record as it stands.

@@ -4,7 +4,6 @@
 use std::fs;
 
 use nightshift_domain::defaults::{read as read_defaults, Defaults, ShiftBlock};
-use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::resolve::{resolve, Setting};
 
@@ -54,11 +53,7 @@ pub fn settings(site: &Site) -> (Vec<Setting>, Option<String>) {
 /// A path in the records is named by the folder the project keeps them in.
 #[must_use]
 pub fn table_line(site: &Site, s: &Setting) -> String {
-    let value = json_text(&s.value);
-    let value = match value.strip_prefix(STATE_FOLDER) {
-        Some(inside) if inside.starts_with('/') => format!("{}{inside}", site.records_name()),
-        _ => value,
-    };
+    let value = site.stored_name(&json_text(&s.value));
     format!("{}={value} ({}, {})", s.name, s.source, s.expiry)
 }
 

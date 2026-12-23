@@ -153,17 +153,6 @@ fn shown(site: &nightshift_infra::site::Site, file: &std::path::Path) -> String 
     )
 }
 
-/// Where a path kept in a record or a rule of `site` leads: from the workspace, or, when it opens
-/// with the default name of the records folder, from that folder, whatever it is called.
-fn stored_path(site: &nightshift_infra::site::Site, stored: &str) -> std::path::PathBuf {
-    use nightshift_domain::layout::STATE_FOLDER;
-    let path = std::path::Path::new(stored.strip_prefix("./").unwrap_or(stored));
-    match path.strip_prefix(STATE_FOLDER) {
-        Ok(inside) if site.records_name() != STATE_FOLDER => site.state().root().join(inside),
-        _ => site.workspace().join(stored),
-    }
-}
-
 /// The verb a conversation waits for its agents with.
 pub(crate) const WAIT_AGENTS: &str = "wait-agents";
 

@@ -630,7 +630,7 @@ fn record_path(site: &Site, given: &str) -> Result<PathBuf, Stop> {
     let full = if asked.is_absolute() {
         asked.to_path_buf()
     } else {
-        super::stored_path(site, given)
+        site.stored_path(given)
     };
     let inside = full.strip_prefix(state).map_err(|_| {
         refuse(

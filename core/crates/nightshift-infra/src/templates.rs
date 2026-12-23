@@ -113,7 +113,7 @@ pub(crate) fn read(
     named: &str,
     built_in: Option<&str>,
 ) -> Template {
-    let file = PathBuf::from(catalog::resolve(Some(site.workspace()), named));
+    let file = catalog::resolve(Some(site), named);
     // The history rules are read only from the project; any other template may be kept elsewhere.
     let reachable = setting != history_rules::SETTING || in_project(site, &file);
     let copy = fs::read_to_string(&file).ok().filter(|_| reachable);

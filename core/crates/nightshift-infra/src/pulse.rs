@@ -356,7 +356,7 @@ fn bullet<'a>(block: &'a str, field: &str) -> Option<&'a str> {
 fn shift_receipt_template(site: &Site, unheld: &mut Vec<String>) -> (String, &'static str) {
     let owner = receipts(site, "templatePath");
     if !owner.is_empty() {
-        return (owner, "the owner's template");
+        return (site.stored_name(&owner), "the owner's template");
     }
     match crate::profile::project_entry(site, "receipts", "ns pulse") {
         Some((_, Some(file))) => (

@@ -348,10 +348,7 @@ fn resolve_link(p: &Project, around: &Repo, record: &str, target: &str) -> Resol
     let candidates = if nightshift_domain::path_text::is_absolute(target) {
         vec![tidy(Path::new(target))]
     } else {
-        vec![
-            tidy(&base.join(target)),
-            tidy(&super::stored_path(&p.site, target)),
-        ]
+        vec![tidy(&base.join(target)), tidy(&p.site.stored_path(target))]
     };
     let inside = |path: &Path| path.starts_with(&workspace) || path.starts_with(state);
     if candidates.iter().all(|c| !inside(c)) {

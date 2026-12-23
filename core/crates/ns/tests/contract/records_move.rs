@@ -217,6 +217,39 @@ fn a_moved_project_works_from_the_new_place() {
     }
 }
 
+/// The settings name what is in the records by the folder's default name, which leads there
+/// wherever the folder is.
+#[test]
+fn what_the_settings_name_in_the_records_is_used_after_a_move() {
+    let app = App::new("move-settings");
+    app.0
+        .write("own-rules.md", "# Mine\n\n- keep the weather\n");
+    app.done(&["history-rules", "save", "--from", "../own-rules.md"]);
+    app.0.write(
+        "app/.nightshift/team-gates/tide.md",
+        "---\nkind: gate\nname: Tide\ndescription: The tide table adds up.\ncommand: make tide\n---\n",
+    );
+    let folders = "[\".nightshift/team-gates\"]";
+    app.done(&[
+        "set-rule",
+        "catalogs.gates.paths",
+        folders,
+        "--scope",
+        "project",
+    ]);
+    let used = |place: &str| {
+        let rules = app.done(&["history-rules"]);
+        assert!(rules.contains("keep the weather"), "{place}: {rules}");
+        let gates = app.done(&["catalog-index", "--catalog", "gates"]);
+        assert!(gates.contains("tide"), "{place}: {gates}");
+    };
+    used("before");
+    for to in ["notes/night", "../kept"] {
+        app.done(&["records-folder", "move", to, "--apply"]);
+        used(to);
+    }
+}
+
 #[test]
 fn records_shared_through_git_stay_shared_and_a_clone_finds_them() {
     let app = App::ignoring("move-shared", "");

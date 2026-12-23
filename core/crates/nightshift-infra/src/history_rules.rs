@@ -8,6 +8,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_domain::line_ends;
 use nightshift_domain::template_copy::{self, Marker, Standing};
 
@@ -99,7 +100,7 @@ pub fn in_use_by_shift(plugin: &Path, site: &Site) -> Result<InUse, String> {
 /// # Errors
 /// It is outside the project; what to do instead.
 pub fn can_name(site: &Site, named: &str) -> Result<(), String> {
-    let file = PathBuf::from(catalog::resolve(Some(site.workspace()), named));
+    let file = catalog::resolve(Some(site), named);
     if templates::in_project(site, &file) {
         return Ok(());
     }
@@ -270,7 +271,8 @@ fn make(site: &Site, text: &str) -> Result<Saved, String> {
     let file = folder.join(&name);
     put(&file, text)?;
     Ok(Saved::Made {
-        named: format!("{}/{name}", site.name(FOLDER)),
+        // By the default name, which leads to the records folder wherever each clone keeps it.
+        named: format!("{STATE_FOLDER}/{FOLDER}/{name}"),
         file,
     })
 }

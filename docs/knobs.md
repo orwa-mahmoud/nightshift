@@ -24,6 +24,10 @@ any conversation, or run `/nightshift:customize`, which
 shows every setting, template and catalog entry on one screen with its current and shipped value
 and changes only what you name. None of them requires the others.
 
+A path in a setting starts at the workspace. One that opens with `.nightshift/` means the project's records
+folder, also where the project keeps it under another name or in another place, so the setting works in
+every clone and after a move.
+
 ## Where a setting comes from
 
 A setting has one permanent home and one place it may be varied for a single night. Four sources

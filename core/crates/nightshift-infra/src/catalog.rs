@@ -40,18 +40,16 @@ fn home() -> String {
     crate::paths::home().map_or_default(|h| h.display().to_string())
 }
 
-/// A configured path: a tilde, an absolute path, or one relative to the workspace.
+/// Where a configured path leads: from the home folder after a tilde, as it is when it is whole, and
+/// else as the project reads the paths it keeps.
 #[must_use]
-pub fn resolve(workspace: Option<&Path>, path: &str) -> String {
+pub fn resolve(site: Option<&Site>, path: &str) -> PathBuf {
     match path {
-        "" => String::new(),
-        "~" => home(),
-        p if p.starts_with("~/") => format!("{}/{}", home(), &p[2..]),
-        p if nightshift_domain::path_text::is_absolute(p) => p.to_owned(),
-        p => workspace.map_or_else(
-            || p.to_owned(),
-            |w| format!("{}/{p}", w.display().to_string().trim_end_matches('/')),
-        ),
+        "" => PathBuf::new(),
+        "~" => home().into(),
+        p if p.starts_with("~/") => format!("{}/{}", home(), &p[2..]).into(),
+        p if nightshift_domain::path_text::is_absolute(p) => p.into(),
+        p => site.map_or_else(|| p.into(), |site| site.stored_path(p)),
     }
 }
 
@@ -102,7 +100,7 @@ pub fn setting_name(site: Option<&Site>, name: &str, field: &str) -> String {
 pub fn template(plugin: &Path, site: Option<&Site>, name: &str) -> Option<PathBuf> {
     let c = row(name)?;
     match setting(site, name, "template") {
-        Some((_, v)) => Some(PathBuf::from(resolve(site.map(Site::workspace), &v))),
+        Some((_, v)) => Some(resolve(site, &v)),
         None => Some(plugin.join(c.template)),
     }
 }
@@ -201,7 +199,7 @@ pub fn sources(prefix: &str, plugin: &Path, site: Option<&Site>, name: &str) -> 
             Some(list) => {
                 for one in list.iter().rev().filter(|o| !o.trim().is_empty()) {
                     out.push(Source {
-                        dir: PathBuf::from(resolve(site.map(Site::workspace), one)),
+                        dir: resolve(site, one),
                         label: one.clone(),
                         check: true,
                         report: true,
