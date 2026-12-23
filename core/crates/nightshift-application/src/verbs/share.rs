@@ -19,7 +19,7 @@ use nightshift_domain::lifecycle::FileClass;
 use nightshift_domain::sharing::{self, Category, Choice, Choices, Sensitive, Target};
 use nightshift_infra::paths::tidy;
 use nightshift_infra::shared_records::{self, Fixed, Holding};
-use nightshift_infra::sharing::{self as git_sharing, Repo, Tree};
+use nightshift_infra::sharing::{self as git_sharing, OwnCommits, Repo, Tree};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 use serde_json::{json, Value};
@@ -528,17 +528,27 @@ fn links(
     Ok((unfollowable, reconstructable))
 }
 
-/// The shared rules, plans and catalogs whose content differs from the revision the person last
-/// accepted, recorded in their room.
+/// The shared rules, plans and catalogs that hold something from others the person has not accepted:
+/// their content differs from the revision recorded in the person's room, and not by what was
+/// written on this computer alone.
 fn pulled(p: &Project, tracked: &BTreeSet<String>) -> Result<Vec<Value>, String> {
     let accepted = match nightshift_infra::room::folder(p.site.workspace()) {
         Some(room) => nightshift_infra::room::accepted(&room)?,
         None => BTreeMap::new(),
     };
+    let changed: Vec<_> = instructions(p, tracked)?
+        .into_iter()
+        .filter(|(rel, _, revision)| accepted.get(rel) != Some(revision))
+        .collect();
+    if changed.is_empty() {
+        return Ok(Vec::new());
+    }
+    let own = OwnCommits::of(&p.repo)?;
     let mut out = Vec::new();
-    for (rel, category, revision) in instructions(p, tracked)? {
+    for (rel, category, revision) in changed {
         let before = accepted.get(&rel);
-        if before != Some(&revision) {
+        let known = |text: &[u8]| before == Some(&sharing::revision(text));
+        if !own.wrote(&p.repo, &rel, known)? {
             out.push(json!({ "path": rel, "category": category.word(), "revision": revision, "accepted": before }));
         }
     }

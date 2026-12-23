@@ -693,6 +693,15 @@ impl Member {
         ns(&self.project, &self.home, &["share", "--accept"]);
     }
 
+    /// The instructions from others that wait for this member's yes.
+    fn waiting(&self) -> Vec<String> {
+        let state = ns(&self.project, &self.home, &["share"]);
+        let list = state["pulled"].as_array().expect("a list");
+        list.iter()
+            .map(|p| format!(".nightshift/{}", p["path"].as_str().expect("a path")))
+            .collect()
+    }
+
     fn pull(&self) {
         git(
             &self.repository(),
@@ -706,7 +715,7 @@ impl Member {
 }
 
 /// Two members of a team that shares its records through the repository `kept` names: the plan
-/// `harbor` waits, and both have accepted it and the rules.
+/// `harbor` that `a` wrote waits, and `b` has accepted it and the rules.
 fn team(s: &Scratch, kept: Kept) -> [Member; 2] {
     git(&s.0, &["init", "-q", "--bare", "code.git"]);
     git(&s.0, &["init", "-q", "--bare", "records.git"]);
@@ -725,9 +734,39 @@ fn team(s: &Scratch, kept: Kept) -> [Member; 2] {
     }
     save(&a.repository());
     let b = Member::join(s, kept, "b");
-    a.accept();
     b.accept();
     [a, b]
+}
+
+#[test]
+fn only_what_others_changed_waits_for_a_yes() {
+    let rules = ".nightshift/rules.json";
+    for kept in Kept::BOTH {
+        let s = Scratch::new(&format!("own-{kept:?}"));
+        let [a, b] = team(&s, kept);
+        assert_eq!(
+            a.waiting(),
+            Vec::<String>::new(),
+            "{kept:?}: a wrote it all"
+        );
+
+        // Written over what was accepted, in the folder and then committed.
+        b.write("rules.json", &format!("{RULES}\n"));
+        assert_eq!(b.waiting(), Vec::<String>::new(), "{kept:?}");
+        save(&b.repository());
+        assert_eq!(b.waiting(), Vec::<String>::new(), "{kept:?}");
+        let (said, code) = b.start(["--plan", "harbor"]);
+        assert_eq!(code, 0, "{kept:?}: {said}");
+
+        // Written over what nobody accepted, it still brings the other person's change along.
+        a.pull();
+        assert_eq!(a.waiting(), [rules], "{kept:?}");
+        a.write("rules.json", &format!("{RULES}\n\n"));
+        save(&a.repository());
+        assert_eq!(a.waiting(), [rules], "{kept:?}");
+        a.accept();
+        assert_eq!(a.waiting(), Vec::<String>::new(), "{kept:?}");
+    }
 }
 
 #[test]

@@ -369,6 +369,65 @@ pub fn tracked(repo: &Repo) -> Result<BTreeSet<String>, String> {
     Ok(nul_list(&out, &repo.prefix))
 }
 
+/// What Git's own log calls a commit written on this computer. One that came with a clone, a pull, a
+/// merge or a rebase has another name there.
+const WRITTEN_HERE: [&str; 3] = ["commit: ", "commit (initial): ", "commit (amend): "];
+
+/// The commits of a repository that were written on this computer, as far back as Git's log goes.
+#[derive(Debug, Default)]
+pub struct OwnCommits(BTreeSet<String>);
+
+impl OwnCommits {
+    /// The commits written on this computer in `repo`, on any of its branches.
+    ///
+    /// # Errors
+    /// Git cannot read its log.
+    pub fn of(repo: &Repo) -> Result<Self, String> {
+        if git::head(&repo.top).is_none() {
+            return Ok(Self::default());
+        }
+        let args = ["log", "-g", "--all", "--format=%H %gs"];
+        let (_, out) = git::exchange(&repo.top, &args, &[], |c| c == 0)?;
+        let own = String::from_utf8_lossy(&out)
+            .lines()
+            .filter_map(|line| line.split_once(' '))
+            .filter(|(_, what)| WRITTEN_HERE.iter().any(|w| what.starts_with(w)))
+            .map(|(commit, _)| commit.to_owned())
+            .collect();
+        Ok(Self(own))
+    }
+
+    /// Whether everything in the tracked file `rel` of the state folder since the text `accepted`
+    /// knows was written on this computer: its last commit from elsewhere left that text, or
+    /// there is none.
+    ///
+    /// # Errors
+    /// Git cannot read the file's history.
+    pub fn wrote(
+        &self,
+        repo: &Repo,
+        rel: &str,
+        accepted: impl Fn(&[u8]) -> bool,
+    ) -> Result<bool, String> {
+        if git::head(&repo.top).is_none() {
+            return Ok(true);
+        }
+        let file = repo.from_top(rel);
+        let literal = format!(":(literal){file}");
+        let args = ["log", "--format=%H", "--", &literal];
+        let (_, out) = git::exchange(&repo.top, &args, &[], |c| c == 0)?;
+        let history = String::from_utf8_lossy(&out);
+        let Some(from_elsewhere) = history.lines().find(|c| !self.0.contains(*c)) else {
+            return Ok(true);
+        };
+        let left = format!("{from_elsewhere}:{file}");
+        let args = ["cat-file", "--filters", &left];
+        // A commit that took the file away left nothing to accept.
+        let (code, text) = git::exchange(&repo.top, &args, &[], |c| matches!(c, 0 | 128))?;
+        Ok(code != 0 || accepted(&text))
+    }
+}
+
 /// The tracked files under the state folder that the ignore rules now keep out: what the index
 /// holds against the rules.
 ///

@@ -18,7 +18,8 @@ untracked or absent), the links in shared records others cannot follow (personal
 the workspace), the records others can rebuild from the shared tree, sensitive files that are shared
 (secrets, private keys, .env files, raw sessions, runtime state, databases), the shared records that
 name this computer (`names FILE: a path and 2 conversations`), and shared rules, plans and catalogs
-that changed since you accepted them.
+that others changed since you accepted them. What you write and commit on this computer is yours and
+waits for nothing.
 
 --set previews a change: Nightshift's block of {records}/.gitignore before and after, the files it
 newly shares or keeps personal, tracked files it would ignore, sensitive files it would share, and

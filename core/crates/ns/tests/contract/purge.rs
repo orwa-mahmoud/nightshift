@@ -71,7 +71,6 @@ fn a_clone_is_purged_with_a_shift_another_one_started() {
     app.done(&["scaffold", "shared"]);
     app.plan(".nightshift", "first", "aa11");
     app.0.commit("app");
-    app.done(&["share", "--accept"]);
     let shift = app.start(".nightshift", "first");
     app.done(&["stop-shift", "--shift", &shift]);
     app.0.commit("app");
