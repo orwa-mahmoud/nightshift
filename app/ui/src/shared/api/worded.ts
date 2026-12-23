@@ -1,5 +1,7 @@
 import type { HealthValue, HealthWords } from "@contracts/health";
 import { leftToRight } from "@core/direction";
+import { formatDateTime } from "@core/format";
+import { SECOND_MS } from "@core/time";
 import type { i18n as I18n } from "i18next";
 
 /** A placeholder in a wording, by the name of the value it takes. */
@@ -16,9 +18,16 @@ export interface Wording {
 /** The language the reader reads the app in. */
 const languageOf = (wording: Wording): string => wording.i18n.resolvedLanguage ?? wording.i18n.language;
 
+/** A moment on the reader's clock; the number itself when it is too large to be one. */
+const momentOf = (language: string, seconds: number): string => {
+  const at = new Date(seconds * SECOND_MS);
+  return Number.isNaN(at.getTime()) ? String(seconds) : formatDateTime(language, at);
+};
+
 /** The phrase a value names, in the reader's language; `null` when a phrase in it has no wording. */
 const valueOf = (wording: Wording, value: HealthValue): string | null => {
   if (typeof value === "string") return leftToRight(value);
+  if ("at" in value) return momentOf(languageOf(wording), value.at);
   if ("all" in value) {
     const all: string[] = [];
     for (const each of value.all) {

@@ -1,6 +1,6 @@
 //! The shift's live state as Doctor reads it: the session on shift, its lease, recovery and the watchman.
 
-use crate::said::said;
+use crate::said::{said, Moment};
 use std::fs;
 
 use nightshift_domain::watch_reason;
@@ -406,7 +406,7 @@ pub(super) fn liveness(r: &mut Report, site: &Site) {
         Some(at) => r.fact(said!(
             "lastActivity",
             "last activity epoch {epoch}",
-            epoch = at
+            epoch = Moment(at)
         )),
         None => r.fact(said!("noActivity", "last activity none")),
     }

@@ -6,7 +6,7 @@ use super::{
     ShiftPolicy, Site, StateKind, LAYOUT_VERSION,
 };
 use super::{Listed, Said, Value, Words};
-use crate::said::said;
+use crate::said::{said, Moment};
 use crate::{deadline as deadlines, progress, status};
 
 /// The runtime markers as read, reported after the state version.
@@ -283,22 +283,21 @@ pub(super) fn migrate_offer(r: &mut Report, plan: &[Record]) {
 
 /// The deadline file against the policy's deadline.
 pub(super) fn deadline(r: &mut Report, site: &Site) {
-    let raw = deadline_file(r, site);
+    let file = deadline_file(r, site);
     let policy = match policy_view::shift_policy(site) {
         ShiftPolicy::Ok(s) => s
             .document
             .get("deadlineEpoch")
             .and_then(serde_json::Value::as_u64)
-            .and_then(|_| deadlines::in_policy(site))
-            .map(|v| v.to_string()),
+            .and_then(|_| deadlines::in_policy(site)),
         _ => None,
     };
-    if let Some(p) = policy.filter(|p| !raw.is_empty() && *p != raw) {
+    if let Some((file, policy)) = file.zip(policy).filter(|(file, policy)| file != policy) {
         r.warn(said!(
             "deadlineDiffers",
             "deadline file {file} does not match shift-policy deadlineEpoch {policy}; the gate honours the earlier value",
-            file = raw,
-            policy = p
+            file = Moment(file),
+            policy = Moment(policy)
         ));
         r.act(
             Act::Confirm,
@@ -310,8 +309,8 @@ pub(super) fn deadline(r: &mut Report, site: &Site) {
     }
 }
 
-/// The deadline file's digits, reported as a fact or a warning; empty when there is none to compare.
-fn deadline_file(r: &mut Report, site: &Site) -> String {
+/// The deadline the file names, reported as a fact or a warning; `None` when there is none to compare.
+fn deadline_file(r: &mut Report, site: &Site) -> Option<i64> {
     let path = site.path("deadline").unwrap_or_default();
     if is_link(&path) {
         r.warn(said!(
@@ -320,13 +319,13 @@ fn deadline_file(r: &mut Report, site: &Site) -> String {
             marker = "deadline"
         ));
         r.reset();
-        return String::new();
+        return None;
     }
     if !path.is_file() {
         r.fact(said!("noDeadline", "deadline=none"));
-        return String::new();
+        return None;
     }
-    let mut raw: String = fs::read_to_string(&path)
+    let raw: String = fs::read_to_string(&path)
         .unwrap_or_default()
         .chars()
         .filter(|c| !c.is_whitespace())
@@ -337,29 +336,26 @@ fn deadline_file(r: &mut Report, site: &Site) -> String {
             "deadline is not a UNIX epoch — watchmen compare integer seconds"
         ));
         r.reset();
-        return String::new();
+        return None;
     }
     // While an extension is being written, both places already hold the new deadline.
-    if let Some(at) = deadlines::in_file(site) {
-        raw = at.to_string();
-    }
-    let at: i64 = raw.parse().unwrap_or(i64::MAX);
+    let at = deadlines::in_file(site).unwrap_or_else(|| raw.parse().unwrap_or(i64::MAX));
     let now = crate::clock::epoch_now();
     if now >= at {
         r.fact(said!(
             "deadlinePassed",
             "deadline={epoch} remaining=0s (elapsed)",
-            epoch = raw
+            epoch = Moment(at)
         ));
     } else {
         r.fact(said!(
             "deadline",
             "deadline={epoch} remaining={seconds}s",
-            epoch = raw,
+            epoch = Moment(at),
             seconds = at - now
         ));
     }
-    raw
+    Some(at)
 }
 
 /// What the armed, stopped, ended and staged state means for the next step.

@@ -131,7 +131,7 @@ export type HealthArea = (typeof HEALTH_AREAS)[keyof typeof HEALTH_AREAS];
 /**
  * What a page words one of Doctor's sentences from in its own language: a stable key and the values
  * the sentence names. A value is text that stays as it is (a shift, a path, a version, a command),
- * a phrase worded the same way, or a list of phrases.
+ * a moment, a phrase worded the same way, or a list of phrases.
  */
 export interface HealthWords {
   readonly key: string;
@@ -144,7 +144,12 @@ export interface HealthList {
   readonly or: boolean;
 }
 
-export type HealthValue = string | HealthWords | HealthList;
+/** A moment, in seconds since 1970, which a page writes on the reader's clock. */
+export interface HealthMoment {
+  readonly at: number;
+}
+
+export type HealthValue = string | HealthMoment | HealthWords | HealthList;
 
 export interface HealthFinding {
   readonly level: HealthLevel;

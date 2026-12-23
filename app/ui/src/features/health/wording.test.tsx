@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { HealthFinding, ProjectHealth } from "@contracts/health";
 import { HEALTH_AREAS, HEALTH_LEVELS, HEALTH_STATES, REPAIR_OUTCOMES } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
+import { formatDateTime } from "@core/format";
 import { i18n } from "@core/i18n";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
@@ -136,6 +137,15 @@ describe("Doctor's findings in the app's language", () => {
     const answer = await screen.findByTestId("health-repair");
     expect(answer).toHaveTextContent(wordsOf("repaired.refused", {}));
     expect(answer).not.toHaveTextContent("would not run");
+  });
+
+  it("writes a moment as a day and time, and a number too large to be one as it is", async () => {
+    const differs = (file: number) => finding({ level: HEALTH_LEVELS.attention, text: "the deadlines differ", words: { key: "deadlineDiffers", values: { file: { at: file }, policy: { at: 1_798_020_000 } } } });
+    await open("en", [differs(1_798_106_400), differs(Number.MAX_SAFE_INTEGER)]);
+    const [first, second] = screen.getAllByTestId("health-finding");
+    expect(first).toHaveTextContent(formatDateTime("en", new Date(1_798_106_400_000)));
+    expect(first).not.toHaveTextContent("1798106400");
+    expect(second).toHaveTextContent(String(Number.MAX_SAFE_INTEGER));
   });
 
   it("shows Doctor's own sentence when the app has no wording for it, or its wording names a value Doctor did not send", async () => {

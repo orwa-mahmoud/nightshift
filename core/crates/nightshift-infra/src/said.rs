@@ -27,11 +27,13 @@ pub struct Words {
     pub values: Vec<(&'static str, Value)>,
 }
 
-/// One value a sentence names: text that stays as it is, a phrase a page words in its own
-/// language, or a list of them.
+/// One value a sentence names: text that stays as it is, a moment a page writes on the reader's
+/// clock, a phrase a page words in its own language, or a list of them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Value {
     Text(String),
+    /// In seconds since 1970.
+    Moment(i64),
     Words(Words),
     /// Phrases a page joins with its own "and", or with its own "or" when `or` is set.
     List {
@@ -46,6 +48,7 @@ impl Value {
     pub fn map_text(self, map: &dyn Fn(&str) -> String) -> Self {
         match self {
             Self::Text(text) => Self::Text(map(&text)),
+            Self::Moment(at) => Self::Moment(at),
             Self::Words(words) => Self::Words(words.map_text(map)),
             Self::List { all, or } => Self::List {
                 all: all.into_iter().map(|v| v.map_text(map)).collect(),
@@ -54,11 +57,12 @@ impl Value {
         }
     }
 
-    /// The value as JSON: a string, `{ key, values }`, or `{ all, or }`.
+    /// The value as JSON: a string, `{ at }`, `{ key, values }`, or `{ all, or }`.
     #[must_use]
     pub fn json(&self) -> serde_json::Value {
         match self {
             Self::Text(text) => serde_json::Value::String(text.clone()),
+            Self::Moment(at) => serde_json::json!({ "at": at }),
             Self::Words(words) => words.json(),
             Self::List { all, or } => serde_json::json!({
                 "all": all.iter().map(Self::json).collect::<Vec<_>>(),
@@ -160,6 +164,9 @@ impl Listed {
     }
 }
 
+/// A moment, in seconds since 1970, which is how the English says it.
+pub struct Moment(pub i64);
+
 /// A value of a sentence: its English, and what a page words it from.
 pub trait Phrase {
     fn phrase(self) -> (String, Value);
@@ -169,6 +176,12 @@ impl<T: std::fmt::Display + ?Sized> Phrase for &T {
     fn phrase(self) -> (String, Value) {
         let text = self.to_string();
         (text.clone(), Value::Text(text))
+    }
+}
+
+impl Phrase for &Moment {
+    fn phrase(self) -> (String, Value) {
+        (self.0.to_string(), Value::Moment(self.0))
     }
 }
 
