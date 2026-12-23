@@ -17,7 +17,7 @@ use crate::rule_change::{self, Changed, Scope};
 use crate::rule_values::{built_in, path_base, shipped};
 use crate::site::Site;
 use crate::{
-    attestation, filed_shift, plan_choice, plans, prefs, profile, rules_loader, work_target,
+    attestation, cast, filed_shift, plan_choice, plans, prefs, profile, rules_loader, work_target,
 };
 
 /// What the rules file records of the entries a plan took from the catalogs: records the app
@@ -266,6 +266,10 @@ fn known_choices(site: &Site, mut leaf: Leaf) -> Leaf {
         leaf.kind = Kind::Picks;
         leaf.open = true;
         leaf.choices = attestation::known_actions();
+    }
+    if matches!(leaf.kind, Kind::Seat | Kind::Seats) {
+        let role = leaf.name.split('.').nth(1).unwrap_or_default();
+        leaf.choices = cast::added_for(site, role);
     }
     leaf
 }

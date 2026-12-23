@@ -310,15 +310,36 @@ pub fn known(site: &Site, name: &str) -> bool {
     hosts::known(name) || worker::custom_load(site, name).is_ok()
 }
 
+/// The custom agents the project's rules define.
+fn added(site: &Site) -> Vec<String> {
+    worker::custom_rules(site).map_or_default(|rules| worker::custom_names(&rules))
+}
+
 /// Every agent the project can name: the hosts, then the custom agents its rules define.
 #[must_use]
 pub fn agents(site: &Site) -> Vec<String> {
-    let custom = worker::custom_rules(site).map_or_default(|rules| worker::custom_names(&rules));
     hosts::names()
         .into_iter()
         .map(str::to_owned)
-        .chain(custom)
+        .chain(added(site))
         .collect()
+}
+
+/// The agents the project added that can take `role`, a role as the rules call it, on this computer.
+#[must_use]
+pub fn added_for(site: &Site, role: &str) -> Vec<String> {
+    let mut names = added(site);
+    names.retain(|name| cannot_be(site, role, name).is_none());
+    names
+}
+
+/// Why `host` is given neither a model nor an effort: the project added it, and it runs its own
+/// command. `None` for a host, and when neither is named.
+#[must_use]
+pub fn takes_no_model(host: &str, model: &str, effort: &str) -> Option<String> {
+    let names_one = !model.is_empty() || !effort.is_empty();
+    (names_one && !host.is_empty() && !hosts::known(host))
+        .then(|| format!("{host} runs the command in rules.json and takes no model or effort"))
 }
 
 /// Why `name` is no agent the project can use: what keeps the custom agent of that name from

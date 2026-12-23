@@ -39,6 +39,8 @@ export interface SeatOffer {
   readonly picked: string | null;
   readonly agents: readonly Choice[];
   readonly agentFlag: AgentFlag | null;
+  /** The chosen agent is one the project added. */
+  readonly isAdded: boolean;
   /** The agents are being asked, or could not be read. */
   readonly reading: boolean;
   readonly unread: boolean;
@@ -61,7 +63,11 @@ interface OfferOptions {
   readonly projectId?: string | null;
   /** Whether an agent's other connections can be picked too. */
   readonly connections?: boolean;
+  /** The agents the project added that can be picked too: each runs its own command, with no model or effort to choose. */
+  readonly added?: readonly string[];
 }
+
+const NONE_ADDED: readonly string[] = [];
 
 /** The seat the three fields name; null while no agent is chosen. */
 export const seatOfParts = ({ host, model, effort }: SeatParts): Seat | null => {
@@ -78,7 +84,7 @@ const agentFlagOf = (agent: AgentInfo, connection: AgentConnection | undefined, 
 };
 
 /** What a seat's agent, model and effort can be, each following the one before it. */
-export const useSeatOffer = (seat: SeatParts, { use, role, projectId, connections = true }: OfferOptions): SeatOffer => {
+export const useSeatOffer = (seat: SeatParts, { use, role, projectId, connections = true, added = NONE_ADDED }: OfferOptions): SeatOffer => {
   const { overview, entries, agents } = useAgents();
   const titleOf = useAgentTitle();
   const preferences = useModelPreferences();
@@ -97,8 +103,9 @@ export const useSeatOffer = (seat: SeatParts, { use, role, projectId, connection
   const offerFor = (model: string) => effortsOf(agents, seatOfParts({ host: seat.host, model, effort: "" }), use);
   const { efforts, gap } = offerFor(seat.model);
 
+  const isAdded = added.includes(seat.host);
   const agentFlag = (): AgentFlag | null => {
-    if (named === null) return null;
+    if (named === null || isAdded) return null;
     if (agent !== undefined) return agentFlagOf(agent, connection, use);
     return overview.data !== undefined && entry === undefined ? AGENT_FLAGS.gone : null;
   };
@@ -115,8 +122,9 @@ export const useSeatOffer = (seat: SeatParts, { use, role, projectId, connection
     title: named === null ? "" : (offered.find((choice) => choice.value === picked)?.label ?? spoken(seat.host)),
     agent,
     picked: seat.host === "" ? null : picked,
-    agents: withSaved(offered, [picked], spoken),
+    agents: withSaved([...offered, ...choicesOf(added)], [picked], spoken),
     agentFlag: agentFlag(),
+    isAdded,
     reading: overview.isPending || entries.some(({ query }) => query.isPending),
     unread: overview.isError,
     models: withSaved(models.map((model) => ({ value: model.id, label: modelChoiceLabel(model) })), [seat.model], spokenId),

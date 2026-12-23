@@ -301,12 +301,8 @@ fn check_choices([host, model, effort]: &[String; 3], new: bool) -> Result<(), D
     if !new {
         return Ok(());
     }
-    if !model.is_empty() && !host.is_empty() && !known(host) {
-        return Err(Die(
-            2,
-            format!("{host} runs the command in rules.json and takes no model or effort"),
-            Some("clear them: add --model '' --effort ''"),
-        ));
+    if let Some(why) = cast::takes_no_model(host, model, effort) {
+        return Err(Die(2, why, Some("clear them: add --model '' --effort ''")));
     }
     super::check_model(host, model, effort).map_err(|why| die(2, why))
 }

@@ -175,6 +175,11 @@ fn an_agent_the_project_adds_is_a_default_for_the_roles_it_can_take() {
         assert_eq!(code, 2, "{said}");
         assert!(said.contains(why), "{said}");
     }
+    let seat = "{\"host\": \"echoer\", \"model\": \"opus\"}";
+    let whole = ["agents.builder", seat, "--scope", "project"];
+    let (said, code) = ns(&f, "set-rule", &whole);
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("takes no model or effort"), "{said}");
     assert_eq!(ns(&f, "agents", &[]).0, read);
     let (said, code) = ns(&f, "start-shift", &["--plan", "later", "--host", "echoer"]);
     assert_eq!(code, 2, "{said}");

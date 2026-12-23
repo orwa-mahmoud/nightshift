@@ -210,8 +210,12 @@ fn word_ok(name: &str, part: &str, word: &str) -> Result<(), String> {
     ))
 }
 
-/// The model and the effort of `seat` are names, and the effort has its model.
+/// The model and the effort of `seat` are names its agent can be given, and the effort has its model.
 fn choices(name: &str, seat: &Value) -> Result<(), String> {
+    let [host, model, effort] = SEAT.map(|key| part(seat, key));
+    if let Some(why) = cast::takes_no_model(host, model, effort) {
+        return Err(format!("{why} ({name})"));
+    }
     for key in SEAT.into_iter().filter(|key| *key != "host") {
         word_ok(name, key, part(seat, key))?;
     }

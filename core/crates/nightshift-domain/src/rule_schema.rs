@@ -418,7 +418,8 @@ pub struct Field {
 pub struct Leaf {
     pub name: String,
     pub kind: Kind,
-    /// For a choice and for picks, the words it takes, in the schema's order.
+    /// For a choice and for picks, the words it takes, in the schema's order. For a seat and a list of
+    /// seats, the agents the project added that can take it.
     pub choices: Vec<String>,
     /// For picks, whether a word that is not among them is taken too.
     pub open: bool,

@@ -264,14 +264,16 @@ fn start_options_json(o: &plans::StartOptions) -> Value {
     })
 }
 
-fn agent_defaults_json(seats: &[RoleSeat; 3]) -> Value {
+fn agent_defaults_json(defaults: &plans::AgentDefaults) -> Value {
     let one = role_seat_json;
+    let seats = &defaults.seats;
     json!({
         "agents": {
             value("SEAT_ROLES", "coordinator"): one(&seats[0]),
             value("SEAT_ROLES", "builder"): one(&seats[1]),
             value("SEAT_ROLES", "reviewer"): one(&seats[2]),
-        }
+        },
+        "added": defaults.added,
     })
 }
 

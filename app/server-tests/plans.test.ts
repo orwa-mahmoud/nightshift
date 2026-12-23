@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH, ERROR_CODES } from "../contracts/api.js";
 import { CHARACTER_PATHS, type CharacterResponse } from "../contracts/characters.js";
 import { ASK_OWNER_SHIFT, PLAN_LACKS, PLAN_PLACES } from "../contracts/plans.js";
-import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, PlanAgentsResponse, AgentDefaults, RuleSettingsResponse, TemplatesResponse, WorktreeSettings } from "../contracts/plans.js";
+import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, PlanAgentsResponse, AgentDefaults, AgentDefaultsResponse, RuleSettingsResponse, TemplatesResponse, WorktreeSettings } from "../contracts/plans.js";
 import type { ShiftsResponse } from "../contracts/shifts.js";
 import { SKILL_PATHS } from "../contracts/skills.js";
 import { fakeAgentPath, nsCommand, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
@@ -472,6 +472,18 @@ describe("plans and decisions", () => {
       expect(await refused.text(), value).toContain("inside");
     }
     expect((await set("archive.root", "filed")).status).toBe(200);
+  });
+
+  it("offers an agent the project added to the roles it can take, and not one whose program is not here", async () => {
+    const path = `/api/projects/${projectId}/settings`;
+    const agents = { helper: { command: "git {prompt} {workdir}" }, away: { command: "no-such-program {prompt} {workdir}" } };
+    expect((await call("POST", path, { name: "agents.custom", value: JSON.stringify(agents) })).status).toBe(200);
+    const { settings } = (await (await call("GET", path)).json()) as RuleSettingsResponse;
+    const offered = (name: string) => settings.find((setting) => setting.name === name)?.choices;
+    for (const name of ["agents.builder", "agents.builder.fallback", "agents.reviewer"]) expect(offered(name), name).toEqual(["helper"]);
+    expect(offered("agents.coordinator")).toEqual([]);
+    const defaults = (await (await call("GET", `/api/projects/${projectId}/agent-defaults`)).json()) as AgentDefaultsResponse;
+    expect(defaults.added).toEqual(["helper"]);
   });
 
   it("reads every plain way of saying how an item is checked, after a save and a reopen, without asking for one", async () => {

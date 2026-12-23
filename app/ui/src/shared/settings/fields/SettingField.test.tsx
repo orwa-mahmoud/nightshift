@@ -133,4 +133,15 @@ describe("the field of a setting", () => {
     await userEvent.click(await screen.findByRole("option", { name: "codex" }));
     expect(saved).toEqual([{ host: "codex", model: "", effort: "" }]);
   });
+
+  it("offers an agent the project added, which runs its own command and has no model to pick", async () => {
+    const saved = open("agents.reviewer", { kind: "seat", choices: ["helper", "second"], value: { host: "helper", model: "", effort: "" } });
+    const agent = await screen.findByRole("combobox", { name: "Agent: It" });
+    expect(agent).toHaveValue("helper");
+    await userEvent.click(agent);
+    await userEvent.click(await screen.findByRole("option", { name: "second" }));
+    expect(saved).toEqual([{ host: "second", model: "", effort: "" }]);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Model: It" })).toBeNull();
+  });
 });

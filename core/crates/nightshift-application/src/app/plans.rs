@@ -7,13 +7,14 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use nightshift_domain::assignment_places;
+use nightshift_domain::assignment_places::{self, Place};
 use nightshift_domain::fits;
 use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::old_list::shift_folder;
 use nightshift_domain::plan_records::{self as records, Decision, Plan};
 use nightshift_domain::punch::{is_item_id, items, Item};
 use nightshift_domain::worker_seats::Role;
+use nightshift_infra::cast;
 use nightshift_infra::filed_shift;
 use nightshift_infra::owner_request;
 use nightshift_infra::record_index::{self, Index, Query, Stamp};
@@ -380,13 +381,25 @@ pub fn decisions(project: &Path, query: &Query) -> Result<Vec<Decision>, PlansEr
     Ok(decisions)
 }
 
+/// Who works for a project where a plan names nobody.
+pub struct AgentDefaults {
+    /// The Coordinator, the Builder and the Reviewer its rules name.
+    pub seats: [records::RoleSeat; 3],
+    /// The agents the project added, which can be a Builder and a Reviewer.
+    pub added: Vec<String>,
+}
+
 /// The role defaults in the project's rules.
 ///
 /// # Errors
 /// The rules file cannot be read.
-pub fn agent_defaults(project: &Path) -> Result<[records::RoleSeat; 3], PlansError> {
+pub fn agent_defaults(project: &Path) -> Result<AgentDefaults, PlansError> {
     let rules = folder(project, "rules")?;
-    Ok(records::role_defaults(text(&rules)?.as_deref()))
+    let builder = cast::rules_role(Place::Builder);
+    Ok(AgentDefaults {
+        seats: records::role_defaults(text(&rules)?.as_deref()),
+        added: Site::open(project, None).map_or_default(|site| cast::added_for(&site, builder)),
+    })
 }
 
 /// The profiles a new plan can choose, each with the plan contract and plan item template it picks,
@@ -493,10 +506,7 @@ pub(super) fn base(verb: &str, project: &Path) -> Vec<String> {
 ///
 /// # Errors
 /// The request is not one, no plugin, or the verb refused.
-pub fn set_agent_defaults(
-    project: &Path,
-    body: &Value,
-) -> Result<[records::RoleSeat; 3], PlansError> {
+pub fn set_agent_defaults(project: &Path, body: &Value) -> Result<AgentDefaults, PlansError> {
     let f = object(body, &["role", "host", "model", "effort"])?;
     let role = f
         .get("role")
@@ -832,7 +842,7 @@ pub fn start_options(project: &Path, key: &str) -> Result<StartOptions, PlansErr
         })
         .collect();
     settings.sort();
-    let [coordinator, _, _] = agent_defaults(project)?;
+    let [coordinator, _, _] = agent_defaults(project)?.seats;
     let (branch, branches) = crate::verbs::start_preflight::branches(&site, &list);
     Ok(StartOptions {
         branch,

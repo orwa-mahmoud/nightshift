@@ -674,7 +674,7 @@ export interface RuleSetting {
   /** Its full name, as `ns set-rule` takes it, such as `shift.commit`. */
   readonly name: string;
   readonly kind: RuleSettingKind;
-  /** For a choice and for picks, the words it takes. */
+  /** For a choice and for picks, the words it takes. For a seat and a list of seats, the agents the project added that can take it. */
   readonly choices: readonly string[];
   /** For picks, whether a word that is not among `choices` is taken too. */
   readonly open: boolean;
@@ -763,6 +763,8 @@ export interface AgentDefaults {
 
 export interface AgentDefaultsResponse {
   readonly agents: AgentDefaults;
+  /** The agents the project added, which can be a Builder and a Reviewer. */
+  readonly added: readonly string[];
 }
 
 /** What Start offers before it runs a plan. */
