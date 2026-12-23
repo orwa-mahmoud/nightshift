@@ -4,6 +4,7 @@ import { SESSION_STATES } from "@contracts/chat";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { toggled } from "@core/lists";
+import { REMOVES } from "@core/theme";
 import { ActionIcon, Badge, Box, Button, Checkbox, Group, Menu, Stack, Text, TextInput } from "@mantine/core";
 import { useWaitingSessions } from "@shared/approval/asks";
 import { useAction } from "@shared/catalog/context";
@@ -88,7 +89,7 @@ const More = ({ session, tools }: Readonly<{ session: ChatSessionSummary; tools:
           <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => { tools.rename(session); }}>
             {t("manage.rename")}
           </Menu.Item>
-          <Menu.Item leftSection={<IconTrash size={16} />} color="red" disabled={isAnswering(session)} onClick={() => { tools.remove(session); }}>
+          <Menu.Item leftSection={<IconTrash size={16} />} color={REMOVES} disabled={isAnswering(session)} onClick={() => { tools.remove(session); }}>
             {isAnswering(session) ? t("manage.stopFirst") : t("manage.delete")}
           </Menu.Item>
         </Menu.Dropdown>

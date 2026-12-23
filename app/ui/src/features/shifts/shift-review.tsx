@@ -96,7 +96,7 @@ const FindingTile = ({ kind, count, onOpen }: Readonly<{ kind: FindingGroup; cou
       data-empty={empty}
       data-testid="review-group"
       data-kind={kind}
-      __vars={{ "--tile-colour": `var(--mantine-color-${FINDING_COLOURS[kind]}-6)`, "--tile-soft": `var(--mantine-color-${FINDING_COLOURS[kind]}-light)` }}
+      __vars={{ "--tile-colour": `var(--mantine-color-${FINDING_COLOURS[kind]}-6)`, "--tile-count": `var(--mantine-color-${FINDING_COLOURS[kind]}-text)`, "--tile-soft": `var(--mantine-color-${FINDING_COLOURS[kind]}-light)` }}
     >
       <span className={review.tileIcon} aria-hidden>
         {FINDING_ICONS[kind]}

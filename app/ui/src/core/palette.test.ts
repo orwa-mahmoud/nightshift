@@ -28,6 +28,12 @@ describe("a text on a tint of its own colour", () => {
     for (const shades of scales) expect(contrastOf(readableOn(shades[9], shades[1]), shades[1])).toBeGreaterThanOrEqual(READABLE_CONTRAST);
   });
 
+  it("can be read on a dark panel, where it gets lighter", () => {
+    const panel = "#232734";
+    const scales = [...Object.values(DEFAULT_THEME.colors), shadesOf("#e8c20c").shades, shadesOf("#1a1030").shades];
+    for (const shades of scales) expect(contrastOf(readableOn(shades[4], panel), panel)).toBeGreaterThanOrEqual(READABLE_CONTRAST);
+  });
+
   it("keeps a colour that can be read already", () => {
     expect(readableOn("#364fc7", "#dbe4ff")).toBe("#364fc7");
   });

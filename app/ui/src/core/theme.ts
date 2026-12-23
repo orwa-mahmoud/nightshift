@@ -1,11 +1,14 @@
 import { CORNERS, DENSITIES, HEX_COLOR, TEXT_SCALE, type AccentColor, type AppAppearance, type Corners, type Density } from "@contracts/settings";
-import { Autocomplete, Badge, createTheme, Modal, MultiSelect, Select, TagsInput, DEFAULT_THEME, getPrimaryShade, isLightColor, rem, type CSSVariablesResolver, type MantineColorsTuple, type MantinePrimaryShade, type MantineTheme } from "@mantine/core";
+import { Alert, Autocomplete, Badge, createTheme, Modal, MultiSelect, Select, TagsInput, DEFAULT_THEME, getPrimaryShade, isLightColor, rem, type CSSVariablesResolver, type MantineColorsTuple, type MantinePrimaryShade, type MantineTheme } from "@mantine/core";
 import { MONO_STACK, SCRIPT_FONTS } from "./fonts";
-import { darkerShade, readableOn, shadesOf } from "./palette";
+import { darkerShade, readableOn, shadesOf, WHITE } from "./palette";
 
 /** The theme's names for the person's main and second colours. */
 export const ACCENT = "accent";
 export const SECONDARY = "secondary";
+
+/** The colour of a menu's action that takes something away: a menu writes its words in the colour itself, so it is the readable one. */
+export const REMOVES = "var(--mantine-color-red-text)";
 
 /** Root variables the person's look sets: every font size is multiplied by the first, every fixed corner by the second. */
 export const TEXT_SCALE_VAR = "--app-text-scale";
@@ -102,6 +105,8 @@ export const themeWith = ({ colors, corners, density }: Pick<AppAppearance, "col
     components: {
       /** A badge is a short label: in a crowded row the text beside it gives way, never the badge. */
       Badge: Badge.extend({ defaultProps: { variant: "light" }, styles: { root: { flexShrink: 0 } } }),
+      /** A note that can be closed has an icon for it; its name is what a screen reader says for it. */
+      Alert: Alert.extend({ defaultProps: { closeButtonLabel: closeLabel } }),
       /** A dialog's name is its largest heading. Its close button is an icon; its name is what a screen reader says for it. */
       Modal: Modal.extend({ defaultProps: { radius: "lg", centered: true, closeButtonProps: { "aria-label": closeLabel } }, styles: { title: { fontSize: "var(--mantine-font-size-lg)", fontWeight: 600 } } }),
       /** A list opens when the person presses its field or types in it, never because a dialog put the focus there. What they type then looks for a choice in place of the chosen one. */
@@ -115,7 +120,6 @@ export const themeWith = ({ colors, corners, density }: Pick<AppAppearance, "col
 
 /** The deepest tone of a light page that text stands on, outside every panel. */
 const LIGHT_PAGE = "#d8daf8";
-const WHITE = "#ffffff";
 
 /** The grounds of filled controls: as dark as the white words on them need. One that carries dark words keeps its colour. */
 const filledGrounds = (theme: MantineTheme, scheme: "light" | "dark"): Record<string, string> => {
@@ -139,9 +143,16 @@ const colouredTexts = (theme: MantineTheme): Record<string, string> => {
   );
 };
 
+/** The shade the dark scheme writes a colour's words in, before it is made light enough to read. */
+const DARK_TEXT_SHADE = 4;
+
+/** The words written in a colour, in the dark scheme: light enough for a panel. */
+const colouredTextsInTheDark = ({ colors }: MantineTheme): Record<string, string> =>
+  Object.fromEntries(Object.entries(colors).map(([name, shades]) => [`--mantine-color-${name}-text`, readableOn(shades[DARK_TEXT_SHADE], colors.dark[6])]));
+
 /**
- * White words on a filled control are readable in both schemes. In the light scheme quiet text, links,
- * errors and the words on a tint are dark enough to read. In the dark scheme a field and a switch sit in
+ * White words on a filled control, and words and links in a colour, are readable in both schemes. In
+ * the light scheme quiet text, errors and the words on a tint are dark enough to read. In the dark scheme a field and a switch sit in
  * a well darker than the panel around them, so a panel stays the raised surface and a control reads as
  * something to fill in or pick from.
  */
@@ -157,6 +168,8 @@ export const cssVariablesResolver: CSSVariablesResolver = (theme) => ({
   },
   dark: {
     ...filledGrounds(theme, "dark"),
+    ...colouredTextsInTheDark(theme),
+    "--mantine-color-anchor": `var(--mantine-color-${theme.primaryColor}-text)`,
     "--mantine-color-default": "var(--mantine-color-dark-8)",
     "--mantine-color-default-hover": "var(--mantine-color-dark-5)",
     "--mantine-color-default-border": "var(--mantine-color-dark-4)",

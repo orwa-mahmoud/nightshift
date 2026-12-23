@@ -1,6 +1,7 @@
 import type { Catalog, CatalogEntry, CatalogScope, CatalogSource } from "@contracts/catalogs";
 import { CATALOG_SCOPES, CATALOG_SOURCES } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
+import { REMOVES } from "@core/theme";
 import { ActionIcon, Badge, Button, Group, Menu, Paper, Stack, Text, ThemeIcon, Title, UnstyledButton } from "@mantine/core";
 import { hidingKey, hidingStep } from "@shared/catalogs/hiding";
 import { SourceBadge } from "@shared/catalogs/SourceBadge";
@@ -186,7 +187,7 @@ const FolderSection = ({ catalog, node, depth, sort, folded, onToggle, onOpen, o
               );
             })}
             {group !== null && scope !== null && (
-              <Menu.Item color="red" onClick={() => { ask({ kind: "deleteFolder", group, scope }); }}>
+              <Menu.Item color={REMOVES} onClick={() => { ask({ kind: "deleteFolder", group, scope }); }}>
                 {t("folder.delete")}
               </Menu.Item>
             )}

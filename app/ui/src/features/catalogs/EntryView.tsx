@@ -1,6 +1,7 @@
 import type { Catalog, CatalogEntry, CatalogScope } from "@contracts/catalogs";
 import { CATALOG_ACTIONS } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
+import { REMOVES } from "@core/theme";
 import { ActionIcon, Alert, Anchor, Badge, Button, Group, Menu, Stack, Text, ThemeIcon } from "@mantine/core";
 import { useCatalogChange, useCatalogEntry } from "@shared/catalogs/api";
 import { type EntryDraft, EntryForm } from "@shared/catalogs/EntryForm";
@@ -234,7 +235,7 @@ export const EntryView = ({ place, catalog, entryKey, fresh, onAsk, notice, kept
                       );
                     })}
                     {own !== null && (
-                      <Menu.Item color="red" leftSection={<IconTrash size={ICON} />} onClick={() => { onAsk({ kind: "deleteEntry", entry }); }}>
+                      <Menu.Item color={REMOVES} leftSection={<IconTrash size={ICON} />} onClick={() => { onAsk({ kind: "deleteEntry", entry }); }}>
                         {t("entry.delete")}
                       </Menu.Item>
                     )}

@@ -2,6 +2,7 @@ import type { PlanItem, WorkSuggestion } from "@contracts/plans";
 import { ITEM_STATES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { classNames } from "@core/class-names";
+import { REMOVES } from "@core/theme";
 import { ActionIcon, Badge, Group, Menu, Paper, Spoiler, Stack, Text, Tooltip } from "@mantine/core";
 import { IconArrowDown, IconArrowRight, IconArrowUp, IconCopy, IconDots, IconPencil, IconTrash } from "@tabler/icons-react";
 import { useActionClick } from "@shared/catalog/use-action-click";
@@ -92,7 +93,7 @@ export const PlanItemCard = ({ item, picked, suggestion }: Readonly<{ item: Plan
                 <Menu.Item leftSection={<IconArrowDown size={14} />} disabled={item.number === count} onClick={() => { move(item.number + 1); }}>{t("edit.down")}</Menu.Item>
                 <Menu.Item leftSection={<IconArrowRight size={14} />} onClick={() => { setSending("move"); }}>{t("manage.item.move")}</Menu.Item>
                 <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => { setSending("copy"); }}>{t("manage.item.copy")}</Menu.Item>
-                <Menu.Item leftSection={<IconTrash size={14} />} color="red" onClick={() => { setRemoving(true); }}>{t("edit.remove")}</Menu.Item>
+                <Menu.Item leftSection={<IconTrash size={14} />} color={REMOVES} onClick={() => { setRemoving(true); }}>{t("edit.remove")}</Menu.Item>
               </Menu.Dropdown>
             </Menu>
           </Group>

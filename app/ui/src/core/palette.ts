@@ -81,9 +81,12 @@ export const shadesOf = (hex: string): { shades: MantineColorsTuple; index: Mant
   return { shades: colorsTuple(shades), index };
 };
 
+export const WHITE = "#ffffff";
+const BLACK = "#000000";
+
 /** The least contrast small text needs to be read with ease, by WCAG's formula. */
 export const READABLE_CONTRAST = 4.5;
-/** Lightness is lowered by this step until a text can be read. */
+/** Lightness is changed by this step until a text can be read. */
 const LIGHTNESS_STEP = 0.01;
 
 const luminance = (hex: string): number => {
@@ -97,10 +100,14 @@ export const contrastOf = (one: string, other: string): number => {
   return (light + 0.05) / (dark + 0.05);
 };
 
-/** The colour of a text on a light `ground`: `hex` itself, or as much darker in the same hue as it takes to be read. */
+/**
+ * The colour of a text on `ground`: `hex` itself, or as much darker in the same hue as it takes to be
+ * read, and as much lighter on a ground where white is read better than black.
+ */
 export const readableOn = (hex: string, ground: string): string => {
+  const step = contrastOf(WHITE, ground) > contrastOf(BLACK, ground) ? LIGHTNESS_STEP : -LIGHTNESS_STEP;
   let text = hex;
-  for (let colour = hexToOklch(hex); contrastOf(text, ground) < READABLE_CONTRAST && colour.l > 0; colour = { ...colour, l: colour.l - LIGHTNESS_STEP }) {
+  for (let colour = hexToOklch(hex); contrastOf(text, ground) < READABLE_CONTRAST && colour.l >= 0 && colour.l <= 1; colour = { ...colour, l: colour.l + step }) {
     text = oklchToHex(colour);
   }
   return text;

@@ -31,15 +31,15 @@ import moments from "./moments.module.css";
 import classes from "./shift.module.css";
 import { InlineText } from "@shared/markdown/InlineText";
 
-/** The colour each state of an item is written in. */
+/** The colour each state of an item is shown in, by its name. */
 export const ITEM_COLOURS: Readonly<Record<ItemState, string>> = {
-  [ITEM_STATES.open]: "var(--mantine-color-gray-5)",
-  [ITEM_STATES.ticked]: "var(--mantine-color-teal-6)",
-  [ITEM_STATES.stopped]: "var(--mantine-color-orange-6)",
+  [ITEM_STATES.open]: "gray",
+  [ITEM_STATES.ticked]: "teal",
+  [ITEM_STATES.stopped]: "orange",
 };
 
 /** An open item that has started and is not done yet. */
-const WORKING_COLOUR = "var(--mantine-color-blue-6)";
+const WORKING_COLOUR = "blue";
 
 const PERCENT = 100;
 
@@ -326,7 +326,7 @@ const ItemCard = ({ item, work, chips, seconds, since, handovers, onOpen }: Read
       ))}
     </>
   );
-  const look = { className: classNames(classes.card, surfaces.solid), style: { "--state-colour": colour }, "data-testid": "shift-item" };
+  const look = { className: classNames(classes.card, surfaces.solid), style: { "--state-colour": `var(--mantine-color-${colour}-6)` }, "data-testid": "shift-item" };
   if (receiptId === null) {
     return (
       <Paper {...look} data-receipt="none">
@@ -396,7 +396,7 @@ export const Moments = ({ shift, events, decisions, empty, onOpenDecision }: Rea
                 const decision = decisions.decisions.find((candidate) => candidate.id === event.decisionId);
                 const words = about === "" ? (decision?.title ?? "") : about;
                 return (
-                  <Box component="li" key={event.id} className={moments.moment} __vars={{ "--mark": `var(--mantine-color-${mark.colour}-6)`, "--mark-soft": `var(--mantine-color-${mark.colour}-light)` }} data-kind={event.kind}>
+                  <Box component="li" key={event.id} className={moments.moment} __vars={{ "--mark": `var(--mantine-color-${mark.colour}-6)`, "--mark-words": `var(--mantine-color-${mark.colour}-text)`, "--mark-soft": `var(--mantine-color-${mark.colour}-light)` }} data-kind={event.kind}>
                     <Text size="xs" c="dimmed" className={moments.time}>
                       {format.time(event.at)}
                     </Text>

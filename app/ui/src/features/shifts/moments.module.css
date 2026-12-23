@@ -76,7 +76,7 @@
 
 .kind {
   white-space: nowrap;
-  color: var(--mark);
+  color: var(--mark-words);
 }
 
 .about {

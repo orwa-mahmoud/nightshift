@@ -1,5 +1,6 @@
 import { CATALOG_ACTIONS, CATALOG_SCOPES, PERMISSION_WORDS, PROFILE_PERMISSIONS, PROFILE_PICKS, type Catalog, type CatalogEntry, type PermissionWord, type ProfileUse } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
+import { REMOVES } from "@core/theme";
 import { ActionIcon, Badge, Checkbox, Group, Menu, Paper, SegmentedControl, Select, SimpleGrid, Stack, Text } from "@mantine/core";
 import type { FactOption } from "@shared/catalogs/EntryForm";
 import { hidingKey, hidingStep } from "@shared/catalogs/hiding";
@@ -84,7 +85,7 @@ const ProfileMenu = ({ entry, catalog, projects, busy, onChange, onEdit, onCopy 
             {tCatalogs(`entry.${hidingStep(hidden, hiding, entry.key)}`)}
           </Menu.Item>
           {scopeOf(entry.source) !== null && (
-            <Menu.Item color="red" leftSection={<IconTrash size={ICON} />} onClick={() => { setDeleting(true); }}>
+            <Menu.Item color={REMOVES} leftSection={<IconTrash size={ICON} />} onClick={() => { setDeleting(true); }}>
               {tCatalogs("entry.delete")}
             </Menu.Item>
           )}
