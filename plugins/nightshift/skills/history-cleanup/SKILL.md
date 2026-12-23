@@ -53,8 +53,10 @@ The owner may ask for everything Organize History takes, and:
 - **Whether to ask before deleting.** By default the review proposes what can go and waits for the
   owner's answer. When the owner asks to apply it directly ("apply directly", "apply direct", "don't
   ask, just delete", or `--apply-direct` written after the command), that is the yes in advance for
-  the originals this review condenses: show the rules it followed, then delete them without proposing
-  first, in the same way as below, and report what went.
+  the originals this review condenses, and nothing is proposed first. **Your first message to the owner is
+  then the rules:** as soon as `ns history-rules` has printed them, and before you write or delete a file,
+  write out the `Rules used:` line and every rule in full, the extra ones last. The output of a command does
+  not reach the owner. Go on without waiting for a yes, and name in the report what went.
 
 ## Delete what was condensed — only on the owner's yes
 
@@ -77,21 +79,21 @@ that `ns history-rules` printed, so they know what the condensed history was tol
 unclear answer is none.
 
 When the owner asked to apply directly, skip the question: every record you would have proposed is
-approved, and the report lists each deleted path with whether it can come back, and from where. **Show the
-rules first.** Before anything is deleted, in either of the two ways below, write to the owner the
-`Rules used:` line and every rule this review followed, in full, as `ns history-rules` printed them: the
-rules, then the extra ones. Write them out yourself, since the output of a command does not reach the
-owner, and go on without waiting for a yes.
+approved, and the report lists each deleted path with whether it can come back, and from where. An
+unattended run deletes only when its order says to apply directly; otherwise it writes the proposal into
+its report and stops there.
 
-An unattended run deletes only when its order says to apply directly, and then writes the same rules into its
-report before it deletes; otherwise it writes the proposal into the report and stops there.
+### Delete in this order
 
-Delete exactly the approved paths and nothing else, and only while no shift is armed in this
-workspace. Where the owner approved a whole shift folder, run `ns retain-history --condensed` first: for each
-approved folder its preview lists as a candidate, `ns retain-history --condensed --apply` with that folder's
-`--approve` value deletes it and records it; delete each other approved path by name. Never delete by pattern or loop over a listing; name each path.
-
-Then record the removal, and repoint every mention of a deleted path.
+1. **Applied directly, look back first:** the owner has read the rules in a message of yours, in full. If you
+   have not written that message yet, write it now, before the first path goes. An unattended run writes the
+   rules into its report too.
+2. **Delete exactly the approved paths and nothing else,** and only while no shift is armed in this
+   workspace. Where the owner approved a whole shift folder, run `ns retain-history --condensed` first: for
+   each approved folder its preview lists as a candidate, `ns retain-history --condensed --apply` with that
+   folder's `--approve` value deletes it and records it; delete each other approved path by name. Never delete
+   by pattern or loop over a listing; name each path.
+3. **Record the removal, and repoint every mention** of a deleted path, as the rest of this section says.
 
 On the `Removed:` line under each subject's `Covers:` line, note the date and each deleted path
 whose facts now live in that subject, and where they live. A path whose facts were split is listed
