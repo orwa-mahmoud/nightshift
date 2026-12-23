@@ -46,7 +46,7 @@ impl Councils {
             m.introduced = true;
         }
         let mode = m.p.context.unwrap_or(settings.context);
-        let since = domain::context_for(&entries, m.p.seen, mode, hide, &label);
+        let since = domain::context_for(&entries, participant, m.p.seen, mode, hide, &label);
         if !since.trim().is_empty() {
             out.push_str("What happened in the council since your last turn:\n");
             out.push_str(&since);

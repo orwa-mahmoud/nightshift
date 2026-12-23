@@ -669,13 +669,16 @@ fn told(entry: &Entry, label: &dyn Fn(&str) -> String) -> Option<String> {
     })
 }
 
-/// What `entries[since..]` tell a participant: every entry word for word for `Transcript`; for
-/// `Changes` the questions, edits, verifications and decisions, and of the answers only each
-/// participant's latest to each question. An answer to `hide` (the question being answered
-/// alone) never shows, so no participant sees another's first answer before giving its own.
+/// What `entries[since..]` tell the participant `me`: every entry word for word for `Transcript`;
+/// for `Changes` the questions, edits, verifications and decisions, and of the answers only each
+/// other participant's latest to each question, since its own are in its conversation. The
+/// question it is asked now is left out: it follows whole. An answer to `hide` (the question
+/// being answered alone) never shows, so no participant sees another's first answer before
+/// giving its own.
 #[must_use]
 pub fn context_for(
     entries: &[Entry],
+    me: &str,
     since: usize,
     mode: Context,
     hide: Option<usize>,
@@ -687,8 +690,14 @@ pub fn context_for(
             matches!(e, Entry::Answered { question, participant, .. } if *question == q && participant == who)
         })
     };
+    let asked_now = fresh
+        .iter()
+        .rposition(|e| matches!(e, Entry::Asked { to, .. } if to.iter().any(|id| id == me)));
     let mut out = String::new();
     for (at, e) in fresh.iter().enumerate() {
+        if asked_now == Some(at) {
+            continue;
+        }
         if let Entry::Answered {
             question,
             participant,
@@ -698,7 +707,9 @@ pub fn context_for(
             if hide == Some(*question) {
                 continue;
             }
-            if mode == Context::Changes && !latest(at, *question, participant) {
+            if mode == Context::Changes
+                && (participant == me || !latest(at, *question, participant))
+            {
                 continue;
             }
         }
@@ -1101,7 +1112,7 @@ mod tests {
                 question: 1,
                 by: "owner".into(),
                 action: Action::Ask,
-                to: vec![],
+                to: vec!["a".into(), "b".into()],
                 text: "Which store?".into(),
             },
             Entry::Answered {
@@ -1125,23 +1136,50 @@ mod tests {
             },
         ];
         let label = |id: &str| id.to_uppercase();
-        let hidden = context_for(&entries, 0, Context::Transcript, Some(1), &label);
+        let hidden = context_for(&entries, "c", 0, Context::Transcript, Some(1), &label);
         assert!(
             hidden.contains("Which store?")
                 && !hidden.contains("SQLite")
                 && !hidden.contains("Postgres after all")
         );
-        let changes = context_for(&entries, 0, Context::Changes, None, &label);
+        let changes = context_for(&entries, "c", 0, Context::Changes, None, &label);
         assert!(
             changes.contains("A: Postgres after all") && !changes.contains("SQLite"),
             "{changes}"
         );
-        let transcript = context_for(&entries, 0, Context::Transcript, None, &label);
+        let transcript = context_for(&entries, "c", 0, Context::Transcript, None, &label);
         assert!(transcript.contains("A: SQLite") && transcript.contains("A: Postgres after all"));
         assert_eq!(
-            context_for(&entries, 4, Context::Transcript, None, &label),
+            context_for(&entries, "c", 4, Context::Transcript, None, &label),
             ""
         );
+    }
+
+    #[test]
+    fn a_participant_is_not_told_its_own_answer_or_the_question_it_is_asked_now_again() {
+        let asked = |question, to: &[&str], text: &str| Entry::Asked {
+            question,
+            by: "owner".into(),
+            action: Action::Ask,
+            to: to.iter().map(|id| (*id).to_owned()).collect(),
+            text: text.into(),
+        };
+        let answered = |participant: &str, text: &str| Entry::Answered {
+            question: 1,
+            participant: participant.into(),
+            independent: true,
+            changed: None,
+            text: text.into(),
+        };
+        let entries = [
+            asked(1, &["a", "b"], "Which store?"),
+            answered("a", "SQLite"),
+            answered("b", "Postgres"),
+            asked(2, &["a"], "And which cache?"),
+        ];
+        let told = |me: &str| context_for(&entries, me, 1, Context::Changes, None, &str::to_owned);
+        assert_eq!(told("a"), "- b: Postgres\n");
+        assert_eq!(told("b"), "- a: SQLite\n- owner (ask): And which cache?\n");
     }
 
     #[test]
