@@ -81,7 +81,16 @@ impl Project {
         if args[0] != "start-shift" {
             command.env("NIGHTSHIFT_SHIFT", "night-work");
         }
+        let before = self.workers().0;
         let (out, err, code) = execute(command, say);
+        if out.contains("ok worker started") {
+            // On a busy computer the agent takes a moment to come up and name its process.
+            let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            while self.workers().0 == before {
+                assert!(std::time::Instant::now() < end, "the agent came up: {out}");
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+        }
         (format!("{out}{err}"), code)
     }
 
