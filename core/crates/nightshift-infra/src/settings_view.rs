@@ -14,7 +14,7 @@ use nightshift_domain::rule_schema::{self, Kind, Leaf, Rule};
 use serde_json::{Map, Value};
 
 use crate::rule_change::{self, Changed, Scope};
-use crate::rule_values::{built_in, path_base};
+use crate::rule_values::{built_in, path_base, shipped};
 use crate::site::Site;
 use crate::{
     attestation, filed_shift, plan_choice, plans, prefs, profile, rules_loader, work_target,
@@ -91,6 +91,7 @@ pub struct Row {
     /// What a plan or a shift with no value of its own follows, and for the project what its rules
     /// say, before the built-in answers.
     pub project: Option<Value>,
+    /// The value Nightshift ships with, also one that is only written into the project's rules.
     pub built_in: Option<Value>,
     /// It can be changed at this place.
     pub changeable: bool,
@@ -318,7 +319,7 @@ fn row(
         value,
         source,
         project,
-        built_in,
+        built_in: built_in.or_else(|| shipped(rule)),
         changeable,
         needs: Vec::new(),
         counts: true,

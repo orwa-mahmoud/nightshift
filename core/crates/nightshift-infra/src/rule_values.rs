@@ -8,12 +8,12 @@ use nightshift_domain::ask::{Mode, OnTimeout};
 use nightshift_domain::rule_schema::{Rule, SEAT};
 use nightshift_domain::rules::AGENTS_BLOCK;
 use nightshift_domain::{gate, launch, loop_guard, resolve, shift_choices};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 use crate::site::Site;
 use crate::{
     archive, cast, coordinator, elevation, history_rules, hosts, idle, paths, plan_room, profile,
-    work_target, worker,
+    scaffold, work_target, worker,
 };
 
 /// The rules that hold an extended regular expression every command is matched with.
@@ -68,6 +68,18 @@ pub fn built_in(rule: &Rule) -> Option<Value> {
         || of_its_reader(&name),
         |stated| serde_json::from_str(stated).ok(),
     )
+}
+
+/// The value Setup writes for `rule` where no code has one of its own, such as a message to the
+/// agent: what reads it cannot work without it, so it goes back to this and is never taken out of
+/// the project's rules.
+#[must_use]
+pub fn shipped(rule: &Rule) -> Option<Value> {
+    if built_in(rule).is_some() {
+        return None;
+    }
+    let template: Map<String, Value> = serde_json::from_str(scaffold::RULES_TEMPLATE).ok()?;
+    rule.of(&template)
 }
 
 /// What the code that reads `name` works with when no file states it.

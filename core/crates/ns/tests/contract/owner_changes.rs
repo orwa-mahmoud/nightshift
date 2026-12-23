@@ -1188,6 +1188,31 @@ fn what_a_running_shift_would_not_read_is_refused_and_an_old_value_can_be_taken_
     assert!(!own().contains("prepare"), "{}", own());
 }
 
+/// A project cannot go without the order a new agent gets: with none in its rules nothing starts in
+/// the background. Going back to the built-in value puts back what Setup writes.
+#[test]
+fn a_message_the_rules_must_have_goes_back_to_the_one_setup_writes() {
+    let (f, _) = project();
+    for name in ["night", "other"] {
+        let armed = path(&f, &format!("shifts/{name}/runtime/.shift-armed"));
+        fs::remove_file(armed).expect("disarmed");
+    }
+    let shipped: Value =
+        serde_json::from_str(nightshift_infra::scaffold::RULES_TEMPLATE).expect("the template");
+    for (rule, own) in [
+        ("freshRevivalPrompt", "Go on."),
+        ("clockOutMessage", "Not yet."),
+    ] {
+        let set = |value: &str| {
+            run(&f, &["set-rule", rule, value, "--scope", "project"]).expect("it is set");
+            let text = fs::read_to_string(path(&f, "rules.json")).expect("the rules read");
+            serde_json::from_str::<Value>(&text).expect("JSON")[rule].clone()
+        };
+        assert_eq!(set(own), own);
+        assert_eq!(set("--unset"), shipped[rule]);
+    }
+}
+
 #[test]
 fn a_change_to_the_value_in_force_is_answered_without_a_question() {
     let (f, _) = project();

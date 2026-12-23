@@ -99,7 +99,8 @@ where it belongs.
 A plan's own value holds for its shift once it starts. A plan that names no `shift.hours` has no deadline,
 and its shift works in a worktree unless the plan sets `shift.isolation` to `none`: the project's values of
 these two are for shifts composed in a conversation. A value your files already hold stays as it is, and
-`--unset` takes it out.
+`--unset` takes it out. A message the project's rules must have, such as `freshRevivalPrompt`, goes back to
+the one Setup writes.
 
 ## Editor schema
 

@@ -114,7 +114,8 @@ describe("plans and decisions", () => {
       headers: { [AUTH.headerName]: app.key, ...(body === undefined ? {} : { "content-type": "application/json" }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-    return response;
+    // Read in full, also where a test looks at the status alone: an answer left half read breaks when the app closes.
+    return new Response(await response.arrayBuffer(), response);
   };
 
   beforeEach(async () => {

@@ -206,7 +206,9 @@ fn taken(site: &Site, schema: &Value, rule: &Rule, value: &Value, at: At) -> Res
 }
 
 /// The rule `name` and the value `text` gives it, checked for the settings of `at`. A value that would
-/// have no effect there is refused with where it belongs; taking one out is not.
+/// have no effect there is refused with where it belongs; taking one out is not. With no `text` the
+/// value goes out of the file, but the project's rules keep what Nightshift cannot work without: that
+/// goes back to what Setup writes.
 ///
 /// # Errors
 /// It is no rule, has no effect there, or does not take the value.
@@ -219,7 +221,10 @@ pub fn wanted<'a>(
 ) -> Result<(Rule<'a>, Option<Value>), String> {
     let rule = named(schema, name)?;
     let Some(text) = text else {
-        return Ok((rule, None));
+        let kept = (at == At::Project)
+            .then(|| rule_values::shipped(&rule))
+            .flatten();
+        return Ok((rule, kept));
     };
     // Where a rule belongs is said before anything is said of its value.
     if let Some(why) = rule_effect::elsewhere(name, at) {
