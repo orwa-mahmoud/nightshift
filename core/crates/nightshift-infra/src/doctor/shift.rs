@@ -390,7 +390,11 @@ pub(super) fn shift_state(
         );
     }
     stop_lines(r, origin, seen);
-    if site.path("punch-list").is_some_and(|p| p.is_file()) && seen.open == 0 {
+    let finished = site.path("punch-list").is_some_and(|p| p.is_file()) && seen.open == 0;
+    if finished && site.selected_shift().is_some() {
+        r.fact(said!("listDone", "punch list has no open items"));
+    } else if finished {
+        // Every shift of an earlier layout is written in the project's one list.
         r.fact(said!(
             "noOpenItems",
             "punch list has no open items — leftover Shift contract and Gates still bind the next Hunt or Start cut"

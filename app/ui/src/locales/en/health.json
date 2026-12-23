@@ -236,6 +236,7 @@
       "clockOutDue": "The shift is armed with no open items and has not clocked out yet.",
       "doneNotEnded": "Every item is done, and the shift has not ended yet.",
       "noOpenItems": "The punch list has no open items; its contract and gates still bind the next shift.",
+      "listDone": "Every item of the punch list is done.",
       "inheritsContract": "The empty punch list hands its contract to the next shift.",
       "stopPending": "A stop-work order waits for the next stop.",
       "toldToStop": "The shift was told to stop, and stops when its agent next ends a turn.",
