@@ -115,7 +115,7 @@
       "modelPlaceholder": "एजेंट चुनें",
       "effort": "प्रयास का स्तर",
       "effortOf": "{{name}} के प्रयास का स्तर",
-      "defaultEffort": "मॉडल का डिफ़ॉल्ट",
+      "defaultEffort": "डिफ़ॉल्ट",
       "effortInModel": "मॉडल में ही तय",
       "label": "लेबल",
       "labelOf": "{{name}} का लेबल",

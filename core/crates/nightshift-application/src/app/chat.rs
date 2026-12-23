@@ -860,6 +860,16 @@ impl Chat {
         if summary.title != starting_title(summary.purpose, name.as_deref()) {
             return Ok(());
         }
+        self.entitle(id, text)
+    }
+
+    /// Call a conversation by `text`, under its project's name.
+    ///
+    /// # Errors
+    /// No such conversation, or it cannot be kept.
+    pub(super) fn entitle(&self, id: &str, text: &str) -> Result<(), ChatError> {
+        let summary = self.session(id)?;
+        let name = folder_for(summary.project_id.as_deref()).and_then(|(_, n)| n);
         let retitled = {
             let mut s = self.lock();
             let live = s

@@ -429,6 +429,7 @@ impl Councils {
     fn member(
         &self,
         project_id: &str,
+        plan: &str,
         joining: &Joining,
         taken: &[Member],
     ) -> Result<Member, CouncilError> {
@@ -460,11 +461,12 @@ impl Councils {
             .or_else(|| character.as_ref().map(|b| b.name.clone()))
             .unwrap_or_else(|| {
                 let host = crate::host_registry::title(&joining.seat.host);
-                joining
-                    .seat
-                    .model
-                    .as_ref()
-                    .map_or(host.clone(), |m| format!("{host} {m}"))
+                joining.seat.model.as_ref().map_or(host.clone(), |m| {
+                    format!(
+                        "{host} {}",
+                        super::agents::model_name(&joining.seat.host, m)
+                    )
+                })
             });
         // Two participants never answer to the same name.
         let mut label = base.clone();
@@ -473,6 +475,7 @@ impl Councils {
             label = format!("{base} {n}");
             n += 1;
         }
+        self.name_conversation(&session.id, plan, &label)?;
         Ok(Member {
             p: Participant {
                 id,
@@ -490,6 +493,19 @@ impl Councils {
             warned: false,
             spent: false,
         })
+    }
+
+    /// Call a participant's conversation by the plan it is about and its own name, rather than by
+    /// the instructions it opens with.
+    fn name_conversation(
+        &self,
+        session: &str,
+        plan: &str,
+        label: &str,
+    ) -> Result<(), CouncilError> {
+        self.chat
+            .entitle(session, &format!("{plan} · {label}"))
+            .map_err(from_chat)
     }
 
     /// The character `id`, as a participant is given it now.
@@ -564,13 +580,14 @@ impl Councils {
             Some(change) => defaults.with(change).map_err(CouncilError::Invalid)?,
             None => defaults.clone(),
         };
+        let title = shift_name_or(&plan.text, plan_key);
         let mut members = Vec::new();
         let seated = joining
             .iter()
             .enumerate()
             .try_for_each(|(at, j)| -> Result<(), CouncilError> {
                 let m = self
-                    .member(&project.id, j, &members)
+                    .member(&project.id, &title, j, &members)
                     .map_err(|e| of_seat(e, at + 1))?;
                 members.push(m);
                 Ok(())
@@ -595,7 +612,7 @@ impl Councils {
             project: project_path,
             plan_key: plan_key.to_owned(),
             plan: identity,
-            title: shift_name_or(&plan.text, plan_key),
+            title,
             created_at: now(),
             settings,
             members,

@@ -33,7 +33,6 @@ export const SeatFields = ({ projectId, seat, groups, onChange, name, isFirst = 
 }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tCommon } = useTranslation();
-  const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const { overview, entries, agents } = useAgents();
   const title = useAgentTitle();
   const choices = useModelChoices({ connections: true, needs: "chat", role: MODEL_ROLES.chat, projectId, keep: [seat.choice] });
@@ -47,10 +46,7 @@ export const SeatFields = ({ projectId, seat, groups, onChange, name, isFirst = 
     const takes = effortsOf(agents, choice === null ? null : seatOf(choice), "chat").efforts;
     onChange({ ...seat, choice, effort: seat.effort !== null && takes.includes(seat.effort) ? seat.effort : null });
   };
-  const effortSays = (): string => {
-    if (picked === null) return tAgents("seat.model.agentFirst");
-    return gap === null || gap === EFFORT_GAPS.unlisted ? t("council.seat.defaultEffort") : t("council.seat.effortInModel");
-  };
+  const effortSays = gap === null || gap === EFFORT_GAPS.unlisted ? t("council.seat.defaultEffort") : t("council.seat.effortInModel");
   return (
     <Stack gap={4} data-testid="council-seat">
       <Group align="flex-start" gap="xs">
@@ -72,7 +68,7 @@ export const SeatFields = ({ projectId, seat, groups, onChange, name, isFirst = 
         <Select
           label={t("council.seat.effort")}
           aria-label={t("council.seat.effortOf", place)}
-          placeholder={effortSays()}
+          {...(picked === null ? {} : { placeholder: effortSays })}
           data={efforts}
           value={seat.effort}
           onChange={(effort) => { onChange({ ...seat, effort }); }}

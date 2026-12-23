@@ -6,7 +6,8 @@ import { useProjectShifts } from "@shared/decisions/ask-owner";
 import { IconExternalLink, IconLayoutSidebarRight, IconMaximize } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
-import { SESSION_STATE_COLORS, WAITS_COLOR } from "./session-state";
+import { WAITS_COLOR } from "@shared/approval/asks";
+import { SESSION_STATE_COLORS } from "./session-state";
 import type { ChatPlace } from "./chat-place";
 
 /** The conversation's name, that its agent is at work or waits for the person, and the ways to move it to another place. */

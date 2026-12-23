@@ -2,12 +2,15 @@ import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { AGENT_PATHS, type AgentInfo } from "../contracts/agents.js";
 import { AUTH } from "../contracts/api.js";
+import { CHAT_PATHS, type SessionDetail } from "../contracts/chat.js";
 import type { CouncilDetail } from "../contracts/council.js";
 import { COUNCIL_PATHS } from "../contracts/council.js";
-import { fakeAgentPath, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { fakeAgentPath, fakeCommand, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
+const FAKE_CLAUDE = fileURLToPath(new URL("./support/fake-claude.mjs", import.meta.url));
 const END = { type: "result", subtype: "success", is_error: false, result: "" };
 const reply = (text: string) => [{ type: "system", subtype: "init", session_id: "host-1" }, { type: "assistant", message: { content: [{ type: "text", text }] } }, END];
 
@@ -82,5 +85,23 @@ describe("a planning council over HTTP", () => {
     const after = await detailOf(council.council.id);
     expect(after.participants[1]?.state).toBe("left");
     expect(after.entries.some((e) => e.kind === "left")).toBe(true);
+  });
+
+  it("names a participant by its model as its agent calls it, and its conversation by the plan and that name", async () => {
+    await fakeCommand(join(root, "bin"), "claude", FAKE_CLAUDE);
+    const read = async <T>(path: string) => (await (await fetch(`${app.url}${path}`, { headers: headers() })).json()) as T;
+    const agent = await read<AgentInfo>(AGENT_PATHS.agent("claude"));
+    const model = agent.connections.flatMap((connection) => connection.models).find(({ label }) => label === "Opus 9")?.id;
+    const seat = { host: "claude", model };
+    const started = await send(COUNCIL_PATHS.councils, { projectId: projectIdOf(project), planKey: "label-the-folders", participants: [seat, seat] });
+    const { council, participants } = (await started.json()) as CouncilDetail;
+    expect(participants.map(({ label }) => label)).toEqual(["Claude Code Opus 9", "Claude Code Opus 9 2"]);
+    const [first] = participants;
+    const titleOf = async () => (await read<SessionDetail>(CHAT_PATHS.session(first?.sessionId ?? ""))).session.title;
+    expect(await titleOf()).toBe(`harbor: ${council.title} · Claude Code Opus 9`);
+    expect((await send(COUNCIL_PATHS.participant(council.id, first?.id ?? ""), { label: "Ana" }, "PATCH")).status).toBe(204);
+    await send(COUNCIL_PATHS.messages(council.id), { text: "Which store?" });
+    await settled(council.id);
+    expect(await titleOf()).toBe(`harbor: ${council.title} · Ana`);
   });
 });

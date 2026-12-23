@@ -313,6 +313,28 @@ pub fn agent(host: &str) -> Result<Value, AgentError> {
     Ok(answer)
 }
 
+/// What a person calls `model` of `host`: the name they gave it, else the one the agent gives it,
+/// from its last reading; the id itself while the agent has not been read, or lists no such model.
+#[must_use]
+pub fn model_name(host: &str, model: &str) -> String {
+    let slot = slot(host);
+    let last = slot.lock().unwrap_or_else(PoisonError::into_inner);
+    last.as_ref()
+        .and_then(|(_, agent)| agent["connections"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|connection| connection["models"].as_array())
+        .flatten()
+        .filter(|listed| listed["id"] == json!(model))
+        .find_map(|listed| {
+            listed["alias"]
+                .as_str()
+                .or_else(|| listed["label"].as_str())
+        })
+        .unwrap_or(model)
+        .to_owned()
+}
+
 fn read_agent(host: &str) -> Result<Value, AgentError> {
     let host = known(host)?;
     let config = config()?;

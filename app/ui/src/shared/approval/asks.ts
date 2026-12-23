@@ -24,6 +24,9 @@ export const useAsksOf = (sessionId: string | null): readonly HeldCall[] => {
 /** The changes no conversation asks about: an outside agent's, and a representative's drafts. */
 export const useOutsideAsks = (): readonly HeldCall[] => (useAsks().data?.asks ?? NONE).filter((ask) => !inConversation(ask));
 
+/** The colour of the mark on a conversation whose agent waits for the person. */
+export const WAITS_COLOR = "orange";
+
 /** The conversations whose agent waits for the person, for a change or for what its host asks, the longest waiting first. */
 export const useWaitingSessions = (): readonly string[] => {
   const { data } = useAsks();

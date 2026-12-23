@@ -115,7 +115,7 @@
       "modelPlaceholder": "Выберите агента",
       "effort": "Глубина рассуждений",
       "effortOf": "Глубина рассуждений: {{name}}",
-      "defaultEffort": "По умолчанию у модели",
+      "defaultEffort": "По умолчанию",
       "effortInModel": "Задано в модели",
       "label": "Метка",
       "labelOf": "Метка: {{name}}",

@@ -6,7 +6,7 @@ import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { toggled } from "@core/lists";
 import { REMOVES } from "@core/theme";
 import { ActionIcon, Badge, Box, Button, Checkbox, Group, Menu, Stack, Text, TextInput } from "@mantine/core";
-import { useWaitingSessions } from "@shared/approval/asks";
+import { useWaitingSessions, WAITS_COLOR } from "@shared/approval/asks";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
@@ -32,7 +32,7 @@ import classes from "./chat.module.css";
 import type { ChatPlace } from "./chat-place";
 import { ChatView } from "./ChatView";
 import { sessionPath, sessionWindowPath } from "./paths";
-import { SESSION_STATE_COLORS, WAITS_COLOR } from "./session-state";
+import { SESSION_STATE_COLORS } from "./session-state";
 import { enumOf, requiredTextArgument, textListArgument } from "@shared/catalog/arguments";
 import { PROJECTS_LIST_PATH } from "@shared/project-tabs";
 

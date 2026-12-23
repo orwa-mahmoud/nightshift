@@ -4,6 +4,7 @@ import { CHARACTER_SCOPES } from "@contracts/characters";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Button, Group, Paper, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { seatFrom } from "@shared/agents/seat-from";
+import { useWaitingSessions, WAITS_COLOR } from "@shared/approval/asks";
 import { useSeatName } from "@shared/agents/use-seat-name";
 import { CharacterPicker, EffectiveCharacterTag, usePlainView } from "@shared/characters/characters";
 import { useUnsent } from "@shared/chat/use-unsent";
@@ -50,7 +51,9 @@ const ParticipantRow = ({ projectId, participant, groups, changes, changing, onC
 }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tCommon } = useTranslation();
+  const { t: tApproval } = useTranslation(NAMESPACES.approval);
   const nameOf = useSeatName(projectId);
+  const waits = useWaitingSessions().includes(participant.sessionId);
   const format = useFormat();
   const call = usePendingCall("council.participant");
   const characterCall = usePendingCall("council.character");
@@ -79,8 +82,8 @@ const ParticipantRow = ({ projectId, participant, groups, changes, changing, onC
             </Text>
             <Group gap={6} wrap="nowrap" style={{ flex: "none" }}>
               {participant.edits && <Badge variant="light" color="violet">{t("council.participants.edits")}</Badge>}
-              <Badge variant="light" color={STATE_COLOURS[participant.state]}>
-                {t(`council.participants.states.${participant.state}`)}
+              <Badge variant={waits ? "filled" : "light"} color={waits ? WAITS_COLOR : STATE_COLOURS[participant.state]}>
+                {waits ? tApproval("notice.mark") : t(`council.participants.states.${participant.state}`)}
               </Badge>
             </Group>
           </Group>

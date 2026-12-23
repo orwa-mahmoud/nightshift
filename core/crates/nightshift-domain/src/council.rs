@@ -811,7 +811,8 @@ pub fn verify(revision: &str, agreed: &str) -> String {
 /// The closing lines an answer may be asked for: where it leaves a proposal, and its position.
 const CLOSING_LINES: usize = 2;
 
-/// What an answer says on its closing line that starts with `name`, in lower case.
+/// The word an answer says on its closing line that starts with `name`, in lower case; a reason
+/// written after it on the same line is left out.
 #[must_use]
 pub fn closing(answer: &str, name: &str) -> Option<String> {
     answer
@@ -820,10 +821,10 @@ pub fn closing(answer: &str, name: &str) -> Option<String> {
         .filter(|l| !l.trim().is_empty())
         .take(CLOSING_LINES)
         .find_map(|l| l.trim().trim_matches(['`', '*']).strip_prefix(name))
-        .map(|said| {
-            said.trim()
-                .trim_matches(['`', '.', '*'])
-                .to_ascii_lowercase()
+        .and_then(|said| {
+            said.split(|c: char| !c.is_alphanumeric())
+                .find(|word| !word.is_empty())
+                .map(str::to_ascii_lowercase)
         })
 }
 
@@ -1139,6 +1140,11 @@ mod tests {
     fn a_position_is_read_from_the_closing_line() {
         assert_eq!(position("I agree.\n\nPosition: kept"), Some(false));
         assert_eq!(position("New view.\n`Position: changed`\n"), Some(true));
+        assert_eq!(
+            position("**Position: kept** — my answer stands: nothing changed."),
+            Some(false)
+        );
+        assert_eq!(position("Position: unsure, it may have changed"), None);
         assert_eq!(position("No closing line"), None);
         // Asked where it leaves a proposal too, an answer closes with both lines, in either order.
         for both in [

@@ -8,6 +8,3 @@ export const SESSION_STATE_COLORS: Readonly<Record<SessionState, string>> = {
   [SESSION_STATES.idle]: "teal",
   [SESSION_STATES.ended]: "gray",
 };
-
-/** The badge colour of a conversation whose agent waits for the person. */
-export const WAITS_COLOR = "orange";

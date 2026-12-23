@@ -115,7 +115,7 @@
       "modelPlaceholder": "エージェントを選ぶ",
       "effort": "推論強度",
       "effortOf": "{{name}} の推論強度",
-      "defaultEffort": "モデルの既定",
+      "defaultEffort": "既定",
       "effortInModel": "モデルに含まれる設定",
       "label": "ラベル",
       "labelOf": "{{name}} のラベル",
