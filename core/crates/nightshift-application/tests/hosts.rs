@@ -2219,6 +2219,20 @@ fn a_turn_another_app_is_in_the_middle_of_is_followed_and_not_closed() {
 }
 
 #[test]
+fn a_turn_another_app_began_and_ended_between_two_looks_is_shown() {
+    let computer = Computer::new("left-between");
+    computer.install_all();
+    let chat = opened(&computer);
+    let id = probe_session(&chat);
+    let beside = opened(&computer);
+    chat.say(&id, "one").expect("it is sent");
+    turn_ends(&hooks_of(&id)[0]);
+    let whole = events([(1, "message"), (1, "turn-end")]);
+    assert_eq!(kept(&chat, &id), whole);
+    comes_to_hold(&beside, &id, &whole);
+}
+
+#[test]
 fn a_turn_whose_app_ends_later_is_closed_then_whatever_was_changed_beside_it() {
     use nightshift_domain::delegation::AskBefore;
     let computer = Computer::new("left-later");

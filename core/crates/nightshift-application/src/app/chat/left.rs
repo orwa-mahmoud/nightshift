@@ -39,10 +39,13 @@ impl Chat {
         }
     }
 
-    /// Follow every turn another app holds, and carry on from those that are over.
+    /// Follow every turn another app holds or has ended since the last look, and carry on from
+    /// those that are over. This app numbers an event before it keeps it, so a conversation that
+    /// keeps a later one than this app knows was written by another.
     pub(super) fn look_at_left_open(&self) {
-        let held = match self.with_store(AppStore::held_turns) {
-            Ok(held) => held,
+        let read = self.with_store(|store| Ok((store.held_turns()?, store.last_events()?)));
+        let (held, last) = match read {
+            Ok(read) => read,
             Err(e) => {
                 eprintln!("ns ui: the turns other apps hold could not be read: {e:?}");
                 return;
@@ -55,6 +58,7 @@ impl Chat {
                 l.elsewhere.is_some()
                     || l.wrote_meanwhile
                     || held.get(*id).is_some_and(|app| app != this_app())
+                    || last.get(*id).is_some_and(|seq| *seq > l.thread.seq)
             })
             .map(|(id, _)| id.clone())
             .collect();

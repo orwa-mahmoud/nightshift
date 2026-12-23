@@ -566,6 +566,25 @@ impl AppStore {
             .map_err(failed(&self.file, "read a conversation's last event"))
     }
 
+    /// The number of the last event each conversation keeps; none for one with no events.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn last_events(&self) -> Result<BTreeMap<String, i64>, String> {
+        let read = failed(&self.file, "read the conversations' last events");
+        let mut rows = self
+            .conn
+            .prepare(
+                "SELECT id, last FROM (SELECT id, (SELECT MAX(seq) FROM chat_events WHERE session = sessions.id) AS last
+                 FROM sessions) WHERE last IS NOT NULL",
+            )
+            .map_err(&read)?;
+        let last = rows
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(&read)?;
+        last.collect::<Result<_, _>>().map_err(&read)
+    }
+
     /// A conversation's line of waiting messages; empty, at revision zero, for one with none.
     ///
     /// # Errors
