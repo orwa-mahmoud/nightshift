@@ -137,7 +137,7 @@ where the two disagree, while the built-in rules keep changing with each version
 `.nightshift/settings/extra-history-rules.md`, which a team shares with its other settings.
 
 Every clean-up that condenses records names the rules it used in its report: the built-in ones or your copy, and
-your extra rules. When you ask it to apply directly, it shows you those rules before it deletes anything.
+your extra rules.
 
 See [retention and archive settings](knobs.md#shift-handoff-and-archive) and the
 [Archive contract](../plugins/nightshift/skills/archive/SKILL.md) for the precise boundaries.
