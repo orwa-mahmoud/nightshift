@@ -688,7 +688,7 @@ fn question(refused: &str) -> String {
         .expect("the refusal holds a question");
     let (question, _) = after.split_once(" Until they answer").expect("it ends");
     // The harness gives every output one recorded date; the agent saw today's.
-    question.replace(RECORDED_DATE, &nightshift_infra::clock::today())
+    question.replace(RECORDED_DATE, &crate::support::today())
 }
 
 const FOUR: [&str; 7] = [
