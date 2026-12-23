@@ -343,7 +343,8 @@ describe("what ran, under a receipt", () => {
   it("shows the commands once where one of them names the marks of their block, or the text holds copies", async () => {
     stubFetch(() => new Response(null, { status: 404 }));
     const block = "## What ran\n\n| Command | Stands |\n| --- | --- |\n| `grep '<!-- commands -->\\|<!-- /commands -->' notes.md` | passed |\n| `cargo test` | failed |\n<!-- /commands -->\n";
-    await show(`${shippedReceipt()}\n${block}\n<!-- commands -->\n${block}\n<!-- commands -->\n${block}`);
+    const cut = block.slice(block.indexOf("<!-- /commands -->") + "<!-- /commands -->".length);
+    await show(`${shippedReceipt()}\n${cut}\n${block}\n<!-- commands -->\n${block}\n<!-- commands -->\n${block}`);
     expect(screen.getAllByText("cargo test")).toHaveLength(1);
   });
 
@@ -364,7 +365,7 @@ describe("what an item promised, first in its receipt", () => {
 
   const PROMISED = ["The export keeps its heading.", "A reader finds the column by name.", "The old file still opens.", "The docs name the column."];
   const withCriteria: ShiftDetail = { ...SHIFT, items: SHIFT.items.map((item) => (item.id === "n2co" ? { ...item, criteria: PROMISED } : item)) };
-  const answers = ["## Done criteria", "", "1. met — `npm test` passes, test \"keeps its heading\"", "2. Not met: the reader still looks the column up by position.", "3. met", ""].join("\n");
+  const answers = ["## Done criteria", "", "1. met — `npm test` passes, test \"keeps its heading\"", "2. Not met: the reader still looks", "   the column up by position.", "3. met", ""].join("\n");
 
   it("answers each criterion with its proof, and counts one with no proof or no answer as not checked", async () => {
     stubFetch(() => new Response(null, { status: 404 }));

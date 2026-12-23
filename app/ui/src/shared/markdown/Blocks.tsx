@@ -107,20 +107,10 @@ export const Inlines = ({ inline, context = {} }: Readonly<{ inline: readonly In
 );
 
 const Item = ({ item, context }: Readonly<{ item: ListItem; context: BlockContext }>) => {
-  // With soft breaks, an item's wrapped lines (read as a paragraph under its first line) flow on with it.
-  const [first, ...rest] = item.children;
-  const flows = context.softBreaks === true && first?.kind === "paragraph";
-  const children = flows ? rest : item.children;
   const body = (
     <>
       <Inlines inline={item.inline} context={context} />
-      {flows && (
-        <>
-          {" "}
-          <Inlines inline={first.inline} context={context} />
-        </>
-      )}
-      {children.length > 0 && <Blocks blocks={children} context={context} gap={4} />}
+      {item.children.length > 0 && <Blocks blocks={item.children} context={context} gap={4} />}
     </>
   );
   if (item.checked === null) return <List.Item>{body}</List.Item>;
@@ -137,6 +127,9 @@ const Item = ({ item, context }: Readonly<{ item: ListItem; context: BlockContex
   );
 };
 
+/** Whether a line break in the source shows, or reads as the space it wraps at. */
+const whiteSpaceOf = (context: BlockContext) => (context.softBreaks === true ? "normal" : "pre-line");
+
 const BlockView = ({ block, context }: Readonly<{ block: Block; context: BlockContext }>) => {
   switch (block.kind) {
     case "heading":
@@ -147,13 +140,13 @@ const BlockView = ({ block, context }: Readonly<{ block: Block; context: BlockCo
       );
     case "paragraph":
       return (
-        <Text size="sm" dir="auto" style={{ whiteSpace: context.softBreaks === true ? "normal" : "pre-line", overflowWrap: "anywhere" }}>
+        <Text size="sm" dir="auto" style={{ whiteSpace: whiteSpaceOf(context), overflowWrap: "anywhere" }}>
           <Inlines inline={block.inline} context={context} />
         </Text>
       );
     case "list":
       return (
-        <List dir="auto" type={block.ordered ? "ordered" : "unordered"} size="sm" spacing={4} withPadding={false} style={{ overflowWrap: "anywhere", ...(context.softBreaks === true ? { whiteSpace: "normal" } : {}) }}>
+        <List dir="auto" type={block.ordered ? "ordered" : "unordered"} size="sm" spacing={4} withPadding={false} style={{ whiteSpace: whiteSpaceOf(context), overflowWrap: "anywhere" }}>
           {withKeys(block.items, (item) => JSON.stringify(item)).map(({ key, item }) => (
             <Item key={key} item={item} context={context} />
           ))}
