@@ -192,17 +192,49 @@ jobs:
           commit="$(git rev-parse --verify "refs/heads/release/pin-core-$version")"
           printf 'version=%s\ncommit=%s\n' "$version" "$commit" >>"$GITHUB_OUTPUT"
 
-  # Only a release a releaser merged goes on to the plugin, never one published again by hand.
+  # Only a release a releaser merged goes on to the plugin, never one published again by hand. The
+  # screens are named as soon as they are published, while the core is still being built: the pin's
+  # checks then run on top of them, and main is a tested tree when the plugin's release opens.
+  ship-screens:
+    needs: [release-please, publish-app]
+    if: always() && !cancelled() && needs.publish-app.result == 'success' && needs.release-please.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    environment: release-merge-check
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: read
+      statuses: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_GATE_APP_ID: ${{ vars.RELEASE_GATE_APP_ID }}
+      RELEASE_GATE_INSTALLATION_ID: ${{ vars.RELEASE_GATE_INSTALLATION_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Issue the release app token
+        id: app
+        env:
+          RELEASE_GATE_PRIVATE_KEY: ${{ secrets.RELEASE_GATE_PRIVATE_KEY }}
+        run: bash .github/release-merge-gate.sh release-token
+      - name: Merge the pull request that names the screens
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          APP_VERSION: ${{ needs.publish-app.outputs.version }}
+          SCREENS_COMMIT: ${{ needs.publish-app.outputs.screens_commit }}
+        run: .github/ship-plugin.sh screens "$APP_VERSION" "$SCREENS_COMMIT"
+
   ship-plugin:
-    needs: [release-please, publish-core, publish-app]
+    needs: [release-please, publish-core, publish-app, ship-screens]
     if: >-
       always() && !cancelled() &&
       (needs.release-please.outputs.core == 'true' || needs.release-please.outputs.app == 'true') &&
       (needs.release-please.outputs.core != 'true' || needs.publish-core.result == 'success') &&
-      (needs.release-please.outputs.app != 'true' || needs.publish-app.result == 'success')
+      (needs.release-please.outputs.app != 'true' || needs.ship-screens.result == 'success')
     runs-on: ubuntu-latest
-    # Up to three pull requests, each waited for until its checks end.
-    timeout-minutes: 90
+    timeout-minutes: 55
     environment: release-merge-check
     permissions:
       checks: read
@@ -225,12 +257,6 @@ jobs:
         env:
           RELEASE_GATE_PRIVATE_KEY: ${{ secrets.RELEASE_GATE_PRIVATE_KEY }}
         run: bash .github/release-merge-gate.sh release-token
-      - name: Merge the pull request that names the screens
-        if: needs.release-please.outputs.app == 'true'
-        env:
-          APP_TOKEN: ${{ steps.app.outputs.token }}
-          SCREENS_COMMIT: ${{ needs.publish-app.outputs.screens_commit }}
-        run: .github/ship-plugin.sh screens "$APP_VERSION" "$SCREENS_COMMIT"
       - name: Merge the plugin's pin
         if: needs.release-please.outputs.core == 'true'
         env:
