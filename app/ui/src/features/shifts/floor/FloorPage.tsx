@@ -14,6 +14,7 @@ import { decisionKey } from "@shared/decisions/answer";
 import { DecisionReader } from "@shared/decisions/DecisionView";
 import { useProjectQuestions } from "@shared/decisions/use-open-decisions";
 import { useFormat } from "@shared/format";
+import { InlineText } from "@shared/markdown/InlineText";
 import { projectShiftPath } from "@shared/project-tabs";
 import { Dialog } from "@shared/ui/Dialog";
 import { PageAction, PageHeading } from "@shared/ui/PageActions";
@@ -205,7 +206,7 @@ const NoReceiptDialog = ({ item, onClose }: Readonly<{ item: ShiftDetail["items"
   const { t } = useTranslation(NAMESPACES.shifts);
   return (
     <Dialog opened={item?.receiptId === null} onClose={onClose} title={item === undefined ? "" : t("floor.item", { number: item.number })}>
-      <Text size="sm">{item?.title}</Text>
+      <Text size="sm">{item !== undefined && <InlineText text={item.title} />}</Text>
       <Text size="sm" c="dimmed" mt="xs">
         {t("floor.noReceipt")}
       </Text>

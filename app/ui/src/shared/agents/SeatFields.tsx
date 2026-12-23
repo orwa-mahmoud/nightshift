@@ -62,12 +62,13 @@ const useSearchable = () => {
   return { searchable: true, nothingFoundMessage: t("states.noMatch") } as const;
 };
 
-/** The agent a seat names: one line for each agent and connection that can do its work. `empty` says what no choice means, `cannot` what to do where the chosen one cannot do this work. */
+/** The agent a seat names: one line for each agent and connection that can do its work. `empty` says what no choice means and leaves once there is one, `cannot` what to do where the chosen one cannot do this work. */
 export const AgentSelect = ({ offer, onChange, empty, cannot, ...field }: SeatFieldProps & Readonly<{ empty: string; cannot: string }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const search = useSearchable();
   const clearButtonProps = useClearButton(field);
-  const description = offer.unread || offer.agents.length === 0 ? <NoAgentWords reading={offer.reading} unread={offer.unread} /> : empty;
+  const whileEmpty = offer.picked === null ? empty : undefined;
+  const description = offer.unread || offer.agents.length === 0 ? <NoAgentWords reading={offer.reading} unread={offer.unread} /> : whileEmpty;
   return (
     <Stack gap={4}>
       <Select {...field} {...search} description={description} error={offer.agentFlag === AGENT_FLAGS.cannot ? cannot : undefined} data={offer.agents} value={offer.picked} onChange={(host) => { onChange(offer.withAgent(host ?? "")); }} clearable clearButtonProps={clearButtonProps} />

@@ -79,7 +79,7 @@ const Comment = ({ comment }: Readonly<{ comment: ReceiptComment }>) => {
             </Badge>
           )}
         </Group>
-        <Text size="sm" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+        <Text size="sm" dir="auto" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
           {comment.text}
         </Text>
         {withKeys(comment.replies, (reply) => `${reply.at} ${reply.text}`).map(({ key, item: reply }) => (
@@ -93,7 +93,7 @@ const Comment = ({ comment }: Readonly<{ comment: ReceiptComment }>) => {
                 </>
               )}
             </Text>
-            <Text size="sm" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+            <Text size="sm" dir="auto" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
               {reply.text}
             </Text>
           </Stack>

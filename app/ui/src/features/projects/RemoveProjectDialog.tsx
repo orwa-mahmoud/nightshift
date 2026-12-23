@@ -97,7 +97,7 @@ const AtWork = ({ projectId, shifts }: Readonly<{ projectId: string; shifts: rea
   <Stack gap={2} align="flex-start" data-testid="removal-at-work">
     {shifts.map((shift) =>
       // The one shift an early version kept has no page of its own.
-      shift.id === "" ? <Text key={shift.title} size="sm">{shift.title}</Text> : <Anchor key={shift.id} component={Link} to={projectShiftPath(projectId, shift.id)} size="sm">{shift.title}</Anchor>,
+      shift.id === "" ? <Text key={shift.title} size="sm"><bdi>{shift.title}</bdi></Text> : <Anchor key={shift.id} component={Link} to={projectShiftPath(projectId, shift.id)} size="sm"><bdi>{shift.title}</bdi></Anchor>,
     )}
   </Stack>
 );

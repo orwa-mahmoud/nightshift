@@ -161,7 +161,7 @@ const FolderSection = ({ catalog, node, depth, sort, folded, onToggle, onOpen, o
             ))}
           </Group>
           {group !== null && group.description !== "" && (
-            <Text size="sm" c="dimmed" className={classes.folderAbout}>
+            <Text size="sm" c="dimmed" dir="auto" className={classes.folderAbout}>
               {group.description}
             </Text>
           )}

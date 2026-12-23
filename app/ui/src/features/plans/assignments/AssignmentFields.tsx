@@ -84,7 +84,7 @@ const SkillSwitches = ({ shown, name, disabled, onSwitch }: Readonly<{ shown: re
                 {skill.switched && <Badge size="xs" variant="light">{t("agents.skills.here")}</Badge>}
                 {found === undefined && <Badge size="xs" variant="light" color="orange">{tCharacters("skills.missing")}</Badge>}
               </Group>
-              {found !== undefined && <Text size="xs" c="dimmed" lineClamp={1}>{found.description}</Text>}
+              {found !== undefined && <Text size="xs" c="dimmed" lineClamp={1} dir="auto">{found.description}</Text>}
             </Stack>
           </Group>
         );

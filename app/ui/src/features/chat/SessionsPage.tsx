@@ -117,7 +117,7 @@ const SessionCard = ({ session, names, tools }: Readonly<{ session: ChatSessionS
     <Stack gap="xs" data-testid="session-card">
       <Group justify="space-between" wrap="nowrap" align="flex-start">
         <CardTitle fw={600} lineClamp={2} style={{ flex: 1, minWidth: 0 }}>
-          {session.title}
+          <bdi>{session.title}</bdi>
         </CardTitle>
         <Pick session={session} tools={tools} />
       </Group>

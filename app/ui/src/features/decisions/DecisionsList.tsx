@@ -257,7 +257,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
           <Stack key={group.key} gap="xs" className={styles.cards} data-testid="decision-group" data-group={group.title ?? ""}>
             {group.title !== null && (
               <Title order={3} size="h5">
-                {group.title === "" ? t("group.unnamed") : group.title} <Text span c="dimmed" size="sm">{group.rows.length}</Text>
+                {group.title === "" ? t("group.unnamed") : <bdi>{group.title}</bdi>} <Text span c="dimmed" size="sm">{group.rows.length}</Text>
               </Title>
             )}
             <CatalogTable<ProjectDecision>

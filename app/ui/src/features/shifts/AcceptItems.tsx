@@ -59,8 +59,8 @@ const AcceptForm = ({ items, busy, error, onAccept }: Readonly<{ items: readonly
           {group.items.map(({ receiptId, label, doubt }) => (
             <Checkbox
               key={receiptId}
-              label={label}
-              description={doubt === null ? undefined : [t(whyKey(doubt.kind, doubt.note)), doubt.note === null ? "" : plainText(parseInline(doubt.note))].join(" ").trim()}
+              label={<bdi>{label}</bdi>}
+              description={doubt === null ? undefined : <>{t(whyKey(doubt.kind, doubt.note))} {doubt.note !== null && <bdi>{plainText(parseInline(doubt.note))}</bdi>}</>}
               checked={!left.includes(receiptId)}
               onChange={(event) => { setLeft(toggled(left, receiptId, !event.currentTarget.checked)); }}
             />

@@ -4,8 +4,9 @@ import { NAMESPACES } from "@core/constants";
 import { Anchor, Badge, Group, SimpleGrid, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { LabelBadges } from "@shared/labels/LabelBadges";
-import { Blocks, Inlines } from "@shared/markdown/Blocks";
-import { parseBlocks, parseInline } from "@shared/markdown/parse";
+import { Blocks } from "@shared/markdown/Blocks";
+import { InlineText } from "@shared/markdown/InlineText";
+import { parseBlocks } from "@shared/markdown/parse";
 import { recordLinks } from "@shared/records/paths";
 import { Fact, RecordPart } from "@shared/records/RecordPart";
 import type { ReactNode } from "react";
@@ -53,7 +54,7 @@ export const DraftView = ({ draft, drafts, labels, projectId, onOpen, onPriority
       <span key={other.id}>
         {index > 0 && ", "}
         <Anchor component="button" type="button" size="sm" ta="start" onClick={() => { onOpen(other.id); }}>
-          {other.title}
+          <bdi>{other.title}</bdi>
         </Anchor>
       </span>
     ));
@@ -75,7 +76,7 @@ export const DraftView = ({ draft, drafts, labels, projectId, onOpen, onPriority
         {next.length > 0 && <Fact label={t("view.before")}>{named(next)}</Fact>}
         {draft.from !== "" && (
           <Fact label={t("view.from")}>
-            <Inlines inline={parseInline(draft.from)} context={links} />
+            <InlineText text={draft.from} context={links} />
           </Fact>
         )}
         {draft.plan !== "" && (

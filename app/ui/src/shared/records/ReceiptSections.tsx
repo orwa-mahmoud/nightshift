@@ -2,7 +2,8 @@ import { CRITERION_ANSWERS } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Group, List, Paper, Spoiler, Stack, Text, Tooltip } from "@mantine/core";
 import type { BlockContext } from "@shared/markdown/Blocks";
-import { Blocks, Inlines } from "@shared/markdown/Blocks";
+import { Blocks } from "@shared/markdown/Blocks";
+import { InlineRuns } from "@shared/markdown/InlineText";
 import type { Block, Inline } from "@shared/markdown/parse";
 import { plainText } from "@shared/markdown/parse";
 import { withKeys } from "@shared/ui/keys";
@@ -28,7 +29,7 @@ export const StatedChecks = ({ blocks, context }: Readonly<{ blocks: readonly Bl
             <Stack key={key} gap={4} data-testid="stated-check">
               <Group gap="xs" wrap="nowrap" justify="space-between" align="flex-start">
                 <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-                  <Inlines inline={check.said} context={context} />
+                  <InlineRuns inline={check.said} context={context} />
                 </Text>
                 <Group gap={6} wrap="nowrap" style={{ flex: "none" }}>
                   {check.duration !== null && (
@@ -67,7 +68,7 @@ export const Cards = ({ blocks, context }: Readonly<{ blocks: readonly Block[]; 
         withKeys(block.items, (item) => JSON.stringify(item)).map(({ key: itemKey, item }) => (
           <Paper key={`${key}-${itemKey}`} withBorder radius="md" p="sm" data-testid="receipt-card">
             <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-              <Inlines inline={item.inline} context={context} />
+              <InlineRuns inline={item.inline} context={context} />
             </Text>
             {item.children.length > 0 && <Blocks blocks={item.children} context={context} gap={4} />}
           </Paper>
@@ -89,7 +90,7 @@ export const Steps = ({ blocks, context }: Readonly<{ blocks: readonly Block[]; 
     <List type="ordered" size="sm" spacing="xs" data-testid="receipt-steps">
       {withKeys(steps, (step) => JSON.stringify(step)).map(({ key, item: step }) => (
         <List.Item key={key}>
-          <Inlines inline={step.inline} context={context} />
+          <InlineRuns inline={step.inline} context={context} />
           {step.children.length > 0 && <Blocks blocks={step.children} context={context} gap={4} />}
         </List.Item>
       ))}
@@ -116,7 +117,7 @@ export const Outputs = ({ blocks, context }: Readonly<{ blocks: readonly Block[]
           <Group key={key} gap="xs" wrap="nowrap" align="flex-start" data-output={commit === undefined ? "file" : "commit"}>
             {commit === undefined ? <IconFile size={16} style={{ flex: "none", marginTop: 2 }} /> : <IconGitCommit size={16} style={{ flex: "none", marginTop: 2 }} aria-label={t("receipt.commit")} />}
             <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-              <Inlines inline={line} context={context} />
+              <InlineRuns inline={line} context={context} />
             </Text>
           </Group>
         );
@@ -140,11 +141,11 @@ export const Criteria = ({ criteria, context }: Readonly<{ criteria: readonly An
           </Badge>
           <Stack gap={2} style={{ minWidth: 0 }}>
             <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-              {criterion.text === "" ? t("receipt.criteria.numbered", { number: criterion.number }) : `${String(criterion.number)}. ${criterion.text}`}
+              {criterion.text === "" ? t("receipt.criteria.numbered", { number: criterion.number }) : <bdi>{`${String(criterion.number)}. ${criterion.text}`}</bdi>}
             </Text>
             {criterion.proof.length > 0 && (
               <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }} data-testid="criterion-proof">
-                <Inlines inline={criterion.proof} context={context} />
+                <InlineRuns inline={criterion.proof} context={context} />
               </Text>
             )}
           </Stack>

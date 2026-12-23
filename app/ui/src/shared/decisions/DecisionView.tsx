@@ -1,8 +1,8 @@
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Badge, Button, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
-import { Blocks, Inlines } from "@shared/markdown/Blocks";
-import { InlineText } from "@shared/markdown/InlineText";
+import { Blocks } from "@shared/markdown/Blocks";
+import { InlineRuns, InlineText } from "@shared/markdown/InlineText";
 import type { Block, Inline } from "@shared/markdown/parse";
 import { parseBlocks, parseInline, plainText } from "@shared/markdown/parse";
 import { recordLinks } from "@shared/records/paths";
@@ -157,7 +157,7 @@ export const DecisionView = ({ decision, onAnswered, form }: Readonly<{ decision
             {parts.options.map((option) => (
               <Paper key={option.label} withBorder radius="md" p="sm" data-testid="decision-option">
                 <Fact label={option.label}>
-                  <Inlines inline={option.text} context={links} />
+                  <InlineRuns inline={option.text} context={links} />
                 </Fact>
               </Paper>
             ))}

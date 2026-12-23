@@ -302,7 +302,7 @@ const Note = ({ item, host, connection, links, onOpenSession }: Readonly<{ item:
         <Text component="summary" size="xs" c="dimmed" style={{ cursor: "pointer" }}>
           {t("thread.compacted")}
         </Text>
-        <Text size="xs" c="dimmed" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }} mt={4}>
+        <Text size="xs" c="dimmed" dir="auto" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }} mt={4}>
           {item.summary}
         </Text>
       </details>

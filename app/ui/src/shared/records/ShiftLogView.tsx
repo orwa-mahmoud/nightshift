@@ -1,8 +1,8 @@
 import { NAMESPACES } from "@core/constants";
 import { Text, Timeline } from "@mantine/core";
 import { useFormat } from "@shared/format";
-import { Inlines } from "@shared/markdown/Blocks";
-import { lineRest, parseInline } from "@shared/markdown/parse";
+import { InlineText } from "@shared/markdown/InlineText";
+import { lineRest } from "@shared/markdown/parse";
 import { withKeys } from "@shared/ui/keys";
 import { useTranslation } from "react-i18next";
 
@@ -70,10 +70,10 @@ export const ShiftLogView = ({ lines }: Readonly<{ lines: readonly string[] }>) 
   return (
     <Timeline bulletSize={12} lineWidth={2} active={entries.length - 1} data-testid="shift-log">
       {withKeys(entries, (entry) => `${entry.at ?? ""} ${entry.what}`).map(({ key, item: entry }) => (
-        <Timeline.Item key={key} data-testid="log-entry" title={<Text size="sm" fw={500} style={{ overflowWrap: "anywhere" }}><Inlines inline={parseInline(entry.what)} /></Text>}>
+        <Timeline.Item key={key} data-testid="log-entry" title={<Text size="sm" fw={500} style={{ overflowWrap: "anywhere" }}><InlineText text={entry.what} /></Text>}>
           {withKeys(entry.more, (part) => part).map(({ key: partKey, item: part }) => (
             <Text key={partKey} size="sm" c="dimmed" style={{ overflowWrap: "anywhere" }}>
-              <Inlines inline={parseInline(part)} />
+              <InlineText text={part} />
             </Text>
           ))}
           {entry.at !== null && (

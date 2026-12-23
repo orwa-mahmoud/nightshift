@@ -132,7 +132,7 @@ const CouncilRow = ({ projectId, planKey, council, isChosen, onChoose, onRemove 
         <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
           <Checkbox size="xs" aria-label={t("council.delete.pick", { title: council.title })} disabled={council.busy} checked={isChosen} onChange={(event) => { onChoose(event.currentTarget.checked); }} />
           <Anchor component={Link} to={councilPagePath(projectId, planKey, council.id)} size="sm">
-            {council.title}
+            <bdi>{council.title}</bdi>
           </Anchor>
         </Group>
         <Group gap="xs" wrap="nowrap">

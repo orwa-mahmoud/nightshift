@@ -8,8 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { useActionClick } from "../catalog/use-action-click";
 import { useFormat } from "../format";
-import { Inlines } from "../markdown/Blocks";
-import { InlineText } from "../markdown/InlineText";
+import { InlineRuns, InlineText } from "../markdown/InlineText";
 import { CardTitle } from "../table/CardTitle";
 import surfaces from "../ui/surfaces.module.css";
 import classes from "./decision-card.module.css";
@@ -164,7 +163,7 @@ export const DecisionCard = ({
       )}
       {applied !== null && (
         <Text size="sm" lineClamp={3} data-testid="decision-default">
-          <Text span fw={600}>{t("card.default")}</Text> <bdi><Inlines inline={applied} /></bdi>
+          <Text span fw={600}>{t("card.default")}</Text> <InlineRuns inline={applied} />
         </Text>
       )}
       {times.length > 0 && <Text size="xs" c="dimmed">{times.join(" · ")}</Text>}

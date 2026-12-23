@@ -47,7 +47,7 @@ const Order = ({ order }: Readonly<{ order: PlanOrder }>) => {
               {line.label}: {line.items.join(", ")}.
             </Text>{" "}
             <Text span c="dimmed">
-              {line.why}
+              <bdi>{line.why}</bdi>
             </Text>
           </Text>
         </Group>

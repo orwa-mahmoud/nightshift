@@ -66,7 +66,7 @@ const Choose = ({ projectId, choice, onChoose, onRead }: Readonly<{ projectId: s
                   {shown.map((issue) => (
                     <Checkbox
                       key={issue.url}
-                      label={issueName(issue)}
+                      label={<bdi>{issueName(issue)}</bdi>}
                       description={issue.already === null ? issue.labels.join(", ") : t("issues.already", { title: issue.already })}
                       disabled={issue.already !== null}
                       checked={picked.includes(issue.url)}
@@ -101,7 +101,7 @@ const Shown = ({ issue, chosen, onChoose }: Readonly<{ issue: GithubIssue; chose
       <Group gap="xs" wrap="nowrap" align="flex-start">
         <Checkbox aria-label={t("pick.one", { title: issue.title })} checked={chosen} disabled={issue.already !== null} onChange={(event) => { onChoose(event.currentTarget.checked); }} />
         <Stack gap={2} style={{ minWidth: 0 }}>
-          <Text size="sm" fw={600} style={{ overflowWrap: "anywhere" }}>{issue.title}</Text>
+          <Text size="sm" fw={600} dir="auto" style={{ overflowWrap: "anywhere" }}>{issue.title}</Text>
           <Group gap={6}>
             <Anchor href={issue.url} target="_blank" rel="noreferrer" size="xs"><bdi>{`${issue.repository}#${String(issue.number)}`}</bdi></Anchor>
             {!issue.open && <Badge size="xs" color="gray">{t("issues.closed")}</Badge>}
