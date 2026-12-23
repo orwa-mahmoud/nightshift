@@ -277,7 +277,9 @@ impl Tokens {
         }
     }
 
-    fn plus(self, other: Self) -> Self {
+    /// Both added up.
+    #[must_use]
+    pub fn plus(self, other: Self) -> Self {
         Self {
             input: self.input + other.input,
             cache_write: self.cache_write + other.cache_write,

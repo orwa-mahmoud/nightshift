@@ -3,6 +3,7 @@
 //! lines alone.
 
 use crate::session_words::{EARLIER_SHIFT_FIELD, SHIFT_FIELD};
+use crate::shift_records::{agent_name_parts, Tokens};
 
 /// The positional fields a session line opens with.
 const POSITIONAL: usize = 7;
@@ -159,9 +160,38 @@ pub fn dedupe(lines: &[&str]) -> Vec<Spend> {
     plain
 }
 
+/// What a shift spent beside its items, such as closing it after the last one: `all` that it and its
+/// agents spent, less what its items' `sessions` say. It counts with the Coordinator's last session,
+/// on the model at work then. `None` when nothing is left, or a session does not say what it spent.
+#[must_use]
+pub fn beside_items(all: Tokens, sessions: &[Spend]) -> Option<Spend> {
+    let is_agents = |s: &&Spend| s.shift.as_deref().and_then(agent_name_parts).is_some();
+    let last = sessions
+        .iter()
+        .filter(|s| !is_agents(s))
+        .max_by_key(|s| s.started_at)?;
+    let left = |all: u64, figure: fn(&Spend) -> Option<u64>| {
+        let items = sessions.iter().map(figure).sum::<Option<u64>>()?;
+        all.checked_sub(items).filter(|left| *left > 0)
+    };
+    let spend = Spend {
+        host: last.host.clone(),
+        model: last.model.clone(),
+        started_at: last.started_at,
+        input: left(all.input, |s| s.input),
+        cache_write: left(all.cache_write, |s| s.cache_write),
+        cache_read: left(all.cache_read, |s| s.cache_read),
+        output: left(all.output, |s| s.output),
+        reasoning: left(all.reasoning, |s| s.reasoning),
+        ..Spend::default()
+    };
+    spend.output.is_some().then_some(spend)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{dedupe, lines_from_receipt, parse};
+    use super::{beside_items, dedupe, lines_from_receipt, parse};
+    use crate::shift_records::Tokens;
 
     const LINE: &str = "b22d 1796148000 1796149800 1800 500 200 ticked cw=50 cr=1000 rea=20 paused=0 host=claude/claude-haiku run=tidy-logs checkpoint=b22d:2";
 
@@ -197,5 +227,34 @@ mod tests {
         let sessions = dedupe(&lines);
         assert_eq!(sessions.len(), 1);
         assert_eq!(sessions[0].input, Some(600));
+    }
+
+    #[test]
+    fn what_a_shift_spent_after_its_last_item_is_what_no_session_says() {
+        let own = parse(LINE).unwrap();
+        let builder = parse(
+            &LINE
+                .replace("run=tidy-logs", "run=tidy-logs-builder-ab12")
+                .replace(" 1796148000 ", " 1796149000 ")
+                .replace("claude-haiku", "claude-opus"),
+        )
+        .unwrap();
+        let all = |output: u64| Tokens {
+            input: 1010,
+            cache_write: 100,
+            cache_read: 2400,
+            output,
+            reasoning: 45,
+        };
+        let sessions = [own, builder];
+        let left = beside_items(all(430), &sessions).unwrap();
+        assert_eq!(
+            (left.input, left.cache_write, left.cache_read, left.output),
+            (Some(10), None, Some(400), Some(30))
+        );
+        assert_eq!(left.model.as_deref(), Some("claude-haiku"));
+        assert_eq!(left.working_seconds, None);
+        assert_eq!(beside_items(all(400), &sessions), None);
+        assert_eq!(beside_items(all(430), &[]), None);
     }
 }

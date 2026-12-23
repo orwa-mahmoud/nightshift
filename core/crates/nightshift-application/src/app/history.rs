@@ -10,11 +10,11 @@ use nightshift_domain::delivery::{self, Coverage, Delivery};
 use nightshift_domain::history_index::{self, FiledShift};
 use nightshift_domain::layout::{
     LayoutTable, HISTORY_DELIVERY_FOLDER, HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER,
-    LEGACY_HISTORY_HEADING, LEGACY_HISTORY_INDEX_FILE,
+    LEGACY_HISTORY_HEADING, LEGACY_HISTORY_INDEX_FILE, SEGMENTS_FILE,
 };
 use nightshift_domain::naming::{keys, short_name};
 use nightshift_domain::session_spend;
-use nightshift_domain::shift_records::punch_title;
+use nightshift_domain::shift_records::{punch_title, segments, Tokens};
 use nightshift_domain::usage_rollup::{self, Filter, Overview, Place, Placed};
 use nightshift_infra::plan_record;
 
@@ -23,8 +23,8 @@ use nightshift_infra::workspace::records_folder;
 
 use super::projects::{self, State, Summary};
 use super::records::{
-    archive_root, file_names, filed_shifts, folder_names, has_extension, head, in_folder, layout,
-    shared, Filed, RecordError,
+    agents_of, archive_root, file_names, filed_shifts, folder_names, has_extension, head,
+    in_folder, layout, shared, Filed, RecordError,
 };
 use super::timeline::is_receipt;
 
@@ -113,6 +113,18 @@ fn session_lines(table: &LayoutTable, dir: &Path) -> Vec<String> {
     kept(&format!("the sessions of {}", dir.display()), read())
 }
 
+/// All that the shift in `dir` and its agents spent, on its items and beside them.
+fn spent(table: &LayoutTable, dir: &Path) -> Tokens {
+    let own = |folder: &Path| {
+        let usage = in_folder(table, folder, "usage");
+        let read = usage.and_then(|usage| head(&usage.join(SEGMENTS_FILE)));
+        segments(kept("a shift's usage", read).as_deref()).0
+    };
+    kept("a shift's agents", agents_of(dir))
+        .iter()
+        .fold(own(dir), |all, (_, _, agent)| all.plus(own(agent)))
+}
+
 fn sessions_of(project: &Summary) -> Vec<Placed> {
     let path = Path::new(&project.path);
     let read = || -> Result<Vec<Placed>, RecordError> {
@@ -144,14 +156,16 @@ fn sessions_of(project: &Summary) -> Vec<Placed> {
                 teammate,
             };
             let mut lines = session_lines(&table, &dir);
+            let found = lines.len();
             lines.retain(|line| !counted.contains(&(at.shift.clone(), line.clone())));
+            let is_whole = lines.len() == found;
             counted.extend(lines.iter().map(|line| (at.shift.clone(), line.clone())));
             let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
-            out.extend(
-                session_spend::dedupe(&refs)
-                    .iter()
-                    .map(|s| usage_rollup::place(s, &at)),
-            );
+            let mut sessions = session_spend::dedupe(&refs);
+            if is_whole {
+                sessions.extend(session_spend::beside_items(spent(&table, &dir), &sessions));
+            }
+            out.extend(sessions.iter().map(|s| usage_rollup::place(s, &at)));
         }
         Ok(out)
     };
