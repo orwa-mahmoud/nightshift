@@ -115,7 +115,7 @@
       "modelPlaceholder": "Pick an agent",
       "effort": "Effort",
       "effortOf": "Effort of {{name}}",
-      "defaultEffort": "Default",
+      "default": "Default",
       "effortInModel": "Set in the model",
       "label": "Label",
       "labelOf": "Label of {{name}}",
@@ -126,7 +126,6 @@
       "contextOf": "What {{name}} is told",
       "character": "Character",
       "characterOf": "Character of {{name}}",
-      "characterPlaceholder": "The project's or your default",
       "groupsPlaceholder": "Type a name",
       "groupsNone": "No group yet. Type a name to make one.",
       "newGroup": "New group: {{name}}",
@@ -386,8 +385,8 @@
       "noResponses": "Nobody has answered this revision yet.",
       "response": "{{participant}} on {{stage}}",
       "positions": {
-        "agrees": "Holds it",
-        "disagrees": "Does not hold it",
+        "agrees": "Supports it",
+        "disagrees": "Does not support it",
         "none": "No position"
       },
       "first": "Compare",

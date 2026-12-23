@@ -729,6 +729,9 @@ pub fn role(
         "Read the plan with the {} tool; read whatever in the repository you need as evidence. ",
         tools.read
     );
+    out.push_str(
+        "The owner reads your answers: write them in plain words, without the plan's revision or any other id. ",
+    );
     if edits {
         put!(
             out,

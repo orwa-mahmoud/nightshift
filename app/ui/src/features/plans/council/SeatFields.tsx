@@ -46,7 +46,7 @@ export const SeatFields = ({ projectId, seat, groups, onChange, name, isFirst = 
     const takes = effortsOf(agents, choice === null ? null : seatOf(choice), "chat").efforts;
     onChange({ ...seat, choice, effort: seat.effort !== null && takes.includes(seat.effort) ? seat.effort : null });
   };
-  const effortSays = gap === null || gap === EFFORT_GAPS.unlisted ? t("council.seat.defaultEffort") : t("council.seat.effortInModel");
+  const effortSays = gap === null || gap === EFFORT_GAPS.unlisted ? t("council.seat.default") : t("council.seat.effortInModel");
   return (
     <Stack gap={4} data-testid="council-seat">
       <Group align="flex-start" gap="xs">
@@ -108,7 +108,7 @@ export const SeatFields = ({ projectId, seat, groups, onChange, name, isFirst = 
           <Select
             label={t("council.seat.character")}
             aria-label={t("council.seat.characterOf", place)}
-            placeholder={t("council.seat.characterPlaceholder")}
+            placeholder={t("council.seat.default")}
             data={characters.map((character) => ({ value: character.id, label: character.name }))}
             value={seat.character}
             onChange={(character) => { onChange({ ...seat, character }); }}

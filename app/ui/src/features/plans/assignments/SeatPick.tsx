@@ -69,7 +69,7 @@ export const EffortField = ({ seat, disabled = false, placeholder, ...field }: O
   const lines = [...new Set([...efforts, ...(saved === undefined ? [] : [saved])])];
   return (
     <Stack gap={4}>
-      <Select {...field} placeholder={placeholder ?? t("council.seat.defaultEffort")} data={lines} value={saved ?? null} description={about()} inputWrapperOrder={WRAPPER_ORDER} disabled={disabled || seat?.model === undefined || lines.length === 0} allowDeselect={false} clearButtonProps={clearButtonProps} clearable />
+      <Select {...field} placeholder={placeholder ?? t("council.seat.default")} data={lines} value={saved ?? null} description={about()} inputWrapperOrder={WRAPPER_ORDER} disabled={disabled || seat?.model === undefined || lines.length === 0} allowDeselect={false} clearButtonProps={clearButtonProps} clearable />
       {isGone && (
         <Text size="xs" c="orange" role="status">
           {tAgents("seat.effort.gone", { effort: saved })}

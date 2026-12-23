@@ -435,7 +435,7 @@ describe("the plan's proposal board", () => {
     expect(cache.getByText("Disagreement")).toBeInTheDocument();
     expect(cache.getByTestId("board-route-waiting")).toHaveTextContent("Revision 2 routed for Verify to Ana, Bo; waiting on Bo");
     // Where each participant stands reads on the card itself.
-    expect(cache.getByTestId("board-answers")).toHaveTextContent("Ana · Holds itBo · Does not hold it");
+    expect(cache.getByTestId("board-answers")).toHaveTextContent("Ana · Supports itBo · Does not support it");
     await userEvent.click(cache.getByRole("button", { name: "Revisions and answers of Cache" }));
     const columns = screen.getAllByTestId("board-revision");
     expect(columns.map((column) => column.dataset.revision)).toEqual(["1", "2"]);
