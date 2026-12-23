@@ -50,7 +50,7 @@ const FolderRow = ({ entry, badge, button, onOpen }: Readonly<{ entry: FolderEnt
   <Line button={button} testId="folder-row">
     <UnstyledButton onClick={onOpen} style={{ flex: 1, minWidth: 0 }}>
       <Group gap="xs" wrap="nowrap">
-        <IconFolder size={16} />
+        <IconFolder size={16} style={{ flex: "none" }} />
         <Text size="sm" truncate>
           {entry.name}
         </Text>
@@ -95,7 +95,7 @@ const Listing = ({ listing, files, takenAs, pickButton, onOpen }: Readonly<{ lis
         {listing.files?.map((file) => (
           <Line key={file.path} button={pickButton(file.name, file.path)} testId="file-row">
             <Group gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
-              <IconFile size={16} />
+              <IconFile size={16} style={{ flex: "none" }} />
               <Text size="sm" truncate>
                 {file.name}
               </Text>

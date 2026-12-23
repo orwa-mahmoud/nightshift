@@ -208,17 +208,15 @@ const ScheduleCard = ({ schedule, where }: Readonly<{ schedule: ScheduleSummary;
           {where}
         </Text>
       </Group>
-      <Group justify="space-between" c="dimmed" wrap="nowrap">
-        <Group gap={6} wrap="nowrap">
-          <IconCalendarRepeat size={14} />
-          <Text size="xs">
-            {whenText(t, format, schedule)} · {kindText(t, schedule)}
-          </Text>
-        </Group>
-        <Group gap={6} wrap="nowrap">
-          <IconClock size={14} />
-          <Text size="xs">{nextDueText(t, format, schedule)}</Text>
-        </Group>
+      <Group gap={6} c="dimmed" wrap="nowrap">
+        <IconCalendarRepeat size={14} style={{ flex: "none" }} />
+        <Text size="xs">
+          {whenText(t, format, schedule)} · {kindText(t, schedule)}
+        </Text>
+      </Group>
+      <Group gap={6} c="dimmed" wrap="nowrap">
+        <IconClock size={14} style={{ flex: "none" }} />
+        <Text size="xs">{nextDueText(t, format, schedule)}</Text>
       </Group>
     </Stack>
   );
