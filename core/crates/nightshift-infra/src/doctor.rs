@@ -586,11 +586,7 @@ fn standing(host: &str, title: &str) -> Standing {
     let install = |said: Said| (Level::Broken, said, None, true);
     match installs::integration(host) {
         Integration::Installed { root } => {
-            let state = match (hosts::adapter(host), crate::paths::home()) {
-                (Some(adapter), Some(home)) => crate::host_adapter::hooks_state(adapter, host, &home, &root),
-                _ => HooksState::Unknown,
-            };
-            match state {
+            match crate::host_adapter::hooks_state(host, &root) {
                 HooksState::On => works(said!(
                     "hooksOn",
                     "{agent}'s Nightshift hooks are loaded",

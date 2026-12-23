@@ -236,8 +236,11 @@ pub enum HooksState {
 /// Whether `host` runs the hooks of its copy at `root`: what the host's own record says, and, where
 /// it keeps none this can read, whether a copy of that version was seen to answer one.
 #[must_use]
-pub fn hooks_state(adapter: &dyn HostAdapter, host: &str, home: &Path, root: &Path) -> HooksState {
-    match adapter.hooks(home, root) {
+pub fn hooks_state(host: &str, root: &Path) -> HooksState {
+    let (Some(adapter), Some(home)) = (crate::hosts::adapter(host), crate::paths::home()) else {
+        return HooksState::Unknown;
+    };
+    match adapter.hooks(&home, root) {
         HooksState::Unknown
             if crate::hooks_seen::ran(host, &crate::plugin::version(root, Some(host))) =>
         {

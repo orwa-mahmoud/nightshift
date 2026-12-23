@@ -240,19 +240,12 @@ fn plugin_json(host: &str) -> Value {
         Integration::Unknown { verify } => (None, Some(verify.clone()).filter(|v| !v.is_empty())),
         _ => (None, None),
     };
-    let hooks = match (
-        &found,
-        hosts::adapter(host),
-        nightshift_infra::paths::home(),
-    ) {
-        (Integration::Installed { root }, Some(adapter), Some(home)) => {
-            nightshift_infra::host_adapter::hooks_state(adapter, host, &home, root)
+    let hooks = match &found {
+        Integration::Installed { root } => nightshift_infra::host_adapter::hooks_state(host, root),
+        Integration::SkillsOnly { .. } | Integration::Unusable { .. } | Integration::Absent => {
+            HooksState::Off
         }
-        (
-            Integration::SkillsOnly { .. } | Integration::Unusable { .. } | Integration::Absent,
-            ..,
-        ) => HooksState::Off,
-        _ => HooksState::Unknown,
+        Integration::Unknown { .. } => HooksState::Unknown,
     };
     json!({
         "state": found.key(),

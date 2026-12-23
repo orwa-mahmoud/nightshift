@@ -22,6 +22,8 @@ use nightshift_domain::worker_choice::launch_choice;
 use nightshift_infra::branches::Branches;
 use nightshift_infra::deadline::{self, Ask};
 use nightshift_infra::fence::{self, Occupant};
+use nightshift_infra::host_adapter::{hooks_state, HooksState};
+use nightshift_infra::installs::{self, Integration};
 use nightshift_infra::person::{self, Nameless};
 use nightshift_infra::plan_choice;
 use nightshift_infra::plans::Waiting;
@@ -1259,6 +1261,18 @@ fn lasts(r: &Run, until: Option<i64>) -> Result<(), u8> {
         .map_err(|why| super::refuse(&format!("length {why}"), Some(&super::write_again(&r.site))))
 }
 
+/// Says so when nothing shows that `host` runs the hooks of its copy: the worker binds no
+/// conversation that could tell, as a shift started from one does.
+fn hooks_unseen(host: &str) {
+    let Integration::Installed { root } = installs::integration(host) else {
+        return;
+    };
+    if hooks_state(host, &root) != HooksState::On {
+        let trust = hosts::field(host, "HOOKS_TRUST").unwrap_or_default();
+        warn(&format!("hooks nothing shows that {host} runs Nightshift's hooks; without them no gate holds this shift and no guard protects it. {trust}"));
+    }
+}
+
 fn phases(r: &Run, until: Option<i64>) -> Result<(), u8> {
     let Some(preflight) = r.phase("preflight") else {
         return Err(super::refuse(
@@ -1272,6 +1286,9 @@ fn phases(r: &Run, until: Option<i64>) -> Result<(), u8> {
             .any(|l| l.starts_with("warn permissions "))
     {
         warn("permissions in the background nobody can answer a prompt: the first one stops the worker at once");
+    }
+    if r.o.background {
+        hooks_unseen(&r.o.host);
     }
     // The policy the shift ran with may be back only now.
     lasts(r, until)?;
