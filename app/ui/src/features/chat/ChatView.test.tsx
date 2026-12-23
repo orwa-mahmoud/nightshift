@@ -121,6 +121,20 @@ describe("a conversation", () => {
     await waitFor(() => { expect(calls).toEqual([{ method: "POST", url: "/api/chat/sessions/s1/answers", body: { requestId: "r3", decision: "allow", answers: { [way]: "Straight on", [size]: "Small" } } }]); });
   });
 
+  it("shows what an agent asks to write by its lines, and a command with the folder it runs in", async () => {
+    shown = { ...DETAIL, pending: [{ requestId: "r4", tool: "Edit", input: { file_path: "note.txt", old_string: "one\ntwo", new_string: "one\nthree", replace_all: true }, questions: null }] };
+    const { unmount } = start();
+    const lines = within(await screen.findByTestId("tool-diff"));
+    expect(lines.getByText(/two/)).toHaveAttribute("data-sign", "-");
+    expect(lines.getByText(/three/)).toHaveAttribute("data-sign", "+");
+    expect(screen.getByTestId("call-fields")).toHaveTextContent("replace all true");
+    unmount();
+    shown = { ...DETAIL, pending: [{ requestId: "r5", tool: "command", input: { command: "ls notes", cwd: "/work/tidepool" }, questions: null }] };
+    start();
+    expect(await screen.findByText("ls notes")).toBeInTheDocument();
+    expect(screen.getByTestId("call-fields")).toHaveTextContent("Runs in /work/tidepool");
+  });
+
   it("says when the conversation is gone, and leaves nothing to write to it", async () => {
     shown = null;
     start();

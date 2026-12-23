@@ -1,12 +1,12 @@
 import { NAMESPACES } from "@core/constants";
 import { Badge, Code, Group, Loader, Stack, Text, UnstyledButton } from "@mantine/core";
-import { withKeys } from "@shared/ui/keys";
 import { IconAlertTriangle, IconChevronRight, IconFileText, IconPencil, IconSearch, IconTerminal2, IconTool } from "@tabler/icons-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { CallFields, EditLines } from "./CallInput";
 import classes from "./chat.module.css";
 import type { ToolCall, ToolKind } from "./chat-thread";
-import { commandOf, diffLines, editOf, filesFound, toolKind, toolName, toolSummary } from "./chat-thread";
+import { commandOf, filesFound, toolKind, toolName, toolSummary } from "./chat-thread";
 import { clockOf, SECOND_MS } from "@core/time";
 import { useNow } from "@shared/hooks/use-now";
 
@@ -20,8 +20,6 @@ const ICONS: Readonly<Record<ToolKind, typeof IconTool>> = {
   read: IconFileText,
   other: IconTool,
 };
-
-const DIFF_COLOURS = { "+": "var(--mantine-color-teal-light)", "-": "var(--mantine-color-red-light)", " ": "transparent" } as const;
 
 /** Where a call stands: still running, cut off before its result came, ended with an error, or done. */
 const stateOf = (call: ToolCall): "running" | "unknown" | "failed" | "done" => {
@@ -41,7 +39,7 @@ const Standing = ({ call, now }: Readonly<{ call: ToolCall; now: number }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   if (call.running) {
     return (
-      <Group gap={4} wrap="nowrap" data-testid="tool-running">
+      <Group gap={4} wrap="nowrap" style={{ flex: "none" }} data-testid="tool-running">
         <Loader size={10} />
         <Text size="xs" c="dimmed">
           {t("tools.running", { time: clockOf(elapsedOf(call, now)) })}
@@ -82,20 +80,9 @@ const Opened = ({ call }: Readonly<{ call: ToolCall }>) => {
   const kind = toolKind(call);
   const result = call.result?.text ?? "";
   if (kind === "edit") {
-    const edit = editOf(call.input);
-    const lines = diffLines(edit.before, edit.after);
     return (
       <Stack gap={4}>
-        {edit.file !== "" && <Code dir="ltr">{edit.file}</Code>}
-        {lines.length > 0 && (
-          <Code block dir="ltr" p={0} style={{ maxHeight: RESULT_MAX_HEIGHT, overflow: "auto" }} data-testid="tool-diff">
-            {withKeys(lines, (line) => `${line.sign}${line.text}`).map(({ key, item: line }) => (
-              <div key={key} data-sign={line.sign} style={{ background: DIFF_COLOURS[line.sign], whiteSpace: "pre-wrap", overflowWrap: "anywhere", paddingInline: 8 }}>
-                {line.sign} {line.text}
-              </div>
-            ))}
-          </Code>
-        )}
+        <EditLines input={call.input} maxHeight={RESULT_MAX_HEIGHT} />
         {call.result?.isError === true && <Output text={result} />}
       </Stack>
     );
@@ -133,11 +120,7 @@ const Opened = ({ call }: Readonly<{ call: ToolCall }>) => {
   }
   return (
     <Stack gap={4}>
-      {hasInput(call.input) && (
-        <Code block dir="ltr" style={{ maxHeight: RESULT_MAX_HEIGHT, overflow: "auto" }}>
-          {JSON.stringify(call.input, null, 2)}
-        </Code>
-      )}
+      {hasInput(call.input) && <CallFields input={call.input} maxHeight={RESULT_MAX_HEIGHT} />}
       <Output text={result} />
     </Stack>
   );
@@ -172,12 +155,12 @@ const Call = ({ call, now }: Readonly<{ call: ToolCall; now: number }>) => {
       line={
         <>
           <Icon size={ICON} style={{ flex: "none" }} aria-hidden />
-          <Text size="xs" fw={600} truncate style={{ flex: "0 1 auto", minWidth: 0 }}>
+          <Text size="xs" fw={600} truncate style={{ flex: "none", maxWidth: "60%" }}>
             {name}
           </Text>
           {/* Some agents name a call after what it works on. */}
           {!name.includes(summary) && (
-            <Text size="xs" truncate dir="ltr" style={{ flex: "0 100 auto", minWidth: 0 }}>
+            <Text size="xs" truncate dir="ltr" style={{ flex: "0 1 auto", minWidth: 0 }}>
               {summary}
             </Text>
           )}

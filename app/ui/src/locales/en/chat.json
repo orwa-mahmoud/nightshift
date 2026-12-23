@@ -52,6 +52,7 @@
     "deny": "Deny",
     "answer": "Answer",
     "covers": "{{agent}} asks for its own permission, for files and commands",
+    "runsIn": "Runs in",
     "skip": "Do not answer",
     "answerEach": "Answer each question to send it, or choose not to answer.",
     "write": "Write your answer",

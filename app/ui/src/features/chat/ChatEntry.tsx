@@ -12,7 +12,8 @@ import { useTranslation } from "react-i18next";
 import { IconMessageQuestion, IconTerminal2 } from "@tabler/icons-react";
 import { AskFrame } from "@shared/approval/AskFrame";
 import { answerAsk } from "@shared/chat/api";
-import { toolName } from "./chat-thread";
+import { CallFields, EditLines, fieldsOf } from "./CallInput";
+import { diffLines, editOf, toolKind, toolName } from "./chat-thread";
 import { ReadAloudButton } from "./voice/ReadAloud";
 
 const ICON = 16;
@@ -45,24 +46,41 @@ export const Entry = ({ entry, host, readKey }: Readonly<{ entry: TranscriptEntr
   );
 };
 
-/** What an agent wants to do, as a person reads it: a command as it would run under what the agent says of it, anything else by its fields. */
-const Asked = ({ input }: Readonly<{ input: PendingAsk["input"] }>) => {
-  const { command, description, ...rest } = { ...(input as Readonly<Record<string, unknown>>) };
+/** How tall each part of what an agent asks for grows before it scrolls, so the answers stay in sight. */
+const ASKED_MAX_HEIGHT = 160;
+
+/** The fields an edit's lines already show. */
+const EDIT_FIELDS: ReadonlySet<string> = new Set(["file_path", "path", "notebook_path", "old_string", "new_string", "content", "new_source"]);
+
+/** Whether a call changes one file by lines it names; several edits in one call are told by their fields. */
+const isShownAsLines = (call: Readonly<{ name: string; input: unknown }>): boolean => {
+  const { file, before, after } = editOf(call.input);
+  return toolKind(call) === "edit" && file !== "" && diffLines(before, after).length > 0;
+};
+
+/** What an agent wants to do, as a person reads it: a command as it would run under what the agent says of it, an edit by its lines, anything else by its fields. */
+const Asked = ({ tool, input }: Readonly<{ tool: string; input: PendingAsk["input"] }>) => {
+  const fields = fieldsOf(input) ?? {};
+  if (isShownAsLines({ name: tool, input })) {
+    const more = Object.fromEntries(Object.entries(fields).filter(([name]) => !EDIT_FIELDS.has(name)));
+    return (
+      <>
+        <EditLines input={input} maxHeight={ASKED_MAX_HEIGHT} />
+        {Object.keys(more).length > 0 && <CallFields input={more} maxHeight={ASKED_MAX_HEIGHT} />}
+      </>
+    );
+  }
+  const { command, description, ...rest } = fields;
   const isCommand = typeof command === "string";
-  const fields = isCommand ? rest : input;
   return (
     <>
       {isCommand && typeof description === "string" && <Text size="sm">{description}</Text>}
       {isCommand && (
-        <Code block dir="ltr" style={{ maxHeight: 160, overflow: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+        <Code block dir="ltr" style={{ maxHeight: ASKED_MAX_HEIGHT, overflow: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
           {command}
         </Code>
       )}
-      {(!isCommand || Object.keys(rest).length > 0) && (
-        <Code block dir="ltr" style={{ maxHeight: 160, overflow: "auto" }}>
-          {JSON.stringify(fields, null, 2)}
-        </Code>
-      )}
+      {(!isCommand || Object.keys(rest).length > 0) && <CallFields input={isCommand ? rest : input} maxHeight={ASKED_MAX_HEIGHT} />}
     </>
   );
 };
@@ -161,7 +179,7 @@ export const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string;
       <Stack gap="xs">
         {questions === null && <Text fw={600}>{t("ask.permission", { tool: toolName(ask.tool) ?? t("tools.unnamed") })}</Text>}
         {questions === null ? (
-          <Asked input={ask.input} />
+          <Asked tool={ask.tool} input={ask.input} />
         ) : (
           questions.map((question) => (
             <QuestionField key={question.question} question={question} onAnswer={(answer) => { setChosen((now) => ({ ...now, [question.question]: answer })); }} />
