@@ -525,7 +525,7 @@ impl Councils {
             .iter()
             .map(|p| p.id.clone())
             .collect();
-            let asked = domain::verify(&revision, &agreed);
+            let asked = domain::verify(&agreed);
             for v in who {
                 if let Some(report) = self.turn(id, &v, None, &asked) {
                     self.record(

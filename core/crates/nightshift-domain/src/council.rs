@@ -672,19 +672,14 @@ fn told(entry: &Entry, label: &dyn Fn(&str) -> String) -> Option<String> {
         Entry::Unanswered { participant, .. } => format!("{} gave no answer.", label(participant)),
         Entry::Edited {
             participant,
-            from,
-            to: Some(to),
-        } => format!(
-            "{} edited the plan from revision {from} to {to}.",
-            label(participant)
-        ),
+            to: Some(_),
+            ..
+        } => format!("{} edited the plan.", label(participant)),
         Entry::Edited { .. } | Entry::Usage { .. } => return None,
         Entry::Verified {
-            participant,
-            revision,
-            text,
+            participant, text, ..
         } => format!(
-            "{} read revision {revision} back: {}",
+            "{} read the edited plan back: {}",
             label(participant),
             excerpt(text)
         ),
@@ -851,9 +846,9 @@ pub fn exchange(others: &[(String, String)], closing: Option<&str>) -> String {
 /// the repository, what was agreed, what was put in, what was missed, what contradicts another
 /// requirement and what is still open.
 #[must_use]
-pub fn verify(revision: &str, agreed: &str) -> String {
+pub fn verify(agreed: &str) -> String {
     format!(
-        "The plan was edited; it is now at revision {revision}. Read the saved plan, and the repository where it matters, and report under these headings: Agreed, Put in, Missed, Contradicts, Open. What was agreed:\n\n{}",
+        "The plan was edited. Read the saved plan, and the repository where it matters, and report under these headings: Agreed, Put in, Missed, Contradicts, Open. What was agreed:\n\n{}",
         agreed.trim()
     )
 }
