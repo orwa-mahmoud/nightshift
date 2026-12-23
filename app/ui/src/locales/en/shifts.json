@@ -643,7 +643,8 @@
     "title": "Working now",
     "nobody": "Nobody is working at this moment.",
     "subagents_one": "{{count}} other subagent",
-    "subagents_other": "{{count}} other subagents"
+    "subagents_other": "{{count}} other subagents",
+    "itemUnknown": "Which item each subagent works on is not recorded yet."
   },
   "elsewhereCard": {
     "by": "{{who}} started this shift in another copy of this project. It goes on only there. This page shows what was shared of it at your last pull.",

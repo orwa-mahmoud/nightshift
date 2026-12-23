@@ -124,6 +124,11 @@ const WorkingNow = ({ shift, work, cast }: Readonly<{ shift: ShiftDetail; work: 
             {[placeOf(worker), agentName(worker, Number.MAX_SAFE_INTEGER)].filter((part) => part !== null).join(" · ")}
           </Text>
         ))}
+        {work.subagents > 0 && (
+          <Text component="li" size="xs" c="dimmed">
+            {t("atWork.itemUnknown")}
+          </Text>
+        )}
       </Stack>
     </Stack>
   );

@@ -228,6 +228,7 @@ fn tick(hook: &Hook, site: &Site, draws: &str, ran: bool) {
         pulse::notices_for(site, session, hook.host),
         rearmed,
         moved,
+        started_agent(hook, site),
         repeated.clone(),
     ]
     .into_iter()
@@ -245,6 +246,28 @@ fn tick(hook: &Hook, site: &Site, draws: &str, ran: bool) {
         nightshift_infra::loop_guard::said(session);
     }
     Hook::say(&reply);
+}
+
+/// What the coordinator is told when it started an agent from its own conversation that no record of
+/// the shift names: until one does, nobody can see which item it works on.
+fn started_agent(hook: &Hook, site: &Site) -> String {
+    let input = &hook.input;
+    if !input.agent_id.is_empty() || !site.is_live() || !pulse::owner_ok(site, &input.session_id) {
+        return String::new();
+    }
+    let payload = serde_json::from_str(&input.raw).unwrap_or_default();
+    let said = |key| hook_io::field(&payload, &hosts::field(hook.host, key).unwrap_or_default());
+    let id = said("IN_STARTED");
+    if id.is_empty()
+        || said("IN_GOES_ON").is_empty()
+        || subagent_work::agent_of(site, &id).is_some()
+    {
+        return String::new();
+    }
+    format!(
+        "agent {id} works in this conversation, and the shift does not know on which item. If it works one, run `ns start-agent --item <id> --host {} --subagent {id}` now: the item then shows who works on it, and its time and tokens. Give each agent one item.",
+        hook.host
+    )
 }
 
 /// Takes the usage reading, when one is wanted, and the item marks, each from the transcript
