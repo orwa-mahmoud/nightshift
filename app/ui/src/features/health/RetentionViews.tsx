@@ -8,7 +8,8 @@ import { useLeftReason, useLeftReasons } from "@shared/records/left-reason";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { bytesOf } from "./clean";
-import { Folded, Part, PathText, Row, type Where } from "./parts";
+import { Folded } from "@shared/ui/Folded";
+import { Part, PathText, Row, type Where } from "./parts";
 import { rulePartsOf, useRetentionWords } from "./retention-words";
 
 /** Paths with the reason each was left, or nothing when none was. */

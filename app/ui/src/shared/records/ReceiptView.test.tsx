@@ -339,6 +339,24 @@ describe("what ran, under a receipt", () => {
     expect(part.getByText("passed after 2 failed attempts")).toBeInTheDocument();
     expect(screen.queryByTestId("what-ran")).toBeNull();
   });
+
+  it("shows the commands once where one of them names the marks of their block, or the text holds copies", async () => {
+    stubFetch(() => new Response(null, { status: 404 }));
+    const block = "## What ran\n\n| Command | Stands |\n| --- | --- |\n| `grep '<!-- commands -->\\|<!-- /commands -->' notes.md` | passed |\n| `cargo test` | failed |\n<!-- /commands -->\n";
+    await show(`${shippedReceipt()}\n${block}\n<!-- commands -->\n${block}\n<!-- commands -->\n${block}`);
+    expect(screen.getAllByText("cargo test")).toHaveLength(1);
+  });
+
+  it("opens a long list with the commands that ended badly", async () => {
+    const many = Array.from({ length: 30 }, (_, index) => ({ shown: `step ${String(index + 1)}`, scope: "", attempts: [attempt(1794971400 + index, index === 28 ? "failed" : "passed", null, "")] }));
+    stubFetch(({ url }) => (url.endsWith("/commands") ? Response.json({ groups: many, discrepancies: [] }) : new Response(null, { status: 404 })));
+    await show(shippedReceipt());
+    const ran = within(await screen.findByTestId("what-ran"));
+    expect(ran.getAllByTestId("command-group")).toHaveLength(20);
+    expect(ran.getAllByTestId("command-group")[0]).toHaveTextContent("step 29");
+    fireEvent.click(ran.getByRole("button", { name: "Show all 30" }));
+    expect(ran.getAllByTestId("command-group")).toHaveLength(30);
+  });
 });
 
 describe("what an item promised, first in its receipt", () => {

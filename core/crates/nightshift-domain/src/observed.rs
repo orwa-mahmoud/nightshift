@@ -7,6 +7,7 @@
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
+use std::ops::Range;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -540,14 +541,33 @@ static CLAIMS_PASS: LazyLock<Regex> = LazyLock::new(|| {
 static CLAIMS_FAIL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\b(fail(?:s|ed|ing)?|red|broken)\b").expect("compiles"));
 
-/// A receipt without the section the runtime draws in it.
-fn without_section(receipt: &str) -> String {
-    match (receipt.find(OPEN), receipt.find(CLOSE)) {
-        (Some(open), Some(close)) if open < close => {
-            format!("{}{}", &receipt[..open], &receipt[close + CLOSE.len()..])
+/// Where the runtime's sections stand in a receipt, their marks included. A mark is a line of its
+/// own: a command the section lists may name one. A section that lost its first mark starts at its
+/// heading.
+fn sections(receipt: &str) -> Vec<Range<usize>> {
+    let (mut found, mut open, mut at) = (Vec::new(), None, 0);
+    for line in receipt.split_inclusive('\n') {
+        let after = at + line.len();
+        match line.trim_end() {
+            OPEN => open = Some(at),
+            HEADING => open = open.or(Some(at)),
+            CLOSE => found.extend(open.take().map(|from| from..after)),
+            _ => {}
         }
-        _ => receipt.to_owned(),
+        at = after;
     }
+    found
+}
+
+/// A receipt without what the runtime drew in it of the commands.
+fn without_section(receipt: &str) -> String {
+    let (mut out, mut rest) = (String::with_capacity(receipt.len()), 0);
+    for section in sections(receipt) {
+        out.push_str(&receipt[rest..section.start]);
+        let after = &receipt[section.end..];
+        rest = receipt.len() - after.trim_start_matches('\n').len();
+    }
+    out + &receipt[rest..]
 }
 
 /// The lines of a receipt that name an observed command in backticks, say outright that it passed
@@ -729,13 +749,7 @@ fn attempt_line(
 /// line that names its item; an empty `section` removes the one it has.
 #[must_use]
 pub fn redraw(receipt: &str, section: &str) -> String {
-    let without = match (receipt.find(OPEN), receipt.find(CLOSE)) {
-        (Some(open), Some(close)) if open < close => {
-            let after = receipt[close + CLOSE.len()..].trim_start_matches('\n');
-            format!("{}{after}", &receipt[..open])
-        }
-        _ => receipt.to_owned(),
-    };
+    let without = without_section(receipt);
     if section.is_empty() {
         return without;
     }
@@ -1022,6 +1036,23 @@ mod tests {
             "nothing observed leaves no section"
         );
         assert_eq!(section("", &[], &[], &|_| String::new()), "");
+    }
+
+    #[test]
+    fn a_command_that_names_the_marks_of_the_section_leaves_one_section() {
+        let shown = format!("grep '{OPEN}\\|{CLOSE}' notes.md");
+        let found = groups(&[
+            seen(1, &shown, Outcome::Passed, CLOSE),
+            seen(2, "cargo test", Outcome::Passed, ALL_PASS),
+        ]);
+        let drawn = section("", &found, &[], &|_| String::new());
+        let receipt = "# 1. Work\n\nIt passes.\n\n<!-- item: 1. Work -->\n";
+        let once = redraw(receipt, &drawn);
+        assert_eq!(redraw(&once, &drawn), once);
+        // Copies an earlier version left, one of them without its first mark.
+        let headless = drawn.replacen(&format!("{OPEN}\n"), "", 1);
+        let piled = once.replace("<!-- item", &format!("{headless}\n{drawn}\n<!-- item"));
+        assert_eq!(redraw(&piled, &drawn), once);
     }
 
     #[test]

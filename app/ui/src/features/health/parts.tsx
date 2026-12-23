@@ -1,6 +1,7 @@
 import type { SensitiveKind, SensitivePath } from "@contracts/sharing";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Code, Collapse, Group, Paper, Stack, Title, UnstyledButton } from "@mantine/core";
+import { Folded } from "@shared/ui/Folded";
+import { Badge, Code, Collapse, Group, Paper, Stack, Title, UnstyledButton } from "@mantine/core";
 import { useShownPath } from "@shared/projects/use-shown-path";
 import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { type ReactNode, useState } from "react";
@@ -54,26 +55,6 @@ export const Fold = ({ title, startsOpen = false, children }: Readonly<{ title: 
         <Stack gap="md" ps={22}>{children}</Stack>
       </Collapse>
     </Stack>
-  );
-};
-
-/** How many rows a long list shows before the rest wait behind a click. */
-const FOLDED_ROWS = 5;
-
-/** A list's first rows, and the rest one click away; each rendered row carries its own key. */
-export const Folded = <T,>({ items, children }: Readonly<{ items: readonly T[]; children: (item: T) => ReactNode }>) => {
-  const { t } = useTranslation(NAMESPACES.common);
-  const [all, setAll] = useState(false);
-  const shown = all ? items : items.slice(0, FOLDED_ROWS);
-  return (
-    <>
-      {shown.map(children)}
-      {items.length > FOLDED_ROWS && (
-        <Button variant="subtle" size="xs" style={{ alignSelf: "flex-start" }} onClick={() => { setAll((open) => !open); }}>
-          {all ? t("longText.less") : t("longText.all", { count: items.length })}
-        </Button>
-      )}
-    </>
   );
 };
 

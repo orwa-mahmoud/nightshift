@@ -49,6 +49,7 @@ const useDismissAll = () => {
  */
 export const Notices = ({ notices, showProject }: Readonly<{ notices: readonly ProjectDecision[]; showProject: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
+  const { t: tCommon } = useTranslation(NAMESPACES.common);
   const [opened, setOpened] = useState(false);
   const [all, setAll] = useState(false);
   const dismissing = useActionClick(NOTICE_DISMISS);
@@ -95,7 +96,7 @@ export const Notices = ({ notices, showProject }: Readonly<{ notices: readonly P
           <Group justify="center" p="xs">
             {newest.length > FIRST_SHOWN && (
               <Button variant="subtle" size="xs" onClick={() => { setAll(!all); }}>
-                {all ? t("noticesFewer") : t("noticesAll", { count: newest.length })}
+                {all ? tCommon("longText.less") : tCommon("longText.all", { count: newest.length })}
               </Button>
             )}
             {newest.length > 1 && (

@@ -2,13 +2,13 @@ import type { CommandAttempt, CommandGroup, CommandOutcome, ReceiptCommands } fr
 import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Button, Code, Group, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
+import { Folded } from "@shared/ui/Folded";
 import { StateView } from "@shared/ui/StateView";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCommandOutput } from "./api";
 import { isoOfEpoch } from "@core/time";
-
 
 const OUTCOME_COLOURS: Readonly<Record<CommandOutcome, string>> = {
   passed: "teal",
@@ -99,7 +99,7 @@ const Attempt = ({ attempt, before, projectId, shiftId }: Readonly<{ attempt: Co
           {format.dateTime(isoOfEpoch(attempt.at))}
         </Text>
         <Text size="xs" style={{ overflowWrap: "anywhere", flex: 1 }}>
-          {attempt.result}
+          <bdi>{attempt.result}</bdi>
         </Text>
         {attempt.call !== "" && (
           <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} aria-expanded={open} onClick={() => { setOpen((was) => !was); }}>
@@ -160,6 +160,18 @@ const CommandCard = ({ group, projectId, shiftId }: Readonly<{ group: CommandGro
   );
 };
 
+/** How many commands are read at a glance; the rest of a longer list wait behind a click. */
+const FIRST_COMMANDS = 20;
+
+const endedBadly = (group: CommandGroup): boolean => {
+  const last = group.attempts.at(-1);
+  return last?.outcome === "failed" || last?.outcome === "stopped";
+};
+
+/** The commands in the order they ran; a list too long for one glance opens with those that ended badly. */
+const inReadingOrder = (groups: readonly CommandGroup[]): readonly CommandGroup[] =>
+  groups.length > FIRST_COMMANDS ? [...groups.filter(endedBadly), ...groups.filter((group) => !endedBadly(group))] : groups;
+
 /**
  * The commands the agent's host reported for an item: each command once, how it stands, its
  * attempts on request, and a command's output only when someone asks for it.
@@ -179,9 +191,9 @@ export const WhatRan = ({ projectId, shiftId, commands }: Readonly<{ projectId: 
           </Text>
         </Alert>
       ))}
-      {commands.groups.map((group) => (
-        <CommandCard key={`${group.scope}\n${group.shown}`} group={group} projectId={projectId} shiftId={shiftId} />
-      ))}
+      <Folded items={inReadingOrder(commands.groups)} rows={FIRST_COMMANDS}>
+        {(group) => <CommandCard key={`${group.scope}\n${group.shown}`} group={group} projectId={projectId} shiftId={shiftId} />}
+      </Folded>
     </Stack>
   );
 };

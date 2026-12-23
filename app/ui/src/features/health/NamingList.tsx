@@ -4,7 +4,8 @@ import { leftToRight } from "@core/direction";
 import { Alert, Button, Checkbox, Group, Text } from "@mantine/core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Folded, Part, PathText, Row, type Where } from "./parts";
+import { Folded } from "@shared/ui/Folded";
+import { Part, PathText, Row, type Where } from "./parts";
 
 /** The records of `naming` that can be cleaned, by their paths. */
 export const cleanable = (naming: readonly NamingRecord[]): string[] => naming.filter((one) => one.fixed === null).map((one) => one.path);
