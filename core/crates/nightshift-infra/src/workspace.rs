@@ -186,13 +186,13 @@ fn gone(by: ChosenBy, records: &Path, left: Option<&Path>) -> Explained {
         return Explained {
             wrong: said!(
                 "recordsLeft",
-                "This project's records folder is {records}, and it is not there. Its records are still in {left}.",
+                "This project's records folder is {records}, and it is not there. Records of this project are in {left}.",
                 records = shown(records),
                 left = shown(left)
             ),
             fix: said!(
                 "recordsLeft",
-                "When a change of the folder was cut short, run the same change again to finish it. To keep the records where they are, use {command}.",
+                "Bring that folder back, or, when a change of it was cut short, run the same change again to finish it. To use the records in the other folder, run {command}.",
                 command = command
             ),
             command,

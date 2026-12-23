@@ -86,7 +86,7 @@
     "trouble": {
       "badLink": "The project's link file, .nightshift-link, does not lead to a folder with records, so Nightshift cannot tell where they are. Choose the folder they are in.",
       "unaccepted": "This project came with a link to a records folder outside it: {{folder}}. Nothing in that folder is used until you agree.",
-      "left": "The folder chosen for this project's records is not there: {{folder}}. The records are still in {{left}}.",
+      "left": "The folder chosen for this project's records is not there: {{folder}}. Records of this project are in {{left}}.",
       "linkGone": "This project's link leads to a records folder that is not there: {{folder}}.",
       "gone": "The folder chosen for this project's records is not there: {{folder}}.",
       "goneHelp": "If it is on a drive that is not connected, connect the drive. If it was moved or renamed, choose it where it is now.",

@@ -99,7 +99,7 @@ folders on every system. Anything else fails closed: hooks and skills will not g
 | It says | What to do |
 |---|---|
 | The folder is not there | Connect its drive, or bring it back. `ns records-folder use <folder>` when it is somewhere else by now, `ns records-folder fresh <folder> --apply` to set a new, empty one up in its place. |
-| Its records are still in the earlier folder | A move was cut short: run the same `ns records-folder move <folder> --apply` again. `ns records-folder use <earlier folder>` keeps them where they are. |
+| The folder is not there, and records are in another one | Bring the folder back. When a move to it was cut short, run the same `ns records-folder move <folder> --apply` again. `ns records-folder use <other folder>` uses the records in the other one. |
 | The link came through Git and leads outside the project | Look at that folder, then `ns records-folder accept`. |
 | The link names no folder with records | `ns records-folder use <folder>` names the right one. |
 

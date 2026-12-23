@@ -21,7 +21,7 @@ export type RecordsChosenBy = (typeof RECORDS_CHOSEN_BY)[keyof typeof RECORDS_CH
 
 /** Why the folder chosen for a project's records cannot be used. */
 export const RECORDS_TROUBLES = {
-  /** It is not there. When `left` names a folder, a move to the chosen one was cut short, and the records are still in that one. */
+  /** It is not there. When `left` names a folder, that one holds records of the project: a move to the chosen one was cut short, or the project used it before. */
   gone: "gone",
   /** The project's link does not name one folder. */
   badLink: "bad-link",
