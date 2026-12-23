@@ -294,6 +294,9 @@ interface Notice {
 
 const removedNotice = ({ name, deleted }: Removed): Notice => (deleted === null ? { kind: "removed", name } : { kind: "purged", name, folder: deleted });
 
+/** Given as the `ref` of a notice: what was done to a project far down the list is said where the person looks. */
+const bringIntoView = (notice: HTMLElement | null): void => { notice?.scrollIntoView({ block: "center" }); };
+
 /** Every project on the person's list, whatever its state; a ready one opens its page. */
 const ProjectsList = () => {
   const { t } = useTranslation(NAMESPACES.projects);
@@ -486,7 +489,7 @@ const ProjectsList = () => {
       <PageHeading name={t("title")} info={info} />
       <PagePrimary label={t("add.open")} onClick={() => { setAdding(true); }} />
       {notice !== null && (
-        <Alert color={NOTICES[notice.kind].color} role="status" variant="light" withCloseButton onClose={() => { setNotice(null); }} data-testid="projects-notice">
+        <Alert key={`${notice.kind} ${notice.name}`} ref={bringIntoView} color={NOTICES[notice.kind].color} role="status" variant="light" withCloseButton onClose={() => { setNotice(null); }} data-testid="projects-notice">
           <Group gap="xs">
             <Text size="sm" style={{ overflowWrap: "anywhere" }}>{t(NOTICES[notice.kind].words, { name: notice.name, folder: notice.folder === undefined ? undefined : written(notice.folder) })}</Text>
             {notice.kind === "needsPlugin" && (

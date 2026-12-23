@@ -182,6 +182,8 @@ const Removal = ({ project, onClose, onRemoved }: RemovalProps) => {
     else if (await click("project.remove", { projectId: project.id })) onRemoved({ name: project.name, deleted: null });
   };
   const failure = refusal === null ? error : t(`removal.refused.${refusal}`);
+  // Files that are being deleted, or are deleted in part, are past calling off.
+  const isPastCancel = busy !== null || unfinished !== null;
 
   return (
     <form onSubmit={(event) => { event.preventDefault(); if (isReady && busy === null) void remove(); }}>
@@ -207,7 +209,7 @@ const Removal = ({ project, onClose, onRemoved }: RemovalProps) => {
         )}
         {failure !== null && <StateView state={{ kind: "failed", message: failure }} />}
         <Group justify="flex-end" gap="xs">
-          <Button variant="default" onClick={onClose}>{tCommon(unfinished === null ? "actions.cancel" : "actions.close")}</Button>
+          <Button variant="default" onClick={onClose}>{tCommon(isPastCancel ? "actions.close" : "actions.cancel")}</Button>
           <Button type="submit" color="red" variant={withFiles ? "filled" : "light"} loading={busy !== null} disabled={!isReady}>
             {t(withFiles ? deletes : "removal.list.label")}
           </Button>
