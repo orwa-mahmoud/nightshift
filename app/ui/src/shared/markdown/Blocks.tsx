@@ -77,13 +77,26 @@ const InlineRun = ({ run, context }: Readonly<{ run: Inline; context: BlockConte
   }
 };
 
-/** A file a record names without the app being able to open it: its words, then where it is. */
-export const FilePath = ({ path, label }: Readonly<{ path: string; label: string }>) => (
-  <Text span inherit>
-    {label !== "" && label !== path && `${label} `}
-    <Code dir="ltr">{path}</Code>
-  </Text>
-);
+/** The line a file's path may end with, as agents point into a file: `:12`, `:12:4` or `#L12`. */
+const LINE_MARK = /(?::\d+(?:[:-]\d+)*|#L\d+(?:-L?\d+)?)$/;
+const ROOTED = /^(?:\/|[a-z]:[\\/])/i;
+
+/** Whether a file's words are the end of its whole path, so that they say which file it is on their own. */
+const saysFile = (label: string, path: string): boolean => {
+  const said = label.replace(LINE_MARK, "");
+  return said !== "" && ROOTED.test(path) && path.replace(LINE_MARK, "").replaceAll("\\", "/").endsWith(`/${said.replaceAll("\\", "/")}`);
+};
+
+/** A file a record names without the app being able to open it: its words, then where it is, unless the words say that. */
+export const FilePath = ({ path, label }: Readonly<{ path: string; label: string }>) =>
+  saysFile(label, path) ? (
+    <Code dir="ltr" title={path}>{label}</Code>
+  ) : (
+    <Text span inherit>
+      {label !== "" && label !== path && `${label} `}
+      <Code dir="ltr">{path}</Code>
+    </Text>
+  );
 
 export const Inlines = ({ inline, context = {} }: Readonly<{ inline: readonly Inline[]; context?: BlockContext }>) => (
   <>

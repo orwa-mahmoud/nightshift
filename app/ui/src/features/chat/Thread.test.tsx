@@ -203,6 +203,19 @@ describe("a conversation as it happened", () => {
     expect(screen.queryByRole("link", { name: /this/ })).toBeNull();
   });
 
+  it("names a file an agent points at by its words, never as a page of the app", async () => {
+    stubFetch(({ url }) => Response.json(url === "/api/agents" ? overviewOf(["codex"]) : agentOf("codex")));
+    const items = threadOf([
+      kept(1, { kind: "message", role: "user", text: "Where?" }),
+      kept(2, { kind: "message", role: "assistant", text: "In [notes/dusk.md](/work/tidepool/notes/dusk.md:3), by [the rule](/work/tidepool/rules.md)." }),
+      kept(3, { kind: "turn-end", isError: false, text: "" }),
+    ]);
+    renderWithProviders(<MemoryRouter><Thread items={items} host="codex" showTools /></MemoryRouter>);
+    expect(await screen.findByText("notes/dusk.md")).toHaveAttribute("title", "/work/tidepool/notes/dusk.md:3");
+    expect(screen.getByText("/work/tidepool/rules.md")).toBeInTheDocument();
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
   it("says which folder to trust, and where, when the agent refused to work in it", async () => {
     stubFetch(({ url }) => Response.json(url === "/api/agents" ? overviewOf(["cursor"]) : agentOf("cursor")));
     const items = threadOf([

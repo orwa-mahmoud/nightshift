@@ -1,6 +1,6 @@
 import type { BlockContext } from "@shared/markdown/Blocks";
 import { useChatPanel } from "@shared/chat/panel";
-import { isAppPath } from "@shared/delegation/guidance";
+import { useIsAppPage } from "@shared/app-pages";
 import { useMemo } from "react";
 import type { ChatPlace } from "./chat-place";
 
@@ -10,11 +10,12 @@ import type { ChatPlace } from "./chat-place";
  */
 export const useAppLinks = (place: ChatPlace, sessionId: string | null): BlockContext => {
   const panel = useChatPanel();
+  const isAppPage = useIsAppPage();
   const { expanded, toggleExpanded, open } = panel;
   return useMemo(
     () => ({
       link: (href) => {
-        if (!isAppPath(href)) return null;
+        if (!isAppPage(href)) return null;
         if (place === "window") return { href };
         return {
           path: href,
@@ -25,6 +26,6 @@ export const useAppLinks = (place: ChatPlace, sessionId: string | null): BlockCo
         };
       },
     }),
-    [place, sessionId, expanded, toggleExpanded, open],
+    [place, sessionId, expanded, toggleExpanded, open, isAppPage],
   );
 };

@@ -13,12 +13,16 @@ import { attestationRoutes } from "@features/attestation/routes";
 import { schedulesRoutes } from "@features/schedules/routes";
 import { sessionsRoutes, sessionWindowRoute } from "@features/chat/routes";
 import { PROJECTS_PATHS } from "@features/projects/paths";
-import { createBrowserRouter } from "react-router";
+import { createBrowserRouter, matchRoutes } from "react-router";
 import { NotFound } from "./errors/NotFound";
 import { RouteError } from "./errors/RouteError";
 import { Frame } from "./frame/Frame";
 import { ProjectAddress } from "./project/ProjectAddress";
+import { isAppPath } from "@shared/delegation/guidance";
 import { PageSkeleton } from "@shared/ui/CardsSkeleton";
+
+/** The route every address without a page falls to. */
+const NO_PAGE = "*";
 
 /** Every feature's routes, inside the frame. A feature adds its routes file and one line here. */
 export const router = createBrowserRouter([
@@ -47,10 +51,16 @@ export const router = createBrowserRouter([
           ...sessionsRoutes,
           ...settingsRoutes,
           // An address no page answers is not a failure: it says so, and the dock stays.
-          { path: "*", element: <NotFound /> },
+          { path: NO_PAGE, element: <NotFound /> },
         ],
       },
     ],
   },
   { ...sessionWindowRoute, errorElement: <RouteError /> },
 ]);
+
+/** Whether an address leads to one of the app's own pages. */
+export const isAppPage = (path: string): boolean => {
+  const page = isAppPath(path) ? matchRoutes(router.routes, path)?.at(-1) : undefined;
+  return page !== undefined && page.route.path !== NO_PAGE;
+};
