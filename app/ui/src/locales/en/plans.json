@@ -212,7 +212,8 @@
       "stop": "Stop the round",
       "busy": "A round is going on. Send again when it ends, or stop it.",
       "writeFirst": "Write a message first.",
-      "nobody": "Nobody is in this council. Add a participant first."
+      "nobody": "Nobody is in this council. Add a participant first.",
+      "noEditor": "This reaches nobody who edits the plan, so it cannot be applied. Choose who edits it in the settings below."
     },
     "participants": {
       "label": "Participants",

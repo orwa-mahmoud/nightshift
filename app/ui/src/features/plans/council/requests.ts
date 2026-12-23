@@ -56,6 +56,10 @@ export const stillThere = (picked: readonly string[], participants: readonly Cou
   return picked.filter((recipient) => there.has(recipient));
 };
 
+/** Whether a message to the recipients picked reaches somebody who edits the plan; nobody picked is everybody. */
+export const reachesEditor = (picked: readonly string[], participants: readonly CouncilParticipant[]): boolean =>
+  participants.some((participant) => participant.edits && isPresent(participant) && (picked.length === 0 || [participantRecipient(participant.id), ...participant.groups.map(groupRecipient)].some((recipient) => picked.includes(recipient))));
+
 /** The `to` a message names for the recipients picked: participants by id and groups by name. */
 export const recipientsOf = (picked: readonly string[]): string[] =>
   picked.map((value) => {

@@ -232,6 +232,32 @@ fn verifying_of(v: &Value) -> Result<Verifying, String> {
 }
 
 impl Settings {
+    /// These settings once `gone` has left: what named it alone is the default again, so a council
+    /// never loses its editor or its verifier unsaid.
+    #[must_use]
+    pub fn without(mut self, gone: &Participant) -> Self {
+        let stay = |names: &mut Vec<String>| {
+            names.retain(|name| !gone.answers_to(name));
+            !names.is_empty()
+        };
+        let usual = Self::default();
+        let edited = match &mut self.editing {
+            Editing::One(Some(name)) => !gone.answers_to(name),
+            Editing::Named(names) => stay(names),
+            Editing::One(None) | Editing::Owner | Editing::All => true,
+        };
+        if !edited {
+            self.editing = usual.editing;
+        }
+        if let Verifying::Named(names) = &mut self.verifying {
+            if !stay(names) {
+                self.verifying = usual.verifying;
+            }
+        }
+        stay(&mut self.turns);
+        self
+    }
+
     /// As the contract shapes it.
     #[must_use]
     pub fn to_json(&self) -> Value {
@@ -777,15 +803,20 @@ pub struct Tools {
 /// The closing line an answer may end with to say whether its position changed.
 pub const POSITION_LINE: &str = "Position:";
 
-/// What a participant is asked to do with a message.
+/// What a participant is asked to do with a message. `edit` is the tool it changes the plan with,
+/// when it is one that edits it now: who does can change after a participant was told its role.
 #[must_use]
-pub fn ask(action: Action, text: &str, independent: bool) -> String {
+pub fn ask(action: Action, text: &str, independent: bool, edit: Option<&str>) -> String {
+    let apply = edit.map_or_else(
+        || "Another participant edits the plan: say what in it should change for this".to_owned(),
+        |tool| format!("You edit the plan: apply what was agreed to it with the {tool} tool, and say exactly what you changed"),
+    );
     let what = match action {
         Action::Ask => "Answer this",
         Action::Challenge => "Challenge this: find what is wrong, missing or unproven in it, with evidence from the repository",
         Action::Verify => "Verify this independently against the plan and the repository, and say what holds and what does not",
         Action::Compare => "Compare the answers given so far: where they agree, where they differ, and which is right, with evidence",
-        Action::Apply => "Apply what was agreed to the plan, if you edit it, and say exactly what you changed",
+        Action::Apply => &apply,
     };
     let alone = if independent {
         " Give your own answer: you will see the others' after everyone has answered."
@@ -1229,6 +1260,30 @@ mod tests {
         assert_eq!(
             ids(verifiers(&all, "a", &Verifying::Off, &[])),
             Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn whoever_leaves_takes_no_role_along() {
+        let all = [member("a", &[]), member("b", &[])];
+        let named = Settings {
+            editing: Editing::One(Some("b".into())),
+            verifying: Verifying::Named(vec!["b".into()]),
+            turns: vec!["b".into(), "a".into()],
+            ..Settings::default()
+        };
+        let left = named.clone().without(&all[1]);
+        assert_eq!(left.editing, Editing::One(None));
+        assert_eq!(left.verifying, Verifying::Others(1));
+        assert_eq!(left.turns, ["a"]);
+        assert_eq!(named.clone().without(&all[0]).editing, named.editing);
+        let several = Settings {
+            editing: Editing::Named(vec!["a".into(), "B".into()]),
+            ..Settings::default()
+        };
+        assert_eq!(
+            several.without(&all[1]).editing,
+            Editing::Named(vec!["a".into()])
         );
     }
 

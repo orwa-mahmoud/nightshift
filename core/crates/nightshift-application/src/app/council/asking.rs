@@ -301,13 +301,16 @@ impl Councils {
             .collect();
         let independent = settings.independent_first;
         let hide = independent.then_some(question);
-        let first = domain::ask(action, text, independent);
+        let editors = domain::editors(&everyone, &settings.editing);
+        let edit = tools().edit;
+        let first = |to: &str| {
+            let edits = editors.iter().any(|p| p.id == to);
+            domain::ask(action, text, independent, edits.then_some(&edit))
+        };
         let mut answered = 0;
         for batch in domain::batches(&picked, settings.pace) {
             let ids: Vec<String> = batch.iter().map(|p| p.id.clone()).collect();
-            answered += self
-                .ask_batch(id, question, &ids, hide, &|_| first.clone(), true)
-                .len();
+            answered += self.ask_batch(id, question, &ids, hide, &first, true).len();
         }
         // One answer alone leaves nothing to exchange.
         let exchanges =

@@ -3330,7 +3330,9 @@ fn answering(
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use nightshift_application::app::council::{Councils, Joining, Message, NsPlans, PlanFiles};
+use nightshift_application::app::council::{
+    CouncilError, Councils, Joining, Message, NsPlans, PlanFiles,
+};
 use nightshift_domain::council::Action;
 
 /// A council's app over `computer`, its plans in memory.
@@ -3604,21 +3606,7 @@ fn two_editors_take_the_lock_in_turn_and_the_stale_one_is_shown_the_newer_plan()
         .iter()
         .map(|p| p["id"].as_str().unwrap().to_owned())
         .collect();
-    // Only the editors are given the edit tool.
-    let tool_names = |session: &str| -> Vec<String> {
-        councils
-            .tools(session)
-            .iter()
-            .map(|t| t["name"].as_str().unwrap().to_owned())
-            .collect()
-    };
     let sessions = members(&councils, &id);
-    assert_eq!(
-        tool_names(&sessions[0].0),
-        ["council_plan_read", "council_plan_edit"]
-    );
-    assert_eq!(tool_names(&sessions[2].0), ["council_plan_read"]);
-
     let read = nightshift_infra::plan_record::revision(COUNCIL_PLAN);
     let edit = |who: String, words: &'static str| {
         let (councils, id, read) = (Arc::clone(&councils), id.clone(), read.clone());
@@ -3663,18 +3651,65 @@ fn two_editors_take_the_lock_in_turn_and_the_stale_one_is_shown_the_newer_plan()
         .cloned()
         .collect();
     assert_eq!(edited.iter().filter(|e| e["to"].is_null()).count(), 1);
-    // A participant who does not edit is refused, and the owner's own setting can take the pen.
-    assert!(councils
-        .call(&sessions[2].0, "council_plan_edit", &serde_json::Map::new())
-        .unwrap()
-        .is_err());
-    councils
-        .change(
-            &id,
-            &json!({ "editing": { "mode": "owner", "editors": [] } }),
-        )
-        .unwrap();
-    assert_eq!(tool_names(&sessions[0].0), ["council_plan_read"]);
+    // Who edits now is who the settings say now, also when its conversation began before that.
+    let tries = |seat: usize, from: &str, find: &str, words: &str| {
+        let (session, _) = &sessions[seat];
+        let offered = councils.tools(session);
+        assert!(offered.iter().any(|t| t["name"] == "council_plan_edit"));
+        let args = json!({ "revision": from, "edits": [{ "find": find, "replace": words }] });
+        councils
+            .call(session, "council_plan_edit", args.as_object().unwrap())
+            .unwrap()
+    };
+    let gives = |editing: Value| {
+        councils
+            .change(&id, &json!({ "editing": editing }))
+            .unwrap()
+    };
+    assert!(tries(2, &newer, "- Work", "- Think").is_err());
+    gives(json!({ "mode": "one", "editors": ["Cy"] }));
+    assert!(tries(0, &newer, "- Work", "- Think").is_err());
+    let latest = tries(2, &newer, "- Work", "- Think").expect("Cy edits now");
+    gives(json!({ "mode": "owner", "editors": [] }));
+    let latest = latest["revision"].as_str().unwrap();
+    assert!(tries(2, latest, "- Think", "- Rest").is_err());
+}
+
+#[test]
+fn a_council_whose_editor_left_is_edited_by_the_first_who_stays() {
+    let computer = Computer::new("council-editor-left");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let (_chat, councils) = councils_on(&computer, MemoryPlans::new(COUNCIL_PLAN));
+    let seats = [
+        seated("probe-host", Some("Ana")),
+        seated("probe-two", Some("Bo")),
+    ];
+    let settings = json!({ "editing": { "mode": "one", "editors": ["Bo"] } });
+    let id = councils
+        .start(&project, "night", &seats, Some(&settings))
+        .expect("it starts");
+    let who = || {
+        let detail = councils.detail(&id).unwrap();
+        let all = detail["participants"].as_array().unwrap().clone();
+        all.iter()
+            .map(|p| (p["id"].as_str().unwrap().to_owned(), p["edits"] == true))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(who().iter().map(|p| p.1).collect::<Vec<_>>(), [false, true]);
+    councils.leave(&id, &who()[1].0).expect("Bo leaves");
+    assert_eq!(who().iter().map(|p| p.1).collect::<Vec<_>>(), [true, false]);
+    // With nobody to make it, a change to the plan is refused before anyone is asked.
+    let only_me = json!({ "editing": { "mode": "owner", "editors": [] } });
+    councils.change(&id, &only_me).unwrap();
+    let apply = Message {
+        text: "Shorten it.".into(),
+        by: "me".into(),
+        action: Action::Apply,
+        to: None,
+    };
+    let refused = councils.say(&id, &apply).expect_err("nobody edits");
+    assert!(matches!(refused, CouncilError::Invalid(why) if why.contains("edits the plan")));
 }
 
 #[test]
@@ -3937,7 +3972,7 @@ fn the_owners_decision_goes_on_the_plans_record_with_every_position() {
     );
     assert!(matches!(
         councils.decide(&id, 9, "owner", "x"),
-        Err(nightshift_application::app::council::CouncilError::Invalid(why))
+        Err(CouncilError::Invalid(why))
             if why.contains("from 1 to 1")
     ));
 }
@@ -5390,11 +5425,11 @@ fn custom_stages_and_owner_only_editing_and_the_saved_plan_is_compared_with_what
         )
         .expect("the council starts");
     let all = members(&app.councils, &council);
+    let edit = app
+        .councils
+        .call(&all[0].0, "council_plan_edit", &serde_json::Map::new());
     assert!(
-        app.councils
-            .tools(&all[0].0)
-            .iter()
-            .all(|t| t["name"] != "council_plan_edit"),
+        edit.is_some_and(|answer| answer.is_err()),
         "with owner-only editing no participant edits"
     );
     let done = answering(all.clone(), 10, |_, prompt| {

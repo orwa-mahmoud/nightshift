@@ -784,7 +784,8 @@ impl Councils {
     /// in the background as the council's settings say; answers the question's number.
     ///
     /// # Errors
-    /// No such council, a round going on, a name that is nobody in it, or nobody left to answer.
+    /// No such council, a round going on, a name that is nobody in it, nobody left to answer, or a
+    /// change to the plan asked of nobody who edits it.
     pub fn say(&self, id: &str, message: &Message) -> Result<usize, CouncilError> {
         let (question, asked) = self.with_council(id, |l| {
             if l.busy {
@@ -812,6 +813,13 @@ impl Councils {
                         "everyone this goes to has reached the council's budget: raise the budget, or ask somebody else"
                     }
                     .to_owned(),
+                ));
+            }
+            let edits = domain::editors(&everyone, &l.council.settings.editing);
+            if message.action == Action::Apply && !edits.iter().any(|p| asked.contains(&p.id)) {
+                return Err(CouncilError::Invalid(
+                    "nobody this goes to edits the plan: choose who edits it in the council's settings, or send it to whoever does"
+                        .to_owned(),
                 ));
             }
             l.council.questions += 1;
@@ -1108,19 +1116,21 @@ fn of_seat(e: CouncilError, at: usize) -> CouncilError {
 
 impl SessionTools for Councils {
     fn tools(&self, session: &str) -> Vec<Value> {
-        let Some((_, _, edits)) = self.seat_of(session) else {
+        if self.seat_of(session).is_none() {
             return Vec::new();
-        };
+        }
         let t = tools();
-        let mut out = vec![json!({
-            "name": t.read,
-            "description": "Reads the council's plan: its text and the revision it is at. An edit names the revision it was made on.",
-            "inputSchema": { "type": "object", "properties": {} },
-        })];
-        if edits {
-            out.push(json!({
+        // An agent reads this list once, and the owner can make it an editor later: everyone is
+        // offered the edit, and the call answers who may make it now.
+        vec![
+            json!({
+                "name": t.read,
+                "description": "Reads the council's plan: its text and the revision it is at. An edit names the revision it was made on.",
+                "inputSchema": { "type": "object", "properties": {} },
+            }),
+            json!({
                 "name": t.edit,
-                "description": "Edits the council's plan. Each edit replaces text that occurs exactly once with new text, in order. Name the revision you read: an edit made on an older revision is refused with the plan as it now stands.",
+                "description": "Edits the council's plan, for a participant who edits it; anyone else is refused. Each edit replaces text that occurs exactly once with new text, in order. Name the revision you read: an edit made on an older revision is refused with the plan as it now stands.",
                 "inputSchema": { "type": "object", "properties": {
                     "revision": { "type": "string", "description": "The revision you read with the read tool." },
                     "edits": { "type": "array", "items": { "type": "object", "properties": {
@@ -1128,9 +1138,8 @@ impl SessionTools for Councils {
                         "replace": { "type": "string", "description": "What it becomes." },
                     }, "required": ["find", "replace"] } },
                 }, "required": ["revision", "edits"] },
-            }));
-        }
-        out
+            }),
+        ]
     }
 
     fn call(

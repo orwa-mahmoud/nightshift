@@ -25,7 +25,8 @@ impl Councils {
         Ok(pid)
     }
 
-    /// A participant leaves; what it said stays in the council's record.
+    /// A participant leaves; what it said stays in the council's record, and a role only it had goes
+    /// to whom the settings give it by default.
     ///
     /// # Errors
     /// No such council or participant.
@@ -38,7 +39,9 @@ impl Councils {
                 .find(|m| m.p.id == participant && !m.p.left)
                 .ok_or_else(|| CouncilError::Unknown(participant.to_owned()))?;
             m.p.left = true;
-            Ok(m.session.clone())
+            let (gone, session) = (m.p.clone(), m.session.clone());
+            l.council.settings = l.council.settings.clone().without(&gone);
+            Ok(session)
         })?;
         self.record(
             id,

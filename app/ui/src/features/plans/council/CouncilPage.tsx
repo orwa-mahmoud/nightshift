@@ -26,7 +26,7 @@ import { CouncilEntries } from "./CouncilEntries";
 import { CouncilSettingsForm } from "./CouncilSettingsForm";
 import { GroupsField } from "./GroupsField";
 import { OpenConversation } from "./OpenConversation";
-import { EMPTY_SEAT, groupsOf, isPresent, oneOf, participantRequestOf, type SeatDraft, stillThere } from "./requests";
+import { EMPTY_SEAT, groupsOf, isPresent, oneOf, participantRequestOf, reachesEditor, stillThere, type SeatDraft } from "./requests";
 import { RecipientPicker } from "./RecipientPicker";
 import { SeatFields } from "./SeatFields";
 import { CouncilProblem } from "./CouncilProblem";
@@ -76,7 +76,7 @@ const ParticipantRow = ({ projectId, participant, groups, changes, changing, onC
     <Paper p="sm" radius="md" className={surfaces.solid} data-testid="council-participant" data-participant={participant.id} style={{ opacity: present ? 1 : 0.6 }}>
       <Stack gap="xs">
         <Stack gap={2}>
-          <Group justify="space-between" wrap="nowrap" align="flex-start">
+          <Group justify="space-between" gap="xs" align="flex-start">
             <Text fw={600} size="sm" dir="auto" style={{ minInlineSize: 0, overflowWrap: "anywhere" }}>
               {participant.label}
             </Text>
@@ -244,6 +244,7 @@ const Composer = ({ detail, changes }: Readonly<{ detail: CouncilDetail; changes
     return text.trim() === "" ? t("council.composer.writeFirst") : null;
   };
   const why = blocked();
+  const canApply = reachesEditor(to, detail.participants);
   const send = (action: CouncilAction) => {
     setSending(action);
     void call.run(() => changes.message(text.trim(), action, to)).then((done) => {
@@ -268,7 +269,7 @@ const Composer = ({ detail, changes }: Readonly<{ detail: CouncilDetail; changes
             key={action}
             size="xs"
             variant={action === COUNCIL_ACTIONS.ask ? "filled" : "light"}
-            disabled={why !== null || (call.pending && sending !== action)}
+            disabled={why !== null || (action === COUNCIL_ACTIONS.apply && !canApply) || (call.pending && sending !== action)}
             loading={call.pending && sending === action}
             onClick={() => { send(action); }}
           >
@@ -281,7 +282,7 @@ const Composer = ({ detail, changes }: Readonly<{ detail: CouncilDetail; changes
           </Button>
         )}
       </Group>
-      {why !== null && <Text size="xs" c="dimmed">{why}</Text>}
+      {(why !== null || !canApply) && <Text size="xs" c="dimmed">{why ?? t("council.composer.noEditor")}</Text>}
       <CouncilProblem error={call.error ?? stop.error} />
     </Stack>
   );
