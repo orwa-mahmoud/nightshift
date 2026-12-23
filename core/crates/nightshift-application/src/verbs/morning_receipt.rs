@@ -20,17 +20,30 @@ fn die(message: &str, code: u8) -> u8 {
     code
 }
 
-/// `ns morning-receipt [--project DIR] [--view owner|reviewer|release|artifact] [--out PATH]`.
+/// What the arguments ask for: which shift's page, for which reader, and the file it goes to.
+struct Asked {
+    project: PathBuf,
+    shift: Option<String>,
+    view: String,
+    out: String,
+}
+
+/// `ns morning-receipt [--shift NAME] [--project DIR] [--view owner|reviewer|release|artifact] [--out PATH]`.
 /// Exit 0 ok, 1 usage, 2 a contract failure.
 pub fn run(args: &[String]) -> u8 {
-    let (project, view, out) = match parse(args) {
-        Ok(parsed) => parsed,
+    let Asked {
+        project,
+        shift,
+        view,
+        out,
+    } = match parse(args) {
+        Ok(asked) => asked,
         Err(code) => return code,
     };
     if !view.is_empty() && !VIEWS.contains(&view.as_str()) {
         return die("view must be owner, reviewer, release, or artifact", 1);
     }
-    let site = match site(&project) {
+    let site = match site(&project, shift) {
         Ok(site) => site,
         Err(code) => return code,
     };
@@ -47,23 +60,28 @@ pub fn run(args: &[String]) -> u8 {
     0
 }
 
-/// The project, the view and the output path the arguments name; the exit status when they ask
-/// for the usage or are not ones the verb takes.
-fn parse(args: &[String]) -> Result<(PathBuf, String, String), u8> {
-    let mut project = super::default_project();
-    let (mut view, mut out) = (String::new(), String::new());
+/// What the arguments name; the exit status when they ask for the usage or are not ones the verb
+/// takes.
+fn parse(args: &[String]) -> Result<Asked, u8> {
+    let mut asked = Asked {
+        project: super::default_project(),
+        shift: None,
+        view: String::new(),
+        out: String::new(),
+    };
     let mut i = 0;
     while i < args.len() {
         let a = args[i].as_str();
         match a {
-            "--project" | "--view" | "--out" => {
+            "--project" | "--shift" | "--view" | "--out" => {
                 let Some(v) = args.get(i + 1) else {
                     return Err(usage());
                 };
                 match a {
-                    "--project" => project = PathBuf::from(v),
-                    "--view" => v.clone_into(&mut view),
-                    _ => v.clone_into(&mut out),
+                    "--project" => asked.project = PathBuf::from(v),
+                    "--shift" => asked.shift = Some(v.clone()),
+                    "--view" => v.clone_into(&mut asked.view),
+                    _ => v.clone_into(&mut asked.out),
                 }
                 i += 2;
             }
@@ -74,11 +92,12 @@ fn parse(args: &[String]) -> Result<(PathBuf, String, String), u8> {
             }
         }
     }
-    Ok((project, view, out))
+    Ok(asked)
 }
 
-/// The site of the workspace `project` resolves to; the exit status when there is none.
-fn site(project: &Path) -> Result<Site, u8> {
+/// The shift the page is about, in the workspace `project` resolves to; the exit status when there is
+/// none.
+fn site(project: &Path, shift: Option<String>) -> Result<Site, u8> {
     if !project.is_dir() {
         return Err(die(&format!("cannot cd to {}", project.display()), 1));
     }
@@ -89,11 +108,11 @@ fn site(project: &Path) -> Result<Site, u8> {
         }
         Err(e) => return Err(die(&e.to_string(), 2)),
     };
-    let no_state = || die(&format!("{} — run setup first", no_records(&workspace)), 2);
     if !records_folder(&workspace).is_dir() {
-        return Err(no_state());
+        let none = format!("{} — run setup first", no_records(&workspace));
+        return Err(die(&none, 2));
     }
-    Site::open(&workspace, super::named_shift()).map_err(|_| no_state())
+    Site::choose(&workspace, shift).map_err(|e| die(&e, 2))
 }
 
 /// Writes the page to `out`, making the folder it names first.

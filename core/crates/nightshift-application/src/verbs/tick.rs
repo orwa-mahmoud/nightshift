@@ -15,8 +15,12 @@ use nightshift_infra::workspace::workspace_root;
 const USAGE: &str = include_str!("../../usage/tick.txt");
 
 pub fn run(args: &[String]) -> u8 {
-    let (project, want) = match parse(args) {
-        Ok(parsed) => parsed,
+    let Asked {
+        project,
+        shift,
+        want,
+    } = match parse(args) {
+        Ok(asked) => asked,
         Err(code) => return code,
     };
     let workspace = match workspace_root(&project) {
@@ -26,7 +30,7 @@ pub fn run(args: &[String]) -> u8 {
             return 2;
         }
     };
-    let site = match Site::open(&workspace, super::named_shift()) {
+    let site = match Site::choose(&workspace, shift) {
         Ok(site) => site,
         Err(error) => {
             eprintln!("tick: {error}");
@@ -93,19 +97,31 @@ pub fn run(args: &[String]) -> u8 {
     }
 }
 
-/// The item named on the command line and the project, or the exit status of a usage error.
-fn parse(args: &[String]) -> Result<(PathBuf, String), u8> {
+/// What the command line names: the item, and the shift and project it is looked for in.
+struct Asked {
+    project: PathBuf,
+    shift: Option<String>,
+    want: String,
+}
+
+/// What the arguments ask for, or the exit status of a usage error.
+fn parse(args: &[String]) -> Result<Asked, u8> {
     let mut project = super::default_project();
+    let mut shift: Option<String> = None;
     let mut want: Option<String> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--project" => {
+            flag @ ("--project" | "--shift") => {
                 let Some(value) = args.get(i + 1) else {
-                    eprintln!("tick: --project needs a value");
+                    eprintln!("tick: {flag} needs a value");
                     return Err(1);
                 };
-                project = PathBuf::from(value);
+                if flag == "--shift" {
+                    shift = Some(value.clone());
+                } else {
+                    project = PathBuf::from(value);
+                }
                 i += 2;
             }
             "-h" | "--help" => {
@@ -127,7 +143,11 @@ fn parse(args: &[String]) -> Result<(PathBuf, String), u8> {
         eprintln!("tick: name the item by its number, its id or its whole label");
         return Err(1);
     };
-    Ok((project, want))
+    Ok(Asked {
+        project,
+        shift,
+        want,
+    })
 }
 
 /// Tick the `nth` item and say so.

@@ -18,16 +18,21 @@ const USAGE: &str = include_str!("../../usage/punch-list.txt");
 
 pub fn run(args: &[String]) -> u8 {
     let mut project: PathBuf = super::default_project();
+    let mut shift: Option<String> = None;
     let mut want: Option<Option<String>> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--project" => {
+            flag @ ("--project" | "--shift") => {
                 let Some(value) = args.get(i + 1) else {
-                    eprintln!("punch-list: --project needs a value");
+                    eprintln!("punch-list: {flag} needs a value");
                     return 1;
                 };
-                project = PathBuf::from(value);
+                if flag == "--shift" {
+                    shift = Some(value.clone());
+                } else {
+                    project = PathBuf::from(value);
+                }
                 i += 2;
             }
             "next" => {
@@ -53,7 +58,7 @@ pub fn run(args: &[String]) -> u8 {
         }
     }
     let Some(want) = want else {
-        eprintln!("punch-list: usage: ns punch-list [--project DIR] next|item <number|id|label>");
+        eprintln!("punch-list: usage: ns punch-list [--shift NAME] [--project DIR] next|item <number|id|label>");
         return 1;
     };
     let Ok(host) = nightshift_infra::paths::resolved(&project) else {
@@ -67,7 +72,7 @@ pub fn run(args: &[String]) -> u8 {
             return 2;
         }
     };
-    let site = match Site::open(&workspace, super::named_shift()) {
+    let site = match Site::choose(&workspace, shift) {
         Ok(site) => site,
         Err(error) => {
             eprintln!("punch-list: {error}");

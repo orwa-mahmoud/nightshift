@@ -54,6 +54,16 @@ fn archived(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// The receipts of a shift's ticked items, those that are there.
+fn ticked_receipts(shift: &Site) -> Vec<PathBuf> {
+    let dir = receipts::dir(shift);
+    receipts::item_names(shift, true)
+        .into_iter()
+        .map(|name| dir.join(name))
+        .filter(|path| is_plain_file(path))
+        .collect()
+}
+
 fn fail(message: &str) -> u8 {
     eprintln!("shift-estimate: {message}");
     1
@@ -112,12 +122,7 @@ pub fn run(args: &[String]) -> u8 {
         Ok(s) => s,
         Err(e) => return fail(&format!("the layout table cannot be read: {e}")),
     };
-    let dir = receipts::dir(&site);
-    let live: Vec<PathBuf> = receipts::item_names(&site, true)
-        .into_iter()
-        .map(|n| dir.join(n))
-        .filter(|p| is_plain_file(p))
-        .collect();
+    let live: Vec<PathBuf> = site.each_shift().iter().flat_map(ticked_receipts).collect();
     let filed = site
         .path("archive")
         .filter(|a| is_plain_folder(a))

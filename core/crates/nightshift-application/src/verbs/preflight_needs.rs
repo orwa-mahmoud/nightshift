@@ -55,6 +55,15 @@ pub fn run(args: &[String]) -> u8 {
             return 1;
         }
     };
+    if site.keeps_shifts() && site.selected_shift().is_none() {
+        let shifts = site.planned_shifts();
+        if !shifts.is_empty() {
+            eprintln!(
+                "preflight-needs: there are several shifts, and the items of none were read; name one with NIGHTSHIFT_SHIFT: {}",
+                shifts.join(" ")
+            );
+        }
+    }
     print!("{}", nightshift_infra::preflight_needs::read(&site, json));
     0
 }

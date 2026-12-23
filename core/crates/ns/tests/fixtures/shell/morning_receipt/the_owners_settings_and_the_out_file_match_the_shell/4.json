@@ -8,11 +8,11 @@
     "owner"
   ],
   "stdout": {
-    "text": "# Morning receipt\nReceipts:\n- [index](./README.md)\n- Policy record: absent — the shift wrote no policy\n\n## How it ended\n\n- Ending: done\n- Items: 0 ticked, 0 open\n- Policy: profile fast, verification none, tooling auto-add\n- Verified: none — no shift policy was written\n- Disabled by owner: none\n- Unavailable: none\n"
-  },
-  "stderr": {
     "text": ""
   },
-  "code": 0,
+  "stderr": {
+    "text": "morning-receipt: there are no shifts yet; start a plan with ns start-shift\n"
+  },
+  "code": 2,
   "changes": []
 }

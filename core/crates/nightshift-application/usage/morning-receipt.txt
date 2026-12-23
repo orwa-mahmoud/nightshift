@@ -1,6 +1,10 @@
 ns morning-receipt — the compact receipt for one shift, in Markdown.
 
-  ns morning-receipt --project DIR [--view owner|reviewer|release|artifact] [--out PATH]
+  ns morning-receipt [--shift NAME] [--project DIR] [--view owner|reviewer|release|artifact]
+                     [--out PATH]
+
+Without --shift the page is about the shift NIGHTSHIFT_SHIFT names, else the only one that holds
+work.
 
 Without --view, the owner's handoff.view decides; handoff.sections picks and orders the
 documented sections when it is not empty. Presentation only: a section the owner dropped

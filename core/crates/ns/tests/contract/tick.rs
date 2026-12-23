@@ -262,6 +262,11 @@ fn site(f: &Fixture) {
 }
 
 fn tick(f: &Fixture, args: &[&str]) -> (String, String, i32) {
+    tick_in(f, Some("night"), args)
+}
+
+/// `ns tick` with the shift the surroundings name, or none.
+fn tick_in(f: &Fixture, shift: Option<&str>, args: &[&str]) -> (String, String, i32) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
     command
         .args(["dispatch", "tick"])
@@ -269,7 +274,8 @@ fn tick(f: &Fixture, args: &[&str]) -> (String, String, i32) {
         .current_dir(&f.project)
         .env("HOME", &f.project)
         .env("XDG_CONFIG_HOME", f.project.join(".config"))
-        .env("NIGHTSHIFT_SHIFT", "night")
+        .env_remove("NIGHTSHIFT_SHIFT")
+        .envs(shift.map(|name| ("NIGHTSHIFT_SHIFT", name)))
         .env_remove("NIGHTSHIFT_WORKSPACE")
         .env(
             "NIGHTSHIFT_PLUGIN_ROOT",
@@ -326,6 +332,20 @@ fn a_tick_replaces_the_list_rather_than_writing_into_it() {
         LIST,
         "the second name keeps the text it had"
     );
+}
+
+#[test]
+fn with_several_shifts_the_tick_goes_to_the_one_named_and_asks_when_none_is() {
+    let f = Fixture::new("tick-several");
+    site(&f);
+    f.file("shifts/day/punch-list.md", LIST);
+    let (out, err, code) = tick_in(&f, None, &["2"]);
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(err.contains("name one with --shift: day night"), "{err}");
+    assert_eq!(list(&f), LIST, "nothing is ticked while no shift is named");
+    let (out, err, code) = tick_in(&f, None, &["--shift", "night", "2"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(list(&f), TICKED);
 }
 
 #[test]

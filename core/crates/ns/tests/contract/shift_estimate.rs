@@ -4,8 +4,9 @@
 
 use std::fmt::Write as _;
 use std::path::Path;
+use std::process::Command;
 
-use crate::support::{compare_writes_named, Fixture};
+use crate::support::{compare_writes_named, execute, Fixture};
 
 fn same(t: &str) -> String {
     t.to_owned()
@@ -104,4 +105,32 @@ fn shift_estimate_answers_as_the_shell_does() {
         |_| Vec::new(),
         &same,
     );
+}
+
+/// Planning happens beside the shifts already done, with none of them named.
+#[test]
+fn the_estimate_reads_every_shift_still_in_the_project() {
+    let f = Fixture::new("se-every");
+    site(&f, 1);
+    f.file(
+        "shifts/night/receipts/01-item-1-a001.md",
+        &receipt("10m 0s", Some((1000, 500))),
+    );
+    f.file(
+        "shifts/day/punch-list.md",
+        "## Items\n\n- [x] **1. Item 1.** <!-- id: b001 -->\n",
+    );
+    f.file(
+        "shifts/day/receipts/01-item-1-b001.md",
+        &receipt("30m 0s", Some((3000, 1500))),
+    );
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .args(["shift-estimate", "--project"])
+        .arg(&f.project)
+        .env_remove("NIGHTSHIFT_SHIFT")
+        .env_remove("NIGHTSHIFT_WORKSPACE");
+    let (out, err, code) = execute(command, None);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("2 live"), "{out}{err}");
 }
