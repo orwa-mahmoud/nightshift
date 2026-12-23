@@ -1005,7 +1005,7 @@ impl<'a> Guard<'a> {
 
     /// The places a restricted mode may write: wrap-up's receipts and inbox, the plan room's plans
     /// folder, its staging and its record.
-    fn restricted_places(&self, mode: &str) -> Option<Vec<String>> {
+    fn restricted_places(&self, mode: &str) -> Option<Vec<PathBuf>> {
         let mut out = Vec::new();
         let keys: &[&str] = match mode {
             "wrapup" => &[
@@ -1036,12 +1036,12 @@ impl<'a> Guard<'a> {
         Some(out)
     }
 
-    fn canon_or_raw(&self, p: &Path) -> String {
-        let raw = p.display().to_string();
-        self.canon(&raw).map_or(raw, |c| c.display().to_string())
+    fn canon_or_raw(&self, p: &Path) -> PathBuf {
+        self.canon(&p.display().to_string())
+            .unwrap_or_else(|| p.to_path_buf())
     }
 
-    fn outside(&self, target: &str, places: &[String]) -> bool {
+    fn outside(&self, target: &str, places: &[PathBuf]) -> bool {
         let mut t = target;
         for head in [
             "*** Add File: ",
@@ -1058,10 +1058,7 @@ impl<'a> Guard<'a> {
         if canon.is_symlink() {
             return true;
         }
-        let c = canon.display().to_string();
-        !places
-            .iter()
-            .any(|p| c == *p || c.starts_with(&format!("{p}/")))
+        !places.iter().any(|place| canon.starts_with(place))
     }
 
     /// Whether a restricted mode allows this call: reading tools, the commands it lists, and file
