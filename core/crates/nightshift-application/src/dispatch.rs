@@ -366,7 +366,13 @@ fn select_shift(ws: &Path) {
     let Ok(site) = Site::open(ws, None) else {
         return;
     };
-    if let Some(shift) = site.for_session(&session).selected_shift() {
+    let own = site.for_session(&session);
+    // The project's only shift may have come with a pull, and nobody here is on that one.
+    let told = own.layout().named_shift.is_some();
+    let shift = own
+        .selected_shift()
+        .filter(|s| told || !nightshift_infra::shifts::from_another_clone(&site, s));
+    if let Some(shift) = shift {
         std::env::set_var("NIGHTSHIFT_SHIFT", shift);
     }
 }

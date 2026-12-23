@@ -14,12 +14,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::fits::INSTRUCTION;
-use nightshift_domain::layout::{layout_version, RowKind};
+use nightshift_domain::layout::{layout_version, RowKind, SHIFTS_FOLDER};
 use nightshift_domain::lifecycle::FileClass;
 use nightshift_domain::sharing::{self, Category, Choice, Choices, Sensitive, Target};
+use nightshift_infra::drafts;
 use nightshift_infra::paths::tidy;
 use nightshift_infra::shared_records::{self, Fixed, Holding};
 use nightshift_infra::sharing::{self as git_sharing, OwnCommits, Repo, Tree};
+use nightshift_infra::shifts::Brought;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 use serde_json::{json, Value};
@@ -555,13 +557,31 @@ fn pulled(p: &Project, tracked: &BTreeSet<String>) -> Result<Vec<Value>, String>
     Ok(out)
 }
 
-/// Every tracked file of a category that instructs a shift, with its category and revision now.
+/// Whether a shift of this clone could ever follow the tracked file `rel`: not a plan's identity,
+/// and nothing of a shift another clone started, which goes on only there.
+fn is_followed(p: &Project, brought: &Brought, rel: &str) -> bool {
+    let is = |key: &str| {
+        p.pattern(key)
+            .is_some_and(|(pat, _)| sharing::covers(&pat, rel))
+    };
+    let shift = rel
+        .strip_prefix(SHIFTS_FOLDER)
+        .and_then(|r| r.strip_prefix('/')?.split('/').next());
+    !is("plan-identity")
+        && !is("shift-identity")
+        && !shift.is_some_and(|name| brought.has(&p.site, name))
+}
+
+/// Every tracked file of a category that instructs a shift of this clone, with its category and
+/// revision now. The drafting table is one once somebody typed in it; else it only lists the drafts.
 fn instructions(
     p: &Project,
     tracked: &BTreeSet<String>,
 ) -> Result<Vec<(String, Category, String)>, String> {
+    let brought = Brought::to(&p.site)?;
+    let table = p.site.path("drafting-table");
     let mut out = Vec::new();
-    for rel in tracked {
+    for rel in tracked.iter().filter(|rel| is_followed(p, &brought, rel)) {
         let Some(category) = Category::ALL
             .into_iter()
             .filter(|c| c.instructs())
@@ -580,6 +600,9 @@ fn instructions(
         }
         let bytes =
             fs::read(&path).map_err(|e| format!("{} cannot be read: {e}", path.display()))?;
+        if table.as_ref() == Some(&path) && !drafts::has_typed(&String::from_utf8_lossy(&bytes)) {
+            continue;
+        }
         out.push((rel.clone(), category, sharing::revision(&bytes)));
     }
     Ok(out)

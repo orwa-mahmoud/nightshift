@@ -809,7 +809,8 @@ fn a_shift_a_teammate_started_goes_on_only_in_their_clone() {
         let shift = a.shifts().remove(0);
         save(&a.repository());
         b.pull();
-        b.accept();
+        // Nothing of it asks for a yes, since no shift started here follows it.
+        assert_eq!(b.waiting(), Vec::<String>::new(), "{kept:?}");
         assert_eq!(b.shifts(), std::slice::from_ref(&shift), "{kept:?}");
 
         // Setup run again and a look at the project leave it as it came.
@@ -851,6 +852,28 @@ fn a_shift_a_teammate_started_goes_on_only_in_their_clone() {
     }
 }
 
+#[test]
+fn a_finished_shift_of_a_teammates_does_not_keep_others_from_starting_theirs() {
+    for kept in Kept::BOTH {
+        let s = Scratch::new(&format!("over-{kept:?}"));
+        let [a, b] = team(&s, kept);
+        let (said, code) = a.start(["--plan", "harbor"]);
+        assert_eq!(code, 0, "{kept:?}: {said}");
+        let list = format!("shifts/{}/punch-list.md", a.shifts().remove(0));
+        a.write(&list, &a.read(&list).replace("- [ ]", "- [x]"));
+        save(&a.repository());
+        b.pull();
+
+        b.write(
+            "plans/light/punch-list.md",
+            &PLAN.replace("Harbor", "Light"),
+        );
+        let (said, code) = b.says(&["start-preflight", "--host", "claude"]);
+        assert_eq!(code, 0, "{kept:?}: {said}");
+        assert!(said.contains("plans=1"), "{kept:?}: {said}");
+    }
+}
+
 /// A drawn page lists what both people wrote once, and nobody has a conflict to settle or a changed
 /// file they never touched.
 #[test]
@@ -884,6 +907,10 @@ fn pages_drawn_in_two_clones_merge_by_themselves_and_are_drawn_right_again() {
         }
         git(&a.repository(), &["push", "-q", "origin", "HEAD:main"]);
         b.pull();
+        // The new draft is a teammate's word and waits for a yes; the page that lists it is not.
+        let waiting = b.waiting();
+        assert_eq!(waiting.len(), 1, "{kept:?}: {waiting:?}");
+        assert!(waiting[0].contains("/drafts/"), "{kept:?}: {waiting:?}");
         let (out, code) = b.says(&["pages"]);
         assert_eq!(code, 0, "{out}");
         let table = b.read("staging/drafting-table.md");
@@ -891,6 +918,20 @@ fn pages_drawn_in_two_clones_merge_by_themselves_and_are_drawn_right_again() {
             assert_eq!(table.matches(title).count(), 1, "{kept:?}: {table}");
         }
         assert!(!table.contains("<<<<<<<"), "{table}");
+
+        // What somebody types in the page itself is their word again.
+        // Drawing the page again may only have put the two in order, which is a change to save, or none.
+        b.accept();
+        git(&b.repository(), &["add", "-A"]);
+        let kept_page = ["commit", "-q", "--allow-empty", "-m", "draw the pages"];
+        git(&b.repository(), &kept_page);
+        git(&b.repository(), &["push", "-q", "origin", "HEAD:main"]);
+        a.pull();
+        let page = "staging/drafting-table.md";
+        a.write(page, &format!("{}\nPaint it red.\n", a.read(page)));
+        save(&a.repository());
+        b.pull();
+        assert_eq!(b.waiting(), [format!(".nightshift/{page}")], "{kept:?}");
     }
 }
 

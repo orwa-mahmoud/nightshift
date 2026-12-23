@@ -518,6 +518,14 @@ pub fn build(site: &Site) -> Result<(), String> {
     build_held(site)
 }
 
+/// Whether the drafting table `text` holds anything somebody typed, an entry or a line of their own,
+/// beside the drafts it lists.
+#[must_use]
+pub fn has_typed(text: &str) -> bool {
+    let (entries, left) = typed(&nav::without(text));
+    !entries.is_empty() || !left.trim().is_empty()
+}
+
 /// Give what a person typed in the table its files, so that whoever lists the drafts sees it too.
 /// Nothing is written when nothing was typed. The caller does not hold the site lock.
 ///
