@@ -851,6 +851,49 @@ fn a_shift_a_teammate_started_goes_on_only_in_their_clone() {
     }
 }
 
+/// A drawn page lists what both people wrote once, and nobody has a conflict to settle or a changed
+/// file they never touched.
+#[test]
+fn pages_drawn_in_two_clones_merge_by_themselves_and_are_drawn_right_again() {
+    for kept in Kept::BOTH {
+        let s = Scratch::new(&format!("drawn-{kept:?}"));
+        let [a, b] = team(&s, kept);
+        let choices = ["plans=shared", "decisions=shared", "receipts=shared"];
+        let set = choices.iter().flat_map(|c| ["--set", c]);
+        let share: Vec<&str> = ["share", "--apply"].into_iter().chain(set).collect();
+        ns(&a.project, &a.home, &share);
+        a.says(&["pages"]);
+        save(&a.repository());
+        b.pull();
+        b.accept();
+        // Reading what waits here, a plan of a teammate's among it, changes no file others get.
+        a.write("plans/quay/punch-list.md", &PLAN.replace("harbor", "quay"));
+        save(&a.repository());
+        b.pull();
+        b.accept();
+        b.says(&["start-preflight", "--host", "claude"]);
+        let changed = git(&b.repository(), &["status", "--porcelain"]);
+        assert_eq!(changed, "", "{kept:?}");
+
+        for (member, title) in [(&a, "Paint the pier"), (&b, "Count the boats")] {
+            let new = ["draft", "new", "--title", title, "--text", "By summer."];
+            let (out, code) = member.says(&new);
+            assert_eq!(code, 0, "{out}");
+            git(&member.repository(), &["add", "-A"]);
+            git(&member.repository(), &["commit", "-q", "-m", title]);
+        }
+        git(&a.repository(), &["push", "-q", "origin", "HEAD:main"]);
+        b.pull();
+        let (out, code) = b.says(&["pages"]);
+        assert_eq!(code, 0, "{out}");
+        let table = b.read("staging/drafting-table.md");
+        for title in ["Paint the pier", "Count the boats"] {
+            assert_eq!(table.matches(title).count(), 1, "{kept:?}: {table}");
+        }
+        assert!(!table.contains("<<<<<<<"), "{table}");
+    }
+}
+
 #[test]
 fn a_shared_shift_has_a_code_of_its_own_and_names_nobodys_folder() {
     for kept in Kept::BOTH {

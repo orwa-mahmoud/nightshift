@@ -20,6 +20,12 @@ use crate::workspace::records_folder;
 
 /// The ignore file Git reads in a folder.
 pub const IGNORE_FILE: &str = ".gitignore";
+/// The file that tells Git how to merge the records of a folder.
+const MERGE_FILE: &str = ".gitattributes";
+/// How the shared records merge, as a project that shares its first ones gets it.
+const MERGES: &str = include_str!(
+    "../../../../plugins/nightshift/skills/nightshift/references/templates/gitattributes.txt"
+);
 
 /// The repository that holds a workspace's records: the state folder's own once it has a remote,
 /// else the one the state folder is in.
@@ -704,9 +710,58 @@ pub fn write_ignore(state: &Path, text: &str) -> Result<(), String> {
         .map_err(|e| format!("{} was not written: {e}", file.display()))
 }
 
+/// Tell Git how to merge the shared records of the state folder: its merge file gets the shipped
+/// rules for the files it says nothing about. A rule somebody wrote for one of them stays.
+///
+/// # Errors
+/// The file cannot be read, or it is a link or cannot be written.
+pub fn write_merges(state: &Path) -> Result<(), String> {
+    let file = state.join(MERGE_FILE);
+    let text = match fs::read_to_string(&file) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        read => read.map_err(|e| format!("{} was not read: {e}", file.display()))?,
+    };
+    let Some(whole) = with_merges(&text) else {
+        return Ok(());
+    };
+    crate::write::replace(&file, &whole)
+        .map_err(|e| format!("{} was not written: {e}", file.display()))
+}
+
+/// The merge file `text` with every shipped rule for a file it names nowhere; `None` when it needs
+/// none.
+fn with_merges(text: &str) -> Option<String> {
+    if text.trim().is_empty() {
+        return Some(MERGES.to_owned());
+    }
+    let named = |line: &str| {
+        let line = line.trim_start().trim_start_matches(['#', ' ']);
+        let file = line.split_whitespace().next().unwrap_or_default();
+        file.trim_start_matches('/').to_owned()
+    };
+    let known: BTreeSet<String> = text.lines().map(named).collect();
+    let missing: Vec<&str> = MERGES
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#') && !known.contains(&named(line)))
+        .collect();
+    let gap = if text.ends_with('\n') { "" } else { "\n" };
+    (!missing.is_empty()).then(|| format!("{text}{gap}{}\n", missing.join("\n")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_merge_rule_somebody_wrote_for_a_file_stays_the_only_one_for_it() {
+        let own = "decisions.md -merge\nplans/*/plan-record.md merge=union";
+        let whole = with_merges(own).expect("rules are missing");
+        assert!(whole.starts_with(&format!("{own}\n")), "{whole}");
+        assert_eq!(whole.matches("decisions.md").count(), 1, "{whole}");
+        assert_eq!(whole.matches("plans/*/plan-record.md").count(), 1);
+        assert!(whole.contains("/staging/drafting-table.md merge=union\n"));
+        assert_eq!(with_merges(&whole), None, "a second time adds nothing");
+    }
 
     #[test]
     fn a_worktree_inside_the_state_folder_is_listed_but_not_walked() {

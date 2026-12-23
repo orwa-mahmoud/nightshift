@@ -720,10 +720,7 @@ pub(super) fn change(
         }
         git_sharing::write_ignore(p.site.state().root(), &after_text)?;
         if shares {
-            if first {
-                nightshift_infra::scaffold::scaffold(&p.site, &["gitattributes".to_owned()])
-                    .map_err(|(_, why)| why)?;
-            }
+            git_sharing::write_merges(p.site.state().root())?;
             git_sharing::shown_again(&p.repo)?;
         }
         unexpected = git_sharing::tracked_ignored(&p.repo)?.into_iter().collect();

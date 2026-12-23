@@ -736,7 +736,8 @@ pub fn behind(list: &Path, receipt: &Path, id: &str) -> Vec<String> {
 
 /// The line a page of decisions or drafts opens with: the project's other pages, and the plans
 /// waiting in staging. `page` is where it is written; a filed page leaves the plans out, so that
-/// history does not change with what waits today. Empty when there is nothing else to open.
+/// history does not change with what waits today, and so does a page Git shares, which would change
+/// in every clone with each plan somebody writes or starts. Empty when there is nothing else to open.
 #[must_use]
 pub fn elsewhere(site: &Site, page: &Path) -> String {
     let Some(dir) = page.parent().map(|d| d.display().to_string()) else {
@@ -760,7 +761,7 @@ pub fn elsewhere(site: &Site, page: &Path) -> String {
         }
     }
     let filed = crate::archive::root(site).is_some_and(|root| page.starts_with(root));
-    let plans: Vec<PathBuf> = if filed {
+    let plans: Vec<PathBuf> = if filed || crate::archive::shares(site, page) {
         Vec::new()
     } else {
         crate::plans::waiting(site)

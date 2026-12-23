@@ -870,7 +870,8 @@ A team shares its project records through Git by keeping `.nightshift/` in the p
 ignore rules decide what is shared: Setup copies a commented default `.nightshift/.gitignore` that
 lets in the plans, decision threads, rules, receipts and filed shifts and keeps raw evidence,
 private messages, STOP, leases and each shift's `runtime/` folder with the person who runs it, plus a
-`.nightshift/.gitattributes` that merges plan records line by line. Edit both like any Git file;
+`.nightshift/.gitattributes` that lets Git merge plan records, findings and the pages Nightshift draws, such as
+`decisions.md`, with no conflict to settle: the next drawing puts a page right. Edit both like any Git file;
 Nightshift reads what Git sees. Where Git shares the punch lists or the receipts, each shift's folder ends in
 a tag of its own (`shifts/export-csv-3f9a1c/`), and where it shares the filed shifts, so does each filed shift's
 folder, so teammates' shifts of the same plan never meet. A started plan is shared from its shift's folder,
