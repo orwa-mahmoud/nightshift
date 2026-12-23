@@ -137,6 +137,8 @@ const EntryCard = ({ projectId, entry, participants, onDecide }: Readonly<Shown 
       return card(t("council.entries.verified", { participant: name(entry.participant) }), <Said text={entry.text} />);
     case COUNCIL_ENTRY_KINDS.decided:
       return card(t("council.entries.decided", { by: by(entry.by), question: entry.question }), <Said text={entry.text} />, { color: "teal" });
+    case COUNCIL_ENTRY_KINDS.stopped:
+      return card(t("council.entries.stopped", { by: by(entry.by) }));
     case COUNCIL_ENTRY_KINDS.joined:
       return card(t("council.entries.joined", { participant: name(entry.participant) }));
     case COUNCIL_ENTRY_KINDS.left:

@@ -254,6 +254,7 @@
       "editRefusedHint": "参加者が読んだ後に計画が変更されました。編集する前にもう一度読み直します。",
       "verified": "{{participant}} が計画を検証しました",
       "decided": "{{by}} が質問 {{question}} を決定しました",
+      "stopped": "{{by}} がラウンドを停止しました",
       "joined": "{{participant}} が評議会に参加しました",
       "left": "{{participant}} が評議会から退出しました",
       "warning": "{{participant}} の使用量が {{tokens}} トークンになり、警告の値を超えました",

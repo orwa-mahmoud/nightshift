@@ -254,6 +254,7 @@
       "editRefusedHint": "تغيّرت الخطة بعد أن قرأها المشارك. سيقرؤها مرة أخرى قبل أن يعدّل.",
       "verified": "تحقّق {{participant}} من الخطة",
       "decided": "حسم {{by}} السؤال {{question}}",
+      "stopped": "أوقف {{by}} الجولة",
       "joined": "انضم {{participant}} إلى المجلس",
       "left": "غادر {{participant}} المجلس",
       "warning": "استخدم {{participant}} عدد {{tokens}} من الرموز، متجاوزًا حد التحذير",

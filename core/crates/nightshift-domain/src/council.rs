@@ -610,6 +610,10 @@ pub enum Entry {
         by: String,
         text: String,
     },
+    /// The round going on was stopped before everyone asked had answered.
+    Stopped {
+        by: String,
+    },
     Joined {
         participant: String,
     },
@@ -659,6 +663,7 @@ fn told(entry: &Entry, label: &dyn Fn(&str) -> String) -> Option<String> {
             excerpt(text)
         ),
         Entry::Decided { by, text, .. } => format!("{by} decided: {}", excerpt(text)),
+        Entry::Stopped { by } => format!("{by} stopped the round."),
         Entry::Joined { participant } => format!("{} joined.", label(participant)),
         Entry::Left { participant } => format!("{} left.", label(participant)),
     })

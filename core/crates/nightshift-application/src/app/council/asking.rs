@@ -118,6 +118,10 @@ impl Councils {
             };
             return (None, why);
         }
+        // A stop or a leave that came while the agent was starting had nothing to end yet.
+        if self.called_off(id, participant) {
+            self.end_session(session);
+        }
         let reply = match heard.recv() {
             Ok("done") => self.chat.last_reply(session).ok(),
             Ok(outcome) => {
@@ -130,6 +134,15 @@ impl Councils {
             }
         };
         (reply.filter(|r| !r.trim().is_empty()), None)
+    }
+
+    /// Whether nobody waits for `participant`'s answer any more: its round was stopped, it left, or
+    /// the council is gone.
+    fn called_off(&self, id: &str, participant: &str) -> bool {
+        self.lock().get(id).is_none_or(|l| {
+            let members = &l.council.members;
+            l.stopping || members.iter().any(|m| m.p.id == participant && m.p.left)
+        })
     }
 
     /// Ends `participant`'s turn with the tokens it has `used`: the figure that crossed a limit
@@ -164,8 +177,8 @@ impl Councils {
     }
 
     /// Keep that `participant` was asked and gave no answer, unless it left or its round was
-    /// stopped. It may never have read its message, so it stands where `told` says it stood
-    /// before, and its next one tells it the same again.
+    /// stopped, which the record says once. It may never have read its message, so it stands where
+    /// `told` says it stood before, and its next one tells it the same again.
     fn unanswered(&self, id: &str, participant: &str, told: (bool, usize), why: Option<String>) {
         let missed = self.with_council(id, |l| {
             let stopping = l.stopping;
@@ -173,10 +186,10 @@ impl Councils {
                 .council
                 .members
                 .iter_mut()
-                .find(|m| m.p.id == participant && !m.p.left && !stopping);
+                .find(|m| m.p.id == participant && !m.p.left);
             let Some(m) = member else { return Ok(false) };
             (m.introduced, m.p.seen) = told;
-            Ok(true)
+            Ok(!stopping)
         });
         if matches!(missed, Ok(true)) {
             self.record(

@@ -87,6 +87,22 @@ describe("a planning council over HTTP", () => {
     expect(after.entries.some((e) => e.kind === "left")).toBe(true);
   });
 
+  it("says a round was stopped, asks nobody again for it, and goes on with the next message", async () => {
+    const goOn = join(root, "go-on");
+    await writeFile(join(root, "script.json"), JSON.stringify([[{ fake: "wait", file: goOn }], reply("SQLite.")]));
+    const started = await send(COUNCIL_PATHS.councils, { projectId: projectIdOf(project), planKey: "label-the-folders", participants: [{ host: "claude", label: "Ana" }] });
+    const { council } = (await started.json()) as CouncilDetail;
+    await send(COUNCIL_PATHS.messages(council.id), { text: "Which store?" });
+    expect((await detailOf(council.id)).council.busy).toBe(true);
+    // A second press of the same button is the same stop.
+    expect((await send(COUNCIL_PATHS.stop(council.id), {})).status).toBe(204);
+    expect((await send(COUNCIL_PATHS.stop(council.id), {})).status).toBe(204);
+    expect((await settled(council.id)).entries.map(({ kind }) => kind)).toEqual(["asked", "stopped"]);
+    await writeFile(goOn, "");
+    await send(COUNCIL_PATHS.messages(council.id), { text: "And now?" });
+    expect((await settled(council.id)).entries.map(({ kind }) => kind)).toEqual(["asked", "stopped", "asked", "answered"]);
+  });
+
   it("names a participant by its model as its agent calls it, and its conversation by the plan and that name", async () => {
     await fakeCommand(join(root, "bin"), "claude", FAKE_CLAUDE);
     const read = async <T>(path: string) => (await (await fetch(`${app.url}${path}`, { headers: headers() })).json()) as T;

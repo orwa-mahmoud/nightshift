@@ -246,7 +246,7 @@ fn council_action(
         return Some(
             shared
                 .councils
-                .stop(&id)
+                .stop(&id, OWNER)
                 .map_or_else(failed, |()| Answer::no_content()),
         );
     }

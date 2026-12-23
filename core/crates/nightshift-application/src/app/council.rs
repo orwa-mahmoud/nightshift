@@ -839,26 +839,40 @@ impl Councils {
         Ok(question)
     }
 
-    /// Stop the round going on: every participant's turn is ended and nothing more is asked.
+    /// Stop the round going on: every participant's turn is ended and nothing more is asked. The
+    /// record then says who stopped it, `by`.
     ///
     /// # Errors
     /// No such council.
-    pub fn stop(&self, id: &str) -> Result<(), CouncilError> {
-        let sessions: Vec<String> = self.with_council(id, |l| {
+    pub fn stop(&self, id: &str, by: &str) -> Result<(), CouncilError> {
+        let (sessions, stopped) = self.with_council(id, |l| {
+            let stopped = !l.stopping && (l.busy || !l.answering.is_empty());
             l.stopping = true;
-            Ok(l.council
+            let sessions: Vec<String> = l
+                .council
                 .members
                 .iter()
                 .filter(|m| l.answering.contains(&m.p.id))
                 .map(|m| m.session.clone())
-                .collect())
+                .collect();
+            Ok((sessions, stopped))
         })?;
-        for s in sessions {
-            if let Err(e) = self.chat.stop_session(&s) {
-                eprintln!("ns ui: a council participant's turn in {s} could not be stopped: {e:?}");
-            }
+        if stopped {
+            self.record(id, Entry::Stopped { by: by.to_owned() });
+        }
+        for session in sessions {
+            self.end_session(&session);
         }
         Ok(())
+    }
+
+    /// End the turn a participant takes in its conversation `session`.
+    fn end_session(&self, session: &str) {
+        if let Err(e) = self.chat.stop_session(session) {
+            eprintln!(
+                "ns ui: a council participant's turn in {session} could not be stopped: {e:?}"
+            );
+        }
     }
 
     /// Whether the conversation `session` is a participant's of some council.

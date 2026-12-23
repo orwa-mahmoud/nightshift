@@ -116,6 +116,7 @@ export const COUNCIL_ENTRY_KINDS = {
   edited: "edited",
   verified: "verified",
   decided: "decided",
+  stopped: "stopped",
   joined: "joined",
   left: "left",
   usage: "usage",
@@ -132,6 +133,8 @@ export type CouncilEntry =
   | { readonly kind: "edited"; readonly participant: string; readonly from: string; readonly to: string | null; readonly at: string }
   | { readonly kind: "verified"; readonly participant: string; readonly revision: string; readonly text: string; readonly at: string }
   | { readonly kind: "decided"; readonly question: number; readonly by: string; readonly text: string; readonly at: string }
+  /** The round going on, stopped before everyone asked had answered. */
+  | { readonly kind: "stopped"; readonly by: string; readonly at: string }
   | { readonly kind: "joined"; readonly participant: string; readonly at: string }
   | { readonly kind: "left"; readonly participant: string; readonly at: string }
   /** A participant's usage reached the owner's warning, or its budget, which stops its turns. */

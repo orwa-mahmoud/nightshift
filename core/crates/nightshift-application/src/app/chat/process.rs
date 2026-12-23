@@ -120,10 +120,18 @@ impl Chat {
         let hooks = self.hooks(id, launched);
         let agent =
             connectors::launch(&summary.host, &self.spawner, launch, &hooks).map_err(fail)?;
+        self.keep_agent(id, agent)
+    }
+
+    /// Give the conversation the `agent` just started for it; one deleted in the meantime has no
+    /// use for it, so it is stopped.
+    fn keep_agent(&self, id: &str, agent: Arc<dyn Agent>) -> Result<Arc<dyn Agent>, ChatError> {
         if let Some(l) = self.lock().get_mut(id) {
             l.agent = Some(Arc::clone(&agent));
+            return Ok(agent);
         }
-        Ok(agent)
+        agent.stop();
+        Err(ChatError::Unknown(id.to_owned()))
     }
 
     pub(super) fn hooks(&self, id: &str, launched: u64) -> Arc<Hooks> {

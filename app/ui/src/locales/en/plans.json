@@ -254,6 +254,7 @@
       "editRefusedHint": "The plan changed after it was read. The participant reads it again before editing.",
       "verified": "{{participant}} verified the plan",
       "decided": "{{by}} decided question {{question}}",
+      "stopped": "{{by}} stopped the round",
       "joined": "{{participant}} joined the council",
       "left": "{{participant}} left the council",
       "warning": "{{participant}} has used {{tokens}} tokens, past your warning",

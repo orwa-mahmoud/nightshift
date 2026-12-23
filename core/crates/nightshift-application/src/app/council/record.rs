@@ -52,6 +52,7 @@ pub(super) fn entry_json(e: &Entry, at: &str) -> Value {
         Entry::Decided { question, by, text } => {
             json!({ "kind": "decided", "question": question, "by": by, "text": text })
         }
+        Entry::Stopped { by } => json!({ "kind": "stopped", "by": by }),
         Entry::Joined { participant } => json!({ "kind": "joined", "participant": participant }),
         Entry::Left { participant } => json!({ "kind": "left", "participant": participant }),
         Entry::Usage {
@@ -112,6 +113,7 @@ pub(super) fn entry_of(v: &Value) -> Option<(Entry, String)> {
             by: s("by")?,
             text: s("text")?,
         },
+        "stopped" => Entry::Stopped { by: s("by")? },
         "joined" => Entry::Joined {
             participant: s("participant")?,
         },

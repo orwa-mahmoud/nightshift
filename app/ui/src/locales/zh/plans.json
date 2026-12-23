@@ -254,6 +254,7 @@
       "editRefusedHint": "参与者读取计划后，计划又有更改。参与者会重新读取后再编辑。",
       "verified": "{{participant}}验证了计划",
       "decided": "{{by}}就问题 {{question}} 作出了决定",
+      "stopped": "{{by}}停止了本轮",
       "joined": "{{participant}}加入了评议会",
       "left": "{{participant}}离开了评议会",
       "warning": "{{participant}}已使用 {{tokens}} 个词元，超过了警告值",
