@@ -160,7 +160,9 @@ const BlockView = ({ block, context }: Readonly<{ block: Block; context: BlockCo
               <Table.Tr>
                 {withKeys(block.header, plainText).map(({ key, item: cell }, index) => (
                   <Table.Th key={key} ta={block.align[index] ?? undefined}>
-                    <Inlines inline={cell} context={context} />
+                    <bdi>
+                      <Inlines inline={cell} context={context} />
+                    </bdi>
                   </Table.Th>
                 ))}
               </Table.Tr>
@@ -170,7 +172,9 @@ const BlockView = ({ block, context }: Readonly<{ block: Block; context: BlockCo
                 <Table.Tr key={key}>
                   {withKeys(row, plainText).map(({ key: cellKey, item: cell }, index) => (
                     <Table.Td key={cellKey} ta={block.align[index] ?? undefined}>
-                      <Inlines inline={cell} context={context} />
+                      <bdi>
+                        <Inlines inline={cell} context={context} />
+                      </bdi>
                     </Table.Td>
                   ))}
                 </Table.Tr>

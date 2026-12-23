@@ -34,7 +34,7 @@ export const StatedChecks = ({ blocks, context }: Readonly<{ blocks: readonly Bl
                 <Group gap={6} wrap="nowrap" style={{ flex: "none" }}>
                   {check.duration !== null && (
                     <Text size="xs" c="dimmed" style={{ fontVariantNumeric: "tabular-nums" }}>
-                      {check.duration}
+                      <bdi>{check.duration}</bdi>
                     </Text>
                   )}
                   {check.stated !== null && (
