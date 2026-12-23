@@ -20,9 +20,10 @@
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 }
 
-/* The frame's room: what a dock takes from its edge, the strip at the top, and the widest the page grows. */
+/* The frame's room: what a dock and the assistant's button take from their edges, the strip at the top, and the widest the page grows. */
 .room {
   --dock-room: 96px;
+  --assistant-room: 88px;
   --content-max: 1440px;
   /* A side dock is pushed against only by what it covers: its room less the empty margin beside the page. */
   --side-room: max(var(--mantine-spacing-md), calc(var(--dock-room) - max(0px, (100vw - var(--content-max)) / 2)));
@@ -79,9 +80,10 @@
   overscroll-behavior: contain;
 }
 
+/* The page's end scrolls clear of the assistant's button, so it never covers the last row's own. */
 .content {
   composes: column;
-  padding-block: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+  padding-block: var(--mantine-spacing-xs) var(--assistant-room);
 }
 
 /*
@@ -95,6 +97,7 @@
 
 .content:has([data-fill-page]) {
   height: 100%;
+  padding-block-end: var(--mantine-spacing-md);
 }
 
 /* The page's last rows keep a bottom dock's room. */
