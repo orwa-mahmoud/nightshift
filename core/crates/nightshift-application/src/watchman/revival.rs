@@ -15,6 +15,19 @@ pub(super) fn pause(w: &Watch, why: &str) {
     }
 }
 
+/// What a session that goes on is told: the owner's revival prompt, then what still holds a shift
+/// whose items are all done, which such a session would otherwise look at and stop again.
+fn resume_prompt(w: &Watch) -> Prompt {
+    let base = &w.prompt_resume_base;
+    match nightshift_infra::closing::left_to_write(&w.site) {
+        Some(left) => Prompt {
+            text: format!("{}\n\n{}", base.text, left.trim_end()),
+            ..base.clone()
+        },
+        None => base.clone(),
+    }
+}
+
 /// What a fresh session is started with: the owner's revival prompt, then the short handoff made
 /// from the shift's records as they stand now.
 pub(super) fn fresh_prompt(w: &Watch) -> Prompt {
@@ -330,7 +343,8 @@ pub(super) fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verd
         return Wake::Next;
     }
     pace.standby_prev.clear();
-    // A session started fresh reads the shift as it stands at this moment.
+    // Either prompt says how the shift stands at this moment.
+    w.prompt_resume = resume_prompt(w);
     w.prompt_fresh = fresh_prompt(w);
     let sid = w.session();
     let writer = nightshift_infra::events::writer(&format!("watchman-{}", w.host));

@@ -131,6 +131,8 @@ pub struct Watch {
     pub max_wakes: u64,
     pub retry_spacing: String,
     pub prompt_resume: Prompt,
+    /// The prompt of a session that goes on, before what still holds the shift is added.
+    pub prompt_resume_base: Prompt,
     pub prompt_fresh: Prompt,
     /// The owner's fresh revival prompt as the rules give it, before the handoff is added.
     pub prompt_fresh_base: Prompt,
@@ -350,7 +352,7 @@ impl Watch {
     }
 
     fn all_done(&self) -> bool {
-        self.open_boxes() == Some(0) && !nightshift_infra::closing::done_shift_held(&self.site)
+        nightshift_infra::closing::shift_done(&self.site)
     }
 
     fn deadline_passed(&self) -> bool {

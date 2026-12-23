@@ -245,6 +245,7 @@ pub(super) fn follow_rules(w: &mut Watch) -> bool {
     }
     if k.orders != w.orders {
         let (resume, fresh) = prompts(&w.site, &k.orders);
+        w.prompt_resume_base = resume.clone();
         w.prompt_resume = resume;
         w.prompt_fresh_base = fresh.clone();
         w.prompt_fresh = fresh;
@@ -304,6 +305,7 @@ fn start(args: &[String]) -> Result<u8, u8> {
         agent_is_default: k.agent_is_default,
         max_wakes: a.max_wakes,
         retry_spacing: k.retry_spacing,
+        prompt_resume_base: prompt_resume.clone(),
         prompt_resume,
         prompt_fresh_base: prompt_fresh.clone(),
         prompt_fresh,

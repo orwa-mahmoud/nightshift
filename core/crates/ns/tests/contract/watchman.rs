@@ -227,6 +227,41 @@ fn a_failing_agent_is_retried_every_wake() {
     }
 }
 
+#[test]
+fn an_agent_brought_back_to_a_done_shift_is_told_what_is_missing_and_the_shift_ends() {
+    for host in ["claude", "codex", "antigravity"] {
+        let f = Fixture::new(&format!("watch-held-{host}"));
+        site(&f, host, TICKED);
+        f.file("receipts/1.md", "# 1.\n\nShipped the one item.\n");
+        // Its last tool call was long enough ago for every host to call the session gone.
+        let last = nightshift_infra::clock::epoch_now() - 3_600;
+        f.file(".shift-pulse", &format!("{last} - - 0 -\n"));
+        // It writes the page only when its order names it, as an agent that sees every item done does.
+        for (name, body) in [
+            (
+                "obey.sh",
+                "#!/usr/bin/env bash\necho called >>.nightshift/agent-calls\ncase \"$*\" in\n*receipts/architecture.md*) printf '# Architecture\\n\\nOne module.\\n' >.nightshift/receipts/architecture.md ;;\nesac\n",
+            ),
+            (
+                "obey.ps1",
+                "[IO.File]::AppendAllText((Join-Path (Get-Location) '.nightshift/agent-calls'), \"called`n\")\nif (\"$args\" -like '*receipts/architecture.md*') { [IO.File]::WriteAllText((Join-Path (Get-Location) '.nightshift/receipts/architecture.md'), \"# Architecture`n`nOne module.`n\") }\n",
+            ),
+        ] {
+            std::fs::write(f.project.join(name), body).expect("the agent is written");
+        }
+        let args = ["--agent", "bash <project>/obey.sh", "--max-wakes", "5"];
+        let (_, err, _) = native_watchman(&f, &call(host, &args));
+        let ended = f.project.join(".nightshift/.ended").exists();
+        assert!(
+            ended,
+            "{host}: the shift ended: {err}{}",
+            read(&f, "shift-log.md")
+        );
+        // Once to write what is missing, once to clock out.
+        assert_eq!(read(&f, "agent-calls").lines().count(), 2, "{host}: {err}");
+    }
+}
+
 /// The owner's rules, with `agent`, one of the scripts beside the site, as the one that brings the
 /// shift back.
 fn rules_with_agent(f: &Fixture, agent: &str) -> String {

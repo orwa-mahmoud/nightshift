@@ -11,7 +11,7 @@ use crate::fence::lease_pid_live;
 use crate::shift_records::{record_reason, session_host, session_line};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
-use crate::{decisions, installs, lease, plugin, progress, shift_log};
+use crate::{closing, decisions, installs, lease, plugin, progress, shift_log};
 
 /// What a parked notice says when a worker ran without the plugin's hooks.
 pub const HOOKS_SILENT_MARK: &str = "ran without Nightshift hooks";
@@ -355,8 +355,8 @@ fn clear_hooks_notice(site: &Site) {
     }
 }
 
-/// Whether a revival moved the shift since the look `before` it: it ended, an item was worked off,
-/// its own branch has a new commit, or the session is alive (a fresh pulse, or the lease's own
+/// Whether a revival moved the shift since the look `before` it: it ended, nothing is left to do or
+/// to write in it, an item was worked off, its own branch has a new commit, or the session is alive (a fresh pulse, or the lease's own
 /// process) and its turn did not end at the usage limit. What its agents did meanwhile proves
 /// nothing about the session.
 #[must_use]
@@ -369,7 +369,7 @@ pub fn revival_proved(
     if site.path("ended").is_some_and(|e| is_plain_file(&e)) {
         return true;
     }
-    if moved_itself(site, before) {
+    if closing::shift_done(site) || moved_itself(site, before) {
         return true;
     }
     if limit_ended {

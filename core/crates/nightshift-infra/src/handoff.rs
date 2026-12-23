@@ -58,6 +58,9 @@ pub fn brief(site: &Site) -> String {
             receipt.display()
         );
     }
+    if let Some(left) = crate::closing::left_to_write(site) {
+        let _ = writeln!(out, "- What still holds the shift: {}", left.trim_end());
+    }
     if let Some(rules) = shown("rules") {
         let _ = writeln!(out, "- Rules: {rules}");
     }
