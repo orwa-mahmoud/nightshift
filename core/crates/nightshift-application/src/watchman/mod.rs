@@ -9,10 +9,12 @@ mod blocked;
 mod claude;
 mod codex;
 mod cursor;
+mod ending;
 mod revival;
 mod start;
 
-pub(crate) use cursor::{session_ended, worker_ended};
+pub(crate) use cursor::session_ended;
+pub(crate) use ending::worker_ended;
 pub use start::run;
 pub(crate) use start::shipped;
 
@@ -843,6 +845,15 @@ fn settle(w: &Watch, pace: &mut Pace) -> Result<(), Option<u8>> {
     }
 }
 
+/// Why the watch ends with a shift that is over for `why`.
+fn over(why: &str) -> &'static str {
+    match why {
+        "ticked" => "completed",
+        "deadline" => "deadline",
+        _ => "owner-stop",
+    }
+}
+
 fn clock_out(w: &mut Watch, h: &mut dyn WatchHost, why: &str, pace: &mut Pace) -> Wake {
     match why {
         "ticked" => w.log(&format!(
@@ -867,14 +878,7 @@ fn clock_out(w: &mut Watch, h: &mut dyn WatchHost, why: &str, pace: &mut Pace) -
     }
     match clocked {
         Clocked::Ended => {
-            w.note(
-                match why {
-                    "ticked" => "completed",
-                    "deadline" => "deadline",
-                    _ => "owner-stop",
-                },
-                "",
-            );
+            w.note(over(why), "");
             Wake::Exit(0)
         }
         Clocked::Waits => {
@@ -883,6 +887,11 @@ fn clock_out(w: &mut Watch, h: &mut dyn WatchHost, why: &str, pace: &mut Pace) -
             }
             pace.clock_wait_said = true;
             Wake::Next
+        }
+        // Its agent came back and the shift still stands, as it does where the agent runs no hook.
+        Clocked::Failed if ending::end_shift(&w.site, w.host, "watchman", why, "gone") => {
+            w.note(over(why), "");
+            Wake::Exit(0)
         }
         Clocked::Failed => {
             w.note("clock-out-failed", "");

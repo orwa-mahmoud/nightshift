@@ -336,6 +336,33 @@ fn a_ticked_shift_is_clocked_out_once() {
     }
 }
 
+/// The agent sent to clock a finished shift out comes back and the shift still stands, as it does
+/// while an agent holds the plugin's hooks back: the watchman ends it, and once.
+#[test]
+fn a_finished_shift_its_agent_cannot_clock_out_is_ended_by_the_watchman() {
+    let long_ago = std::time::SystemTime::now() - std::time::Duration::from_hours(2);
+    for host in ["claude", "codex", "antigravity"] {
+        let f = Fixture::new(&format!("watch-no-hook-{host}"));
+        site(&f, host, TICKED);
+        closing_records(&f);
+        for quiet in [".shift-armed", ".shift-session", "punch-list.md"] {
+            set_modified(&f.project.join(".nightshift").join(quiet), long_ago);
+        }
+        let args = ["--agent", "bash <project>/fail.sh", "--max-wakes", "3"];
+        let (_, err, code) = native_watchman(&f, &call(host, &args));
+        assert_eq!(code, 0, "{host}: {err}");
+        let log = read(&f, "shift-log.md");
+        assert!(
+            f.project.join(".nightshift/.ended").exists()
+                && !f.project.join(".nightshift/.shift-armed").exists(),
+            "{host}: the shift ended: {log}{err}"
+        );
+        assert_eq!(read(&f, "agent-calls"), "called\n", "{host}: {log}");
+        let why = read(&f, ".watch-reason");
+        assert_eq!(why.lines().next(), Some("completed"), "{host}: {log}");
+    }
+}
+
 #[test]
 fn cursor_clocks_a_quiet_shift_out_itself() {
     for (name, punch, stop) in [
@@ -533,14 +560,17 @@ fn morning_page(f: &Fixture) -> String {
         .unwrap_or_default()
 }
 
-/// A Cursor worker exits with every box ticked: its ending ends the shift only once the item's
-/// receipt and the diagram are written, and says what is missing in the shift log until then.
+/// A background worker whose agent ran no hook exits with every box ticked, as a headless Cursor
+/// always does and Codex does until its person trusts the hooks: its ending ends the shift only once
+/// the item's receipt and the diagram are written, and says what is missing in the shift log until
+/// then.
 #[test]
-fn cursor_worker_done_ends_a_ticked_shift_only_once_its_closing_records_are_there() {
-    for written in [false, true] {
-        let f = Fixture::new(&format!("worker-done-records-{written}"));
-        site(&f, "cursor", TICKED);
-        f.file(".shift-lease", "s1\ncursor\n1\nnonce1\n\n\n");
+fn worker_done_ends_a_ticked_shift_only_once_its_closing_records_are_there() {
+    let each = ["cursor", "codex"].map(|host| [(host, false), (host, true)]);
+    for (host, written) in each.into_iter().flatten() {
+        let f = Fixture::new(&format!("worker-done-records-{host}-{written}"));
+        site(&f, host, TICKED);
+        f.file(".shift-lease", &format!("s1\n{host}\n1\nnonce1\n\n\n"));
         if written {
             closing_records(&f);
         }
@@ -555,7 +585,7 @@ fn cursor_worker_done_ends_a_ticked_shift_only_once_its_closing_records_are_ther
             .env("HOME", &f.project)
             .env("NIGHTSHIFT_LEASE_NONCE", "nonce1")
             .env("NIGHTSHIFT_LEASE_GENERATION", "1")
-            .env("NIGHTSHIFT_HOST", "cursor")
+            .env("NIGHTSHIFT_HOST", host)
             .env(
                 "NIGHTSHIFT_PLUGIN_ROOT",
                 Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"),
