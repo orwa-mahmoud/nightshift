@@ -5,6 +5,7 @@ import { useDebouncedValue } from "@mantine/hooks";
 import { worded } from "@shared/api/worded";
 import { useTranslation } from "react-i18next";
 import { useRecordsPreview } from "./records";
+import { useHome } from "./use-projects";
 
 /** Where the words keep the core's reasons against a records folder. */
 const REFUSED = "records.refused";
@@ -15,9 +16,10 @@ const HELD = "recordsFolderHeld";
 /** Says what stands in the way of a change, a sentence each: the shifts at work, or the core's reason in the reader's language, or in the core's own words when the app has none for it. */
 export const useRefusals = (): ((answer: Pick<RecordsResponse, "atWork" | "said" | "why">) => readonly string[]) => {
   const { t, i18n } = useTranslation(NAMESPACES.projects);
+  const home = useHome();
   return ({ atWork, said, why }) => {
     if (atWork.length > 0) return atWork.map((name) => (name === "" ? t("migrate.atWorkUnnamed") : t("migrate.atWork", { name: leftToRight(name) })));
-    const reason = why === undefined || why === null ? null : worded({ i18n, ns: NAMESPACES.projects }, REFUSED, why);
+    const reason = why === undefined || why === null ? null : worded({ i18n, ns: NAMESPACES.projects, home }, REFUSED, why);
     return [reason ?? said];
   };
 };

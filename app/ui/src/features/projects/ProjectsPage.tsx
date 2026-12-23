@@ -3,7 +3,6 @@ import type { AddProjectResponse, FoundProject, ProjectOverview, ProjectState, P
 import { ADD_OUTCOMES, PROJECT_STATES, SETUP_CHOICES } from "@contracts/projects";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { leftToRight } from "@core/direction";
 import { Alert, Anchor, Badge, Button, Checkbox, Group, Skeleton, Stack, Text } from "@mantine/core";
 import { SESSION_PURPOSES } from "@contracts/chat";
 import { pluginHost, useAgents } from "@shared/agents/use-agents";
@@ -30,6 +29,7 @@ import { useTranslation } from "react-i18next";
 import { SET_UP_PARAM } from "@shared/project-tabs";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { isToSetUp, projectById, readyProjects, recordsOf, useHome, useProjects } from "@shared/projects/use-projects";
+import { usePathInWords } from "@shared/projects/use-shown-path";
 import { addProject, setUpProject, useFoundProjects, usePlugin } from "./api";
 import { OlderProject } from "@shared/projects/OlderProject";
 import { refreshProjects } from "@shared/projects/records";
@@ -292,7 +292,7 @@ interface Notice {
   readonly folder?: string;
 }
 
-const removedNotice = ({ name, deleted }: Removed): Notice => (deleted === null ? { kind: "removed", name } : { kind: "purged", name, folder: leftToRight(deleted) });
+const removedNotice = ({ name, deleted }: Removed): Notice => (deleted === null ? { kind: "removed", name } : { kind: "purged", name, folder: deleted });
 
 /** Every project on the person's list, whatever its state; a ready one opens its page. */
 const ProjectsList = () => {
@@ -448,6 +448,7 @@ const ProjectsList = () => {
   const now = useProjectsNow({ live: true });
   const tools = useMemo<ProjectTools>(() => ({ setUp: setSettingUp, remove: setRemoving }), []);
   const home = useHome();
+  const written = usePathInWords();
   const apart = useMemo(() => foldersApart(projects.data?.projects ?? [], home), [projects.data, home]);
   const projectsColumns = useMemo(() => projectsColumnsOf(t, tCommon("columns.actions"), tools, now.of, apart), [t, tCommon, tools, now.of, apart]);
   const projectCard = useCallback((project: ProjectSummary) => <ProjectCard project={project} above={apart.get(project.id)} tools={tools} />, [tools, apart]);
@@ -475,7 +476,7 @@ const ProjectsList = () => {
 
   const info = projects.data === undefined ? undefined : (
     <Stack gap={2}>
-      <Text size="xs">{t("listFile", { path: leftToRight(projects.data.listPath) })}</Text>
+      <Text size="xs">{t("listFile", { path: written(projects.data.listPath) })}</Text>
       <PluginVersion />
     </Stack>
   );
@@ -487,7 +488,7 @@ const ProjectsList = () => {
       {notice !== null && (
         <Alert color={NOTICES[notice.kind].color} role="status" variant="light" withCloseButton onClose={() => { setNotice(null); }} data-testid="projects-notice">
           <Group gap="xs">
-            <Text size="sm" style={{ overflowWrap: "anywhere" }}>{t(NOTICES[notice.kind].words, { name: notice.name, folder: notice.folder })}</Text>
+            <Text size="sm" style={{ overflowWrap: "anywhere" }}>{t(NOTICES[notice.kind].words, { name: notice.name, folder: notice.folder === undefined ? undefined : written(notice.folder) })}</Text>
             {notice.kind === "needsPlugin" && (
               <Anchor component={Link} to={AGENTS_PAGE_PATHS.all} size="sm">
                 {t("add.toAgents")}

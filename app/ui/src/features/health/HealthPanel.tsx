@@ -1,10 +1,10 @@
 import { HEALTH_STATES } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
-import { leftToRight } from "@core/direction";
 import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 import { projectSetUpPath } from "@shared/project-tabs";
 import { useRecordsFolder } from "@shared/projects/RecordsFolder";
 import { projectById, recordsOf, useProjects } from "@shared/projects/use-projects";
+import { usePathInWords } from "@shared/projects/use-shown-path";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useViewParam } from "@shared/hooks/use-view-param";
@@ -34,11 +34,12 @@ const TwoFolders = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   const records = recordsOf(projectById(useProjects().data, projectId));
   const open = useRecordsFolder();
+  const written = usePathInWords();
   if (records?.other == null) return null;
   return (
     <Alert color="blue" variant="light" data-testid="records-differ">
       <Stack gap="xs" align="flex-start">
-        <Text size="sm">{t("records.inUse", { folder: leftToRight(records.folder), other: leftToRight(records.other) })}</Text>
+        <Text size="sm">{t("records.inUse", { folder: written(records.folder), other: written(records.other) })}</Text>
         {open !== null && <Button size="compact-sm" variant="default" onClick={() => { open(projectId); }}>{t("records.change")}</Button>}
       </Stack>
     </Alert>

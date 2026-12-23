@@ -1,6 +1,13 @@
+import { leftToRight } from "@core/direction";
 import { fromHome, HOME } from "@core/home";
-import type { ClipboardEvent } from "react";
+import { type ClipboardEvent, useCallback } from "react";
 import { useHome } from "./use-projects";
+
+/** Writes a path inside a sentence: with the person's home folder as `~`, left to right in every language. */
+export const usePathInWords = (): ((path: string) => string) => {
+  const home = useHome();
+  return useCallback((path) => leftToRight(fromHome(path, home)), [home]);
+};
 
 /** How a path is shown to a person: with their home folder as `~`, and whole on hover and in what is copied from it. */
 export const useShownPath = (path: string) => {

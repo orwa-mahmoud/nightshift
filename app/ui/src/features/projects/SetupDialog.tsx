@@ -1,13 +1,13 @@
 import type { ProjectSummary, SetupChoice, SetupRequest, SetupResponse } from "@contracts/projects";
 import { RECORDS_WAYS, SETUP_CHOICES } from "@contracts/projects";
 import { NAMESPACES } from "@core/constants";
-import { leftToRight } from "@core/direction";
 import { Alert, Button, Code, Collapse, Group, NumberInput, Select, Stack, Switch, Text } from "@mantine/core";
 import { useClick } from "@shared/catalog/use-click";
 import { useFolderCheck } from "@shared/projects/folder-check";
 import { FolderField } from "@shared/projects/FolderField";
 import { useRecordsFolder } from "@shared/projects/RecordsFolder";
 import { recordsOf } from "@shared/projects/use-projects";
+import { usePathInWords } from "@shared/projects/use-shown-path";
 import { Dialog } from "@shared/ui/Dialog";
 import { StateView } from "@shared/ui/StateView";
 import { IconChevronDown } from "@tabler/icons-react";
@@ -75,6 +75,7 @@ export const SetupDialog = ({ project, onClose, onChat }: SetupDialogProps) => {
   const { click, busy, error, result } = useClick();
   const answer = result as SetupResponse | undefined;
   const openRecords = useRecordsFolder();
+  const written = usePathInWords();
   // The folder a project without records would use: the default one, or the one chosen for it that is not there.
   const records = recordsOf(project ?? undefined);
   const shownFolder = records?.name;
@@ -115,7 +116,7 @@ export const SetupDialog = ({ project, onClose, onChat }: SetupDialogProps) => {
             {FIRST.map(choiceOf)}
             {goneFolder !== null && (
               <Alert color="orange" variant="light" data-testid="setup-folder-gone">
-                <Text size="sm">{t("setup.recordsFolder.gone", { folder: leftToRight(goneFolder) })}</Text>
+                <Text size="sm">{t("setup.recordsFolder.gone", { folder: written(goneFolder) })}</Text>
               </Alert>
             )}
             {shownFolder !== undefined && <FolderField label={t("setup.recordsFolder.label")} hint={t("setup.recordsFolder.hint")} value={folder} check={check} placeholder={shownFolder} onChange={setFolder} />}

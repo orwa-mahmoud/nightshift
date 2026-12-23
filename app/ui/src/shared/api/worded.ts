@@ -1,6 +1,7 @@
 import type { HealthValue, HealthWords } from "@contracts/health";
 import { leftToRight } from "@core/direction";
 import { formatDateTime } from "@core/format";
+import { fromHome } from "@core/home";
 import { SECOND_MS } from "@core/time";
 import type { i18n as I18n } from "i18next";
 
@@ -13,6 +14,8 @@ export interface Wording {
   readonly ns: string;
   /** Left out where no sentence names a phrase. */
   readonly phrases?: string;
+  /** The person's home folder, written as `~` in the paths a sentence names; left out, they stay whole. */
+  readonly home?: string | null;
 }
 
 /** The language the reader reads the app in. */
@@ -26,7 +29,7 @@ const momentOf = (language: string, seconds: number): string => {
 
 /** The phrase a value names, in the reader's language; `null` when a phrase in it has no wording. */
 const valueOf = (wording: Wording, value: HealthValue): string | null => {
-  if (typeof value === "string") return leftToRight(value);
+  if (typeof value === "string") return leftToRight(fromHome(value, wording.home ?? null));
   if ("at" in value) return momentOf(languageOf(wording), value.at);
   if ("all" in value) {
     const all: string[] = [];

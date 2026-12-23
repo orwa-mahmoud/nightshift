@@ -1,7 +1,6 @@
 import type { ProjectRecords, ProjectSummary, RecordsResponse, RecordsWay } from "@contracts/projects";
 import { PROJECT_STATES, RECORDS_WAYS } from "@contracts/projects";
 import { NAMESPACES } from "@core/constants";
-import { leftToRight } from "@core/direction";
 import { Alert, Button, Code, Group, Radio, Stack, Switch, Text } from "@mantine/core";
 import { useFailureText } from "@shared/api/failure";
 import { useClick } from "@shared/catalog/use-click";
@@ -16,6 +15,7 @@ import { FolderField } from "./FolderField";
 import { type RecordsChange, type RecordsStart, useRecordsPreview } from "./records";
 import { RecordsTroubleWords } from "./RecordsTroubleWords";
 import { recordsNameOf, recordsOf } from "./use-projects";
+import { usePathInWords } from "./use-shown-path";
 
 /** The ways to change the folder, in the order they are offered. */
 const WAYS = [RECORDS_WAYS.move, RECORDS_WAYS.fresh, RECORDS_WAYS.use] as const;
@@ -33,13 +33,14 @@ const waysOf = (project: ProjectSummary): readonly RecordsWay[] => {
 /** The folder in use and what chose it, with the one the project's link names when that is another; or why the chosen one cannot be used. */
 const InUse = ({ records }: Readonly<{ records: ProjectRecords }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
+  const written = usePathInWords();
   if (records.trouble !== null) return <Alert color="orange" variant="light" data-testid="records-in-use"><RecordsTroubleWords records={records} trouble={records.trouble} /></Alert>;
   return (
     <Stack gap={4} data-testid="records-in-use">
       <Text size="sm">{t("records.holds")}</Text>
       <PathText path={records.folder} size="sm" fw={600} />
       <Text size="sm" c="dimmed">{t(`records.chosenBy.${records.chosenBy}`)}</Text>
-      {records.other !== null && <Text size="sm">{t("records.differs", { other: leftToRight(records.other) })}</Text>}
+      {records.other !== null && <Text size="sm">{t("records.differs", { other: written(records.other) })}</Text>}
     </Stack>
   );
 };
@@ -63,6 +64,7 @@ const Lines = ({ said }: Readonly<{ said: string }>) => {
 const Preview = ({ answer, change, records }: Readonly<{ answer: RecordsResponse; change: RecordsChange; records: ProjectRecords | null }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   const refusals = useRefusals();
+  const written = usePathInWords();
   if (!answer.able) {
     return (
       <Alert color="orange" variant="light" data-testid="records-blocked">
@@ -73,7 +75,7 @@ const Preview = ({ answer, change, records }: Readonly<{ answer: RecordsResponse
       </Alert>
     );
   }
-  const [from, to] = [leftToRight(answer.from), leftToRight(answer.to)];
+  const [from, to] = [written(answer.from), written(answer.to)];
   return (
     <Stack gap="xs" data-testid="records-preview">
       <Text size="sm">{t(`records.ways.${change.way}.does`, { from, to })}</Text>
@@ -88,12 +90,13 @@ const Preview = ({ answer, change, records }: Readonly<{ answer: RecordsResponse
 const Changed = ({ answer, change, onClose }: Readonly<{ answer: RecordsResponse; change: RecordsChange; onClose: () => void }>) => {
   const { t } = useTranslation();
   const { t: tProjects } = useTranslation(NAMESPACES.projects);
+  const written = usePathInWords();
   const folder = recordsNameOf(answer.project) ?? answer.to;
   return (
     <Stack gap="md">
       <Alert color="teal" variant="light" data-testid="records-changed">
         <Stack gap="xs">
-          <Text size="sm">{tProjects("records.done", { name: answer.project.name, folder: leftToRight(folder) })}</Text>
+          <Text size="sm">{tProjects("records.done", { name: answer.project.name, folder: written(folder) })}</Text>
           {change.shareLink === true && <Text size="sm">{tProjects("records.shares")}</Text>}
           {change.way === RECORDS_WAYS.move && <Text size="sm">{tProjects("records.commit")}</Text>}
         </Stack>
