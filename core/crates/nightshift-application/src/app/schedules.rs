@@ -391,8 +391,8 @@ impl Scheduler {
     }
 
     /// Run the person's schedules, as the one app that does: the first to hold `turn`, a file of
-    /// theirs, which the system lets go however that app ends. Any other lists them, and takes over
-    /// once it is free.
+    /// theirs, which the system lets go however that app ends. Any other lists them, follows the runs
+    /// it starts itself, and takes over once it is free.
     pub fn start(self: &Arc<Self>, turn: &Path) {
         let mut mine = take_turn(turn);
         if mine.is_some() {
@@ -407,11 +407,23 @@ impl Scheduler {
             if mine.is_none() {
                 mine = take_turn(&turn);
                 if mine.is_none() {
+                    me.close_plans();
                     continue;
                 }
                 me.settle();
             }
             me.tick();
+        });
+    }
+
+    /// List the schedules and leave their times to the person's own app: this one follows only the
+    /// runs it starts itself.
+    pub fn list_only(self: &Arc<Self>) {
+        self.reload();
+        let me = Arc::clone(self);
+        std::thread::spawn(move || loop {
+            std::thread::sleep(TICK);
+            me.close_plans();
         });
     }
 
@@ -461,7 +473,13 @@ impl Scheduler {
     /// Follows the run of a plan until its shift leaves its work.
     fn follow(&self, s: &Schedule, run: Result<Option<PlanRun>, RecordError>) {
         match run {
-            Ok(run) => self.lock().plans.extend(run),
+            Ok(Some(run)) => {
+                let mut inner = self.lock();
+                if !inner.plans.iter().any(|known| known.is(&run)) {
+                    inner.plans.push(run);
+                }
+            }
+            Ok(None) => {}
             Err(e) => eprintln!(
                 "ns ui: the shift the schedule {} started cannot be followed: {e:?}",
                 s.id

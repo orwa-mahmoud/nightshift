@@ -372,8 +372,8 @@ fn start(options: &Options) -> Result<(), u8> {
         skills: Arc::clone(&kept.skills),
     }));
     if options.server == Own::Isolated {
-        // Its screens list them; the person's own app runs them.
-        scheduler.reload();
+        // Its screens list them and can run one by hand; the person's own app runs them on time.
+        scheduler.list_only();
     } else {
         scheduler.start(&turn);
     }

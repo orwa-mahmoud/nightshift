@@ -49,6 +49,11 @@ impl PlanRun {
         }
     }
 
+    /// Whether both are the same run of the same schedule.
+    pub(super) fn is(&self, other: &Self) -> bool {
+        self.run == other.run && self.schedule_key() == other.schedule_key()
+    }
+
     pub(super) fn schedule_key(&self) -> String {
         key(&self.schedule)
     }
