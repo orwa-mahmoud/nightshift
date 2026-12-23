@@ -32,7 +32,7 @@ import classes from "./chat.module.css";
 import type { ChatPlace } from "./chat-place";
 import { ChatView } from "./ChatView";
 import { sessionPath, sessionWindowPath } from "./paths";
-import { SESSION_STATE_COLORS } from "./session-state";
+import { isAnswering, SESSION_STATE_COLORS } from "./session-state";
 import { enumOf, requiredTextArgument, textListArgument } from "@shared/catalog/arguments";
 import { PROJECTS_LIST_PATH } from "@shared/project-tabs";
 
@@ -55,9 +55,6 @@ interface SeatNames {
 /** Who a conversation is with: its agent, its connection when it is not the agent's default, its model and its effort. */
 const seatText = ({ host, connection, model, effort }: ChatSessionSummary, names: SeatNames): string =>
   [names.agent(host), connection === null ? null : names.connection(host, connection), model === null ? null : names.model(model), effort].filter((part) => part !== null).join(" · ");
-
-/** Whether its agent is answering, so it is stopped before it is deleted. */
-const isAnswering = (session: ChatSessionSummary): boolean => session.state === SESSION_STATES.working || session.state === SESSION_STATES.starting;
 
 /** What can be done with a conversation where it is listed. */
 interface SessionTools {

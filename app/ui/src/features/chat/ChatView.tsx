@@ -1,7 +1,7 @@
 import { HTTP_STATUS } from "@contracts/api";
 import type { AgentInfo } from "@contracts/agents";
 import type { ChangeSessionRequest, ChatSessionSummary, PendingAsk, SessionPurpose, StartSessionRequest, TranscriptEntry } from "@contracts/chat";
-import { ATTACHMENT_KINDS, CHAT_PATHS, RECORD_ATTACHMENTS, SESSION_PURPOSES, SESSION_STATES } from "@contracts/chat";
+import { ATTACHMENT_KINDS, CHAT_PATHS, RECORD_ATTACHMENTS, SESSION_PURPOSES } from "@contracts/chat";
 import { DEFAULT_SHOW_TOOL_CALLS } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Alert, Button, Group, Loader, ScrollArea, Stack, Text } from "@mantine/core";
@@ -39,6 +39,7 @@ import { readKeyOf, useAutoRead } from "./voice/ReadAloud";
 import { type Attached, NOTHING_ATTACHED } from "./Composer";
 import { type Chosen, destinationConnection, destinationModel, nextChosen, startingChoice } from "./session-choice";
 import { SeatedComposer } from "./SeatedComposer";
+import { isAnswering } from "./session-state";
 import { onSession } from "./on-session";
 import { useSessionActions } from "./use-session-actions";
 import { useShiftChoice } from "./use-shift-choice";
@@ -228,33 +229,34 @@ const ChatTop = ({ header, isOffList, onSeat, onProblem }: ChatTopProps) => {
 
 interface ChatBodyProps {
   readonly turns: TurnsProps;
-  /** What stands in the thread's place until the conversation is read; null once it is. */
-  readonly reading: ReactNode;
+  readonly detail: LiveDetail;
+  readonly purpose: SessionPurpose;
   /** What an agent asks the person: about its own tools, and before it changes a record. */
   readonly pending: readonly PendingAsk[];
   readonly asks: ReturnType<typeof useAsksOf>;
   /** Whether the agent works and nothing of its reply shows yet. */
   readonly isSilent: boolean;
-  /** What an empty conversation says; null once something stands in it. */
-  readonly empty: string | null;
   readonly follow: ReturnType<typeof useFollowEnd>;
 }
 
 /** The part of a conversation that scrolls: its turns, and under them what its agent waits on. */
-const ChatBody = ({ turns, reading, pending, asks, isSilent, empty, follow }: ChatBodyProps) => {
+const ChatBody = ({ turns, detail, purpose, pending, asks, isSilent, follow }: ChatBodyProps) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const agentTitle = useAgentTitle();
   const { session, sessionId } = turns;
+  /** Nothing is left to read, as for a conversation not started yet. */
+  const isRead = sessionId === null || detail.data !== undefined;
+  const isEmpty = (turns.thread ?? turns.transcript).length === 0;
   const waits = pending.length + asks.length;
   const agent = agentTitle(session?.host ?? "");
   return (
     <div className={classes.scroll}>
       <ScrollArea h="100%" type="auto" offsetScrollbars="present" viewportRef={follow.viewport} onScrollPositionChange={follow.onScroll}>
         <Stack gap="md" className={classes.column} py="xs" ref={follow.content}>
-          {reading}
-          {reading === null && empty !== null && (
+          {!isRead && <Unread detail={detail} />}
+          {isRead && isEmpty && (
             <Text size="sm" c="dimmed">
-              {empty}
+              {t(`empty.${purpose}`)}
             </Text>
           )}
           <Turns {...turns} />
@@ -361,7 +363,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const waits = pending.length + asks.length;
   const queue = detail.data?.queue ?? null;
   useQueueActions(sessionId, queue);
-  const working = session?.state === SESSION_STATES.working || session?.state === SESSION_STATES.starting;
+  const working = session !== null && isAnswering(session);
 
   useAutoRead(sessionId, entries, detail.data !== undefined);
 
@@ -559,9 +561,6 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   };
 
   const isGone = leadsNowhere(detail);
-  /** Nothing is left to read, as for a conversation not started yet. */
-  const isRead = sessionId === null || detail.data !== undefined;
-  const isEmpty = entries.length === 0 && thread.length === 0 && streaming === "";
   const blocked = (sessionId === null ? agentMissing(host, sessions, readings) : null) ?? shiftMissing;
   /** Attaches a message to the one being written, and leaves the person where they write it. */
   const answerWith = (attach: (current: Attached) => Attached): void => {
@@ -588,11 +587,11 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
       )}
       <ChatBody
         turns={{ session, sessionId, thread: fromEvents ? thread : null, transcript: legacy, showTools, links, actions: turnActions }}
-        reading={isRead ? null : <Unread detail={detail} />}
+        detail={detail}
+        purpose={session?.purpose ?? purpose}
         pending={pending}
         asks={asks}
         isSilent={working && streaming === ""}
-        empty={isEmpty ? t(`empty.${session?.purpose ?? purpose}`) : null}
         follow={follow}
       />
       <Stack gap="xs" className={classes.column}>
