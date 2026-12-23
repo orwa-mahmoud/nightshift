@@ -297,17 +297,12 @@ pub fn inside(folder: &std::path::Path) -> Result<Vec<Inside>, String> {
 /// This process and every one it descends from; only itself when the table cannot be read.
 #[must_use]
 pub fn line() -> Vec<u32> {
+    let own = std::process::id();
     let rows = table().unwrap_or_default();
-    let mut all = vec![std::process::id()];
-    while let Some(up) = all
-        .last()
-        .and_then(|pid| rows.iter().find(|r| r.pid == *pid))
-        .map(|r| r.parent)
-        .filter(|up| *up > 1 && !all.contains(up))
-    {
-        all.push(up);
-    }
-    all
+    let above = parents(&rows, own).into_iter().map(|r| r.pid);
+    std::iter::once(own)
+        .chain(above.filter(|up| *up > 1))
+        .collect()
 }
 
 /// The pids of processes whose program is exactly `name`; `None` when the table cannot be read.
@@ -335,6 +330,24 @@ fn started_by(child: &Row, parent: &Row) -> bool {
             .age
             .zip(parent.age)
             .is_none_or(|(child, parent)| child <= parent + AGE_SLACK)
+}
+
+/// The processes of `table` that `pid` descends from, nearest first: each one [`started_by`] tells
+/// from a later program with the same id. Empty when the table does not hold `pid`.
+#[must_use]
+pub fn parents(table: &[Row], pid: u32) -> Vec<&Row> {
+    let Some(mut child) = table.iter().find(|r| r.pid == pid) else {
+        return Vec::new();
+    };
+    let mut above: Vec<&Row> = Vec::new();
+    while let Some(up) = table.iter().find(|r| started_by(child, r)) {
+        if up.pid == pid || above.iter().any(|seen| seen.pid == up.pid) {
+            break;
+        }
+        above.push(up);
+        child = up;
+    }
+    above
 }
 
 /// The processes of `table` with the ids `roots`, each once, then every one below them.
@@ -1505,12 +1518,18 @@ mod sys {
         })
     }
 
-    /// Tells the parent and the program of a process, from one snapshot of them all.
+    /// Tells the parent and the program of a process, from one snapshot of them all. The parent is
+    /// 0 when it ended and its id is another program's since, one that started after the child.
     pub fn climbing() -> impl Fn(u32) -> Option<(u32, String)> {
         let all = native::snapshot().unwrap_or_default();
+        let started = |pid: u32| native::counted(pid).and_then(|c| c.started);
         move |pid: u32| {
             let found = all.iter().find(|p| p.pid == pid)?;
-            Some((found.parent, program(&found.exe)))
+            let reused = started(found.parent)
+                .zip(started(pid))
+                .is_some_and(|(parent, child)| parent > child + super::AGE_SLACK);
+            let parent = if reused { 0 } else { found.parent };
+            Some((parent, program(&found.exe)))
         }
     }
 
@@ -1728,7 +1747,7 @@ mod sys {
 
 #[cfg(test)]
 mod tests {
-    use super::{centiseconds, filetime_text, program, tree, Row};
+    use super::{centiseconds, filetime_text, parents, program, tree, Row};
 
     fn row(pid: u32, parent: u32, age: i64) -> Row {
         Row {
@@ -1757,6 +1776,28 @@ mod tests {
         assert_eq!(ids(&[10]), [10, 11, 12]);
         assert_eq!(ids(&[11, 10, 77]), [10, 11, 12]);
         assert_eq!(ids(&[77]), [] as [u32; 0]);
+    }
+
+    #[test]
+    fn the_parents_of_a_process_end_where_one_ended_and_its_id_is_another_programs() {
+        let table = [
+            row(1, 0, 9_000),
+            row(10, 1, 100),
+            row(11, 10, 90),
+            row(12, 11, 91),
+            // Started by a program that ended, whose id the process 10 has now.
+            row(30, 10, 5_000),
+            row(31, 30, 4_000),
+            // Two that name each other.
+            row(40, 41, 5),
+            row(41, 40, 5),
+        ];
+        let ids =
+            |pid: u32| -> Vec<u32> { parents(&table, pid).iter().map(|row| row.pid).collect() };
+        assert_eq!(ids(12), [11, 10, 1]);
+        assert_eq!(ids(31), [30]);
+        assert_eq!(ids(40), [41]);
+        assert_eq!(ids(77), [] as [u32; 0]);
     }
 
     #[test]

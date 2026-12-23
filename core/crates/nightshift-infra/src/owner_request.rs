@@ -306,16 +306,10 @@ fn agents() -> Vec<String> {
 /// This process's parents, nearest first; empty when the system cannot say.
 fn parents() -> Vec<Row> {
     let table = process::table().unwrap_or_default();
-    let mut out: Vec<Row> = Vec::new();
-    let mut pid = std::process::id();
-    while let Some(row) = table.iter().find(|r| r.pid == pid) {
-        if out.iter().any(|seen| seen.pid == row.pid) {
-            break;
-        }
-        out.push(row.clone());
-        pid = row.parent;
-    }
-    out.into_iter().skip(1).collect()
+    process::parents(&table, std::process::id())
+        .into_iter()
+        .cloned()
+        .collect()
 }
 
 /// Whether `row` runs a shell, under its sign-in name or not.
