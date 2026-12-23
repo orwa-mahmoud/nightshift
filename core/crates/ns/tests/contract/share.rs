@@ -969,6 +969,42 @@ fn a_new_projects_records_reach_git_only_as_far_as_the_person_shares_them() {
 }
 
 #[test]
+fn a_first_choice_shares_a_shifts_records_and_none_of_its_private_files() {
+    let s = Scratch::new("first");
+    let (project, home) = set_up(&s, "dist/\n");
+    let shared = [
+        "archive/2026-11-02/receipts/01-pier-aa11.md",
+        "shifts/night/inbox/snag-log.md",
+        "shifts/night/punch-list.md",
+        "shifts/night/receipts/01-pier-aa11.md",
+    ];
+    let private = [
+        "archive/2026-11-02/receipts/01-pier-aa11/log.txt",
+        "archive/2026-11-02/runtime/watch-log",
+        "archive/history-index.md",
+        "archive/history/summary.md",
+        "shifts/night/inbox/messages.md",
+        "shifts/night/receipts/01-pier-aa11/log.txt",
+        "shifts/night/runtime/watch-log",
+    ];
+    for file in shared.iter().chain(&private) {
+        write(&project.join(".nightshift").join(file), "text\n");
+    }
+    let mut set = vec!["share", "--apply"];
+    for choice in ["plans=shared", "receipts=shared"] {
+        set.extend(["--set", choice]);
+    }
+    ns(&project, &home, &set);
+    let seen = seen_by_git(&project);
+    for file in shared {
+        assert!(seen.contains(&file.to_owned()), "{file}: {seen:?}");
+    }
+    for file in private {
+        assert!(!seen.contains(&file.to_owned()), "{file}: {seen:?}");
+    }
+}
+
+#[test]
 fn private_files_git_sees_are_named_and_the_first_choice_closes_them() {
     // As earlier versions left the records: with no ignore rules, or with the person's own alone.
     for own in ["", "*.bak\n"] {

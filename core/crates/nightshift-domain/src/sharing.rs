@@ -457,7 +457,8 @@ impl Folders<'_> {
                 need = false;
                 continue;
             }
-            if !hidden && opened.iter().any(|o| covers(o, &folder)) {
+            let done = |o: &String| o.split('/').count() == depth && covers(o, &folder);
+            if !hidden && opened.iter().any(done) {
                 need = true;
                 continue;
             }
@@ -564,13 +565,21 @@ pub fn by_key(key: &str, lifecycle: crate::lifecycle::Lifecycle) -> Option<Sensi
 pub const SHARING_INFRASTRUCTURE: [&str; 3] = ["state-version", "gitignore", "gitattributes"];
 
 /// What a records folder's first ignore file opens with, before the person's choices: everything
-/// is private but what sharing is made of.
+/// is private but what sharing is made of, and what no choice of a kind of record lets in is named.
 pub const PRIVATE: &str = "\
 # What Git sees of Nightshift's records. Everything here is private unless a line below lets it in.
 /*
 !/.gitignore
 !/.gitattributes
 !/state-version
+
+# Raw evidence beside a receipt and private messages stay with the person who ran the shift, and the
+# history index and the condensed history are each clone's own.
+/shifts/*/receipts/*/
+/shifts/*/inbox/messages.md
+/archive/history-index.md
+/archive/history/
+/archive/*/receipts/*/
 ";
 
 /// The link targets a Markdown record holds, as written: inline links and images, without their
@@ -699,6 +708,34 @@ mod tests {
                 "/shifts/*/runtime/*",
                 "!/shifts/*/runtime/evidence/",
                 "!/shifts/*/runtime/events/",
+            ]
+        );
+    }
+
+    #[test]
+    fn every_folder_on_the_way_to_a_shared_target_is_opened() {
+        let mut choices = Choices::default();
+        choices.set("receipts", "shared", STATE_FOLDER).unwrap();
+        let lines = block(
+            &choices,
+            &[
+                target("shifts/*/receipts", true, Choice::Shared),
+                target("shifts/*/inbox/snag-log.md", false, Choice::Shared),
+            ],
+            &|_| true,
+        );
+        assert_eq!(
+            lines,
+            [
+                "# choice receipts shared",
+                "!/shifts/",
+                "/shifts/*",
+                "!/shifts/*/",
+                "/shifts/*/*",
+                "!/shifts/*/receipts/",
+                "!/shifts/*/inbox/",
+                "/shifts/*/inbox/*",
+                "!/shifts/*/inbox/snag-log.md",
             ]
         );
     }
