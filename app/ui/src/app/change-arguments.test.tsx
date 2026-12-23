@@ -99,6 +99,7 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/chat/QueueLine.tsx": <ChatView sessionId={null} place="page" />,
   "features/chat/SessionCharacter.tsx": <SessionCharacter session={SESSION} onSeat={() => undefined} onProblem={() => undefined} />,
   "features/chat/SessionsPage.tsx": <SessionsPage />,
+  "features/chat/use-rewind.ts": <ChatView sessionId={null} place="page" />,
   "features/chat/use-session-actions.ts": <ChatView sessionId={null} place="page" />,
   "features/decisions/BulkAnswer.tsx": <BulkAnswerBar projectId="p1" decisions={[]} />,
   "features/decisions/DecisionActions.tsx": <DecisionActions beside={() => undefined} />,
