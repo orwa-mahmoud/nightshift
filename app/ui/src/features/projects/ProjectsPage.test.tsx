@@ -186,13 +186,13 @@ describe("the projects screen", () => {
   });
 
   it("tells two projects of one name apart by the folder each is in, and copies a path whole", async () => {
-    const outer: ProjectSummary = { id: "p1", name: "fairlane", path: "/home/ana/oss/fairlane", state: "ready" };
-    const inner: ProjectSummary = { id: "p2", name: "fairlane", path: "/home/ana/oss/fairlane/fairlane", state: "ready" };
+    const outer: ProjectSummary = { id: "p1", name: "tidewater", path: "/home/ana/oss/tidewater", state: "ready" };
+    const inner: ProjectSummary = { id: "p2", name: "tidewater", path: "/home/ana/oss/tidewater/tidewater", state: "ready" };
     listed = { ...PROJECTS, home: "/home/ana", projects: [outer, inner] };
     start();
-    expect(await screen.findByRole("button", { name: "oss/fairlane" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "fairlane/fairlane" })).toBeInTheDocument();
-    const shown = screen.getByText("~/oss/fairlane");
+    expect(await screen.findByRole("button", { name: "oss/tidewater" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "tidewater/tidewater" })).toBeInTheDocument();
+    const shown = screen.getByText("~/oss/tidewater");
     window.getSelection()?.selectAllChildren(shown);
     const setData = vi.fn();
     fireEvent.copy(shown, { clipboardData: { setData } });
