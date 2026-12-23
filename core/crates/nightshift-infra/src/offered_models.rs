@@ -105,12 +105,13 @@ pub fn keep<'a>(host: &str, models: impl Iterator<Item = &'a Model>) -> Result<(
 }
 
 /// How `model` at `effort` stands by what `host` listed when it was last asked. An effort that
-/// rides in the model's id is compared as part of it.
+/// rides in the model's id is compared as part of it, and one with no model by every model whose
+/// efforts the host named.
 ///
 /// # Errors
 /// The kept list cannot be read.
 pub fn standing(host: &str, model: &str, effort: &str) -> Result<Standing, String> {
-    if model.is_empty() || !hosts::known(host) {
+    if (model.is_empty() && effort.is_empty()) || !hosts::known(host) {
         return Ok(Standing::Listed);
     }
     let Some(listed) = kept(host)? else {
@@ -119,7 +120,19 @@ pub fn standing(host: &str, model: &str, effort: &str) -> Result<Standing, Strin
     let spelled = launch_choice(&hosts::spelling(host), model, effort, &[])
         .map_or_else(|_| model.to_owned(), |choice| choice.model);
     // Two connections of a host may list one model with efforts of their own.
-    let found: Vec<&Offered> = listed.iter().filter(|m| m.id == spelled).collect();
+    let found: Vec<&Offered> = listed
+        .iter()
+        .filter(|m| {
+            if model.is_empty() {
+                !m.efforts.is_empty()
+            } else {
+                m.id == spelled
+            }
+        })
+        .collect();
+    if found.is_empty() && model.is_empty() {
+        return Ok(Standing::Listed);
+    }
     if found.is_empty() {
         return Ok(Standing::Unlisted(format!(
             "{host} did not list the model {spelled} when it was last asked. It is kept, and may still run; `ns hosts {host}` asks again and lists what it offers"
@@ -136,8 +149,13 @@ pub fn standing(host: &str, model: &str, effort: &str) -> Result<Standing, Strin
             efforts.push(one);
         }
     }
+    let runs = if model.is_empty() {
+        "its models"
+    } else {
+        model
+    };
     Ok(Standing::NoEffort(format!(
-        "{host} runs {model} at {}, not at {effort}. If that changed, `ns hosts {host}` asks again",
+        "{host} runs {runs} at {}, not at {effort}. If that changed, `ns hosts {host}` asks again",
         efforts.join(", ")
     )))
 }

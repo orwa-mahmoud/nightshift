@@ -29,6 +29,13 @@ pub enum SkillError {
     Store(String),
 }
 
+impl std::fmt::Display for SkillError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (Self::Unknown(why) | Self::Invalid(why) | Self::Store(why)) = self;
+        f.write_str(why)
+    }
+}
+
 /// The source of the person's own skills.
 fn personal() -> &'static str {
     text("PERSONAL_SKILL_SOURCE")

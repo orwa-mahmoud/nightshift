@@ -453,9 +453,19 @@ fn unknown_host(said: &str) -> String {
 /// it was last asked. A model the host did not list is taken, and said to be unlisted.
 ///
 /// # Errors
-/// The host lists the model and it does not take the effort.
+/// The host cannot be started with the two together, or it lists the model and that one does not
+/// take the effort.
 fn check_model(host: &str, model: &str, effort: &str) -> Result<(), String> {
+    use nightshift_infra::hosts;
     use nightshift_infra::offered_models::{standing, Standing};
+    if hosts::known(host) {
+        nightshift_domain::worker_choice::launch_choice(
+            &hosts::spelling(host),
+            model,
+            effort,
+            &[],
+        )?;
+    }
     match standing(host, model, effort) {
         Ok(Standing::Listed) => {}
         Ok(Standing::NoEffort(why)) => return Err(why),

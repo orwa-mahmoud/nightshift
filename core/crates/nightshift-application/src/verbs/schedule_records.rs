@@ -30,6 +30,9 @@ use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::{records_folder, records_name, workspace_root};
 
+use crate::app::settings;
+use crate::app::skills::Skills;
+
 const COMMANDS: [&str; 7] = ["add", "list", "show", "change", "pause", "resume", "remove"];
 const VALUED: [&str; 37] = [
     "--project",
@@ -557,6 +560,7 @@ impl Ctx {
         }
         s.validate()?;
         self.note_plan(&s)?;
+        self.note_skill(&s);
         let scope = s.get("scope").to_owned();
         let dir = self.dir_for(&scope)?;
         self.lock(&dir)?;
@@ -598,6 +602,7 @@ impl Ctx {
         }
         s.validate()?;
         self.note_plan(&s)?;
+        self.note_skill(&s);
         let file = s.save(hit.file.parent().unwrap_or(Path::new(".")), Some(&hit.file))?;
         Ok(format!(
             "updated schedule {}\n{}",
@@ -621,6 +626,26 @@ impl Ctx {
             }
         }
         Ok(())
+    }
+
+    /// Says that the skill just given to a schedule is none of the person's own: its agent may have
+    /// one of that name itself, and a misspelled one is heard now.
+    fn note_skill(&self, s: &Sched) {
+        let skill = s.get("skill");
+        if !self.flags.seen("skill") || skill.is_empty() {
+            return;
+        }
+        let listed = settings::folder().and_then(|folder| {
+            let listing = Skills::new(folder).listing().map_err(|e| e.to_string())?;
+            Ok(listing.find_by_key(skill).is_some())
+        });
+        match listed {
+            Ok(true) => {}
+            Ok(false) => super::note(&format!(
+                "{skill} is not in your library. The agent follows it if it has a skill of that name itself"
+            )),
+            Err(why) => super::note(&format!("your skills could not be read: {why}")),
+        }
     }
 
     fn set_status(&mut self, pause: bool) -> Out<String> {

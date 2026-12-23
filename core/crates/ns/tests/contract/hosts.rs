@@ -1,7 +1,7 @@
 //! `ns hosts` reports each host the way the shell runtime does: installed or not, the version
 //! token, the sign-in answer and the model list, from fake CLIs that print known text.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::support::{fake_program, system_path, Answer};
@@ -133,39 +133,83 @@ fn hosts_matches_the_shell_runtime() {
     crate::support::clean(&root);
 }
 
+/// A project, and a `codex` that lists gpt-5 at low and at high, and a smaller model without efforts.
+struct Listing {
+    root: PathBuf,
+    project: PathBuf,
+}
+
+impl Listing {
+    fn new(name: &str) -> Self {
+        let root = std::env::temp_dir().join(format!("ns-{name}-{}", std::process::id()));
+        let project = root.join("project");
+        std::fs::create_dir_all(root.join("bin")).expect("the folder is created");
+        std::fs::create_dir_all(project.join(".nightshift")).expect("the project is created");
+        std::fs::write(project.join(".nightshift/state-version"), "4\n").expect("the layout");
+        std::fs::write(project.join(".nightshift/rules.json"), "{}\n").expect("the rules");
+        fake_program(
+            &root.join("bin"),
+            "codex",
+            &[
+                Answer {
+                    arg: "--version",
+                    out: &["codex-cli 0.9.1"],
+                    err: &[],
+                },
+                Answer {
+                    arg: "debug",
+                    out: &["{\"models\":[{\"slug\":\"gpt-5\",\"supported_reasoning_levels\":[{\"effort\":\"low\"},{\"effort\":\"high\"}]},{\"slug\":\"gpt-5-mini\"}]}"],
+                    err: &[],
+                },
+            ],
+        );
+        Self { root, project }
+    }
+
+    fn ns(&self, args: &[&str]) -> (String, String, i32) {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+        command
+            .args(args)
+            .env("XDG_DATA_HOME", self.root.join("data"));
+        run(command, &system_path(&self.root.join("bin")), &self.project)
+    }
+}
+
+impl Drop for Listing {
+    fn drop(&mut self) {
+        crate::support::clean(&self.root);
+    }
+}
+
+/// A schedule may give an effort alone: the agent runs its own model, which is one it lists.
+#[test]
+fn a_schedule_takes_an_effort_one_of_the_agents_models_runs_at() {
+    let listing = Listing::new("hosts-effort");
+    let add = |effort: &str| {
+        let what = ["schedule", "add", "--name", "Tidy", "--prompt", "Tidy up."];
+        let when = ["--cadence", "daily", "--time", "07:00"];
+        let who = ["--host", "codex", "--effort", effort];
+        listing.ns(&[&what[..], &when, &who].concat())
+    };
+    assert_eq!(add("hihg").2, 0, "nothing was listed yet");
+    listing.ns(&["hosts", "codex"]);
+    let (_, said, code) = add("hihg");
+    assert_eq!(code, 1);
+    assert!(
+        said.contains("codex runs its models at low, high, not at hihg"),
+        "{said}"
+    );
+    assert_eq!(add("high").2, 0);
+}
+
 /// What a host last listed is what a command compares with: a model it did not list is taken and
 /// said to be unlisted, and an effort its listed model lacks is refused with the ones it takes.
 #[test]
 fn a_command_says_a_model_is_unlisted_and_refuses_an_effort_the_model_lacks() {
-    let root = std::env::temp_dir().join(format!("ns-hosts-models-{}", std::process::id()));
-    let (bin, project) = (root.join("bin"), root.join("project"));
-    std::fs::create_dir_all(&bin).expect("the folder is created");
-    std::fs::create_dir_all(project.join(".nightshift")).expect("the project is created");
+    let listing = Listing::new("hosts-models");
+    let project = &listing.project;
     let rules = project.join(".nightshift/rules.json");
-    std::fs::write(project.join(".nightshift/state-version"), "4\n").expect("the layout");
-    std::fs::write(&rules, "{}\n").expect("the rules are written");
-    fake_program(
-        &bin,
-        "codex",
-        &[
-            Answer {
-                arg: "--version",
-                out: &["codex-cli 0.9.1"],
-                err: &[],
-            },
-            Answer {
-                arg: "debug",
-                out: &["{\"models\":[{\"slug\":\"gpt-5\",\"supported_reasoning_levels\":[{\"effort\":\"low\"},{\"effort\":\"high\"}]}]}"],
-                err: &[],
-            },
-        ],
-    );
-    let path = system_path(&bin);
-    let ns = |args: &[&str]| {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
-        command.args(args).env("XDG_DATA_HOME", root.join("data"));
-        run(command, &path, &project)
-    };
+    let ns = |args: &[&str]| listing.ns(args);
     let set = |model: &str, effort: &str| {
         ns(&[
             "agents", "--role", "builder", "--host", "codex", "--model", model, "--effort", effort,
@@ -220,5 +264,4 @@ fn a_command_says_a_model_is_unlisted_and_refuses_an_effort_the_model_lacks() {
     );
     let (_, said, code) = fallback("codex model gpt-5 effort max");
     assert_eq!(code, 2, "{said}");
-    crate::support::clean(&root);
 }

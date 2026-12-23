@@ -39,7 +39,7 @@ impl Own {
             book: characters::book_in(&store)?,
             skills: Skills::new(folder)
                 .listing()
-                .map_err(|e| format!("the skills could not be read: {e:?}"))?,
+                .map_err(|e| format!("the skills could not be read: {e}"))?,
         })
     }
 }
