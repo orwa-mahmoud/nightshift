@@ -19,12 +19,12 @@ import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ComponentProps, type ReactNode, Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { attachRecord, changeSession, refusedAttachments, rewindSession, sendMessage, setAskBefore, startSession, stopSession, uploadAttachment, useSessions } from "@shared/chat/api";
+import { attachRecord, changeSession, refusedAttachments, sendMessage, setAskBefore, startSession, stopSession, uploadAttachment, useSessions } from "@shared/chat/api";
 import { contextOf, shareOf, switchCheck, windowFor } from "@shared/chat/context";
 import { ACTION_KINDS, type ApprovalPolicy, NO_ARGUMENTS } from "@contracts/catalog";
 import { ApprovalCard } from "@shared/approval/ApprovalCard";
 import { useAsksOf } from "@shared/approval/asks";
-import { requiredTextArgument, textArgument, wholeNumberArgument } from "@shared/catalog/arguments";
+import { textArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useDraftAttachments } from "./attachments";
 import type { RecordChoice } from "./RecordMenu";
@@ -41,6 +41,7 @@ import { type Chosen, destinationConnection, destinationModel, nextChosen, start
 import { SeatedComposer } from "./SeatedComposer";
 import { isAnswering } from "./session-state";
 import { onSession } from "./on-session";
+import { canRewind, useRewind } from "./use-rewind";
 import { useSessionActions } from "./use-session-actions";
 import { useShiftChoice } from "./use-shift-choice";
 import { ChatHeader } from "./ChatHeader";
@@ -83,6 +84,9 @@ const agentMissing = (host: string | null, sessions: Readonly<{ isPending: boole
   const haveAnswered = answered.length > 0 && answered.length === readings.length;
   return haveAnswered && !answered.some((agent) => agent.installed && agent.capabilities.chat) ? <NoAgentWords reading={false} unread={false} /> : null;
 };
+
+/** The seat the message box shows: the agent with what it runs on; null while there is no agent. */
+const seatOn = (host: string | null, { connection, model, effort }: Pick<Chosen, "connection" | "model" | "effort">) => (host === null ? null : { host, connection, model, effort });
 
 /** What a new conversation starts on, naming only what was chosen for it. */
 const startOn = ({ connection, model, effort }: Pick<Chosen, "connection" | "model" | "effort">, askBefore: ApprovalPolicy | null, projectId: string | undefined, shiftId: string | null): Omit<StartSessionRequest, "host" | "purpose"> => ({
@@ -363,7 +367,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const waits = pending.length + asks.length;
   const queue = detail.data?.queue ?? null;
   useQueueActions(sessionId, queue);
-  const working = session !== null && isAnswering(session);
+  const working = isAnswering(session);
 
   useAutoRead(sessionId, entries, detail.data !== undefined);
 
@@ -471,50 +475,12 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     });
   };
 
-  /**
-   * Carries the conversation on from one of the person's earlier messages, as a new conversation
-   * that opens in this place. Only the conversation goes back; the one rewound stays in the list.
-   */
+  const carryOn = useRewind(sessionId, session?.purpose ?? purpose, onStarted);
   const rewind = (seq: number, text: string) =>
     run(async () => {
-      if (sessionId === null) throw new Error("no conversation is open");
-      const carried = await rewindSession(sessionId, { seq, text });
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSessions });
+      await carryOn(seq, text);
       setAttached(NOTHING_ATTACHED);
-      onStarted?.(carried.session.id);
-      return carried;
     });
-  // A shift has one agent: its conversation is never rewound into a second one.
-  const rewinds = sessionId !== null && (session?.purpose ?? purpose) !== SESSION_PURPOSES.shift;
-  useAction(
-    () => ({
-      descriptor: {
-        key: "chat.rewind",
-        kind: ACTION_KINDS.write,
-        description:
-          "Carry the open conversation on from one of the person's own earlier messages, with other words in its place, as a new conversation that opens here. Only the conversation goes back: files, commits and what tools did stay as they are, and the conversation rewound stays in the list. The answer says whether the agent forked its own conversation or was told the history.",
-        arguments: {
-          type: "object",
-          properties: {
-            seq: { type: "number", description: "The number, in the conversation, of the person's message to replace." },
-            text: { type: "string", description: "The words to send in its place." },
-          },
-          required: ["seq", "text"],
-          additionalProperties: false,
-        },
-        ...onSession(sessionId),
-      },
-      isAvailable: () => rewinds,
-      run: async (args) => {
-        if (sessionId === null) throw new Error("no conversation is open");
-        const carried = await rewindSession(sessionId, { seq: wholeNumberArgument(args, "seq"), text: requiredTextArgument(args, "text") });
-        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSessions });
-        onStarted?.(carried.session.id);
-        return carried;
-      },
-    }),
-    [sessionId, rewinds],
-  );
 
   /** Holds a move for the person to decide when the conversation is more than its destination's window; false when it can go ahead. */
   const holdsBack = (update: ChangeSessionRequest): boolean => {
@@ -571,7 +537,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const turnActions: ThreadActions = {
     onQuote: (text) => { answerWith((current) => ({ ...current, quotes: [...current.quotes, text] })); },
     onReply: (reply) => { answerWith((current) => ({ ...current, reply })); },
-    ...(rewinds ? { onEdit: rewind } : {}),
+    ...(canRewind(sessionId, session?.purpose ?? purpose) ? { onEdit: rewind } : {}),
     ...(onStarted === undefined ? {} : { onOpenSession: onStarted }),
   };
   const compactFirst = (id: string) => () => {
@@ -617,7 +583,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
             onFiles={attachFiles}
             {...(working && sessionId !== null ? { onStop: () => void run(() => stopSession(sessionId)) } : {})}
             openId={sessionId}
-            seat={host === null ? null : { host, connection: seat.connection, model: seat.model, effort: seat.effort }}
+            seat={seatOn(host, seat)}
             onSeat={change}
             projectId={session?.projectId ?? projectId ?? null}
             recordsOf={recordProject === null ? null : { projectId: recordProject, shiftId: session?.shiftId ?? shiftId ?? null }}

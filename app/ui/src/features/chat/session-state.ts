@@ -10,4 +10,4 @@ export const SESSION_STATE_COLORS: Readonly<Record<SessionState, string>> = {
 };
 
 /** Whether a conversation's agent is at work on a reply, or on its way to one. */
-export const isAnswering = ({ state }: Pick<ChatSessionSummary, "state">): boolean => state === SESSION_STATES.working || state === SESSION_STATES.starting;
+export const isAnswering = (session: Pick<ChatSessionSummary, "state"> | null): boolean => session?.state === SESSION_STATES.working || session?.state === SESSION_STATES.starting;
