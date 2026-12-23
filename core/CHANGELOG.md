@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.4.0...core-v0.4.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* count your message when Windows gave an ended program's id to another ([0a691eb](https://github.com/orwa-mahmoud/nightshift/commit/0a691eb6c94032fd13d1860d5b3329b19b3fca55))
+
 ## [0.4.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.3.0...core-v0.4.0) (2026-12-23)
 
 
