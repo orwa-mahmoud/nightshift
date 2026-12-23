@@ -39,6 +39,9 @@ export const recordsOf = (project: ProjectSummary | undefined): ProjectRecords |
   return typeof records === "object" ? records : null;
 };
 
+/** Whether a project has records whose folder a person can change. */
+export const keepsRecords = (project: ProjectSummary): boolean => project.state !== PROJECT_STATES.notSetUp && recordsOf(project) !== null;
+
 /** What a project calls its records folder; undefined from a core that does not say. */
 export const recordsNameOf = (project: ProjectSummary | undefined): string | undefined => {
   const records = project?.records;

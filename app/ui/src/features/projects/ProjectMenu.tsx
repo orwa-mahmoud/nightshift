@@ -1,8 +1,8 @@
-import { PROJECT_STATES, type ProjectSummary } from "@contracts/projects";
+import type { ProjectSummary } from "@contracts/projects";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Box, Menu } from "@mantine/core";
 import { useRecordsFolder } from "@shared/projects/RecordsFolder";
-import { recordsOf } from "@shared/projects/use-projects";
+import { keepsRecords } from "@shared/projects/use-projects";
 import { IconDots, IconFolderMinus, IconFolderSymlink } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
@@ -10,7 +10,6 @@ import { useTranslation } from "react-i18next";
 export const ProjectMenu = ({ project, onRemove }: Readonly<{ project: ProjectSummary; onRemove: (project: ProjectSummary) => void }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   const openRecords = useRecordsFolder();
-  const hasRecords = project.state !== PROJECT_STATES.notSetUp && recordsOf(project) !== null;
   return (
     <Box style={{ flex: "none" }} onClick={(event) => { event.stopPropagation(); }}>
       <Menu position="bottom-end" withinPortal>
@@ -20,7 +19,7 @@ export const ProjectMenu = ({ project, onRemove }: Readonly<{ project: ProjectSu
           </ActionIcon>
         </Menu.Target>
         <Menu.Dropdown>
-          {hasRecords && openRecords !== null && (
+          {keepsRecords(project) && openRecords !== null && (
             <Menu.Item leftSection={<IconFolderSymlink size={16} />} onClick={() => { openRecords(project.id); }}>
               {t("records.open")}
             </Menu.Item>

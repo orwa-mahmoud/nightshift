@@ -9,6 +9,7 @@ import { HistoryCleanup } from "@features/history/HistoryCleanup";
 import { HistoryPanel } from "@features/history/HistoryPanel";
 import { PlansPanel } from "@features/plans/PlansPanel";
 import { useProjectsNow } from "@features/projects/ProjectNow";
+import { RecordsFolderAction } from "@features/projects/RecordsFolderAction";
 import { RemoveProjectAction } from "@features/projects/RemoveProjectAction";
 import { ArchivePanel } from "@features/shifts/ArchivePanel";
 import { ShiftsPanel } from "@features/shifts/ShiftsPanel";
@@ -169,6 +170,7 @@ const OpenProject = () => {
         trail={[{ label: t("nav.projects"), to: PROJECTS_LIST_PATH }]}
         info={<span dir="ltr" style={{ fontFamily: "var(--mantine-font-family-monospace)" }}>{project.path}</span>}
       />
+      <RecordsFolderAction project={project} />
       <RemoveProjectAction project={project} />
     </>
   );
