@@ -8,6 +8,7 @@ import { seatOf } from "@contracts/agents";
 import { useSeatName } from "@shared/agents/use-seat-name";
 import { fillPath } from "@shared/api/paths";
 import { useFormat } from "@shared/format";
+import { InlineText } from "@shared/markdown/InlineText";
 import { recordFileUrl } from "@shared/records/paths";
 import { withKeys } from "@shared/ui/keys";
 import { useClearButton } from "@shared/ui/use-clear-button";
@@ -283,8 +284,8 @@ const ItemCompetitionCard = ({ projectId, shift, competition }: Readonly<{ proje
     <Paper withBorder radius="md" p="md" component="section" data-testid="item-competition" data-item={competition.itemId}>
       <Stack gap="sm">
         <Group justify="space-between" wrap="wrap" gap="xs">
-          <Text size="sm" fw={600} dir="auto">
-            {item === undefined ? t("competition.itemGone") : `${String(item.number)}. ${item.title}`}
+          <Text size="sm" fw={600}>
+            {item === undefined ? t("competition.itemGone") : <InlineText text={`${String(item.number)}. ${item.title}`} />}
           </Text>
           <Text size="xs" c="dimmed">
             {asked}

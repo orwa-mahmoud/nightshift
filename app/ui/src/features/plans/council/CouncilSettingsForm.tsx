@@ -263,7 +263,7 @@ export const CouncilSettingsForm = ({ value, participants, capacity, onChange }:
           {ordered.map((participant, index) => (
             <Group key={participant.id} gap="xs" wrap="nowrap" data-testid="council-turn">
               <Text size="sm" style={{ flex: 1 }}>
-                {format.number(index + 1)}. {participant.label}
+                {format.number(index + 1)}. <bdi>{participant.label}</bdi>
               </Text>
               <ActionIcon
                 size="sm"
