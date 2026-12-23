@@ -22,14 +22,14 @@ const DIRECTING: FloorWorker = { id: COORDINATOR, role: COORDINATOR, number: nul
 /**
  * The agents at work, as the 3D floor has them at the newest moment: each at the item it holds, the
  * Coordinator at one only while nobody else does. Nobody works on a shift that is not running, and a
- * Coordinator whose session is gone works on none.
+ * Coordinator whose session is gone or stopped works on none.
  */
-export const atWork = (shift: Pick<ShiftSummary, "state" | "gone" | "subagents">, items: readonly ShiftItem[], timeline: Pick<TimelineResponse, "events" | "after"> | undefined): AtWork => {
+export const atWork = (shift: Pick<ShiftSummary, "state" | "gone" | "idleSince" | "subagents">, items: readonly ShiftItem[], timeline: Pick<TimelineResponse, "events" | "after"> | undefined): AtWork => {
   if (shift.state !== SHIFT_STATES.armed || timeline === undefined) return NOBODY;
   const floor = floorAt(items, timeline.events, Number.MAX_SAFE_INTEGER, timeline.after);
   const { workers } = glanceOf(floor);
   const told = workers.some((worker) => worker.role === COORDINATOR) ? workers : [DIRECTING, ...workers];
-  const agents = told.filter((worker) => worker.state === WORKER_STATES.working && !(worker.role === COORDINATOR && shift.gone !== undefined));
+  const agents = told.filter((worker) => worker.state === WORKER_STATES.working && !(worker.role === COORDINATOR && (shift.gone !== undefined || shift.idleSince !== undefined)));
   const held = new Set(agents.map((worker) => worker.itemId));
   const dropped = floor.stations.filter((station) => !held.has(station.itemId) && (station.left !== null || shift.gone !== undefined)).map((station) => station.itemId);
   return { agents, subagents: shift.subagents ?? 0, waits: floor.paused, dropped: new Set(dropped) };

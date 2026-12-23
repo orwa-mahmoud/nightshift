@@ -11,7 +11,7 @@ const SAID_MAX: usize = 200;
 /// Words an agent refuses with when its usage is spent. They are looked for first: a quota is often
 /// refused with the words of a sign-in beside it.
 static SPENT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b(usage|rate|session|weekly|monthly|spend(ing)?) limit|quota|out of (usage|credits|extra usage)|credit balance|resource.?exhausted|\b429\b").expect("compiles")
+    Regex::new(r"(?i)\b(usage|rate|session|weekly|monthly|hour|spend(ing)?) limit|hit your limit|quota|out of (usage|credits|extra usage)|credit balance|resource.?exhausted|\b429\b").expect("compiles")
 });
 static SIGNED_OUT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)authenticat|unauthori[sz]ed|not (logged|signed) in|(log|sign)[ -]?in\b|/login|api.?key|oauth|\b401\b").expect("compiles")
@@ -103,6 +103,16 @@ mod tests {
                 "You've hit your session limit · resets 3pm",
                 Some(1),
                 Answer::OutOfUsage,
+            ),
+            (
+                "You've hit your 5-hour limit · resets 1:30am (Asia/Dubai)",
+                Some(1),
+                Answer::OutOfUsage,
+            ),
+            (
+                "API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)",
+                Some(1),
+                Answer::Failed,
             ),
             (
                 "401 insufficient_quota: check your plan",

@@ -67,6 +67,11 @@ describe("who works on a shift now", () => {
     expect([work.agents.map((agent) => agent.role), [...work.dropped]]).toEqual([["builder"], ["aa11"]]);
   });
 
+  it("leaves out a Coordinator whose work stopped while its session stays open", () => {
+    const events = [moment(start), moment(itemStarted, "aa11")];
+    expect(atWork({ state: SHIFT_STATES.armed, idleSince: "2026-12-23T06:26:00.000Z" }, ITEMS, timelineOf(events)).agents).toEqual([]);
+  });
+
   it("puts every agent at the item the floor puts it at, moment by moment", () => {
     const events = [moment(start), moment(itemStarted, "bb22"), moment(joined, "aa11", "builder"), moment(ended, "aa11", "builder"), moment(joined, "aa11", "reviewer"), moment(joined, "bb22", "builder")];
     events.forEach((_, index) => {

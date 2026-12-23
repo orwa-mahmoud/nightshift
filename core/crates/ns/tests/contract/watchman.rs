@@ -335,6 +335,55 @@ fn the_time_a_dead_session_lay_there_is_not_work() {
 }
 
 #[test]
+fn only_a_usage_limit_is_told_as_one() {
+    for (name, words, is_limit) in [
+        (
+            "connection",
+            "API Error: Can't reach the API server (ENOTFOUND)",
+            false,
+        ),
+        ("limit", "You've hit your 5-hour limit", true),
+    ] {
+        let f = Fixture::new(&format!("watch-cause-{name}"));
+        site(&f, "claude", OPEN);
+        let record = f.project.join("conversation.jsonl");
+        let error = serde_json::json!({
+            "type": "assistant",
+            "isApiErrorMessage": true,
+            "message": { "content": [{ "type": "text", "text": words }] },
+        });
+        std::fs::write(&record, format!("{error}\n")).expect("the conversation is written");
+        f.file(
+            ".shift-session",
+            &format!("s1\n{}\n\n\nclaude\n", record.display()),
+        );
+        set_modified(
+            &record,
+            std::time::SystemTime::now() - std::time::Duration::from_hours(1),
+        );
+        for (script, body) in [
+            (
+                "says.sh",
+                format!("#!/usr/bin/env bash\necho \"{words}\"\nexit 1\n"),
+            ),
+            ("says.ps1", format!("\"{words}\"\nexit 1\n")),
+        ] {
+            std::fs::write(f.project.join(script), body).expect("the agent is written");
+        }
+        let args = ["--agent", "bash <project>/says.sh", "--max-wakes", "1"];
+        let (_, err, _) = native_watchman(&f, &call("claude", &args));
+        let (log, pauses) = (read(&f, "shift-log.md"), read(&f, "usage/pauses.tsv"));
+        assert_eq!(
+            log.contains(&outage::started_line(outage::USAGE_LIMIT)),
+            is_limit,
+            "{log}{err}"
+        );
+        assert_eq!(log.contains(words), !is_limit, "{log}{err}");
+        assert_eq!(pauses.contains("usage limit"), is_limit, "{pauses}{err}");
+    }
+}
+
+#[test]
 fn an_outage_takes_two_lines_and_its_tries_come_further_apart_until_the_shift_moves() {
     let f = Fixture::new("watch-outage");
     site(&f, "claude", "## Items\n- [ ] **1.**\n- [ ] **2.**\n");

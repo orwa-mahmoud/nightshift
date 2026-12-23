@@ -101,10 +101,6 @@ pub(crate) trait WatchHost {
     fn rebaseline(&mut self, w: &Watch) {
         touch(&w.tick);
     }
-    /// Whether the last failure was an API limit in the transcript.
-    fn backoff_due(&self, _w: &Watch) -> bool {
-        false
-    }
     /// The record the host keeps of the conversation: its transcript or rollout.
     fn transcript(&self, w: &Watch) -> String {
         shift_records::session_line(&w.site, 2)

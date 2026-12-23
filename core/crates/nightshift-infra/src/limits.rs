@@ -30,6 +30,10 @@ static TOOL_USE: LazyLock<Regex> = LazyLock::new(|| re(r#"[^\\]"tool_use_id""#))
 static API_ERROR: LazyLock<Regex> =
     LazyLock::new(|| re(r#"[^\\]"isApiErrorMessage"[[:space:]]*:[[:space:]]*true"#));
 static USAGE_LIMIT: LazyLock<Regex> = LazyLock::new(|| re("usage[ _-]?limit"));
+static RATE_LIMIT: LazyLock<Regex> =
+    LazyLock::new(|| re(r#"[^\\]"error"[[:space:]]*:[[:space:]]*"rate_limit""#));
+static RESETS: LazyLock<Regex> =
+    LazyLock::new(|| re(r#""resetsAt"[[:space:]]*:[[:space:]]*([0-9]+)"#));
 static TASK: LazyLock<Regex> =
     LazyLock::new(|| re(r#""payload":\{"type":"task_(started|complete)""#));
 static TURN_EDGE: LazyLock<Regex> =
@@ -128,7 +132,8 @@ pub fn claude_last_api_error(transcript: &Path) -> Option<String> {
     (!text.trim().is_empty()).then_some(text)
 }
 
-/// Whether the last API error a Claude transcript records names a usage limit.
+/// Whether the last API error a Claude transcript records is a usage limit: it says so, or it is a
+/// refusal that names when it resets, whatever the limit is called.
 #[must_use]
 pub fn claude_api_usage_limited(transcript: &Path) -> bool {
     let Some(lines) = tail_lines(transcript, CLAUDE_TAIL_LINES) else {
@@ -137,7 +142,10 @@ pub fn claude_api_usage_limited(transcript: &Path) -> bool {
     lines
         .iter()
         .rfind(|l| API_ERROR.is_match(l))
-        .is_some_and(|l| USAGE_LIMIT.is_match(&l.to_lowercase()))
+        .is_some_and(|l| {
+            USAGE_LIMIT.is_match(&l.to_lowercase())
+                || (RATE_LIMIT.is_match(l) && RESETS.is_match(l))
+        })
 }
 
 /// The error kind of a Codex rollout's last completed turn (`usage_limit_exceeded`, say, or
@@ -170,10 +178,6 @@ pub fn codex_turn_over(rollout: &Path) -> Option<bool> {
 
 static TURN: LazyLock<Regex> =
     LazyLock::new(|| re(r#"[^\\]"type"[[:space:]]*:[[:space:]]*"(user|assistant)""#));
-static API_LIMITED: LazyLock<Regex> = LazyLock::new(|| {
-    re(r"(rate|usage)[ _-]?limit|(^|[^0-9])(429|529)([^0-9]|$)|(^|[^a-z])api([^a-z]|$)")
-});
-
 /// Whether the last user or assistant line of a Claude transcript's tail passes `test`.
 fn claude_last_turn(transcript: &Path, lines: usize, test: &dyn Fn(&str) -> bool) -> bool {
     tail_lines(transcript, lines)
@@ -234,17 +238,6 @@ pub fn claude_turn_over(transcript: &Path) -> bool {
     claude_subagent_finished(transcript) || claude_errored_tail(transcript)
 }
 
-/// The last API error of a Claude transcript names a rate or usage limit, a 429 or 529, or the
-/// API itself: failed revivals back off.
-#[must_use]
-pub fn claude_api_limited_tail(transcript: &Path) -> bool {
-    tail_lines(transcript, CLAUDE_TAIL_LINES)
-        .unwrap_or_default()
-        .iter()
-        .rfind(|l| API_ERROR.is_match(l))
-        .is_some_and(|l| API_LIMITED.is_match(&l.to_lowercase()))
-}
-
 /// The last `bytes` of a record, when it is a plain file.
 #[must_use]
 pub fn tail(record: &Path, bytes: u64) -> Option<String> {
@@ -266,8 +259,6 @@ pub fn tail_of_lines(record: &Path, bytes: u64) -> Option<String> {
 /// (a milliseconds value is cut); 0 when none is recorded.
 #[must_use]
 pub fn claude_limit_reset(transcript: &Path) -> i64 {
-    static RESETS: LazyLock<Regex> =
-        LazyLock::new(|| re(r#""resetsAt"[[:space:]]*:[[:space:]]*([0-9]+)"#));
     let Some(lines) = tail_lines(transcript, CLAUDE_TAIL_LINES) else {
         return 0;
     };

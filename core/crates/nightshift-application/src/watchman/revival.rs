@@ -488,15 +488,14 @@ pub(super) fn failed_revival(
             w.note("exhausted-retry", "");
         }
     }
-    let limited = !limit_held && h.backoff_due(w);
-    if limited {
-        pause(w, "usage limit");
-    }
-    let cause = if limit_held || limited {
+    let cause = if limit_held {
         outage::USAGE_LIMIT.to_owned()
     } else {
         w.cause()
     };
+    if !limit_held && cause == outage::USAGE_LIMIT {
+        pause(w, "usage limit");
+    }
     pace.failed(w, &cause, attempt, Some(&outage::started_line(&cause)));
     if !limit_held && !w.notify.is_empty() && !pace.down_notified {
         pace.down_notified = true;

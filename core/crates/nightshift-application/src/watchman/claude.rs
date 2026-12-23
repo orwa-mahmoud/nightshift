@@ -367,11 +367,6 @@ impl WatchHost for Claude {
         ));
     }
 
-    fn backoff_due(&self, w: &Watch) -> bool {
-        let t = Self::resolve_transcript(w);
-        !t.is_empty() && limits::claude_api_limited_tail(Path::new(&t))
-    }
-
     fn transcript(&self, w: &Watch) -> String {
         Self::resolve_transcript(w)
     }
