@@ -1,0 +1,37 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "separate-pull-requests": true,
+  "commit-search-depth": 2000,
+  "packages": {
+    ".": {
+      "release-type": "simple",
+      "component": "plugin",
+      "include-component-in-tag": false,
+      "tag-separator": "",
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": [".github", "app", "core", "docs", "evals", "examples", "tests"],
+      "extra-files": [
+        {
+          "type": "json",
+          "path": "plugins/nightshift/.claude-plugin/plugin.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "json",
+          "path": "plugins/nightshift/.codex-plugin/plugin.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "json",
+          "path": "plugins/nightshift/.cursor-plugin/plugin.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "json",
+          "path": "plugins/nightshift/.antigravity-plugin/plugin.json",
+          "jsonpath": "$.version"
+        }
+      ]
+    }
+  }
+}

@@ -6,7 +6,9 @@ name: build-core
 #
 # .github/core-targets.json maps a release asset name (the ones launcher/platforms.json and
 # the plugin's core manifest use) to the runner that builds it and its Rust target. Linux cores
-# are static musl binaries, which run on glibc and musl systems alike.
+# are static musl binaries, which run on glibc and musl systems alike. Both Mac cores are built on
+# an Intel Mac: GitHub's arm64 Macs are often short, and a job that waits 15 minutes for one is
+# dropped. The Intel Mac runs the Intel core it built; the arm64 core is built there and not run.
 #
 # Each target's artifact is named core-<asset> and holds two files:
 #
@@ -60,9 +62,10 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
+      # The table of the caller's own commit, not of the release being built: a release published
+      # again by hand is built on the machines that serve now.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
           persist-credentials: false
           sparse-checkout: .github/core-targets.json
           sparse-checkout-cone-mode: false

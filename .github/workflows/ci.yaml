@@ -54,6 +54,7 @@ jobs:
       app: ${{ steps.class.outputs.app }}
       package: ${{ steps.class.outputs.package }}
       core_version: ${{ steps.class.outputs.core_version }}
+      mac: ${{ steps.class.outputs.mac }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -90,6 +91,9 @@ jobs:
           # The shared Linux core reports the core's own version, as a released one does.
           core_version="$(cat core/version.txt)"
           printf 'core_version=%s\n' "$core_version" >>"$GITHUB_OUTPUT"
+          # The Mac that builds the core tests it too; the table names it once.
+          mac="$(jq -er '.[] | select(.asset == "darwin-x64") | .runner' .github/core-targets.json)"
+          printf 'mac=%s\n' "$mac" >>"$GITHUB_OUTPUT"
 
   privacy:
     runs-on: ubuntu-latest
@@ -175,7 +179,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.suite == 'true'
     name: core (${{ matrix.system }} ${{ matrix.share }})
-    runs-on: ${{ matrix.system }}-latest
+    runs-on: ${{ matrix.system == 'macos' && needs.changes.outputs.mac || format('{0}-latest', matrix.system) }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -283,7 +287,7 @@ jobs:
   macos:
     needs: changes
     if: needs.changes.outputs.suite == 'true'
-    runs-on: macos-latest
+    runs-on: ${{ needs.changes.outputs.mac }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -386,7 +390,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, "${{ needs.changes.outputs.mac }}", windows-latest]
     defaults:
       run:
         shell: bash

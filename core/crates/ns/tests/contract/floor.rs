@@ -82,6 +82,21 @@ fn timeline(f: &Fixture, id: &str) -> Value {
     nightshift_http::timeline_json("p1", told)
 }
 
+/// The timeline once every agent's end is in it: a process is gone a moment before its end is
+/// written.
+fn ended_timeline(f: &Fixture, id: &str) -> Value {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let told = timeline(f, id);
+        let seats = told["seats"].as_array().expect("its seats");
+        if seats.iter().all(|s| !s["to"].is_null()) {
+            return told;
+        }
+        assert!(Instant::now() < deadline, "still at work: {seats:#?}");
+        std::thread::sleep(Duration::from_millis(150));
+    }
+}
+
 fn records(f: &Fixture, id: &str) -> Vec<Value> {
     let told = timeline(f, id);
     told["records"].as_array().expect("its records").clone()
@@ -127,7 +142,7 @@ fn a_shifts_ballots_and_allowances_read_the_same_while_it_runs_and_once_it_is_fi
     wait_for(&f, |shown| {
         shown.contains("verdict chosen Candidate 2") && !shown.contains(" running on ")
     });
-    let live = timeline(&f, "night");
+    let live = ended_timeline(&f, "night");
     let all = records(&f, "night");
     assert_eq!(all[..early.len()], early, "what was told stays as it was");
     let ballots = all.iter().filter(|r| r["step"]["kind"] == "ballot");

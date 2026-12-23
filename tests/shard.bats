@@ -1,6 +1,8 @@
 #!/usr/bin/env bats
 
 setup() {
+  # The runs of these tests are no results of the job, so they stay off its summary page.
+  unset GITHUB_STEP_SUMMARY
   REPO_ROOT="$(cd "${BATS_TEST_DIRNAME}/.." && pwd)"
   PROFILES="$REPO_ROOT/tests/fixtures/shard-profiles"
 }

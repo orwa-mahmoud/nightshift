@@ -29,7 +29,7 @@ while IFS= read -r path || [ -n "$path" ]; do
     *.sh) lint=true ;;
   esac
   case "$path" in
-    CHANGELOG.md | */CHANGELOG.md | .release-please-manifest.json | release-please-config.json | .claude-plugin/marketplace.json | .agents/plugins/marketplace.json | .cursor-plugin/marketplace.json)
+    CHANGELOG.md | */CHANGELOG.md | .release-please-manifest.json | release-please-config.json | release-please-plugin-config.json | .claude-plugin/marketplace.json | .agents/plugins/marketplace.json | .cursor-plugin/marketplace.json)
       validate=true
       ;;
     plugins/nightshift/.*-plugin/plugin.json)

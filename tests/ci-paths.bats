@@ -18,7 +18,7 @@ flags() {
 }
 
 @test "release metadata does not select the suite" {
-  run flags $'CHANGELOG.md\n.release-please-manifest.json\nrelease-please-config.json'
+  run flags $'CHANGELOG.md\n.release-please-manifest.json\nrelease-please-config.json\nrelease-please-plugin-config.json'
   [ "$status" -eq 0 ]
   printf '%s\n' "$output" | grep -qx 'suite=false'
   printf '%s\n' "$output" | grep -qx 'validate=true'
@@ -213,7 +213,7 @@ verdict() {
 
 @test "every host manifest Release Please bumps is release metadata, not the suite" {
   run flags "$(sed -n 's/.*"path": "\(plugins\/nightshift\/[^"]*plugin\.json\)".*/\1/p' \
-    "$BATS_TEST_DIRNAME/../release-please-config.json")"
+    "$BATS_TEST_DIRNAME/../release-please-plugin-config.json")"
   [ "$status" -eq 0 ]
   printf '%s\n' "$output" | grep -qx 'suite=false'
   printf '%s\n' "$output" | grep -qx 'validate=true'

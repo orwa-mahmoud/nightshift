@@ -1,20 +1,24 @@
 name: release-please
 
-# Work lands on main without publishing anything. Release Please keeps one pull request open per
-# component with releasable commits: the plugin (`chore: release x.y.z`, tagged `vx.y.z`), the
-# core (`core-vx.y.z`) and the app (`app-vx.y.z`). Each holds that component's next version and
-# changelog. Merging one is that component's release, and the jobs below publish it:
+# Work lands on main without publishing anything. Release Please keeps one release pull request
+# open. While the core or the app has releasable commits it is theirs (`chore: release main`): it
+# holds the next version and changelog of whichever of the two changed. Otherwise it is the
+# plugin's (`chore(main): release x.y.z`). Merging it is the release of everything that waits, and
+# the jobs below publish it. The tags are `core-vx.y.z`, `app-vx.y.z` and, for the plugin, `vx.y.z`.
 #
 #   core     builds every target once; the GitHub release assets, their checksums and the npm
 #            platform packages are those same files. Once all are published and read back with
-#            the same digests, the plugin's pin moves to the new core and the plugin is released
-#            with it, both through pull requests this run merges once their checks pass. What else
-#            the plugin's open release pull request holds is released with it.
-#   plugin   ships the pinned cores and the newest screens that fit them: the native archives on
-#            the release, and nightshift-agents on npm.
+#            the same digests, a pull request moves the plugin's pin to the new core.
 #   app      ships the screens alone: an archive with its checksum on the release, and
 #            nightshift-ui on npm. Once the archive reads back with its digest, a `chore:` pull
-#            request names those screens in the plugin, for its next release to carry.
+#            request names those screens in the plugin.
+#   plugin   ships the pinned cores and the newest screens that fit them: the native archives on
+#            the release, and nightshift-agents on npm.
+#
+# A release of the core or the app carries the plugin with it: this run merges the pull requests
+# that release opened, once their checks pass, and then the plugin's own release, with whatever
+# else the plugin's changelog was waiting to carry. The plugin has no release pull request of its
+# own while a release of the core or the app waits to be merged.
 #
 # Commit subjects decide each version: `fix:` a patch, `feat:` a minor, `!` or a BREAKING CHANGE
 # footer a major. Subjects that reach no user (docs, chore, ci, test, refactor) open nothing. A
@@ -60,8 +64,8 @@ jobs:
     outputs:
       core: ${{ steps.release.outputs['core--release_created'] }}
       core_tag: ${{ steps.release.outputs['core--tag_name'] }}
-      plugin: ${{ steps.release.outputs.release_created }}
-      plugin_tag: ${{ steps.release.outputs.tag_name }}
+      plugin: ${{ steps.plugin.outputs.release_created }}
+      plugin_tag: ${{ steps.plugin.outputs.tag_name }}
       app: ${{ steps.release.outputs['app--release_created'] }}
       app_tag: ${{ steps.release.outputs['app--tag_name'] }}
     steps:
@@ -75,6 +79,15 @@ jobs:
           RELEASE_GATE_INSTALLATION_ID: ${{ vars.RELEASE_GATE_INSTALLATION_ID }}
           RELEASE_GATE_PRIVATE_KEY: ${{ secrets.RELEASE_GATE_PRIVATE_KEY }}
         run: bash .github/release-merge-gate.sh release-token
+      # A merged release of the plugin is tagged first: Release Please opens no release pull
+      # request while a merged one of any component waits for its tag.
+      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+        id: plugin
+        with:
+          token: ${{ steps.app.outputs.token }}
+          config-file: release-please-plugin-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-pull-request: true
       - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         id: release
         with:
@@ -85,6 +98,25 @@ jobs:
           token: ${{ steps.app.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+      - name: Keep one release pull request open
+        id: one
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          RELEASED: ${{ steps.release.outputs.releases_created }}
+        run: |
+          set -eu
+          # A release of the core or the app that was just merged brings the plugin's release
+          # itself, in the job that ships the plugin.
+          if [ "$RELEASED" = true ]; then plugin=held; else plugin="$(.github/ship-plugin.sh hold)"; fi
+          printf 'plugin=%s\n' "$plugin" >>"$GITHUB_OUTPUT"
+      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+        if: steps.one.outputs.plugin == 'free'
+        with:
+          token: ${{ steps.app.outputs.token }}
+          config-file: release-please-plugin-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-release: true
 
   build-core:
     needs: release-please
@@ -160,10 +192,47 @@ jobs:
           commit="$(git rev-parse --verify "refs/heads/release/pin-core-$version")"
           printf 'version=%s\ncommit=%s\n' "$version" "$commit" >>"$GITHUB_OUTPUT"
 
-  # Only a release a releaser merged goes on to the plugin, never a core published again by hand.
+  # Only a release a releaser merged goes on to the plugin, never one published again by hand. The
+  # screens are named as soon as they are published, while the core is still being built: the pin's
+  # checks then run on top of them, and main is a tested tree when the plugin's release opens.
+  ship-screens:
+    needs: [release-please, publish-app]
+    if: always() && !cancelled() && needs.publish-app.result == 'success' && needs.release-please.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    environment: release-merge-check
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: read
+      statuses: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_GATE_APP_ID: ${{ vars.RELEASE_GATE_APP_ID }}
+      RELEASE_GATE_INSTALLATION_ID: ${{ vars.RELEASE_GATE_INSTALLATION_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Issue the release app token
+        id: app
+        env:
+          RELEASE_GATE_PRIVATE_KEY: ${{ secrets.RELEASE_GATE_PRIVATE_KEY }}
+        run: bash .github/release-merge-gate.sh release-token
+      - name: Merge the pull request that names the screens
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          APP_VERSION: ${{ needs.publish-app.outputs.version }}
+          SCREENS_COMMIT: ${{ needs.publish-app.outputs.screens_commit }}
+        run: .github/ship-plugin.sh screens "$APP_VERSION" "$SCREENS_COMMIT"
+
   ship-plugin:
-    needs: [release-please, publish-core]
-    if: always() && !cancelled() && needs.publish-core.result == 'success' && needs.release-please.outputs.core == 'true'
+    needs: [release-please, publish-core, publish-app, ship-screens]
+    if: >-
+      always() && !cancelled() &&
+      (needs.release-please.outputs.core == 'true' || needs.release-please.outputs.app == 'true') &&
+      (needs.release-please.outputs.core != 'true' || needs.publish-core.result == 'success') &&
+      (needs.release-please.outputs.app != 'true' || needs.ship-screens.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 55
     environment: release-merge-check
@@ -174,6 +243,7 @@ jobs:
       statuses: read
     env:
       CORE_VERSION: ${{ needs.publish-core.outputs.version }}
+      APP_VERSION: ${{ needs.publish-app.outputs.version }}
       GH_TOKEN: ${{ github.token }}
       RELEASE_GATE_APP_ID: ${{ vars.RELEASE_GATE_APP_ID }}
       RELEASE_GATE_INSTALLATION_ID: ${{ vars.RELEASE_GATE_INSTALLATION_ID }}
@@ -188,23 +258,31 @@ jobs:
           RELEASE_GATE_PRIVATE_KEY: ${{ secrets.RELEASE_GATE_PRIVATE_KEY }}
         run: bash .github/release-merge-gate.sh release-token
       - name: Merge the plugin's pin
+        if: needs.release-please.outputs.core == 'true'
         env:
           APP_TOKEN: ${{ steps.app.outputs.token }}
           PIN_COMMIT: ${{ needs.publish-core.outputs.pin_commit }}
         run: .github/ship-plugin.sh pin "$CORE_VERSION" "$PIN_COMMIT"
-      # The run the merge starts waits for this one, so the pull request is brought up to date here.
-      # That run creates the releases and publishes them.
+      # The run a merge starts waits for this one, so the plugin's release pull request is opened
+      # or brought up to date here. That run creates the plugin's release and publishes it.
       - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         with:
           token: ${{ steps.app.outputs.token }}
-          config-file: release-please-config.json
+          config-file: release-please-plugin-config.json
           manifest-file: .release-please-manifest.json
           skip-github-release: true
       - name: Release the plugin with the core
+        if: needs.release-please.outputs.core == 'true'
         env:
           APP_TOKEN: ${{ steps.app.outputs.token }}
           RELEASE_GATE_PRIVATE_KEY: ${{ secrets.RELEASE_GATE_PRIVATE_KEY }}
         run: .github/ship-plugin.sh release "$CORE_VERSION"
+      - name: Release the plugin with the screens
+        if: needs.release-please.outputs.core != 'true'
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          RELEASE_GATE_PRIVATE_KEY: ${{ secrets.RELEASE_GATE_PRIVATE_KEY }}
+        run: .github/ship-plugin.sh release screens "$APP_VERSION"
 
   publish-app:
     needs: release-please
@@ -212,6 +290,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: release-merge-check
+    outputs:
+      version: ${{ steps.screens.outputs.version }}
+      screens_commit: ${{ steps.screens.outputs.commit }}
     permissions:
       contents: read
       id-token: write # npm's proof of where the package was built
@@ -251,6 +332,13 @@ jobs:
           git config user.email 'nightshift-release[bot]@users.noreply.github.com'
           git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           node tools/release.ts app --remote github --publish
+      - name: Name the pull request this release proposed
+        id: screens
+        run: |
+          set -eu
+          version="$(jq -r .version app/package.json)"
+          commit="$(git rev-parse --verify "refs/heads/release/screens-$version")"
+          printf 'version=%s\ncommit=%s\n' "$version" "$commit" >>"$GITHUB_OUTPUT"
 
   publish-plugin:
     # After the app's job, so a release of both ships the plugin with the new screens.

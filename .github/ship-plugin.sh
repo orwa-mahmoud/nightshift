@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
 
-# Carries a released core to the plugin's users. The core's release run calls it, once the core is
-# published and read back, so the releaser who merged the core's release pull request has released
-# what follows from it:
+# Carries a release to the plugin's users. The release run calls it once what a releaser merged is
+# published and read back, so that one merge has released what follows from it:
 #
-#   ship-plugin.sh pin <core version> <commit>   merge the pull request that pins the core, at the
-#                                                commit the release made, once its checks pass
-#   ship-plugin.sh release <core version>        merge the plugin's release pull request, once it
-#                                                holds that core, only release files changed, and
-#                                                its checks pass
+#   ship-plugin.sh hold                            while a release of the core or the app waits to be
+#                                                  merged, close the plugin's own release pull
+#                                                  request and print `held`; print `free` otherwise
+#   ship-plugin.sh screens <app version> <commit>  merge the pull request that names the screens, at
+#                                                  the commit the release made, once its checks pass
+#   ship-plugin.sh pin <core version> <commit>     the same for the pull request that pins the core
+#   ship-plugin.sh release <core version>          merge the plugin's release pull request, once it
+#                                                  holds that core, only release files changed, and
+#                                                  its checks pass
+#   ship-plugin.sh release screens <app version>   the same after an app release without a core: the
+#                                                  release holds no core, and a plugin with nothing
+#                                                  waiting has none to merge
 #
 # A step already done is said and skipped, so a run that stopped part way is run again as it is. A
 # step that cannot be done leaves its pull request open, and says why.
@@ -20,7 +26,9 @@
 
 REQUIRED_CHECK='all-checks'
 AUTHORIZATION='Release merge authorization'
-PLUGIN_BRANCH='release-please--branches--main--components--plugin'
+# The core and the app are released from one pull request, the plugin from its own.
+RELEASE_BRANCH='release-please--branches--main'
+PLUGIN_BRANCH="$RELEASE_BRANCH--components--plugin"
 WAIT_SECONDS="${SHIP_WAIT_SECONDS:-15}"
 # The checks take about six minutes with nothing cached; the authorization follows within one.
 WAIT_TRIES="${SHIP_WAIT_TRIES:-160}"
@@ -92,18 +100,43 @@ title_of() {
   gh api "repos/$GITHUB_REPOSITORY/pulls/$1" | jq -er .title
 }
 
-ship_pin() {
-  local version="$1" commit="$2" pull number state head author title
-  pull=$(pull_of "release/pin-core-$version")
-  [ -n "$pull" ] || { stop "no pull request pins core $version"; return 1; }
+# hold — the plugin has no release pull request of its own while a release of the core or the app
+# waits to be merged: what the plugin holds goes out with that release. Closes the open one and
+# prints `held`; prints `free` when no such release waits.
+hold() {
+  local pull number state head author waits
+  pull=$(pull_of "$RELEASE_BRANCH") || return 1
+  IFS=$'\t' read -r number state head author <<<"$pull"
+  if [ "${state:-}" != OPEN ] || [ "$author" != "$RELEASE_APP_LOGIN" ]; then
+    echo free
+    return 0
+  fi
+  waits="$number"
+  pull=$(pull_of "$PLUGIN_BRANCH") || return 1
+  IFS=$'\t' read -r number state head author <<<"$pull"
+  if [ "${state:-}" = OPEN ] && [ "$author" = "$RELEASE_APP_LOGIN" ]; then
+    GH_TOKEN=$APP_TOKEN gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$number/comments" \
+      -f body="The plugin is released with #$waits: once that is merged, the release run opens the plugin's release again and merges it." >/dev/null || return 1
+    GH_TOKEN=$APP_TOKEN gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$number" -f state=closed >/dev/null || return 1
+    printf 'closed #%s: the plugin is released with #%s\n' "$number" "$waits" >&2
+  fi
+  echo held
+}
+
+# ship_proposed <branch> <commit> <what> <does> <already> — merge the pull request the release
+# opened from the branch, which <does> <what>, at the commit the release made, once its checks pass.
+ship_proposed() {
+  local branch="$1" commit="$2" what="$3" does="$4" already="$5" pull number state head author title
+  pull=$(pull_of "$branch")
+  [ -n "$pull" ] || { stop "no pull request $does $what"; return 1; }
   IFS=$'\t' read -r number state head author <<<"$pull"
   case "$state" in
     MERGED)
-      printf 'core %s is pinned already, by #%s\n' "$version" "$number"
+      printf '%s already, by #%s\n' "$already" "$number"
       return 0
       ;;
     CLOSED)
-      stop "#$number, which pins core $version, was closed without merging; the plugin keeps the core it has"
+      stop "#$number, which $does $what, was closed without merging; the plugin keeps what it has"
       return 1
       ;;
   esac
@@ -117,9 +150,9 @@ ship_pin() {
   merge "$number" "$head" "$title"
 }
 
-# only_release_files <base> <head> <core version> — the head changes nothing but the plugin's
+# only_release_files <base> <head> [<core version>] — the head changes nothing but the plugin's
 # changelog, the recorded versions and the version of each host manifest, and its changelog holds
-# the core.
+# the core, when one is given.
 only_release_files() {
   local base="$1" head="$2" file changed
   changed=$(git diff --name-only --no-renames "$base...$head") || return 1
@@ -145,17 +178,25 @@ only_release_files() {
         ;;
     esac
   done <<<"$changed"
-  git diff "$base" "$head" -- CHANGELOG.md | grep -qF "+* run core $3 " || {
+  [ -z "${3:-}" ] || git diff "$base" "$head" -- CHANGELOG.md | grep -qF "+* run core $3 " || {
     stop "the plugin's changelog does not name core $3"
     return 1
   }
 }
 
+# ship_release core|screens <version> — merge the plugin's release pull request for what was just
+# released. With a core it holds that core; with screens alone it holds none, and a plugin with
+# nothing waiting has no release to merge.
 ship_release() {
-  local version="$1" pull number state head author title token
+  local with="$1 $2" version="" pull number state head author title token
+  [ "$1" != core ] || version="$2"
   pull=$(pull_of "$PLUGIN_BRANCH")
-  [ -n "$pull" ] || { stop "the plugin has no release pull request"; return 1; }
   IFS=$'\t' read -r number state head author <<<"$pull"
+  if [ -z "$version" ] && [ "${state:-}" != OPEN ]; then
+    printf 'the plugin has no release waiting; %s go out with its next one\n' "$with"
+    return 0
+  fi
+  [ -n "$pull" ] || { stop "the plugin has no release pull request"; return 1; }
   git fetch --quiet origin main "$head" || return 1
   if [ "$state" = MERGED ]; then
     if git show origin/main:CHANGELOG.md | grep -qF "* run core $version "; then
@@ -171,24 +212,32 @@ ship_release() {
   fi
   only_release_files origin/main "$head" "$version" || return 1
   wait_until "$REQUIRED_CHECK of #$number" checked "$head" >/dev/null || return 1
-  # The gate reports that a releaser is needed; the one who released the core is that releaser.
+  # The gate reports that a releaser is needed; the one who merged this release is that releaser.
   wait_until "$AUTHORIZATION of #$number" authorized "$head" >/dev/null || return 1
   title=$(title_of "$number") || return 1
   token=$(installation_token '{"statuses":"write"}') || return 1
   GH_TOKEN="$token" gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$head" \
-    -f context="$AUTHORIZATION" -f state=success -f description="Released with core $version" \
+    -f context="$AUTHORIZATION" -f state=success -f description="Released with $with" \
     -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null || return 1
   merge "$number" "$head" "$title"
+}
+
+usage() {
+  printf 'usage: %s hold | screens <app version> <commit> | pin <core version> <commit> | release <core version> | release screens <app version>\n' "$0" >&2
+  exit 2
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   set -euo pipefail
   case "${1:-} $#" in
-    'pin 3') ship_pin "$2" "$3" ;;
-    'release 2') ship_release "$2" ;;
-    *)
-      printf 'usage: %s pin <core version> <commit> | release <core version>\n' "$0" >&2
-      exit 2
+    'hold 1') hold ;;
+    'screens 3') ship_proposed "release/screens-$2" "$3" "screens $2" names "screens $2 are named" ;;
+    'pin 3') ship_proposed "release/pin-core-$2" "$3" "core $2" pins "core $2 is pinned" ;;
+    'release 2') ship_release core "$2" ;;
+    'release 3')
+      [ "$2" = screens ] || usage
+      ship_release screens "$3"
       ;;
+    *) usage ;;
   esac
 fi
