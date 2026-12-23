@@ -19,7 +19,7 @@ interface SeatProps {
   readonly seat: SeatParts;
   /** What the seat is called, for a screen reader. */
   readonly label: string;
-  /** What no agent means. */
+  /** What no agent means, said while there is none. */
   readonly empty: string;
   /** Whether an agent's other connections can be picked too. */
   readonly connections: boolean;
@@ -41,7 +41,7 @@ const OneSeat = ({ projectId, name, seat, label, empty, connections, added, disa
   const field = { offer, onChange, size: "xs", w: FIELD_WIDTH, disabled } as const;
   return (
     <Group gap="xs" align="flex-start">
-      <AgentSelect {...field} label={t("rules.seat.agent")} aria-label={t("rules.seat.agentOf", { name: label })} empty={empty} cannot={t("rules.seat.cannot")} />
+      <AgentSelect {...field} label={t("rules.seat.agent")} aria-label={t("rules.seat.agentOf", { name: label })} empty={seat.host === "" ? empty : ""} cannot={t("rules.seat.cannot")} />
       {seat.host !== "" && !offer.isAdded && (
         <>
           <ModelSelect {...field} label={t("rules.seat.model")} aria-label={t("rules.seat.modelOf", { name: label })} />
