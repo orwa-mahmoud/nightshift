@@ -11,6 +11,7 @@ import { Blocks } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";
 import { useReturnFocus } from "@shared/hooks/use-return-focus";
 import { withKeys } from "@shared/ui/keys";
+import { writeOn } from "@shared/ui/write-on";
 import { IconArrowBackUp, IconPencil, IconQuote } from "@tabler/icons-react";
 import { type ReactNode, type Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TFunction } from "i18next";
@@ -198,7 +199,7 @@ const Person = ({ item, sessionId, actions, selected, highlighted, onQuoted, onJ
           )
         ) : (
           <Stack gap={6} data-testid="chat-edit">
-            <Textarea dir="auto" aria-label={t("thread.editLabel")} value={draft} onChange={(event) => { setDraft(event.currentTarget.value); }} autosize minRows={1} maxRows={8} autoFocus />
+            <Textarea dir="auto" aria-label={t("thread.editLabel")} value={draft} onChange={(event) => { setDraft(event.currentTarget.value); }} autosize minRows={1} maxRows={8} ref={writeOn} />
             <Text size="xs" c="dimmed">
               {t("thread.editHint")}
             </Text>

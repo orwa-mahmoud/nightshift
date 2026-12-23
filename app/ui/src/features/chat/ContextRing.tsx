@@ -8,6 +8,7 @@ import type { ContextState, WindowOf } from "@shared/chat/context";
 import { RING_TONES, shareOf, sizeLabel, toneOf } from "@shared/chat/context";
 import { useFormat } from "@shared/format";
 import { useContextThresholds } from "@shared/settings/use-settings";
+import { RELEASES_FOCUS } from "@shared/ui/releases-focus";
 import { type UseMutationResult, useMutation } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
@@ -105,7 +106,7 @@ export const ContextRing = ({ sessionId, agent, context, window, canCompact }: R
   const missing = parts.filter((part: ContextPart) => context.parts[part] === undefined);
 
   return (
-    <Popover position="top-end" withArrow shadow="md" width={300}>
+    <Popover position="top-end" withArrow shadow="md" width={300} trapFocus {...RELEASES_FOCUS}>
       <Popover.Target>
         <UnstyledButton aria-label={`${t("context.open")}: ${summary}`} style={{ flex: "none", borderRadius: "50%" }} data-testid="context-ring" data-tone={tone} data-percent={percent ?? ""}>
           <RingProgress

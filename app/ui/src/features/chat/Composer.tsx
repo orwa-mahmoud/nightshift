@@ -1,7 +1,7 @@
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, FileButton, Group, Stack, Text, Textarea, Tooltip } from "@mantine/core";
 import { IconArrowUp, IconPaperclip, IconPlayerStopFilled, IconX } from "@tabler/icons-react";
-import { type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, useState } from "react";
+import { type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, type Ref, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { composeMessage, excerptOf, type ReplyTarget } from "@shared/chat/quoting";
 import { DraftAttachmentList, type DraftAttachments } from "./attachments";
@@ -38,6 +38,8 @@ const AttachedLine = ({ text, removeLabel, onRemove, testId }: Readonly<{ text: 
 interface ComposerProps {
   /** The conversation it writes to: its id, or what a new one is for. */
   readonly conversation: string;
+  /** The field the message is written in. */
+  readonly field: Ref<HTMLTextAreaElement>;
   readonly onSend: (text: string, attachments: readonly string[]) => Promise<boolean>;
   readonly busy: boolean;
   /** Why nothing can be sent yet, in words; null when it can. */
@@ -66,7 +68,7 @@ interface ComposerProps {
  * a way to take it off, and goes out as the opening of the message. Files dropped on it, pasted
  * into it or picked join the message as they are attached, each shown with how it goes.
  */
-export const Composer = ({ conversation, onSend, busy, blocked = null, aside, seat, mode, onStop, attached, onAttached, files, sessionId, onFiles, records }: Readonly<ComposerProps>) => {
+export const Composer = ({ conversation, field, onSend, busy, blocked = null, aside, seat, mode, onStop, attached, onAttached, files, sessionId, onFiles, records }: Readonly<ComposerProps>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const [text, setText] = useUnsent(conversation);
   const [dragging, setDragging] = useState(false);
@@ -149,7 +151,7 @@ export const Composer = ({ conversation, onSend, busy, blocked = null, aside, se
       <DraftAttachmentList files={files} sessionId={sessionId} />
       {isBlocked && <Text component="div" size="xs" c="dimmed" role="status" data-testid="chat-blocked">{blocked}</Text>}
       {files.stuck && <Text size="xs" c="dimmed" role="status">{t("compose.takeOffFirst")}</Text>}
-      <Textarea variant="unstyled" dir={text === "" ? undefined : "auto"} placeholder={t("placeholder")} aria-label={t("placeholder")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} onKeyDown={onKeyDown} onPaste={onPaste} autosize minRows={1} maxRows={10} />
+      <Textarea ref={field} variant="unstyled" dir={text === "" ? undefined : "auto"} placeholder={t("placeholder")} aria-label={t("placeholder")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} onKeyDown={onKeyDown} onPaste={onPaste} autosize minRows={1} maxRows={10} />
       <Group gap={4} wrap="nowrap">
         <FileButton multiple onChange={(picked) => { onFiles(picked); }}>
           {(props) => (

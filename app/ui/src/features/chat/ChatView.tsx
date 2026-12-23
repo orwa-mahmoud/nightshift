@@ -212,6 +212,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const [error, setError] = useState<string | null>(null);
   /** What the message being written answers and quotes. */
   const [attached, setAttached] = useState<Attached>(NOTHING_ATTACHED);
+  const writing = useRef<HTMLTextAreaElement>(null);
   const { forShift, field: shiftField, missing: shiftMissing } = useShiftChoice({ sessionId, purpose, projectId, shiftId });
   const follow = useFollowEnd(sessionId);
   const session = detail.data?.session ?? null;
@@ -494,10 +495,15 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   };
   const reading = unread();
   const blocked = (sessionId === null ? agentMissing(host, sessions, readings) : null) ?? shiftMissing;
+  /** Attaches a message to the one being written, and leaves the person where they write it. */
+  const answerWith = (attach: (current: Attached) => Attached): void => {
+    setAttached(attach);
+    writing.current?.focus();
+  };
   /** What the person can do with one turn. */
   const turnActions: ThreadActions = {
-    onQuote: (text) => { setAttached((current) => ({ ...current, quotes: [...current.quotes, text] })); },
-    onReply: (reply) => { setAttached((current) => ({ ...current, reply })); },
+    onQuote: (text) => { answerWith((current) => ({ ...current, quotes: [...current.quotes, text] })); },
+    onReply: (reply) => { answerWith((current) => ({ ...current, reply })); },
     ...(rewinds ? { onEdit: rewind } : {}),
     ...(onStarted === undefined ? {} : { onOpenSession: onStarted }),
   };
@@ -557,6 +563,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
         {!isGone && (
           <Composer
             conversation={sessionId ?? ["new", purpose, projectId, shiftId].join(":")}
+            field={writing}
             onSend={send}
             busy={busy}
             blocked={blocked}

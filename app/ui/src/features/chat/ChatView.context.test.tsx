@@ -124,6 +124,16 @@ describe("how much room a conversation has left, by its composer", () => {
     expect(await panel.findByText("Asked Claude Code to compact. The ring follows once it reports again.")).toBeInTheDocument();
   });
 
+  it("closes with Escape and gives the focus back to the ring", async () => {
+    detail = detailOf({}, [...SAID, report(50_000, null)]);
+    const ring = await start();
+    await userEvent.click(ring);
+    expect(await screen.findByTestId("context-panel")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByTestId("context-panel")).toBeNull(); });
+    expect(ring).toHaveFocus();
+  });
+
   it("holds a switch to a smaller window back when the conversation exceeds it, and lets the person decide", async () => {
     detail = detailOf({ model: "claude-fable-5-2" }, [...SAID, report(250_000, 1_000_000)]);
     const ring = await start();

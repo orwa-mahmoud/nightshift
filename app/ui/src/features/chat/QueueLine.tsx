@@ -13,6 +13,7 @@ import { enumOf, requiredTextArgument, textArgument, wholeNumberArgument } from 
 import { useAction } from "@shared/catalog/context";
 import { sendMessage } from "@shared/chat/api";
 import { useReturnFocus } from "@shared/hooks/use-return-focus";
+import { writeOn } from "@shared/ui/write-on";
 import { IconArrowDown, IconArrowUp, IconPencil, IconSend, IconTrash } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, type Ref, useRef, useState } from "react";
@@ -235,7 +236,7 @@ const EditForm = ({ message, editing, focused, busy }: Readonly<{ message: Queue
           {t(editing.sent ? "queue.wentOut" : "queue.left")}
         </Text>
       )}
-      <Textarea dir="auto" autoFocus={focused} aria-label={t(message === undefined ? "queue.kept" : "queue.editing")} value={words} onChange={(event) => { editing.onWords(event.currentTarget.value); }} autosize minRows={1} maxRows={6} />
+      <Textarea dir="auto" ref={focused ? writeOn : null} aria-label={t(message === undefined ? "queue.kept" : "queue.editing")} value={words} onChange={(event) => { editing.onWords(event.currentTarget.value); }} autosize minRows={1} maxRows={6} />
       <Group gap="xs" justify="flex-end">
         <Button size="compact-xs" variant="default" onClick={editing.onClose}>
           {t(message === undefined ? "queue.drop" : "queue.cancel")}
