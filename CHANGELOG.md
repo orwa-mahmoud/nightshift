@@ -3,6 +3,59 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.63.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.62.1...v0.63.0) (2026-12-23)
+
+
+### Features
+
+* add up what a whole project uses of the computer ([66e5d9d](https://github.com/orwa-mahmoud/nightshift/commit/66e5d9dba13c76a480c82f59fd42b29a83f34c43))
+* change characters and skill libraries from the command line ([dd0476e](https://github.com/orwa-mahmoud/nightshift/commit/dd0476eb2a7902b7518d33a1f9d1864f3ac2dcee))
+* **core:** put an agent started from the conversation on its item ([2b5f057](https://github.com/orwa-mahmoud/nightshift/commit/2b5f057695371e0c76f81e9ce5d20b0b1f2ca88b))
+* give each decision in the list of a filed shift a file of its own ([3f79210](https://github.com/orwa-mahmoud/nightshift/commit/3f792102401d4487eac85895db2792a6e2c508e2))
+* keep home paths and conversation ids out of shared records ([7d25be3](https://github.com/orwa-mahmoud/nightshift/commit/7d25be39b472fcdd656558e4c1bfb07e71a5b57c))
+* keep the measured result of every rejected option ([dfe6995](https://github.com/orwa-mahmoud/nightshift/commit/dfe6995e452e233d9bcdfae0229113b1db622d69))
+* let Setup ask where the records go on its one screen ([d085534](https://github.com/orwa-mahmoud/nightshift/commit/d0855340691029d04f0fe7ce9e4e93f73251cf6c))
+* list and clean shared records that name a computer ([fbb730c](https://github.com/orwa-mahmoud/nightshift/commit/fbb730c926e4bf4f886b28eadf116eaa19b139b2))
+* name the rules a history clean-up used and show them before a direct deletion ([4c6b0e1](https://github.com/orwa-mahmoud/nightshift/commit/4c6b0e1d0b52df976003206008481c8ef0c5b1c4))
+* offer the one way a custom agent's tokens are read as a choice ([11f5241](https://github.com/orwa-mahmoud/nightshift/commit/11f5241c318a6c63cbf1269471ffccc699fae2c7))
+* offer the raw data of filed shifts first in history cleanup ([c5a3740](https://github.com/orwa-mahmoud/nightshift/commit/c5a3740f4adf7507a74d5fdcb51f75a9cac7b8c4))
+* record what a shift uses of the computer while it works ([7ff5258](https://github.com/orwa-mahmoud/nightshift/commit/7ff525831dc1d7395e29ed8dfa2b6ca36033a369))
+* run a schedule now from a conversation ([090e6fd](https://github.com/orwa-mahmoud/nightshift/commit/090e6fda59855cdb64a7320e7685094aad94d891))
+* run core 0.4.1 ([#457](https://github.com/orwa-mahmoud/nightshift/issues/457)) ([d999ef4](https://github.com/orwa-mahmoud/nightshift/commit/d999ef4f9e0abedb5afc7b9ec384d45233be5429))
+* say what raw data a filing holds and offer folders left by interrupted starts ([4092c3b](https://github.com/orwa-mahmoud/nightshift/commit/4092c3bb6124b3cb01e3b7256a2a678f9f1e76a3))
+
+
+### Bug Fixes
+
+* a shift folder that holds no work is passed over ([a95c777](https://github.com/orwa-mahmoud/nightshift/commit/a95c777f96c6a9ca05f7109bd8465000410430a2))
+* a start is bound only when it is armed, and logged with its real time ([cd6c620](https://github.com/orwa-mahmoud/nightshift/commit/cd6c620e0a7e4ba37a7a0842fb810b2c70bd0be1))
+* bind the plan room to the conversation that opens it without a second command ([9441c3f](https://github.com/orwa-mahmoud/nightshift/commit/9441c3f045f964ef0602dd776c536f959170d2aa))
+* bring a Codex shift back when its watchman started in the sandbox ([e64990f](https://github.com/orwa-mahmoud/nightshift/commit/e64990f90d7ad1c382cb6a50456730a8f7b5cf9e))
+* clock a finished Cursor shift out as its session ends ([6d8e386](https://github.com/orwa-mahmoud/nightshift/commit/6d8e386fb86cef1dc33fa2b7c2a5bd601560fe02))
+* describe the receipt template and the morning report in plain words ([3166f44](https://github.com/orwa-mahmoud/nightshift/commit/3166f446e0e6ac9670a6e28c96a428e09140dfb3))
+* keep a new project's records out of Git until the person shares them ([68fcfb6](https://github.com/orwa-mahmoud/nightshift/commit/68fcfb6ff6ff995fb97d416b14b1f0d05f8a5283))
+* keep a receipt's What ran to the commands that did something ([a47386e](https://github.com/orwa-mahmoud/nightshift/commit/a47386e4fa5e236908d5482b236c1e488852e193))
+* keep the agent's orders off a ready shift's page ([9af362d](https://github.com/orwa-mahmoud/nightshift/commit/9af362d4bc9e71aecd02f9d253b6241736cda61f))
+* keep the raw data of filed shifts out of both repositories ([9433acb](https://github.com/orwa-mahmoud/nightshift/commit/9433acbd22cb8026ab1bac4da5a24f77bbd59fdc))
+* let an agent sign what any of its grants covers ([300cce2](https://github.com/orwa-mahmoud/nightshift/commit/300cce20753c80c4f96f9f7bc211b4bf6af008af))
+* let the pages Nightshift draws merge without a conflict ([71fc0b6](https://github.com/orwa-mahmoud/nightshift/commit/71fc0b6a4952b130020a0845f1417bd40103cecc))
+* name plans, shifts and records from titles in every script ([4ddb726](https://github.com/orwa-mahmoud/nightshift/commit/4ddb726ba1f3d93a0d99f2618351ab820da18312))
+* name the catalog when Customize copies, hides or shows an entry ([9f4eea6](https://github.com/orwa-mahmoud/nightshift/commit/9f4eea6f3a64c62c3e88c6a359cd3c9fa8c65de7))
+* open no plan room for a planning run nobody attends ([308594c](https://github.com/orwa-mahmoud/nightshift/commit/308594c3881a9f356093411bde4ac3da4c36d053))
+* purge every shift of a project, and say what is left when a purge stops ([30495ce](https://github.com/orwa-mahmoud/nightshift/commit/30495cebb581481a131dd8036ceeaaaa18415f6f))
+* read names in every script from the core on Windows ([8e79545](https://github.com/orwa-mahmoud/nightshift/commit/8e79545e09d60f2e12199095d47dff46c56a0e54))
+* resume a Codex conversation in the folder it was started in ([61a8616](https://github.com/orwa-mahmoud/nightshift/commit/61a8616c8110127162ae77a4d0f0d77b7be51e8e))
+* say what the ready shift Ship fast does to the other items ([8ea481b](https://github.com/orwa-mahmoud/nightshift/commit/8ea481b925623019eda43d7afc9ace6e67bd2e9c))
+* say when a profile names a template its catalog does not hold ([df6f714](https://github.com/orwa-mahmoud/nightshift/commit/df6f714a005ecb8c4a2c11e1999280691732a355))
+* say when a sandbox hides the watchman instead of calling it gone ([036f5fd](https://github.com/orwa-mahmoud/nightshift/commit/036f5fd99d85c7e1c8fc35bc64fd92fbc5f1dcff))
+* Setup makes no shift folder of its own ([844dfe0](https://github.com/orwa-mahmoud/nightshift/commit/844dfe0eee6a79d35a645d35f3fedbdd89cf3c0b))
+* Start says when the agent may not write the project's git folder ([b1f94b9](https://github.com/orwa-mahmoud/nightshift/commit/b1f94b9cc385465c988abc270c17e067d9574ae8))
+* Start warns when Codex's sandbox holds the watchman ([9b41920](https://github.com/orwa-mahmoud/nightshift/commit/9b4192085b9ee25700b7736e88f3e979d7c2fd59))
+* tell a Cursor conversation where Nightshift's skills are ([5d71cbf](https://github.com/orwa-mahmoud/nightshift/commit/5d71cbf1e7b9370222420b2e74d76b6d499b9306))
+* tell an outage in two lines and wait longer between its tries ([894e3d8](https://github.com/orwa-mahmoud/nightshift/commit/894e3d8888a803d736202076d5ef527492cf8887))
+* tell the first item ticked to write the architecture diagram ([7069061](https://github.com/orwa-mahmoud/nightshift/commit/7069061a9dfcccc6bc6a7b55bf77b7fee5a908c2))
+* the plan room names its commands the way each agent takes them ([57af033](https://github.com/orwa-mahmoud/nightshift/commit/57af0333522d1bd2f28d25f59ec16bdfff0d43ad))
+
 ## [0.62.1](https://github.com/orwa-mahmoud/nightshift/compare/v0.62.0...v0.62.1) (2026-12-22)
 
 
