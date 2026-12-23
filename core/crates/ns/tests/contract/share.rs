@@ -868,16 +868,6 @@ fn a_shift_a_teammate_started_goes_on_only_in_their_clone() {
             assert!(said.contains(&elsewhere), "{kept:?} {how}: {said}");
         }
 
-        // What this clone kept to itself of a shift that is filed since is not taken for a shift.
-        b.write("shifts/old/runtime/last-rules.json", "{}\n");
-        fs::create_dir_all(b.state().join("shifts/old/inbox/decisions")).expect("it is made");
-        b.says(&["pages"]);
-        b.says(&["scaffold"]);
-        let kept_back = b.state().join("shifts/old");
-        assert!(!kept_back.join("punch-list.md").exists(), "{kept:?}");
-        assert!(!kept_back.join("receipts").exists(), "{kept:?}");
-        fs::remove_dir_all(&kept_back).expect("it goes");
-
         // It goes on where it was started, and a plan of the teammate's own starts beside it.
         a.accept();
         let (said, code) = a.start(["--shift", &shift]);
@@ -909,6 +899,20 @@ fn a_finished_shift_of_a_teammates_does_not_keep_others_from_starting_theirs() {
         let (said, code) = b.says(&["start-preflight", "--host", "claude"]);
         assert_eq!(code, 0, "{kept:?}: {said}");
         assert!(said.contains("plans=1"), "{kept:?}: {said}");
+
+        // Once it is filed, only what this clone kept to itself of it is left, which is no shift.
+        let theirs = list.trim_end_matches("/punch-list.md");
+        b.write(&format!("{theirs}/runtime/last-rules.json"), "{}\n");
+        fs::remove_dir_all(a.state().join(theirs)).expect("it goes");
+        save(&a.repository());
+        b.pull();
+        for look in ["status", "pages", "scaffold"] {
+            b.says(&[look]);
+            let here = b.state().join(theirs);
+            for page in ["punch-list.md", "README.md", "receipts/README.md"] {
+                assert!(!here.join(page).exists(), "{kept:?} {look} wrote {page}");
+            }
+        }
     }
 }
 

@@ -6,9 +6,9 @@
 
 use std::path::{Path, PathBuf};
 
-use nightshift_infra::hosts;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{project_of, records_folder, workspace_root, WorkspaceError};
+use nightshift_infra::{hosts, shifts};
 
 use crate::verbs;
 
@@ -367,11 +367,12 @@ fn select_shift(ws: &Path) {
         return;
     };
     let own = site.for_session(&session);
-    // The project's only shift may have come with a pull, and nobody here is on that one.
+    // The project's only shift may have come with a pull, or be what one left behind when it was
+    // filed, and nobody here is on either.
     let told = own.layout().named_shift.is_some();
-    let shift = own
-        .selected_shift()
-        .filter(|s| told || !nightshift_infra::shifts::from_another_clone(&site, s));
+    let shift = own.selected_shift().filter(|s| {
+        told || !(shifts::left_behind(&site, s) || shifts::from_another_clone(&site, s))
+    });
     if let Some(shift) = shift {
         std::env::set_var("NIGHTSHIFT_SHIFT", shift);
     }
