@@ -3,7 +3,7 @@
 
 use std::process::Command;
 
-use crate::support::{execute, files_under, Fixture};
+use crate::support::{execute, files_under, spelled, Fixture};
 
 const PLAN: &str = "# Punch List — Night Work\n\n## Shift contract\n\nWork it.\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n";
 
@@ -103,7 +103,10 @@ fn a_command_names_the_project_it_acts_on() {
 
     let (out, err, code) = dispatch(&f, &["plan-new", "--name", "Lamps", "--project", &named]);
     assert_eq!(code, 0, "{out}{err}");
-    assert_eq!(out.lines().next(), Some(&*format!("workspace {named}")));
+    assert_eq!(
+        out.lines().next(),
+        Some(&*spelled(&format!("workspace {named}")))
+    );
     assert!(other.project.join(".nightshift/plans/lamps").is_dir());
     assert!(!f.project.join(".nightshift/plans").exists());
 }
