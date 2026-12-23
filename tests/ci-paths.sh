@@ -35,6 +35,12 @@ while IFS= read -r path || [ -n "$path" ]; do
     plugins/nightshift/.*-plugin/plugin.json)
       validate=true
       ;;
+    # What a release writes: a version, and the files the plugin runs with their digests. The code
+    # behind them is in main already, tested; these are checked against each other and installed.
+    core/version.txt | app/version | plugins/nightshift/runtime/core-release.tsv | plugins/nightshift/runtime/ui-release.tsv)
+      validate=true
+      package=true
+      ;;
     plugins/nightshift/skills/nightshift/references/templates/*)
       suite=true
       validate=true

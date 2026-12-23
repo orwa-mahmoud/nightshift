@@ -69,8 +69,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -eu
-          # Git lists every path, old and new names alike; GitHub's own list stops at 3000.
-          git -c core.quotePath=false diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" >"${RUNNER_TEMP}/changed-paths.txt"
+          tests/changed-paths.sh "$BASE_SHA" "$HEAD_SHA" >"${RUNNER_TEMP}/changed-paths.txt"
           tests/ci-paths.sh <"${RUNNER_TEMP}/changed-paths.txt" >"${RUNNER_TEMP}/classes.txt"
           case "$HEAD_REF" in
             release-please--*)

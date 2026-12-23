@@ -24,6 +24,41 @@ flags() {
   printf '%s\n' "$output" | grep -qx 'validate=true'
 }
 
+# A release's pull requests hold a version or the digests of published files, and code that passed.
+@test "a version or a pinned release is validated and installed, and runs no suite" {
+  for path in core/version.txt app/version \
+    plugins/nightshift/runtime/core-release.tsv plugins/nightshift/runtime/ui-release.tsv; do
+    run flags "$path"
+    [ "$status" -eq 0 ]
+    for want in suite=false app=false lint=false validate=true package=true; do
+      printf '%s\n' "$output" | grep -qx "$want" || { echo "$path: no $want in $output"; false; }
+    done
+  done
+  run flags $'core/version.txt\ncore/crates/ns/src/main.rs'
+  printf '%s\n' "$output" | grep -qx 'suite=true'
+}
+
+@test "the app's package files count as a version only when nothing else in them changed" {
+  cd "$BATS_TEST_TMPDIR"
+  git init -q -b main . && git config user.name t && git config user.email t@example.invalid
+  mkdir app
+  printf '{"version":"1.0.0","scripts":{"test":"t"}}\n' >app/package.json
+  printf '{"version":"1.0.0","packages":{"":{"version":"1.0.0"},"node_modules/a":{"version":"2.0.0"}}}\n' >app/package-lock.json
+  git add . && git commit -qm base
+  base="$(git rev-parse HEAD)"
+  printf '{"version":"1.1.0","scripts":{"test":"t"}}\n' >app/package.json
+  printf '{"version":"1.1.0","packages":{"":{"version":"1.1.0"},"node_modules/a":{"version":"2.0.0"}}}\n' >app/package-lock.json
+  git commit -qam release
+  run "$BATS_TEST_DIRNAME/changed-paths.sh" "$base" HEAD
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | sort -u)" = app/version ]
+  printf '{"version":"1.1.0","scripts":{"test":"other"}}\n' >app/package.json
+  printf '{"version":"1.1.0","packages":{"":{"version":"1.1.0"},"node_modules/a":{"version":"3.0.0"}}}\n' >app/package-lock.json
+  git commit -qam more
+  run "$BATS_TEST_DIRNAME/changed-paths.sh" "$base" HEAD
+  [ "$output" = $'app/package-lock.json\napp/package.json' ]
+}
+
 @test "docs and skill prose select those lanes and not the suite" {
   run flags $'docs/readme-extra.md\nplugins/nightshift/skills/nightshift/SKILL.md'
   [ "$status" -eq 0 ]
