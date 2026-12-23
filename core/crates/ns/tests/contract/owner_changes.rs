@@ -991,10 +991,7 @@ fn a_command_that_only_reads_is_refused_for_nothing_it_names() {
         assert!(told(runs).contains("only the host runs the hook"), "{runs}");
     }
     // The plan room holds with nothing at work too.
-    for shift in ["night", "other"] {
-        fs::remove_file(path(&f, &format!("shifts/{shift}/runtime/.shift-armed")))
-            .expect("disarmed");
-    }
+    disarm(&f);
     f.file(
         "runtime/plan-room",
         "another-conversation\nclaude\n1797000000\n",
@@ -1090,16 +1087,42 @@ fn a_conversation_started_for_one_answer_is_not_the_owners() {
     assert!(refused.contains("no person answers"), "{refused}");
 }
 
+/// Both shifts of [`project`] off duty.
+fn disarm(f: &Fixture) {
+    for shift in ["night", "other"] {
+        fs::remove_file(path(f, &format!("shifts/{shift}/runtime/.shift-armed")))
+            .expect("disarmed");
+    }
+}
+
 #[test]
 fn with_no_shift_armed_a_rule_is_written_directly() {
     let (f, _) = project();
-    for shift in ["night", "other"] {
-        fs::remove_file(path(&f, &format!("shifts/{shift}/runtime/.shift-armed")))
-            .expect("disarmed");
-    }
+    disarm(&f);
     run(&f, &["set-rule", "stallMax", "4", "--scope", "project"]).expect("written");
     let shared = fs::read_to_string(path(&f, "rules.json")).expect("the rules read");
     assert!(shared.contains("\"stallMax\": 4"), "{shared}");
+}
+
+#[test]
+fn a_catalog_folder_that_cannot_be_read_is_said_when_it_is_set() {
+    let (f, _) = project();
+    disarm(&f);
+    fs::create_dir_all(f.project.join("docs/receipts")).expect("a folder");
+    let set = |folders: &str| {
+        let args = [
+            "set-rule",
+            "catalogs.receipts.paths",
+            folders,
+            "--scope",
+            "project",
+        ];
+        run(&f, &args).expect("written")
+    };
+    let said = set(r#"["docs/receipts", "docs/recipts"]"#);
+    assert!(said.contains("note docs/recipts is not there"), "{said}");
+    assert!(!said.contains("note docs/receipts"), "{said}");
+    assert!(!set(r#"["docs/receipts"]"#).contains("note"));
 }
 
 #[test]
@@ -1321,10 +1344,7 @@ fn how_the_owner_is_asked_is_changed_for_an_armed_shift_by_the_owner_alone() {
     // Set so already, and no shift armed: neither needs anybody.
     let again = ["ask-owner", "--shift", "night", "--on-timeout", "defer"];
     run(&f, &again).expect("it is so already");
-    for shift in ["night", "other"] {
-        fs::remove_file(path(&f, &format!("shifts/{shift}/runtime/.shift-armed")))
-            .expect("disarmed");
-    }
+    disarm(&f);
     let out = run(&f, &["ask-owner", "--mode", "ask"]).expect("written");
     assert!(out.contains("mode ask rules"), "{out}");
 }

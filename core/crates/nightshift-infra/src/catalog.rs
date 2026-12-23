@@ -234,6 +234,23 @@ pub fn sources(prefix: &str, plugin: &Path, site: Option<&Site>, name: &str) -> 
     out
 }
 
+/// The folders the rules name for the catalog `name` whose entries cannot be read, a sentence each.
+#[must_use]
+pub fn closed_folders(site: &Site, name: &str) -> Vec<String> {
+    sources("", Path::new(""), Some(site), name)
+        .iter()
+        .filter(|source| source.report)
+        .filter_map(|source| {
+            let why = match source.standing() {
+                Standing::Readable => return None,
+                Standing::Missing => "is not there",
+                Standing::Unreadable => "is not a folder that can be opened",
+            };
+            Some(format!("{} {why}, so it adds no entries", source.label))
+        })
+        .collect()
+}
+
 /// One indexed entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {

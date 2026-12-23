@@ -21,7 +21,7 @@ use crate::offered_models::{self, Standing};
 use crate::rule_values::{self, built_in};
 use crate::rules_loader::{self, load, Strictness};
 use crate::site::Site;
-use crate::{policy_write, profile, shift_log, work_target, write};
+use crate::{catalog, policy_write, profile, shift_log, work_target, write};
 
 /// How often the site lock is tried, a fifth of a second apart.
 const LOCK_TRIES: u32 = 50;
@@ -467,7 +467,7 @@ pub(crate) fn without_git(site: &Site, name: &str) -> Option<String> {
 
 /// What still answers before the value just written: a shift's own rule or the profile's permission
 /// under a project's, and a variable this session sets. Of a setting for work in Git, also that the
-/// project's work is not there.
+/// project's work is not there; of a catalog's folders, which of them cannot be read.
 fn notes(
     site: &Site,
     rule: &Rule,
@@ -497,7 +497,11 @@ fn notes(
             }
         }
     }
-    let first = rule.path.first().map(String::as_str);
+    let parts: Vec<&str> = rule.path.iter().map(String::as_str).collect();
+    if let ["catalogs", catalog, "paths"] = parts.as_slice() {
+        out.extend(catalog::closed_folders(site, catalog));
+    }
+    let first = parts.first().copied();
     for (_, variable) in SESSION_OVERRIDES.iter().filter(|(r, _)| first == Some(*r)) {
         if std::env::var_os(variable).is_some_and(|v| !v.is_empty()) {
             out.push(format!("{variable} is set in this session and answers before the rules file; a session started without it follows the rule"));
