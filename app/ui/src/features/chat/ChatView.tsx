@@ -21,14 +21,13 @@ import { type ComponentProps, type ReactNode, Suspense, useCallback, useMemo, us
 import { useTranslation } from "react-i18next";
 import { attachRecord, changeSession, refusedAttachments, rewindSession, sendMessage, setAskBefore, startSession, stopSession, uploadAttachment, useSessions } from "@shared/chat/api";
 import { contextOf, shareOf, switchCheck, windowFor } from "@shared/chat/context";
-import { ContextRing } from "./ContextRing";
 import { ACTION_KINDS, type ApprovalPolicy, NO_ARGUMENTS } from "@contracts/catalog";
 import { ApprovalCard } from "@shared/approval/ApprovalCard";
 import { useAsksOf } from "@shared/approval/asks";
 import { requiredTextArgument, textArgument, wholeNumberArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useDraftAttachments } from "./attachments";
-import { type RecordChoice, RecordMenu } from "./RecordMenu";
+import type { RecordChoice } from "./RecordMenu";
 import { QueueLine, useQueueActions } from "./QueueLine";
 import { SessionCharacter } from "./SessionCharacter";
 import { Thread, type ThreadActions } from "./Thread";
@@ -37,10 +36,9 @@ import type { BlockContext } from "@shared/markdown/Blocks";
 import { useLiveSession } from "./use-live-session";
 import { withKeys } from "@shared/ui/keys";
 import { readKeyOf, useAutoRead } from "./voice/ReadAloud";
-import { type Attached, Composer, NOTHING_ATTACHED } from "./Composer";
+import { type Attached, NOTHING_ATTACHED } from "./Composer";
 import { type Chosen, destinationConnection, destinationModel, nextChosen, startingChoice } from "./session-choice";
-import { SeatPicker } from "./SeatPicker";
-import { AskMode } from "./AskMode";
+import { SeatedComposer } from "./SeatedComposer";
 import { onSession } from "./on-session";
 import { useSessionActions } from "./use-session-actions";
 import { useShiftChoice } from "./use-shift-choice";
@@ -126,6 +124,23 @@ interface TurnsProps {
   readonly links: BlockContext;
   readonly actions: ThreadActions;
 }
+
+type LiveDetail = ReturnType<typeof useLiveSession>["detail"];
+
+/** Whether the conversation's link leads to none the app keeps. */
+const leadsNowhere = ({ data, error }: LiveDetail): boolean => data === undefined && error instanceof ApiError && error.status === HTTP_STATUS.notFound;
+
+/** What stands in the thread's place until the conversation is read. */
+const Unread = ({ detail }: Readonly<{ detail: LiveDetail }>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  const { t: tCommon } = useTranslation();
+  if (leadsNowhere(detail)) return <StateView state={{ kind: "empty", message: t("gone") }} />;
+  return (
+    <QueryState isPending={detail.isPending} error={detail.error} hasData={false} onRetry={() => void detail.refetch()} skeleton={<Waiting>{tCommon("states.loading")}</Waiting>}>
+      {null}
+    </QueryState>
+  );
+};
 
 /** The turns of a conversation. */
 const Turns = ({ session, sessionId, thread, transcript, showTools, links, actions }: Readonly<TurnsProps>) => {
@@ -259,7 +274,6 @@ const ChatBody = ({ turns, reading, pending, asks, isSilent, empty, follow }: Ch
 /** One conversation: its turns, the reply being written, what the agent waits on, and the composer. */
 export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistant, projectId, shiftId, onStarted, onMove }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.chat);
-  const { t: tCommon } = useTranslation();
   const failure = useFailureText();
   const queryClient = useQueryClient();
   const sessions = useSessions();
@@ -289,7 +303,6 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const startsHere = sessionId === null || sessionId === startedId;
   /** The agent it runs on: its own once it is read, or the one a conversation begun here starts on. */
   const host = session?.host ?? (startsHere ? (chosen.host ?? readyHost(sessions.data?.hosts ?? [], agents)) : null);
-  const agentTitle = useAgentTitle();
   // The room the conversation takes, from what its host reported, against the window that applies.
   const context = useMemo(() => contextOf(events), [events]);
   const ownWindow = (agentHost: string | null, connectionId: string | null, modelId: string | null): number | null => ownWindowOf(agents, agentHost, connectionId, modelId);
@@ -408,7 +421,6 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const isOffList = useIsOffList(session?.projectId ?? null);
   // Records belong to a project on the list: the assistant's conversations have none to attach.
   const recordProject = isOffList ? null : (session?.projectId ?? projectId ?? null);
-  const recordShift = session?.shiftId ?? shiftId ?? null;
   useAction(
     () => ({
       descriptor: {
@@ -546,19 +558,9 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     });
   };
 
-  /** The conversation's link leads to none the app keeps. */
-  const isGone = detail.data === undefined && detail.error instanceof ApiError && detail.error.status === HTTP_STATUS.notFound;
-  /** What stands in the thread's place until the conversation is read; null once it is, and for one not started yet. */
-  const unread = (): ReactNode => {
-    if (sessionId === null || detail.data !== undefined) return null;
-    if (isGone) return <StateView state={{ kind: "empty", message: t("gone") }} />;
-    return (
-      <QueryState isPending={detail.isPending} error={detail.error} hasData={false} onRetry={() => void detail.refetch()} skeleton={<Waiting>{tCommon("states.loading")}</Waiting>}>
-        {null}
-      </QueryState>
-    );
-  };
-  const reading = unread();
+  const isGone = leadsNowhere(detail);
+  /** Nothing is left to read, as for a conversation not started yet. */
+  const isRead = sessionId === null || detail.data !== undefined;
   const isEmpty = entries.length === 0 && thread.length === 0 && streaming === "";
   const blocked = (sessionId === null ? agentMissing(host, sessions, readings) : null) ?? shiftMissing;
   /** Attaches a message to the one being written, and leaves the person where they write it. */
@@ -586,7 +588,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
       )}
       <ChatBody
         turns={{ session, sessionId, thread: fromEvents ? thread : null, transcript: legacy, showTools, links, actions: turnActions }}
-        reading={reading}
+        reading={isRead ? null : <Unread detail={detail} />}
         pending={pending}
         asks={asks}
         isSilent={working && streaming === ""}
@@ -603,7 +605,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
           </Alert>
         )}
         {!isGone && (
-          <Composer
+          <SeatedComposer
             conversation={sessionId ?? ["new", purpose, projectId, shiftId].join(":")}
             field={writing}
             onSend={send}
@@ -614,11 +616,16 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
             files={files}
             sessionId={attachmentSession}
             onFiles={attachFiles}
-            {...(recordProject === null ? {} : { records: <RecordMenu projectId={recordProject} shiftId={recordShift} onPick={(choice) => void attachChoice(choice)} disabled={blocked !== null} /> })}
-            {...(host === null ? {} : { seat: <SeatPicker seat={{ host, connection: seat.connection, model: seat.model, effort: seat.effort }} projectId={session?.projectId ?? projectId ?? null} onChange={change} /> })}
-            mode={<AskMode sessionId={sessionId} mode={session?.askBefore ?? pickedMode ?? byDefault} agent={host === null ? t("assistant") : agentTitle(host)} onChange={changeMode} />}
             {...(working && sessionId !== null ? { onStop: () => void run(() => stopSession(sessionId)) } : {})}
-            aside={host === null ? undefined : <ContextRing sessionId={sessionId} agent={agentTitle(host)} context={context} window={window} canCompact={canCompact} />}
+            openId={sessionId}
+            seat={host === null ? null : { host, connection: seat.connection, model: seat.model, effort: seat.effort }}
+            onSeat={change}
+            projectId={session?.projectId ?? projectId ?? null}
+            recordsOf={recordProject === null ? null : { projectId: recordProject, shiftId: session?.shiftId ?? shiftId ?? null }}
+            onRecord={(choice) => void attachChoice(choice)}
+            askBefore={session?.askBefore ?? pickedMode ?? byDefault}
+            onAskBefore={changeMode}
+            room={{ context, window, canCompact }}
           />
         )}
       </Stack>
