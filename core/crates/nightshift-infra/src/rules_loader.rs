@@ -6,10 +6,12 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, PoisonError};
 
 use nightshift_domain::layout::{shift_dir, LAYOUT_VERSION};
+use nightshift_domain::punch::{digest, digest_bytes};
 use nightshift_domain::rules::{overlay, scan, Kind, Row};
 
 use crate::records;
@@ -312,19 +314,38 @@ fn remember(site: &Site, shared: &Path, member: Option<&Path>, run: Option<&Path
             None => forget(&dir.join(name)),
         }
     }
-    forget(&dir.join(NOTED));
+    // Another program can hold these very rules for broken, one without a working `grep` for example.
+    // What it told the owner stays told until the rules change.
+    let told = fs::read_to_string(dir.join(NOTED)).ok();
+    if told.is_some_and(|rules| rules != held(site, shared)) {
+        forget(&dir.join(NOTED));
+    }
 }
 
-fn note_once(site: &Site, dir: &Path, reason: &str, notice: &dyn Notice) {
-    let marker = dir.join(NOTED);
-    if fs::OpenOptions::new()
+/// What the rules files hold now, as one digest: the project's, the member settings' and the shift's
+/// own. One that cannot be read counts as empty.
+fn held(site: &Site, shared: &Path) -> String {
+    let layers = [
+        Some(shared.to_path_buf()),
+        member_file(site, shared).ok().flatten(),
+        run_file(site, shared),
+    ];
+    let texts = layers.map(|file| file.and_then(|f| fs::read(f).ok()).unwrap_or_default());
+    digest(&texts.map(|text| digest_bytes(&text)))
+}
+
+fn note_once(site: &Site, shared: &Path, dir: &Path, reason: &str, notice: &dyn Notice) {
+    let marker = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(&marker)
-        .is_err()
-    {
+        .open(dir.join(NOTED));
+    let Ok(mut marker) = marker else {
         return;
+    };
+    if let Err(e) = marker.write_all(held(site, shared).as_bytes()) {
+        eprintln!("ns: which rules the notice is about was not kept: {e}");
     }
+    drop(marker);
     let cleaned: String = reason.chars().filter(|c| !c.is_control()).collect();
     let reason = if cleaned.is_empty() {
         "unreadable"
@@ -367,7 +388,7 @@ fn use_last(site: &Site, shared: &Path, reason: &str, notice: &dyn Notice) -> Op
     if let Some(permissions) = crate::profile::permission_rows(site, &rows) {
         rows = over(overlay(&permissions, &base));
     }
-    note_once(site, &dir, reason, notice);
+    note_once(site, shared, &dir, reason, notice);
     Some(Rules { rows })
 }
 
