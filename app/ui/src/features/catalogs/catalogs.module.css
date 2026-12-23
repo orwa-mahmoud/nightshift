@@ -25,6 +25,14 @@
   background: var(--surface-solid);
 }
 
+/* On a narrow window the kinds are a row that wraps above the entries. */
+@media (max-width: 62em) {
+  .rail {
+    position: static;
+    flex-flow: row wrap;
+  }
+}
+
 .kind {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

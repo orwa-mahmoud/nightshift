@@ -36,7 +36,7 @@ export const PathField = ({ setting, from, label, value, path, disabled, refusal
   };
   return (
     <>
-      <Group gap="xs" wrap="nowrap" align="flex-start">
+      <Group gap="xs" align="flex-start">
         <TypedField label={label} start={value} width={220} disabled={disabled} check={anyPath} onSave={(typed) => { onSave(typed.trim()); }} />
         <Button size="xs" variant="light" style={{ flex: "none" }} aria-label={t("rules.list.pickPath", { name: label })} disabled={disabled} onClick={() => { setPicking(true); }}>
           {t(`rules.list.choosePath.${path}`)}
