@@ -7,6 +7,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useWhileShown } from "@shared/hooks/use-while-shown";
 import { keyProblem, ownKeys } from "./skill-key";
 import { useCall } from "./use-call";
 
@@ -29,6 +30,7 @@ export const CustomizeSkill = ({ skill, taken, onMade }: Readonly<{
   const queryClient = useQueryClient();
   const call = useCall("skill.customize");
   const [key, setKey] = useState<string | null>(null);
+  const finish = useWhileShown(onMade);
   const place = { key: skill.key };
   if (key === null) {
     return (
@@ -43,7 +45,7 @@ export const CustomizeSkill = ({ skill, taken, onMade }: Readonly<{
     void call.run(async () => {
       const made = await customizeSkill({ source: skill.source, key: skill.key, as: key.trim() });
       await refreshSkills(queryClient);
-      onMade(made.skill);
+      finish(made.skill);
       setKey(null);
     });
   };
