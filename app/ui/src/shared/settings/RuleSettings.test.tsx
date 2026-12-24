@@ -169,7 +169,7 @@ const openRules = async (rules: HistoryRules, search: string = HISTORY_RULES_SET
   });
   // A search opens the group the setting is in.
   renderWithProviders(<RuleSettings projectId="p1" place={PROJECT_SETTINGS} search={search} />);
-  return { panel: within(await screen.findByTestId("history-rules")), sent };
+  return { panel: within(await screen.findByTestId("history-rules")), sent, elsewhere: (text: string) => { now = { ...now, text }; } };
 };
 
 describe("the history rules in a project's settings", () => {
@@ -231,5 +231,25 @@ describe("the history rules in a project's settings", () => {
     expect(within(notice).getByText("- every question;").parentElement).toHaveAttribute("data-side", LINE_SIDES.builtIn);
     fireEvent.click(within(notice).getByRole("button", { name: "I have compared them" }));
     await waitFor(() => { expect(sent).toEqual([{ action: HISTORY_RULES_ACTIONS.seen }]); });
+  });
+
+  it("keep the form open with what is typed while the person compares, and say when the rules changed in another window", async () => {
+    const difference = [{ side: LINE_SIDES.own, text: "- every price;" }];
+    const { panel, sent, elsewhere } = await openRules({ ...BUILT_IN, source: HISTORY_RULES_SOURCES.copy, copy: { ...COPY, standing: TEMPLATE_STANDINGS.changed, difference } });
+    fireEvent.click(panel.getByRole("button", { name: "Edit" }));
+    const field = await panel.findByRole("textbox", { name: "Text of Keep" });
+    fireEvent.change(field, { target: { value: "\n- mine;\n" } });
+    elsewhere("# What is kept\n\n## Keep\n\n- theirs;\n");
+    fireEvent.click(panel.getByRole("button", { name: "I have compared them" }));
+    await waitFor(() => { expect(sent).toHaveLength(1); });
+    elsewhere("# What is kept\n\n## Keep\n\n- theirs;\n");
+    const extra = within(screen.getByTestId("extra-history-rules"));
+    fireEvent.change(extra.getByRole("textbox", { name: "Your extra rules" }), { target: { value: "- every price;" } });
+    fireEvent.click(extra.getByRole("button", { name: "Save" }));
+    expect(await panel.findByTestId("changed-since")).toHaveTextContent("- theirs;");
+    expect(field).toHaveValue("\n- mine;\n");
+    expect(panel.getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.click(panel.getByRole("button", { name: "Take what it says now" }));
+    expect(panel.getByRole("textbox", { name: "Text of Keep" })).toHaveValue("\n- theirs;\n");
   });
 });

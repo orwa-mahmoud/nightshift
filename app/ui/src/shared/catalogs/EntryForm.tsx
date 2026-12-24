@@ -137,8 +137,8 @@ export const EntryForm = ({ place, catalog, entry, text, onDone, facts: asked = 
         {changedSince && <ChangedSince now={text} onTheirs={startAgain} onMine={() => { setFrom(now); }} />}
         <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
           <Stack gap="sm">
-            <TextInput label={t("form.title")} value={title} onChange={(event) => { setTitle(event.currentTarget.value); }} required error={untitled ? t("form.titleNeeded") : undefined} dir="auto" />
-            <TextInput label={t("form.description")} value={description} onChange={(event) => { setDescription(event.currentTarget.value); }} dir="auto" />
+            <TextInput label={t("form.title")} value={title} readOnly={send.isPending} onChange={(event) => { setTitle(event.currentTarget.value); }} required error={untitled ? t("form.titleNeeded") : undefined} dir="auto" />
+            <TextInput label={t("form.description")} value={description} readOnly={send.isPending} onChange={(event) => { setDescription(event.currentTarget.value); }} dir="auto" />
             {asked.map((name) => (
               <FactField
                 key={name}
@@ -159,7 +159,7 @@ export const EntryForm = ({ place, catalog, entry, text, onDone, facts: asked = 
               </>
             ) : null}
           </Stack>
-          <SectionsEditor edited={sections} intro={intro} checked={pressed} />
+          <SectionsEditor edited={sections} intro={intro} checked={pressed} locked={send.isPending} />
         </SimpleGrid>
         <Refusal error={send.error} />
         <Group justify="flex-end" gap="xs">
