@@ -688,5 +688,5 @@ fn a_folder_a_test_makes_in_the_build_folder_stays_its_own() {
         named(&call, &built, repo),
         [Path::new(&built).join("ns-made")]
     );
-    assert!(named(&call, "/t", repo).is_empty());
+    assert_eq!(named(&call, "/t", repo), Vec::<PathBuf>::new());
 }
