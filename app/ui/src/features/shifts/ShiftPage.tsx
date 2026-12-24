@@ -7,12 +7,12 @@ import { useNamedRecord } from "@shared/delegation/use-named-record";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
 import { MINUTE_MS } from "@core/time";
-import { ActionIcon, Code, Group, ScrollArea, Stack, Text, Tooltip } from "@mantine/core";
+import { Code, Group, ScrollArea, Stack, Text } from "@mantine/core";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { enumOf, optionalWholeNumberArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
-import { PageHeading } from "@shared/ui/PageActions";
+import { PageAction, PageHeading } from "@shared/ui/PageActions";
 import { useProjectTrail } from "@shared/projects/project-trail";
 import { usePathInWords } from "@shared/projects/use-shown-path";
 import { IconAdjustments, IconArrowsMaximize, IconBug, IconChecklist, IconDeviceDesktopAnalytics, IconFileText, IconGavel, IconGitCompare, IconLayoutGrid, IconReceipt, IconTimelineEvent } from "@tabler/icons-react";
@@ -339,11 +339,7 @@ export const ShiftPage = () => {
     [SECTIONS.settings]: t("sections.settings"),
   };
   const fullView = (label: string, open: () => void) => (
-    <Tooltip label={tCommon("record.full")}>
-      <ActionIcon variant="subtle" size="sm" aria-label={`${tCommon("record.full")}: ${label}`} onClick={open}>
-        <IconArrowsMaximize size={14} />
-      </ActionIcon>
-    </Tooltip>
+    <PageAction label={`${tCommon("record.full")}: ${label}`} icon={<IconArrowsMaximize size={16} />} onClick={open} />
   );
 
   return (

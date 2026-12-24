@@ -1,12 +1,14 @@
 import type { VerifiedAction, VerifyResponse } from "@contracts/attestation";
 import { VERIFICATIONS } from "@contracts/attestation";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Badge, Button, Group, Select, Stack, Text } from "@mantine/core";
+import { Alert, Badge, Group, Loader, Select, Stack, Text, Title } from "@mantine/core";
 import { useSettingsTrail } from "@shared/more-pages";
 import { projectChoices, useProjectNames } from "@shared/project-names";
 import { PROJECTS_LIST_PATH } from "@shared/project-tabs";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
-import { PageHeading } from "@shared/ui/PageActions";
+import { FilterPopover, ShapeTools } from "@shared/table/TableTools";
+import { IN_POPOVER } from "@shared/ui/in-popover";
+import { InPageBar, PageAction, PageHeading } from "@shared/ui/PageActions";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
@@ -109,6 +111,7 @@ const MissingHistory = ({ missing }: Readonly<{ missing: readonly string[] }>) =
 /** One project's signed actions, the claims in the person's name, and the keys. */
 const ProjectAttestation = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.attestation);
+  const { t: tCommon } = useTranslation();
   const verification = useVerification(projectId);
   const alerts = useAlerts(projectId);
   const keys = useKeys(projectId);
@@ -120,17 +123,15 @@ const ProjectAttestation = ({ projectId }: Readonly<{ projectId: string }>) => {
   if (unused) return <KeysSection projectId={projectId} first />;
   return (
     <Stack gap="lg">
+      <PageAction
+        label={t("checkAgain")}
+        icon={<IconRefresh size={16} />}
+        disabled={verification.isFetching}
+        onClick={() => { void Promise.all([verification.refetch(), alerts.refetch(), keys.refetch()]); }}
+      />
       <Group justify="space-between" wrap="wrap">
         <VerificationLimits />
-        <Button
-          size="xs"
-          variant="default"
-          leftSection={<IconRefresh size={14} />}
-          loading={verification.isFetching}
-          onClick={() => { void Promise.all([verification.refetch(), alerts.refetch(), keys.refetch()]); }}
-        >
-          {t("checkAgain")}
-        </Button>
+        {verification.isFetching && <Loader size="xs" role="status" aria-label={tCommon("states.loading")} />}
       </Group>
       <Alerts projectId={projectId} others={data?.actions ?? []} onDispute={setDisputing} />
       <QueryState isPending={verification.isPending} error={verification.error} hasData={data !== undefined} onRetry={() => void verification.refetch()}>
@@ -178,7 +179,19 @@ export const AttestationPage = () => {
           <StateView state={{ kind: "empty", message: t("noProjects"), action: { label: t("openProjects"), onClick: () => { void navigate(PROJECTS_LIST_PATH); } } }} />
         ) : (
           <Stack gap="lg">
-            <Select label={t("project")} data={projectChoices(ready, names)} value={projectId} onChange={choose} allowDeselect={false} w={320} maw="100%" />
+            {ready.length > 1 && (
+              <InPageBar slot="tools">
+                <ShapeTools>
+                  <FilterPopover active={projectId !== ready[0]?.id}>
+                    <Select label={t("project")} data={projectChoices(ready, names)} value={projectId} onChange={choose} allowDeselect={false} w={260} comboboxProps={IN_POPOVER} />
+                  </FilterPopover>
+                </ShapeTools>
+              </InPageBar>
+            )}
+            {/* Which project it is stays in sight while its choice is put away. */}
+            <Title order={2} size="h4" dir="auto">
+              {names.get(projectId) ?? ready.find((project) => project.id === projectId)?.name}
+            </Title>
             <ProjectAttestation key={projectId} projectId={projectId} />
           </Stack>
         )}

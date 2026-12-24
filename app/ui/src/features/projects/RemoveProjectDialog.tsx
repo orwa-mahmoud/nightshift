@@ -19,7 +19,13 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { purgeProject, purgeRefusedOf, readRemoval, removalQuery, removeProject } from "./api";
-import type { Removed } from "./removed";
+
+/** A project that is off the list now. */
+export interface Removed {
+  readonly name: string;
+  /** The folder of its Nightshift files, when they were deleted with it. */
+  readonly deleted: string | null;
+}
 
 /** What a person can remove: the project's line on the list, or that and the files Nightshift keeps for it. */
 const CHOICES = { list: "list", files: "files" } as const;
@@ -253,7 +259,7 @@ export const RemoveProjectDialog = ({ project, onClose, onRemoved }: Readonly<Om
       descriptor: {
         key: "project.removal",
         kind: ACTION_KINDS.read,
-        description: "Read what deleting a project's Nightshift files would take and what would stay: the folder and what it holds by count, the shifts at work that must stop first, the worktrees and repositories in it whose work is nowhere else, and the folders that are kept. The app's conversations about the project stay as well. It changes nothing; only the person deletes them, with \"Remove project\" in the project's menu.",
+        description: "Read what deleting a project's Nightshift files would take and what would stay: the folder and what it holds by count, the shifts at work that must stop first, the worktrees and repositories in it whose work is nowhere else, and the folders that are kept. The app's conversations about the project stay as well. It changes nothing; only the person deletes them, with \"Remove project\" in the menu of the project's card on Projects.",
         arguments: projectArguments,
       },
       isAvailable: () => listed.length > 0,

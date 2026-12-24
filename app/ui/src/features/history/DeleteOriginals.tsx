@@ -9,6 +9,7 @@ import { useProjectShifts } from "@shared/decisions/ask-owner";
 import { InlineText } from "@shared/markdown/InlineText";
 import { useLeftReason } from "@shared/records/left-reason";
 import { Dialog } from "@shared/ui/Dialog";
+import { PageAction } from "@shared/ui/PageActions";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -174,10 +175,8 @@ export const DeleteOriginals = ({ projectId, summaries }: Readonly<{ projectId: 
     restart();
   };
   return (
-    <Group justify="flex-end">
-      <Button size="xs" variant="default" leftSection={<IconTrash size={14} />} onClick={() => { setOpened(true); }}>
-        {t("originals.open")}
-      </Button>
+    <>
+      <PageAction label={t("originals.open")} icon={<IconTrash size={16} />} onClick={() => { setOpened(true); }} />
       <Dialog opened={opened} onClose={close} title={t("originals.title")} size="lg">
         <Stack gap="md" data-testid="delete-originals">
           <Text size="sm">{t("originals.about")}</Text>
@@ -219,6 +218,6 @@ export const DeleteOriginals = ({ projectId, summaries }: Readonly<{ projectId: 
           </Group>
         </Stack>
       </Dialog>
-    </Group>
+    </>
   );
 };

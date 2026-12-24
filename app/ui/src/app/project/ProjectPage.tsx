@@ -9,8 +9,6 @@ import { HistoryCleanup } from "@features/history/HistoryCleanup";
 import { HistoryPanel } from "@features/history/HistoryPanel";
 import { PlansPanel } from "@features/plans/PlansPanel";
 import { useProjectsNow } from "@features/projects/ProjectNow";
-import { RecordsFolderAction } from "@features/projects/RecordsFolderAction";
-import { RemoveProjectAction } from "@features/projects/RemoveProjectAction";
 import { ArchivePanel } from "@features/shifts/ArchivePanel";
 import { ShiftsPanel } from "@features/shifts/ShiftsPanel";
 import { Alert, Anchor, Button, Group, Stack, Text } from "@mantine/core";
@@ -49,6 +47,30 @@ const TAB_ICONS: Readonly<Record<ProjectTab, ReactNode>> = {
   history: <IconHistory size={16} />,
   health: <IconStethoscope size={16} />,
   settings: <IconAdjustments size={16} />,
+};
+
+/** What a new conversation about a project can be for. */
+const PURPOSES = [SESSION_PURPOSES.plan, SESSION_PURPOSES.shift, SESSION_PURPOSES.review] as const;
+
+/** The conversations each part of a project starts from its menu; a part left out starts none. */
+const TAB_PURPOSES: Readonly<Partial<Record<ProjectTab, readonly (typeof PURPOSES)[number][]>>> = {
+  plans: [SESSION_PURPOSES.plan, SESSION_PURPOSES.shift],
+  shifts: [SESSION_PURPOSES.review],
+};
+
+/** The conversations the open part of a project starts, as entries of its menu. */
+const SessionActions = ({ tab }: Readonly<{ tab: ProjectTab }>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  const catalog = useCatalog();
+  return (TAB_PURPOSES[tab] ?? []).map((purpose) => (
+    <PageAction
+      key={purpose}
+      group={t("projectSession.start")}
+      label={t(`projectSession.${purpose}`)}
+      icon={<IconMessagePlus size={16} />}
+      onClick={() => { void catalog.execute(clickCall("project.session", { purpose })).catch((error: unknown) => { reportError(error, "project.session"); }); }}
+    />
+  ));
 };
 
 /** What stands above every part of a project whose settings file cannot be used, but its Health, which says how to put it right. */
@@ -100,11 +122,8 @@ const OpenProject = () => {
     );
   };
   const { t: tHealth } = useTranslation(NAMESPACES.health);
-  const { t: tChat } = useTranslation(NAMESPACES.chat);
   const { t: tProjects } = useTranslation(NAMESPACES.projects);
   const panel = useChatPanel();
-  const catalog = useCatalog();
-  const purposes = [SESSION_PURPOSES.plan, SESSION_PURPOSES.shift, SESSION_PURPOSES.review] as const;
 
   useAction(
     () => ({
@@ -114,7 +133,7 @@ const OpenProject = () => {
         description: "Open a new session about the open project in the panel: to plan work, run a plan, or review a finished shift.",
         arguments: {
           type: "object",
-          properties: { purpose: { type: "string", enum: [...purposes], description: "What the session is for." } },
+          properties: { purpose: { type: "string", enum: [...PURPOSES], description: "What the session is for." } },
           required: ["purpose"],
           additionalProperties: false,
         },
@@ -164,15 +183,11 @@ const OpenProject = () => {
   );
 
   const heading = project !== undefined && (
-    <>
-      <PageHeading
-        name={name}
-        trail={[{ label: t("nav.projects"), to: PROJECTS_LIST_PATH }]}
-        info={<span dir="ltr" style={{ fontFamily: "var(--mantine-font-family-monospace)" }}>{project.path}</span>}
-      />
-      <RecordsFolderAction project={project} />
-      <RemoveProjectAction project={project} />
-    </>
+    <PageHeading
+      name={name}
+      trail={[{ label: t("nav.projects"), to: PROJECTS_LIST_PATH }]}
+      info={<span dir="ltr" style={{ fontFamily: "var(--mantine-font-family-monospace)" }}>{project.path}</span>}
+    />
   );
   if (project?.state === PROJECT_STATES.older) {
     return (
@@ -228,15 +243,7 @@ const OpenProject = () => {
           <InPageBar slot="sections">
             <ViewSwitch inBar label={name} value={tab} onChange={show} options={PROJECT_TABS.map((value) => ({ value, label: t(`project.tabs.${value}`), icon: TAB_ICONS[value] }))} />
           </InPageBar>
-          {purposes.map((purpose) => (
-            <PageAction
-              key={purpose}
-              group={tChat("projectSession.start")}
-              label={tChat(`projectSession.${purpose}`)}
-              icon={<IconMessagePlus size={16} />}
-              onClick={() => { void catalog.execute(clickCall("project.session", { purpose })).catch((error: unknown) => { reportError(error, "project.session"); }); }}
-            />
-          ))}
+          <SessionActions tab={tab} />
           {tab !== "health" && <SettingsDamaged projectId={projectId} />}
           {tab === "shifts" && <ShiftsPanel projectId={projectId} />}
           {tab === "plans" && <PlansPanel projectId={projectId} />}

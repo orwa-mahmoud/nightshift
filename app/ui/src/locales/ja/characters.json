@@ -20,7 +20,6 @@
   "new": {
     "blank": "新しいキャラクター",
     "fromExample": "例から作成",
-    "examplesHint": "例は出発点です。どの項目も変更でき、必須の項目はありません。",
     "title": "新しいキャラクター"
   },
   "examples": {

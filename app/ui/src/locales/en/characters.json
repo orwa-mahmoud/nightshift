@@ -20,7 +20,6 @@
   "new": {
     "blank": "New character",
     "fromExample": "Start from an example",
-    "examplesHint": "Examples are only a starting point. Every field is yours to change, and none is required.",
     "title": "New character"
   },
   "examples": {

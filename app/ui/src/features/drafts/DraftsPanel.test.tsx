@@ -57,7 +57,8 @@ describe("a project's drafts", () => {
     const orders = within(screen.getByTestId("work-orders"));
     expect(orders.getByText("Bug hunt")).toBeInTheDocument();
     expect(orders.getByText("5 hours")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: "Planned" }));
+    await userEvent.click(screen.getByRole("button", { name: "Filter" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "Planned" }));
     expect(await screen.findByText(DONE.title)).toBeInTheDocument();
   });
 
@@ -150,7 +151,8 @@ describe("a project's drafts", () => {
     expect(sent.at(-1)).toEqual({ url: "/api/projects/p1/drafts/la1p/move", body: { move: "drop", reason: "Sold the lamp" } });
     // What was dropped is one click away, to put it back.
     await userEvent.click(within(await screen.findByRole("status")).getByRole("button", { name: "See what was dropped" }));
-    expect(screen.getByRole("radio", { name: "Dropped" })).toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: "Filter" }));
+    expect(await screen.findByRole("radio", { name: "Dropped" })).toBeChecked();
   });
 
   it("offers what a draft can wait for without the ones that wait for it, and keeps one that is gone", async () => {

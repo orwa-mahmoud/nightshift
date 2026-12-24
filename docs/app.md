@@ -51,8 +51,8 @@ when one of its agents last worked on it. A shift that never started shows neith
 both lists by **Started** or **Last active**, the newest first until you choose the other order.
 
 **History** in the main menu adds up working time and tokens across every project, by project, by model and,
-once two people have started shifts, by teammate. The period, project, teammate and model filters narrow all
-of it together.
+once two people have started shifts, by teammate. The period, project, teammate and model behind the filter
+button narrow all of it together.
 
 **Storage location…**, in a project's menu, names the folder that holds the project's records and what chose it.
 There you rename or move the folder, start fresh in an empty one, or use one that already holds records. The app
@@ -60,12 +60,17 @@ shows what would happen before anything changes. A project whose folder is not t
 its page, with the buttons that put it right. The command is
 [`ns records-folder`](setup.md#keep-the-records-in-another-folder).
 
-**Remove project…**, in the same menu, takes a project off the list and leaves every file where it is, or
-deletes its Nightshift files too. Before anything is deleted the app names the folder, counts what is in it,
-points out the worktrees whose work is saved nowhere else, and asks you to type the project's name. A shift
-at work is stopped first. The project's own files, its Git branches and any other folder with records of the
-project stay. An agent can read what would go; only your own click deletes it. The command is
-[`ns purge-workspace`](commands.md#terminal-controls).
+**Remove project…**, in the same menu of the project's card on **Projects**, takes a project off the list and
+leaves every file where it is, or deletes its Nightshift files too. Before anything is deleted the app names
+the folder, counts what is in it, points out the worktrees whose work is saved nowhere else, and asks you to
+type the project's name. A shift at work is stopped first. The project's own files, its Git branches and any
+other folder with records of the project stay. An agent can read what would go; only your own click deletes
+it. The command is [`ns purge-workspace`](commands.md#terminal-controls).
+
+The **More actions** button at the top of a page holds what you can do on that page, or on the tab of a
+project you are on: **Plans** starts a conversation that plans work or runs a plan, **Shifts** one that
+reviews a shift. The filter button beside the search narrows the list, and carries a dot while it does. Tick
+cards in a list, and the buttons for the ones you chose appear above it.
 
 **Your name** is in **Settings**, under **The app**: the name on every decision you answer, receipt you
 review, plan you record and shift you start. While it is empty, Git's name is used and shown there. Name your
@@ -76,7 +81,7 @@ still count one person. Both are yours for every project and are never written i
 **Archive**, on a finished or paused shift's page, card or table row, moves it whole to the Archive. Its
 unfinished items become drafts, and its open decisions and findings go to the project's own lists; the
 dialog counts each before anything moves. Choose several shifts in **Shifts**, or use **Archive all
-finished**. A shift at work shows the button disabled until it is stopped. The command is
+finished** in its menu. A shift at work shows the button disabled until it is stopped. The command is
 `ns archive-receipts --carry-forward`.
 
 When an agent asks for a longer shift or another rule, its page shows the change with **Accept** and

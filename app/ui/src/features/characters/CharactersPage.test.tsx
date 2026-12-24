@@ -117,7 +117,7 @@ describe("the characters page", () => {
 
   it("makes a character from an example with the example's name, starter description and example", async () => {
     open();
-    await userEvent.click(within(await screen.findByTestId("character-examples")).getByRole("button", { name: "Architect" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Architect" }));
     const form = await screen.findByTestId("character-form");
     expect(within(form).getByRole("textbox", { name: /Name/ })).toHaveValue("Architect");
     await userEvent.click(within(form).getByRole("button", { name: "Make character" }));

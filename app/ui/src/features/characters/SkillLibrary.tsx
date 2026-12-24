@@ -7,6 +7,7 @@ import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import { Dialog } from "@shared/ui/Dialog";
 import { FindField, isFound } from "@shared/ui/FindField";
 import { addSkillLibrary, refreshSkills, removeSkillLibrary, useSkills } from "@shared/skills/api";
+import { PageAction } from "@shared/ui/PageActions";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
@@ -184,9 +185,7 @@ export const SkillLibrary = () => {
             <Text size="xs" c="dimmed">
               {t("skills.intro")}
             </Text>
-            <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} style={{ alignSelf: "flex-start" }} onClick={() => { setEditing({ kind: "new" }); }}>
-              {t("skills.new")}
-            </Button>
+            <PageAction label={t("skills.new")} icon={<IconPlus size={16} />} onClick={() => { setEditing({ kind: "new" }); }} />
             <Stack gap={6}>
               <Text size="sm" fw={500}>
                 {t("skills.listLabel")}

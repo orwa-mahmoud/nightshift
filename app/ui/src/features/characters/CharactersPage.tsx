@@ -14,7 +14,7 @@ import { useProjectNames } from "@shared/project-names";
 import { useProjects } from "@shared/projects/use-projects";
 import { PROJECTS_LIST_PATH } from "@shared/project-tabs";
 import { useSettingsTrail } from "@shared/more-pages";
-import { PageHeading, PagePrimary } from "@shared/ui/PageActions";
+import { PageAction, PageHeading, PagePrimary } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
@@ -285,20 +285,9 @@ export const CharactersPage = () => {
             </Text>
           )}
           <PagePrimary label={t("new.blank")} onClick={() => { setEditing({ kind: "new", draft: EMPTY_DRAFT }); }} />
-          <Section title={t("new.fromExample")}>
-            <Stack gap={6}>
-              <Text size="xs" c="dimmed">
-                {t("new.examplesHint")}
-              </Text>
-              <Group gap={6} data-testid="character-examples">
-                {EXAMPLE_KEYS.map((key) => (
-                  <Button key={key} size="compact-xs" variant="default" onClick={() => { fromExample(key); }}>
-                    {t(`examples.${key}.name`)}
-                  </Button>
-                ))}
-              </Group>
-            </Stack>
-          </Section>
+          {EXAMPLE_KEYS.map((key) => (
+            <PageAction key={key} group={t("new.fromExample")} label={t(`examples.${key}.name`)} onClick={() => { fromExample(key); }} />
+          ))}
           {rows.length === 0 ? (
             <StateView state={{ kind: "empty", message: t("list.empty"), action: { label: t("new.blank"), onClick: () => { setEditing({ kind: "new", draft: EMPTY_DRAFT }); } } }} />
           ) : (
