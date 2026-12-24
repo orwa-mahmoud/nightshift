@@ -144,6 +144,13 @@ describe("the schedules screen", () => {
     expect(within(morning).getByTestId("schedule-state")).toHaveTextContent("Paused");
   });
 
+  it("names the zone of a time kept on another clock than the reader's, beside the next start on their own", async () => {
+    const kept = summary({ id: "iqm2", name: "Tidy twice a week" });
+    stubFetch(({ url }) => (url.endsWith("/schedules") ? Response.json({ ...SCHEDULES, schedules: [{ ...kept, fields: { ...kept.fields, timezone: "Pacific/Apia" } }] }) : Response.json({ projects: [], listPath: "" })));
+    renderWithProviders(<MemoryRouter><SchedulesPage /></MemoryRouter>);
+    expect(await screen.findByText(/^Weekly on Mon and Thu/)).toHaveTextContent("Pacific/Apia");
+  });
+
   it("lists a schedule's starts newest first, a missed time as missed, and links a start to its shift", async () => {
     start();
     await userEvent.click(await screen.findByText("Tidy twice a week"));
