@@ -11,6 +11,7 @@ use nightshift_infra::lock::PidLock;
 use nightshift_infra::plan_choice;
 use nightshift_infra::plans;
 use nightshift_infra::site::Site;
+use nightshift_infra::workspace::workspace_root;
 
 const USAGE: &str = include_str!("../../usage/plan-settings.txt");
 
@@ -143,7 +144,11 @@ pub fn run(args: &[String]) -> u8 {
         Ok(asked) => asked,
         Err(code) => return code,
     };
-    let site = match Site::open(std::path::Path::new(&asked.project), super::named_shift()) {
+    let workspace = match workspace_root(std::path::Path::new(&asked.project)) {
+        Ok(workspace) => workspace,
+        Err(e) => return fail(&e.to_string(), 1),
+    };
+    let site = match Site::open(&workspace, super::named_shift()) {
         Ok(site) => site,
         Err(e) => return fail(&format!("{e}"), 1),
     };
