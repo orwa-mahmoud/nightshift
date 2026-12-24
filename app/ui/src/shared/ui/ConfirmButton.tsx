@@ -1,5 +1,4 @@
 import { Button, type ButtonProps, Group, type ModalProps, Stack, Text } from "@mantine/core";
-import { useFocusAfterRemoval } from "../hooks/use-return-focus";
 import { Dialog } from "./Dialog";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -23,7 +22,6 @@ interface DialogProps {
 /** Asks once before something that cannot be taken back, or that stops work: the same question, in the same place, everywhere. */
 export const ConfirmDialog = ({ opened, title, body, action, ready = true, size, onClose, onConfirm }: Readonly<DialogProps>) => {
   const { t } = useTranslation();
-  const agree = useFocusAfterRemoval(opened);
   return (
     <Dialog opened={opened} onClose={() => { onClose(); }} title={title} {...(size === undefined ? {} : { size })}>
       <Stack gap="md" onClick={(event) => { event.stopPropagation(); }}>
@@ -40,7 +38,6 @@ export const ConfirmDialog = ({ opened, title, body, action, ready = true, size,
             onClick={() => {
               // A second press while the dialog fades out does it no second time.
               if (!opened) return;
-              agree();
               onClose(true);
               onConfirm();
             }}

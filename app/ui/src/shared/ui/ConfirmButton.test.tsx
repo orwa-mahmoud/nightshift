@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
+import { Button } from "@mantine/core";
 import { ConfirmButton } from "./ConfirmButton";
 import { Section } from "./Section";
 
@@ -39,4 +40,18 @@ it.each([0, 50])("leaves the keyboard in the list an entry was removed from (aft
   await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove" }));
   await waitFor(() => { expect(screen.queryByRole("button", { name: "Remove first" })).not.toBeInTheDocument(); });
   await waitFor(() => { expect(screen.getByRole("heading", { name: "Entries" }).closest("section")).toHaveFocus(); });
+});
+
+it("leaves the keyboard in the list when a button takes its own entry away without asking", async () => {
+  const Notices = () => {
+    const [notices, setNotices] = useState(["first", "second"]);
+    return (
+      <Section title="Notices">
+        {notices.map((notice) => <Button key={notice} onClick={() => { setNotices((held) => held.filter((each) => each !== notice)); }}>{`Dismiss ${notice}`}</Button>)}
+      </Section>
+    );
+  };
+  renderWithProviders(<Notices />);
+  await userEvent.click(screen.getByRole("button", { name: "Dismiss first" }));
+  await waitFor(() => { expect(screen.getByRole("heading", { name: "Notices" }).closest("section")).toHaveFocus(); });
 });

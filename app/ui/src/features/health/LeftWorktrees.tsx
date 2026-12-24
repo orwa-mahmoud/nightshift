@@ -6,7 +6,6 @@ import { Alert, Button, Code, Group, Stack, Text } from "@mantine/core";
 import { enumOf, projectIdField, requiredTextArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
-import { useListFocus } from "@shared/hooks/use-list-focus";
 import { useFormat } from "@shared/format";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import { QueryState } from "@shared/ui/QueryState";
@@ -67,7 +66,6 @@ export const LeftWorktrees = ({ projectId, where }: Readonly<{ projectId: string
   const queryClient = useQueryClient();
   const read = useLeftWorktrees(projectId);
   const { click, busy, error } = useClick();
-  const { list, askFocus } = useListFocus(busy !== null);
   const [asked, setAsked] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [kept, setKept] = useState<WorktreeRemoval | null>(null);
@@ -98,7 +96,7 @@ export const LeftWorktrees = ({ projectId, where }: Readonly<{ projectId: string
   );
   return (
     <Section title={t("worktrees.title")}>
-      <Stack ref={list} tabIndex={-1} gap="sm" data-testid="left-worktrees">
+      <Stack gap="sm" data-testid="left-worktrees">
         <Text size="sm" c="dimmed">{t("worktrees.about")}</Text>
         {error !== null && <StateView state={{ kind: "failed", message: error }} />}
         {gone !== null && (
@@ -131,7 +129,7 @@ export const LeftWorktrees = ({ projectId, where }: Readonly<{ projectId: string
         }
         action={t("worktrees.remove")}
         onClose={() => { setAsked(null); }}
-        onConfirm={() => { setRemoving(asked); setKept(null); setGone(null); askFocus(); void click(REMOVE_KEY, { projectId, path: asked ?? "" }); }}
+        onConfirm={() => { setRemoving(asked); setKept(null); setGone(null); void click(REMOVE_KEY, { projectId, path: asked ?? "" }); }}
       />
     </Section>
   );

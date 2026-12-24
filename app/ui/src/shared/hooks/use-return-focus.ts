@@ -1,8 +1,34 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
 
-/** The control that took the focus last. A control that leaves the page lets go of the focus, and this still knows it. */
+/** What holds an entry of a page: the section, the dialog or the page it stands in. */
+const HOLDERS = "section, [role=dialog], main";
+
+/** The control that took the focus last, and what holds it. A control that leaves the page lets go of the focus, and this still knows it. */
 let lastFocused: EventTarget | null = null;
-document.addEventListener("focusin", (event) => { lastFocused = event.target; });
+let lastHolder: HTMLElement | null = null;
+document.addEventListener("focusin", (event) => {
+  lastFocused = event.target;
+  lastHolder = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>(HOLDERS) : null;
+});
+
+/** Gives the focus to what held an entry that left the page, so the keyboard and a screen reader go on from there. */
+const focusHolder = (holder: HTMLElement | null): void => {
+  if (!holder?.isConnected) return;
+  if (!holder.hasAttribute("tabindex")) holder.tabIndex = -1;
+  holder.focus({ preventScroll: true });
+};
+
+const nothingFocused = (): boolean => document.activeElement === null || document.activeElement === document.body;
+
+// A button that takes its own entry off the page, such as Dismiss or Remove, takes the focus with it.
+new MutationObserver(() => {
+  if (!(lastFocused instanceof HTMLElement) || lastFocused.isConnected || !nothingFocused()) return;
+  const holder = lastHolder;
+  lastHolder = null;
+  if (holder?.isConnected !== true) return;
+  // After a surface that closed with it has given the focus back to its own button.
+  window.setTimeout(() => { if (nothingFocused()) focusHolder(holder); });
+}).observe(document, { childList: true, subtree: true });
 
 /** What has the focus now, or had it until the render that opened the surface took it off the page. */
 const focused = (): HTMLElement | null => {
@@ -16,16 +42,6 @@ const openerNow = (): HTMLElement | null => {
   const from = focused();
   const button = from?.closest("[role=menu]")?.getAttribute("aria-labelledby");
   return (button == null ? null : document.getElementById(button)) ?? from;
-};
-
-/** What holds an entry of a page: the section, the dialog or the page it stands in. */
-const HOLDERS = "section, [role=dialog], main";
-
-/** Gives the focus to what held an entry that left the page, so the keyboard and a screen reader go on from there. */
-const focusHolder = (holder: HTMLElement | null): void => {
-  if (!holder?.isConnected) return;
-  if (!holder.hasAttribute("tabindex")) holder.tabIndex = -1;
-  holder.focus({ preventScroll: true });
 };
 
 /**
@@ -52,7 +68,7 @@ export const useReturnFocus = (opened: boolean, fallback?: () => HTMLElement | n
       // After the closing render, once the closed surface has let go of the focus.
       returning.current = window.setTimeout(() => {
         const now = document.activeElement;
-        if (now !== null && now !== document.body && now !== atClose) return;
+        if (!nothingFocused() && now !== atClose) return;
         const back = opener.isConnected ? opener : (instead.current?.() ?? null);
         if (back === null) focusHolder(holder);
         else back.focus({ preventScroll: true });
@@ -69,29 +85,4 @@ export const useOpenerFocus = (opened: boolean): RefObject<HTMLButtonElement | n
   const button = useRef<HTMLButtonElement>(null);
   useReturnFocus(opened, () => button.current);
   return button;
-};
-
-/**
- * For a question whose yes takes away the entry that asked it, its button and the question with it:
- * what to call on that yes. The section that held the entry then gets the focus, unless the person
- * has moved it on.
- */
-export const useFocusAfterRemoval = (opened: boolean): (() => void) => {
-  const agreed = useRef(false);
-  const holding = useRef<HTMLElement | null>(null);
-  useLayoutEffect(() => {
-    if (opened) holding.current = openerNow()?.closest<HTMLElement>(HOLDERS) ?? null;
-  }, [opened]);
-  useLayoutEffect(
-    () => () => {
-      if (!agreed.current) return;
-      const holder = holding.current;
-      // After the render that takes the entry away.
-      window.setTimeout(() => {
-        if (document.activeElement === null || document.activeElement === document.body) focusHolder(holder);
-      });
-    },
-    [],
-  );
-  return () => { agreed.current = true; };
 };
