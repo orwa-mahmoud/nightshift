@@ -70,6 +70,7 @@ export const useFloorPlayback = ({ span, times, stops, live, isActing }: Playabl
   };
   const toggleFollowing = () => {
     if (following) setCursor(at);
+    else setPlaying(false);
     setFollowed(!following);
   };
   const seek = useCallback((time: number) => {
