@@ -443,11 +443,15 @@ fn asked(site: &Site, item: &str) -> Vec<(std::path::PathBuf, String)> {
 #[must_use]
 pub fn answered(site: &Site, item: &str) -> Option<(String, String)> {
     let (file, text) = asked(site, item).pop()?;
-    let status = record::get(&text, "status");
-    if matches!(State::of(&status), State::Open | State::Ignored) {
+    // An answer written into the words of the question counts, as everywhere else.
+    let state = decision::standing(&text);
+    if matches!(state, State::Open | State::Ignored) {
         return None;
     }
-    let said = decision::said_in(&text);
+    let status = state.word().to_owned();
+    let said = Some(decision::said_in(&text))
+        .filter(|said| !said.is_empty())
+        .unwrap_or_else(|| decision::answered_in(&text).1);
     let id = decision::file_id(&file.file_name()?.to_string_lossy()).unwrap_or_default();
     Some((
         id,
@@ -531,7 +535,7 @@ pub fn chose(site: &Site, item: &str, taken: usize) -> Result<(), String> {
 }
 
 fn close(site: &Site, item: &str, words: &str) -> Result<(), String> {
-    let open = |(_, text): &(_, String)| record::get(text, "status") == "open";
+    let open = |(_, text): &(_, String)| decision::standing(text).is_open();
     if !asked(site, item).iter().any(open) {
         return Ok(());
     }

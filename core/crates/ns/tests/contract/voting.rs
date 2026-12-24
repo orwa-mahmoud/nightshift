@@ -733,6 +733,41 @@ fn a_tie_reserved_to_the_person_takes_the_coordinators_recommendation_and_their_
 }
 
 #[test]
+fn an_answer_written_into_the_question_stands_over_the_default() {
+    let f = night(
+        "voting-in-words",
+        2,
+        "person after votes; votes",
+        "  - Judging: majority vote\n",
+        "1 1\n2 2\n",
+    );
+    judged(&f);
+    let recommend = [
+        "judge",
+        "--candidate",
+        "1",
+        "--recommend",
+        "--why",
+        "Smaller.",
+    ];
+    let (out, code) = competition(&f, &recommend);
+    assert_eq!(code, 0, "{out}");
+    let (file, text) = decisions(&f).remove(0);
+    std::fs::write(
+        &file,
+        format!("{text}\n· answered by Sam: take candidate 2\n"),
+    )
+    .expect("the answer is written");
+    let by = "the default, no choice from the person";
+    let default = ["judge", "--candidate", "1", "--by", by, "--why", "x"];
+    let (out, code) = competition(&f, &default);
+    assert!(
+        code == 2 && out.contains("the person answered (approved, take candidate 2)"),
+        "{out}"
+    );
+}
+
+#[test]
 fn judges_of_an_older_plan_recommend_and_the_coordinator_decides() {
     let f = night("voting-older", 2, "votes; votes", "", "1 2\n2 2\n");
     let shown = judged(&f);
