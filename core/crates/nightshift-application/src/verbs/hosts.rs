@@ -80,6 +80,13 @@ fn marked_default(is_default: bool) -> &'static str {
     }
 }
 
+/// The full name behind a model's short id, as its line ends with it; empty when the host gave none.
+fn full_name(model: &Value) -> String {
+    model["fullName"]
+        .as_str()
+        .map_or_default(|name| format!(" full-name {name}"))
+}
+
 /// Adds the plugin's line: its state, and its version when it has one.
 fn push_plugin(out: &mut String, plugin: &Value) {
     let state = plugin["state"].as_str().unwrap_or_default();
@@ -95,9 +102,10 @@ fn push_models(out: &mut String, models: &[Value], installed: bool) {
     for model in models {
         put!(
             out,
-            "model {}{}\n",
+            "model {}{}{}\n",
             model["id"].as_str().unwrap_or_default(),
-            marked_default(model["default"] == json!(true))
+            marked_default(model["default"] == json!(true)),
+            full_name(model)
         );
     }
     if models.is_empty() {

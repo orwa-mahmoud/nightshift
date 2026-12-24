@@ -2,6 +2,7 @@ import type { AgentInfo, Seat } from "@contracts/agents";
 import { EFFORT_SUPPORT, seatOf, seatText } from "@contracts/agents";
 import { useCallback, useEffect, useRef } from "react";
 import { requiredTextArgument } from "../catalog/arguments";
+import { modelNamed } from "./model-named";
 import { nearestOffered, type Offered, offeredOf, seatOffered } from "./offered-models";
 import { connectionOf, useAgents } from "./use-agents";
 import { effortsOf, type EffortUse, takesEffort } from "./use-efforts";
@@ -44,7 +45,7 @@ export const askedSeat = (agents: readonly AgentInfo[], seat: Seat, use: EffortU
   const offered: Offered = { [seat.host]: { models, takesEffort: support === EFFORT_SUPPORT.native } };
   const found = seatOffered(offered, seat);
   if (found !== null) return { seat: { ...found, ...(seat.connection === undefined ? {} : { connection: seat.connection }) }, note: null };
-  const isListed = models.some((model) => model.id === seat.model) || (offeredOf(offered)[seat.host] ?? []).some((each) => each.model === seat.model);
+  const isListed = modelNamed(models, seat.model) !== undefined || (offeredOf(offered)[seat.host] ?? []).some((each) => each.model === seat.model);
   const nearest = JSON.stringify(nearestOffered(offered, seat));
   if (seat.effort !== undefined && (isListed || !takesEffort(effortsOf(agents, seat, use), seat.effort))) {
     throw new Error(`${seat.host} does not run ${seat.model ?? "its default model"} at the effort ${seat.effort}; it offers ${nearest}`);

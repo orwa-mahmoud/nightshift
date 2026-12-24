@@ -50,7 +50,7 @@ describe("the person's choices about models", () => {
   });
 
   it("flags a chosen model that is turned off or that the agent no longer lists, and no other", () => {
-    const claude = agentOf("claude", [], { listsModels: true, connections: [connectionOf("sign-in", { models: [modelOf("opus"), modelOf("mine", { origin: "configured" })] }), connectionOf("work", { models: [modelOf("opus")] })] });
+    const claude = agentOf("claude", [], { listsModels: true, connections: [connectionOf("sign-in", { models: [modelOf("opus", { fullName: "claude-opus-9" }), modelOf("mine", { origin: "configured" })] }), connectionOf("work", { models: [modelOf("opus")] })] });
     const set = preferences({ connections: { [KEY]: { order: [], hidden: ["opus"], disabled: [] }, "claude/work": { order: [], hidden: [], disabled: ["opus"] } } });
     // Hidden is no flag: the model keeps working where it is chosen.
     expect(flagOf([claude], set, { host: "claude", model: "opus" })).toBeNull();
@@ -58,6 +58,8 @@ describe("the person's choices about models", () => {
     expect(flagOf([claude], set, { host: "claude", connection: "work", model: "opus" })).toBe(CHOSEN_FLAGS.disabled);
     expect(flagOf([claude], set, { host: "claude", model: "mine" })).toBe(CHOSEN_FLAGS.unreported);
     expect(flagOf([claude], set, { host: "claude", model: "retired" })).toBe(CHOSEN_FLAGS.unreported);
+    // A model listed by a short name is in good standing by its full name too.
+    expect(flagOf([claude], set, { host: "claude", model: "claude-opus-9" })).toBeNull();
     expect(flagOf([claude], set, { host: "claude" })).toBeNull();
     expect(flagOf([claude], set, { host: "codex", model: "gpt" })).toBeNull();
     // An agent that lists no models cannot say one is gone.

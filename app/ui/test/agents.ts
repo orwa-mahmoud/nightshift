@@ -3,6 +3,7 @@ import type { AgentConnection, AgentInfo, AgentModel, AgentPlugin, AgentsOvervie
 /** A model as an agent lists it, with nothing said about it. */
 export const modelOf = (id: string, overrides: Partial<AgentModel> = {}): AgentModel => ({
   id,
+  fullName: null,
   alias: null,
   label: null,
   contextWindow: null,
