@@ -796,19 +796,20 @@ mod sys {
         })
     }
 
-    /// What `kill <args>` answers, in a language that does not change: the program, or the shell's
-    /// own where it is not installed.
-    fn kill(args: &[&str]) -> std::io::Result<std::process::Output> {
-        let run = |mut cmd: Command| cmd.env("LC_ALL", "C").stdin(Stdio::null()).output();
-        let mut program = Command::new("kill");
-        program.args(args);
-        run(program).or_else(|_| {
-            let mut shell = Command::new("sh");
-            // Not every shell's own takes the mark that ends the options.
-            let args = args.iter().filter(|arg| **arg != "--");
-            shell.args(["-c", "kill \"$@\"", "sh"]).args(args);
-            run(shell)
-        })
+    /// What `kill <args>` answers, run as `kill`; its language is fixed, since the answer is read.
+    fn answered(mut kill: Command, args: &[&str]) -> std::io::Result<std::process::Output> {
+        kill.args(args)
+            .env("LC_ALL", "C")
+            .stdin(Stdio::null())
+            .output()
+    }
+
+    /// The `kill` of the shell itself. The program of that name is not installed everywhere, and
+    /// BusyBox's refuses the `--` that others need before a process group.
+    fn shell_kill() -> Command {
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "kill \"$@\"", "sh"]);
+        cmd
     }
 
     /// The state of a process as one letter, with what else `ps` adds to it.
@@ -819,7 +820,10 @@ mod sys {
     }
 
     pub fn alive(pid: &str) -> Alive {
-        let Ok(out) = kill(&["-0", pid]) else {
+        let asks = ["-0", pid];
+        let asked =
+            answered(Command::new("kill"), &asks).or_else(|_| answered(shell_kill(), &asks));
+        let Ok(out) = asked else {
             return Alive::Unknown;
         };
         if out.status.success() {
@@ -1059,7 +1063,7 @@ mod sys {
             "-ax", "-o", "pid=", "-o", "ppid=", "-o", "time=", "-o", "rss=", "-o", "etime=", "-o",
             "comm=",
         ]);
-        let Some(out) = quiet(cmd) else {
+        let Some(out) = quiet(cmd).filter(|out| out.status.success()) else {
             return Some(proc_files::ids()?.into_iter().filter_map(row).collect());
         };
         let text = String::from_utf8_lossy(&out.stdout).into_owned();
@@ -1086,7 +1090,7 @@ mod sys {
     pub fn commands() -> Option<Vec<(u32, String)>> {
         let mut cmd = Command::new("ps");
         cmd.args(["-axww", "-o", "pid=", "-o", "command="]);
-        let Some(out) = quiet(cmd) else {
+        let Some(out) = quiet(cmd).filter(|out| out.status.success()) else {
             let told = |pid: u32| Some((pid, proc_files::command_line(&pid.to_string())?));
             return Some(proc_files::ids()?.into_iter().filter_map(told).collect());
         };
@@ -1109,16 +1113,16 @@ mod sys {
     }
 
     fn sent(args: &[&str]) -> bool {
-        kill(args).is_ok_and(|out| out.status.success())
+        answered(shell_kill(), args).is_ok_and(|out| out.status.success())
     }
 
     pub fn signal(pid: u32, how: Signal) -> bool {
-        sent(&[sig(how), "--", &pid.to_string()])
+        sent(&[sig(how), &pid.to_string()])
     }
 
     pub fn end_group(pid: u32, how: Signal) -> bool {
         let id = pid.to_string();
-        sent(&[sig(how), "--", &format!("-{id}")]) || sent(&[sig(how), "--", &id])
+        sent(&[sig(how), &format!("-{id}")]) || sent(&[sig(how), &id])
     }
 
     pub fn finished(pid: &str) -> bool {
