@@ -6,6 +6,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::punch::item_label;
+
 /// The line that opens an item's criteria, after its bullet.
 static OPENS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)^[-*]\s+\**done (?:when|criteria)\**\s*:\**\s*$").expect("compiles")
@@ -61,10 +63,9 @@ pub fn body_of<'a>(punch: &'a str, label: &str) -> Vec<&'a str> {
         .lines()
         .map(|l| l.strip_suffix('\r').unwrap_or(l))
         .collect();
-    let bold = format!("**{label}**");
     let Some(at) = lines
         .iter()
-        .position(|l| ITEM_LINE.is_match(l) && (l.contains(&bold) || l[6..].starts_with(label)))
+        .position(|l| ITEM_LINE.is_match(l) && item_label(l) == label)
     else {
         return Vec::new();
     };
@@ -98,6 +99,13 @@ mod tests {
                 "The old file still opens."
             ]
         );
+    }
+
+    #[test]
+    fn an_item_explained_after_a_dash_has_its_criteria() {
+        let list = "- [ ] **3. Login — fix the redirect.** <!-- id: cc33 -->\n  - Done when:\n    1. The page opens.\n";
+        let label = item_label(list.lines().next().expect("an item"));
+        assert_eq!(of_label(list, &label), ["The page opens."]);
     }
 
     #[test]

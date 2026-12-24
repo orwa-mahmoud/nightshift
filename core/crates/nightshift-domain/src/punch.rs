@@ -181,6 +181,15 @@ fn cut_before(line: &str, follows: impl Fn(&str) -> bool) -> &str {
     line
 }
 
+/// Where the bold `text` is in ends: at the first `**` that is no part of a name in code.
+fn bold_end(text: &str) -> Option<usize> {
+    let ends_words = |at: &usize| text[..*at].matches('`').count().is_multiple_of(2);
+    text.match_indices("**")
+        .map(|(at, _)| at)
+        .find(ends_words)
+        .or_else(|| text.find("**"))
+}
+
 /// An item's label: its number and title, without checkbox, emphasis, id or the explanation after
 /// a dash.
 #[must_use]
@@ -206,7 +215,7 @@ pub fn item_label(line: &str) -> String {
             .is_some_and(|t| t.starts_with(is_space))
     })
     .to_owned();
-    if let Some(at) = rest.find("**") {
+    if let Some(at) = bold_end(&rest) {
         rest.truncate(at);
     }
     let rest = rest.trim_end_matches(is_space);
@@ -492,7 +501,7 @@ pub fn item_title_for(text: &str, id: &str) -> Option<String> {
         let head = &line[..start];
         let rest = &head[after_spaces(head, 5)..];
         let rest = match rest.strip_prefix("**") {
-            Some(bold) => bold.find("**").map_or(bold, |end| &bold[..end]),
+            Some(bold) => bold_end(bold).map_or(bold, |end| &bold[..end]),
             None => rest,
         };
         return Some(rest.trim_end_matches(is_space).to_owned());
@@ -1002,6 +1011,10 @@ mod tests {
             "3 — Ship it"
         );
         assert_eq!(item_label("- [-] P03 - Trim the log - later"), "P03");
+        assert_eq!(
+            item_label("- [ ] **4. Pass `**kwargs` on.** Later."),
+            "4. Pass `**kwargs` on."
+        );
         assert_eq!(item_id("- [ ] x <!--  id:  k7q2  -->  \r"), "k7q2");
         assert_eq!(item_id("- [ ] x <!-- id: K7 -->"), "");
     }
