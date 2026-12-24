@@ -43,11 +43,6 @@ the summarized ones delivered, with time and tokens by shift and by model. A shi
 items, receipts, decisions, messages, log and timeline, [what it uses of the
 computer](#what-a-shift-uses-of-the-computer), and **Stop the shift**.
 
-The **More actions** button at the top of a page holds what you can do on that page, or on the tab of a
-project you are on: **Plans** starts a conversation that plans work or runs a plan, **Shifts** one that
-reviews a shift. The filter button beside the search narrows the list, and carries a dot while it does. Tick
-cards in a list, and the buttons for the ones you chose appear above it.
-
 **History** in the main menu adds up working time and tokens across every project, by project, by model and,
 once two people have started shifts, by teammate. The period, project, teammate and model behind the filter
 button narrow all of it together.
@@ -64,6 +59,11 @@ the folder, counts what is in it, points out the worktrees whose work is saved n
 type the project's name. A shift at work is stopped first. The project's own files, its Git branches and any
 other folder with records of the project stay. An agent can read what would go; only your own click deletes
 it. The command is [`ns purge-workspace`](commands.md#terminal-controls).
+
+The **More actions** button at the top of a page holds what you can do on that page, or on the tab of a
+project you are on: **Plans** starts a conversation that plans work or runs a plan, **Shifts** one that
+reviews a shift. The filter button beside the search narrows the list, and carries a dot while it does. Tick
+cards in a list, and the buttons for the ones you chose appear above it.
 
 **Your name** is in **Settings**, under **The app**: the name on every decision you answer, receipt you
 review, plan you record and shift you start. While it is empty, Git's name is used and shown there. Name your
