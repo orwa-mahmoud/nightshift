@@ -48,7 +48,7 @@ What a filed shift leaves open goes to the project first, each record once:
 | --- | --- | --- |
 | A decision you have not answered | `.nightshift/inbox/decisions/` | `ns decide`, the plan room or the app |
 | A finding with no disposition | `.nightshift/inbox/snag-log.md` | `ns snag` |
-| An unfinished item, when you file a paused shift for good | a draft of its own in `.nightshift/staging/drafts/` | `ns draft plan <id> --plan "<name>"` |
+| An unfinished item, when you file a paused shift for good and do not close it | a draft of its own in `.nightshift/staging/drafts/` | `ns draft plan <id> --plan "<name>"` |
 
 Each copy names the shift and the item it came from, and a reference with how it stood stays in the filed
 shift. A draft keeps every line of its item, what it waited for, and links to its receipt and evidence.
@@ -65,8 +65,13 @@ When you are done with it although its work is not, file it for good:
 ns archive-receipts --shift <name> --carry-forward
 ```
 
-Unfinished items stay unfinished in the archive and become drafts in the project. Archive asks before it does
-this for you. While an agent, a subagent or the watchman works on the shift, nothing is filed.
+Unfinished items stay unfinished in the archive and become drafts in the project. Close one that needs no
+draft with `--close <item>=already-done` or `--close <item>=not-needed`, once for each item: its box stays as
+it was, and a line under it in the filed list says how it was closed and when.
+
+The app and Archive ask first. The app names each unfinished item, to move to Drafts or close as **Already
+done** or **Not needed**, and each open decision, to keep open in the project or answer right there. Nothing
+moves until each has a choice. While an agent, a subagent or the watchman works on the shift, nothing is filed.
 
 ## File a shift that still works
 

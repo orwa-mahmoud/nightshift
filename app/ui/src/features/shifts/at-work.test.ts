@@ -7,7 +7,7 @@ import { atWork, byRole } from "./at-work";
 import { glanceOf } from "./floor/glance";
 import { floorAt } from "./floor/replay";
 
-const ITEMS: readonly ShiftItem[] = ["aa11", "bb22"].map((id, index) => ({ number: index + 1, id, title: id, state: ITEM_STATES.open, receiptId: null, criteria: [], builder: null }));
+const ITEMS: readonly ShiftItem[] = ["aa11", "bb22"].map((id, index) => ({ number: index + 1, id, title: id, state: ITEM_STATES.open, closing: null, receiptId: null, criteria: [], builder: null }));
 
 let minute = 0;
 const moment = (kind: TimelineKind, itemId: string | null = null, role: TimelineEvent["role"] = null, number: number | null = null): TimelineEvent => {

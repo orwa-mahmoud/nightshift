@@ -238,7 +238,8 @@ fn is_item(line: &str) -> bool {
 
 /// Whether the item with `label` and `id` is the one `want` names: by its whole label, its id or
 /// its number.
-fn names(label: &str, id: &str, want: &str) -> bool {
+#[must_use]
+pub fn names(label: &str, id: &str, want: &str) -> bool {
     label == want || id == want || item_number(label) == want
 }
 

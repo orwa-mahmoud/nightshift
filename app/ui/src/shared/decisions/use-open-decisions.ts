@@ -29,9 +29,10 @@ export const useShiftNotices = (projectId: string, { id, archive }: Pick<ShiftDe
 /**
  * Every decision of one project that is a question, never a notice, open or answered, each with the
  * project it belongs to. A shift names decisions answered since, and each still opens its own record.
+ * They are read only while they are `wanted`.
  */
-export const useProjectQuestions = (projectId: string): readonly ProjectDecision[] => {
+export const useProjectQuestions = (projectId: string, wanted = true): readonly ProjectDecision[] => {
   const name = useProjectNames().get(projectId) ?? "";
-  const decisions = useQuery(decisionsQuery(projectId));
+  const decisions = useQuery({ ...decisionsQuery(projectId), enabled: wanted });
   return useMemo(() => (decisions.data?.decisions ?? []).filter((decision) => !decision.notice).map((decision) => ({ ...decision, projectId, projectName: name })), [decisions.data, projectId, name]);
 };

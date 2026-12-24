@@ -193,10 +193,16 @@ impl Shift {
         }
     }
 
-    /// Items in `state`.
+    /// Items in `state`, without those closed without being worked.
     #[must_use]
     pub fn count(&self, state: ItemState) -> usize {
-        self.items.iter().filter(|i| i.state == state).count()
+        self.items.iter().filter(|i| i.stands(state)).count()
+    }
+
+    /// Items closed without being worked.
+    #[must_use]
+    pub fn closed(&self) -> usize {
+        self.items.iter().filter(|i| i.closing.is_some()).count()
     }
 
     /// How it stands, as a person reads it, where its markers alone say less: a shift nobody ended
@@ -213,9 +219,9 @@ impl Shift {
         }
     }
 
-    /// Whether every item it has is ticked.
+    /// Whether every item it has is ticked or closed.
     fn is_ticked_off(&self) -> bool {
-        records::unfinished(self.items.iter().map(|i| i.state)) == Some(false)
+        records::work_left(&self.items) == Some(false)
     }
 
     /// A live shift that never started and holds no item, with nothing to show.
@@ -232,7 +238,7 @@ impl Shift {
     pub fn open_item_id(&self) -> Option<&str> {
         self.items
             .iter()
-            .find(|i| i.state == ItemState::Open)
+            .find(|i| i.stands(ItemState::Open))
             .map(|i| i.id.as_str())
     }
 }
@@ -417,11 +423,7 @@ fn load(
         ended: present(&at("ended")?)?,
         armed: present(&at("armed")?)?,
     };
-    let state = records::shift_state(
-        markers,
-        who.archive.is_some(),
-        records::unfinished(items.iter().map(|i| i.state)),
-    );
+    let state = records::shift_state(markers, who.archive.is_some(), records::work_left(&items));
     let shift_name = records::agent_name_parts(&who.live_name)
         .map_or_else(|| who.live_name.clone(), |(s, _, _)| s);
     let sessions: Vec<&str> = session_texts.iter().map(String::as_str).collect();

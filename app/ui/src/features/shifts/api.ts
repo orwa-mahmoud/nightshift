@@ -1,6 +1,6 @@
 import type { ComputerUse } from "@contracts/computer-use";
 import { COMPUTER_USE_PATH } from "@contracts/computer-use";
-import type { ExtendRequest, ResumeRequest, RuleChangeRequest, ShiftActionReceipt, ShiftDiffResponse, ShiftsResponse, WaitingChangeAnswer } from "@contracts/shifts";
+import type { ArchiveRequest, ExtendRequest, ResumeRequest, RuleChangeRequest, ShiftActionReceipt, ShiftDiffResponse, ShiftsResponse, WaitingChangeAnswer } from "@contracts/shifts";
 import { SHIFT_PATHS } from "@contracts/shifts";
 import type { TimelineResponse } from "@contracts/timeline";
 import { TIMELINE_PATH } from "@contracts/timeline";
@@ -46,8 +46,8 @@ export const stopShift = (projectId: string, shiftId: string, reason: string | n
 export const resumeShift = (projectId: string, shiftId: string, request: ResumeRequest) =>
   sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.resume, { projectId, shiftId }), "POST", request);
 
-/** Files a paused shift for good, what it leaves open carried to the project first. */
-export const fileShift = (projectId: string, shiftId: string) => sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.file, { projectId, shiftId }), "POST", {});
+/** Files a finished or paused shift for good, with what was chosen about the work it leaves open. */
+export const fileShift = (projectId: string, shiftId: string, request: ArchiveRequest) => sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.file, { projectId, shiftId }), "POST", request);
 
 export const messageShift = (projectId: string, shiftId: string, text: string) =>
   sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.message, { projectId, shiftId }), "POST", { text });

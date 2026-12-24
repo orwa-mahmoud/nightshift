@@ -66,11 +66,12 @@ computer too when you work on more than one: your records then read `Ada (laptop
 still count one person. Both are yours for every project and are never written in one. The command is
 `ns person`.
 
-**Archive**, on a finished or paused shift's page, card or table row, moves it whole to the Archive. Its
-unfinished items become drafts, and its open decisions and findings go to the project's own lists; the
-dialog counts each before anything moves. Choose several shifts in **Shifts**, or use **Archive all
+**Archive**, on a finished or paused shift's page, card or table row, moves it whole to the Archive. The
+window names each unfinished item and open decision, and nothing moves until each has a choice. An item moves
+to Drafts, or is closed as **Already done** or **Not needed**, which its shift then shows. A decision stays
+open in the project, or you answer it right there. Open findings go to the project's findings. Choose several shifts in **Shifts**, or use **Archive all
 finished**. A shift at work shows the button disabled until it is stopped. The command is
-`ns archive-receipts --carry-forward`.
+`ns archive-receipts --carry-forward`, with `--close <item>=already-done` or `=not-needed`.
 
 When an agent asks for a longer shift or another rule, its page shows the change with **Accept** and
 **Decline**. Nothing changes until you accept. [Which messages count](shift-lifecycle.md#which-messages-count)

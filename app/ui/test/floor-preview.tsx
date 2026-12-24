@@ -38,7 +38,7 @@ const records = moved(timeline.records).map((record) =>
 
 const shift = {
   id: TOLD_TIMELINE.shiftId, place: "active", archive: null, filedOn: null, role: "coordinator", number: null, parentId: null, itemId: null, state: live === null ? SHIFT_STATES.ended : SHIFT_STATES.armed, title: "Choose a layout",
-  open: 3, ticked: 0, stopped: 0, openItemId: null, tokens: { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, reasoning: 0 }, models: [{ host: "claude", model: "claude-opus-5-5" }], time: { workingSeconds: 0, pausedSeconds: 0 },
+  open: 3, ticked: 0, stopped: 0, closed: 0, openItemId: null, tokens: { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, reasoning: 0 }, models: [{ host: "claude", model: "claude-opus-5-5" }], time: { workingSeconds: 0, pausedSeconds: 0 },
   items: TOLD_ITEMS, receipts: [], evidence: [], snags: null, messages: null, shiftLog: null, agents: [], checks: [], checking: null, review: { findings: [], first: [], recordedOrder: false }, reviews: [], competitions: [], waitingChanges: [],
 };
 const answers: readonly (readonly [string, unknown])[] = [

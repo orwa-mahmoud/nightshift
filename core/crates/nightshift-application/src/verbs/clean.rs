@@ -149,7 +149,7 @@ fn standing(run: &Shift) -> Standing {
     if run.archive.is_some() {
         return Standing::Filed;
     }
-    let left = nightshift_domain::shift_records::unfinished(run.items.iter().map(|i| i.state));
+    let left = nightshift_domain::shift_records::work_left(&run.items);
     match run.state {
         ShiftState::Armed => Standing::Working,
         ShiftState::Stopped => Standing::Resumable,

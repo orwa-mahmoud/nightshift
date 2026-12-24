@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::bytes::size;
+use nightshift_domain::item_closing::Closing;
 use nightshift_infra::archive_files as files;
 use nightshift_infra::archive_journal;
 use nightshift_infra::carry_forward::{asked_in, Shift, Unfiled};
@@ -16,7 +17,7 @@ use nightshift_infra::shift_folder::{self, Filing};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::{is_plain_file, is_plain_folder};
 use nightshift_infra::{
-    decision_pages, drafts, older_records, plans, receipts_index, retention, trail,
+    decision_pages, drafts, older_records, plans, punch_file, receipts_index, retention, trail,
 };
 
 use super::archive_receipts::{release_agents, release_shift_worktree, VERB};
@@ -70,6 +71,8 @@ pub(super) struct Whole<'a> {
     pub date: &'a str,
     /// The shift is in the archive already, and this is what it left behind.
     pub leftover: bool,
+    /// The open items to close instead of carrying them, each by its id or its label.
+    pub close: &'a [(String, Closing)],
 }
 
 impl Whole<'_> {
@@ -278,6 +281,10 @@ impl Whole<'_> {
             .site
             .path("receipts")
             .map_or_default(|dir| shift_folder::settle_receipts(&dir));
+        left.extend(self.close_items());
+        if !left.is_empty() {
+            return left;
+        }
         left.extend(self.carry(&self.live).0);
         if !left.is_empty() {
             return left;
@@ -291,6 +298,26 @@ impl Whole<'_> {
                 self.run,
                 self.filed.display()
             );
+        }
+        left
+    }
+
+    /// Close the items its owner said are done already or not needed, so no draft is made of them: what
+    /// could not be closed. Items an earlier attempt closed stay as they are.
+    fn close_items(&self) -> Vec<Unfiled> {
+        let Some(list) = self.site.path("punch-list").filter(|l| is_plain_file(l)) else {
+            return Vec::new();
+        };
+        let mut left = Vec::new();
+        for (item, closing) in self.close {
+            match punch_file::close_item(&list, item, *closing, self.date) {
+                Ok(Some(label)) => {
+                    let label = label.trim_end_matches('.');
+                    println!("{VERB}: closed item {label} as {}", closing.words());
+                }
+                Ok(None) => {}
+                Err(why) => left.push(Unfiled::new(format!("item {item}"), why)),
+            }
         }
         left
     }
