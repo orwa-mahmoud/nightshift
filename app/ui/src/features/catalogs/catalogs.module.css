@@ -51,13 +51,6 @@
   background-color: var(--mantine-primary-color-light);
 }
 
-.toolbar {
-  padding: var(--mantine-spacing-sm);
-  border: 1px solid var(--mantine-color-default-border);
-  border-radius: var(--mantine-radius-lg);
-  background: var(--surface-solid);
-}
-
 /* Entries as cards that fill the width they have. */
 .grid {
   display: grid;

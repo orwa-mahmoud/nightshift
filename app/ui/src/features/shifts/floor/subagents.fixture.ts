@@ -49,9 +49,6 @@ const seat = (from: string, to: string | null, itemId: string, subagent: boolean
 const ITEMS = SUBAGENT_ITEMS.map((item) => item.id);
 const helper = { role: "builder" } as const;
 
-/** When the subagent on item 1 has finished it, and item 1 is done. */
-export const FINISHED_AT = at("09:20:30");
-
 export const SUBAGENT_TIMELINE: TimelineResponse = {
   projectId: "p1",
   shiftId: "2026-12-18~notes",

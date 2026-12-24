@@ -5,7 +5,7 @@ import { requiredTextArgument } from "../catalog/arguments";
 import { modelNamed } from "./model-named";
 import { nearestOffered, type Offered, offeredOf, seatOffered } from "./offered-models";
 import { connectionOf, useAgents } from "./use-agents";
-import { effortsOf, type EffortUse, takesEffort } from "./use-efforts";
+import { effortsOf, type EffortUse, takesEffort } from "./efforts";
 
 /** An action's seat argument: an agent, then the model and the effort if any. A word out of place is refused, never passed over. */
 export const seatArgument = (args: Readonly<Record<string, unknown>>, name: string): Seat => {

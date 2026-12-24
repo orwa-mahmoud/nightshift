@@ -7,7 +7,7 @@ import { seatOf } from "@contracts/agents";
 import { useClearButton } from "../ui/use-clear-button";
 import { ModelFlag } from "./ModelFlag";
 import { AGENTS_PAGE_PATHS } from "./paths";
-import { EFFORT_GAPS, type EffortGap } from "./use-efforts";
+import { EFFORT_GAPS, type EffortGap } from "./efforts";
 import { AGENT_FLAGS, MODEL_GAPS, type ModelGap, type SeatOffer, type SeatParts, seatOfParts } from "./use-seat-offer";
 
 type SeatFieldProps = Readonly<{

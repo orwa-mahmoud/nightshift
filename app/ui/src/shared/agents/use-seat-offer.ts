@@ -7,7 +7,7 @@ import { type Choice, withSaved } from "../ui/choices";
 import { pickable } from "./model-choices";
 import { spokenId } from "./model-families";
 import { connectionOf, isSetUp, modelChoiceLabel, useAgentChoices, useAgents, useAgentTitle } from "./use-agents";
-import { type EffortGap, type EffortUse, effortsOf, takesEffort } from "./use-efforts";
+import { type EffortGap, type EffortUse, effortsOf, takesEffort } from "./efforts";
 
 /** A seat as three fields hold it: the agent as `host` or `host/connection`, its model and its effort. An empty one is not chosen. */
 export interface SeatParts {

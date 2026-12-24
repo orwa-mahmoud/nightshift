@@ -1,7 +1,7 @@
 import type { AgentInfo, Seat } from "@contracts/agents";
-import { EFFORT_SUPPORT, seatOf } from "@contracts/agents";
+import { EFFORT_SUPPORT } from "@contracts/agents";
 import { modelNamed } from "./model-named";
-import { connectionOf, useAgents } from "./use-agents";
+import { connectionOf } from "./use-agents";
 
 /** What an effort is for: a conversation, or the work of a shift. */
 export type EffortUse = "chat" | "shift";
@@ -42,10 +42,3 @@ export const effortsOf = (agents: readonly AgentInfo[], seat: Seat | null, use: 
 
 /** Whether a seat of this offer can be given `effort`: one its model takes, or any while nothing lists which it does. */
 export const takesEffort = ({ efforts, gap }: EffortOffer, effort: string): boolean => gap === EFFORT_GAPS.unlisted || efforts.includes(effort);
-
-/** The efforts a picked seat's model takes, and whether it can be given one at all, in a conversation or in a shift. */
-export const useEfforts = (choice: string | null, use: EffortUse = "chat"): { efforts: string[]; applies: boolean } => {
-  const { agents } = useAgents();
-  const { efforts, gap } = effortsOf(agents, choice === null ? null : seatOf(choice), use);
-  return { efforts, applies: gap === null || gap === EFFORT_GAPS.unlisted };
-};
