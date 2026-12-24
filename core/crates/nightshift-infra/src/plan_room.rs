@@ -6,7 +6,7 @@ use std::fs;
 use std::io;
 
 use nightshift_domain::inbox;
-use nightshift_domain::punch::{item_lines, shift_name};
+use nightshift_domain::punch::{item_lines, items_section, shift_name};
 
 use crate::shift_page::{parking_entries, REVIEW_DISPOSITIONS};
 use crate::site::Site;
@@ -192,27 +192,13 @@ fn threads_in(dir: &std::path::Path) -> Vec<String> {
         .collect()
 }
 
-/// How many boxes are open under `## Items` in a plan.
+/// How many items of a plan are open, under `## Items` and every later heading, as the clock-out
+/// gate holds a shift for them.
 #[must_use]
 pub fn open_count(text: &str) -> usize {
-    let mut on = false;
-    let mut n = 0;
-    for line in text.lines() {
-        if line
-            .strip_prefix("## Items")
-            .is_some_and(|t| t.chars().all(char::is_whitespace))
-        {
-            on = true;
-            continue;
-        }
-        if line.starts_with("## ") {
-            on = false;
-        }
-        if on && line.starts_with("- [ ]") {
-            n += 1;
-        }
-    }
-    n
+    items_section(text)
+        .filter(|line| line.starts_with("- [ ]"))
+        .count()
 }
 
 /// Every plan waiting its turn: `(key, name, open items)`, in byte order.
@@ -311,9 +297,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn open_boxes_are_counted_under_items_only() {
-        let plan = "# P\n\n- [ ] above\n## Items\n- [ ] one\n- [x] two\n  - [ ] sub\n- [ ] three\n## Notes\n- [ ] after\n";
-        assert_eq!(open_count(plan), 2);
+    fn open_items_are_counted_from_the_items_heading_to_the_end() {
+        let plan = "# P\n\n- [ ] above\n## Items\n- [ ] one\n- [x] two\n  - [ ] sub\n- [ ] three\n## Phase 2\n- [ ] four\n";
+        assert_eq!(open_count(plan), 3);
     }
 }
 
