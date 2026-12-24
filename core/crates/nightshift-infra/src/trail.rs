@@ -154,6 +154,8 @@ pub fn moved(site: &Site, text: &str, from: &Path, to: &Path) -> String {
 struct Places {
     plans: String,
     drafts: String,
+    /// The name of the folder an archived shift keeps the drafts closed on it in.
+    filed_drafts: String,
     archive: String,
     /// The name of the file a plan's folder keeps its identity in, as a plan and as a shift.
     identity: String,
@@ -166,14 +168,17 @@ impl Places {
             p.strip_prefix(site.state().root())
                 .map_or_default(|r| r.to_string_lossy().replace('\\', "/"))
         };
+        let named = |key: &str| {
+            site.layout()
+                .relative(key, "")
+                .map_or_default(|rel| name_of(&rel).to_owned())
+        };
         Some(Self {
             plans: rel(site.path("plans")?),
             drafts: rel(site.path("drafts")?),
             archive: rel(crate::archive::root(site)?),
-            identity: site
-                .layout()
-                .relative("plan-identity", "")
-                .map_or_default(|rel| name_of(&rel).to_owned()),
+            filed_drafts: named("shift-drafts"),
+            identity: named("plan-identity"),
             indexes: [
                 rel(site.path("decision-index")?),
                 rel(site.path("drafting-table")?),
@@ -192,7 +197,7 @@ impl Places {
             Kind::List(if filed { 1 } else { 2 })
         } else if self.indexes.iter().any(|i| i == rel) || rel.ends_with("inbox/parking-lot.md") {
             Kind::Index
-        } else if folder == self.drafts {
+        } else if folder == self.drafts || filed && name_of(folder) == self.filed_drafts {
             Kind::Draft
         } else if folder.ends_with("inbox/decisions") {
             Kind::Decision

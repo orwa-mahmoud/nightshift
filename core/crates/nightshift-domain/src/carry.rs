@@ -61,6 +61,12 @@ pub fn names(field: &str, identity: &str) -> bool {
     field.split('.').next() == Some(identity)
 }
 
+/// The identity the `source` field names; `None` for an empty one.
+#[must_use]
+pub fn identity_in(field: &str) -> Option<&str> {
+    field.split('.').next().filter(|id| !id.is_empty())
+}
+
 /// The fragment that names the record `identity` in a link.
 #[must_use]
 pub fn anchor(identity: &str) -> String {
