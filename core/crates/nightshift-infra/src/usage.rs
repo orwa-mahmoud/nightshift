@@ -32,6 +32,15 @@ fn table(site: &Site) -> Option<String> {
     fs::read_to_string(dir(site)?.join(SEGMENTS)).ok()
 }
 
+/// What a usage record holds, for a change of it to start from; empty before the first one.
+///
+/// # Errors
+/// It is there and cannot be read, so a change would lose the readings it holds.
+fn held(file: &Path) -> io::Result<String> {
+    write::text_to_change(file)
+        .map_err(|e| io::Error::new(e.kind(), format!("{} cannot be read: {e}", file.display())))
+}
+
 /// Record one reading against its segment.
 ///
 /// # Errors
@@ -46,7 +55,7 @@ pub fn record(site: &Site, reading: &Reading<'_>) -> io::Result<()> {
     let dir = dir(site).ok_or_else(missing)?;
     fs::create_dir_all(&dir)?;
     let file = dir.join(SEGMENTS);
-    let now = fs::read_to_string(&file).unwrap_or_default();
+    let now = held(&file)?;
     write::replace(&file, &domain::record(&now, reading, epoch_now()))
 }
 
@@ -725,7 +734,7 @@ pub fn turn_note(site: &Site, id: &str, fields: &str, covered: &str) -> io::Resu
     if is_link(&file) {
         return Err(refused("the turn ledger"));
     }
-    let now = fs::read_to_string(&file).unwrap_or_default();
+    let now = held(&file)?;
     if usage_turns::has_turn(&now, id) {
         return write::replace(&file, &usage_turns::reread(&now, id, fields));
     }

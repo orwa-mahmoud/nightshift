@@ -214,3 +214,29 @@ fn marks_and_active(shell_site: &Fixture, native_site: &Fixture, native: &Site) 
         );
     }
 }
+
+/// Earlier readings cannot be taken again, so a table with a damaged byte is left whole.
+#[test]
+fn a_damaged_table_keeps_the_readings_it_holds() {
+    let site = Fixture::new("usage-damaged-table");
+    site.file("state-version", "4\n");
+    let native = Site::open(&site.project, Some("night".into())).expect("the site opens");
+    let reading = |id| Reading {
+        host: "codex",
+        model: "gpt-5",
+        source: "rollout",
+        id,
+        offset: "",
+        fields: "input=100,output=10",
+        carry: "",
+    };
+    usage::record(&native, &reading("a.jsonl")).expect("the first reading is kept");
+    let table = site
+        .project
+        .join(".nightshift/shifts/night/runtime/usage/segments.tsv");
+    let mut held = std::fs::read(&table).expect("the table");
+    held.extend(b"caf\xe9\n");
+    std::fs::write(&table, &held).expect("the damaged table");
+    assert!(usage::record(&native, &reading("b.jsonl")).is_err());
+    assert_eq!(std::fs::read(&table).expect("the table"), held);
+}
