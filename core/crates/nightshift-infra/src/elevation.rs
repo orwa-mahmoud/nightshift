@@ -140,7 +140,16 @@ mod tests {
             ("global-packages", "go install example.com/cmd@latest"),
             ("global-packages", "brew install shellcheck"),
             ("global-packages", "apt-get upgrade jq"),
+            (
+                "containers",
+                "docker compose -f dev.yml --profile web up -d",
+            ),
+            ("global-packages", "npm install pnpm -g"),
+            ("global-packages", "npm -g install pnpm"),
+            ("global-packages", "pnpm add --global tsx"),
             ("daemons", "systemctl start postgres"),
+            ("daemons", "systemctl --user restart web"),
+            ("daemons", "service nginx restart"),
             ("external-services", "gh auth login"),
         ];
         for (category, command) in elevated {
@@ -153,7 +162,12 @@ mod tests {
             ("containers", "docker ps"),
             ("containers", "docker logs web"),
             ("containers", "npm test"),
+            ("containers", "docker compose -f dev.yml ps"),
             ("global-packages", "brew list"),
+            ("global-packages", "npm install --save-dev vitest"),
+            ("global-packages", "npm install; git log -g"),
+            ("daemons", "systemctl --user status web"),
+            ("daemons", "service nginx status"),
             ("sudo", "psql -h localhost -c \"select 1\""),
             ("daemons", "pytest tests/"),
         ];

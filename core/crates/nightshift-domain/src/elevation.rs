@@ -25,13 +25,13 @@ pub fn shipped(category: &str) -> Option<&'static str> {
             r#"(^|[;&|(`]|[[:space:]]|'|")(/[A-Za-z0-9._-]+)*/*(sudo|d[o]as)([[:space:]]|[;&|)'"`]|$)"#
         }
         "containers" => {
-            r#"(/var/run/docker\.sock|unix://[^ \t]*docker\.sock|DOCKER_HOST=)|(^|[;&|(`]|[[:space:]]|'|")(docker-compose)[[:space:]]+(up|run|exec|start|build|down|create)|(^|[;&|(`]|[[:space:]]|'|")(docker|podman|nerdctl|colima)[[:space:]]+(run|exec|create|start|build|compose[[:space:]]+(up|run|exec|start|build|down|create))"#
+            r#"(/var/run/docker\.sock|unix://[^ \t]*docker\.sock|DOCKER_HOST=)|(^|[;&|(`]|[[:space:]]|'|")(docker-compose)([[:space:]]+-[^;&|[:space:]]+([[:space:]]+[^-;&|[:space:]][^;&|[:space:]]*)?)*[[:space:]]+(up|run|exec|start|build|down|create)|(^|[;&|(`]|[[:space:]]|'|")(docker|podman|nerdctl|colima)[[:space:]]+(run|exec|create|start|build|compose([[:space:]]+-[^;&|[:space:]]+([[:space:]]+[^-;&|[:space:]][^;&|[:space:]]*)?)*[[:space:]]+(up|run|exec|start|build|down|create))"#
         }
         "global-packages" => {
-            r#"(^|[;&|(`]|[[:space:]]|'|")(brew|apt|apt-get|dnf|yum|pacman|choco|winget|scoop)[[:space:]]+(install|upgrade|uninstall|remove|reinstall)|npm[[:space:]]+(i|install)[[:space:]]+(-g|--global)|pnpm[[:space:]]+add[[:space:]]+-g|yarn[[:space:]]+global|(^|[;&|(`]|[[:space:]]|'|")([A-Za-z0-9._/-]+/)?(pip3?|cargo|go)[[:space:]]+install|(^|[;&|(`]|[[:space:]]|'|")([A-Za-z0-9._/-]+/)?python[0-9.]*[[:space:]]+-m[[:space:]]+pip3?[[:space:]]+install"#
+            r#"(^|[;&|(`]|[[:space:]]|'|")(brew|apt|apt-get|dnf|yum|pacman|choco|winget|scoop)[[:space:]]+(install|upgrade|uninstall|remove|reinstall)|p?npm[[:space:]]+(i|install|add)([[:space:]]+[^;&|[:space:]]+)*[[:space:]]+(-g|--global)([[:space:]]|[;&|)]|$)|p?npm[[:space:]]+(-g|--global)[[:space:]]+(i|install|add)([[:space:]]|$)|yarn[[:space:]]+global|(^|[;&|(`]|[[:space:]]|'|")([A-Za-z0-9._/-]+/)?(pip3?|cargo|go)[[:space:]]+install|(^|[;&|(`]|[[:space:]]|'|")([A-Za-z0-9._/-]+/)?python[0-9.]*[[:space:]]+-m[[:space:]]+pip3?[[:space:]]+install"#
         }
         "daemons" => {
-            r#"(^|[;&|(`]|[[:space:]]|'|")(systemctl[[:space:]]+(start|stop|restart|reload|enable|disable)|service[[:space:]]+(start|stop|restart|reload|enable|disable)|launchctl[[:space:]]+(load|bootstrap|bootout|unload)|brew[[:space:]]+services[[:space:]]+(start|stop|restart)|pg_ctl[[:space:]]+(start|stop|restart)|redis-server|mongod|mysqld)([[:space:]]|$)"#
+            r#"(^|[;&|(`]|[[:space:]]|'|")(systemctl([[:space:]]+-[^;&|[:space:]]+)*[[:space:]]+(start|stop|restart|reload|enable|disable)|service[[:space:]]+[^;&|[:space:]]+[[:space:]]+(start|stop|restart|reload)|launchctl[[:space:]]+(load|bootstrap|bootout|unload)|brew[[:space:]]+services[[:space:]]+(start|stop|restart)|pg_ctl[[:space:]]+(start|stop|restart)|redis-server|mongod|mysqld)([[:space:]]|$)"#
         }
         "external-services" => {
             r#"(^|[;&|(`]|[[:space:]]|'|")(gh[[:space:]]+auth[[:space:]]+login|npm[[:space:]]+login|docker[[:space:]]+login|az[[:space:]]+login|gcloud[[:space:]]+auth[[:space:]]+login)([[:space:]]|$)|(^|[;&|(`]|[[:space:]]|'|")aws[[:space:]]+configure([[:space:]]*([;&|)]|$)|[[:space:]]+(set|get|add)([^A-Za-z0-9]|$))"#
