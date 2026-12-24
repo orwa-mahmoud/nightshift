@@ -66,6 +66,7 @@
       "plan": "In the plan",
       "draft": "In the draft"
     },
+    "moved": "Moved to the project's Decisions",
     "default": "Default:"
   },
   "emptyFound": "No decision matches what you chose.",

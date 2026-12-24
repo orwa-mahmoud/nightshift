@@ -28,6 +28,7 @@
     "ticked": "पूरा",
     "stopped": "रुका",
     "working": "चल रहा है",
+    "moved": "ड्राफ़्ट में ले जाया गया",
     "since": "{{time}} से"
   },
   "itemCount": "{{total}} में से {{ticked}} पूरे",
@@ -306,6 +307,7 @@
     "allDone": "सब पूरा",
     "noItems": "कोई आइटम नहीं",
     "toGo": "{{count}} बाकी",
+    "moved": "{{done}} पूरे, {{moved}} ड्राफ़्ट में ले जाए गए",
     "ticked": "{{total}} में से {{ticked}} पूरे",
     "rest": "रुके: {{stopped}} · खुले: {{open}}",
     "closed": "बिना काम किए बंद: {{number}}",

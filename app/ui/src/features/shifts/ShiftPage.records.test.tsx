@@ -1,5 +1,7 @@
+import type { DecisionsResponse } from "@contracts/plans";
+import { DECISION_STATES } from "@contracts/plans";
 import type { ReceiptLink, ShiftDetail } from "@contracts/shifts";
-import { CHECK_RESULTS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
+import { CARRIED_KINDS, CHECK_RESULTS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -129,8 +131,12 @@ const answer = (url: string): Response | Promise<Response> => {
   return new Response(null, { status: 204 });
 };
 
+const routerAt = (path: string) => createMemoryRouter([{ path: SHIFTS_PAGE_PATHS.shift, element: <ShiftPage /> }], { initialEntries: [path] });
+
+const renderAt = (path: string) => renderWithProviders(<RouterProvider router={routerAt(path)} />);
+
 const open = (path: string) => {
-  const router = createMemoryRouter([{ path: SHIFTS_PAGE_PATHS.shift, element: <ShiftPage /> }], { initialEntries: [path] });
+  const router = routerAt(path);
   renderWithProviders(<RouterProvider router={router} />);
   return router;
 };
@@ -364,6 +370,45 @@ describe("a shift's records, opened organised", () => {
       "href",
       "/api/projects/p1/record-files/.nightshift/archive/2026-11-28-export-notes-shift-2/shifts/export-notes/receipts/01-write-it-a1aa.md",
     );
+  });
+
+  it("says where an archived shift's open work went, and shows the answer once a moved decision has one", async () => {
+    const filedAs = "2026-11-18~export-notes";
+    const reference = { status: "open", filedOn: "2026-11-18" };
+    const archived = shiftOf("p1", filedAs, "Harbor export", {
+      carried: [
+        { ...reference, kind: CARRIED_KINDS.item, title: "Ship it", itemId: "c3cc", recordId: "e5ee", path: ".nightshift/staging/drafts/ship-it-e5ee.md" },
+        { ...reference, kind: CARRIED_KINDS.decision, title: "Keep the name in p1", itemId: null, recordId: "dp1", path: ".nightshift/inbox/decisions/keep-the-name-dp1.md" },
+      ],
+      review: { findings: [], first: [], recordedOrder: true },
+    });
+    let answered = {};
+    stubFetch(async ({ url }) => {
+      if (url === `/api/projects/p1/shifts/${encodeURIComponent(filedAs)}`) return json(archived);
+      if (!url.endsWith("/decisions")) return answer(url);
+      const { decisions } = (await (await answer(url)).json()) as DecisionsResponse;
+      return json({ decisions: decisions.map((decision) => (decision.id === "dp1" ? { ...decision, ...answered } : decision)) });
+    });
+    const { unmount } = renderAt(`/projects/p1/shifts/${encodeURIComponent(filedAs)}`);
+    const page = within(await pageOf(filedAs));
+    expect(page.getByText("2 done, 1 moved to Drafts")).toBeInTheDocument();
+    const [done, , moved] = page.getAllByTestId("shift-item");
+    expect(done).toHaveTextContent("Done");
+    expect(moved).not.toHaveTextContent("Stopped");
+    expect(within(moved as HTMLElement).getByRole("link", { name: "Moved to Drafts" })).toHaveAttribute("href", "/projects/p1?tab=drafts&highlight=draft%3Ae5ee");
+    unmount();
+
+    const decisionsAt = `/projects/p1/shifts/${encodeURIComponent(filedAs)}?section=decisions`;
+    const waiting = renderAt(decisionsAt);
+    const card = within(await screen.findByTestId("decision-card"));
+    expect(card.getByRole("link", { name: "Moved to the project's Decisions" })).toHaveAttribute("href", "/projects/p1?tab=decisions&highlight=decision%3Adp1");
+    expect(card.queryByRole("button", { name: "Approve" })).toBeNull();
+    waiting.unmount();
+
+    answered = { state: DECISION_STATES.answered, status: "answered", answer: "Keep it short." };
+    renderAt(decisionsAt);
+    expect(await screen.findByTestId("decision-answer-text")).toHaveTextContent("Keep it short.");
+    expect(screen.queryByTestId("decision-moved")).toBeNull();
   });
 
   it("keeps a missing image and a failed one in place beside a working one, and clears them on another record", async () => {

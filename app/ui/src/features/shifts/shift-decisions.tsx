@@ -18,6 +18,7 @@ import { IconGavel } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { movedDecisions, movedPath } from "./moved-work";
 
 /** A decision the shift's own records name whose own record is not there to read. */
 interface MissingDecision {
@@ -31,21 +32,26 @@ export interface ShiftDecisions {
   /** Open ones first, each group in the order it was parked. */
   readonly decisions: readonly ProjectDecision[];
   readonly missing: readonly MissingDecision[];
+  /** The link to each one that moved to the project and still waits there for its answer, by the decision's id. */
+  readonly moved: ReadonlyMap<string, string>;
   readonly isPending: boolean;
   readonly error: Error | null;
   readonly hasData: boolean;
   readonly refetch: () => void;
 }
 
-/** Finds the record of each decision the shift's timeline and summary name; a live, a stopped and a filed shift name theirs alike. */
+/** Finds the record of each decision the shift's timeline and summary name or it left to its project; a live, a stopped and a filed shift name theirs alike. */
 export const useShiftDecisions = (projectId: string, shift: ShiftDetail | undefined, events: readonly TimelineEvent[]): ShiftDecisions => {
   const read = useQuery(decisionsQuery(projectId));
   const questions = useProjectQuestions(projectId);
   const loaded = read.data !== undefined;
   const findings = shift?.review.findings;
-  const { decisions, missing } = useMemo(() => {
+  const left = useMemo(() => movedDecisions({ carried: shift?.carried ?? [] }), [shift?.carried]);
+  const { decisions, missing, moved } = useMemo(() => {
     const named = new Map<string, string | null>();
     for (const { decisionId, title } of [...events, ...(findings ?? [])]) if (decisionId !== null && !named.has(decisionId)) named.set(decisionId, title);
+    // Once answered, one that moved is named by nothing else.
+    for (const [id, { title }] of left) if (!named.has(id)) named.set(id, title);
     const records = new Map(questions.map((decision) => [decision.id, decision]));
     const found = [...named.keys()].map((id) => records.get(id)).filter((decision) => decision !== undefined);
     const isOpen = (decision: ProjectDecision): boolean => decision.state === DECISION_STATES.open;
@@ -53,9 +59,13 @@ export const useShiftDecisions = (projectId: string, shift: ShiftDetail | undefi
       decisions: [...found.filter(isOpen), ...found.filter((decision) => !isOpen(decision))],
       // Until the records are read, none of them is known to be missing.
       missing: loaded ? [...named].filter(([id]) => !records.has(id)).map(([id, title]) => ({ id, title })) : [],
+      moved: new Map(found.filter(isOpen).flatMap(({ id }) => {
+        const record = left.get(id);
+        return record === undefined ? [] : [[id, movedPath(projectId, record)] as const];
+      })),
     };
-  }, [events, findings, questions, loaded]);
-  return { decisions, missing, isPending: read.isPending, error: read.error, hasData: loaded, refetch: () => void read.refetch() };
+  }, [events, findings, left, questions, loaded, projectId]);
+  return { decisions, missing, moved, isPending: read.isPending, error: read.error, hasData: loaded, refetch: () => void read.refetch() };
 };
 
 /** What the watchman noted while the shift ran. Nothing waits on it; nothing shows when it noted nothing. */
@@ -101,7 +111,7 @@ export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFu
         <CardGrid wide>
           {decisions.map((decision) => (
             <ListCard key={decisionKey(decision)} onOpen={() => { onOpen(decision); }}>
-              <DecisionCard decision={decision} labels={labels} showProject={false} about={itemName(decision)} onFull={onFull} onOpen={onOpen} />
+              <DecisionCard decision={decision} labels={labels} showProject={false} about={itemName(decision)} movedTo={found.moved.get(decision.id)} onFull={onFull} onOpen={onOpen} />
             </ListCard>
           ))}
           {missing.map(({ id, title }) => (

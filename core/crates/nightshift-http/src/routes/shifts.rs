@@ -239,6 +239,8 @@ fn carried_json(c: &shifts::Carried) -> Value {
         "title": c.reference.title,
         "status": c.reference.status,
         "filedOn": c.reference.date,
+        "itemId": c.item_id,
+        "recordId": c.record_id,
         "path": c.path,
     })
 }

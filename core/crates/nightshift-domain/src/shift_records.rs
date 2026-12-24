@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::carry::{self, Reference};
 use crate::item_closing::Closing;
 use crate::plan_records::{worker_in, worker_of_all, HostSeat};
 use crate::punch::{item_line, shift_name, ItemState};
@@ -336,6 +337,9 @@ pub struct ShiftItem {
     pub id: String,
     pub title: String,
     pub state: ItemState,
+    /// The draft it became when its shift was filed; `None` for one that was ticked or
+    /// closed, and for one still here.
+    pub moved: Option<Reference>,
     /// How it was closed without being worked; `None` for one that was not.
     pub closing: Option<Closing>,
     pub receipt_id: Option<String>,
@@ -393,6 +397,7 @@ pub fn items(markdown: Option<&str>) -> Vec<ShiftItem> {
     let close = |out: &mut Vec<ShiftItem>, body: &mut Vec<&str>| {
         if let Some(last) = out.last_mut() {
             last.closing = crate::item_closing::in_body(body);
+            last.moved = carry::reference_in(body).filter(|_| last.is_left());
             last.criteria = crate::done_criteria::in_body(body);
             last.competition = crate::competition::in_body(body);
             last.after = crate::item_order::in_body(body);
@@ -423,6 +428,7 @@ pub fn items(markdown: Option<&str>) -> Vec<ShiftItem> {
             id: id.unwrap_or_else(|| number.to_string()),
             title: shown,
             state,
+            moved: None,
             closing: None,
             receipt_id: None,
             criteria: Vec::new(),

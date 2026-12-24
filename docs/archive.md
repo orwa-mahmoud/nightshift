@@ -61,6 +61,11 @@ Each copy names the shift and the item it came from, and a reference with how it
 shift. A draft keeps every line of its item, what it waited for, and links to its receipt and evidence.
 Answered decisions, handled findings and notices are filed with the shift.
 
+In the app, the archived shift's page says where each went. An item that became a draft reads **Moved to
+Drafts** and links to the draft, one that was closed reads **Already done** or **Not needed**, and the count at
+the top names each kind apart from the done ones. A decision reads **Moved to the project's Decisions** and links to it there, where you answer it; once you
+have, the shift's page shows the answer.
+
 ## A paused shift stays
 
 A shift with an item still open, or stopped at its budget, is paused, and Archive leaves it exactly as it is:

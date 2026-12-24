@@ -1,19 +1,11 @@
-import type { CarriedKind, CarriedRecord } from "@contracts/shifts";
-import { CARRIED_KINDS } from "@contracts/shifts";
+import type { CarriedRecord } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Badge, Group, Stack, Text } from "@mantine/core";
 import { InlineText } from "@shared/markdown/InlineText";
-import { projectTabPath, type ProjectTab } from "@shared/project-tabs";
 import { Section } from "@shared/ui/Section";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-
-/** The project's list that holds each kind of carried record. */
-const PLACES: Readonly<Record<CarriedKind, ProjectTab>> = {
-  [CARRIED_KINDS.item]: "drafts",
-  [CARRIED_KINDS.decision]: "decisions",
-  [CARRIED_KINDS.snag]: "findings",
-};
+import { movedPath, tabOf } from "./moved-work";
 
 /** Where each piece of work a filed shift left open went; nothing for a shift that left none. */
 export const CarriedWork = ({ projectId, carried }: Readonly<{ projectId: string; carried: readonly CarriedRecord[] }>) => {
@@ -32,8 +24,8 @@ export const CarriedWork = ({ projectId, carried }: Readonly<{ projectId: string
               <Badge size="sm" variant="light" color="gray" tt="none">
                 {t(`carried.kinds.${record.kind}`)}
               </Badge>
-              <Anchor component={Link} to={projectTabPath(projectId, PLACES[record.kind])} size="xs" title={record.path}>
-                {t("carried.openIn", { place: tCommon(`project.tabs.${PLACES[record.kind]}`) })}
+              <Anchor component={Link} to={movedPath(projectId, record)} size="xs" title={record.path}>
+                {t("carried.openIn", { place: tCommon(`project.tabs.${tabOf(record)}`) })}
               </Anchor>
             </Group>
             <Text size="sm" style={{ overflowWrap: "anywhere" }}>
