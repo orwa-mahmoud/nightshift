@@ -127,6 +127,7 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/plans/council/use-council-actions.ts": <CouncilPage />,
   "features/projects/ProjectsPage.tsx": <ProjectsPage />,
   "features/projects/RemoveProjectDialog.tsx": <ProjectsPage />,
+  "features/projects/use-setup-actions.ts": <ProjectsPage />,
   "features/schedules/use-schedule-actions.ts": <SchedulesPage />,
   "features/settings/SettingsActions.tsx": <SettingsActions />,
   "features/shifts/AcceptItems.tsx": <AcceptItems projectId="p1" shift={NIGHT} />,
