@@ -594,7 +594,7 @@ pub fn gate_commands(punch: &str) -> Vec<String> {
             if !command.is_empty() && !command.starts_with('#') && !has_placeholder(command) {
                 out.push(command.to_owned());
             }
-        } else if let Some(commands) = only_commands(line) {
+        } else if let Some(commands) = only_commands(line).or_else(|| in_table(bare)) {
             out.extend(commands);
         } else {
             push_commands(line, &mut out);
@@ -603,6 +603,18 @@ pub fn gate_commands(punch: &str) -> Vec<String> {
     out.sort_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
     out.dedup();
     out
+}
+
+/// The commands in a row of a table, whose one cell in backticks holds nothing else; `None` for any
+/// other line. A `|` of a command is written `\|` there.
+fn in_table(line: &str) -> Option<Vec<String>> {
+    const PIPE: &str = "\u{1f}";
+    let row = line.strip_prefix('|')?.replace("\\|", PIPE);
+    let mut cells = row.split('|').filter(|cell| cell.contains('`'));
+    let (Some(cell), None) = (cells.next(), cells.next()) else {
+        return None;
+    };
+    only_commands(&format!("- {}", cell.trim().replace(PIPE, "|")))
 }
 
 /// The spans in backticks of a bullet that holds nothing else, a label such as `Item gate:` and the
