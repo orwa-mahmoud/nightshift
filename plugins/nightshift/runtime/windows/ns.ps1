@@ -11,8 +11,8 @@
   It finds the core where runtime/core-locations says, with the .exe suffix, else in the per-user
   store install-core.ps1 fills, and hands it the arguments, streams and exit status untouched.
   Hook, watchman and worker verbs run as given; every other verb goes through the core's
-  dispatcher. Nothing here downloads: with no core installed, a verb says what is missing and where
-  the README says to install it, and a hook or the watchman ends quietly. One hook speaks:
+  dispatcher. Nothing here downloads: with no core installed, a verb says what is missing and how
+  to install it, and a hook or the watchman ends quietly. One hook speaks:
   core-check, which every host runs as a session starts, tells the person what to install. The
   launcher answers it itself, and with a core there it says nothing.
   Exit: the verb's own status. 1 when a verb finds no core; 0 for a hook that finds none.
@@ -46,6 +46,7 @@ function Get-NSCoreNotice {
     $descriptor = Join-Path $pluginRoot "hosts/$HostName.conf"
     if (-not (Test-Path -LiteralPath $descriptor -PathType Leaf)) { return $null }
     $text = @(Get-Content -LiteralPath (Join-Path $pluginRoot 'runtime/core-missing.txt'))[0]
+    $text = $text.Replace('nightshift-agents@VERSION', (Get-NSCorePackage))
     foreach ($line in Get-Content -LiteralPath $descriptor) {
         if ($line -cmatch "^NS_HOST_CORE_NOTICE='(.*@TEXT@.*)'$") { return $Matches[1].Replace('@TEXT@', $text) }
     }
@@ -69,7 +70,7 @@ if ($null -eq $core) {
         $at = ''
         if ($null -ne $stored) { $at = " at $stored" }
         [Console]::Error.WriteLine("ns: the Nightshift core this plugin runs is not installed$at")
-        [Console]::Error.WriteLine("ns: install it as the Install section of $(Join-Path $pluginRoot 'README.md') says, then run this again")
+        [Console]::Error.WriteLine("ns: $(Get-NSCoreRepair), then run this again")
         exit 1
     }
     $core = $stored

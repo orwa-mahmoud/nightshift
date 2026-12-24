@@ -218,7 +218,7 @@ fn broken(root: &Path) -> Option<Integration> {
     let why = if root.join("runtime/install-core").is_file() {
         format!(
             "its launcher is there and its core is not: install it with {}",
-            crate::core_release::INSTALL_COMMAND
+            crate::core_release::install_command(&root)
         )
     } else {
         "it is an older release without the native core".to_owned()

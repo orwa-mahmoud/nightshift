@@ -96,8 +96,8 @@ if (Test-Verified $target) {
     exit 0
 }
 $missing = "core $version for $platform is not installed at $target"
-$readme = "install it as the Install section of $(Join-Path $pluginRoot 'README.md') says"
-if ($check -or $from.Length -eq 0) { Fail $missing $readme }
+$repair = Get-NSCoreRepair
+if ($check -or $from.Length -eq 0) { Fail $missing $repair }
 
 $incoming = Join-Path $store '.incoming'
 New-Item -ItemType Directory -Force -Path $incoming | Out-Null

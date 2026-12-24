@@ -14,8 +14,8 @@
 # status untouched. Hook, watchman and worker verbs run as given; every other verb goes through the
 # core's dispatcher, which resolves the host, the workspace and the run.
 #
-# Nothing here downloads. With no core installed, a verb says what is missing and where the README
-# says to install it, and a hook or the watchman ends quietly, so the host carries on as without
+# Nothing here downloads. With no core installed, a verb says what is missing and how to install
+# it, and a hook or the watchman ends quietly, so the host carries on as without
 # Nightshift. One hook speaks: core-check, which every host runs as a session starts, tells the
 # person what to install. The launcher answers it itself, and with a core there it says nothing.
 #
@@ -54,6 +54,7 @@ ns_core_notice() {
   case "$1" in '' | *[!a-z0-9-]*) return ;; esac
   [ -f "$ns_root/hosts/$1.conf" ] || return
   IFS= read -r ns_text <"$ns_root/runtime/core-missing.txt"
+  ns_text="${ns_text%%nightshift-agents@VERSION*}$(ns_core_package)${ns_text#*nightshift-agents@VERSION}"
   while IFS= read -r ns_line || [ -n "$ns_line" ]; do
     case "$ns_line" in
       "NS_HOST_CORE_NOTICE='"*"@TEXT@"*"'")
@@ -81,7 +82,7 @@ if [ -z "$ns_bin" ]; then
       hook | watchman | worker-done | custom-done) exit 0 ;;
     esac
     printf 'ns: the Nightshift core this plugin runs is not installed%s\n' "${ns_bin:+ at $ns_bin}" >&2
-    printf 'ns: install it as the Install section of %s/README.md says, then run this again\n' "$ns_root" >&2
+    printf 'ns: %s, then run this again\n' "$(ns_core_repair)" >&2
     exit 1
   fi
 fi

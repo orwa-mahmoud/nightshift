@@ -17,6 +17,7 @@ setup() {
   PLATFORM="$(ns_root="$PKG" && . "$PKG/runtime/core-release.sh" && ns_platform)"
   export HOME="$T/home"
   unset XDG_DATA_HOME
+  PLUGIN_VERSION="$(jq -r .version "$PKG/.claude-plugin/plugin.json")"
   STORE="$HOME/.local/share/nightshift/core"
 }
 
@@ -74,7 +75,7 @@ stand_in() {
     # shellcheck disable=SC2086
     run "$PKG/runtime/install-core" $args
     [ "$status" -eq 1 ]
-    [[ "$output" == *"is not installed"*"$PKG/README.md"* ]] || false
+    [[ "$output" == *"is not installed"*"npx nightshift-agents@$PLUGIN_VERSION"*"$PKG/README.md"* ]] || false
   done
   [ ! -e "$STORE/$VERSION" ]
 }
@@ -94,7 +95,7 @@ stand_in() {
   while read -r host words; do
     run "$PKG/runtime/ns" hook "$host" core-check </dev/null
     [ "$status" -eq 0 ]
-    [[ "$(printf '%s' "$output" | jq -er "$words")" == *"npx nightshift-agents@latest"* ]] || { echo "$host: $output"; return 1; }
+    [[ "$(printf '%s' "$output" | jq -er "$words")" == *"npx nightshift-agents@$PLUGIN_VERSION"* ]] || { echo "$host: $output"; return 1; }
   done <<'HOSTS'
 claude .systemMessage
 codex .systemMessage

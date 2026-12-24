@@ -149,7 +149,7 @@ fn at(source: Source, root: PathBuf, own_core: Option<PathBuf>) -> Runtime {
             "copyNoCore",
             "The Nightshift runtime at {path} has no core for this computer: install it with {command}",
             path = root.display(),
-            command = nightshift_infra::core_release::INSTALL_COMMAND
+            command = nightshift_infra::core_release::install_command(&root)
         );
         return Runtime::Unusable { source, root, why };
     };
