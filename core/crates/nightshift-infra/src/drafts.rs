@@ -19,7 +19,7 @@ use crate::named_files;
 use crate::paths::relative;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
-use crate::{ids, shared_text, trail, write};
+use crate::{ids, record_files, shared_text, trail, write};
 
 /// How often a busy site lock is tried.
 const LOCK_TRIES: u32 = 50;
@@ -48,7 +48,8 @@ pub fn folder(site: &Site) -> Option<PathBuf> {
     site.path("drafts")
 }
 
-/// Every draft, whatever became of it, in name order. A file that is no draft is passed over.
+/// Every draft, whatever became of it, in name order, damaged characters replaced. A file that is
+/// no draft is passed over.
 #[must_use]
 pub fn all(site: &Site) -> Vec<Kept> {
     folder(site).map_or_default(|dir| {
@@ -56,7 +57,7 @@ pub fn all(site: &Site) -> Vec<Kept> {
             .into_iter()
             .filter_map(|file| {
                 let name = file.file_name()?.to_string_lossy().into_owned();
-                let draft = Draft::read(&name, &fs::read_to_string(&file).ok()?)?;
+                let draft = Draft::read(&name, &record_files::shown(&file))?;
                 Some(Kept { draft, file })
             })
             .collect()
@@ -179,11 +180,20 @@ fn keyed(site: &Site, draft: &mut Draft) {
     }
 }
 
+/// Whether the record of `kept` can be written again. One read past a damaged byte cannot: what
+/// stood there would be lost.
+fn can_change(kept: &Kept) -> Result<(), String> {
+    write::text_to_change(&kept.file)
+        .map(drop)
+        .map_err(|e| io("reading", &kept.file, &e))
+}
+
 /// Write a draft's changed record back to its file. The caller holds the site lock.
 ///
 /// # Errors
 /// The file could not be written.
 pub fn save(kept: &Kept) -> Result<(), String> {
+    can_change(kept)?;
     write::replace(&kept.file, &kept.draft.text()).map_err(|e| io("writing", &kept.file, &e))
 }
 
@@ -244,6 +254,7 @@ pub fn check_after(site: &Site, id: &str, after: &[String]) -> Result<(), String
 /// # Errors
 /// The plan cannot be started or written, or the draft's record cannot.
 pub fn plan_it(site: &Site, kept: &mut Kept, name: &str) -> Result<(String, PathBuf), String> {
+    can_change(kept)?;
     let started = crate::plans::start_named(site, name)
         .map_err(|why| format!("plan {name} cannot take the item: {why}"))?;
     let file = started.file().to_path_buf();
@@ -256,6 +267,7 @@ pub fn plan_it(site: &Site, kept: &mut Kept, name: &str) -> Result<(String, Path
 /// # Errors
 /// The list or the draft's record cannot be written.
 pub fn put_in(site: &Site, kept: &mut Kept, file: &Path, name: &str) -> Result<String, String> {
+    can_change(kept)?;
     let text = fs::read_to_string(file).map_err(|e| io("reading", file, &e))?;
     let id = ids::fresh(site, &punch::item_ids(&text)).ok_or("no free item id; run this again")?;
     let dir = |p: &Path| p.parent().map_or_default(|d| d.display().to_string());

@@ -334,6 +334,23 @@ fn a_draft_goes_back_on_the_list_only_when_its_plan_no_longer_holds_its_item() {
 }
 
 #[test]
+fn a_draft_with_a_damaged_byte_is_listed_and_never_written_over() {
+    let place = Place::new("damaged");
+    let id = place.draft(&["--title", "Measure runs", "--text", "Count them."]);
+    let (file, _) = place.files().remove(0);
+    let mut bytes = std::fs::read(&file).unwrap();
+    bytes.extend_from_slice(b"caf\xe9\n");
+    std::fs::write(&file, &bytes).unwrap();
+    assert_eq!(place.titles(), ["Measure runs"]);
+    let (code, out) = place.ns(&["draft", "drop", &id]);
+    assert_eq!(code, 1, "{out}");
+    let (code, out) = place.ns(&["draft", "plan", &id, "--plan", "Later"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(!place.state().join("plans/later").exists(), "{out}");
+    assert_eq!(std::fs::read(&file).unwrap(), bytes, "{out}");
+}
+
+#[test]
 fn a_tag_its_catalog_lost_stays_while_another_is_added() {
     let place = Place::new("lost-tag");
     place.file(
