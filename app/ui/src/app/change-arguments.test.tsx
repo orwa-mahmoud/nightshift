@@ -27,8 +27,10 @@ import { HistoryCleanup } from "@features/history/HistoryCleanup";
 import { useBoardActions, useBoardChange } from "@features/plans/board/use-board";
 import { CouncilPage } from "@features/plans/council/CouncilPage";
 import { CouncilsSection } from "@features/plans/council/CouncilsSection";
+import { ContentActions } from "@features/plans/actions/ContentActions";
+import { SuggestionActions } from "@features/plans/actions/SuggestionActions";
+import { TeamActions } from "@features/plans/actions/TeamActions";
 import { ManagePlanActions } from "@features/plans/ManagePlanActions";
-import { PlanActions } from "@features/plans/PlanActions";
 import { PlanPage } from "@features/plans/PlanPage";
 import { ProjectsPage } from "@features/projects/ProjectsPage";
 import { SchedulesPage } from "@features/schedules/SchedulesPage";
@@ -115,8 +117,10 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/history/DeleteOriginals.tsx": <DeleteOriginals projectId="p1" summaries={[]} />,
   "features/history/HistoryCleanup.tsx": <HistoryCleanup projectId="p1" />,
   "features/plans/ManagePlanActions.tsx": <ManagePlanActions />,
-  "features/plans/PlanActions.tsx": <PlanActions />,
   "features/plans/PlanPage.tsx": <PlanPage />,
+  "features/plans/actions/ContentActions.tsx": <ContentActions />,
+  "features/plans/actions/SuggestionActions.tsx": <SuggestionActions />,
+  "features/plans/actions/TeamActions.tsx": <TeamActions />,
   "features/plans/board/use-board.ts": <Offers useChanges={() => { useBoardActions(undefined, useBoardChange("p1", "tidy"), [], null); }} />,
   "features/plans/council/CouncilsSection.tsx": <CouncilsSection projectId="p1" planKey="tidy" />,
   "features/plans/council/use-council-actions.ts": <CouncilPage />,

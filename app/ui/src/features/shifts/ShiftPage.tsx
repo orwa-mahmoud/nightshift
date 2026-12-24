@@ -1,33 +1,25 @@
-import type { ReceiptDocument, ShiftDiffResponse } from "@contracts/shifts";
 import type { TimelineResponse } from "@contracts/timeline";
-import { DIFF_PROBLEMS, SHIFT_PATHS, SHIFT_STATES, SHIFT_WATCH } from "@contracts/shifts";
+import { SHIFT_STATES, SHIFT_WATCH } from "@contracts/shifts";
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance";
 import { useNamedRecord } from "@shared/delegation/use-named-record";
-import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
 import { MINUTE_MS } from "@core/time";
-import { Code, Group, ScrollArea, Stack, Text } from "@mantine/core";
-import { getJson } from "@shared/api/client";
+import { Group, Stack } from "@mantine/core";
 import { fillPath } from "@shared/api/paths";
-import { enumOf, optionalWholeNumberArgument } from "@shared/catalog/arguments";
-import { useAction } from "@shared/catalog/context";
 import { PageAction, PageHeading } from "@shared/ui/PageActions";
 import { useProjectTrail } from "@shared/projects/project-trail";
-import { usePathInWords } from "@shared/projects/use-shown-path";
 import { IconAdjustments, IconArrowsMaximize, IconBug, IconChecklist, IconDeviceDesktopAnalytics, IconFileText, IconGavel, IconGitCompare, IconLayoutGrid, IconReceipt, IconTimelineEvent } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
-import { readableMarkdown } from "@shared/ui/readable-markdown";
-import { StateView } from "@shared/ui/StateView";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useNow } from "@shared/hooks/use-now";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
-import { projectShiftPath, SETTING_PARAM, SHIFT_SECTION_PARAM, SHIFT_SECTIONS } from "@shared/project-tabs";
+import { projectShiftPath, SETTING_PARAM, SHIFT_SECTION_PARAM } from "@shared/project-tabs";
 import { SHIFTS_PAGE_PATHS } from "./paths";
-import { readComputerUse, useComputerUse, useShift, useShiftDiff, useTimeline } from "./api";
+import { useComputerUse, useShift, useTimeline } from "./api";
 import { countedTo, momentsOfAgent, neverWorked, paceOf, paceOfAgent } from "./shift-insights";
 import { atWork } from "./at-work";
 import { CarriedWork } from "./CarriedWork";
@@ -67,18 +59,16 @@ import { ShiftLogView } from "@shared/records/ShiftLogView";
 import { Unwatched } from "@shared/shifts/Unwatched";
 import { Section } from "@shared/ui/Section";
 import { RuleSettings } from "@shared/settings/RuleSettings";
+import { ShiftChanges } from "./ShiftChanges";
+import { SECTIONS, type ShiftSection } from "./shift-sections";
+import { useShiftPageActions } from "./use-shift-page-actions";
 import layout from "./shift-layout.module.css";
-
-/** How much of a patch an agent reads back from shift.diff at a time when it names no length, so a large change does not flood its context; it reads on from `next`. */
-const AGENT_PATCH_CHARS = 20_000;
 
 const NO_SEATS: TimelineResponse["seats"] = [];
 
 /** The shift's timeline the plugin draws in the shift's receipts folder. */
 const TIMELINE_IMAGE = "timeline.svg";
 
-const SECTIONS = { items: "items", timeline: "timeline", decisions: "decisions", receipts: "receipts", gates: "gates", changes: "changes", computer: SHIFT_SECTIONS.computer, findings: "findings", log: "log", settings: SHIFT_SECTIONS.settings } as const;
-type ShiftSection = (typeof SECTIONS)[keyof typeof SECTIONS];
 const SECTION_ICONS: Readonly<Record<ShiftSection, ReactNode>> = {
   [SECTIONS.items]: <IconLayoutGrid size={16} />,
   [SECTIONS.timeline]: <IconTimelineEvent size={16} />,
@@ -90,47 +80,6 @@ const SECTION_ICONS: Readonly<Record<ShiftSection, ReactNode>> = {
   [SECTIONS.findings]: <IconBug size={16} />,
   [SECTIONS.log]: <IconFileText size={16} />,
   [SECTIONS.settings]: <IconAdjustments size={16} />,
-};
-
-/** What the shift changed on its branch, read from Git when the person or an agent asks for it. */
-const Changes = ({ projectId, shiftId }: Readonly<{ projectId: string; shiftId: string }>) => {
-  const { t } = useTranslation(NAMESPACES.shifts);
-  const diff = useShiftDiff(projectId, shiftId);
-  const written = usePathInWords();
-  const data = diff.data;
-  return (
-    <QueryState isPending={diff.isPending} error={diff.error} hasData={diff.data !== undefined} onRetry={() => void diff.refetch()}>
-      {data?.problem?.kind === DIFF_PROBLEMS.noBranch && (
-        <Text size="sm" c="dimmed">
-          {t("changes.noBranch")}
-        </Text>
-      )}
-      {data?.problem?.kind === DIFF_PROBLEMS.unreadable && <StateView state={{ kind: "failed", message: t("changes.unreadable", { branch: data.problem.branch, folder: written(data.problem.folder ?? "") }) }} />}
-      {data?.diff != null && (
-        <Stack gap="xs" data-testid="shift-changes">
-          <Text size="xs" c="dimmed" dir="ltr">
-            {t("changes.range", { branch: data.diff.branch, base: data.diff.base.slice(0, 8) })}
-          </Text>
-          {data.diff.patch === "" ? (
-            <Text size="sm" c="dimmed">
-              {t("changes.none")}
-            </Text>
-          ) : (
-            <>
-              <Code block dir="ltr">
-                {data.diff.stat}
-              </Code>
-              <ScrollArea.Autosize mah={480}>
-                <Code block dir="ltr" style={{ whiteSpace: "pre" }}>
-                  {data.diff.patch}
-                </Code>
-              </ScrollArea.Autosize>
-            </>
-          )}
-        </Stack>
-      )}
-    </QueryState>
-  );
 };
 
 /**
@@ -146,19 +95,6 @@ export const ShiftPage = () => {
   const navigate = useNavigate();
   const { search } = useLocation();
   const floorPath = fillPath(SHIFTS_PAGE_PATHS.floor, { projectId, shiftId });
-
-  useAction(
-    () => ({
-      descriptor: {
-        key: "shift.floor",
-        kind: ACTION_KINDS.navigate,
-        description: "Show the open shift on the 3D floor, where its night replays from its timeline.",
-        arguments: { type: "object", properties: {}, required: [], additionalProperties: false },
-      },
-      run: async () => navigate(floorPath),
-    }),
-    [floorPath, navigate],
-  );
   const shift = useShift(projectId, shiftId);
   const timeline = useTimeline(projectId, shiftId);
   const events = useMemo(() => timeline.data?.events ?? [], [timeline.data]);
@@ -191,107 +127,7 @@ export const ShiftPage = () => {
   const listedHere = listed?.shiftId === shiftId ? listed : null;
   const listHeading = useRef<HTMLDivElement>(null);
   const receiptIds = shift.data?.receipts.map((receipt) => receipt.id) ?? [];
-
-  useAction(
-    () => ({
-      descriptor: {
-        key: "shift.tab",
-        kind: ACTION_KINDS.navigate,
-        description: "Show one part of the open shift's page, such as its items, timeline, decisions, receipts, findings or shift log.",
-        arguments: {
-          type: "object",
-          properties: { tab: { type: "string", enum: [...sections], description: "The part to show; log is the shift log." } },
-          required: ["tab"],
-          additionalProperties: false,
-        },
-      },
-      isAvailable: () => shift.data !== undefined,
-      run: (args) => { show(args.tab as ShiftSection); },
-    }),
-    [shift.data !== undefined, sections, params],
-  );
-
-  useAction(
-    () => ({
-      descriptor: {
-        key: "shift.receipt",
-        kind: ACTION_KINDS.navigate,
-        description: "Open one of the open shift's receipts: what was done for an item, how it was checked, and what is still open.",
-        arguments: {
-          type: "object",
-          properties: { receiptId: { type: "string", enum: enumOf(receiptIds), description: "The receipt." } },
-          required: ["receiptId"],
-          additionalProperties: false,
-        },
-      },
-      isAvailable: () => receiptIds.length > 0,
-      run: async (args) => {
-        const id = String(args.receiptId);
-        setReceiptId(id);
-        // The agent reads what the person now sees.
-        const receipt = await getJson<ReceiptDocument>(fillPath(SHIFT_PATHS.receipt, { projectId, shiftId, receiptId: id }));
-        return { id, text: readableMarkdown(receipt.markdown) };
-      },
-    }),
-    [receiptIds.join("|"), projectId, shiftId],
-  );
-
-  useAction(
-    () => ({
-      descriptor: {
-        key: "shift.diff",
-        kind: ACTION_KINDS.navigate,
-        description: `Show what the open shift changed on its branch since it started. The patch comes a part at a time, ${String(AGENT_PATCH_CHARS)} characters unless length says otherwise; read on from the answer's next.`,
-        arguments: {
-          type: "object",
-          properties: {
-            from: { type: "number", minimum: 0, description: "Where in the patch to start, in characters; 0 when left out." },
-            length: { type: "number", minimum: 1, description: `How many characters of the patch to return; ${String(AGENT_PATCH_CHARS)} when left out.` },
-          },
-          required: [],
-          additionalProperties: false,
-        },
-      },
-      isAvailable: () => shift.data !== undefined,
-      run: async (args) => {
-        show(SECTIONS.changes);
-        const read = await getJson<ShiftDiffResponse>(fillPath(SHIFT_PATHS.diff, { projectId, shiftId }));
-        if (read.diff === null) return { problem: read.problem };
-        const from = optionalWholeNumberArgument(args, "from") ?? 0;
-        const length = optionalWholeNumberArgument(args, "length") ?? AGENT_PATCH_CHARS;
-        const end = from + length;
-        const { patch } = read.diff;
-        // The agent reads the patch a part at a time; the person sees all of it on the page.
-        return { branch: read.diff.branch, base: read.diff.base, stat: read.diff.stat, patch: patch.slice(from, end), from, next: end < patch.length ? end : null, total: patch.length };
-      },
-    }),
-    [shift.data !== undefined, projectId, shiftId],
-  );
-
-  useAction(
-    () => ({
-      descriptor: {
-        key: "shift.computer-use",
-        kind: ACTION_KINDS.navigate,
-        description: "Show what the open shift uses of the computer: memory and disk in bytes, processor as cores in use, and agents at work, now and at their highest. A figure that could not be read is null.",
-        arguments: {
-          type: "object",
-          properties: { samples: { type: "boolean", description: "Whether to return every figure recorded over the shift too, each with its time in epoch milliseconds; no when left out." } },
-          required: [],
-          additionalProperties: false,
-        },
-      },
-      isAvailable: () => hasComputer,
-      run: async (args) => {
-        show(SECTIONS.computer);
-        const use = await readComputerUse(projectId, shiftId);
-        if (use === null) throw new Error("this core does not record what a shift uses of the computer; update Nightshift");
-        const { samples, ...figures } = use;
-        return args.samples === true ? { ...figures, samples } : figures;
-      },
-    }),
-    [hasComputer, projectId, shiftId],
-  );
+  useShiftPageActions({ projectId, shiftId, floorPath, isRead: shift.data !== undefined, sections, show, receiptIds, openReceipt: setReceiptId, hasComputer });
   // A refresh that is still answering for the shift just left never shows under this shift's address.
   const data = shift.data?.id === shiftId ? shift.data : undefined;
   // The page of one agent tells that agent's moments and time; the timeline it reads is its whole shift's.
@@ -406,7 +242,7 @@ export const ShiftPage = () => {
               )}
               {section === SECTIONS.changes && (
                 <Section title={t("sections.changes")}>
-                  <Changes projectId={projectId} shiftId={shiftId} />
+                  <ShiftChanges projectId={projectId} shiftId={shiftId} />
                 </Section>
               )}
               {section === SECTIONS.computer && (
