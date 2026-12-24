@@ -10,6 +10,8 @@ use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{workspace_root, WorkspaceError};
 use nightshift_infra::{decision_pages, migrate};
 
+use super::migrate_left::Left;
+
 const USAGE: &str = include_str!("../../usage/migrate-state.txt");
 
 fn fail(message: &str, code: u8) -> u8 {
@@ -115,13 +117,9 @@ pub fn run(args: &[String]) -> u8 {
             eprintln!("migrate-state: every decision has its file, but the project's list of them is not up to date: {why}. Run ns pages to write it again");
         }
     }
-    if plan.iter().any(|r| {
-        matches!(
-            r,
-            Record::Move(..) | Record::Link(..) | Record::Path(..) | Record::Page(_)
-        )
-    }) {
-        println!("Bring old records up to date: follow the \"Bring old records up to date\" section of the Archive skill. It lists what to fill in and where each fact may come from.");
+    match Left::after(&workspace, plan) {
+        Ok(left) => print!("{}", left.said()),
+        Err(why) => eprintln!("migrate-state: the files are in place, but whether work is left cannot be told: {why}. Put right what it names, then run this again"),
     }
     0
 }

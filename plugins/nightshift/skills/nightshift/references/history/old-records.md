@@ -5,8 +5,9 @@ What to fill in after records moved. The index and its entry shape are in
 
 `ns migrate-state --apply` moves the files. It rewrites links that would
 break, and it rewrites old paths written as plain text in the punch list, the parking lot and the
-snag log. When that apply moved or rewrote a record, its last line says to follow the Archive skill's section of this name. Do
-it once, then. A preview changes nothing, so there is nothing to fill in.
+snag log. Its last line says that the migration is complete, or what is left and to follow the Archive skill's
+section of this name; it names each filed folder with no history entry above that line. Do it once, then.
+A preview changes nothing, so there is nothing to fill in.
 
 It also gives each decision that a filed shift's parking lot holds as an entry a decision file of its
 own, on a workspace already at the current layout too. The file has the day, the shift, the answer and

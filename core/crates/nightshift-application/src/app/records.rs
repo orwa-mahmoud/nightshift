@@ -192,7 +192,10 @@ impl Filed {
     }
 
     /// The identity the shift was filed under.
-    fn identity(&self) -> Result<Option<String>, RecordError> {
+    ///
+    /// # Errors
+    /// The file that keeps it cannot be read.
+    pub(super) fn identity(&self) -> Result<Option<String>, RecordError> {
         Ok(head(&self.dir.join(SHIFT_ID_FILE))?
             .and_then(|t| t.lines().next().map(|l| l.trim().to_owned()))
             .filter(|id| !id.is_empty()))

@@ -29,6 +29,7 @@ mod history_rules;
 mod hosts;
 mod integrate;
 mod link_workspace;
+mod migrate_left;
 mod migrate_state;
 mod morning_receipt;
 pub(crate) mod name_branch;
