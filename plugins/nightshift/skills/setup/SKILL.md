@@ -37,7 +37,7 @@ first. Never make `.nightshift/` beside a folder that was chosen.
 Before creating or changing any file, resolve the project root to an absolute path. If it is under
 `/workspace/scratch/`, this is a disposable ChatGPT scratch workspace that cannot affect the user's
 repository. **Stop immediately: create no `$NS/` directory, rules, settings, receipts repo,
-or other files.** Tell the user directly:
+or other files.** Tell the user:
 
 > Nightshift needs a persistent software project workspace. This ChatGPT conversation is using a
 > temporary workspace, so files created here will not affect your repository.
@@ -45,8 +45,7 @@ or other files.** Tell the user directly:
 > Open your project in Codex (a Git repository or a persistent local folder), or start Codex connected to its GitHub repository. Then mention
 > Nightshift and say: “Set up Nightshift in this project.”
 
-Leave Claude Code out of this ChatGPT-specific redirect: the user is already in an OpenAI
-product, so give them the shortest OpenAI-native route. Do not infer “temporary” merely because the
+Leave Claude Code out of this redirect: the user is already in an OpenAI product. Do not infer “temporary” merely because the
 project is not a git repository — local non-git projects and the recommended parent-workspace
 layout remain valid. Only a path under `/workspace/scratch/` stops Setup, never another folder whose name
 or place looks temporary.
@@ -284,8 +283,7 @@ The template's `$schema` field points at
 `$NIGHTSHIFT_PLUGIN_ROOT/config/nightshift-rules.schema.json` so editors
 catch invalid names, types, and values; it is ignored at runtime.
 
-The rules file is portable across hosts, so never generate a host-specific copy. Its `toolDeny`
-map carries three native question names: `AskUserQuestion` for Claude Code, `request_user_input`
+One rules file serves every host. Its `toolDeny` map carries three native question names: `AskUserQuestion` for Claude Code, `request_user_input`
 for Codex, and `AskQuestion` for Cursor. A non-empty value denies that exact tool with the owner's
 message; an empty value allows it. All three entries stay present so deleting a key can never
 activate an invisible default. JSON has no comments; the schema descriptions and
