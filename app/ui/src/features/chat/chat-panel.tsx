@@ -109,7 +109,7 @@ export const ChatPanel = ({ place }: Readonly<{ place: AssistantPlace }>) => {
               place="panel"
               purpose={panel.target.purpose}
               {...(panel.target.projectId === undefined ? {} : { projectId: panel.target.projectId })}
-              onStarted={panel.show}
+              onStarted={(sessionId) => { panel.show(panel.target.key, sessionId); }}
               onMove={move}
             />
           </Suspense>

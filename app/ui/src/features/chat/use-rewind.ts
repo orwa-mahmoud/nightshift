@@ -1,4 +1,3 @@
-import { useShown } from "@shared/hooks/use-shown";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { type RewindResponse, SESSION_PURPOSES, type SessionPurpose } from "@contracts/chat";
 import { QUERY_KEYS } from "@core/constants";
@@ -19,16 +18,15 @@ export const canRewind = (sessionId: string | null, purpose: SessionPurpose): bo
  */
 export const useRewind = (sessionId: string | null, purpose: SessionPurpose, onStarted?: (sessionId: string) => void): ((seq: number, text: string) => Promise<RewindResponse>) => {
   const queryClient = useQueryClient();
-  const isShown = useShown();
   const carryOn = useCallback(
     async (seq: number, text: string) => {
       if (sessionId === null) throw new Error("no conversation is open");
       const carried = await rewindSession(sessionId, { seq, text });
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSessions });
-      if (isShown()) onStarted?.(carried.session.id);
+      onStarted?.(carried.session.id);
       return carried;
     },
-    [sessionId, queryClient, isShown, onStarted],
+    [sessionId, queryClient, onStarted],
   );
   useAction(
     () => ({
