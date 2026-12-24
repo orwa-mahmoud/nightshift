@@ -717,6 +717,8 @@ pub fn introduced(site: &Site, rel: &str) -> BTreeMap<String, Introduced> {
         dir,
         &[
             "log",
+            "--no-color",
+            "--no-show-signature",
             "--reverse",
             "--format=commit\t%H\t%an\t%s",
             "-p",
