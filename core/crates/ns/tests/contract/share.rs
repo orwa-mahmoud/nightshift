@@ -1285,6 +1285,9 @@ fn a_shift_worked_ended_and_filed_names_neither_the_home_folder_nor_a_conversati
                 .collect();
             assert!(named.is_empty(), "{kept:?} {when}: {named:#?}");
         };
+        let mut rules: Value = serde_json::from_str(&a.read("rules.json")).expect("the rules read");
+        rules["receipts"]["evidence"]["commands"] = "on".into();
+        a.write("rules.json", &rules.to_string());
         a.write(&own("runtime/.shift-armed"), "");
         a.write(
             &own("runtime/.shift-session"),
@@ -1310,9 +1313,14 @@ fn a_shift_worked_ended_and_filed_names_neither_the_home_folder_nor_a_conversati
         let text = fs::read_to_string(&receipt).expect("the receipt reads");
         assert!(
             text.replace('\\', "/")
-                .contains("Built in pier from ~/notes.md.")
-                && text.contains(&format!("claude --resume {LABEL} -p")),
+                .contains("Built in pier from ~/notes.md."),
             "{kept:?}: {text}"
+        );
+        let ran = fs::read_to_string(receipt.with_extension("").join("commands.md"))
+            .expect("the page of what ran reads");
+        assert!(
+            ran.contains(&format!("claude --resume {LABEL} -p")),
+            "{kept:?}: {ran}"
         );
         let opener = format!("ns conversation {LABEL}");
         assert!(!a.holding(&[&opener]).is_empty(), "{kept:?}: the notice");
