@@ -127,7 +127,7 @@ fn already_uses(host: &Path, records: &Path) -> io::Result<()> {
         return Ok(());
     }
     Err(invalid(format!(
-        "{} keeps its own records in {}, and a project uses one records folder at a time; open the project whose records are in {} to work with those",
+        "{} keeps its own records in {}, and a project uses one storage location at a time; open the project whose records are in {} to work with those",
         shown(host),
         shown(&its.records),
         shown(records)

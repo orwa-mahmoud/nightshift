@@ -444,8 +444,8 @@ describe("the projects screen", () => {
     const openFolder = async () => {
       start();
       await userEvent.click(await screen.findByRole("button", { name: "More for harbor" }));
-      await userEvent.click(await screen.findByRole("menuitem", { name: "Records folder" }));
-      return screen.findByRole("dialog", { name: "Where harbor keeps its records" });
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Storage location…" }));
+      return screen.findByRole("dialog", { name: "Storage location of harbor" });
     };
 
     it("says what a new folder would change before it changes anything, and then changes it", async () => {
@@ -506,7 +506,7 @@ describe("the projects screen", () => {
       expect(within(trouble).getByRole("link", { name: "Set that folder up" })).toHaveAttribute("href", "/?setup=p1");
       await userEvent.click(within(trouble).getByRole("link", { name: "Set that folder up" }));
       expect(await screen.findByTestId("setup-folder-gone")).toHaveTextContent("/drive/harbor");
-      expect(screen.getByRole("textbox", { name: "Folder for the records" })).toHaveValue("/drive/harbor");
+      expect(screen.getByRole("textbox", { name: "Storage location" })).toHaveValue("/drive/harbor");
     });
 
     it("offers records that a cut-short move left behind where they are, never a new empty folder", async () => {
@@ -550,7 +550,7 @@ describe("the projects screen", () => {
       start();
       await userEvent.click(await screen.findByRole("button", { name: "Set up Nightshift in harbor" }));
       const dialog = await screen.findByRole("dialog");
-      const folder = within(dialog).getByRole("textbox", { name: "Folder for the records" });
+      const folder = within(dialog).getByRole("textbox", { name: "Storage location" });
       expect(folder).toHaveValue(".nightshift");
       setupAnswer = { done: false, said: "refuse" };
       await userEvent.click(within(dialog).getByRole("button", { name: "Set up" }));
@@ -568,7 +568,7 @@ describe("the projects screen", () => {
       start();
       await userEvent.click(await screen.findByRole("button", { name: "Set up Nightshift in harbor" }));
       const dialog = await screen.findByRole("dialog");
-      const folder = within(dialog).getByRole("textbox", { name: "Folder for the records" });
+      const folder = within(dialog).getByRole("textbox", { name: "Storage location" });
       await userEvent.clear(folder);
       await userEvent.type(folder, "src");
       await waitFor(() => { expect(folder).toHaveAccessibleDescription(/\/work\/harbor\/src.* is not empty/); });
@@ -581,7 +581,7 @@ describe("the projects screen", () => {
       start();
       await userEvent.click(await screen.findByRole("button", { name: "More for harbor" }));
       expect(await screen.findByRole("menuitem", { name: "Remove project…" })).toBeInTheDocument();
-      expect(screen.queryByRole("menuitem", { name: "Records folder" })).toBeNull();
+      expect(screen.queryByRole("menuitem", { name: "Storage location…" })).toBeNull();
     });
   });
 });

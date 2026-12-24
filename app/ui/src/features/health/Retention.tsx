@@ -51,7 +51,7 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
   const restoring = useClick();
   const preview = useRetentionPreview(projectId);
   const name = useRecordsName(projectId);
-  const records = name === undefined ? "the records folder" : `${name}/`;
+  const records = name === undefined ? "the storage location" : `${name}/`;
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const [confirming, setConfirming] = useState(false);
   const [applied, setApplied] = useState<RetentionApplied | null>(null);

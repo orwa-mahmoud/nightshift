@@ -310,7 +310,7 @@ fn kept_line(from: &Path, to: &Path) -> Option<String> {
 
 fn fresh_lines(from: &Path, to: &Path) -> Vec<String> {
     let new = format!(
-        "A new records folder is set up at {}, as for a new project: it has no plan, no shift and no settings of the one before.",
+        "A new storage location is set up at {}, as for a new project: it has no plan, no shift and no settings of the one before.",
         shown(to)
     );
     std::iter::once(new).chain(kept_line(from, to)).collect()
@@ -498,7 +498,7 @@ fn desk(workspace: &Path) -> Result<PathBuf, String> {
 /// Keep every other change of the project's records folder out while this one is made.
 fn alone(desk: &Path) -> Result<PidLock, String> {
     PidLock::acquire_for_long(&desk.with_extension("lock"), 1).ok_or_else(|| {
-        "the records folder of this project is being changed by another command".to_owned()
+        "the storage location of this project is being changed by another command".to_owned()
     })
 }
 
@@ -567,7 +567,7 @@ pub fn begin(site: &Site, to: &Path) -> Result<Vec<String>, String> {
         share_link: false,
     };
     let in_git = change.make()?;
-    let made = format!("Made the records folder {}.", shown(&to));
+    let made = format!("Made the storage location {}.", shown(&to));
     Ok(std::iter::once(made)
         .chain(change.meaning(&in_git))
         .collect())
@@ -696,12 +696,12 @@ impl Change<'_> {
         let old = self.site.kept_in(self.from.to_path_buf());
         furnish(&self.reopened()?, &old, matches!(in_git, InGit::Shared)).map_err(|why| {
             format!(
-                "{} is the records folder now, and setting it up is not finished: {why}. Run ns setup-project to finish it",
+                "{} is the storage location now, and setting it up is not finished: {why}. Run ns setup-project to finish it",
                 shown(self.to)
             )
         })?;
         let mut lines = vec![format!(
-            "Set up a new records folder at {}.",
+            "Set up a new storage location at {}.",
             shown(self.to)
         )];
         lines.extend(self.around(&in_git));

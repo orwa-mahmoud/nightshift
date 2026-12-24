@@ -547,7 +547,7 @@ pub fn change_records(id: &str, body: &Value) -> Result<Rehomed, String> {
             Ok(lines) => (true, true, lines.join("\n")),
             Err(why) => {
                 eprintln!(
-                    "ns ui: changing the records folder of {} from {from} to {to} was not done: {why}",
+                    "ns ui: changing the storage location of {} from {from} to {to} was not done: {why}",
                     project.path
                 );
                 (false, false, why)

@@ -20,7 +20,7 @@ folder, or a whole path. The choice goes into your project list and into a priva
 project. In a project that has its records elsewhere already it is refused: ns records-folder
 changes that.
 
-A records folder this command makes inside a Git repository is kept out of Git in this copy of the
+A storage location this command makes inside a Git repository is kept out of Git in this copy of the
 repository, by a line in its .git/info/exclude, and `hidden` says so. `shared` and `ns share --set`
 take that line out again. Where Git's own folder cannot be written to, a `warn` line says what to
 add to the .gitignore instead.

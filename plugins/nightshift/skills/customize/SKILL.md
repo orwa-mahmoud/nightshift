@@ -79,7 +79,7 @@ line of meaning. Nothing is asked line by line.
   use with `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" history-rules`, which prints them in full with where
   they come from, and the project's extra rules on top of them. The extra rules are a file of their
   own, not a setting.
-- **Records folder** — the folder the project keeps its records in and what chose it, as `ns records-folder`
+- **Storage location** — the folder the project keeps its records in and what chose it, as `ns records-folder`
   prints it. Change it as `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/setup/records-folder.md` says.
 - **Retention** — `retention.runtimeLogDays`, `retention.archiveDays`, `retention.policies`, `retention.exclude`, `retention.pin`.
 - **Sharing** — what the project shares through Git and what stays in the person's room, as

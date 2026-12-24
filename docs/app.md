@@ -47,7 +47,7 @@ computer](#what-a-shift-uses-of-the-computer), and **Stop the shift**.
 once two people have started shifts, by teammate. The period, project, teammate and model filters narrow all
 of it together.
 
-**Records folder**, in a project's menu, names the folder that holds the project's records and what chose it.
+**Storage location…**, in a project's menu, names the folder that holds the project's records and what chose it.
 There you rename or move the folder, start fresh in an empty one, or use one that already holds records. The app
 shows what would happen before anything changes. A project whose folder is not there says so on its card and
 its page, with the buttons that put it right. The command is

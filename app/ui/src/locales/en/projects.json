@@ -13,7 +13,7 @@
     "older": "Needs migrating",
     "missing": "Folder missing",
     "not-set-up": "Not set up",
-    "records-gone": "Records folder missing",
+    "records-gone": "Storage location missing",
     "link-waits": "Waits for your yes"
   },
   "older": "An earlier version of Nightshift set this project up. Migrate it to open it here.",
@@ -35,8 +35,8 @@
     "notNow": "Not now"
   },
   "records": {
-    "open": "Records folder",
-    "title": "Where {{name}} keeps its records",
+    "open": "Storage location…",
+    "title": "Storage location of {{name}}",
     "holds": "This project's plans, shifts and receipts are in this folder:",
     "chosenBy": {
       "list": "You chose it on this computer.",
@@ -57,7 +57,7 @@
         "label": "Start fresh in an empty folder",
         "hint": "The records you have now are not touched, and you can go back to them.",
         "folder": "Name or place of the empty folder",
-        "does": "Nightshift sets up a new, empty records folder in {{to}} and uses it from then on.",
+        "does": "Nightshift sets up a new, empty storage location in {{to}} and uses it from then on.",
         "go": "Start fresh"
       },
       "use": {
@@ -82,13 +82,13 @@
     "done": "{{name}} keeps its records in {{folder}} now.",
     "commit": "If your team shares these records through Git, the move is there for you to commit.",
     "inUse": "This project uses the records in {{folder}}, the folder you chose on this computer. The project's link file names another one: {{other}}.",
-    "change": "Change the folder",
+    "change": "Change the storage location",
     "trouble": {
       "badLink": "The project's link file, .nightshift-link, does not lead to a folder with records, so Nightshift cannot tell where they are. Choose the folder they are in.",
-      "unaccepted": "This project came with a link to a records folder outside it: {{folder}}. Nothing in that folder is used until you agree.",
-      "left": "The folder chosen for this project's records is not there: {{folder}}. Records of this project are in {{left}}.",
-      "linkGone": "This project's link leads to a records folder that is not there: {{folder}}.",
-      "gone": "The folder chosen for this project's records is not there: {{folder}}.",
+      "unaccepted": "This project came with a link to a storage location outside it: {{folder}}. Nothing in that folder is used until you agree.",
+      "left": "This project's storage location is not there: {{folder}}. Records of this project are in {{left}}.",
+      "linkGone": "This project's link leads to a storage location that is not there: {{folder}}.",
+      "gone": "This project's storage location is not there: {{folder}}.",
       "goneHelp": "If it is on a drive that is not connected, connect the drive. If it was moved or renamed, choose it where it is now.",
       "earlier": "An earlier folder of this project still holds records, and you can go back to it: {{folder}}.",
       "choose": "Choose a folder",
@@ -100,7 +100,7 @@
     "place": "The whole path: {{folder}}",
     "refused": {
       "recordsUnnamed": "Write a folder's name or path first.",
-      "recordsNameUnusable": "A folder for the records cannot have a tab or a line break in its name. Choose another name.",
+      "recordsNameUnusable": "A storage location cannot have a tab or a line break in its name. Choose another name.",
       "recordsAlreadyThere": "The records are in {{folder}} already. Choose another name or place.",
       "recordsShiftAtWork": "The shift {{shift}} is at work in these records. Stop it first, then check again.",
       "recordsShiftAtWorkUnnamed": "A shift is at work in these records. Stop it first, then check again.",
@@ -111,8 +111,8 @@
       "recordsNeedOwnFolder": "{{folder}} is the project's own folder, or holds it. Choose a folder for the records alone.",
       "recordsInGit": "{{folder}} is in a folder that Git keeps for itself. Choose another place.",
       "recordsInScratch": "{{folder}} is in a folder for temporary files, which the computer empties. Choose another place.",
-      "recordsInRecords": "{{folder}} is inside the records folder {{records}}. Choose a place outside it.",
-      "recordsAroundRecords": "{{folder}} already holds the records folder {{records}}. Choose a folder that does not.",
+      "recordsInRecords": "{{folder}} is inside the storage location {{records}}. Choose a place outside it.",
+      "recordsAroundRecords": "{{folder}} already holds the storage location {{records}}. Choose a folder that does not.",
       "recordsNameTaken": "A folder called {{name}} keeps the records of the folder it is in, so {{folder}} would belong to another project. Choose another name.",
       "recordsLinkName": "{{name}} is the name of the project's link file. Choose another name.",
       "recordsFolderTaken": "{{folder}} is there already, and nothing is moved over it. Choose a name that is still free.",
@@ -167,9 +167,9 @@
     "title": "Set up Nightshift in {{name}}",
     "intro": "Make the choices below, or leave them as they are. Everything can be changed later.",
     "recordsFolder": {
-      "label": "Folder for the records",
+      "label": "Storage location",
       "hint": "Plans, shifts and receipts are kept in it. A name is a folder inside the project. A whole path, starting with / or ~, can be anywhere.",
-      "gone": "The folder chosen for this project's records is not there: {{folder}}. Setting up makes it again, empty. If your records are on a drive that is not connected, connect that drive instead."
+      "gone": "This project's storage location is not there: {{folder}}. Setting up makes it again, empty. If your records are on a drive that is not connected, connect that drive instead."
     },
     "mode": {
       "label": "What the folder is",
@@ -258,7 +258,7 @@
     },
     "files": {
       "label": "Also delete its Nightshift files",
-      "hint": "Deletes the folder that holds its shifts, plans, drafts, decisions and receipts.",
+      "hint": "Deletes its storage location, with its shifts, plans, drafts, decisions and receipts.",
       "go": "Delete its Nightshift files"
     },
     "reading": "Looking at its Nightshift files…",
@@ -267,12 +267,12 @@
     "whyNot": {
       "missing": "The project's folder is not there, so there is nothing to delete.",
       "not-set-up": "It has no Nightshift files yet.",
-      "records-gone": "The folder with its records is not there. It was deleted already, or it is on a drive that is not connected.",
+      "records-gone": "Its storage location is not there. It was deleted already, or it is on a drive that is not connected.",
       "bad-link": "Its link file, .nightshift-link, does not name one folder, so Nightshift cannot tell which files are its own.",
       "link-waits": "Its link leads to a folder outside the project, and you have not accepted it yet.",
       "used-by-others": "The same folder is needed by {{projects}}.",
-      "not-records": "The folder chosen for its records holds other files, so nothing in it is deleted.",
-      "unsafe": "The folder with its records only links to another one, or holds more than the records, so the app does not delete it.",
+      "not-records": "Its storage location holds other files, so nothing in it is deleted.",
+      "unsafe": "Its storage location only links to another folder, or holds more than the records, so the app does not delete it.",
       "install-open": "A shift began installing something and that is not settled. What undoes it is in this folder, so finish or undo the install first; the project's Health page says how."
     },
     "atWork": "Work is going on in this project. To delete its files, stop this first:",

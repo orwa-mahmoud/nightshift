@@ -100,7 +100,7 @@ describe("a project whose records folder is not there", () => {
     expect(trouble).toHaveTextContent("/drive/harbor");
     expect(within(trouble).getByRole("link", { name: "Set that folder up" })).toHaveAttribute("href", "/?setup=p1");
     fireEvent.click(within(trouble).getByRole("button", { name: "Choose a folder" }));
-    expect(await screen.findByRole("dialog", { name: "Where Harbor keeps its records" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Storage location of Harbor" })).toBeInTheDocument();
     expect(asked.filter((url) => url.startsWith("/api/projects/p1"))).toEqual([]);
   });
 });

@@ -597,7 +597,7 @@ Nightshift resolves two locations and persists both decisions:
   stored in `.nightshift/runtime/work-target` and the mode in `.nightshift/runtime/work-mode` (`repository` when that file is absent). A plugin or
   marketplace manifest may sit at a repository work-target root or under `plugins/<name>/`.
 
-The records folder is `.nightshift/` in the workspace unless [another one was
+The storage location is `.nightshift/` in the workspace unless [another one was
 chosen](setup.md#keep-the-records-in-another-folder). Your own project list is asked first, then the
 project's `.nightshift-link`, then `.nightshift/`. A choice that leads nowhere is an error with its reason,
 never a step to the next one. State resolution never searches parent or sibling folders. Work-target resolution accepts the
@@ -693,7 +693,7 @@ documentation writing, and research-synthesis entries inherit that contract. Ent
 repository are skipped in a plain folder; [Shift modes](shift-modes.md#tools-and-workspaces) lists
 them.
 
-### Records folder of another name or place
+### Storage location of another name or place
 
 The same project with its records outside it, in a folder of your choice:
 

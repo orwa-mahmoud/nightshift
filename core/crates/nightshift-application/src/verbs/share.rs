@@ -967,7 +967,7 @@ fn print_change(v: &Value, ignore_file: &str) {
         v["leftOutBy"]["file"].as_str(),
         v["leftOutBy"]["line"].as_str(),
     ) {
-        println!("explain the line {line} in {file} leaves the whole records folder out of Git: once your choice is applied, take that line out to share these");
+        println!("explain the line {line} in {file} leaves the whole storage location out of Git: once your choice is applied, take that line out to share these");
     }
     print_naming("names", &v["naming"]);
     if !list("stillTracked").is_empty() || !list("unexpected").is_empty() {
