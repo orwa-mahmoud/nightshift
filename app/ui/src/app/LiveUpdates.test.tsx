@@ -36,9 +36,9 @@ describe("live updates", () => {
     expect(readAgain([...listing, QUERY_KEYS.settings], { type: EVENT_TYPES.projectsChanged, at: "2026-12-15T00:00:00Z" })).toEqual(listing);
   });
 
-  it("refreshes the conversations when one of them stands otherwise, whichever is open", () => {
+  it("refreshes the list when a conversation stands otherwise, whichever is open, and not what each one said", () => {
     const event = { type: EVENT_TYPES.chat, sessionId: "s1", event: { kind: "state", state: "idle" }, seq: null, turn: null, at: "2026-12-15T00:00:00Z" };
-    expect(readAgain([QUERY_KEYS.chatSessions, QUERY_KEYS.settings], event)).toEqual([QUERY_KEYS.chatSessions]);
+    expect(readAgain([QUERY_KEYS.chatSessions, QUERY_KEYS.chatSession("s2"), QUERY_KEYS.settings], event)).toEqual([QUERY_KEYS.chatSessions]);
   });
 
   it("refreshes the characters, the skills and what names a character when one changes outside the page", () => {
