@@ -1,6 +1,6 @@
 {
   "name": "nightshift",
-  "version": "0.63.0",
+  "version": "0.64.0",
   "description": "Accountable, time-bounded Codex shifts. Hand it your punch list, or let it research the product and ship complete improvements until quitting time. Progress stays on disk through compaction and resume. The morning is reviewable commits or artifact receipts, per-item token usage and time, a shift log, and the decisions that were made. When you have reviewed the shift, archive it: its folder is filed whole, and open work carries forward.",
   "author": {
     "name": "Orwa Mahmoud",

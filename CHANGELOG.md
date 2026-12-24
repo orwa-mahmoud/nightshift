@@ -3,6 +3,25 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.64.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.63.0...v0.64.0) (2026-12-24)
+
+
+### Features
+
+* call the folder of a project's records its storage location ([2487535](https://github.com/orwa-mahmoud/nightshift/commit/2487535bd53dae6a0a51df0a1ad0b9e170380654))
+* choose what becomes of each open item and decision when a shift is archived ([1459df4](https://github.com/orwa-mahmoud/nightshift/commit/1459df47d2b6732bad31c3a0e60dc1a9489d6f6d))
+* give an archived shift a folder for the drafts closed on it ([ee0069f](https://github.com/orwa-mahmoud/nightshift/commit/ee0069f42dc583b13191c45d0a6bc6e121d6f175))
+* let the agent place what a migration cannot ([ea06778](https://github.com/orwa-mahmoud/nightshift/commit/ea067787d257cd68cca6130cba98eb8ba0a9f80e))
+* name the changes a migration has waiting when a shift starts ([465b0a5](https://github.com/orwa-mahmoud/nightshift/commit/465b0a59b9349bd3f799fc33e48d78f17083fda3))
+* run core 0.5.0 ([#465](https://github.com/orwa-mahmoud/nightshift/issues/465)) ([eca514f](https://github.com/orwa-mahmoud/nightshift/commit/eca514f0a4cf9c6cc6cb4e5299b854b93fabd784))
+
+
+### Bug Fixes
+
+* a new session says when the plugin's core is not installed ([f99fd1d](https://github.com/orwa-mahmoud/nightshift/commit/f99fd1de499bd797844ed2c5543e216382dc8d55))
+* **core:** keep a shift's settings and findings with it until it is filed ([92655ed](https://github.com/orwa-mahmoud/nightshift/commit/92655ed4e418d01f1ea73c2351a606db6515da88))
+* say what is left after every migration ([8d11e23](https://github.com/orwa-mahmoud/nightshift/commit/8d11e23281964ece407c56f474a0e81b1087b70f))
+
 ## [0.63.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.62.1...v0.63.0) (2026-12-23)
 
 
