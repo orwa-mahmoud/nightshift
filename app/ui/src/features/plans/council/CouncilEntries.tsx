@@ -1,3 +1,4 @@
+import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import type { CouncilEntry, CouncilParticipant } from "@contracts/council";
 import { COUNCIL_ENTRY_KINDS } from "@contracts/council";
 import { NAMESPACES } from "@core/constants";
@@ -20,11 +21,12 @@ const DecideForm = ({ question, onDecide }: Readonly<{ question: number; onDecid
   const { t } = useTranslation(NAMESPACES.plans);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
+  const openButton = useOpenerFocus(open);
   useHeldWords(open && text.trim() !== "");
   const call = usePendingCall("council.decide");
   if (!open) {
     return (
-      <Button size="compact-xs" variant="light" onClick={() => { setOpen(true); }} style={{ alignSelf: "flex-start" }}>
+      <Button ref={openButton} size="compact-xs" variant="light" onClick={() => { setOpen(true); }} style={{ alignSelf: "flex-start" }}>
         {t("council.decide.label")}
       </Button>
     );

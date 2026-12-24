@@ -1,5 +1,6 @@
+import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import { SHIFT_ERROR_CODES } from "@contracts/shifts";
-import type { MisreadLine } from "@contracts/plans";
+import type { MisreadLine, Plan } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Stack, Text } from "@mantine/core";
 import { isNotThere } from "@shared/api/client";
@@ -71,6 +72,20 @@ const Part = ({ shown, children }: Readonly<{ shown: boolean; children: ReactNod
     <Stack gap="lg">{children}</Stack>
   </div>
 );
+
+/** The button that adds an item, or the form that writes it. */
+const AddItem = ({ projectId, planKey, plan, open, onOpen }: Readonly<{ projectId: string; planKey: string; plan: Plan; open: boolean; onOpen: (open: boolean) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const addButton = useOpenerFocus(open);
+  if (open) return <ItemEditor projectId={projectId} planKey={planKey} item={null} fields={plan.itemFields} onClose={() => { onOpen(false); }} />;
+  return (
+    <Group>
+      <Button ref={addButton} size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => { onOpen(true); }}>
+        {t("edit.add")}
+      </Button>
+    </Group>
+  );
+};
 
 /** One plan: its items, who works them, how its shift runs, its contract, planning it together, and starting it. */
 export const PlanPage = () => {
@@ -183,15 +198,7 @@ export const PlanPage = () => {
               {items.map((item) => (
                 <PlanItemCard key={item.id ?? String(item.number)} item={item} picked={pickedOf(item.number)} suggestion={work.data?.work.suggestions.find((each) => each.item === item.id) ?? null} />
               ))}
-              {adding === true ? (
-                <ItemEditor projectId={projectId} planKey={planKey} item={null} fields={plan.data.plan.itemFields} onClose={() => { setAdding(false); }} />
-              ) : (
-                <Group>
-                  <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => { setAdding(true); }}>
-                    {t("edit.add")}
-                  </Button>
-                </Group>
-              )}
+              <AddItem projectId={projectId} planKey={planKey} plan={plan.data.plan} open={adding === true} onOpen={setAdding} />
             </Section>
             <PlanLacks projectId={projectId} plan={plan.data.plan} onPick={pick} />
           </Part>

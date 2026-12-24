@@ -1,3 +1,4 @@
+import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import type { CouncilAction, CouncilDetail, CouncilParticipant, ParticipantChange } from "@contracts/council";
 import { COUNCIL_ACTIONS, COUNCIL_CONTEXTS } from "@contracts/council";
 import { CHARACTER_SCOPES } from "@contracts/characters";
@@ -188,12 +189,13 @@ const JoinForm = ({ projectId, groups, changes }: Readonly<{ projectId: string; 
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tCommon } = useTranslation();
   const [adding, setAdding] = useState(false);
+  const addButton = useOpenerFocus(adding);
   const [seat, setSeat] = useState<SeatDraft>(EMPTY_SEAT);
   const call = usePendingCall("council.join");
   const request = participantRequestOf(seat);
   if (!adding) {
     return (
-      <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} style={{ alignSelf: "flex-start" }} onClick={() => { setAdding(true); }}>
+      <Button ref={addButton} size="xs" variant="light" leftSection={<IconPlus size={14} />} style={{ alignSelf: "flex-start" }} onClick={() => { setAdding(true); }}>
         {t("council.start.addSeat")}
       </Button>
     );

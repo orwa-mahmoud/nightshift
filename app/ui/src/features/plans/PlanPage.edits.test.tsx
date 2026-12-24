@@ -110,6 +110,16 @@ describe("writing a plan on its page", () => {
     expect(offered()).toEqual(["What to build", "Commit message"]);
   });
 
+  it("gives the focus back to the button whose place a form took", async () => {
+    start();
+    for (const name of ["Add an item", "Edit the item: Light the lamp."]) {
+      await userEvent.click(await screen.findByRole("button", { name }));
+      await field("Title");
+      await userEvent.click(within(screen.getByTestId("plan-item-editor")).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => { expect(screen.getByRole("button", { name })).toHaveFocus(); });
+    }
+  });
+
   it("offers the parts the owner's own template lists, in its order", async () => {
     plan = { ...plan, itemFields: ["commit", "verify"] };
     start();

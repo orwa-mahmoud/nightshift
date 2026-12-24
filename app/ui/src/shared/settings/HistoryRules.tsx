@@ -1,3 +1,4 @@
+import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import type { HistoryRules as Rules, HistoryRulesChange, HistoryRulesCopy } from "@contracts/templates";
 import { HISTORY_RULES_ACTIONS, HISTORY_RULES_SOURCES, TEMPLATE_STANDINGS } from "@contracts/templates";
 import { NAMESPACES } from "@core/constants";
@@ -119,6 +120,7 @@ const RulesInUse = ({ projectId, rules }: Readonly<{ projectId: string; rules: R
   const failure = useFailureText();
   const change = useHistoryRulesChange(projectId);
   const [editing, setEditing] = useState(false);
+  const editButton = useOpenerFocus(editing);
   const { copy, source } = rules;
   const make = (wanted: HistoryRulesChange, after: () => void = () => undefined) => { change.mutate(wanted, { onSuccess: after }); };
   return (
@@ -135,7 +137,7 @@ const RulesInUse = ({ projectId, rules }: Readonly<{ projectId: string; rules: R
           </Group>
           {!editing && (
             <Group gap="xs">
-              <Button size="compact-sm" variant="light" onClick={() => { setEditing(true); }}>
+              <Button ref={editButton} size="compact-sm" variant="light" onClick={() => { setEditing(true); }}>
                 {t("historyRules.edit")}
               </Button>
               {copy !== null && (

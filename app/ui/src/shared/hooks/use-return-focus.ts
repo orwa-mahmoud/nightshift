@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { type RefObject, useLayoutEffect, useRef } from "react";
 
 /** The control that took the focus last. A control that leaves the page lets go of the focus, and this still knows it. */
 let lastFocused: EventTarget | null = null;
@@ -46,4 +46,14 @@ export const useReturnFocus = (opened: boolean, fallback?: () => HTMLElement | n
       });
     };
   }, [opened]);
+};
+
+/**
+ * For a form that opens in place of the button that opens it: the ref that button takes. The button
+ * that comes back once the form is closed gets the focus.
+ */
+export const useOpenerFocus = (opened: boolean): RefObject<HTMLButtonElement | null> => {
+  const button = useRef<HTMLButtonElement>(null);
+  useReturnFocus(opened, () => button.current);
+  return button;
 };
