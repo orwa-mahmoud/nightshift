@@ -35,6 +35,8 @@ export const ConfirmDialog = ({ opened, title, body, action, ready = true, size,
             color="red"
             disabled={!ready}
             onClick={() => {
+              // A second press while the dialog fades out does it no second time.
+              if (!opened) return;
               onClose();
               onConfirm();
             }}
