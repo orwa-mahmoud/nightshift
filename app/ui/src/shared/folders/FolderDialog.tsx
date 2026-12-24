@@ -209,11 +209,11 @@ export const FolderDialog = ({ opened, title, start, files = false, error, busy 
           </Tooltip>
           {/* What the box names, listed below or not. A file's path is there only once it is written. */}
           {taken === null ? (
-            <Button size="xs" ml="auto" loading={busy} disabled={written.trim() === "" || cannotPick} onClick={() => { pick(written.trim()); }}>
+            <Button size="xs" ms="auto" loading={busy} disabled={written.trim() === "" || cannotPick} onClick={() => { pick(written.trim()); }}>
               {t(files ? "folders.hereFile" : "folders.here")}
             </Button>
           ) : (
-            <Button size="xs" ml="auto" onClick={taken.onPress}>
+            <Button size="xs" ms="auto" onClick={taken.onPress}>
               {taken.button}
             </Button>
           )}

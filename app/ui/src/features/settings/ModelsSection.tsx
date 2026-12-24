@@ -12,9 +12,10 @@ import { useProjectNames } from "@shared/project-names";
 import { useProjects } from "@shared/projects/use-projects";
 import { type ModelPreferencesChange, useChangeModelPreferences, useModelPreferences } from "@shared/settings/use-settings";
 import { QueryState } from "@shared/ui/QueryState";
+import { OpenArrow } from "@shared/ui/reading-arrows";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
-import { IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconGripVertical } from "@tabler/icons-react";
+import { IconArrowDown, IconArrowUp, IconGripVertical } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
@@ -161,14 +162,13 @@ const ConnectionModels = ({ agent, connection, preferences, scope, save }: Reado
   const wanted = search.trim().toLocaleLowerCase();
   const listed = models.map((model, index) => ({ model, index })).filter(({ model }) => `${modelLabel(model)} ${model.id}`.toLocaleLowerCase().includes(wanted));
   const inUse = ({ model }: Listed): boolean => standingOf(preferences, key, model.id) === MODEL_STANDINGS.shown;
-  const Chevron = open ? IconChevronDown : IconChevronRight;
   return (
     <Paper withBorder radius="md" p="sm" data-testid="model-connection" data-connection={key}>
       <Stack gap="xs">
         <Group justify="space-between" gap="xs" wrap="wrap">
           <UnstyledButton aria-expanded={open} onClick={() => { setOpen(!open); }}>
             <Group gap="xs" wrap="nowrap">
-              <Chevron size={16} aria-hidden />
+              <OpenArrow open={open} size={16} />
               <Text size="sm" fw={600}>
                 {t("models.connection", { agent: agent.title, connection: connectionName(connection) })}
               </Text>

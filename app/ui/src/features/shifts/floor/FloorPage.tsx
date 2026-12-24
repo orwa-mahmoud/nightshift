@@ -24,7 +24,8 @@ import { StateView } from "@shared/ui/StateView";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
-import { IconArrowLeft, IconArrowsMaximize, IconArrowsMinimize, IconPlayerPauseFilled, IconPlayerPlayFilled } from "@tabler/icons-react";
+import { BackArrow } from "@shared/ui/reading-arrows";
+import { IconArrowsMaximize, IconArrowsMinimize, IconPlayerPauseFilled, IconPlayerPlayFilled } from "@tabler/icons-react";
 import { useShift, useTimeline } from "../api";
 import { GONE, STANDING_COLOURS, standingOf } from "@shared/shifts/standing";
 import { atWork } from "../at-work";
@@ -514,7 +515,7 @@ export const FloorPage = () => {
             trail={trail}
             status={<FloorStatus paused={state.paused} pause={state.pause} ended={state.ended} deserted={deserted} finished={finished} />}
           />
-          <PageAction label={t("floor.back")} icon={<IconArrowLeft size={16} />} onClick={() => void navigate(projectShiftPath(projectId, shiftId))} />
+          <PageAction label={t("floor.back")} icon={<BackArrow size={16} />} onClick={() => void navigate(projectShiftPath(projectId, shiftId))} />
           {span === null ? (
             <StateView state={{ kind: "empty", message: t("floor.empty") }} />
           ) : (

@@ -7,7 +7,8 @@ import { hidingKey, hidingStep } from "@shared/catalogs/hiding";
 import { SourceBadge } from "@shared/catalogs/SourceBadge";
 import { COLOUR_FACT, isFactChoice, useFactWords } from "@shared/catalogs/words";
 import { InlineText } from "@shared/markdown/InlineText";
-import { IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconClipboardPlus, IconDots, IconFolder } from "@tabler/icons-react";
+import { OpenArrow } from "@shared/ui/reading-arrows";
+import { IconArrowDown, IconArrowUp, IconClipboardPlus, IconDots, IconFolder } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import classes from "./catalogs.module.css";
 import type { Ask } from "./ChangeDialog";
@@ -146,7 +147,7 @@ const FolderSection = ({ catalog, node, depth, sort, folded, onToggle, onOpen, o
       <Group gap="xs" wrap="nowrap" className={classes.folderHead}>
         <UnstyledButton onClick={() => { onToggle(node.key); }} aria-expanded={open} className={classes.folderToggle} data-testid="folder-toggle">
           <Group gap="xs" wrap="nowrap">
-            {open ? <IconChevronDown size={ICON} /> : <IconChevronRight size={ICON} />}
+            <OpenArrow open={open} size={ICON} />
             <IconFolder size={ICON} color="var(--mantine-primary-color-filled)" />
             <Title order={depth === 0 ? 3 : 4} size={depth === 0 ? "h5" : "h6"}>
               {title}

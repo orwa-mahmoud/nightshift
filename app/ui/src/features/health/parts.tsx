@@ -3,7 +3,7 @@ import { NAMESPACES } from "@core/constants";
 import { Folded } from "@shared/ui/Folded";
 import { Badge, Code, Collapse, Group, Paper, Stack, Title, UnstyledButton } from "@mantine/core";
 import { useShownPath } from "@shared/projects/use-shown-path";
-import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
+import { OpenArrow } from "@shared/ui/reading-arrows";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -40,12 +40,11 @@ export const Part = ({ title, children }: Readonly<{ title: string; children: Re
 /** A part few people open: its title, and what it holds one click away. */
 export const Fold = ({ title, startsOpen = false, children }: Readonly<{ title: string; startsOpen?: boolean; children: ReactNode }>) => {
   const [open, setOpen] = useState(startsOpen);
-  const Chevron = open ? IconChevronDown : IconChevronRight;
   return (
     <Stack gap="xs">
       <UnstyledButton aria-expanded={open} onClick={() => { setOpen(!open); }} style={{ alignSelf: "flex-start" }}>
         <Group gap={6} wrap="nowrap">
-          <Chevron size={16} aria-hidden />
+          <OpenArrow open={open} size={16} />
           <Title order={3} size="h6">
             {title}
           </Title>
