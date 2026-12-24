@@ -5,7 +5,9 @@
 #
 #   ship-plugin.sh hold                            while a release of the core or the app waits to be
 #                                                  merged, close the plugin's own release pull
-#                                                  request and print `held`; print `free` otherwise
+#                                                  request, list the plugin's waiting changes in a
+#                                                  comment on the one that waits, and print `held`;
+#                                                  print `free` otherwise
 #   ship-plugin.sh screens <app version> <commit>  merge the pull request that names the screens, at
 #                                                  the commit the release made, once its checks pass
 #   ship-plugin.sh pin <core version> <commit>     the same for the pull request that pins the core
@@ -29,6 +31,10 @@ AUTHORIZATION='Release merge authorization'
 # The core and the app are released from one pull request, the plugin from its own.
 RELEASE_BRANCH='release-please--branches--main'
 PLUGIN_BRANCH="$RELEASE_BRANCH--components--plugin"
+PLUGIN_CONFIG='release-please-plugin-config.json'
+VERSIONS='.release-please-manifest.json'
+# Opens the comment that lists the plugin's changes, so the next run finds it.
+CHANGES_MARK='<!-- plugin-changes -->'
 WAIT_SECONDS="${SHIP_WAIT_SECONDS:-15}"
 # The checks take about six minutes with nothing cached; the authorization follows within one.
 WAIT_TRIES="${SHIP_WAIT_TRIES:-160}"
@@ -100,9 +106,66 @@ title_of() {
   gh api "repos/$GITHUB_REPOSITORY/pulls/$1" | jq -er .title
 }
 
+# plugin_changes — the changes on main that the plugin's next release carries, one list line each,
+# newest first; empty when none wait. They are the commits since its last release that Release
+# Please puts in a changelog, and that touch a file outside the folders the plugin's config excludes.
+plugin_changes() {
+  local tag folder excluded
+  local paths=(.)
+  tag="v$(jq -er '.["."]' "$VERSIONS")" || return 1
+  excluded=$(jq -r '.packages["."]["exclude-paths"][]' "$PLUGIN_CONFIG") || return 1
+  while IFS= read -r folder; do
+    [ -z "$folder" ] || paths+=(":(exclude)$folder")
+  done <<<"$excluded"
+  # The run may have tagged that release after it checked out the repository.
+  git fetch --quiet origin "refs/tags/$tag:refs/tags/$tag" || return 1
+  git log --no-merges --full-history --format='%x1e%h%x1f%s%x1f%b' "$tag..HEAD" -- "${paths[@]}" |
+    jq -Rrs '
+      split("\u001e")[1:][] | split("\u001f") | {commit: .[0], subject: .[1], body: .[2]} |
+      select(
+        (.subject | test("^(feat|fix|perf|deps|revert)(\\([^)]*\\))?: ")) or
+        (.subject | test("^[a-z]+(\\([^)]*\\))?!: ")) or
+        ((.subject | test("^[a-z]+(\\([^)]*\\))?: ")) and (.body | test("(^|\n)BREAKING[ -]CHANGE: ")))
+      ) | "* \(.subject) (\(.commit))"'
+}
+
+# changes_comment <number> — the release app's comment on the pull request that lists the plugin's
+# changes, as JSON with its id and body; empty when there is none.
+changes_comment() {
+  gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$1/comments?per_page=100" |
+    jq -cs --arg app "$RELEASE_APP_LOGIN" --arg mark "$CHANGES_MARK" '
+      [.[][] | select(.user.login == $app and (.body | startswith($mark))) | {id, body}][0] // empty'
+}
+
+# show_plugin_changes <number> — keep one comment on the pull request that lists the plugin's
+# waiting changes: written once, brought up to date after that, and removed when none wait. It is a
+# comment because Release Please writes the pull request's own text again on every run.
+show_plugin_changes() {
+  local issues="repos/$GITHUB_REPOSITORY/issues" changes comment id="" body
+  changes=$(plugin_changes) || return 1
+  comment=$(changes_comment "$1") || return 1
+  [ -z "$comment" ] || id=$(jq -r .id <<<"$comment")
+  if [ -z "$changes" ]; then
+    [ -z "$id" ] || GH_TOKEN=$APP_TOKEN gh api --method DELETE "$issues/comments/$id" >/dev/null
+    return
+  fi
+  body="$CHANGES_MARK
+### The plugin's changes
+
+Merging this pull request also releases the plugin, with these changes:
+
+$changes"
+  if [ -z "$id" ]; then
+    GH_TOKEN=$APP_TOKEN gh api --method POST "$issues/$1/comments" -f body="$body" >/dev/null
+  elif [ "$(jq -r .body <<<"$comment")" != "$body" ]; then
+    GH_TOKEN=$APP_TOKEN gh api --method PATCH "$issues/comments/$id" -f body="$body" >/dev/null
+  fi
+}
+
 # hold — the plugin has no release pull request of its own while a release of the core or the app
-# waits to be merged: what the plugin holds goes out with that release. Closes the open one and
-# prints `held`; prints `free` when no such release waits.
+# waits to be merged: what the plugin holds goes out with that release. Closes the open one,
+# lists the plugin's changes on the release that waits, and prints `held`; prints `free` when no
+# such release waits.
 hold() {
   local pull number state head author waits
   pull=$(pull_of "$RELEASE_BRANCH") || return 1
@@ -120,6 +183,7 @@ hold() {
     GH_TOKEN=$APP_TOKEN gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$number" -f state=closed >/dev/null || return 1
     printf 'closed #%s: the plugin is released with #%s\n' "$number" "$waits" >&2
   fi
+  show_plugin_changes "$waits" || return 1
   echo held
 }
 
@@ -160,7 +224,7 @@ only_release_files() {
   while IFS= read -r file; do
     case "$file" in
       CHANGELOG.md) ;;
-      .release-please-manifest.json)
+      "$VERSIONS")
         [ "$(git show "$base:$file" | jq -S 'del(.["."])')" = "$(git show "$head:$file" | jq -S 'del(.["."])')" ] || {
           stop "$file changes more than the plugin's version"
           return 1
