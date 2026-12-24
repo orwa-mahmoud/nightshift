@@ -1,6 +1,6 @@
 import type { RuleSetting, RuleSettingField } from "@contracts/plans";
 import { type FolderListing, PROJECT_PATHS } from "@contracts/projects";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -107,6 +107,25 @@ describe("the field of a setting", () => {
     await userEvent.click(screen.getByRole("button", { name: "Another tab saves" }));
     await userEvent.click(within(screen.getByTestId("setting-entry-form")).getByRole("button", { name: "Save" }));
     expect(saved).toEqual([{ mine: entry("two --now"), last: entry("three"), added: entry("four") }]);
+  });
+
+  it("adds a folder beside one added in another tab while it was picked", async () => {
+    const saved: unknown[] = [];
+    const Changing = () => {
+      const [value, setValue] = useState<RuleSetting["value"]>(["docs"]);
+      return (
+        <>
+          <button type="button" onClick={() => { setValue(["docs", "notes"]); }}>Another tab saves</button>
+          <SettingField projectId="p1" setting={ruleSetting("some.folders", { kind: "paths", path: "folder", pathFrom: `${HARBOR}/.nightshift`, value })} label="It" disabled={false} refusal={null} onSave={(next) => { saved.push(next); }} />
+        </>
+      );
+    };
+    renderWithProviders(<RouterProvider router={createMemoryRouter([{ path: "/", element: <Changing /> }])} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Add a folder" }));
+    const row = within(await screen.findByTestId("folder-row"));
+    fireEvent.click(screen.getByText("Another tab saves"));
+    await userEvent.click(row.getByRole("button", { name: /^Add / }));
+    expect(saved).toEqual([["docs", "notes", "filed"]]);
   });
 
   it("writes an entry under its name, with the block one of its fields belongs to", async () => {

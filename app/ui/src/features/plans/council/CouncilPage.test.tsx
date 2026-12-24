@@ -157,6 +157,18 @@ describe("a planning council", () => {
     await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1/messages", method: "POST", body: { text: "Look again.", action: "challenge", to: ["p2", "red"] } }); });
   });
 
+  it("keeps what is typed while a message is still on its way", async () => {
+    start();
+    const composer = await screen.findByTestId("council-composer");
+    const message = within(composer).getByRole("textbox", { name: /Message to the council/ });
+    const release = holdRequests("POST");
+    await userEvent.type(message, "Which store?");
+    await userEvent.click(within(composer).getByRole("button", { name: "Ask" }));
+    await userEvent.type(message, " And why?");
+    release();
+    await waitFor(() => { expect(message).toHaveValue("And why?"); });
+  });
+
   it("sends each action button's own action", async () => {
     start();
     const composer = await screen.findByTestId("council-composer");
