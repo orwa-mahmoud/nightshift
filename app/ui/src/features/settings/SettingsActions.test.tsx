@@ -96,6 +96,13 @@ describe("the settings an agent changes", () => {
     expect(saved).toEqual([{ models: { connections: { "codex/sign-in": { hidden: ["gpt-tiny", "gpt-small"] } } } }]);
   });
 
+  it("keeps the models hidden in another tab since the settings were read here", async () => {
+    const call = await start();
+    withModels({ ...NO_MODEL_PREFERENCES, connections: { "codex/sign-in": { order: [], hidden: ["gpt-tiny"], disabled: [] } } });
+    await call("models.show", { host: "codex", model: "gpt-small", shown: false });
+    expect(saved).toEqual([{ models: { connections: { "codex/sign-in": { hidden: ["gpt-tiny", "gpt-small"] } } } }]);
+  });
+
   it("saves the attachment limit in bytes, and none for 0", async () => {
     const call = await start();
     await call("attachments.set", { megabytes: 0.5 });

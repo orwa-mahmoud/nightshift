@@ -6,7 +6,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/r
 import { getJson, sendJson } from "../api/client";
 
 /** The person's settings, read again on coming back to a tab: another one may have changed them meanwhile. */
-const settingsQuery = queryOptions({
+export const settingsQuery = queryOptions({
   queryKey: QUERY_KEYS.settings,
   queryFn: ({ signal }) => getJson<SettingsResponse>(SETTINGS_PATHS.settings, signal),
   refetchOnWindowFocus: true,
