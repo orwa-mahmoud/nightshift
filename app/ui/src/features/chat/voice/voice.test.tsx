@@ -163,6 +163,20 @@ describe("speaking a message and hearing the answer", () => {
     expect(fake.isListening()).toBe(false);
   });
 
+  it("keeps the words still being made out when the panel closes", async () => {
+    const fake = fakeVoiceEngine({ slowToEnd: true });
+    const { unmount } = start(fake);
+    await userEvent.type(await composer(), "Open");
+    await waitFor(() => { expect(microphone()).toHaveAttribute("aria-pressed", "false"); });
+    fireEvent.pointerDown(microphone(), { button: 0, pointerId: 1 });
+    unmount();
+    act(() => { fake.say("the decisions"); });
+    act(() => { fake.endListening(); });
+    start(fake);
+    expect(await composer()).toHaveValue("Open the decisions");
+    expect(fake.isListening()).toBe(false);
+  });
+
   it("asks before the first use, and a refusal leaves the microphone off with the reason", async () => {
     voice = DEFAULT_VOICE;
     const fake = fakeVoiceEngine();
