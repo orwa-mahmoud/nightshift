@@ -146,7 +146,7 @@ impl Plan<'_> {
     }
 
     /// Whether the shift's folder `folder` holds its punch list.
-    fn has_list(&self, folder: &str) -> bool {
+    pub(super) fn has_list(&self, folder: &str) -> bool {
         is_plain_file(&self.abs(&under(folder, "punch-list.md")))
     }
 
@@ -183,7 +183,7 @@ impl Plan<'_> {
 }
 
 /// `id` as an identity that tells shifts apart.
-fn known(id: &str) -> Option<String> {
+pub(super) fn known(id: &str) -> Option<String> {
     let id = id.trim();
     (!id.is_empty() && id != UNKNOWN_ID).then(|| id.to_owned())
 }

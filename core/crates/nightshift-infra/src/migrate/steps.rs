@@ -229,7 +229,7 @@ impl<'a> Disk<'a> {
             return Ok(());
         }
         let failed = |e: io::Error| io::Error::new(e.kind(), format!("moving {from} to {to}: {e}"));
-        if entry(&dst) {
+        if entry(&dst) && !(is_plain_file(&src) && is_empty_file(&dst)) {
             if is_plain_folder(&src) && is_plain_folder(&dst) && ls(&dst).is_empty() {
                 self.change(|| fs::remove_dir(&dst)).map_err(failed)?;
             } else {
@@ -241,6 +241,11 @@ impl<'a> Disk<'a> {
         self.make_parent(&dst).map_err(failed)?;
         self.change(|| fs::rename(&src, &dst)).map_err(failed)
     }
+}
+
+/// Whether a plain file with nothing in it is at `path`: one that loses nothing by giving way.
+pub(super) fn is_empty_file(path: &Path) -> bool {
+    is_plain_file(path) && fs::metadata(path).is_ok_and(|m| m.len() == 0)
 }
 
 /// Whether two plain files hold the same bytes, so one may take the other's place.

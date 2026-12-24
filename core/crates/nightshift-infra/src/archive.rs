@@ -19,7 +19,7 @@ const LIVE: [&str; 7] = [
 ];
 
 /// The field of a claim that names no shift id: the live shift that made it.
-const CLAIMED_FOR: &str = "shift";
+pub(crate) const CLAIMED_FOR: &str = "shift";
 
 /// A nested path under the state folder, refused when any part is empty, hidden or a link, an
 /// existing part is not a folder, or the deepest existing part resolves outside the state folder.

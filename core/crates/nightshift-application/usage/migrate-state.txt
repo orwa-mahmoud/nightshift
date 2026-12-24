@@ -26,6 +26,12 @@ and none is put to the owner, whatever its state. The parking lot stays where it
 links to the files, with every line that is no entry, so a link to it still leads to the decision. A
 project already at the current layout gets this too.
 
+An archive folder that holds only the settings, usage readings and findings an earlier version filed
+as a shift ended is no filed shift. They go back to the shift they came from, live or filed: under
+their own names when they are the ones it last ran with, else under names that say which ending they
+are of, so every copy stays. A project already at the current layout gets this too; a folder whose
+shift is not known stays and is named.
+
 On a project shared through Git, one clone migrates and commits; each other clone pulls, then runs
 this too. Its private files (runtime files, evidence, messages) are still at the earlier places,
 where the ignore lines keep them out of Git, and they join the pulled folder of the same shift, file

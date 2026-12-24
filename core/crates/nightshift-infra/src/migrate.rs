@@ -17,6 +17,7 @@ mod old_lists;
 mod place;
 mod records;
 mod settings;
+mod settings_only;
 mod steps;
 #[cfg(test)]
 mod tests;
@@ -1060,6 +1061,7 @@ impl Plan<'_> {
     fn migration(&self, mut out: Vec<Record>) -> Result<Migration, String> {
         let carry = self.carry();
         let mut whole = self.layout4(&mut out);
+        self.settings_only(&mut whole, &mut out);
         let placed = self.waiting_plans(&mut whole, &mut out);
         whole.prunes(&mut out);
         let mut moves = whole.list;
