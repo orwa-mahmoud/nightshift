@@ -133,6 +133,14 @@ pub(crate) fn unusable(error: &nightshift_infra::workspace::WorkspaceError) -> (
     (format!("workspace {}", told.wrong.text), told.fix.text)
 }
 
+/// What is refused, and what puts it right, when the record `file` is there and cannot be read.
+fn unreadable(file: &std::path::Path, e: &std::io::Error) -> (String, &'static str) {
+    (
+        format!("file {} cannot be read: {e}", file.display()),
+        "save it again as UTF-8 text, then run this again",
+    )
+}
+
 /// The repair of a refusal whose record in the project of `site` could not be written.
 fn write_again(site: &nightshift_infra::site::Site) -> String {
     format!(

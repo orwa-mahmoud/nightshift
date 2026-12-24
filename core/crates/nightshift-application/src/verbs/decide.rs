@@ -22,7 +22,8 @@ use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
 use nightshift_infra::{
-    archive, decision_pages, drafts, filed_shift, hosts, ids, shift_records, trail, write,
+    archive, decision_pages, drafts, filed_shift, hosts, ids, record_files, shift_records, trail,
+    write,
 };
 
 const USAGE: &str = include_str!("../../usage/decide.txt");
@@ -164,7 +165,10 @@ fn give(c: &Call) -> u8 {
     let Some(file) = find(&site, &ns, &c.id) else {
         return no_file(&site, &ns, &c.id);
     };
-    let text = fs::read_to_string(&file).unwrap_or_default();
+    let text = match to_change(&file) {
+        Ok(text) => text,
+        Err(code) => return code,
+    };
     if let Some(code) = settled(&text, c) {
         return code;
     }
@@ -273,7 +277,10 @@ fn dismiss(c: &Call) -> u8 {
             "a decision is answered: approve, reject, answer, follow-up, later or ignore",
         );
     };
-    let text = fs::read_to_string(&file).unwrap_or_default();
+    let text = match to_change(&file) {
+        Ok(text) => text,
+        Err(code) => return code,
+    };
     if decision::State::of(&record::get(&text, "status")).is_open() {
         let set = record::set(&text, "status", "ignored")
             .and_then(|text| decision::with_answerer(&text, &by))
@@ -312,7 +319,10 @@ fn label(c: &Call) -> u8 {
     let Some(file) = find(&site, &ns, &c.id) else {
         return no_file(&site, &ns, &c.id);
     };
-    let mut text = fs::read_to_string(&file).unwrap_or_default();
+    let mut text = match to_change(&file) {
+        Ok(text) => text,
+        Err(code) => return code,
+    };
     for (field, catalog, said) in [
         (decision::PRIORITY, PRIORITIES, &c.priority),
         (decision::TAGS, TAGS, &c.tags),
@@ -461,6 +471,15 @@ fn settled(text: &str, c: &Call) -> Option<u8> {
     Some(ANSWERED)
 }
 
+/// The text of the decision at `file` for a change to start from, or the refusal already printed
+/// when it holds something that is not text, which writing it again would lose.
+fn to_change(file: &Path) -> Result<String, u8> {
+    write::text_to_change(file).map_err(|e| {
+        let (what, repair) = super::unreadable(file, &e);
+        refuse(&what, repair)
+    })
+}
+
 /// The site, its state folder and who answers, or the refusal already printed.
 fn answering(c: &Call) -> Result<(Site, PathBuf, Actor), u8> {
     let (site, ns) = resolve(c)?;
@@ -499,7 +518,7 @@ fn resolve(c: &Call) -> Result<(Site, PathBuf), u8> {
 /// The id `ns decide` matches: the header's, when an older file carries one, else the one at the
 /// end of the file name. None for a notice, and for a file that only says where its decision went.
 fn id_of(file: &Path) -> Option<String> {
-    let text = fs::read_to_string(file).ok()?;
+    let text = record_files::shown(file);
     if decision::is_notice(&text) || carry::is_reference(&text) {
         return None;
     }
@@ -520,7 +539,7 @@ fn find_notice(ns: &Path, id: &str) -> Option<PathBuf> {
 /// The id at the end of a notice's file name, with its text; none for a file that is no notice.
 fn notice_id(file: &Path) -> Option<(String, String)> {
     let id = decision::file_id(&file.file_name()?.to_string_lossy())?;
-    let text = fs::read_to_string(file).ok()?;
+    let text = record_files::shown(file);
     decision::is_notice(&text).then_some((id, text))
 }
 
@@ -641,7 +660,7 @@ fn open(ns: &Path) -> Vec<String> {
     decision_files(ns)
         .iter()
         .filter_map(|f| {
-            let text = fs::read_to_string(f).ok()?;
+            let text = record_files::shown(f);
             let id = id_of(f).filter(|_| decision::standing(&text).is_open())?;
             Some(fits::titled(&id, &title_of(&text, &id)))
         })
@@ -740,7 +759,7 @@ fn wait(c: &Call) -> u8 {
     };
     let until = std::time::Instant::now() + std::time::Duration::from_secs(c.seconds);
     loop {
-        let text = fs::read_to_string(&file).unwrap_or_default();
+        let text = record_files::shown(&file);
         let status = record::get(&text, "status");
         if !decision::State::of(&status).is_open() {
             println!(
