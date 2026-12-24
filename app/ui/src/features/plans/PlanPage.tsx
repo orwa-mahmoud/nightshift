@@ -11,6 +11,7 @@ import { InReadyProject } from "@shared/projects/InReadyProject";
 import { useProjectTrail } from "@shared/projects/project-trail";
 import { Section } from "@shared/ui/Section";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
+import { useShown } from "@shared/hooks/use-shown";
 import { useSteady } from "@shared/hooks/use-steady";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { IconAdjustments, IconArrowsMaximize, IconCalendarTime, IconFileText, IconListCheck, IconMessages, IconPlayerPlay, IconPlus, IconUsers } from "@tabler/icons-react";
@@ -101,6 +102,7 @@ const OnePlan = () => {
   const work = usePlanWork(projectId, planKey);
   const assigned = usePlanAgents(projectId, planKey);
   const navigate = useNavigate();
+  const isShown = useShown();
   /** The start dialog is open, to confirm the branch and the settings the plan starts with. */
   const [starting, setStarting] = useState(false);
   const [fullView, setFullView] = useState(false);
@@ -143,6 +145,8 @@ const OnePlan = () => {
   const openShift = (shiftId: string) => void navigate(projectShiftPath(projectId, shiftId));
   const begin = async (args: Readonly<Record<string, unknown>>) => {
     const started = await start.begin(args);
+    // An agent takes a while to come up, and the person may have gone on meanwhile.
+    if (!isShown()) return;
     if (started === null) void plan.refetch();
     else if (started.watched) openShift(started.shiftId);
   };
