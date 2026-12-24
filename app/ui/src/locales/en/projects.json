@@ -124,7 +124,7 @@
       "recordsOlder": "An earlier version of Nightshift wrote the records in {{folder}}. Press “Migrate” on this project first, then move them.",
       "recordsNewer": "A newer version of Nightshift wrote these records. Update Nightshift first.",
       "recordsUnreadable": "Nightshift cannot tell which version wrote these records, so it does not move them. This project's Health says what is wrong.",
-      "recordsFolderIsLink": "{{folder}} only links to the folder that holds the records, and a link cannot be moved. Leave the records where they are, or start fresh in another folder.",
+      "recordsFolderIsLink": "{{folder}} only links to the storage location, and a link cannot be moved. Leave the records where they are, or start fresh in another folder.",
       "recordsSubmodules": "The worktree {{worktree}} holds Git submodules, and Git cannot move such a worktree. Remove that worktree first, then check again.",
       "recordsIgnoredByGit": "Others get these records through Git, and Git is told to leave {{folder}} out. Choose another name, or take that rule out of .gitignore first.",
       "recordsUnchecked": "Nightshift could not check this change, so it does not make it. The reason: {{why}}"

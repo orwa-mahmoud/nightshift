@@ -124,7 +124,7 @@
       "recordsOlder": "{{folder}} 中的记录由较早版本的 Nightshift 写入。请先在这个项目上按“迁移”，然后再移动它们。",
       "recordsNewer": "这些记录由较新版本的 Nightshift 写入。请先更新 Nightshift。",
       "recordsUnreadable": "Nightshift 无法判断这些记录由哪个版本写入，因此不会移动它们。请在这个项目的“健康状况”中查看问题所在。",
-      "recordsFolderIsLink": "{{folder}} 只是指向记录文件夹的链接，而链接不能移动。请将记录留在原处，或在另一个文件夹中重新开始。",
+      "recordsFolderIsLink": "{{folder}} 只是指向存储位置的链接，而链接不能移动。请将记录留在原处，或在另一个文件夹中重新开始。",
       "recordsSubmodules": "工作树 {{worktree}} 包含 Git 子模块，Git 无法移动这样的工作树。请先移除该工作树，然后再次检查。",
       "recordsIgnoredByGit": "其他人通过 Git 获取这些记录，而 Git 被设置为忽略 {{folder}}。请换一个名称，或先从 .gitignore 中删除这条规则。",
       "recordsUnchecked": "Nightshift 无法检查这项更改，因此不会执行。原因：{{why}}"
