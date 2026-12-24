@@ -11,6 +11,7 @@ use nightshift_domain::carry::Kind as Carry;
 use nightshift_domain::decision::State as Standing;
 use nightshift_domain::find::Kind;
 use nightshift_domain::fits;
+use nightshift_domain::item_closing::Closing;
 use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::scheduled::parse_stamp;
@@ -627,6 +628,7 @@ fn read_shift(
         .map(|i| {
             json!({
                 "number": i.number, "item": plain(&i.title), "state": i.state.as_str(),
+                "closedAs": i.closing.map(Closing::words),
                 "receipt": i.receipt_id.as_ref().map(|r| find::highlighted(&page, Kind::Receipt, r)),
             })
         })

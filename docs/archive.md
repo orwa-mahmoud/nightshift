@@ -55,8 +55,8 @@ shift. A draft keeps every line of its item, what it waited for, and links to it
 Answered decisions, handled findings and notices are filed with the shift.
 
 In the app, the archived shift's page says where each went. An item that became a draft reads **Moved to
-Drafts** and links to the draft, and the count at the top names the moved ones apart from the done ones. A
-decision reads **Moved to the project's Decisions** and links to it there, where you answer it; once you
+Drafts** and links to the draft, one that was closed reads **Already done** or **Not needed**, and the count at
+the top names each kind apart from the done ones. A decision reads **Moved to the project's Decisions** and links to it there, where you answer it; once you
 have, the shift's page shows the answer.
 
 ## A paused shift stays
