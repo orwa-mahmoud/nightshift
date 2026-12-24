@@ -89,13 +89,18 @@ fn shift_state(s: ShiftState) -> &'static str {
     }
 }
 
-/// What archiving `shift` carries to the project; null for a shift that cannot be archived where it
+/// What `shift` leaves open when it is archived; null for a shift that cannot be archived where it
 /// stands, and for one whose records cannot be read, which archiving then names.
 fn leaves_json(project: &Path, shift: &Shift) -> Value {
     match shift_actions::leaves(project, shift) {
-        Ok(leaves) => json!(leaves.map(
-            |l| json!({ "items": l.items, "decisions": l.decisions, "findings": l.findings })
-        )),
+        Ok(leaves) => json!(leaves.map(|l| {
+            let named = |all: &[shift_actions::LeftOpen]| {
+                all.iter()
+                    .map(|one| json!({ "id": one.id, "title": one.title }))
+                    .collect::<Vec<_>>()
+            };
+            json!({ "items": named(&l.items), "decisions": named(&l.decisions), "findings": l.findings })
+        })),
         Err(why) => {
             eprintln!(
                 "ns ui: what archiving {} in {} leaves open is unknown: {why}",
@@ -122,6 +127,7 @@ fn summary(project: &Path, shift: &Shift) -> Value {
         "open": shift.count(ItemState::Open),
         "ticked": shift.count(ItemState::Ticked),
         "stopped": shift.count(ItemState::Stopped),
+        "closed": shift.closed(),
         "openItemId": shift.open_item_id(),
         "tokens": {
             "input": shift.tokens.input,
@@ -306,6 +312,7 @@ fn detail(
     let more = json!({
         "items": shift.items.iter().map(|i| json!({
             "number": i.number, "id": i.id, "title": i.title, "state": item_state(i.state), "receiptId": i.receipt_id,
+            "closing": i.closing.map(shift_actions::closing_word),
             "criteria": i.criteria, "builder": i.worker.as_ref().map(super::plans::seat_json),
         })).collect::<Vec<_>>(),
         "receipts": shift.receipts.iter().map(|r| json!({ "id": r.id, "itemId": r.item_id, "path": r.path, "kind": r.kind.word() })).collect::<Vec<_>>(),
@@ -933,17 +940,25 @@ fn stop(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
     }
 }
 
-/// File a paused shift for good.
-fn file(project_id: &str, shift_id: &str) -> Answer {
+/// File a paused shift for good, with what the person chose about its open work.
+fn file(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
     let project = match ready_project(project_id) {
         Ok(p) => p,
         Err(a) => return a,
+    };
+    let parsed = match body_json(body) {
+        Ok(v) => v,
+        Err(a) => return a,
+    };
+    let choices = match shift_actions::parse_file(parsed.as_ref()) {
+        Ok(choices) => choices,
+        Err(wrong) => return unfit(&wrong),
     };
     let (shift, _) = match shifts::one(&project, shift_id) {
         Ok(found) => found,
         Err(e) => return record_error("finding a shift to file", e),
     };
-    match shift_actions::file(&project, &shift) {
+    match shift_actions::file(&project, &shift, &choices) {
         Ok(shift_actions::Filed::As(id)) => acted("filed", &id),
         Ok(shift_actions::Filed::Incomplete(why)) => refused(Some(&why)),
         Ok(shift_actions::Filed::Held(by)) => Answer::error(
@@ -1047,7 +1062,7 @@ fn change_route(call: &Call, path: &str) -> Option<Answer> {
         return Some(stop(&h[0], &h[1], call.body));
     }
     if let Some(h) = at("file") {
-        return Some(file(&h[0], &h[1]));
+        return Some(file(&h[0], &h[1], call.body));
     }
     if let Some(h) = at("resume") {
         return Some(resume(&h[0], &h[1], call.body));

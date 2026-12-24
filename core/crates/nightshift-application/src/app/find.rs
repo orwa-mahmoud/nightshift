@@ -224,6 +224,7 @@ fn item_candidates(
     let mut turned = Vec::new();
     for item in &scope.shift.items {
         let mut outcomes = match item.state {
+            _ if item.closing.is_some() => Vec::new(),
             ItemState::Open => vec![Outcome::Waiting],
             ItemState::Ticked => vec![Outcome::Done],
             ItemState::Stopped => vec![Outcome::Stopped],

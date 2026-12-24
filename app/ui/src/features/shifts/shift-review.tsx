@@ -16,9 +16,8 @@ import { type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { AcceptItems } from "./AcceptItems";
 import { type FindingGroup, groupOf, UNASKED, whyKey } from "./findings";
+import { ItemStanding } from "./ItemStanding";
 import { movedItems } from "./moved-work";
-import { MovedToDrafts } from "./MovedToDrafts";
-import { ITEM_COLOURS } from "./shift-overview";
 import { ShiftDecisionCards, type ShiftDecisions, waitingIn } from "./shift-decisions";
 import review from "./review.module.css";
 
@@ -47,7 +46,6 @@ const FindingCard = ({ projectId, shift, finding, onOpenReceipt }: Readonly<{ pr
   const { t } = useTranslation(NAMESPACES.shifts);
   const { receiptId } = finding;
   const item = shift.items.find((candidate) => candidate.id === finding.itemId);
-  const draft = item === undefined ? undefined : movedItems(shift).get(item.id);
   return (
     <ListCard onOpen={receiptId === null ? undefined : () => { onOpenReceipt(receiptId); }} data-testid="shift-finding" data-kind={finding.kind} data-record={receiptId ?? ""}>
       <Stack gap="xs">
@@ -55,12 +53,7 @@ const FindingCard = ({ projectId, shift, finding, onOpenReceipt }: Readonly<{ pr
           <CardTitle size="sm" fw={600} style={{ overflowWrap: "anywhere" }}>
             <InlineText text={item === undefined ? finding.title : `${String(item.number)}. ${finding.title}`} />
           </CardTitle>
-          {draft !== undefined && <MovedToDrafts projectId={projectId} draft={draft} />}
-          {item !== undefined && draft === undefined && (
-            <Text size="xs" fw={600} c={ITEM_COLOURS[item.state]} style={{ flex: "none" }}>
-              {t(`item.${item.state}`)}
-            </Text>
-          )}
+          {item !== undefined && <ItemStanding projectId={projectId} item={item} draft={movedItems(shift).get(item.id)} />}
         </Group>
         <div>
           <Text size="sm">{t(whyKey(groupOf(shift, finding), finding.note))}</Text>

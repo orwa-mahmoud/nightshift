@@ -12,7 +12,7 @@ import type { Assignment, ShiftChecks, ShiftQuestions } from "@contracts/plans";
 import { COMMIT_POLICIES, NO_CHARACTER, PLAN_PLACES, REVIEW_CHOICES, SEAT_ROLES } from "@contracts/plans";
 import { RECORDS_WAYS, SETUP_CHOICES } from "@contracts/projects";
 import { CADENCES, SCHEDULE_ACCESS, WEEKDAYS } from "@contracts/schedules";
-import { COMPETITION_PACES } from "@contracts/shifts";
+import { COMPETITION_PACES, ITEM_BECOMES, type ItemBecomes } from "@contracts/shifts";
 import { STRATEGIES } from "@contracts/timeline";
 import { NAMESPACES } from "@core/constants";
 import { seatFrom } from "@shared/agents/seat-from";
@@ -390,6 +390,25 @@ const useAppWordings = ({ plainly, seat }: ValueWords): Readonly<Record<string, 
   };
 };
 
+/** How archiving a shift, one or several, is said: what becomes of each item and which decisions stay open. */
+const useArchiveWordings = ({ plainly }: ValueWords): Readonly<Record<string, Wordings>> => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const becomes: Readonly<Record<ItemBecomes, string>> = {
+    [ITEM_BECOMES.drafts]: t("archiving.toDrafts"),
+    [ITEM_BECOMES.alreadyDone]: t(`closings.${ITEM_BECOMES.alreadyDone}`),
+    [ITEM_BECOMES.notNeeded]: t(`closings.${ITEM_BECOMES.notNeeded}`),
+  };
+  const item = (value: unknown): string =>
+    isRecord(value) ? `${plainly(value.id)}: ${oneOf(Object.values(ITEM_BECOMES), (each) => becomes[each])(value.becomes) ?? plainly(value.becomes)}` : plainly(value);
+  const items = each(item, "; ");
+  const kept = each((id) => `${plainly(id)}: ${t("archiving.keep")}`, "; ");
+  const ofShift = (value: unknown): string => (isRecord(value) ? joined([plainly(value.shiftId), items(value.items), kept(value.keepDecisions)]) : plainly(value));
+  return {
+    "shift.archive": { items: { says: items }, keepDecisions: { label: t("archiving.keep") } },
+    "shifts.archive": { choices: { label: t("archiving.choices"), says: each(ofShift, "; ") } },
+  };
+};
+
 /** One argument as the card shows it; its text is empty when it adds nothing. */
 export interface SaidArgument {
   readonly label: string;
@@ -404,9 +423,10 @@ export const useArgumentWords = (projectId: string | null, names: Readonly<Recor
   const ofCouncils = useCouncilWordings(values);
   const ofPlans = usePlanWordings(values);
   const ofChats = useChatWordings(values);
+  const ofArchiving = useArchiveWordings(values);
   const ofTheApp = useAppWordings(values);
   // What an argument means in one action goes over what it means in the actions around it.
-  const families = Object.entries({ ...ofCouncils, ...ofPlans, ...ofChats, ...ofTheApp });
+  const families = Object.entries({ ...ofCouncils, ...ofPlans, ...ofChats, ...ofArchiving, ...ofTheApp });
   return (key, name, args) => {
     const wording = families.reduce<Wording>((found, [start, wordings]) => (key.startsWith(start) ? { ...found, ...wordings[name] } : found), shared[name] ?? {});
     const fact = isFact(name) ? name : FACT_OF[name];

@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use crate::archive::{links, resolve};
 use crate::fence::Fences;
 use crate::inbox::{self, Piece};
+use crate::item_closing::{self, Closing};
 use crate::punch::{self, digest_bytes, ItemState};
 
 /// How a reference to a carried record opens, at the place the record was.
@@ -130,20 +131,30 @@ pub struct Block {
 }
 
 impl Block {
-    /// Whether the item is open or stopped, and no reference under it names the draft made for
-    /// `identity`. A reference an earlier shift left names another identity.
+    /// Whether the item is open or stopped and nobody closed it, and no reference under it names the
+    /// draft made for `identity`. A reference an earlier shift left names another identity.
     #[must_use]
     pub fn is_unfinished(&self, identity: &str) -> bool {
         self.state != ItemState::Ticked
+            && self.closing().is_none()
             && !self.text.lines().skip(1).any(|l| {
                 l.trim_start().starts_with(&format!("- {REFERENCE}"))
                     && named(l).as_deref() == Some(identity)
             })
     }
 
+    /// How the item was closed without being worked, when it was.
+    #[must_use]
+    pub fn closing(&self) -> Option<Closing> {
+        item_closing::in_body(&self.body())
+    }
+
     /// How the item stood, in the words a reference uses.
     #[must_use]
     pub fn status(&self) -> &'static str {
+        if let Some(closing) = self.closing() {
+            return closing.words();
+        }
         match self.state {
             ItemState::Open => "open",
             ItemState::Ticked => "done",
@@ -212,16 +223,12 @@ pub fn blocks(text: &str) -> Vec<Block> {
         .collect()
 }
 
-/// The list `text` with `reference` as the last line under the item `block`, every other line as
-/// it was.
+/// The list `text` with `note` as the last line under the item `block`, every other line as it was.
 #[must_use]
-pub fn with_reference(text: &str, block: &Block, reference: &str) -> String {
+pub fn with_note(text: &str, block: &Block, note: &str) -> String {
     let mut lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
     let ending = if block.text.contains('\r') { "\r" } else { "" };
-    lines.insert(
-        block.end.min(lines.len()),
-        format!("  - {reference}{ending}"),
-    );
+    lines.insert(block.end.min(lines.len()), format!("  - {note}{ending}"));
     let out = lines.join("\n");
     // The item was the last line of a list that ends without a line end.
     if block.end == lines.len() - 1 && !out.ends_with('\n') {
@@ -758,7 +765,7 @@ mod tests {
         assert_eq!(all.len(), 3);
         assert_eq!(all[1].text.lines().count(), 4);
         let target = format!("x.md#{}", anchor("one"));
-        let now = with_reference(
+        let now = with_note(
             list,
             &all[1],
             &reference("B", &target, all[1].status(), "d"),
@@ -790,7 +797,7 @@ mod tests {
         assert_eq!(all.len(), 3);
         assert_eq!(all[0].text, first);
         assert!(all[1].text.ends_with("never closed"));
-        let now = with_reference(&list, &all[0], "R");
+        let now = with_note(&list, &all[0], "R");
         assert!(now.contains("- Verify: it runs.\n  - R\n\n### Second half\n"));
     }
 

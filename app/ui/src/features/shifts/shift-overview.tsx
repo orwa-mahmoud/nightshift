@@ -1,5 +1,5 @@
 import { scaledText, TYPE_SCALE } from "@core/theme";
-import type { CarriedRecord, ItemState, ShiftDetail, ShiftItem } from "@contracts/shifts";
+import type { CarriedRecord, ShiftDetail, ShiftItem } from "@contracts/shifts";
 import { AGENT_ROLES, BRANCH_NAMED_BY, ITEM_STATES, SHIFT_PLACES, SHIFT_STATES, SHIFT_WATCH } from "@contracts/shifts";
 import type { TimelineEvent, TimelineResponse } from "@contracts/timeline";
 import { parseInline, plainText } from "@shared/markdown/parse";
@@ -27,24 +27,11 @@ import { isDoneUnrecorded } from "@shared/shifts/standing";
 import { departuresOf, useDepartureWords } from "./floor/departures";
 import { byDay, markOfMoment } from "./moments";
 import type { ShiftDecisions } from "./shift-decisions";
+import { ItemStanding, standingColour } from "./ItemStanding";
 import { countMoved, movedItems } from "./moved-work";
-import { MovedToDrafts } from "./MovedToDrafts";
 import moments from "./moments.module.css";
 import classes from "./shift.module.css";
 import { InlineText } from "@shared/markdown/InlineText";
-
-/** The colour each state of an item is shown in, by its name. */
-export const ITEM_COLOURS: Readonly<Record<ItemState, string>> = {
-  [ITEM_STATES.open]: "gray",
-  [ITEM_STATES.ticked]: "teal",
-  [ITEM_STATES.stopped]: "orange",
-};
-
-/** An open item that has started and is not done yet. */
-const WORKING_COLOUR = "blue";
-
-/** An item that became a draft of the project when its shift was archived. */
-const MOVED_COLOUR = "indigo";
 
 const PERCENT = 100;
 
@@ -160,7 +147,7 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
   const left = countMoved(shift);
   const leftSaid = (): string => {
     if (left.moved > 0) return t("hero.moved", { done: format.number(done), moved: format.number(left.moved) });
-    return left.open === 0 && left.stopped === 0 ? t("hero.allDone") : t("hero.toGo", { count: left.open });
+    return left.open === 0 && left.stopped === 0 && shift.closed === 0 ? t("hero.allDone") : t("hero.toGo", { count: left.open });
   };
   // The figure says how many are open, unless it says how many moved; a stopped one always needs its own word.
   const saysRest = left.stopped > 0 || (left.moved > 0 && left.open > 0);
@@ -187,6 +174,11 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
               {saysRest && (
                 <Text size="sm" c="dimmed">
                   {t("hero.rest", { stopped: left.stopped, open: left.open })}
+                </Text>
+              )}
+              {shift.closed > 0 && (
+                <Text size="sm" c="dimmed">
+                  {t("hero.closed", { number: shift.closed })}
                 </Text>
               )}
             </Stack>
@@ -309,21 +301,13 @@ const ItemCard = ({ projectId, item, draft, work, chips, seconds, since, handove
   const format = useFormat();
   const { receiptId } = item;
   const working = item.state === ITEM_STATES.open && since !== undefined;
-  const stateColour = working ? WORKING_COLOUR : ITEM_COLOURS[item.state];
-  const colour = draft === undefined ? stateColour : MOVED_COLOUR;
   const body = (
     <>
       <Group justify="space-between">
         <Text size="xs" c="dimmed">
           {item.number}
         </Text>
-        {draft === undefined ? (
-          <Text size="xs" fw={600} c={colour}>
-            {working ? t("item.working") : t(`item.${item.state}`)}
-          </Text>
-        ) : (
-          <MovedToDrafts projectId={projectId} draft={draft} />
-        )}
+        <ItemStanding projectId={projectId} item={item} draft={draft} working={working} />
       </Group>
       {/* The receipt a card opens says the whole title; a card that opens nothing says it itself. */}
       <CardTitle size="sm" fw={500} {...(receiptId === null ? {} : { lineClamp: 2 })}>
@@ -348,7 +332,7 @@ const ItemCard = ({ projectId, item, draft, work, chips, seconds, since, handove
   );
   // A button cannot hold the link to the draft, so a moved item's title is the button, as on every card with controls of its own.
   const opensByTitle = draft !== undefined && receiptId !== null;
-  const look = { className: classNames(classes.card, opensByTitle ? classes.opensByTitle : undefined, surfaces.solid), style: { "--state-colour": `var(--mantine-color-${colour}-6)` }, "data-testid": "shift-item" };
+  const look = { className: classNames(classes.card, opensByTitle ? classes.opensByTitle : undefined, surfaces.solid), style: { "--state-colour": `var(--mantine-color-${standingColour({ item, draft, working })}-6)` }, "data-testid": "shift-item" };
   if (receiptId === null) {
     return (
       <Paper {...look} data-receipt="none">

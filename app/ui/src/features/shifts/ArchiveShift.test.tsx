@@ -1,5 +1,5 @@
 import { HTTP_STATUS } from "@contracts/api";
-import { AGENT_ROLES, PAUSE_REASONS, SHIFT_ERROR_CODES, SHIFT_PLACES, SHIFT_STATES, type ShiftDetail, type ShiftsResponse } from "@contracts/shifts";
+import { AGENT_ROLES, ITEM_BECOMES, PAUSE_REASONS, SHIFT_ERROR_CODES, SHIFT_PLACES, SHIFT_STATES, type ShiftDetail, type ShiftsResponse } from "@contracts/shifts";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
@@ -11,8 +11,8 @@ import { ArchiveShift } from "./ArchiveShift";
 import { NOBODY } from "./at-work";
 import { ShiftsPanel } from "./ShiftsPanel";
 
-const paused = emptyShift("night", { state: SHIFT_STATES.stopped, open: 1, stopped: 2, pause: { from: "2026-12-19T21:40:00Z", to: null, why: PAUSE_REASONS.owner, said: null }, leaves: { items: 3, decisions: 0, findings: 2 } });
-const finished = emptyShift("day", { state: SHIFT_STATES.ended, ticked: 2, leaves: { items: 0, decisions: 0, findings: 0 } });
+const paused = emptyShift("night", { state: SHIFT_STATES.stopped, open: 1, stopped: 2, pause: { from: "2026-12-19T21:40:00Z", to: null, why: PAUSE_REASONS.owner, said: null }, leaves: { items: [{ id: "aa11", title: "Wire the lamp." }, { id: "bb22", title: "Dim the lamp." }], decisions: [], findings: 2 } });
+const finished = emptyShift("day", { state: SHIFT_STATES.ended, ticked: 2, leaves: { items: [], decisions: [], findings: 0 } });
 const running = emptyShift("dawn", { state: SHIFT_STATES.armed, open: 1 });
 
 /** Answers every archiving with `answer`, and keeps the addresses it was asked at. */
@@ -33,18 +33,30 @@ const refused = (detail: string) => Response.json({ error: SHIFT_ERROR_CODES.act
 describe("archiving a shift from its page", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("archives a paused shift only after naming what it really leaves open, and shows a refusal", async () => {
-    const sent = archiving(() => refused("the Reviewer still works"));
+  it("archives a paused shift only once each item it names has a choice, sends the choices, and shows a refusal", async () => {
+    const bodies: unknown[] = [];
+    stubFetch(({ url, method, body }) => {
+      if (method !== "POST") return new Response(null, { status: HTTP_STATUS.notFound });
+      bodies.push([url, body]);
+      return refused("the Reviewer still works");
+    });
     renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={paused} work={NOBODY} /></MemoryRouter>);
     await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
     const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("Unfinished items (3) become drafts");
     expect(dialog).toHaveTextContent("Open findings (2) go to the project's findings.");
     expect(dialog).not.toHaveTextContent("Open decisions");
     expect(dialog).toHaveTextContent("An archived shift cannot be resumed.");
-    expect(sent).toEqual([]);
-    await userEvent.click(within(dialog).getByRole("button", { name: "Archive" }));
-    await vi.waitFor(() => { expect(sent).toEqual(["/api/projects/p1/shifts/night/file"]); });
+    const archive = within(dialog).getByRole("button", { name: "Archive" });
+    const choose = async (item: string, choice: string) => { await userEvent.click(within(within(dialog).getByRole("radiogroup", { name: item })).getByRole("radio", { name: choice })); };
+    expect(archive).toBeDisabled();
+    await choose("Wire the lamp.", "Not needed");
+    expect(archive).toBeDisabled();
+    await choose("Dim the lamp.", "Move to Drafts");
+    expect(archive).toBeEnabled();
+    expect(bodies).toEqual([]);
+    await userEvent.click(archive);
+    const items = [{ id: "aa11", becomes: ITEM_BECOMES.notNeeded }, { id: "bb22", becomes: ITEM_BECOMES.drafts }];
+    await vi.waitFor(() => { expect(bodies).toEqual([["/api/projects/p1/shifts/night/file", { items, keepDecisions: [] }]]); });
     expect(await screen.findByRole("alert")).toHaveTextContent("the Reviewer still works");
   });
 
@@ -80,19 +92,20 @@ describe("archiving a shift from its page", () => {
 describe("archiving shifts from the Shifts tab", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  const finishedToo = emptyShift("dusk", { state: SHIFT_STATES.ended, ticked: 1, leaves: { items: 0, decisions: 1, findings: 0 } });
+  const finishedToo = emptyShift("dusk", { state: SHIFT_STATES.ended, ticked: 1, leaves: { items: [], decisions: [{ id: "ab12", title: "Which colour?" }], findings: 0 } });
   const listed: ShiftsResponse = { projectId: "p1", shifts: [running, paused, finished, finishedToo] };
   const answered = (url: string) => Response.json({ outcome: "filed", shiftId: url.split("/").at(-2) ?? "" });
 
-  it("archives every finished shift at once, adding up what they leave open", async () => {
+  it("archives every finished shift at once, asking about the decision one of them leaves open", async () => {
     const sent = archiving(answered, listed);
     renderWithProviders(<MemoryRouter><ShiftsPanel projectId="p1" /></MemoryRouter>);
     await userEvent.click(await screen.findByRole("button", { name: "Archive all finished" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Archive the chosen shifts (2)?");
-    expect(dialog).toHaveTextContent("Open decisions (1) go to the project's decisions.");
     expect(dialog).not.toHaveTextContent("Unfinished items");
     expect(dialog).not.toHaveTextContent("cannot be resumed");
+    expect(within(dialog).getByRole("button", { name: "Archive" })).toBeDisabled();
+    await userEvent.click(within(within(dialog).getByRole("radiogroup", { name: "Which colour?" })).getByRole("radio", { name: "Keep open in the project" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Archive" }));
     await vi.waitFor(() => { expect(sent.toSorted()).toEqual(["/api/projects/p1/shifts/day/file", "/api/projects/p1/shifts/dusk/file"]); });
   });
@@ -107,7 +120,10 @@ describe("archiving shifts from the Shifts tab", () => {
     await userEvent.click((await card("dusk")).getByRole("checkbox", { name: "Choose dusk" }));
     expect(screen.getByTestId("archive-bar")).toHaveTextContent("2 chosen");
     await userEvent.click(screen.getByRole("button", { name: "Archive chosen" }));
-    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Archive" }));
+    const dialog = await screen.findByRole("dialog");
+    for (const item of within(dialog).getAllByRole("radio", { name: "Already done" })) await userEvent.click(item);
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Keep open in the project" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Archive" }));
     await vi.waitFor(() => { expect(sent.toSorted()).toEqual(["/api/projects/p1/shifts/dusk/file", "/api/projects/p1/shifts/night/file"]); });
     await userEvent.click((await card("day")).getByRole("button", { name: "Archive" }));
     expect(await screen.findByRole("dialog")).toHaveTextContent("Archive day?");
@@ -117,7 +133,9 @@ describe("archiving shifts from the Shifts tab", () => {
     const sent = archiving(() => refused("the Reviewer still works"), listed);
     renderWithProviders(<MemoryRouter><ShiftsPanel projectId="p1" /></MemoryRouter>);
     await userEvent.click(await screen.findByRole("button", { name: "Archive all finished" }));
-    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Archive" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Keep open in the project" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Archive" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("the Reviewer still works");
     // The second finished shift is not tried once the first was refused.
     expect(sent).toHaveLength(1);

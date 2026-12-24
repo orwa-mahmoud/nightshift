@@ -6,7 +6,7 @@ import { reportOf } from "./shift-report";
 const helper = (itemId: string, state: string) => ({ id: `night-helper-${itemId}`, role: "builder", itemId, state, number: null, models: [] });
 const item = (number: number, id: string, state: string) => ({ number, id, title: `Item ${String(number)}.`, state, receiptId: null, criteria: [], builder: null });
 const SHIFT = {
-  id: "night", title: "Night", state: "armed", open: 3, ticked: 1, stopped: 0, openItemId: "b2bb", checks: [],
+  id: "night", title: "Night", state: "armed", open: 3, ticked: 1, stopped: 0, closed: 0, openItemId: "b2bb", checks: [],
   items: [item(1, "a1aa", "ticked"), item(2, "b2bb", "open"), item(3, "c3cc", "open"), item(4, "d4dd", "open")],
   agents: [helper("a1aa", "ended"), helper("b2bb", "ended"), helper("c3cc", "armed"), helper("d4dd", "ended")],
 } as unknown as ShiftDetail;

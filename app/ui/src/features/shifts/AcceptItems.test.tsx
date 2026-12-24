@@ -10,7 +10,7 @@ import { renderWithProviders } from "../../../test/render";
 import { emptyShift } from "../../../test/shift";
 import { AcceptItems, waitingItems } from "./AcceptItems";
 
-const item = (number: number, title: string): ShiftItem => ({ number, id: `i${String(number)}`, title, state: ITEM_STATES.ticked, receiptId: `r${String(number)}`, criteria: [], builder: null });
+const item = (number: number, title: string): ShiftItem => ({ number, id: `i${String(number)}`, title, state: ITEM_STATES.ticked, closing: null, receiptId: `r${String(number)}`, criteria: [], builder: null });
 const review = (number: number, standing: ReviewStanding) => ({ itemId: `i${String(number)}`, receiptId: `r${String(number)}`, standing, open: 0, comments: [], verdicts: [] });
 
 const SHIFT = emptyShift("night", {

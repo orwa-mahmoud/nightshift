@@ -26,6 +26,7 @@ const SHIFT: ShiftSummary = {
   open: 0,
   ticked: 2,
   stopped: 0,
+  closed: 0,
   openItemId: null,
   tokens: { input: 500, cacheWrite: 0, cacheRead: 0, output: 200, reasoning: 0 },
   models: [{ host: "claude", model: "claude-opus-5-5" }],
