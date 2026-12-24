@@ -263,10 +263,7 @@ impl Gate<'_> {
             .path("punch-list")
             .and_then(|p| fs::read_to_string(p).ok())
             .unwrap_or_default();
-        punch::items(&text)
-            .into_iter()
-            .find(|i| i.state == punch::ItemState::Open)
-            .map_or_default(|i| i.label)
+        punch::first_open(&text)
     }
 
     fn list_fingerprint(&self) -> String {

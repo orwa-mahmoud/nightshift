@@ -999,6 +999,22 @@ pub fn unread_items(text: &str) -> Vec<&str> {
         .collect()
 }
 
+/// What a list's first open box is called: the item's label, or, once only boxes inside items are
+/// open, the words of the first of those. Empty when none is open.
+#[must_use]
+pub fn first_open(text: &str) -> String {
+    let inside = || {
+        items_section(text)
+            .find(|line| open_box(line) && !is_blank_box(line))
+            .and_then(|line| line.split_once(']'))
+            .map_or_default(|(_, words)| without_id(words).trim().to_owned())
+    };
+    items(text)
+        .into_iter()
+        .find(|i| i.state == ItemState::Open)
+        .map_or_else(inside, |i| i.label)
+}
+
 /// The open boxes of a list whose `## Items` heading is missing or written another way, so that none
 /// of them is an item.
 #[must_use]
@@ -1065,6 +1081,13 @@ mod tests {
             2
         );
         assert_eq!(boxes_without_heading("# P\n\n## Items\n\n- [ ] A\n"), 0);
+    }
+
+    #[test]
+    fn a_box_left_open_inside_a_ticked_item_is_named() {
+        let list = "## Items\n\n- [x] **1. A.**\n  - [ ] Its last part\n";
+        assert_eq!(count_boxes(list, ' '), 1);
+        assert_eq!(first_open(list), "Its last part");
     }
 
     #[test]
