@@ -6,10 +6,11 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::carry::SOURCE;
+use crate::carry::{self, SOURCE};
 use crate::decision::{self, tags_of, PRIORITY, TAGS};
 use crate::fence::Fences;
 use crate::punch::{self, ItemState};
+use crate::url_text::percent_decoded;
 use crate::{naming, record};
 
 /// The header fields a draft has beside the ones a decision has.
@@ -150,10 +151,19 @@ impl Draft {
     /// link says it, and the item's id there.
     #[must_use]
     pub fn taken_by(&self) -> Option<(&str, &str, &str)> {
-        let link = self.plan.strip_prefix('[')?.strip_suffix(')')?;
-        let (name, to) = link.split_once("](")?;
+        let (name, to) = linked(&self.plan)?;
         let (file, id) = to.split_once('#')?;
         Some((name, file, id))
+    }
+
+    /// The list of the shift that left it unfinished, as its record links it, and the identity its
+    /// item was carried under; `None` for a draft no shift left.
+    #[must_use]
+    pub fn left_by(&self) -> Option<(String, &str)> {
+        let identity = carry::identity_in(&self.source)?;
+        let (_, to) = linked(&self.from)?;
+        let file = to.split('#').next().unwrap_or(to);
+        Some((percent_decoded(file)?, identity))
     }
 
     /// The record as its file holds it.
@@ -283,6 +293,11 @@ impl Draft {
         }
         out
     }
+}
+
+/// The words and the target of a field that is one Markdown link.
+fn linked(field: &str) -> Option<(&str, &str)> {
+    field.strip_prefix('[')?.strip_suffix(')')?.split_once("](")
 }
 
 /// A title as an item's label writes it.

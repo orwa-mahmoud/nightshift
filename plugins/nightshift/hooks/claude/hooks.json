@@ -33,6 +33,15 @@
     ],
     "SessionStart": [
       {
+        "matcher": "startup|resume|clear|fork",
+        "hooks": [
+          {
+            "type": "command",
+            "command": ". \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch/claude-core-check.ps1\""
+          }
+        ]
+      },
+      {
         "matcher": "compact|resume",
         "hooks": [
           {

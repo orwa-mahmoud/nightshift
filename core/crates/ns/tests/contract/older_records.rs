@@ -641,6 +641,36 @@ fn a_migration_moves_a_started_plans_record_and_names_the_rest() {
     }
 }
 
+/// The last line an apply ends with, on a project where it has no record to move.
+fn migration_ends(f: &Fixture) -> String {
+    let (out, code) = ns(f, &["migrate-state", "--apply"]);
+    assert_eq!(code, 0, "{out}");
+    out.lines().last().unwrap_or_default().to_owned()
+}
+
+#[test]
+fn a_migration_that_moves_nothing_still_says_what_is_left() {
+    let f = Fixture::new("older-left");
+    f.file("state-version", "4\n");
+    f.file("rules.json", "{}\n");
+    f.file("archive/night/.shift-id", "abcdef0123456789\n");
+    f.file("archive/night/punch-list.md", &list("Night", "One", NIGHT));
+
+    let no_entry = migration_ends(&f);
+    assert!(no_entry.contains("Archive skill"), "{no_entry}");
+
+    f.file(
+        "archive/history-index.md",
+        "# Archived shifts\n\n## night — Night (0.23.0)\n\nevidence: night/receipts/\n",
+    );
+    let nothing = migration_ends(&f);
+    assert!(nothing.contains("complete"), "{nothing}");
+
+    f.file("staging/plan-record.md", &book());
+    let a_note = migration_ends(&f);
+    assert!(a_note.contains("Archive skill"), "{a_note}");
+}
+
 #[test]
 fn signed_actions_verify_as_before_once_the_records_are_filed() {
     let f = filed("older-signed");

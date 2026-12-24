@@ -1,4 +1,4 @@
-ns records-folder — say where the project keeps its records, or change it.
+ns records-folder — print the project's storage location, the folder its records are in, or change it.
 
   ns records-folder [--project DIR] [--json]
   ns records-folder [--project DIR] [--json] move FOLDER [--apply] [--share-link]
@@ -25,7 +25,7 @@ accept takes the project's own link into use when it came through Git and leads 
 Until then nothing in that folder is read or written.
 
 Refused, with the reason and with nothing changed: a change while a shift, an agent or a watchman of
-the project works; moving onto something that is there; a folder in the records folder itself, in
+the project works; moving onto something that is there; a folder in the storage location itself, in
 .git or in a worktree, the project's own folder, or the records of another project. A move that was
 cut short is finished by running it again.
 

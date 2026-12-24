@@ -17,6 +17,8 @@ const FOLDER: &str = "agent-models";
 /// One model as its host listed it.
 struct Offered {
     id: String,
+    /// The full name behind a short id, when the host gave one.
+    full_name: Option<String>,
     /// The efforts it takes; empty when the host did not say.
     efforts: Vec<String>,
 }
@@ -52,6 +54,10 @@ fn offered(one: &Value) -> Option<Offered> {
     let efforts = one.get("efforts")?.as_array()?;
     Some(Offered {
         id: one.get("id")?.as_str()?.to_owned(),
+        full_name: one
+            .get("fullName")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
         efforts: efforts
             .iter()
             .filter_map(Value::as_str)
@@ -84,7 +90,7 @@ fn kept(host: &str) -> Result<Option<Vec<Offered>>, String> {
 pub fn keep<'a>(host: &str, models: impl Iterator<Item = &'a Model>) -> Result<(), String> {
     let mut all: Vec<Value> = Vec::new();
     for model in models.filter(|m| m.origin == Origin::Discovered) {
-        let one = json!({"id": model.id, "efforts": model.efforts});
+        let one = json!({"id": model.id, "fullName": model.full_name, "efforts": model.efforts});
         if !all.contains(&one) {
             all.push(one);
         }
@@ -104,6 +110,19 @@ pub fn keep<'a>(host: &str, models: impl Iterator<Item = &'a Model>) -> Result<(
         .map_err(|e| format!("cannot write {}: {e}", file.display()))
 }
 
+/// The models of `listed` that go by `name`: those with that id, else those with that full name.
+/// Two connections of a host may list one model with efforts of their own.
+fn going_by<'m>(listed: &'m [Offered], name: &str) -> Vec<&'m Offered> {
+    let by_id: Vec<&Offered> = listed.iter().filter(|m| m.id == name).collect();
+    if !by_id.is_empty() {
+        return by_id;
+    }
+    listed
+        .iter()
+        .filter(|m| m.full_name.as_deref() == Some(name))
+        .collect()
+}
+
 /// How `model` at `effort` stands by what `host` listed when it was last asked. An effort that
 /// rides in the model's id is compared as part of it, and one with no model by every model whose
 /// efforts the host named.
@@ -119,17 +138,11 @@ pub fn standing(host: &str, model: &str, effort: &str) -> Result<Standing, Strin
     };
     let spelled = launch_choice(&hosts::spelling(host), model, effort, &[])
         .map_or_else(|_| model.to_owned(), |choice| choice.model);
-    // Two connections of a host may list one model with efforts of their own.
-    let found: Vec<&Offered> = listed
-        .iter()
-        .filter(|m| {
-            if model.is_empty() {
-                !m.efforts.is_empty()
-            } else {
-                m.id == spelled
-            }
-        })
-        .collect();
+    let found: Vec<&Offered> = if model.is_empty() {
+        listed.iter().filter(|m| !m.efforts.is_empty()).collect()
+    } else {
+        going_by(&listed, &spelled)
+    };
     if found.is_empty() && model.is_empty() {
         return Ok(Standing::Listed);
     }

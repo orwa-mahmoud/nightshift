@@ -183,16 +183,29 @@ impl Filed {
         Ok(in_archive::live_name(table, &self.dir)?)
     }
 
-    /// The day the shift was filed, else the day it ended.
+    /// The day the shift was archived; `None` when its records do not say.
+    #[must_use]
+    pub fn archived_on(&self) -> Option<String> {
+        nightshift_infra::archive::archived_on(&self.dir)
+    }
+
+    /// The day the shift is ordered by among others: the day it was archived, else the one its
+    /// folder's name opens with, else the day it ended.
     ///
     /// # Errors
     /// A record is there but cannot be read.
     pub fn day(&self, table: &LayoutTable) -> Result<Option<String>, RecordError> {
-        Ok(in_archive::day(table, &self.dir)?)
+        match self.archived_on() {
+            Some(day) => Ok(Some(day)),
+            None => Ok(in_archive::day(table, &self.dir)?),
+        }
     }
 
     /// The identity the shift was filed under.
-    fn identity(&self) -> Result<Option<String>, RecordError> {
+    ///
+    /// # Errors
+    /// The file that keeps it cannot be read.
+    pub(super) fn identity(&self) -> Result<Option<String>, RecordError> {
         Ok(head(&self.dir.join(SHIFT_ID_FILE))?
             .and_then(|t| t.lines().next().map(|l| l.trim().to_owned()))
             .filter(|id| !id.is_empty()))

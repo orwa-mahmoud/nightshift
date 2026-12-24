@@ -56,12 +56,39 @@ ps() { pwsh -NoProfile -NonInteractive -File "$PKG/runtime/windows/$1" "${@:2}";
   [ -z "$(ls -A "$STORE/.incoming")" ]
 }
 
-@test "ns.ps1 ends a hook with no core quietly, and downloads nothing" {
+@test "ns.ps1 ends every other hook with no core quietly, and downloads nothing" {
   publish "$VERSION" "$CORE"
-  run ps ns.ps1 hook claude hardhat </dev/null
-  [ "$status" -eq 0 ]
-  [ -z "$output" ]
+  for hook in hardhat pulse session-start prompt-submit clock-out-gate session-end; do
+    run ps ns.ps1 hook claude "$hook" </dev/null
+    [ "$status" -eq 0 ]
+    [ -z "$output" ] || { echo "$hook: $output"; return 1; }
+  done
   [ ! -e "$STORE" ]
+}
+
+@test "ns.ps1: a session that starts with no core says what to install, in the reply its host reads" {
+  publish "$VERSION" "$CORE"
+  while read -r host words; do
+    run ps ns.ps1 hook "$host" core-check </dev/null
+    [ "$status" -eq 0 ]
+    [[ "$(printf '%s' "$output" | jq -er "$words")" == *"npx nightshift-agents@latest"* ]] || { echo "$host: $output"; return 1; }
+  done <<'HOSTS'
+claude .systemMessage
+codex .systemMessage
+cursor .additional_context
+antigravity .injectSteps[0].systemMessage.systemMessage
+HOSTS
+  [ ! -e "$STORE" ]
+}
+
+@test "ns.ps1: a session that starts with its core installed is told nothing" {
+  publish "$VERSION" "$CORE"
+  ps install-core.ps1 --from "$T/mirror/v$VERSION" >/dev/null
+  for host in claude codex cursor antigravity; do
+    run ps ns.ps1 hook "$host" core-check </dev/null
+    [ "$status" -eq 0 ]
+    [ -z "$output" ] || { echo "$host: $output"; return 1; }
+  done
 }
 
 @test "ns.ps1 and install-core.ps1 with no core say where to install it, and download nothing" {

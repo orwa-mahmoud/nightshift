@@ -6,10 +6,13 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::carry::{self, Kind as Carry, Reference};
 use nightshift_domain::fits::SHIFT;
-use nightshift_domain::layout::{LayoutTable, FINDINGS_FILE, SEGMENTS_FILE};
+use nightshift_domain::layout::{
+    LayoutTable, FINDINGS_FILE, MARKS_FILE, RESUMES_FILE, SEGMENTS_FILE,
+};
 use nightshift_domain::leaving::Why;
+use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
-use nightshift_domain::shift_history::{History, Pause};
+use nightshift_domain::shift_history::{last_recorded_work, History, Pause};
 use nightshift_domain::shift_records::{
     self as records, AgentRole, Sender, ShiftItem, ShiftState, Tokens,
 };
@@ -24,7 +27,9 @@ use nightshift_infra::shifts::Brought;
 use nightshift_infra::site::Site;
 use nightshift_infra::work_target::Worktree;
 use nightshift_infra::workspace::records_folder;
-use nightshift_infra::{active, agents, computer_use, record_files, shift_history, turn, usage};
+use nightshift_infra::{
+    active, agents, computer_use, record_files, shift_history, shift_records, turn, usage,
+};
 use serde_json::{json, Value};
 
 pub use super::records::RecordError;
@@ -144,8 +149,11 @@ pub struct Shift {
     pub id: String,
     /// The archive folder a filed shift is in, as the layout named it; none for a live shift.
     pub archive: Option<String>,
-    /// The day a filed shift was filed, or ended when its folder names no day.
+    /// The day a filed shift was archived; none for a live one, and when its records do not say.
     pub filed_on: Option<String>,
+    /// The day a filed shift is ordered by among others, which may only be near the day it was
+    /// archived.
+    pub ordered_on: Option<String>,
     pub role: Role,
     pub parent_id: Option<String>,
     pub item_id: Option<String>,
@@ -174,6 +182,10 @@ pub struct Shift {
     pub models: Vec<records::Model>,
     pub working_seconds: u64,
     pub paused_seconds: u64,
+    /// When the first session its receipts record began.
+    pub first_session: Option<i64>,
+    /// When it was last worked on, by one of its agents too.
+    pub last_work: Option<i64>,
     /// The name `ns --shift` takes: the shift's folder, or `<shift>-<role>-<item>` for an agent. A
     /// filed shift keeps the one it had while live, which its records name it by.
     pub live_name: String,
@@ -193,10 +205,16 @@ impl Shift {
         }
     }
 
-    /// Items in `state`.
+    /// Items in `state`, without those closed without being worked.
     #[must_use]
     pub fn count(&self, state: ItemState) -> usize {
-        self.items.iter().filter(|i| i.state == state).count()
+        self.items.iter().filter(|i| i.stands(state)).count()
+    }
+
+    /// Items closed without being worked.
+    #[must_use]
+    pub fn closed(&self) -> usize {
+        self.items.iter().filter(|i| i.closing.is_some()).count()
     }
 
     /// How it stands, as a person reads it, where its markers alone say less: a shift nobody ended
@@ -213,9 +231,9 @@ impl Shift {
         }
     }
 
-    /// Whether every item it has is ticked.
+    /// Whether every item it has is ticked or closed.
     fn is_ticked_off(&self) -> bool {
-        records::unfinished(self.items.iter().map(|i| i.state)) == Some(false)
+        records::work_left(&self.items) == Some(false)
     }
 
     /// A live shift that never started and holds no item, with nothing to show.
@@ -232,7 +250,7 @@ impl Shift {
     pub fn open_item_id(&self) -> Option<&str> {
         self.items
             .iter()
-            .find(|i| i.state == ItemState::Open)
+            .find(|i| i.stands(ItemState::Open))
             .map(|i| i.id.as_str())
     }
 }
@@ -271,6 +289,7 @@ struct Identity {
     id: String,
     archive: Option<String>,
     filed_on: Option<String>,
+    ordered_on: Option<String>,
     role: Role,
     parent_id: Option<String>,
     item_id: Option<String>,
@@ -349,25 +368,34 @@ fn evidence_of(
     Ok(evidence)
 }
 
-fn load(
-    table: &LayoutTable,
-    project: &Path,
-    dir: &Path,
-    who: Identity,
-    session_texts: &[String],
-) -> Result<Shift, RecordError> {
-    let at = |key: &str| -> Result<PathBuf, RecordError> { in_folder(table, dir, key) };
-    let receipts = receipts_of(table, project, dir)?;
-    let evidence = evidence_of(table, project, dir, &receipts)?;
+/// When the shift or agent whose folder is `dir` was last at work: its last tool call or the last
+/// work its usage records name. `None` when neither was kept.
+fn last_work_in(table: &LayoutTable, dir: &Path) -> Result<Option<i64>, RecordError> {
+    let usage = in_folder(table, dir, "usage")?;
+    let recorded = |name: &str| -> Result<String, RecordError> {
+        Ok(text(&usage.join(name))?.unwrap_or_default())
+    };
+    let call = text(&in_folder(table, dir, "pulse")?)?
+        .as_deref()
+        .and_then(shift_records::epoch_of_pulse);
+    Ok(call.max(last_recorded_work(
+        &recorded(MARKS_FILE)?,
+        &recorded(RESUMES_FILE)?,
+    )))
+}
 
-    let punch = text(&at("punch-list")?)?;
-    let mut items = records::items(punch.as_deref());
+/// The links to a shift's `receipts`, by name, each joined with the one of `items` it is about.
+fn receipt_links(
+    table: &LayoutTable,
+    receipts: &[(String, String, String)],
+    items: &mut [ShiftItem],
+) -> Result<Vec<ReceiptLink>, RecordError> {
     let receipt_ids: Vec<String> = receipts.iter().map(|(id, _, _)| id.clone()).collect();
-    let links = records::link_receipts(&mut items, &receipt_ids);
+    let links = records::link_receipts(items, &receipt_ids);
     let pages = super::timeline::receipts_pages(table)?;
-    let mut receipt_links: Vec<ReceiptLink> = links
+    let mut out: Vec<ReceiptLink> = links
         .into_iter()
-        .zip(&receipts)
+        .zip(receipts)
         .map(|((id, item_id), (_, path, _))| {
             let file = format!("{id}{RECEIPT_SUFFIX}");
             let kind = if super::timeline::is_morning(&file) {
@@ -385,7 +413,24 @@ fn load(
             }
         })
         .collect();
-    receipt_links.sort_by(|a, b| a.id.cmp(&b.id));
+    out.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(out)
+}
+
+fn load(
+    table: &LayoutTable,
+    project: &Path,
+    dir: &Path,
+    who: Identity,
+    session_texts: &[String],
+) -> Result<Shift, RecordError> {
+    let at = |key: &str| -> Result<PathBuf, RecordError> { in_folder(table, dir, key) };
+    let receipts = receipts_of(table, project, dir)?;
+    let evidence = evidence_of(table, project, dir, &receipts)?;
+
+    let punch = text(&at("punch-list")?)?;
+    let mut items = records::items(punch.as_deref());
+    let receipt_links = receipt_links(table, &receipts, &mut items)?;
 
     let segments = text(&at("usage")?.join(SEGMENTS_FILE))?;
     let (tokens, mut models) = records::segments(segments.as_deref());
@@ -417,16 +462,15 @@ fn load(
         ended: present(&at("ended")?)?,
         armed: present(&at("armed")?)?,
     };
-    let state = records::shift_state(
-        markers,
-        who.archive.is_some(),
-        records::unfinished(items.iter().map(|i| i.state)),
-    );
+    let state = records::shift_state(markers, who.archive.is_some(), records::work_left(&items));
     let shift_name = records::agent_name_parts(&who.live_name)
         .map_or_else(|| who.live_name.clone(), |(s, _, _)| s);
     let sessions: Vec<&str> = session_texts.iter().map(String::as_str).collect();
     let (working_seconds, paused_seconds) =
         records::session_time(&sessions, &who.live_name, &shift_name);
+    let (first_session, last_session) =
+        records::session_span(&sessions, &who.live_name, &shift_name);
+    let last_work = last_work_in(table, dir)?.or(last_session);
     Ok(Shift {
         title: records::punch_title(punch.as_deref())
             .or_else(|| who.item_id.clone())
@@ -434,6 +478,7 @@ fn load(
         id: who.id,
         archive: who.archive,
         filed_on: who.filed_on,
+        ordered_on: who.ordered_on,
         role: who.role,
         parent_id: who.parent_id,
         item_id: who.item_id,
@@ -454,6 +499,8 @@ fn load(
         models,
         working_seconds,
         paused_seconds,
+        first_session,
+        last_work,
         live_name: who.live_name,
         dir: dir.to_path_buf(),
     })
@@ -472,9 +519,9 @@ fn shift_and_agents(
         return Ok(());
     }
     let archive = filed.map(|f| f.archive.as_str());
-    let (called, filed_on) = match filed {
-        Some(f) => (f.live_name(table)?, f.day(table)?),
-        None => (name.to_owned(), None),
+    let (called, filed_on, ordered_on) = match filed {
+        Some(f) => (f.live_name(table)?, f.archived_on(), f.day(table)?),
+        None => (name.to_owned(), None, None),
     };
     let id = records::listed_shift_id(archive, name);
     // An agent writes its sessions into its shift's receipts, so both read them from there.
@@ -486,25 +533,32 @@ fn shift_and_agents(
         id: id.clone(),
         archive: archive.map(str::to_owned),
         filed_on: filed_on.clone(),
+        ordered_on: ordered_on.clone(),
         role: Role::Shift,
         parent_id: None,
         item_id: None,
         live_name: called.clone(),
     };
-    out.push(load(table, project, dir, who, &sessions)?);
+    let mut shift = load(table, project, dir, who, &sessions)?;
+    let mut its_agents = Vec::new();
     for (role, item, folder) in agents_of(dir)? {
         let live_name = records::agent_name(&called, role, &item);
         let who = Identity {
             id: records::listed_shift_id(archive, &records::agent_name(name, role, &item)),
             archive: archive.map(str::to_owned),
             filed_on: filed_on.clone(),
+            ordered_on: ordered_on.clone(),
             role: Role::Agent(role),
             parent_id: Some(id.clone()),
             item_id: Some(item),
             live_name,
         };
-        out.push(load(table, project, &folder, who, &sessions)?);
+        let agent = load(table, project, &folder, who, &sessions)?;
+        shift.last_work = shift.last_work.max(agent.last_work);
+        its_agents.push(agent);
     }
+    out.push(shift);
+    out.append(&mut its_agents);
     Ok(())
 }
 
@@ -721,25 +775,32 @@ fn event_streams(table: &LayoutTable, dir: &Path) -> Result<Vec<(String, String)
     Ok(streams)
 }
 
-/// The open decisions parked for `shift`: those in its own folder, and those carried to the
-/// project's inbox that name it.
-fn open_decisions(project: &Path, shift: &Shift) -> Result<Vec<review::OpenDecision>, RecordError> {
+/// The decisions among `all` that were parked for `shift`: those in its own folder, and those
+/// carried to the project's inbox that name it.
+pub(super) fn parked_for<'a>(
+    project: &Path,
+    shift: &'a Shift,
+    all: &'a [Decision],
+) -> impl Iterator<Item = &'a Decision> {
     let own = format!("{}/", relative(&records_folder(project), &shift.dir));
+    all.iter().filter(move |d| {
+        d.path.starts_with(&own)
+            || (d.path.starts_with(super::plans::DECISIONS_DIR) && d.shift == shift.live_name)
+    })
+}
+
+/// The open decisions parked for `shift`.
+fn open_decisions(project: &Path, shift: &Shift) -> Result<Vec<review::OpenDecision>, RecordError> {
     let all = super::plans::all_decisions(project).map_err(|e| match e {
         super::plans::PlansError::Unreadable(why) => RecordError::Unreadable(why),
         other => RecordError::Unreadable(format!("the decisions of {}: {other:?}", shift.id)),
     })?;
-    Ok(all
-        .into_iter()
+    Ok(parked_for(project, shift, &all)
         .filter(|d| d.state.is_open() && !d.notice)
-        .filter(|d| {
-            d.path.starts_with(&own)
-                || (d.path.starts_with(super::plans::DECISIONS_DIR) && d.shift == shift.live_name)
-        })
         .map(|d| review::OpenDecision {
-            id: d.id,
-            title: d.title,
-            item: d.item,
+            id: d.id.clone(),
+            title: d.title.clone(),
+            item: d.item.clone(),
         })
         .collect())
 }
@@ -840,6 +901,39 @@ pub fn history(shift: &Shift) -> Result<Option<History>, RecordError> {
     })))
 }
 
+/// When a shift started and when an agent last worked on it, in epoch seconds.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Worked {
+    pub started: Option<i64>,
+    pub last: Option<i64>,
+}
+
+/// When `shift` started and was last worked on; neither for one that never started, and for an
+/// agent, whose shift has them.
+///
+/// # Errors
+/// The layout names no place for the records.
+pub fn worked(shift: &Shift) -> Result<Worked, RecordError> {
+    let Some(history) = history(shift)? else {
+        return Ok(Worked::default());
+    };
+    // Start writes the settings of a shift before anything works on it.
+    let never_started = shift.standing() == ShiftState::NotArmed
+        && shift.elsewhere.is_none()
+        && shift.last_work.is_none();
+    if never_started {
+        return Ok(Worked::default());
+    }
+    let paused = history.open().map_or(i64::MAX, |pause| pause.from);
+    Ok(Worked {
+        started: history.started.or(shift.first_session),
+        last: shift
+            .last_work
+            .or(history.finished)
+            .map(|at| at.min(paused)),
+    })
+}
+
 /// The marker the live shift `name` of `project` keeps while it is at work.
 ///
 /// # Errors
@@ -916,8 +1010,58 @@ pub fn standing_pause(shift: &Shift) -> Result<Option<Pause>, RecordError> {
 pub struct Carried {
     pub kind: Carry,
     pub reference: Reference,
+    /// The item it was in the shift's list; `None` for a decision or a snag.
+    pub item_id: Option<String>,
+    /// The id of the draft or the decision it is now; `None` for a snag, which has none.
+    pub record_id: Option<String>,
     /// Where it is now, relative to the project.
     pub path: String,
+}
+
+impl Carried {
+    /// What the `reference` in the shift's record `file` says of a record of this `kind`.
+    fn of(
+        project: &Path,
+        file: &Path,
+        kind: Carry,
+        reference: Reference,
+    ) -> Result<Self, RecordError> {
+        let path = referred_path(project, file, &reference);
+        Ok(Self {
+            kind,
+            item_id: None,
+            record_id: record_id(kind, &project.join(&path))?,
+            path,
+            reference,
+        })
+    }
+}
+
+/// The path, relative to the project, of what the `reference` in `file` links to.
+fn referred_path(project: &Path, file: &Path, reference: &Reference) -> String {
+    let folder = relative(project, file.parent().unwrap_or(project));
+    // Resolving a link leaves out the `/` a full path opens with.
+    let opening = &folder[..folder.len() - folder.trim_start_matches('/').len()];
+    let target = reference.target.split('#').next().unwrap_or_default();
+    format!(
+        "{opening}{}",
+        nightshift_domain::archive::resolve(&folder, target)
+    )
+}
+
+/// The id of the carried record of this `kind` at `file`. A decision's own header can name another
+/// than its file does; one that is no longer there keeps the id of its file.
+fn record_id(kind: Carry, file: &Path) -> Result<Option<String>, RecordError> {
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    let by_name = || nightshift_domain::decision::file_id(&name);
+    Ok(match kind {
+        Carry::Snag => None,
+        Carry::Item => by_name(),
+        Carry::Decision => text(file)?
+            .and_then(|record| nightshift_domain::plan_records::decision(&name, &record))
+            .map(|decision| decision.id)
+            .or_else(by_name),
+    })
 }
 
 /// The work a filed shift left open, as the references it keeps say where each went; none for a
@@ -926,45 +1070,49 @@ pub struct Carried {
 /// # Errors
 /// The shift's records cannot be read.
 pub fn carried(project: &Path, shift: &Shift) -> Result<Vec<Carried>, RecordError> {
-    let mut out = Vec::new();
     if shift.archive.is_none() || shift.role != Role::Shift {
-        return Ok(out);
+        return Ok(Vec::new());
     }
     let table = layout()?;
-    let mut read = |kind: Carry, file: &Path, text: &str| {
-        let folder = relative(project, file.parent().unwrap_or(&shift.dir));
-        // Resolving a link leaves out the `/` a full path opens with.
-        let opening = &folder[..folder.len() - folder.trim_start_matches('/').len()];
-        out.extend(
-            text.lines()
-                .filter_map(carry::read_reference)
-                .map(|reference| {
-                    let target = reference.target.split('#').next().unwrap_or_default();
-                    Carried {
-                        kind,
-                        path: format!(
-                            "{opening}{}",
-                            nightshift_domain::archive::resolve(&folder, target)
-                        ),
-                        reference,
-                    }
-                }),
-        );
-    };
-    for (kind, key) in [(Carry::Item, "punch-list"), (Carry::Snag, "snag-log")] {
-        let file = in_folder(&table, &shift.dir, key)?;
-        if let Some(found) = text(&file)? {
-            read(kind, &file, &found);
-        }
+    let mut out = carried_items(
+        project,
+        &in_folder(&table, &shift.dir, "punch-list")?,
+        shift,
+    )?;
+    let log = in_folder(&table, &shift.dir, "snag-log")?;
+    for reference in references(&text(&log)?.unwrap_or_default()) {
+        out.push(Carried::of(project, &log, Carry::Snag, reference)?);
     }
     let parked = in_folder(&table, &shift.dir, "parked")?;
     for name in super::records::file_names(&parked, |n| n.ends_with(RECEIPT_SUFFIX))? {
         let file = parked.join(name);
-        if let Some(found) = text(&file)?.filter(|t| carry::is_reference(t)) {
-            read(Carry::Decision, &file, &found);
+        let left = text(&file)?.filter(|t| carry::is_reference(t));
+        for reference in references(&left.unwrap_or_default()) {
+            out.push(Carried::of(project, &file, Carry::Decision, reference)?);
         }
     }
     Ok(out)
+}
+
+/// The items of the filed `shift`, whose list is the file `list`, that became drafts.
+fn carried_items(project: &Path, list: &Path, shift: &Shift) -> Result<Vec<Carried>, RecordError> {
+    let moved = |item: &ShiftItem| Some((item.id.clone(), item.moved.clone()?));
+    shift
+        .items
+        .iter()
+        .filter_map(moved)
+        .map(|(id, reference)| {
+            Ok(Carried {
+                item_id: Some(id),
+                ..Carried::of(project, list, Carry::Item, reference)?
+            })
+        })
+        .collect()
+}
+
+/// Every reference the record `text` holds, a line each.
+fn references(text: &str) -> Vec<Reference> {
+    text.lines().filter_map(carry::read_reference).collect()
 }
 
 /// A receipt's id, project-relative path, item and text.

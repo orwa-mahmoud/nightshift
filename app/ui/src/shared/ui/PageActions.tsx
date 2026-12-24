@@ -42,6 +42,8 @@ export interface PageMenuEntry {
   readonly icon?: ReactNode;
   /** The heading the entry sits under, such as "Start a session"; entries without one come first. */
   readonly group?: string;
+  /** Shown, but not to be pressed now, such as while it is already under way. */
+  readonly disabled?: boolean;
   readonly onClick: () => void;
 }
 
@@ -82,7 +84,7 @@ export const PageAction = (entry: Readonly<PageMenuEntry>) => {
   useEffect(() => registry?.add(id, () => latest.current), [registry, id]);
   if (registry !== null) return null;
   return (
-    <Anchor component="button" type="button" onClick={entry.onClick}>
+    <Anchor component="button" type="button" disabled={entry.disabled === true} onClick={entry.onClick}>
       {entry.label}
     </Anchor>
   );
@@ -140,7 +142,7 @@ export const PageMenu = ({ entries }: Readonly<{ entries: () => readonly PageMen
             {index > 0 && <Menu.Divider />}
             {group.name !== undefined && <Menu.Label>{group.name}</Menu.Label>}
             {group.entries.map((entry) => (
-              <Menu.Item key={`${group.name ?? ""}-${entry.label}`} leftSection={entry.icon} onClick={entry.onClick}>
+              <Menu.Item key={`${group.name ?? ""}-${entry.label}`} leftSection={entry.icon} disabled={entry.disabled === true} onClick={entry.onClick}>
                 {entry.label}
               </Menu.Item>
             ))}

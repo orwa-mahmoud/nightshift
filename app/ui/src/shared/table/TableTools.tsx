@@ -1,6 +1,6 @@
 import { type SortDirection, type TableLink, useFilter, useSearch, useSort } from "@adapttable/react/features";
-import { ActionIcon, CloseButton, Indicator, Menu, Popover, Stack, TextInput, Tooltip } from "@mantine/core";
-import { IconArrowsSort, IconCheck, IconFilter, IconSearch, IconSortAscending, IconSortDescending } from "@tabler/icons-react";
+import { ActionIcon, Button, CloseButton, Indicator, Menu, Popover, Stack, TextInput, Tooltip } from "@mantine/core";
+import { IconArrowsSort, IconCheck, IconFilter, IconSearch, IconSortAscending, IconSortDescending, IconX } from "@tabler/icons-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import bar from "../ui/page-bar.module.css";
@@ -155,6 +155,13 @@ export const FilterPopover = ({ active, children }: Readonly<{ active: boolean; 
     </Indicator>
   );
 };
+
+/** Clears a window of filters. With nothing to clear it stays and does nothing, so pressing it never drops the focus out of the window. */
+export const ClearFilters = ({ label, active, onClear }: Readonly<{ label: string; active: boolean; onClear: () => void }>) => (
+  <Button size="compact-sm" variant="subtle" leftSection={<IconX size={14} />} aria-disabled={!active} {...(active ? {} : { "data-disabled": true })} onClick={() => { if (active) onClear(); }}>
+    {label}
+  </Button>
+);
 
 const isChosen = (current: unknown, option: string): boolean => (Array.isArray(current) ? current.includes(option) : current === option);
 

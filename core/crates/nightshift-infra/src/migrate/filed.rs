@@ -91,7 +91,10 @@ impl Plan<'_> {
                         self.separate(&root, &held, &filings, owner, moves, out);
                     }
                     Err(why) => {
-                        out.push(Record::Note(format!("{} stays as filed: {why}", held.at)));
+                        out.push(Record::Unplaced(format!(
+                            "{} stays as filed: {why}",
+                            held.at
+                        )));
                         moves.kept.push(held.at);
                     }
                 }
@@ -132,8 +135,8 @@ impl Plan<'_> {
                 }
                 Home::Several(filed) => {
                     whole = false;
-                    out.push(Record::Note(format!(
-                        "{at} stays: it holds the private files of a shift filed elsewhere, and {} could each be it - move them by hand",
+                    out.push(Record::Unplaced(format!(
+                        "{at} stays: it holds the private files of a shift filed elsewhere, and {} could each be it",
                         filed.join(", ")
                     )));
                 }
@@ -265,10 +268,7 @@ impl Plan<'_> {
             ));
         }
         if ids.iter().collect::<BTreeSet<_>>().len() < count {
-            return Err(format!(
-                "{} holds two filings of one shift - join them by hand, then run this again",
-                group.runs
-            ));
+            return Err(format!("{} holds two filings of one shift", group.runs));
         }
         Ok((ids, owner))
     }
@@ -317,9 +317,7 @@ impl Plan<'_> {
                 if name == SHIFT_ID_FILE && same_file(&self.abs(&path), &self.abs(other)) {
                     continue;
                 }
-                return Err(format!(
-                    "{path} and {other} are both there and differ - keep one by hand, then run this again"
-                ));
+                return Err(format!("{path} and {other} are both there and differ"));
             }
             taken.push((name, path));
         }
@@ -368,7 +366,7 @@ impl Plan<'_> {
 
     /// The first of `base`, `base-shift-2`, `base-shift-3` and so on that no folder holds and no
     /// earlier group of this move claimed. A folder already filed for the same shift is refused:
-    /// two filings of one shift are joined by hand.
+    /// which records of two filings of one shift go together is not for a program to say.
     fn free_folder(
         &self,
         root: &str,
@@ -392,7 +390,7 @@ impl Plan<'_> {
                 None => return Ok(name),
                 Some(o) if known && o.trim() == id => {
                     return Err(format!(
-                        "{} is already filed for the same shift ({id}) - join the two by hand, then run this again",
+                        "{} is already filed for the same shift ({id})",
                         under(root, &name)
                     ));
                 }
@@ -436,7 +434,7 @@ impl Plan<'_> {
             group.shared()
         };
         if !shared.is_empty() {
-            out.push(Record::Note(format!(
+            out.push(Record::Unplaced(format!(
                 "{} keeps {}: its shifts get folders of their own, and these records belong to no single one",
                 group.at,
                 shared.join(", ")
@@ -502,7 +500,7 @@ impl Plan<'_> {
             .cloned()
             .collect();
         if homes.len() > 1 && !own.is_empty() && home != group.at {
-            out.push(Record::Note(format!(
+            out.push(Record::Unplaced(format!(
                 "{} keeps {}: they belong to no single one of its shifts",
                 group.at,
                 own.join(", ")

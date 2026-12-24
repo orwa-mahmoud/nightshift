@@ -5,6 +5,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::carry::{self, Reference};
+use crate::item_closing::Closing;
 use crate::plan_records::{worker_in, worker_of_all, HostSeat};
 use crate::punch::{item_line, shift_name, ItemState};
 
@@ -335,6 +337,11 @@ pub struct ShiftItem {
     pub id: String,
     pub title: String,
     pub state: ItemState,
+    /// The draft it became when its shift was filed; `None` for one that was ticked or
+    /// closed, and for one still here.
+    pub moved: Option<Reference>,
+    /// How it was closed without being worked; `None` for one that was not.
+    pub closing: Option<Closing>,
     pub receipt_id: Option<String>,
     /// Its definition of done as numbered criteria; empty for an item written as prose.
     pub criteria: Vec<String>,
@@ -344,6 +351,19 @@ pub struct ShiftItem {
     pub after: Vec<u64>,
     /// Who the list says builds it; `None` when it leaves that to the coordinator.
     pub worker: Option<HostSeat>,
+}
+
+impl ShiftItem {
+    /// Whether it stands in `state` and nobody closed it.
+    #[must_use]
+    pub fn stands(&self, state: ItemState) -> bool {
+        self.state == state && self.closing.is_none()
+    }
+
+    /// Whether it still has work: neither ticked nor closed.
+    fn is_left(&self) -> bool {
+        self.state != ItemState::Ticked && self.closing.is_none()
+    }
 }
 
 /// The lines of the `## Items` section, up to the next section; `None` without one.
@@ -376,6 +396,8 @@ pub fn items(markdown: Option<&str>) -> Vec<ShiftItem> {
     let mut body: Vec<&str> = Vec::new();
     let close = |out: &mut Vec<ShiftItem>, body: &mut Vec<&str>| {
         if let Some(last) = out.last_mut() {
+            last.closing = crate::item_closing::in_body(body);
+            last.moved = carry::reference_in(body).filter(|_| last.is_left());
             last.criteria = crate::done_criteria::in_body(body);
             last.competition = crate::competition::in_body(body);
             last.after = crate::item_order::in_body(body);
@@ -406,6 +428,8 @@ pub fn items(markdown: Option<&str>) -> Vec<ShiftItem> {
             id: id.unwrap_or_else(|| number.to_string()),
             title: shown,
             state,
+            moved: None,
+            closing: None,
             receipt_id: None,
             criteria: Vec::new(),
             competition: None,
@@ -456,11 +480,18 @@ pub fn link_receipts(
     links
 }
 
-/// Working and paused seconds from the receipts' session lines: a shift counts every session, a
-/// agent only those whose `shift=` names it.
-#[must_use]
-pub fn session_time(receipts: &[&str], run_name: &str, shift_name: &str) -> (u64, u64) {
-    let (mut working, mut paused) = (0, 0);
+/// One session line of a receipt: when it began and ended, and how it passed.
+struct Session {
+    from: Option<i64>,
+    to: Option<i64>,
+    working: u64,
+    paused: u64,
+}
+
+/// The sessions the receipts record of `run_name`: a shift has every session, an agent only those
+/// whose `shift=` names it.
+fn sessions_of(receipts: &[&str], run_name: &str, shift_name: &str) -> Vec<Session> {
+    let mut sessions = Vec::new();
     for text in receipts {
         for line in crate::receipt_sessions::session_data(text).lines() {
             let Some(c) = SESSION_LINE.captures(line.trim()) else {
@@ -473,14 +504,43 @@ pub fn session_time(receipts: &[&str], run_name: &str, shift_name: &str) -> (u64
             {
                 continue;
             }
-            working += c[4].parse::<u64>().unwrap_or(0);
-            paused += PAUSED
-                .captures(line)
-                .and_then(|p| p[1].parse::<u64>().ok())
-                .unwrap_or(0);
+            sessions.push(Session {
+                from: c[2].parse().ok(),
+                to: c[3].parse().ok(),
+                working: c[4].parse().unwrap_or(0),
+                paused: PAUSED
+                    .captures(line)
+                    .and_then(|p| p[1].parse().ok())
+                    .unwrap_or(0),
+            });
         }
     }
-    (working, paused)
+    sessions
+}
+
+/// Working and paused seconds from the receipts' session lines.
+#[must_use]
+pub fn session_time(receipts: &[&str], run_name: &str, shift_name: &str) -> (u64, u64) {
+    sessions_of(receipts, run_name, shift_name)
+        .iter()
+        .fold((0, 0), |(working, paused), session| {
+            (working + session.working, paused + session.paused)
+        })
+}
+
+/// When the first session the receipts record began and when the last one ended, in epoch seconds;
+/// `None` for each they do not say.
+#[must_use]
+pub fn session_span(
+    receipts: &[&str],
+    run_name: &str,
+    shift_name: &str,
+) -> (Option<i64>, Option<i64>) {
+    let sessions = sessions_of(receipts, run_name, shift_name);
+    (
+        sessions.iter().filter_map(|s| s.from).min(),
+        sessions.iter().filter_map(|s| s.to).max(),
+    )
 }
 
 /// Where a snag log went when its shift was filed: `Filed: <label>; <path>`.
@@ -593,6 +653,12 @@ pub fn unfinished(states: impl IntoIterator<Item = ItemState>) -> Option<bool> {
         .reduce(|a, b| a || b)
 }
 
+/// Whether one of a shift's `items` still has work; `None` with no item to say so.
+#[must_use]
+pub fn work_left(items: &[ShiftItem]) -> Option<bool> {
+    items.iter().map(ShiftItem::is_left).reduce(|a, b| a || b)
+}
+
 /// A shift's state from its markers and whether its items are `unfinished`; `filed` for a shift under
 /// the archive, which has ended even when it lost its markers. A session that ended says nothing
 /// by itself: the shift it worked is done only when its items are.
@@ -655,8 +721,8 @@ pub fn shift_branch(worktree: Option<&str>, branch_file: Option<&str>) -> Option
 #[cfg(test)]
 mod tests {
     use super::{
-        archive_date, items, listed_shift_id, parse_shift_id, punch_title, segments, session_time,
-        shift_branch, snags, ShiftId,
+        archive_date, items, listed_shift_id, parse_shift_id, punch_title, segments, session_span,
+        session_time, shift_branch, snags, ShiftId,
     };
     use crate::punch::ItemState;
 
@@ -823,5 +889,15 @@ mod tests {
             (0, 0)
         );
         assert_eq!(session_time(&[receipt], "night", "night"), (40, 5));
+    }
+
+    #[test]
+    fn a_shift_spans_all_its_sessions_and_an_agent_its_own() {
+        let later = "<!-- usage -->\n<!-- session-data\ns-2 20 50 30 0 0 ticked run=night-builder-ab12\n-->\n<!-- /usage -->";
+        let earlier = "<!-- usage -->\n<!-- session-data\ns-1 10 20 10 0 0 ticked run=night\n-->\n<!-- /usage -->";
+        let span = |name: &str| session_span(&[later, earlier], name, "night");
+        assert_eq!(span("night"), (Some(10), Some(50)));
+        assert_eq!(span("night-builder-ab12"), (Some(20), Some(50)));
+        assert_eq!(span("night-review-ab12"), (None, None));
     }
 }

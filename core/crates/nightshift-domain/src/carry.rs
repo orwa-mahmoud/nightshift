@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use crate::archive::{links, resolve};
 use crate::fence::Fences;
 use crate::inbox::{self, Piece};
+use crate::item_closing::{self, Closing};
 use crate::punch::{self, digest_bytes, ItemState};
 
 /// How a reference to a carried record opens, at the place the record was.
@@ -61,6 +62,12 @@ pub fn names(field: &str, identity: &str) -> bool {
     field.split('.').next() == Some(identity)
 }
 
+/// The identity the `source` field names; `None` for an empty one.
+#[must_use]
+pub fn identity_in(field: &str) -> Option<&str> {
+    field.split('.').next().filter(|id| !id.is_empty())
+}
+
 /// The fragment that names the record `identity` in a link.
 #[must_use]
 pub fn anchor(identity: &str) -> String {
@@ -102,6 +109,13 @@ pub fn read_reference(line: &str) -> Option<Reference> {
     })
 }
 
+/// The reference the lines `body` under an item leave to what became of it: the last one, since a
+/// shift adds its own after any an earlier shift left.
+#[must_use]
+pub fn reference_in(body: &[&str]) -> Option<Reference> {
+    body.iter().rev().find_map(|line| read_reference(line))
+}
+
 /// Whether a file where a decision was holds only the reference to where it went.
 #[must_use]
 pub fn is_reference(text: &str) -> bool {
@@ -123,20 +137,30 @@ pub struct Block {
 }
 
 impl Block {
-    /// Whether the item is open or stopped, and no reference under it names the draft made for
-    /// `identity`. A reference an earlier shift left names another identity.
+    /// Whether the item is open or stopped and nobody closed it, and no reference under it names the
+    /// draft made for `identity`. A reference an earlier shift left names another identity.
     #[must_use]
     pub fn is_unfinished(&self, identity: &str) -> bool {
         self.state != ItemState::Ticked
+            && self.closing().is_none()
             && !self.text.lines().skip(1).any(|l| {
                 l.trim_start().starts_with(&format!("- {REFERENCE}"))
                     && named(l).as_deref() == Some(identity)
             })
     }
 
+    /// How the item was closed without being worked, when it was.
+    #[must_use]
+    pub fn closing(&self) -> Option<Closing> {
+        item_closing::in_body(&self.body())
+    }
+
     /// How the item stood, in the words a reference uses.
     #[must_use]
     pub fn status(&self) -> &'static str {
+        if let Some(closing) = self.closing() {
+            return closing.words();
+        }
         match self.state {
             ItemState::Open => "open",
             ItemState::Ticked => "done",
@@ -205,22 +229,76 @@ pub fn blocks(text: &str) -> Vec<Block> {
         .collect()
 }
 
-/// The list `text` with `reference` as the last line under the item `block`, every other line as
-/// it was.
+/// The list `text` with `note` as the last line under the item `block`, every other line as it was.
 #[must_use]
-pub fn with_reference(text: &str, block: &Block, reference: &str) -> String {
+pub fn with_note(text: &str, block: &Block, note: &str) -> String {
     let mut lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
     let ending = if block.text.contains('\r') { "\r" } else { "" };
-    lines.insert(
-        block.end.min(lines.len()),
-        format!("  - {reference}{ending}"),
-    );
+    lines.insert(block.end.min(lines.len()), format!("  - {note}{ending}"));
     let out = lines.join("\n");
     // The item was the last line of a list that ends without a line end.
     if block.end == lines.len() - 1 && !out.ends_with('\n') {
         return out + "\n";
     }
     out
+}
+
+/// The item of the list `text` that the record `identity` was made of.
+#[must_use]
+pub fn carried_from(text: &str, identity: &str) -> Option<Block> {
+    blocks(text).into_iter().find(|b| {
+        b.body()
+            .iter()
+            .any(|l| named(l).as_deref() == Some(identity))
+    })
+}
+
+/// The line that leads from an item to the draft made of it, once the draft is kept with the shift.
+#[must_use]
+pub fn draft_link(title: &str, target: &str, identity: &str) -> String {
+    format!(
+        "Draft: [{}]({}#{})",
+        title.replace(['[', ']'], ""),
+        target.replace(' ', "%20"),
+        anchor(identity)
+    )
+}
+
+/// The list `text` with the item the record `identity` was made of closed on the day `date`: `link`
+/// takes the place of the reference to where the record went, and a note says how it was closed.
+/// `None` when the list has no such item.
+#[must_use]
+pub fn closed_item(
+    text: &str,
+    identity: &str,
+    (closing, date): (Closing, &str),
+    link: &str,
+) -> Option<String> {
+    let block = carried_from(text, identity)?;
+    let count = block.text.split('\n').count();
+    let within = block.end - count..block.end;
+    let linked = text
+        .split('\n')
+        .enumerate()
+        .map(|(at, line)| {
+            if !within.contains(&at) || named(line).as_deref() != Some(identity) {
+                return line.to_owned();
+            }
+            let indent = &line[..line.len() - line.trim_start().len()];
+            let ending = if line.ends_with('\r') { "\r" } else { "" };
+            format!("{indent}- {link}{ending}")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    if block.closing() == Some(closing) {
+        return Some(linked);
+    }
+    let block = carried_from(&linked, identity)?;
+    Some(with_note(
+        &linked,
+        &block,
+        &item_closing::note(closing, date),
+    ))
 }
 
 /// One open entry of a snag log.
@@ -639,6 +717,16 @@ mod tests {
     }
 
     #[test]
+    fn an_item_carried_twice_went_where_its_last_reference_says() {
+        let line = |draft: &str| format!("  - {}", reference("Dim", draft, "open", "2026-12-20"));
+        let (earlier, own) = (line("old-aa11.md"), line("new-bb22.md"));
+        let body = ["  - Dim it.", earlier.as_str(), own.as_str()];
+        let target = reference_in(&body).map(|r| r.target);
+        assert_eq!(target.as_deref(), Some("new-bb22.md"));
+        assert_eq!(reference_in(&body[..1]), None);
+    }
+
+    #[test]
     fn two_snags_with_the_same_words_keep_their_own_identities_as_they_are_carried() {
         let before = open(LOG);
         assert_eq!(before.len(), 3);
@@ -741,7 +829,7 @@ mod tests {
         assert_eq!(all.len(), 3);
         assert_eq!(all[1].text.lines().count(), 4);
         let target = format!("x.md#{}", anchor("one"));
-        let now = with_reference(
+        let now = with_note(
             list,
             &all[1],
             &reference("B", &target, all[1].status(), "d"),
@@ -773,7 +861,7 @@ mod tests {
         assert_eq!(all.len(), 3);
         assert_eq!(all[0].text, first);
         assert!(all[1].text.ends_with("never closed"));
-        let now = with_reference(&list, &all[0], "R");
+        let now = with_note(&list, &all[0], "R");
         assert!(now.contains("- Verify: it runs.\n  - R\n\n### Second half\n"));
     }
 

@@ -5,6 +5,7 @@ import { projectSetUpPath } from "@shared/project-tabs";
 import { useRecordsFolder } from "@shared/projects/RecordsFolder";
 import { projectById, recordsOf, useProjects } from "@shared/projects/use-projects";
 import { usePathInWords } from "@shared/projects/use-shown-path";
+import { PageAction } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useViewParam } from "@shared/hooks/use-view-param";
@@ -55,13 +56,10 @@ export const HealthPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const setUp = health.data?.state !== HEALTH_STATES.notSetUp;
   return (
     <Stack gap="md">
+      {(!setUp || view === VIEWS.check) && <PageAction label={t("refresh")} icon={<IconRefresh size={16} />} disabled={health.isFetching} onClick={() => void health.refetch()} />}
       <Group justify="space-between">
         {setUp ? <ViewSwitch label={t("parts.label")} value={view} onChange={show} options={Object.values(VIEWS).map((value) => ({ value, label: t(`parts.${value}`), icon: VIEW_ICONS[value] }))} /> : <span />}
-        {(!setUp || view === VIEWS.check) && (
-          <Button size="xs" variant="default" leftSection={<IconRefresh size={14} />} loading={health.isFetching} onClick={() => void health.refetch()}>
-            {t("refresh")}
-          </Button>
-        )}
+        {health.isFetching && health.data !== undefined && (!setUp || view === VIEWS.check) && <Text size="sm" c="dimmed" role="status">{t("checking")}</Text>}
       </Group>
       <div hidden={setUp && view !== VIEWS.check}>
         <Stack gap="md">

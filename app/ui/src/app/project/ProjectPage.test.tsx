@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { leftToRight } from "@core/direction";
 import { PROJECTS_LIST_PATH } from "@shared/project-tabs";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -50,21 +50,22 @@ describe("an address that names a project by another of its folders", () => {
   });
 });
 
-describe("a project that is removed from its own page", () => {
+describe("the actions of a project's tabs", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("leads back to the list, with what was done", async () => {
-    stubFetch(({ url, method }) => {
-      if (method === "POST") return new Response(null, { status: 204 });
-      if (url.endsWith("/removal")) return Response.json({ records: null, whyNot: "not-set-up", usedBy: [], folders: [], shared: false, counts: { shifts: 0, archived: 0, plans: 0, drafts: 0, decisions: 0, receipts: 0 }, atWork: [], unsaved: [], kept: [] });
-      return Response.json({ listPath: "/l", projects: [{ id: "p1", name: "Harbor", path: "/work/harbor", state: "not-set-up" }] });
+  it("are those of the open tab alone, and what is done to the project itself is in none", async () => {
+    stubFetch(({ url }) => {
+      if (url === "/api/projects") return Response.json({ listPath: "/l", projects: [{ id: "p1", name: "Harbor", path: "/work/harbor", state: "ready" }] });
+      return Response.json({ error: "internal" }, { status: 500 });
     });
-    const router = createMemoryRouter([{ path: "/projects/:projectId", element: <ProjectPage /> }, { path: PROJECTS_LIST_PATH, element: <p>The list</p> }], { initialEntries: ["/projects/p1"] });
+    const router = createMemoryRouter([{ path: "/projects/:projectId", element: <ProjectPage /> }], { initialEntries: ["/projects/p1?tab=plans"] });
     renderWithProviders(<RouterProvider router={router} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Remove project…" }));
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Take it off the list" }));
-    expect(await screen.findByText("The list")).toBeInTheDocument();
-    expect(router.state.location.state).toEqual({ removed: { name: "Harbor", deleted: null } });
+    const offered = () => ["Plan with an agent", "Run a plan with an agent", "Review a shift with an agent", "Remove project…"].filter((name) => screen.queryByRole("button", { name }) !== null);
+    await waitFor(() => { expect(offered()).toEqual(["Plan with an agent", "Run a plan with an agent"]); });
+    await act(() => router.navigate("/projects/p1?tab=shifts"));
+    await waitFor(() => { expect(offered()).toEqual(["Review a shift with an agent"]); });
+    await act(() => router.navigate("/projects/p1?tab=findings"));
+    await waitFor(() => { expect(offered()).toEqual([]); });
   });
 });
 
@@ -100,7 +101,7 @@ describe("a project whose records folder is not there", () => {
     expect(trouble).toHaveTextContent("/drive/harbor");
     expect(within(trouble).getByRole("link", { name: "Set that folder up" })).toHaveAttribute("href", "/?setup=p1");
     fireEvent.click(within(trouble).getByRole("button", { name: "Choose a folder" }));
-    expect(await screen.findByRole("dialog", { name: "Where Harbor keeps its records" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Storage location of Harbor" })).toBeInTheDocument();
     expect(asked.filter((url) => url.startsWith("/api/projects/p1"))).toEqual([]);
   });
 });

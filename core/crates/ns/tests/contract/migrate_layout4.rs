@@ -1079,3 +1079,94 @@ fn an_owner_who_keeps_merged_worktrees_still_does_after_the_move() {
         Ok(false)
     );
 }
+
+/// Two shifts filed in one folder with nothing that tells them apart, linked to each other, to the
+/// archive's index and from it.
+fn two_in_one_folder(f: &Fixture) {
+    f.file("state-version", "4\n");
+    for (name, other) in [("a", "b"), ("b", "a")] {
+        let at = format!("archive/2026-12-04/runs/{name}");
+        f.file(&format!("{at}/punch-list.md"), "# Punch List\n");
+        f.file(&format!("{at}/run/shift-log.md"), "- ran\n");
+        f.file(
+            &format!("{at}/receipts/01-one-ab12.md"),
+            &format!("[log](../run/shift-log.md) [other](../../{other}/receipts/01-one-ab12.md) [all](../../../../history-index.md)\n"),
+        );
+    }
+    f.file(
+        "archive/history-index.md",
+        "[a](2026-12-04/runs/a/receipts/01-one-ab12.md) [b](2026-12-04/runs/b/run/shift-log.md)\n",
+    );
+}
+
+#[test]
+fn two_shifts_of_one_folder_are_split_by_named_moves_and_every_link_still_opens() {
+    let f = Fixture::new("l4-split");
+    two_in_one_folder(&f);
+    let (left, err, code) = ns(&f, &["migrate-state"]);
+    assert_eq!(code, 0, "{left}{err}");
+    assert!(left.contains("archive/2026-12-04 stays as filed"), "{left}");
+    let split = [
+        "migrate-state",
+        "--move",
+        "archive/2026-12-04/runs/a",
+        "--to",
+        "archive/a",
+        "--move",
+        ".nightshift/archive/2026-12-04/runs/b/",
+        "--to",
+        "archive/b",
+    ];
+    let (preview, err, code) = ns(&f, &split);
+    assert_eq!(code, 0, "{preview}{err}");
+    assert!(
+        !there(&f, "archive/a"),
+        "a preview moves nothing: {preview}"
+    );
+
+    let (out, err, code) = ns(&f, &[&split[..], &["--apply"]].concat());
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(!there(&f, "archive/2026-12-04"), "it is left empty: {out}");
+    // The next migration gives each folder its current names, and has nothing left to name.
+    let (out, err, code) = ns(&f, &["migrate-state", "--apply"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let (again, _, _) = ns(&f, &["migrate-state"]);
+    assert!(again.contains("nothing to do"), "{again}");
+    assert!(!again.contains("stays"), "{again}");
+    for (name, other) in [("a", "b"), ("b", "a")] {
+        assert_eq!(
+            read(&f, &format!("archive/{name}/receipts/01-one-ab12.md")),
+            format!("[log](../runtime/shift-log.md) [other](../../{other}/receipts/01-one-ab12.md) [all](../../history-index.md)\n")
+        );
+        assert!(there(&f, &format!("archive/{name}/runtime/shift-log.md")));
+    }
+    assert_eq!(
+        read(&f, "archive/history-index.md"),
+        "[a](a/receipts/01-one-ab12.md) [b](b/runtime/shift-log.md)\n"
+    );
+}
+
+#[test]
+fn a_named_move_never_replaces_a_record_or_takes_one_the_project_keeps_once() {
+    let f = Fixture::new("l4-named-refused");
+    two_in_one_folder(&f);
+    f.file("archive/a/punch-list.md", "# Punch List — Another\n");
+    f.file("rules.json", "{}\n");
+    let before = files(&f.project.join(".nightshift"));
+    for (from, to) in [
+        ("archive/2026-12-04/runs/a", "archive/a"),
+        ("archive/2026-12-04/runs/a", "archive/2026-12-04/runs/a/b"),
+        ("archive/2026-12-04/runs/a", "staging/a"),
+        ("archive/2026-12-04/runs/a", "archive/../../a"),
+        ("archive/2026-12-04/runs/none", "archive/none"),
+        ("rules.json", "archive/a/rules.json"),
+        ("archive", "shifts/archive"),
+    ] {
+        let (out, err, code) = ns(
+            &f,
+            &["migrate-state", "--move", from, "--to", to, "--apply"],
+        );
+        assert_eq!(code, 1, "{from} to {to}: {out}{err}");
+    }
+    assert_eq!(files(&f.project.join(".nightshift")), before);
+}

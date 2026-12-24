@@ -1,7 +1,7 @@
-import { DESTINATION_KINDS, HIGHLIGHT_PARAM } from "@contracts/delegation";
+import { DESTINATION_KINDS } from "@contracts/delegation";
 import { DECISION_STATES } from "@contracts/plans";
 import { type Inline, parseInline, plainText } from "../markdown/parse";
-import { projectPlanPath, projectTabPath } from "../project-tabs";
+import { projectPlanPath, projectRecordPath } from "../project-tabs";
 import type { ProjectDecision } from "./answer";
 
 /** Where an answer put its question: a plan's item or a draft, with the app's own link to it. */
@@ -45,6 +45,5 @@ export const wentTo = (decision: ProjectDecision): WentTo | null => {
   if (link === undefined || at === null) return null;
   const title = plainText(link.children);
   if (at.kind === "plan") return { kind: at.kind, title, link: projectPlanPath(decision.projectId, at.id) };
-  const shown = new URLSearchParams({ [HIGHLIGHT_PARAM]: `${DESTINATION_KINDS.draft}:${at.id}` });
-  return { kind: at.kind, title, link: `${projectTabPath(decision.projectId, "drafts")}&${shown.toString()}` };
+  return { kind: at.kind, title, link: projectRecordPath(decision.projectId, "drafts", DESTINATION_KINDS.draft, at.id) };
 };

@@ -45,7 +45,7 @@ export const RecordsFolder = ({ children }: Readonly<{ children: ReactNode }>) =
       descriptor: {
         key: "project.records",
         kind: ACTION_KINDS.read,
-        description: "Read where a project keeps its Nightshift records: the folder, what chose it (the person's list, the project's link or the default), the other folder when the list and the link differ, the folders it used before, and what is wrong when the folder cannot be used. With a way and a folder it also says what that change would do, and changes nothing.",
+        description: "Read a project's storage location, where its Nightshift records are: the folder, what chose it (the person's list, the project's link or the default), the other folder when the list and the link differ, the folders it used before, and what is wrong when the folder cannot be used. With a way and a folder it also says what that change would do, and changes nothing.",
         arguments: { type: "object", properties: { projectId, ...change }, required: ["projectId"], additionalProperties: false },
       },
       isAvailable: () => told.length > 0,
@@ -63,7 +63,7 @@ export const RecordsFolder = ({ children }: Readonly<{ children: ReactNode }>) =
       descriptor: {
         key: "project.records.change",
         kind: ACTION_KINDS.destructive,
-        description: `Change the folder a project keeps its Nightshift records in: ${ways} Read project.records with the same way and folder first: it says what changes and what stands in the way, such as a shift at work.`,
+        description: `Change a project's storage location, the folder that holds its Nightshift records: ${ways} Read project.records with the same way and folder first: it says what changes and what stands in the way, such as a shift at work.`,
         arguments: { type: "object", properties: { projectId, ...change }, required: ["projectId", "way", "folder"], additionalProperties: false },
       },
       isAvailable: () => told.length > 0,
@@ -81,7 +81,7 @@ export const RecordsFolder = ({ children }: Readonly<{ children: ReactNode }>) =
       descriptor: {
         key: "project.records.accept",
         kind: ACTION_KINDS.write,
-        description: "Accept a project's own link, which came through Git and leads to a records folder outside the project, so that folder is used from now on.",
+        description: "Accept a project's own link, which came through Git and leads to a storage location outside the project, so that folder is used from now on.",
         arguments: {
           type: "object",
           properties: { projectId, folder: { type: "string", description: "The folder the link leads to, as the project's records name it." } },

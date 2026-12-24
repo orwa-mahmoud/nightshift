@@ -1,12 +1,12 @@
 import type { ProjectHealth } from "@contracts/health";
 import { HEALTH_STATES } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Anchor, Badge, Button, Group, Loader, SimpleGrid, Skeleton, Stack, Text } from "@mantine/core";
+import { Alert, Anchor, Badge, Group, Loader, SimpleGrid, Skeleton, Stack, Text } from "@mantine/core";
 import { useAgents, useAgentTitle } from "@shared/agents/use-agents";
 import { useFormat } from "@shared/format";
 import { useProjectNames } from "@shared/project-names";
 import { projectSetUpPath, projectTabPath } from "@shared/project-tabs";
-import { PageHeading } from "@shared/ui/PageActions";
+import { PageAction, PageHeading } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
@@ -73,21 +73,18 @@ export const HealthPage = () => {
   const unread = agents.entries.filter(({ query }) => query.data === undefined && query.isError).length + (agents.overview.data === undefined && agents.overview.isError ? 1 : 0);
   const problems = installed.reduce((sum, agent) => sum + agentProblems(agent).length, 0) + unread + (report === undefined ? 0 : waiting(report));
   const reading = health.isPending || health.reading.length > 0 || agents.overview.isPending || agents.entries.some(({ query }) => query.isPending);
-  const calm = !reading && health.error === null && problems === 0 && troubled === 0;
+  const checking = reading || health.isFetching;
+  const calm = !checking && health.error === null && problems === 0 && troubled === 0;
   const again = () => { void Promise.all([health.refetch(), updates.refetch(), ...agents.entries.map(({ query }) => query.refetch())]); };
   return (
     <Stack gap="lg">
       <PageHeading name={t("title")} info={t("intro")} />
-      <Group justify="space-between" gap="md">
-        {calm ? (
-          <Alert color="teal" variant="light" icon={<IconCircleCheck size={18} />} role="status" data-testid="health-calm" py="xs">{t("calm")}</Alert>
-        ) : (
-          <Text size="sm" role="status">{reading ? t("checking") : t("summary", { problems, projects: troubled })}</Text>
-        )}
-        <Button size="xs" variant="default" leftSection={<IconRefresh size={14} />} loading={health.isFetching} onClick={again}>
-          {t("refresh")}
-        </Button>
-      </Group>
+      <PageAction label={t("refresh")} icon={<IconRefresh size={16} />} disabled={health.isFetching} onClick={again} />
+      {calm ? (
+        <Alert color="teal" variant="light" icon={<IconCircleCheck size={18} />} role="status" data-testid="health-calm" py="xs" style={{ alignSelf: "flex-start" }}>{t("calm")}</Alert>
+      ) : (
+        <Text size="sm" role="status">{checking ? t("checking") : t("summary", { problems, projects: troubled })}</Text>
+      )}
       <Section title={t("nightshift.title")}>
         <Stack gap="md" data-testid="health-nightshift">
           <SimpleGrid cols={{ base: 1, xs: 3 }} spacing="md">

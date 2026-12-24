@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::{Map, Value};
 
+use nightshift_domain::item_closing::Closing;
 use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_records::ShiftState;
@@ -60,6 +61,10 @@ impl Invalid {
             "why" | "text" => "words, and cannot be empty",
             "reason" => "words, on one line for a stop, and cannot be empty",
             "trustFolder" => "true or false",
+            "items" => {
+                "a list of an item's id with what becomes of it: drafts, already-done or not-needed"
+            }
+            "keepDecisions" => "a list of the ids of the decisions to keep open in the project",
             "host" | "connection" | "model" | "effort" => "a name as `ns hosts` prints it",
             _ => return format!("{field} is no field of this request, or its value does not fit"),
         };
@@ -681,13 +686,99 @@ pub enum Filed {
     Held(Option<String>),
 }
 
-/// What archiving a shift carries to the project before its folder moves: its unfinished items,
-/// its open decisions and its open findings.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// An open item or decision of a shift: what a choice names it by, and its title.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeftOpen {
+    pub id: String,
+    pub title: String,
+}
+
+/// What a shift leaves open when it is archived: the unfinished items and the open decisions its
+/// owner chooses about, and how many open findings go to the project.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Leaves {
-    pub items: usize,
-    pub decisions: usize,
+    pub items: Vec<LeftOpen>,
+    pub decisions: Vec<LeftOpen>,
     pub findings: usize,
+}
+
+/// What the owner chose about the open work of a shift to archive.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Choices {
+    /// Each item by its id, with how it is closed; `None` for one that becomes a draft.
+    pub items: Vec<(String, Option<Closing>)>,
+    /// The decisions that stay open in the project, by id. One that is answered needs no choice.
+    pub keep: Vec<String>,
+}
+
+impl Choices {
+    /// The open work of `left` nothing was chosen about, as a sentence names it.
+    fn missing(&self, left: &Leaves) -> Vec<String> {
+        let items = left
+            .items
+            .iter()
+            .filter(|one| !self.items.iter().any(|(id, _)| *id == one.id))
+            .map(|one| format!("item {} ({})", one.title, one.id));
+        let decisions = left
+            .decisions
+            .iter()
+            .filter(|one| !self.keep.contains(&one.id))
+            .map(|one| format!("decision {} ({})", one.title, one.id));
+        items.chain(decisions).collect()
+    }
+}
+
+/// The contract's word for how an item was closed.
+#[must_use]
+pub fn closing_word(closing: Closing) -> &'static str {
+    let key = match closing {
+        Closing::AlreadyDone => "alreadyDone",
+        Closing::NotNeeded => "notNeeded",
+    };
+    super::contract::value("ITEM_CLOSINGS", key)
+}
+
+/// What becomes of one open item, as a request names it.
+fn parse_item_choice(choice: &Value) -> Option<(String, Option<Closing>)> {
+    let f = object(choice, &["id", "becomes"]).ok()?;
+    let id = f.get("id")?.as_str()?.to_owned();
+    let becomes = f.get("becomes")?.as_str()?;
+    if becomes == super::contract::value("ITEM_BECOMES", "drafts") {
+        return Some((id, None));
+    }
+    let closing = Closing::ALL
+        .into_iter()
+        .find(|c| closing_word(*c) == becomes)?;
+    Some((id, Some(closing)))
+}
+
+/// A request to archive a shift, checked; an empty body chooses nothing.
+///
+/// # Errors
+/// The field that cannot take its value.
+pub fn parse_file(body: Option<&Value>) -> Result<Choices, Invalid> {
+    let Some(body) = body.filter(|b| !b.is_null()) else {
+        return Ok(Choices::default());
+    };
+    let f = object(body, &["items", "keepDecisions"])?;
+    let list = |name: &str| match f.get(name) {
+        None => Ok(Vec::new()),
+        Some(Value::Array(all)) => Ok(all.clone()),
+        Some(_) => Err(Invalid(name.into())),
+    };
+    let items = list("items")?
+        .iter()
+        .map(|choice| parse_item_choice(choice).ok_or_else(|| Invalid("items".into())))
+        .collect::<Result<_, _>>()?;
+    let keep = list("keepDecisions")?
+        .iter()
+        .map(|id| {
+            id.as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| Invalid("keepDecisions".into()))
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(Choices { items, keep })
 }
 
 /// Whether `shift` can be archived where it stands: a live shift, not an agent's, that is finished
@@ -725,20 +816,50 @@ pub fn leaves(project: &Path, shift: &Shift) -> Result<Option<Leaves>, String> {
     }
     .open_records()
     .map_err(|e| format!("what {} leaves open cannot be read: {e}", shift.live_name))?;
-    let count = |kind: Kind| open.iter().filter(|(k, _)| *k == kind).count();
-    Ok(Some(Leaves {
-        items: count(Kind::Item),
-        decisions: count(Kind::Decision),
-        findings: count(Kind::Snag),
-    }))
+    let mut left = Leaves::default();
+    for one in open {
+        let named = LeftOpen {
+            id: one.id,
+            title: one.title,
+        };
+        match one.kind {
+            Kind::Item => left.items.push(as_shown(shift, named)),
+            Kind::Decision => left.decisions.push(named),
+            Kind::Snag => left.findings += 1,
+        }
+    }
+    Ok(Some(left))
 }
 
-/// Archive the finished or paused `shift` whole, what it leaves open carried to the project first.
+/// The open item `one` with the title the shift's page shows, which leaves out its number.
+fn as_shown(shift: &Shift, one: LeftOpen) -> LeftOpen {
+    match shift.items.iter().find(|item| item.id == one.id) {
+        Some(item) => LeftOpen {
+            title: item.title.clone(),
+            ..one
+        },
+        None => one,
+    }
+}
+
+/// The `ns` arguments that close the items `choices` closes, of those still open in `left`.
+fn close_args(choices: &Choices, left: &Leaves) -> Vec<String> {
+    choices
+        .items
+        .iter()
+        .filter(|(id, _)| left.items.iter().any(|one| one.id == *id))
+        .filter_map(|(id, closing)| Some(format!("{id}={}", (*closing)?.key())))
+        .flat_map(|closing| ["--close".to_owned(), closing])
+        .collect()
+}
+
+/// Archive the finished or paused `shift` whole, once `choices` say what becomes of each item and
+/// decision it leaves open.
 ///
 /// # Errors
-/// The shift is at work, an agent's or archived already, no plugin is installed, or the verb
-/// refused.
-pub fn file(project: &Path, shift: &Shift) -> Result<Filed, VerbError> {
+/// The shift is at work, an agent's or archived already, something open has no choice or cannot be
+/// read, no plugin is installed, or the verb refused.
+pub fn file(project: &Path, shift: &Shift, choices: &Choices) -> Result<Filed, VerbError> {
     let refused = |stderr: String| VerbError::Refused { code: None, stderr };
     if !archivable(shift) {
         let why = match shift.state {
@@ -748,6 +869,16 @@ pub fn file(project: &Path, shift: &Shift) -> Result<Filed, VerbError> {
             _ => "only a finished or paused shift is archived",
         };
         return Err(refused(format!("refuse archive {why}")));
+    }
+    let left = leaves(project, shift)
+        .map_err(|why| refused(format!("refuse archive {why}")))?
+        .unwrap_or_default();
+    let missing = choices.missing(&left);
+    if !missing.is_empty() {
+        return Err(refused(format!(
+            "refuse archive nothing was moved: first choose what becomes of {}",
+            missing.join("; ")
+        )));
     }
     let path = project.to_string_lossy();
     let filed = || -> Vec<(String, String)> {
@@ -762,7 +893,7 @@ pub fn file(project: &Path, shift: &Shift) -> Result<Filed, VerbError> {
     };
     let before = filed();
     let verb = crate::verbs::archive_receipts::VERB;
-    let a = args(&[
+    let mut a = args(&[
         verb,
         "--project",
         &path,
@@ -770,6 +901,7 @@ pub fn file(project: &Path, shift: &Shift) -> Result<Filed, VerbError> {
         &shift.live_name,
         "--carry-forward",
     ]);
+    a.extend(close_args(choices, &left));
     let ran = verbs::run(project, &a, &[])?;
     let said: Vec<&str> = ran
         .stderr

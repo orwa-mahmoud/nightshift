@@ -31,7 +31,7 @@ confirms that exact path. Then:
   --confirm-path "$NS"
 ```
 
-The command first resets every shift, then deletes only that validated records folder, a local
+The command first resets every shift, then deletes only that validated storage location, a local
 `.nightshift-link` on the opened task root when present, and the folder's name in the person's project
 list. The worktrees in the folder go with it, and off Git's list of worktrees; every branch stays. Changes
 in them that are not committed are lost, so look for those before the owner confirms, and name them.

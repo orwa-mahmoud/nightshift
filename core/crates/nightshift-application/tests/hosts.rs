@@ -671,6 +671,7 @@ fn claude_lists_the_models_its_cli_reports_with_aliases_first() {
     // The entry that stands for the CLI's default names no model; an id that is not one word is left out.
     assert_eq!(ids(&listed), ["opus", "fable[1m]"]);
     assert_eq!(listed[0]["default"], json!(true));
+    assert_eq!(listed[0]["fullName"], json!("claude-opus-9"));
     assert_eq!(listed[0]["efforts"], json!(["low", "high"]));
     assert_eq!(agent["models"], json!(["opus", "fable[1m]"]));
     assert_eq!(agent["listsModels"], json!(true));
@@ -6520,6 +6521,27 @@ fn evening_work(computer: &Computer) -> (PathBuf, PathBuf) {
         .expect("the plan starts");
     let file = project.join(".nightshift/plans/evening-work/punch-list.md");
     (project, file)
+}
+
+#[test]
+fn a_plan_records_when_it_was_made_and_an_edit_leaves_that_date() {
+    use nightshift_application::app::{plan_edits, plans};
+    let computer = Computer::new("plan-created");
+    let (project, file) = evening_work(&computer);
+    let identity = file.with_file_name(".plan-id");
+    let written = std::fs::read_to_string(&identity).unwrap();
+    let created = || {
+        let plan = plans::plan(&project, "evening-work").expect("it reads");
+        plan.created.expect("it has a date")
+    };
+    let made = created();
+    assert!(written.contains(&format!("created={made}\n")), "{written}");
+
+    let earlier = "2026-11-02T08:30:00Z";
+    std::fs::write(&identity, written.replace(&made, earlier)).unwrap();
+    let body = json!({ "op": "add", "title": "Light the lamp", "what": "Make it shine." });
+    plan_edits::edit(&project, "evening-work", &body).expect("the edit is made");
+    assert_eq!(created(), earlier);
 }
 
 #[test]

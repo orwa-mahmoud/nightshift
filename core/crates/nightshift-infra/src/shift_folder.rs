@@ -2,7 +2,7 @@
 //! everything else into the archive.
 //!
 //! The folder moves whole, in one rename. Records the archive holds already that the live folder
-//! lacks, such as the policy filed when the shift ended, come back into it first. Only when both
+//! lacks, such as a policy filed at an earlier ending, come back into it first. Only when both
 //! hold a record under one name are the two put together, file by file: what the archive has the same of leaves, what it lacks
 //! moves, and two records that differ both stay and are named.
 
@@ -18,6 +18,7 @@ use nightshift_domain::layout::{
     shift_dir, shift_tail, AGENTS_FOLDER, LAYOUT_VERSION, RUNTIME_FOLDER,
 };
 use nightshift_domain::lifecycle::{Lifecycle, Release};
+use nightshift_domain::migrate::OLD_RECORDS_GUIDE;
 use nightshift_domain::plan;
 use nightshift_domain::receipt_sessions::{authored, is_measured};
 
@@ -57,6 +58,21 @@ pub fn give_up_name(filed: &Path) -> io::Result<()> {
         _ => {}
     }
     fs::remove_dir(filed)
+}
+
+/// Take away the archive folder `filed` once its last record went back to the live shift, with the
+/// empty folders it still has. One that holds a record stays as it is.
+///
+/// # Errors
+/// It could not be read or removed.
+pub fn give_up_emptied(filed: &Path) -> io::Result<()> {
+    if entries(filed)?.iter().any(|rel| rel != Path::new(CLAIM)) {
+        return Ok(());
+    }
+    for empty in folders_in(filed) {
+        remove_empty(&empty)?;
+    }
+    give_up_name(filed)
 }
 
 /// The key of the notes of what was copied into the archive while the shift was live.
@@ -606,7 +622,9 @@ impl Filing<'_> {
                 format!("it could not move to {}: {why}", self.filed.display()),
             )
         };
-        let claim = format!("{}\n", self.id);
+        // What a shift archived earlier left behind goes to it without changing the day it was.
+        let archived_on = crate::archive::archived_on(self.filed);
+        let claim = crate::archive::claim_of(self.id, archived_on.as_deref());
         write::replace(&self.live.join(CLAIM), &claim)
             .map_err(|e| failed(format!("its claim was not written: {e}")))?;
         let journals = self
@@ -762,7 +780,7 @@ impl Filing<'_> {
         };
         let differs = || {
             format!(
-                "a different file is already filed at {}; both are kept: compare them, leave the right one in the archive and delete the live one",
+                "a different file is already filed at {}; both are kept; {OLD_RECORDS_GUIDE}",
                 filed.display()
             )
         };

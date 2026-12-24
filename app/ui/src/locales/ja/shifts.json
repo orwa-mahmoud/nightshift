@@ -4,6 +4,9 @@
     "title": "シフト",
     "state": "状態",
     "items": "項目",
+    "waiting": "回答待ち",
+    "started": "開始日時",
+    "lastActive": "最終作業",
     "working": "作業",
     "tokens": "トークン",
     "models": "モデル",
@@ -25,6 +28,7 @@
     "ticked": "完了",
     "stopped": "停止",
     "working": "作業中",
+    "moved": "下書きへ移動済み",
     "since": "{{time}} から"
   },
   "itemCount": "{{total}} 件中 {{ticked}} 件完了",
@@ -43,8 +47,7 @@
     "changes": "変わったこと",
     "computer": "コンピューターの使用量",
     "gates": "ゲート",
-    "settings": "設定",
-    "logTab": "指摘とログ"
+    "settings": "設定"
   },
   "changes": {
     "range": "{{base}} からの {{branch}} の変更",
@@ -87,6 +90,8 @@
   },
   "archived": "アーカイブ済み",
   "filed": "{{date}} にアーカイブ",
+  "startedOn": "{{date}} に開始",
+  "lastActiveOn": "最終作業 {{date}}",
   "none": "なし",
   "floor": {
     "word": "フロア",
@@ -299,8 +304,10 @@
     "allDone": "すべて完了",
     "noItems": "項目なし",
     "toGo": "残り {{count}} 件",
+    "moved": "{{done}} 件完了、{{moved}} 件は下書きへ移動",
     "ticked": "{{total}} 件中 {{ticked}} 件完了",
     "rest": "停止 {{stopped}} 件 · 未完了 {{open}} 件",
+    "closed": "作業せずに終了 {{number}} 件",
     "time": "時間",
     "atOnce": "同時に最大 {{count}} 件",
     "sideBySide": "同時進行",
@@ -708,6 +715,10 @@
     "started": "シフトが始まり、エージェントが作業しています。",
     "openShift": "このシフトを開く"
   },
+  "closings": {
+    "already-done": "対応済み",
+    "not-needed": "不要"
+  },
   "archiving": {
     "label": "アーカイブ",
     "title": "{{title}} をアーカイブしますか？",
@@ -716,10 +727,13 @@
     "aboutFinished": "このシフトは完了しています。アーカイブすると、記録と一緒にアーカイブへ移ります。",
     "unended": "未完了の項目はもうありませんが、このシフトはまだ終了されていません。停止すると、ここでアーカイブできます。",
     "stillAtWork": "まだ作業中のエージェント: {{agents}}。",
-    "before": "アーカイブへ移す前に、未完了のものはプロジェクトへ引き継がれます:",
-    "beforeMany": "アーカイブへ移す前に、未完了のものはプロジェクトへ引き継がれます:",
-    "items": "未完了の項目（{{number}}）は、それぞれ下書きになります。",
-    "decisions": "未決の判断（{{number}}）は、プロジェクトの判断へ移ります。",
+    "items": "未完了の項目。それぞれの扱いを選んでください:",
+    "toDrafts": "下書きへ移す",
+    "decisions": "未決の判断。プロジェクトで未決のまま残すか、今回答してください:",
+    "keep": "プロジェクトで未決のまま残す",
+    "answer": "今回答する",
+    "chooseFirst": "すべての項目と判断を選ぶと、アーカイブできます。",
+    "choices": "未完了の作業",
     "findings": "未解決の指摘（{{number}}）は、プロジェクトの指摘へ移ります。",
     "nothingOpen": "未完了のものはありません。そのままアーカイブへ移ります。",
     "nothingOpenMany": "未完了のものはありません。どれもそのままアーカイブへ移ります。",

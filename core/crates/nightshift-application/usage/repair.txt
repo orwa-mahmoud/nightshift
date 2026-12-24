@@ -49,6 +49,6 @@ Derived pages are rebuilt by `ns pages`: the receipts indexes, the decisions pag
 history table are written again from the records, which it never changes.
 
 Prints `ok <what> <detail>` lines, or `refuse <what> <reason>` with a `repair` line.
-Exit: 0 done, or nothing to do · 1 usage · 2 refused, nothing changed · 3 the owner must choose,
+Exit: 0 done, or nothing to do · 1 usage · 2 refused, nothing changed · 3 a choice is left,
       and what there is to choose is listed
       4 incomplete: what is still live is named, with what to do about it

@@ -1,5 +1,6 @@
 import type { AgentModel, Seat } from "@contracts/agents";
 import { familiesOf, startingMember } from "./model-families";
+import { modelNamed } from "./model-named";
 
 /** One model an agent offers, as another agent is told it: once, with the efforts it can run at. */
 export interface OfferedModel {
@@ -26,20 +27,21 @@ export const nearestTo = <Each>(all: readonly Each[], wanted: string, modelOf: (
 /** What an agent offers that could be meant by a model it does not have. */
 export const nearestOffered = (offered: Offered, { host, model = "" }: Seat): readonly OfferedModel[] => nearestTo(offeredOf(offered)[host] ?? [], model, (each) => each.model);
 
-/** The seat a person or an agent means by a model's name and an effort, as the agent's command line takes it; null when the agent offers no such model, or not at that effort. */
+/** The seat a person or an agent means by a model's name and an effort, as the agent's command line takes it, by the full name when that is what they gave; null when the agent offers no such model, or not at that effort. */
 export const seatOffered = (offered: Offered, { host, model, effort }: Seat): Seat | null => {
   const agent = offered[host];
   if (agent === undefined) return null;
   const { models, takesEffort } = agent;
   if (model === undefined) return effort === undefined ? { host } : null;
-  const exact = models.find((each) => each.id === model);
+  const exact = modelNamed(models, model);
   const family = familiesOf(models).find((each) => each.id === model || (exact !== undefined && each.members.includes(exact)));
   if (family === undefined) return null;
-  if (effort === undefined) return { host, model: (exact ?? startingMember(family))?.id ?? model };
+  const named = exact === undefined ? (startingMember(family)?.id ?? model) : model;
+  if (effort === undefined) return { host, model: named };
   const carrying = family.members.find((member) => member.carriedEffort === effort);
   if (carrying !== undefined) return { host, model: carrying.id };
   const own = exact ?? startingMember(family);
   if (own === undefined || !takesEffort) return null;
   // A model that lists no efforts leaves it to the agent to say no.
-  return own.efforts.length === 0 || own.efforts.includes(effort) ? { host, model: own.id, effort } : null;
+  return own.efforts.length === 0 || own.efforts.includes(effort) ? { host, model: named, effort } : null;
 };

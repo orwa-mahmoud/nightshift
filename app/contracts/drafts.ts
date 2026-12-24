@@ -1,3 +1,5 @@
+import type { ItemClosing } from "./punch-list.js";
+
 /** A draft is worked out enough to become an item of a plan; an idea is not yet. */
 export const DRAFT_KINDS = { draft: "draft", idea: "idea" } as const;
 export type DraftKind = (typeof DRAFT_KINDS)[keyof typeof DRAFT_KINDS];
@@ -29,6 +31,8 @@ export interface Draft {
   readonly closed: string;
   /** Its file, relative to the project. */
   readonly path: string;
+  /** The id of the archived shift whose unfinished item it is, on which it can be closed; null for any other draft. */
+  readonly archivedShift: string | null;
 }
 
 /** Timed work Hunt composed and left for later; Start moves it into a shift. */
@@ -65,14 +69,20 @@ export interface DraftFields {
   readonly after?: readonly string[];
 }
 
-/** What closes a draft, or puts it back on the list. */
+/** What takes a draft off the list, or puts it back. */
 export const DRAFT_MOVES = ["drop", "reopen"] as const;
-export type DraftMove = (typeof DRAFT_MOVES)[number];
+/** A move of the draft in the project, or how it is closed on the archived shift it came from, which moves it there. */
+export type DraftMove = (typeof DRAFT_MOVES)[number] | ItemClosing;
 
 export interface DraftMoveRequest {
   readonly move: DraftMove;
-  /** Why it is dropped. */
+  /** Why it is dropped or closed. */
   readonly reason?: string;
+}
+
+/** The draft as it then stands; null for one that is with its archived shift now, and no longer the project's. */
+export interface DraftMoveResponse {
+  readonly draft: Draft | null;
 }
 
 /** Puts drafts into a plan, in this order; a plan that is not there is started. */

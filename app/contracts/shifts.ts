@@ -1,10 +1,11 @@
 import type { Seat } from "./agents.js";
 import type { HealthWords } from "./health.js";
 import type { ShiftChecks } from "./plans.js";
-import type { ItemState } from "./punch-list.js";
+import type { ItemClosing, ItemState } from "./punch-list.js";
+import { ITEM_CLOSINGS } from "./punch-list.js";
 import type { Ballot, Decider, LeaveReason, Outcome, Revisions, Strategy } from "./timeline.js";
 
-export { ITEM_STATES, type ItemState } from "./punch-list.js";
+export { ITEM_CLOSINGS, ITEM_STATES, type ItemClosing, type ItemState } from "./punch-list.js";
 
 /** Paths the shifts area serves. A `:shiftId` names a shift, or one of its agents, whose records read the same way. The UI and the server read them from here only. */
 export const SHIFT_PATHS = {
@@ -26,7 +27,7 @@ export const SHIFT_PATHS = {
   stop: "/api/projects/:projectId/shifts/:shiftId/stop",
   /** POST a `ResumeRequest`: go on with a paused shift in place. */
   resume: "/api/projects/:projectId/shifts/:shiftId/resume",
-  /** POST: archive a finished or paused shift whole, with what it leaves open carried to the project first. The answer's `shiftId` is the one it has in the Archive. */
+  /** POST an `ArchiveRequest`: archive a finished or paused shift whole, with what was chosen about each item and decision it leaves open. The answer's `shiftId` is the one it has in the Archive. */
   file: "/api/projects/:projectId/shifts/:shiftId/file",
   /** POST an `ExtendRequest`: move a running shift's deadline later. The person's own click (`PERSON_CLICK_HEADER`) does it at once; any other call is answered `waiting`, and the person accepts it at `waitingChange`. */
   extend: "/api/projects/:projectId/shifts/:shiftId/extend",
@@ -264,6 +265,8 @@ export interface ShiftItem {
   readonly id: string;
   readonly title: string;
   readonly state: ItemState;
+  /** How it was closed without being worked; null for one that was not. */
+  readonly closing: ItemClosing | null;
   readonly receiptId: string | null;
   /** Its definition of done as numbered criteria, in order; empty for an item written as prose. */
   readonly criteria: readonly string[];
@@ -437,8 +440,10 @@ export interface ShiftSummary {
   readonly place: ShiftPlace;
   /** The archive folder a filed shift is in, as the project's layout named it; null for a live one. */
   readonly archive: string | null;
-  /** The date that folder's name opens with; null for a live shift or a folder named without one. */
+  /** The day it was archived, as YYYY-MM-DD; null for a live shift, and when its records do not say. */
   readonly filedOn: string | null;
+  /** The day a filed shift is ordered by among others: the day it was archived, else the nearest its records give. Never shown as the day it was archived. Only there for a filed shift with such a day. */
+  readonly orderedOn?: string;
   /** What the agent does there; a shift's own is the Coordinator. */
   readonly role: AgentRole;
   /** The number of the candidate a Builder makes, or of a Judge, from 1; null for everyone else. */
@@ -453,12 +458,18 @@ export interface ShiftSummary {
   readonly gone?: LeaveReason;
   /** When its work stopped, as an ISO time: only while it is armed and nobody works on it, as in a usage limit. */
   readonly idleSince?: string;
+  /** When it started, as an ISO time. Only on a shift that did, and whose records say when. */
+  readonly startedAt?: string;
+  /** When its Coordinator or one of its agents last worked on it, as an ISO time. Only on a shift somebody worked on, and whose records say when. */
+  readonly lastActiveAt?: string;
   /** How many subagents work inside its sessions now that none of its records names, counted as its computer use counts them. Only there while there are some. */
   readonly subagents?: number;
   readonly title: string;
   readonly open: number;
   readonly ticked: number;
   readonly stopped: number;
+  /** Its items closed without being worked, which none of the three before counts. */
+  readonly closed: number;
   readonly openItemId: string | null;
   readonly tokens: TokenCount;
   readonly models: readonly ShiftModel[];
@@ -469,15 +480,45 @@ export interface ShiftSummary {
   readonly evidenceMissing?: readonly string[];
   /** The pause a live shift stands in; null while it works, once it is done, and for an agent. */
   readonly pause: ShiftPause | null;
-  /** What archiving it carries to the project first, read the way archiving reads it; null for a shift that cannot be archived where it stands, and for one whose records cannot be read. */
+  /** What it leaves open when it is archived, read the way archiving reads it; null for a shift that cannot be archived where it stands, and for one whose records cannot be read. */
   readonly leaves: ShiftLeaves | null;
+  /** What of it waits for the person, its agents' decisions with its own. Only in a project's list of shifts, on a shift that is not filed, and only while something waits. */
+  readonly waits?: ShiftWaits;
 }
 
-/** The open work of a shift that archiving carries to the project: unfinished items become drafts, open decisions and findings go to the project's own lists. */
-export interface ShiftLeaves {
-  readonly items: number;
+/** How many decisions of a shift wait for an answer, and how many of its findings are open, counted as the project's own lists count them. */
+export interface ShiftWaits {
   readonly decisions: number;
   readonly findings: number;
+}
+
+/** An open item or decision of a shift: the id a choice about it names, and its title. */
+export interface LeftOpen {
+  readonly id: string;
+  readonly title: string;
+}
+
+/** The open work of a shift to archive: each unfinished item and open decision, which the person chooses about, and how many open findings go to the project's own. */
+export interface ShiftLeaves {
+  readonly items: readonly LeftOpen[];
+  readonly decisions: readonly LeftOpen[];
+  readonly findings: number;
+}
+
+/** What can become of an open item when its shift is archived: a draft of its own, or it is closed. */
+export const ITEM_BECOMES = { drafts: "drafts", alreadyDone: ITEM_CLOSINGS.alreadyDone, notNeeded: ITEM_CLOSINGS.notNeeded } as const;
+export type ItemBecomes = (typeof ITEM_BECOMES)[keyof typeof ITEM_BECOMES];
+
+export interface ItemChoice {
+  readonly id: string;
+  readonly becomes: ItemBecomes;
+}
+
+/** Archives a shift. It is refused, and nothing moves, while an open item or decision has no choice; a decision answered first needs none. */
+export interface ArchiveRequest {
+  readonly items?: readonly ItemChoice[];
+  /** The decisions that stay open in the project, by id. */
+  readonly keepDecisions?: readonly string[];
 }
 
 export interface ShiftChecking {
@@ -543,6 +584,10 @@ export interface CarriedRecord {
   /** How it stood when the shift was filed, as the reference in its place says. */
   readonly status: string;
   readonly filedOn: string;
+  /** The item it was in the shift's list; null for a decision or a snag. */
+  readonly itemId: string | null;
+  /** The id of the draft or the decision it is now; null for a snag, which has none. */
+  readonly recordId: string | null;
   /** The file it is in now, relative to the project. */
   readonly path: string;
 }

@@ -13,7 +13,7 @@ use nightshift_infra::{hosts, shifts};
 use crate::verbs;
 
 /// The verbs that change something on disk: each says first which workspace it changes.
-const WRITING: [&str; 43] = [
+const WRITING: [&str; 42] = [
     "extend",
     "set-rule",
     "scaffold",
@@ -26,7 +26,6 @@ const WRITING: [&str; 43] = [
     "archive-receipts",
     "stop-shift",
     "link-workspace",
-    "evidence-archive",
     "migrate-state",
     "plan",
     "plan-enter",
@@ -81,7 +80,7 @@ const READ_ONLY: [&str; 12] = [
 ];
 
 /// The verbs that act on a project named by `--project`; the dispatcher passes the workspace.
-const TAKE_PROJECT: [&str; 77] = [
+const TAKE_PROJECT: [&str; 76] = [
     "character",
     "computer-use",
     "extend",
@@ -98,7 +97,6 @@ const TAKE_PROJECT: [&str; 77] = [
     "doctor",
     "draft",
     "snag",
-    "evidence-archive",
     "evidence-compare",
     "evidence-unavailable",
     "evidence",

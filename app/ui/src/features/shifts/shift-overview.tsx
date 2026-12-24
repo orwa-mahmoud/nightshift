@@ -1,5 +1,5 @@
 import { scaledText, TYPE_SCALE } from "@core/theme";
-import type { ItemState, ShiftDetail, ShiftItem } from "@contracts/shifts";
+import type { CarriedRecord, ShiftDetail, ShiftItem } from "@contracts/shifts";
 import { AGENT_ROLES, BRANCH_NAMED_BY, ITEM_STATES, SHIFT_PLACES, SHIFT_STATES, SHIFT_WATCH } from "@contracts/shifts";
 import type { TimelineEvent, TimelineResponse } from "@contracts/timeline";
 import { parseInline, plainText } from "@shared/markdown/parse";
@@ -10,6 +10,7 @@ import type { OpensDecision } from "@shared/decisions/DecisionCard";
 import { useFormat } from "@shared/format";
 import { modelColourOf, modelNameOf } from "@shared/models/models";
 import { Section } from "@shared/ui/Section";
+import { CardTitle, OpenableCard } from "@shared/table/CardTitle";
 import { StateView } from "@shared/ui/StateView";
 import surfaces from "@shared/ui/surfaces.module.css";
 import { IconArchive, IconBolt, IconCalendarTime, IconEye, IconEyeOff, IconGavel, IconGitBranch } from "@tabler/icons-react";
@@ -26,19 +27,11 @@ import { isDoneUnrecorded } from "@shared/shifts/standing";
 import { departuresOf, useDepartureWords } from "./floor/departures";
 import { byDay, markOfMoment } from "./moments";
 import type { ShiftDecisions } from "./shift-decisions";
+import { ItemStanding, standingColour } from "./ItemStanding";
+import { countMoved, movedItems } from "./moved-work";
 import moments from "./moments.module.css";
 import classes from "./shift.module.css";
 import { InlineText } from "@shared/markdown/InlineText";
-
-/** The colour each state of an item is shown in, by its name. */
-export const ITEM_COLOURS: Readonly<Record<ItemState, string>> = {
-  [ITEM_STATES.open]: "gray",
-  [ITEM_STATES.ticked]: "teal",
-  [ITEM_STATES.stopped]: "orange",
-};
-
-/** An open item that has started and is not done yet. */
-const WORKING_COLOUR = "blue";
 
 const PERCENT = 100;
 
@@ -151,7 +144,13 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
   // Two times that read the same have nothing to compare, whatever the seconds behind them say.
   const saving = took !== null && sequential !== null && sequential > took && format.duration(sequential) !== format.duration(took) ? 1 - took / sequential : null;
   const roleSaid = shift.role === AGENT_ROLES.coordinator ? t("hero.coordinator") : workerName(shift);
-  const leftSaid = shift.open === 0 && shift.stopped === 0 ? t("hero.allDone") : t("hero.toGo", { count: shift.open });
+  const left = countMoved(shift);
+  const leftSaid = (): string => {
+    if (left.moved > 0) return t("hero.moved", { done: format.number(done), moved: format.number(left.moved) });
+    return left.open === 0 && left.stopped === 0 && shift.closed === 0 ? t("hero.allDone") : t("hero.toGo", { count: left.open });
+  };
+  // The figure says how many are open, unless it says how many moved; a stopped one always needs its own word.
+  const saysRest = left.stopped > 0 || (left.moved > 0 && left.open > 0);
   return (
     <div className={classes.hero}>
       {shift.parentId === null && (
@@ -170,12 +169,16 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
             />
             <Stack gap={2}>
               <Text fz={scaledText(TYPE_SCALE.figure)} fw={600}>
-                {total === 0 ? t("hero.noItems") : leftSaid}
+                {total === 0 ? t("hero.noItems") : leftSaid()}
               </Text>
-              {/* The figure above already says how many are open; a stopped one needs its own word. */}
-              {shift.stopped > 0 && (
+              {saysRest && (
                 <Text size="sm" c="dimmed">
-                  {t("hero.rest", { stopped: shift.stopped, open: shift.open })}
+                  {t("hero.rest", { stopped: left.stopped, open: left.open })}
+                </Text>
+              )}
+              {shift.closed > 0 && (
+                <Text size="sm" c="dimmed">
+                  {t("hero.closed", { number: shift.closed })}
                 </Text>
               )}
             </Stack>
@@ -292,27 +295,24 @@ const useChips = (shift: ShiftDetail, cast: Cast) => {
   };
 };
 
-/** One item as a card: its state, who worked it and its own time; a click opens its receipt. */
-const ItemCard = ({ item, work, chips, seconds, since, handovers, onOpen }: Readonly<{ item: ShiftItem; /** Who works on it at this moment. */ work: AtWork; chips: ReturnType<ReturnType<typeof useChips>>; seconds: number | undefined; since: string | undefined; /** Who left it and who took it over, a line for each. */ handovers: readonly string[]; onOpen: (receiptId: string) => void }>) => {
+/** One item as a card: its state or the draft it became, who worked it and its own time; a click opens its receipt. */
+const ItemCard = ({ projectId, item, draft, work, chips, seconds, since, handovers, onOpen }: Readonly<{ projectId: string; item: ShiftItem; /** The draft it became when its shift was archived. */ draft: CarriedRecord | undefined; /** Who works on it at this moment. */ work: AtWork; chips: ReturnType<ReturnType<typeof useChips>>; seconds: number | undefined; since: string | undefined; /** Who left it and who took it over, a line for each. */ handovers: readonly string[]; onOpen: (receiptId: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const { receiptId } = item;
   const working = item.state === ITEM_STATES.open && since !== undefined;
-  const colour = working ? WORKING_COLOUR : ITEM_COLOURS[item.state];
   const body = (
     <>
       <Group justify="space-between">
         <Text size="xs" c="dimmed">
           {item.number}
         </Text>
-        <Text size="xs" fw={600} c={colour}>
-          {working ? t("item.working") : t(`item.${item.state}`)}
-        </Text>
+        <ItemStanding projectId={projectId} item={item} draft={draft} working={working} />
       </Group>
       {/* The receipt a card opens says the whole title; a card that opens nothing says it itself. */}
-      <Text size="sm" fw={500} {...(receiptId === null ? {} : { lineClamp: 2 })} dir="auto" className={surfaces.ownWords}>
+      <CardTitle size="sm" fw={500} {...(receiptId === null ? {} : { lineClamp: 2 })}>
         <InlineText text={item.title} />
-      </Text>
+      </CardTitle>
       <Group gap={6} wrap="wrap">
         {chips.map(({ key, label, colour: chipColour }) => (
           <Chip key={key} label={label} colour={chipColour} />
@@ -330,11 +330,22 @@ const ItemCard = ({ item, work, chips, seconds, since, handovers, onOpen }: Read
       ))}
     </>
   );
-  const look = { className: classNames(classes.card, surfaces.solid), style: { "--state-colour": `var(--mantine-color-${colour}-6)` }, "data-testid": "shift-item" };
+  // A button cannot hold the link to the draft, so a moved item's title is the button, as on every card with controls of its own.
+  const opensByTitle = draft !== undefined && receiptId !== null;
+  const look = { className: classNames(classes.card, opensByTitle ? classes.opensByTitle : undefined, surfaces.solid), style: { "--state-colour": `var(--mantine-color-${standingColour({ item, draft, working })}-6)` }, "data-testid": "shift-item" };
   if (receiptId === null) {
     return (
       <Paper {...look} data-receipt="none">
         {body}
+      </Paper>
+    );
+  }
+  if (opensByTitle) {
+    return (
+      <Paper {...look} data-receipt="some">
+        <OpenableCard onOpen={() => { onOpen(receiptId); }}>
+          <Stack gap={6}>{body}</Stack>
+        </OpenableCard>
       </Paper>
     );
   }
@@ -349,11 +360,12 @@ const ItemCard = ({ item, work, chips, seconds, since, handovers, onOpen }: Read
 };
 
 /** A shift's items in the order of its list, each as a card. */
-export const ItemCards = ({ shift, work, cast, timeline, pace, onOpen }: Readonly<{ shift: ShiftDetail; work: AtWork; cast: Cast; timeline: TimelineResponse | undefined; pace: ShiftPace; onOpen: (receiptId: string) => void }>) => {
+export const ItemCards = ({ projectId, shift, work, cast, timeline, pace, onOpen }: Readonly<{ projectId: string; shift: ShiftDetail; work: AtWork; cast: Cast; timeline: TimelineResponse | undefined; pace: ShiftPace; onOpen: (receiptId: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const words = useDepartureWords();
   const changes = useMemo(() => (timeline === undefined ? null : departuresOf(shift, timeline)), [shift, timeline]);
   const chipsOf = useChips(shift, cast);
+  const drafts = movedItems(shift);
   // No record says which item a subagent it does not name is for.
   const workOn = (item: ShiftItem): AtWork => ({ ...work, agents: work.agents.filter((worker) => worker.itemId === item.id), subagents: 0 });
   if (shift.items.length === 0) return <StateView state={{ kind: "empty", message: t("noItems") }} />;
@@ -362,7 +374,9 @@ export const ItemCards = ({ shift, work, cast, timeline, pace, onOpen }: Readonl
       {shift.items.map((item) => (
         <ItemCard
           key={item.id}
+          projectId={projectId}
           item={item}
+          draft={drafts.get(item.id)}
           work={workOn(item)}
           chips={chipsOf(item, workOn(item))}
           seconds={pace.itemSeconds.get(item.id)}

@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::bytes::size;
+use nightshift_domain::item_closing::Closing;
 use nightshift_infra::archive_files as files;
 use nightshift_infra::archive_journal;
 use nightshift_infra::carry_forward::{asked_in, Shift, Unfiled};
@@ -16,7 +17,8 @@ use nightshift_infra::shift_folder::{self, Filing};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::{is_plain_file, is_plain_folder};
 use nightshift_infra::{
-    decision_pages, drafts, older_records, plans, receipts_index, retention, trail,
+    archive, clock, decision_pages, drafts, older_records, plans, punch_file, receipts_index,
+    retention, trail,
 };
 
 use super::archive_receipts::{release_agents, release_shift_worktree, VERB};
@@ -70,6 +72,8 @@ pub(super) struct Whole<'a> {
     pub date: &'a str,
     /// The shift is in the archive already, and this is what it left behind.
     pub leftover: bool,
+    /// The open items to close instead of carrying them, each by its id or its label.
+    pub close: &'a [(String, Closing)],
 }
 
 impl Whole<'_> {
@@ -278,6 +282,10 @@ impl Whole<'_> {
             .site
             .path("receipts")
             .map_or_default(|dir| shift_folder::settle_receipts(&dir));
+        left.extend(self.close_items());
+        if !left.is_empty() {
+            return left;
+        }
         left.extend(self.carry(&self.live).0);
         if !left.is_empty() {
             return left;
@@ -291,6 +299,26 @@ impl Whole<'_> {
                 self.run,
                 self.filed.display()
             );
+        }
+        left
+    }
+
+    /// Close the items its owner said are done already or not needed, so no draft is made of them: what
+    /// could not be closed. Items an earlier attempt closed stay as they are.
+    fn close_items(&self) -> Vec<Unfiled> {
+        let Some(list) = self.site.path("punch-list").filter(|l| is_plain_file(l)) else {
+            return Vec::new();
+        };
+        let mut left = Vec::new();
+        for (item, closing) in self.close {
+            match punch_file::close_item(&list, item, *closing, self.date) {
+                Ok(Some(label)) => {
+                    let label = label.trim_end_matches('.');
+                    println!("{VERB}: closed item {label} as {}", closing.words());
+                }
+                Ok(None) => {}
+                Err(why) => left.push(Unfiled::new(format!("item {item}"), why)),
+            }
         }
         left
     }
@@ -395,8 +423,9 @@ impl Whole<'_> {
         }
     }
 
-    /// What follows the move: the filed pages' links, the receipts index, and the project's pages
-    /// and records that name the shift. Doing it again changes nothing.
+    /// What follows the move: the filed pages' links, the receipts index, the day the shift was
+    /// archived, and the project's pages and records that name the shift. Doing it again changes
+    /// nothing.
     fn settle(&self) -> Vec<Unfiled> {
         let mut left = Vec::new();
         let filed = self.filed.display().to_string();
@@ -436,16 +465,11 @@ impl Whole<'_> {
             left.extend(late);
         }
         let mut note = |what: &str, why: String| left.push(Unfiled::new(what, why));
-        let receipts = self.in_filed("receipts").filter(|dir| dir.is_dir());
-        if let Some(dir) = receipts {
-            let open = self.unfinished_receipts(&dir);
-            if let Err(e) = receipts_index::write_archive_index(self.site, &dir, &self.day(), &open)
-            {
-                note(
-                    &dir.display().to_string(),
-                    format!("its index was not written: {e}"),
-                );
-            }
+        if let Err((dir, why)) = self.index_receipts() {
+            note(&dir.display().to_string(), why);
+        }
+        if let Err(why) = self.record_day() {
+            note(&filed, why);
         }
         if let Err(why) = decision_pages::index_page(self.site) {
             note("the decisions index", why);
@@ -462,6 +486,26 @@ impl Whole<'_> {
             note("the links to the shift's records", why);
         }
         left
+    }
+
+    /// Write the index of the filed receipts, when there are any.
+    fn index_receipts(&self) -> Result<(), (PathBuf, String)> {
+        let Some(dir) = self.in_filed("receipts").filter(|dir| dir.is_dir()) else {
+            return Ok(());
+        };
+        let open = self.unfinished_receipts(&dir);
+        receipts_index::write_archive_index(self.site, &dir, &self.day(), &open)
+            .map_err(|e| (dir, format!("its index was not written: {e}")))
+    }
+
+    /// Record today as the day the shift was archived. What a shift left behind when it was
+    /// archived says nothing of the day that was.
+    fn record_day(&self) -> Result<(), String> {
+        if self.leftover {
+            return Ok(());
+        }
+        archive::record_archived_on(&self.filed, &clock::today())
+            .map_err(|e| format!("the day it was archived was not recorded: {e}"))
     }
 
     /// Where the shift's record `key` is in the filed folder.

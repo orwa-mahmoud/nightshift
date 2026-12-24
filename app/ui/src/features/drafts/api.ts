@@ -1,4 +1,4 @@
-import type { Draft, DraftFields, DraftMove, DraftResponse, DraftsResponse, IssuesBroughtIn, IssuesResponse, OpenIssuesResponse } from "@contracts/drafts";
+import type { Draft, DraftFields, DraftMove, DraftMoveResponse, DraftResponse, DraftsResponse, IssuesBroughtIn, IssuesResponse, OpenIssuesResponse } from "@contracts/drafts";
 import { DRAFT_PATHS } from "@contracts/drafts";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
@@ -15,8 +15,9 @@ export const saveDraft = async (projectId: string, draftId: string | null, field
   return (await sendJson<DraftResponse>(path, "POST", fields)).draft;
 };
 
-export const moveDraft = async (projectId: string, draftId: string, move: DraftMove, reason: string): Promise<Draft> =>
-  (await sendJson<DraftResponse>(fillPath(DRAFT_PATHS.move, { projectId, draftId }), "POST", { move, ...(reason === "" ? {} : { reason }) })).draft;
+/** Moves a draft; null once it is closed, because it is with the shift it came from then. */
+export const moveDraft = async (projectId: string, draftId: string, move: DraftMove, reason: string): Promise<Draft | null> =>
+  (await sendJson<DraftMoveResponse>(fillPath(DRAFT_PATHS.move, { projectId, draftId }), "POST", { move, ...(reason === "" ? {} : { reason }) })).draft;
 
 export const draftsToPlan = (projectId: string, drafts: readonly string[], plan: string) =>
   sendJson<DraftsResponse>(fillPath(DRAFT_PATHS.toPlan, { projectId }), "POST", { drafts, plan });

@@ -9,9 +9,10 @@ api-key or custom), and default on the one a launch that names none uses. plugin
 what the host has of Nightshift: installed, skills-only, unusable, absent or unknown.
 offers lists what the host can do: chat, worker (an unattended shift a watchman
 supervises), schedule. A model line is an id of the default connection: one the CLI
-lists or one added by hand; with none, it is one line: model default.
---json prints every connection with its models, and each model's alias, window,
-effort levels and where it came from.
+lists or one added by hand; with none, it is one line: model default. full-name on it
+is the model behind a short id, where the CLI says it; either name counts as listed.
+--json prints every connection with its models, and each model's full name, alias,
+window, effort levels and where it came from.
 The agents a project adds under agents.custom in its rules follow the hosts, or are
 named alone: custom <name>, the program its command starts, and whether that is
 installed. --json prints one of them only when it is named.

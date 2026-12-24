@@ -3,7 +3,7 @@
 //! document written once, sorted and indented.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch;
@@ -372,8 +372,19 @@ pub enum Restored {
     Failed,
 }
 
-/// Bring the filed policy of the continued shift `id` back as the live one. A deadline that has
-/// passed is cleared, so the shift is not paused again at once.
+/// Take away the archive folder the policy at `src` was brought back from, when it held no other
+/// record: an ending by an earlier version claimed it for the policy alone.
+fn give_up_emptied(site: &Site, src: &Path) -> std::io::Result<()> {
+    let filed = crate::archive::root(site).and_then(|root| {
+        let folder = src.strip_prefix(&root).ok()?.components().next()?;
+        Some(root.join(folder))
+    });
+    filed.map_or(Ok(()), |filed| crate::shift_folder::give_up_emptied(&filed))
+}
+
+/// Bring the filed policy of the continued shift `id` back as the live one, and take away the
+/// archive folder it leaves empty. A deadline that has passed is cleared, so the shift is not
+/// paused again at once.
 #[must_use]
 pub fn restore_continued(site: &Site, id: &str) -> Restored {
     let Some(policy) = site.path("shift-policy") else {
@@ -419,9 +430,14 @@ pub fn restore_continued(site: &Site, id: &str) -> Restored {
     } else {
         fs::rename(&src, &policy).is_ok()
     };
-    if moved {
-        Restored::From(src)
-    } else {
-        Restored::Failed
+    if !moved {
+        return Restored::Failed;
     }
+    if let Err(e) = give_up_emptied(site, &src) {
+        crate::shift_log::note(
+            site,
+            &format!("the archive folder the policy came from was not removed: {e}"),
+        );
+    }
+    Restored::From(src)
 }

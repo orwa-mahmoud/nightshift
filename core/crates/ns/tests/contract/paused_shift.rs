@@ -748,6 +748,40 @@ fn a_title_alone_never_chooses_the_shift_that_goes_on() {
     );
 }
 
+#[test]
+fn a_shift_says_when_it_started_and_was_last_worked_on_once_it_was_at_work() {
+    let n = Night::new("paused-worked", &LIST.replace("- [x]", "- [ ]"));
+    let worked = || shifts::worked(&n.in_app().0).expect("its records read");
+    assert_eq!(worked(), shifts::Worked::default(), "nobody started it");
+
+    n.prepare();
+    n.work();
+    n.stop("lunch");
+    let paused = worked();
+    assert!(
+        paused.started.is_some_and(|at| near(at, epoch_now())),
+        "{paused:?}"
+    );
+    assert!(
+        paused.last.is_some_and(|at| near(at, epoch_now())),
+        "{paused:?}"
+    );
+
+    // An agent that worked on after the shift's own last call is the last at work on it.
+    let earlier = epoch_now() - DAY;
+    n.0.file(
+        "shifts/night/runtime/.shift-pulse",
+        &format!("{earlier} {SESSION}\n"),
+    );
+    n.0.file("shifts/night/runtime/usage/resumes.tsv", "");
+    assert_eq!(worked().last, Some(earlier));
+    n.0.file(
+        "shifts/night/agents/builder-bb22/runtime/.shift-pulse",
+        &format!("{} {SESSION}\n", earlier + HOUR),
+    );
+    assert_eq!(worked().last, Some(earlier + HOUR));
+}
+
 #[cfg(unix)]
 #[test]
 fn the_app_shows_when_a_shift_was_paused_and_when_its_work_went_on() {
@@ -817,4 +851,54 @@ fn a_shift_told_to_keep_merged_worktrees_still_does_when_it_goes_on() {
     n.prepare();
     n.work();
     assert_eq!(enabled(&n.site()), Ok(false), "once it goes on");
+}
+
+#[test]
+fn a_done_shift_keeps_its_settings_and_findings_until_it_is_filed() {
+    let open = "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n";
+    let n = Night::new("done-keeps-settings", open);
+    let findings = "shifts/night/runtime/evidence/findings.jsonl";
+    n.prepare();
+    n.work();
+    let policy = n.text("shifts/night/runtime/shift-policy.json");
+    assert_ne!(policy, "");
+    n.0.file(findings, "{\"id\":\"first\"}\n");
+    n.0.file(
+        "shifts/night/receipts/architecture.md",
+        "# Architecture\n\nOne module.\n",
+    );
+    let ends = || {
+        n.hook("pulse");
+        n.hook("clock-out-gate");
+        assert!(!n.there("shifts/night/runtime/.shift-armed"), "it ended");
+        assert_eq!(n.text("shifts/night/runtime/shift-policy.json"), policy);
+        assert_eq!(n.text(findings), "{\"id\":\"first\"}\n");
+        assert!(!n.there("archive"), "nothing is filed yet");
+    };
+    n.set_item("- [ ] **1.", "- [x] **1.");
+    ends();
+
+    // More work is added, and the shift ends a second time.
+    let list = n.text("shifts/night/punch-list.md");
+    n.0.file(
+        "shifts/night/punch-list.md",
+        &format!("{list}- [ ] **2. Two.** <!-- id: bb22 -->\n"),
+    );
+    n.prepare();
+    n.work();
+    n.0.file(
+        "shifts/night/receipts/02-two-bb22.md",
+        "# 2. Two\n\nDone.\n",
+    );
+    n.set_item("- [ ] **2.", "- [x] **2.");
+    ends();
+
+    let (out, code) = n.archive(&[]);
+    assert_eq!(code, 0, "{out}");
+    assert!(!n.there("shifts/night"));
+    assert_eq!(n.text("archive/night/runtime/shift-policy.json"), policy);
+    assert_eq!(
+        n.text("archive/night/runtime/evidence/findings.jsonl"),
+        "{\"id\":\"first\"}\n"
+    );
 }

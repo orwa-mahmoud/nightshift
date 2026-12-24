@@ -190,6 +190,9 @@ impl Origin {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Model {
     pub id: String,
+    /// The full name the host gave for a short id, such as the versioned model behind `opus`;
+    /// `None` when the id is all the host said.
+    pub full_name: Option<String>,
     /// The name a person gave it.
     pub alias: Option<String>,
     /// What the host calls it.
@@ -210,6 +213,7 @@ impl Model {
     pub fn discovered(id: &str) -> Self {
         Self {
             id: id.to_owned(),
+            full_name: None,
             alias: None,
             label: None,
             context_window: None,
@@ -226,7 +230,7 @@ impl Model {
     pub fn to_json(&self) -> Value {
         let carried = carried_effort(&self.id);
         json!({
-            "id": self.id, "alias": self.alias, "label": self.label,
+            "id": self.id, "fullName": self.full_name, "alias": self.alias, "label": self.label,
             "contextWindow": self.context_window, "capabilities": self.capabilities,
             "efforts": self.efforts, "default": self.default, "origin": self.origin.key(),
             "carriedEffort": (!carried.is_empty()).then_some(carried),

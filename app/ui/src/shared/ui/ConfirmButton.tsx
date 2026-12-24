@@ -1,4 +1,4 @@
-import { Button, type ButtonProps, Group, Stack, Text } from "@mantine/core";
+import { Button, type ButtonProps, Group, type ModalProps, Stack, Text } from "@mantine/core";
 import { Dialog } from "./Dialog";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,15 +10,19 @@ interface DialogProps {
   readonly body?: ReactNode;
   /** The words on the button that does it. */
   readonly action: string;
+  /** Whether it can be done yet; false while the body still asks for something. */
+  readonly ready?: boolean;
+  /** How wide it is, for a body that asks for more than a yes. */
+  readonly size?: ModalProps["size"] | undefined;
   readonly onClose: () => void;
   readonly onConfirm: () => void;
 }
 
 /** Asks once before something that cannot be taken back, or that stops work: the same question, in the same place, everywhere. */
-export const ConfirmDialog = ({ opened, title, body, action, onClose, onConfirm }: Readonly<DialogProps>) => {
+export const ConfirmDialog = ({ opened, title, body, action, ready = true, size, onClose, onConfirm }: Readonly<DialogProps>) => {
   const { t } = useTranslation();
   return (
-    <Dialog opened={opened} onClose={onClose} title={title}>
+    <Dialog opened={opened} onClose={onClose} title={title} {...(size === undefined ? {} : { size })}>
       <Stack gap="md" onClick={(event) => { event.stopPropagation(); }}>
         <Text component="div" size="sm">
           {body ?? t("confirm.irreversible")}
@@ -29,6 +33,7 @@ export const ConfirmDialog = ({ opened, title, body, action, onClose, onConfirm 
           </Button>
           <Button
             color="red"
+            disabled={!ready}
             onClick={() => {
               onClose();
               onConfirm();

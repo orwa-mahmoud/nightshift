@@ -113,16 +113,19 @@ export const DecisionStateBadge = ({ decision }: Readonly<{ decision: ProjectDec
 /**
  * One decision's card, wherever decisions are listed: its state, its labels, where it came from, the
  * default it applies, when it was parked and answered, and for an open one the answers a click gives.
- * `about` says where it came from in the words of a list that is already about one shift.
+ * `about` says where it came from in the words of a list that is already about one shift. `movedTo` is
+ * the link to an open decision that moved to its project: it is answered there, so the card gives the
+ * way to it and takes no answer.
  */
 export const DecisionCard = ({
   decision,
   labels,
   showProject,
   about,
+  movedTo,
   onFull,
   onOpen,
-}: Readonly<{ decision: ProjectDecision; labels: LabelsResponse; showProject: boolean; about?: string | undefined; onFull: (decision: ProjectDecision) => void; onOpen: OpensDecision }>) => {
+}: Readonly<{ decision: ProjectDecision; labels: LabelsResponse; showProject: boolean; about?: string | undefined; movedTo?: string | undefined; onFull: (decision: ProjectDecision) => void; onOpen: OpensDecision }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const format = useFormat();
   const who = useWho();
@@ -147,7 +150,7 @@ export const DecisionCard = ({
           </CardTitle>
         </Group>
         <Group gap={2} wrap="nowrap" style={{ flex: "none" }}>
-          <DecisionStateBadge decision={decision} />
+          {movedTo === undefined && <DecisionStateBadge decision={decision} />}
           <FullView decision={decision} onFull={onFull} />
         </Group>
       </Group>
@@ -180,7 +183,13 @@ export const DecisionCard = ({
           {decision.answer}
         </Text>
       )}
-      <QuickAnswers decision={decision} onOpen={onOpen} />
+      {movedTo === undefined ? (
+        <QuickAnswers decision={decision} onOpen={onOpen} />
+      ) : (
+        <Anchor component={Link} to={movedTo} size="sm" fw={600} onClick={(event) => { event.stopPropagation(); }} data-testid="decision-moved">
+          {t("card.moved")}
+        </Anchor>
+      )}
     </Stack>
   );
 };

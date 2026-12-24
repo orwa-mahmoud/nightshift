@@ -133,6 +133,13 @@ describe("going through decisions one by one", () => {
     expect(await say(WALK_ACTIONS.start, { projectId: "p1", decisionIds: ["b2"] })).toMatchObject({ of: 1, onThePage: { decisionId: "b2" } });
   });
 
+  it("covers only the decisions named when a longer walk is under way, and keeps what was typed", async () => {
+    const { say } = open("/");
+    expect(await say(WALK_ACTIONS.start, { projectId: "p1" })).toMatchObject({ of: 4 });
+    await say(WALK_ACTIONS.fill, { decisionId: "b2", answer: "reject", note: "it rings twice" });
+    expect(await say(WALK_ACTIONS.start, { projectId: "p1", decisionIds: ["b2", "d4"] })).toMatchObject({ of: 2, stillOpen: 2, onThePage: { decisionId: "b2", form: { note: "it rings twice" } } });
+  });
+
   it("refuses to go through a decision nobody knows, or to fill in a plan nobody has, and names the ones there are", async () => {
     const { catalog, say } = open("/");
     const refused = async (key: string, args: Record<string, unknown>) => (await catalog.execute({ key, args, idempotencyKey: `refused-${key}` }, AGENT)).detail;

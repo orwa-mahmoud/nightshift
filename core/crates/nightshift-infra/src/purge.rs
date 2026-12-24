@@ -115,8 +115,8 @@ impl fmt::Display for Kept {
         write!(f, "kept {}", self.path().display())?;
         f.write_str(match self {
             Self::Link(_) => ": Git tracks it, so it is the repository's to remove",
-            Self::Earlier(_) => ", an earlier records folder of this project",
-            Self::Worktree(_) => ", a worktree outside the records folder",
+            Self::Earlier(_) => ", an earlier storage location of this project",
+            Self::Worktree(_) => ", a worktree outside the storage location",
             Self::Room(_) => ", your own room for this project",
         })
     }

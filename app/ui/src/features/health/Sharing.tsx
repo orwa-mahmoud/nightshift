@@ -257,7 +257,7 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
   const listed = projectById(projects.data, projectId);
   const projectPath = listed?.path ?? null;
   const records = useRecordsName(projectId);
-  const ignoreFile = records === undefined ? "the records folder's .gitignore" : `${records}/.gitignore`;
+  const ignoreFile = records === undefined ? "the storage location's .gitignore" : `${records}/.gitignore`;
   const where: Where = (path) => pathInProject(projectPath, path);
   const state = sharing.data;
   const targets = state === undefined ? [] : targetsOf(state);

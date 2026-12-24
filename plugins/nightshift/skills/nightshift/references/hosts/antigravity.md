@@ -6,7 +6,8 @@ Arm the Antigravity watchman. Record the Antigravity conversation id in `.shift-
 
 The plugin's hooks run on `PreToolUse` (the hardhat, including `ask_question`, which reads its own
 `toolDeny` entry), `PostToolUse` (the pulse), `Stop` (the clock-out gate) and `PreInvocation` (the
-owner's typed `/nightshift:plan-exit` or `/nightshift:start` closes the plan room). A tool's result
+owner's typed `/nightshift:plan-exit` or `/nightshift:start` closes the plan room), and on
+`SessionStart`, which only says when the core is not installed. A tool's result
 hands the model no context on Antigravity, so the pulse's notices do not reach you mid-turn: read
 `$SHIFT/inbox/` when an item starts. Antigravity reports no token use to its hooks, so receipts show usage
 as unavailable.

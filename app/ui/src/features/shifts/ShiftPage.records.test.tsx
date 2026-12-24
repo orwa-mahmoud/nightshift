@@ -1,5 +1,7 @@
+import type { DecisionsResponse } from "@contracts/plans";
+import { DECISION_STATES } from "@contracts/plans";
 import type { ReceiptLink, ShiftDetail } from "@contracts/shifts";
-import { CHECK_RESULTS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
+import { CARRIED_KINDS, CHECK_RESULTS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -27,10 +29,11 @@ const shiftOf = (projectId: string, id: string, title: string, over: Partial<Shi
     state: SHIFT_STATES.ended,
     ticked: 2,
     stopped: 1,
+    closed: 0,
     items: [
-      { number: 1, id: "a1aa", title: `Write it for ${title}.`, state: ITEM_STATES.ticked, receiptId: "01-write-it-a1aa", criteria: [], builder: null },
-      { number: 2, id: "b2bb", title: `Check it for ${title}.`, state: ITEM_STATES.ticked, receiptId: "02-check-it-b2bb", criteria: [], builder: null },
-      { number: 3, id: "c3cc", title: `Ship it for ${title}.`, state: ITEM_STATES.stopped, receiptId: null, criteria: [], builder: null },
+      { number: 1, id: "a1aa", title: `Write it for ${title}.`, state: ITEM_STATES.ticked, closing: null, receiptId: "01-write-it-a1aa", criteria: [], builder: null },
+      { number: 2, id: "b2bb", title: `Check it for ${title}.`, state: ITEM_STATES.ticked, closing: null, receiptId: "02-check-it-b2bb", criteria: [], builder: null },
+      { number: 3, id: "c3cc", title: `Ship it for ${title}.`, state: ITEM_STATES.stopped, closing: null, receiptId: null, criteria: [], builder: null },
     ],
     receipts: receiptsOf(folder, [["morning-2026-11-18-a11ce001", null], ["02-check-it-b2bb", "b2bb"], ["01-write-it-a1aa", "a1aa"]]),
     snags: { path: `${folder}/inbox/snag-log.md`, entries: [{ text: "A blank line was counted as an entry · fixed in the tidy pass" }, { text: "The export **skipped** hidden files, see [the receipt](../receipts/01-export.md)" }], filed: null },
@@ -128,8 +131,12 @@ const answer = (url: string): Response | Promise<Response> => {
   return new Response(null, { status: 204 });
 };
 
+const routerAt = (path: string) => createMemoryRouter([{ path: SHIFTS_PAGE_PATHS.shift, element: <ShiftPage /> }], { initialEntries: [path] });
+
+const renderAt = (path: string) => renderWithProviders(<RouterProvider router={routerAt(path)} />);
+
 const open = (path: string) => {
-  const router = createMemoryRouter([{ path: SHIFTS_PAGE_PATHS.shift, element: <ShiftPage /> }], { initialEntries: [path] });
+  const router = routerAt(path);
   renderWithProviders(<RouterProvider router={router} />);
   return router;
 };
@@ -150,7 +157,7 @@ describe("a shift's records, opened organised", () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it("shows the shift log as a timeline and each snag on its own card, never as a block of Markdown", async () => {
+  it("shows the shift log on its own tab as a timeline, never as a block of Markdown", async () => {
     open("/projects/p1/shifts/2026-11-18~export-notes?section=log");
     const page = await pageOf("2026-11-18~export-notes");
     const entries = within(await within(page).findByTestId("shift-log")).getAllByTestId("log-entry");
@@ -159,16 +166,27 @@ describe("a shift's records, opened organised", () => {
     expect(entries[0]).toHaveTextContent("run export-notes");
     expect(entries[0]).toHaveTextContent("Nov 18, 2026");
     expect(entries[0]?.textContent).not.toContain("(UTC+04:00)");
-    const snags = within(page).getAllByTestId("snag-card");
+    expect(within(page).queryByTestId("snag-card")).toBeNull();
+    expect(page.querySelector("pre")).toBeNull();
+    expect(page.textContent).not.toContain("# Shift log");
+    expect(within(page).getByRole("link", { name: "Open the file" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/archive/2026-11-18/shifts/export-notes/run/shift-log.md");
+  });
+
+  it("shows each finding on its own card in the findings tab, without the shift log", async () => {
+    open("/projects/p1/shifts/2026-11-18~export-notes?section=findings");
+    const page = await pageOf("2026-11-18~export-notes");
+    const snags = await within(page).findAllByTestId("snag-card");
     expect(snags).toHaveLength(2);
     expect(snags[1]?.textContent).toBe("The export skipped hidden files, see the receipt");
     expect(within(page).getByRole("link", { name: "the receipt" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/archive/2026-11-18/shifts/export-notes/receipts/01-export.md");
-    expect(page.querySelector("pre")).toBeNull();
-    expect(page.textContent).not.toContain("# Shift log");
-    expect(within(page).getAllByRole("link", { name: "Open the file" }).map((link) => link.getAttribute("href"))).toEqual([
-      "/api/projects/p1/record-files/.nightshift/archive/2026-11-18/shifts/export-notes/inbox/snag-log.md",
-      "/api/projects/p1/record-files/.nightshift/archive/2026-11-18/shifts/export-notes/run/shift-log.md",
-    ]);
+    expect(within(page).queryByTestId("shift-log")).toBeNull();
+    expect(within(page).getByRole("link", { name: "Open the file" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/archive/2026-11-18/shifts/export-notes/inbox/snag-log.md");
+
+    await userEvent.click(within(page).getByRole("button", { name: /: Findings$/ }));
+    const full = await screen.findByTestId("record-full");
+    expect(within(full).getAllByTestId("snag-card")).toHaveLength(2);
+    await userEvent.keyboard("{ArrowRight}");
+    expect(within(full).queryByTestId("shift-log")).toBeNull();
   });
 
   it.each([
@@ -352,6 +370,47 @@ describe("a shift's records, opened organised", () => {
       "href",
       "/api/projects/p1/record-files/.nightshift/archive/2026-11-28-export-notes-shift-2/shifts/export-notes/receipts/01-write-it-a1aa.md",
     );
+  });
+
+  it("says where an archived shift's open work went, and shows the answer once a moved decision has one", async () => {
+    const filedAs = "2026-11-18~export-notes";
+    const reference = { status: "open", filedOn: "2026-11-18" };
+    const archived = shiftOf("p1", filedAs, "Harbor export", {
+      carried: [
+        { ...reference, kind: CARRIED_KINDS.item, title: "Ship it", itemId: "c3cc", recordId: "e5ee", path: ".nightshift/staging/drafts/ship-it-e5ee.md" },
+        { ...reference, kind: CARRIED_KINDS.decision, title: "Keep the name in p1", itemId: null, recordId: "dp1", path: ".nightshift/inbox/decisions/keep-the-name-dp1.md" },
+      ],
+      review: { findings: [], first: [], recordedOrder: true },
+    });
+    let answered = {};
+    stubFetch(async ({ url }) => {
+      if (url === `/api/projects/p1/shifts/${encodeURIComponent(filedAs)}`) return json(archived);
+      if (!url.endsWith("/decisions")) return answer(url);
+      const { decisions } = (await (await answer(url)).json()) as DecisionsResponse;
+      return json({ decisions: decisions.map((decision) => (decision.id === "dp1" ? { ...decision, ...answered } : decision)) });
+    });
+    const { unmount } = renderAt(`/projects/p1/shifts/${encodeURIComponent(filedAs)}`);
+    const page = within(await pageOf(filedAs));
+    expect(page.getByText("2 done, 1 moved to Drafts")).toBeInTheDocument();
+    const [done, , moved] = page.getAllByTestId("shift-item");
+    expect(done).toHaveTextContent("Done");
+    expect(moved).not.toHaveTextContent("Stopped");
+    const draft = page.getByRole("link", { name: "Moved to Drafts" });
+    expect(moved).toContainElement(draft);
+    expect(draft).toHaveAttribute("href", "/projects/p1?tab=drafts&highlight=draft%3Ae5ee");
+    unmount();
+
+    const decisionsAt = `/projects/p1/shifts/${encodeURIComponent(filedAs)}?section=decisions`;
+    const waiting = renderAt(decisionsAt);
+    const card = within(await screen.findByTestId("decision-card"));
+    expect(card.getByRole("link", { name: "Moved to the project's Decisions" })).toHaveAttribute("href", "/projects/p1?tab=decisions&highlight=decision%3Adp1");
+    expect(card.queryByRole("button", { name: "Approve" })).toBeNull();
+    waiting.unmount();
+
+    answered = { state: DECISION_STATES.answered, status: "answered", answer: "Keep it short." };
+    renderAt(decisionsAt);
+    expect(await screen.findByTestId("decision-answer-text")).toHaveTextContent("Keep it short.");
+    expect(screen.queryByTestId("decision-moved")).toBeNull();
   });
 
   it("keeps a missing image and a failed one in place beside a working one, and clears them on another record", async () => {

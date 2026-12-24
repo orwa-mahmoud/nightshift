@@ -1,5 +1,6 @@
 //! What the folder of a filed shift says of it: where each of its records is, the name it had while
-//! it was live, the day it was filed, and the decisions its parking lot still holds as entries.
+//! it was live, the day its records date it by, and the decisions its parking lot still holds as
+//! entries.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -170,8 +171,9 @@ fn decisions(table: &LayoutTable, dir: &Path) -> io::Result<Vec<(String, String)
     Ok(out)
 }
 
-/// The day the shift in `dir` was filed, as its archive folder's name opens with it; for a folder
-/// that names no day, the day the shift ended.
+/// The day the records of the shift in `dir` date it by: the one its archive folder's name opens
+/// with, else the day it ended. Either can be before the day it was archived, which
+/// [`crate::archive::archived_on`] gives.
 ///
 /// # Errors
 /// As [`ended_on`].

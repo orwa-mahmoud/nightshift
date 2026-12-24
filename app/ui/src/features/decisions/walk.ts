@@ -39,13 +39,15 @@ const nextOpen = (walk: Walk, decisions: readonly ProjectDecision[], from: strin
 };
 
 /**
- * A walk through `wanted`, at the first one still open. One already under way with the same
- * decisions goes on, so what it decided so far stays in its summary.
+ * A walk through `wanted`, at the first one still open. One already under way goes on when all it has
+ * left is wanted, so what it decided so far stays in its summary. When `wanted` leaves some of those
+ * out, a new walk covers `wanted` alone, and what was typed stays in the forms.
  */
 export const begin = (before: Walk | null, projectId: string, wanted: readonly ProjectDecision[], decisions: readonly ProjectDecision[]): Walk => {
   const keys = wanted.map(decisionKey);
-  const goesOn = before !== null && before.projectId === projectId && leftIn(before, decisions).length > 0 && keys.some((key) => before.order.includes(key));
-  const walk: Walk = goesOn ? { ...before, order: [...before.order, ...keys.filter((key) => !before.order.includes(key))], skipped: [], last: null } : { projectId, order: keys, at: null, skipped: [], last: null, forms: {} };
+  const left = before?.projectId === projectId ? leftIn(before, decisions).map(decisionKey) : [];
+  const goesOn = before !== null && left.length > 0 && left.every((key) => keys.includes(key));
+  const walk: Walk = goesOn ? { ...before, order: [...before.order, ...keys.filter((key) => !before.order.includes(key))], skipped: [], last: null } : { projectId, order: keys, at: null, skipped: [], last: null, forms: before?.forms ?? {} };
   return { ...walk, at: nextOpen(walk, decisions, null) };
 };
 

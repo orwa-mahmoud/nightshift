@@ -121,7 +121,8 @@ it can chat and ask freely, but it is not a safe channel for commands the shift 
 `rules.json` contains the owner-controlled hooks configuration. `runtime/work-target` records what
 receives code changes when state lives in a parent workspace. `state-version` names the layout, now `4`. A
 project on an earlier one is refused by Start until `ns migrate-state` [moves](migrate.md#migrate-an-existing-project)
-it, preview first; newer or malformed state fails closed rather than being read by older hooks.
+it, preview first. Changes that wait within the current layout never hold a shift: Start names the command and goes
+on. Newer or malformed state fails closed rather than being read by older hooks.
 
 ## Three policy layers and one resolved view
 
@@ -563,8 +564,9 @@ that file. Remove it while the plugin is installed; Doctor names the file.
 Antigravity is a fourth front door (`.antigravity-plugin`, the shared skills, and the plugin-root
 `hooks.json`). Its `PreToolUse` hook runs the hardhat, `ask_question` included; `PostToolUse` runs the
 pulse; `Stop` runs the clock-out gate, which holds an open shift with `continue`. A turn the owner
-cancels (`USER_CANCELED`) is released like Escape. Antigravity names no project variable, so the
-hooks read the workspace from the payload's `cwd`. Its watchman resumes the bound conversation with
+cancels (`USER_CANCELED`) is released like Escape. `SessionStart` only says when the core
+is not installed. Antigravity names no project variable, so the hooks read the workspace from the
+payload's `cwd`. Its watchman resumes the bound conversation with
 `agy --conversation <id> -p` and falls back to a fresh `agy -p`. Antigravity hands the model no
 context after a tool call, and its hooks report no token use, so receipts show usage as unavailable.
 
@@ -597,7 +599,7 @@ Nightshift resolves two locations and persists both decisions:
   stored in `.nightshift/runtime/work-target` and the mode in `.nightshift/runtime/work-mode` (`repository` when that file is absent). A plugin or
   marketplace manifest may sit at a repository work-target root or under `plugins/<name>/`.
 
-The records folder is `.nightshift/` in the workspace unless [another one was
+The storage location is `.nightshift/` in the workspace unless [another one was
 chosen](setup.md#keep-the-records-in-another-folder). Your own project list is asked first, then the
 project's `.nightshift-link`, then `.nightshift/`. A choice that leads nowhere is an error with its reason,
 never a step to the next one. State resolution never searches parent or sibling folders. Work-target resolution accepts the
@@ -693,7 +695,7 @@ documentation writing, and research-synthesis entries inherit that contract. Ent
 repository are skipped in a plain folder; [Shift modes](shift-modes.md#tools-and-workspaces) lists
 them.
 
-### Records folder of another name or place
+### Storage location of another name or place
 
 The same project with its records outside it, in a folder of your choice:
 

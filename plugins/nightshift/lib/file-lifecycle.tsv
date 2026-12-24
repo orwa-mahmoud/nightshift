@@ -120,6 +120,7 @@ shift-branch	operational	core	the shift is filed	-	kept
 shift-defaults	personal	owner	the owner's own file	-	kept
 shift-defaults-backup	temporary	core	the defaults write succeeds	shift-defaults	kept
 shift-discussion	historical	model	filed with the shift by Archive	-	kept
+shift-drafts	historical	core	closed on its archived shift by ns draft	drafts	kept
 shift-identity	historical	core	filed with the shift by Archive	-	kept
 shift-log	historical	core	filed with the shift by Archive	-	kept
 shift-log-own	operational	core	filed with the shift by Archive	shift-log	kept

@@ -194,7 +194,7 @@ export const DecisionActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBeha
       descriptor: {
         key: WALK_ACTIONS.start,
         kind: ACTION_KINDS.navigate,
-        description: "Go through the open decisions one by one with the person: opens the first one still open and answers with its whole text, its folder and what its form holds. Started again, it goes on where it was left, with the ones passed over. Use it when the person says to go through them.",
+        description: "Go through the open decisions one by one with the person: opens the first one still open and answers with its whole text, its folder and what its form holds. Started again, it goes on where it was left, with the ones passed over, unless decisionIds leaves some of those out. Use it when the person says to go through them.",
         projectArgument: "projectId",
         arguments: NO_ARGUMENTS,
         jsonSchema: {

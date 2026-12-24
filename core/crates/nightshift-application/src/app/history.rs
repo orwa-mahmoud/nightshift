@@ -19,7 +19,6 @@ use nightshift_domain::usage_rollup::{self, Filter, Overview, Place, Placed};
 use nightshift_infra::plan_record;
 
 use nightshift_infra::gate_usage;
-use nightshift_infra::shift_folder::CLAIM;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::records_folder;
 
@@ -192,15 +191,15 @@ fn sessions_of(project: &Summary) -> Vec<Placed> {
 }
 
 /// The history index's text and the file it came from.
-fn index_text(archive: &Path) -> Option<(String, std::path::PathBuf)> {
+fn index_text(archive: &Path) -> Result<Option<(String, std::path::PathBuf)>, RecordError> {
     let current = archive.join(HISTORY_INDEX_FILE);
-    if let Some(text) = kept("the history index", head(&current)) {
-        return Some((text, current));
+    if let Some(text) = head(&current)? {
+        return Ok(Some((text, current)));
     }
     let older = archive.join(LEGACY_HISTORY_INDEX_FILE);
-    kept("the older index", head(&older))
+    Ok(head(&older)?
         .filter(|t| t.starts_with(LEGACY_HISTORY_HEADING))
-        .map(|t| (t, older))
+        .map(|t| (t, older)))
 }
 
 fn subjects(archive: &Path) -> Vec<(String, String)> {
@@ -223,14 +222,19 @@ type Kept = (Filed, Option<String>);
 /// Whether an index entry is about a filed shift.
 type Same<'a> = &'a dyn Fn(&FiledShift, &Kept) -> bool;
 
+/// `filed` with the identity its folder records.
+fn with_identity(filed: Filed) -> Result<Kept, RecordError> {
+    let identity = filed.identity()?;
+    Ok((filed, identity))
+}
+
 /// The shifts whose own records the archive still holds, each with the identity it records.
 fn kept_shifts(project: &Path) -> Vec<Kept> {
     let found = layout().and_then(|table| filed_shifts(&table, project));
     kept("the archive", found)
         .into_iter()
         .map(|filed| {
-            let identity = kept("a shift's identity", head(&filed.dir.join(CLAIM)))
-                .and_then(|text| text.lines().next().map(str::to_owned));
+            let identity = kept("a shift's identity", filed.identity());
             (filed, identity)
         })
         .collect()
@@ -239,8 +243,8 @@ fn kept_shifts(project: &Path) -> Vec<Kept> {
 /// The index `entries`, each with the filed shift whose records it is about, which no two share: the
 /// one with its identity, since a folder may have been renamed since, else one in its folder that no
 /// identity tells apart from it, the one named as its title first, else the one its evidence is
-/// in. An entry may open with the shift's identity in place of its folder. Several shifts may share
-/// a folder.
+/// in, the one its evidence names inside a shared folder first. An entry may open with the shift's
+/// identity in place of its folder. Several shifts may share a folder.
 fn entries_of(entries: Vec<FiledShift>, shifts: &[Kept]) -> Vec<Entry> {
     let same_id = |e: &FiledShift, (_, id): &Kept| {
         id.as_deref().is_some_and(|id| {
@@ -252,21 +256,31 @@ fn entries_of(entries: Vec<FiledShift>, shifts: &[Kept]) -> Vec<Entry> {
     };
     let same_folder =
         |e: &FiledShift, (filed, id): &Kept| filed.archive == e.folder && !told_apart(e, id);
-    let same_evidence = |e: &FiledShift, (filed, id): &Kept| {
-        !told_apart(e, id)
-            && e.field("evidence").is_some_and(|named| {
-                named
-                    .split(['/', ' ', '(', ')', '[', ']', '{', '}', ',', ';', '`'])
-                    .any(|part| part == filed.archive)
-            })
+    let evidence_names = |e: &FiledShift, folder: &str| {
+        e.field("evidence").is_some_and(|named| {
+            named
+                .split(['/', ' ', '(', ')', '[', ']', '{', '}', ',', ';', '`'])
+                .any(|part| part == folder)
+        })
     };
+    let same_evidence = |e: &FiledShift, (filed, id): &Kept| {
+        !told_apart(e, id) && evidence_names(e, &filed.archive)
+    };
+    let same_place =
+        |e: &FiledShift, of: &Kept| same_evidence(e, of) && evidence_names(e, &of.0.name);
     // Earlier releases cut a long title inside a word, and kept its English letters alone.
     let named_after = |name: &str, title: &str| {
         name == short_name(title) || keys(title).iter().any(|key| key == name)
     };
     let same_name =
         |e: &FiledShift, of: &Kept| same_folder(e, of) && named_after(&of.0.name, &e.title);
-    let ways: [Same; 4] = [&same_id, &same_name, &same_folder, &same_evidence];
+    let ways: [Same; 5] = [
+        &same_id,
+        &same_name,
+        &same_folder,
+        &same_place,
+        &same_evidence,
+    ];
     let mut own: Vec<Option<usize>> = vec![None; entries.len()];
     for same in ways {
         for (at, entry) in entries.iter().enumerate() {
@@ -284,6 +298,31 @@ fn entries_of(entries: Vec<FiledShift>, shifts: &[Kept]) -> Vec<Entry> {
             shift,
         })
         .collect()
+}
+
+/// The folder of each filed shift of `project` that no entry of the history index is about,
+/// relative to its records folder.
+///
+/// # Errors
+/// The archive, its index or a shift's identity cannot be read.
+pub fn without_entry(project: &Path) -> Result<Vec<String>, RecordError> {
+    let table = layout()?;
+    let shifts = filed_shifts(&table, project)?
+        .into_iter()
+        .map(with_identity)
+        .collect::<Result<Vec<Kept>, RecordError>>()?;
+    let entries = index_text(&archive_root(&table, project)?)?
+        .map_or_default(|(text, _)| history_index::parse(&text).0);
+    let covered: HashSet<String> = entries_of(entries, &shifts)
+        .into_iter()
+        .filter_map(|entry| entry.records)
+        .collect();
+    let root = records_folder(project);
+    Ok(shifts
+        .iter()
+        .filter(|(filed, _)| !covered.contains(&filed.id()))
+        .map(|(filed, _)| super::records::relative(&root, &filed.dir))
+        .collect())
 }
 
 /// The list of the shift whose folder is `dir`; `None` without one.
@@ -355,7 +394,7 @@ pub fn of(id: &str) -> Result<Option<(Summary, History)>, String> {
     let archive = layout()
         .and_then(|t| archive_root(&t, Path::new(&project.path)))
         .map_err(|e| format!("{e:?}"))?;
-    let index = index_text(&archive);
+    let index = kept("the history index", index_text(&archive));
     let index_path = index
         .as_ref()
         .map(|(_, file)| super::records::relative(Path::new(&project.path), file));
@@ -427,5 +466,23 @@ mod tests {
                 None::<String>
             ]
         );
+    }
+
+    #[test]
+    fn an_entry_finds_its_shift_inside_a_folder_it_shares() {
+        let inside = |name: &str| {
+            let filed = Filed {
+                archive: "2026-09-24".to_owned(),
+                name: name.to_owned(),
+                dir: name.into(),
+            };
+            (filed, None)
+        };
+        let shifts = [inside("day"), inside("night")];
+        let (entries, _) = history_index::parse(
+            "# Archived shifts\n\n## 2026-09-24/runs/night — Night tools (0.23.0)\n\nevidence: 2026-09-24/runs/night/receipts/\n",
+        );
+        let found = entries_of(entries, &shifts);
+        assert_eq!(found[0].records, Some(shifts[1].0.id()));
     }
 }

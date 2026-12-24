@@ -52,9 +52,12 @@ this again.
 
 **A paused shift**, with an item open or stopped at its budget, is left exactly as it is, and the command
 says so. That is right: Start goes on with it in place. File it only when the owner says this shift is
-over, with its work unfinished. Ask once: "This shift has N open items. File it for good and keep them as
-drafts, or leave it for Start?" On their word add `--carry-forward`: each unfinished item becomes a draft
-of its own in `$NS/staging/drafts/`, with its lines, what it waited for and links to its receipt. Never
+over, with its work unfinished. Ask once, naming each open item and open decision: "File this shift for good,
+or leave it for Start?", and what becomes of each: an item is kept as a draft, already done or not needed; a
+decision stays open in the project or is answered now. On their word answer those decisions with `ns decide`,
+then add `--carry-forward`, with `--close <item id>=already-done` or `--close <item id>=not-needed` for each
+item they closed. Every other unfinished item becomes a draft of its own in `$NS/staging/drafts/`, with its
+lines, what it waited for and links to its receipt. A closed one keeps its box and gets a line that says so. Never
 tick an item to make a shift finished, and never file one for good unasked.
 
 **Exit 4 means something is still where it was.** The output names each record, why, and the command that
@@ -167,10 +170,12 @@ entry's shape and what to leave alone. A figure nobody recorded reads unavailabl
 
 ## Bring old records up to date
 
-When `ns migrate-state --apply` moved or rewrote a record, its last line says to follow this section.
-Do it once, then. Read `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/history/old-records.md` and
-follow it: it gives every filed folder its history entry, fills in missing names from Git, and mends links
-and old paths. History cleanup does the same first for a filed folder that has no history entry.
+`ns migrate-state --apply` ends by saying that the migration is complete, or what is left and to follow this
+section, whether or not it moved a record. Do it once, then. Read
+`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/history/old-records.md` and follow it: it settles each
+record the migration could not place, gives every filed folder its history entry, fills in missing names from
+Git, and mends links and old paths. When it is done, run the command again: its last line says whether
+anything is left. History cleanup does the same first for a filed folder that has no history entry.
 
 ## Summarize
 

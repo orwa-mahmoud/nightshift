@@ -3,10 +3,11 @@ import { SESSION_PURPOSES } from "@contracts/chat";
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import type { Draft, DraftsResponse, DraftState, LabelsResponse } from "@contracts/drafts";
 import { DRAFT_KINDS, DRAFT_STATES } from "@contracts/drafts";
+import { ITEM_CLOSINGS, type ItemClosing } from "@contracts/punch-list";
 import { NAMESPACES } from "@core/constants";
 import { toggled } from "@core/lists";
 import type { ColumnInput } from "@adapttable/mantine";
-import { ActionIcon, Alert, Button, Checkbox, Chip, Group, Menu, Stack, Text, Tooltip } from "@mantine/core";
+import { Alert, Button, Checkbox, Chip, Group, Input, Menu, Stack, Text } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { enumOf } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
@@ -26,15 +27,17 @@ import { FilterPopover, ShapeTools } from "@shared/table/TableTools";
 import { InPageBar, PageAction, PagePrimary } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView, type ViewState } from "@shared/ui/StateView";
-import { IconArchive, IconArrowBackUp, IconBrandGithub, IconBulb, IconClipboardPlus, IconDots, IconFileDescription, IconMessagePlus, IconPencil } from "@tabler/icons-react";
+import { IconArchive, IconArrowBackUp, IconBan, IconBrandGithub, IconBulb, IconCheck, IconClipboardPlus, IconFileDescription, IconMessagePlus, IconPencil } from "@tabler/icons-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import { useDrafts } from "./api";
+import { CloseDialog } from "./CloseDialog";
 import { DraftEditor } from "./DraftEditor";
 import { DraftBadges, DraftView, waitsFor } from "./DraftView";
 import { DropDialog } from "./DropDialog";
 import { ImportIssues } from "./ImportIssues";
+import { MoreMenu } from "./MoreMenu";
 import { Orders } from "./Orders";
 import { ToPlanDialog } from "./ToPlanDialog";
 import { DRAFT_ACTIONS } from "./DraftActions";
@@ -58,13 +61,20 @@ const LINE_MARKER = /^\s*(?:[-*+>]|#+|\d+\.)\s+/;
 /** The first line of what a draft holds, without the mark of its list or heading; empty when it holds only its title. */
 const firstLine = (body: string): string => readableMarkdown(body).split("\n").map((line) => line.replace(LINE_MARKER, "").trim()).find((line) => line !== "") ?? "";
 
-/** What is open over the list: a draft being written or changed, or drafts on their way to a plan or out of the list. */
-type Over = { readonly kind: "edit"; readonly draft: Draft | null } | { readonly kind: "plan"; readonly drafts: readonly Draft[] } | { readonly kind: "drop"; readonly drafts: readonly Draft[] };
+/** The ways to close a draft on the archived shift it came from. */
+const CLOSINGS = [
+  { closing: ITEM_CLOSINGS.alreadyDone, icon: IconCheck },
+  { closing: ITEM_CLOSINGS.notNeeded, icon: IconBan },
+] as const;
+
+/** What is open over the list: a draft being written or changed, or drafts on their way to a plan, out of the list or to the shift they came from. */
+type Over = { readonly kind: "close"; readonly draft: Draft; readonly closing: ItemClosing } | { readonly kind: "edit"; readonly draft: Draft | null } | { readonly kind: "plan"; readonly drafts: readonly Draft[] } | { readonly kind: "drop"; readonly drafts: readonly Draft[] };
 
 /** A project's drafts and ideas: what is known and waits for a later shift, each one read, ranked, changed, planned or dropped. Hunt's timed orders sit below. */
 export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.drafts);
   const { t: tCommon } = useTranslation();
+  const { t: tShifts } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const drafts = useDrafts(projectId);
   const labels = useLabels(projectId);
@@ -141,11 +151,21 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   /** What can be done with a draft where it is listed or read. */
   const actionsOf = useCallback(
     (draft: Draft): ReactNode => {
+      // One a plan took is worked there; any other from an archived shift can be closed on that shift.
+      const closings = draft.archivedShift === null || draft.state === DRAFT_STATES.planned ? [] : CLOSINGS;
+      const closingItems = closings.map(({ closing, icon: Icon }) => (
+        <Menu.Item key={closing} leftSection={<Icon size={16} />} onClick={() => { setOver({ kind: "close", draft, closing }); }}>
+          {tShifts(`closings.${closing}`)}
+        </Menu.Item>
+      ));
       if (draft.state !== DRAFT_STATES.open) {
         return (
-          <Button size="xs" variant="light" style={{ alignSelf: "flex-start" }} leftSection={<IconArrowBackUp size={14} />} loading={reopening.pending && reopening.sent?.draftId === draft.id} onClick={() => { reopening.send({ projectId, draftId: draft.id, move: "reopen" }); }}>
-            {t("actions.reopen")}
-          </Button>
+          <Group gap={6} wrap="nowrap" onClick={(event) => { event.stopPropagation(); }}>
+            <Button size="xs" variant="light" leftSection={<IconArrowBackUp size={14} />} loading={reopening.pending && reopening.sent?.draftId === draft.id} onClick={() => { reopening.send({ projectId, draftId: draft.id, move: "reopen" }); }}>
+              {t("actions.reopen")}
+            </Button>
+            {closingItems.length > 0 && <MoreMenu draft={draft}>{closingItems}</MoreMenu>}
+          </Group>
         );
       }
       const idea = draft.kind === DRAFT_KINDS.idea;
@@ -158,30 +178,22 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
           <Button size="xs" variant="light" leftSection={<first.icon size={14} />} onClick={first.run}>
             {first.label}
           </Button>
-          <Menu position="bottom-start" withinPortal>
-            <Tooltip label={t("actions.more")} openDelay={300}>
-              <Menu.Target>
-                <ActionIcon variant="default" size={30} radius="md" aria-label={`${t("actions.more")}: ${draft.title}`}>
-                  <IconDots size={16} />
-                </ActionIcon>
-              </Menu.Target>
-            </Tooltip>
-            <Menu.Dropdown>
-              <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => { setOver({ kind: "edit", draft }); }}>
-                {t("actions.edit")}
-              </Menu.Item>
-              <Menu.Item leftSection={<second.icon size={16} />} onClick={second.run}>
-                {second.label}
-              </Menu.Item>
-              <Menu.Item leftSection={<IconArchive size={16} />} onClick={() => { setOver({ kind: "drop", drafts: [draft] }); }}>
-                {t("actions.drop")}
-              </Menu.Item>
-            </Menu.Dropdown>
-          </Menu>
+          <MoreMenu draft={draft}>
+            <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => { setOver({ kind: "edit", draft }); }}>
+              {t("actions.edit")}
+            </Menu.Item>
+            <Menu.Item leftSection={<second.icon size={16} />} onClick={second.run}>
+              {second.label}
+            </Menu.Item>
+            <Menu.Item leftSection={<IconArchive size={16} />} onClick={() => { setOver({ kind: "drop", drafts: [draft] }); }}>
+              {t("actions.drop")}
+            </Menu.Item>
+            {closingItems}
+          </MoreMenu>
         </Group>
       );
     },
-    [projectId, reopening, t, workOut],
+    [projectId, reopening, t, tShifts, workOut],
   );
 
   const pick = useCallback(
@@ -260,6 +272,8 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   };
   /** Shows the list the drafts that just moved are in now; null while it is shown already. */
   const seeLeft = (to: Leaving["to"]): (() => void) | null => {
+    // A closed one is in none of the lists.
+    if (to === "closed") return null;
     const holds = to === "dropped" ? DRAFT_STATES.dropped : DRAFT_STATES.open;
     if (state === holds || state === ALL_STATES) return null;
     return () => {
@@ -273,7 +287,8 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
     if (isNarrowed && every.some((draft) => state === ALL_STATES || draft.state === state)) {
       return { kind: "empty", message: t("emptyHidden"), action: { label: t("showAll"), onClick: () => { narrow({ priorities: [], tags: [] }); } } };
     }
-    return every.length === 0 || state === DRAFT_STATES.open ? { kind: "empty", message: t("empty"), action: { label: t("new"), onClick: write } } : { kind: "empty", message: t("emptyFound") };
+    if (every.length === 0 || state === DRAFT_STATES.open) return { kind: "empty", message: t("empty"), action: { label: t("new"), onClick: write } };
+    return { kind: "empty", message: t("emptyFound"), action: { label: t("showAll"), onClick: () => { show(DRAFT_STATES.open); } } };
   };
 
   return (
@@ -282,39 +297,43 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       <PageAction label={t("issues.title")} icon={<IconBrandGithub size={16} />} onClick={() => { setImporting(true); }} />
       <InPageBar slot="tools">
         <ShapeTools>
-          <FilterPopover active={isNarrowed}>
+          <FilterPopover active={isNarrowed || state !== DRAFT_STATES.open}>
             <Stack gap="sm" w={260}>
+              <Input.Wrapper label={t("filter")} labelElement="div">
+                <Chip.Group value={state} onChange={(value) => { show(STATE_CHOICES.find((choice) => choice === value) ?? DRAFT_STATES.open); }}>
+                  <Group gap={6} role="group" aria-label={t("filter")}>
+                    {STATE_CHOICES.map((choice) => (
+                      <Chip key={choice} value={choice} size="sm" variant="light">
+                        {t(`state.${choice}`)}
+                      </Chip>
+                    ))}
+                  </Group>
+                </Chip.Group>
+              </Input.Wrapper>
               <LabelFilters labels={labels} records={every} filter={filter} onChange={narrow} />
             </Stack>
           </FilterPopover>
         </ShapeTools>
       </InPageBar>
-      {/* What is chosen sits beside the states, so choosing one never moves the list under the pointer. */}
-      <Group justify="space-between" gap="xs" mih={32}>
-        <Chip.Group value={state} onChange={(value) => { show(STATE_CHOICES.find((choice) => choice === value) ?? DRAFT_STATES.open); }}>
-          <Group gap={6} role="group" aria-label={t("filter")}>
-            {STATE_CHOICES.map((choice) => (
-              <Chip key={choice} value={choice} size="sm" variant="light">
-                {t(`state.${choice}`)}
-              </Chip>
-            ))}
-          </Group>
-        </Chip.Group>
-        {picked.length > 0 && (
-          <Group gap="xs" data-testid="picked">
-            <Text size="sm">{t("pick.count", { number: picked.length })}</Text>
-            <Button size="compact-sm" variant="subtle" onClick={() => { setChosen([]); }}>
-              {t("pick.clear")}
-            </Button>
-            <Button size="compact-sm" variant="light" leftSection={<IconArchive size={14} />} onClick={() => { setOver({ kind: "drop", drafts: picked }); }}>
-              {t("actions.drop")}
-            </Button>
-            <Button size="compact-sm" leftSection={<IconClipboardPlus size={14} />} onClick={() => { setOver({ kind: "plan", drafts: picked }); }}>
-              {t("actions.toPlan")}
-            </Button>
-          </Group>
-        )}
-      </Group>
+      {/* The room for what is chosen is kept while a draft can be, so choosing one never moves the list under the pointer. */}
+      {(picked.length > 0 || shown.some((draft) => draft.state === DRAFT_STATES.open)) && (
+        <Group justify="flex-end" gap="xs" mih={32}>
+          {picked.length > 0 && (
+            <Group gap="xs" data-testid="picked">
+              <Text size="sm">{t("pick.count", { number: picked.length })}</Text>
+              <Button size="compact-sm" variant="subtle" onClick={() => { setChosen([]); }}>
+                {t("pick.clear")}
+              </Button>
+              <Button size="compact-sm" variant="light" leftSection={<IconArchive size={14} />} onClick={() => { setOver({ kind: "drop", drafts: picked }); }}>
+                {t("actions.drop")}
+              </Button>
+              <Button size="compact-sm" leftSection={<IconClipboardPlus size={14} />} onClick={() => { setOver({ kind: "plan", drafts: picked }); }}>
+                {t("actions.toPlan")}
+              </Button>
+            </Group>
+          )}
+        </Group>
+      )}
       {leaving !== null && (
         <Went
           projectId={projectId}
@@ -350,6 +369,19 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       )}
       {over?.kind === "edit" && <DraftEditor projectId={projectId} draft={over.draft} drafts={every} labels={labels} onClose={close} />}
       {over?.kind === "plan" && <ToPlanDialog projectId={projectId} chosen={over.drafts} drafts={every} onClose={close} onDone={() => { left("planned", over.drafts); }} />}
+      {over?.kind === "close" && (
+        <CloseDialog
+          projectId={projectId}
+          draft={over.draft}
+          closing={over.closing}
+          onClose={close}
+          onDone={() => {
+            setOpenKey(null);
+            setChosen([]);
+            setLeaving({ to: "closed", drafts: [over.draft.id], shiftId: over.draft.archivedShift });
+          }}
+        />
+      )}
       {over?.kind === "drop" && <DropDialog projectId={projectId} drafts={over.drafts} onClose={close} onDone={() => { left("dropped", over.drafts); }} />}
     </Stack>
   );

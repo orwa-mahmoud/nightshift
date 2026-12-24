@@ -40,13 +40,18 @@ folder.
 Archive-only. Hooks, start, status, Doctor, and recovery must never invoke this.
 
   ns archive-receipts [--project DIR] [--shift NAME] [--date YYYY-MM-DD] [--retire NAME]...
-                      [--carry-forward]
+                      [--carry-forward [--close ITEM=already-done|not-needed]...]
 
   --shift NAME    the shift to file, when the project has several.
   --retire NAME   a record established as closed, by file name. Repeatable. A name the shift does
                   not hold is told back.
   --carry-forward file a paused shift for good, carrying its open work to the project. Not asked
                   here: the owner was asked already.
+  --close ITEM=already-done, --close ITEM=not-needed
+                  close an unfinished item, named by its id or number, instead of making a draft of
+                  it. Repeatable, with --carry-forward. The filed list says so under the item, whose
+                  box stays as the shift left it. Answer a decision first with ns decide, and it is
+                  filed with its answer instead of carried.
 
 A shift with a file open in another program is waited for a moment where the system will not move it, on
 Windows, and then left whole where it is, with the file and the program named.

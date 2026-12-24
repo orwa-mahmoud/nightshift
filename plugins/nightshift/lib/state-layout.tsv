@@ -298,6 +298,8 @@ shift-plan-record	4	shifts/*/plan-record.md	file
 shift-discussion	4	shifts/*/discussion.md	file
 shift-threads	4	shifts/*/decisions	dir
 shift-identity	4	shifts/*/.plan-id	file
+# The drafts made of an archived shift's unfinished items and closed on it since, one file each.
+shift-drafts	4	shifts/*/drafts	dir
 settings	3	settings	dir
 member-settings	3	runs/*/run/member-settings	file
 member-settings	4	shifts/*/runtime/member-settings	file

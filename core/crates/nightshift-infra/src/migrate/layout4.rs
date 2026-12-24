@@ -175,8 +175,8 @@ impl Plan<'_> {
             let (id, its) = (self.identity(old), self.identity(new));
             if let (Some(id), Some(its)) = (id, its) {
                 if id != its {
-                    out.push(Record::Note(format!(
-                        "{old} stays: {new} is another shift ({its}, not {id}) - give one of the two folders another name, then run this again"
+                    out.push(Record::Unplaced(format!(
+                        "{old} stays: {new} is another shift ({its}, not {id})"
                     )));
                     return false;
                 }
@@ -326,7 +326,13 @@ impl Plan<'_> {
 
     /// Where on disk the thing is that will be at `now` once the moves planned so far are made:
     /// at `disk` already, or on its way. A folder with nothing in it gives way to another `folder`.
-    fn held_at(&self, disk: &str, now: &str, folder: bool, moves: &Moves) -> Option<String> {
+    pub(super) fn held_at(
+        &self,
+        disk: &str,
+        now: &str,
+        folder: bool,
+        moves: &Moves,
+    ) -> Option<String> {
         let holds = |rel: &str| {
             let path = self.abs(rel);
             entry(&path) && !(folder && is_plain_folder(&path) && ls(&path).is_empty())
@@ -383,7 +389,7 @@ impl Plan<'_> {
     }
 
     /// The name of a per-shift runtime record `key` inside the runtime folder.
-    fn record_name(&self, key: &str) -> Option<String> {
+    pub(super) fn record_name(&self, key: &str) -> Option<String> {
         let path = self.site.table().path_at(LAYOUT_VERSION, key)?;
         let tail = nightshift_domain::layout::shift_tail(path)?;
         tail.strip_prefix(&format!("{RUNTIME_FOLDER}/"))

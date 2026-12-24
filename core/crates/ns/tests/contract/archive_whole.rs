@@ -100,6 +100,7 @@ pub(crate) fn ns(f: &Fixture, args: &[&str]) -> (String, i32) {
         .current_dir(&f.project)
         .env("HOME", f.project.join(".home"))
         .env("XDG_CONFIG_HOME", f.project.join(".home/.config"))
+        .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root())
         .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("CLAUDE_PROJECT_DIR")
         .env_remove("CODEX_PROJECT_DIR");
@@ -288,10 +289,12 @@ fn folder_filed(f: &Fixture, group: &str) {
             "# Shift Log\n- 01:00 shift started\n",
         ),
         (".plan-id", "id=0011223344556677\n"),
-        (".shift-id", "abcdef0123456789\n"),
     ] {
         assert_eq!(read(f, &format!("archive/{group}/{rel}")), text, "{rel}");
     }
+    let claim = read(f, &format!("archive/{group}/.shift-id"));
+    let today = nightshift_infra::clock::today();
+    assert_eq!(claim, format!("abcdef0123456789\narchived={today}\n"));
     assert!(there(
         f,
         &format!("archive/{group}/inbox/decisions/brush-cd34.md")
@@ -362,6 +365,31 @@ fn files_as_told(name: &str, armed: bool) {
 fn a_finished_shift_that_never_clocked_out_says_what_files_it() {
     files_as_told("whole-armed-done", true);
     files_as_told("whole-unarmed-done", false);
+}
+
+#[test]
+fn an_item_closed_while_filing_makes_no_draft_and_says_so_in_the_filed_list() {
+    let f = night("archive-close");
+    let close = |item: &str| {
+        let args = ["archive-receipts", "--shift", "night", "--carry-forward"];
+        ns(&f, &[&args[..], &["--close", item]].concat())
+    };
+    let before = all(&f);
+    let (said, code) = close("zz99=not-needed");
+    assert_ne!(code, 0, "{said}");
+    assert!(said.contains("zz99"), "{said}");
+    assert_eq!(all(&f), before, "an item nobody has closes nothing");
+
+    let (said, code) = close("bb22=not-needed");
+    assert_eq!(code, 0, "{said}");
+    let list = read(&f, "archive/night/punch-list.md");
+    let (_, second) = list.split_once("<!-- id: bb22 -->").expect("item 2");
+    let (second, third) = second.split_once("<!-- id: cc33 -->").expect("item 3");
+    assert!(second.contains("- Closed as not needed on "), "{list}");
+    assert!(!second.contains("Carried forward"), "{list}");
+    assert!(third.contains("Carried forward"), "{list}");
+    let drafts = fs::read_dir(state(&f).join("staging/drafts")).expect("drafts");
+    assert_eq!(drafts.count(), 2, "the older draft and item 3's");
 }
 
 #[test]
@@ -779,20 +807,39 @@ fn still_ignored(f: &Fixture, repository: &Path, prefix: &str) {
 #[test]
 fn the_policy_filed_when_the_shift_ended_is_one_folder_with_the_rest() {
     let f = night("whole-policy");
+    let filed = "archive/night/runtime/shift-policy.json";
+    f.file("archive/night/.shift-id", "abcdef0123456789\n");
     f.file(
-        "shifts/night/runtime/shift-policy.json",
+        filed,
         "{\"schemaVersion\":1,\"shiftId\":\"abcdef0123456789\",\"createdAt\":\"2026-12-11T00:00:00Z\",\"source\":\"start-defaults\",\"deadlineEpoch\":null,\"verificationLevel\":\"final\",\"toolingPolicy\":\"existing-tools\"}\n",
     );
-    let policy = read(&f, "shifts/night/runtime/shift-policy.json");
-    let (out, code) = ns(&f, &["shift-policy", "archive"]);
-    assert_eq!(code, 0, "{out}");
-    let filed = "archive/night/runtime/shift-policy.json";
-    assert_eq!(read(&f, filed), policy);
+    let policy = read(&f, filed);
     let (out, code) = archive(&f);
     assert_eq!(code, 0, "{out}");
     filed_once(&f);
     assert_eq!(read(&f, filed), policy);
     assert!(!there(&f, "archive/night/shifts"));
+}
+
+#[test]
+fn what_an_older_archived_shift_left_behind_gives_it_no_archiving_day() {
+    let f = night("whole-older-leftover");
+    let (out, code) = archive(&f);
+    assert_eq!(code, 0, "{out}");
+    let claim = "archive/night/.shift-id";
+    for known in [
+        "abcdef0123456789\n",
+        "abcdef0123456789\narchived=2026-12-01\n",
+    ] {
+        f.file(claim, known);
+        f.file("shifts/night/.shift-id", "abcdef0123456789\n");
+        f.file("shifts/night/late.txt", "late\n");
+        let (out, code) = repair(&f);
+        assert_eq!(code, 0, "{out}");
+        assert!(!there(&f, "shifts/night"), "{out}");
+        assert_eq!(read(&f, claim), known);
+        fs::remove_file(state(&f).join("archive/night/late.txt")).expect("filed with the shift");
+    }
 }
 
 #[test]

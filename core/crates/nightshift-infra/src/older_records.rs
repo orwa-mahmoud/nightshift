@@ -4,7 +4,7 @@
 //!
 //! A record is a shift's only when it says so itself: the revision that shift works from, or the
 //! shift's own folder. A name, a topic, an age or a plan that is no longer there proves nothing:
-//! such a match is shown for the owner to decide, as is a discussion nobody closed.
+//! such a match is shown with the shifts it may be of, as is a discussion nobody closed.
 
 use crate::said::{said, Listed, Said};
 mod join;
@@ -18,6 +18,7 @@ use std::fs;
 use nightshift_domain::fits::OLDER_RECORD;
 use nightshift_domain::inbox;
 use nightshift_domain::layout::LAYOUT_VERSION;
+use nightshift_domain::migrate::OLD_RECORDS_GUIDE;
 use nightshift_domain::punch::digest_bytes;
 
 use crate::archive_files::PLAN_RECORD_CLOSED;
@@ -247,7 +248,7 @@ impl Older {
         }
     }
 
-    /// Whether the owner has to say what it belongs to.
+    /// Whether somebody has to read what it belongs to.
     #[must_use]
     pub fn unsure(&self) -> bool {
         matches!(self.owner, Owner::Unsure { .. })
@@ -340,10 +341,11 @@ impl Older {
                     .collect();
                 said!(
                     "olderUnsure",
-                    "{record} is yours to decide: {why}. {choices}; doing nothing leaves it as it is",
+                    "{record} is not placed: {why}. {choices}; {guide}",
                     record = called,
                     why = why,
-                    choices = Listed::and(all, "; ")
+                    choices = Listed::and(all, "; "),
+                    guide = OLD_RECORDS_GUIDE
                 )
             }
         }

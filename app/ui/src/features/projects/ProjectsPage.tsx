@@ -27,7 +27,7 @@ import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
 import { SET_UP_PARAM } from "@shared/project-tabs";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { isToSetUp, projectById, readyProjects, recordsOf, useHome, useProjects } from "@shared/projects/use-projects";
 import { usePathInWords } from "@shared/projects/use-shown-path";
 import { addProject, setUpProject, useFoundProjects, usePlugin } from "./api";
@@ -36,8 +36,7 @@ import { refreshProjects } from "@shared/projects/records";
 import { RecordsFolder } from "@shared/projects/RecordsFolder";
 import { RecordsTrouble } from "@shared/projects/RecordsTrouble";
 import { ProjectMenu } from "./ProjectMenu";
-import { type Removed, removedOf } from "./removed";
-import { RemoveProjectDialog } from "./RemoveProjectDialog";
+import { type Removed, RemoveProjectDialog } from "./RemoveProjectDialog";
 import { SetupDialog } from "./SetupDialog";
 import classes from "./projects.module.css";
 import { ProjectComputer, ProjectDecisions, ProjectDrafts, ProjectFindings, ProjectNow, ProjectPlans, ProjectShifts, useProjectsNow, waitingDrafts } from "./ProjectNow";
@@ -315,13 +314,6 @@ const ProjectsList = () => {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [settingUp, setSettingUp] = useState<ProjectSummary | null>(null);
   const [removing, setRemoving] = useState<ProjectSummary | null>(null);
-  // The page of a project that was removed leads here; what it did is said once.
-  const removed = removedOf(useLocation().state);
-  useEffect(() => {
-    if (removed === null) return;
-    setNotice(removedNotice(removed));
-    void navigate(PROJECTS_PATHS.list, { replace: true, state: null });
-  }, [removed]);
   // A link elsewhere in the app opens a project's setup here, once.
   const [search, setSearch] = useSearchParams();
   const asked = projects.data === undefined ? null : search.get(SET_UP_PARAM);
@@ -415,7 +407,7 @@ const ProjectsList = () => {
             hours: { type: "number", minimum: 1, description: "The hours a composed shift runs. Left out, a shift ends with its list." },
             worktree: { type: "boolean", description: "Each shift works in a Git worktree of its own." },
             autoRemoveMergedWorktrees: { type: "boolean", description: "Whether a Builder's worktree goes by itself once its work is merged and nobody uses it. Left out, it does." },
-            recordsFolder: { type: "string", description: "The folder for the project's records: a name is a folder in the project, a whole path or one from ~ is anywhere. Left out, it is .nightshift, or the folder already chosen for this project." },
+            recordsFolder: { type: "string", description: "The project's storage location, the folder for its records: a name is a folder in the project, a whole path or one from ~ is anywhere. Left out, it is .nightshift, or the folder already chosen for this project." },
           },
           required: ["projectId"],
           additionalProperties: false,
@@ -425,7 +417,7 @@ const ProjectsList = () => {
       run: async (args) => {
         const project = waiting.find((candidate) => candidate.id === args.projectId);
         if (project === undefined) throw new Error(`no project ${String(args.projectId)} is waiting for its setup`);
-        if (args.recordsFolder !== undefined && recordsOf(project) === null) throw new Error("the version of Nightshift behind these screens cannot choose the records folder yet; update it first");
+        if (args.recordsFolder !== undefined && recordsOf(project) === null) throw new Error("the version of Nightshift behind these screens cannot choose the storage location yet; update it first");
         const request: SetupRequest = { ...args, projectId: project.id };
         const answer = await setUpProject(request);
         refresh();

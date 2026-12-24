@@ -2,6 +2,7 @@ import type { RuleSetting, RuleSettingsResponse } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Accordion, Badge, Box, Button, Checkbox, Group, Stack, Text, TextInput } from "@mantine/core";
 import { useRecordsName } from "@shared/projects/use-projects";
+import { FilterPopover, ShapeTools } from "@shared/table/TableTools";
 import { QueryState } from "@shared/ui/QueryState";
 import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { memo, useDeferredValue, useMemo, useState } from "react";
@@ -167,7 +168,11 @@ export const RuleSettings = ({ projectId, place, search, opensAt = null }: Reado
             <Group gap="md" align="center" wrap="wrap">
               {search === undefined && <TextInput size="xs" w={260} placeholder={t("rules.search")} aria-label={t("rules.search")} value={typed} onChange={(event) => { setTyped(event.currentTarget.value); }} />}
               {place.kind !== "project" && (
-                <Checkbox size="xs" label={t("rules.onlyDiffering", { number: data.settings.filter((setting) => setting.differs).length })} checked={onlyDiffering} onChange={(event) => { setOnlyDiffering(event.currentTarget.checked); }} />
+                <ShapeTools>
+                  <FilterPopover active={onlyDiffering}>
+                    <Checkbox size="xs" label={t("rules.onlyDiffering", { number: data.settings.filter((setting) => setting.differs).length })} checked={onlyDiffering} onChange={(event) => { setOnlyDiffering(event.currentTarget.checked); }} />
+                  </FilterPopover>
+                </ShapeTools>
               )}
             </Group>
           )}

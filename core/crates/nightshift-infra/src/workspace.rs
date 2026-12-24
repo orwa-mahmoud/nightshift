@@ -68,17 +68,17 @@ pub fn in_use(choice: &Choice) -> Option<Said> {
         (ChosenBy::Default, _) => None,
         (ChosenBy::Link, _) => Some(said!(
             "recordsLinked",
-            "records folder {records}, named by the project's link",
+            "storage location {records}, named by the project's link",
             records = records
         )),
         (ChosenBy::List, None) => Some(said!(
             "recordsListed",
-            "records folder {records}, named by your project list",
+            "storage location {records}, named by your project list",
             records = records
         )),
         (ChosenBy::List, Some(other)) => Some(said!(
             "recordsListedOverLink",
-            "records folder {records}, named by your project list; the project's link names {other}, which is not used",
+            "storage location {records}, named by your project list; the project's link names {other}, which is not used",
             records = records,
             other = shown(other)
         )),
@@ -186,7 +186,7 @@ fn gone(by: ChosenBy, records: &Path, left: Option<&Path>) -> Explained {
         return Explained {
             wrong: said!(
                 "recordsLeft",
-                "This project's records folder is {records}, and it is not there. Records of this project are in {left}.",
+                "This project's storage location is {records}, and it is not there. Records of this project are in {left}.",
                 records = shown(records),
                 left = shown(left)
             ),
@@ -208,7 +208,7 @@ fn gone(by: ChosenBy, records: &Path, left: Option<&Path>) -> Explained {
         ),
         ChosenBy::List | ChosenBy::Default => said!(
             "recordsGone",
-            "This project's records folder is {records}, and it is not there.",
+            "This project's storage location is {records}, and it is not there.",
             records = shown(records)
         ),
     };

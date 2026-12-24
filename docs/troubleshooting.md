@@ -40,7 +40,7 @@ Native Windows PowerShell: `Get-Location` and
 | `.nightshift-link` file | The records are in the folder it names, or in the workspace there. |
 | neither | Nightshift is not set up in this folder, or your own project list names the place of its records. |
 
-`ns records-folder` prints the folder in use, what chose it, and what is wrong when it cannot be used.
+`ns records-folder` prints the storage location in use, what chose it, and what is wrong when it cannot be used.
 
 An absent `.nightshift/` is not a crash. Run setup from the project you want Nightshift to change
 (`/nightshift:setup`). ChatGPT scratch paths
@@ -90,7 +90,7 @@ wc -l .nightshift-link
 cat .nightshift-link
 ```
 
-A valid link is a regular file (not a symlink) with **exactly one path**: the records folder itself, or a
+A valid link is a regular file (not a symlink) with **exactly one path**: the storage location itself, or a
 workspace that has one. The path is absolute, or relative to the folder the link is in, with `/` between
 folders on every system. Anything else fails closed: hooks and skills will not guess.
 
@@ -381,7 +381,7 @@ installed`, or `install-core:` followed by a reason.
 | --- | --- | --- |
 | `nothing filed: <name> is paused` | The shift has items left, so it waits for Start | Resume it, or add `--carry-forward` to file it for good |
 | Doctor reports that an archive was started and did not finish, or Archive exits with status 4 | A filing was cut short. Nothing is lost: every record is in the archive, still live, or both | `ns repair archive --shift <name>`; `--check` first shows what is left |
-| `ns repair archive` exits with status 3 | What is left is yours to decide | Run the listed command for the choice you make |
+| `ns repair archive` exits with status 3 | A planning record may be of one of several shifts | Ask the agent to settle it, or run the listed command for the shift it is of. See [what the migration leaves](migrate.md#what-the-migration-leaves) |
 
 [Finish a filing that was cut short](archive.md#finish-a-filing-that-was-cut-short) has the details.
 

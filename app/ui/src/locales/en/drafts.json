@@ -75,9 +75,15 @@
   "drop": {
     "title": "Drop this draft?",
     "keeps": "It leaves the list. Its file stays, and you can put it back.",
-    "reason": "Why (optional)",
     "titleMany": "Drop {{number}} drafts?",
     "keepsMany": "They leave the list. Their files stay, and you can put each one back."
+  },
+  "close": {
+    "title": "Close as “{{word}}”?",
+    "about": "It moves to the archived shift it came from, and that shift's item will say “{{word}}”. It leaves Drafts and cannot be put back."
+  },
+  "leave": {
+    "reason": "Why (optional)"
   },
   "view": {
     "holds": "What it holds",
@@ -125,7 +131,9 @@
     "see": "See what was dropped",
     "open": "Back among the drafts that wait.",
     "imported": "Added from GitHub as drafts: {{number}}.",
-    "seeOpen": "See what waits"
+    "seeOpen": "See what waits",
+    "closed": "Closed. It is with the archived shift it came from now.",
+    "seeShift": "Open the shift"
   },
   "emptyHidden": "No draft fits what you filter by.",
   "showAll": "Clear the filter"

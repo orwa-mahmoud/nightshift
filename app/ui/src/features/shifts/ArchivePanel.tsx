@@ -23,12 +23,12 @@ import { useShifts } from "./api";
 import { type ArchiveRow, archiveRows } from "./archive";
 import { SHIFTS_PAGE_PATHS } from "./paths";
 import { withAgents } from "./shift-insights";
-import { doneShare, itemsOf, ShiftCard, ShiftModels, ShiftProgress, StandingBadge } from "./shift-list";
+import { DATE_COLUMNS, dateColumns, doneShare, itemsOf, ShiftCard, ShiftModels, ShiftProgress, StandingBadge } from "./shift-list";
 
 const NO_SHIFTS: readonly ShiftSummary[] = [];
 const NO_ENTRIES: readonly FiledShift[] = [];
 
-/** The day a shift was filed, or ended when its folder names no day. */
+/** The day a shift was archived, or that it is not on record. */
 const FiledDay = ({ day }: Readonly<{ day: string | null }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
@@ -53,7 +53,7 @@ const Details = ({ row }: Readonly<{ row: ArchiveRow }>) => {
 /** The title of a filed shift, as the table shows it. */
 const ArchiveTitle = ({ title }: Readonly<{ title: string }>) => <InlineText text={title} />;
 
-/** The day a filed shift is listed under; a dash when its folder names none. */
+/** The day a filed shift was archived; a dash when it is not on record. */
 const ArchiveWhen = ({ day }: Readonly<{ day: string | null }>) => {
   const format = useFormat();
   return day === null ? "—" : format.calendarDate(day);
@@ -83,7 +83,7 @@ const ArchiveModels = ({ shift }: Readonly<{ shift: ShiftSummary | null }>) => (
 /** The table's columns for filed shifts. */
 const archiveColumns = (t: TFunction<typeof NAMESPACES.shifts>): ColumnInput<ArchiveRow>[] => [
   { key: "title", header: t("columns.title"), sortable: true, sortValue: (row) => row.title, accessor: (row) => <ArchiveTitle title={row.title} /> },
-  { key: "day", header: t("columns.when"), sortable: true, sortValue: (row) => row.day ?? "", accessor: (row) => <ArchiveWhen day={row.day} /> },
+  { key: "day", header: t("columns.when"), sortable: true, sortValue: (row) => row.orderedOn ?? "", accessor: (row) => <ArchiveWhen day={row.archivedOn} /> },
   { key: "details", header: t("columns.state"), accessor: (row) => <Details row={row} /> },
   {
     key: "done",
@@ -92,13 +92,14 @@ const archiveColumns = (t: TFunction<typeof NAMESPACES.shifts>): ColumnInput<Arc
     sortValue: (row) => (row.shift === null ? -1 : doneShare(row.shift)),
     accessor: ({ shift, entry }) => <ArchiveDone shift={shift} entry={entry} />,
   },
+  ...dateColumns<ArchiveRow>(t, (row) => row.shift),
   { key: "working", header: t("columns.working"), sortable: true, sortValue: (row) => row.shift?.time.workingSeconds ?? -1, accessor: ({ shift }) => <ArchiveWorking shift={shift} /> },
   { key: "models", header: t("columns.models"), accessor: ({ shift }) => <ArchiveModels shift={shift} /> },
 ];
 
 const ArchiveCard = ({ row }: Readonly<{ row: ArchiveRow }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  if (row.shift !== null) return <ShiftCard shift={row.shift}><FiledDay day={row.day} /></ShiftCard>;
+  if (row.shift !== null) return <ShiftCard shift={row.shift}><FiledDay day={row.archivedOn} /></ShiftCard>;
   return (
     <Stack gap="xs" data-testid="archive-entry">
       <Group justify="space-between" wrap="nowrap" align="flex-start">
@@ -107,7 +108,7 @@ const ArchiveCard = ({ row }: Readonly<{ row: ArchiveRow }>) => {
         </CardTitle>
         <Details row={row} />
       </Group>
-      <FiledDay day={row.day} />
+      <FiledDay day={row.archivedOn} />
       <Text size="sm" lineClamp={3}>
         <InlineText text={row.entry?.outcome ?? t("archive.recordsGone")} />
       </Text>
@@ -156,7 +157,7 @@ export const ArchivePanel = ({ projectId }: Readonly<{ projectId: string }>) => 
       {rows.length === 0 ? (
         <StateView state={{ kind: "empty", message: t("archive.empty") }} />
       ) : (
-        <CatalogTable<ArchiveRow> tableId={`archive-${projectId}`} label={t("archive.table")} rows={rows} rowKey={(row) => row.key} onRowClick={open} columns={columns} card={card} />
+        <CatalogTable<ArchiveRow> tableId={`archive-${projectId}`} label={t("archive.table")} rows={rows} rowKey={(row) => row.key} onRowClick={open} columns={columns} card={card} highestFirst={DATE_COLUMNS} />
       )}
       <RecordReader projectId={projectId} entries={summaries} openKey={openEntry} onOpen={setOpenEntry} surface={READER_SURFACES.dialog} />
     </QueryState>

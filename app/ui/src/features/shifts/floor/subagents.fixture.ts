@@ -7,10 +7,10 @@ import type { TimelineEvent, TimelineKind, TimelineResponse, TimelineSeat } from
  * subagents of the coordinator take the items over, and the one on item 1 finishes it.
  */
 export const SUBAGENT_ITEMS: ShiftItem[] = [
-  { number: 1, id: "a1aa", title: "Read the notes.", state: "ticked", receiptId: null, criteria: [], builder: null },
-  { number: 2, id: "b2bb", title: "Sort the notes.", state: "open", receiptId: null, criteria: [], builder: null },
-  { number: 3, id: "c3cc", title: "Name the folders.", state: "open", receiptId: null, criteria: [], builder: null },
-  { number: 4, id: "d4dd", title: "Write the index.", state: "open", receiptId: null, criteria: [], builder: null },
+  { number: 1, id: "a1aa", title: "Read the notes.", state: "ticked", closing: null, receiptId: null, criteria: [], builder: null },
+  { number: 2, id: "b2bb", title: "Sort the notes.", state: "open", closing: null, receiptId: null, criteria: [], builder: null },
+  { number: 3, id: "c3cc", title: "Name the folders.", state: "open", closing: null, receiptId: null, criteria: [], builder: null },
+  { number: 4, id: "d4dd", title: "Write the index.", state: "open", closing: null, receiptId: null, criteria: [], builder: null },
 ];
 
 export const SPENT = "You've hit your weekly limit · resets 9am (Asia/Dubai)";

@@ -7,7 +7,8 @@ const cursor = agentOf("cursor", [], {
   connections: [connectionOf("sign-in", { models: ["low", "high"].map((effort) => modelOf(`grok-4.7-${effort}`, { carriedEffort: effort })) })],
   capabilities: { ...codex.capabilities, chatEffort: "model" },
 });
-const AGENTS = [codex, cursor];
+const claude = agentOf("claude", [], { connections: [connectionOf("sign-in", { models: [modelOf("opus", { fullName: "claude-opus-9", efforts: ["low", "high"] }), modelOf("haiku", { efforts: ["max"] })] })] });
+const AGENTS = [codex, cursor, claude];
 
 describe("a seat an agent asks for", () => {
   it("is given as its own agent takes it, on the connection asked for", () => {
@@ -20,6 +21,13 @@ describe("a seat an agent asks for", () => {
     expect(seat).toEqual({ host: "codex", model: "gpt-7-early", effort: "high" });
     expect(note).toContain("codex does not list the model gpt-7-early");
     expect(note).toContain("gpt-6.2-sol");
+  });
+
+  it("keeps the full name of a model listed by a short one, at the efforts that one takes", () => {
+    for (const seat of [{ host: "claude", model: "claude-opus-9" }, { host: "claude", model: "claude-opus-9", effort: "high" }]) {
+      expect(askedSeat(AGENTS, seat, "shift")).toEqual({ seat, note: null });
+    }
+    expect(() => askedSeat(AGENTS, { host: "claude", model: "claude-opus-9", effort: "max" }, "shift")).toThrow(/does not run claude-opus-9 at the effort max/);
   });
 
   it("is refused at an effort its model does not take, with those it does", () => {

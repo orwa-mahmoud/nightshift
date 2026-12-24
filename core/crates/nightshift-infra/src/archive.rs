@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::records_in;
 use nightshift_domain::path_text::is_absolute;
+use nightshift_domain::schedule::date_ok;
 
 use crate::prefs::pref;
 use crate::sharing::{Repo, IGNORE_FILE};
@@ -19,7 +20,10 @@ const LIVE: [&str; 7] = [
 ];
 
 /// The field of a claim that names no shift id: the live shift that made it.
-const CLAIMED_FOR: &str = "shift";
+pub(crate) const CLAIMED_FOR: &str = "shift";
+
+/// The field of a filed shift's claim that gives the day it was archived.
+const ARCHIVED_ON: &str = "archived";
 
 /// A nested path under the state folder, refused when any part is empty, hidden or a link, an
 /// existing part is not a folder, or the deepest existing part resolves outside the state folder.
@@ -102,6 +106,30 @@ pub(crate) fn shift_id_of(dir: &Path) -> Option<String> {
     let text = fs::read_to_string(f).ok()?;
     let id = text.split('\n').next().unwrap_or_default();
     (!id.is_empty()).then(|| id.to_owned())
+}
+
+/// The day the shift filed in `dir` was archived, as its claim records it; `None` for one archived
+/// before the day was kept.
+#[must_use]
+pub fn archived_on(dir: &Path) -> Option<String> {
+    crate::records::field(&dir.join(CLAIM), ARCHIVED_ON).filter(|day| date_ok(day))
+}
+
+/// Record that the shift filed in `dir` was archived on `day`, unless its claim gives a day already.
+///
+/// # Errors
+/// The claim could not be written.
+pub fn record_archived_on(dir: &Path, day: &str) -> std::io::Result<()> {
+    if archived_on(dir).is_some() {
+        return Ok(());
+    }
+    crate::records::set(&dir.join(CLAIM), ARCHIVED_ON, day)
+}
+
+/// The claim of the shift `id` on its filed folder, with the day it was archived when that is known.
+pub(crate) fn claim_of(id: &str, archived_on: Option<&str>) -> String {
+    let day = archived_on.map_or_default(|day| format!("{ARCHIVED_ON}={day}\n"));
+    format!("{id}\n{day}")
 }
 
 /// Whether the archive folder `dir` is nobody's: it holds nothing, or only a claim that names no

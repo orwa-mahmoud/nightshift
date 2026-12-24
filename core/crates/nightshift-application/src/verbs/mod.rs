@@ -18,7 +18,6 @@ mod decide;
 mod doctor;
 mod draft;
 mod evidence;
-mod evidence_archive;
 mod evidence_compare;
 mod evidence_unavailable;
 pub mod experience;
@@ -29,6 +28,7 @@ mod history_rules;
 mod hosts;
 mod integrate;
 mod link_workspace;
+mod migrate_left;
 mod migrate_state;
 mod morning_receipt;
 pub(crate) mod name_branch;
@@ -188,7 +188,6 @@ const VERBS: &[(&str, Verb, &str)] = &[
     verb!("doctor", doctor::run),
     verb!("draft", draft::run),
     verb!("snag", snag::run),
-    verb!("evidence-archive", evidence_archive::run),
     verb!("evidence-unavailable", evidence_unavailable::run),
     verb!("export-support", export_support::run),
     verb!("extend", extend::run),
@@ -308,6 +307,15 @@ pub fn find(name: &str) -> Option<Verb> {
 /// working folder.
 pub fn default_project() -> std::path::PathBuf {
     host_project()
+}
+
+/// The record a person or an agent calls `name`, relative to the records folder: a name may open
+/// with that folder's own.
+fn record_named<'a>(site: &nightshift_infra::site::Site, name: &'a str) -> &'a str {
+    let name = site.below_records(name);
+    name.strip_prefix(nightshift_domain::layout::STATE_FOLDER)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .unwrap_or(name)
 }
 
 /// The project a registered host's environment names, else the working folder.

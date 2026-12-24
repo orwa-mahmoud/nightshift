@@ -31,13 +31,14 @@ const SHIFT: ShiftDetail = {
   open: 1,
   ticked: 1,
   stopped: 0,
+  closed: 0,
   openItemId: "r0un",
   tokens: { input: 500, cacheWrite: 0, cacheRead: 0, output: 200, reasoning: 0 },
   models: [{ host: "claude", model: "claude-haiku" }],
   time: { workingSeconds: 1800, pausedSeconds: 0 }, itemTitles: [], pause: null, leaves: null, carried: [],
   items: [
-    { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, receiptId: "01-drop-empty-log-lines-t1dy", criteria: [], builder: null },
-    { number: 2, id: "r0un", title: "Leave the running shift a note.", state: ITEM_STATES.open, receiptId: null, criteria: [], builder: { host: "codex", model: "gpt-6.2-sol", effort: "low" } },
+    { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, closing: null, receiptId: "01-drop-empty-log-lines-t1dy", criteria: [], builder: null },
+    { number: 2, id: "r0un", title: "Leave the running shift a note.", state: ITEM_STATES.open, closing: null, receiptId: null, criteria: [], builder: { host: "codex", model: "gpt-6.2-sol", effort: "low" } },
   ],
   receipts: [{ id: "01-drop-empty-log-lines-t1dy", itemId: "t1dy", path: ".nightshift/shifts/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md", kind: RECEIPT_KINDS.receipt }],
   evidence: [],
@@ -104,6 +105,15 @@ describe("the shift page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/shifts/tidy-logs/messages", body: { text: "Keep going." } }]); });
     expect(screen.queryByText("Allow this change?")).toBeNull();
+  });
+
+  it("lets an agent show one part of the page, and offers it no settings once the shift is over", async () => {
+    stubFetch(({ url }) => (url.endsWith("/shifts/tidy-logs") ? json({ ...SHIFT, state: SHIFT_STATES.ended }) : new Response(null, { status: 204 })));
+    const catalog = start();
+    await screen.findByTestId("shift-page");
+    await catalog.execute({ key: "shift.tab", args: { tab: "log" }, idempotencyKey: "tab-1" });
+    expect(await screen.findByRole("radio", { name: "Shift log" })).toBeChecked();
+    expect(catalog.describe("shift.tab")?.arguments.properties.tab).toMatchObject({ enum: expect.not.arrayContaining(["settings"]) as unknown });
   });
 
   it("adds a sent message to the thread, and a reason of only spaces stops the shift with no reason", async () => {
@@ -328,7 +338,7 @@ describe("a shift with every item done that nobody ended", () => {
     stubFetch(({ url, method }) => {
       if (method === "POST") {
         asked.push(url);
-        shift = { ...done, state: SHIFT_STATES.stopped, leaves: { items: 0, decisions: 0, findings: 0 } };
+        shift = { ...done, state: SHIFT_STATES.stopped, leaves: { items: [], decisions: [], findings: 0 } };
         return json({ outcome: "stopped", shiftId: "tidy-logs" });
       }
       return url.endsWith("/shifts/tidy-logs") ? json(shift) : new Response(null, { status: 204 });

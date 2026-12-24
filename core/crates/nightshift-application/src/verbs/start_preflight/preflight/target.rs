@@ -47,10 +47,13 @@ impl Main<'_> {
         }
         let kind = state_dir::kind(self.site.workspace());
         match kind {
-            StateKind::Current => v.ok(&format!(
-                "state-version {} (current)",
-                state_dir::version_text(&self.site).unwrap_or_default()
-            )),
+            StateKind::Current => {
+                v.ok(&format!(
+                    "state-version {} (current)",
+                    state_dir::version_text(&self.site).unwrap_or_default()
+                ));
+                self.migration(v);
+            }
             other => {
                 v.refuse(&format!("state-version {}", refuse_message(other)));
                 v.repair(
@@ -59,6 +62,18 @@ impl Main<'_> {
             }
         }
         Ok(())
+    }
+
+    /// The changes a migration would still make within the current layout. The shift starts all the
+    /// same: it reads its records where they are.
+    fn migration(&self, v: &mut Verdicts) {
+        match migrate::pending(&self.site) {
+            Ok(None) => {}
+            Ok(Some(what)) => v.warn(&format!("migration {what}")),
+            Err(why) => v.warn(&format!(
+                "migration what a migration would change cannot be read: {why}"
+            )),
+        }
     }
 
     pub(super) fn plan_room(&self, v: &mut Verdicts) {

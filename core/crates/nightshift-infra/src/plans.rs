@@ -16,6 +16,7 @@ use nightshift_domain::normal_form::composed;
 use nightshift_domain::plan::{self, Split};
 use nightshift_domain::punch::{shift_name, shift_name_or};
 
+use crate::clock;
 use crate::shared_text::kept;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
@@ -25,11 +26,13 @@ use crate::write;
 const IDENTITY_DIGITS: usize = 16;
 
 /// What makes a plan the same plan through every rename and its move into a shift: an id given
-/// before its final title is known, for a plan made from earlier work, the identity of the plan or
-/// shift it came from, and the names of the folders it waited in and left.
+/// before its final title is known, when the plan was made, for a plan made from earlier work, the
+/// identity of the plan or shift it came from, and the names of the folders it waited in and left.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Identity {
     pub id: String,
+    /// When the plan was made, as a UNIX epoch; `None` in a record that does not say.
+    pub created: Option<i64>,
     pub source: Option<String>,
     pub folders: Vec<String>,
 }
@@ -40,6 +43,7 @@ impl Identity {
     pub fn fresh(source: Option<String>) -> Self {
         Self {
             id: crate::ids::random_hex(IDENTITY_DIGITS),
+            created: None,
             source: source.filter(|s| !s.is_empty()),
             folders: Vec::new(),
         }
@@ -52,13 +56,14 @@ impl Identity {
         id.truncate(IDENTITY_DIGITS);
         Self {
             id,
+            created: None,
             source: None,
             folders: Vec::new(),
         }
     }
 
-    /// The identity a record file holds: `id=`, an optional `source=` line, and a `folder=` line for
-    /// each folder it left.
+    /// The identity a record file holds: `id=`, an optional `created=` and `source=` line, and a
+    /// `folder=` line for each folder it left.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         let all = |k: &'static str| {
@@ -76,6 +81,7 @@ impl Identity {
         };
         Some(Self {
             id: id("id")?,
+            created: all("created").next().and_then(clock::recorded_at),
             source: id("source"),
             folders: all("folder")
                 .filter(|name| shift_name_ok(name))
@@ -87,7 +93,9 @@ impl Identity {
     /// The record file's text.
     #[must_use]
     pub fn text(&self) -> String {
+        let created = self.created.and_then(clock::utc_moment_at);
         std::iter::once(("id", &self.id))
+            .chain(created.iter().map(|c| ("created", c)))
             .chain(self.source.iter().map(|s| ("source", s)))
             .chain(self.folders.iter().map(|f| ("folder", f)))
             .map(|(k, v)| format!("{k}={v}\n"))
@@ -109,6 +117,24 @@ pub fn identity_at(file: &Path) -> Option<Identity> {
         .then(|| fs::read_to_string(file).ok())
         .flatten()
         .and_then(|t| Identity::parse(&t))
+}
+
+/// The earliest date the files in the folder `dir` still show, as a UNIX epoch. The folder's own
+/// date counts too: it stays when a save replaces a file. Folders inside it do not.
+fn earliest_date(dir: &Path) -> Option<i64> {
+    let files = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| Some(e.ok()?.path()))
+        .filter(|p| is_plain_file(p));
+    std::iter::once(dir.to_path_buf())
+        .chain(files)
+        .filter_map(|p| fs::metadata(p).ok())
+        // Some file systems keep no date of creation.
+        .flat_map(|m| [m.created().ok(), m.modified().ok()])
+        .flatten()
+        .filter_map(clock::epoch_of)
+        .min()
 }
 
 /// One waiting plan: its folder's name and its folder.
@@ -157,13 +183,26 @@ impl Waiting {
         }
         let file = path_in(site, "plan-identity", &self.key)
             .ok_or_else(|| io::Error::other("this layout keeps no plan identity"))?;
-        let id = Identity::fresh(None);
+        let id = Identity {
+            created: earliest_date(&self.dir),
+            ..Identity::fresh(None)
+        };
         write::replace(&file, &id.text())?;
         Ok(id)
     }
 
+    /// When the plan was made, as a UNIX epoch: as its identity records it, else the earliest date
+    /// its files still show.
+    #[must_use]
+    pub fn created(&self, site: &Site) -> Option<i64> {
+        self.identity(site)
+            .and_then(|i| i.created)
+            .or_else(|| earliest_date(&self.dir))
+    }
+
     /// Keeps the name of the plan's folder with its identity, for the folder is about to get another:
-    /// what named the plan by it still finds it.
+    /// what named the plan by it still finds it. A record that does not say when the plan was made
+    /// says it from then on, for writing it changes the dates of the plan's files.
     ///
     /// # Errors
     /// The identity could not be written.
@@ -173,6 +212,7 @@ impl Waiting {
             return Ok(());
         }
         id.folders.push(self.key.clone());
+        id.created = id.created.or_else(|| earliest_date(&self.dir));
         let file = path_in(site, "plan-identity", &self.key)
             .ok_or_else(|| io::Error::other("this layout keeps no plan identity"))?;
         write::replace(&file, &id.text())
@@ -356,7 +396,11 @@ pub fn create(site: &Site, key: &str, text: &str, source: Option<String>) -> io:
     let wrote = (|| {
         let id = path_in(site, "plan-identity", key)
             .ok_or_else(|| io::Error::other("this layout keeps no plan identity"))?;
-        write::replace(&id, &Identity::fresh(source).text())?;
+        let identity = Identity {
+            created: Some(clock::epoch_now()),
+            ..Identity::fresh(source)
+        };
+        write::replace(&id, &identity.text())?;
         let list = w.list(site);
         write::replace(&list, &kept(site, &list, text))
     })();

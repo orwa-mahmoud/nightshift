@@ -5,8 +5,9 @@ What to fill in after records moved. The index and its entry shape are in
 
 `ns migrate-state --apply` moves the files. It rewrites links that would
 break, and it rewrites old paths written as plain text in the punch list, the parking lot and the
-snag log. When that apply moved or rewrote a record, its last line says to follow the Archive skill's section of this name. Do
-it once, then. A preview changes nothing, so there is nothing to fill in.
+snag log. Its last line says that the migration is complete, or what is left and to follow the Archive skill's
+section of this name; it names each filed folder with no history entry above that line. Do it once, then.
+A preview changes nothing, so there is nothing to fill in.
 
 It also gives each decision that a filed shift's parking lot holds as an entry a decision file of its
 own, on a workspace already at the current layout too. The file has the day, the shift, the answer and
@@ -20,6 +21,62 @@ steps, for that folder.
 The script does not write history, and it does not guess a name or a figure. You do, from the
 records and from Git. A figure nobody recorded reads `unavailable`. Never invent a count, a time
 or a total.
+
+## Settle what the migration left
+
+`ns migrate-state`, `ns repair archive` and Doctor name each record they could not place, and point to
+this page. You place it: the records nearly always say where it belongs. Do this before the history
+entries below, while no shift is at work.
+
+Nothing is deleted, and two records that differ are never merged into one. Read before you move: the punch
+list's title and items, the item ids that end receipt names, the shift that an identity file, saved settings or
+a log names, dates, and links in both directions. A name or a date alone proves nothing. Ask the owner only
+about a record whose text and links do not say where it belongs, once for all of them, with what you read.
+When the owner is away, leave those where they are.
+
+One command moves what you have placed. Every link that names what moves follows it, a private record stays
+out of Git, and it refuses a place that is taken:
+
+```bash
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" migrate-state --move <record> --to <place>           # look only
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" migrate-state --move <record> --to <place> --apply   # make the move
+```
+
+Native Windows: `& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1"` with the same arguments. Both paths start
+in the records folder, a record can be a file or a folder, and `--move … --to …` repeats for several moves
+at once. Do not move a record any other way: its links would break.
+
+**A planning note that is not placed.** Its line lists the shifts it may be of, each with a command. Open the
+note and those shifts' punch lists. When one filed shift matches by its title, its items or a link, run the
+command the line gives for that shift. When none or several do, leave it.
+
+**A filed folder that holds two shifts.** Give each shift a folder of its own in the archive, named as the
+folders beside it are; when a name is taken, end it with `-shift-2`.
+
+- Shifts in folders of their own inside it, such as `archive/<group>/runs/<shift>/`: move each one whole.
+- Records of both mixed in one folder: leave the shift the folder is named for, and move each record of the
+  other. Keep the same path inside the new folder, so `receipts/…` stays `receipts/…`, and take a receipt's
+  evidence folder along with the receipt.
+- A record of both shifts, such as one log or one page about the night: leave it in the old folder, and link it
+  from the other shift's history entry.
+
+**Two filings of one shift.** Move each record that only the second filing has to the same path in the first.
+Then move what is left of the second, whole, into the first as `other-filing/`.
+
+**Two copies of a record that differ.** Keep both, each with the shift it belongs to. When both are of one
+shift, move the earlier copy beside the current one as
+`<name>.earlier.<extension>`. A live copy that differs from the filed one goes into the filed folder the same
+way, as `<name>.live.<extension>`; then run the repair again. A conflict that stops the whole migration is settled
+the same way first. A setting with two values is not a record: ask the owner which one holds.
+
+**Files in a folder that names no shift.** Move each to the shift its text or links name.
+
+The preview names two kinds of link that it does not write again: one to a folder that ends empty, which
+you point at the shift it means, and one inside evidence, which stays as it was found; name that one in
+the entry's record gaps.
+
+At the end run `ns migrate-state`, `ns repair archive --check` and `ns doctor` once more. What they still name
+is what the records do not settle: tell the owner in one line each what it is and what is missing.
 
 ## One entry per filed folder
 

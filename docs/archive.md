@@ -36,6 +36,13 @@ and a second shift of that name under `night-work-shift-2/`. A shift with no nam
 `archive.layout` files by date, by date and name, or by shift id instead, and `archive.root` chooses another
 folder inside `.nightshift/`. Filing the same shift again returns to its folder, on whatever day.
 
+Until you archive it, a finished shift keeps everything in its folder under `shifts/`, the settings it ran with
+and its findings included, and the archive holds nothing of it.
+
+The folder's name can hold the day the shift stopped. The day it was archived is recorded in the folder's
+`.shift-id`, and the app's Archive and the shift's page show that one. For a shift archived before the day was
+recorded, the Archive says that it is not recorded.
+
 Links keep working as written, and the filed page is the only copy. Only the runtime's own markers are
 removed. Archive also writes an entry in the history index, with the objective, the outcome, the
 verification and where the evidence is.
@@ -48,11 +55,21 @@ What a filed shift leaves open goes to the project first, each record once:
 | --- | --- | --- |
 | A decision you have not answered | `.nightshift/inbox/decisions/` | `ns decide`, the plan room or the app |
 | A finding with no disposition | `.nightshift/inbox/snag-log.md` | `ns snag` |
-| An unfinished item, when you file a paused shift for good | a draft of its own in `.nightshift/staging/drafts/` | `ns draft plan <id> --plan "<name>"` |
+| An unfinished item, when you file a paused shift for good and do not close it | a draft of its own in `.nightshift/staging/drafts/` | `ns draft plan <id> --plan "<name>"` |
 
 Each copy names the shift and the item it came from, and a reference with how it stood stays in the filed
 shift. A draft keeps every line of its item, what it waited for, and links to its receipt and evidence.
 Answered decisions, handled findings and notices are filed with the shift.
+
+In the app, the archived shift's page says where each went. An item that became a draft reads **Moved to
+Drafts** and links to the draft, one that was closed reads **Already done** or **Not needed**, and the count at
+the top names each kind apart from the done ones. A decision reads **Moved to the project's Decisions** and
+links to it there, where you answer it; once you have, the shift's page shows the answer.
+
+A draft that came from an archived shift can turn out to be done already, or not needed. Choose **Already
+done** or **Not needed** in the draft's menu in the app, or run `ns draft already-done <id>` or
+`ns draft not-needed <id>`. The draft moves from the project into the shift's own `drafts/` folder, and the
+shift's item says how it was closed. **Drop** instead keeps a draft in the project, where you can put it back.
 
 ## A paused shift stays
 
@@ -65,8 +82,13 @@ When you are done with it although its work is not, file it for good:
 ns archive-receipts --shift <name> --carry-forward
 ```
 
-Unfinished items stay unfinished in the archive and become drafts in the project. Archive asks before it does
-this for you. While an agent, a subagent or the watchman works on the shift, nothing is filed.
+Unfinished items stay unfinished in the archive and become drafts in the project. Close one that needs no
+draft with `--close <item>=already-done` or `--close <item>=not-needed`, once for each item: its box stays as
+it was, and a line under it in the filed list says how it was closed and when.
+
+The app and Archive ask first. The app names each unfinished item, to move to Drafts or close as **Already
+done** or **Not needed**, and each open decision, to keep open in the project or answer right there. Nothing
+moves until each has a choice. While an agent, a subagent or the watchman works on the shift, nothing is filed.
 
 ## File a shift that still works
 

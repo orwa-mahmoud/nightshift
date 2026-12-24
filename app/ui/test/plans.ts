@@ -10,8 +10,8 @@ export const ALONE: AssignedAgents = { coordinator: 1, builder: 0, reviewer: 0, 
 /** An item that says none of its parts, for a screen whose test is not about them. */
 export const NO_PARTS: Pick<PlanItem, "what" | "verify" | "evidence" | "commit" | "revision" | "repositories" | "assigned"> = { what: null, verify: null, evidence: null, commit: null, revision: "r1", repositories: null, assigned: ALONE };
 
-/** A plan that lacks nothing and whose contract has no sections. */
-export const NOTHING_LACKS: Pick<Plan, "sections" | "lacks" | "itemFields" | "shift" | "team" | "assigned" | "repositories"> = { assigned: ALONE, repositories: [], sections: [], lacks: [], itemFields: [], shift: null, team: { coordinator: null, builders: null, commits: { value: "builders", source: "built-in" } } };
+/** A plan that lacks nothing, whose contract has no sections and whose date cannot be read. */
+export const NOTHING_LACKS: Pick<Plan, "sections" | "lacks" | "itemFields" | "shift" | "team" | "assigned" | "repositories" | "created"> = { created: null, assigned: ALONE, repositories: [], sections: [], lacks: [], itemFields: [], shift: null, team: { coordinator: null, builders: null, commits: { value: "builders", source: "built-in" } } };
 
 /** Nothing known about who could work on what, for a screen whose test is not about it. */
 export const NO_WORK: PlanWork = { order: { items: [], together: [], inTurn: [], waiting: [], unclear: [] }, history: [], suggestions: [], asksFirst: [] };

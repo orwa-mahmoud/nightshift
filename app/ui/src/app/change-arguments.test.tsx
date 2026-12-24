@@ -11,7 +11,7 @@ import { useSkillActions } from "@features/characters/use-skill-actions";
 import { ChatView } from "@features/chat/ChatView";
 import { SessionCharacter } from "@features/chat/SessionCharacter";
 import { SessionsPage } from "@features/chat/SessionsPage";
-import { BulkAnswerBar } from "@features/decisions/BulkAnswer";
+import { BulkAnswerActions } from "@features/decisions/BulkAnswer";
 import { DecisionActions } from "@features/decisions/DecisionActions";
 import { DelegationsPage } from "@features/delegations/DelegationsPage";
 import { DraftActions } from "@features/drafts/DraftActions";
@@ -101,7 +101,7 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/chat/SessionsPage.tsx": <SessionsPage />,
   "features/chat/use-rewind.ts": <ChatView sessionId={null} place="page" />,
   "features/chat/use-session-actions.ts": <ChatView sessionId={null} place="page" />,
-  "features/decisions/BulkAnswer.tsx": <BulkAnswerBar projectId="p1" decisions={[]} />,
+  "features/decisions/BulkAnswer.tsx": <BulkAnswerActions projectId="p1" decisions={[]} />,
   "features/decisions/DecisionActions.tsx": <DecisionActions beside={() => undefined} />,
   "features/delegations/use-delegation-actions.ts": <DelegationsPage />,
   "features/drafts/DraftActions.tsx": <DraftActions />,

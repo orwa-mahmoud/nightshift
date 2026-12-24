@@ -20,19 +20,25 @@ What its exit status asks of you:
 - **0** — nothing is left, or what is left belongs where it is.
 - **4** — something is still live. Put right what the output names (a denied write, an agent to end, a file
   in the way), then run it again.
-- **3** — only the owner can choose, and each choice is listed with its command. Show them and run the one
-  they pick.
+- **3** — a planning record may be of one of several shifts, and each is listed with its command. Read the
+  record and those shifts, and run the command of the one it is of.
 
-**A record that differs on both sides** is kept on both and named. Show the owner the two; never merge or
-delete one yourself.
+What a line leaves to you is settled by
+`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/history/old-records.md`, section "Settle what the
+migration left": where a record belongs is read from the records, and the owner is asked only when they do not
+say.
+
+**A record that differs on both sides** is kept on both and named. Keep both, the live one in the filed folder
+under a name of its own; never merge or delete one.
 
 **Folders a filed shift left under `shifts/`,** `.unnamed` included, are listed by the shift they record,
-never by their name. `--shift <name>` settles one. A folder that records no filed shift is never touched.
+never by their name. `--shift <name>` settles one. A folder that records no filed shift is never touched by
+the command; its files go to the shift that their text or links name.
 
 **Planning records of an earlier layout** (`staging/records/<plan>.md`, entries of
 `staging/plan-record.md`) join the filed shift they belong to when the revision they name proves it. A
-record that shares only a name, and a discussion nobody closed, is the owner's choice: it is listed with
-`ns repair archive --file <record> --shift <name>`. Records of a waiting plan, and those the project's own
+record that shares only a name, and a discussion nobody closed, is listed with
+`ns repair archive --file <record> --shift <name>` for you to read and place. Records of a waiting plan, and those the project's own
 repository tracks, stay.
 
 After it, read the filed shift as the owner would: its page, its receipts index and a receipt.

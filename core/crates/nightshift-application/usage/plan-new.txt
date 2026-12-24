@@ -6,7 +6,7 @@ ns plan-new — start a named plan: a punch list that waits its turn.
 Makes the plan's own folder, `<plans>/<key>/`, where <key> is the name's letters and digits, of any
 script, in lower case with a hyphen between words, and a number after it when a plan with another
 name has or had that folder. It gives the plan an identity (`.plan-id`) that stays with it through
-renames and Start, and keeps there the names its folder had. The plan is
+renames and Start, and keeps there when the plan was made and the names its folder had. The plan is
 `<plans>/<key>/punch-list.md`; its record, its planning discussion and its decision threads are kept
 beside it, and Start moves the whole folder into the shift. With `--name`, the plan holds a plan
 contract from the plan-contracts catalog and an empty gates block, with the workspace's paths

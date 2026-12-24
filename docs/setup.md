@@ -25,14 +25,14 @@ it out of Git in your copy of the repository, and changes no file of the project
 
 ### Keep the records in another folder
 
-A project's records can be in a folder of any name, in the project or outside it. Outside every repository
-they stay on your computer alone. `ns records-folder` prints the folder in use and what chose it, and changes
-it:
+A project's **storage location** is the folder that holds its records. It can have any name, in the project or
+outside it. Outside every repository the records stay on your computer alone. `ns records-folder` prints the
+storage location in use and what chose it, and changes it:
 
 | Command | What it does |
 | --- | --- |
 | `ns records-folder move <folder>` | Moves the whole folder to another name or place. Plans, shifts, archives, links and worktrees work from there, and nothing stays behind. |
-| `ns records-folder fresh <folder>` | Begins again with an empty records folder. The one used until now stays as it is. |
+| `ns records-folder fresh <folder>` | Begins again with an empty storage location. The one used until now stays as it is. |
 | `ns records-folder use <folder>` | Takes a folder that holds this project's records already, such as the one a fresh start left. |
 | `ns records-folder accept` | Uses the project's own link when it leads outside the project. |
 
@@ -40,7 +40,7 @@ it:
 `../records/shop` or a whole path is one outside it. A change is refused while a shift, an agent or a watchman
 of the project works, and moves nothing onto a folder that is there. Records Git ignores stay ignored under
 the new name, and records your team shares stay shared: the rename is there for you to commit. In the app,
-**Records folder** in a project's menu does the same.
+**Storage location…** in a project's menu does the same.
 
 Your choice is kept in your own project list and in `.nightshift-link` in the project, and Git sees neither.
 To choose the folder for everyone, add `--share-link`: the link then holds a relative path for you to commit,
@@ -112,7 +112,7 @@ reply, such as "worktree yes, 6 hours, deny sudo".
 
 | Setting | Default | What it decides |
 | --- | --- | --- |
-| Records folder | `.nightshift` | The folder that holds the project's records: a name in the project, or [a place outside it](#keep-the-records-in-another-folder). |
+| Storage location | `.nightshift` | The folder that holds the project's records: a name in the project, or [a place outside it](#keep-the-records-in-another-folder). |
 | Share through Git | no | Whether teammates see the plans, decisions, rules, receipts and filed shifts through Git, from the project's repository or [one of their own](#share-the-records-from-a-repository-of-their-own). With `.nightshift/` inside the repository, Setup offers yes. |
 | Receipts repo | no | A local-only Git repository inside `.nightshift/`, a private backup, so every punch-list change has history. It is never pushed and never touches your project's history. Not offered with shared records. |
 | Shift worktree | no | A shift composed in a conversation also works in its own worktree and branch, as one started from a plan always does, so your checkout and uncommitted edits stay untouched. Setup proposes the install command to run in it, such as `npm ci`. |
@@ -126,12 +126,12 @@ reply, such as "worktree yes, 6 hours, deny sudo".
 | Elevation | all allowed | `sudo`, containers, global packages, daemons and external logins. Name any to deny. |
 | Evidence | check `off`, review `off` | Whether a missing evidence file blocks a tick, what happens when evidence cannot be produced, and whether the agent reviews its own evidence. |
 
-In a plain folder without Git, the screen shows only the lines that apply there: records folder, receipts
+In a plain folder without Git, the screen shows only the lines that apply there: storage location, receipts
 repo, typical hours, execution, recovery and evidence.
 
 The same screen also offers what this version brings, one line each: settings added since your
 `rules.json` was written, a ready-made rule profile to apply, and moving an older `.nightshift/`
-layout to the current one ([Migrate an existing project](migrate.md#migrate-an-existing-project)). Each is applied
+layout to the current one, or making the changes a newer version has within it ([Migrate an existing project](migrate.md#migrate-an-existing-project)). Each is applied
 only on your yes.
 
 ## Permissions

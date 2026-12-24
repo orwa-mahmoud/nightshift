@@ -11,8 +11,9 @@ import { FINDING_DISPOSITIONS } from "@contracts/findings";
 import type { Assignment, ShiftChecks, ShiftQuestions } from "@contracts/plans";
 import { COMMIT_POLICIES, NO_CHARACTER, PLAN_PLACES, REVIEW_CHOICES, SEAT_ROLES } from "@contracts/plans";
 import { RECORDS_WAYS, SETUP_CHOICES } from "@contracts/projects";
+import { ITEM_CLOSINGS } from "@contracts/punch-list";
 import { CADENCES, SCHEDULE_ACCESS, WEEKDAYS } from "@contracts/schedules";
-import { COMPETITION_PACES } from "@contracts/shifts";
+import { COMPETITION_PACES, ITEM_BECOMES, type ItemBecomes } from "@contracts/shifts";
 import { STRATEGIES } from "@contracts/timeline";
 import { NAMESPACES } from "@core/constants";
 import { seatFrom } from "@shared/agents/seat-from";
@@ -237,9 +238,12 @@ const usePlanWordings = ({ plainly, agent }: ValueWords): Readonly<Record<string
   const { t: tPlans } = useTranslation(NAMESPACES.plans);
   const { t: tDrafts } = useTranslation(NAMESPACES.drafts);
   const { t: tFindings } = useTranslation(NAMESPACES.findings);
+  const { t: tShifts } = useTranslation(NAMESPACES.shifts);
   const lines = useShiftLines();
   const stage = oneOf(Object.values(PROPOSAL_STAGES), (name) => tPlans(`board.stages.${name}`));
   const place: Wording = { label: t("facts.place"), says: fromOne };
+  const moved = oneOf(DRAFT_MOVES, (move) => tDrafts(`actions.${move}`));
+  const closed = oneOf(Object.values(ITEM_CLOSINGS), (closing) => tShifts(`closings.${closing}`));
   return {
     "agents.set": { role: { says: oneOf(Object.values(SEAT_ROLES), (role) => tPlans(`defaults.${role}`)) } },
     "plan.create": { contract: { label: tPlans("new.choose.contract") }, itemTemplate: { label: tPlans("new.choose.items") }, profile: { label: tPlans("new.choose.profile") } },
@@ -269,7 +273,7 @@ const usePlanWordings = ({ plainly, agent }: ValueWords): Readonly<Record<string
     "board.move": { to: place },
     "draft.": {
       after: { label: tDrafts("edit.after") },
-      move: { label: t("facts.as"), says: oneOf(DRAFT_MOVES, (move) => tDrafts(`actions.${move}`)) },
+      move: { label: t("facts.as"), says: (value) => moved(value) ?? closed(value) },
     },
     finding: { as: { says: oneOf(FINDING_DISPOSITIONS, (disposition) => tFindings(`disposition.${disposition}`)) } },
   };
@@ -390,6 +394,25 @@ const useAppWordings = ({ plainly, seat }: ValueWords): Readonly<Record<string, 
   };
 };
 
+/** How archiving a shift, one or several, is said: what becomes of each item and which decisions stay open. */
+const useArchiveWordings = ({ plainly }: ValueWords): Readonly<Record<string, Wordings>> => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const becomes: Readonly<Record<ItemBecomes, string>> = {
+    [ITEM_BECOMES.drafts]: t("archiving.toDrafts"),
+    [ITEM_BECOMES.alreadyDone]: t(`closings.${ITEM_BECOMES.alreadyDone}`),
+    [ITEM_BECOMES.notNeeded]: t(`closings.${ITEM_BECOMES.notNeeded}`),
+  };
+  const item = (value: unknown): string =>
+    isRecord(value) ? `${plainly(value.id)}: ${oneOf(Object.values(ITEM_BECOMES), (each) => becomes[each])(value.becomes) ?? plainly(value.becomes)}` : plainly(value);
+  const items = each(item, "; ");
+  const kept = each((id) => `${plainly(id)}: ${t("archiving.keep")}`, "; ");
+  const ofShift = (value: unknown): string => (isRecord(value) ? joined([plainly(value.shiftId), items(value.items), kept(value.keepDecisions)]) : plainly(value));
+  return {
+    "shift.archive": { items: { says: items }, keepDecisions: { label: t("archiving.keep") } },
+    "shifts.archive": { choices: { label: t("archiving.choices"), says: each(ofShift, "; ") } },
+  };
+};
+
 /** One argument as the card shows it; its text is empty when it adds nothing. */
 export interface SaidArgument {
   readonly label: string;
@@ -404,9 +427,10 @@ export const useArgumentWords = (projectId: string | null, names: Readonly<Recor
   const ofCouncils = useCouncilWordings(values);
   const ofPlans = usePlanWordings(values);
   const ofChats = useChatWordings(values);
+  const ofArchiving = useArchiveWordings(values);
   const ofTheApp = useAppWordings(values);
   // What an argument means in one action goes over what it means in the actions around it.
-  const families = Object.entries({ ...ofCouncils, ...ofPlans, ...ofChats, ...ofTheApp });
+  const families = Object.entries({ ...ofCouncils, ...ofPlans, ...ofChats, ...ofArchiving, ...ofTheApp });
   return (key, name, args) => {
     const wording = families.reduce<Wording>((found, [start, wordings]) => (key.startsWith(start) ? { ...found, ...wordings[name] } : found), shared[name] ?? {});
     const fact = isFact(name) ? name : FACT_OF[name];

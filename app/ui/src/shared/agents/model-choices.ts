@@ -2,6 +2,7 @@ import type { AgentInfo, AgentModel, Seat } from "@contracts/agents";
 import { ORIGINS } from "@contracts/agents";
 import type { ModelPreferences, ModelRole } from "@contracts/settings";
 import { modelConnectionKey } from "@contracts/settings";
+import { modelNamed } from "./model-named";
 
 /** Where a model picker is: the role it picks for, and the project when it is about one. */
 export interface PickContext {
@@ -54,11 +55,10 @@ export const CHOSEN_FLAGS = {
 } as const;
 export type ChosenFlag = (typeof CHOSEN_FLAGS)[keyof typeof CHOSEN_FLAGS];
 
-/** Whether the agent itself no longer lists a model: one only the person wrote down, on an agent that lists its models, or one nobody lists. */
+/** Whether the agent itself no longer lists a model, by its id or its full name: one only the person wrote down, on an agent that lists its models, or one nobody lists. */
 export const isUnreported = (agent: AgentInfo, models: readonly AgentModel[], model: string): boolean => {
   if (!agent.listsModels) return false;
-  const found = models.find((candidate) => candidate.id === model);
-  return found === undefined || found.origin === ORIGINS.configured;
+  return modelNamed(models.filter((listed) => listed.origin !== ORIGINS.configured), model) === undefined;
 };
 
 /** The flag a seat's model carries where it is already chosen; null for a seat with no model, an agent not read yet, or a model in good standing. */

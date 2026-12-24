@@ -43,6 +43,7 @@ const SHIFT = {
   open: 3,
   ticked: 1,
   stopped: 0,
+  closed: 0,
   openItemId: null,
   tokens: { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, reasoning: 0 },
   models: [],

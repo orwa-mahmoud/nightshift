@@ -46,8 +46,8 @@ npx nightshift-agents@latest
 ```
 
 It installs the core for your computer, checked against the SHA-256 the plugin pins, and opens
-Nightshift's app; close the app if you only use the plugin. Until the core is installed, the
-plugin's commands say so and its hooks stay out of the way.
+Nightshift's app; close the app if you only use the plugin. Until the core is installed, each
+new session says so once, the plugin's commands say so too, and its hooks stay out of the way.
 
 ## First shift
 

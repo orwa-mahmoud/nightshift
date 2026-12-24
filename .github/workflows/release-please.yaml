@@ -18,7 +18,8 @@ name: release-please
 # A release of the core or the app carries the plugin with it: this run merges the pull requests
 # that release opened, once their checks pass, and then the plugin's own release, with whatever
 # else the plugin's changelog was waiting to carry. The plugin has no release pull request of its
-# own while a release of the core or the app waits to be merged.
+# own while a release of the core or the app waits to be merged; a comment on that release's pull
+# request lists the plugin's changes that go out with it.
 #
 # Commit subjects decide each version: `fix:` a patch, `feat:` a minor, `!` or a BREAKING CHANGE
 # footer a major. Subjects that reach no user (docs, chore, ci, test, refactor) open nothing. A
@@ -71,6 +72,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0 # the plugin's changes are the commits since its last release
           persist-credentials: false
       - name: Issue the release app token
         id: app
