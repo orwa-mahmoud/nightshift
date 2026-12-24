@@ -17,6 +17,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type MouseEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RecordPart } from "./RecordPart";
+import { useHeldWords } from "../ui/held-words";
 
 /** The longest piece of a line a comment quotes as what it is about. */
 const QUOTED_MAX = 120;
@@ -123,6 +124,7 @@ const CommentForm = ({ target, on, onClose }: Readonly<{ target: ReviewTarget; o
   const settings = useSettings();
   const send = useReviewAction(target);
   const [text, setText] = useState("");
+  useHeldWords(text.trim() !== "");
   const [picked, setPicked] = useState<CommentKind | null>(null);
   const kind = picked ?? settings.data?.settings.commentKind ?? SHIPPED_COMMENT_KIND;
   return (
@@ -214,6 +216,7 @@ const SendBackForm = ({ target, running, said, onChange, onClose, onSent }: Read
   const { t } = useTranslation(NAMESPACES.shifts);
   const send = useReviewAction(target);
   const { reason, plan, position } = said;
+  useHeldWords(reason.trim() !== "");
   const places = Object.values(REVISION_PLACES).filter((place) => running || place !== REVISION_PLACES.now);
   // The shift may have ended since it was chosen.
   const place = places.includes(said.place) ? said.place : REVISION_PLACES.next;

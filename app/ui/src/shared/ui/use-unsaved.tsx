@@ -6,13 +6,13 @@ import { useWhileShown } from "../hooks/use-while-shown";
 
 /**
  * Keeps a dialog from losing what is typed in it: `close` closes it at once while nothing is typed,
- * and asks first otherwise. Leaving the page asks too, unless the dialog lies `overPages` and stays.
+ * and asks first otherwise. A move that would take it away asks too.
  */
-export const useUnsaved = (onClose: () => void, { overPages = false }: { readonly overPages?: boolean } = {}) => {
+export const useUnsaved = (onClose: () => void) => {
   const { t } = useTranslation();
   const [holds, setHolds] = useState(false);
   const [asking, setAsking] = useState(false);
-  useHeldWords(holds, { overPages });
+  useHeldWords(holds);
   const setTyped = useCallback((isTyped: boolean) => {
     setHolds(isTyped);
     // With nothing left to lose there is nothing to ask, even when the question is up already.

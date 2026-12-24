@@ -14,6 +14,7 @@ import { ANSWER_COLOURS, decisionKey, STATE_COLOURS } from "./answer";
 import { Blocks } from "../markdown/Blocks";
 import { InlineText } from "../markdown/InlineText";
 import { parseBlocks, parseInline, plainText } from "../markdown/parse";
+import { FormsGoWith, GONE_WITH } from "../ui/held-words";
 import { useUnsaved } from "../ui/use-unsaved";
 import { useWho } from "../who";
 import type { CardAnswer } from "./ask-owner";
@@ -67,7 +68,7 @@ const Standing = ({ decision, now }: Readonly<{ decision: ProjectDecision; now: 
 const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision; now: number; onDismiss: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const failureText = useFailureText();
-  const unsaved = useUnsaved(onDismiss, { overPages: true });
+  const unsaved = useUnsaved(onDismiss);
   const queryClient = useQueryClient();
   const who = useWho();
   const [words, setWords] = useState("");
@@ -209,9 +210,11 @@ export const LiveCards = () => {
             {t("live.notify")}
           </Button>
         )}
-        {cards.map((decision) => (
-          <Card key={decisionKey(decision)} decision={decision} now={now} onDismiss={() => { setDismissed((before) => new Set([...before, decisionKey(decision)])); }} />
-        ))}
+        <FormsGoWith value={GONE_WITH.tab}>
+          {cards.map((decision) => (
+            <Card key={decisionKey(decision)} decision={decision} now={now} onDismiss={() => { setDismissed((before) => new Set([...before, decisionKey(decision)])); }} />
+          ))}
+        </FormsGoWith>
       </Stack>
     </Affix>
   );

@@ -21,6 +21,7 @@ import type { BoardChanger } from "./use-board";
 import { WorkflowEditor } from "./WorkflowEditor";
 import { InlineText } from "@shared/markdown/InlineText";
 import { usePendingCall } from "@shared/hooks/use-pending-call";
+import { useHeldWords } from "@shared/ui/held-words";
 
 const STATE_COLOURS = { open: "blue", accepted: "teal", "set-aside": "gray", later: "yellow" } as const;
 const PANELS = { revise: "revise", route: "route", compare: "compare", workflow: "workflow" } as const;
@@ -145,6 +146,7 @@ export const ProposalCard = ({ board, proposal, participants, parts, change, ear
   const [draft, setDraft] = useState<string | null>(null);
   const call = usePendingCall("board.proposal");
   const latest = latestRevision(proposal);
+  useHeldWords(draft !== null && draft !== (latest?.text ?? ""));
   const parted = proposal.disagreement;
   const names = (ids: readonly string[]) => ids.map((id) => authorIn(participants, id, t("council.entries.owner"))).join(", ");
   const answers = latestAnswers(proposal);

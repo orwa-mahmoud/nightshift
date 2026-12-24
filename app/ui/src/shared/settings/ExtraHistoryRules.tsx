@@ -8,6 +8,7 @@ import { PathText } from "@shared/ui/PathText";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHistoryRulesChange } from "./history-rules";
+import { useHeldWords } from "../ui/held-words";
 
 /**
  * The project's extra history rules, in a box of their own: a person adds one without copying the
@@ -26,6 +27,7 @@ export const ExtraHistoryRules = ({ projectId, extra }: Readonly<{ projectId: st
   const [over, setOver] = useState(saved);
   const changedSince = typed !== null && over !== saved && !change.isPending;
   const wanted = (typed ?? saved).trimEnd();
+  useHeldWords(wanted !== saved);
   const save = () => {
     change.mutate(wanted === "" ? { action: HISTORY_RULES_ACTIONS.removeExtra } : { action: HISTORY_RULES_ACTIONS.saveExtra, text: wanted }, {
       onSuccess: () => { setTyped(null); },

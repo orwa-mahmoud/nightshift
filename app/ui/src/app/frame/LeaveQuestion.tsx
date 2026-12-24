@@ -1,23 +1,26 @@
 import { SETTINGS_GROUP_PARAM } from "@shared/more-pages";
+import { PROJECT_TAB_PARAM, SHIFT_SECTION_PARAM } from "@shared/project-tabs";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
-import { isPageHoldingWords } from "@shared/ui/held-words";
+import { GONE_WITH, wouldLoseWords } from "@shared/ui/held-words";
 import { useTranslation } from "react-i18next";
 import { type BlockerFunction, type Location, NavigationType, useBlocker } from "react-router";
-import { PROJECT_TAB_PARAM } from "@shared/project-tabs";
 
-/** The parts of an address that say which part of a page shows; another one takes the forms of this one away. */
-const PARTS = [PROJECT_TAB_PARAM, SETTINGS_GROUP_PARAM] as const;
+/** The names in an address that say which part of a page shows. */
+const PARTS = [PROJECT_TAB_PARAM, SETTINGS_GROUP_PARAM, SHIFT_SECTION_PARAM];
 
 const showsAnotherPart = (from: Location, to: Location): boolean => {
   const [before, after] = [new URLSearchParams(from.search), new URLSearchParams(to.search)];
-  return from.pathname === to.pathname && PARTS.some((part) => before.get(part) !== after.get(part));
+  return PARTS.some((part) => before.get(part) !== after.get(part));
 };
 
-/** Whether a move takes the open form away. An address the app puts right by itself, on another path, asks nothing. */
-const losesWords: BlockerFunction = ({ currentLocation, nextLocation, historyAction }) =>
-  isPageHoldingWords() && (historyAction === NavigationType.Pop || showsAnotherPart(currentLocation, nextLocation) || (historyAction === NavigationType.Push && currentLocation.pathname !== nextLocation.pathname));
+/** Whether a move takes words away. An address the app puts right by itself, on another path, asks nothing. */
+const losesWords: BlockerFunction = ({ currentLocation, nextLocation, historyAction }) => {
+  if (currentLocation.pathname !== nextLocation.pathname) return historyAction !== NavigationType.Replace && wouldLoseWords(GONE_WITH.page);
+  // Back also closes what the address held open.
+  return (historyAction === NavigationType.Pop || showsAnotherPart(currentLocation, nextLocation)) && wouldLoseWords(GONE_WITH.part);
+};
 
-/** Asks before Back, a link or an agent leaves a page whose form holds words that are not saved. */
+/** Asks before Back, a link or an agent takes away a form that holds words not saved. */
 export const LeaveQuestion = () => {
   const { t } = useTranslation();
   const move = useBlocker(losesWords);

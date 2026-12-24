@@ -20,6 +20,7 @@ import { STOP_KEY, StopShift } from "./StopShift";
 import { Blocks } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";
 import { withKeys } from "@shared/ui/keys";
+import { useHeldWords } from "@shared/ui/held-words";
 
 const MESSAGE_KEY = "shift.message";
 
@@ -32,6 +33,7 @@ export const ShiftActions = ({ shift, projectId, work, otherwise = null }: Reado
   // An agent that is gone has nothing to stop and reads no message; a shift whose Coordinator is gone can still be stopped.
   const present = shift.gone === undefined || shift.role === AGENT_ROLES.coordinator;
   const live = shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.armed && present;
+  useHeldWords(live && message.trim() !== "");
   // Once no item is open, the Stop button stands with archiving, which waits for it.
   const unended = isUnended(shift);
   const stoppable = live || unended;

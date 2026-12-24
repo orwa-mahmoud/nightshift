@@ -19,6 +19,7 @@ import classes from "./decision-view.module.css";
 import { type Answer, type AnswerFields, AnswerForm, type AnswerFormState, decisionKey, isListed, itemWords, type ProjectDecision, startFields, STATE_COLOURS } from "./answer";
 import { InOldList } from "./InOldList";
 import { wentTo } from "./went-to";
+import { useHeldWords } from "../ui/held-words";
 
 /** A line a decision writes as `**Label:** text`: its default, how to undo it, any other choice it names. */
 const OPTION = /^\*\*([^*:\n]+):\*\*(.*)$/;
@@ -235,7 +236,8 @@ const useUnsentAnswers = (openKey: string | null, startAnswer: Answer | undefine
     [unsent, openKey, startAnswer],
   );
   const sent = useCallback((key: string) => { setUnsent((all) => Object.fromEntries(Object.entries(all).filter(([of]) => of !== key))); }, []);
-  return { formOf, sent };
+  const isUnsent = (decision: ProjectDecision): boolean => (unsent[decisionKey(decision)]?.fields.note ?? "").trim() !== "";
+  return { formOf, sent, isUnsent };
 };
 
 /** Whether a decision still waits for an answer. */
@@ -263,7 +265,9 @@ export const DecisionReader = ({
   const opened = found ?? held.current;
   const shown = found === undefined && opened !== undefined ? [...decisions, opened] : decisions;
   const headingOf = useDecisionHeading();
-  const { formOf, sent } = useUnsentAnswers(openKey, startAnswer);
+  const { formOf, sent, isUnsent } = useUnsentAnswers(openKey, startAnswer);
+  // One answered elsewhere meanwhile has no use for the words any more, unless it is on screen.
+  useHeldWords(shown.some((decision) => isUnsent(decision) && (waits(decision) || decisionKey(decision) === openKey)));
   const openNow = useRef(openKey);
   useLayoutEffect(() => { openNow.current = openKey; });
   const answered = useCallback((decision: ProjectDecision, next: string | null) => {
