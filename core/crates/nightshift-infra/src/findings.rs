@@ -93,11 +93,16 @@ pub fn open(site: &Site) -> Result<Vec<Found>, String> {
     Ok(out)
 }
 
+/// The text of a log for a change to start from.
+fn to_change(file: &Path) -> Result<String, String> {
+    write::text_to_change(file).map_err(|e| format!("reading {}: {e}", file.display()))
+}
+
 /// Write `said` and today's day at the end of the finding's bullet. The caller holds the site lock.
 fn write_end(site: &Site, found: &Found, said: &str) -> Result<(), String> {
     let file = &found.file;
     let shown = file.display();
-    let text = fs::read_to_string(file).map_err(|e| format!("reading {shown}: {e}"))?;
+    let text = to_change(file)?;
     let said = shared_text::kept(site, file, said);
     let said = format!("{said}{}{}", decision::SEPARATOR, today());
     let next = finding::closed(&found.shift, &text, &found.finding.id, &said)
@@ -176,6 +181,19 @@ fn origin(id: &str) -> String {
     format!("finding {id}")
 }
 
+/// The disposition of a finding kept for later as the draft `kept`, which it links.
+fn kept_as(found: &Found, kept: &Kept) -> String {
+    let here = found.file.parent().unwrap_or_else(|| Path::new(""));
+    let to = relative(
+        &here.display().to_string(),
+        &kept.file.display().to_string(),
+    );
+    format!(
+        "answered: kept for later as the draft [{}]({to})",
+        kept.draft.title
+    )
+}
+
 /// Keep the finding `id` for later as a draft, linked both ways. Asked twice, there is one draft.
 ///
 /// # Errors
@@ -184,13 +202,20 @@ pub fn to_draft(site: &Site, id: &str) -> Result<Kept, String> {
     let folder = drafts::folder(site).ok_or("this workspace keeps no drafts")?;
     let _held = drafts::hold(site)?;
     let mark = format!("{}]", origin(id));
-    if let Some(kept) = drafts::all(site)
+    let before = drafts::all(site)
         .into_iter()
-        .find(|k| k.draft.from.contains(&mark))
-    {
-        return Ok(kept);
-    }
-    let found = named(site, id)?;
+        .find(|k| k.draft.from.contains(&mark));
+    let found = match (named(site, id), before) {
+        (Err(_), Some(kept)) => return Ok(kept),
+        (Ok(found), Some(kept)) => {
+            // Its draft was written and its bullet was not.
+            write_end(site, &found, &kept_as(&found, &kept))?;
+            return Ok(kept);
+        }
+        (found, None) => found?,
+    };
+    // A log that cannot be written leaves no draft behind.
+    to_change(&found.file)?;
     let shown = |p: &Path| p.display().to_string();
     let here = found.file.parent().unwrap_or_else(|| Path::new(""));
     let log = if found.shift.is_empty() {
@@ -212,15 +237,7 @@ pub fn to_draft(site: &Site, id: &str) -> Result<Kept, String> {
             ..Draft::default()
         },
     )?;
-    write_end(
-        site,
-        &found,
-        &format!(
-            "answered: kept for later as the draft [{}]({})",
-            kept.draft.title,
-            relative(&shown(here), &shown(&kept.file))
-        ),
-    )?;
+    write_end(site, &found, &kept_as(&found, &kept))?;
     drafts::build_held(site)?;
     Ok(kept)
 }
