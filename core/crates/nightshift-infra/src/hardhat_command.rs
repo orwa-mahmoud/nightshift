@@ -12,6 +12,7 @@ use nightshift_domain::hardhat_text as text;
 use regex::Regex;
 
 use crate::elevation;
+use crate::git::PLAIN_DIFF;
 use crate::site::Site;
 
 fn re(pattern: &str) -> Regex {
@@ -421,9 +422,10 @@ impl Prospect {
 
     /// The diff the staged commit would write.
     fn diff(&self) -> String {
+        let staged = [PLAIN_DIFF.as_slice(), &["--cached"]].concat();
         let d = self
-            .git(&["diff", "--cached", "--no-ext-diff", "HEAD"])
-            .or_else(|| self.git(&["diff", "--cached", "--no-ext-diff"]))
+            .git(&[staged.as_slice(), &["HEAD"]].concat())
+            .or_else(|| self.git(&staged))
             .unwrap_or_default();
         String::from_utf8_lossy(&d).into_owned()
     }

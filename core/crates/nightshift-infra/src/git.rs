@@ -343,6 +343,16 @@ pub fn committer_email(dir: &Path) -> Option<String> {
     rest.split_once('>').map(|(email, _)| email.to_owned())
 }
 
+/// The arguments of a `git diff` whose patch is read: Git's own plain text with `a/` and `b/` before
+/// the paths, whatever diff tool, colours or prefixes the person set for themselves.
+pub const PLAIN_DIFF: [&str; 5] = [
+    "diff",
+    "--no-ext-diff",
+    "--no-color",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+];
+
 /// How long one read-only Git command may take before it is stopped.
 const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
 

@@ -700,10 +700,21 @@ fn surviving(site: &Site, file: &Path) -> Vec<(String, String)> {
             found.push((source, text));
         }
     };
-    let commit = git(at, &["log", "-n", "1", "--format=%H", "--", &rel])
-        .and_then(|b| String::from_utf8(b).ok())
-        .map(|h| h.trim().to_owned())
-        .filter(|h| !h.is_empty());
+    let commit = git(
+        at,
+        &[
+            "log",
+            "--no-show-signature",
+            "-n",
+            "1",
+            "--format=%H",
+            "--",
+            &rel,
+        ],
+    )
+    .and_then(|b| String::from_utf8(b).ok())
+    .map(|h| h.trim().to_owned())
+    .filter(|h| !h.is_empty());
     if let Some(commit) = commit {
         let short: String = commit.chars().take(8).collect();
         take(
