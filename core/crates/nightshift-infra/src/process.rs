@@ -94,11 +94,21 @@ pub fn recorded(pid: &str, start: &str) -> Alive {
 
 /// Whether the running `pid`, which began at `now`, is the process recorded as begun at `start`.
 fn still(pid: &str, start: &str, now: &str) -> Alive {
-    if now.is_empty() || now == start || sys::start_time_here(pid) == start {
+    if now.is_empty() || now == start || sys::earlier_start_times(pid).any(|said| said == start) {
         Alive::Yes
     } else {
         Alive::No
     }
+}
+
+/// The clock ticks from the start of the computer to the start of a process, from its `stat` file in
+/// `/proc`. The name in it stands in parentheses and may hold blanks and parentheses itself.
+#[cfg(unix)]
+fn start_ticks(stat: &str) -> Option<&str> {
+    /// Where the ticks stand among the fields after the name.
+    const TICKS: usize = 19;
+    let (_, after_name) = stat.rsplit_once(')')?;
+    after_name.split_whitespace().nth(TICKS)
 }
 
 /// What one listing says of a process: what [`pid_alive`] answers of it, and its [`start_time`].
@@ -776,6 +786,7 @@ mod sys {
     use std::fmt::Write as _;
     use std::path::Path;
     use std::process::{Command, Stdio};
+    use std::sync::LazyLock;
 
     fn quiet(mut cmd: Command) -> Option<std::process::Output> {
         cmd.stdin(Stdio::null()).stderr(Stdio::null()).output().ok()
@@ -817,9 +828,30 @@ mod sys {
         }
     }
 
+    /// The id Linux gives the time since the computer last started; `None` on another system.
+    static BOOT: LazyLock<Option<String>> = LazyLock::new(|| {
+        std::fs::read_to_string("/proc/sys/kernel/random/boot_id")
+            .ok()
+            .map(|id| id.trim().to_owned())
+    });
+
+    /// When a process started as Linux counts it, from the start of the computer. The time of day
+    /// `ps` works out from that moves whenever the computer's clock is set, as it is each time a
+    /// virtual machine wakes, and a process that lives on would read as another one.
+    fn since_boot(pid: &str) -> Option<String> {
+        let boot = BOOT.as_deref()?;
+        let stat = std::fs::read(format!("/proc/{pid}/stat")).ok()?;
+        let stat = String::from_utf8_lossy(&stat);
+        Some(format!("{boot} {}", super::start_ticks(&stat)?))
+    }
+
+    pub fn start_time(pid: &str) -> String {
+        since_boot(pid).unwrap_or_else(|| start_by_the_clock(pid))
+    }
+
     /// `ps` writes the time in the language and the time zone of whoever asks, so both are fixed:
     /// the same process reads the same from a terminal, a scheduler and the app.
-    pub fn start_time(pid: &str) -> String {
+    fn start_by_the_clock(pid: &str) -> String {
         let mut cmd = Command::new("ps");
         cmd.args(["-o", "lstart=", "-p", pid])
             .env("LC_ALL", "C")
@@ -848,7 +880,8 @@ mod sys {
             } else {
                 Alive::Unknown
             };
-            (pid, (alive, start.to_owned()))
+            let start = since_boot(&pid.to_string()).unwrap_or_else(|| start.to_owned());
+            (pid, (alive, start))
         };
         Some(rows.into_iter().map(told).collect())
     }
@@ -870,12 +903,15 @@ mod sys {
         text.trim_start().split_once(char::is_whitespace)
     }
 
-    /// The start time as this process's own language and time zone write it, which is how an
-    /// earlier version kept it.
-    pub fn start_time_here(pid: &str) -> String {
-        let mut cmd = Command::new("ps");
-        cmd.args(["-o", "lstart=", "-p", pid]);
-        said(cmd)
+    /// The start time as earlier versions kept it: by the clock, and in the language and the time
+    /// zone of whoever asked.
+    pub fn earlier_start_times(pid: &str) -> impl Iterator<Item = String> + '_ {
+        let here = move || {
+            let mut cmd = Command::new("ps");
+            cmd.args(["-o", "lstart=", "-p", pid]);
+            said(cmd)
+        };
+        std::iter::once_with(move || start_by_the_clock(pid)).chain(std::iter::once_with(here))
     }
 
     fn said(cmd: Command) -> String {
@@ -1266,9 +1302,9 @@ mod sys {
         None
     }
 
-    /// The same: Windows gives the time itself, in no language.
-    pub fn start_time_here(pid: &str) -> String {
-        start_time(pid)
+    /// None: Windows gives the time itself, in no language, and it was always kept that way.
+    pub fn earlier_start_times(_pid: &str) -> impl Iterator<Item = String> {
+        std::iter::empty()
     }
 
     pub fn started(pid: &str) -> Option<i64> {
@@ -1879,6 +1915,14 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(700));
         assert_eq!(super::pid_alive(&pid), super::Alive::No);
         child.wait().unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_process_is_told_by_its_ticks_since_boot_whatever_its_name_holds() {
+        let stat = "4242 (my (odd) cli) S 1 4242 4242 0 -1 4194560 1057 0 0 0 12 3 0 0 20 0 11 0 918273 1112 270 1844 1 1 0\n";
+        assert_eq!(super::start_ticks(stat), Some("918273"));
+        assert_eq!(super::start_ticks(""), None);
     }
 
     #[test]
