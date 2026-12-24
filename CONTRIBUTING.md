@@ -215,6 +215,9 @@ While neither the core nor the app waits, the release pull request is the plugin
 it releases the plugin alone, with the core it already pins. `release-please-config.json` holds the
 core and the app, `release-please-plugin-config.json` the plugin.
 
+A GitHub release stays a draft until all its files are on it and read back as they were built. Its
+job then publishes it, and from then on GitHub refuses any change to its files or its tag.
+
 The core is built once per target, and the release assets and npm packages are those same files.
 The plugin pins the core it runs in `plugins/nightshift/runtime/core-release.tsv`: version,
 contract and each asset's SHA-256, and names its screens in

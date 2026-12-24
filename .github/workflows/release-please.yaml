@@ -25,6 +25,9 @@ name: release-please
 # footer a major. Subjects that reach no user (docs, chore, ci, test, refactor) open nothing. A
 # commit counts for the component whose folder it changes.
 #
+# A release is a draft, with its tag made, until its job has added and read back every file; then the
+# job publishes it, and GitHub locks a published release's files and tag.
+#
 # Publishing is app/tools/release.ts, which leaves alone what is already published with the same
 # content, so a failed job is run again as it is. A run started by hand publishes one component
 # again from its tag, for a release whose first run could not finish; only a releaser may start one.
