@@ -25,6 +25,7 @@ import { Section } from "@shared/ui/Section";
 import { RuleSettings } from "@shared/settings/RuleSettings";
 import { PROJECT_SETTINGS } from "@shared/settings/rules";
 import { NotFound } from "../errors/NotFound";
+import { freshPage } from "@shared/ui/fresh-page";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import type { ReactNode } from "react";
@@ -270,5 +271,7 @@ const OpenProject = () => {
   );
 };
 
+const FreshProject = freshPage(OpenProject);
+
 /** One project's page, with the dialog that changes where it keeps its records. */
-export const ProjectPage = () => <RecordsFolder><OpenProject /></RecordsFolder>;
+export const ProjectPage = () => <RecordsFolder><FreshProject /></RecordsFolder>;

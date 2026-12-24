@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
+import { emptyShift } from "../../../test/shift";
 import { ProjectAddress } from "./ProjectAddress";
 import { ProjectPage } from "./ProjectPage";
 
@@ -66,6 +67,25 @@ describe("the actions of a project's tabs", () => {
     await waitFor(() => { expect(offered()).toEqual(["Review a shift with an agent"]); });
     await act(() => router.navigate("/projects/p1?tab=findings"));
     await waitFor(() => { expect(offered()).toEqual([]); });
+  });
+});
+
+describe("going straight from one project to another", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("leaves what was ticked in the first behind, where a shift of the same name waits in the second", async () => {
+    stubFetch(({ url }) => {
+      if (url === "/api/projects") return Response.json({ listPath: "/l", projects: ["p1", "p2"].map((id) => ({ id, name: id, path: `/work/${id}`, state: "ready" })) });
+      const listed = /^\/api\/projects\/(p\d)\/shifts$/.exec(url);
+      if (listed !== null) return Response.json({ projectId: listed[1], shifts: [emptyShift("2026-12-24", { title: `The night of ${listed[1] ?? ""}`, ticked: 1 })] });
+      return Response.json({ error: "internal" }, { status: 500 });
+    });
+    const router = createMemoryRouter([{ path: "/projects/:projectId", element: <ProjectPage /> }], { initialEntries: ["/projects/p1"] });
+    renderWithProviders(<RouterProvider router={router} />);
+    fireEvent.click(await screen.findByRole("checkbox", { name: /The night of p1/ }));
+    expect(screen.getByRole("checkbox", { name: /The night of p1/ })).toBeChecked();
+    await act(() => router.navigate("/projects/p2"));
+    expect(await screen.findByRole("checkbox", { name: /The night of p2/ })).not.toBeChecked();
   });
 });
 
