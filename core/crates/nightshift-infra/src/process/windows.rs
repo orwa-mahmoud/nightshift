@@ -8,7 +8,7 @@ use std::os::windows::process::CommandExt as _;
 use std::process::{Command, Stdio};
 
 use super::table::{program, Row};
-use super::{Alive, Signal};
+use super::{powershell_literal as literal, Alive, Signal};
 
 const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -244,11 +244,6 @@ pub fn detached(program: &str, args: &[String]) -> Command {
 
 pub fn keep_own_handles() {
     native::keep_own_handles();
-}
-
-/// One PowerShell literal: single quotes, an inner quote doubled.
-fn literal(s: &str) -> String {
-    format!("'{}'", s.replace('\'', "''"))
 }
 
 /// One argument to a program Windows PowerShell starts, as a literal. PowerShell drops an

@@ -182,6 +182,23 @@ pub fn windows_powershell() -> String {
     )
 }
 
+/// The marks PowerShell takes for a single quote: the straight one and the typographic ones.
+const SINGLE_QUOTES: [char; 5] = ['\'', '\u{2018}', '\u{2019}', '\u{201a}', '\u{201b}'];
+
+/// `s` as one PowerShell literal: in single quotes, every mark PowerShell takes for one doubled.
+#[must_use]
+pub fn powershell_literal(s: &str) -> String {
+    let mut out = String::from("'");
+    for c in s.chars() {
+        out.push(c);
+        if SINGLE_QUOTES.contains(&c) {
+            out.push(c);
+        }
+    }
+    out.push('\'');
+    out
+}
+
 /// Windows PowerShell, started without the module path of the PowerShell that started this
 /// process: PowerShell 7 puts its own modules on `PSModulePath`, and Windows PowerShell then fails
 /// to load the ones it ships, `Get-FileHash` among them. Without it, Windows PowerShell uses its own.
@@ -491,6 +508,14 @@ mod tests {
             began.elapsed() < Duration::from_secs(20),
             "{:?}",
             began.elapsed()
+        );
+    }
+
+    #[test]
+    fn every_mark_powershell_takes_for_a_quote_is_doubled() {
+        assert_eq!(
+            super::powershell_literal("it's Dan\u{2019}s \u{2018}x\u{201a}\u{201b}"),
+            "'it''s Dan\u{2019}\u{2019}s \u{2018}\u{2018}x\u{201a}\u{201a}\u{201b}\u{201b}'"
         );
     }
 
