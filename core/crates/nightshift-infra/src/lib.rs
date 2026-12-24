@@ -63,6 +63,7 @@ pub mod handoff;
 pub mod handover;
 pub mod hardhat;
 pub mod hardhat_command;
+mod hardhat_git;
 pub mod history;
 pub mod history_rules;
 pub mod hook_io;

@@ -322,3 +322,62 @@ fn commit_guards_read_the_commit_git_would_make() {
         &bash("s1", "git add vendor/lib.txt"),
     );
 }
+
+/// What the guard answers to `command` in the shift's conversation; empty when it lets it run.
+fn answer(f: &Fixture, command: &str) -> String {
+    let env = claude;
+    let payload = bash("s1", command);
+    let call = HookCall {
+        host: "claude",
+        hook: "hardhat",
+        payload: &payload,
+        env: &env,
+    };
+    native_hook(f, &call).0
+}
+
+#[test]
+fn a_git_write_is_judged_by_all_that_its_command_stages() {
+    let f = Fixture::new("hh git writes");
+    armed(&f);
+    f.file("rules.json", r#"{"forbiddenCommands":"git push","neverCommitPatterns":"SECRET_TOKEN","protectedDirs":"vendor"}"#);
+    let git = |a: &[&str]| {
+        let ran = Command::new("git").args(a).current_dir(&f.project).output();
+        assert!(ran.expect("git runs").status.success(), "git {a:?}");
+    };
+    git(&["init", "-q"]);
+    for (path, text) in [
+        ("vendor/lib.txt", "x\n"),
+        ("src/key.txt", "SECRET_TOKEN=1\n"),
+        ("src/my notes.md", "roses\n"),
+    ] {
+        let path = f.project.join(path);
+        std::fs::create_dir_all(path.parent().expect("a folder")).expect("folder");
+        std::fs::write(path, text).expect("file");
+    }
+    let at = f.project.display();
+    for passes in [
+        "git add 'src/my notes.md' && git commit -m 'plant roses' 2>&1 | tail -3".to_owned(),
+        "cd src && git add 'my notes.md' && git commit -qm roses; git log -1".into(),
+        format!("git -C \"{at}\" add \"src/my notes.md\""),
+        "git commit -m \"$(cat <<'EOF'\nfix: say \"no git push\"\n\nBy: A <a@b>\nEOF\n)\"".into(),
+        "git add src/key.txt; git reset -q src/key.txt; git commit -m x".into(),
+    ] {
+        assert_eq!(answer(&f, &passes), "", "{passes}");
+    }
+    for (refused, why) in [
+        ("git add vendor/lib.txt && git commit -m x", "'vendor'"),
+        ("git add -A && git commit -m x", "'vendor'"),
+        ("cd vendor && git add lib.txt", "'vendor'"),
+        ("git add src && git commit -m x", "never-commit"),
+        ("git commit -m x src/key.txt", "never-commit"),
+        (
+            "echo x > new.md && git add new.md && git commit -m x",
+            "new.md, which is not there yet",
+        ),
+        ("git commit --amend --no-edit", "--amend"),
+    ] {
+        let said = answer(&f, refused);
+        assert!(said.contains(why), "{refused}: {said}");
+    }
+}

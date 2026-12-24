@@ -60,6 +60,7 @@ pub mod finding;
 pub mod fits;
 pub mod gate;
 pub mod gates;
+pub mod git_calls;
 pub mod hardhat_heredoc;
 pub mod hardhat_lex;
 pub mod hardhat_place;

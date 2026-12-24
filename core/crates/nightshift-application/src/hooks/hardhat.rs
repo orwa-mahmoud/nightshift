@@ -669,7 +669,7 @@ fn rules(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Answer {
     if shell_tool(hook.host, c.tool) {
         let knobs = Knobs::read(site);
         if let Some(reason) =
-            hardhat_command::command_reason(site, &knobs, c.cmd, &c.scrubbed, &hook.input.cwd)
+            hardhat_command::command_reason(site, &knobs, &c.scrubbed, &hook.input.cwd)
         {
             return Answer::Deny(reason);
         }
