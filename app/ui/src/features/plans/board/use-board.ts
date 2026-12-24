@@ -11,6 +11,7 @@ import { optionalTexts } from "../council/requests";
 import { changeBoard, refusalOf } from "./api";
 import { type BoardEdit, modeArgument, scopeArgument, STAGES, stageArgument, stagesArgument, stateArgument } from "./requests";
 import type { PlanParts } from "./target";
+import { takeAnswer } from "@shared/api/take-answer";
 
 /** The changes that write the plan, or start it as a shift. */
 const PLAN_CHANGES: ReadonlySet<BoardEdit["op"]> = new Set<BoardEdit["op"]>(["accept", "moveItem", "dispatch"]);
@@ -41,7 +42,7 @@ export const useBoardChange = (projectId: string, planKey: string) => {
         throw cause;
       } finally {
         if (answered === null) void queryClient.invalidateQueries({ queryKey: key });
-        else queryClient.setQueryData(key, answered);
+        else takeAnswer(queryClient, key, answered);
         if (edit.op === "dispatch") void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.shifts(projectId) });
         if (PLAN_CHANGES.has(edit.op)) await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.plan(projectId, planKey) });
       }

@@ -4,6 +4,7 @@ import { APPROVAL_POLICIES, type ApprovalPolicy } from "@contracts/catalog";
 import { QUERY_KEYS } from "@core/constants";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getJson, sendJson } from "../api/client";
+import { takeAnswer } from "../api/take-answer";
 
 /** The person's settings, read again on coming back to a tab: another one may have changed them meanwhile. */
 export const settingsQuery = queryOptions({
@@ -55,7 +56,7 @@ const useSettingsMutation = <V>(send: (value: V) => Promise<SettingsResponse>) =
     mutationKey: SETTINGS_CHANGE,
     scope: { id: SETTINGS_CHANGE.join(":") },
     mutationFn: send,
-    onSuccess: (response) => { if (isLast()) queryClient.setQueryData(QUERY_KEYS.settings, response); },
+    onSuccess: (response) => { if (isLast()) takeAnswer(queryClient, QUERY_KEYS.settings, response); },
     // The ones before it may have been saved, and have not shown yet.
     onError: () => { if (isLast()) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.settings }); },
   });
@@ -95,6 +96,6 @@ export const useUpdatePerson = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (patch: PersonPatch) => sendJson<PersonSetting>(SETTINGS_PATHS.person, "PUT", patch),
-    onSuccess: (person) => queryClient.setQueryData(QUERY_KEYS.person, person),
+    onSuccess: (person) => { takeAnswer(queryClient, QUERY_KEYS.person, person); },
   });
 };

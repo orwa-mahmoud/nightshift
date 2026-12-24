@@ -4,6 +4,7 @@ import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Badge, Stack, Title } from "@mantine/core";
 import { ApiError } from "@shared/api/client";
 import { useFailureText } from "@shared/api/failure";
+import { takeAnswer } from "@shared/api/take-answer";
 import { StateView } from "@shared/ui/StateView";
 import { useUpdates } from "@shared/updates/use-updates";
 import { useQueryClient } from "@tanstack/react-query";
@@ -22,7 +23,7 @@ export const installedText = (t: AgentsT, agent: AgentInfo): string => {
 /** Keeps an agent's row current from an answer that already carries it. */
 export const useStoreAgent = () => {
   const queryClient = useQueryClient();
-  return (agent: AgentInfo) => queryClient.setQueryData(QUERY_KEYS.agent(agent.host), agent);
+  return (agent: AgentInfo) => { takeAnswer(queryClient, QUERY_KEYS.agent(agent.host), agent); };
 };
 
 export const Section = ({ title, children }: Readonly<{ title: string; children: ReactNode }>) => (

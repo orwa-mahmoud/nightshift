@@ -2,6 +2,7 @@ import { AGENT_PATHS, type AgentsOverview, type Seat, seatText } from "@contract
 import { QUERY_KEYS } from "@core/constants";
 import { connectionOf, isSetUp, useAgents } from "@shared/agents/use-agents";
 import { sendJson } from "@shared/api/client";
+import { takeAnswer } from "@shared/api/take-answer";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 
@@ -10,7 +11,7 @@ export const useSaveScheduleAgent = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (seat: string | null) => sendJson<AgentsOverview>(AGENT_PATHS.scheduleDefault, "PUT", { seat }),
-    onSuccess: (saved) => { queryClient.setQueryData(QUERY_KEYS.agents, saved); },
+    onSuccess: (saved) => { takeAnswer(queryClient, QUERY_KEYS.agents, saved); },
   });
 };
 

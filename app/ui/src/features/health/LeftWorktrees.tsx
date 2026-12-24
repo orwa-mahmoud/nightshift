@@ -17,6 +17,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { removeWorktree, useLeftWorktrees } from "./api";
 import { PathText, Row } from "./parts";
+import { takeAnswer } from "@shared/api/take-answer";
 
 const REMOVE_KEY = "health.remove-worktree";
 /** How many of the files a worktree stays for are named. */
@@ -85,7 +86,7 @@ export const LeftWorktrees = ({ projectId, where }: Readonly<{ projectId: string
       run: async (args) => {
         const path = requiredTextArgument(args, "path");
         const done = await removeWorktree(projectId, path);
-        queryClient.setQueryData(QUERY_KEYS.leftWorktrees(projectId), { worktrees: done.worktrees });
+        takeAnswer(queryClient, QUERY_KEYS.leftWorktrees(projectId), { worktrees: done.worktrees });
         setKept(done.removed ? null : done);
         setGone(done.removed ? (all.find((worktree) => worktree.path === path) ?? null) : null);
         return done;
