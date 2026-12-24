@@ -312,8 +312,13 @@ fn joined(rel: &str, name: String) -> String {
 
 /// Adds everything under `dir`, named from `rel`, to `out`. A folder that holds a repository of
 /// its own, such as a shift's worktree, is listed but not walked: its files are that repository's.
+/// One that is gone by the time it is read, as a lock of a shift at work is, holds nothing.
 fn walk_tree(dir: &Path, rel: &str, out: &mut Tree) -> Result<(), String> {
-    for entry in fs::read_dir(dir).map_err(|e| unreadable(dir, &e))? {
+    let entries = match fs::read_dir(dir) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        read => read.map_err(|e| unreadable(dir, &e))?,
+    };
+    for entry in entries {
         let entry = entry.map_err(|e| unreadable(dir, &e))?;
         let name = entry.file_name().to_string_lossy().into_owned();
         if rel.is_empty() && name == git::GIT_FOLDER {
@@ -756,6 +761,14 @@ mod tests {
         assert_eq!(whole.matches("plans/*/plan-record.md").count(), 1);
         assert!(whole.contains("/staging/drafting-table.md merge=union\n"));
         assert_eq!(with_merges(&whole), None, "a second time adds nothing");
+    }
+
+    #[test]
+    fn a_folder_that_goes_while_the_records_are_read_stops_nothing() {
+        let gone = std::env::temp_dir().join(format!("ns-sharing-gone-{}", std::process::id()));
+        let mut out = Tree::default();
+        assert_eq!(walk_tree(&gone, "runtime/lock", &mut out), Ok(()));
+        assert!(out.files.is_empty());
     }
 
     #[test]
