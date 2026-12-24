@@ -46,7 +46,6 @@ See [Archive and continue](archive.md#archive-and-continue), the [Archive contra
 | --- | --- |
 | `ns evidence` | Append-only findings ledger at `.nightshift/shifts/<shift>/runtime/evidence/findings.jsonl` |
 | `ns evidence-compare` | Classifies each finding against its baseline — new, cleared, unchanged, regressed, unavailable |
-| `ns evidence-archive` | Files the ledger with the shift; the clock-out gate calls it |
 | `ns morning-receipt` | Renders the morning receipt from the ledger, the resolved policy, and the working files |
 | item receipt | Artifact-mode completion receipts under `.nightshift/shifts/<shift>/receipts/` |
 | `ns continuity-handoff` | Cross-host handoff packages and the on-disk takeover fence |

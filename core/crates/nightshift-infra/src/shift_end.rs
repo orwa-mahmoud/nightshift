@@ -1,6 +1,7 @@
 //! The one terminal sequence every host gate and the watchman end a shift through: the ended
 //! marker, the shift disarmed, its agents stopped, its usage closed and its lease released, then
-//! the records a morning reads drawn. Later steps log a failure and carry on; the release stands
+//! the records a morning reads drawn. Every record stays in the shift's own folder until the shift
+//! is filed. Later steps log a failure and carry on; the release stands
 //! once the ended marker is a real file and the armed marker is gone.
 
 use std::fs;
@@ -82,37 +83,29 @@ pub fn still_leaving(site: &Site) -> Option<String> {
     (crate::process::recorded(&pid, &start) == crate::process::Alive::Yes).then_some(pid)
 }
 
-/// Record the ending. A shift that is done gets what its filing needs: its archive folder, claimed
-/// now under its name, and when the owner asked for filing at clock-out, the pending-filing
-/// marker. One that only paused claims nothing in the archive and is never due for filing.
+/// Record the ending, which claims nothing in the archive. A shift that is done gets the
+/// pending-filing marker when the owner asked for filing at clock-out; one that only paused is
+/// never due for filing.
 fn record_ending(site: &Site, id: &str, paused: bool, leaving: &str) {
     let text = site
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
         .unwrap_or_default();
     let name = punch::shift_name(&text);
-    let folder = if paused {
-        String::new()
-    } else {
-        archive::archive_dir(site, &today(), id, &name)
-            .ok()
-            .and_then(|p| p.file_name().map(|f| f.to_string_lossy().into_owned()))
-            .unwrap_or_default()
-    };
     let host = if session_present(site) {
         crate::shift_records::session_host(site)
     } else {
         String::new()
     };
     if let Some(ended) = site.path("ended") {
-        // Read at Archive, when the policy that froze it may be filed already.
+        // Read once the shift has ended, whatever became of the policy that froze it.
         let keeps = if crate::worktree_cleanup::enabled(site) == Ok(false) {
             format!("{}=false\n", crate::worktree_cleanup::SETTING)
         } else {
             String::new()
         };
         let record = format!(
-            "shiftId={id}\narchiveRoot={}\narchiveLayout={}\nshiftName={name}\narchiveFolder={folder}\nhost={host}\n{keeps}{leaving}endedAt={}\n",
+            "shiftId={id}\narchiveRoot={}\narchiveLayout={}\nshiftName={name}\nhost={host}\n{keeps}{leaving}endedAt={}\n",
             pref(site, "archive", "root"),
             archive::layout(site),
             epoch_now()
@@ -449,9 +442,6 @@ pub fn end(site: &Site, summary: &str) -> bool {
     let named = if id.is_empty() { "unknown" } else { &id };
     record_ending(site, named, paused, &leaving);
     draw_records(site, &id);
-    if !paused {
-        file_records(site, &id);
-    }
     crate::shared_records::settle(site);
     receipts_commit(site, summary);
     if site.path("pending-filing").is_some_and(|p| p.is_file()) {
@@ -498,29 +488,5 @@ fn draw_records(site: &Site, id: &str) {
         );
     } else {
         morning_receipt(site, id);
-    }
-}
-
-/// The policy and the findings of the shift `id`, which is done, join its archive folder. A paused
-/// shift goes on with both where they are.
-fn file_records(site: &Site, id: &str) {
-    let project = project_arg(site);
-    if site.path("shift-policy").is_some_and(|p| is_plain_file(&p)) {
-        if let Err(e) = run_verb(site, &["shift-policy", "--project", &project, "archive"]) {
-            shift_log::note(site, &format!("shift policy archive failed: {e}"));
-        }
-    }
-    let shift = if id.is_empty() { "unknown" } else { id };
-    if let Err(e) = run_verb(
-        site,
-        &[
-            "evidence-archive",
-            "--project",
-            &project,
-            "--shift-id",
-            shift,
-        ],
-    ) {
-        shift_log::note(site, &format!("findings archive failed: {e}"));
     }
 }

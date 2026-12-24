@@ -57,7 +57,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.ended",
       "bytes": {
-        "text": "shiftId=unknown\narchiveRoot=\narchiveLayout=name\nshiftName=night\narchiveFolder=\nhost=claude\nendedAt=1797086469\n"
+        "text": "shiftId=unknown\narchiveRoot=\narchiveLayout=name\nshiftName=night\nhost=claude\nendedAt=1797086469\n"
       },
       "keptTime": false
     },

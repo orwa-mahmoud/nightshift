@@ -105,7 +105,7 @@ allowance they chose to remember. `shift-defaults.json` remembers convenience ch
 tooling policy, review-first vs run-direct); it only prefills the next question, decides nothing on
 its own, and never carries elevation. `shift-policy.json` is tonight's authoritative snapshot —
 deadline, verification level, tooling policy, and every allowance tagged `rules` or `one-shift` —
-written before arming and archived with the receipt at clock-out.
+written before arming, and filed with the rest of the shift by Archive.
 
 When the prompt is incomplete or Guided, composition asks exactly one question, prefilled from
 `ns shift-policy defaults-get`: *"Same as last time: `<profile>`, `<hours>h`, `<toolingPolicy>`,

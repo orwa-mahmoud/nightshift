@@ -84,6 +84,11 @@
     },
     {
       "root": 0,
+      "path": ".nightshift/archive/2026-12-11/.shift-id",
+      "removed": true
+    },
+    {
+      "root": 0,
       "path": ".nightshift/archive/2026-12-11/runtime/shift-policy.json",
       "removed": true
     },
@@ -95,6 +100,16 @@
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.shift-armed",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/archive/2026-12-11",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/archive/2026-12-11/runtime",
       "removed": true
     }
   ]

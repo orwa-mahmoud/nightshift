@@ -2,7 +2,7 @@
 //! everything else into the archive.
 //!
 //! The folder moves whole, in one rename. Records the archive holds already that the live folder
-//! lacks, such as the policy filed when the shift ended, come back into it first. Only when both
+//! lacks, such as a policy filed at an earlier ending, come back into it first. Only when both
 //! hold a record under one name are the two put together, file by file: what the archive has the same of leaves, what it lacks
 //! moves, and two records that differ both stay and are named.
 
@@ -57,6 +57,21 @@ pub fn give_up_name(filed: &Path) -> io::Result<()> {
         _ => {}
     }
     fs::remove_dir(filed)
+}
+
+/// Take away the archive folder `filed` once its last record went back to the live shift, with the
+/// empty folders it still has. One that holds a record stays as it is.
+///
+/// # Errors
+/// It could not be read or removed.
+pub fn give_up_emptied(filed: &Path) -> io::Result<()> {
+    if entries(filed)?.iter().any(|rel| rel != Path::new(CLAIM)) {
+        return Ok(());
+    }
+    for empty in folders_in(filed) {
+        remove_empty(&empty)?;
+    }
+    give_up_name(filed)
 }
 
 /// The key of the notes of what was copied into the archive while the shift was live.

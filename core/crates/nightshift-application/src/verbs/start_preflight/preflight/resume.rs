@@ -3,7 +3,7 @@
 use nightshift_infra::control::Left;
 
 use super::{
-    archive, archive_journal, control, count_boxes, exists_or_link, fence, fs, gate_usage, records,
+    archive_journal, control, count_boxes, exists_or_link, fence, fs, gate_usage, records,
     restore_continued, shift_history, shift_records, state_dir, targets, usage, Main, PathBuf,
     PauseWhy, Restored, Verdicts,
 };
@@ -253,7 +253,6 @@ impl Main<'_> {
             self.watchman_left(v, &left);
             return Err(1);
         }
-        self.ended_group = archive::group_if_claimed(&self.site, &self.ended_id());
         let last_activity = shift_records::pulse_epoch(&self.site);
         let was_armed = self.site.path("armed").is_some_and(|a| a.is_file());
         let mut cleared: Vec<String> = CLEARED
