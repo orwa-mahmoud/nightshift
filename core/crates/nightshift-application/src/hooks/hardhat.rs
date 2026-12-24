@@ -525,7 +525,7 @@ fn owner_command(c: &Call<'_>, site: &Site, workspace: &Path) -> Option<Answer> 
             Ok(Err(missing)) => {
                 return Some(Answer::Deny(format!(
                     "BLOCKED: {}. Until it is theirs, park the need in {} and keep working.",
-                    proof::refusal(&missing, &call),
+                    proof::refusal(&missing, &call, &asked.change),
                     site.name("parking-lot")
                 )))
             }

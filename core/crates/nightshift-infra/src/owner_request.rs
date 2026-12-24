@@ -744,7 +744,7 @@ pub fn proven(site: &Site, asked: &Proposal, call: &[String]) -> Result<Request,
         });
     }
     if unattended() {
-        return Err(refusal(&Missing::Person, call));
+        return Err(refusal(&Missing::Person, call, &asked.change));
     }
     if let Some(request) =
         take(site, &asked.change).map_err(|e| format!("the request cannot be read: {e}"))?
@@ -757,7 +757,7 @@ pub fn proven(site: &Site, asked: &Proposal, call: &[String]) -> Result<Request,
             pass: None,
         });
     }
-    Err(refusal(&Missing::Guard, call))
+    Err(refusal(&Missing::Guard, call, &asked.change))
 }
 
 /// Give the request back after the change it allowed was not made, so the same command can run
@@ -917,12 +917,23 @@ pub fn spelled(call: &[String]) -> String {
     format!("ns {}", words.join(" "))
 }
 
-/// Why `call` is refused, and how the owner asks for it.
+/// `call` as the owner runs it in a terminal of their own, which holds no variable of this
+/// conversation: with the shift that `change` is for, unless it names one.
+fn in_own_terminal(call: &[String], change: &Change) -> String {
+    let mut call = call.to_vec();
+    let named = |w: &String| w == "--shift" || w.starts_with("--shift=");
+    if let Some(shift) = change.shift().filter(|_| !call.iter().any(named)) {
+        call.extend(["--shift".to_owned(), shift.to_owned()]);
+    }
+    spelled(&call)
+}
+
+/// Why `call`, which asks for `change`, is refused, and how the owner asks for it.
 #[must_use]
-pub fn refusal(missing: &Missing, call: &[String]) -> String {
+pub fn refusal(missing: &Missing, call: &[String], change: &Change) -> String {
     let elsewhere = format!(
         "changes it in the app, or runs this in a terminal of their own: {}",
-        spelled(call)
+        in_own_terminal(call, change)
     );
     let only = "only the owner's own request changes an armed shift's rules or deadline";
     match missing {
@@ -1135,6 +1146,15 @@ mod tests {
         assert_eq!(
             spelled(&call),
             r"ns set-rule forbiddenCommands 'git push|it'\''s'"
+        );
+        let change = Change::Extend {
+            later: domain::Later::Hours(2),
+            shift: "garden".into(),
+        };
+        let call = ["extend", "--hours", "2"].map(str::to_owned);
+        assert_eq!(
+            in_own_terminal(&call, &change),
+            "ns extend --hours 2 --shift garden"
         );
     }
 }
