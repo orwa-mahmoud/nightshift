@@ -474,6 +474,26 @@ mod tests {
         child.wait().unwrap();
     }
 
+    /// A server that a command leaves running keeps the command's output open.
+    #[cfg(unix)]
+    #[test]
+    fn a_command_that_leaves_a_server_running_is_answered_when_it_ends() {
+        use std::time::Duration;
+        let began = std::time::Instant::now();
+        let left = super::owner_command("echo up; sleep 30 &", &[]);
+        let done = super::run_bounded(left, Duration::from_secs(20), 1024).expect("it runs");
+        assert_eq!((done.code, done.stdout.as_slice()), (Some(0), &b"up\n"[..]));
+        let waits = super::owner_command("echo up; sleep 30 & wait", &[]);
+        let done = super::run_bounded(waits, Duration::from_secs(1), 1024).expect("it runs");
+        assert!(done.timed_out);
+        assert_eq!(done.stdout, b"up\n");
+        assert!(
+            began.elapsed() < Duration::from_secs(20),
+            "{:?}",
+            began.elapsed()
+        );
+    }
+
     #[test]
     fn a_process_started_about_when_it_did() {
         let now = crate::clock::epoch_now();

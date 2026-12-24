@@ -2,6 +2,8 @@
 
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use super::sys;
 
@@ -159,25 +161,76 @@ const STDERR_KEPT: usize = 64 * 1024;
 /// How often a bounded run checks whether its command has ended.
 const WAIT_STEP: std::time::Duration = std::time::Duration::from_millis(20);
 
+/// How long the output of a command that has ended may stay open before it is taken as it is: what
+/// the command printed is there at once, and only a program it left running still holds it.
+const LEFT_OPEN: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// What a command has printed so far, read by a thread of its own.
+struct Heard {
+    kept: Arc<Mutex<Vec<u8>>>,
+    done: std::sync::mpsc::Receiver<std::io::Result<()>>,
+}
+
+impl Heard {
+    /// Read at most `limit` bytes of `from`, and say in `over` when there was more.
+    fn from(
+        from: impl std::io::Read + Send + 'static,
+        limit: usize,
+        over: Arc<AtomicBool>,
+    ) -> Self {
+        let kept = Arc::new(Mutex::new(Vec::new()));
+        let (tell, done) = std::sync::mpsc::channel();
+        let into = Arc::clone(&kept);
+        std::thread::spawn(move || {
+            // Nobody listens any more once the command's answer was given without the rest.
+            let _ = tell.send(read_capped(from, limit, &into, &over));
+        });
+        Self { kept, done }
+    }
+
+    /// Everything it printed, or what it printed until `until` when something still holds its
+    /// output open.
+    fn until(self, until: std::time::Instant) -> std::io::Result<Vec<u8>> {
+        use std::sync::mpsc::RecvTimeoutError;
+        let left = until.saturating_duration_since(std::time::Instant::now());
+        match self.done.recv_timeout(left) {
+            Ok(read) => read?,
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => {
+                return Err(std::io::Error::other(
+                    "a reader of the command's output stopped",
+                ))
+            }
+        }
+        Ok(std::mem::take(&mut *locked(&self.kept)))
+    }
+}
+
+fn locked(kept: &Mutex<Vec<u8>>) -> std::sync::MutexGuard<'_, Vec<u8>> {
+    kept.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn read_capped(
     mut from: impl std::io::Read,
     limit: usize,
-    over: &std::sync::atomic::AtomicBool,
-) -> std::io::Result<Vec<u8>> {
-    let mut kept = Vec::new();
+    into: &Mutex<Vec<u8>>,
+    over: &AtomicBool,
+) -> std::io::Result<()> {
     let mut chunk = [0_u8; 8192];
     loop {
         let n = match from.read(&mut chunk) {
-            Ok(0) => return Ok(kept),
+            Ok(0) => return Ok(()),
             Ok(n) => n,
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
             Err(e) => return Err(e),
         };
+        let mut kept = locked(into);
         let room = limit.saturating_sub(kept.len());
         kept.extend_from_slice(&chunk[..n.min(room)]);
         if n > room {
-            over.store(true, std::sync::atomic::Ordering::SeqCst);
-            return Ok(kept);
+            over.store(true, Ordering::SeqCst);
+            return Ok(());
         }
     }
 }
@@ -242,7 +295,7 @@ fn exited_within(
 }
 
 /// Run `cmd` with no input, keeping at most `limit` bytes of its output, and stop it once it runs
-/// past `timeout` or its output passes the limit.
+/// past `timeout` or its output passes the limit. A program it leaves running is not waited for.
 ///
 /// # Errors
 /// The command cannot be started.
@@ -264,8 +317,6 @@ pub fn run_bounded_on(
     timeout: std::time::Duration,
     limit: usize,
 ) -> std::io::Result<Finished> {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::Arc;
     let mut child = cmd
         .stdin(if input.is_some() {
             Stdio::piped()
@@ -284,13 +335,14 @@ pub fn run_bounded_on(
         });
     }
     let cut = Arc::new(AtomicBool::new(false));
-    let out = child.stdout.take().map(|pipe| {
-        let cut = Arc::clone(&cut);
-        std::thread::spawn(move || read_capped(pipe, limit, &cut))
-    });
-    let err = child.stderr.take().map(|pipe| {
-        std::thread::spawn(move || read_capped(pipe, STDERR_KEPT, &AtomicBool::new(false)))
-    });
+    let out = child
+        .stdout
+        .take()
+        .map(|pipe| Heard::from(pipe, limit, Arc::clone(&cut)));
+    let err = child
+        .stderr
+        .take()
+        .map(|pipe| Heard::from(pipe, STDERR_KEPT, Arc::default()));
     let started = std::time::Instant::now();
     let mut timed_out = false;
     let status = loop {
@@ -304,16 +356,12 @@ pub fn run_bounded_on(
         }
         std::thread::sleep(WAIT_STEP);
     };
-    let joined = |h: Option<std::thread::JoinHandle<std::io::Result<Vec<u8>>>>| match h {
-        None => Ok(Vec::new()),
-        Some(h) => h
-            .join()
-            .map_err(|_| std::io::Error::other("a reader of the command's output stopped"))?,
-    };
+    let until = std::time::Instant::now() + LEFT_OPEN;
+    let said = |h: Option<Heard>| h.map_or_else(|| Ok(Vec::new()), |h| h.until(until));
     Ok(Finished {
         code: status.code().filter(|_| !timed_out),
-        stdout: joined(out)?,
-        stderr: joined(err)?,
+        stdout: said(out)?,
+        stderr: said(err)?,
         cut: cut.load(Ordering::SeqCst),
         timed_out,
     })
