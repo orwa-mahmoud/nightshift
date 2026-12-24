@@ -29,7 +29,7 @@ pub fn rows(item: &str, text: &str) -> Vec<Fact> {
         };
         let inner = inner.trim_end_matches([' ', '\t']);
         let inner = inner.strip_suffix('|').unwrap_or(inner);
-        let cells: Vec<&str> = inner.split('|').collect();
+        let cells = crate::table_cells::split(inner);
         let c: Vec<String> = (0..7)
             .map(|i| {
                 cells.get(i).map_or(String::new(), |v| {

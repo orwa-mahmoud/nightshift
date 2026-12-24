@@ -411,7 +411,7 @@ pub fn rows(rows: &[Row], coord: &[(String, i128)]) -> String {
         put!(
             out,
             "| {} | {} | {} | **{}** | **{time}** | {} |\n",
-            r.label,
+            crate::table_cells::cell(&r.label),
             r.state,
             r.worker,
             r.usage,
