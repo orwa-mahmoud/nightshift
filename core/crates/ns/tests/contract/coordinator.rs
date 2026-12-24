@@ -331,6 +331,27 @@ fn a_fresh_session_starts_from_the_runs_records_and_nothing_of_the_conversation(
     assert!(nightshift_infra::handoff::brief(&s).contains("- Item in hand: 3. Open three."));
 }
 
+#[test]
+fn a_fresh_session_leaves_the_item_a_builder_works_to_it() {
+    let f = Fixture::new("coord-brief-agents");
+    let s = site(&f, &with_fallback(""));
+    let mut builder = crate::support::agent_at_work(&f);
+    let brief = nightshift_infra::handoff::brief(&s);
+    assert!(brief.contains("- Item in hand: 3. Open three."), "{brief}");
+    assert!(
+        brief.contains("- At work already: the Builder of item bb22."),
+        "{brief}"
+    );
+    builder.kill().expect("it stops");
+    builder.wait().expect("it is reaped");
+    let brief = nightshift_infra::handoff::brief(&s);
+    assert!(brief.contains("- Item in hand: 2. Open two."), "{brief}");
+    assert!(
+        brief.contains("- No longer at work, with the item still open: the Builder of item bb22."),
+        "{brief}"
+    );
+}
+
 fn recall(f: &Fixture, find: &str) -> String {
     let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_ns"));
     command
