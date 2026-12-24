@@ -366,9 +366,9 @@ pub fn committer_email(dir: &Path) -> Option<String> {
 }
 
 /// What Git is told first when its answer is read, whatever the person set for themselves: no
-/// colours, no signature checks among the commits, and file names in their own letters and from the
-/// top folder on.
-pub const PLAIN: [&str; 10] = [
+/// colours, no signature checks among the commits, their messages in UTF-8, and file names in their
+/// own letters and from the top folder on.
+pub const PLAIN: [&str; 12] = [
     "-c",
     "color.ui=false",
     "-c",
@@ -379,6 +379,8 @@ pub const PLAIN: [&str; 10] = [
     "core.quotePath=false",
     "-c",
     "diff.relative=false",
+    "-c",
+    "i18n.logOutputEncoding=UTF-8",
 ];
 
 /// The arguments of a `git diff` whose patch is read, after [`PLAIN`]: Git's own text with `a/` and
@@ -475,7 +477,7 @@ pub fn exchange(
 
 #[cfg(test)]
 mod tests {
-    use super::{common_dir, toplevel};
+    use super::{common_dir, read, toplevel};
     use std::fs;
     use std::path::Path;
     use std::process::Command;
@@ -484,6 +486,19 @@ mod tests {
         let ran = Command::new("git").arg("-C").arg(dir).args(args).output();
         let ran = ran.expect("git runs");
         assert!(ran.status.success(), "git {args:?}: {ran:?}");
+    }
+
+    #[test]
+    fn a_commit_is_named_in_its_own_letters_whatever_encoding_git_prints() {
+        let scratch = crate::scratch::Scratch::new(&std::env::temp_dir()).expect("a folder");
+        let dir = scratch.path();
+        git(dir, &["init", "-q"]);
+        git(dir, &["config", "i18n.logOutputEncoding", "ISO-8859-1"]);
+        let who = ["-c", "user.name=T", "-c", "user.email=t@example.invalid"];
+        let commit = ["commit", "-q", "--allow-empty", "-m", "Add the Café menu"];
+        git(dir, &[who.as_slice(), &commit].concat());
+        let (title, _) = read(dir, &["log", "-1", "--format=%s"], 1000).expect("Git answers");
+        assert_eq!(title.trim_end(), "Add the Café menu");
     }
 
     #[test]
