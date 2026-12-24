@@ -5,7 +5,7 @@ import { Button, Group, Stack, Textarea, TextInput } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { StateView } from "@shared/ui/StateView";
 import { useUnsaved } from "@shared/ui/use-unsaved";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChangedSince } from "@shared/ui/ChangedSince";
 import { PLAN_ACTIONS } from "./action-keys";
@@ -16,10 +16,10 @@ export const ITEM_PARTS = ["what", ...ITEM_FIELDS] as const;
 export type ItemPart = (typeof ITEM_PARTS)[number];
 
 const FIELD_NAMES = ["title", ...ITEM_PARTS] as const;
-type Fields = Readonly<Record<(typeof FIELD_NAMES)[number], string>>;
+export type ItemWords = Readonly<Record<(typeof FIELD_NAMES)[number], string>>;
 
 /** An item as the form holds it: the number its title opens with stays the plan's, and is left out. */
-const fieldsOf = (item: PlanItem | null): Fields => ({
+const fieldsOf = (item: PlanItem | null): ItemWords => ({
   title: plainTitle(item?.title ?? ""),
   what: item?.what ?? "",
   verify: item?.verify ?? "",
@@ -33,7 +33,7 @@ const ROWS: Readonly<Record<ItemPart, number>> = { what: 4, verify: 2, evidence:
  * The parts the form offers: what to build, then each part the plan item template in use lists, in
  * its order, then any other part the item already holds or a click asked to open.
  */
-const offered = (template: readonly ItemField[], held: Fields, focus: ItemPart | "title"): readonly ItemPart[] => [
+const offered = (template: readonly ItemField[], held: ItemWords, focus: ItemPart | "title"): readonly ItemPart[] => [
   "what",
   ...template,
   ...ITEM_FIELDS.filter((part) => !template.includes(part) && (held[part] !== "" || focus === part)),
@@ -41,22 +41,34 @@ const offered = (template: readonly ItemField[], held: Fields, focus: ItemPart |
 
 /**
  * Writes an item of the plan, or a new one, by the parts the plan item template in use lists. An item changed in an editor or by a
- * session while the form is open shows both, and the person picks.
+ * session while the form is open shows both, and the person picks. One that is taken out of the plan
+ * meanwhile leaves its words to `onLost`, and a form given `words` offers them as a new item.
  */
-export const ItemEditor = ({ projectId, planKey, item, fields: template, focus = "title", onClose }: Readonly<{ projectId: string; planKey: string; item: PlanItem | null; /** The parts the plan item template in use lists. */ fields: readonly ItemField[]; focus?: ItemPart | "title"; onClose: () => void }>) => {
+export const ItemEditor = ({ projectId, planKey, item, fields: template, focus = "title", words, onLost, onClose }: Readonly<{ projectId: string; planKey: string; item: PlanItem | null; /** The parts the plan item template in use lists. */ fields: readonly ItemField[]; focus?: ItemPart | "title"; /** What to start a new item with. */ words?: ItemWords; onLost?: ((words: ItemWords) => void) | undefined; onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tCommon } = useTranslation();
   /** What the form started from: the item as it was read, and at which revision. */
   const [from, setFrom] = useState({ revision: item?.revision ?? "", fields: fieldsOf(item) });
-  const [fields, setFields] = useState(from.fields);
-  const { setTyped, done, close, question } = useUnsaved(onClose);
+  const [fields, setFields] = useState(words ?? from.fields);
+  /** What is typed and neither saved nor let go, handed on when the form goes with its item. */
+  const unsaved = useRef<ItemWords | null>(null);
+  const lose = useRef(onLost);
+  const { setTyped, done, close, question } = useUnsaved(() => {
+    unsaved.current = null;
+    onClose();
+  });
   const saving = useActionClick(item === null ? PLAN_ACTIONS.add : PLAN_ACTIONS.change, done);
   const isTyped = FIELD_NAMES.some((name) => fields[name] !== from.fields[name]);
   useEffect(() => { setTyped(isTyped); }, [setTyped, isTyped]);
+  useEffect(() => {
+    unsaved.current = isTyped ? fields : null;
+    lose.current = onLost;
+  });
+  useEffect(() => () => { if (unsaved.current !== null) lose.current?.(unsaved.current); }, []);
   const now = fieldsOf(item);
-  const parts = offered(template, from.fields, focus);
-  const changedSince = item !== null && item.revision !== from.revision;
-  const set = (name: keyof Fields, value: string) => { setFields((before) => ({ ...before, [name]: value })); };
+  const parts = offered(template, words ?? from.fields, focus);
+  const changedSince = item !== null && !saving.pending && item.revision !== from.revision;
+  const set = (name: keyof ItemWords, value: string) => { setFields((before) => ({ ...before, [name]: value })); };
   const save = () => {
     if (item === null) {
       saving.send({ projectId, planKey, ...fields });
@@ -80,7 +92,11 @@ export const ItemEditor = ({ projectId, planKey, item, fields: template, focus =
               setFrom({ revision: item.revision, fields: now });
               setFields(now);
             }}
-            onMine={() => { setFrom({ revision: item.revision, fields: now }); }}
+            onMine={() => {
+              setFrom({ revision: item.revision, fields: now });
+              // Only what the person wrote is theirs: a part they left alone takes what it says now.
+              setFields((mine) => ({ ...mine, ...Object.fromEntries(FIELD_NAMES.filter((name) => mine[name] === from.fields[name]).map((name) => [name, now[name]])) }));
+            }}
           />
         )}
         <TextInput label={t("edit.title")} value={fields.title} onChange={(event) => { set("title", event.currentTarget.value); }} readOnly={saving.pending} required dir="auto" autoFocus={focus === "title"} />

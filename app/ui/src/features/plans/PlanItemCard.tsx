@@ -21,7 +21,7 @@ import { recordLinks } from "@shared/records/paths";
 import { parseBlocks } from "@shared/markdown/parse";
 import { InlineText } from "@shared/markdown/InlineText";
 
-import { ItemEditor, type ItemPart } from "./ItemEditor";
+import { ItemEditor, type ItemPart, type ItemWords } from "./ItemEditor";
 import { ItemToPlan } from "./ManagePlan";
 import { ItemSuggestion } from "./ItemSuggestion";
 import { usePlanInHand } from "./assignments/context";
@@ -39,7 +39,7 @@ const BODY_FOLD = 150;
  * One item: what it says, who builds it, reviews it and takes over, and the repositories it works in
  * when the project has several. Who works it reads at a glance and is changed on demand.
  */
-export const PlanItemCard = memo(function PlanItemCard({ item, picked, suggestion }: Readonly<{ item: PlanItem; /** The part a click elsewhere asked to open, with a number that grows with each ask. */ picked: { readonly part: ItemPart | "roles" | "repositories"; readonly ask: number } | null; /** What an agent suggested for it; null for nothing. */ suggestion: WorkSuggestion | null }>) {
+export const PlanItemCard = memo(function PlanItemCard({ item, picked, suggestion, onLost }: Readonly<{ item: PlanItem; /** The part a click elsewhere asked to open, with a number that grows with each ask. */ picked: { readonly part: ItemPart | "roles" | "repositories"; readonly ask: number } | null; /** What an agent suggested for it; null for nothing. */ suggestion: WorkSuggestion | null; /** Takes what was being written in it when someone else took it out of the plan. */ onLost: (words: ItemWords) => void }>) {
   const { projectId, plan } = usePlanInHand();
   const planKey = plan.key;
   const count = plan.items.length;
@@ -104,7 +104,7 @@ export const PlanItemCard = memo(function PlanItemCard({ item, picked, suggestio
         <ConfirmDialog opened={removing} title={t("edit.removeTitle")} body={titleText(item.title)} action={t("edit.remove")} onClose={() => { setRemoving(false); }} onConfirm={() => { taking.send({ ...named, revision: item.revision }); }} />
         {sending !== null && <ItemToPlan projectId={projectId} planKey={planKey} item={item} copy={sending === "copy"} onClose={() => { setSending(null); }} />}
         {moveProblem !== null && <StateView state={{ kind: "failed", message: moveProblem }} />}
-        {editing !== null && <ItemEditor projectId={projectId} planKey={planKey} item={item} fields={plan.itemFields} focus={editing} onClose={() => { setEditing(null); }} />}
+        {editing !== null && <ItemEditor projectId={projectId} planKey={planKey} item={item} fields={plan.itemFields} focus={editing} onLost={taking.sent === undefined ? onLost : undefined} onClose={() => { setEditing(null); }} />}
         <LabelBadges labels={labels} priority={item.priority} tags={[]} />
         {editing === null && blocks.length > 0 && (
           <Spoiler maxHeight={BODY_FOLD} showLabel={tCommon("longText.more")} hideLabel={tCommon("longText.less")}>

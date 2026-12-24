@@ -143,11 +143,25 @@ describe("writing a plan on its page", () => {
     expect(only().title).toBe("Light the lamp.");
     await userEvent.click(within(both).getByRole("button", { name: "Keep mine" }));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => { expect(edits).toEqual([expect.objectContaining({ title: "Light both lamps", revision: "r2" })]); });
+    await waitFor(() => { expect(edits).toEqual([{ op: "change", item: "la1p", title: "Light both lamps", revision: "r2" }]); });
 
     // An agent that read the item before that change is told what it says now.
     const late = await catalog.execute(clickCall(PLAN_ACTIONS.change, { projectId: "p1", planKey: "evening", item: "la1p", verify: "x", revision: "r1" }));
     expect(late).toMatchObject({ status: RECEIPT_STATUSES.failed, code: "plan-changed", said: expect.stringContaining("Light both lamps") as unknown });
+  });
+
+  it("keeps the words of an item someone else takes out of the plan, to add it again", async () => {
+    const { catalog } = start();
+    await userEvent.click(await screen.findByRole("button", { name: "Edit the item: Light the lamp." }));
+    await userEvent.type(await field("What to build"), " All night.");
+    plan = { ...plan, items: plan.items.slice(1) };
+    await catalog.execute(clickCall(PLAN_ACTIONS.change, { projectId: "p1", planKey: "evening", item: "be2l", verify: "x" }));
+    const lost = within(await screen.findByTestId("lost-item"));
+    expect(await field("What to build")).toHaveValue("- Make it shine. All night.");
+    edits = [];
+    await userEvent.click(lost.getByRole("button", { name: "Add an item" }));
+    await waitFor(() => { expect(edits).toEqual([expect.objectContaining({ op: "add", title: "Light the lamp.", what: "- Make it shine. All night." })]); });
+    await waitFor(() => { expect(screen.queryByTestId("lost-item")).toBeNull(); });
   });
 
   it("offers each setting of the plan's shift once, and changes it on this plan alone", async () => {

@@ -42,7 +42,7 @@ export const TextEditor = ({ projectId, planKey, heading, part, commands, taken 
   const isEmpty = text.trim() === "";
   const isTyped = text !== from.text || (isNew && name.trim() !== "");
   useEffect(() => { setTyped(isTyped); }, [setTyped, isTyped]);
-  const changedSince = !isNew && part.revision !== from.revision;
+  const changedSince = !isNew && !saving.pending && part.revision !== from.revision;
   const called = [ITEMS_HEADING, ...taken].find((each) => isNew && each.toLowerCase() === name.trim().toLowerCase());
   const textProblem = (): string | null => {
     if (gates) return text.includes(COMMAND_MARK) ? t("edit.commandMark", { mark: COMMAND_MARK }) : null;

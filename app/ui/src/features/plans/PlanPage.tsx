@@ -1,6 +1,5 @@
-import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import { SHIFT_ERROR_CODES } from "@contracts/shifts";
-import type { MisreadLine, Plan } from "@contracts/plans";
+import type { MisreadLine, WorkSuggestion } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Stack, Text } from "@mantine/core";
 import { isNotThere } from "@shared/api/client";
@@ -14,7 +13,7 @@ import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { useShown } from "@shared/hooks/use-shown";
 import { useSteady } from "@shared/hooks/use-steady";
 import { useViewParam } from "@shared/hooks/use-view-param";
-import { IconAdjustments, IconArrowsMaximize, IconCalendarTime, IconFileText, IconListCheck, IconMessages, IconPlayerPlay, IconPlus, IconUsers } from "@tabler/icons-react";
+import { IconAdjustments, IconArrowsMaximize, IconCalendarTime, IconFileText, IconListCheck, IconMessages, IconPlayerPlay, IconUsers } from "@tabler/icons-react";
 import { freshPage } from "@shared/ui/fresh-page";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -32,10 +31,9 @@ import { PlanInHandProvider } from "./assignments/context";
 import { PlanProblems, type ProblemPlace, usePlanProblems } from "./assignments/PlanProblems";
 import { planSeatOf } from "./assignments/start-seat";
 import { ContractEditor } from "./ContractEditor";
-import { ItemEditor } from "./ItemEditor";
 import { ManagePlan } from "./ManagePlan";
 import { PlanGone } from "./PlanGone";
-import { PlanItemCard } from "./PlanItemCard";
+import { type Picked, PlanItems } from "./PlanItems";
 import { ProjectDefaults } from "./ProjectDefaults";
 import { PlanLacks, type PlanPart } from "./PlanLacks";
 import { StartDialog } from "./StartDialog";
@@ -69,26 +67,14 @@ const VIEW_ICONS: Readonly<Record<View, ReactNode>> = {
   [VIEWS.council]: <IconMessages size={VIEW_ICON} />,
 };
 
+const NO_SUGGESTIONS: readonly WorkSuggestion[] = [];
+
 /** One part of the page. A part not shown stays, so its actions and what was typed in it do. */
 const Part = ({ shown, children }: Readonly<{ shown: boolean; children: ReactNode }>) => (
   <div hidden={!shown}>
     <Stack gap="lg">{children}</Stack>
   </div>
 );
-
-/** The button that adds an item, or the form that writes it. */
-const AddItem = ({ projectId, planKey, plan, open, onOpen }: Readonly<{ projectId: string; planKey: string; plan: Plan; open: boolean; onOpen: (open: boolean) => void }>) => {
-  const { t } = useTranslation(NAMESPACES.plans);
-  const addButton = useOpenerFocus(open);
-  if (open) return <ItemEditor projectId={projectId} planKey={planKey} item={null} fields={plan.itemFields} onClose={() => { onOpen(false); }} />;
-  return (
-    <Group>
-      <Button ref={addButton} size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => { onOpen(true); }}>
-        {t("edit.add")}
-      </Button>
-    </Group>
-  );
-};
 
 /** One plan: its items, who works them, how its shift runs, its contract, planning it together, and starting it. */
 const OnePlan = () => {
@@ -106,7 +92,6 @@ const OnePlan = () => {
   /** The start dialog is open, to confirm the branch and the settings the plan starts with. */
   const [starting, setStarting] = useState(false);
   const [fullView, setFullView] = useState(false);
-  const items = plan.data?.plan.items ?? [];
   const shown = plan.data?.plan;
   const planSeat = planSeatOf(shown, assigned.data?.agents);
   const { roleChoices, startChoices, defaultSeats } = usePlanChoices(projectId, shown, assigned.data?.agents);
@@ -115,11 +100,7 @@ const OnePlan = () => {
   const start = usePlanStart({ projectId, planKey, plan: shown, planSeat, startSeats: startChoices.map((choice) => choice.value) });
   useSetDefaultAction(projectId, defaultSeats);
   /** What a click on the list of what is missing opens: an item's part, or the gates. */
-  const [picked, setPicked] = useState<{ readonly place: PlanPart; readonly ask: number } | null>(null);
-  /** The form for another item is open; null until the person decides, and then a plan with nothing in it opens it. */
-  const [adding, setAdding] = useState<boolean | null>(null);
-  // It opens once and stays: an item added elsewhere meanwhile must not take away what is being typed.
-  if (shown?.items.length === 0 && adding === null) setAdding(true);
+  const [picked, setPicked] = useState<Picked | null>(null);
   const [editingGates, setEditingGates] = useState(false);
   const [view, show] = useViewParam<View>("part", Object.values(VIEWS));
   const pick = (place: PlanPart) => {
@@ -134,7 +115,6 @@ const OnePlan = () => {
     else if ("item" in line && line.item !== null) pick({ item: line.item, part: "roles" });
     else show(VIEWS.team);
   };
-  const pickedOf = (item: number) => (picked !== null && "item" in picked.place && picked.place.item === item ? { part: picked.place.part, ask: picked.ask } : null);
 
   const fullEntries = shown === undefined ? [] : [{ key: shown.key, title: shown.name, filePath: shown.path, render: () => <PlanView plan={shown} /> }];
 
@@ -202,12 +182,7 @@ const OnePlan = () => {
           <ProblemsSection misread={assigned.data?.misread ?? []} onPick={pickLine} />
           <ViewSwitch label={plan.data.plan.name} value={view} onChange={show} options={Object.values(VIEWS).map((value) => ({ value, label: t(`views.${value}`), icon: VIEW_ICONS[value] }))} />
           <Part shown={view === VIEWS.items}>
-            <Section title={t("items")}>
-              {items.map((item) => (
-                <PlanItemCard key={item.id ?? String(item.number)} item={item} picked={pickedOf(item.number)} suggestion={work.data?.work.suggestions.find((each) => each.item === item.id) ?? null} />
-              ))}
-              <AddItem projectId={projectId} planKey={planKey} plan={plan.data.plan} open={adding === true} onOpen={setAdding} />
-            </Section>
+            <PlanItems picked={picked} suggestions={work.data?.work.suggestions ?? NO_SUGGESTIONS} />
             <PlanLacks projectId={projectId} plan={plan.data.plan} onPick={pick} />
           </Part>
           <Part shown={view === VIEWS.team}>
