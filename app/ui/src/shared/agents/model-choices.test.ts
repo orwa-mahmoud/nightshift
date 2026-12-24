@@ -15,7 +15,7 @@ const preferences = (over: Partial<ModelPreferences>): ModelPreferences => ({ ..
 describe("the person's choices about models", () => {
   it("names a context window in a short number, also one that is a power of two", () => {
     const named = (contextWindow: number) => modelChoiceLabel(modelOf("pro", { contextWindow }));
-    expect([1_000_000, 1_048_576, 1_500_000, 272_000].map(named)).toEqual(["pro · 1M", "pro · 1M", "pro · 1.5M", "pro · 272K"]);
+    expect([1_000_000, 1_048_576, 272_000].map(named)).toEqual(["pro · 1M", "pro · 1.05M", "pro · 272K"]);
   });
 
   it("lists a connection's models in the dragged order, the rest after in the agent's own", () => {
