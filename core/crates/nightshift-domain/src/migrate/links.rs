@@ -507,6 +507,10 @@ impl Links<'_> {
 
     /// A line with every link in it repointed; what stands in a code span is text.
     fn rewrite(&self, line: &str, changes: &mut Vec<Change>) -> String {
+        if !line.contains("](") && !line.contains('=') {
+            // Neither an inline link nor an HTML attribute.
+            return line.to_owned();
+        }
         let chars: Vec<char> = line.chars().collect();
         let (mut out, mut i) = (String::new(), 0);
         while i < chars.len() {

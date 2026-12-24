@@ -5,6 +5,7 @@
 
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::OnceLock;
 
 use nightshift_infra::doctor::{self, Finding, Origin};
 use nightshift_infra::site::Site;
@@ -127,6 +128,7 @@ fn origin(project: &Path) -> Result<Origin, u8> {
         kept,
         core: crate::CORE_VERSION,
         contract: crate::app::contract::digest(),
+        migration: OnceLock::new(),
     })
 }
 
