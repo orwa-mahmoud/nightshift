@@ -4,6 +4,9 @@ A project set up by an earlier version keeps its files where that version put th
 line that names the command below, and Doctor offers the move. The migration takes every record along: shifts
 at work, filed shifts, waiting plans, receipts, decisions, settings and the links between them.
 
+A newer version can also have changes to make in a project that is on the current layout already. Start then says
+so in one line with the command and starts the shift as usual, and Setup and Doctor offer the changes.
+
 ## Move it
 
 Stop any running shift first, then run this in the project's folder.

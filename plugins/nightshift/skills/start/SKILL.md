@@ -131,7 +131,8 @@ makes a second shift.
 When the plan came from teammates, show the owner what the shift will execute before starting it,
 and wait for their yes: the plan's gate commands, the effective `shift.prepare` and verification profile
 (`ns shift-policy resolve --table`), and whether `baselineGates` runs the gates before arming. A project on
-an earlier layout is refused with the migration command; relay it and stop.
+an earlier layout is refused with the migration command; relay it and stop. `warn migration` says that
+records on the current layout have changes waiting: relay it and arm. Never run the migration from Start.
 
 A shift a teammate started and Git brought is never gone on with, whatever names it: its worktree and its
 progress are in their clone. The preflight leaves it alone with an `ok other-clone` line, or refuses with

@@ -36,7 +36,8 @@ shifts share stays at the top: `rules.json`, `state-version`, the index of decis
 
 This is `state-version` `4`. An older workspace keeps its files elsewhere (`runs/` and `run/` at `3`, the
 top of `.nightshift/` before that). Start refuses one with the migration command: `ns migrate-state`
-previews the move, and `--apply` makes it on the owner's yes.
+previews the move, and `--apply` makes it on the owner's yes. When a newer version has changes to make
+within layout `4`, Start names the same command in one line and starts the shift.
 
 ## Every file, and who writes it
 

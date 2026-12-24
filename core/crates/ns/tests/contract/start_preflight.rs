@@ -7,7 +7,7 @@ use std::process::Command;
 
 use regex::Regex;
 
-use crate::support::{compare_writes, compare_writes_as, Fixture, POLICY};
+use crate::support::{compare_writes, compare_writes_as, native, Fixture, POLICY};
 
 fn normal(text: &str) -> String {
     Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}(:[0-9]{2})? \(UTC[+-][0-9:]+\)")
@@ -716,4 +716,35 @@ fn an_earlier_layout_is_refused_with_its_migration_and_nothing_else() {
     assert_eq!(refused.len(), 1, "{said}");
     assert!(refused[0].contains("ns migrate-state --apply"), "{said}");
     assert!(!said.contains("rules.json"), "{said}");
+}
+
+#[test]
+fn changes_waiting_on_the_current_layout_are_named_and_the_shift_starts() {
+    let f = Fixture::new("pf-filed-list");
+    pf_site(&f);
+    f.file(
+        "archive/2026-01-08-day/punch-list.md",
+        "# Punch List — Day\n\n## Items\n\n- [x] **1. One.** <!-- id: ab12 -->\n",
+    );
+    f.file(
+        "archive/2026-01-08-day/inbox/parking-lot.md",
+        "# Parking lot\n\n---\n\n- 2026-01-05 — Keep the old name? — answered by Ada, 2026-01-06: yes\n",
+    );
+    let start = || {
+        let (out, err, code) = native(&f, "start-preflight", &["--host", "claude"]);
+        assert_eq!(code, 0, "{out}{err}");
+        out.lines()
+            .filter(|line| line.contains("migrat"))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+
+    let said = start();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].starts_with("warn migration "), "{said:?}");
+    assert!(said[0].contains("ns migrate-state --apply"), "{said:?}");
+
+    let (out, err, code) = native(&f, "migrate-state", &["--apply"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(start(), Vec::<String>::new());
 }

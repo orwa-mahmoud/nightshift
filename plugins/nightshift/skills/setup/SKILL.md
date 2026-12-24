@@ -79,7 +79,8 @@ On a later Setup, keep the recorded mode and targets unless the owner explicitly
 the workspace layout and the current version. If the runtime reports a newer or malformed marker, show its diagnostic and
 stop. Never rewrite or downgrade the marker by hand.
 
-When the preview reports an older supported layout, offer migration on the defaults screen. Show
+When the preview reports an older supported layout, or lists changes to make on the current one,
+offer migration on the defaults screen. When it has nothing to change, say nothing about it. Show
 what will move, what links will change, and any conflicts. Run `ns migrate-state --apply` only
 after an explicit yes and only when the preview permits it. A refusal to migrate an armed site or
 a conflict leaves the existing layout in place. A new site's scaffold writes the current marker.
@@ -211,8 +212,8 @@ has no repository toolchain to add, and repository-tool policies (`auto-add` and
 
 **What this version also offers goes on the same screen**, one line each, never a separate question:
 
-- a state move, when the runtime reports an older supported layout (section 1): the
-  `ns migrate-state` preview, applied only after an explicit yes;
+- a state move, when the runtime reports an older supported layout or lists changes to make on the
+  current one (section 1): the `ns migrate-state` preview, applied only after an explicit yes;
 - keys this version added to the rules template that the owner's file lacks (section 5);
 - a contract restore, when the owner's punch-list contract differs from the shipped one (section 5);
 - the shipped rule profiles, any one of which may replace the screen's values (section 5).
