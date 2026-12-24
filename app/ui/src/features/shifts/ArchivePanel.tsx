@@ -23,7 +23,7 @@ import { useShifts } from "./api";
 import { type ArchiveRow, archiveRows } from "./archive";
 import { SHIFTS_PAGE_PATHS } from "./paths";
 import { withAgents } from "./shift-insights";
-import { doneShare, itemsOf, ShiftCard, ShiftModels, ShiftProgress, StandingBadge } from "./shift-list";
+import { DATE_COLUMNS, dateColumns, doneShare, itemsOf, ShiftCard, ShiftModels, ShiftProgress, StandingBadge } from "./shift-list";
 
 const NO_SHIFTS: readonly ShiftSummary[] = [];
 const NO_ENTRIES: readonly FiledShift[] = [];
@@ -92,6 +92,7 @@ const archiveColumns = (t: TFunction<typeof NAMESPACES.shifts>): ColumnInput<Arc
     sortValue: (row) => (row.shift === null ? -1 : doneShare(row.shift)),
     accessor: ({ shift, entry }) => <ArchiveDone shift={shift} entry={entry} />,
   },
+  ...dateColumns<ArchiveRow>(t, (row) => row.shift),
   { key: "working", header: t("columns.working"), sortable: true, sortValue: (row) => row.shift?.time.workingSeconds ?? -1, accessor: ({ shift }) => <ArchiveWorking shift={shift} /> },
   { key: "models", header: t("columns.models"), accessor: ({ shift }) => <ArchiveModels shift={shift} /> },
 ];
@@ -156,7 +157,7 @@ export const ArchivePanel = ({ projectId }: Readonly<{ projectId: string }>) => 
       {rows.length === 0 ? (
         <StateView state={{ kind: "empty", message: t("archive.empty") }} />
       ) : (
-        <CatalogTable<ArchiveRow> tableId={`archive-${projectId}`} label={t("archive.table")} rows={rows} rowKey={(row) => row.key} onRowClick={open} columns={columns} card={card} />
+        <CatalogTable<ArchiveRow> tableId={`archive-${projectId}`} label={t("archive.table")} rows={rows} rowKey={(row) => row.key} onRowClick={open} columns={columns} card={card} highestFirst={DATE_COLUMNS} />
       )}
       <RecordReader projectId={projectId} entries={summaries} openKey={openEntry} onOpen={setOpenEntry} surface={READER_SURFACES.dialog} />
     </QueryState>

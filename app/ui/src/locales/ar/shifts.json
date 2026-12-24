@@ -5,6 +5,8 @@
     "state": "الحالة",
     "items": "البنود",
     "waiting": "بانتظارك",
+    "started": "تاريخ البدء",
+    "lastActive": "آخر نشاط",
     "working": "العمل",
     "tokens": "الرموز",
     "models": "النماذج",
@@ -87,6 +89,8 @@
   },
   "archived": "مؤرشفة",
   "filed": "أُرشفت {{date}}",
+  "startedOn": "بدأت {{date}}",
+  "lastActiveOn": "آخر نشاط {{date}}",
   "none": "لا شيء",
   "floor": {
     "word": "أرضية العمل",

@@ -5,6 +5,8 @@
     "state": "स्थिति",
     "items": "आइटम",
     "waiting": "आपकी प्रतीक्षा में",
+    "started": "शुरू हुई",
+    "lastActive": "आख़िरी बार सक्रिय",
     "working": "काम",
     "tokens": "टोकन",
     "models": "मॉडल",
@@ -87,6 +89,8 @@
   },
   "archived": "आर्काइव हो चुकी",
   "filed": "{{date}} को आर्काइव हुई",
+  "startedOn": "{{date}} को शुरू हुई",
+  "lastActiveOn": "आख़िरी बार सक्रिय: {{date}}",
   "none": "कोई नहीं",
   "floor": {
     "word": "फ़्लोर",

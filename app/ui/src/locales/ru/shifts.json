@@ -5,6 +5,8 @@
     "state": "Статус",
     "items": "Пункты",
     "waiting": "Ждёт вас",
+    "started": "Начата",
+    "lastActive": "Последняя активность",
     "working": "Время работы",
     "tokens": "Токены",
     "models": "Модели",
@@ -87,6 +89,8 @@
   },
   "archived": "В архиве",
   "filed": "В архиве с {{date}}",
+  "startedOn": "Начата {{date}}",
+  "lastActiveOn": "Последняя активность: {{date}}",
   "none": "Нет",
   "floor": {
     "word": "рабочий зал",

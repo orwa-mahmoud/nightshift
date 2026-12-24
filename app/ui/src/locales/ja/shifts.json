@@ -5,6 +5,8 @@
     "state": "状態",
     "items": "項目",
     "waiting": "回答待ち",
+    "started": "開始日時",
+    "lastActive": "最終作業",
     "working": "作業",
     "tokens": "トークン",
     "models": "モデル",
@@ -87,6 +89,8 @@
   },
   "archived": "アーカイブ済み",
   "filed": "{{date}} にアーカイブ",
+  "startedOn": "{{date}} に開始",
+  "lastActiveOn": "最終作業 {{date}}",
   "none": "なし",
   "floor": {
     "word": "フロア",

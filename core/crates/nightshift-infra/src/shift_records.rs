@@ -384,6 +384,12 @@ pub fn pulse_epoch(site: &Site) -> Option<i64> {
         .path("pulse")
         .filter(|p| crate::state_dir::is_plain_file(p))
         .and_then(|p| std::fs::read_to_string(p).ok())?;
+    epoch_of_pulse(&text)
+}
+
+/// The epoch the text of a pulse record starts with.
+#[must_use]
+pub fn epoch_of_pulse(text: &str) -> Option<i64> {
     let first = text.lines().next().unwrap_or("");
     let epoch = first.split(' ').next().unwrap_or("");
     (!epoch.is_empty() && epoch.bytes().all(|b| b.is_ascii_digit()))

@@ -748,6 +748,40 @@ fn a_title_alone_never_chooses_the_shift_that_goes_on() {
     );
 }
 
+#[test]
+fn a_shift_says_when_it_started_and_was_last_worked_on_once_it_was_at_work() {
+    let n = Night::new("paused-worked", &LIST.replace("- [x]", "- [ ]"));
+    let worked = || shifts::worked(&n.in_app().0).expect("its records read");
+    assert_eq!(worked(), shifts::Worked::default(), "nobody started it");
+
+    n.prepare();
+    n.work();
+    n.stop("lunch");
+    let paused = worked();
+    assert!(
+        paused.started.is_some_and(|at| near(at, epoch_now())),
+        "{paused:?}"
+    );
+    assert!(
+        paused.last.is_some_and(|at| near(at, epoch_now())),
+        "{paused:?}"
+    );
+
+    // An agent that worked on after the shift's own last call is the last at work on it.
+    let earlier = epoch_now() - DAY;
+    n.0.file(
+        "shifts/night/runtime/.shift-pulse",
+        &format!("{earlier} {SESSION}\n"),
+    );
+    n.0.file("shifts/night/runtime/usage/resumes.tsv", "");
+    assert_eq!(worked().last, Some(earlier));
+    n.0.file(
+        "shifts/night/agents/builder-bb22/runtime/.shift-pulse",
+        &format!("{} {SESSION}\n", earlier + HOUR),
+    );
+    assert_eq!(worked().last, Some(earlier + HOUR));
+}
+
 #[cfg(unix)]
 #[test]
 fn the_app_shows_when_a_shift_was_paused_and_when_its_work_went_on() {

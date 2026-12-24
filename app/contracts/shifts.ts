@@ -455,6 +455,10 @@ export interface ShiftSummary {
   readonly gone?: LeaveReason;
   /** When its work stopped, as an ISO time: only while it is armed and nobody works on it, as in a usage limit. */
   readonly idleSince?: string;
+  /** When it started, as an ISO time. Only on a shift that did, and whose records say when. */
+  readonly startedAt?: string;
+  /** When its Coordinator or one of its agents last worked on it, as an ISO time. Only on a shift somebody worked on, and whose records say when. */
+  readonly lastActiveAt?: string;
   /** How many subagents work inside its sessions now that none of its records names, counted as its computer use counts them. Only there while there are some. */
   readonly subagents?: number;
   readonly title: string;

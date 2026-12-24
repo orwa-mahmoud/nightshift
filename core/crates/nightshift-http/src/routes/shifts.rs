@@ -162,6 +162,14 @@ fn summary(project: &Path, shift: &Shift) -> Value {
     if let Some(day) = &shift.ordered_on {
         told["orderedOn"] = json!(day);
     }
+    // Records that cannot be read leave the shift readable: it then says neither moment.
+    let worked = shifts::worked(shift).unwrap_or_default();
+    if let Some(at) = worked.started {
+        told["startedAt"] = json!(utc_text(at));
+    }
+    if let Some(at) = worked.last {
+        told["lastActiveAt"] = json!(utc_text(at));
+    }
     if let Some(there) = &shift.elsewhere {
         told["elsewhere"] = json!({ "by": there.by });
     }

@@ -5,6 +5,8 @@
     "state": "State",
     "items": "Items",
     "waiting": "Waiting for you",
+    "started": "Started",
+    "lastActive": "Last active",
     "working": "Working",
     "tokens": "Tokens",
     "models": "Models",
@@ -87,6 +89,8 @@
   },
   "archived": "Archived",
   "filed": "Archived {{date}}",
+  "startedOn": "Started {{date}}",
+  "lastActiveOn": "Last active {{date}}",
   "none": "None",
   "floor": {
     "word": "floor",
