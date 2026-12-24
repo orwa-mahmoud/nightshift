@@ -79,6 +79,7 @@ const Turns = ({ session, sessionId, thread, transcript, showTools, links, actio
   }
   return (
     <Thread
+      key={sessionId}
       items={thread}
       sessionId={sessionId}
       host={host}
