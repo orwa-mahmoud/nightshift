@@ -361,7 +361,7 @@ export const SessionWindow = () => {
     window.close();
   };
   return (
-    <Box h="100vh" p="sm">
+    <Box h="100dvh" p="sm">
       <ChatView key={sessionId} sessionId={sessionId} place="window" onMove={move} onStarted={(id) => void navigate(sessionWindowPath(id))} />
     </Box>
   );
