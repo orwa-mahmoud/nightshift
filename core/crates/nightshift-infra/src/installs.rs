@@ -114,7 +114,8 @@ pub fn codex_markets(config: &Path) -> Vec<String> {
             .trim()
             .strip_prefix("enabled")
             .and_then(|r| r.trim_start().strip_prefix('='))
-            .is_some_and(|r| r.trim() == "false");
+            .and_then(|r| r.split('#').next())
+            .is_some_and(|value| value.trim() == "false");
         if !market.is_empty() && off {
             enabled = false;
         }
@@ -284,7 +285,7 @@ mod tests {
         let config = dir.join("config.toml");
         fs::write(
             &config,
-            "[plugins.\"nightshift@a\"]\nenabled = true\n[plugins.\"nightshift@b\"]\n  enabled = false\n[other]\n[plugins.\"nightshift@c\"]\n",
+            "[plugins.\"nightshift@a\"]\nenabled = true\n[plugins.\"nightshift@b\"]\n  enabled = false # not now\n[other]\n[plugins.\"nightshift@c\"]\n",
         )
         .expect("written");
         assert_eq!(codex_markets(&config), vec!["a", "c"]);
