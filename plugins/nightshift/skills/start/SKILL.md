@@ -38,8 +38,8 @@ Pass the host you are actually running on (`claude`, `codex`, or `cursor`). Ever
 one verdict, and it explains itself:
 
 - **`ok <topic> <detail>`** — a resolved fact. Report it if the owner asked; otherwise continue.
-- **`warn <topic> <detail>`** — say it once in plain English, then arm anyway. The choice stays the
-  owner's.
+- **`warn <topic> <detail>`** — say it once in plain English, as an update while you go on, then arm
+  anyway: a warning never ends this Start. The choice stays the owner's.
 - **`refuse <topic> <detail>`** — do not arm. Print the `explain` and `repair` lines that follow it
   verbatim and stop.
 

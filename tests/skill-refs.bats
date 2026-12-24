@@ -249,6 +249,15 @@ documented_pages() {
   done
 }
 
+# A chat that sends a warning as its last message ends its turn there, and the shift it said it would
+# start never starts. The whole line is held, so nothing in it lets a warning stop the Start.
+@test "Start passes on a warning as it goes, and no warning ends the Start" {
+  local warning
+  warning="- **\`warn <topic> <detail>\`** — say it once in plain English, as an update while you go on, then arm anyway: a warning never ends this Start. The choice stays the owner's. - **\`refuse"
+  tr '\n' ' ' <"$SKILLS/start/SKILL.md" | tr -s ' ' | grep -qF -- "$warning" \
+    || { echo "Start's warn line does not say that a warning goes out as an update and never ends the Start"; return 1; }
+}
+
 # Schedule makes a plan's shift from the owner's chat without working it there. A start that stops
 # to offer a fresh session would leave that shift unmade.
 @test "Schedule makes a plan's shift with no offer of a fresh session" {
