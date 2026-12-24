@@ -711,6 +711,33 @@ fn a_done_shift_ends_only_once_its_ticked_items_closing_records_are_there() {
     }
 }
 
+/// A copy of the shift's folder, made while it was at work, never holds the conversation of the
+/// shift that ended; another shift of the same conversation still does.
+#[test]
+fn a_copy_of_an_ended_shift_does_not_hold_its_conversation() {
+    let started = "# Shift Log\n2026-12-24 23:24:47 (UTC+04:00) · shift started (claude)\n";
+    let later = "# Shift Log\n2026-12-25 08:00:00 (UTC+04:00) · shift started (claude)\n";
+    for (log, held) in [(started, false), (later, true)] {
+        let f = Fixture::new(&format!("gate-copy-{held}"));
+        done_shift(&f, case("both-settings-off"), &one_ticked());
+        f.file(
+            "shifts/night/runtime/shift-log.md",
+            &format!("{started}2026-12-25 03:00:00 (UTC+04:00) · item 1 done\n"),
+        );
+        let copy = "shifts/night copy";
+        f.file(&format!("{copy}/punch-list.md"), ONE_OPEN);
+        f.file(&format!("{copy}/runtime/.shift-armed"), "");
+        f.file(
+            &format!("{copy}/runtime/.shift-session"),
+            "s1\n\n\n\nclaude\n",
+        );
+        f.file(&format!("{copy}/runtime/shift-log.md"), log);
+        assert_eq!(stop_answer(&f), None, "the done shift ends");
+        assert!(ended(&f));
+        assert_eq!(stop_answer(&f).is_some(), held, "{}", shift_log(&f));
+    }
+}
+
 /// A receipt that cannot be read never holds the shift: a record that is there but cannot be read
 /// as text lets a done shift end.
 #[test]
