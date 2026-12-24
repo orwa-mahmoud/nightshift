@@ -216,7 +216,7 @@ export interface Measure {
   readonly name: string;
   readonly before: string;
   readonly after: string;
-  /** The change as a share of the earlier figure; null when either is not a number or the earlier is zero. */
+  /** The change as a share of the earlier figure; null when either is not a number, the two are in different units, or the earlier is zero. */
   readonly change: number | null;
 }
 
@@ -240,7 +240,12 @@ const AFTER = /\bafter\b/i;
 const BEFORE_OR_AFTER = /\b(?:before|after)\b/gi;
 /** Evidence that could not be produced is written `unavailable — <reason>`. */
 const UNAVAILABLE = /\bunavailable\s*[—–:-]/i;
-const NUMBER = /-?\d+(?:[.,]\d+)?/;
+/** A figure and the word or the sign after it. */
+const FIGURE = /(-?\d+(?:,\d{3})*(?:[.,]\d+)?)\s*(%|\p{L}+)?/u;
+/** A figure whose commas part its thousands; in any other a comma is the decimal one. */
+const IN_THOUSANDS = /^-?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/;
+/** The units of time, size and share a measure is written in: a figure in one says nothing against a figure in another. */
+const UNITS = new Set(["ms", "s", "sec", "min", "m", "h", "b", "kb", "mb", "gb", "kib", "mib", "gib", "%"]);
 
 const extensionOf = (path: string): string => path.slice(path.lastIndexOf(".") + 1).toLowerCase();
 
@@ -282,11 +287,25 @@ const filesOf = (blocks: readonly Block[]): EvidenceFile[] =>
 /** What two pictures share once "before" and "after" are taken out of their names. */
 const pairKey = (file: EvidenceFile): string => `${file.path} ${file.label}`.replaceAll(BEFORE_OR_AFTER, "").toLowerCase();
 
-const numberOf = (cell: string): number | null => {
-  const found = NUMBER.exec(cell)?.[0];
-  if (found === undefined) return null;
-  const value = Number(found.replace(",", "."));
-  return Number.isFinite(value) ? value : null;
+interface Figure {
+  readonly value: number;
+  /** The unit it is written in; null when it names none the app knows. */
+  readonly unit: string | null;
+}
+
+const figureOf = (cell: string): Figure | null => {
+  const [, number, word = ""] = FIGURE.exec(cell) ?? [];
+  if (number === undefined) return null;
+  const value = Number(IN_THOUSANDS.test(number) ? number.replaceAll(",", "") : number.replace(",", "."));
+  const unit = word.toLowerCase();
+  return Number.isFinite(value) ? { value, unit: UNITS.has(unit) ? unit : null } : null;
+};
+
+/** How much a figure moved, as a share of the earlier one; null when the two cannot be compared. */
+const changeOf = (from: Figure | null, to: Figure | null): number | null => {
+  if (from === null || to === null || from.value === 0) return null;
+  if (from.unit !== null && to.unit !== null && from.unit !== to.unit) return null;
+  return (to.value - from.value) / from.value;
 };
 
 const measuresOf = (block: Block): Measure[] | null => {
@@ -299,8 +318,7 @@ const measuresOf = (block: Block): Measure[] | null => {
   return block.rows.map((row) => {
     const was = plainText(row[before] ?? []);
     const is = plainText(row[after] ?? []);
-    const [from, to] = [numberOf(was), numberOf(is)];
-    return { name: plainText(row[name] ?? []), before: was, after: is, change: from === null || to === null || from === 0 ? null : (to - from) / from };
+    return { name: plainText(row[name] ?? []), before: was, after: is, change: changeOf(figureOf(was), figureOf(is)) };
   });
 };
 

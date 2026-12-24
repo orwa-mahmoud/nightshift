@@ -13,7 +13,7 @@ import { withKeys } from "@shared/ui/keys";
 import { useWho } from "@shared/who";
 import { IconMessagePlus } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type MouseEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RecordPart } from "./RecordPart";
 
@@ -109,6 +109,13 @@ const isOn = (comment: ReceiptComment, heading: string): boolean => comment.on =
 /** The comments on the section under `heading`. */
 export const commentsOn = (review: ItemReview | null, heading: string): readonly ReceiptComment[] => (review?.comments ?? []).filter((comment) => isOn(comment, heading));
 
+/** The words selected inside `part`; empty when the selection is anywhere else on the page, or reaches out of it. */
+const selectedIn = (part: Element | null): string => {
+  const selection = window.getSelection();
+  if (selection === null || part === null) return "";
+  return part.contains(selection.anchorNode) && part.contains(selection.focusNode) ? selection.toString() : "";
+};
+
 /** A comment being written on `on`: a section, or a line of it. */
 const CommentForm = ({ target, on, onClose }: Readonly<{ target: ReviewTarget; on: string; onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -153,9 +160,9 @@ const CommentForm = ({ target, on, onClose }: Readonly<{ target: ReviewTarget; o
 export const CommentedPart = ({ target, title, part, review, canWrite, warns = false, children }: Readonly<{ target: ReviewTarget; title: string; part: string; review: ItemReview | null; canWrite: boolean; warns?: boolean; children: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const [on, setOn] = useState<string | null>(null);
-  const begin = () => {
-    // A line selected in the receipt is what the comment is about; with none, the section is.
-    const picked = (window.getSelection()?.toString() ?? "").replace(/\s+/g, " ").trim().slice(0, QUOTED_MAX);
+  const begin = (event: MouseEvent<HTMLButtonElement>) => {
+    // A line selected in the section is what the comment is about; with none, the section is.
+    const picked = selectedIn(event.currentTarget.closest("[data-part]")).replace(/\s+/g, " ").trim().slice(0, QUOTED_MAX);
     setOn(picked === "" ? title : `${title} — ${picked}`);
   };
   const write = canWrite && on === null && (
