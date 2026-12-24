@@ -15,7 +15,7 @@ import type { RecordEntry } from "@shared/records/RecordReader";
 import { RecordReader, READER_SURFACES } from "@shared/records/RecordReader";
 import { FilterPopover, SearchField, ShapeTools, SortMenu } from "@shared/table/TableTools";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
-import { InPageBar, PrimaryButton } from "@shared/ui/PageActions";
+import { AddButton, InPageBar } from "@shared/ui/PageActions";
 import { StateView, type ViewState } from "@shared/ui/StateView";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -207,7 +207,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
       <InPageBar slot="primary">
         <Menu position="bottom-end" withinPortal>
           <Menu.Target>
-            <PrimaryButton label={t("add.menu")} />
+            <AddButton label={t("add.menu")} />
           </Menu.Target>
           <Menu.Dropdown>
             <Menu.Item onClick={() => { onAsk(name, { kind: "newEntry", inside: "" }); }}>{t("add.entry")}</Menu.Item>

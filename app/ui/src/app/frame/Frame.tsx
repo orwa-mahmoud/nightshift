@@ -40,11 +40,9 @@ import { Tour } from "./Tour";
 import { UpdatePill } from "./UpdatePill";
 import { classNames } from "@core/class-names";
 import { useCrowdedName } from "./use-crowded-name";
-import { useTightBar } from "./use-tight-bar";
 import classes from "./frame.module.css";
 import { PageSkeleton } from "@shared/ui/CardsSkeleton";
 import { PageBarProvider, type PageBarSlots, PageMenu, PageMenuProvider, usePageMenuRegistry } from "@shared/ui/PageActions";
-import { TightBarProvider } from "@shared/ui/tight-bar";
 
 /** A page that failed to draw, with a way to draw it again. */
 const pageFailed = (retry: () => void) => <PageFailed onRetry={retry} />;
@@ -75,8 +73,6 @@ export const Frame = () => {
   const [search, setSearch] = useState<HTMLElement | null>(null);
   const [primary, setPrimary] = useState<HTMLElement | null>(null);
   const bar: PageBarSlots = useMemo(() => ({ title, tools, sections, search, primary }), [title, tools, sections, search, primary]);
-  const [toolsRow, setToolsRow] = useState<HTMLElement | null>(null);
-  const { tight, short } = useTightBar({ row: toolsRow, sections, tools, title, primary });
   const crowded = useCrowdedName(title, primary);
   const menu = usePageMenuRegistry();
   const PageIcon = entryOf(NAV_ENTRIES, location.pathname)?.icon;
@@ -118,10 +114,10 @@ export const Frame = () => {
       <Background choice={settings.data?.settings.background ?? BACKGROUND_CHOICES.shipped} version={settings.dataUpdatedAt} />
       <div className={classes.strip} data-dock={reserved ? side : "none"}>
         <div className={classes.stripColumn} data-dock={reserved ? side : "none"}>
-          <header className={classes.bar} data-page-bar data-crowded={crowded || short || undefined}>
+          <header className={classes.bar} data-page-bar data-crowded={crowded || undefined}>
             {PageIcon !== undefined && <PageIcon size={18} stroke={1.7} className={classes.pageIcon} aria-hidden />}
             <div ref={setTitle} className={classes.barTitle} />
-            <div ref={setToolsRow} className={classes.barTools}>
+            <div className={classes.barTools}>
               {/* The sections come first, so switching to one whose list has no tools leaves them in place. */}
               <div ref={setSections} className={classNames(classes.barGroup, classes.barSections)} />
               <div ref={setTools} className={classes.barGroup} />
@@ -143,13 +139,11 @@ export const Frame = () => {
         <main className={classes.content} data-dock={reserved ? side : "none"}>
           <PageMenuProvider value={menu.registry}>
             <PageBarProvider value={bar}>
-              <TightBarProvider value={tight}>
-                <ErrorBoundary key={location.pathname} where={location.pathname} fallback={pageFailed}>
-                  <Suspense fallback={<PageSkeleton />}>
-                    <Outlet />
-                  </Suspense>
-                </ErrorBoundary>
-              </TightBarProvider>
+              <ErrorBoundary key={location.pathname} where={location.pathname} fallback={pageFailed}>
+                <Suspense fallback={<PageSkeleton />}>
+                  <Outlet />
+                </Suspense>
+              </ErrorBoundary>
             </PageBarProvider>
           </PageMenuProvider>
         </main>
