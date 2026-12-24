@@ -5,6 +5,7 @@ use super::{
     domain, now, tools, Action, Arc, BTreeMap, ChatError, Consult, CouncilError, Councils, Entry,
     Participant, Target,
 };
+use std::sync::mpsc::Receiver;
 
 impl Councils {
     /// The message one participant is sent: who it is, when it has not been told, what happened
@@ -104,7 +105,9 @@ impl Councils {
         session: &str,
         text: &str,
     ) -> (Option<String>, Option<String>) {
-        let heard = self.chat.watch(session);
+        let Some(heard) = self.free(id, participant, session) else {
+            return (None, None);
+        };
         if let Err(e) = self.chat.send(session, text) {
             eprintln!("ns ui: council {id}: {participant} could not be asked: {e:?}");
             let why = match e {
@@ -129,6 +132,20 @@ impl Councils {
             }
         };
         (reply.filter(|r| !r.trim().is_empty()), None)
+    }
+
+    /// Wait until the turns the person has with `participant` alone, in its conversation `session`,
+    /// are over, and listen for the end of the next one; `None` once nobody waits for its answer.
+    fn free(&self, id: &str, participant: &str, session: &str) -> Option<Receiver<&'static str>> {
+        loop {
+            let heard = self.chat.watch(session);
+            if !self.chat.in_turn(session) {
+                return Some(heard);
+            }
+            if heard.recv().is_err() || self.called_off(id, participant) {
+                return None;
+            }
+        }
     }
 
     /// Whether nobody waits for `participant`'s answer any more: its round was stopped, it left, or

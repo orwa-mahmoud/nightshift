@@ -113,7 +113,7 @@ impl Chat {
     }
 
     /// Whether the conversation's agent is in the middle of a turn.
-    pub(super) fn in_turn(&self, id: &str) -> bool {
+    pub(in crate::app) fn in_turn(&self, id: &str) -> bool {
         self.lock()
             .get(id)
             .is_some_and(|l| l.thread.in_turn && l.agent.is_some())

@@ -33,14 +33,20 @@ impl Chat {
         }));
     }
 
-    /// Tell whoever waits on the session how its turn ended, by outcome key.
-    pub(super) fn settle(&self, id: &str, outcome: &'static str) {
-        let watcher = self
-            .watchers
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .remove(id);
-        if let Some(w) = watcher {
+    /// Tell whoever waits on the session how `turn` ended, by outcome key; one who waits for a
+    /// later turn goes on waiting. `None` ends the wait whichever turn it is for.
+    pub(super) fn settle(&self, id: &str, turn: Option<i64>, outcome: &'static str) {
+        let watcher = {
+            let mut all = self
+                .watchers
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let due = all
+                .get(id)
+                .is_some_and(|(from, _)| turn.is_none_or(|turn| turn >= *from));
+            due.then(|| all.remove(id)).flatten()
+        };
+        if let Some((_, w)) = watcher {
             if w.send(outcome).is_err() {
                 eprintln!(
                     "ns ui: the scheduled prompt of {id} stopped listening before its turn ended"
@@ -49,14 +55,19 @@ impl Chat {
         }
     }
 
-    /// Hear once how the session's next turn ends: `done`, `failed` or `stopped`.
+    /// Hear once how the turn the session is in ends, or its next one when it is in none: `done`,
+    /// `failed` or `stopped`.
     #[must_use]
     pub fn watch(&self, id: &str) -> mpsc::Receiver<&'static str> {
         let (tx, rx) = mpsc::channel();
+        let from = self
+            .lock()
+            .get(id)
+            .map_or(0, |l| l.thread.turn + i64::from(!l.thread.in_turn));
         self.watchers
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(id.to_owned(), tx);
+            .insert(id.to_owned(), (from, tx));
         rx
     }
 
@@ -114,14 +125,10 @@ impl Chat {
         if matches!(event, Event::TurnEnd { .. }) {
             self.keep_unsettled_context(id);
         }
-        match event {
-            Event::State(State::Ended) => self.settle(id, "stopped"),
-            Event::TurnEnd { is_error, .. } => {
-                self.settle(id, if *is_error { "failed" } else { "done" });
-            }
-            _ => {}
-        }
         if let Event::State(s) = event {
+            if *s == State::Ended {
+                self.settle(id, None, "stopped");
+            }
             self.take_state(id, *s);
             return;
         }
@@ -139,11 +146,12 @@ impl Chat {
         self.keep_event(id, event, seq, turn, &at);
         // The turn is over: the person's late answers go next, then what waits in the line, unless the person has to act
         // first; those messages would be refused as this one was, so they keep waiting.
-        if matches!(event, Event::TurnEnd { .. })
-            && !self.let_held_back_go(id)
-            && !self.tell_answers(id)
-        {
-            self.send_waiting(id);
+        if let Event::TurnEnd { is_error, .. } = event {
+            if !self.let_held_back_go(id) && !self.tell_answers(id) {
+                self.send_waiting(id);
+            }
+            // Whoever hears of the end finds the turn kept, and the next one begun when one waited.
+            self.settle(id, Some(turn), if *is_error { "failed" } else { "done" });
         }
     }
 
@@ -237,7 +245,7 @@ impl Chat {
 
     pub(super) fn set_state(&self, id: &str, state: State) {
         if state == State::Ended {
-            self.settle(id, "stopped");
+            self.settle(id, None, "stopped");
         }
         let changed = {
             let mut s = self.lock();
