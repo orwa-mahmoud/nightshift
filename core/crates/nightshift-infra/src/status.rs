@@ -525,7 +525,12 @@ fn facts(
     fact(out, "open item", &open_title(punch_text));
     parked(out, site);
     staged(out, site, open);
-    for snag in entry_titles(&plain_text(site.path("snag-log")).unwrap_or_default(), 3) {
+    for snag in entry_titles(
+        &site
+            .path("snag-log")
+            .map_or_default(|log| crate::record_files::shown(&log)),
+        3,
+    ) {
         fact(out, "snag", &snag);
     }
     let map = plain_text(site.path("opportunity-map"));
