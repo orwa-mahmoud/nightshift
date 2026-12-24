@@ -719,6 +719,24 @@ fn an_earlier_layout_is_refused_with_its_migration_and_nothing_else() {
 }
 
 #[test]
+fn a_budget_that_sets_no_limit_is_told_before_the_shift_starts() {
+    let f = Fixture::new("pf-budget");
+    pf_site(&f);
+    f.file(
+        "shifts/night/punch-list.md",
+        "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Budget: 2 hours\n- [ ] **2. Two.** <!-- id: bb22 -->\n  - Budget: hard 2h\n- [x] **3. Three.** <!-- id: cc33 -->\n  - Budget: 2 hours\n",
+    );
+    let (out, err, code) = native(&f, "start-preflight", &["--host", "claude"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let told: Vec<&str> = out.lines().filter(|l| l.contains(" budget ")).collect();
+    assert_eq!(told.len(), 1, "{out}");
+    assert!(
+        told[0].starts_with("warn budget 1. One. sets no limit: \"2 hours\""),
+        "{told:?}"
+    );
+}
+
+#[test]
 fn changes_waiting_on_the_current_layout_are_named_and_the_shift_starts() {
     let f = Fixture::new("pf-filed-list");
     pf_site(&f);

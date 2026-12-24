@@ -1,6 +1,8 @@
 //! An item's budget: `soft 45m / 2M tokens, hard 1h 30m`, a soft and a hard limit, each in working
 //! time, tokens, or both.
 
+use crate::punch::{self, ItemState};
+
 /// One limit: seconds of working time and tokens, either unset.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Limit {
@@ -98,6 +100,21 @@ pub fn parse(text: &str) -> Result<Budget, BudgetError> {
         read_limit(limit, rest)?;
     }
     Ok(budget)
+}
+
+/// The open items of a punch list whose own `Budget:` line does not read, each with what it says.
+/// Such an item works with no limit.
+#[must_use]
+pub fn unread(punch_list: &str) -> Vec<(String, String)> {
+    punch::items(punch_list)
+        .into_iter()
+        .filter(|item| item.state == ItemState::Open)
+        .map(|item| {
+            let said = punch::item_budget(punch_list, &item.label);
+            (item.label, said)
+        })
+        .filter(|(_, said)| parse(said) == Err(BudgetError::Invalid))
+        .collect()
 }
 
 /// A clause's level, `0` soft and `1` hard, and the text after its name.

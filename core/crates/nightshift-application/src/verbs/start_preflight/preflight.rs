@@ -81,6 +81,11 @@ impl Main<'_> {
         } else {
             v.ok(&format!("punch-list open={open} ticked={ticked}"));
         }
+        for (item, said) in nightshift_domain::budget::unread(text.as_deref().unwrap_or_default()) {
+            v.warn(&format!(
+                "budget {item} sets no limit: \"{said}\" does not read as a budget - write it as `Budget: soft 30m / 1M tokens, hard 1h 30m`"
+            ));
+        }
         let orders = self.count("work-orders", nightshift_domain::punch::open_boxes_anywhere);
         let drafts = nightshift_infra::drafts::waiting(&self.site).drafts;
         let plans = nightshift_infra::plans::waiting(&self.site).len();
