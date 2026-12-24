@@ -1,12 +1,13 @@
 //! The items an item comes after, as a line under it says: `After item 8.`, `After items 1 and
-//! 3.`, `After items 2 to 4.` or `After items 1, 2 and 5.`, in any case.
+//! 3.`, `After items 2 to 4.`, `After items 2-4.` or `After items 1, 2 and 5.`, in any case and
+//! with or without a comma before the `and`.
 
 use std::sync::LazyLock;
 
 use regex::Regex;
 
 static AFTER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)after items? [0-9]+(( to | and |, )[0-9]+)*").expect("compiles")
+    Regex::new(r"(?i)after items? [0-9]+((, and | and |, | to |-|–)[0-9]+)*").expect("compiles")
 });
 
 /// The numbers a phrase such as `after items 1 to 3 and 5` names, in the order written, a range
@@ -14,6 +15,7 @@ static AFTER: LazyLock<Regex> = LazyLock::new(|| {
 fn numbers(phrase: &str) -> Vec<u64> {
     let mut out: Vec<u64> = Vec::new();
     let (mut range, mut prev) = (false, None::<u64>);
+    let phrase = phrase.replace(['-', '–'], " to ");
     for word in phrase.split([' ', ',']).filter(|w| !w.is_empty()) {
         if let Ok(n) = word.parse::<u64>() {
             match (range, prev) {
@@ -123,7 +125,7 @@ pub fn all_wait(open: &[Open]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{all_wait, in_body, Open};
+    use super::{all_wait, in_body, renamed, Open};
 
     #[test]
     fn only_items_behind_an_agent_at_work_wait() {
@@ -158,5 +160,17 @@ mod tests {
             [2, 3, 4]
         );
         assert_eq!(in_body(&["  - Worker: cursor"]), [] as [u64; 0]);
+    }
+
+    #[test]
+    fn an_item_waits_for_every_item_its_line_names() {
+        assert_eq!(in_body(&["  - After items 1, 2, and 5."]), [1, 2, 5]);
+        assert_eq!(in_body(&["  - After items 2-4."]), [2, 3, 4]);
+        assert_eq!(in_body(&["  - After items 1, 3–5 and 7."]), [1, 3, 4, 5, 7]);
+        let moved = |n| Some(if n == 5 { 4 } else { n });
+        assert_eq!(
+            renamed("  - After items 1, 2, and 5.", &moved).as_deref(),
+            Some("  - After items 1, 2 and 4.")
+        );
     }
 }
