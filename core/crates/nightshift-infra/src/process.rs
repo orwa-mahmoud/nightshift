@@ -800,13 +800,39 @@ mod sys {
 
     /// What `ps <args> -p <pid>` prints, trailing line breaks removed, when it succeeds.
     fn ps(pid: &str, args: &[&str]) -> Option<String> {
-        let mut cmd = Command::new("ps");
+        let mut cmd = ps_naming();
         cmd.args(args).args(["-p", pid]);
         let out = quiet(cmd)?;
         out.status.success().then(|| {
             String::from_utf8_lossy(&out.stdout)
                 .trim_end_matches('\n')
                 .to_owned()
+        })
+    }
+
+    /// The locale in which `ps` and `lsof` write a name in its own letters. In one that has none, as
+    /// when a scheduler starts Nightshift without any, they write their codes instead.
+    const LETTERS: &str = if cfg!(target_os = "macos") {
+        "en_US.UTF-8"
+    } else {
+        "C.UTF-8"
+    };
+
+    /// `ps`, to be asked for the names of programs and folders.
+    fn ps_naming() -> Command {
+        let mut cmd = Command::new("ps");
+        cmd.env("LC_ALL", LETTERS);
+        cmd
+    }
+
+    /// What `lsof <args>` prints. A start by the system's scheduler may have no `/usr/sbin` on its
+    /// path.
+    fn lsof(args: &[&str]) -> Option<String> {
+        ["lsof", "/usr/sbin/lsof"].into_iter().find_map(|program| {
+            let mut cmd = Command::new(program);
+            cmd.args(args).env("LC_ALL", LETTERS);
+            let out = quiet(cmd).filter(|o| !o.stdout.is_empty())?;
+            Some(String::from_utf8_lossy(&out.stdout).into_owned())
         })
     }
 
@@ -965,10 +991,7 @@ mod sys {
         if let Ok(p) = std::fs::read_link(format!("/proc/{pid}/cwd")) {
             return Some(p.display().to_string());
         }
-        let mut cmd = Command::new("lsof");
-        cmd.args(["-a", "-p", pid, "-d", "cwd", "-Fn"]);
-        let out = quiet(cmd)?;
-        String::from_utf8_lossy(&out.stdout)
+        lsof(&["-a", "-p", pid, "-d", "cwd", "-Fn"])?
             .lines()
             .find_map(|l| l.strip_prefix('n').map(str::to_owned))
     }
@@ -1004,17 +1027,11 @@ mod sys {
         if std::fs::symlink_metadata("/proc/self/cwd").is_ok() {
             return Ok(inside_proc(folder));
         }
-        // A start by the system's scheduler may have no `/usr/sbin` on its path.
-        let said = ["lsof", "/usr/sbin/lsof"].into_iter().find_map(|program| {
-            let mut cmd = Command::new(program);
-            cmd.args(["-n", "-P", "-w", "-Fpcn"])
-                .env("LC_ALL", "en_US.UTF-8");
-            quiet(cmd).filter(|o| !o.stdout.is_empty())
-        });
-        let said = said.ok_or("lsof did not say what processes have open")?;
+        let said = lsof(&["-n", "-P", "-w", "-Fpcn"])
+            .ok_or("lsof did not say what processes have open")?;
         let (mut pid, mut name) = (0, String::new());
         let mut out = Vec::new();
-        for line in String::from_utf8_lossy(&said.stdout).lines() {
+        for line in said.lines() {
             match line.split_at_checked(1) {
                 Some(("p", id)) => pid = id.parse().unwrap_or(0),
                 Some(("c", command)) => command.clone_into(&mut name),
@@ -1072,7 +1089,7 @@ mod sys {
     }
 
     pub fn table() -> Option<Vec<Row>> {
-        let mut cmd = Command::new("ps");
+        let mut cmd = ps_naming();
         cmd.args([
             "-ax", "-o", "pid=", "-o", "ppid=", "-o", "time=", "-o", "rss=", "-o", "etime=", "-o",
             "comm=",
@@ -1102,7 +1119,7 @@ mod sys {
     }
 
     pub fn commands() -> Option<Vec<(u32, String)>> {
-        let mut cmd = Command::new("ps");
+        let mut cmd = ps_naming();
         cmd.args(["-axww", "-o", "pid=", "-o", "command="]);
         let Some(out) = quiet(cmd).filter(|out| out.status.success()) else {
             let told = |pid: u32| Some((pid, proc_files::command_line(&pid.to_string())?));
