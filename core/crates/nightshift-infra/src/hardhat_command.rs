@@ -4,7 +4,7 @@
 
 use std::fs;
 
-use nightshift_domain::hardhat_text as text;
+use nightshift_domain::{hardhat_data, hardhat_text as text};
 
 use crate::elevation;
 use crate::site::Site;
@@ -189,7 +189,12 @@ pub fn command_reason(site: &Site, k: &Knobs, scrubbed: &str, cwd: &str) -> Opti
     if let Some(r) = crate::hardhat_git::reason(site, k, scrubbed, cwd) {
         return Some(r);
     }
-    if !k.forbidden.is_empty() && ere_match(&k.forbidden, &text::forbidden_subject(scrubbed), false)
+    if !k.forbidden.is_empty()
+        && ere_match(
+            &k.forbidden,
+            &hardhat_data::forbidden_subject(scrubbed),
+            false,
+        )
     {
         return Some(format!("BLOCKED: the command matches the owner's forbidden list for this shift. Find another way, or park the task with a note in {} and keep working. Do not retry a rephrased form.", site.name("parking-lot")));
     }

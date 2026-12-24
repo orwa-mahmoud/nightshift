@@ -6,8 +6,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::git_calls::git_calls;
-use crate::hardhat_heredoc::reduce_data_heredocs;
+use crate::hardhat_data::without_data;
 use crate::layout::{
     AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER, SHIFTS_FOLDER, STATE_FOLDER,
     WORKTREES_FOLDER,
@@ -726,86 +725,6 @@ fn git_allowed(rest: &str, padded: &str, mode: &str) -> bool {
     }
 }
 
-/// One line with the literal arguments of a command that prints or searches dropped:
-/// substitutions and redirections stay, and a later command after a separator is itself again.
-fn mask_data_line(line: &str) -> String {
-    let Some(tokens) = split_tokens(line).filter(|t| !t.is_empty()) else {
-        return line.to_owned();
-    };
-    let mut mask = DataMask::default();
-    for tok in tokens {
-        mask.push(tok);
-    }
-    mask.out.join(" ")
-}
-
-/// The words a masked line keeps, and where the scan stands.
-#[derive(Default)]
-struct DataMask {
-    out: Vec<String>,
-    /// The words that follow are a printing or searching command's literal arguments.
-    data: bool,
-    /// The word that follows is a redirection's target.
-    redir: bool,
-}
-
-impl DataMask {
-    /// Keeps or drops one word.
-    fn push(&mut self, tok: String) {
-        if matches!(tok.as_str(), "|" | "||" | ";" | "&&" | "&") {
-            self.data = false;
-            self.redir = false;
-        } else if self.redir {
-            self.redir = false;
-        } else if matches!(tok.as_str(), ">" | ">>" | "<" | "<<" | "<<-") {
-            self.redir = true;
-        } else if self.data {
-            if tok.contains("$(") || tok.contains('`') {
-                self.out.push(tok);
-            }
-            return;
-        } else if !tok.contains('=') {
-            let base = tok.rsplit('/').next().unwrap_or("");
-            self.data = matches!(base, "echo" | "printf" | "grep" | "rg" | "egrep" | "fgrep");
-        }
-        self.out.push(tok);
-    }
-}
-
-fn mask_data_words(input: &str) -> String {
-    let mut lines: Vec<&str> = input.split('\n').collect();
-    if input.ends_with('\n') {
-        lines.pop();
-    }
-    let mut s = lines
-        .iter()
-        .map(|l| mask_data_line(l))
-        .collect::<Vec<_>>()
-        .join("\n");
-    if input.ends_with('\n') {
-        s.push('\n');
-    }
-    s
-}
-
-/// The text the owner's forbidden commands are looked for in: the command without the words it only
-/// prints or searches for, then each call of `git` with the options before its verb left out, so
-/// `git push` finds `git -C web push`.
-#[must_use]
-pub fn forbidden_subject(cmd: &str) -> String {
-    let mut text = without_data(cmd);
-    for call in git_calls(cmd) {
-        text.extend(["\ngit ", &call.verb, " ", &call.args.join(" ")]);
-    }
-    text
-}
-
-/// The command without data: the bodies of data heredocs, and what a command prints or searches
-/// for.
-fn without_data(cmd: &str) -> String {
-    mask_data_words(&reduce_data_heredocs(cmd))
-}
-
 /// The text the elevation patterns see: data bodies and data arguments removed, project installs
 /// (`uv pip`, a venv's pip) renamed so a global-install pattern cannot claim them.
 #[must_use]
@@ -892,27 +811,6 @@ mod tests {
         ] {
             let left = elevation_prepare(cmd).contains("pip install");
             assert_eq!(left, global, "{cmd}");
-        }
-    }
-
-    #[test]
-    fn a_forbidden_command_is_found_where_it_runs_and_not_where_it_is_named() {
-        let finds = |cmd: &str| forbidden_subject(cmd).contains("git push");
-        for runs in [
-            "git push",
-            "git -C '/w/my app' push origin x",
-            "cd web && git -c a=b push",
-            "bash -c 'git push'",
-        ] {
-            assert!(finds(runs), "{runs}");
-        }
-        for names in [
-            "grep -rn 'git push' docs | head",
-            "echo 'never git push' >> notes.md",
-            "cat >> notes.md <<EOF\nnever git push\nEOF",
-            "git -C web add src/push.rs",
-        ] {
-            assert!(!finds(names), "{names}");
         }
     }
 

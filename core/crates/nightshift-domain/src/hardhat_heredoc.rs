@@ -57,23 +57,23 @@ fn closes(line: &str, delim: &str) -> bool {
 }
 
 /// Whether the heredoc this line opens is data: written to a file by `cat` or `tee`, or a message
-/// `git` reads, by the last command of the line, with nothing that runs its input. A variable in the
+/// `git` reads, by its command on the line, with nothing that runs its input. A variable in the
 /// file's path runs nothing.
 #[must_use]
 pub fn is_data_write(line: &str) -> bool {
     if line.matches("<<").count() > 1 {
         return false;
     }
-    let mut last = line;
-    for sep in ["&&", "||", ";"] {
-        if let Some((_, after)) = last.rsplit_once(sep) {
-            last = after;
-        }
-    }
-    if !last.contains("<<") || last.contains(['|', ';', '&', '`', '(']) {
+    // The command it is given to: another may follow on the line.
+    let command = ["&&", "||", ";"].iter().fold(line, |text, separator| {
+        text.split(separator)
+            .find(|command| command.contains("<<"))
+            .unwrap_or("")
+    });
+    if !command.contains("<<") || command.contains(['|', ';', '&', '`', '(']) {
         return false;
     }
-    let word = last
+    let word = command
         .trim_start_matches([' ', '\t'])
         .split([' ', '\t'])
         .next()

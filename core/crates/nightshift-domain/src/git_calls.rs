@@ -7,7 +7,7 @@ use crate::hardhat_heredoc::reduce_data_heredocs;
 use crate::replaced::{commands, program_name, started};
 
 /// The options of `git` itself whose value is the next word.
-const GLOBAL_VALUES: [&str; 5] = ["-C", "-c", "--git-dir", "--work-tree", "--namespace"];
+pub(crate) const GLOBAL_VALUES: [&str; 5] = ["-C", "-c", "--git-dir", "--work-tree", "--namespace"];
 
 /// One call of `git`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
