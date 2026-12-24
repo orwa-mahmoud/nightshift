@@ -52,14 +52,20 @@ fn after_worker(workspace: &str, run: &str, rc: i32, nonce: &str) {
     if rc == 0 && !ended {
         crate::watchman::worker_ended(&site, nonce);
     }
-    // A worker told to stop was told why; one that failed says it in its own last words.
-    if rc != 0 && !site.path("stop").is_some_and(|s| s.exists()) {
-        let words = site
-            .path("worker-output")
-            .map_or_default(|log| agents::last_words_from(&log, worker::output_from(&site)));
-        let (why, said) = agents::leaving(rc, &words);
-        agents::left(&site, why, said);
+    say_why(&site, rc);
+}
+
+/// Says in the shift log why a worker that failed left its item. One told to stop was told why; one
+/// that failed says it in its own last words.
+fn say_why(site: &Site, rc: i32) {
+    if rc == 0 || site.path("stop").is_some_and(|s| s.exists()) {
+        return;
     }
+    let words = site
+        .path("worker-output")
+        .map_or_default(|log| agents::last_words_from(&log, worker::output_from(site)));
+    let (why, said) = agents::leaving(rc, &words);
+    agents::left(site, why, said);
 }
 
 /// `ns worker-done <result> <status> [<workspace> <shift> [<lease nonce>]]`.
@@ -102,6 +108,7 @@ pub fn run_custom(args: &[String]) -> u8 {
                 ..Custom::default()
             };
             custom_done(&site, parent, &custom, Path::new(log), rc);
+            say_why(&site, rc);
         }
         Err(e) => eprintln!(
             "custom-done: the site at {} did not open: {e}",

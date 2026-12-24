@@ -45,6 +45,24 @@ function Get-NSPlatform {
     return "$os-$cpu"
 }
 
+# The npm package that brings the core this copy runs. It carries the plugin's own version, so a copy
+# that is not the newest names the release it came with; `latest` when no manifest states a version.
+function Get-NSCorePackage {
+    foreach ($folder in Get-ChildItem -LiteralPath $pluginRoot -Directory -Force -Filter '.*-plugin') {
+        $manifest = Join-Path $folder.FullName 'plugin.json'
+        if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) { continue }
+        foreach ($line in Get-Content -LiteralPath $manifest) {
+            if ($line -cmatch '"version"\s*:\s*"([^"]+)"') { return "nightshift-agents@$($Matches[1])" }
+        }
+    }
+    return 'nightshift-agents@latest'
+}
+
+# What a person does about a core that is not installed.
+function Get-NSCoreRepair {
+    return "install it in a terminal with npx $(Get-NSCorePackage), or as the Install section of $(Join-Path $pluginRoot 'README.md') says"
+}
+
 # The per-user folder Nightshift keeps what it installs in: %LOCALAPPDATA%\nightshift on Windows,
 # otherwise $XDG_DATA_HOME/nightshift, else ~/.local/share/nightshift. $null when none is set.
 function Get-NSData {

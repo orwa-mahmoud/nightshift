@@ -28,6 +28,15 @@ pub fn shifts_at_work(site: &Site) -> Vec<(Site, String)> {
         .collect()
 }
 
+/// That `who` works on `shift`, with what lets the records move.
+#[must_use]
+pub fn stop_first(shift: &Site, who: &str) -> String {
+    format!(
+        "{who}. Stop it with {}, and run this again once nothing works on it",
+        fence::shift_command(shift, "stop-shift")
+    )
+}
+
 /// What uses the records of `site` besides its shifts, said with what lets it stop; `None` when
 /// nothing does.
 #[must_use]
@@ -66,10 +75,7 @@ pub(super) fn at_work(site: &Site) -> Option<Said> {
                 shift = name
             )
         };
-        said.with_text(format!(
-            "{who}. Stop it with {}, and run this again once nothing works on it",
-            fence::shift_command(shift, "stop-shift")
-        ))
+        said.with_text(stop_first(shift, who))
     });
     on_a_shift.or_else(|| besides(site))
 }

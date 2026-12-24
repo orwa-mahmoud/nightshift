@@ -71,7 +71,10 @@ fn process_in(site: &Site, dirs: &[PathBuf]) -> Option<String> {
         let lines: Vec<&str> = lease.lines().collect();
         if let [_, _, _, _, pid, start] = lines.as_slice() {
             if !pid.is_empty() && process::recorded(pid, start) == process::Alive::Yes {
-                return Some(whose("process", pid));
+                let who = whose("process", pid);
+                return Some(format!(
+                    "{who} (a conversation holds its shift until its turn ends)"
+                ));
             }
             if process::hidden(pid, start) {
                 return Some(format!(

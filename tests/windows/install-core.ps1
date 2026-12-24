@@ -63,7 +63,8 @@ try {
     # The launcher writes the line to its process's own output, so another process has to run it.
     $shell = (Get-Process -Id $PID).Path
     $notice = & $shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $ns hook claude core-check | Out-String
-    Assert-That (($notice | ConvertFrom-Json).systemMessage -like '*npx nightshift-agents@latest*') 'a session that starts with no core says what to install'
+    $pluginVersion = (Get-Content -Raw -LiteralPath (Join-Path (Join-Path $pluginRoot '.claude-plugin') 'plugin.json') | ConvertFrom-Json).version
+    Assert-That (($notice | ConvertFrom-Json).systemMessage -like "*npx nightshift-agents@$pluginVersion*") 'a session that starts with no core says what to install'
 
     & $ns version 2>$null
     Assert-That ($LASTEXITCODE -eq 1) 'a verb with no core stops'

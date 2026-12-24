@@ -31,7 +31,7 @@ or [archive finished shifts](archive.md#archive-and-continue). The commands belo
 You can also write items in the punch list by hand, one checkbox per task;
 [the example punch list](../examples/overnight-webapp.md) shows the anatomy with filled items. You
 review the local commits or artifact receipts yourself: push only in repository mode, or forbid
-pushing outright with `NIGHTSHIFT_FORBIDDEN_COMMANDS` set to `git .*push` ([tool rules](knobs.md#tool-rules)).
+pushing outright with `NIGHTSHIFT_FORBIDDEN_COMMANDS` set to `git push` ([tool rules](knobs.md#tool-rules)).
 
 ## Start
 

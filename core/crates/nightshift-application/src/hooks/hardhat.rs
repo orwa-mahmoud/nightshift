@@ -6,6 +6,7 @@
 use std::path::Path;
 
 use nightshift_domain::hardhat_heredoc::scrub;
+use nightshift_domain::hardhat_powershell::as_shell;
 use nightshift_domain::owner_request::{self, Shell};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::hardhat::Guard;
@@ -39,6 +40,16 @@ struct Call<'a> {
     raw: &'a str,
     session: &'a str,
     scrubbed: String,
+}
+
+/// The command of a shell tool as the guard reads it. A tool that names `PowerShell` runs nothing
+/// else.
+fn read_as_shell(tool: &str, cmd: &str) -> String {
+    if tool == "PowerShell" {
+        scrub(&as_shell(cmd))
+    } else {
+        scrub(cmd)
+    }
 }
 
 pub(super) fn shell_tool(host: &str, tool: &str) -> bool {
@@ -389,7 +400,7 @@ fn decide(hook: &Hook) -> Answer {
         cmd: &input.command,
         raw: &input.raw,
         session: &input.session_id,
-        scrubbed: scrub(&input.command),
+        scrubbed: read_as_shell(&input.tool, &input.command),
     };
     let stands_down = hook.adapter.stands_down(&site, &input.transcript);
     if !stands_down {
@@ -525,7 +536,7 @@ fn owner_command(c: &Call<'_>, site: &Site, workspace: &Path) -> Option<Answer> 
             Ok(Err(missing)) => {
                 return Some(Answer::Deny(format!(
                     "BLOCKED: {}. Until it is theirs, park the need in {} and keep working.",
-                    proof::refusal(&missing, &call),
+                    proof::refusal(&missing, &call, &asked.change),
                     site.name("parking-lot")
                 )))
             }
@@ -669,7 +680,7 @@ fn rules(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Answer {
     if shell_tool(hook.host, c.tool) {
         let knobs = Knobs::read(site);
         if let Some(reason) =
-            hardhat_command::command_reason(site, &knobs, c.cmd, &c.scrubbed, &hook.input.cwd)
+            hardhat_command::command_reason(site, &knobs, &c.scrubbed, c.cmd, &hook.input.cwd)
         {
             return Answer::Deny(reason);
         }

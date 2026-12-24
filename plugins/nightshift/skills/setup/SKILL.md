@@ -24,8 +24,8 @@ the workspace and `$NS`, its `.nightshift/` folder. `$SHIFT` below is the folder
 Windows: `$env:NIGHTSHIFT_SHIFT`), and `ns path <key>` prints where a file is (`ns path --list` names
 every key). The working directory persists between calls, so never use a bare relative path.
 
-When the core this copy runs is not installed, `ns` says so and names the plugin's README: relay its
-lines to the user and stop; the user installs the core as the README says, then runs setup again.
+When the core this copy runs is not installed, `ns` says so and names the command that installs it: relay
+its lines to the user and stop; the user installs the core, then runs setup again.
 
 The records go into `.nightshift/` in the project unless the owner chose otherwise. When they name another
 folder, or another workspace whose records to use, or when a command says the project's storage location or
@@ -124,8 +124,8 @@ repository, or to take in shared rules, plans or catalogs a pull changed, read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/setup/sharing.md`. Show the preview first, and apply only on the
 owner's yes.
 
-Without sharing (the shipped default) the records stay the owner's alone: `ns scaffold` keeps a folder it
-makes out of Git in this clone, and prints `hidden`. Only when it prints `warn` instead, append the line it
+Without sharing (the shipped default) the records stay the owner's alone: the command that makes the
+folder, `ns work-target` or `ns scaffold`, keeps it out of Git in this clone, and prints `hidden`. Only when it prints `warn` instead, append the line it
 names to the repository's `.gitignore`, once.
 
 Copy `$NIGHTSHIFT_PLUGIN_ROOT/config/nightshift-rules-template.json` to

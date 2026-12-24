@@ -1,1 +1,1 @@
-Nightshift is off in this session: this version of the plugin needs a core that is not installed yet. The guards, the clock-out gate and the pulse do not run until you install it in a terminal: npx nightshift-agents@latest
+Nightshift is off in this session: this version of the plugin needs a core that is not installed yet. The guards, the clock-out gate and the pulse do not run until you install it in a terminal: npx nightshift-agents@VERSION

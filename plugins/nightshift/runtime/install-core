@@ -78,9 +78,9 @@ if verified "$target"; then
   exit 0
 fi
 missing="core $version for $platform is not installed at $target"
-readme="install it as the Install section of $ns_root/README.md says"
-[ -z "$check" ] || fail "$missing" "$readme"
-[ -n "$from" ] || fail "$missing" "$readme"
+repair="$(ns_core_repair)"
+[ -z "$check" ] || fail "$missing" "$repair"
+[ -n "$from" ] || fail "$missing" "$repair"
 command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 || command -v openssl >/dev/null 2>&1 ||
   fail "none of sha256sum, shasum or openssl is installed, so the core cannot be verified; nothing was installed"
 

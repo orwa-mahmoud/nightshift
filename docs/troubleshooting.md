@@ -363,15 +363,15 @@ installed`, or `install-core:` followed by a reason.
 **Check:** `"<plugin folder>/runtime/ns" install-core --check` (native Windows:
 `ns.ps1 install-core --check`) names the version, the platform and where the core belongs.
 
-**Repair:** run `ns install-core` without `--check`. Each refusal names its own repair:
+**Repair:** run the `npx nightshift-agents@<version>` command the message names. With no Node.js or
+no network, download the asset with a browser and run `ns install-core --from <file>`, as
+[The core](install.md#the-core) says. Each refusal names its own repair:
 
-- `could not download`: the network or a proxy blocked the release. Download the named asset with a
-  browser and run `ns install-core --from <file>`.
 - `does not match the SHA-256 pinned`: the file is not the release's. Download it again; nothing
   was installed or run.
 - `refused to run the core`: the per-user folder does not allow programs (a `noexec` mount or an
   application-control policy). Point `XDG_DATA_HOME` (`LOCALAPPDATA` on Windows) at a folder that
-  does, and run `ns install-core` again.
+  does, and run the same command again.
 - `publishes no core for`: no core is built for this operating system and processor. Build one in a
   checkout with `cargo build --release --manifest-path core/Cargo.toml`.
 

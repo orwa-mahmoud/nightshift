@@ -322,3 +322,154 @@ fn commit_guards_read_the_commit_git_would_make() {
         &bash("s1", "git add vendor/lib.txt"),
     );
 }
+
+/// What the guard answers to `command` in the shift's conversation; empty when it lets it run.
+fn answer(f: &Fixture, command: &str) -> String {
+    said(f, &bash("s1", command))
+}
+
+fn said(f: &Fixture, payload: &str) -> String {
+    let env = claude;
+    let call = HookCall {
+        host: "claude",
+        hook: "hardhat",
+        payload,
+        env: &env,
+    };
+    native_hook(f, &call).0
+}
+
+#[test]
+fn a_powershell_command_is_held_to_the_same_rules() {
+    let f = Fixture::new("hh powershell");
+    armed(&f);
+    f.file(
+        "rules.json",
+        r#"{"forbiddenCommands":"git push","protectedDirs":"vendor"}"#,
+    );
+    let init = Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(&f.project)
+        .output();
+    assert!(init.expect("git runs").status.success());
+    for folder in ["vendor", "src"] {
+        std::fs::create_dir_all(f.project.join(folder)).expect("folder");
+        std::fs::write(f.project.join(folder).join("a.txt"), "x").expect("file");
+    }
+    let run = |command: &str| {
+        said(
+            &f,
+            &bash("s1", command).replace("\"Bash\"", "\"PowerShell\""),
+        )
+    };
+    for passes in [
+        r"git add src\a.txt; git commit -m 'plant roses'",
+        "Write-Host 'git push comes last'",
+        "@'\nthen git push\n'@ | Set-Content docs\\deploy.md",
+        "git commit -m @'\nfix: roses\n\nno git push\n'@",
+        "Remove-Item -Recurse -Force .\\build",
+        r"Get-Content .nightshift\punch-list.md",
+    ] {
+        assert_eq!(run(passes), "", "{passes}");
+    }
+    for refused in [
+        "Write-Host hi; git push",
+        r"git add vendor\a.txt",
+        r"Remove-Item -Recurse .nightshift",
+        r"ri -Recurse -Force .\.nightshift",
+        r#"remove-item -LiteralPath ".nightshift\shifts\night\runtime\.shift-armed""#,
+        r"'{}' | Set-Content .nightshift\rules.json",
+    ] {
+        assert!(run(refused).contains("BLOCKED"), "{refused}");
+    }
+}
+
+#[test]
+fn a_git_clean_leaves_the_records_there() {
+    let f = Fixture::new("hh git clean");
+    armed(&f);
+    let git = |at: &std::path::Path, a: &[&str]| {
+        let ran = Command::new("git").args(a).current_dir(at).output();
+        assert!(ran.expect("git runs").status.success(), "git {a:?}");
+    };
+    std::fs::write(f.project.join(".gitignore"), "/.nightshift/\nbuild/\n").expect("file");
+    let checkout = f.project.join(".nightshift/worktrees/one");
+    for folder in [&f.project.join("build"), &f.project.join("src"), &checkout] {
+        std::fs::create_dir_all(folder).expect("folder");
+        std::fs::write(folder.join("made.txt"), "x").expect("file");
+    }
+    git(&f.project, &["init", "-q"]);
+    git(&checkout, &["init", "-q"]);
+    for passes in [
+        "git clean -fd",
+        "git clean -ndx",
+        "git clean -fdx -- build",
+        "git clean -fdxq -e .nightshift",
+        "cd src && git clean -fdx",
+        "cd .nightshift/worktrees/one && git clean -fdx",
+        "git stash -u",
+        "git stash pop",
+    ] {
+        assert_eq!(answer(&f, passes), "", "{passes}");
+    }
+    for refused in [
+        "git clean -fdx",
+        "git clean -ffdxq && npm install",
+        "git clean -fXd",
+        "git -C src clean -fdx ..",
+        "git stash --all",
+        "git stash push -a -m wip",
+    ] {
+        let said = answer(&f, refused);
+        assert!(
+            said.contains("where the project keeps the records"),
+            "{refused}: {said}"
+        );
+    }
+}
+
+#[test]
+fn a_git_write_is_judged_by_all_that_its_command_stages() {
+    let f = Fixture::new("hh git writes");
+    armed(&f);
+    f.file("rules.json", r#"{"forbiddenCommands":"git push","neverCommitPatterns":"SECRET_TOKEN","protectedDirs":"vendor"}"#);
+    let git = |a: &[&str]| {
+        let ran = Command::new("git").args(a).current_dir(&f.project).output();
+        assert!(ran.expect("git runs").status.success(), "git {a:?}");
+    };
+    git(&["init", "-q"]);
+    for (path, text) in [
+        ("vendor/lib.txt", "x\n"),
+        ("src/key.txt", "SECRET_TOKEN=1\n"),
+        ("src/my notes.md", "roses\n"),
+    ] {
+        let path = f.project.join(path);
+        std::fs::create_dir_all(path.parent().expect("a folder")).expect("folder");
+        std::fs::write(path, text).expect("file");
+    }
+    let at = f.project.display();
+    for passes in [
+        "git add 'src/my notes.md' && git commit -m 'plant roses' 2>&1 | tail -3".to_owned(),
+        "cd src && git add 'my notes.md' && git commit -qm roses; git log -1".into(),
+        format!("git -C \"{at}\" add \"src/my notes.md\""),
+        "git commit -m \"$(cat <<'EOF'\nfix: say \"no git push\"\n\nBy: A <a@b>\nEOF\n)\"".into(),
+        "git add src/key.txt; git reset -q src/key.txt; git commit -m x".into(),
+    ] {
+        assert_eq!(answer(&f, &passes), "", "{passes}");
+    }
+    for (refused, why) in [
+        ("git add vendor/lib.txt && git commit -m x", "'vendor'"),
+        ("git add -A && git commit -m x", "'vendor'"),
+        ("cd vendor && git add lib.txt", "'vendor'"),
+        ("git add src && git commit -m x", "never-commit"),
+        ("git commit -m x src/key.txt", "never-commit"),
+        (
+            "echo x > new.md && git add new.md && git commit -m x",
+            "new.md, which is not there yet",
+        ),
+        ("git commit --amend --no-edit", "--amend"),
+    ] {
+        let said = answer(&f, refused);
+        assert!(said.contains(why), "{refused}: {said}");
+    }
+}

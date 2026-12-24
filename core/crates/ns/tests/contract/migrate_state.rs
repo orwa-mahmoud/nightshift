@@ -170,3 +170,27 @@ fn migrate_state_refuses_as_the_shell_refuses() {
         &same,
     );
 }
+
+#[test]
+fn a_stopped_shift_moves_with_its_deadline_and_one_at_work_does_not() {
+    let f = Fixture::new("ms-stopped");
+    f.file("state-version", "3\n");
+    f.file(
+        "runs/night/punch-list.md",
+        "# Punch List — night\n\n## Items\n\n- [ ] **1. One.**\n",
+    );
+    f.file("runs/night/run/.shift-armed", "");
+    f.file("runs/night/run/deadline", "4102444800\n");
+    let site = nightshift_infra::site::Site::open(&f.project, None).expect("the site opens");
+    let refused = || {
+        nightshift_infra::migrate::plan(&site)
+            .expect("a plan")
+            .records
+            .iter()
+            .any(|r| matches!(r, nightshift_domain::migrate::Record::Refuse(_)))
+    };
+    assert!(refused(), "the shift is started");
+    let order = site.path("stop").expect("a stop-work order has a place");
+    std::fs::write(order, "stopped by owner\n").expect("written");
+    assert!(!refused(), "a stopped shift goes on from its new place");
+}

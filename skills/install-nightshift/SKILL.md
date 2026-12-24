@@ -33,7 +33,7 @@ and tells the cases apart:
 | --- | --- | --- |
 | `installed` | The full plugin, with hooks and runtime. | Nothing, or update an older version. |
 | `skills-only` | Skills without hooks or runtime, as a directory edition installs. | Install the full plugin, then turn the skills-only copy off so one Nightshift is enabled. |
-| `unusable` | A copy whose runtime cannot run. | Run that copy's `runtime/install-core`, or update the plugin. |
+| `unusable` | A copy whose runtime cannot run. | Run the `npx nightshift-agents@…` command its line names, or update the plugin. |
 | `absent` | The host's own record holds no Nightshift. | Install it. |
 | `unknown` | The host keeps no record that can be read. | Check in the host's own plugin list before installing, so no second copy is added. |
 
@@ -75,19 +75,15 @@ update it instead.
   **Customize → Add → From GitHub Repository**, paste `https://github.com/orwa-mahmoud/nightshift`,
   choose a scope, select **Import**, then select Nightshift from the imported marketplace.
 
-- **Antigravity** loads a plugin folder from the user profile. It is supported on macOS and Linux;
-  on native Windows, say so and skip it. Fetch the repository into a temporary folder, copy the
-  plugin folder, and check the copy:
+- **Antigravity** installs the plugin folder of the repository. It is supported on macOS and Linux; on
+  native Windows, say so and skip it.
 
   ```bash
-  git clone --depth 1 https://github.com/orwa-mahmoud/nightshift.git "$TMPDIR/nightshift-install"
-  mkdir -p ~/.gemini/config/plugins
-  cp -R "$TMPDIR/nightshift-install/plugins/nightshift" ~/.gemini/config/plugins/nightshift
+  agy plugin install https://github.com/orwa-mahmoud/nightshift/tree/main/plugins/nightshift
   agy plugin validate ~/.gemini/config/plugins/nightshift
   ```
 
-  For one workspace only, copy it to `.agents/plugins/nightshift` in that workspace instead.
-  Update: replace the copied folder with the new one; never keep two.
+  Update: the same install command, which replaces the copy that is there.
 
 A marketplace that is already added makes `marketplace add` report it. That is not a failure;
 continue with the install.

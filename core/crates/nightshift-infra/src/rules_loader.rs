@@ -13,11 +13,12 @@ use std::sync::{LazyLock, Mutex, PoisonError};
 use nightshift_domain::layout::{shift_dir, LAYOUT_VERSION};
 use nightshift_domain::punch::{digest, digest_bytes};
 use nightshift_domain::rules::{overlay, scan, Kind, Row};
+use nightshift_domain::state_kind::StateKind;
 
 use crate::records;
 use crate::shift_log;
 use crate::site::Site;
-use crate::state_dir::is_plain_file;
+use crate::state_dir::{is_plain_file, kind};
 
 const LAST: &str = "last-rules.json";
 const LAST_MEMBER: &str = "last-rules-member.json";
@@ -145,6 +146,20 @@ fn pattern_problem(rows: &[Row]) -> Option<String> {
 pub fn ingest(path: &Path) -> Result<Vec<Row>, String> {
     let text = fs::read_to_string(path).map_err(|_| "rules.json cannot be read".to_owned())?;
     scan(&text).map_err(str::to_owned)
+}
+
+/// The rows of one of `site`'s rules files. A project on an earlier layout still names some settings
+/// as that version did, until it is moved.
+fn ingest_of(site: &Site, path: &Path) -> Result<Vec<Row>, String> {
+    if kind(site.workspace()) == StateKind::Legacy {
+        let current = fs::read_to_string(path)
+            .ok()
+            .and_then(|text| crate::migrate::current_rules(site.table().rows(), &text));
+        if let Some(text) = current {
+            return scan(&text).map_err(str::to_owned);
+        }
+    }
+    ingest(path)
 }
 
 fn relative_name(site: &Site, path: &Path) -> String {
@@ -371,12 +386,12 @@ fn use_last(site: &Site, shared: &Path, reason: &str, notice: &dyn Notice) -> Op
     if !site.is_live() || !is_plain_file(&dir.join(LAST)) {
         return None;
     }
-    let base = ingest(&dir.join(LAST)).ok()?;
+    let base = ingest_of(site, &dir.join(LAST)).ok()?;
     let mut layers = Vec::new();
     for layer in [LAST_MEMBER, LAST_SHIFT] {
         let file = dir.join(layer);
         if is_plain_file(&file) {
-            layers.push(ingest(&file).ok()?);
+            layers.push(ingest_of(site, &file).ok()?);
         }
     }
     let over = |base: Vec<Row>| {
@@ -454,7 +469,7 @@ fn load_as(
         Ok(member) => member,
         Err(reason) => return keep_or_fail(site, &shared, reason, strictness, notice),
     };
-    let rows = match ingest(&shared) {
+    let rows = match ingest_of(site, &shared) {
         Ok(rows) => rows,
         Err(reason) => return keep_or_fail(site, &shared, reason, strictness, notice),
     };
@@ -496,7 +511,7 @@ fn with_profile(
     let Some(shared) = site.path("rules") else {
         return Ok((rows, pattern_err));
     };
-    let base = overlay(&permissions, &ingest(&shared)?);
+    let base = overlay(&permissions, &ingest_of(site, &shared)?);
     layered(site, base, pattern_err, layers)
 }
 
@@ -509,7 +524,7 @@ fn layered(
 ) -> Result<(Vec<Row>, Option<String>), String> {
     for layer in layers.into_iter().flatten() {
         let name = relative_name(site, layer);
-        let layer_rows = ingest(layer).map_err(|reason| format!("{name}: {reason}"))?;
+        let layer_rows = ingest_of(site, layer).map_err(|reason| format!("{name}: {reason}"))?;
         if pattern_err.is_none() {
             pattern_err = pattern_problem(&layer_rows).map(|p| format!("{name}: {p}"));
         }

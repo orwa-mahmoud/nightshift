@@ -105,3 +105,23 @@ fn layered_rules_read_as_the_shell_reads_them() {
         );
     }
 }
+
+#[test]
+fn a_project_not_moved_yet_keeps_its_rules_under_the_names_they_had() {
+    let site = Fixture::new("earlier-names");
+    site.file("state-version", "3\n");
+    site.file(
+        "rules.json",
+        "{\"forbiddenCommands\": \"git push\", \"runs\": {\"layout\": \"date-name\"}, \"workers\": {\"helper\": {\"model\": \"opus\", \"fallback\": []}}}\n",
+    );
+    site.file("runs/night/punch-list.md", "# Punch List — night\n");
+    let get = |block: &str, key: &str| native_get(&site.project, Some("night"), block, key);
+    assert_eq!(get("agents", "builder.model"), "opus");
+    assert_eq!(get("shifts", "layout"), "date-name");
+    let open = Site::open(&site.project, Some("night".to_owned())).expect("the site opens");
+    let rules = load(&open, Strictness::Lenient, &NoNotice).expect("the rules read");
+    assert_eq!(
+        rules.get_scalar("forbiddenCommands").as_deref(),
+        Some("git push")
+    );
+}

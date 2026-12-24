@@ -291,3 +291,34 @@ fn an_agent_that_ends_before_its_start_is_written_is_told_as_left_after_it() {
         "{log}"
     );
 }
+
+/// An agent of the owner's own making says it the same way: by its last words, not as a crash.
+#[test]
+fn a_custom_agent_out_of_usage_is_told_so() {
+    let f = crate::competition::shift_with(
+        "custom-spent",
+        "- [ ] **1. One.** <!-- id: aa11 -->\n",
+        &[(
+            "spent",
+            "echo \"You've hit your usage limit. Resets at 11pm\"\nexit 1\n",
+        )],
+    );
+    crate::competition::ns_with(
+        &f,
+        &["start-agent", "--item", "aa11", "--custom", "spent"],
+        &[],
+    );
+    let log = f
+        .project
+        .join(".nightshift/shifts/night/runtime/shift-log.md");
+    let said = || std::fs::read_to_string(&log).unwrap_or_default();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !said().contains("left: ") && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert!(
+        said().contains("left: out of usage · “You've hit your usage limit."),
+        "{}",
+        said()
+    );
+}

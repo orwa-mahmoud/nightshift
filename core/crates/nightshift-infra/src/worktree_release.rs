@@ -106,7 +106,8 @@ pub fn ours(site: &Site) -> Result<(), (String, String)> {
 }
 
 /// Why the folder `at` cannot be reached; `None` when it can.
-fn out_of_reach(at: &Path) -> Option<String> {
+#[must_use]
+pub fn out_of_reach(at: &Path) -> Option<String> {
     match fs::symlink_metadata(at) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             Some(format!("{} is not there", at.display()))
@@ -573,6 +574,17 @@ pub fn decide(w: &BuilderWorktree, standing: &Standing) -> Decision {
         Ok(None) => Decision::AlreadyRemoved,
         Err(keep) => Decision::Keep(keep),
     }
+}
+
+/// The edits in the worktree that nobody committed, when it holds any: they are in no branch, so
+/// they go with it.
+#[must_use]
+pub fn uncommitted(w: &BuilderWorktree) -> Option<Keep> {
+    let r = Recorded::read(w.record)?;
+    let at = place(w.record, Path::new(&r.path));
+    worktree_contents::read(&at, Path::new(&r.repository), &known(w.record))
+        .err()
+        .filter(|why| matches!(why, Keep::Changed(_)))
 }
 
 fn take(w: &BuilderWorktree, r: &Recorded, standing: Asked, cleared: &mut Vec<String>) -> Outcome {
