@@ -44,10 +44,11 @@ fn pattern_refused(setting: &str, place: &str) -> String {
 }
 
 /// Whether `pattern` matches `subject` the way `grep -E` (or `grep -iE`) matches a text of
-/// several lines: on any of its lines.
+/// several lines: on any of its lines. The pattern was found valid before, so where no answer comes
+/// now, the rule counts as met and not as passed.
 pub(crate) fn ere_match(pattern: &str, subject: &str, insensitive: bool) -> bool {
     let lines: Vec<String> = subject.split('\n').map(str::to_owned).collect();
-    elevation::matches_case(pattern, &lines, insensitive).is_some_and(|h| h.iter().any(|x| *x))
+    elevation::matches_case(pattern, &lines, insensitive).is_none_or(|h| h.iter().any(|x| *x))
 }
 
 /// Whether an exact-plan allowance for `category` binds this command now: the command, the work
