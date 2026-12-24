@@ -584,7 +584,7 @@ fn computer_slept(nap: u64, from: i64, to: i64) -> bool {
 }
 
 /// Record the time the computer slept through a nap: the session and its agents slept with it, and
-/// none of that time was work, whatever call was under way.
+/// none of that time was work or idleness, whatever call was under way.
 fn slept(w: &Watch, nap: u64, from: i64, to: i64) {
     if !computer_slept(nap, from, to) || !w.exists("armed") {
         return;
@@ -592,6 +592,11 @@ fn slept(w: &Watch, nap: u64, from: i64, to: i64) {
     if let Err(e) = nightshift_infra::shift_history::quiet(&w.site, from, to) {
         w.log(&format!(
             "watchman: the time the computer slept was not recorded: {e}"
+        ));
+    }
+    if let Err(e) = idle::leave_out_sleep(&w.site, from, to) {
+        w.log(&format!(
+            "watchman: the time the computer slept still counts as idle: {e}"
         ));
     }
 }
@@ -793,6 +798,9 @@ fn reexec(w: &Watch, root: &Path) -> Option<u8> {
         .args(["--max-wakes", &w.max_wakes.to_string()])
         .env("NIGHTSHIFT_WATCH_IMMEDIATE", "1")
         .env("NIGHTSHIFT_PLUGIN_ROOT", root);
+    if let Some(shift) = w.site.selected_shift().filter(|s| !s.is_empty()) {
+        cmd.args(["--shift", &shift]);
+    }
     if let Some(interval) = &w.given.interval {
         cmd.args(["--interval", interval]);
     }

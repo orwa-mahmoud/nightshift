@@ -318,6 +318,23 @@ pub fn rest(site: &Site, transcript: &str, pids: &[u32], grace: i64) {
     }
 }
 
+/// Leave the time the computer slept, `from` to `to`, out of a quiet spell: the worker could not work
+/// in it, so it has the rest of its window from the moment the computer woke.
+///
+/// # Errors
+/// The idle record cannot be written.
+pub fn leave_out_sleep(site: &Site, from: i64, to: i64) -> std::io::Result<()> {
+    let mut r = load(site);
+    let Ok(since) = r.since.parse::<i64>() else {
+        return Ok(());
+    };
+    if r.stuck || r.episode {
+        return Ok(());
+    }
+    r.since = (since + (to - from).max(0)).min(to).to_string();
+    save(site, &r)
+}
+
 /// How long the worker has been quiet, in whole minutes, at least one.
 fn quiet_minutes(r: &Record, now: i64) -> i64 {
     ((now - r.since.parse::<i64>().unwrap_or(now)) / 60).max(1)
@@ -513,4 +530,33 @@ pub fn host_outside_tree(comm: &str, project: &str, roots: &[u32]) -> bool {
             && p.parse::<u32>()
                 .is_ok_and(|n| !members.iter().any(|row| row.pid == n))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_night_the_computer_slept_through_is_no_idleness() {
+        let root = std::env::temp_dir().join(format!("ns-idle-sleep-{}", std::process::id()));
+        let state = root.join(nightshift_domain::layout::STATE_FOLDER);
+        fs::create_dir_all(state.join("shifts/night/runtime")).expect("the shift's folder is made");
+        fs::write(state.join("state-version"), "4\n").expect("the layout is written");
+        let site = Site::open(&root, Some("night".to_owned())).expect("the site opens");
+        let woke = crate::clock::epoch_now();
+        let fell_asleep = woke - 9 * 3_600;
+        let quiet = Record {
+            since: (fell_asleep - 60).to_string(),
+            cpu: "0".to_owned(),
+            bytes: "0".to_owned(),
+            ..Record::default()
+        };
+        save(&site, &quiet).expect("the idle record is saved");
+
+        leave_out_sleep(&site, fell_asleep, woke).expect("the idle record is moved");
+
+        let found = mark_quiet(&site, "no transcript", false);
+        assert_eq!(found, Idle::Quiet, "one quiet minute, not nine hours");
+        fs::remove_dir_all(&root).expect("the fixture is removed");
+    }
 }
