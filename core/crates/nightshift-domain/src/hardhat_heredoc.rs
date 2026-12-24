@@ -18,6 +18,12 @@ static QUOTED_SINGLE: LazyLock<Regex> = LazyLock::new(|| re(r"^.*<<-?[[:space:]]
 static QUOTED_DOUBLE: LazyLock<Regex> = LazyLock::new(|| re(r#"^.*<<-?[[:space:]]*"([^"]*)".*$"#));
 static UNQUOTED: LazyLock<Regex> =
     LazyLock::new(|| re(r"^.*<<-?[[:space:]]*([A-Za-z_][A-Za-z0-9_]*).*$"));
+/// A substitution that prints a heredoc, up to its body: the delimiter as it is quoted, or plain.
+static CAT_HEREDOC: LazyLock<Regex> = LazyLock::new(|| {
+    re(r#"^\$\([[:space:]]*cat[[:blank:]]+<<-?[[:blank:]]*(?:'([^'\n]+)'|"([^"\n]+)"|([A-Za-z_][A-Za-z0-9_]*))[[:blank:]]*\n"#)
+});
+static SUBSTITUTION_END: LazyLock<Regex> =
+    LazyLock::new(|| re(r#"^[[:space:]]*\)[[:space:]]*""#));
 
 /// The lines of `text` as `read` gives them: split on line feeds, a last line without one kept.
 fn lines(text: &str) -> Vec<&str> {
@@ -49,8 +55,8 @@ fn closes(line: &str, delim: &str) -> bool {
     line == delim || line.trim_start_matches([' ', '\t']) == delim
 }
 
-/// Whether the heredoc this line opens is written to a file by `cat` or `tee`: the last command of
-/// the line, with nothing that runs its input.
+/// Whether the heredoc this line opens is data: written to a file by `cat` or `tee`, or a message
+/// `git` reads, by the last command of the line, with nothing that runs its input.
 #[must_use]
 pub fn is_data_write(line: &str) -> bool {
     if line.matches("<<").count() > 1 {
@@ -70,7 +76,7 @@ pub fn is_data_write(line: &str) -> bool {
         .split([' ', '\t'])
         .next()
         .unwrap_or("");
-    matches!(word, "cat" | "tee")
+    matches!(word, "cat" | "tee" | "git")
 }
 
 /// The command and backtick substitutions on one line, space-separated: one level, no nesting.
@@ -209,11 +215,12 @@ pub fn strip_quoted_heredocs(input: &str) -> String {
     reduce_heredocs(input, open_quoted)
 }
 
-/// Blank the message argument of `-m` and `--message` when it is a literal: a message cannot
-/// read as the command it mentions. A double-quoted message that runs a substitution is kept.
+/// Blank the message argument of `-m`, a bundle such as `-am`, and `--message` when it is a literal,
+/// a heredoc that `cat` prints included: a message cannot read as the command it mentions. A
+/// double-quoted message that runs another substitution is kept.
 #[must_use]
 pub fn scrub_options(input: &str) -> String {
-    if !input.contains("-m") {
+    if !input.contains('-') {
         return input.to_owned();
     }
     let text: Vec<char> = input.chars().collect();
@@ -249,10 +256,40 @@ fn message_option(text: &[char], i: usize) -> Option<usize> {
     if !after_space {
         return None;
     }
-    ["--message", "-m"]
-        .into_iter()
-        .find(|o| starts_with_at(text, i, o) && ends_option(text.get(i + o.len())))
-        .map(str::len)
+    let long = "--message";
+    let length = if starts_with_at(text, i, long) {
+        long.len()
+    } else if text[i] == '-' {
+        let letters = text[i + 1..]
+            .iter()
+            .take_while(|c| c.is_ascii_alphabetic())
+            .count();
+        (letters > 0 && text[i + letters] == 'm').then_some(1 + letters)?
+    } else {
+        return None;
+    };
+    ends_option(text.get(i + length)).then_some(length)
+}
+
+/// Where the double-quoted span whose content starts at `from` closes, when that content is one
+/// heredoc printed by `cat` and the shell runs nothing in it.
+fn printed_heredoc_end(text: &[char], from: usize) -> Option<usize> {
+    let rest: String = text[from..].iter().collect();
+    let open = CAT_HEREDOC.captures(&rest)?;
+    let expanded = open.get(3).is_some();
+    let delim = open.iter().skip(1).flatten().next()?.as_str();
+    let mut at = open.get(0)?.end();
+    for line in rest[at..].split_inclusive('\n') {
+        at += line.len();
+        if closes(line.trim_end_matches('\n'), delim) {
+            let end = at + SUBSTITUTION_END.find(&rest[at..])?.end();
+            return Some(from + rest[..end].chars().count() - 1);
+        }
+        if expanded && (line.contains("$(") || line.contains('`')) {
+            return None;
+        }
+    }
+    None
 }
 
 /// A message option at `i` with a quoted argument: where the scan resumes and the text that
@@ -272,6 +309,9 @@ fn message_at(text: &[char], i: usize) -> Option<(usize, String)> {
             Some((k + 1, blanked()))
         }
         Some('"') => {
+            if let Some(k) = printed_heredoc_end(text, j + 1) {
+                return Some((k + 1, blanked()));
+            }
             let (k, dynamic) = double_quoted_end(text, j + 1)?;
             let kept = if dynamic {
                 text[i..=k].iter().collect()
@@ -348,5 +388,25 @@ mod tests {
             "git commit -m \"$(git push)\""
         );
         assert_eq!(scrub_options("make -mx"), "make -mx");
+        assert_eq!(
+            scrub_options("git commit -am \"no git push\" && git log"),
+            "git commit -am MSG && git log"
+        );
+    }
+
+    #[test]
+    fn a_message_in_a_heredoc_is_blanked_unless_the_shell_runs_a_part_of_it() {
+        let message = |open: &str, body: &str| {
+            format!("git commit -m \"$(cat <<{open}\n{body}\nEOF\n)\" && git push")
+        };
+        let blank = "git commit -m MSG && git push";
+        assert_eq!(scrub(&message("'EOF'", "say \"git push\" $(x)")), blank);
+        assert_eq!(scrub(&message("EOF", "refuse git push")), blank);
+        let run = message("EOF", "refuse $(git push)");
+        assert_eq!(scrub(&run), run);
+        assert_eq!(
+            scrub("git commit -F - <<'EOF'\nrefuse git push\nEOF"),
+            format!("git commit -F - <<'EOF'\n{BODY}\nEOF")
+        );
     }
 }
