@@ -4,6 +4,7 @@ import { Badge, Button, Code, Group, Paper, Stack, Text } from "@mantine/core";
 import { useActionName } from "@shared/attestation/action-names";
 import { Dialog } from "@shared/ui/Dialog";
 import { useFormat } from "@shared/format";
+import { PageAction, PagePrimary } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import surfaces from "@shared/ui/surfaces.module.css";
@@ -174,16 +175,18 @@ export const KeysSection = ({ projectId, first = false }: Readonly<{ projectId: 
         ) : (
           <Text size="sm">{t("keys.intro")}</Text>
         )}
-        <Group gap="xs">
-          <Button size="xs" leftSection={<IconPlus size={14} />} disabled={keys.data === undefined} onClick={() => { open({ op: "register" }); }}>
-            {t("keys.register")}
-          </Button>
-          {!first && (
-            <Button size="xs" variant="light" leftSection={<IconRobot size={14} />} disabled={!mayGrant} onClick={() => { open({ op: "grant" }); }}>
-              {t("keys.grantNew")}
+        {first ? (
+          <Group>
+            <Button size="xs" leftSection={<IconPlus size={14} />} disabled={keys.data === undefined} onClick={() => { open({ op: "register" }); }}>
+              {t("keys.register")}
             </Button>
-          )}
-        </Group>
+          </Group>
+        ) : (
+          <>
+            {list !== undefined && <PagePrimary label={t("keys.register")} onClick={() => { open({ op: "register" }); }} />}
+            <PageAction label={t("keys.grantNew")} icon={<IconRobot size={16} />} disabled={!mayGrant} onClick={() => { open({ op: "grant" }); }} />
+          </>
+        )}
         {!first && list !== undefined && !mayGrant && (
           <Text size="xs" c="dimmed">
             {t("keys.grantNeedsKey")}

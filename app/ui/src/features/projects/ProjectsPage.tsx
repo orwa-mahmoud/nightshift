@@ -27,7 +27,7 @@ import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
 import { SET_UP_PARAM } from "@shared/project-tabs";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { isToSetUp, projectById, readyProjects, recordsOf, useHome, useProjects } from "@shared/projects/use-projects";
 import { usePathInWords } from "@shared/projects/use-shown-path";
 import { addProject, setUpProject, useFoundProjects, usePlugin } from "./api";
@@ -36,8 +36,7 @@ import { refreshProjects } from "@shared/projects/records";
 import { RecordsFolder } from "@shared/projects/RecordsFolder";
 import { RecordsTrouble } from "@shared/projects/RecordsTrouble";
 import { ProjectMenu } from "./ProjectMenu";
-import { type Removed, removedOf } from "./removed";
-import { RemoveProjectDialog } from "./RemoveProjectDialog";
+import { type Removed, RemoveProjectDialog } from "./RemoveProjectDialog";
 import { SetupDialog } from "./SetupDialog";
 import classes from "./projects.module.css";
 import { ProjectComputer, ProjectDecisions, ProjectDrafts, ProjectFindings, ProjectNow, ProjectPlans, ProjectShifts, useProjectsNow, waitingDrafts } from "./ProjectNow";
@@ -315,13 +314,6 @@ const ProjectsList = () => {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [settingUp, setSettingUp] = useState<ProjectSummary | null>(null);
   const [removing, setRemoving] = useState<ProjectSummary | null>(null);
-  // The page of a project that was removed leads here; what it did is said once.
-  const removed = removedOf(useLocation().state);
-  useEffect(() => {
-    if (removed === null) return;
-    setNotice(removedNotice(removed));
-    void navigate(PROJECTS_PATHS.list, { replace: true, state: null });
-  }, [removed]);
   // A link elsewhere in the app opens a project's setup here, once.
   const [search, setSearch] = useSearchParams();
   const asked = projects.data === undefined ? null : search.get(SET_UP_PARAM);

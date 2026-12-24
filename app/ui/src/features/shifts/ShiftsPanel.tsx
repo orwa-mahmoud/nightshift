@@ -15,6 +15,7 @@ import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
 import { projectTabPath } from "@shared/project-tabs";
+import { PageAction } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
@@ -194,6 +195,8 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
         </Stack>
       ) : (
         <Stack gap="sm">
+          {finished.length > 0 && <PageAction label={t("archiving.allFinished")} icon={<IconArchive size={16} />} disabled={busy !== null} onClick={() => { ask(finished); }} />}
+          {/* The room for what is chosen is kept while a shift can be, so choosing one never moves the list under the pointer. */}
           {archivable.length > 0 && (
             <Group justify="flex-end" gap="xs" mih={32} data-testid="archive-bar">
               {picked.length > 0 && (
@@ -206,11 +209,6 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
                     {t("archiving.chosen")}
                   </Button>
                 </>
-              )}
-              {finished.length > 0 && (
-                <Button size="compact-sm" variant="default" leftSection={<IconArchive size={14} />} loading={busy !== null} onClick={() => { ask(finished); }}>
-                  {t("archiving.allFinished")}
-                </Button>
               )}
             </Group>
           )}

@@ -6,7 +6,8 @@ never which agent, connection or model runs, and it confers no right.
 
 ## A character
 
-Open **More → Characters** and make one from nothing or from an example. Each character has:
+Open **More → Characters** and make one from nothing with **New character**, or from an example in the page's
+menu. Each character has:
 
 - **A name and a mark** — an emoji or one or two letters shown beside the name.
 - **How it thinks and works** — one free text, everything the agent is told when it acts as the

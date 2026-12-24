@@ -20,7 +20,6 @@
   "new": {
     "blank": "新建角色",
     "fromExample": "从示例开始",
-    "examplesHint": "示例只是起点。每个字段都可以更改，也都不是必填。",
     "title": "新建角色"
   },
   "examples": {
