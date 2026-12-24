@@ -1,5 +1,5 @@
 import { Button, Menu } from "@mantine/core";
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
@@ -38,4 +38,19 @@ describe("a dialog chosen from a menu", () => {
     await user.click(await screen.findByRole("button", { name: "Cancel" }));
     await waitFor(() => { expect(more).toHaveFocus(); });
   });
+});
+
+const Deletes = () => {
+  const [named, setNamed] = useState<string | null>("Harbor notes");
+  return (
+    <Dialog opened={named !== null} onClose={() => { setNamed(null); }} title={named === null ? "Delete 0" : `Delete ${named}`}>
+      <Button onClick={() => { setNamed(null); }}>Cancel</Button>
+    </Dialog>
+  );
+};
+
+it("keeps its title while it fades out, when the page lets go of what it names", async () => {
+  renderWithProviders(<Deletes />, { asInBrowser: true });
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel", hidden: true }));
+  expect(screen.getByRole("dialog", { hidden: true })).toHaveAccessibleName("Delete Harbor notes");
 });
