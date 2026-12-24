@@ -4,6 +4,7 @@
 //! would check that branch out a second time.
 
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use nightshift_domain::branch_name::{folded, Problem};
 
@@ -196,6 +197,51 @@ impl Branches {
             }
         }
         (holder, lost)
+    }
+
+    /// Adds the worktree `wt` on `branch`, a new one at the commit `from` when that is given. When
+    /// the worktree is made and only the repository's own checkout hook failed, which Git runs last,
+    /// the answer holds what the hook said.
+    ///
+    /// # Errors
+    /// Git could not make it, in Git's own words.
+    pub fn add_worktree(
+        &self,
+        wt: &Path,
+        branch: &str,
+        from: Option<&str>,
+    ) -> Result<Option<String>, String> {
+        let at = wt.display().to_string();
+        let mut args = vec!["worktree", "add", "-q"];
+        if self.held(branch, wt).1 {
+            // Git still lists the folder that is gone.
+            args.push("--force");
+        }
+        match from {
+            Some(commit) => args.extend(["-b", branch, &at, commit]),
+            None => args.extend([at.as_str(), branch]),
+        }
+        let was_there = git::holds_repository(wt);
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(&self.top)
+            .args(&args)
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| e.to_string())?;
+        if out.status.success() {
+            return Ok(None);
+        }
+        let said = String::from_utf8_lossy(&out.stderr);
+        let last = said.trim_end().lines().last().unwrap_or("git failed");
+        // Git takes back a worktree it could not finish.
+        let is_made =
+            !was_there && git::holds_repository(wt) && git::branch(wt).as_deref() == Some(branch);
+        if is_made {
+            Ok(Some(last.to_owned()))
+        } else {
+            Err(last.to_owned())
+        }
     }
 
     /// What keeps a shift from starting on `branch`; `None` when nothing does. The branch the

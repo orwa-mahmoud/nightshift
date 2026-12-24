@@ -222,14 +222,8 @@ fn the_workspace_checks_match_the_shell() {
     }
 }
 
-#[test]
-fn a_made_worktree_holds_the_copied_file_and_what_prepare_wrote() {
-    let f = Fixture::new("wt-made");
-    repo(&f);
-    rules(
-        &f,
-        &format!(r#"{{"isolation": "worktree", "copyIn": ["env.local"], "prepare": "{PREPARE}"}}"#),
-    );
+/// Runs the worktree phase, which makes the shift's worktree, and answers what it said.
+fn worktree_made(f: &Fixture) -> String {
     let out = Command::new(env!("CARGO_BIN_EXE_ns"))
         .arg("start-preflight")
         .args(args(WT)(&f.project))
@@ -238,11 +232,39 @@ fn a_made_worktree_holds_the_copied_file_and_what_prepare_wrote() {
         .env_remove("CODEX_PROJECT_DIR")
         .output()
         .expect("ns runs");
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stdout)
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(out.status.success(), "{said}");
+    said
+}
+
+#[cfg(unix)]
+#[test]
+fn a_checkout_hook_that_fails_is_told_and_the_shift_gets_its_worktree() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let f = Fixture::new("wt-hook");
+    repo(&f);
+    rules(&f, r#"{"isolation": "worktree"}"#);
+    let hook = f.project.join(".git/hooks/post-checkout");
+    std::fs::create_dir_all(hook.parent().expect("a folder")).expect("the hooks folder");
+    std::fs::write(&hook, "#!/bin/sh\necho node was not found >&2\nexit 2\n").expect("a hook");
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).expect("a mode");
+    let said = worktree_made(&f);
+    assert!(said.contains("node was not found"), "{said}");
+    let record = f
+        .project
+        .join(".nightshift/shifts/night/runtime/shift-worktree");
+    assert!(record.is_file(), "{said}");
+}
+
+#[test]
+fn a_made_worktree_holds_the_copied_file_and_what_prepare_wrote() {
+    let f = Fixture::new("wt-made");
+    repo(&f);
+    rules(
+        &f,
+        &format!(r#"{{"isolation": "worktree", "copyIn": ["env.local"], "prepare": "{PREPARE}"}}"#),
     );
+    worktree_made(&f);
     let wt = f.project.join(".nightshift/worktrees/9f2c40ab77e51d63");
     assert_eq!(
         std::fs::read_to_string(wt.join("env.local"))

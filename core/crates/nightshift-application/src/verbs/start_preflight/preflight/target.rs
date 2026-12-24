@@ -297,7 +297,13 @@ impl Main<'_> {
         let Ok(out) = Command::new("git")
             .arg("-C")
             .arg(target)
-            .args(["status", "--porcelain", "--", "."])
+            .args([
+                "status",
+                "--porcelain",
+                "--untracked-files=normal",
+                "--",
+                ".",
+            ])
             .args(
                 own_files(&self.site, target)
                     .into_iter()

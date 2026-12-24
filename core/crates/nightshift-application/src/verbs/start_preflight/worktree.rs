@@ -36,6 +36,16 @@ pub(super) fn git(dir: &Path, args: &[&str]) -> Option<String> {
     })
 }
 
+/// Tell that the repository's own checkout hook failed in the new worktree `wt`, when it said `hook`.
+pub(super) fn warn_of_hook(v: &mut Verdicts, wt: &Path, hook: Option<String>) {
+    if let Some(said) = hook {
+        v.warn(&format!(
+            "worktree {} is made, and the repository's post-checkout hook failed in it: {said}",
+            wt.display()
+        ));
+    }
+}
+
 /// Whether the repository at `checkout` has the branch, however its name is spelled.
 pub(super) fn has_branch(checkout: &Path, branch: &str) -> bool {
     Branches::of(checkout).find(branch).is_some()
@@ -550,51 +560,18 @@ impl Phase<'_> {
 
     fn make(&self, v: &mut Verdicts, plan: &Plan, root: &Path) -> Result<(), u8> {
         if !plan.reuse {
-            let wt = plan.wt.display().to_string();
-            let mut args = vec!["worktree", "add", "-q"];
-            if Branches::of(&self.checkout).held(&plan.branch, &plan.wt).1 {
-                // Git still lists the folder that is gone.
-                args.push("--force");
-            }
-            if plan.new_branch {
-                args.extend(["-b", &plan.branch, &wt, &plan.base]);
-            } else {
-                args.extend([wt.as_str(), plan.branch.as_str()]);
-            }
-            let out = fs::create_dir_all(plan.wt.parent().unwrap_or(root))
+            let from = plan.new_branch.then_some(plan.base.as_str());
+            let added = fs::create_dir_all(plan.wt.parent().unwrap_or(root))
                 .map_err(|e| e.to_string())
                 .and_then(|()| {
-                    Command::new("git")
-                        .arg("-C")
-                        .arg(&self.checkout)
-                        .args(&args)
-                        .stdin(Stdio::null())
-                        .output()
-                        .map_err(|e| e.to_string())
+                    Branches::of(&self.checkout).add_worktree(&plan.wt, &plan.branch, from)
                 });
-            let failed = match out {
-                Ok(o) if o.status.success() => None,
-                Ok(o) => {
-                    let text = format!(
-                        "{}{}",
-                        String::from_utf8_lossy(&o.stdout),
-                        String::from_utf8_lossy(&o.stderr)
-                    );
-                    Some(
-                        text.trim_end_matches('\n')
-                            .rsplit('\n')
-                            .next()
-                            .unwrap_or("")
-                            .to_owned(),
-                    )
-                }
-                Err(e) => Some(e),
-            };
-            if let Some(last) = failed {
-                return Err(Self::refuse(
+            let hook = added.map_err(|last| {
+                Self::refuse(
                     v,
                     &format!(
-                        "git could not add {wt} on {} from {}: {last}",
+                        "git could not add {} on {} from {}: {last}",
+                        plan.wt.display(),
                         plan.branch,
                         self.checkout.display()
                     ),
@@ -602,8 +579,9 @@ impl Phase<'_> {
                         "check that {} has a commit and that git worktree add works there, then run Start again",
                         self.checkout.display()
                     ),
-                ));
-            }
+                )
+            })?;
+            warn_of_hook(v, &plan.wt, hook);
         }
         let copied = self.copy_in(v, plan)?;
         prepare(self.site, v, "", &plan.wt, false)?;
