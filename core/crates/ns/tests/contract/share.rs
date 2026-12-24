@@ -877,6 +877,7 @@ fn a_shift_a_teammate_started_goes_on_only_in_their_clone() {
         for (how, (said, code)) in [
             ("stopped", stop("stop-shift")),
             ("reset", stop("reset-shift")),
+            ("filed", stop("archive-receipts")),
             ("by its name", b.start(["--shift", &shift])),
             (
                 "as the only one",

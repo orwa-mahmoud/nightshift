@@ -7,7 +7,7 @@ use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::{
     archive_files as files, archive_journal, receipts, receipts_index, shift_folder, shift_history,
-    shift_page, unfinished,
+    shift_page, shifts, unfinished,
 };
 
 use super::parts::{
@@ -58,6 +58,12 @@ pub(super) fn file(site: &Site, o: &Opts) -> Result<(), u8> {
     if rotate {
         ready_to_rotate(site, &run, o, begun.as_ref())?;
     } else {
+        // The marks of an end stay in the clone that ended the shift, so one that came with a pull
+        // reads as live, and a copy filed for it would be a second one in the shared archive.
+        if shifts::from_another_clone(site, &run) {
+            let why = shifts::started_elsewhere(&run);
+            return Err(fail(&format!("{why}; file it there"), 2));
+        }
         only_once_ended(o, armed)?;
     }
     rebuild(site);
