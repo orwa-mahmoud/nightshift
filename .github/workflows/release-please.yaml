@@ -81,14 +81,14 @@ jobs:
         run: bash .github/release-merge-gate.sh release-token
       # A merged release of the plugin is tagged first: Release Please opens no release pull
       # request while a merged one of any component waits for its tag.
-      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         id: plugin
         with:
           token: ${{ steps.app.outputs.token }}
           config-file: release-please-plugin-config.json
           manifest-file: .release-please-manifest.json
           skip-github-pull-request: true
-      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         id: release
         with:
           # The release app's token, not GITHUB_TOKEN: a pull request GITHUB_TOKEN opens triggers
@@ -110,7 +110,7 @@ jobs:
           # itself, in the job that ships the plugin.
           if [ "$RELEASED" = true ]; then plugin=held; else plugin="$(.github/ship-plugin.sh hold)"; fi
           printf 'plugin=%s\n' "$plugin" >>"$GITHUB_OUTPUT"
-      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         if: steps.one.outputs.plugin == 'free'
         with:
           token: ${{ steps.app.outputs.token }}
@@ -265,7 +265,7 @@ jobs:
         run: .github/ship-plugin.sh pin "$CORE_VERSION" "$PIN_COMMIT"
       # The run a merge starts waits for this one, so the plugin's release pull request is opened
       # or brought up to date here. That run creates the plugin's release and publishes it.
-      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
           token: ${{ steps.app.outputs.token }}
           config-file: release-please-plugin-config.json
