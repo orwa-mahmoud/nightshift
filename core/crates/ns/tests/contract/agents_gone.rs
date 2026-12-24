@@ -308,16 +308,17 @@ fn a_custom_agent_out_of_usage_is_told_so() {
         &["start-agent", "--item", "aa11", "--custom", "spent"],
         &[],
     );
-    crate::reading::ended(
-        &f.project
-            .join(".nightshift/shifts/night/agents/builder-aa11/runtime"),
-    );
     let log = f
         .project
         .join(".nightshift/shifts/night/runtime/shift-log.md");
-    let log = std::fs::read_to_string(log).expect("the shift log");
+    let said = || std::fs::read_to_string(&log).unwrap_or_default();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !said().contains("left: ") && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
     assert!(
-        log.contains("left: out of usage · “You've hit your usage limit."),
-        "{log}"
+        said().contains("left: out of usage · “You've hit your usage limit."),
+        "{}",
+        said()
     );
 }
