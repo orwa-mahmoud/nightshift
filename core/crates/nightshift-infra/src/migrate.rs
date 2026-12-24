@@ -39,6 +39,7 @@ use serde_json::Value;
 
 use layout4::Place;
 use old_lists::NewFiles;
+pub(crate) use settings::current_rules;
 use steps::{Disk, Setting, Step, Steps};
 
 use crate::process::{recorded, Alive};
