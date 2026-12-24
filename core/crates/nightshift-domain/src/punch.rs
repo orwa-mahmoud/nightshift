@@ -627,7 +627,7 @@ pub fn titled(text: &str, name: &str) -> String {
 /// The first line of a list that is not blank, a quote or a comment.
 fn first_words(text: &str) -> Option<&str> {
     let mut in_comment = false;
-    for line in text.split('\n') {
+    for line in crate::line_ends::without_mark(text).split('\n') {
         let line = line.strip_suffix('\r').unwrap_or(line);
         if in_comment {
             in_comment = !line.contains("-->");

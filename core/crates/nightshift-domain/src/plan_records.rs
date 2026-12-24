@@ -377,6 +377,7 @@ fn decision_file_id(path: &str) -> String {
 /// One decision file; `None` for one without front matter or an id.
 #[must_use]
 pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
+    let markdown = crate::line_ends::without_mark(markdown);
     let text = crate::nav::without(&markdown.replace("\r\n", "\n"));
     let rest = text.strip_prefix("---\n")?;
     let end = rest.find("\n---\n")?;

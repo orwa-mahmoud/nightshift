@@ -20,6 +20,7 @@ use nightshift_domain::{plan_records, punch};
 use nightshift_infra::cast;
 use nightshift_infra::hosts::{known, worker_name_ok};
 use nightshift_infra::lock::PidLock;
+use nightshift_infra::rule_change;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
@@ -193,11 +194,7 @@ fn rules_file(site: &Site) -> Result<PathBuf, Die> {
 }
 
 fn read_rules(rules: &Path) -> Result<Map<String, Value>, Die> {
-    let text = fs::read_to_string(rules).map_err(|_| die(1, "could not read rules.json"))?;
-    match serde_json::from_str::<Value>(&text) {
-        Ok(Value::Object(doc)) => Ok(doc),
-        _ => Err(die(1, "could not read rules.json")),
-    }
+    rule_change::document(rules).map_err(|_| die(1, "could not read rules.json"))
 }
 
 fn field<'a>(role: Option<&'a Value>, key: &str) -> &'a str {

@@ -2,6 +2,8 @@
 //! lines `key: value` (or `key:` when empty), then a line `---`. A file that does not open and close
 //! that way has no header, so every field is empty and so is the body.
 
+use crate::line_ends::without_mark;
+
 fn bare(line: &str) -> &str {
     line.strip_suffix('\r').unwrap_or(line)
 }
@@ -49,7 +51,7 @@ fn lines(text: &str) -> (Vec<&str>, bool) {
 }
 
 fn closing(lines: &[&str]) -> Option<usize> {
-    if !lines.first().is_some_and(|l| is_fence(l)) {
+    if !lines.first().is_some_and(|l| is_fence(without_mark(l))) {
         return None;
     }
     lines
@@ -144,6 +146,17 @@ pub fn write(fields: &[(&str, &str)], body: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Windows PowerShell writes the mark before a file it is asked to save as UTF-8.
+    #[test]
+    fn a_header_after_a_byte_order_mark_is_read_and_changed() {
+        let text = "\u{feff}---\nstatus: open\n---\n# Title\n";
+        assert_eq!(get(text, "status"), "open");
+        let next = set(text, "status", "approved").expect("the field is set");
+        assert_eq!(next, text.replace("open", "approved"));
+        let found = crate::plan_records::decision("inbox/decisions/title-ab12.md", text);
+        assert!(found.is_some_and(|d| d.title == "Title"));
+    }
 
     #[test]
     fn fields_read_and_change_in_place() {

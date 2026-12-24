@@ -5,6 +5,15 @@
 /// takes the end most lines have.
 const MOST_COMPARED: usize = 4_000_000;
 
+/// The mark some Windows programs put before the first character of a UTF-8 file.
+const BYTE_ORDER_MARK: char = '\u{feff}';
+
+/// `text` as it reads, without the byte-order mark a Windows program may have put before it.
+#[must_use]
+pub fn without_mark(text: &str) -> &str {
+    text.strip_prefix(BYTE_ORDER_MARK).unwrap_or(text)
+}
+
 /// `text` on one line: every run of spaces, tabs and line ends is one space, and none is left at
 /// its ends.
 #[must_use]

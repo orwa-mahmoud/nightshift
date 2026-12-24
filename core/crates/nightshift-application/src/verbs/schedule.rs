@@ -15,6 +15,7 @@ use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::host_adapter;
 use nightshift_infra::hosts;
 use nightshift_infra::prefs;
+use nightshift_infra::rule_change;
 use nightshift_infra::shift_end::rule;
 use nightshift_infra::site::Site;
 use nightshift_infra::work_mode::WorkMode;
@@ -208,7 +209,7 @@ fn os_for(target: &str) -> Result<Os, u8> {
 /// The owner's own `schedule.accessNote`, empty included; `None` when the rules set none.
 fn owner_note(site: &Site) -> Option<String> {
     let rules = site.path("rules")?;
-    let doc: serde_json::Value = serde_json::from_str(&fs::read_to_string(rules).ok()?).ok()?;
+    let doc = rule_change::document(&rules).ok()?;
     doc.get("schedule")?
         .get("accessNote")?
         .as_str()
@@ -634,11 +635,7 @@ fn rules_lines(e: &Entry, out: &mut Vec<String>) -> bool {
         out.push("FAIL rules.json is missing".into());
         return true;
     };
-    let object = fs::read_to_string(&rules)
-        .ok()
-        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-        .is_some_and(|v| v.is_object());
-    if !object {
+    if rule_change::document(&rules).is_err() {
         out.push("FAIL rules.json is unreadable or not a JSON object".into());
         return true;
     }

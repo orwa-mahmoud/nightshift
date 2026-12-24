@@ -10,6 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout;
+use nightshift_domain::line_ends::without_mark;
 use nightshift_domain::owner_request::BUILT_IN;
 use nightshift_domain::rule_effect::{self, At};
 use nightshift_domain::rule_schema::{self, Rule};
@@ -107,7 +108,8 @@ pub fn live_shifts(site: &Site) -> Vec<Site> {
 pub fn document(file: &Path) -> Result<Map<String, Value>, String> {
     let text =
         fs::read_to_string(file).map_err(|e| format!("{} cannot be read: {e}", file.display()))?;
-    serde_json::from_str(&text).map_err(|e| format!("{} cannot be read: {e}", file.display()))
+    serde_json::from_str(without_mark(&text))
+        .map_err(|e| format!("{} cannot be read: {e}", file.display()))
 }
 
 /// What the rules in force for `site` state for `rule`, from the narrowest file that states it.
