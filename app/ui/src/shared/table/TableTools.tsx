@@ -3,6 +3,7 @@ import { ActionIcon, Button, CloseButton, Indicator, Menu, Popover, Stack, TextI
 import { IconArrowsSort, IconCheck, IconFilter, IconSearch, IconSortAscending, IconSortDescending, IconX } from "@tabler/icons-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { isComposing } from "@shared/hooks/composing";
 import bar from "../ui/page-bar.module.css";
 import { RELEASES_FOCUS } from "@shared/ui/releases-focus";
 
@@ -45,7 +46,7 @@ export const SearchField = ({ label, value, onChange }: Readonly<{ label: string
       onChange={(event) => { onChange(event.currentTarget.value); }}
       onBlur={() => { if (value === "") setOpen(false); }}
       onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
+        if (event.key !== "Escape" || isComposing(event.nativeEvent)) return;
         onChange("");
         setOpen(false);
       }}
