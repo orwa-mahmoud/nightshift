@@ -6,6 +6,7 @@ import type { ConversationWays } from "@contracts/sharing";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { clickCall } from "@shared/catalog/context";
 import { tableActionKey } from "@shared/table/CatalogTable";
+import { PageMenu, PageMenuProvider, usePageMenuRegistry } from "@shared/ui/PageActions";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -15,6 +16,7 @@ import { type StubRequest, stubFetch } from "../../../test/fetch-stub";
 import { DecisionActions } from "./DecisionActions";
 import { DecisionsList } from "./DecisionsList";
 import { DecisionsPage } from "./DecisionsPage";
+import { DecisionsPanel } from "./DecisionsPanel";
 import { useWaitingDecisions } from "./queries";
 
 const DECISION: Decision = {
@@ -104,6 +106,17 @@ const open = (path: string, element: React.ReactNode, catalog?: ActionCatalog) =
   return router;
 };
 
+/** A page under the frame's menu of actions. */
+const WithMenu = ({ children }: Readonly<{ children: React.ReactNode }>) => {
+  const menu = usePageMenuRegistry();
+  return (
+    <>
+      {menu.count > 0 && <PageMenu entries={menu.entries} />}
+      <PageMenuProvider value={menu.registry}>{children}</PageMenuProvider>
+    </>
+  );
+};
+
 /** The count the menu shows beside Decisions. */
 const Waiting = () => <output>{useWaitingDecisions()}</output>;
 
@@ -140,6 +153,34 @@ describe("the decisions list", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: /^Approve/ }));
     await waitFor(() => { expect(sent.map(({ url }) => url.split("/").find((part) => part === DECISION.id || part === SECOND.id)).sort()).toEqual([SECOND.id, DECISION.id].sort()); });
     expect(sent.every(({ body }) => (body as { answer: string }).answer === "approve")).toBe(true);
+  });
+
+  it.each([
+    { where: "a project's decisions", page: <DecisionsPanel projectId="p1" /> },
+    { where: "every project's decisions", page: <DecisionsPage /> },
+  ])("answers from the page's menu only the open decisions the filters leave, in $where", async ({ page }) => {
+    const other: Decision = { ...DECISION, id: "z9zz", title: "Drop the old flag", text: "Nobody sets it." };
+    stubFetch(serve([DECISION, SECOND, other, APPROVED]));
+    open("/decisions?state=all&q=keep", <WithMenu>{page}</WithMenu>);
+    await userEvent.click(await screen.findByRole("button", { name: "More actions" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Ignore all" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent(DECISION.title);
+    expect(dialog).toHaveTextContent(SECOND.title);
+    expect(dialog).not.toHaveTextContent(other.title);
+    expect(sent).toEqual([]);
+    await userEvent.click(within(dialog).getByRole("button", { name: /^Close as ignored/ }));
+    await waitFor(() => { expect(sent.map(({ url }) => url).sort()).toEqual([`/api/projects/p1/decisions/${SECOND.id}`, `/api/projects/p1/decisions/${DECISION.id}`]); });
+    expect(sent.every(({ body }) => (body as { answer: string }).answer === "ignore")).toBe(true);
+  });
+
+  it("goes one by one, from the page's menu, through the open decisions the filters leave", async () => {
+    sessionStorage.clear();
+    stubFetch(serve([DECISION, SECOND, { ...DECISION, id: "z9zz", title: "Drop the old flag", text: "Nobody sets it." }]));
+    open("/decisions?q=keep", <WithMenu><DecisionsPage /></WithMenu>);
+    await userEvent.click(await screen.findByRole("button", { name: "More actions" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Go one by one" }));
+    expect(await screen.findByTestId("one-by-one-left")).toHaveTextContent("2 left");
   });
 
   it("says why when Nightshift refuses the answers, and keeps the decisions open", async () => {
@@ -189,7 +230,8 @@ describe("the decisions list", () => {
     await userEvent.click(within(notices).getByRole("button", { name: /Notices/ }));
     expect(within(notices).getByTestId("decision-notice")).toHaveTextContent("The shift was revived");
 
-    await userEvent.click(screen.getByRole("radio", { name: "All" }));
+    await userEvent.click(screen.getByRole("button", { name: "Filter" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "All" }));
     await waitFor(() => { expect(titles()).toHaveLength(4); });
     expect(router.state.location.search).toBe("?state=all");
 

@@ -6,7 +6,7 @@ import type { LabelsResponse } from "@contracts/drafts";
 import { NAMESPACES } from "@core/constants";
 import { LabelFilters } from "@shared/labels/LabelFilters";
 import { keysOf, keysText, type Labelled } from "@shared/labels/use-labels";
-import { Button, Chip, Group, Select, SimpleGrid, Stack, TextInput } from "@mantine/core";
+import { Button, Chip, Group, Input, Select, SimpleGrid, TextInput } from "@mantine/core";
 import { type Choice, withSaved } from "@shared/ui/choices";
 import { useClearButtons } from "@shared/ui/use-clear-button";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
@@ -14,7 +14,7 @@ import { IconLayoutGrid, IconTable, IconX } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import styles from "./decisions.module.css";
-import { DEFAULT_FILTERS, type DecisionFilters, GROUPS, narrowedBy, SORTS, STATE_CHOICES, VIEWS } from "./filters";
+import { DEFAULT_FILTERS, type DecisionFilters, GROUPS, narrowedBy, SORTS, STATE_CHOICES, type StateChoice, VIEWS } from "./filters";
 
 /** What each narrowing filter can be set to, from the decisions there are. */
 export interface FilterOptions {
@@ -35,6 +35,24 @@ const VIEW_ICONS = { cards: <IconLayoutGrid size={16} />, table: <IconTable size
 /** The filters about an answer, let go of when only open decisions show. */
 const NO_ANSWER = { by: "", answeredFrom: "", answeredTo: "" } as const;
 
+/** Which decisions show by how they stand, one state at a time or every one. */
+const StateFilter = ({ value, onChange }: Readonly<{ value: StateChoice; onChange: (state: StateChoice) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.decisions);
+  return (
+    <Input.Wrapper label={t("filters.state")} labelElement="div">
+      <Chip.Group value={value} onChange={onChange}>
+        <Group gap={6} role="group" aria-label={t("filters.state")}>
+          {STATE_CHOICES.map((state) => (
+            <Chip key={state} value={state} size="sm" variant="light">
+              {t(`state.${state}`)}
+            </Chip>
+          ))}
+        </Group>
+      </Chip.Group>
+    </Input.Wrapper>
+  );
+};
+
 interface Props {
   readonly filters: DecisionFilters;
   readonly onChange: (change: Partial<DecisionFilters>) => void;
@@ -45,8 +63,8 @@ interface Props {
 }
 
 /**
- * The Decisions page's controls: the state over the list, and the order, the grouping, the narrowing
- * filters, the layout and the search in the page's bar, as on every list. Every choice goes to the page's address.
+ * The Decisions page's controls, in the page's bar as on every list: the order and the grouping, the
+ * filters with the state first among them, the layout and the search. Every choice goes to the page's address.
  */
 export const DecisionFilterBar = ({ filters, onChange, onClear, options, showProject }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
@@ -60,7 +78,6 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
     const waiting = setTimeout(() => { onChange({ words }); }, SEARCH_PAUSE_MS);
     return () => { clearTimeout(waiting); };
   }, [words, filters.words, onChange]);
-  const narrowed = narrowedBy(filters);
   const changed = (Object.keys(DEFAULT_FILTERS) as (keyof DecisionFilters)[]).some((name) => name !== "view" && filters[name] !== DEFAULT_FILTERS[name]);
   const pick = (name: "shift" | "item" | "by" | "project", choices: readonly Choice[]) => (
     <Select
@@ -83,21 +100,7 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
     <TextInput type="date" label={t(`filters.${name}`)} value={filters[name]} error={filters[name] !== "" && filters[name] < from && t("filters.daysReversed")} onChange={(event) => { onChange({ [name]: event.currentTarget.value }); }} />
   );
   return (
-    <Stack gap="sm" data-testid="decision-filters">
-      <Chip.Group value={filters.state} onChange={(value) => { onChange({ state: value, ...(value === DECISION_STATES.open ? NO_ANSWER : {}) }); }}>
-        <Group gap={6} role="group" aria-label={t("filters.state")}>
-          {STATE_CHOICES.map((state) => (
-            <Chip key={state} value={state} size="sm" variant="light">
-              {t(`state.${state}`)}
-            </Chip>
-          ))}
-          {changed && (
-            <Button size="compact-sm" variant="subtle" leftSection={<IconX size={14} />} onClick={onClear}>
-              {t("filters.clear")}
-            </Button>
-          )}
-        </Group>
-      </Chip.Group>
+    <>
       <InPageBar slot="tools">
         <ShapeTools>
           <SortMenu
@@ -111,8 +114,11 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
               onChange: (group) => { onChange({ group: GROUPS.find((each) => each === group) ?? DEFAULT_FILTERS.group }); },
             }}
           />
-          <FilterPopover active={narrowed > 0}>
+          <FilterPopover active={narrowedBy(filters) > 0 || filters.state !== DEFAULT_FILTERS.state}>
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm" w={{ base: 260, sm: 460 }}>
+              <div className={styles.wide}>
+                <StateFilter value={filters.state} onChange={(state) => { onChange({ state, ...(state === DECISION_STATES.open ? NO_ANSWER : {}) }); }} />
+              </div>
               {showProject && <div className={styles.wide}>{pick("project", options.projects)}</div>}
               {pick("shift", options.shifts)}
               {pick("item", options.items)}
@@ -133,6 +139,10 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
                 </>
               )}
             </SimpleGrid>
+            {/* It stays while there is nothing to clear, so pressing it never drops the focus out of the window of filters. */}
+            <Button size="compact-sm" variant="subtle" leftSection={<IconX size={14} />} data-disabled={!changed || undefined} aria-disabled={!changed} onClick={() => { if (changed) onClear(); }}>
+              {t("filters.clear")}
+            </Button>
           </FilterPopover>
         </ShapeTools>
         <ViewSwitch
@@ -147,6 +157,6 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
       <InPageBar slot="search">
         <SearchField label={tCommon("tableTools.search")} value={words} onChange={setWords} standing />
       </InPageBar>
-    </Stack>
+    </>
   );
 };
