@@ -7,31 +7,26 @@
 //! holds the schedules folder's lock, which the other runtime takes too.
 
 mod sched;
+mod schedule_commands;
 mod start;
-
-use sched::Sched;
-use start::{start_lines, Start};
+mod start_commands;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::fits::{titled, RUN, SCHEDULE};
-use nightshift_domain::record;
+use nightshift_domain::fits::{titled, SCHEDULE};
 use nightshift_domain::schedule::{
     self as rules, date_ok, id_ok, opt_line, plain, print_line, utc_ok, whole,
 };
-use nightshift_domain::scheduled;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
+use nightshift_domain::{record, scheduled};
 use nightshift_infra::lock::PidLock;
-use nightshift_infra::plans;
 use nightshift_infra::schedule_starts;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::{records_folder, records_name, workspace_root};
-
-use crate::app::settings;
-use crate::app::skills::Skills;
+use start_commands::START_FIELDS;
 
 const COMMANDS: [&str; 7] = ["add", "list", "show", "change", "pause", "resume", "remove"];
 const VALUED: [&str; 37] = [
@@ -72,9 +67,6 @@ const VALUED: [&str; 37] = [
     "--session",
     "--shift",
     "--note",
-];
-const START_FIELDS: [&str; 8] = [
-    "outcome", "started", "ended", "minutes", "tokens", "session", "shift", "note",
 ];
 const LOCK_TRIES: u32 = 20;
 /// Refuses a scope that is not one of the two a schedule can have.
@@ -337,20 +329,6 @@ fn find_in(dir: &Path, id: &str) -> Option<PathBuf> {
     })
 }
 
-/// The folder the schedules in `dir` record their starts in.
-fn starts_in(dir: &Path) -> Out<PathBuf> {
-    schedule_starts::folder(dir)
-        .map_err(|e| format!("cannot open the runs kept in {}: {e}", dir.display()))
-}
-
-fn start_taken(starts: &Path, id: &str) -> bool {
-    plain_dir(starts)
-        && entries(starts).iter().filter(|d| plain_dir(d)).any(|d| {
-            let f = d.join(format!("{id}.md"));
-            is_plain_file(&f) && header(&f, "id") == id
-        })
-}
-
 /// Write `text` over `dest` through a file beside it; a link is not replaced.
 fn write_atomic(dest: &Path, text: &str) -> Out<()> {
     let dir = dest.parent().unwrap_or(Path::new("."));
@@ -541,371 +519,6 @@ impl Ctx {
             "remove" if start => self.remove_start(),
             _ => self.remove_schedule(),
         }
-    }
-
-    fn add_schedule(&mut self) -> Out<String> {
-        if !self.flags.pos.is_empty() {
-            return Err("add takes no positional id; pass --id".into());
-        }
-        if self.flags.seen("start") {
-            return Err("add of a schedule does not take --start".into());
-        }
-        let mut s = Sched::blank();
-        s.apply(&self.flags)?;
-        if s.get("cadence").is_empty() {
-            return Err("add needs --cadence".into());
-        }
-        if s.get("name").is_empty() {
-            return Err("add needs --name".into());
-        }
-        s.validate()?;
-        self.note_plan(&s)?;
-        self.note_skill(&s);
-        let scope = s.get("scope").to_owned();
-        let dir = self.dir_for(&scope)?;
-        self.lock(&dir)?;
-        let id = if self.flags.seen("id") {
-            let id = self.flags.trimmed("id");
-            if !id_ok(&id) {
-                return Err("--id must be a letter and three letters or digits".into());
-            }
-            if find_in(&dir, &id).is_some() {
-                return Err(format!("schedule {id} already exists"));
-            }
-            id
-        } else {
-            Self::new_id(&dir, |d, id| find_in(d, id).is_some())
-                .ok_or("could not give the schedule an id")?
-        };
-        s.set("id", id.clone());
-        s.set(
-            "created",
-            nightshift_infra::clock::local_now(nightshift_infra::clock::Precision::Minute),
-        );
-        let file = s.save(&dir, None)?;
-        Ok(format!(
-            "added schedule {id}\n{}",
-            Sched::load(&file)?.print(&file)?
-        ))
-    }
-
-    fn change_schedule(&mut self) -> Out<String> {
-        let id = self.flags.id("change")?;
-        let hit = self.locked_schedule(&id, &self.flags.scope())?;
-        let mut s = Sched::load(&hit.file)?;
-        let old_scope = s.get("scope").to_owned();
-        s.apply(&self.flags)?;
-        if s.get("scope") != old_scope {
-            return Err(format!(
-                "scope stays {old_scope}; remove the schedule and add it again to move it"
-            ));
-        }
-        s.validate()?;
-        self.note_plan(&s)?;
-        self.note_skill(&s);
-        let file = s.save(hit.file.parent().unwrap_or(Path::new(".")), Some(&hit.file))?;
-        Ok(format!(
-            "updated schedule {}\n{}",
-            s.get("id"),
-            Sched::load(&file)?.print(&file)?
-        ))
-    }
-
-    /// Says that the plan just given to a project's schedule is none that waits, when others do: a
-    /// schedule may name a plan before it is made, and a misspelled one is heard now.
-    fn note_plan(&mut self, s: &Sched) -> Out<()> {
-        if !self.flags.seen("plan") || s.get("scope") != "project" {
-            return Ok(());
-        }
-        let site = Site::open(&self.workspace()?, None).map_err(|e| e.to_string())?;
-        if let Err(why) = plans::named(&site, s.get("plan")) {
-            if !plans::waiting(&site).is_empty() {
-                super::note(&format!(
-                    "{why}. The schedule starts nothing until a plan of that name waits"
-                ));
-            }
-        }
-        Ok(())
-    }
-
-    /// Says that the skill just given to a schedule is none of the person's own: its agent may have
-    /// one of that name itself, and a misspelled one is heard now.
-    fn note_skill(&self, s: &Sched) {
-        let skill = s.get("skill");
-        if !self.flags.seen("skill") || skill.is_empty() {
-            return;
-        }
-        let listed = settings::folder().and_then(|folder| {
-            let listing = Skills::new(folder).listing().map_err(|e| e.to_string())?;
-            Ok(listing.find_by_key(skill).is_some())
-        });
-        match listed {
-            Ok(true) => {}
-            Ok(false) => super::note(&format!(
-                "{skill} is not in your library. The agent follows it if it has a skill of that name itself"
-            )),
-            Err(why) => super::note(&format!("your skills could not be read: {why}")),
-        }
-    }
-
-    fn set_status(&mut self, pause: bool) -> Out<String> {
-        let id = self.flags.id(if pause { "pause" } else { "resume" })?;
-        let until = if pause && self.flags.seen("until") {
-            self.flags.trimmed("until")
-        } else {
-            String::new()
-        };
-        if !until.is_empty() && !date_ok(&until) {
-            return Err("--until needs a real YYYY-MM-DD".into());
-        }
-        let hit = self.locked_schedule(&id, &self.flags.scope())?;
-        let mut s = Sched::load(&hit.file)?;
-        s.set("status", if pause { "paused" } else { "active" });
-        s.set("until", until);
-        s.validate()?;
-        let file = s.save(hit.file.parent().unwrap_or(Path::new(".")), Some(&hit.file))?;
-        Ok(format!(
-            "updated schedule {}\n{}",
-            s.get("id"),
-            Sched::load(&file)?.print(&file)?
-        ))
-    }
-
-    fn remove_schedule(&mut self) -> Out<String> {
-        let id = self.flags.id("remove")?;
-        let hit = self.locked_schedule(&id, &self.flags.scope())?;
-        if hit.file.is_symlink() {
-            return Err(format!("refusing to remove a link: {}", hit.file.display()));
-        }
-        let starts = starts_in(hit.file.parent().unwrap_or(Path::new(".")))?.join(&id);
-        if starts.is_symlink() {
-            return Err(format!("the runs of {id} are a link; not removing"));
-        }
-        if starts.is_dir() {
-            fs::remove_dir_all(&starts)
-                .map_err(|e| format!("cannot remove the runs of {id}: {e}"))?;
-        }
-        fs::remove_file(&hit.file).map_err(|_| format!("cannot remove schedule {id}"))?;
-        Ok(format!("removed schedule {id}\n"))
-    }
-
-    fn list(&mut self) -> Out<String> {
-        if self.flags.seen("start") {
-            return Err("list does not take --start; pass --schedule to list its runs".into());
-        }
-        if !self.flags.pos.is_empty() {
-            return Err("list takes no positional id; pass --schedule to list its runs".into());
-        }
-        let scope = if self.flags.seen("scope") {
-            self.flags.trimmed("scope")
-        } else {
-            "all".to_owned()
-        };
-        if self.flags.seen("schedule") {
-            return self.list_starts(&scope);
-        }
-        if !matches!(scope.as_str(), "all" | "project" | "person") {
-            return Err("--scope must be project, person or all".into());
-        }
-        let mut lines: Vec<String> = Vec::new();
-        if matches!(scope.as_str(), "all" | "project") {
-            if let Some(dir) = self.project_dir()? {
-                lines.extend(list_dir("project", &dir));
-            }
-        }
-        if matches!(scope.as_str(), "all" | "person") {
-            lines.extend(list_dir("person", &person_dir()?));
-        }
-        Ok(if lines.is_empty() {
-            "none\n".into()
-        } else {
-            format!("{}\n", lines.join("\n"))
-        })
-    }
-
-    fn show_schedule(&mut self) -> Out<String> {
-        let id = self.flags.id("show")?;
-        let hit = self.locate_schedule(&id, &self.flags.scope())?;
-        Sched::load(&hit.file)?.print(&hit.file)
-    }
-
-    fn scan_starts(
-        scope: &'static str,
-        base: &Path,
-        id: &str,
-        of: &str,
-        hit: &mut Option<(Hit, PathBuf)>,
-    ) -> Out<()> {
-        let starts = starts_in(base)?;
-        if !plain_dir(&starts) {
-            return Ok(());
-        }
-        for d in entries(&starts).into_iter().filter(|d| plain_dir(d)) {
-            let sid = d
-                .file_name()
-                .map_or_default(|n| n.to_string_lossy().into_owned());
-            if !id_ok(&sid) || (!of.is_empty() && sid != of) {
-                continue;
-            }
-            let f = d.join(format!("{id}.md"));
-            if !is_plain_file(&f) || header(&f, "id") != id {
-                continue;
-            }
-            if hit.is_some() {
-                return Err(format!(
-                    "run {id} matches more than one schedule; pass --schedule"
-                ));
-            }
-            *hit = Some((Hit { scope, file: f }, base.to_path_buf()));
-        }
-        Ok(())
-    }
-
-    /// The one start `id` (of schedule `of`, when given): where it was found and its schedules folder.
-    fn locate_start(&mut self, id: &str, scope: &str, of: &str) -> Out<(Hit, PathBuf)> {
-        let mut hit = None;
-        for (scope, dir) in self.folders(scope)? {
-            if id_ok(id) {
-                Self::scan_starts(scope, &dir, id, of, &mut hit)?;
-            }
-        }
-        match hit {
-            Some(found) => Ok(found),
-            None => Err(self.no_start(id, scope, of)?),
-        }
-    }
-
-    /// Why `id` names no start of a schedule of `scope`, or of the schedule `of` when one is given,
-    /// and the starts there are, the newest first.
-    fn no_start(&mut self, id: &str, scope: &str, of: &str) -> Out<String> {
-        if !of.is_empty() {
-            self.locate_schedule(of, scope)?;
-        }
-        let mut there = Vec::new();
-        for (_, dir) in self.folders(scope)? {
-            let starts = starts_in(&dir)?;
-            let kept = if of.is_empty() {
-                entries(&starts)
-            } else {
-                vec![starts.join(of)]
-            };
-            there.extend(kept.iter().flat_map(|one| listed(one, "started")));
-        }
-        there.sort_by(|(_, a), (_, b)| b.cmp(a));
-        let there = there.iter().map(|(id, started)| titled(id, started));
-        Ok(RUN.refusal(id, there))
-    }
-
-    fn locked_start(&mut self, cmd: &str) -> Out<(String, Hit, PathBuf)> {
-        let id = self.flags.id(cmd)?;
-        let scope = self.flags.scope();
-        let of = if self.flags.seen("schedule") {
-            self.flags.trimmed("schedule")
-        } else {
-            String::new()
-        };
-        let (hit, dir) = self.locate_start(&id, &scope, &of)?;
-        self.lock(&dir)?;
-        let (hit, dir) = self.locate_start(&id, hit.scope, &of)?;
-        Ok((id, hit, dir))
-    }
-
-    fn add_start(&mut self) -> Out<String> {
-        let of = self.flags.trimmed("schedule");
-        if of.is_empty() {
-            return Err("add of a run needs --schedule".into());
-        }
-        if !self.flags.pos.is_empty() {
-            return Err("add takes no positional id; pass --id".into());
-        }
-        let hit = self.locked_schedule(&of, &self.flags.scope())?;
-        let dir = hit.file.parent().unwrap_or(Path::new(".")).to_path_buf();
-        let mut r = Start::default();
-        r.set("schedule", of.clone());
-        r.set("started", utc_now());
-        r.apply(&self.flags)?;
-        r.set("schedule", of);
-        if r.get("started").is_empty() {
-            r.set("started", utc_now());
-        }
-        r.validate()?;
-        let id = if self.flags.seen("id") {
-            let id = self.flags.trimmed("id");
-            if !id_ok(&id) {
-                return Err("--id must be a letter and three letters or digits".into());
-            }
-            if start_taken(&starts_in(&dir)?, &id) {
-                return Err(format!("run {id} already exists"));
-            }
-            id
-        } else {
-            Self::new_id(&starts_in(&dir)?, start_taken).ok_or("could not give the run an id")?
-        };
-        r.set("id", id.clone());
-        let file = r.save(&dir)?;
-        Ok(format!(
-            "added run {id}\n{}",
-            Start::load(&file).print(&file)
-        ))
-    }
-
-    fn change_start(&mut self) -> Out<String> {
-        let (_, hit, dir) = self.locked_start("change")?;
-        let mut r = Start::load(&hit.file);
-        let old = r.get("schedule").to_owned();
-        r.apply(&self.flags)?;
-        if r.get("schedule") != old {
-            return Err(format!("a run stays on schedule {old}"));
-        }
-        r.validate()?;
-        let file = r.save(&dir)?;
-        Ok(format!(
-            "updated run {}\n{}",
-            r.get("id"),
-            Start::load(&file).print(&file)
-        ))
-    }
-
-    fn list_starts(&mut self, scope: &str) -> Out<String> {
-        let of = self.flags.trimmed("schedule");
-        if of.is_empty() {
-            return Err("list of runs needs --schedule".into());
-        }
-        let scope = match scope {
-            "all" | "" => "",
-            "project" | "person" => scope,
-            _ => return Err("--scope must be project, person or all".into()),
-        };
-        let hit = self.locate_schedule(&of, scope)?;
-        let lines = start_lines(
-            hit.file.parent().unwrap_or(Path::new(".")),
-            &header(&hit.file, "id"),
-        )?;
-        Ok(if lines.is_empty() {
-            "none\n".into()
-        } else {
-            format!("{lines}\n")
-        })
-    }
-
-    fn show_start(&mut self) -> Out<String> {
-        let id = self.flags.id("show")?;
-        let of = if self.flags.seen("schedule") {
-            self.flags.trimmed("schedule")
-        } else {
-            String::new()
-        };
-        let (hit, _) = self.locate_start(&id, &self.flags.scope(), &of)?;
-        Ok(Start::load(&hit.file).print(&hit.file))
-    }
-
-    fn remove_start(&mut self) -> Out<String> {
-        let (id, hit, _) = self.locked_start("remove")?;
-        if hit.file.is_symlink() {
-            return Err(format!("refusing to remove a link: {}", hit.file.display()));
-        }
-        fs::remove_file(&hit.file).map_err(|_| format!("cannot remove run {id}"))?;
-        Ok(format!("removed run {id}\n"))
     }
 }
 
