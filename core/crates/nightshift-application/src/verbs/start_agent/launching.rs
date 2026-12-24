@@ -106,9 +106,13 @@ fn settle(h: &Agent, pid: u32, before: &[Option<String>]) -> Result<(), u8> {
         return Ok(());
     }
     let out = h.site.path("worker-output").unwrap_or_default();
-    let msg = worker::cli_text(&out);
-    let (why, said) =
-        nightshift_infra::agents::leaving(1, &nightshift_infra::agents::last_words(&out));
+    // One started again adds to the output of its earlier launch, which is not what ended this one.
+    let from = worker::output_from(&h.site);
+    let msg = worker::cli_text_from(&out, from);
+    let (why, said) = nightshift_infra::agents::leaving(
+        1,
+        &nightshift_infra::agents::last_words_from(&out, from),
+    );
     nightshift_infra::agents::left(&h.site, why, said);
     h.log(&agent_line::line(
         &h.name,

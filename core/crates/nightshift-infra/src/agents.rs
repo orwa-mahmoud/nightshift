@@ -409,13 +409,7 @@ pub fn leaving(rc: i32, words: &str) -> (Why, Option<String>) {
 }
 
 /// The end of what a worker's CLI printed: the error its last JSON result tells, else its last
-/// lines in plain words.
-#[must_use]
-pub fn last_words(log: &std::path::Path) -> String {
-    last_words_from(log, 0)
-}
-
-/// The same of the launch whose words begin `from` bytes into `log`, as
+/// lines in plain words. Its words begin `from` bytes into `log`, as
 /// [`output_from`](crate::worker::output_from) gives it.
 #[must_use]
 pub fn last_words_from(log: &std::path::Path, from: u64) -> String {

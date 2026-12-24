@@ -62,13 +62,7 @@ pub fn error_result(text: &str) -> Option<String> {
 const ANSWER: usize = 200;
 
 /// The CLI's own output on one line: the error its JSON result tells, else its plain words, else
-/// the answer it ended on, or "it printed nothing".
-#[must_use]
-pub fn cli_text(log: &Path) -> String {
-    cli_text_from(log, 0)
-}
-
-/// The same of the launch whose words begin `from` bytes into `log`, as
+/// the answer it ended on, or "it printed nothing". Its words begin `from` bytes into `log`, as
 /// [`output_from`](super::output_from) gives it.
 #[must_use]
 pub fn cli_text_from(log: &Path, from: u64) -> String {
