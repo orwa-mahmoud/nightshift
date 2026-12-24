@@ -412,9 +412,16 @@ pub fn leaving(rc: i32, words: &str) -> (Why, Option<String>) {
 /// lines in plain words.
 #[must_use]
 pub fn last_words(log: &std::path::Path) -> String {
+    last_words_from(log, 0)
+}
+
+/// The same of the launch whose words begin `from` bytes into `log`, as
+/// [`output_from`](crate::worker::output_from) gives it.
+#[must_use]
+pub fn last_words_from(log: &std::path::Path, from: u64) -> String {
     const TAIL: u64 = 16 * 1024;
     const LINES: usize = 4;
-    let text = crate::limits::tail_of_lines(log, TAIL).unwrap_or_default();
+    let text = crate::limits::tail_of_lines_from(log, from, TAIL).unwrap_or_default();
     crate::worker::error_result(&text).unwrap_or_else(|| {
         let mut lines: Vec<&str> = text
             .lines()

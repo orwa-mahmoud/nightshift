@@ -7,7 +7,7 @@ use nightshift_infra::agents;
 use nightshift_infra::shift_end;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::worker::{custom_done, record_end, Custom};
+use nightshift_infra::worker::{self, custom_done, record_end, Custom};
 
 fn status(text: Option<&String>) -> i32 {
     text.and_then(|s| s.parse().ok()).unwrap_or(1)
@@ -56,7 +56,7 @@ fn after_worker(workspace: &str, run: &str, rc: i32, nonce: &str) {
     if rc != 0 && !site.path("stop").is_some_and(|s| s.exists()) {
         let words = site
             .path("worker-output")
-            .map_or_default(|log| agents::last_words(&log));
+            .map_or_default(|log| agents::last_words_from(&log, worker::output_from(&site)));
         let (why, said) = agents::leaving(rc, &words);
         agents::left(&site, why, said);
     }

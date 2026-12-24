@@ -57,7 +57,14 @@ pub fn error_result(text: &str) -> Option<String> {
 /// printed nothing".
 #[must_use]
 pub fn cli_text(log: &Path) -> String {
-    let text = crate::record_files::shown(log);
+    cli_text_from(log, 0)
+}
+
+/// The same of the launch whose words begin `from` bytes into `log`, as
+/// [`output_from`](super::output_from) gives it.
+#[must_use]
+pub fn cli_text_from(log: &Path, from: u64) -> String {
+    let text = crate::limits::tail_of_lines_from(log, from, u64::MAX).unwrap_or_default();
     if let Some(error) = error_result(&text) {
         return nightshift_domain::line_ends::one_line(&error);
     }
