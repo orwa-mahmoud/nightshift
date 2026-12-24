@@ -30,10 +30,6 @@ import { NAV_ENTRIES } from "./nav";
 import { usePersonActions } from "./person-actions";
 import { useVoiceActions } from "./voice-actions";
 
-/**
- * The frame's own actions: go to a page, move or hide the dock, theme, language and the rest of the look.
- * The dock and the settings page call these same actions, so a click and an agent's call take one path.
- */
 /** How long an action waits for the screen to show what it changed. */
 const SHOW_TIMEOUT_MS = 2_000;
 const SHOW_STEP_MS = 10;
@@ -77,6 +73,10 @@ const useChoiceAction = (
   );
 };
 
+/**
+ * The frame's own actions: go to a page, move or hide the dock, theme, language and the rest of the look.
+ * The dock and the settings page call these same actions, so a click and an agent's call take one path.
+ */
 export const FrameActions = () => {
   const catalog = useCatalog();
   const navigate = useNavigate();
