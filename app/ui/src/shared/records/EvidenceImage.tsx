@@ -3,7 +3,7 @@ import { sessionHeaders, withPass } from "@shared/api/session";
 import { PathText } from "@shared/ui/PathText";
 import { Button, Group, Image, Paper, Stack, Text } from "@mantine/core";
 import { IconAlertTriangle, IconFileOff } from "@tabler/icons-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 /** How an image a record names stands: still loading, shown, not on disk, or on disk and not shown. */
@@ -48,6 +48,14 @@ const Frame = ({ src, label, fileName = "", optional = false, version }: Readonl
   const { t } = useTranslation();
   const [state, setState] = useState<ImageState>(IMAGE_STATES.loading);
   const [attempt, setAttempt] = useState(0);
+  // A picture that was not made yet may be there once its shift has moved on.
+  const isMissing = state === IMAGE_STATES.missing;
+  const looked = useRef(version);
+  useEffect(() => {
+    if (!isMissing || looked.current === version) return;
+    looked.current = version;
+    void reasonOf(src).then((found) => { if (found !== IMAGE_STATES.missing) setState(IMAGE_STATES.loading); });
+  }, [isMissing, version, src]);
   const retry = () => {
     setState(IMAGE_STATES.loading);
     setAttempt((count) => count + 1);
