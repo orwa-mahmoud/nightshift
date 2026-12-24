@@ -239,7 +239,8 @@
   },
   "copyLine": {
     "copy": "Copy",
-    "copied": "Copied"
+    "copied": "Copied",
+    "refused": "The browser did not let the app copy this. Select the text and copy it yourself."
   },
   "computer": {
     "measures": {

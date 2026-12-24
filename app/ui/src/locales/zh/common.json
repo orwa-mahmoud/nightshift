@@ -239,7 +239,8 @@
   },
   "copyLine": {
     "copy": "复制",
-    "copied": "已复制"
+    "copied": "已复制",
+    "refused": "浏览器不允许应用复制这段文字。请选中文字后自行复制。"
   },
   "computer": {
     "measures": {
