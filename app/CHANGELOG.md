@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.5.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.4.0...app-v0.5.0) (2026-12-24)
+
+
+### Features
+
+* an archived shift's page says where its open work went ([1e366de](https://github.com/orwa-mahmoud/nightshift/commit/1e366de1c0d5244494f3263a5ec5ed61f571d914))
+* **app:** put every list's filters behind its filter button ([3f0e207](https://github.com/orwa-mahmoud/nightshift/commit/3f0e2076a2c258be0eb20b94247dbff84f346b2e))
+* **app:** put the states of decisions in the filter and their actions in the menu ([e35a608](https://github.com/orwa-mahmoud/nightshift/commit/e35a60860c36c5054c2e5f0e4d00dc929601ac76))
+* **app:** show a shift's findings and its log on separate tabs ([f521730](https://github.com/orwa-mahmoud/nightshift/commit/f52173093b6f52ddceaa1ae89ba5b56109390931))
+* **app:** show a shift's waiting decisions and open findings on its card ([1945d4b](https://github.com/orwa-mahmoud/nightshift/commit/1945d4b33f9e307ca7977d76408a63424184d013))
+* **app:** show in each page's menu that page's own actions ([6f153c6](https://github.com/orwa-mahmoud/nightshift/commit/6f153c692755b4feae7533c6d09c00026330d549))
+* call the folder of a project's records its storage location ([2487535](https://github.com/orwa-mahmoud/nightshift/commit/2487535bd53dae6a0a51df0a1ad0b9e170380654))
+* choose what becomes of each open item and decision when a shift is archived ([1459df4](https://github.com/orwa-mahmoud/nightshift/commit/1459df47d2b6732bad31c3a0e60dc1a9489d6f6d))
+* close a draft on the archived shift it came from ([f636f81](https://github.com/orwa-mahmoud/nightshift/commit/f636f81df42fa968aca30e78c7198244f4dd1f6b))
+* count a model as listed by its full name too ([423f552](https://github.com/orwa-mahmoud/nightshift/commit/423f5520dc5051efb8d9fd8dd854202d74ba23eb))
+* let the agent place what a migration cannot ([ea06778](https://github.com/orwa-mahmoud/nightshift/commit/ea067787d257cd68cca6130cba98eb8ba0a9f80e))
+* name the storage location when a link to it cannot be moved ([634f611](https://github.com/orwa-mahmoud/nightshift/commit/634f611e1b6181ed50661a9b0ddd23a636bd2171))
+* show when a shift started and when it was last active ([746bdad](https://github.com/orwa-mahmoud/nightshift/commit/746bdadcfcd20a81cdf06d7f53636cf915a9064c))
+* show when each plan was made, the newest first ([92d179e](https://github.com/orwa-mahmoud/nightshift/commit/92d179ef91beb6a1c4f6fe47bcff759c188c5567))
+
+
+### Bug Fixes
+
+* **app:** go one by one through only the decisions asked for ([cd57b72](https://github.com/orwa-mahmoud/nightshift/commit/cd57b724206c077cea63fa71d695dcd9a1ca3d44))
+* show the day a shift was archived ([ee2b37a](https://github.com/orwa-mahmoud/nightshift/commit/ee2b37ad583da40b49cb189c05684198c1428862))
+
 ## [0.4.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.3.0...app-v0.4.0) (2026-12-23)
 
 
