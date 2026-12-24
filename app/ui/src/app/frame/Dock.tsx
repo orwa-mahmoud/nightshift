@@ -162,6 +162,7 @@ const useDockDrag = (navRef: RefObject<HTMLElement | null>, chosenSide: DockSide
     if (!dragging) return undefined;
     const onKey = (event: globalThis.KeyboardEvent): void => {
       if (event.key !== "Escape") return;
+      dragged.current = true;
       press.current = null;
       setDrag(null);
     };
