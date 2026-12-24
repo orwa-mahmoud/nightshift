@@ -654,7 +654,6 @@
       "judge_one": "{{count}} निर्णायक",
       "judge_other": "{{count}} निर्णायक"
     },
-    "title": "अभी काम पर",
     "nobody": "इस पल कोई काम पर नहीं है।",
     "subagents_one": "{{count}} और सब-एजेंट",
     "subagents_other": "{{count}} और सब-एजेंट",

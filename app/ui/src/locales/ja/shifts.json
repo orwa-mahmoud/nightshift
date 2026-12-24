@@ -641,7 +641,6 @@
       "reviewer_other": "レビュアー {{count}}",
       "judge_other": "ジャッジ {{count}}"
     },
-    "title": "作業中",
     "nobody": "現在、作業中のエージェントはありません。",
     "subagents_other": "その他のサブエージェント {{count}}",
     "itemUnknown": "各サブエージェントがどの項目を担当しているかは、まだ記録されていません。"

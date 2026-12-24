@@ -641,7 +641,6 @@
       "reviewer_other": "{{count}} 个审阅者",
       "judge_other": "{{count}} 个评委"
     },
-    "title": "正在工作",
     "nobody": "此刻没有人在工作。",
     "subagents_other": "另有 {{count}} 个子智能体",
     "itemUnknown": "尚未记录每个子智能体在处理哪个条目。"

@@ -18,8 +18,6 @@ export interface TreeFilter {
   readonly showHidden: boolean;
 }
 
-export const NO_FILTER: TreeFilter = { text: "", sources: [], showHidden: false };
-
 /** The key of the folder above `key`; empty at the top level. */
 export const parentOf = (key: string): string => (key.includes("/") ? key.slice(0, key.lastIndexOf("/")) : "");
 

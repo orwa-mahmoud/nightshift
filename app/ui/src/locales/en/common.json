@@ -4,9 +4,6 @@
     "dir": "ltr",
     "script": "latin"
   },
-  "app": {
-    "name": "Nightshift"
-  },
   "runRefused": "Nightshift did not do that. {{why}}",
   "errors": {
     "unauthorized": "This browser is not signed in to the app. Run ns ui in a terminal, then open the link it prints.",
