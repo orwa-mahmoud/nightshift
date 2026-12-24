@@ -957,7 +957,10 @@ fn generate(e: &Entry, at: &str) -> u8 {
                 "To have the machine wake for it: sudo pmset repeat wakeorpoweron MTWRFSU {at}:00"
             );
         }
-        Os::Systemd => print!("{}", systemd_text(e, hh, mm)),
+        Os::Systemd => {
+            print!("{}", systemd_text(e, hh, mm));
+            println!("A user timer and what it started run only while you are logged in, unless `loginctl enable-linger` keeps them after you log out.");
+        }
         Os::Cron => {
             print!("{}", cron_text(&cron, h, m));
             println!("A machine that is asleep or off at {at} starts nothing — cron does not make up for a missed start.");
@@ -1044,6 +1047,8 @@ Description=Nightshift scheduled start
 
 [Service]
 Type=oneshot
+# The watchman outlives the agent it brings back.
+KillMode=process
 ExecStart=/bin/sh -c {exec}
 
 # {unit}.timer
