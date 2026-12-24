@@ -43,8 +43,7 @@
     "changes": "क्या बदला",
     "computer": "कंप्यूटर का इस्तेमाल",
     "gates": "गेट",
-    "settings": "सेटिंग",
-    "logTab": "समस्याएँ और लॉग"
+    "settings": "सेटिंग"
   },
   "changes": {
     "range": "{{base}} के बाद {{branch}} में बदलाव",

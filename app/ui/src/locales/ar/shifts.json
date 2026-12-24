@@ -43,8 +43,7 @@
     "changes": "ما تغيّر",
     "computer": "استخدام الحاسوب",
     "gates": "بوابات الفحص",
-    "settings": "الإعدادات",
-    "logTab": "الملاحظات والسجل"
+    "settings": "الإعدادات"
   },
   "changes": {
     "range": "{{branch}} منذ {{base}}",

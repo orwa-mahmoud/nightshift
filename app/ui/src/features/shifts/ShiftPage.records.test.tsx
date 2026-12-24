@@ -150,7 +150,7 @@ describe("a shift's records, opened organised", () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it("shows the shift log as a timeline and each snag on its own card, never as a block of Markdown", async () => {
+  it("shows the shift log on its own tab as a timeline, never as a block of Markdown", async () => {
     open("/projects/p1/shifts/2026-11-18~export-notes?section=log");
     const page = await pageOf("2026-11-18~export-notes");
     const entries = within(await within(page).findByTestId("shift-log")).getAllByTestId("log-entry");
@@ -159,16 +159,27 @@ describe("a shift's records, opened organised", () => {
     expect(entries[0]).toHaveTextContent("run export-notes");
     expect(entries[0]).toHaveTextContent("Nov 18, 2026");
     expect(entries[0]?.textContent).not.toContain("(UTC+04:00)");
-    const snags = within(page).getAllByTestId("snag-card");
+    expect(within(page).queryByTestId("snag-card")).toBeNull();
+    expect(page.querySelector("pre")).toBeNull();
+    expect(page.textContent).not.toContain("# Shift log");
+    expect(within(page).getByRole("link", { name: "Open the file" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/archive/2026-11-18/shifts/export-notes/run/shift-log.md");
+  });
+
+  it("shows each finding on its own card in the findings tab, without the shift log", async () => {
+    open("/projects/p1/shifts/2026-11-18~export-notes?section=findings");
+    const page = await pageOf("2026-11-18~export-notes");
+    const snags = await within(page).findAllByTestId("snag-card");
     expect(snags).toHaveLength(2);
     expect(snags[1]?.textContent).toBe("The export skipped hidden files, see the receipt");
     expect(within(page).getByRole("link", { name: "the receipt" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/archive/2026-11-18/shifts/export-notes/receipts/01-export.md");
-    expect(page.querySelector("pre")).toBeNull();
-    expect(page.textContent).not.toContain("# Shift log");
-    expect(within(page).getAllByRole("link", { name: "Open the file" }).map((link) => link.getAttribute("href"))).toEqual([
-      "/api/projects/p1/record-files/.nightshift/archive/2026-11-18/shifts/export-notes/inbox/snag-log.md",
-      "/api/projects/p1/record-files/.nightshift/archive/2026-11-18/shifts/export-notes/run/shift-log.md",
-    ]);
+    expect(within(page).queryByTestId("shift-log")).toBeNull();
+    expect(within(page).getByRole("link", { name: "Open the file" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/archive/2026-11-18/shifts/export-notes/inbox/snag-log.md");
+
+    await userEvent.click(within(page).getByRole("button", { name: /: Findings$/ }));
+    const full = await screen.findByTestId("record-full");
+    expect(within(full).getAllByTestId("snag-card")).toHaveLength(2);
+    await userEvent.keyboard("{ArrowRight}");
+    expect(within(full).queryByTestId("shift-log")).toBeNull();
   });
 
   it.each([

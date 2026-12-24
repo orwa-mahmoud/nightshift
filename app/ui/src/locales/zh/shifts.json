@@ -43,8 +43,7 @@
     "changes": "更改了什么",
     "computer": "电脑占用",
     "gates": "门禁",
-    "settings": "设置",
-    "logTab": "发现项和日志"
+    "settings": "设置"
   },
   "changes": {
     "range": "{{branch}}，自 {{base}} 起",

@@ -15,7 +15,7 @@ import { useAction } from "@shared/catalog/context";
 import { PageHeading } from "@shared/ui/PageActions";
 import { useProjectTrail } from "@shared/projects/project-trail";
 import { usePathInWords } from "@shared/projects/use-shown-path";
-import { IconAdjustments, IconArrowsMaximize, IconChecklist, IconDeviceDesktopAnalytics, IconFileText, IconGavel, IconGitCompare, IconLayoutGrid, IconReceipt, IconTimelineEvent } from "@tabler/icons-react";
+import { IconAdjustments, IconArrowsMaximize, IconBug, IconChecklist, IconDeviceDesktopAnalytics, IconFileText, IconGavel, IconGitCompare, IconLayoutGrid, IconReceipt, IconTimelineEvent } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { StateView } from "@shared/ui/StateView";
@@ -76,7 +76,7 @@ const NO_SEATS: TimelineResponse["seats"] = [];
 /** The shift's timeline the plugin draws in the shift's receipts folder. */
 const TIMELINE_IMAGE = "timeline.svg";
 
-const SECTIONS = { items: "items", timeline: "timeline", decisions: "decisions", receipts: "receipts", gates: "gates", changes: "changes", computer: SHIFT_SECTIONS.computer, log: "log", settings: SHIFT_SECTIONS.settings } as const;
+const SECTIONS = { items: "items", timeline: "timeline", decisions: "decisions", receipts: "receipts", gates: "gates", changes: "changes", computer: SHIFT_SECTIONS.computer, findings: "findings", log: "log", settings: SHIFT_SECTIONS.settings } as const;
 type ShiftSection = (typeof SECTIONS)[keyof typeof SECTIONS];
 const SECTION_ICONS: Readonly<Record<ShiftSection, ReactNode>> = {
   [SECTIONS.items]: <IconLayoutGrid size={16} />,
@@ -86,6 +86,7 @@ const SECTION_ICONS: Readonly<Record<ShiftSection, ReactNode>> = {
   [SECTIONS.gates]: <IconChecklist size={16} />,
   [SECTIONS.changes]: <IconGitCompare size={16} />,
   [SECTIONS.computer]: <IconDeviceDesktopAnalytics size={16} />,
+  [SECTIONS.findings]: <IconBug size={16} />,
   [SECTIONS.log]: <IconFileText size={16} />,
   [SECTIONS.settings]: <IconAdjustments size={16} />,
 };
@@ -134,7 +135,7 @@ const Changes = ({ projectId, shiftId }: Readonly<{ projectId: string; shiftId: 
 /**
  * One shift: its name and state, then the night at a glance (items done, the time it took, who worked
  * it) and its summary (what failed, what waits, what to read first), then one section at a time: its
- * items, moments, decisions, receipts, gates, changes, use of the computer and log. Receipts and logs open filling the screen, a decision as a dialog.
+ * items, moments, decisions, receipts, gates, changes, use of the computer, findings and log. Receipts and logs open filling the screen, a decision as a dialog.
  */
 export const ShiftPage = () => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -189,6 +190,25 @@ export const ShiftPage = () => {
   const listedHere = listed?.shiftId === shiftId ? listed : null;
   const listHeading = useRef<HTMLDivElement>(null);
   const receiptIds = shift.data?.receipts.map((receipt) => receipt.id) ?? [];
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "shift.tab",
+        kind: ACTION_KINDS.navigate,
+        description: "Show one part of the open shift's page, such as its items, timeline, decisions, receipts, findings or shift log.",
+        arguments: {
+          type: "object",
+          properties: { tab: { type: "string", enum: [...sections], description: "The part to show; log is the shift log." } },
+          required: ["tab"],
+          additionalProperties: false,
+        },
+      },
+      isAvailable: () => shift.data !== undefined,
+      run: (args) => { show(args.tab as ShiftSection); },
+    }),
+    [shift.data !== undefined, sections, params],
+  );
 
   useAction(
     () => ({
@@ -314,7 +334,8 @@ export const ShiftPage = () => {
     [SECTIONS.gates]: t("sections.gates"),
     [SECTIONS.changes]: t("sections.changes"),
     [SECTIONS.computer]: t("sections.computer"),
-    [SECTIONS.log]: t("sections.logTab"),
+    [SECTIONS.findings]: t("sections.snags"),
+    [SECTIONS.log]: t("sections.log"),
     [SECTIONS.settings]: t("sections.settings"),
   };
   const fullView = (label: string, open: () => void) => (
@@ -393,27 +414,27 @@ export const ShiftPage = () => {
                   <RuleSettings projectId={projectId} place={{ kind: "shift", shiftId: data.id }} opensAt={params.get(SETTING_PARAM)} />
                 </Section>
               )}
+              {section === SECTIONS.findings && (
+                <Section title={t("sections.snags")}>
+                  {data.snags !== null && (
+                    <Group gap="xs">
+                      <OpenFileLink projectId={projectId} path={data.snags.path} />
+                      {fullView(t("sections.snags"), () => { setLog(LOG_RECORDS.snags); })}
+                    </Group>
+                  )}
+                  <Snags projectId={projectId} shift={data} />
+                </Section>
+              )}
               {section === SECTIONS.log && (
-                <>
-                  <Section title={t("sections.snags")}>
-                    {data.snags !== null && (
-                      <Group gap="xs">
-                        <OpenFileLink projectId={projectId} path={data.snags.path} />
-                        {fullView(t("sections.snags"), () => { setLog(LOG_RECORDS.snags); })}
-                      </Group>
-                    )}
-                    <Snags projectId={projectId} shift={data} />
-                  </Section>
-                  <Section title={t("sections.log")}>
-                    {data.shiftLog !== null && (
-                      <Group gap="xs">
-                        <OpenFileLink projectId={projectId} path={data.shiftLog.path} />
-                        {fullView(t("sections.log"), () => { setLog(LOG_RECORDS.shiftLog); })}
-                      </Group>
-                    )}
-                    <ShiftLogView lines={data.shiftLog?.lines ?? []} />
-                  </Section>
-                </>
+                <Section title={t("sections.log")}>
+                  {data.shiftLog !== null && (
+                    <Group gap="xs">
+                      <OpenFileLink projectId={projectId} path={data.shiftLog.path} />
+                      {fullView(t("sections.log"), () => { setLog(LOG_RECORDS.shiftLog); })}
+                    </Group>
+                  )}
+                  <ShiftLogView lines={data.shiftLog?.lines ?? []} />
+                </Section>
               )}
             </Stack>
             <aside className={layout.aside}>
