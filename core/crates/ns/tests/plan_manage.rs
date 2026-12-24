@@ -163,7 +163,7 @@ fn a_deleted_plan_leaves_its_open_items_as_drafts() {
 #[test]
 fn an_item_made_from_a_draft_goes_back_to_it_when_its_plan_is_deleted() {
     let place = Place::new("delete-draft");
-    let (code, said) = place.verb("draft", &["new", "--title", "Paint", "--body", "- Blue."]);
+    let (code, said) = place.verb("draft", &["new", "--title", "Paint", "--text", "- Blue."]);
     assert_eq!(code, 0, "{said}");
     let id = said.split_whitespace().nth(2).expect("its id").to_owned();
     let (code, said) = place.verb("draft", &["plan", &id, "--plan", "Other"]);

@@ -6032,7 +6032,7 @@ fn the_overview_of_every_project_lists_the_processes_once() {
 }
 
 /// Six projects: one running, one with decisions, one with drafts and findings, one stopped with a
-/// message, an empty one, and one whose snag log is not text.
+/// message, an empty one, and one whose snag log nobody may open.
 fn six_projects(computer: &Computer) {
     let write = |project: &str, rel: &str, text: &[u8]| {
         let file = computer.root.join(project).join(".nightshift").join(rel);
@@ -6084,8 +6084,10 @@ fn six_projects(computer: &Computer) {
     write(
         "wreck",
         "inbox/snag-log.md",
-        b"# Snag Log\n\n---\n\n- Caf\xe9 closed\n",
+        b"# Snag Log\n\n---\n\n- The hold is wet\n",
     );
+    let closed = computer.root.join("wreck/.nightshift/inbox/snag-log.md");
+    std::fs::set_permissions(closed, std::fs::Permissions::from_mode(0o000)).unwrap();
     for name in ["pier", "cove", "reef", "dune", "wreck"] {
         let path = computer.root.join(name).display().to_string();
         nightshift_application::app::projects::add(&path, true).expect("the project is listed");
