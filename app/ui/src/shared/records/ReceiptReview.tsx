@@ -1,6 +1,7 @@
 import type { CommentKind, ItemReview, ReceiptComment, ReviewAction, ReviewResponse, RevisionPlace } from "@contracts/shifts";
 import { COMMENT_KINDS, REVIEW_STANDINGS, REVISION_PLACES, SHIFT_PATHS } from "@contracts/shifts";
 import { SHIPPED_COMMENT_KIND } from "@contracts/settings";
+import { cutText } from "@core/cut-text";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Badge, Button, Code, Group, NumberInput, Paper, Select, Stack, Text, Textarea } from "@mantine/core";
 import { sendJson } from "@shared/api/client";
@@ -162,7 +163,7 @@ export const CommentedPart = ({ target, title, part, review, canWrite, warns = f
   const [on, setOn] = useState<string | null>(null);
   const begin = (event: MouseEvent<HTMLButtonElement>) => {
     // A line selected in the section is what the comment is about; with none, the section is.
-    const picked = selectedIn(event.currentTarget.closest("[data-part]")).replace(/\s+/g, " ").trim().slice(0, QUOTED_MAX);
+    const picked = cutText(selectedIn(event.currentTarget.closest("[data-part]")).replace(/\s+/g, " ").trim(), QUOTED_MAX);
     setOn(picked === "" ? title : `${title} — ${picked}`);
   };
   const write = canWrite && on === null && (
