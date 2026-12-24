@@ -667,7 +667,7 @@ fn a_codex_worker_is_revived_whichever_agents_copy_opened_the_app() {
 }
 
 #[test]
-fn a_watchman_armed_again_revives_on_the_connection_the_shift_was_started_on() {
+fn a_shift_is_revived_and_resumed_on_the_connection_it_was_started_on() {
     let person = Person::new("revive-connection", &[CLAUDE_COPY]);
     agents(&person);
     fs::write(
@@ -711,10 +711,26 @@ fn a_watchman_armed_again_revives_on_the_connection_the_shift_was_started_on() {
     end_worker(&person, SHIFT);
     person.f.file(&pulse, &format!("1000000000 {SESSION}\n"));
     until("the worker was not revived", || env.is_file());
-    until("its environment is whole", || {
-        fs::read_to_string(&env).is_ok_and(|t| t.contains("WORK_REGION=eu"))
-    });
+    let on_its_connection = || {
+        until("its environment is whole", || {
+            fs::read_to_string(&env).is_ok_and(|t| t.contains("WORK_REGION=eu"))
+        });
+    };
+    on_its_connection();
     until("the revived worker did not take the shift", || {
         made_a_call(&person.text(&pulse))
     });
+
+    // Paused, it goes on there too when the person picks no other agent.
+    let shift = format!("{}/night-work", app.shifts());
+    let (status, answer) = app.call("POST", &format!("{shift}/stop"), &serde_json::json!({}));
+    assert_eq!(status, 200, "{answer}");
+    end_worker(&person, SHIFT);
+    until("the watchman outlived the stop", || {
+        person.watchman().is_none()
+    });
+    fs::remove_file(&env).expect("the revived worker's environment");
+    let (status, answer) = app.call("POST", &format!("{shift}/resume"), &serde_json::json!({}));
+    assert_eq!(status, 200, "{answer}");
+    on_its_connection();
 }

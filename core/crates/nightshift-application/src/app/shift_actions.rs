@@ -609,7 +609,7 @@ fn startable(shift: &Shift) -> bool {
 
 /// Go on with the paused `shift`, or one that never started, in the background, on the agent its
 /// list names, else the one that worked it with the model and the effort it had, unless the request
-/// names another.
+/// names another. An agent that worked it before keeps the provider connection it had.
 ///
 /// # Errors
 /// The shift runs or is over, no agent is known for it, or the start itself was refused.
@@ -640,7 +640,13 @@ pub fn resume(project: &Path, shift: &Shift, request: Resume) -> Result<Started,
         )
         .or_else(|| shift.models.first().map(|(host, _)| of_host(host.clone())))
     };
-    let Some(seat) = request.host.map(of_host).or_else(goes_on) else {
+    let as_before = || {
+        let seat = goes_on()?;
+        let connection = nightshift_infra::worker::connection(&site, &seat.host);
+        Some((seat, connection))
+    };
+    let named = request.host.map(|host| (of_host(host), None));
+    let Some((seat, had)) = named.or_else(as_before) else {
         return Err(refused(
             "the records do not say which agent worked this shift; choose one",
         ));
@@ -650,7 +656,7 @@ pub fn resume(project: &Path, shift: &Shift, request: Resume) -> Result<Started,
         &Start {
             target: Target::Shift(shift.live_name.clone()),
             host: seat.host,
-            connection: request.connection,
+            connection: request.connection.or(had),
             background: true,
             model: request.model.or(seat.model),
             effort: request.effort.or(seat.effort),
