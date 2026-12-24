@@ -383,7 +383,10 @@ fn print_preview(site: &Site, p: &Preview, asked: &Asked) {
         );
         let approvals: Vec<String> = candidates
             .iter()
-            .map(|j| format!("--approve {}:{}", j.unit.fingerprint, j.unit.rel))
+            .map(|j| {
+                let approved = format!("{}:{}", j.unit.fingerprint, j.unit.rel);
+                format!("--approve {}", super::quoted(&approved))
+            })
             .collect();
         let flag = match basis {
             Basis::Policies => "",
