@@ -7,6 +7,7 @@ use nightshift_infra::hosts::{names, no_host, on_path};
 use nightshift_infra::{cast, worker};
 use serde_json::{json, Value};
 
+use crate::at_once;
 use crate::host_registry::report;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
@@ -143,9 +144,10 @@ pub fn run(args: &[String]) -> u8 {
         }
         return one(first, &config, json);
     }
-    let all: Vec<Value> = names()
-        .iter()
-        .filter_map(|host| facts(host, &config))
+    // Each answer waits for the host's own program.
+    let all: Vec<Value> = at_once::each(&names(), |host| facts(host, &config))
+        .into_iter()
+        .flatten()
         .collect();
     if json {
         println!("{}", Value::Array(all));

@@ -28,6 +28,7 @@ pub const CORE_VERSION: &str = match option_env!("NIGHTSHIFT_CORE_VERSION") {
     Some(v) => v,
     None => include_str!("../../../version.txt").trim_ascii(),
 };
+mod at_once;
 mod dispatch;
 mod hooks;
 pub mod host_registry;
