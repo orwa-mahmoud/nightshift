@@ -1,3 +1,4 @@
+import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import type { PlanItem, WorkSuggestion } from "@contracts/plans";
 import { ITEM_STATES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
@@ -55,6 +56,7 @@ export const PlanItemCard = ({ item, picked, suggestion }: Readonly<{ item: Plan
   const moving = useActionClick(PLAN_ACTIONS.move);
   const taking = useActionClick(PLAN_ACTIONS.remove);
   const card = useRef<HTMLDivElement>(null);
+  const editButton = useOpenerFocus(editing !== null);
   const fresh = useFresh(item.revision);
   useEffect(() => {
     if (picked === null) return;
@@ -79,7 +81,7 @@ export const PlanItemCard = ({ item, picked, suggestion }: Readonly<{ item: Plan
               </Badge>
             )}
             <Tooltip label={t("edit.item")}>
-              <ActionIcon variant="subtle" size="sm" aria-label={`${t("edit.item")}: ${titleText(item.title)}`} onClick={() => { setEditing("title"); }}>
+              <ActionIcon ref={editButton} variant="subtle" size="sm" aria-label={`${t("edit.item")}: ${titleText(item.title)}`} onClick={() => { setEditing("title"); }}>
                 <IconPencil size={14} />
               </ActionIcon>
             </Tooltip>

@@ -5,7 +5,8 @@ import { NAMESPACES } from "@core/constants";
 import { toggled } from "@core/lists";
 import { Alert, Anchor, Button, Checkbox, Group, Stack, Text } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
-import { useNamedRecord } from "@shared/delegation/use-named-record";
+import { NamedRecordGone } from "@shared/delegation/NamedRecordGone";
+import { NAMED, useNamedRecord } from "@shared/delegation/use-named-record";
 import { useFormat } from "@shared/format";
 import { Blocks } from "@shared/markdown/Blocks";
 import { InlineText } from "@shared/markdown/InlineText";
@@ -64,10 +65,11 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
   /** What was just closed: how many, and what became of them. */
   const [closed, setClosed] = useState<{ readonly number: number; readonly as: FindingDisposition } | null>(null);
   const keeping = useActionClick(FINDING_ACTIONS.keepMany);
-  useNamedRecord((kind, id) => {
-    if (kind !== DESTINATION_KINDS.finding || !findings.some((finding) => finding.id === id)) return false;
+  const letGo = useNamedRecord((kind, id) => {
+    if (kind !== DESTINATION_KINDS.finding) return NAMED.unread;
+    if (!findings.some((finding) => finding.id === id)) return query.isSuccess && !query.isFetching ? NAMED.gone : NAMED.unread;
     setOpenKey(id);
-    return true;
+    return NAMED.opened;
   });
 
   const { send, pending, sent } = keeping;
@@ -168,6 +170,7 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
 
   return (
     <Stack gap="md">
+      <NamedRecordGone letGo={letGo} />
       <Group justify="space-between" gap="xs" mih={32}>
         <Text size="sm" c="dimmed">
           {t("about")}

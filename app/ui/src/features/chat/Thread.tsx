@@ -6,7 +6,7 @@ import { excerptOf, parseMessage, type ReplyTarget } from "@shared/chat/quoting"
 import { useFormat } from "@shared/format";
 import { type BlockContext, Blocks } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";
-import { useReturnFocus } from "@shared/hooks/use-return-focus";
+import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import { withKeys } from "@shared/ui/keys";
 import { writeOn } from "@shared/ui/write-on";
 import { IconArrowBackUp, IconPencil, IconQuote } from "@tabler/icons-react";
@@ -163,8 +163,7 @@ const Person = ({ item, sessionId, actions, selected, highlighted, onQuoted, onJ
   const [draft, setDraft] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   // Edit gives way to the form while it is open, so a cancelled or sent edit hands the focus to the Edit that comes back.
-  const editButton = useRef<HTMLButtonElement>(null);
-  useReturnFocus(draft !== null, () => editButton.current);
+  const editButton = useOpenerFocus(draft !== null);
   const sendEdit = (): void => {
     if (draft === null || draft.trim() === "" || actions.onEdit === undefined) return;
     setSending(true);

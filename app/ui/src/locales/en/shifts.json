@@ -637,6 +637,10 @@
   },
   "emptyArchived": "Every shift of this project is in the Archive.",
   "openArchive": "Open the Archive",
+  "gone": {
+    "body": "This project has no shift under this name. It may have been renamed or deleted.",
+    "openShifts": "Open the shifts"
+  },
   "atWork": {
     "total_one": "{{count}} agent working now",
     "total_other": "{{count}} agents working now",

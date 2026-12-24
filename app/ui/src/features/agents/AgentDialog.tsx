@@ -200,7 +200,7 @@ interface Asked {
   readonly onConnectionOpen: () => void;
 }
 
-const AgentDetails = ({ agent, ...asked }: Readonly<{ agent: AgentInfo } & Asked>) => {
+const AgentDetails = ({ agent, looking, onLook, ...asked }: Readonly<{ agent: AgentInfo; /** The agent is being asked how it stands. */ looking: boolean; onLook: () => void } & Asked>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const name = agent.title;
   return (
@@ -208,9 +208,14 @@ const AgentDetails = ({ agent, ...asked }: Readonly<{ agent: AgentInfo } & Asked
       {!agent.installed && (
         <Section title={t("steps.title")}>
           <Text size="sm">{t("steps.install", { agent: name })}</Text>
-          <Anchor href={agent.guideUrl} target="_blank" rel="noreferrer" size="sm">
-            {t("steps.guide", { agent: name })}
-          </Anchor>
+          <Group gap="md">
+            <Anchor href={agent.guideUrl} target="_blank" rel="noreferrer" size="sm">
+              {t("steps.guide", { agent: name })}
+            </Anchor>
+            <Button size="compact-xs" variant="light" loading={looking} onClick={onLook}>
+              {t("try.again")}
+            </Button>
+          </Group>
         </Section>
       )}
       <Section title={t("status.title")}>
@@ -244,7 +249,7 @@ export const AgentDialog = ({ entry, onClose, ...asked }: Readonly<{ entry: Agen
       <Dialog opened onClose={close} size="lg" title={title(entry.host)}>
         <TypedForms.Provider value={tell}>
           <QueryState isPending={query.isPending} error={query.error} hasData={query.data !== undefined} onRetry={() => void query.refetch()}>
-            {query.data !== undefined && <AgentDetails key={entry.host} agent={query.data} {...asked} />}
+            {query.data !== undefined && <AgentDetails key={entry.host} agent={query.data} looking={query.isFetching} onLook={() => void query.refetch()} {...asked} />}
           </QueryState>
         </TypedForms.Provider>
       </Dialog>

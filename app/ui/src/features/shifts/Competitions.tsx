@@ -1,3 +1,4 @@
+import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import type { CandidateChoiceResponse, CompetitionAgent, CompetitionVerdict, ItemCompetition, ShiftDetail } from "@contracts/shifts";
 import { CANDIDATE_STATES, SHIFT_PATHS, SHIFT_PLACES, VERDICT_STANDINGS } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
@@ -135,6 +136,7 @@ const Choice = ({ projectId, shift, competition }: Readonly<{ projectId: string;
   const clearCombined = useClearButton({ label: t("competition.with") });
   const made = competition.candidates.filter(isMade);
   const [open, setOpen] = useState(false);
+  const chooseButton = useOpenerFocus(open);
   const [take, setTake] = useState<string | null>(null);
   const [combine, setCombine] = useState<string[]>([]);
   const [why, setWhy] = useState("");
@@ -165,7 +167,7 @@ const Choice = ({ projectId, shift, competition }: Readonly<{ projectId: string;
   if (!open) {
     return (
       <Group gap="sm">
-        <Button size="compact-sm" variant="light" onClick={() => { setOpen(true); }}>
+        <Button ref={chooseButton} size="compact-sm" variant="light" onClick={() => { setOpen(true); }}>
           {t("competition.choose")}
         </Button>
         {send.isSuccess && (

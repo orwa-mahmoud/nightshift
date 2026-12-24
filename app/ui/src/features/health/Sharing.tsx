@@ -1,3 +1,4 @@
+import { OnwardArrow } from "@shared/ui/reading-arrows";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 import { QueryState } from "@shared/ui/QueryState";
@@ -25,9 +26,7 @@ const UnfollowableLinks = ({ links, where }: Readonly<{ links: SharingState["unf
           <Row key={`${link.from} ${link.to}`} testId="sharing-unfollowable">
             <Group gap="xs" wrap="wrap">
               <PathText path={where(link.from)} />
-              <Text size="sm" dir="ltr">
-                →
-              </Text>
+              <OnwardArrow size={16} />
               <PathText path={where(link.to)} />
             </Group>
             <Text size="sm" c="dimmed">

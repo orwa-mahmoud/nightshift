@@ -1,3 +1,4 @@
+import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Paper, Progress, Stack, Text, Title } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
@@ -71,6 +72,7 @@ const Above = ({ walk, decisions }: Readonly<{ walk: Walk; decisions: readonly P
   const { t: tCommon } = useTranslation();
   const later = useActionClick(WALK_ACTIONS.restLater);
   const [asking, setAsking] = useState(false);
+  const restButton = useOpenerFocus(asking);
   const queue = queueOf(walk, decisions);
   const left = leftIn(walk, decisions).length;
   const last = queue.find((candidate) => decisionKey(candidate) === walk.last);
@@ -82,7 +84,7 @@ const Above = ({ walk, decisions }: Readonly<{ walk: Walk; decisions: readonly P
           {t("walk.left", { number: left })}
         </Text>
         {!asking && (
-          <Button size="xs" variant="light" color={STATE_COLOURS.later} leftSection={<IconClockPause size={14} />} disabled={left === 0} onClick={() => { setAsking(true); }}>
+          <Button ref={restButton} size="xs" variant="light" color={STATE_COLOURS.later} leftSection={<IconClockPause size={14} />} disabled={left === 0} onClick={() => { setAsking(true); }}>
             {t("walk.rest")}
           </Button>
         )}

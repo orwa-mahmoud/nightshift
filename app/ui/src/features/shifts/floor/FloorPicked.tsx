@@ -45,6 +45,16 @@ const shownReceiptOf = (pickedReceipt: string | null, stepped: { readonly from: 
   return stepped?.from === pickedReceipt ? stepped.to : pickedReceipt;
 };
 
+/** The worker picked, as it stood on the floor then: what is open for it stays when the worker leaves. */
+const usePickedWorker = (picked: FloorPick | null, workers: readonly FloorWorker[]): FloorWorker | undefined => {
+  const [kept, setKept] = useState<{ readonly pick: FloorPick; readonly worker: FloorWorker } | null>(null);
+  if (picked?.kind !== "worker") return undefined;
+  if (kept?.pick === picked) return kept.worker;
+  const worker = workers.find(({ id }) => id === picked.workerId);
+  if (worker !== undefined) setKept({ pick: picked, worker });
+  return worker;
+};
+
 /** The item picked on the floor that has no receipt to open yet. */
 const NoReceiptDialog = ({ item, onClose }: Readonly<{ item: ShiftDetail["items"][number] | undefined; onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -95,7 +105,7 @@ export const FloorPicked = ({ projectId, shift, timeline, workers, decisions, pi
     },
     [decisions, onPick],
   );
-  const pickedWorker = picked?.kind === "worker" ? workers.find((worker) => worker.id === picked.workerId) : undefined;
+  const pickedWorker = usePickedWorker(picked, workers);
   const agentPage = agentPageOf(shift.agents, pickedWorker);
   const close = () => { onPick(null); };
   return (

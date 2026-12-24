@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { overviewOf } from "../../../test/agents";
 import { characterOf, charactersOf } from "../../../test/characters";
 import { holdRequests, type StubRequest, stubFetch } from "../../../test/fetch-stub";
+import { halfType } from "../../../test/half-type";
 import { renderWithProviders } from "../../../test/render";
 import { DelegationsPage } from "./DelegationsPage";
 
@@ -164,6 +165,16 @@ describe("the delegations page", () => {
     await userEvent.click(form.getByRole("button", { name: "Save" }));
     await waitFor(() => { expect(sent).toHaveLength(1); });
     expect(sent[0]).toMatchObject({ method: "PATCH", body: { level: "approve" } });
+  });
+
+  it("never takes an end that is only half typed for no end at all", async () => {
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Let an agent act for you" }));
+    const form = within(await screen.findByTestId("delegation-form"));
+    halfType(form.getByLabelText("Until"));
+    await userEvent.click(form.getByRole("button", { name: "Allow" }));
+    expect(await form.findByText(/The date and time are not complete/)).toBeInTheDocument();
+    expect(sent).toEqual([]);
   });
 
   it("opens a form without what went wrong in the one closed before it", async () => {

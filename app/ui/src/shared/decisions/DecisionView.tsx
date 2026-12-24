@@ -1,3 +1,4 @@
+import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Badge, Button, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
@@ -41,6 +42,7 @@ const Answered = ({ decision, onAnswered, form }: Readonly<{ decision: ProjectDe
   const format = useFormat();
   const who = useWho();
   const [changing, setChanging] = useState(false);
+  const changeButton = useOpenerFocus(changing);
   const links = useMemo(() => recordLinks(decision.projectId, decision.path), [decision.projectId, decision.path]);
   const earlier = useMemo(() => earlierAnswersIn(decision.text), [decision.text]);
   const went = wentTo(decision);
@@ -60,7 +62,7 @@ const Answered = ({ decision, onAnswered, form }: Readonly<{ decision: ProjectDe
         )}
       </SimpleGrid>
       {!decision.notice && !isListed(decision) && !changing && (
-        <Button variant="default" size="xs" style={{ alignSelf: "flex-start" }} leftSection={<IconPencil size={14} />} onClick={() => { setChanging(true); }}>
+        <Button ref={changeButton} variant="default" size="xs" style={{ alignSelf: "flex-start" }} leftSection={<IconPencil size={14} />} onClick={() => { setChanging(true); }}>
           {t("change.label")}
         </Button>
       )}

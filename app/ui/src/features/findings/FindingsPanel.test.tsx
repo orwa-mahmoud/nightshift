@@ -111,4 +111,12 @@ describe("a project's open findings", () => {
     show("/?highlight=finding%3A25e6eff9");
     expect(await screen.findByTestId("finding-view")).toHaveTextContent("seen twice in the hall");
   });
+
+  it("says that the finding a link names is gone, over the list, until the person closes that", async () => {
+    show("/?highlight=finding%3Aclosed1");
+    expect(await screen.findByText("lamp flickers", { exact: false })).toBeInTheDocument();
+    const said = await screen.findByTestId("named-record-gone");
+    await userEvent.click(within(said).getByRole("button", { name: "Close" }));
+    await waitFor(() => { expect(screen.queryByTestId("named-record-gone")).toBeNull(); });
+  });
 });

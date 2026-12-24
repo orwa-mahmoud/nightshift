@@ -67,7 +67,7 @@ let diffAnswer: unknown;
 /** A patch longer than one part an agent reads at a time. */
 const PATCH = "+line\n".repeat(9_000);
 
-const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+const json = (body: unknown, status: number = HTTP_STATUS.ok) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 const start = (address = "/projects/p1/shifts/tidy-logs") => {
   const catalog = new ActionCatalog();
@@ -105,6 +105,22 @@ describe("the shift page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/shifts/tidy-logs/messages", body: { text: "Keep going." } }]); });
     expect(screen.queryByText("Allow this change?")).toBeNull();
+  });
+
+  it("leads on to the shifts and the archive from a link to a shift that is gone", async () => {
+    stubFetch(() => json({ error: ERROR_CODES.notFound }, HTTP_STATUS.notFound));
+    start("/projects/p1/shifts/long-gone");
+    const gone = await screen.findByTestId("shift-gone");
+    expect(gone).toHaveTextContent("long-gone");
+    expect(within(gone).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(expect.arrayContaining(["/projects/p1?tab=shifts", "/projects/p1?tab=archive"]));
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("leads to the project's own page when the project cannot be read, as with its drive unplugged", async () => {
+    stubFetch(({ url }) => (url === "/api/projects" ? json({ listPath: "/l", projects: [{ id: "p1", name: "Harbor", path: "/drive/harbor", state: "missing" }] }) : json({ error: ERROR_CODES.notFound }, HTTP_STATUS.notFound)));
+    const router = createMemoryRouter([{ path: SHIFTS_PAGE_PATHS.shift, element: <ShiftPage /> }, { path: "/projects/:projectId", element: <p>The project</p> }], { initialEntries: ["/projects/p1/shifts/tidy-logs"] });
+    renderWithProviders(<RouterProvider router={router} />);
+    expect(await screen.findByText("The project")).toBeInTheDocument();
   });
 
   it("keeps what is typed while a message is still on its way", async () => {

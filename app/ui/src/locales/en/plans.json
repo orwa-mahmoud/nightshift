@@ -286,7 +286,8 @@
       "body": "The council and its participants' conversations go. The plan stays, with everything decided on it. This cannot be undone.",
       "stopFirst": "Stop the round in it before you delete it."
     },
-    "planGone": "The plan \"{{title}}\" no longer waits: it was started, moved or deleted. The discussion stays, and decisions can no longer go on the plan's record."
+    "planGone": "The plan \"{{title}}\" no longer waits: it was started, moved or deleted. The discussion stays, and decisions can no longer go on the plan's record.",
+    "gone": "This project has no planning council under this address. It may have been deleted."
   },
   "board": {
     "label": "Proposal board",
@@ -580,8 +581,10 @@
         "never": "No check runs.",
         "end": "Checks run once, after the last item.",
         "item": "Checks run before each item is ticked, and once more at the end.",
-        "items": "Checks run after every {{number}} items, and once more at the end.",
-        "minutes": "Checks run every {{number}} minutes, and once more at the end.",
+        "items_one": "Checks run after every item, and once more at the end.",
+        "items_other": "Checks run after every {{count}} items, and once more at the end.",
+        "minutes_one": "Checks run every minute, and once more at the end.",
+        "minutes_other": "Checks run every {{count}} minutes, and once more at the end.",
         "plan": "The plan says in its own words when the checks run."
       }
     },
@@ -592,8 +595,10 @@
       "defer": "Ask me, then leave it open",
       "says": {
         "go-on": "The shift picks the default, goes on, and leaves the question for you.",
-        "default": "It asks you, waits {{number}} minutes, then uses the default.",
-        "defer": "It asks you, waits {{number}} minutes, then goes on with other work.",
+        "default_one": "It asks you, waits 1 minute, then uses the default.",
+        "default_other": "It asks you, waits {{count}} minutes, then uses the default.",
+        "defer_one": "It asks you, waits 1 minute, then goes on with other work.",
+        "defer_other": "It asks you, waits {{count}} minutes, then goes on with other work.",
         "wait": "It asks you and waits until you answer."
       },
       "waitMinutes": "Minutes to wait",
@@ -606,7 +611,8 @@
       "some": "At most so many hours",
       "says": {
         "none": "It ends when every item is done.",
-        "some": "It starts nothing new after {{number}} hours, and finishes what is in hand."
+        "some_one": "It starts nothing new after 1 hour, and finishes what is in hand.",
+        "some_other": "It starts nothing new after {{count}} hours, and finishes what is in hand."
       }
     },
     "commit": {
@@ -1817,7 +1823,8 @@
   "itemCount_other": "{{count}} items",
   "gone": {
     "body": "This project has no plan waiting under this name. It may have been started as a shift, renamed or deleted.",
-    "openPlans": "Open the plans"
+    "openPlans": "Open the plans",
+    "openPlan": "Open the plan"
   },
   "takeOut": {
     "title": "Take named agents out of the plan?",

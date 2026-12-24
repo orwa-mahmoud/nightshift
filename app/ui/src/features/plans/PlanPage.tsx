@@ -1,12 +1,13 @@
+import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import { SHIFT_ERROR_CODES } from "@contracts/shifts";
-import type { MisreadLine } from "@contracts/plans";
-import { HTTP_STATUS } from "@contracts/api";
+import type { MisreadLine, Plan } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Stack, Text } from "@mantine/core";
-import { ApiError } from "@shared/api/client";
+import { isNotThere } from "@shared/api/client";
 import { projectShiftPath, projectTabPath } from "@shared/project-tabs";
 import { schedulePlanPath } from "@shared/schedules/paths";
 import { InPageBar, PageAction, PageHeading, PrimaryButton, SecondLink } from "@shared/ui/PageActions";
+import { InReadyProject } from "@shared/projects/InReadyProject";
 import { useProjectTrail } from "@shared/projects/project-trail";
 import { Section } from "@shared/ui/Section";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
@@ -72,6 +73,20 @@ const Part = ({ shown, children }: Readonly<{ shown: boolean; children: ReactNod
   </div>
 );
 
+/** The button that adds an item, or the form that writes it. */
+const AddItem = ({ projectId, planKey, plan, open, onOpen }: Readonly<{ projectId: string; planKey: string; plan: Plan; open: boolean; onOpen: (open: boolean) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const addButton = useOpenerFocus(open);
+  if (open) return <ItemEditor projectId={projectId} planKey={planKey} item={null} fields={plan.itemFields} onClose={() => { onOpen(false); }} />;
+  return (
+    <Group>
+      <Button ref={addButton} size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => { onOpen(true); }}>
+        {t("edit.add")}
+      </Button>
+    </Group>
+  );
+};
+
 /** One plan: its items, who works them, how its shift runs, its contract, planning it together, and starting it. */
 export const PlanPage = () => {
   const { t } = useTranslation(NAMESPACES.plans);
@@ -118,7 +133,7 @@ export const PlanPage = () => {
   const fullEntries = shown === undefined ? [] : [{ key: shown.key, title: shown.name, filePath: shown.path, render: () => <PlanView plan={shown} /> }];
 
   // A start moves the plan into its shift before the agent is up, so the plan can be gone while the window still waits, or has why the agent did not start.
-  const isGone = plan.error instanceof ApiError && plan.error.status === HTTP_STATUS.notFound;
+  const isGone = isNotThere(plan.error);
   const movedOn = isGone && (start.busy !== null || start.error !== null);
   const openShifts = () => void navigate(projectTabPath(projectId, "shifts"));
   const openShift = (shiftId: string) => void navigate(projectShiftPath(projectId, shiftId));
@@ -141,7 +156,7 @@ export const PlanPage = () => {
       </Stack>
     );
   }
-  if (isGone) return <PlanGone projectId={projectId} planKey={planKey} />;
+  if (isGone) return <InReadyProject projectId={projectId}><PlanGone projectId={projectId} planKey={planKey} /></InReadyProject>;
 
   return (
     <QueryState isPending={plan.isPending} error={plan.error} hasData={plan.data !== undefined} onRetry={() => void plan.refetch()}>
@@ -183,15 +198,7 @@ export const PlanPage = () => {
               {items.map((item) => (
                 <PlanItemCard key={item.id ?? String(item.number)} item={item} picked={pickedOf(item.number)} suggestion={work.data?.work.suggestions.find((each) => each.item === item.id) ?? null} />
               ))}
-              {adding === true ? (
-                <ItemEditor projectId={projectId} planKey={planKey} item={null} fields={plan.data.plan.itemFields} onClose={() => { setAdding(false); }} />
-              ) : (
-                <Group>
-                  <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => { setAdding(true); }}>
-                    {t("edit.add")}
-                  </Button>
-                </Group>
-              )}
+              <AddItem projectId={projectId} planKey={planKey} plan={plan.data.plan} open={adding === true} onOpen={setAdding} />
             </Section>
             <PlanLacks projectId={projectId} plan={plan.data.plan} onPick={pick} />
           </Part>

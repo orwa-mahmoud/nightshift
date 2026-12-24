@@ -1,3 +1,4 @@
+import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import type { CouncilAction, CouncilDetail, CouncilParticipant, ParticipantChange } from "@contracts/council";
 import { COUNCIL_ACTIONS, COUNCIL_CONTEXTS } from "@contracts/council";
 import { CHARACTER_SCOPES } from "@contracts/characters";
@@ -25,6 +26,7 @@ import { useParams } from "react-router";
 import { planPagePath } from "../paths";
 import { useCouncil } from "./api";
 import { CouncilEntries } from "./CouncilEntries";
+import { CouncilGone } from "./CouncilGone";
 import { CouncilSettingsForm } from "./CouncilSettingsForm";
 import { GroupsField } from "./GroupsField";
 import { OpenConversation } from "./OpenConversation";
@@ -32,6 +34,7 @@ import { EMPTY_SEAT, groupsOf, isPresent, oneOf, participantRequestOf, reachesEd
 import { RecipientPicker } from "./RecipientPicker";
 import { SeatFields } from "./SeatFields";
 import { CouncilProblem } from "./CouncilProblem";
+import { isNotThere } from "@shared/api/client";
 import { useAskedChanges } from "@shared/hooks/use-asked-changes";
 import { usePendingCall } from "@shared/hooks/use-pending-call";
 import { type Changes, useCouncilChanges } from "./use-council-changes";
@@ -186,12 +189,13 @@ const JoinForm = ({ projectId, groups, changes }: Readonly<{ projectId: string; 
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tCommon } = useTranslation();
   const [adding, setAdding] = useState(false);
+  const addButton = useOpenerFocus(adding);
   const [seat, setSeat] = useState<SeatDraft>(EMPTY_SEAT);
   const call = usePendingCall("council.join");
   const request = participantRequestOf(seat);
   if (!adding) {
     return (
-      <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} style={{ alignSelf: "flex-start" }} onClick={() => { setAdding(true); }}>
+      <Button ref={addButton} size="xs" variant="light" leftSection={<IconPlus size={14} />} style={{ alignSelf: "flex-start" }} onClick={() => { setAdding(true); }}>
         {t("council.start.addSeat")}
       </Button>
     );
@@ -307,6 +311,7 @@ export const CouncilPage = () => {
   const groups = detail === undefined ? [] : groupsOf(detail.participants);
   // A plan that no longer waits has no page to go back to.
   const planWaits = detail !== undefined && detail.planRevision !== null;
+  if (isNotThere(council.error)) return <CouncilGone projectId={projectId} planKey={planKey} />;
   return (
     <QueryState isPending={council.isPending} error={council.error} hasData={detail !== undefined} onRetry={() => void council.refetch()}>
       {detail !== undefined && (

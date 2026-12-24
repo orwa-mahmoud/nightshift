@@ -5,10 +5,10 @@ import { leftToRight } from "@core/direction";
 import { ActionIcon, Alert, Button, Group, Paper, SegmentedControl, Stack, Text, Textarea, Tooltip } from "@mantine/core";
 import { errorCodeOf } from "@shared/api/client";
 import { useFailureText } from "@shared/api/failure";
-import { useReturnFocus } from "@shared/hooks/use-return-focus";
+import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import { writeOn } from "@shared/ui/write-on";
 import { IconArrowDown, IconArrowUp, IconPencil, IconSend, IconTrash } from "@tabler/icons-react";
-import { type ReactNode, type Ref, useRef, useState } from "react";
+import { type ReactNode, type Ref, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AttachmentChip, useAttachmentStatus } from "./attachments";
 import { useWaitingEdits, type WaitingEdit, wentOut } from "./waiting-edits";
@@ -186,8 +186,7 @@ const Row = ({ sessionId, message, index, last, revision, change, busy, editing,
   // An edit opened by a click moves the person into its field; one kept from before leaves the focus where it is.
   const [clicked, setClicked] = useState(false);
   // Edit gives way to its form while that is open, so closing the form hands the focus to the Edit that comes back.
-  const editButton = useRef<HTMLButtonElement>(null);
-  useReturnFocus(editing !== null, () => editButton.current);
+  const editButton = useOpenerFocus(editing !== null);
   const open = () => {
     if (message === undefined) return;
     setClicked(true);

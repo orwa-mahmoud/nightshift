@@ -1,3 +1,4 @@
+import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import type { Plan, PlanSection } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Stack } from "@mantine/core";
@@ -17,13 +18,14 @@ export const ContractEditor = ({ projectId, plan }: Readonly<{ projectId: string
   const { t } = useTranslation(NAMESPACES.plans);
   /** The section being written, by its heading; null for a new one, undefined while none is. */
   const [editing, setEditing] = useState<string | null | undefined>(undefined);
+  const addButton = useOpenerFocus(editing !== undefined);
   const close = () => { setEditing(undefined); };
   if (editing !== undefined) return <TextEditor projectId={projectId} planKey={plan.key} heading={editing} part={editing === null ? NO_SECTION : sectionOf(plan, editing)} taken={plan.sections.map((section) => section.heading)} onClose={close} />;
   return (
     <Stack gap="sm">
       <PlanContract plan={plan} onEdit={setEditing} />
       <Group>
-        <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => { setEditing(null); }}>
+        <Button ref={addButton} size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => { setEditing(null); }}>
           {t("edit.addSection")}
         </Button>
       </Group>

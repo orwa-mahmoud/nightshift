@@ -629,6 +629,10 @@
   },
   "emptyArchived": "这个项目的所有班次都已归档。",
   "openArchive": "打开归档",
+  "gone": {
+    "body": "这个项目里没有以此命名的班次。它可能已改名或被删除。",
+    "openShifts": "打开班次"
+  },
   "atWork": {
     "total_other": "现在有 {{count}} 个智能体在工作",
     "roles": {

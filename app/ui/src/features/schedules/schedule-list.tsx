@@ -6,7 +6,7 @@ import { CardTitle } from "@shared/table/CardTitle";
 import { IconCalendarRepeat, IconClock, IconFolder } from "@tabler/icons-react";
 import type { ColumnInput } from "@adapttable/mantine";
 import { useTranslation } from "react-i18next";
-import { whenText } from "./when";
+import { listedWhenText } from "./when";
 import { type Format, kindText, nextDueText, SCHEDULE_STATES, ScheduleState, scheduleStateOf, type SchedulesT } from "./schedule-words";
 
 /** One schedule as a card: its name and state, where it runs, how often, and when it runs next. */
@@ -30,7 +30,7 @@ export const ScheduleCard = ({ schedule, where }: Readonly<{ schedule: ScheduleS
       <Group gap={6} c="dimmed" wrap="nowrap">
         <IconCalendarRepeat size={14} style={{ flex: "none" }} />
         <Text size="xs">
-          {whenText(t, format, schedule)} · {kindText(t, schedule)}
+          {listedWhenText(t, format, schedule)} · {kindText(t, schedule)}
         </Text>
       </Group>
       <Group gap={6} c="dimmed" wrap="nowrap">
@@ -46,7 +46,7 @@ export const scheduleColumnsOf = (t: SchedulesT, format: Format, projectName: (s
   { key: "name", header: t("columns.name"), sortable: true },
   { key: "where", header: t("columns.where"), sortable: true, sortValue: projectName, accessor: projectName },
   { key: "kind", header: t("columns.kind"), accessor: (schedule) => kindText(t, schedule) },
-  { key: "cadence", header: t("columns.repeats"), accessor: (schedule) => whenText(t, format, schedule) },
+  { key: "cadence", header: t("columns.repeats"), accessor: (schedule) => listedWhenText(t, format, schedule) },
   { key: "nextDue", header: t("columns.next"), sortable: true, sortValue: (schedule) => schedule.nextDue ?? "9999", accessor: (schedule) => nextDueText(t, format, schedule) },
   {
     key: "state",

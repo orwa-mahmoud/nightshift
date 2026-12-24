@@ -200,6 +200,7 @@ const HistoryList = ({ projectId, titleOf }: Readonly<{ projectId: string; title
  */
 export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.health);
+  const { t: tCommon } = useTranslation();
   const format = useFormat();
   const { click, busy, error } = useClick();
   const queryClient = useQueryClient();
@@ -289,6 +290,8 @@ export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
                 setApplied(null);
               }}
               allowDeselect={false}
+              searchable
+              nothingFoundMessage={tCommon("states.noMatch")}
             />
             <Button variant="default" loading={preview.isFetching} onClick={() => void preview.refetch()}>
               {t("refresh")}

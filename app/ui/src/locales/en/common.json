@@ -123,6 +123,7 @@
     "next": "Next record",
     "place": "{{position}} of {{total}}",
     "gone": "This record is no longer in the list it was opened from.",
+    "namedGone": "The record this link names is not here any more. It may have been deleted, closed or renamed.",
     "summary": "Summary",
     "image": {
       "missing": "This file is not in the shift's records.",
@@ -296,6 +297,7 @@
     "restoreMismatch": "{{archive}} does not hold what its own list says, so nothing was restored. Use another copy of it. What is wrong: {{why}}",
     "restoreFailed": "The restore did not finish. Files that were put back stay. The reason: {{why}}"
   },
+  "timeHalfTyped": "The date and time are not complete. Fill in both, or empty the field.",
   "changedSince": {
     "title": "It changed while you were writing",
     "body": "Someone changed this in an editor or in another window. It now says:",

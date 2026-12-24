@@ -10,6 +10,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type StubRequest, stubFetch } from "../../../test/fetch-stub";
+import { halfType } from "../../../test/half-type";
 import { renderWithProviders } from "../../../test/render";
 import { AttestationPage } from "./AttestationPage";
 
@@ -354,6 +355,12 @@ describe("the signatures page", () => {
     expect(await within(form).findByText(/^Write the name/)).toBeInTheDocument();
     expect(sent).toEqual([]);
     await userEvent.type(within(form).getByRole("textbox", { name: /The other name/ }), "docs.publish");
+    const until = within(form).getByLabelText("Until");
+    halfType(until);
+    await userEvent.click(grant);
+    expect(await within(form).findByText(/The date and time are not complete/)).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    Reflect.deleteProperty(until, "validity");
     await userEvent.click(grant);
     await waitFor(() => { expect(keyChanges()).toEqual([{ op: "grant", agentSession: "s1", actions: ["plan.approved", "release.cut", "docs.publish"], until: null }]); });
     expect(sent[0]?.headers.get(PERSON_CLICK_HEADER)).toBe("1");

@@ -1,3 +1,4 @@
+import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import type { Catalog, CatalogEntry, CatalogScope } from "@contracts/catalogs";
 import { CATALOG_ACTIONS } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
@@ -152,6 +153,7 @@ export const EntryView = ({ place, catalog, entryKey, fresh, onAsk, notice, kept
   const detail = useCatalogEntry(place, catalog.name, entryKey);
   const send = useCatalogChange(place, catalog.name);
   const [editing, setEditing] = useState(fresh || kept !== null);
+  const editButton = useOpenerFocus(editing);
   const [hunting, setHunting] = useState(false);
   const [huntStarted, setHuntStarted] = useState(false);
   const entry = detail.data?.entry;
@@ -203,7 +205,7 @@ export const EntryView = ({ place, catalog, entryKey, fresh, onAsk, notice, kept
                   </Button>
                 </>
               )}
-              <Button size="sm" variant={catalog.ready && !broken ? "default" : "light"} leftSection={<IconPencil size={ICON} />} onClick={() => { setEditing(true); }}>
+              <Button ref={editButton} size="sm" variant={catalog.ready && !broken ? "default" : "light"} leftSection={<IconPencil size={ICON} />} onClick={() => { setEditing(true); }}>
                 {t("entry.edit")}
               </Button>
               {/* A broken entry has nothing to copy or hide, and one Nightshift ships cannot be moved or deleted. */}
