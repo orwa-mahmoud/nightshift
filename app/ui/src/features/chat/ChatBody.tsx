@@ -54,8 +54,11 @@ interface TurnsProps {
 
 type LiveDetail = ReturnType<typeof useLiveSession>["detail"];
 
+/** Whether the app keeps no such conversation, or none any more: one on screen may be deleted in another window. */
+export const isKeptNoMore = ({ error }: LiveDetail): boolean => error instanceof ApiError && error.status === HTTP_STATUS.notFound;
+
 /** Whether the conversation's link leads to none the app keeps. */
-export const leadsNowhere = ({ data, error }: LiveDetail): boolean => data === undefined && error instanceof ApiError && error.status === HTTP_STATUS.notFound;
+export const leadsNowhere = (detail: LiveDetail): boolean => detail.data === undefined && isKeptNoMore(detail);
 
 /** What stands in the thread's place until the conversation is read. */
 const Unread = ({ detail }: Readonly<{ detail: LiveDetail }>) => {
