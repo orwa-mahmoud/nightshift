@@ -157,6 +157,9 @@ fn part(ours: &[Checkout], own: Checkout) -> Result<Part, String> {
     } else {
         (&into.checkout, format!("refs/heads/{}", into.branch))
     };
+    if let Some(why) = worktree_release::out_of_reach(asked) {
+        return Err(format!("the repository {why}"));
+    }
     if !git::succeeds(asked, &["rev-parse", "--verify", "--quiet", &tip]) {
         return Err(format!("the branch {} is gone", w.branch));
     }

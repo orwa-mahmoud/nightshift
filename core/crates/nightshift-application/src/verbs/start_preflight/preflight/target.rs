@@ -283,6 +283,10 @@ impl Main<'_> {
                     .path("work-target")
                     .is_some_and(|p| exists_or_link(&p))
                 {
+                    // A shift that was moved with its project names worktrees of the old place.
+                    if super::super::worktrees::ours(&self.site, v).is_err() {
+                        return;
+                    }
                     v.refuse(&format!("work-target cannot be resolved from {} - the recorded target is not a usable folder", ws.display()));
                     v.repair("run Setup to record the work target again");
                 } else {

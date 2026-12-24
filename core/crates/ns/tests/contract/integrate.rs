@@ -396,3 +396,33 @@ fn the_morning_page_names_the_work_nobody_merged() {
         "{settled}"
     );
 }
+
+/// The branches moved with the folder: only the old place is gone, and Setup would not mend that.
+#[test]
+fn a_project_renamed_under_a_stopped_shift_says_to_put_it_back() {
+    let mut f = crate::competition::shift("integrate-renamed", ITEM);
+    let run = |f: &Fixture, args: &[&str]| {
+        let (out, err, _) = crate::competition::ns_with(f, args, &[]);
+        out + &err
+    };
+    run(&f, &["start-agent", "--item", "aa11", "--custom", "quick"]);
+    ended(
+        &f.project
+            .join(".nightshift/shifts/night/agents/builder-aa11/runtime"),
+    );
+    run(&f, &["stop-shift"]);
+    let now = f.project.with_extension("renamed");
+    fs::rename(&f.project, &now).expect("the project is renamed");
+    f.project = now;
+    let status = run(&f, &["status"]);
+    assert!(
+        status.contains("its work could not be read: the repository ")
+            && !status.contains(" is gone"),
+        "{status}"
+    );
+    let start = run(&f, &["start-shift", "--shift", "night", "--host", "claude"]);
+    assert!(
+        start.contains("put it back so that ") && !start.contains("run Setup"),
+        "{start}"
+    );
+}

@@ -106,7 +106,8 @@ pub fn ours(site: &Site) -> Result<(), (String, String)> {
 }
 
 /// Why the folder `at` cannot be reached; `None` when it can.
-fn out_of_reach(at: &Path) -> Option<String> {
+#[must_use]
+pub fn out_of_reach(at: &Path) -> Option<String> {
     match fs::symlink_metadata(at) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             Some(format!("{} is not there", at.display()))
