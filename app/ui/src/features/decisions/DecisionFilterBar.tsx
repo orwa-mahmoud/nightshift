@@ -152,7 +152,7 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
         />
       </InPageBar>
       <InPageBar slot="search">
-        <SearchField label={tCommon("tableTools.search")} value={words} onChange={setWords} standing />
+        <SearchField label={tCommon("tableTools.search")} value={words} onChange={setWords} />
       </InPageBar>
     </>
   );

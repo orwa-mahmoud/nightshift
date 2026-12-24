@@ -137,7 +137,7 @@ const SearchedGroups = (groups: GroupsProps) => {
   return (
     <>
       <InPageBar slot="search">
-        <SearchField label={t("search.label")} value={search} onChange={setSearch} standing />
+        <SearchField label={t("search.label")} value={search} onChange={setSearch} />
       </InPageBar>
       <GroupMenu current={isSearch(search) ? null : group} onChoose={(next) => { setSearch(""); show(next); }} />
       <FoundGroups {...groups} group={group} search={found} />

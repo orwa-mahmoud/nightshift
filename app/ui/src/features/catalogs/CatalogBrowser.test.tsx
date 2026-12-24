@@ -11,6 +11,7 @@ import { agentOf, overviewOf } from "../../../test/agents";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { CatalogsPage } from "./CatalogsPage";
+import { openSearch } from "../../../test/open-search";
 
 const PROJECT = "p1";
 
@@ -156,7 +157,7 @@ describe("the catalogs page", () => {
     await waitFor(() => { expect(screen.getByTestId("catalog-tree")).toHaveAttribute("data-catalog", "shifts"); });
     expect(cards()).toEqual(["tidy"]);
     // A search reaches every kind at once, each kind's matches under its own name.
-    fireEvent.change(screen.getByRole("textbox", { name: "Search every catalog" }), { target: { value: "i" } });
+    fireEvent.change(await openSearch("Search every catalog"), { target: { value: "i" } });
     await waitFor(() => { expect(screen.getAllByTestId("catalog-search-kind").map((kind) => kind.getAttribute("data-catalog"))).toEqual(["shifts", "gates"]); });
   });
 
@@ -175,7 +176,7 @@ describe("the catalogs page", () => {
   it("searches every level and filters by source", async () => {
     serve();
     await show();
-    fireEvent.change(screen.getByRole("textbox", { name: "Search every catalog" }), { target: { value: "linter" } });
+    fireEvent.change(await openSearch("Search every catalog"), { target: { value: "linter" } });
     await waitFor(() => { expect(cards()).toEqual(["house/lint"]); });
     fireEvent.change(screen.getByRole("textbox", { name: "Search every catalog" }), { target: { value: "languages" } });
     await waitFor(() => { expect(cards()).toEqual(["languages/go", "languages/php"]); });
@@ -468,7 +469,7 @@ describe("the catalogs page", () => {
     it("finds one by its words, and opens it in Settings for a person and for an agent", async () => {
       serve(undefined, WITH_PROFILES);
       await show();
-      fireEvent.change(screen.getByRole("textbox", { name: "Search every catalog" }), { target: { value: "night" } });
+      fireEvent.change(await openSearch("Search every catalog"), { target: { value: "night" } });
       fireEvent.click(await screen.findByRole("button", { name: "Open Night work" }));
       expect(await screen.findByTestId("went-to")).toHaveTextContent("?section=profiles&profile=night-work");
       cleanup();

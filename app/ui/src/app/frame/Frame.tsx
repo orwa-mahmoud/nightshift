@@ -76,7 +76,7 @@ export const Frame = () => {
   const [primary, setPrimary] = useState<HTMLElement | null>(null);
   const bar: PageBarSlots = useMemo(() => ({ title, tools, sections, search, primary }), [title, tools, sections, search, primary]);
   const [toolsRow, setToolsRow] = useState<HTMLElement | null>(null);
-  const tight = useTightBar(toolsRow);
+  const { tight, short } = useTightBar({ row: toolsRow, sections, tools, title, primary });
   const crowded = useCrowdedName(title, primary);
   const menu = usePageMenuRegistry();
   const PageIcon = entryOf(NAV_ENTRIES, location.pathname)?.icon;
@@ -118,7 +118,7 @@ export const Frame = () => {
       <Background choice={settings.data?.settings.background ?? BACKGROUND_CHOICES.shipped} version={settings.dataUpdatedAt} />
       <div className={classes.strip} data-dock={reserved ? side : "none"}>
         <div className={classes.stripColumn} data-dock={reserved ? side : "none"}>
-          <header className={classes.bar} data-page-bar data-crowded={crowded || undefined}>
+          <header className={classes.bar} data-page-bar data-crowded={crowded || short || undefined}>
             {PageIcon !== undefined && <PageIcon size={18} stroke={1.7} className={classes.pageIcon} aria-hidden />}
             <div ref={setTitle} className={classes.barTitle} />
             <div ref={setToolsRow} className={classes.barTools}>

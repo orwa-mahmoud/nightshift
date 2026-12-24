@@ -51,7 +51,7 @@
 
 /* A name keeps its own room, so an icon on its own is as narrow as an icon. */
 .label:has(.name) { padding-inline: 8px; }
-.bar .label:has(.name) { padding-inline: 7px; }
+.bar .label:has(.name) { padding-inline: 6px; }
 
 .name { padding-inline: 6px 4px; }
 

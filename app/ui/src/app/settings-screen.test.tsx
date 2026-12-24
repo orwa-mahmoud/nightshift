@@ -11,6 +11,7 @@ import { stubFetch } from "../../test/fetch-stub";
 import { fill } from "../../test/fill";
 import { renderWithProviders } from "../../test/render";
 import { SettingsPage } from "@features/settings/SettingsPage";
+import { openSearch } from "../../test/open-search";
 
 /** The profiles as the app comes with them: one, which a search for a language finds and which needs more words than the page around it. */
 const PROFILES: Catalog = {
@@ -63,7 +64,7 @@ describe("the settings screen", () => {
   // First, while no other test has had the words of every group read.
   it("keeps every letter typed into the search while the groups' words are still being read", async () => {
     start();
-    const field = await screen.findByRole("textbox", { name: "Find a setting" });
+    const field = await openSearch("Find a setting");
     const lost = vi.fn();
     const watch = new MutationObserver(() => { if (!isVisible(field)) lost(); });
     watch.observe(document.documentElement, { attributes: true, childList: true, subtree: true });

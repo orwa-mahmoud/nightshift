@@ -18,6 +18,7 @@ import { DecisionsList } from "./DecisionsList";
 import { DecisionsPage } from "./DecisionsPage";
 import { DecisionsPanel } from "./DecisionsPanel";
 import { useWaitingDecisions } from "./queries";
+import { openSearch } from "../../../test/open-search";
 
 const DECISION: Decision = {
   id: "k7qm",
@@ -264,7 +265,7 @@ describe("the decisions list", () => {
   it("asks the server for the words typed, and keeps them in the address", async () => {
     const router = open("/decisions?state=all", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     await waitFor(() => { expect(titles()).toHaveLength(4); });
-    await userEvent.type(screen.getByRole("textbox", { name: "Search" }), "tonight");
+    await userEvent.type(await openSearch("Search"), "tonight");
     await waitFor(() => { expect(titles()).toEqual([APPROVED.title]); });
     expect(new URLSearchParams(router.state.location.search).get("q")).toBe("tonight");
     expect(asked.some((url) => new URL(url, "http://app.test").searchParams.get(DECISION_QUERY.words) === "tonight")).toBe(true);
@@ -446,7 +447,7 @@ describe("the decisions list", () => {
     const view = await decisionDialog(SECOND.title);
     await userEvent.click(within(view).getByRole("button", { name: "Close" }));
     await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
-    await userEvent.type(screen.getByRole("textbox", { name: "Search" }), "k");
+    await userEvent.type(await openSearch("Search"), "k");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 

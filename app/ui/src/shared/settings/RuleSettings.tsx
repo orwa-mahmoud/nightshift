@@ -1,8 +1,9 @@
 import type { RuleSetting, RuleSettingsResponse } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
-import { Accordion, Badge, Box, Button, Checkbox, Group, Stack, Text, TextInput } from "@mantine/core";
+import { Accordion, Badge, Box, Button, Checkbox, Group, Stack, Text } from "@mantine/core";
 import { useRecordsName } from "@shared/projects/use-projects";
-import { FilterPopover, ShapeTools } from "@shared/table/TableTools";
+import { FilterPopover, SearchField, ShapeTools } from "@shared/table/TableTools";
+import { InPageBar } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { memo, useDeferredValue, useMemo, useState } from "react";
@@ -157,6 +158,9 @@ export const RuleSettings = ({ projectId, place, search, opensAt = null }: Reado
   const found = useDeferredValue(typed);
   const [onlyDiffering, setOnlyDiffering] = useState(false);
   const { data } = settings;
+  // The project's own settings are the page, so their search is in its bar; a plan's or a shift's are one part of theirs.
+  const inBar = place.kind === "project";
+  const field = <SearchField label={t("rules.search")} value={typed} onChange={setTyped} />;
   return (
     <QueryState isPending={settings.isPending} error={settings.error} hasData={data?.settings !== undefined} onRetry={() => void settings.refetch()}>
       {data?.settings !== undefined && (
@@ -164,16 +168,15 @@ export const RuleSettings = ({ projectId, place, search, opensAt = null }: Reado
           <Text size="sm" c="dimmed">
             {t(data.ended ? "rules.ended" : `rules.intro.${place.kind}`)}
           </Text>
-          {(search === undefined || place.kind !== "project") && (
+          {search === undefined && inBar && <InPageBar slot="search">{field}</InPageBar>}
+          {!inBar && (
             <Group gap="md" align="center" wrap="wrap">
-              {search === undefined && <TextInput size="xs" w={260} placeholder={t("rules.search")} aria-label={t("rules.search")} value={typed} onChange={(event) => { setTyped(event.currentTarget.value); }} />}
-              {place.kind !== "project" && (
-                <ShapeTools>
-                  <FilterPopover active={onlyDiffering}>
-                    <Checkbox size="xs" label={t("rules.onlyDiffering", { number: data.settings.filter((setting) => setting.differs).length })} checked={onlyDiffering} onChange={(event) => { setOnlyDiffering(event.currentTarget.checked); }} />
-                  </FilterPopover>
-                </ShapeTools>
-              )}
+              {search === undefined && field}
+              <ShapeTools>
+                <FilterPopover active={onlyDiffering}>
+                  <Checkbox size="xs" label={t("rules.onlyDiffering", { number: data.settings.filter((setting) => setting.differs).length })} checked={onlyDiffering} onChange={(event) => { setOnlyDiffering(event.currentTarget.checked); }} />
+                </FilterPopover>
+              </ShapeTools>
             </Group>
           )}
           <SettingsList projectId={projectId} records={records} place={place} settings={data} search={search ?? found} onlyDiffering={onlyDiffering} />

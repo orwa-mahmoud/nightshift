@@ -17,11 +17,11 @@ const toolLook = (on: boolean) => (on ? { variant: "light" as const } : { varian
 /** The mark beside a menu choice: a tick on the chosen one, the same room on the rest. The choice itself says which is current, for a reader who sees no tick. */
 const Tick = ({ on }: Readonly<{ on: boolean }>) => (on ? <IconCheck size={16} /> : <span style={{ display: "inline-block", width: 16 }} />);
 
-/** A search in the page's bar: an icon that opens into a field, and stays open while it holds a term; a `standing` one is always the field. */
-export const SearchField = ({ label, value, onChange, standing = false }: Readonly<{ label: string; value: string; onChange: (value: string) => void; standing?: boolean }>) => {
+/** A search in the page's bar: an icon that opens into a field, and stays open while it holds a term. */
+export const SearchField = ({ label, value, onChange }: Readonly<{ label: string; value: string; onChange: (value: string) => void }>) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  if (!standing && !open && value === "") {
+  if (!open && value === "") {
     return (
       <Tooltip label={label}>
         <ActionIcon className={bar.round} variant="default" size={36} radius="xl" aria-label={label} onClick={() => { setOpen(true); }}>
@@ -40,7 +40,7 @@ export const SearchField = ({ label, value, onChange, standing = false }: Readon
       aria-label={label}
       placeholder={label}
       leftSection={<IconSearch size={16} />}
-      rightSection={(!standing || value !== "") && <CloseButton size="sm" aria-label={t("actions.close")} onClick={() => { onChange(""); setOpen(false); }} />}
+      rightSection={<CloseButton size="sm" aria-label={t("actions.close")} onClick={() => { onChange(""); setOpen(false); }} />}
       value={value}
       onChange={(event) => { onChange(event.currentTarget.value); }}
       onBlur={() => { if (value === "") setOpen(false); }}
@@ -54,11 +54,11 @@ export const SearchField = ({ label, value, onChange, standing = false }: Readon
 };
 
 /** The search of a table, over its own rows. */
-export const SearchTool = <TRow,>({ link, standing = false }: Readonly<{ link: TableLink<TRow>; standing?: boolean }>) => {
+export const SearchTool = <TRow,>({ link }: Readonly<{ link: TableLink<TRow> }>) => {
   const { t } = useTranslation();
   const search = useSearch(link);
   if (!search.ready) return null;
-  return <SearchField label={t("tableTools.search")} value={search.value} onChange={(value) => { if (value === "") search.clear(); else search.set(value); }} standing={standing} />;
+  return <SearchField label={t("tableTools.search")} value={search.value} onChange={(value) => { if (value === "") search.clear(); else search.set(value); }} />;
 };
 
 /** Sort and filter side by side in one pill, as tools that both shape the list. */

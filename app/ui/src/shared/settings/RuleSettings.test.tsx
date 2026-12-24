@@ -11,6 +11,7 @@ import { ruleSetting, settingsAnswer } from "../../../test/rule-settings";
 import { HISTORY_RULES_SETTING } from "./history-rules";
 import { RuleSettings } from "./RuleSettings";
 import { PROJECT_SETTINGS } from "./rules";
+import { openSearch } from "../../../test/open-search";
 
 const PROJECTS: ProjectsResponse = { listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", records: "notes/night", state: "ready" }] };
 /** Serves the project list, and the settings of these names for any other read. */
@@ -28,7 +29,7 @@ describe("the search of a plan's settings", () => {
 
   it("shows what is typed before the settings are drawn again, then finds them", async () => {
     renderWithProviders(<RuleSettings projectId="p1" place={{ kind: "plan", planKey: "evening" }} />);
-    const field = await screen.findByRole<HTMLInputElement>("textbox", { name: "Find a setting" });
+    const field = await openSearch("Find a setting");
     expect(names()).toEqual(["shift.commit", "archive.auto"]);
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
     fill(field, "archive.auto");

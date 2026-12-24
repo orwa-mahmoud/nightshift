@@ -202,7 +202,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
         </ShapeTools>
       </InPageBar>
       <InPageBar slot="search">
-        <SearchField label={t("search.everywhere")} value={text} onChange={setText} standing />
+        <SearchField label={t("search.everywhere")} value={text} onChange={setText} />
       </InPageBar>
       <InPageBar slot="primary">
         <Menu position="bottom-end" withinPortal>

@@ -8,6 +8,7 @@ import { agentOf, connectionOf, modelOf, overviewOf } from "../../../test/agents
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { SessionsPage } from "./SessionsPage";
+import { openSearch } from "../../../test/open-search";
 
 const SESSION: ChatSessionSummary = {
   id: "s1",
@@ -75,7 +76,7 @@ describe("the sessions list", () => {
     );
     expect(await screen.findByText("Question 0")).toBeInTheDocument();
     expect(screen.queryByText("Ask about the harbor")).toBeNull();
-    await userEvent.type(screen.getByRole("textbox", { name: "Search" }), "harbor");
+    await userEvent.type(await openSearch("Search"), "harbor");
     await userEvent.click(await screen.findByText("Ask about the harbor"));
     expect(screen.getByTestId("opened")).toHaveTextContent("s59");
   });
