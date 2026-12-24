@@ -1,6 +1,7 @@
 ns migrate-state — move a workspace's state files into the current layout.
 
   ns migrate-state [--project DIR] [--apply]
+  ns migrate-state [--project DIR] --move RECORD --to PLACE [--move RECORD --to PLACE]... [--apply]
 
 Previews by default: every move, every settings block renamed, every link written again so it
 still resolves, every old path written as plain text in the punch list, the parking lot and the
@@ -38,6 +39,13 @@ preview names, and it removes only the folders its own moves leave empty: a dest
 holds different content refuses the whole migration and is named. A signed record is never written again. The
 state-version marker is written last and a journal holds every step until then, so one that
 stops anywhere is finished whole by running it again, and running it once more changes nothing.
+
+With --move and --to it makes only the moves you name, for a record it left because nothing it reads
+says where the record belongs. RECORD is a file or a folder of the records, and PLACE is a free place
+in the folder of a shift, live or filed, or a new folder in the archive. Every link that names what
+moves follows it, a private record stays private, and a folder left empty goes. It refuses a place
+that is taken and a record the whole project keeps once. Previewed, applied and finished after a stop
+as above.
 
 Explicit owner action only. Hooks, Start, Status, Archive and recovery never invoke this.
 

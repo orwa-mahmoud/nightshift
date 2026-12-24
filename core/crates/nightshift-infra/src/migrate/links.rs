@@ -135,14 +135,15 @@ impl Plan<'_> {
     /// `line` records of `out`, and each link, plain-text path of a live shift's own lists and
     /// symbolic link that names a place the moves of `map` empty. Evidence, and a project saved in
     /// a record, stay as they were found, and are named when a link of theirs no longer opens.
-    /// `home` is the project's folder as a punch list writes it. A filed shift's list that holds
+    /// `earlier` holds the places records had before, for a link an earlier move broke. `home` is
+    /// the project's folder as a punch list writes it. A filed shift's list that holds
     /// decisions as entries becomes their page, and `new` holds their files.
     ///
     /// # Errors
     /// The records of a shift such a list belongs to cannot be read.
     pub(super) fn rewrites(
         &self,
-        map: &Moves,
+        (map, earlier): (&Moves, &Moves),
         home: &str,
         new: &mut NewFiles,
         out: &mut Vec<Record>,
@@ -157,7 +158,7 @@ impl Plan<'_> {
             _ => None,
         }));
         let mut carry = made.clone();
-        carry.extend(self.carry());
+        carry.extend_from_slice(earlier);
         let mut lines: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
         for r in out.iter() {
             if let Record::Line(file, old, new) = r {

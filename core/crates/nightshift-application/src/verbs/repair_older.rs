@@ -3,7 +3,6 @@
 
 use std::fmt::Write as _;
 
-use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_domain::state_kind::StateKind;
 use nightshift_infra::older_records::{self, settle};
 use nightshift_infra::site::Site;
@@ -17,7 +16,7 @@ pub(super) struct Older {
     pub said: String,
     /// One that belongs to a shift is still where it was.
     pub left: bool,
-    /// One is the owner's to decide.
+    /// One may be of several shifts, or of none.
     pub unsure: bool,
 }
 
@@ -111,11 +110,7 @@ pub(super) fn choose(
     (name, shift): (&str, &str),
     check: bool,
 ) -> Result<String, Stop> {
-    let name = site.below_records(name);
-    let name = name
-        .strip_prefix(STATE_FOLDER)
-        .and_then(|rest| rest.strip_prefix('/'))
-        .unwrap_or(name);
+    let name = super::record_named(site, name);
     if shift.is_empty() {
         return Err(Stop::Usage(
             "archive --file needs --shift, the shift the record is of".into(),

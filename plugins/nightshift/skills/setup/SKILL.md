@@ -82,7 +82,9 @@ stop. Never rewrite or downgrade the marker by hand.
 When the preview reports an older supported layout, offer migration on the defaults screen. Show
 what will move, what links will change, and any conflicts. Run `ns migrate-state --apply` only
 after an explicit yes and only when the preview permits it. A refusal to migrate an armed site or
-a conflict leaves the existing layout in place. A new site's scaffold writes the current marker.
+a conflict leaves the existing layout in place. When a line of the preview or the apply points to the
+old-records guide, read `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/history/old-records.md` and
+settle what it names yourself, as part of the move the owner said yes to. A new site's scaffold writes the current marker.
 
 ```bash
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" scaffold

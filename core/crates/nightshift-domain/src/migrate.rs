@@ -125,6 +125,9 @@ impl Record {
     }
 }
 
+/// What a line that names a record nothing could place says last: the guide an agent settles it by.
+pub const OLD_RECORDS_GUIDE: &str = "the old-records guide of the nightshift skill settles it";
+
 /// The line an owner reads for `r`; `None` for a record of what is there.
 fn line(r: &Record) -> Option<String> {
     Some(match r {
@@ -136,10 +139,10 @@ fn line(r: &Record) -> Option<String> {
             format!("leave     {a} (the same content is already at {b})")
         }
         Record::Leave(a, b, _) => format!("leave     {a}/ (empty; {b}/ is already there)"),
-        Record::Stays(a, b) => format!("stays     {a} ({b} is another file - keep one by hand, then run this again)"),
+        Record::Stays(a, b) => format!("stays     {a} ({b} is another file; {OLD_RECORDS_GUIDE})"),
         Record::Conflict(a, _, why) if !why.is_empty() => format!("conflict  {a} {why}"),
         Record::Conflict(a, b, _) => {
-            format!("conflict  {a} and {b} are both there and differ - keep one by hand")
+            format!("conflict  {a} and {b} are both there and differ; {OLD_RECORDS_GUIDE}")
         }
         Record::Rename(a, b, c) => format!("rename    {a}: {b} -> {c}"),
         Record::Drop(a, b, c) => {

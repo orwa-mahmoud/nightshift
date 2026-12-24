@@ -381,7 +381,7 @@ installed`, or `install-core:` followed by a reason.
 | --- | --- | --- |
 | `nothing filed: <name> is paused` | The shift has items left, so it waits for Start | Resume it, or add `--carry-forward` to file it for good |
 | Doctor reports that an archive was started and did not finish, or Archive exits with status 4 | A filing was cut short. Nothing is lost: every record is in the archive, still live, or both | `ns repair archive --shift <name>`; `--check` first shows what is left |
-| `ns repair archive` exits with status 3 | What is left is yours to decide | Run the listed command for the choice you make |
+| `ns repair archive` exits with status 3 | A planning record may be of one of several shifts | Ask the agent to settle it, or run the listed command for the shift it is of. See [what the migration leaves](migrate.md#what-the-migration-leaves) |
 
 [Finish a filing that was cut short](archive.md#finish-a-filing-that-was-cut-short) has the details.
 

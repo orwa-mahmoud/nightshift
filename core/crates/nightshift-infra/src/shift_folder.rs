@@ -18,6 +18,7 @@ use nightshift_domain::layout::{
     shift_dir, shift_tail, AGENTS_FOLDER, LAYOUT_VERSION, RUNTIME_FOLDER,
 };
 use nightshift_domain::lifecycle::{Lifecycle, Release};
+use nightshift_domain::migrate::OLD_RECORDS_GUIDE;
 use nightshift_domain::plan;
 use nightshift_domain::receipt_sessions::{authored, is_measured};
 
@@ -762,7 +763,7 @@ impl Filing<'_> {
         };
         let differs = || {
             format!(
-                "a different file is already filed at {}; both are kept: compare them, leave the right one in the archive and delete the live one",
+                "a different file is already filed at {}; both are kept; {OLD_RECORDS_GUIDE}",
                 filed.display()
             )
         };

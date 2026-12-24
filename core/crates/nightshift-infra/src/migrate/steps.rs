@@ -10,7 +10,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::migrate::Record;
+use nightshift_domain::migrate::{Record, OLD_RECORDS_GUIDE};
 use nightshift_domain::punch::digest_bytes;
 use serde_json::{json, Value};
 
@@ -234,7 +234,7 @@ impl<'a> Disk<'a> {
                 self.change(|| fs::remove_dir(&dst)).map_err(failed)?;
             } else {
                 return Err(io::Error::other(format!(
-                    "{from} and {to} are both there and differ - keep one by hand"
+                    "{from} and {to} are both there and differ; {OLD_RECORDS_GUIDE}"
                 )));
             }
         }

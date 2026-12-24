@@ -169,7 +169,7 @@ entry's shape and what to leave alone. A figure nobody recorded reads unavailabl
 
 When `ns migrate-state --apply` moved or rewrote a record, its last line says to follow this section.
 Do it once, then. Read `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/history/old-records.md` and
-follow it: it gives every filed folder its history entry, fills in missing names from Git, and mends links
+follow it: it settles each record the migration could not place, gives every filed folder its history entry, fills in missing names from Git, and mends links
 and old paths. History cleanup does the same first for a filed folder that has no history entry.
 
 ## Summarize

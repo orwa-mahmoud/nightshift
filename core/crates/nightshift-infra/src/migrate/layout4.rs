@@ -11,6 +11,7 @@ use nightshift_domain::layout::{
     is_per_shift, AGENTS_FOLDER, AGENT_RECORD, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER,
     LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, RUNTIME_FOLDER, SHIFTS_FOLDER, UNNAMED_SHIFT,
 };
+use nightshift_domain::migrate::OLD_RECORDS_GUIDE;
 use nightshift_domain::shift_records::AgentRole;
 
 use crate::competition::{CANDIDATE, FILE, FOLDER, TOLD};
@@ -176,7 +177,7 @@ impl Plan<'_> {
             if let (Some(id), Some(its)) = (id, its) {
                 if id != its {
                     out.push(Record::Note(format!(
-                        "{old} stays: {new} is another shift ({its}, not {id}) - give one of the two folders another name, then run this again"
+                        "{old} stays: {new} is another shift ({its}, not {id}); {OLD_RECORDS_GUIDE}"
                     )));
                     return false;
                 }
