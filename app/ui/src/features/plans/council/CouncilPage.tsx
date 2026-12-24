@@ -9,6 +9,7 @@ import { useSeatName } from "@shared/agents/use-seat-name";
 import { CharacterPicker, EffectiveCharacterTag, usePlainView } from "@shared/characters/characters";
 import { useUnsent } from "@shared/chat/use-unsent";
 import { useFormat } from "@shared/format";
+import { isComposing } from "@shared/hooks/composing";
 import { useProjectTrail } from "@shared/projects/project-trail";
 import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import { PageHeading } from "@shared/ui/PageActions";
@@ -133,7 +134,7 @@ const ParticipantRow = ({ projectId, participant, groups, changes, changing, onC
               value={label}
               onChange={(event) => { setLabel(event.currentTarget.value); }}
               onBlur={commitLabel}
-              onKeyDown={(event) => { if (event.key === "Enter") commitLabel(); }}
+              onKeyDown={(event) => { if (event.key === "Enter" && !isComposing(event.nativeEvent)) commitLabel(); }}
               error={label.trim() === "" ? t("council.participants.labelNeeded") : undefined}
               dir="auto"
               autoFocus

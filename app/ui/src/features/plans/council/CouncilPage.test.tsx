@@ -3,7 +3,7 @@ import type { Plan } from "@contracts/plans";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { clickCall } from "@shared/catalog/context";
 import { useChatPanel } from "@shared/chat/panel";
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -327,5 +327,21 @@ describe("a planning council", () => {
     expect(await run("council.decide", { question: 1, text: "SQLite." })).toEqual({ url: "/api/councils/c1/decisions", method: "POST", body: { question: 1, text: "SQLite." } });
     expect(await run("council.leave", { participant: "p2" })).toEqual({ url: "/api/councils/c1/participants/p2", method: "DELETE", body: undefined });
     expect(await run("council.stop", {})).toEqual({ url: "/api/councils/c1/stop", method: "POST", body: undefined });
+  });
+
+  it("does not save a participant's name half written, on the Enter that ends a word being composed", async () => {
+    detail = BASE;
+    start();
+    const [row] = await screen.findAllByTestId("council-participant");
+    if (row === undefined) throw new Error("no participant shown");
+    await userEvent.click(within(row).getByRole("button", { name: /^Change/ }));
+    const field = within(row).getByRole("textbox", { name: /^Label of/ });
+    const before = sent.length;
+    fireEvent.change(field, { target: { value: "にほん" } });
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+    expect(sent).toHaveLength(before);
+    fireEvent.change(field, { target: { value: "日本" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => { expect(lastSent()).toMatchObject({ method: "PATCH", body: { label: "日本" } }); });
   });
 });

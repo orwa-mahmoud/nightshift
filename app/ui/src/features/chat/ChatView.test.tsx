@@ -1,6 +1,6 @@
 import type { SessionDetail } from "@contracts/chat";
 import { DEFAULT_VOICE } from "@contracts/settings";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -152,6 +152,17 @@ describe("a conversation", () => {
     arrive(new Response(null, { status: 204 }));
     await waitFor(() => { expect(box).toHaveValue("and then"); });
     expect(calls.filter(({ url }) => url.endsWith("/messages"))).toHaveLength(1);
+  });
+
+  it("sends nothing on the Enter that ends a word being composed, also as Safari reports it", async () => {
+    start();
+    const box = await screen.findByLabelText("Write a message");
+    await userEvent.type(box, "日本");
+    fireEvent.keyDown(box, { key: "Enter", keyCode: 229, isComposing: false });
+    fireEvent.keyDown(box, { key: "Enter", isComposing: true });
+    await userEvent.type(box, "語");
+    fireEvent.keyDown(box, { key: "Enter", keyCode: 13 });
+    await waitFor(() => { expect(calls).toEqual([{ method: "POST", url: "/api/chat/sessions/s1/messages", body: { text: "日本語" } }]); });
   });
 
   it("keeps the typed text when a message cannot be sent", async () => {

@@ -1,10 +1,11 @@
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, FileButton, Group, Stack, Text, Textarea, Tooltip } from "@mantine/core";
 import { IconArrowUp, IconPaperclip, IconPlayerStopFilled, IconX } from "@tabler/icons-react";
-import { type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, type Ref, useState } from "react";
+import { type ClipboardEvent, type Dispatch, type DragEvent, type KeyboardEvent, type ReactNode, type Ref, type SetStateAction, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { composeMessage, excerptOf, type ReplyTarget } from "@shared/chat/quoting";
 import { DraftAttachmentList, type DraftAttachments } from "./attachments";
+import { isComposing } from "@shared/hooks/composing";
 import { withKeys } from "@shared/ui/keys";
 import { DictationButton, DictationStatus, withWords } from "./voice/Dictation";
 import classes from "./chat.module.css";
@@ -22,6 +23,9 @@ export interface Attached {
 }
 
 export const NOTHING_ATTACHED: Attached = { reply: null, quotes: [] };
+
+/** What is attached now without what went out. */
+const without = (now: Attached, sent: Attached): Attached => ({ reply: now.reply === sent.reply ? null : now.reply, quotes: now.quotes.filter((quote) => !sent.quotes.includes(quote)) });
 
 /** One thing attached to the message being written, with a way to take it off again. */
 const AttachedLine = ({ text, removeLabel, onRemove, testId }: Readonly<{ text: string; removeLabel: string; onRemove: () => void; testId: string }>) => (
@@ -52,7 +56,7 @@ interface ComposerProps {
   /** Stops the agent; given while it is at work. */
   readonly onStop?: () => void;
   readonly attached: Attached;
-  readonly onAttached: (attached: Attached) => void;
+  readonly onAttached: Dispatch<SetStateAction<Attached>>;
   /** The files and records the message carries. */
   readonly files: DraftAttachments;
   /** The conversation the attachments belong to, once it has started. */
@@ -87,7 +91,7 @@ export const Composer = ({ conversation, field, onSend, busy, blocked = null, as
         if (!sent) return;
         // What was typed or attached while it went stays for the next message.
         setText((current) => (current.startsWith(text) ? current.slice(text.length).trimStart() : current));
-        onAttached(NOTHING_ATTACHED);
+        onAttached((now) => without(now, attached));
         files.sent(ids);
       })
       .finally(() => { setSending(false); });
@@ -111,7 +115,7 @@ export const Composer = ({ conversation, field, onSend, busy, blocked = null, as
     onFiles([...event.dataTransfer.files]);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    if (event.key === "Enter" && !event.shiftKey && !isComposing(event.nativeEvent)) {
       event.preventDefault();
       send();
     }
