@@ -5023,6 +5023,26 @@ fn a_retired_character_takes_no_new_work_and_keeps_what_it_did() {
 }
 
 #[test]
+fn a_rewound_conversation_keeps_the_character_chosen_for_it() {
+    let computer = Computer::new("characters-rewind");
+    computer.install_all();
+    let (chat, _councils, characters) = characters_on(&computer);
+    let ada = character(&characters, &json!({ "name": "Ada" }));
+    let id = probe_session(&chat);
+    choose(&characters, Scope::Session, Some(&id), Some(&ada));
+    exchange(&chat, &id, "one", "fine", None);
+    exchange(&chat, &id, "two", "fine", None);
+    let second = said(&chat, &id)
+        .into_iter()
+        .find(|(_, _, text)| text == "two")
+        .expect("the second message")
+        .0;
+    let (new, _) = chat.rewind(&id, second, "two, better").expect("it rewinds");
+    assert_eq!(acting_of(&chat, &new.id)["character"], ada.as_str());
+    assert!(!received(&new.id)[0].1.contains(NO_CHARACTER));
+}
+
+#[test]
 fn a_character_changes_no_seat_launch_or_tool_of_its_session() {
     use nightshift_application::app::mcp::Door as _;
     let computer = Computer::new("characters-rights");

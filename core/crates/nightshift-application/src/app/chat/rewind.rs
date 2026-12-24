@@ -1,6 +1,6 @@
 //! Starting a conversation again from one of its earlier messages, with what was said up to it.
 
-use super::{domain, Chat, ChatError, Event, Purpose, Seat, Summary, Value};
+use super::{domain, Applied, Chat, ChatError, Event, Purpose, Seat, Summary, Value};
 
 impl Chat {
     /// Carry the conversation on from one of the person's earlier messages, with `text` in its
@@ -21,10 +21,14 @@ impl Chat {
         if text.trim().is_empty() {
             return Err(ChatError::Invalid("a message needs some text".into()));
         }
-        let (from, host_session) = {
+        let (from, host_session, character) = {
             let s = self.lock();
             let l = s.get(id).ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
-            (l.stored.summary.clone(), l.stored.host_session.clone())
+            (
+                l.stored.summary.clone(),
+                l.stored.host_session.clone(),
+                l.stored.character.clone(),
+            )
         };
         if from.purpose == Purpose::Shift {
             // A second conversation on a shift would be a second agent on the same shift.
@@ -84,6 +88,7 @@ impl Chat {
                 store.append_transcript(&new.id, &carried)
             }
         })?;
+        let book = self.book()?;
         let stored = {
             let mut s = self.lock();
             let l = s
@@ -92,6 +97,8 @@ impl Chat {
             l.thread.seq = earlier.last().map_or(0, |k| k.seq);
             l.thread.turn = earlier.last().map_or(0, |k| k.turn);
             l.stored.summary.ask_before = from.ask_before;
+            l.stored.character = character;
+            l.stored.summary.character = Applied::of(l.stored.character(&book));
             if let Some((session, turn)) = fork {
                 l.stored.host_session = Some(session);
                 l.fork = Some(turn);
