@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.5.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.4.1...core-v0.5.0) (2026-12-24)
+
+
+### Features
+
+* an archived shift's page says where its open work went ([1e366de](https://github.com/orwa-mahmoud/nightshift/commit/1e366de1c0d5244494f3263a5ec5ed61f571d914))
+* **app:** show a shift's waiting decisions and open findings on its card ([1945d4b](https://github.com/orwa-mahmoud/nightshift/commit/1945d4b33f9e307ca7977d76408a63424184d013))
+* call the folder of a project's records its storage location ([2487535](https://github.com/orwa-mahmoud/nightshift/commit/2487535bd53dae6a0a51df0a1ad0b9e170380654))
+* choose what becomes of each open item and decision when a shift is archived ([1459df4](https://github.com/orwa-mahmoud/nightshift/commit/1459df47d2b6732bad31c3a0e60dc1a9489d6f6d))
+* close a draft on the archived shift it came from ([f636f81](https://github.com/orwa-mahmoud/nightshift/commit/f636f81df42fa968aca30e78c7198244f4dd1f6b))
+* count a model as listed by its full name too ([423f552](https://github.com/orwa-mahmoud/nightshift/commit/423f5520dc5051efb8d9fd8dd854202d74ba23eb))
+* give an archived shift a folder for the drafts closed on it ([ee0069f](https://github.com/orwa-mahmoud/nightshift/commit/ee0069f42dc583b13191c45d0a6bc6e121d6f175))
+* let the agent place what a migration cannot ([ea06778](https://github.com/orwa-mahmoud/nightshift/commit/ea067787d257cd68cca6130cba98eb8ba0a9f80e))
+* name the changes a migration has waiting when a shift starts ([465b0a5](https://github.com/orwa-mahmoud/nightshift/commit/465b0a59b9349bd3f799fc33e48d78f17083fda3))
+* show when a shift started and when it was last active ([746bdad](https://github.com/orwa-mahmoud/nightshift/commit/746bdadcfcd20a81cdf06d7f53636cf915a9064c))
+* show when each plan was made, the newest first ([92d179e](https://github.com/orwa-mahmoud/nightshift/commit/92d179ef91beb6a1c4f6fe47bcff759c188c5567))
+* tell an agent how an archived shift's item was closed ([a458288](https://github.com/orwa-mahmoud/nightshift/commit/a458288474883b2d52631305961a93ab8452c8f9))
+
+
+### Bug Fixes
+
+* **core:** give settings filed without their shift back to it ([6a5e05f](https://github.com/orwa-mahmoud/nightshift/commit/6a5e05feb9a60a71b7aa968f9bf1e8ac3682460e))
+* **core:** keep a shift's settings and findings with it until it is filed ([92655ed](https://github.com/orwa-mahmoud/nightshift/commit/92655ed4e418d01f1ea73c2351a606db6515da88))
+* say what is left after every migration ([8d11e23](https://github.com/orwa-mahmoud/nightshift/commit/8d11e23281964ece407c56f474a0e81b1087b70f))
+* show the day a shift was archived ([ee2b37a](https://github.com/orwa-mahmoud/nightshift/commit/ee2b37ad583da40b49cb189c05684198c1428862))
+
 ## [0.4.1](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.4.0...core-v0.4.1) (2026-12-23)
 
 
