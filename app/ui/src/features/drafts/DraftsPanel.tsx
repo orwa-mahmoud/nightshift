@@ -146,7 +146,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   );
 
   const choose = useCallback((id: string, on: boolean) => { setChosen((now) => toggled(now, id, on)); }, []);
-  const workOut = useCallback((draft: Draft) => { start.mutate(t("workOut.message", { title: draft.title, id: draft.id, path: draft.path })); }, [start, t]);
+  const workOutMessage = useCallback((draft: Draft) => t("workOut.message", { title: draft.title, id: draft.id, path: draft.path }), [t]);
 
   /** What can be done with a draft where it is listed or read. */
   const actionsOf = useCallback(
@@ -169,20 +169,20 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
         );
       }
       const idea = draft.kind === DRAFT_KINDS.idea;
-      const plan = { icon: IconClipboardPlus, label: t("actions.toPlan"), run: () => { setOver({ kind: "plan", drafts: [draft] }); } };
-      const work = { icon: IconMessagePlus, label: t("actions.workOut"), run: () => { workOut(draft); } };
+      const plan = { icon: IconClipboardPlus, label: t("actions.toPlan"), blocked: false, busy: false, run: () => { setOver({ kind: "plan", drafts: [draft] }); } };
+      const work = { icon: IconMessagePlus, label: t("actions.workOut"), blocked: start.isPending, busy: start.isPending && start.variables === workOutMessage(draft), run: () => { start.mutate(workOutMessage(draft)); } };
       // An idea is worked out before it is planned, so that comes first for it.
       const [first, second] = idea ? [work, plan] : [plan, work];
       return (
         <Group gap={6} wrap="nowrap" onClick={(event) => { event.stopPropagation(); }}>
-          <Button size="xs" variant="light" leftSection={<first.icon size={14} />} onClick={first.run}>
+          <Button size="xs" variant="light" leftSection={<first.icon size={14} />} loading={first.busy} disabled={first.blocked} onClick={first.run}>
             {first.label}
           </Button>
           <MoreMenu draft={draft}>
             <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => { setOver({ kind: "edit", draft }); }}>
               {t("actions.edit")}
             </Menu.Item>
-            <Menu.Item leftSection={<second.icon size={16} />} onClick={second.run}>
+            <Menu.Item leftSection={<second.icon size={16} />} disabled={second.blocked} onClick={second.run}>
               {second.label}
             </Menu.Item>
             <Menu.Item leftSection={<IconArchive size={16} />} onClick={() => { setOver({ kind: "drop", drafts: [draft] }); }}>
@@ -193,7 +193,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
         </Group>
       );
     },
-    [projectId, reopening, t, tShifts, workOut],
+    [projectId, reopening, start, t, tShifts, workOutMessage],
   );
 
   const pick = useCallback(

@@ -3,6 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { agentOf, overviewOf } from "../../../test/agents";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { DraftActions } from "./DraftActions";
@@ -85,6 +86,29 @@ describe("a project's drafts", () => {
     await waitFor(() => { expect(screen.queryByRole("menu")).toBeNull(); });
     expect(sent).toEqual([]);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("starts one conversation on an idea, however often it is pressed, once a slow agent has answered", async () => {
+    let answer = (): void => undefined;
+    const codex = new Promise<Response>((resolve) => { answer = () => { resolve(Response.json(agentOf("codex"))); }; });
+    const posted: string[] = [];
+    stubFetch(({ url, method }) => {
+      if (method === "POST") {
+        posted.push(url);
+        return Response.json({ id: "s1" });
+      }
+      if (url === "/api/agents") return Response.json(overviewOf(["codex"]));
+      if (url === "/api/agents/codex") return codex;
+      if (url.endsWith("/labels")) return Response.json(LABELS);
+      return Response.json(url.endsWith("/drafts") ? WAITING : { sessions: [] });
+    });
+    show();
+    const work = (await card(GLOW)).getByRole("button", { name: "Work it out" });
+    await userEvent.click(work);
+    await userEvent.click(work);
+    expect(screen.queryByText("Install an agent with the Nightshift plugin to work it out in a chat.")).toBeNull();
+    answer();
+    await waitFor(() => { expect(posted).toEqual(["/api/chat/sessions", "/api/chat/sessions/s1/messages"]); });
   });
 
   it("writes a new draft with what the person chose", async () => {
