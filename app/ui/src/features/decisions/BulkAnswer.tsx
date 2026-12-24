@@ -13,7 +13,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { answerEach, BULK_ANSWERS, type BulkAnswer } from "./answer-each";
 import { BulkAnswerDialog } from "./BulkAnswerDialog";
-import { WALK_ACTIONS } from "./DecisionActions";
+import { WALK_ACTIONS } from "./WalkActions";
 
 const ICONS = { approve: <IconCheck size={16} />, later: <IconClockPause size={16} />, ignore: <IconEyeOff size={16} /> } as const;
 
