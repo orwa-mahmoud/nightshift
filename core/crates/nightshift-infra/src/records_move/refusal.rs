@@ -156,7 +156,7 @@ fn on_its_own(workspace: &Path, from: &Path, to: &Path) -> Result<(), Said> {
     if let Some(records) = around {
         return Err(said!(
             "recordsInRecords",
-            "{folder} is inside the records folder {records} itself",
+            "{folder} is inside the storage location {records} itself",
             folder = place,
             records = shown(records)
         ));
@@ -164,7 +164,7 @@ fn on_its_own(workspace: &Path, from: &Path, to: &Path) -> Result<(), Said> {
     if from != to && from.starts_with(to) {
         return Err(said!(
             "recordsAroundRecords",
-            "{folder} holds the records folder {records}",
+            "{folder} holds the storage location {records}",
             folder = place,
             records = shown(from)
         ));

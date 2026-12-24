@@ -28,7 +28,7 @@ When the core this copy runs is not installed, `ns` says so and names the plugin
 lines to the user and stop; the user installs the core as the README says, then runs setup again.
 
 The records go into `.nightshift/` in the project unless the owner chose otherwise. When they name another
-folder, or another workspace whose records to use, or when a command says the project's records folder or
+folder, or another workspace whose records to use, or when a command says the project's storage location or
 link cannot be used, read `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/setup/records-folder.md`
 first. Never make `.nightshift/` beside a folder that was chosen.
 
@@ -177,7 +177,7 @@ that turn; do not ask a second round.
 
 | Line | Shipped value | Meaning |
 | --- | --- | --- |
-| Records folder | `.nightshift` | the folder that holds the project's records: a name in the project, or a path outside it; `records-folder.md` says how a change is applied |
+| Storage location | `.nightshift` | the folder that holds the project's records: a name in the project, or a path outside it; `records-folder.md` says how a change is applied |
 | Share through Git | no; with the site inside the repository, offer yes | the team sees the plans, decisions, rules, receipts and filed shifts through Git, under the shipped `.nightshift/.gitignore` the owner can edit; `ns share` changes it by category or path, with a preview first |
 | Receipts repo | no | a private backup: a local-only git repo inside `$NS/`, so every punch-list change has history; never pushed, never touches the project's history. Not offered when sharing |
 | Shift worktree | no | a shift composed in a conversation also works in its own git worktree and branch, as one started from a plan always does, so the owner's checkout and uncommitted edits stay untouched; show the proposed `shift.prepare` command beside it |
@@ -205,7 +205,7 @@ host gets one.
 
 Present the receipts repo neutrally: never describe the repo as recommended; the default is no.
 
-**Artifact mode** shows only the lines valid there: records folder, receipts repo, typical hours, execution,
+**Artifact mode** shows only the lines valid there: storage location, receipts repo, typical hours, execution,
 recovery and evidence. It persists `fast` and existing-tools without showing them: a notes folder
 has no repository toolchain to add, and repository-tool policies (`auto-add` and
 `review-missing`) are invalid there.
@@ -305,7 +305,7 @@ applied without an explicit yes.
 
 ## 7. Summarize
 
-Print where the records folder is, the work target or the chosen repositories, what was scaffolded, whether a receipts
+Print where the storage location is, the work target or the chosen repositories, what was scaffolded, whether a receipts
 repo was created, the gates that were written (or that none were), and the defaults now in
 `$NS/rules.json`. Close that summary with the one sentence that starts a shift, for example:
 say *"improve this project for 5 hours"*. Hunt composes it from the catalog and starts.

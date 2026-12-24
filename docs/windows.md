@@ -45,7 +45,7 @@ The native path uses the same on-disk contract and marker names as macOS and Lin
 Use the normal commands, `/nightshift:setup` and `/nightshift:start`. The skills select their
 PowerShell commands when the host is native Windows.
 
-To keep a project's records in another folder, use `ns records-folder` ([Keep the records in another
+To change a project's storage location, use `ns records-folder` ([Keep the records in another
 folder](setup.md#keep-the-records-in-another-folder)). When the opened folder is not the Nightshift workspace,
 link it after confirming both absolute paths:
 

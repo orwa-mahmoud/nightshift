@@ -1,6 +1,7 @@
-# Where a project keeps its records
+# A project's storage location
 
-`ns records-folder` prints the folder in use and what chose it: the person's own project list, else the
+The storage location is the folder a project keeps its records in; call it that to the person.
+`ns records-folder` prints the one in use and what chose it: the person's own project list, else the
 project's link (`.nightshift-link`), else nothing, which is `.nightshift/` in the project. When the list
 and the link name different folders it prints both; tell the person which one is in use.
 

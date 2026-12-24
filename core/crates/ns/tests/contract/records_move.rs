@@ -319,7 +319,7 @@ fn a_change_that_cannot_be_made_changes_nothing() {
         ("full", "is there already"),
         ("../app", "the project's own folder"),
         ("..", "the project's own folder"),
-        (".nightshift/inside", "inside the records folder"),
+        (".nightshift/inside", "inside the storage location"),
         (".git/records", "Git's own"),
         ("../other/.nightshift", "choose another name"),
         ("../web/records", "another project"),
