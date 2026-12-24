@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 use nightshift_domain::archive as arc;
+use nightshift_domain::decision::standing;
 use nightshift_domain::inbox;
 use nightshift_domain::plan::{split_items, Split};
 use nightshift_domain::punch;
@@ -238,8 +239,8 @@ fn answered(site: &Site, group: &Path) -> Result<Vec<String>, Failure> {
         return Ok(kept);
     };
     for f in md_files(&dir) {
-        let status = record::get(&fs::read_to_string(&f).unwrap_or_default(), "status");
-        if status.is_empty() || status == "open" {
+        let text = fs::read_to_string(&f).unwrap_or_default();
+        if record::get(&text, "status").is_empty() || standing(&text).is_open() {
             continue;
         }
         let to = group.join(nightshift_domain::layout::filed_rel(&rel));

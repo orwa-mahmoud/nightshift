@@ -11,9 +11,10 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use nightshift_domain::decision::{
-    answered_in, is_notice_record, is_revival_title, shown_title, standing, PRIORITY,
+    answered_in, is_notice_record, is_revival_title, shown_title, standing, State, PRIORITY,
 };
 use nightshift_domain::layout::{LayoutTable, SHIFTS_FOLDER};
+use nightshift_domain::line_ends::without_mark;
 use nightshift_domain::old_list::{self, Shift, LIST};
 use nightshift_domain::person::{Actor, COMPUTER};
 use nightshift_domain::record;
@@ -318,14 +319,14 @@ impl Builder<'_> {
         let root = ROOT_TAIL.replace(path, "");
         let mut value: HashMap<String, String> = HashMap::new();
         let mut fences = 0;
-        for line in text.split('\n') {
+        for line in without_mark(text).split('\n') {
             let line = line.strip_suffix('\r').unwrap_or(line);
             if line == "---" && fences < 2 {
                 fences += 1;
-            } else if fences == 1 && line.contains(':') {
-                let at = line.find(':').unwrap_or(0);
-                let rest = line.get(at + 2..).unwrap_or_default();
-                value.insert(line[..at].to_owned(), rest.to_owned());
+            } else if fences == 1 {
+                if let Some((key, rest)) = line.split_once(':') {
+                    value.insert(key.trim().to_ascii_lowercase(), rest.trim().to_owned());
+                }
             } else if fences == 2 && line.starts_with("# ") {
                 value.insert("title".into(), line[2..].to_owned());
                 break;
@@ -345,8 +346,12 @@ impl Builder<'_> {
         let item = get("item");
         // An answer written into the words of an open record counts, as everywhere else.
         let status = match get("status") {
-            status if status == "open" => standing(text).word().to_owned(),
-            status => status,
+            status if status.is_empty() => status,
+            status => match State::of(&status) {
+                State::Open => standing(text).word().to_owned(),
+                State::Answered => status,
+                known => known.word().to_owned(),
+            },
         };
         let by = or(get("by"), answered_in(text).0);
         let by = Actor::new(by, get(COMPUTER)).to_string();
