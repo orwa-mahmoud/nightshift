@@ -348,16 +348,25 @@ pub struct History {
     pub groups: Vec<Group>,
 }
 
+/// The item a commit, named by the hash its line gives, was built for by an agent of the shift.
+pub type BuiltFor<'a> = &'a dyn Fn(&str) -> Option<String>;
+
 /// Group `git log --numstat` output, whose commit lines read `@@\t<hash>\t<epoch>\t<subject>`,
-/// by the item whose usage mark came first at or after each commit.
+/// by item: the one `built_for` names, else the one whose usage mark came first at or after the
+/// commit.
 #[must_use]
-pub fn review(marks: &[(i64, String)], log: &str) -> History {
+pub fn review(marks: &[(i64, String)], built_for: BuiltFor, log: &str) -> History {
     let mut hist = History::default();
     let mut files: Vec<Vec<String>> = Vec::new();
     let mut current: Option<usize> = None;
     for raw in log.split_terminator('\n') {
         if let Some(rest) = raw.strip_prefix("@@\t") {
-            current = Some(commit_group(&mut hist, &mut files, marks, rest));
+            current = Some(commit_group(
+                &mut hist,
+                &mut files,
+                (marks, built_for),
+                rest,
+            ));
         } else if let Some(at) = current {
             add_numstat(&mut hist.groups[at], &mut files[at], raw);
         }
@@ -368,12 +377,12 @@ pub fn review(marks: &[(i64, String)], log: &str) -> History {
     hist
 }
 
-/// A commit line's group, by the item whose mark came first at or after it, added when new; the
-/// commit counted in it.
+/// A commit line's group, by the item it was built for or whose mark came first at or after it,
+/// added when new; the commit counted in it.
 fn commit_group(
     hist: &mut History,
     files: &mut Vec<Vec<String>>,
-    marks: &[(i64, String)],
+    (marks, built_for): (&[(i64, String)], BuiltFor),
     rest: &str,
 ) -> usize {
     let mut fields = rest.splitn(3, '\t');
@@ -387,17 +396,20 @@ fn commit_group(
         hash.clone_into(&mut hist.first);
     }
     hash.clone_into(&mut hist.last);
-    let owner = marks
-        .iter()
-        .find(|(stamp, _)| *stamp >= at)
-        .filter(|(_, label)| label != "arm" && !label.is_empty())
-        .map_or_else(
-            || Owner::Commit {
-                hash: hash.to_owned(),
-                subject: subject.to_owned(),
-            },
-            |(_, label)| Owner::Item(label.clone()),
-        );
+    let marked = || {
+        marks
+            .iter()
+            .find(|(stamp, _)| *stamp >= at)
+            .filter(|(_, label)| label != "arm" && !label.is_empty())
+            .map(|(_, label)| label.clone())
+    };
+    let owner = built_for(hash).or_else(marked).map_or_else(
+        || Owner::Commit {
+            hash: hash.to_owned(),
+            subject: subject.to_owned(),
+        },
+        Owner::Item,
+    );
     let at = hist
         .groups
         .iter()

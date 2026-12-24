@@ -327,3 +327,42 @@ fn a_project_with_one_repository_merges_the_same_way() {
     );
     assert!(own.join("b.txt").is_file());
 }
+
+/// Agents work side by side, so another item is often ticked first after a Builder's commit.
+#[test]
+fn the_morning_page_credits_a_builders_commit_to_its_own_item() {
+    let two = format!("{ITEM}- [ ] **2. Two.** <!-- id: bb22 -->\n");
+    let f = crate::competition::shift("integrate-credit", &two);
+    let run = |args: &[&str]| {
+        let (out, err, code) = crate::competition::ns_with(&f, args, &[]);
+        assert_eq!(code, 0, "{out}{err}");
+        out
+    };
+    let agent = f
+        .project
+        .join(".nightshift/shifts/night/agents/builder-aa11/runtime");
+    run(&["start-agent", "--item", "aa11", "--custom", "quick"]);
+    ended(&agent);
+    commit(
+        &crate::reading::worktree(&agent.join("shift-worktree")),
+        "b.txt",
+        "a change",
+    );
+    run(&["integrate", "--item", "aa11"]);
+    let now = nightshift_infra::clock::epoch_now();
+    f.file(
+        "shifts/night/runtime/usage/marks.tsv",
+        &format!(
+            "{}\tarm\t\t\t\n{}\t2. Two.\t\ttick\t\n",
+            now - 600,
+            now + 600
+        ),
+    );
+    let page = run(&["morning-receipt", "--view", "reviewer"]);
+    let review = |item: &str| {
+        page.lines()
+            .find(|l| l.contains(item) && l.contains("1 commit"))
+    };
+    assert!(review("1. One.").is_some(), "{page}");
+    assert!(review("2. Two.").is_none(), "{page}");
+}

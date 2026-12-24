@@ -6,6 +6,7 @@ use super::{
     review, snags, some, ItemState, LogLines, Owner, Page, Parked, Section, Signaled, Signals,
     DASH, REVIEW_ARTIFACT, REVIEW_DISPOSITIONS,
 };
+use crate::{agents, integration};
 
 impl Page<'_> {
     pub(super) fn items_section(&self) -> Section {
@@ -113,6 +114,30 @@ impl Page<'_> {
         rows
     }
 
+    /// The commits the shift's agents built, each with the label of its item. Agents work side by
+    /// side, so when a commit was made does not say what for.
+    fn built(&self) -> Vec<(String, String)> {
+        let shift = self.site.selected_shift().unwrap_or_default();
+        let items = self.items();
+        let mut all = Vec::new();
+        for agent in agents::of(self.site, &shift) {
+            let id = self.site.layout().agent_field(&agent, "item");
+            let Some(item) = items.iter().find(|i| id.as_ref() == Some(&i.id)) else {
+                continue;
+            };
+            match integration::parts(self.site, &agent) {
+                Ok(parts) => all.extend(
+                    parts
+                        .into_iter()
+                        .flat_map(|part| part.built)
+                        .map(|commit| (commit, item.label.clone())),
+                ),
+                Err(why) => eprintln!("nightshift: the commits of {agent} were not read: {why}"),
+            }
+        }
+        all
+    }
+
     pub(super) fn review(&self) -> Section {
         if self.artifact() {
             return Some(vec![format!("- {REVIEW_ARTIFACT}")]);
@@ -142,7 +167,12 @@ impl Page<'_> {
         let history = if log.is_empty() {
             nightshift_domain::morning_read::History::default()
         } else {
-            review(&self.marks, &log)
+            let built = self.built();
+            let built_for = |hash: &str| {
+                let of_it = built.iter().find(|(commit, _)| commit.starts_with(hash));
+                of_it.map(|(_, label)| label.clone())
+            };
+            review(&self.marks, &built_for, &log)
         };
         let mut rows = self.review_rows(&history);
         if rows.is_empty() {
