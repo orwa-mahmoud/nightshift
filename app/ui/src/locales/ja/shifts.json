@@ -43,8 +43,7 @@
     "changes": "変わったこと",
     "computer": "コンピューターの使用量",
     "gates": "ゲート",
-    "settings": "設定",
-    "logTab": "指摘とログ"
+    "settings": "設定"
   },
   "changes": {
     "range": "{{base}} からの {{branch}} の変更",

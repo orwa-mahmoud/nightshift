@@ -164,7 +164,7 @@ export const Snags = ({ projectId, shift }: Readonly<{ projectId: string; shift:
   );
 };
 
-/** The shift's snag log and shift log, one open at a time, the shift log as a timeline. */
+/** The shift's findings or its shift log, filling the screen; each is read on its own, so neither leads to the other. */
 export const LogReader = ({ projectId, shift, open, onOpen }: Readonly<{ projectId: string; shift: ShiftDetail; open: LogRecord | null; onOpen: (record: LogRecord | null) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const entries = useMemo<readonly RecordEntry[]>(
@@ -174,5 +174,5 @@ export const LogReader = ({ projectId, shift, open, onOpen }: Readonly<{ project
     ],
     [shift, t],
   );
-  return <RecordReader projectId={projectId} entries={entries} openKey={open} onOpen={(key) => { onOpen(key === null ? null : (key as LogRecord)); }} />;
+  return <RecordReader projectId={projectId} entries={entries.filter((entry) => entry.key === open)} place="" openKey={open} onOpen={(key) => { onOpen(key === null ? null : (key as LogRecord)); }} />;
 };

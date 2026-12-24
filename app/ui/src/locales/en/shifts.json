@@ -43,8 +43,7 @@
     "changes": "What changed",
     "computer": "Computer use",
     "gates": "Gates",
-    "settings": "Settings",
-    "logTab": "Findings and log"
+    "settings": "Settings"
   },
   "changes": {
     "range": "{{branch}} since {{base}}",
