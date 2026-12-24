@@ -7,7 +7,7 @@ import { Button, Group, Portal, Stack, Text, ThemeIcon, Title, getDefaultZIndex 
 import { Dialog } from "@shared/ui/Dialog";
 import { useAction } from "@shared/catalog/context";
 import { useSettings, useUpdateSettings } from "@shared/settings/use-settings";
-import { TOUR_ASSISTANT, TOUR_TARGET_ATTRIBUTE } from "@shared/ui/tour-target";
+import { TOUR_ASSISTANT, TOUR_OPEN, TOUR_TARGET_ATTRIBUTE } from "@shared/ui/tour-target";
 import { IconFolderOpen, IconSparkles, type Icon } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -101,7 +101,9 @@ export const Tour = () => {
   const seen = useSettings().data?.settings.tourSeen;
   const update = useUpdateSettings();
   const [at, setAt] = useState(0);
-  const opened = seen === false;
+  // Closed is closed, also when that could not be saved; the next visit then offers the tour again.
+  const [closed, setClosed] = useState(false);
+  const opened = seen === false && !closed;
   const stop = STOPS[at] ?? STOPS[0];
   const last = at === STOPS.length - 1;
   const place = useTargetPlace(opened ? stop?.target : undefined);
@@ -109,19 +111,21 @@ export const Tour = () => {
 
   const close = (): void => {
     setAt(0);
+    setClosed(true);
     update.mutate({ tourSeen: true });
   };
 
   useAction(
     () => ({
       descriptor: {
-        key: "tour.open",
+        key: TOUR_OPEN,
         kind: ACTION_KINDS.write,
         description: "Open the short tour of the app again, from its first stop. The person closes it when they have seen enough.",
         arguments: { type: "object", properties: {}, required: [], additionalProperties: false },
       },
       run: async () => {
         setAt(0);
+        setClosed(false);
         await update.mutateAsync({ tourSeen: false });
       },
     }),

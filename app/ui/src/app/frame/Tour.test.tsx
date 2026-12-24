@@ -1,3 +1,4 @@
+import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -67,6 +68,24 @@ describe("the tour of the app", () => {
     await userEvent.keyboard("{Enter}");
     expect(screen.getByTestId("tour")).toHaveAttribute("data-stop", "projects");
     expect(screen.getByRole("button", { name: "Next" })).toHaveFocus();
+  });
+
+  it("closes at the first press when that cannot be saved, and still opens again from Settings", async () => {
+    stubFetch(({ method, body }) => {
+      const isClosing = method === "PUT" && (body as { tourSeen?: boolean }).tourSeen === true;
+      return isClosing ? Response.json({ error: ERROR_CODES.internal }, { status: HTTP_STATUS.internalError }) : Response.json({ settings: kept, hasOwnBackground: false });
+    });
+    renderWithProviders(
+      <>
+        <Tour />
+        <TourSection />
+      </>,
+    );
+    await screen.findByTestId("tour");
+    await userEvent.click(screen.getByRole("button", { name: "Skip the tour" }));
+    await waitFor(() => { expect(screen.queryByRole("dialog")).not.toBeInTheDocument(); });
+    await userEvent.click(screen.getByRole("button", { name: "Take the tour" }));
+    expect(await screen.findByTestId("tour")).toBeInTheDocument();
   });
 
   it("shows no tour when the core does not send the setting", async () => {
