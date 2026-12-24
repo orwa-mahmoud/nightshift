@@ -86,6 +86,8 @@ mod work_mode;
 mod work_target;
 mod worker_done;
 
+pub use ask_owner::KEYS as ASK_OWNER_KEYS;
+
 use nightshift_domain::layout::records_in;
 
 /// A verb's entry point.

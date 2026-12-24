@@ -23,7 +23,8 @@ use super::set_rule;
 
 const USAGE: &str = include_str!("../../usage/ask-owner.txt");
 const BLOCK: &str = "askOwner";
-const KEYS: [&str; 3] = ["mode", "waitMinutes", "onTimeout"];
+/// The settings it shows, one to a line.
+pub const KEYS: [&str; 3] = ["mode", "waitMinutes", "onTimeout"];
 const LOCK_TRIES: u32 = 20;
 
 fn fail(message: &str) -> u8 {
