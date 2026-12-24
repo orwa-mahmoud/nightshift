@@ -39,6 +39,7 @@ use nightshift_infra::{
     shift_records, shifts, trail, usage, work_target, worker, workspace,
 };
 
+use super::quoted;
 use super::start_agent::CHOICE_REPAIR;
 use crate::casting::{self, Casting};
 
@@ -176,20 +177,6 @@ fn write_line(path: &Path, value: &str) -> std::io::Result<()> {
         fs::create_dir_all(dir)?;
     }
     fs::write(path, format!("{value}\n"))
-}
-
-/// One shell word, as bash's `%q` writes it.
-fn quoted(arg: &str) -> String {
-    if arg.is_empty() {
-        return "''".to_owned();
-    }
-    arg.chars().fold(String::new(), |mut out, c| {
-        if !(c.is_ascii_alphanumeric() || "_./:=@%+,-".contains(c)) {
-            out.push('\\');
-        }
-        out.push(c);
-        out
-    })
 }
 
 struct Run<'a> {
