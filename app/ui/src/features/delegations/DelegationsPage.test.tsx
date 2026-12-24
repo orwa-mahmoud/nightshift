@@ -1,6 +1,7 @@
 import type { Delegation } from "@contracts/delegation";
 import { DELEGATION_PATHS, PERSON_CLICK_HEADER, REQUESTER } from "@contracts/delegation";
 import { ACTION_KINDS } from "@contracts/catalog";
+import { MINUTE_MS } from "@core/time";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { REPRESENTATIVE_KEYS } from "@shared/delegation/guidance";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -71,7 +72,10 @@ describe("the delegations page", () => {
     });
   });
 
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   it("grants and revokes only from the person's click, each carrying the person's header", async () => {
     open();
@@ -170,6 +174,7 @@ describe("the delegations page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Close without saving?" })).getByRole("button", { name: "Close without saving" }));
     await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
     await userEvent.click(screen.getByRole("button", { name: "Let an agent act for you" }));
     await screen.findByTestId("delegation-form");
@@ -183,12 +188,23 @@ describe("the delegations page", () => {
     await userEvent.click(within(await screen.findByTestId("delegation-form")).getByRole("radio", { name: /Acts without asking/ }));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await userEvent.keyboard("{Escape}");
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Close without saving?" })).getByRole("button", { name: "Close without saving" }));
     await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
     await userEvent.click(screen.getByRole("button", { name: "Let an agent act for you" }));
     await screen.findByTestId("delegation-form");
     answer();
     await act(async () => { await saving.mock.results[0]?.value; });
     expect(screen.getByTestId("delegation-form")).toBeInTheDocument();
+  });
+
+  it("shows a delegation as ended once its time passes on a page left open", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    delegations = [delegationOf("d1", { until: new Date(Date.now() + MINUTE_MS / 2).toISOString() })];
+    open();
+    expect(await screen.findByTestId("delegation")).toHaveAttribute("data-standing", "active");
+    act(() => { vi.advanceTimersByTime(MINUTE_MS); });
+    expect(screen.getByTestId("delegation")).toHaveAttribute("data-standing", "ended");
+    expect(screen.queryByRole("button", { name: "Change the delegation for Ana" })).toBeNull();
   });
 
   it("asks before it stops a shift an agent started, and says when that did not work", async () => {
