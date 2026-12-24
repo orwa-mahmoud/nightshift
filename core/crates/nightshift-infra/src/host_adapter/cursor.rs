@@ -656,14 +656,9 @@ pub fn cursor_model_missing(model: &str) -> bool {
     if model.is_empty() {
         return false;
     }
-    let Ok(out) = std::process::Command::new("agent")
-        .arg("--list-models")
-        .stderr(std::process::Stdio::null())
-        .output()
-    else {
+    let Some((_, list)) = crate::hosts::answer("agent", &["--list-models"]) else {
         return false;
     };
-    let list = String::from_utf8_lossy(&out.stdout);
     if list.trim().is_empty() {
         return false;
     }

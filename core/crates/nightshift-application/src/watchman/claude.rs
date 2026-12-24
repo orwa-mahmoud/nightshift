@@ -4,7 +4,6 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use nightshift_domain::shared_text::BETWEEN;
 use nightshift_infra::host_adapter::CLAUDE_STREAM_ARGS;
@@ -100,14 +99,8 @@ impl Claude {
         if id.is_empty() {
             return None;
         }
-        let out = Command::new("claude")
-            .args(["agents", "--json"])
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
-            .ok()?;
-        let text = String::from_utf8_lossy(&out.stdout);
-        if !out.status.success() || !text.starts_with('[') {
+        let (ended_well, text) = hosts::answer("claude", &["agents", "--json"])?;
+        if !ended_well || !text.starts_with('[') {
             return None;
         }
         Some(text.contains(&format!("\"{id}\"")))
