@@ -98,11 +98,16 @@ fn the_entry_in_use_is_kept_by_its_place_across_restarts() {
         coordinator::dest_words(&first),
         "claude (connection work, opus)"
     );
+    f.file("shifts/night/runtime/.shift-session", "s2\n\n\n\ncodex\n");
     coordinator::announce(&again, "claude", &third, "later", None);
     assert_eq!(coordinator::next(&again), None, "nothing after the last");
     // The session answering forgets the stall, never the entry in use.
     coordinator::clear(&again);
     assert_eq!(coordinator::entry_in_use(&again), Some(2));
+    // The owner takes the shift up again in a conversation of their own: the whole list is there.
+    f.file("shifts/night/runtime/.shift-session", "s3\n\n\n\nclaude\n");
+    assert_eq!(coordinator::entry_in_use(&again), None);
+    assert_eq!(coordinator::next(&again).map(|d| d.entry), Some(0));
 }
 
 #[test]

@@ -143,6 +143,13 @@ fn seat_key(entry: Option<usize>, host: &str) -> String {
     entry.map_or_else(|| format!("owner:{host}"), |e| format!("entry:{e}"))
 }
 
+/// The entry in use by the shift that `host` works now. One that another host took up since, as an
+/// owner does who starts it again in a conversation of their own, is on their selection.
+fn in_use(list: &[Dest], seat: &Seat, host: &str) -> Option<usize> {
+    seat.entry
+        .filter(|entry| list.iter().any(|d| d.entry == *entry && d.host == host))
+}
+
 /// The next destination after the entry in use: the first while the owner's own selection runs,
 /// none after the last. An entry that only repeats the owner's host, naming no connection and no
 /// model, is the selection itself and is passed over; one left alone after failing is passed
@@ -158,14 +165,12 @@ pub fn next(site: &Site) -> Option<Dest> {
             .iter()
             .any(|(key, until)| *key == seat_key(Some(d.entry), &d.host) && *until > now)
     };
-    let from = seat.entry.map_or(0, |e| e + 1);
+    let on = in_use(&list, &seat, &current);
+    let from = on.map_or(0, |e| e + 1);
     list.into_iter()
         .filter(|d| d.entry >= from)
         .filter(|d| {
-            seat.entry.is_some()
-                || d.host != current
-                || !d.connection.is_empty()
-                || !d.model.is_empty()
+            on.is_some() || d.host != current || !d.connection.is_empty() || !d.model.is_empty()
         })
         .find(|d| !cooled(d))
 }
@@ -173,7 +178,7 @@ pub fn next(site: &Site) -> Option<Dest> {
 /// The entry the coordinator runs on, for a report; `None` while the owner's selection runs.
 #[must_use]
 pub fn entry_in_use(site: &Site) -> Option<usize> {
-    seat_read(site).entry
+    in_use(&fallback(site), &seat_read(site), &session_host(site))
 }
 
 /// The destinations left alone for now, with the second each may be tried again.
@@ -313,7 +318,7 @@ pub fn launch_failed(site: &Site, output: &Path) -> Option<Decision> {
     let dest = next(site)?;
     let mut seat = seat_read(site);
     let until = crate::clock::epoch_now() + cooldown_minutes(site) * 60;
-    let left = seat_key(seat.entry, &host);
+    let left = seat_key(in_use(&fallback(site), &seat, &host), &host);
     seat.cooled.retain(|(key, _)| *key != left);
     seat.cooled.push((left, until));
     seat_write(site, &seat);
