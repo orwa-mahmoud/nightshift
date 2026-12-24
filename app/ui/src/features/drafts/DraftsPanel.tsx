@@ -11,7 +11,8 @@ import { useActionClick } from "@shared/catalog/use-action-click";
 import { enumOf } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useProjectSession } from "@shared/chat/use-project-session";
-import { useNamedRecord } from "@shared/delegation/use-named-record";
+import { NamedRecordGone } from "@shared/delegation/NamedRecordGone";
+import { NAMED, useNamedRecord } from "@shared/delegation/use-named-record";
 import { useFormat } from "@shared/format";
 import { priorityRank, useLabels } from "@shared/labels/use-labels";
 import type { RecordEntry } from "@shared/records/RecordReader";
@@ -67,12 +68,13 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   /** Changes a waiting draft's priority where it is listed or read. */
   const rankOf = useCallback((draft: Draft) => (draft.state === DRAFT_STATES.open ? (priority: string) => { sendRank({ projectId, draftId: draft.id, priority }); } : undefined), [projectId, sendRank]);
 
-  useNamedRecord((kind, id, next) => {
-    const draft = kind === DESTINATION_KINDS.draft ? every.find((candidate) => candidate.id === id) : undefined;
-    if (draft === undefined) return false;
+  const letGo = useNamedRecord((kind, id, next) => {
+    if (kind !== DESTINATION_KINDS.draft) return NAMED.unread;
+    const draft = every.find((candidate) => candidate.id === id);
+    if (draft === undefined) return drafts.isSuccess && !drafts.isFetching ? NAMED.gone : NAMED.unread;
     filter.listIn(next, draft);
     setOpenKey(id);
-    return true;
+    return NAMED.opened;
   });
 
   const ids = every.map((draft) => draft.id);
@@ -172,6 +174,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
 
   return (
     <Stack gap="md">
+      <NamedRecordGone letGo={letGo} />
       <PagePrimary label={t("new")} onClick={write} />
       <PageAction label={t("issues.title")} icon={<IconBrandGithub size={16} />} onClick={() => { setImporting(true); }} />
       <InPageBar slot="tools">

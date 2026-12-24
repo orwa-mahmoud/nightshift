@@ -123,6 +123,7 @@
     "next": "Next record",
     "place": "{{position}} of {{total}}",
     "gone": "This record is no longer in the list it was opened from.",
+    "namedGone": "The record this link names is not here any more. It may have been deleted, closed or renamed.",
     "summary": "Summary",
     "image": {
       "missing": "This file is not in the shift's records.",
