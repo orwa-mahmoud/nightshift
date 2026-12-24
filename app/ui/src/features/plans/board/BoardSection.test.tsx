@@ -8,7 +8,8 @@ import { ASSIGNMENT_ORIGINS, PLAN_PLACES } from "@contracts/plans";
 import { leftToRight } from "@core/direction";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { clickCall } from "@shared/catalog/context";
-import { screen, waitFor, within } from "@testing-library/react";
+import { focusManager } from "@tanstack/react-query";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -98,6 +99,7 @@ const COUNCIL: CouncilDetail = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 let board: BoardDetail;
+let council: CouncilDetail;
 let plan: Plan;
 /** The plan became a shift: neither it nor its board can be read any more. */
 let isPlanGone: boolean;
@@ -152,6 +154,7 @@ const lastChange = () => changes.at(-1);
 describe("the plan's proposal board", () => {
   beforeEach(() => {
     board = BOARD;
+    council = COUNCIL;
     plan = PLAN;
     isPlanGone = false;
     coordinator = null;
@@ -175,7 +178,7 @@ describe("the plan's proposal board", () => {
         boardReads += 1;
         return json(board);
       }
-      if (url === "/api/councils/c1") return json(COUNCIL);
+      if (url === "/api/councils/c1") return json(council);
       if (url.startsWith("/api/councils")) return json({ councils: [COUNCIL.council] });
       if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
       if (url === "/api/agents") return json(overviewOf(["claude", "codex"]));
@@ -225,6 +228,20 @@ describe("the plan's proposal board", () => {
     await tick("p3", "Search");
     await userEvent.click(screen.getByRole("button", { name: "Combine" }));
     await waitFor(() => { expect(lastChange()).toEqual({ op: "combine", ids: ["p1", "p3"], title: "Fast list", text: "Both together.", boardRevision: 7 }); });
+  });
+
+  it("routes a proposal only to those still in the council when it is sent", async () => {
+    start();
+    await openBoard();
+    const cache = await card("p1");
+    await userEvent.click(cache.getByRole("button", { name: "Route Cache" }));
+    await pick("Participants", "Bo");
+    await pick("Participants", "Ana");
+    council = { ...COUNCIL, participants: COUNCIL.participants.filter((participant) => participant.id !== "c-bo") };
+    act(() => { focusManager.setFocused(false); focusManager.setFocused(true); });
+    await waitFor(() => { expect(screen.queryByText("Bo")).toBeNull(); });
+    await userEvent.click(cache.getByRole("button", { name: "Send the latest revision" }));
+    await waitFor(() => { expect(lastChange()).toMatchObject({ op: "route", to: ["c-ana"] }); });
   });
 
   it("keeps a revision that is being written while its panel and the board are closed", async () => {

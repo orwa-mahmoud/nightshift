@@ -8,7 +8,7 @@ import surfaces from "@shared/ui/surfaces.module.css";
 import { IconArrowDown, IconArrowUp } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { isPresent, nameIn, oneOf, recipientsOf } from "../council/requests";
+import { isPresent, nameIn, oneOf, recipientsOf, stillThere } from "../council/requests";
 import { RecipientPicker } from "../council/RecipientPicker";
 import { titleText } from "../item-title";
 
@@ -34,6 +34,7 @@ const RouteForm = ({ board, proposal, participants, change }: Readonly<{ board: 
   const [picked, setPicked] = useState<string[]>([]);
   const [mode, setMode] = useState<RouteMode>(ROUTE_MODES.independent);
   const call = usePendingCall("board.route");
+  const to = stillThere(picked, participants);
   if (board.councilId === null) return <Text size="xs" c="dimmed">{t("board.route.alone")}</Text>;
   if (participants.length > 0 && !participants.some(isPresent)) return <Text size="xs" c="dimmed">{t("council.composer.nobody")}</Text>;
   const place = { title: titleText(proposal.title) };
@@ -60,15 +61,15 @@ const RouteForm = ({ board, proposal, participants, change }: Readonly<{ board: 
           allowDeselect={false}
         />
       </Group>
-      <RecipientPicker participants={participants} groups={false} label={t("board.route.to")} placeholder={t("board.route.pick")} description={mode === ROUTE_MODES.ordered ? t("board.route.orderedHint") : undefined} value={picked} onChange={setPicked} />
+      <RecipientPicker participants={participants} groups={false} label={t("board.route.to")} placeholder={t("board.route.pick")} description={mode === ROUTE_MODES.ordered ? t("board.route.orderedHint") : undefined} value={to} onChange={setPicked} />
       <Button
         size="xs"
         style={{ alignSelf: "flex-start" }}
-        disabled={stage === null || picked.length === 0}
+        disabled={stage === null || to.length === 0}
         loading={call.pending}
         onClick={() => {
           if (stage === null) return;
-          void call.run(() => change({ op: "route", id: proposal.id, stage, to: recipientsOf(picked), mode })).then((done) => { if (done) setPicked([]); });
+          void call.run(() => change({ op: "route", id: proposal.id, stage, to: recipientsOf(to), mode })).then((done) => { if (done) setPicked([]); });
         }}
       >
         {t("board.route.send")}
