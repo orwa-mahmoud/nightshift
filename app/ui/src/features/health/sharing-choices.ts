@@ -2,12 +2,15 @@ import type { SharingChange, SharingChoice, SharingSetChoice, SharingState } fro
 import { FOLLOW_CATEGORY, SHARING_CHOICES } from "@contracts/sharing";
 import { isRecord } from "@shared/catalog/arguments";
 
+export const CHOICES: readonly SharingChoice[] = Object.values(SHARING_CHOICES);
+
+/** A path may also follow its category again; a category may not. */
+export const PATH_CHOICES: readonly SharingSetChoice[] = [FOLLOW_CATEGORY, ...CHOICES];
+
 /** One choice a person made: a category or a path, and where it should live. */
 export type SharingSetting = SharingChange["set"][number];
 
-const CHOICES: readonly string[] = Object.values(SHARING_CHOICES);
-
-const isChoice = (value: unknown): value is SharingChoice => typeof value === "string" && CHOICES.includes(value);
+const isChoice = (value: unknown): value is SharingChoice => typeof value === "string" && CHOICES.some((choice) => choice === value);
 
 /** The categories a change may name. */
 const categoriesOf = (state: SharingState): string[] => state.categories.map((category) => category.category);
