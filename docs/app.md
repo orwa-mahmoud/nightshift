@@ -43,6 +43,10 @@ the summarized ones delivered, with time and tokens by shift and by model. A shi
 items, receipts, decisions, messages, log and timeline, [what it uses of the
 computer](#what-a-shift-uses-of-the-computer), and **Stop the shift**.
 
+In **Shifts** and **Archive**, a shift's card and table row say when it started and, once it no longer runs,
+when one of its agents last worked on it. A shift that never started shows neither. The sort button orders
+both lists by **Started** or **Last active**, the newest first until you choose the other order.
+
 **History** in the main menu adds up working time and tokens across every project, by project, by model and,
 once two people have started shifts, by teammate. The period, project, teammate and model filters narrow all
 of it together.

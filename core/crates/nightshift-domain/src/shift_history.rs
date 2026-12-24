@@ -105,6 +105,27 @@ fn pause_line(line: &str) -> Option<(i64, PauseWhy, Option<String>)> {
     Some((at, why, said))
 }
 
+/// The marks made as an agent closes an item or takes up another. The others are made around the
+/// work: as Start arms or resumes the shift, and as the shift leaves its work.
+const MARKS_OF_WORK: [&str; 2] = ["tick", "switch"];
+
+/// The last moment the marks and resumes files' text saw an agent at work; `None` when it saw none.
+#[must_use]
+pub fn last_recorded_work(marks: &str, resumes: &str) -> Option<i64> {
+    let at = |line: &str| line.split('\t').next()?.parse::<i64>().ok();
+    let of_work = |line: &&str| {
+        line.split('\t')
+            .nth(3)
+            .is_some_and(|kind| MARKS_OF_WORK.contains(&kind))
+    };
+    marks
+        .lines()
+        .filter(of_work)
+        .chain(resumes.lines())
+        .filter_map(at)
+        .max()
+}
+
 impl History {
     /// Reads the marks, resumes and pauses files' text. `started` stands for a shift whose marks
     /// were not kept, and `finished` is the end of one that is done.
@@ -179,7 +200,7 @@ impl History {
 
 #[cfg(test)]
 mod tests {
-    use super::{History, PauseWhy};
+    use super::{last_recorded_work, History, PauseWhy};
 
     const MARKS: &str = "100\tarm\t\t\t\n200\t1. One\t\ttick\t\n300\t2. Two\t\tpause\t\n900\t\t\tresume\t\n1500\t2. Two\t\tpause\t\n9000\t\t\tresume\t\n";
 
@@ -210,6 +231,13 @@ mod tests {
         );
         assert_eq!(h.open().map(|p| p.from), Some(9500));
         assert_eq!(h.seconds(1_000_000), Some((9400, 610)));
+    }
+
+    #[test]
+    fn starting_or_stopping_a_shift_is_not_work_on_it() {
+        assert_eq!(last_recorded_work(MARKS, ""), Some(200));
+        assert_eq!(last_recorded_work(MARKS, "910\n"), Some(910));
+        assert_eq!(last_recorded_work("100\tarm\t\t\t\n", ""), None);
     }
 
     #[test]

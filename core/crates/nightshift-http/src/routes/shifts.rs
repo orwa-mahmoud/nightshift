@@ -137,6 +137,14 @@ fn summary(project: &Path, shift: &Shift) -> Value {
         "pause": shifts::standing_pause(shift).unwrap_or_default().as_ref().map(pause_json),
         "leaves": leaves_json(project, shift),
     });
+    // Records that cannot be read leave the shift readable: it then says neither moment.
+    let worked = shifts::worked(shift).unwrap_or_default();
+    if let Some(at) = worked.started {
+        told["startedAt"] = json!(utc_text(at));
+    }
+    if let Some(at) = worked.last {
+        told["lastActiveAt"] = json!(utc_text(at));
+    }
     if let Some(there) = &shift.elsewhere {
         told["elsewhere"] = json!({ "by": there.by });
     }

@@ -4,6 +4,8 @@
     "title": "Смена",
     "state": "Статус",
     "items": "Пункты",
+    "started": "Начата",
+    "lastActive": "Последняя активность",
     "working": "Время работы",
     "tokens": "Токены",
     "models": "Модели",
@@ -87,6 +89,8 @@
   },
   "archived": "В архиве",
   "filed": "В архиве с {{date}}",
+  "startedOn": "Начата {{date}}",
+  "lastActiveOn": "Последняя активность: {{date}}",
   "none": "Нет",
   "floor": {
     "word": "рабочий зал",

@@ -456,11 +456,18 @@ pub fn link_receipts(
     links
 }
 
-/// Working and paused seconds from the receipts' session lines: a shift counts every session, a
-/// agent only those whose `shift=` names it.
-#[must_use]
-pub fn session_time(receipts: &[&str], run_name: &str, shift_name: &str) -> (u64, u64) {
-    let (mut working, mut paused) = (0, 0);
+/// One session line of a receipt: when it began and ended, and how it passed.
+struct Session {
+    from: Option<i64>,
+    to: Option<i64>,
+    working: u64,
+    paused: u64,
+}
+
+/// The sessions the receipts record of `run_name`: a shift has every session, an agent only those
+/// whose `shift=` names it.
+fn sessions_of(receipts: &[&str], run_name: &str, shift_name: &str) -> Vec<Session> {
+    let mut sessions = Vec::new();
     for text in receipts {
         for line in crate::receipt_sessions::session_data(text).lines() {
             let Some(c) = SESSION_LINE.captures(line.trim()) else {
@@ -473,14 +480,43 @@ pub fn session_time(receipts: &[&str], run_name: &str, shift_name: &str) -> (u64
             {
                 continue;
             }
-            working += c[4].parse::<u64>().unwrap_or(0);
-            paused += PAUSED
-                .captures(line)
-                .and_then(|p| p[1].parse::<u64>().ok())
-                .unwrap_or(0);
+            sessions.push(Session {
+                from: c[2].parse().ok(),
+                to: c[3].parse().ok(),
+                working: c[4].parse().unwrap_or(0),
+                paused: PAUSED
+                    .captures(line)
+                    .and_then(|p| p[1].parse().ok())
+                    .unwrap_or(0),
+            });
         }
     }
-    (working, paused)
+    sessions
+}
+
+/// Working and paused seconds from the receipts' session lines.
+#[must_use]
+pub fn session_time(receipts: &[&str], run_name: &str, shift_name: &str) -> (u64, u64) {
+    sessions_of(receipts, run_name, shift_name)
+        .iter()
+        .fold((0, 0), |(working, paused), session| {
+            (working + session.working, paused + session.paused)
+        })
+}
+
+/// When the first session the receipts record began and when the last one ended, in epoch seconds;
+/// `None` for each they do not say.
+#[must_use]
+pub fn session_span(
+    receipts: &[&str],
+    run_name: &str,
+    shift_name: &str,
+) -> (Option<i64>, Option<i64>) {
+    let sessions = sessions_of(receipts, run_name, shift_name);
+    (
+        sessions.iter().filter_map(|s| s.from).min(),
+        sessions.iter().filter_map(|s| s.to).max(),
+    )
 }
 
 /// Where a snag log went when its shift was filed: `Filed: <label>; <path>`.
@@ -655,8 +691,8 @@ pub fn shift_branch(worktree: Option<&str>, branch_file: Option<&str>) -> Option
 #[cfg(test)]
 mod tests {
     use super::{
-        archive_date, items, listed_shift_id, parse_shift_id, punch_title, segments, session_time,
-        shift_branch, snags, ShiftId,
+        archive_date, items, listed_shift_id, parse_shift_id, punch_title, segments, session_span,
+        session_time, shift_branch, snags, ShiftId,
     };
     use crate::punch::ItemState;
 
@@ -823,5 +859,15 @@ mod tests {
             (0, 0)
         );
         assert_eq!(session_time(&[receipt], "night", "night"), (40, 5));
+    }
+
+    #[test]
+    fn a_shift_spans_all_its_sessions_and_an_agent_its_own() {
+        let later = "<!-- usage -->\n<!-- session-data\ns-2 20 50 30 0 0 ticked run=night-builder-ab12\n-->\n<!-- /usage -->";
+        let earlier = "<!-- usage -->\n<!-- session-data\ns-1 10 20 10 0 0 ticked run=night\n-->\n<!-- /usage -->";
+        let span = |name: &str| session_span(&[later, earlier], name, "night");
+        assert_eq!(span("night"), (Some(10), Some(50)));
+        assert_eq!(span("night-builder-ab12"), (Some(20), Some(50)));
+        assert_eq!(span("night-review-ab12"), (None, None));
     }
 }

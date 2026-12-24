@@ -146,6 +146,54 @@ describe("a project's shifts", () => {
     await waitFor(() => { expect(shown()).toEqual(["reset"]); });
   });
 
+  it("says when a shift started, and when it was last active once it no longer runs", async () => {
+    const dates = { startedAt: "2026-12-18T20:00:00Z", lastActiveAt: "2026-12-19T06:00:00Z" };
+    const listed: ShiftsResponse = {
+      projectId: "p1",
+      shifts: [
+        { ...SHIFT, ...dates, id: "tonight", title: "tonight", state: SHIFT_STATES.armed, open: 1 },
+        { ...SHIFT, ...dates, id: "halted", title: "halted", state: SHIFT_STATES.stopped, open: 1 },
+        { ...SHIFT, id: "waiting", title: "waiting", state: SHIFT_STATES.notArmed, open: 1, ticked: 0 },
+        { ...SHIFT, ...dates, id: "done", title: "done" },
+      ],
+    };
+    const quiet = { projectId: "p1", shiftId: "tonight", events: [], decisions: { parked: 0, answered: 0 }, after: {}, seats: [], records: [] };
+    stubFetch(({ url }) => Response.json(url.endsWith("/timeline") ? quiet : listed));
+    renderWithProviders(
+      <MemoryRouter>
+        <ShiftsPanel projectId="p1" />
+      </MemoryRouter>,
+    );
+    const cards = await screen.findAllByTestId("shift-card");
+    const said = new Map(cards.map((card) => [card.getAttribute("data-shift"), within(card).queryByTestId("shift-dates")?.textContent ?? ""]));
+    expect(said.get("tonight")).toMatch(/Started/);
+    expect(said.get("tonight")).not.toMatch(/Last active/);
+    expect(said.get("halted")).toMatch(/Started .*Last active/);
+    expect(said.get("done")).toMatch(/Started .*Last active/);
+    expect(said.get("waiting")).toBe("");
+  });
+
+  it("sorts by when a shift was last active, the newest first", async () => {
+    const listed: ShiftsResponse = {
+      projectId: "p1",
+      shifts: [
+        { ...SHIFT, id: "z-older", title: "older", lastActiveAt: "2026-12-10T06:00:00Z" },
+        { ...SHIFT, id: "m-never", title: "never" },
+        { ...SHIFT, id: "a-newer", title: "newer", lastActiveAt: "2026-12-19T06:00:00Z" },
+      ],
+    };
+    stubFetch(() => Response.json(listed));
+    renderWithProviders(
+      <MemoryRouter>
+        <ShiftsPanel projectId="p1" />
+      </MemoryRouter>,
+    );
+    await screen.findAllByTestId("shift-card");
+    await userEvent.click(await screen.findByRole("button", { name: "Sort" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Last active" }));
+    await waitFor(() => { expect(screen.getAllByTestId("shift-card").map((card) => card.getAttribute("data-shift"))).toEqual(["a-newer", "z-older", "m-never"]); });
+  });
+
   it("points to the Archive when every shift is filed", async () => {
     const listed: ShiftsResponse = { projectId: "p1", shifts: [{ ...SHIFT, place: SHIFT_PLACES.filed, archive: "tidy-logs", filedOn: "2026-12-13" }] };
     stubFetch(() => Response.json(listed));

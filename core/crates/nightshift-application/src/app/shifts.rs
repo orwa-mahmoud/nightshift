@@ -6,10 +6,12 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::carry::{self, Kind as Carry, Reference};
 use nightshift_domain::fits::SHIFT;
-use nightshift_domain::layout::{LayoutTable, FINDINGS_FILE, SEGMENTS_FILE};
+use nightshift_domain::layout::{
+    LayoutTable, FINDINGS_FILE, MARKS_FILE, RESUMES_FILE, SEGMENTS_FILE,
+};
 use nightshift_domain::leaving::Why;
 use nightshift_domain::punch::ItemState;
-use nightshift_domain::shift_history::{History, Pause};
+use nightshift_domain::shift_history::{last_recorded_work, History, Pause};
 use nightshift_domain::shift_records::{
     self as records, AgentRole, Sender, ShiftItem, ShiftState, Tokens,
 };
@@ -24,7 +26,9 @@ use nightshift_infra::shifts::Brought;
 use nightshift_infra::site::Site;
 use nightshift_infra::work_target::Worktree;
 use nightshift_infra::workspace::records_folder;
-use nightshift_infra::{active, agents, computer_use, record_files, shift_history, turn, usage};
+use nightshift_infra::{
+    active, agents, computer_use, record_files, shift_history, shift_records, turn, usage,
+};
 use serde_json::{json, Value};
 
 pub use super::records::RecordError;
@@ -174,6 +178,10 @@ pub struct Shift {
     pub models: Vec<records::Model>,
     pub working_seconds: u64,
     pub paused_seconds: u64,
+    /// When the first session its receipts record began.
+    pub first_session: Option<i64>,
+    /// When it was last worked on, by one of its agents too.
+    pub last_work: Option<i64>,
     /// The name `ns --shift` takes: the shift's folder, or `<shift>-<role>-<item>` for an agent. A
     /// filed shift keeps the one it had while live, which its records name it by.
     pub live_name: String,
@@ -349,6 +357,22 @@ fn evidence_of(
     Ok(evidence)
 }
 
+/// When the shift or agent whose folder is `dir` was last at work: its last tool call or the last
+/// work its usage records name. `None` when neither was kept.
+fn last_work_in(table: &LayoutTable, dir: &Path) -> Result<Option<i64>, RecordError> {
+    let usage = in_folder(table, dir, "usage")?;
+    let recorded = |name: &str| -> Result<String, RecordError> {
+        Ok(text(&usage.join(name))?.unwrap_or_default())
+    };
+    let call = text(&in_folder(table, dir, "pulse")?)?
+        .as_deref()
+        .and_then(shift_records::epoch_of_pulse);
+    Ok(call.max(last_recorded_work(
+        &recorded(MARKS_FILE)?,
+        &recorded(RESUMES_FILE)?,
+    )))
+}
+
 fn load(
     table: &LayoutTable,
     project: &Path,
@@ -427,6 +451,9 @@ fn load(
     let sessions: Vec<&str> = session_texts.iter().map(String::as_str).collect();
     let (working_seconds, paused_seconds) =
         records::session_time(&sessions, &who.live_name, &shift_name);
+    let (first_session, last_session) =
+        records::session_span(&sessions, &who.live_name, &shift_name);
+    let last_work = last_work_in(table, dir)?.or(last_session);
     Ok(Shift {
         title: records::punch_title(punch.as_deref())
             .or_else(|| who.item_id.clone())
@@ -454,6 +481,8 @@ fn load(
         models,
         working_seconds,
         paused_seconds,
+        first_session,
+        last_work,
         live_name: who.live_name,
         dir: dir.to_path_buf(),
     })
@@ -491,7 +520,8 @@ fn shift_and_agents(
         item_id: None,
         live_name: called.clone(),
     };
-    out.push(load(table, project, dir, who, &sessions)?);
+    let mut shift = load(table, project, dir, who, &sessions)?;
+    let mut its_agents = Vec::new();
     for (role, item, folder) in agents_of(dir)? {
         let live_name = records::agent_name(&called, role, &item);
         let who = Identity {
@@ -503,8 +533,12 @@ fn shift_and_agents(
             item_id: Some(item),
             live_name,
         };
-        out.push(load(table, project, &folder, who, &sessions)?);
+        let agent = load(table, project, &folder, who, &sessions)?;
+        shift.last_work = shift.last_work.max(agent.last_work);
+        its_agents.push(agent);
     }
+    out.push(shift);
+    out.append(&mut its_agents);
     Ok(())
 }
 
@@ -838,6 +872,39 @@ pub fn history(shift: &Shift) -> Result<Option<History>, RecordError> {
         ended: &at("ended")?,
         finished: shift.state == ShiftState::Ended,
     })))
+}
+
+/// When a shift started and when an agent last worked on it, in epoch seconds.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Worked {
+    pub started: Option<i64>,
+    pub last: Option<i64>,
+}
+
+/// When `shift` started and was last worked on; neither for one that never started, and for an
+/// agent, whose shift has them.
+///
+/// # Errors
+/// The layout names no place for the records.
+pub fn worked(shift: &Shift) -> Result<Worked, RecordError> {
+    let Some(history) = history(shift)? else {
+        return Ok(Worked::default());
+    };
+    // Start writes the settings of a shift before anything works on it.
+    let never_started = shift.standing() == ShiftState::NotArmed
+        && shift.elsewhere.is_none()
+        && shift.last_work.is_none();
+    if never_started {
+        return Ok(Worked::default());
+    }
+    let paused = history.open().map_or(i64::MAX, |pause| pause.from);
+    Ok(Worked {
+        started: history.started.or(shift.first_session),
+        last: shift
+            .last_work
+            .or(history.finished)
+            .map(|at| at.min(paused)),
+    })
 }
 
 /// The marker the live shift `name` of `project` keeps while it is at work.

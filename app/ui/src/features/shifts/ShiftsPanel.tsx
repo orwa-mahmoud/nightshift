@@ -26,7 +26,7 @@ import { type AtWork, atWork } from "./at-work";
 import { SHIFTS_PAGE_PATHS } from "./paths";
 import { PauseLine } from "./PausedShift";
 import { byStanding, withAgents } from "./shift-insights";
-import { ShiftCard, shiftColumns } from "./shift-list";
+import { DATE_COLUMNS, ShiftCard, shiftColumns } from "./shift-list";
 import { isArchivable, isPaused, isUnended, LIVE_STANDINGS, placeInList, standingKey, STANDING_COLOURS, standingOf } from "@shared/shifts/standing";
 import { enumOf, projectIdField, textListArgument } from "@shared/catalog/arguments";
 
@@ -223,6 +223,7 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
           onRowClick={openShift}
           columns={columns}
           card={shiftCard}
+          highestFirst={DATE_COLUMNS}
         />
         </Stack>
       )}
