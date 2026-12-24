@@ -4,8 +4,9 @@ import { NAMESPACES } from "@core/constants";
 import { Button, convertHsvaTo, Group, isColorValid, parseColor, SimpleGrid, Stack, Text, TextInput } from "@mantine/core";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ChangedSince } from "../ui/ChangedSince";
 import type { Choice } from "../ui/choices";
-import { useCatalogChange } from "./api";
+import { useCatalogSave } from "./api";
 import { FactField } from "./FactField";
 import { Refusal } from "./Refusal";
 import { type CatalogPlace, DEFAULT_SCOPE, scopeOf, scopesFor } from "./scopes";
@@ -20,8 +21,16 @@ export type FactOption = Choice;
 
 type Facts = Readonly<Record<string, string>>;
 
+/** The entry as it was read when the form started from it. */
+interface Started {
+  readonly title: string;
+  readonly description: string;
+  readonly text: string;
+}
+
 /** What a person typed into an entry's form and has not saved. */
 export interface EntryDraft {
+  readonly from: Started;
   readonly title: string;
   readonly description: string;
   readonly facts: Facts;
@@ -61,12 +70,14 @@ const sentFacts = (changed: Facts, checkLeft: number): Facts => {
   };
 };
 
-/** An entry open for editing in place: its fields as a form, its text beside them. Saving checks it first. */
+/** An entry open for editing in place: its fields as a form, its text beside them. Saving checks it first. An entry that changes meanwhile is said, and saved over only on the person's word. */
 export const EntryForm = ({ place, catalog, entry, text, onDone, facts: asked = catalog.factNames, options, intro = true, kept = null, onTyped }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
-  const send = useCatalogChange(place, catalog.name);
+  const send = useCatalogSave(place, catalog.name, entry.key);
   const own = scopeOf(entry.source);
-  const [split] = useState(() => splitHeading(text));
+  const now: Started = { title: entry.title, description: entry.description, text };
+  const [from, setFrom] = useState<Started>(kept?.from ?? now);
+  const split = splitHeading(from.text);
   const [title, setTitle] = useState(kept?.title ?? entry.title);
   const [description, setDescription] = useState(kept?.description ?? entry.description);
   const sections = useSections(kept?.below ?? split.after);
@@ -84,20 +95,33 @@ export const EntryForm = ({ place, catalog, entry, text, onDone, facts: asked = 
   const halfCheck = CHECK_FACT_NAMES.some((name) => facts[name] !== undefined) && checkLeft > 0 && checkMissing.length > 0;
   const untitled = title.trim() === "";
 
-  const isTyped = title !== entry.title || description !== entry.description || Object.keys(facts).length > 0 || sections.text !== split.after;
+  const isTyped = title !== from.title || description !== from.description || Object.keys(facts).length > 0 || sections.text !== split.after;
   useEffect(() => {
-    onTyped?.(isTyped ? { title, description, facts, below: sections.text } : null);
-  }, [isTyped, title, description, facts, sections.text]);
+    onTyped?.(isTyped ? { from, title, description, facts, below: sections.text } : null);
+  }, [isTyped, from, title, description, facts, sections.text]);
+  // A save of the form's own changes the entry too.
+  const changedSince = from.text !== text && !send.isPending && send.data !== true;
+  const startAgain = () => {
+    setFrom(now);
+    setTitle(now.title);
+    setDescription(now.description);
+    setFacts({});
+    sections.startFrom(splitHeading(now.text).after);
+  };
+  if (changedSince && !isTyped) startAgain();
   const done = () => {
     onTyped?.(null);
     onDone();
   };
   const save = () => {
     setPressed(true);
-    if (untitled || halfCheck || sections.unnamed) return;
+    if (changedSince || untitled || halfCheck || sections.unnamed) return;
     send.mutate(
-      { action: CATALOG_ACTIONS.save, scope, key: entry.key, title: title.trim(), description: description.trim(), facts: sentFacts(facts, checkLeft), text: joinHeading({ ...split, after: sections.text }) },
-      { onSuccess: done },
+      {
+        change: { action: CATALOG_ACTIONS.save, scope, key: entry.key, title: title.trim(), description: description.trim(), facts: sentFacts(facts, checkLeft), text: joinHeading({ ...split, after: sections.text }) },
+        over: from.text,
+      },
+      { onSuccess: (isSaved) => { if (isSaved) done(); } },
     );
   };
   return (
@@ -110,6 +134,7 @@ export const EntryForm = ({ place, catalog, entry, text, onDone, facts: asked = 
       }}
     >
       <Stack gap="md">
+        {changedSince && <ChangedSince now={text} onTheirs={startAgain} onMine={() => { setFrom(now); }} />}
         <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
           <Stack gap="sm">
             <TextInput label={t("form.title")} value={title} onChange={(event) => { setTitle(event.currentTarget.value); }} required error={untitled ? t("form.titleNeeded") : undefined} dir="auto" />
@@ -141,7 +166,7 @@ export const EntryForm = ({ place, catalog, entry, text, onDone, facts: asked = 
           <Button variant="default" onClick={done} disabled={send.isPending}>
             {t("form.cancel")}
           </Button>
-          <Button type="submit" loading={send.isPending}>
+          <Button type="submit" loading={send.isPending} disabled={changedSince}>
             {t("form.save")}
           </Button>
         </Group>

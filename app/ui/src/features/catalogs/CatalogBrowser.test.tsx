@@ -245,6 +245,35 @@ describe("the catalogs page", () => {
     await waitFor(() => { expect(screen.queryByTestId("entry-form")).toBeNull(); });
   });
 
+  it("says that an entry changed in another window while it was written, and saves over it only when the person keeps theirs", async () => {
+    let title = "House lint";
+    const all = (): CatalogsResponse => ({ catalogs: ALL.catalogs.map((each) => ({ ...each, entries: each.entries.map((one) => (one.key === "house/lint" ? { ...one, title } : one)) })) });
+    const sent: unknown[] = [];
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST") {
+        sent.push(body);
+        return Response.json({ said: "wrote it" });
+      }
+      if (url.endsWith("/catalogs")) return Response.json(all());
+      if (url.includes("/entry?")) return Response.json({ catalog: "gates", entry: all().catalogs.flatMap((each) => each.entries).find((one) => one.key === "house/lint"), text: TEXT.replace("House lint", title), problems: [] });
+      return new Response(null, { status: 404 });
+    });
+    await show();
+    fireEvent.click((await openEntry("House lint")).getByRole("button", { name: "Edit" }));
+    const form = within(await screen.findByTestId("entry-form"));
+    const text = form.getByRole("textbox", { name: "Text of Detect" });
+    fireEvent.change(text, { target: { value: "\nMine.\n" } });
+    title = "Lint of all";
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    expect(within(await form.findByTestId("changed-since")).getByText(/Lint of all/)).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    expect(text).toHaveValue("\nMine.\n");
+    expect(form.getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.click(form.getByRole("button", { name: "Keep mine" }));
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(sent).toEqual([expect.objectContaining({ key: "house/lint", title: "House lint", text: expect.stringContaining("Mine.") as unknown })]); });
+  });
+
   it("puts a ready shift into a plan picked from its project's, says which took it, and offers another project's own plans", async () => {
     const { sent } = serve(undefined, ALL, [PROJECT, "yard"]);
     showAt("/?catalog=shifts");
