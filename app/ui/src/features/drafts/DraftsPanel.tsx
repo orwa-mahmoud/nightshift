@@ -95,7 +95,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
         return draft;
       },
     }),
-    [every.map((draft) => `${draft.id} ${draft.state}`).join("|"), filter.state],
+    [every, filter.state],
   );
 
   const choose = useCallback((id: string, on: boolean) => { setChosen((now) => toggled(now, id, on)); }, []);

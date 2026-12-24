@@ -70,7 +70,7 @@ export const useListActions = ({ projectId, shown, openCard, close, set }: Liste
         return decision === null ? null : { title: decision.title, state: decision.state, project: decision.projectName, shift: decision.shift, item: itemName(decision), text: readableMarkdown(decision.text), answer: decision.answer };
       },
     }),
-    [shown.map((decision) => `${decision.id} ${decision.state} ${decision.answer}`).join("|")],
+    [shown],
   );
 
   useAction(

@@ -533,6 +533,19 @@ describe("the decisions list", () => {
     expect(receipt).toMatchObject({ status: RECEIPT_STATUSES.executed, result: { state: DECISION_STATES.approved, answer: "keep it" } });
   });
 
+  it("reads out a decision as its record stands once its text changed while the list was open", async () => {
+    let listed = DECISION;
+    stubFetch((request) => serve([listed])(request));
+    const catalog = new ActionCatalog();
+    open("/decisions?state=all", <><Reread /><DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} /></>, catalog);
+    await screen.findByText(DECISION.title);
+    listed = { ...DECISION, title: "Which lamp stays on?", text: "The hall has two." };
+    await userEvent.click(screen.getByRole("button", { name: "Read again" }));
+    await screen.findByText(listed.title);
+    const receipt = await act(() => catalog.execute(clickCall("decision.open", { decisionId: DECISION.id })));
+    expect(receipt).toMatchObject({ status: RECEIPT_STATUSES.executed, result: { title: listed.title, text: listed.text } });
+  });
+
   it("says that the filters leave nothing, and clears them with one press", async () => {
     open("/decisions?q=nothing-like-it", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     expect(await screen.findByText("No decision matches what you chose.")).toBeInTheDocument();
