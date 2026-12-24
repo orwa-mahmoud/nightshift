@@ -189,7 +189,7 @@ pub fn when(
 }
 
 /// A prompt record's prompt and context, read from its body: the title line, then `## Prompt`,
-/// then optionally `## Context`, each followed by one blank line. `None` when the body has no
+/// then optionally `## Context`, each followed by one blank line, whatever ends its lines have. `None` when the body has no
 /// prompt heading.
 #[must_use]
 pub fn prompt_parts(body: &str) -> Option<(String, String)> {
@@ -205,7 +205,7 @@ pub fn prompt_parts(body: &str) -> Option<(String, String)> {
     }
     let mut phase = Phase::Title;
     let (mut prompt, mut context): (Vec<&str>, Vec<&str>) = (Vec::new(), Vec::new());
-    for line in body.split_terminator('\n') {
+    for line in body.lines() {
         let mut line_phase = phase;
         loop {
             match line_phase {
@@ -294,6 +294,11 @@ mod tests {
         assert_eq!(
             prompt_parts(body),
             Some(("fix the tests\nthen lint".into(), "the repo".into()))
+        );
+        // As Git writes the file on Windows.
+        assert_eq!(
+            prompt_parts(&body.replace('\n', "\r\n")),
+            prompt_parts(body)
         );
         assert_eq!(prompt_parts("# Plan only\n"), None);
     }
