@@ -222,11 +222,12 @@ fn the_workspace_checks_match_the_shell() {
     }
 }
 
-/// Runs the worktree phase, which makes the shift's worktree, and answers what it said.
-fn worktree_made(f: &Fixture) -> String {
+/// What `ns <verb>` says in the project, which it does.
+fn said(f: &Fixture, verb: &str, rest: &'static [&'static str]) -> String {
     let out = Command::new(env!("CARGO_BIN_EXE_ns"))
-        .arg("start-preflight")
-        .args(args(WT)(&f.project))
+        .args([verb, "--project"])
+        .arg(&f.project)
+        .args(rest)
         .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("CLAUDE_PROJECT_DIR")
         .env_remove("CODEX_PROJECT_DIR")
@@ -235,6 +236,34 @@ fn worktree_made(f: &Fixture) -> String {
     let said = String::from_utf8_lossy(&out.stdout).into_owned();
     assert!(out.status.success(), "{said}");
     said
+}
+
+/// Runs the worktree phase, which makes the shift's worktree, and answers what it said.
+fn worktree_made(f: &Fixture) -> String {
+    said(
+        f,
+        "start-preflight",
+        &["--host", "claude", "--phase", "worktree"],
+    )
+}
+
+#[test]
+fn the_merge_the_morning_page_names_works_after_the_owner_committed_too() {
+    let f = Fixture::new("wt-diverged");
+    repo(&f);
+    rules(&f, r#"{"isolation": "worktree"}"#);
+    worktree_made(&f);
+    let merge = || {
+        let page = said(&f, "morning-receipt", &["--shift", "night"]);
+        let named = page.lines().find_map(|l| l.strip_prefix("- Merge: "));
+        named.unwrap_or_else(|| panic!("{page}")).to_owned()
+    };
+    let wt = f.project.join(".nightshift/worktrees/9f2c40ab77e51d63");
+    git(&wt, &["commit", "-q", "--allow-empty", "-m", "the shift's"]);
+    assert!(merge().contains("--ff-only"));
+    let own = ["commit", "-q", "--allow-empty", "-m", "the owner's"];
+    git(&f.project, &own);
+    assert!(!merge().contains("--ff-only"));
 }
 
 #[cfg(unix)]

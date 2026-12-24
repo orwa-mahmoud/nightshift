@@ -315,6 +315,13 @@ fn git(dir: &Path, args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// Whether the checkout `dir` and `branch` each have commits the other has not, so that only a merge
+/// commit brings them together.
+fn has_diverged(dir: &Path, branch: &str) -> bool {
+    let lacks = |into: &str, of: &str| crate::git::contains(dir, into, of) == Ok(false);
+    lacks(branch, "HEAD") && lacks("HEAD", branch)
+}
+
 fn plural(n: u64, noun: &str) -> String {
     if n == 1 {
         format!("1 {noun}")
@@ -615,7 +622,12 @@ impl Page<'_> {
                 if stat.is_empty() { "no changes" } else { stat }
             ));
             sec.push(format!(
-                "- Merge: git -C \"{checkout}\" merge --ff-only {branch}"
+                "- Merge: git -C \"{checkout}\" merge {}{branch}",
+                if has_diverged(&w.checkout, branch) {
+                    ""
+                } else {
+                    "--ff-only "
+                }
             ));
         }
     }
