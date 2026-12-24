@@ -515,3 +515,26 @@ pub fn session_present(site: &Site) -> bool {
 pub fn session_replace_for(site: &Site, c: &Caller, session: &str) -> io::Result<()> {
     session_replace(site, c, session, "")
 }
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_session_recorded_with_the_clock_of_whoever_asked_is_still_the_same_process() {
+        let scratch = crate::scratch::Scratch::new(&std::env::temp_dir()).expect("a folder");
+        let state = scratch.path().join(nightshift_domain::layout::STATE_FOLDER);
+        fs::create_dir_all(state.join("shifts/night/runtime")).expect("the shift's folder");
+        fs::write(state.join("state-version"), "4\n").expect("the layout");
+        let site = Site::open(scratch.path(), Some("night".to_owned())).expect("the site opens");
+        let pid = std::process::id().to_string();
+        let asked = std::process::Command::new("ps")
+            .args(["-o", "lstart=", "-p", &pid])
+            .output()
+            .expect("ps runs");
+        let start = String::from_utf8_lossy(&asked.stdout).trim().to_owned();
+        let record = site.path("session").expect("the layout keeps a session");
+        fs::write(record, format!("sid-1\n\n{pid}\n{start}\n")).expect("the record");
+        assert_eq!(host_process(&site, "claude", false), (pid, start));
+    }
+}
