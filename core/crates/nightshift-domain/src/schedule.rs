@@ -72,7 +72,7 @@ pub fn id_ok(id: &str) -> bool {
 /// The whole number `v` within `min..=max`, without leading zeros.
 #[must_use]
 pub fn whole(v: &str, min: u64, max: u64) -> Option<String> {
-    if v.is_empty() || v.len() > 9 || !v.bytes().all(|c| c.is_ascii_digit()) {
+    if v.is_empty() || !v.bytes().all(|c| c.is_ascii_digit()) {
         return None;
     }
     let n: u64 = v.parse().ok()?;
@@ -279,6 +279,8 @@ mod tests {
         assert!(utc_ok("2026-12-12T08:00:00Z") && !utc_ok("2026-12-12 08:00:00"));
         assert_eq!(whole("007", 1, 31).as_deref(), Some("7"));
         assert_eq!(whole("32", 1, 31), None);
+        let tokens = "1200000000";
+        assert_eq!(whole(tokens, 0, 1_000_000_000_000).as_deref(), Some(tokens));
         assert_eq!(
             weekdays(" Friday,mon , wed").as_deref(),
             Some("mon,wed,fri")
