@@ -75,16 +75,18 @@ pub(super) fn file(site: &Site, o: &Opts) -> Result<(), u8> {
         return file_whole(&whole, &t, o);
     }
     file_closed(site, o, (&run, &date, rotate), &t)?;
-    // One that is armed no more and has nothing left to do waits for the same.
-    if armed || (!rotate && shift_history::finished(site)) {
-        println!("{VERB}: {}", not_over(site, &run));
+    // One that is armed no more and has nothing left to do waits for the same, and so does one that
+    // was never started and is to be filed for good.
+    if armed || (!rotate && (o.carry || shift_history::finished(site))) {
+        println!("{VERB}: {}", not_over(site, &run, o.carry));
     }
     Ok(())
 }
 
 /// Why a shift nobody ended stays where it is, and what files it: one with nothing left to do waits
-/// only for its clock-out, which no session may come back to make.
-fn not_over(site: &Site, run: &str) -> String {
+/// only for its clock-out, which no session may come back to make, and one to file `for_good` for
+/// its owner to stop it.
+fn not_over(site: &Site, run: &str, for_good: bool) -> String {
     let punch = site.path("punch-list").unwrap_or_default();
     let (name, flag) = if run.is_empty() {
         ("the shift".to_owned(), String::new())
@@ -94,7 +96,12 @@ fn not_over(site: &Site, run: &str) -> String {
     if matches!(open_count(&punch), Some((0, 0))) {
         format!("{name} stays live: every item is done, but it never clocked out. Run ns stop-shift{flag}, then ns {VERB}{flag}")
     } else {
-        format!("{name} stays live: it has not ended, so only what is closed was copied")
+        let how = if for_good {
+            format!(". To file it for good, run ns stop-shift{flag}, then ns {VERB}{flag} --carry-forward")
+        } else {
+            String::new()
+        };
+        format!("{name} stays live: it has not ended, so only what is closed was copied{how}")
     }
 }
 

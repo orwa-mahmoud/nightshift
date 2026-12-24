@@ -932,6 +932,23 @@ fn a_filing_stopped_while_it_took_its_archive_name_goes_on_under_that_name() {
 }
 
 #[test]
+fn a_shift_nobody_ended_says_how_it_is_filed_for_good() {
+    let f = night("whole-unended");
+    fs::remove_file(state(&f).join("shifts/night/runtime/.ended")).expect("it never ended");
+    let (out, code) = archive(&f);
+    assert_eq!(code, 0, "{out}");
+    assert!(there(&f, "shifts/night/punch-list.md"), "{out}");
+    let stop = "ns stop-shift --shift night";
+    assert!(out.contains(stop), "nothing says why it stayed: {out}");
+    let (said, code) = ns(&f, &["stop-shift", "--shift", "night"]);
+    assert_eq!(code, 0, "{said}");
+    let (out, code) = archive(&f);
+    assert_eq!(code, 0, "{out}");
+    assert!(there(&f, "archive/night/punch-list.md"), "{out}");
+    assert!(!there(&f, "shifts/night"), "{out}");
+}
+
+#[test]
 fn a_shift_folder_that_holds_no_work_is_passed_over() {
     let f = night("whole-beside-empty");
     f.file("shifts/2026-12-12/.shift-id", "unknown\n");
