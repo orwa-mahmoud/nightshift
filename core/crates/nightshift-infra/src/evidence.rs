@@ -473,3 +473,23 @@ fn log_tradeoff(site: &Site, label: &str, reason: &str) -> Option<()> {
     }
     Some(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn json_saved_with_a_byte_order_mark_counts_as_json() {
+        let scratch = crate::scratch::Scratch::new(&std::env::temp_dir()).expect("a folder");
+        let put = |name: &str, bytes: &[u8]| {
+            fs::write(scratch.path().join(name), bytes).expect("the evidence is written");
+        };
+        put("marked.json", b"\xef\xbb\xbf{\"passed\": 12}\r\n");
+        put("broken.json", b"\xef\xbb\xbf{\"passed\": ");
+        assert_eq!(file_problem(scratch.path(), "marked.json"), None);
+        assert_eq!(
+            file_problem(scratch.path(), "broken.json").as_deref(),
+            Some("type broken.json")
+        );
+    }
+}
