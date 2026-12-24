@@ -238,5 +238,6 @@ fn a_damaged_table_keeps_the_readings_it_holds() {
     held.extend(b"caf\xe9\n");
     std::fs::write(&table, &held).expect("the damaged table");
     assert!(usage::record(&native, &reading("b.jsonl")).is_err());
+    assert!(usage::hand_over(&native, "a.jsonl").is_err());
     assert_eq!(std::fs::read(&table).expect("the table"), held);
 }

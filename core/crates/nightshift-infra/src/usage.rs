@@ -298,11 +298,12 @@ pub fn subagent_file(transcript: &Path, id: &str) -> PathBuf {
 /// # Errors
 /// The table could not be written.
 pub fn hand_over(site: &Site, id: &str) -> io::Result<()> {
-    let now = table(site).unwrap_or_default();
+    let dir = dir(site).ok_or_else(missing)?;
+    let file = dir.join(SEGMENTS);
+    let now = held(&file)?;
     if domain::handed_over(&now).any(|given| given == id) {
         return Ok(());
     }
-    let dir = dir(site).ok_or_else(missing)?;
     let marks = marks_text(site);
     let counted = marks
         .lines()
@@ -310,7 +311,7 @@ pub fn hand_over(site: &Site, id: &str) -> io::Result<()> {
         .and_then(|l| l.split('\t').nth(2))
         .unwrap_or("");
     fs::create_dir_all(&dir)?;
-    write::replace(&dir.join(SEGMENTS), &domain::hand_over(&now, id, counted))
+    write::replace(&file, &domain::hand_over(&now, id, counted))
 }
 
 /// The transcripts other runs count.
@@ -678,8 +679,7 @@ pub fn note_limit_pause(site: &Site, failed: i64, next: Option<i64>) -> io::Resu
     let mut out = String::new();
     let mut kept = false;
     let failed_text = failed.to_string();
-    for line in fs::read_to_string(&file)
-        .unwrap_or_default()
+    for line in held(&file)?
         .split_terminator('\n')
         .filter(|l| !l.is_empty())
     {
