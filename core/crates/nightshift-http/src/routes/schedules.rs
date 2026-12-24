@@ -32,7 +32,7 @@ fn summary_json(s: &Summary) -> Value {
         "projectPath": k.project_path,
         "projectId": k.project_path.as_deref().map(nightshift_domain::project::id),
         "name": k.name,
-        "active": k.active,
+        "active": !s.paused,
         "cadence": k.cadence.word(),
         "kind": k.kind,
         "clean": k.clean,

@@ -362,6 +362,21 @@ fn zone_of(s: &Schedule) -> Option<Box<dyn scheduled::Zone>> {
         .ok()
 }
 
+/// When the record of `s` was last written, in epoch seconds: made, changed, paused or resumed.
+fn changed_at(s: &Schedule) -> Option<i64> {
+    let written = std::fs::metadata(&s.file).and_then(|m| m.modified());
+    match written {
+        Ok(at) => nightshift_infra::clock::epoch_of(at),
+        Err(e) => {
+            eprintln!(
+                "ns ui: when the schedule {} changed cannot be read: {e}",
+                s.file
+            );
+            None
+        }
+    }
+}
+
 fn now() -> i64 {
     nightshift_infra::clock::epoch_now()
 }
@@ -370,6 +385,8 @@ fn now() -> i64 {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Summary {
     pub schedule: Schedule,
+    /// Whether a pause holds now.
+    pub paused: bool,
     pub next_due: Option<String>,
     pub running: bool,
 }
@@ -499,17 +516,16 @@ impl Scheduler {
 
     fn catch_up(self: &Arc<Self>, s: &Schedule) {
         let Some(zone) = zone_of(s) else { return };
-        let last = starts(&Place::of(s), &s.id).ok().and_then(|all| {
-            all.first()
-                .and_then(|r| nightshift_domain::calendar::utc_epoch(&r.started))
-        });
+        let runs = match starts(&Place::of(s), &s.id) {
+            Ok(runs) => runs,
+            Err(e) => {
+                eprintln!("ns ui: what {} missed is not known: {e:?}", s.file);
+                return;
+            }
+        };
         // Every due time the closed app missed, none dropped, as one stretch from the first to the
         // last: a long closure is one record, not one file per minute.
-        let missed = scheduled::due_between(s, last.unwrap_or(s.created_at), now(), zone.as_ref())
-            .filter(|t| !scheduled::paused_at(s, *t, zone.as_ref()))
-            .fold(None, |span: Option<(i64, i64)>, at| {
-                Some(span.map_or((at, at), |(first, _)| (first, at)))
-            });
+        let missed = scheduled::missed(s, &runs, changed_at(s), now(), zone.as_ref());
         let Some((first, last)) = missed else {
             return;
         };
@@ -527,15 +543,7 @@ impl Scheduler {
 
     /// The next due time of `s` that no pause holds, from now.
     fn next_free(s: &Schedule) -> Option<i64> {
-        if !s.active {
-            return None;
-        }
-        let zone = zone_of(s)?;
-        let mut due = scheduled::next_due(s, now(), zone.as_ref());
-        while let Some(at) = due.filter(|at| scheduled::paused_at(s, *at, zone.as_ref())) {
-            due = scheduled::next_due(s, at, zone.as_ref());
-        }
-        due
+        scheduled::next_start(s, now(), zone_of(s)?.as_ref())
     }
 
     fn rearm_all(&self) {
@@ -606,13 +614,15 @@ impl Scheduler {
             .schedules
             .iter()
             .map(|s| {
-                let next = zone_of(s).and_then(|z| {
-                    (!scheduled::paused_at(s, t, z.as_ref()))
-                        .then(|| scheduled::next_due(s, t, z.as_ref()))
-                        .flatten()
-                });
+                let zone = zone_of(s);
+                let zone = zone.as_deref();
+                let paused = zone.map_or(!s.active, |z| scheduled::paused_at(s, t, z));
+                let next = zone
+                    .filter(|_| !paused)
+                    .and_then(|z| scheduled::next_start(s, t, z));
                 Summary {
                     schedule: s.clone(),
+                    paused,
                     next_due: next.map(nightshift_domain::calendar::utc_text),
                     running: inner.running.contains_key(&key(s)) || plans.contains(&key(s)),
                 }
