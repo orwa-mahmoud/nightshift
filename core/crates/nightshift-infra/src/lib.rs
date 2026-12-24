@@ -181,6 +181,7 @@ pub mod trail;
 pub mod turn;
 pub mod unfinished;
 pub mod updates;
+pub mod uploads;
 pub mod usage;
 pub mod verdicts;
 pub mod waiting;

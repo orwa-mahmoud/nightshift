@@ -118,9 +118,12 @@ impl Plan<'_> {
 
     /// The archive folder the project's rules name, else the layout's.
     pub(super) fn archive_root(&self) -> String {
-        self.rules_value("archive", "root")
-            .map(|r| r.trim_end_matches('/').to_owned())
-            .or_else(|| self.cur("archive"))
-            .unwrap_or_default()
+        let named = || {
+            self.rules_value("archive", "root")
+                .map(|r| r.trim_end_matches('/').to_owned())
+                .or_else(|| self.cur("archive"))
+                .unwrap_or_default()
+        };
+        self.archive.get_or_init(named).clone()
     }
 }

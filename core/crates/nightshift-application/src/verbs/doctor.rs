@@ -4,13 +4,14 @@
 //! Exit 0 report printed, 1 usage.
 
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::OnceLock;
 
 use nightshift_infra::doctor::{self, Finding, Origin};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{choice, has_link, workspace_root};
 
 use super::asked::asked;
+use crate::at_once;
 
 const USAGE: &str = include_str!("../../usage/doctor.txt");
 
@@ -127,35 +128,8 @@ fn origin(project: &Path) -> Result<Origin, u8> {
         kept,
         core: crate::CORE_VERSION,
         contract: crate::app::contract::digest(),
+        migration: OnceLock::new(),
     })
-}
-
-/// What `examine` says of each shift, in their order. Each shift is read on its own and most of the
-/// time goes to waiting on files and Git, so several are read at once.
-fn side_by_side<T: Send>(runs: &[String], examine: impl Fn(&str) -> T + Sync) -> Vec<T> {
-    const AT_ONCE: usize = 8;
-    let next = AtomicUsize::new(0);
-    let mut read: Vec<(usize, T)> = std::thread::scope(|scope| {
-        let workers: Vec<_> = (0..AT_ONCE.min(runs.len()))
-            .map(|_| {
-                scope.spawn(|| {
-                    let mut mine = Vec::new();
-                    while let Some((at, run)) = Some(next.fetch_add(1, Ordering::Relaxed))
-                        .and_then(|at| runs.get(at).map(|run| (at, run)))
-                    {
-                        mine.push((at, examine(run)));
-                    }
-                    mine
-                })
-            })
-            .collect();
-        workers
-            .into_iter()
-            .flat_map(|w| w.join().expect("a shift's check does not panic"))
-            .collect()
-    });
-    read.sort_by_key(|(at, _)| *at);
-    read.into_iter().map(|(_, report)| report).collect()
 }
 
 /// Examines a workspace that keeps shifts: the shift `named`, the selected one, every shift one report
@@ -177,7 +151,7 @@ fn examine_shifts(mut out: Output, site: &Site, origin: &Origin, named: &str) ->
         if !out.json {
             println!("Nightshift Doctor: {} shifts, one report each", all.len());
         }
-        for (r, report) in all.iter().zip(side_by_side(&all, |r| {
+        for (r, report) in all.iter().zip(at_once::each(&all, |r| {
             doctor::examine(&site.for_shift(r), origin)
         })) {
             if !out.json {

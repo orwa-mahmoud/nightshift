@@ -2,8 +2,8 @@
 //! the deadline, and a stop-work order.
 
 use super::{
-    command, fs, is_link, migrate, offer, policy_view, stop_command, Act, Offer, Origin, Record,
-    Report, Seen, ShiftPolicy, Site, StateKind, LAYOUT_VERSION,
+    command, fs, is_link, offer, policy_view, stop_command, Act, Offer, Origin, Record, Report,
+    Seen, ShiftPolicy, Site, StateKind, LAYOUT_VERSION,
 };
 use super::{Listed, Said, Value, Words};
 use crate::said::{said, Moment};
@@ -74,13 +74,11 @@ pub(super) fn markers(r: &mut Report, site: &Site, seen: &mut Seen) -> Markers {
 }
 
 /// The state version, the move into the current layout, then the markers.
-pub(super) fn state(r: &mut Report, site: &Site, seen: &Seen, m: &Markers) {
+pub(super) fn state(r: &mut Report, site: &Site, origin: &Origin, seen: &Seen, m: &Markers) {
     match seen.kind {
         StateKind::Current | StateKind::Legacy => {
             version_fact(r, seen, &site.records_name());
-            if let Ok(plan) = migrate::plan(site) {
-                migrate_offer(r, &plan.records);
-            }
+            migrate_offer(r, origin.migration(site));
         }
         StateKind::Future => {
             let ver = if seen.version.is_empty() {

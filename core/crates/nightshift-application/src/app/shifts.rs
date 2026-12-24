@@ -577,6 +577,15 @@ pub fn all(project: &Path) -> Result<Vec<Shift>, RecordError> {
 /// # Errors
 /// As [`all`].
 pub fn all_asking(project: &Path, processes: &Processes) -> Result<Vec<Shift>, RecordError> {
+    those(project, processes, |_| true)
+}
+
+/// The shifts of [`all`] whose id `wanted` takes, each with its agents; no record of another is read.
+fn those(
+    project: &Path,
+    processes: &Processes,
+    wanted: impl Fn(&str) -> bool,
+) -> Result<Vec<Shift>, RecordError> {
     let table = layout()?;
     let root = records_folder(project);
     let mut out = Vec::new();
@@ -587,10 +596,15 @@ pub fn all_asking(project: &Path, processes: &Processes) -> Result<Vec<Shift>, R
     for name in record_files::entries(&live)
         .map_err(|e| unreadable(&live, &e))?
         .0
+        .into_iter()
+        .filter(|name| wanted(&records::listed_shift_id(None, name)))
     {
         shift_and_agents(&table, project, &live.join(&name), &name, None, &mut out)?;
     }
-    for filed in filed_shifts(&table, project)? {
+    for filed in filed_shifts(&table, project)?
+        .into_iter()
+        .filter(|f| wanted(&records::listed_shift_id(Some(&f.archive), &f.name)))
+    {
         shift_and_agents(
             &table,
             project,
@@ -652,7 +666,12 @@ pub fn no_shift(all: &[Shift], name: &str) -> String {
 /// No such shift, or its records cannot be read.
 pub fn one(project: &Path, id: &str) -> Result<(Shift, Vec<Shift>), RecordError> {
     let id = &current_id(&layout()?, project, id)?;
-    let mut all = all(project)?;
+    // An agent's id opens with its shift's.
+    let holds = |shift: &str| {
+        id.strip_prefix(shift)
+            .is_some_and(|agent| agent.is_empty() || agent.starts_with('-'))
+    };
+    let mut all = those(project, &Processes::listed_once(), holds)?;
     let at = all
         .iter()
         .position(|r| r.id == *id)
