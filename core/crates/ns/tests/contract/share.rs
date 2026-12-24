@@ -1072,6 +1072,22 @@ fn set_up(s: &Scratch, ignored: &str) -> (PathBuf, PathBuf) {
     (project, home)
 }
 
+#[test]
+fn a_records_folder_the_work_target_makes_is_kept_out_of_git_too() {
+    let s = Scratch::new("target-first");
+    let (project, home) = (s.0.join("my app"), s.0.join("home"));
+    fs::create_dir_all(&home).expect("the home folder is made");
+    fs::create_dir_all(&project).expect("the project is made");
+    git(&project, &["init", "-q", "-b", "main"]);
+    // As the Setup skill runs them: the target is recorded before any file is written.
+    let path = project.display().to_string();
+    for step in [&["work-target", "--path", &path][..], &["scaffold"]] {
+        let (out, err, code) = ns_raw(&project, &home, step);
+        assert_eq!(code, 0, "{out}{err}");
+    }
+    assert_eq!(seen_by_git(&project), Vec::<String>::new());
+}
+
 /// The records Git would add to `project` now.
 fn seen_by_git(project: &Path) -> Vec<String> {
     git(project, &["ls-files", "--others", "--exclude-standard"])

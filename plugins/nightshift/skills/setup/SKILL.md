@@ -125,8 +125,8 @@ repository, or to take in shared rules, plans or catalogs a pull changed, read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/setup/sharing.md`. Show the preview first, and apply only on the
 owner's yes.
 
-Without sharing (the shipped default) the records stay the owner's alone: `ns scaffold` keeps a folder it
-makes out of Git in this clone, and prints `hidden`. Only when it prints `warn` instead, append the line it
+Without sharing (the shipped default) the records stay the owner's alone: the command that makes the
+folder, `ns work-target` or `ns scaffold`, keeps it out of Git in this clone, and prints `hidden`. Only when it prints `warn` instead, append the line it
 names to the repository's `.gitignore`, once.
 
 Copy `$NIGHTSHIFT_PLUGIN_ROOT/config/nightshift-rules-template.json` to

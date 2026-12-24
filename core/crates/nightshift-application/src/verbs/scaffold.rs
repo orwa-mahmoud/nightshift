@@ -133,13 +133,13 @@ fn opened(project: &Path, records: Option<&Path>) -> Result<Site, u8> {
 }
 
 /// Whether the project at `project` has a records folder.
-fn has_records(project: &Path) -> bool {
+pub(super) fn has_records(project: &Path) -> bool {
     workspace_regardless(project).is_ok_and(|workspace| Repo::of(&workspace).state.exists())
 }
 
 /// Keep a records folder that was just made out of Git, until the person shares from it. A Git
 /// folder nothing can be written to leaves that to them.
-fn keep_private(site: &Site) {
+pub(super) fn keep_private(site: &Site) {
     let records = site.records_name();
     match sharing::hidden_whole(&Repo::of(site.workspace())) {
         Ok(false) => {}
