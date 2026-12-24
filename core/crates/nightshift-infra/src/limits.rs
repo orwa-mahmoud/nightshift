@@ -351,12 +351,10 @@ pub fn claude_idle_action(transcript: &Path, project: &Path) -> &'static str {
     }
 }
 
-/// A local wall-clock time as an epoch, refusing a time that does not exist locally.
+/// A local wall-clock time as an epoch, refusing a day or an hour there is none of.
 fn local_epoch(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> Option<i64> {
-    chrono::Local
-        .with_ymd_and_hms(year, month, day, hour, minute, 0)
-        .single()
-        .map(|d| d.timestamp())
+    let at = chrono::NaiveDate::from_ymd_opt(year, month, day)?.and_hms_opt(hour, minute, 0)?;
+    crate::clock::local_epoch(at)
 }
 
 fn hour24(hour: &str, half: &str) -> Option<u32> {
