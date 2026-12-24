@@ -453,3 +453,27 @@ fn draw_records(site: &Site, id: &str) {
         morning_receipt(site, id);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_receipts_commit_that_could_not_stage_says_so() {
+        let scratch = crate::scratch::Scratch::new(&std::env::temp_dir()).expect("a folder");
+        let dir = scratch.path();
+        let ok = |code| code == 0;
+        git::exchange(dir, &["init", "-q"], b"", ok).expect("a repository");
+        fs::write(dir.join("receipt.md"), "# Done\n").expect("a record");
+        let lock = dir.join(".git/index.lock");
+        fs::write(&lock, "").expect("another Git holds the index");
+        let refused = commit_all(dir, "the shift ended").expect_err("nothing was staged");
+        assert!(refused.contains("index.lock"), "{refused}");
+
+        fs::remove_file(&lock).expect("the other Git is through");
+        assert_eq!(commit_all(dir, "the shift ended"), Ok(()));
+        assert_eq!(commit_all(dir, "nothing new"), Ok(()));
+        let (_, log) = git::exchange(dir, &["log", "--format=%s"], b"", ok).expect("the log");
+        assert_eq!(String::from_utf8_lossy(&log).trim(), "the shift ended");
+    }
+}
