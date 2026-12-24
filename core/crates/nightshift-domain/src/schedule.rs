@@ -85,10 +85,16 @@ pub fn plain(s: &str, max: usize) -> bool {
     !s.is_empty() && s.chars().count() <= max && !s.chars().any(char::is_control)
 }
 
+/// The heading a record's prompt stands under.
+pub const PROMPT_HEADING: &str = "## Prompt";
+/// The heading a record's context stands under.
+pub const CONTEXT_HEADING: &str = "## Context";
+
 /// Whether text carries no line that is one of a record's own headings.
 #[must_use]
 pub fn no_marker(s: &str) -> bool {
-    !s.lines().any(|l| l == "## Prompt" || l == "## Context")
+    !s.lines()
+        .any(|l| l == PROMPT_HEADING || l == CONTEXT_HEADING)
 }
 
 fn trim_blank(s: &str) -> &str {
@@ -215,14 +221,14 @@ pub fn prompt_parts(body: &str) -> Option<(String, String)> {
                     line_phase = Phase::Mark;
                     continue;
                 }
-                Phase::Mark if line == "## Prompt" => phase = Phase::AfterPrompt,
+                Phase::Mark if line == PROMPT_HEADING => phase = Phase::AfterPrompt,
                 Phase::Mark => return None,
                 Phase::AfterPrompt if line.is_empty() => phase = Phase::Prompt,
                 Phase::AfterPrompt => {
                     line_phase = Phase::Prompt;
                     continue;
                 }
-                Phase::Prompt if line == "## Context" => phase = Phase::AfterContext,
+                Phase::Prompt if line == CONTEXT_HEADING => phase = Phase::AfterContext,
                 Phase::Prompt => {
                     phase = Phase::Prompt;
                     prompt.push(line);

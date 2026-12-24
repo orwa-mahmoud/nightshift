@@ -7,6 +7,8 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::calendar::{civil_from_days, days_from_civil, month_days, utc_epoch};
+use crate::line_ends::without_mark;
+use crate::schedule::{CONTEXT_HEADING, PROMPT_HEADING};
 
 const MINUTE: i64 = 60;
 const HOUR: i64 = 60 * MINUTE;
@@ -167,10 +169,11 @@ impl Schedule {
 /// A record's `key: value` lines, or its sections by lowercase heading, in order.
 pub type Fields = Vec<(String, String)>;
 
-/// A record's front matter and its `## Section` bodies.
+/// A record's front matter, and its prompt and context, each under its own heading. Any other heading
+/// is part of the text it stands in.
 #[must_use]
 pub fn read_record(text: &str) -> (Fields, Fields) {
-    let text = text.replace("\r\n", "\n");
+    let text = without_mark(text).replace("\r\n", "\n");
     let Some(c) = RECORD.captures(&text) else {
         return (Vec::new(), Vec::new());
     };
@@ -184,7 +187,8 @@ pub fn read_record(text: &str) -> (Fields, Fields) {
     let mut sections: Vec<(String, String)> = Vec::new();
     let mut current: Option<(String, Vec<&str>)> = None;
     for line in c[2].split('\n') {
-        if let Some(h) = line.strip_prefix("## ").filter(|h| !h.is_empty()) {
+        let own = [PROMPT_HEADING, CONTEXT_HEADING].contains(&line.trim_end());
+        if let Some(h) = line.strip_prefix("## ").filter(|_| own) {
             if let Some((name, lines)) = current.take() {
                 sections.push((name, lines.join("\n").trim().to_owned()));
             }
@@ -575,6 +579,23 @@ mod tests {
             next_due(&s, after, &zone),
             parse_stamp("2026-12-03 07:30 (UTC+04:00)")
         );
+    }
+
+    #[test]
+    fn a_prompt_keeps_the_headings_written_in_it() {
+        let text = record("cadence: hours\nevery: 1").replace(
+            "Check.\n",
+            "## Goal\n\nCheck.\n\n## Rules\n\nChange nothing.\n\n## Context\n\n## Folders\n\nsrc\n",
+        );
+        // The second as Windows PowerShell saves it.
+        for text in [text.clone(), format!("\u{feff}{text}")] {
+            let s = parse(&text, "f.md", None).unwrap();
+            assert_eq!(
+                s.prompt.as_deref(),
+                Some("## Goal\n\nCheck.\n\n## Rules\n\nChange nothing.")
+            );
+            assert_eq!(s.context.as_deref(), Some("## Folders\n\nsrc"));
+        }
     }
 
     #[test]
