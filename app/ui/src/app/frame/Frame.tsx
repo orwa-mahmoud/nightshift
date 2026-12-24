@@ -24,7 +24,7 @@ import { FindingActions } from "@features/findings/FindingActions";
 import { ManagePlanActions } from "@features/plans/ManagePlanActions";
 import { PlanActions } from "@features/plans/PlanActions";
 import { SettingsActions } from "@features/settings/SettingsActions";
-import { RepresentativeActions } from "../RepresentativeActions";
+import { RepresentativeActions } from "../representative/RepresentativeActions";
 import { UpdateActions } from "@shared/updates/UpdateActions";
 import { GuidedHighlight } from "./GuidedHighlight";
 import { type AgentMove, CatalogBridge } from "../CatalogBridge";

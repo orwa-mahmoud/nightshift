@@ -83,6 +83,7 @@ export const CharacterForm = ({ initial, creating, busy, problem, onTyped, onSav
             label={t("fields.name")}
             value={draft.name}
             onChange={(event) => { set("name", event.currentTarget.value); }}
+            readOnly={busy}
             error={tried && nameNeeded ? t("form.nameNeeded") : undefined}
             required
             dir="auto"
@@ -94,6 +95,7 @@ export const CharacterForm = ({ initial, creating, busy, problem, onTyped, onSav
             inputWrapperOrder={["label", "input", "description", "error"]}
             value={draft.avatar}
             onChange={(event) => { set("avatar", event.currentTarget.value); }}
+            readOnly={busy}
             error={markLong ? t("fields.avatarLong") : undefined}
           />
         </SimpleGrid>
@@ -102,6 +104,7 @@ export const CharacterForm = ({ initial, creating, busy, problem, onTyped, onSav
           description={t("fields.instructionsHint")}
           value={draft.instructions}
           onChange={(event) => { set("instructions", event.currentTarget.value); }}
+          readOnly={busy}
           dir="auto"
           autosize
           minRows={6}

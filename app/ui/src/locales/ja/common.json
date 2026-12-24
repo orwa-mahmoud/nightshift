@@ -4,9 +4,6 @@
     "dir": "ltr",
     "script": "japanese"
   },
-  "app": {
-    "name": "Nightshift"
-  },
   "runRefused": "Nightshift は実行しませんでした。{{why}}",
   "errors": {
     "unauthorized": "このブラウザーはアプリにサインインしていません。アプリの起動時にターミナルに表示されたリンクから開いてください。",

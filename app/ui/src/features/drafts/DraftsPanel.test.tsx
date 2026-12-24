@@ -282,6 +282,21 @@ describe("a project's drafts", () => {
     expect(await screen.findByTestId("draft-view")).toHaveTextContent("Spring");
   });
 
+  it("hands an agent the draft as it reads after it was changed on the open page", async () => {
+    const catalog = new ActionCatalog();
+    show(undefined, catalog);
+    await card(LAMP);
+    const changed = { ...LAMP, title: "Fix both lamps", body: "- Verify: both light." };
+    stubFetch(({ url, method }) => {
+      if (url.endsWith("/labels")) return Response.json(LABELS);
+      return Response.json(method === "POST" ? { draft: changed } : { ...WAITING, drafts: [changed, GLOW, DONE] });
+    });
+    await act(async () => { await catalog.execute(clickCall("draft.save", { projectId: "p1", draftId: LAMP.id, title: changed.title, body: changed.body })); });
+    await screen.findByText(changed.title);
+    const receipt = await act(() => catalog.execute(clickCall("draft.open", { draftId: LAMP.id })));
+    expect(receipt.result).toMatchObject({ title: changed.title, body: changed.body });
+  });
+
   it("opens the draft a link names, over the list that holds it", async () => {
     const router = show("/projects/p1?tab=drafts&highlight=draft%3Ado3n");
     expect(await screen.findByTestId("draft-view")).toHaveTextContent("Spring");

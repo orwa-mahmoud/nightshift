@@ -1,3 +1,4 @@
+import { useShown } from "@shared/hooks/use-shown";
 import type { CouncilSettingsChange, CouncilSummary, ParticipantRequest } from "@contracts/council";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
@@ -33,11 +34,12 @@ const DELETE_KEY = "council.delete";
 /** Starts a council and opens it: the one way both a click and the assistant start one. */
 const useStartCouncil = (projectId: string, planKey: string) => {
   const navigate = useNavigate();
+  const isShown = useShown();
   const queryClient = useQueryClient();
   return async (participants: readonly ParticipantRequest[], settings: CouncilSettingsChange) => {
     const detail = await startCouncil({ projectId, planKey, participants, ...(Object.keys(settings).length === 0 ? {} : { settings }) });
     void refreshCouncil(queryClient, projectId, detail.council.id);
-    void navigate(councilPagePath(projectId, planKey, detail.council.id));
+    if (isShown()) void navigate(councilPagePath(projectId, planKey, detail.council.id));
     return detail;
   };
 };

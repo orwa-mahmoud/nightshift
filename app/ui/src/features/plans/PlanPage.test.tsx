@@ -3,7 +3,7 @@ import type { AgentDefaults, AgentSeat, Plan, SeatRole } from "@contracts/plans"
 import type { ModelPreferences } from "@contracts/settings";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { clickCall } from "@shared/catalog/context";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -113,6 +113,21 @@ describe("the plan screen", () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it("carries neither the words of a new item nor an open start to the page of another plan", async () => {
+    const { router } = start();
+    await screen.findByRole("heading", { name: "Alpha" });
+    await act(() => router.navigate("/projects/p1/plans/beta"));
+    await act(() => router.navigate("/projects/p1/plans/alpha"));
+    await userEvent.click(await screen.findByRole("button", { name: "Add an item" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Title" }), "Only for Alpha");
+    await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    await act(() => router.navigate("/projects/p1/plans/beta"));
+    expect(await screen.findByRole("button", { name: "Add an item" })).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Only for Alpha")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 
   it("says who an item takes from the plan's own lines, and who builds it when nobody is named", async () => {
     const [item] = PLAN.items;

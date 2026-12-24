@@ -99,9 +99,10 @@ export const RoomPanel = ({ projectId, where }: Readonly<{ projectId: string; wh
       },
       run: async (args) => {
         const named = requiredTextArgument(args, "path");
-        const answer = await promoteRecord(projectId, { path: named, apply: false });
+        // Shown as picked before the answer comes, so one picked meanwhile stays.
         setPath(named);
         setPromoted(null);
+        const answer = await promoteRecord(projectId, { path: named, apply: false });
         setPreview({ path: named, answer });
         return answer;
       },

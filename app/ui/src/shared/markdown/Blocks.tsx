@@ -1,6 +1,6 @@
 import { Anchor, Blockquote, Code, Divider, List, Stack, Table, Text, ThemeIcon } from "@mantine/core";
 import { IconSquare, IconSquareCheck } from "@tabler/icons-react";
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { Block, Inline, ListItem } from "./parse";
 import { plainText } from "./parse";
@@ -202,11 +202,20 @@ const BlockView = ({ block, context }: Readonly<{ block: Block; context: BlockCo
   }
 };
 
-/** A record's blocks drawn as a person reads them: text, lists, tables and pictures, never the Markdown itself. */
-export const Blocks = ({ blocks, context = {}, gap = "xs" }: Readonly<{ blocks: readonly Block[]; context?: BlockContext; gap?: number | string }>) => (
-  <Stack gap={gap} data-testid="record-text">
-    {withKeys(blocks, (block) => JSON.stringify(block)).map(({ key, item: block }) => (
-      <BlockView key={key} block={block} context={context} />
-    ))}
-  </Stack>
-);
+/** What a record's text is drawn in when nothing is said of it. */
+const NO_CONTEXT: BlockContext = {};
+
+/**
+ * A record's blocks drawn as a person reads them: text, lists, tables and pictures, never the Markdown
+ * itself. The page around a record changes while its shift runs, and a long record is drawn again only
+ * when its own text or its links do.
+ */
+export const Blocks = memo(function Blocks({ blocks, context = NO_CONTEXT, gap = "xs" }: Readonly<{ blocks: readonly Block[]; context?: BlockContext; gap?: number | string }>) {
+  return (
+    <Stack gap={gap} data-testid="record-text">
+      {withKeys(blocks, (block) => JSON.stringify(block)).map(({ key, item: block }) => (
+        <BlockView key={key} block={block} context={context} />
+      ))}
+    </Stack>
+  );
+});

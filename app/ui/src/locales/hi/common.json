@@ -4,9 +4,6 @@
     "dir": "ltr",
     "script": "devanagari"
   },
-  "app": {
-    "name": "Nightshift"
-  },
   "runRefused": "Nightshift ने यह नहीं किया। {{why}}",
   "errors": {
     "unauthorized": "इस ब्राउज़र में आप ऐप में साइन इन नहीं हैं। ऐप को उस लिंक से खोलें जो उसे शुरू करते समय टर्मिनल में दिखा था।",

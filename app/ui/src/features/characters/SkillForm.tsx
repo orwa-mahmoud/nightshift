@@ -55,7 +55,7 @@ const OwnSkillFields = ({ initial, creating, taken, onTyped, onDone, onCancel }:
           inputWrapperOrder={["label", "input", "description", "error"]}
           value={draft.key}
           onChange={(event) => { setDraft({ ...draft, key: event.currentTarget.value }); }}
-          readOnly={!creating}
+          readOnly={!creating || call.pending}
           error={tried && !call.pending && wrongKey !== null ? t(`skills.${wrongKey}`, { max: SKILL_KEY_MAX }) : undefined}
           required
           dir="ltr"
@@ -67,12 +67,13 @@ const OwnSkillFields = ({ initial, creating, taken, onTyped, onDone, onCancel }:
           inputWrapperOrder={["label", "input", "description", "error"]}
           value={draft.description}
           onChange={(event) => { setDraft({ ...draft, description: event.currentTarget.value }); }}
+          readOnly={call.pending}
           error={tried && !descriptionOk ? t("skills.descriptionNeeded") : undefined}
           maxLength={SKILL_DESCRIPTION_MAX}
           required
           dir="auto"
         />
-        <Textarea label={t("skills.instructions")} description={t("skills.instructionsHint")} value={draft.instructions} onChange={(event) => { setDraft({ ...draft, instructions: event.currentTarget.value }); }} dir="auto" autosize minRows={8} maxRows={24} />
+        <Textarea label={t("skills.instructions")} description={t("skills.instructionsHint")} value={draft.instructions} onChange={(event) => { setDraft({ ...draft, instructions: event.currentTarget.value }); }} readOnly={call.pending} dir="auto" autosize minRows={8} maxRows={24} />
         {call.error !== null && <StateView state={{ kind: "failed", message: call.error }} />}
         <Group justify="flex-end" gap="xs">
           <Button variant="default" onClick={onCancel} disabled={call.pending}>

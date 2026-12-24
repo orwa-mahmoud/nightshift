@@ -11,8 +11,11 @@ import { InReadyProject } from "@shared/projects/InReadyProject";
 import { useProjectTrail } from "@shared/projects/project-trail";
 import { Section } from "@shared/ui/Section";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
+import { useShown } from "@shared/hooks/use-shown";
+import { useSteady } from "@shared/hooks/use-steady";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { IconAdjustments, IconArrowsMaximize, IconCalendarTime, IconFileText, IconListCheck, IconMessages, IconPlayerPlay, IconPlus, IconUsers } from "@tabler/icons-react";
+import { freshPage } from "@shared/ui/fresh-page";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { type ReactNode, useState } from "react";
@@ -88,7 +91,7 @@ const AddItem = ({ projectId, planKey, plan, open, onOpen }: Readonly<{ projectI
 };
 
 /** One plan: its items, who works them, how its shift runs, its contract, planning it together, and starting it. */
-export const PlanPage = () => {
+const OnePlan = () => {
   const { t } = useTranslation(NAMESPACES.plans);
   // The words an agent's fields need, read with the page: asked for later, they would blank it while they load.
   useTranslation(NAMESPACES.characters);
@@ -99,6 +102,7 @@ export const PlanPage = () => {
   const work = usePlanWork(projectId, planKey);
   const assigned = usePlanAgents(projectId, planKey);
   const navigate = useNavigate();
+  const isShown = useShown();
   /** The start dialog is open, to confirm the branch and the settings the plan starts with. */
   const [starting, setStarting] = useState(false);
   const [fullView, setFullView] = useState(false);
@@ -106,6 +110,8 @@ export const PlanPage = () => {
   const shown = plan.data?.plan;
   const planSeat = planSeatOf(shown, assigned.data?.agents);
   const { roleChoices, startChoices, defaultSeats } = usePlanChoices(projectId, shown, assigned.data?.agents);
+  // The same until the plan or its agents change, so opening a form on the page leaves its items as they are drawn.
+  const inHand = useSteady(shown === undefined ? null : { projectId, plan: shown, agents: assigned.data?.agents, choices: roleChoices });
   const start = usePlanStart({ projectId, planKey, plan: shown, planSeat, startSeats: startChoices.map((choice) => choice.value) });
   useSetDefaultAction(projectId, defaultSeats);
   /** What a click on the list of what is missing opens: an item's part, or the gates. */
@@ -139,6 +145,8 @@ export const PlanPage = () => {
   const openShift = (shiftId: string) => void navigate(projectShiftPath(projectId, shiftId));
   const begin = async (args: Readonly<Record<string, unknown>>) => {
     const started = await start.begin(args);
+    // An agent takes a while to come up, and the person may have gone on meanwhile.
+    if (!isShown()) return;
     if (started === null) void plan.refetch();
     else if (started.watched) openShift(started.shiftId);
   };
@@ -161,7 +169,7 @@ export const PlanPage = () => {
   return (
     <QueryState isPending={plan.isPending} error={plan.error} hasData={plan.data !== undefined} onRetry={() => void plan.refetch()}>
       {plan.data !== undefined && (
-        <PlanInHandProvider value={{ projectId, plan: plan.data.plan, agents: assigned.data?.agents, choices: roleChoices }}>
+        <PlanInHandProvider value={inHand}>
         <Stack gap="lg">
           <PageHeading name={plan.data.plan.name} trail={trail} />
           <PageAction label={tCommon("record.full")} icon={<IconArrowsMaximize size={16} />} onClick={() => { setFullView(true); }} />
@@ -237,3 +245,6 @@ export const PlanPage = () => {
     </QueryState>
   );
 };
+
+/** The page of the plan the address names. */
+export const PlanPage = freshPage(OnePlan);

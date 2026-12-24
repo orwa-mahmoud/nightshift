@@ -83,17 +83,18 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
 
   // Which side the record now open was reached from, so it slides in from there; none for the first.
   const page = useRef<HTMLDivElement>(null);
-  const last = useRef(-1);
+  const last = useRef<{ readonly key: string; readonly index: number } | null>(null);
   const [from, setFrom] = useState<"start" | "end" | undefined>(undefined);
   useLayoutEffect(() => {
-    if (last.current !== index && index >= 0) {
-      if (last.current >= 0) setFrom(index > last.current ? "end" : "start");
-      // Each record is read from its top.
-      if (page.current !== null) page.current.scrollTop = 0;
-    }
-    if (!opened) setFrom(undefined);
-    last.current = opened ? index : -1;
-  }, [index, opened]);
+    const before = last.current;
+    last.current = openKey === null || index < 0 ? null : { key: openKey, index };
+    if (openKey === null) setFrom(undefined);
+    // The open record moves along the list when another one is added before it, and is read on where it was.
+    if (last.current === null || before?.key === openKey) return;
+    if (before !== null) setFrom(index > before.index ? "end" : "start");
+    // Each record is read from its top.
+    if (page.current !== null) page.current.scrollTop = 0;
+  }, [index, openKey]);
 
   const previousKey = previous?.key;
   const nextKey = next?.key;

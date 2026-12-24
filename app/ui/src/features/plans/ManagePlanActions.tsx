@@ -6,6 +6,7 @@ import { useAction } from "@shared/catalog/context";
 import { NEW_PLAN_ARGUMENT, planMeant } from "@shared/plans/plan-argument";
 import { projectTabPath } from "@shared/project-tabs";
 import { useQueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { PLAN_ACTIONS } from "./action-keys";
 import { managePlan } from "./api";
@@ -21,12 +22,15 @@ export const ManagePlanActions = () => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  /** The page open now, which may be another one than when a change was sent. */
+  const open = useRef(pathname);
+  open.current = pathname;
 
   /** Sends the change, has the lists read again, and moves on from the plan's own page to where the change led. */
   const send = async (args: Readonly<Record<string, unknown>>, request: PlanManageRequest, follow: boolean): Promise<PlanManaged> => {
     const [projectId, planKey] = [requiredTextArgument(args, "projectId"), requiredTextArgument(args, "planKey")];
     const done = await managePlan(projectId, planKey, request);
-    if (follow && pathname === planPagePath(projectId, planKey) && done.planKey !== planKey) {
+    if (follow && open.current === planPagePath(projectId, planKey) && done.planKey !== planKey) {
       await navigate(done.planKey === null ? projectTabPath(projectId, "plans") : planPagePath(projectId, done.planKey), { replace: request.op !== "duplicate" });
     }
     // Every plan of the project, the open one too, is under the list's key.

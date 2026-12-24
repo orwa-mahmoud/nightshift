@@ -654,7 +654,6 @@
       "judge_one": "{{count}} Judge",
       "judge_other": "{{count}} Judges"
     },
-    "title": "Working now",
     "nobody": "Nobody is working at this moment.",
     "subagents_one": "{{count}} other subagent",
     "subagents_other": "{{count}} other subagents",

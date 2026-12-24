@@ -4,9 +4,6 @@
     "dir": "ltr",
     "script": "cyrillic"
   },
-  "app": {
-    "name": "Nightshift"
-  },
   "runRefused": "Nightshift этого не сделал. {{why}}",
   "errors": {
     "unauthorized": "В этом браузере вход в приложение не выполнен. Откройте приложение по ссылке, которую терминал показал при запуске.",

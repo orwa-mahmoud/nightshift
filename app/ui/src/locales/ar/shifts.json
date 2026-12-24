@@ -706,7 +706,6 @@
       "judge_many": "{{count}} قاضيًا",
       "judge_other": "{{count}} قاضٍ"
     },
-    "title": "يعملون الآن",
     "nobody": "لا أحد يعمل في هذه اللحظة.",
     "subagents_zero": "لا وكلاء فرعيين آخرين",
     "subagents_one": "وكيل فرعي آخر",

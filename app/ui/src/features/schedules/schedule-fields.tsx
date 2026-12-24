@@ -1,4 +1,4 @@
-import { type Cadence, WEEKDAYS } from "@contracts/schedules";
+import { WEEKDAYS } from "@contracts/schedules";
 import { seatOf } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Chip, Group, NumberInput, Select, Stack, Text, TextInput } from "@mantine/core";
@@ -10,6 +10,7 @@ import { usePlans } from "@shared/plans/use-plans";
 import { projectTabPath } from "@shared/project-tabs";
 import { withSaved } from "@shared/ui/choices";
 import { StateView } from "@shared/ui/StateView";
+import type { ChangeValues, ScheduleValues } from "./form-values";
 import { isTimed, MONTH_DAY_MAX, type ScheduleProblems, WHOLE_MAX } from "./problems";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -99,32 +100,24 @@ export const SeatFields = ({ plan, offer, onChange }: Readonly<{ plan: boolean; 
   );
 };
 
-/** When a schedule starts, as its form holds it. */
-interface When {
-  readonly every: number | string;
-  readonly time: string;
-  readonly weekdays: string[];
-  readonly monthday: number | string;
-  readonly date: string;
-}
-
 /** The last day every month has: a schedule on a later one runs on a shorter month's last day. */
 const EVERY_MONTH_DAY = 28;
 
 /** The fields that say when, for how often it repeats. */
-export const WhenFields = ({ cadence, when, problems, onChange }: Readonly<{ cadence: Cadence; when: When; problems: ScheduleProblems; onChange: { readonly [Key in keyof When]: (value: When[Key]) => void } }>) => {
+export const WhenFields = ({ values, problems, onChange }: Readonly<{ values: ScheduleValues; problems: ScheduleProblems; onChange: ChangeValues }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   const said = (problem: "every" | "time" | "weekdays" | "monthday" | "date" | "datePast" | undefined) => (problem === undefined ? undefined : t(`form.problems.${problem}`, { max: MONTH_DAY_MAX }));
+  const { cadence } = values;
   return (
     <>
       {isTimed(cadence) ? (
-        <TextInput type="time" label={t("form.time")} value={when.time} onChange={(event) => { onChange.time(event.currentTarget.value); }} error={said(problems.time)} />
+        <TextInput type="time" label={t("form.time")} value={values.time} onChange={(event) => { onChange({ time: event.currentTarget.value }); }} error={said(problems.time)} />
       ) : (
-        <NumberInput label={t("form.every")} suffix={` ${cadence === "minutes" ? t("form.everyMinutes") : t("form.everyHours")}`} min={1} max={WHOLE_MAX} allowDecimal={false} value={when.every} onChange={onChange.every} error={said(problems.every)} />
+        <NumberInput label={t("form.every")} suffix={` ${cadence === "minutes" ? t("form.everyMinutes") : t("form.everyHours")}`} min={1} max={WHOLE_MAX} allowDecimal={false} value={values.every} onChange={(every) => { onChange({ every }); }} error={said(problems.every)} />
       )}
       {cadence === "weekly" && (
         <Field label={t("form.weekdays")} error={said(problems.weekdays)}>
-          <Chip.Group multiple value={when.weekdays} onChange={onChange.weekdays}>
+          <Chip.Group multiple value={values.weekdays} onChange={(weekdays) => { onChange({ weekdays }); }}>
             <Group gap={4}>
               {WEEKDAYS.map((day) => (
                 <Chip key={day} value={day} size="xs">
@@ -136,9 +129,9 @@ export const WhenFields = ({ cadence, when, problems, onChange }: Readonly<{ cad
         </Field>
       )}
       {cadence === "monthly" && (
-        <NumberInput label={t("form.monthday")} description={Number(when.monthday) > EVERY_MONTH_DAY ? t("form.monthdayShort") : undefined} min={1} max={MONTH_DAY_MAX} allowDecimal={false} value={when.monthday} onChange={onChange.monthday} error={said(problems.monthday)} />
+        <NumberInput label={t("form.monthday")} description={Number(values.monthday) > EVERY_MONTH_DAY ? t("form.monthdayShort") : undefined} min={1} max={MONTH_DAY_MAX} allowDecimal={false} value={values.monthday} onChange={(monthday) => { onChange({ monthday }); }} error={said(problems.monthday)} />
       )}
-      {cadence === "once" && <TextInput type="date" label={t("form.date")} value={when.date} onChange={(event) => { onChange.date(event.currentTarget.value); }} error={said(problems.date)} />}
+      {cadence === "once" && <TextInput type="date" label={t("form.date")} value={values.date} onChange={(event) => { onChange({ date: event.currentTarget.value }); }} error={said(problems.date)} />}
     </>
   );
 };

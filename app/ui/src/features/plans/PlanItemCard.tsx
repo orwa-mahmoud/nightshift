@@ -11,7 +11,7 @@ import { useActionClick } from "@shared/catalog/use-action-click";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import { StateView } from "@shared/ui/StateView";
 import surfaces from "@shared/ui/surfaces.module.css";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ITEM_STATE_COLOURS } from "@shared/records/PlanView";
 import { Blocks } from "@shared/markdown/Blocks";
@@ -39,7 +39,7 @@ const BODY_FOLD = 150;
  * One item: what it says, who builds it, reviews it and takes over, and the repositories it works in
  * when the project has several. Who works it reads at a glance and is changed on demand.
  */
-export const PlanItemCard = ({ item, picked, suggestion }: Readonly<{ item: PlanItem; /** The part a click elsewhere asked to open, with a number that grows with each ask. */ picked: { readonly part: ItemPart | "roles" | "repositories"; readonly ask: number } | null; /** What an agent suggested for it; null for nothing. */ suggestion: WorkSuggestion | null }>) => {
+export const PlanItemCard = memo(function PlanItemCard({ item, picked, suggestion }: Readonly<{ item: PlanItem; /** The part a click elsewhere asked to open, with a number that grows with each ask. */ picked: { readonly part: ItemPart | "roles" | "repositories"; readonly ask: number } | null; /** What an agent suggested for it; null for nothing. */ suggestion: WorkSuggestion | null }>) {
   const { projectId, plan } = usePlanInHand();
   const planKey = plan.key;
   const count = plan.items.length;
@@ -119,4 +119,4 @@ export const PlanItemCard = ({ item, picked, suggestion }: Readonly<{ item: Plan
       </Stack>
     </Paper>
   );
-};
+});

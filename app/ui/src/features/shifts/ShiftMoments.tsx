@@ -4,10 +4,12 @@ import { parseInline, plainText } from "@shared/markdown/parse";
 import { classNames } from "@core/class-names";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Box, Group, Paper, Stack, Text, UnstyledButton } from "@mantine/core";
+import type { ProjectDecision } from "@shared/decisions/answer";
 import type { OpensDecision } from "@shared/decisions/DecisionCard";
 import { useFormat } from "@shared/format";
 import { StateView } from "@shared/ui/StateView";
 import surfaces from "@shared/ui/surfaces.module.css";
+import { memo, useDeferredValue, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkerName } from "./floor/FloorGlance";
 import { byDay, markOfMoment } from "./moments";
@@ -16,71 +18,94 @@ import moments from "./moments.module.css";
 import classes from "./shift.module.css";
 import { InlineText } from "@shared/markdown/InlineText";
 
-/** The shift's moments in order, as the floor replays them: under each day, a time, a marked kind and what it was about. A decision's moment opens the decision. */
-export const ShiftMoments = ({ shift, events, decisions, empty, onOpenDecision }: Readonly<{ shift: ShiftDetail; events: readonly TimelineEvent[]; decisions: ShiftDecisions; empty: string; onOpenDecision: OpensDecision }>) => {
+/** How many moments stand on the page's first paint; the rest of a longer shift follows them. */
+const FIRST_DRAWN = 100;
+
+interface MomentProps {
+  readonly event: TimelineEvent;
+  /** The number of the item it is about; undefined for one about the whole shift. */
+  readonly itemNumber: number | undefined;
+  /** The decision it is about, and what a press on it does. */
+  readonly decision: ProjectDecision | undefined;
+  readonly onOpen: OpensDecision | undefined;
+  /** Whether the records no longer hold the decision it names. */
+  readonly missing: boolean;
+}
+
+/** One moment. A running shift adds to its list all the time, and only the moments that changed are drawn again: a long one has thousands. */
+const Moment = memo(function Moment({ event, itemNumber, decision, onOpen, missing }: MomentProps) {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const workerName = useWorkerName();
+  const mark = markOfMoment(event);
+  const MarkIcon = mark.icon;
+  const about = [event.left === null ? null : t(`floor.left.${event.left}`), event.said, event.title].filter((part) => part !== null).join(" · ");
+  const words = about === "" ? (decision?.title ?? "") : about;
+  return (
+    <Box component="li" className={moments.moment} __vars={{ "--mark": `var(--mantine-color-${mark.colour}-6)`, "--mark-words": `var(--mantine-color-${mark.colour}-text)`, "--mark-soft": `var(--mantine-color-${mark.colour}-light)` }} data-kind={event.kind}>
+      <Text size="xs" c="dimmed" className={moments.time}>
+        {format.time(event.at)}
+      </Text>
+      <span className={moments.marker} aria-hidden>
+        <MarkIcon size={14} stroke={2} />
+      </span>
+      <div className={moments.body}>
+        <Group gap={8} wrap="nowrap">
+          <Text size="sm" fw={600} className={moments.kind}>
+            {t(`floor.kinds.${event.kind}`)}
+          </Text>
+          {event.role !== null && (
+            <Text size="sm" style={{ flex: "none" }} data-testid="moment-agent">
+              {workerName({ role: event.role, number: event.number })}
+            </Text>
+          )}
+          {itemNumber !== undefined && (
+            <Badge size="xs" variant="light" color="gray" style={{ flex: "none" }}>
+              {t("floor.item", { number: itemNumber })}
+            </Badge>
+          )}
+        </Group>
+        {words !== "" && decision === undefined && (
+          <Text size="sm" c="dimmed" lineClamp={2} dir="auto" title={plainText(parseInline(words))} className={classNames(surfaces.ownWords, moments.about)}>
+            <InlineText text={words} />
+          </Text>
+        )}
+        {decision !== undefined && (
+          <UnstyledButton className={moments.opens} title={plainText(parseInline(words))} onClick={() => { onOpen?.(decision); }}>
+            <Text component="span" size="sm" lineClamp={2} dir="auto" className={classNames(surfaces.ownWords, moments.about)}>
+              <InlineText text={words} />
+            </Text>
+          </UnstyledButton>
+        )}
+        {missing && (
+          <Text size="xs" c="dimmed" data-testid="moment-missing">{t("decisionMissing")}</Text>
+        )}
+      </div>
+    </Box>
+  );
+});
+
+/** The shift's moments in order, as the floor replays them: under each day, a time, a marked kind and what it was about. A decision's moment opens the decision. */
+export const ShiftMoments = ({ shift, events, decisions, empty, onOpenDecision }: Readonly<{ shift: ShiftDetail; events: readonly TimelineEvent[]; decisions: ShiftDecisions; empty: string; onOpenDecision: OpensDecision }>) => {
+  const format = useFormat();
+  const whole = useDeferredValue(true, false);
+  const days = useMemo(() => byDay(whole ? events : events.slice(0, FIRST_DRAWN)), [whole, events]);
+  const numbers = new Map(shift.items.map((item) => [item.id, item.number]));
+  const byId = new Map(decisions.decisions.map((decision) => [decision.id, decision]));
+  const missing = new Set(decisions.missing.map(({ id }) => id));
   if (events.length === 0) return <StateView state={{ kind: "empty", message: empty }} />;
-  const numberOf = (itemId: string | null) => shift.items.find((item) => item.id === itemId)?.number;
   return (
     <Paper className={classNames(classes.panel, surfaces.solid)}>
       <Stack gap="lg">
-        {byDay(events).map(({ day, events: ofDay }) => (
+        {days.map(({ day, events: ofDay }) => (
           <section key={day} className={moments.day}>
             <Text component="h3" className={moments.dayHeading}>
               {ofDay[0] === undefined ? day : format.day(ofDay[0].at)}
             </Text>
             <ol className={moments.list}>
               {ofDay.map((event) => {
-                const number = numberOf(event.itemId);
-                const mark = markOfMoment(event);
-                const MarkIcon = mark.icon;
-                const about = [event.left === null ? null : t(`floor.left.${event.left}`), event.said, event.title].filter((part) => part !== null).join(" · ");
-                const decision = decisions.decisions.find((candidate) => candidate.id === event.decisionId);
-                const words = about === "" ? (decision?.title ?? "") : about;
-                return (
-                  <Box component="li" key={event.id} className={moments.moment} __vars={{ "--mark": `var(--mantine-color-${mark.colour}-6)`, "--mark-words": `var(--mantine-color-${mark.colour}-text)`, "--mark-soft": `var(--mantine-color-${mark.colour}-light)` }} data-kind={event.kind}>
-                    <Text size="xs" c="dimmed" className={moments.time}>
-                      {format.time(event.at)}
-                    </Text>
-                    <span className={moments.marker} aria-hidden>
-                      <MarkIcon size={14} stroke={2} />
-                    </span>
-                    <div className={moments.body}>
-                      <Group gap={8} wrap="nowrap">
-                        <Text size="sm" fw={600} className={moments.kind}>
-                          {t(`floor.kinds.${event.kind}`)}
-                        </Text>
-                        {event.role !== null && (
-                          <Text size="sm" style={{ flex: "none" }} data-testid="moment-agent">
-                            {workerName({ role: event.role, number: event.number })}
-                          </Text>
-                        )}
-                        {number !== undefined && (
-                          <Badge size="xs" variant="light" color="gray" style={{ flex: "none" }}>
-                            {t("floor.item", { number })}
-                          </Badge>
-                        )}
-                      </Group>
-                      {words !== "" && decision === undefined && (
-                        <Text size="sm" c="dimmed" lineClamp={2} dir="auto" title={plainText(parseInline(words))} className={classNames(surfaces.ownWords, moments.about)}>
-                          <InlineText text={words} />
-                        </Text>
-                      )}
-                      {decision !== undefined && (
-                        <UnstyledButton className={moments.opens} title={plainText(parseInline(words))} onClick={() => { onOpenDecision(decision); }}>
-                          <Text component="span" size="sm" lineClamp={2} dir="auto" className={classNames(surfaces.ownWords, moments.about)}>
-                            <InlineText text={words} />
-                          </Text>
-                        </UnstyledButton>
-                      )}
-                      {decisions.missing.some(({ id }) => id === event.decisionId) && (
-                        <Text size="xs" c="dimmed" data-testid="moment-missing">{t("decisionMissing")}</Text>
-                      )}
-                    </div>
-                  </Box>
-                );
+                const decision = byId.get(event.decisionId ?? "");
+                return <Moment key={event.id} event={event} itemNumber={numbers.get(event.itemId ?? "")} decision={decision} onOpen={decision === undefined ? undefined : onOpenDecision} missing={missing.has(event.decisionId ?? "")} />;
               })}
             </ol>
           </section>

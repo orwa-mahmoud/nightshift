@@ -8,6 +8,7 @@ import { useProjectQuestions } from "@shared/decisions/use-open-decisions";
 import { projectShiftPath } from "@shared/project-tabs";
 import { PageAction, PageHeading } from "@shared/ui/PageActions";
 import { useProjectTrail } from "@shared/projects/project-trail";
+import { freshPage } from "@shared/ui/fresh-page";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useMemo, useRef, useState } from "react";
@@ -48,7 +49,7 @@ import { storyOf } from "./story";
 const NO_SEATS: readonly TimelineSeat[] = [];
 
 /** A shift on the 3D floor: replayed from its timeline at any moment, or followed live while it runs. */
-export const FloorPage = () => {
+const Floor = () => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const { projectId = "", shiftId = "" } = useParams();
   const trail = useProjectTrail(projectId);
@@ -184,3 +185,6 @@ export const FloorPage = () => {
     </QueryState>
   );
 };
+
+/** The floor of the shift the address names. The moment it shows and the moments it hears live belong to that shift. */
+export const FloorPage = freshPage(Floor);

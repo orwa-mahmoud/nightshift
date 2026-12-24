@@ -1,10 +1,10 @@
 import { HTTP_STATUS } from "@contracts/api";
 import { AGENT_ROLES, ITEM_BECOMES, PAUSE_REASONS, SHIFT_ERROR_CODES, SHIFT_PLACES, SHIFT_STATES, type ShiftDetail, type ShiftsResponse } from "@contracts/shifts";
-import { screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { stubFetch } from "../../../test/fetch-stub";
+import { holdRequests, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { emptyShift } from "../../../test/shift";
 import { ArchiveShift } from "./ArchiveShift";
@@ -69,6 +69,21 @@ describe("archiving a shift from its page", () => {
     expect(leaves).toHaveTextContent(/^Nothing is left open\. It moves to the Archive whole\.$/);
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Archive" }));
     await vi.waitFor(() => { expect(sent).toEqual(["/api/projects/p1/shifts/day/file"]); });
+  });
+
+  it("leaves a person who went to another page meanwhile where they are", async () => {
+    archiving(() => Response.json({ outcome: "filed", shiftId: "day~day" }));
+    const router = createMemoryRouter([{ path: "/", element: <ArchiveShift projectId="p1" shift={finished} work={NOBODY} /> }, { path: "*", element: <p>Another page</p> }]);
+    renderWithProviders(<RouterProvider router={router} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
+    const answer = holdRequests("POST");
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Archive" }));
+    await act(() => router.navigate("/elsewhere"));
+    await act(async () => {
+      answer();
+      await new Promise((resolve) => { setTimeout(resolve, 50); });
+    });
+    expect(router.state.location.pathname).toBe("/elsewhere");
   });
 
   it("says it cannot tell what is left open when the records could not be read", async () => {

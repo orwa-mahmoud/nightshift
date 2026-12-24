@@ -293,9 +293,11 @@ export class FloorScene {
   /**
    * Shows the floor at one moment: acted out from the moment before where `acted`, else as it stands.
    * In a room built again there is no moment before: everyone and every desk then moves from where it was.
+   * While nobody can see the page nothing is acted out: a night of moments would all wait for the person to come back.
    */
-  show(moment: Stage, acted: boolean): void {
-    const stood = acted && !this.reducedMotion ? this.#stood : null;
+  show(moment: Stage, moves: boolean): void {
+    const acted = moves && !this.reducedMotion && !document.hidden;
+    const stood = acted ? this.#stood : null;
     this.#stood = null;
     // A desk nobody has brought into the room or sits at yet comes with whoever sits down there.
     const stage = stood === null ? moment : { ...moment, desks: moment.desks.filter(({ id }) => stood.desks.has(id) || moment.actors.some((actor) => actor.seat?.deskId === id)) };
@@ -307,7 +309,7 @@ export class FloorScene {
     this.#room?.dim(stage.paused ? this.palette.paused : null);
     for (const actor of stage.actors) this.#name(actor);
     this.#picture.frame();
-    if (before === null || !acted || this.reducedMotion) {
+    if (before === null || !acted) {
       this.#settle(stage);
       return;
     }

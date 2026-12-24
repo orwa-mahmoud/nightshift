@@ -4,9 +4,6 @@
     "dir": "ltr",
     "script": "chinese"
   },
-  "app": {
-    "name": "Nightshift"
-  },
   "runRefused": "Nightshift 没有执行。{{why}}",
   "errors": {
     "unauthorized": "这个浏览器还没有登录应用。请用启动应用时终端显示的链接打开它。",

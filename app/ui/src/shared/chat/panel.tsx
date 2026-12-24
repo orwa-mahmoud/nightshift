@@ -22,7 +22,8 @@ export interface PanelContext {
   readonly close: () => void;
   readonly toggle: () => void;
   readonly toggleExpanded: () => void;
-  readonly show: (sessionId: string) => void;
+  /** The conversation a target began, or carried on in: the panel stays with it, open or closed, unless it holds another target since. */
+  readonly show: (key: string, sessionId: string) => void;
 }
 
 const Context = createContext<PanelContext | null>(null);
@@ -71,7 +72,7 @@ export const ChatPanelProvider = ({ children }: Readonly<{ children: ReactNode }
         setExpanded(false);
       },
       toggleExpanded: () => { setExpanded((current) => !current); },
-      show: (sessionId) => { setTarget((current) => ({ ...current, sessionId })); },
+      show: (key, sessionId) => { setTarget((current) => (current.key === key ? { ...current, sessionId } : current)); },
     }),
     [opened, expanded, target, open],
   );

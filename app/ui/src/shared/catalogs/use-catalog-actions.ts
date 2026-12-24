@@ -4,13 +4,18 @@ import { CATALOG_ACTIONS } from "@contracts/catalogs";
 import { enumOf, noneNamed, projectIdField, textArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { NEW_PLAN_ARGUMENT, planMeant } from "../plans/plan-argument";
 import { changeCatalog, refreshAfter } from "./api";
 import { type CatalogPlace, scopesFor } from "./scopes";
 
-/** Lets an agent browse and shape the catalogs of the open page through the app's actions, as the page does. `open` shows one of them, or one of its entries. */
-export const useCatalogActions = (place: CatalogPlace, catalogs: readonly Catalog[], open: (catalog: string, key: string | null) => void): void => {
+/** Lets an agent browse and shape the catalogs of the open page through the app's actions, as the page does. `open` shows one of them, or one of its entries, and says whether it did: words not saved keep what is open until the person lets them go. */
+export const useCatalogActions = (place: CatalogPlace, catalogs: readonly Catalog[], open: (catalog: string, key: string | null) => boolean): void => {
   const queryClient = useQueryClient();
+  const opens = useRef(open);
+  useEffect(() => {
+    opens.current = open;
+  });
   const names = catalogs.map((catalog) => catalog.name);
   const nameField = { type: "string", enum: enumOf(names), description: `The catalog: ${names.join(", ")}.` } as const;
   const scopes = scopesFor(place);
@@ -63,7 +68,7 @@ export const useCatalogActions = (place: CatalogPlace, catalogs: readonly Catalo
       run: (args) => {
         const key = textArgument(args.key);
         if (key !== "") holding(textArgument(args.catalog), key);
-        open(textArgument(args.catalog), key === "" ? null : key);
+        if (!opens.current(textArgument(args.catalog), key === "" ? null : key)) throw new Error("the entry open now holds words the person has not saved, and the page asks them before it closes; ask them, then call this again");
       },
     }),
     [...deps, catalogs],

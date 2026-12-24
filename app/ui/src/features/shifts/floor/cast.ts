@@ -78,21 +78,33 @@ const coordinatorStretches = (seats: readonly CastSeat[], known: Agent): readonl
   }));
 };
 
-/** The agent an agent was: the seat of its role on its item that began nearest to when it joined. */
-const helperAgent = (seats: readonly CastSeat[], event: TimelineEvent, at: number): Agent =>
-  seats
-    .filter((seat) => seat.role === (event.role ?? AGENT_ROLES.builder) && seat.number === event.number && seat.itemId === event.itemId)
-    .reduce<CastSeat | null>((best, seat) => (best === null || Math.abs(seat.from * SECOND_MS - at) < Math.abs(best.from * SECOND_MS - at) ? seat : best), null) ?? UNKNOWN;
+/** The seats of the agents, by who sat there, so a long shift is not searched whole for each agent that joined. */
+const seatsByWorker = (seats: readonly CastSeat[]): ReadonlyMap<string, readonly CastSeat[]> => {
+  const byWorker = new Map<string, CastSeat[]>();
+  for (const seat of seats) {
+    if (seat.role === null) continue;
+    const id = workerId(seat.role, seat.number, seat.itemId);
+    const known = byWorker.get(id);
+    if (known === undefined) byWorker.set(id, [seat]);
+    else known.push(seat);
+  }
+  return byWorker;
+};
+
+/** The agent an agent was: of its `own` seats, the one that began nearest to when it joined. */
+const helperAgent = (own: readonly CastSeat[] | undefined, at: number): Agent =>
+  (own ?? []).reduce<CastSeat | null>((best, seat) => (best === null || Math.abs(seat.from * SECOND_MS - at) < Math.abs(best.from * SECOND_MS - at) ? seat : best), null) ?? UNKNOWN;
 
 const helperStretches = (events: readonly TimelineEvent[], seats: readonly CastSeat[]): readonly Stretch[] => {
   const open = new Map<string, Omit<Stretch, "to">>();
   const closed: Stretch[] = [];
+  const byWorker = seatsByWorker(seats);
   for (const event of events) {
     if (event.itemId === null) continue;
     const id = workerId(event.role ?? AGENT_ROLES.builder, event.number, event.itemId);
     const at = Date.parse(event.at);
     const begun = open.get(id);
-    if (event.kind === TIMELINE_KINDS.agentJoined && begun === undefined) open.set(id, { workerId: id, agent: helperAgent(seats, event, at), from: at });
+    if (event.kind === TIMELINE_KINDS.agentJoined && begun === undefined) open.set(id, { workerId: id, agent: helperAgent(byWorker.get(id), at), from: at });
     if (event.kind === TIMELINE_KINDS.agentEnded && begun !== undefined) {
       closed.push({ ...begun, to: at });
       open.delete(id);

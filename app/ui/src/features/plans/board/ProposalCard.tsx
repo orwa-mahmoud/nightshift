@@ -104,7 +104,7 @@ const ReviseForm = ({ proposal, draft, onDraft, change, onDone }: Readonly<{
   return (
     <form onSubmit={(event) => { event.preventDefault(); if (!unchanged) save(); }}>
       <Stack gap="xs">
-        <Textarea label={t("board.revise.label")} aria-label={t("board.revise.labelOf", { title: titleText(proposal.title) })} value={text} onChange={(event) => { onDraft(event.currentTarget.value); }} autosize minRows={3} dir="auto" />
+        <Textarea label={t("board.revise.label")} aria-label={t("board.revise.labelOf", { title: titleText(proposal.title) })} value={text} onChange={(event) => { onDraft(event.currentTarget.value); }} readOnly={call.pending} autosize minRows={3} dir="auto" />
         <Group gap="xs">
           <Button type="submit" size="xs" disabled={unchanged} loading={call.pending}>
             {t("board.revise.save")}

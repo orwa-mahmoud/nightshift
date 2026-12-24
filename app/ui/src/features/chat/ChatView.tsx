@@ -23,7 +23,7 @@ import { QueueLine } from "./QueueLine";
 import { useQueueActions } from "./use-queue-actions";
 import { SessionCharacter } from "./SessionCharacter";
 import { type ThreadActions } from "./Thread";
-import { threadOf } from "./chat-thread";
+import { useThread } from "./use-thread";
 import { useLiveSession } from "./use-live-session";
 import { withKeys } from "@shared/ui/keys";
 import { useAutoRead } from "./voice/ReadAloud";
@@ -124,7 +124,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const { detail, events, partial, thinking } = useLiveSession(sessionId);
   const settings = useSettings();
   const showTools = settings.data?.settings.showToolCalls ?? DEFAULT_SHOW_TOOL_CALLS;
-  const thread = useMemo(() => threadOf(events, partial, thinking), [events, partial, thinking]);
+  const thread = useThread(events, partial, thinking);
   /** What is still arriving. */
   const streaming = partial + thinking;
   const [picked, setPicked] = useState<Chosen | null>(null);

@@ -4,9 +4,6 @@
     "dir": "rtl",
     "script": "arabic"
   },
-  "app": {
-    "name": "Nightshift"
-  },
   "runRefused": "لم ينفّذ Nightshift ذلك. {{why}}",
   "errors": {
     "unauthorized": "لم تسجّل الدخول إلى التطبيق من هذا المتصفح. افتحه بالرابط الذي ظهر في الطرفية عند تشغيله.",

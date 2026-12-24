@@ -10,7 +10,7 @@ import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import { withKeys } from "@shared/ui/keys";
 import { writeOn } from "@shared/ui/write-on";
 import { IconArrowBackUp, IconPencil, IconQuote } from "@tabler/icons-react";
-import { type ReactNode, type Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, type Ref, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AttachmentChip } from "./attachments";
 import classes from "./chat.module.css";
@@ -104,12 +104,14 @@ const act = (label: string, icon: ReactNode, onClick: () => void, testId: string
 
 interface MessageProps {
   readonly actions: ThreadActions;
-  readonly selected: Selected | null;
-  readonly highlighted: number | null;
+  /** The words selected in this message; null while none are. */
+  readonly selected: string | null;
+  readonly highlighted: boolean;
   readonly onQuoted: () => void;
 }
 
-const Agent = ({ block, host, links, showTools, readKey, actions, selected, highlighted, onQuoted }: Readonly<{ block: AgentBlock; host: string; links: BlockContext; showTools: boolean; readKey: string | undefined } & MessageProps>) => {
+/** One stretch of the agent's work. Only a message that changed is drawn again, as another one grows letter by letter. */
+const Agent = memo(function Agent({ block, host, links, showTools, readKey, actions, selected, highlighted, onQuoted }: Readonly<{ block: AgentBlock; host: string; links: BlockContext; showTools: boolean; readKey: string | undefined } & MessageProps>) {
   const { t } = useTranslation(NAMESPACES.chat);
   const name = useAgentTitle()(host);
   const { seq } = block;
@@ -118,9 +120,8 @@ const Agent = ({ block, host, links, showTools, readKey, actions, selected, high
   const written = useMemo(() => parseBlocks(block.text), [block.text]);
   const tools = showTools ? block.tools : [];
   if (block.text === "" && block.thinking.length === 0 && tools.length === 0) return null;
-  const quotes = seq !== null && selected?.seq === seq;
   return (
-    <div className={classes.agent} data-testid="chat-agent" data-live={block.live} {...(seq === null ? {} : { "data-seq": seq })} data-highlighted={seq !== null && highlighted === seq} {...(seq !== null && highlighted === seq ? { style: MARKED } : {})}>
+    <div className={classes.agent} data-testid="chat-agent" data-live={block.live} {...(seq === null ? {} : { "data-seq": seq })} data-highlighted={highlighted} {...(highlighted ? { style: MARKED } : {})}>
       <Stack gap={6}>
         <VisuallyHidden>{name}</VisuallyHidden>
         <Thinking thoughts={block.thinking} live={block.live && block.text === ""} />
@@ -131,16 +132,16 @@ const Agent = ({ block, host, links, showTools, readKey, actions, selected, high
         )}
         <ToolCalls tools={tools} />
         {said && (
-          <MessageActions at={block.at} shown={quotes}>
+          <MessageActions at={block.at} shown={selected !== null}>
             {readKey !== undefined && <ReadAloudButton readKey={readKey} text={block.text} />}
             {actions.onReply !== undefined && act(t("thread.reply"), <IconArrowBackUp size={ICON} />, () => actions.onReply?.({ seq, excerpt: excerptOf(block.text) }), "chat-reply")}
-            {actions.onQuote !== undefined && quotes && act(t("thread.quote"), <IconQuote size={ICON} />, () => { actions.onQuote?.(selected.text); onQuoted(); }, "chat-quote")}
+            {actions.onQuote !== undefined && selected !== null && act(t("thread.quote"), <IconQuote size={ICON} />, () => { actions.onQuote?.(selected); onQuoted(); }, "chat-quote")}
           </MessageActions>
         )}
       </Stack>
     </div>
   );
-};
+});
 
 /** What one of the person's messages carried: an image the agent saw, or a file or record it was given by path. */
 const Carried = ({ item, sessionId }: Readonly<{ item: Extract<ThreadItem, { kind: "person" }>; sessionId: string | null }>) => {
@@ -156,10 +157,9 @@ const Carried = ({ item, sessionId }: Readonly<{ item: Extract<ThreadItem, { kin
 };
 
 /** One of the person's messages: what it answers, what it quotes, their words, what it carried, and what can be done with it. */
-const Person = ({ item, sessionId, actions, selected, highlighted, onQuoted, onJump }: Readonly<{ item: Extract<ThreadItem, { kind: "person" }>; sessionId: string | null; onJump: (seq: number) => void } & MessageProps>) => {
+const Person = memo(function Person({ item, sessionId, actions, selected, highlighted, onQuoted, onJump }: Readonly<{ item: Extract<ThreadItem, { kind: "person" }>; sessionId: string | null; onJump: (seq: number) => void } & MessageProps>) {
   const { t } = useTranslation(NAMESPACES.chat);
   const parts = parseMessage(item.text);
-  const quotes = selected?.seq === item.seq;
   const [draft, setDraft] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   // Edit gives way to the form while it is open, so a cancelled or sent edit hands the focus to the Edit that comes back.
@@ -173,9 +173,9 @@ const Person = ({ item, sessionId, actions, selected, highlighted, onQuoted, onJ
       .finally(() => { setSending(false); });
   };
   return (
-    <div className={classes.person} data-editing={draft !== null} data-testid="chat-person" data-seq={item.seq} data-highlighted={highlighted === item.seq}>
+    <div className={classes.person} data-editing={draft !== null} data-testid="chat-person" data-seq={item.seq} data-highlighted={highlighted}>
       <VisuallyHidden>{t("you")}</VisuallyHidden>
-      <Stack gap={6} className={classes.bubble} {...(highlighted === item.seq ? { style: MARKED } : {})}>
+      <Stack gap={6} className={classes.bubble} {...(highlighted ? { style: MARKED } : {})}>
         {parts.reply !== null && (
           <Anchor component="button" type="button" size="xs" ta="start" onClick={() => { if (parts.reply !== null) onJump(parts.reply.seq); }} data-testid="chat-reply-link" style={{ overflowWrap: "anywhere" }}>
             {t("thread.inReplyTo", { excerpt: parts.reply.excerpt })}
@@ -211,15 +211,17 @@ const Person = ({ item, sessionId, actions, selected, highlighted, onQuoted, onJ
         <Carried item={item} sessionId={sessionId} />
       </Stack>
       {draft === null && (
-        <MessageActions at={item.at} shown={quotes}>
+        <MessageActions at={item.at} shown={selected !== null}>
           {actions.onReply !== undefined && act(t("thread.reply"), <IconArrowBackUp size={ICON} />, () => actions.onReply?.({ seq: item.seq, excerpt: excerptOf(parts.body) }), "chat-reply")}
           {actions.onEdit !== undefined && act(t("thread.edit"), <IconPencil size={ICON} />, () => { setDraft(parts.body); }, "chat-edit-open", editButton)}
-          {actions.onQuote !== undefined && quotes && act(t("thread.quote"), <IconQuote size={ICON} />, () => { actions.onQuote?.(selected.text); onQuoted(); }, "chat-quote")}
+          {actions.onQuote !== undefined && selected !== null && act(t("thread.quote"), <IconQuote size={ICON} />, () => { actions.onQuote?.(selected); onQuoted(); }, "chat-quote")}
         </MessageActions>
       )}
     </div>
   );
-};
+});
+
+const Note = memo(ThreadNote);
 
 interface Props extends ThreadActions {
   readonly items: readonly ThreadItem[];
@@ -240,16 +242,35 @@ interface Props extends ThreadActions {
 /** Without a window to move, a reply links only to the web. */
 const WEB_LINKS: BlockContext = {};
 
+/** How many of the last messages are drawn first: more than a screen holds, whichever its size. */
+const FIRST_DRAWN = 40;
+
+type Offered = { readonly [Part in "onQuote" | "onReply" | "onEdit"]: ThreadActions[Part] | undefined };
+
+/** What can be done with a message, the same from one drawing to the next for as long as the same things are offered. */
+const useSteadyActions = (offered: Offered): ThreadActions => {
+  const latest = useRef(offered);
+  latest.current = offered;
+  const [quotes, replies, edits] = [offered.onQuote !== undefined, offered.onReply !== undefined, offered.onEdit !== undefined];
+  return useMemo(
+    () => ({
+      ...(quotes ? { onQuote: (text: string) => { latest.current.onQuote?.(text); } } : {}),
+      ...(replies ? { onReply: (target: ReplyTarget) => { latest.current.onReply?.(target); } } : {}),
+      ...(edits ? { onEdit: async (seq: number, text: string) => (await latest.current.onEdit?.(seq, text)) === true } : {}),
+    }),
+    [quotes, replies, edits],
+  );
+};
+
 /** A conversation as it happened: the person's messages, the agent's work, and what changed along the way. */
 export const Thread = ({ items, sessionId = null, host, connection = null, showTools, links = WEB_LINKS, readKeyOf, onQuote, onReply, onEdit, onOpenSession }: Readonly<Props>) => {
   const root = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<Selected | null>(null);
   const [highlighted, setHighlighted] = useState<number | null>(null);
-  const actions: ThreadActions = {
-    ...(onQuote === undefined ? {} : { onQuote }),
-    ...(onReply === undefined ? {} : { onReply }),
-    ...(onEdit === undefined ? {} : { onEdit }),
-  };
+  const actions = useSteadyActions({ onQuote, onReply, onEdit });
+  // The end is where a conversation opens, so it is drawn first, and everything before it without holding up the page.
+  const whole = useDeferredValue(true, false);
+  const drawn = whole ? items : items.slice(-FIRST_DRAWN);
   const readSelection = useCallback(() => { setSelected(selectedIn(root.current)); }, []);
 
   // A selection ends with the mouse or the keyboard anywhere in the thread; neither makes the thread a control.
@@ -271,20 +292,21 @@ export const Thread = ({ items, sessionId = null, host, connection = null, showT
   }, [highlighted]);
 
   /** Bring the message a reply answers into view and mark it for a moment. */
-  const jump = (seq: number): void => {
+  const jump = useCallback((seq: number): void => {
     const target = root.current?.querySelector<HTMLElement>(`[data-seq="${String(seq)}"]`);
     if (target === null || target === undefined) return;
     target.scrollIntoView({ block: "center", behavior: "smooth" });
     setHighlighted(seq);
-  };
-  const shared = { actions, selected, highlighted, onQuoted: () => { setSelected(null); } };
+  }, []);
+  const onQuoted = useCallback(() => { setSelected(null); }, []);
+  const shared = (seq: number | null): MessageProps => ({ actions, selected: selected !== null && selected.seq === seq ? selected.text : null, highlighted: highlighted !== null && highlighted === seq, onQuoted });
 
   return (
     <div ref={root} style={{ display: "contents" }} data-testid="chat-thread">
-      {items.map((item) => {
-        if (item.kind === "person") return <Person key={item.key} item={item} sessionId={sessionId} onJump={jump} {...shared} />;
-        if (item.kind === "agent") return <Agent key={item.key} block={item} host={host} links={links} showTools={showTools} readKey={readKeyOf?.(item.key)} {...shared} />;
-        return <ThreadNote key={item.key} item={item} host={host} connection={connection} links={links} onOpenSession={onOpenSession} />;
+      {drawn.map((item) => {
+        if (item.kind === "person") return <Person key={item.key} item={item} sessionId={sessionId} onJump={jump} {...shared(item.seq)} />;
+        if (item.kind === "agent") return <Agent key={item.key} block={item} host={host} links={links} showTools={showTools} readKey={readKeyOf?.(item.key)} {...shared(item.seq)} />;
+        return <Note key={item.key} item={item} host={host} connection={connection} links={links} onOpenSession={onOpenSession} />;
       })}
     </div>
   );

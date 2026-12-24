@@ -13,7 +13,7 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
-import { type StubRequest, stubFetch } from "../../../test/fetch-stub";
+import { holdRequests, type StubRequest, stubFetch } from "../../../test/fetch-stub";
 import { DecisionActions } from "./DecisionActions";
 import { DecisionsList } from "./DecisionsList";
 import { DecisionsPage } from "./DecisionsPage";
@@ -533,11 +533,38 @@ describe("the decisions list", () => {
     expect(receipt).toMatchObject({ status: RECEIPT_STATUSES.executed, result: { state: DECISION_STATES.approved, answer: "keep it" } });
   });
 
+  it("reads out a decision as its record stands once its text changed while the list was open", async () => {
+    let listed = DECISION;
+    stubFetch((request) => serve([listed])(request));
+    const catalog = new ActionCatalog();
+    open("/decisions?state=all", <><Reread /><DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} /></>, catalog);
+    await screen.findByText(DECISION.title);
+    listed = { ...DECISION, title: "Which lamp stays on?", text: "The hall has two." };
+    await userEvent.click(screen.getByRole("button", { name: "Read again" }));
+    await screen.findByText(listed.title);
+    const receipt = await act(() => catalog.execute(clickCall("decision.open", { decisionId: DECISION.id })));
+    expect(receipt).toMatchObject({ status: RECEIPT_STATUSES.executed, result: { title: listed.title, text: listed.text } });
+  });
+
   it("says that the filters leave nothing, and clears them with one press", async () => {
     open("/decisions?q=nothing-like-it", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     expect(await screen.findByText("No decision matches what you chose.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Clear the filters" }));
     await waitFor(() => { expect(titles()).toHaveLength(2); });
+  });
+
+  it("takes no words into an answer while it is on its way", async () => {
+    stubFetch(serve([DECISION, SECOND]));
+    open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    await userEvent.click(await screen.findByText(DECISION.title));
+    const dialog = await decisionDialog(DECISION.title);
+    const note = within(dialog).getByLabelText("Note (optional)");
+    await userEvent.type(note, "Keep it.");
+    const release = holdRequests("POST");
+    await userEvent.click(within(within(dialog).getByTestId("decision-answer")).getAllByRole("button").at(-1) ?? dialog);
+    await userEvent.type(note, " For a week.");
+    expect(note).toHaveValue("Keep it.");
+    release();
   });
 
   it("opens another decision with a fresh answer form, and keeps the words typed for the first", async () => {
