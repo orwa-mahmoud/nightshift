@@ -215,6 +215,10 @@
     "show": "显示工具调用",
     "used_other": "使用了 {{count}} 次工具",
     "failedCount": "失败 {{count}} 次",
+    "own": {
+      "command": "命令",
+      "fileChange": "文件更改"
+    },
     "unnamed": "已连接的工具"
   },
   "shift": {

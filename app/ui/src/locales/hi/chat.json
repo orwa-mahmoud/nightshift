@@ -217,6 +217,10 @@
     "used_one": "{{count}} टूल इस्तेमाल किया",
     "used_other": "{{count}} टूल इस्तेमाल किए",
     "failedCount": "{{count}} असफल",
+    "own": {
+      "command": "कमांड",
+      "fileChange": "फ़ाइल में बदलाव"
+    },
     "unnamed": "जुड़ा हुआ टूल"
   },
   "shift": {
