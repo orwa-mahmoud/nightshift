@@ -100,7 +100,14 @@ impl Main<'_> {
         if open == 0 && stopped > 0 {
             v.warn("punch-list every item left is stopped at its budget - to go on with one, raise its Budget line and change its box back to `- [ ]`");
         } else if open == 0 {
-            if orders > 0 || drafts > 0 || plans > 0 {
+            let unread = nightshift_domain::punch::boxes_without_heading(
+                text.as_deref().unwrap_or_default(),
+            );
+            if unread > 0 {
+                v.warn(&format!(
+                    "punch-list {unread} open under no `## Items` heading, so none is read as an item - write that heading above the first"
+                ));
+            } else if orders > 0 || drafts > 0 || plans > 0 {
                 v.warn("punch-list empty - offer the staged orders, drafts and plans, and cut the owner's choice");
             } else {
                 v.warn("punch-list empty and nothing is staged - Setup, Hunt, or a hand-written item is the next step");

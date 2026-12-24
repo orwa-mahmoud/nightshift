@@ -807,7 +807,8 @@ pub fn items_any(text: &str) -> Vec<(bool, String)> {
 
 /// Whether `line` is a box with nothing after it, not even an id: what an editor leaves below a list
 /// when its last line was ended.
-fn is_blank_box(line: &str) -> bool {
+#[must_use]
+pub fn is_blank_box(line: &str) -> bool {
     line.trim_start()
         .strip_prefix('-')
         .and_then(|rest| rest.trim_start().strip_prefix('['))
@@ -998,6 +999,16 @@ pub fn unread_items(text: &str) -> Vec<&str> {
         .collect()
 }
 
+/// The open boxes of a list whose `## Items` heading is missing or written another way, so that none
+/// of them is an item.
+#[must_use]
+pub fn boxes_without_heading(text: &str) -> usize {
+    if text.lines().any(opens_items) {
+        return 0;
+    }
+    open_boxes_anywhere(text)
+}
+
 /// Every open box in a file with no `## Items` heading: a work order.
 #[must_use]
 pub fn open_boxes_anywhere(text: &str) -> usize {
@@ -1045,6 +1056,15 @@ mod tests {
         let item = Some("- [ ] **2. B.**\n  - Do it.".to_owned());
         assert_eq!(item_text(list, None), item);
         assert_eq!(item_text(list, Some("2")), item);
+    }
+
+    #[test]
+    fn boxes_under_a_heading_written_another_way_are_told() {
+        assert_eq!(
+            boxes_without_heading("# P\n\n## items:\n\n- [ ] A\n- [ ] B\n"),
+            2
+        );
+        assert_eq!(boxes_without_heading("# P\n\n## Items\n\n- [ ] A\n"), 0);
     }
 
     #[test]

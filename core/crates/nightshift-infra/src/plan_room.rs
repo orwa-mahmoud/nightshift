@@ -6,7 +6,7 @@ use std::fs;
 use std::io;
 
 use nightshift_domain::inbox;
-use nightshift_domain::punch::{item_lines, items_section, shift_name};
+use nightshift_domain::punch::{is_blank_box, item_lines, items_section, shift_name};
 
 use crate::shift_page::{parking_entries, REVIEW_DISPOSITIONS};
 use crate::site::Site;
@@ -197,7 +197,7 @@ fn threads_in(dir: &std::path::Path) -> Vec<String> {
 #[must_use]
 pub fn open_count(text: &str) -> usize {
     items_section(text)
-        .filter(|line| line.starts_with("- [ ]"))
+        .filter(|line| line.starts_with("- [ ]") && !is_blank_box(line))
         .count()
 }
 
