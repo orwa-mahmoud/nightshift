@@ -227,6 +227,26 @@ fn the_app_tells_a_refusal_whole() {
     }
 }
 
+/// The answer box and a shell both take an answer on several lines; its words stay apart.
+#[test]
+fn an_answer_on_several_lines_keeps_its_words() {
+    let f = Fixture::new("decide-lines");
+    site(&f);
+    let words = "Not this week.\nThe export comes first.\n";
+    let answer = ["qq11", "answer", "--by", "Ana", "--note", words];
+    let (out, err, code) = native(&f, "decide", &answer);
+    assert_eq!(code, 0, "{out}{err}");
+    let text = std::fs::read_to_string(
+        f.project
+            .join(".nightshift/shifts/night/inbox/decisions/which-db-qq11.md"),
+    )
+    .expect("the decision reads");
+    assert!(
+        text.ends_with("\nNot this week. The export comes first.\n"),
+        "{text}"
+    );
+}
+
 /// A decision filed with its shift is answered as any other. One that its list still holds as an
 /// entry says how to give it a file, and keeps its id when it gets one.
 #[test]

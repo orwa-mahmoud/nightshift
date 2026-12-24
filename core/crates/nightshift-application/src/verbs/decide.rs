@@ -45,7 +45,7 @@ const ANSWERED: u8 = 3;
 const WAIT_SECONDS: u64 = 540;
 const WAIT_STEP: std::time::Duration = std::time::Duration::from_secs(2);
 
-fn one_line(s: &str) -> String {
+fn without_breaks(s: &str) -> String {
     s.replace(['\r', '\n'], "")
 }
 
@@ -82,8 +82,8 @@ fn parse(args: &[String]) -> Result<Call, u8> {
                     "--project" => c.project = value.into(),
                     "--by" => value.clone_into(&mut c.by),
                     "--note" => value.clone_into(&mut c.note),
-                    "--priority" => c.priority = Some(one_line(value)),
-                    "--tags" => c.tags = Some(one_line(value)),
+                    "--priority" => c.priority = Some(without_breaks(value)),
+                    "--tags" => c.tags = Some(without_breaks(value)),
                     "--submission" => value.clone_into(&mut c.submission),
                     "--seconds" => match value.parse() {
                         Ok(seconds) => c.seconds = seconds,
@@ -105,15 +105,10 @@ fn parse(args: &[String]) -> Result<Call, u8> {
         }
         i += 1;
     }
-    for field in [
-        &mut c.id,
-        &mut c.answer,
-        &mut c.note,
-        &mut c.plan,
-        &mut c.submission,
-    ] {
-        *field = one_line(field);
+    for field in [&mut c.id, &mut c.answer, &mut c.plan, &mut c.submission] {
+        *field = without_breaks(field);
     }
+    c.note = nightshift_domain::line_ends::one_line(&c.note);
     Ok(c)
 }
 

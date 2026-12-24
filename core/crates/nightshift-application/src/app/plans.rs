@@ -891,7 +891,11 @@ pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansE
         .map(line)
         .transpose()?
         .map(|b| b.trim().to_owned());
-    let note = f.get("note").map(line).transpose()?;
+    // The person may write it on several lines; the verb keeps them as one.
+    let note = f
+        .get("note")
+        .map(|n| n.as_str().map(str::to_owned).ok_or(PlansError::Invalid))
+        .transpose()?;
     let plan_name = f
         .get("plan")
         .map(line)
