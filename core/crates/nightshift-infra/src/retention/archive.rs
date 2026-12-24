@@ -27,9 +27,27 @@ pub struct Exported {
     pub skipped: Vec<Left>,
 }
 
+/// The name macOS gives the file that carries another file's attributes in an archive.
+const ATTRIBUTES_PREFIX: &str = "._";
+
+/// The `tar` that packs: on Windows the system's own, as the one Git for Windows brings reads the
+/// drive of `C:\` as the name of another computer.
+fn tar_program() -> PathBuf {
+    #[cfg(windows)]
+    if let Some(own) = std::env::var_os("SystemRoot")
+        .map(|root| Path::new(&root).join("System32").join("tar.exe"))
+        .filter(|own| own.is_file())
+    {
+        return own;
+    }
+    PathBuf::from("tar")
+}
+
 fn tar(args: &[&std::ffi::OsStr]) -> Result<(), String> {
-    let out = Command::new("tar")
+    let out = Command::new(tar_program())
         .args(args)
+        // On macOS, an archive with only the files: another system reads attributes as files.
+        .env("COPYFILE_DISABLE", "1")
         .stdin(Stdio::null())
         .output()
         .map_err(|e| format!("tar could not start: {e}"))?;
@@ -57,7 +75,8 @@ fn plain_files(dir: &Path) -> Result<Vec<String>, String> {
 }
 
 /// Check an extracted export at `dir` against its own manifest: every file listed, each digest
-/// the same, nothing else there. Answers the manifest's `(digest, path)` pairs.
+/// the same, nothing else there but attributes macOS adds to an archive by itself. Answers the
+/// manifest's `(digest, path)` pairs.
 fn check_extracted(dir: &Path) -> Result<Vec<(String, String)>, String> {
     let text = fs::read_to_string(dir.join(MANIFEST_FILE))
         .map_err(|e| format!("it holds no readable {MANIFEST_FILE}: {e}"))?;
@@ -76,7 +95,12 @@ fn check_extracted(dir: &Path) -> Result<Vec<(String, String)>, String> {
             return Err(format!("{rel} does not match its digest"));
         }
     }
-    if let Some(extra) = present.first() {
+    let is_attributes = |rel: &str| {
+        rel.rsplit('/')
+            .next()
+            .is_some_and(|name| name.starts_with(ATTRIBUTES_PREFIX))
+    };
+    if let Some(extra) = present.iter().find(|rel| !is_attributes(rel)) {
         return Err(format!("{extra} is in it and not in its manifest"));
     }
     Ok(listed)
@@ -417,4 +441,23 @@ fn restore_file(
     }
     done.restored.push(rel.to_owned());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_export_made_on_macos_matches_its_manifest_on_another_system() {
+        let scratch = crate::scratch::Scratch::new(&std::env::temp_dir()).expect("a folder");
+        let dir = scratch.path();
+        fs::create_dir_all(dir.join("archive")).expect("the folder of the record");
+        fs::write(dir.join("archive/a.md"), "a\n").expect("the record");
+        fs::write(dir.join("archive/._a.md"), "attributes").expect("its attributes");
+        let entries = [(rules::sha256_hex(b"a\n"), "archive/a.md".to_owned())];
+        fs::write(dir.join(MANIFEST_FILE), rules::manifest(&entries)).expect("the manifest");
+        assert_eq!(check_extracted(dir), Ok(entries.to_vec()));
+        fs::write(dir.join("archive/b.md"), "b\n").expect("a file nobody listed");
+        assert!(check_extracted(dir).is_err());
+    }
 }
