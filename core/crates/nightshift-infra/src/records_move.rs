@@ -30,7 +30,7 @@ use crate::{git, scaffold, write};
 mod refusal;
 mod repair;
 
-pub use refusal::{in_use_besides, shifts_at_work};
+pub use refusal::{in_use_besides, shifts_at_work, stop_first};
 pub(crate) use repair::{checkouts, Checkout};
 
 /// A way to change where the records are.
