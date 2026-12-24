@@ -5,7 +5,7 @@ import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Anchor, Badge, Button, Checkbox, Group, Skeleton, Stack, Text } from "@mantine/core";
 import { SESSION_PURPOSES } from "@contracts/chat";
-import { pluginHost, useAgents } from "@shared/agents/use-agents";
+import { pluginHost, readAgents, useAgents } from "@shared/agents/use-agents";
 import { useChatPanel } from "@shared/chat/panel";
 import { sendMessage, startSession } from "@shared/chat/api";
 import { useAction } from "@shared/catalog/context";
@@ -329,11 +329,12 @@ const ProjectsList = () => {
 
   /** A setup session for a project not set up yet, on an agent that has the plugin, opened in the panel. */
   const setUp = async (project: Pick<ProjectSummary, "id" | "name">) => {
-    if (setupHost === null) {
+    const host = setupHost ?? pluginHost(await readAgents(queryClient));
+    if (host === null) {
       setNotice({ kind: "needsPlugin", name: project.name });
       return { started: false, reason: "no agent has the Nightshift plugin; install it from the agents screen" };
     }
-    const session = await startSession({ host: setupHost, purpose: SESSION_PURPOSES.setup, projectId: project.id });
+    const session = await startSession({ host, purpose: SESSION_PURPOSES.setup, projectId: project.id });
     await sendMessage(session.id, t("add.setUp", { name: project.name }));
     panel.open({ sessionId: session.id });
     setNotice({ kind: "settingUp", name: project.name });

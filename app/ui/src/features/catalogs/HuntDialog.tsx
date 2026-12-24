@@ -13,7 +13,7 @@ import { ProjectSelect, useChosenProject } from "./ProjectSelect";
 export const HuntDialog = ({ place, entry, onClose, onStarted }: Readonly<{ place: CatalogPlace; entry: CatalogEntry; onClose: () => void; onStarted: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
   const chosen = useChosenProject(place);
-  const { start, failure, looking } = useProjectSession(chosen.projectId ?? "", SESSION_PURPOSES.plan, t("hunt.needsAgent"));
+  const { start, failure } = useProjectSession(chosen.projectId ?? "", SESSION_PURPOSES.plan, t("hunt.needsAgent"));
   return (
     <Dialog opened onClose={onClose} title={t("hunt.title", { title: entry.title })} centered data-testid="hunt-dialog">
       <Stack gap="sm">
@@ -23,7 +23,7 @@ export const HuntDialog = ({ place, entry, onClose, onStarted }: Readonly<{ plac
           <Button variant="default" onClick={onClose} disabled={start.isPending}>
             {t("dialog.cancel")}
           </Button>
-          <Button disabled={chosen.projectId === null} loading={start.isPending || looking} onClick={() => { start.mutate(t("hunt.message", { key: entry.key }), { onSuccess: onStarted }); }}>
+          <Button disabled={chosen.projectId === null} loading={start.isPending} onClick={() => { start.mutate(t("hunt.message", { key: entry.key }), { onSuccess: onStarted }); }}>
             {t("hunt.go")}
           </Button>
         </Group>

@@ -4,7 +4,7 @@ import type { ModelRole } from "@contracts/settings";
 import { modelConnectionKey } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { SECOND_MS } from "@core/time";
-import { type UseQueryResult, useQueries, useQuery } from "@tanstack/react-query";
+import { type QueryClient, queryOptions, type UseQueryResult, useQueries, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { getJson } from "../api/client";
 import { useModelPreferences } from "../settings/use-settings";
@@ -29,9 +29,22 @@ interface AgentReading {
   readonly fresh?: boolean;
 }
 
-const reading = ({ fresh = false }: AgentReading) => (fresh ? { staleTime: AGENT_ANSWER_MS, refetchOnMount: "always" as const } : { staleTime: AGENT_ANSWER_MS });
+const overviewQuery = queryOptions({ queryKey: QUERY_KEYS.agents, queryFn: ({ signal }) => getJson<AgentsOverview>(AGENT_PATHS.agents, signal), staleTime: AGENT_ANSWER_MS });
+const agentQuery = (host: string) => queryOptions({ queryKey: QUERY_KEYS.agent(host), queryFn: ({ signal }) => getJson<AgentInfo>(AGENT_PATHS.agent(host), signal), staleTime: AGENT_ANSWER_MS });
 
-export const useAgentsOverview = (how: AgentReading = {}) => useQuery({ queryKey: QUERY_KEYS.agents, queryFn: ({ signal }) => getJson<AgentsOverview>(AGENT_PATHS.agents, signal), ...reading(how) });
+/**
+ * The agents once every one was asked, for a choice that would be wrong while some still answer. One
+ * whose answer cannot be read is left out: it can be given nothing now.
+ */
+export const readAgents = async (client: QueryClient): Promise<readonly AgentInfo[]> => {
+  const { hosts } = await client.query(overviewQuery);
+  const answers = await Promise.allSettled(hosts.map((host) => client.query(agentQuery(host))));
+  return answers.flatMap((answer) => (answer.status === "fulfilled" ? [answer.value] : []));
+};
+
+const reading = ({ fresh = false }: AgentReading) => (fresh ? { refetchOnMount: "always" as const } : {});
+
+export const useAgentsOverview = (how: AgentReading = {}) => useQuery({ ...overviewQuery, ...reading(how) });
 
 /** An agent's name as a person reads it, known before the agent's own CLI answers; its id until then. */
 export const useAgentTitle = (): ((host: string) => string) => {
@@ -47,7 +60,7 @@ export const useAgents = (how: AgentReading = {}) => {
   const overview = useAgentsOverview(how);
   const hosts = overview.data?.hosts ?? [];
   const queries = useQueries({
-    queries: hosts.map((host) => ({ queryKey: QUERY_KEYS.agent(host), queryFn: ({ signal }) => getJson<AgentInfo>(AGENT_PATHS.agent(host), signal), refetchInterval: ({ state }: { readonly state: { readonly data: AgentInfo | undefined } }) => (state.data?.signingIn.state === SIGN_IN_RUNS.running ? SIGNING_IN_POLL_MS : false), ...reading(how) })),
+    queries: hosts.map((host) => ({ ...agentQuery(host), refetchInterval: ({ state }: { readonly state: { readonly data: AgentInfo | undefined } }) => (state.data?.signingIn.state === SIGN_IN_RUNS.running ? SIGNING_IN_POLL_MS : false), ...reading(how) })),
   });
   // useQueries answers one query per host, in the hosts' order.
   const entries: AgentEntry[] = hosts.flatMap((host, index) => {
