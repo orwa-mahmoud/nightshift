@@ -27,7 +27,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useAnsweredHere } from "./answered-here";
-import { BulkAnswerBar } from "./BulkAnswer";
+import { BulkAnswerActions } from "./BulkAnswer";
 import { EVERY_DECISION_QUERY, NOTICES_QUERY, readDecisions, useDecisionsOf, useProjectDecisions } from "./queries";
 import { DecisionFilterBar, type FilterOptions } from "./DecisionFilterBar";
 import { Notices } from "./Notices";
@@ -232,7 +232,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
   return (
     <Stack gap="md">
       <DecisionFilterBar filters={filters} onChange={set} onClear={clear} options={options} showProject={showProject} />
-      <BulkAnswerBar projectId={projectId ?? ""} decisions={answerable} />
+      <BulkAnswerActions projectId={projectId ?? ""} decisions={answerable} />
       {filters.state === DECISION_STATES.open && lastAnswered !== undefined && (
         <div aria-live="polite">
           <Saved key={decisionKey(lastAnswered)} decision={lastAnswered}>
