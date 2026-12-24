@@ -4,6 +4,7 @@
     "title": "Shift",
     "state": "State",
     "items": "Items",
+    "waiting": "Waiting for you",
     "working": "Working",
     "tokens": "Tokens",
     "models": "Models",

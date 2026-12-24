@@ -102,6 +102,21 @@ describe("a project's filed, paused and condensed shifts over HTTP", () => {
     expect((await call(app, `${shifts()}/${encodeURIComponent("day~day")}/file`, {})).status).toBe(409);
   });
 
+  it("counts what waits in each live shift, at work or finished, until it is answered or closed", async () => {
+    await file("shifts/dawn/punch-list.md", LIST);
+    await file("shifts/dawn/runtime/.shift-armed", "");
+    const decision = (status: string) => file("shifts/dawn/inbox/decisions/shade-cd34.md", `---\nkind: decision\nshift: dawn\nitem: Item 3\nstatus: ${status}\ncreated: 2026-12-11 01:00\n---\n# Which shade?\n\nDark or light?\n`);
+    const snag = (end: string) => file("shifts/dawn/inbox/snag-log.md", `# Snag Log\n\n---\n\n- the lamp flickers · seen once${end}\n`);
+    await decision("open");
+    await snag("");
+    const waits = async () => Object.fromEntries((await read<ShiftsResponse>(shifts())).shifts.map((shift) => [shift.id, shift.waits]));
+    expect(await waits()).toEqual({ day: { decisions: 1, findings: 1 }, dawn: { decisions: 1, findings: 1 }, "night~night": undefined });
+    await decision("answered");
+    expect(await waits()).toMatchObject({ dawn: { decisions: 0, findings: 1 } });
+    await snag(" · fixed · 2026-12-12");
+    expect((await waits()).dawn).toBeUndefined();
+  });
+
   it("says what archiving each live shift carries, archives a finished one whole, and refuses one at work until it is stopped", async () => {
     await file("shifts/dusk/punch-list.md", LIST.replace("- [ ] **3.", "- [x] **3."));
     await file("shifts/dusk/inbox/snag-log.md", "# Snag Log\n\n---\n\n- the dimmer hums · seen once\n");

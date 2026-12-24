@@ -8,6 +8,7 @@ use nightshift_domain::carry::{self, Kind as Carry, Reference};
 use nightshift_domain::fits::SHIFT;
 use nightshift_domain::layout::{LayoutTable, FINDINGS_FILE, SEGMENTS_FILE};
 use nightshift_domain::leaving::Why;
+use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_history::{History, Pause};
 use nightshift_domain::shift_records::{
@@ -721,25 +722,32 @@ fn event_streams(table: &LayoutTable, dir: &Path) -> Result<Vec<(String, String)
     Ok(streams)
 }
 
-/// The open decisions parked for `shift`: those in its own folder, and those carried to the
-/// project's inbox that name it.
-fn open_decisions(project: &Path, shift: &Shift) -> Result<Vec<review::OpenDecision>, RecordError> {
+/// The decisions among `all` that were parked for `shift`: those in its own folder, and those
+/// carried to the project's inbox that name it.
+pub(super) fn parked_for<'a>(
+    project: &Path,
+    shift: &'a Shift,
+    all: &'a [Decision],
+) -> impl Iterator<Item = &'a Decision> {
     let own = format!("{}/", relative(&records_folder(project), &shift.dir));
+    all.iter().filter(move |d| {
+        d.path.starts_with(&own)
+            || (d.path.starts_with(super::plans::DECISIONS_DIR) && d.shift == shift.live_name)
+    })
+}
+
+/// The open decisions parked for `shift`.
+fn open_decisions(project: &Path, shift: &Shift) -> Result<Vec<review::OpenDecision>, RecordError> {
     let all = super::plans::all_decisions(project).map_err(|e| match e {
         super::plans::PlansError::Unreadable(why) => RecordError::Unreadable(why),
         other => RecordError::Unreadable(format!("the decisions of {}: {other:?}", shift.id)),
     })?;
-    Ok(all
-        .into_iter()
+    Ok(parked_for(project, shift, &all)
         .filter(|d| d.state.is_open() && !d.notice)
-        .filter(|d| {
-            d.path.starts_with(&own)
-                || (d.path.starts_with(super::plans::DECISIONS_DIR) && d.shift == shift.live_name)
-        })
         .map(|d| review::OpenDecision {
-            id: d.id,
-            title: d.title,
-            item: d.item,
+            id: d.id.clone(),
+            title: d.title.clone(),
+            item: d.item.clone(),
         })
         .collect())
 }

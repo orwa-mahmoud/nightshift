@@ -1,18 +1,17 @@
 import type { ProjectOverview, ProjectsOverview } from "@contracts/projects";
 import { PROJECT_PATHS } from "@contracts/projects";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Anchor, Group, Skeleton, Stack, Text } from "@mantine/core";
+import { Skeleton, Stack, Text } from "@mantine/core";
 import { errorCodeOf, getJson, NETWORK_ERROR } from "@shared/api/client";
 import { useFigureWords } from "@shared/computer-use/figure-words";
 import { COMPUTER_USE_EVERY_MS } from "@shared/computer-use/figures";
 import { projectComputerPath, projectTabPath } from "@shared/project-tabs";
-import { IconAlertTriangle, IconBug, IconClipboardList, IconDeviceDesktopAnalytics, IconGavel, IconNotes, IconPlayerPlay, IconUserOff } from "@tabler/icons-react";
+import { OpenFindings, WaitingDecisions } from "@shared/projects/WaitingLines";
+import { IconLine, LINE_ICON } from "@shared/ui/IconLine";
+import { IconAlertTriangle, IconClipboardList, IconDeviceDesktopAnalytics, IconNotes, IconPlayerPlay, IconUserOff } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
-
-const ICON = 14;
 
 /** How many drafts, ideas and timed orders wait in a project. */
 export const waitingDrafts = (now: ProjectOverview | undefined): number => (now === undefined ? 0 : now.draftsWaiting.drafts + now.draftsWaiting.ideas + now.draftsWaiting.orders);
@@ -32,37 +31,20 @@ export const useProjectsNow = ({ live = false }: Readonly<{ live?: boolean }> = 
   return { of, unreadable, pending: overview.isPending, failed, retry: () => void overview.refetch() };
 };
 
-/** One thing a project has going on: an icon, then what it is, cut at its end when it does not fit, then a `count`, which is never cut. With `to`, a link to that part of the project, whose press stays its own; without, a press opens the project, as anywhere on its row or card. */
-const Line = ({ icon, to, strong = false, count, children }: Readonly<{ icon: ReactNode; to?: string; strong?: boolean; count?: string; children: ReactNode }>) => (
-  <Group gap={6} wrap="nowrap" {...(strong ? {} : { c: "dimmed" })}>
-    {icon}
-    {to === undefined ? (
-      <Text component="div" size="xs" fw={strong ? 600 : 400} style={{ display: "flex", minWidth: 0 }}>
-        <Text span inherit truncate>{children}</Text>
-        {count !== undefined && <Text span inherit style={{ flex: "none", whiteSpace: "pre" }}>{` · ${count}`}</Text>}
-      </Text>
-    ) : (
-      <Anchor component={Link} to={to} size="xs" c="inherit" fw={strong ? 600 : 400} truncate onClick={(event) => { event.stopPropagation(); }}>
-        {children}
-      </Anchor>
-    )}
-  </Group>
-);
-
 /** What is wrong with a project's files, leading to its Health. */
 const NeedsRepair = ({ projectId, children }: Readonly<{ projectId: string; children: ReactNode }>) => (
-  <Line strong icon={<IconAlertTriangle size={ICON} color="var(--mantine-color-orange-6)" style={{ flex: "none" }} />} to={projectTabPath(projectId, "health")}>
+  <IconLine strong icon={<IconAlertTriangle size={LINE_ICON} color="var(--mantine-color-orange-6)" style={{ flex: "none" }} />} to={projectTabPath(projectId, "health")}>
     {children}
-  </Line>
+  </IconLine>
 );
 
 /** The shifts running in a project. */
 export const ProjectShifts = ({ now }: Readonly<{ now: ProjectOverview }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   return now.running.map((shift) => (
-    <Line key={shift.link} strong count={t("now.itemsDone", { done: shift.itemsDone, total: shift.items })} icon={shift.nobodyAtWork ? <IconUserOff size={ICON} color="var(--mantine-color-red-6)" style={{ flex: "none" }} /> : <IconPlayerPlay size={ICON} color="var(--mantine-color-teal-6)" style={{ flex: "none" }} />}>
+    <IconLine key={shift.link} strong count={t("now.itemsDone", { done: shift.itemsDone, total: shift.items })} icon={shift.nobodyAtWork ? <IconUserOff size={LINE_ICON} color="var(--mantine-color-red-6)" style={{ flex: "none" }} /> : <IconPlayerPlay size={LINE_ICON} color="var(--mantine-color-teal-6)" style={{ flex: "none" }} />}>
       <span title={shift.shift}>{t(shift.nobodyAtWork ? "now.deserted" : "now.running", { shift: shift.shift })}</span>
-    </Line>
+    </IconLine>
   ));
 };
 
@@ -72,42 +54,26 @@ export const ProjectComputer = ({ now }: Readonly<{ now: ProjectOverview }>) => 
   const figures = now.computer == null ? "" : line(now.computer);
   if (figures === "") return null;
   return (
-    <Line icon={<IconDeviceDesktopAnalytics size={ICON} style={{ flex: "none" }} />} to={projectComputerPath(now.projectId)}>
+    <IconLine icon={<IconDeviceDesktopAnalytics size={LINE_ICON} style={{ flex: "none" }} />} to={projectComputerPath(now.projectId)}>
       {figures}
-    </Line>
+    </IconLine>
   );
 };
 
 /** The decisions a project has waiting. */
-export const ProjectDecisions = ({ now }: Readonly<{ now: ProjectOverview }>) => {
-  const { t } = useTranslation(NAMESPACES.projects);
-  if (now.openDecisions.total === 0) return null;
-  return (
-    <Line strong icon={<IconGavel size={ICON} color="var(--mantine-color-blue-6)" style={{ flex: "none" }} />} to={projectTabPath(now.projectId, "decisions")}>
-      {t("now.decisions", { count: now.openDecisions.total })}
-    </Line>
-  );
-};
+export const ProjectDecisions = ({ now }: Readonly<{ now: ProjectOverview }>) => <WaitingDecisions count={now.openDecisions.total} to={projectTabPath(now.projectId, "decisions")} />;
 
 /** The findings a project's snag logs leave open. */
-export const ProjectFindings = ({ now }: Readonly<{ now: ProjectOverview }>) => {
-  const { t } = useTranslation(NAMESPACES.projects);
-  if (now.openFindings.total === 0) return null;
-  return (
-    <Line icon={<IconBug size={ICON} style={{ flex: "none" }} />} to={projectTabPath(now.projectId, "findings")}>
-      {t("now.findings", { count: now.openFindings.total })}
-    </Line>
-  );
-};
+export const ProjectFindings = ({ now }: Readonly<{ now: ProjectOverview }>) => <OpenFindings count={now.openFindings.total} to={projectTabPath(now.projectId, "findings")} />;
 
 /** The shifts a project has planned and not started. */
 export const ProjectPlans = ({ now }: Readonly<{ now: ProjectOverview }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   if (now.plansWaiting.length === 0) return null;
   return (
-    <Line icon={<IconClipboardList size={ICON} style={{ flex: "none" }} />} to={projectTabPath(now.projectId, "plans")}>
+    <IconLine icon={<IconClipboardList size={LINE_ICON} style={{ flex: "none" }} />} to={projectTabPath(now.projectId, "plans")}>
       {t("now.plans", { count: now.plansWaiting.length })}
-    </Line>
+    </IconLine>
   );
 };
 
@@ -117,9 +83,9 @@ export const ProjectDrafts = ({ now }: Readonly<{ now: ProjectOverview }>) => {
   const waiting = waitingDrafts(now);
   if (waiting === 0) return null;
   return (
-    <Line icon={<IconNotes size={ICON} style={{ flex: "none" }} />} to={projectTabPath(now.projectId, "drafts")}>
+    <IconLine icon={<IconNotes size={LINE_ICON} style={{ flex: "none" }} />} to={projectTabPath(now.projectId, "drafts")}>
       {t("now.drafts", { count: waiting })}
-    </Line>
+    </IconLine>
   );
 };
 

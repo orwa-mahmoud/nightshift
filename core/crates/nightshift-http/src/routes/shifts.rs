@@ -11,6 +11,7 @@ use nightshift_application::app::contract::{
 };
 use nightshift_application::app::projects;
 use nightshift_application::app::shift_actions::{self, ChangeError, Changed};
+use nightshift_application::app::shift_waits::OpenWork;
 use nightshift_application::app::shifts::{self, RecordError, Shift};
 use nightshift_application::app::verbs::{self, VerbError};
 use nightshift_domain::calendar::utc_text;
@@ -105,6 +106,27 @@ fn leaves_json(project: &Path, shift: &Shift) -> Value {
             Value::Null
         }
     }
+}
+
+/// What the project has open, to count for each of its shifts. When it cannot be read the shifts
+/// are still listed, without their counts.
+fn open_work(project: &Path) -> OpenWork {
+    OpenWork::of(project).unwrap_or_else(|why| {
+        eprintln!(
+            "ns ui: what waits in the shifts of {} is unknown: {why}",
+            project.display()
+        );
+        OpenWork::default()
+    })
+}
+
+/// A shift as a project's list tells it: its summary, with what of it waits for the person.
+fn listed(project: &Path, shift: &Shift, open: &OpenWork) -> Value {
+    let mut told = summary(project, shift);
+    if let Some(waits) = open.waits_of(project, shift) {
+        told["waits"] = json!({ "decisions": waits.decisions, "findings": waits.findings });
+    }
+    told
 }
 
 fn summary(project: &Path, shift: &Shift) -> Value {
@@ -342,17 +364,18 @@ fn list(project_id: &str) -> Answer {
         Err(a) => return a,
     };
     match shifts::all(&project) {
-        Ok(all) => Answer::json(
-            status("ok"),
-            &json!({
-                "projectId": project_id,
-                "shifts": all
-                    .iter()
-                    .filter(|shift| !shift.is_empty_and_unstarted())
-                    .map(|shift| summary(&project, shift))
-                    .collect::<Vec<_>>(),
-            }),
-        ),
+        Ok(all) => {
+            let open = open_work(&project);
+            let told: Vec<Value> = all
+                .iter()
+                .filter(|shift| !shift.is_empty_and_unstarted())
+                .map(|shift| listed(&project, shift, &open))
+                .collect();
+            Answer::json(
+                status("ok"),
+                &json!({ "projectId": project_id, "shifts": told }),
+            )
+        }
         Err(e) => record_error("reading the shifts", e),
     }
 }

@@ -4,6 +4,7 @@
     "title": "班次",
     "state": "状态",
     "items": "条目",
+    "waiting": "等待你处理",
     "working": "工作时长",
     "tokens": "词元",
     "models": "模型",
