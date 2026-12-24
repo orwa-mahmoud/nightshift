@@ -282,8 +282,7 @@ object; report a broken one plainly — never half-apply it.
 
 The template's `$schema` field points at
 `$NIGHTSHIFT_PLUGIN_ROOT/config/nightshift-rules.schema.json` so editors
-catch invalid names, types, and values; it is ignored at runtime. Editor discovery is documented
-in https://github.com/orwa-mahmoud/nightshift/blob/main/docs/knobs.md.
+catch invalid names, types, and values; it is ignored at runtime.
 
 The rules file is portable across hosts, so never generate a host-specific copy. Its `toolDeny`
 map carries three native question names: `AskUserQuestion` for Claude Code, `request_user_input`
@@ -293,11 +292,11 @@ activate an invisible default. JSON has no comments; the schema descriptions and
 https://github.com/orwa-mahmoud/nightshift/blob/main/docs/knobs.md#tool-rules are the inline help.
 
 The hooks read this file directly on every tool call: an owner's edit applies from their very next
-action. Nothing is synced anywhere, nothing needs a restart, and there is no second copy. Env vars
-of the matching names (`NIGHTSHIFT_FORBIDDEN_COMMANDS`, `NIGHTSHIFT_TOOL_RULES`, …) remain
-session-start overrides for tests and one-off exceptions — say so only if asked. If Claude Code's local
-project settings still carry `NIGHTSHIFT_*` env keys an earlier version
-synced from this file, offer to remove them on the defaults screen: the file is the one copy.
+action, with no second copy and no restart. Env vars of the matching names
+(`NIGHTSHIFT_FORBIDDEN_COMMANDS`, `NIGHTSHIFT_TOOL_RULES`, …) remain session-start overrides for tests
+and one-off exceptions — say so only if asked. If Claude Code's local project settings still carry
+`NIGHTSHIFT_*` env keys an earlier version synced from this file, offer to remove them on the defaults
+screen: the file is the one copy.
 
 **On a site that already has its rules file,** or when the owner names a rule profile, read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/setup/rerun.md` before showing the defaults screen: it says how to
