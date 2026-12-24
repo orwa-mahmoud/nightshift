@@ -1,5 +1,5 @@
 import type { AgentConnection, AgentInfo, AgentModel, AgentsOverview, Seat } from "@contracts/agents";
-import { AGENT_PATHS, CONNECTION_KINDS, CONNECTIONS, SIGN_IN_RUNS, SIGN_IN_STATES, seatOf, seatText, TRY_ANSWERS } from "@contracts/agents";
+import { AGENT_PATHS, CONNECTION_KINDS, CONNECTIONS, HOOK_STATES, SIGN_IN_RUNS, SIGN_IN_STATES, seatOf, seatText, TRY_ANSWERS } from "@contracts/agents";
 import type { ModelRole } from "@contracts/settings";
 import { modelConnectionKey } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
@@ -44,6 +44,16 @@ export const readAgents = async (client: QueryClient): Promise<readonly AgentInf
 
 const reading = ({ fresh = false }: AgentReading) => (fresh ? { refetchOnMount: "always" as const } : {});
 
+/** Whether an agent still needs something a person does outside the app: installing it, signing in from a terminal, or Nightshift and its hooks in it. */
+const needsPerson = (agent: AgentInfo): boolean =>
+  standingOf(agent) !== AGENT_STANDINGS.ready || !agent.plugin.installed || !agent.plugin.compatible || agent.plugin.hooks !== HOOK_STATES.on;
+
+/** A page that reads the agents afresh asks again, when the person comes back to it, each one they may just have set up. */
+const readingAgent = (how: AgentReading) =>
+  how.fresh === true
+    ? { ...reading(how), refetchOnWindowFocus: ({ state }: { readonly state: { readonly data: AgentInfo | undefined } }) => (state.data === undefined || needsPerson(state.data) ? ("always" as const) : false) }
+    : {};
+
 export const useAgentsOverview = (how: AgentReading = {}) => useQuery({ ...overviewQuery, ...reading(how) });
 
 /** An agent's name as a person reads it, known before the agent's own CLI answers; its id until then. */
@@ -60,7 +70,7 @@ export const useAgents = (how: AgentReading = {}) => {
   const overview = useAgentsOverview(how);
   const hosts = overview.data?.hosts ?? [];
   const queries = useQueries({
-    queries: hosts.map((host) => ({ ...agentQuery(host), refetchInterval: ({ state }: { readonly state: { readonly data: AgentInfo | undefined } }) => (state.data?.signingIn.state === SIGN_IN_RUNS.running ? SIGNING_IN_POLL_MS : false), ...reading(how) })),
+    queries: hosts.map((host) => ({ ...agentQuery(host), refetchInterval: ({ state }: { readonly state: { readonly data: AgentInfo | undefined } }) => (state.data?.signingIn.state === SIGN_IN_RUNS.running ? SIGNING_IN_POLL_MS : false), ...readingAgent(how) })),
   });
   // useQueries answers one query per host, in the hosts' order.
   const entries: AgentEntry[] = hosts.flatMap((host, index) => {
