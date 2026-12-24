@@ -335,8 +335,25 @@ describe("the agents screen", () => {
     expect(card.queryAllByTestId("agent-model")).toHaveLength(0);
     await userEvent.click(card.getByRole("button", { name: "30 models" }));
     expect(card.getAllByTestId("agent-model")).toHaveLength(30);
-    await userEvent.type(card.getByRole("textbox", { name: "Find a model" }), "17x");
+    await userEvent.type(card.getByRole("searchbox", { name: "Find a model" }), "17x");
     expect(card.getAllByTestId("agent-model")).toHaveLength(1);
+  });
+
+  it("keeps what narrows a list of models in sight once the list is short enough to show whole", async () => {
+    const listed = Array.from({ length: 8 }, (_, at) => model(`model-${String(at)}`));
+    const holding = (models: AgentInfo["connections"][number]["models"]) => agents.map((entry) => (entry.host === "claude" ? { ...entry, connections: [connection("sign-in", { models })] } : entry));
+    agents = holding([...listed, model("by-hand", { origin: "configured" })]);
+    start();
+    await userEvent.click(await screen.findByText("Claude Code"));
+    const card = within(await screen.findByTestId("agent-connection-card"));
+    await userEvent.click(card.getByRole("button", { name: "9 models" }));
+    await userEvent.type(card.getByRole("searchbox", { name: "Find a model" }), "by-hand");
+    agents = holding(listed);
+    await userEvent.click(card.getByRole("button", { name: "Forget your settings for by-hand" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Forget your settings" }));
+    await waitFor(() => { expect(card.queryAllByTestId("agent-model")).toHaveLength(0); });
+    await userEvent.clear(card.getByRole("searchbox", { name: "Find a model" }));
+    expect(card.getAllByTestId("agent-model")).toHaveLength(8);
   });
 
   it("adds a model by hand to a connection, and shows it once the server kept it", async () => {
