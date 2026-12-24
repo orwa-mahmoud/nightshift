@@ -155,6 +155,7 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
         "shift": extras.as_ref().map(|e| e.shift.clone()),
         "team": extras.as_ref().map_or_else(|| json!({ "coordinator": null, "builders": null, "commits": { "value": "builders", "source": "built-in" } }), |e| e.team.clone()),
         "name": p.name,
+        "created": p.created,
         "contract": p.contract,
         "gates": nightshift_domain::morning_read::gate_commands(&p.contract),
         "roles": roles_json(&Written::by_plan(p), &reads),

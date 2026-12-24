@@ -1,3 +1,4 @@
+import type { Plan } from "@contracts/plans";
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import { CHAT_PATHS } from "@contracts/chat";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -6,6 +7,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentOf, overviewOf } from "../../../test/agents";
 import { stubFetch } from "../../../test/fetch-stub";
+import { NO_ROLES, NOTHING_LACKS } from "../../../test/plans";
 import { renderWithProviders } from "../../../test/render";
 import { PlansPanel } from "./PlansPanel";
 
@@ -70,5 +72,31 @@ describe("the New plan window of a project", () => {
     await userEvent.type(dialog.getByRole("textbox", { name: "For how many hours" }), "5");
     await userEvent.click(dialog.getByRole("button", { name: "Find the work" }));
     expect(await dialog.findAllByRole("alert")).toHaveLength(1);
+  });
+});
+
+describe("the list of a project's plans", () => {
+  const planOf = (name: string, created: string | null): Plan => ({ key: name.toLowerCase(), name, path: null, contract: "", gates: [], roles: NO_ROLES, items: [], record: null, ...NOTHING_LACKS, created });
+  const PLANS = [planOf("Attic", "2026-12-01T09:00:00Z"), planOf("Bridge", null), planOf("Cellar", "2026-12-20T09:00:00Z")];
+
+  beforeEach(() => {
+    stubFetch(({ url }) => {
+      if (url.endsWith("/plans")) return Response.json({ plans: PLANS });
+      if (url.endsWith("/contract-templates")) return Response.json({ contracts: [], items: [], profiles: [] });
+      return Response.json({});
+    });
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  const names = () => screen.getAllByTestId("plan-card").map((card) => PLANS.find((plan) => card.textContent.includes(plan.name))?.name);
+
+  it("opens with the newest plan first, and follows the order the person picks", async () => {
+    renderWithProviders(<MemoryRouter><PlansPanel projectId={PROJECT} /></MemoryRouter>);
+    expect((await screen.findAllByTestId("plan-card"))[0]).toHaveTextContent(/Created .*2026/);
+    expect(names()).toEqual(["Cellar", "Attic", "Bridge"]);
+    await userEvent.click(await screen.findByRole("button", { name: "Sort" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Plan" }));
+    await waitFor(() => { expect(names()).toEqual(["Attic", "Bridge", "Cellar"]); });
   });
 });

@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 struct Place(PathBuf);
 
@@ -15,6 +16,7 @@ impl Drop for Place {
 }
 
 const PLAN: &str = "# Punch List — Later\n\nBe careful.\n\n## Items\n\n- [ ] **1. Lamp.** <!-- id: aa11 -->\n  - See [the sketch](../../inbox/sketch.md).\n- [ ] **2. Door.** <!-- id: bb22 -->\n";
+const IDENTITY: &str = "id=0011223344556677\ncreated=2026-11-02T08:30:00Z\n";
 const SCHEDULE: &str = "schedules/morning-wxyz.md";
 
 impl Place {
@@ -24,7 +26,7 @@ impl Place {
         let place = Self(root);
         place.file("state-version", "4\n");
         place.file("plans/later/punch-list.md", PLAN);
-        place.file("plans/later/.plan-id", "id=0011223344556677\n");
+        place.file("plans/later/.plan-id", IDENTITY);
         place.file(
             "plans/other/punch-list.md",
             "# Punch List — Other\n\n## Items\n",
@@ -79,13 +81,35 @@ fn a_renamed_plan_keeps_its_identity_and_the_schedule_that_starts_it() {
     assert!(!place.at("plans/later").exists());
     assert_eq!(
         place.read("plans/bright-house/.plan-id"),
-        "id=0011223344556677\nfolder=later\n"
+        format!("{IDENTITY}folder=later\n")
     );
     assert_eq!(
         place.read("plans/bright-house/punch-list.md"),
         PLAN.replace("Later", "Bright house")
     );
     assert!(place.read(SCHEDULE).contains("plan: Bright house\n"));
+}
+
+/// When `file` was last written, set to `time`.
+fn date(file: &Path, time: SystemTime) {
+    let file = std::fs::File::options().write(true).open(file).unwrap();
+    file.set_modified(time).unwrap();
+}
+
+#[test]
+fn a_plan_with_no_date_of_its_own_keeps_the_earliest_its_files_show_when_it_is_renamed() {
+    let place = Place::new("undated");
+    place.file("plans/later/.plan-id", "id=0011223344556677\n");
+    place.file("plans/later/discussion.md", "# Discussion\n");
+    let day = Duration::from_secs(24 * 60 * 60);
+    date(&place.at("plans/later/punch-list.md"), UNIX_EPOCH + 2 * day);
+    date(&place.at("plans/later/discussion.md"), UNIX_EPOCH + day);
+    let (code, said) = place.ns(&["rename", "later", "--to", "Bright house"]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(
+        place.read("plans/bright-house/.plan-id"),
+        "id=0011223344556677\ncreated=1970-01-02T00:00:00Z\nfolder=later\n"
+    );
 }
 
 #[test]
@@ -99,9 +123,12 @@ fn a_copy_has_the_same_items_under_ids_of_its_own() {
         "{copy}"
     );
     assert!(!copy.contains("aa11") && !copy.contains("bb22"), "{copy}");
-    assert!(!place
-        .read("plans/later-too/.plan-id")
-        .contains("id=0011223344556677\n"));
+    let identity = place.read("plans/later-too/.plan-id");
+    assert!(!identity.contains("id=0011223344556677\n"));
+    assert!(
+        identity.contains("\ncreated=") && !identity.contains("created=2026-11-02T08:30:00Z"),
+        "the copy was made now: {identity}"
+    );
     assert_eq!(place.read("plans/later/punch-list.md"), PLAN);
 }
 

@@ -15,6 +15,7 @@ use nightshift_domain::plan_records::{self as records, Decision, Plan};
 use nightshift_domain::punch::{is_item_id, items, Item};
 use nightshift_domain::worker_seats::Role;
 use nightshift_infra::cast;
+use nightshift_infra::clock;
 use nightshift_infra::filed_shift;
 use nightshift_infra::owner_request;
 use nightshift_infra::record_index::{self, Index, Query, Stamp};
@@ -153,7 +154,10 @@ pub fn plans(project: &Path) -> Result<Vec<Plan>, PlansError> {
             (None, Some(staged)) => text(&staged)?,
             (None, None) => None,
         };
-        out.push(records::plan(&w.key, &markdown, record));
+        out.push(Plan {
+            created: w.created(&site).and_then(clock::utc_moment_at),
+            ..records::plan(&w.key, &markdown, record)
+        });
     }
     out.sort_by(|a, b| a.key.cmp(&b.key));
     Ok(out)

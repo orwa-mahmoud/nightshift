@@ -39,8 +39,9 @@ only while no other app does.
 
 A project opens on its own pages: **Plans** holds the work that waits for Start, **Shifts** every shift that
 is not archived yet, paused and finished ones included, **Archive** every archived shift, and **History** what
-the summarized ones delivered, with time and tokens by shift and by model. A shift's page has its
-items, receipts, decisions, messages, log and timeline, [what it uses of the
+the summarized ones delivered, with time and tokens by shift and by model. The plans are listed newest
+first, each with the date it was made; a plan that records no date shows the earliest its files still have.
+A shift's page has its items, receipts, decisions, messages, log and timeline, [what it uses of the
 computer](#what-a-shift-uses-of-the-computer), and **Stop the shift**.
 
 **History** in the main menu adds up working time and tokens across every project, by project, by model and,

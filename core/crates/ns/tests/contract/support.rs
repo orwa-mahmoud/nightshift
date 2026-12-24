@@ -711,12 +711,16 @@ pub fn tree(root: &Path, project: &Path) -> Vec<(String, String)> {
     out
 }
 
-/// A plan's identity file with its random id read as `<plan-id>`, so two twin fixtures that each
-/// gave their plan a fresh identity compare; a `source=` line stays as written.
+/// A plan's identity file with its random id read as `<plan-id>` and without the time the plan was
+/// made, so two twin fixtures that each gave their plan a fresh identity compare; a `source=` line
+/// stays as written.
 pub fn plan_identity_read_as_one(text: &str) -> String {
+    let undated = regex::Regex::new(r"(?m)^created=.*\n")
+        .expect("compiles")
+        .replace_all(text, "");
     regex::Regex::new(r"(?m)^id=[0-9a-f]+$")
         .expect("compiles")
-        .replace_all(text, "id=<plan-id>")
+        .replace_all(&undated, "id=<plan-id>")
         .into_owned()
 }
 

@@ -6523,6 +6523,27 @@ fn evening_work(computer: &Computer) -> (PathBuf, PathBuf) {
 }
 
 #[test]
+fn a_plan_records_when_it_was_made_and_an_edit_leaves_that_date() {
+    use nightshift_application::app::{plan_edits, plans};
+    let computer = Computer::new("plan-created");
+    let (project, file) = evening_work(&computer);
+    let identity = file.with_file_name(".plan-id");
+    let written = std::fs::read_to_string(&identity).unwrap();
+    let created = || {
+        let plan = plans::plan(&project, "evening-work").expect("it reads");
+        plan.created.expect("it has a date")
+    };
+    let made = created();
+    assert!(written.contains(&format!("created={made}\n")), "{written}");
+
+    let earlier = "2026-11-02T08:30:00Z";
+    std::fs::write(&identity, written.replace(&made, earlier)).unwrap();
+    let body = json!({ "op": "add", "title": "Light the lamp", "what": "Make it shine." });
+    plan_edits::edit(&project, "evening-work", &body).expect("the edit is made");
+    assert_eq!(created(), earlier);
+}
+
+#[test]
 fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere() {
     use nightshift_application::app::plan_edits::{edit, extras, revision};
     use nightshift_application::app::plans::{self, PlansError};
