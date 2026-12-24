@@ -139,7 +139,7 @@ const CommentForm = ({ target, on, onClose }: Readonly<{ target: ReviewTarget; o
           data={Object.values(COMMENT_KINDS).map((each) => ({ value: each, label: t(`itemReview.kindChoices.${each}`) }))}
           allowDeselect={false}
         />
-        <Textarea aria-label={t("itemReview.text")} placeholder={t("itemReview.text")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} autosize minRows={2} maxRows={8} autoFocus dir="auto" {...keepsOnEscape(text)} />
+        <Textarea aria-label={t("itemReview.text")} placeholder={t("itemReview.text")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} readOnly={send.isPending} autosize minRows={2} maxRows={8} autoFocus dir="auto" {...keepsOnEscape(text)} />
         <Group gap="xs" justify="flex-end">
           <Button size="compact-xs" variant="default" onClick={onClose}>
             {t("itemReview.cancel")}
@@ -242,6 +242,7 @@ const SendBackForm = ({ target, running, said, onChange, onClose, onSent }: Read
         description={t("itemReview.reasonHint")}
         value={reason}
         onChange={(event) => { onChange({ ...said, reason: event.currentTarget.value }); }}
+        readOnly={send.isPending}
         autosize
         minRows={2}
         maxRows={8}
