@@ -25,7 +25,7 @@ pub(super) struct Try {
     /// Why it started no session; empty when it did.
     unstarted: String,
     /// Where in the worker's output its own words begin.
-    output_from: u64,
+    pub(super) output_from: u64,
 }
 
 /// The watchman's state across wakes.
