@@ -267,8 +267,9 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const write = () => { setOver({ kind: "edit", draft: null }); };
   const close = () => { setOver(null); };
   const left = (to: Leaving["to"], drafts: readonly Draft[]) => {
-    setChosen([]);
-    setLeaving({ to, drafts: drafts.map((draft) => draft.id) });
+    const moved = drafts.map((draft) => draft.id);
+    setChosen((now) => now.filter((id) => !moved.includes(id)));
+    setLeaving({ to, drafts: moved });
   };
   /** Shows the list the drafts that just moved are in now; null while it is shown already. */
   const seeLeft = (to: Leaving["to"]): (() => void) | null => {
@@ -377,7 +378,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
           onClose={close}
           onDone={() => {
             setOpenKey(null);
-            setChosen([]);
+            choose(over.draft.id, false);
             setLeaving({ to: "closed", drafts: [over.draft.id], shiftId: over.draft.archivedShift });
           }}
         />

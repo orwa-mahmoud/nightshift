@@ -136,6 +136,26 @@ describe("a project's drafts", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("2 drafts added to a plan");
   });
 
+  it("saves only what was changed, so what another tab changed meanwhile stays", async () => {
+    show();
+    await userEvent.click((await card(LAMP)).getByRole("button", { name: "More actions: Fix the lamp" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+    const editor = within(await screen.findByTestId("draft-editor"));
+    await userEvent.type(editor.getByRole("textbox", { name: /Title/ }), " now");
+    await userEvent.click(editor.getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/drafts/la1p", body: { title: "Fix the lamp now" } }]); });
+  });
+
+  it("keeps the other drafts ticked when one is dropped by itself", async () => {
+    show();
+    await userEvent.click((await card(GLOW)).getByRole("checkbox"));
+    await userEvent.click((await card(LAMP)).getByRole("button", { name: "More actions: Fix the lamp" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Drop" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Drop" }));
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+    expect((await card(GLOW)).getByRole("checkbox")).toBeChecked();
+  });
+
   it("drops a draft with a reason, and says why when it could not", async () => {
     show();
     refusal = "the lock is busy";
