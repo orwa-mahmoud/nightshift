@@ -173,6 +173,16 @@ describe("the catalogs page", () => {
     await waitFor(() => { expect(sent).toEqual([expect.objectContaining({ action: "order", keys: ["urgent", "later", "low"] })]); });
   });
 
+  it("moves a priority past the one shown next to it, over any that are hidden between them", async () => {
+    const priorities: Catalog = { name: "priorities", factNames: ["color"], ordered: true, ready: false, groups: [], problems: [], entries: [entry("urgent", { title: "Urgent" }), entry("low", { title: "Low", hiddenFor: [CATALOG_SCOPES.person] }), entry("later", { title: "Later" })] };
+    const { sent } = serve(undefined, { catalogs: [GATES, priorities] });
+    await show();
+    fireEvent.click(screen.getAllByTestId("catalog-kind")[1] ?? document.body);
+    await waitFor(() => { expect(cards()).toEqual(["urgent", "later"]); });
+    fireEvent.click(screen.getByRole("button", { name: "Move Later earlier" }));
+    await waitFor(() => { expect(sent).toEqual([expect.objectContaining({ action: "order", keys: ["later", "urgent", "low"] })]); });
+  });
+
   it("searches every level and filters by source", async () => {
     serve();
     await show();
