@@ -60,6 +60,11 @@ try {
     Assert-That ($LASTEXITCODE -eq 0) 'a hook with no core ends quietly'
     Assert-That (-not (Test-Path -LiteralPath (Get-NSStore))) 'a hook downloads nothing'
 
+    # The launcher writes the line to its process's own output, so another process has to run it.
+    $shell = (Get-Process -Id $PID).Path
+    $notice = & $shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $ns hook claude core-check | Out-String
+    Assert-That (($notice | ConvertFrom-Json).systemMessage -like '*npx nightshift-agents@latest*') 'a session that starts with no core says what to install'
+
     & $ns version 2>$null
     Assert-That ($LASTEXITCODE -eq 1) 'a verb with no core stops'
     Assert-That (-not (Test-Path -LiteralPath (Get-NSStore))) 'a verb downloads nothing'
@@ -68,6 +73,8 @@ try {
     & $ns install-core --from $release
     $said = @(& $ns version)
     Assert-That ($LASTEXITCODE -eq 0 -and $said[-1] -eq $version) 'install-core --from installs the core and the next verb runs it'
+    $notice = & $shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $ns hook claude core-check | Out-String
+    Assert-That ([string]::IsNullOrWhiteSpace($notice)) 'a session that starts with its core installed is told nothing'
     Assert-That ((Get-FileHash -Algorithm SHA256 -LiteralPath $stored).Hash.ToLowerInvariant() -eq $sha) 'the store holds the pinned core'
 
     # A shift named in Arabic, spelled by code point: Windows PowerShell reads this file as ANSI.

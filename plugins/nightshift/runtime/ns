@@ -16,7 +16,8 @@
 #
 # Nothing here downloads. With no core installed, a verb says what is missing and where the README
 # says to install it, and a hook or the watchman ends quietly, so the host carries on as without
-# Nightshift.
+# Nightshift. One hook speaks: core-check, which every host runs as a session starts, tells the
+# person what to install. The launcher answers it itself, and with a core there it says nothing.
 #
 # Exit: the verb's own status. 1 when a verb finds no core; 0 for a hook that finds none.
 set -u
@@ -47,12 +48,35 @@ if [ "${1:-}" = install-ui ]; then
   done
 fi
 
+# ns_core_notice <host> — what the host shows, or hands the model, when the core is missing: the
+# reply its descriptor gives, with runtime/core-missing.txt in it. Nothing for an unknown host.
+ns_core_notice() {
+  case "$1" in '' | *[!a-z0-9-]*) return ;; esac
+  [ -f "$ns_root/hosts/$1.conf" ] || return
+  IFS= read -r ns_text <"$ns_root/runtime/core-missing.txt"
+  while IFS= read -r ns_line || [ -n "$ns_line" ]; do
+    case "$ns_line" in
+      "NS_HOST_CORE_NOTICE='"*"@TEXT@"*"'")
+        ns_reply="${ns_line#*\'}"
+        ns_reply="${ns_reply%\'}"
+        printf '%s%s%s\n' "${ns_reply%%@TEXT@*}" "$ns_text" "${ns_reply#*@TEXT@}"
+        return
+        ;;
+    esac
+  done <"$ns_root/hosts/$1.conf"
+}
+
+ns_core_check=""
+if [ "${1:-}" = hook ] && [ "${3:-}" = core-check ]; then ns_core_check=1; fi
+
 # shellcheck source=core-release.sh
 . "$ns_root/runtime/core-release.sh"
 ns_bin="$(ns_listed_core)" || ns_bin=""
 if [ -z "$ns_bin" ]; then
   ns_bin="$(ns_store_core)" || ns_bin=""
   if [ -z "$ns_bin" ] || [ ! -x "$ns_bin" ]; then
+    # With no place for a core on this platform, installing one would not help.
+    if [ -n "$ns_core_check" ] && [ -n "$ns_bin" ]; then ns_core_notice "$2"; fi
     case "${1:-}" in
       hook | watchman | worker-done | custom-done) exit 0 ;;
     esac
@@ -61,6 +85,8 @@ if [ -z "$ns_bin" ]; then
     exit 1
   fi
 fi
+
+[ -z "$ns_core_check" ] || exit 0
 
 NIGHTSHIFT_PLUGIN_ROOT="$ns_root"
 export NIGHTSHIFT_PLUGIN_ROOT

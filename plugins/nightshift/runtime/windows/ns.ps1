@@ -12,7 +12,9 @@
   store install-core.ps1 fills, and hands it the arguments, streams and exit status untouched.
   Hook, watchman and worker verbs run as given; every other verb goes through the core's
   dispatcher. Nothing here downloads: with no core installed, a verb says what is missing and where
-  the README says to install it, and a hook or the watchman ends quietly.
+  the README says to install it, and a hook or the watchman ends quietly. One hook speaks:
+  core-check, which every host runs as a session starts, tells the person what to install. The
+  launcher answers it itself, and with a core there it says nothing.
   Exit: the verb's own status. 1 when a verb finds no core; 0 for a hook that finds none.
 #>
 param(
@@ -36,6 +38,21 @@ if ($Rest.Count -gt 0 -and $Rest[0] -ceq 'install-ui' -and @($Rest | Where-Objec
     & (Join-Path $PSScriptRoot 'install-ui.ps1') @installArgs
     exit $LASTEXITCODE
 }
+# What the host shows, or hands the model, when the core is missing: the reply its descriptor gives,
+# with runtime/core-missing.txt in it. $null for an unknown host.
+function Get-NSCoreNotice {
+    param([string]$HostName)
+    if ($HostName -cnotmatch '^[a-z0-9-]+$') { return $null }
+    $descriptor = Join-Path $pluginRoot "hosts/$HostName.conf"
+    if (-not (Test-Path -LiteralPath $descriptor -PathType Leaf)) { return $null }
+    $text = @(Get-Content -LiteralPath (Join-Path $pluginRoot 'runtime/core-missing.txt'))[0]
+    foreach ($line in Get-Content -LiteralPath $descriptor) {
+        if ($line -cmatch "^NS_HOST_CORE_NOTICE='(.*@TEXT@.*)'$") { return $Matches[1].Replace('@TEXT@', $text) }
+    }
+    return $null
+}
+$coreCheck = $Rest.Count -ge 3 -and $Rest[0] -ceq 'hook' -and $Rest[2] -ceq 'core-check'
+
 . (Join-Path $PSScriptRoot 'core-release.ps1')
 $core = Get-NSListedCore
 $first = ''
@@ -43,6 +60,11 @@ if ($Rest.Count -gt 0) { $first = $Rest[0] }
 if ($null -eq $core) {
     $stored = Get-NSStoreCore
     if ($null -eq $stored -or -not (Test-Path -LiteralPath $stored -PathType Leaf)) {
+        # With no place for a core on this platform, installing one would not help.
+        if ($coreCheck -and $null -ne $stored) {
+            $notice = Get-NSCoreNotice $Rest[1]
+            if ($null -ne $notice) { [Console]::Out.WriteLine($notice) }
+        }
         if (@('hook', 'watchman', 'worker-done', 'custom-done') -ccontains $first) { exit 0 }
         $at = ''
         if ($null -ne $stored) { $at = " at $stored" }
@@ -52,6 +74,7 @@ if ($null -eq $core) {
     }
     $core = $stored
 }
+if ($coreCheck) { exit 0 }
 
 # Windows PowerShell hands a program its arguments as one line and drops the quotes inside them, and an
 # empty one altogether; later versions do so when asked to behave like it.

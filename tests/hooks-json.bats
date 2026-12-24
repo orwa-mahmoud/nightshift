@@ -21,7 +21,7 @@ run_command_files() {
   # The names, not a count: a hook added to the tree but never registered here never runs, and a
   # number alone cannot say which one is missing.
   for hook in claude-hardhat claude-pulse claude-session-start claude-session-end claude-clock-out \
-    claude-prompt-expansion claude-prompt-submit claude-subagent-stop; do
+    claude-prompt-expansion claude-prompt-submit claude-subagent-stop claude-core-check; do
     jq -r '[.. | .command? // empty][]' "$json" | grep -qF "$hook" \
       || { echo "hooks.json does not declare $hook"; return 1; }
   done
@@ -31,7 +31,7 @@ run_command_files() {
       || { echo "hooks.json does not send $event to the pulse"; return 1; }
   done
   n="$(jq -r '[.. | .command? // empty] | length' "$json")"
-  [ "$n" -eq 9 ] || { echo "hooks.json declares $n commands, expected 9"; return 1; }
+  [ "$n" -eq 10 ] || { echo "hooks.json declares $n commands, expected 10"; return 1; }
 }
 
 @test "every hooks.json command quotes the plugin root (spaced-path safe)" {
@@ -80,6 +80,15 @@ run_command_files() {
   jq -e '.hooks.Stop[0].hooks[0].command | test("clock-out")' "$f" >/dev/null
   [ "$(jq -r '.hooks.UserPromptExpansion | length' "$f")" -eq 1 ]
   jq -e '.hooks.UserPromptExpansion[0].hooks[0].command | test("claude-prompt-expansion")' "$f" >/dev/null
+  # A new session checks for the core; a compaction starts none, and only reloads the contract.
+  session_start_hooks() {
+    jq -r --arg s "$1" '.hooks.SessionStart[] | select(.matcher | split("|") | index($s)) | .hooks[].command' "$f" |
+      sed 's|.*/claude-\(.*\)\.ps1"$|\1|' | sort | paste -sd, -
+  }
+  [ "$(session_start_hooks startup)" = core-check ]
+  [ "$(session_start_hooks clear)" = core-check ]
+  [ "$(session_start_hooks resume)" = core-check,session-start ]
+  [ "$(session_start_hooks compact)" = session-start ]
 }
 
 @test "the hooks wired in hooks.json actually decide when driven through their own config" {
@@ -104,13 +113,15 @@ run_command_files() {
   root="$BATS_TEST_DIRNAME/../plugins/nightshift"
   f="$root/hooks/codex/hooks.json"
   [ "$(jq -r '[.hooks.PreToolUse[].matcher] | join(",")' "$f")" = "*" ]
-  [ "$(jq -r '[.. | .command? // empty] | length' "$f")" -eq 5 ]
-  [ "$(jq -r '[.. | .commandWindows? // empty] | length' "$f")" -eq 5 ]
+  [ "$(jq -r '[.. | .command? // empty] | length' "$f")" -eq 6 ]
+  [ "$(jq -r '[.. | .commandWindows? // empty] | length' "$f")" -eq 6 ]
   jq -e '.hooks.PreToolUse[0].hooks[0].command | test("run.sh.? codex hardhat$")' "$f" >/dev/null
   jq -e '.hooks.PostToolUse[0].hooks[0].command | test("run.sh.? codex pulse$")' "$f" >/dev/null
   jq -e '.hooks.SessionEnd[0].hooks[0].command | test("run.sh.? codex session-end$")' "$f" >/dev/null
   jq -e '.hooks.Stop[0].hooks[0].command | test("run.sh.? codex clock-out-gate$")' "$f" >/dev/null
   jq -e '.hooks.UserPromptSubmit[0].hooks[0].command | test("run.sh.? codex prompt-submit$")' "$f" >/dev/null
+  jq -e '.hooks.SessionStart[0].hooks[0].command | test("run.sh.? codex core-check$")' "$f" >/dev/null
+  jq -e '.hooks.SessionStart[0].matcher | split("|") | index("startup") and (index("compact") | not)' "$f" >/dev/null
   jq -e '[.. | .commandWindows? // empty]
     | all(test("^powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand [A-Za-z0-9+/]+={0,2}$"))' "$f" >/dev/null
   while IFS="$(printf '\t')" read -r event cmd; do
@@ -120,6 +131,7 @@ run_command_files() {
       SessionEnd) hook=session-end ;;
       Stop) hook=clock-out-gate ;;
       UserPromptSubmit) hook=prompt-submit ;;
+      SessionStart) hook=core-check ;;
       *) echo "unexpected Codex Windows hook event: $event"; return 1 ;;
     esac
     # PowerShell encodes the payload as UTF-16LE, not the UTF-8 that jq decodes.
@@ -132,7 +144,7 @@ run_command_files() {
   done < <(jq -r '.. | .command? // empty' "$f")
 }
 
-@test "Cursor hooks.json wires hardhat, clock-out, session-end, and pulse" {
+@test "Cursor hooks.json wires hardhat, clock-out, session-end, pulse, and the core check" {
   root="$BATS_TEST_DIRNAME/../plugins/nightshift"
   f="$root/hooks/cursor/hooks.json"
   [ "$(jq -r '.version' "$f")" = "1" ]
@@ -149,6 +161,7 @@ run_command_files() {
   jq -e '.hooks.stop[1].command | test("run.sh cursor pulse$")' "$f" >/dev/null
   jq -e '.hooks.sessionEnd[0].command | test("run.sh cursor session-end$")' "$f" >/dev/null
   jq -e '.hooks.beforeSubmitPrompt[0].command | test("run.sh cursor prompt-submit$")' "$f" >/dev/null
+  jq -e '.hooks.sessionStart[0].command | test("run.sh cursor core-check$")' "$f" >/dev/null
   while IFS= read -r cmd; do
     run_command_files "$root" CURSOR_PLUGIN_ROOT "$cmd"
   done < <(jq -r '.. | .command? // empty' "$f")

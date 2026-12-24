@@ -1,6 +1,11 @@
 {
   "version": 1,
   "hooks": {
+    "sessionStart": [
+      {
+        "command": "${CURSOR_PLUGIN_ROOT}/hooks/run.sh cursor core-check"
+      }
+    ],
     "preToolUse": [
       {
         "command": "${CURSOR_PLUGIN_ROOT}/hooks/run.sh cursor hardhat",
