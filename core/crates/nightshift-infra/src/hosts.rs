@@ -395,22 +395,14 @@ pub fn spelling(host: &str) -> Spelling {
 
 /// How long a host's program has to answer a question about itself.
 const ANSWER_TIME: Duration = Duration::from_secs(30);
-/// The most such an answer may hold.
-const ANSWER_SIZE: usize = 8 * 1024 * 1024;
 
-/// What a host's `program` prints when it is asked `args`, and whether it ended well; `None` when
-/// it cannot be started or has no answer in time, as on a lost connection.
+/// What a host's `program` prints when it is asked `args`, and its exit code: `None` when it cannot
+/// be started or has not ended in time, as on a lost connection.
 #[must_use]
-pub fn answer(program: &str, args: &[&str]) -> Option<(bool, String)> {
+pub fn answer(program: &str, args: &[&str]) -> (String, Option<i32>) {
     let mut asked = Command::new(invocable(program));
     asked.args(args);
-    let done = crate::process::run_bounded(asked, ANSWER_TIME, ANSWER_SIZE).ok()?;
-    (!done.timed_out).then(|| {
-        (
-            done.code == Some(0),
-            String::from_utf8_lossy(&done.stdout).into_owned(),
-        )
-    })
+    captured(asked, program, false, ANSWER_TIME)
 }
 
 /// The program to start for `program`: on Windows a bare name is spelled as the file `PATH` and

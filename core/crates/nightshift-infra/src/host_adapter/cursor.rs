@@ -656,10 +656,9 @@ pub fn cursor_model_missing(model: &str) -> bool {
     if model.is_empty() {
         return false;
     }
-    let Some((_, list)) = crate::hosts::answer("agent", &["--list-models"]) else {
-        return false;
-    };
-    if list.trim().is_empty() {
+    let (list, code) = crate::hosts::answer("agent", &["--list-models"]);
+    // A list cut short by the time limit names too few.
+    if code.is_none() || list.trim().is_empty() {
         return false;
     }
     !list.lines().map(|l| l.trim_end_matches('\r')).any(|l| {

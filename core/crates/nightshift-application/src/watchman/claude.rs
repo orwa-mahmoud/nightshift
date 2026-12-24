@@ -99,8 +99,8 @@ impl Claude {
         if id.is_empty() {
             return None;
         }
-        let (ended_well, text) = hosts::answer("claude", &["agents", "--json"])?;
-        if !ended_well || !text.starts_with('[') {
+        let (text, code) = hosts::answer("claude", &["agents", "--json"]);
+        if code != Some(0) || !text.starts_with('[') {
             return None;
         }
         Some(text.contains(&format!("\"{id}\"")))
