@@ -21,7 +21,7 @@ import { clockIn } from "./zones";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Field, PlanField, SeatFields, WhenFields } from "./schedule-fields";
-import { PERSON } from "./schedule-arguments";
+import { changedArguments, PERSON } from "./schedule-arguments";
 
 type CleanMode = (typeof CLEAN_MODES)[number];
 
@@ -124,6 +124,20 @@ export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = 
     return { prompt, ...(hasAccess ? { access } : {}), skill, context, ...seat, overlap, limit: number(limit) ?? (schedule === null ? undefined : "") };
   };
 
+  /** Everything the form says of the schedule. */
+  const argumentsNow = (): Record<string, unknown> => ({
+    name,
+    cadence,
+    projectId: where,
+    ...(isTimed(cadence) ? { time, timezone } : { every: number(every) }),
+    ...(cadence === "weekly" ? { weekdays: weekdays.join(",") } : {}),
+    ...(cadence === "monthly" ? { monthday: number(monthday) } : {}),
+    ...(cadence === "once" ? { date } : {}),
+    ...whatOf(),
+    missed,
+  });
+  const [opening] = useState(argumentsNow);
+
   const save = () => {
     if (busy !== null) return;
     setAsked((count) => count + 1);
@@ -132,24 +146,14 @@ export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = 
     // What is wrong among the further options shows them.
     if (cannot || wrong.context !== undefined || wrong.limit !== undefined) setMore(true);
     if (cannot || Object.keys(wrong).length > 0) return;
-    const args: Record<string, unknown> = {
-      name,
-      cadence,
-      projectId: where,
-      ...(isTimed(cadence) ? { time, timezone } : { every: number(every) }),
-      ...(cadence === "weekly" ? { weekdays: weekdays.join(",") } : {}),
-      ...(cadence === "monthly" ? { monthday: number(monthday) } : {}),
-      ...(cadence === "once" ? { date } : {}),
-      ...whatOf(),
-      missed,
-    };
+    const args = argumentsNow();
     if (schedule === null) {
       call("schedule.add", Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined)), onClose);
       return;
     }
-    // It stays where it belongs; every other field says what it is now, empty or not.
-    const changed = Object.fromEntries(Object.entries(args).filter(([key, value]) => key !== "projectId" && value !== undefined));
-    call("schedule.change", { ...changed, schedule: scheduleKeyOf(schedule) }, onClose);
+    const changed = changedArguments(opening, args);
+    if (Object.keys(changed).length === 0) onClose();
+    else call("schedule.change", { ...changed, schedule: scheduleKeyOf(schedule) }, onClose);
   };
 
   /** Closes the form; what was written for the agent is dropped only on the person's word. */
