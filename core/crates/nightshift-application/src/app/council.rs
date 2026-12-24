@@ -364,19 +364,20 @@ impl Councils {
         self.store.with(work).map_err(CouncilError::Store)
     }
 
-    /// Load the councils kept from earlier runs of the app; no round is going on in any.
+    /// Load the councils kept from earlier runs of the app; no round is going on in any. One this
+    /// version cannot read, such as a newer one's, is left out and does not keep the app from opening.
     ///
     /// # Errors
-    /// A council's record cannot be read.
+    /// The store cannot be read.
     pub fn load(&self) -> Result<(), CouncilError> {
         for (id, text) in self.with_store(AppStore::councils)? {
-            let council = serde_json::from_str::<Value>(&text)
-                .ok()
-                .as_ref()
-                .and_then(Council::from_json)
-                .ok_or_else(|| {
-                    CouncilError::Store(format!("the planning council {id} cannot be read"))
-                })?;
+            let read = serde_json::from_str::<Value>(&text);
+            let Some(council) = read.ok().as_ref().and_then(Council::from_json) else {
+                eprintln!(
+                    "ns ui: the planning council {id} is left out, and its record stays as it is: this version cannot read it"
+                );
+                continue;
+            };
             self.lock().insert(
                 id,
                 Live {
@@ -1172,20 +1173,23 @@ impl SessionTools for Councils {
             ));
         }
         let revision = args.get("revision").and_then(Value::as_str).unwrap_or("");
+        // One edit that cannot be read leaves all of them unwritten, so none is lost unseen.
         let parsed: Option<Vec<Replace>> =
-            args.get("edits").and_then(Value::as_array).map(|list| {
-                list.iter()
-                    .filter_map(|e| {
-                        Some(Replace {
-                            find: e.get("find")?.as_str()?.to_owned(),
-                            replace: e.get("replace")?.as_str()?.to_owned(),
+            args.get("edits")
+                .and_then(Value::as_array)
+                .and_then(|list| {
+                    list.iter()
+                        .map(|e| {
+                            Some(Replace {
+                                find: e.get("find")?.as_str()?.to_owned(),
+                                replace: e.get("replace")?.as_str()?.to_owned(),
+                            })
                         })
-                    })
-                    .collect()
-            });
+                        .collect()
+                });
         let Some(edits) = parsed.filter(|e| !e.is_empty()) else {
             return Some(Err(
-                "name the revision and at least one edit with find and replace".to_owned(),
+                "nothing was written: name the revision and at least one edit, each with find and replace".to_owned(),
             ));
         };
         Some(
