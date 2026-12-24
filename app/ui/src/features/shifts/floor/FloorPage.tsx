@@ -3,6 +3,7 @@ import type { TimelineSeat } from "@contracts/timeline";
 import { NAMESPACES } from "@core/constants";
 import { Box, Divider, Group, Paper, ScrollArea, Stack, Text } from "@mantine/core";
 import { useFullscreenElement, useReducedMotion } from "@mantine/hooks";
+import { isNotThere } from "@shared/api/client";
 import { useProjectQuestions } from "@shared/decisions/use-open-decisions";
 import { projectShiftPath } from "@shared/project-tabs";
 import { PageAction, PageHeading } from "@shared/ui/PageActions";
@@ -14,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
 import { BackArrow } from "@shared/ui/reading-arrows";
 import { useShift } from "../api";
+import { ShiftGone } from "../ShiftGone";
 import { activityOf, recordsOf } from "./activity";
 import { castOf } from "./cast";
 import { useCastSeats } from "./characters";
@@ -131,6 +133,7 @@ export const FloorPage = () => {
   const decisionTitle = (decisionId: string) => floorDecisions.find((decision) => decision.id === decisionId)?.title ?? t("floor.decision");
   const numberOf = (itemId: string | null) => items.find((item) => item.id === itemId)?.number ?? 0;
 
+  if (isNotThere(shift.error)) return <ShiftGone projectId={projectId} shiftId={shiftId} />;
   return (
     <QueryState isPending={shift.isPending || timeline.isPending} error={shift.error ?? timeline.error} hasData={shift.data !== undefined && timeline.data !== undefined} onRetry={() => void Promise.all([shift.refetch(), timeline.refetch()])}>
       {shift.data !== undefined && (

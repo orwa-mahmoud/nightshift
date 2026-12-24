@@ -1,12 +1,12 @@
 import { SHIFT_ERROR_CODES } from "@contracts/shifts";
 import type { MisreadLine } from "@contracts/plans";
-import { HTTP_STATUS } from "@contracts/api";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Stack, Text } from "@mantine/core";
-import { ApiError } from "@shared/api/client";
+import { isNotThere } from "@shared/api/client";
 import { projectShiftPath, projectTabPath } from "@shared/project-tabs";
 import { schedulePlanPath } from "@shared/schedules/paths";
 import { InPageBar, PageAction, PageHeading, PrimaryButton, SecondLink } from "@shared/ui/PageActions";
+import { InReadyProject } from "@shared/projects/InReadyProject";
 import { useProjectTrail } from "@shared/projects/project-trail";
 import { Section } from "@shared/ui/Section";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
@@ -118,7 +118,7 @@ export const PlanPage = () => {
   const fullEntries = shown === undefined ? [] : [{ key: shown.key, title: shown.name, filePath: shown.path, render: () => <PlanView plan={shown} /> }];
 
   // A start moves the plan into its shift before the agent is up, so the plan can be gone while the window still waits, or has why the agent did not start.
-  const isGone = plan.error instanceof ApiError && plan.error.status === HTTP_STATUS.notFound;
+  const isGone = isNotThere(plan.error);
   const movedOn = isGone && (start.busy !== null || start.error !== null);
   const openShifts = () => void navigate(projectTabPath(projectId, "shifts"));
   const openShift = (shiftId: string) => void navigate(projectShiftPath(projectId, shiftId));
@@ -141,7 +141,7 @@ export const PlanPage = () => {
       </Stack>
     );
   }
-  if (isGone) return <PlanGone projectId={projectId} planKey={planKey} />;
+  if (isGone) return <InReadyProject projectId={projectId}><PlanGone projectId={projectId} planKey={planKey} /></InReadyProject>;
 
   return (
     <QueryState isPending={plan.isPending} error={plan.error} hasData={plan.data !== undefined} onRetry={() => void plan.refetch()}>

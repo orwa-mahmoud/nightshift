@@ -6,6 +6,7 @@ import { useNamedRecord } from "@shared/delegation/use-named-record";
 import { NAMESPACES } from "@core/constants";
 import { MINUTE_MS } from "@core/time";
 import { Group, Stack } from "@mantine/core";
+import { isNotThere } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { PageAction, PageHeading } from "@shared/ui/PageActions";
 import { useProjectTrail } from "@shared/projects/project-trail";
@@ -44,6 +45,7 @@ import { StandingBadge } from "./shift-list";
 import { isOver } from "@shared/shifts/standing";
 import { WaitingChanges } from "./WaitingChanges";
 import { ItemCards } from "./ItemCards";
+import { ShiftGone } from "./ShiftGone";
 import { ShiftHero } from "./ShiftHero";
 import { ShiftMeta } from "./ShiftMeta";
 import { ShiftMoments } from "./ShiftMoments";
@@ -191,6 +193,7 @@ export const ShiftPage = () => {
     <PageAction label={`${tCommon("record.full")}: ${label}`} icon={<IconArrowsMaximize size={16} />} onClick={open} />
   );
 
+  if (isNotThere(shift.error)) return <ShiftGone projectId={projectId} shiftId={shiftId} />;
   return (
     <QueryState isPending={shift.isPending || (shift.data !== undefined && data === undefined)} error={shift.error} hasData={data !== undefined} onRetry={() => void shift.refetch()}>
       {data !== undefined && (
