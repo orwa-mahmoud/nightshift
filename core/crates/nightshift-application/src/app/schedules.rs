@@ -315,6 +315,9 @@ struct Inner {
     queued: BTreeSet<String>,
     /// The plans' shifts at work.
     plans: Vec<PlanRun>,
+    /// The plans and the cleanups that came due and are still being started, each by its schedule's
+    /// key.
+    starting: BTreeSet<String>,
 }
 
 /// The app's timer for every schedule.
@@ -535,7 +538,7 @@ impl Scheduler {
             return;
         };
         if s.run_missed {
-            self.fire(s);
+            self.fire_due(s);
             return;
         }
         if let Err(e) = add_missed(s, first, last) {
@@ -578,7 +581,7 @@ impl Scheduler {
         };
         for (s, at) in due {
             if s.run_missed || t - at <= ON_TIME {
-                self.fire(&s);
+                self.fire_due(&s);
             } else {
                 self.catch_up(&s);
             }
@@ -633,7 +636,9 @@ impl Scheduler {
                     schedule: s.clone(),
                     paused,
                     next_due: next.map(nightshift_domain::calendar::utc_text),
-                    running: inner.running.contains_key(&key(s)) || plans.contains(&key(s)),
+                    running: inner.running.contains_key(&key(s))
+                        || plans.contains(&key(s))
+                        || inner.starting.contains(&key(s)),
                 }
             })
             .collect()
@@ -673,6 +678,28 @@ impl Scheduler {
         Ok(())
     }
 
+    /// Runs a schedule that came due. A plan's start can take long, as its checks run first, and so
+    /// can a cleanup: each goes on beside the timer, so no other schedule waits for it.
+    fn fire_due(self: &Arc<Self>, s: &Schedule) {
+        if !s.starts_plan() && s.kind != scheduled::KIND_CLEAN {
+            self.fire(s);
+            return;
+        }
+        let k = key(s);
+        if !self.lock().starting.insert(k.clone()) {
+            eprintln!(
+                "ns ui: the schedule {} came due again while it was starting",
+                s.id
+            );
+            return;
+        }
+        let (me, s) = (Arc::clone(self), s.clone());
+        std::thread::spawn(move || {
+            me.fire(&s);
+            me.lock().starting.remove(&k);
+        });
+    }
+
     fn fire(self: &Arc<Self>, s: &Schedule) {
         let k = key(s);
         let started = now();
@@ -683,7 +710,7 @@ impl Scheduler {
             self.fire_plan(s, started);
             return;
         }
-        if s.kind == nightshift_domain::scheduled::KIND_CLEAN {
+        if s.kind == scheduled::KIND_CLEAN {
             Self::fire_clean(s, started);
             return;
         }
