@@ -286,7 +286,8 @@
       "body": "The council and its participants' conversations go. The plan stays, with everything decided on it. This cannot be undone.",
       "stopFirst": "Stop the round in it before you delete it."
     },
-    "planGone": "The plan \"{{title}}\" no longer waits: it was started, moved or deleted. The discussion stays, and decisions can no longer go on the plan's record."
+    "planGone": "The plan \"{{title}}\" no longer waits: it was started, moved or deleted. The discussion stays, and decisions can no longer go on the plan's record.",
+    "gone": "This project has no planning council under this address. It may have been deleted."
   },
   "board": {
     "label": "Proposal board",
@@ -1822,7 +1823,8 @@
   "itemCount_other": "{{count}} items",
   "gone": {
     "body": "This project has no plan waiting under this name. It may have been started as a shift, renamed or deleted.",
-    "openPlans": "Open the plans"
+    "openPlans": "Open the plans",
+    "openPlan": "Open the plan"
   },
   "takeOut": {
     "title": "Take named agents out of the plan?",

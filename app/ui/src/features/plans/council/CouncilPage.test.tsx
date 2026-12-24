@@ -130,6 +130,13 @@ describe("a planning council", () => {
     expect(screen.getByTestId("council-capacity")).toHaveTextContent("This computer has 8 processors. Running now: claude 2.");
   });
 
+  it("leads on to the plan from a link to a council that is gone", async () => {
+    stubFetch(() => json({ error: "not-found" }, 404));
+    start();
+    const gone = within(await screen.findByTestId("council-gone"));
+    expect(gone.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(expect.arrayContaining(["/projects/p1/plans/alpha", "/projects/p1?tab=plans"]));
+  });
+
   it("warns about usage only when a warning entry arrives", async () => {
     detail = { ...BASE, entries: EVERY_KIND.slice(0, 3) };
     start();

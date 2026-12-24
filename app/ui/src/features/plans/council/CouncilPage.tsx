@@ -25,6 +25,7 @@ import { useParams } from "react-router";
 import { planPagePath } from "../paths";
 import { useCouncil } from "./api";
 import { CouncilEntries } from "./CouncilEntries";
+import { CouncilGone } from "./CouncilGone";
 import { CouncilSettingsForm } from "./CouncilSettingsForm";
 import { GroupsField } from "./GroupsField";
 import { OpenConversation } from "./OpenConversation";
@@ -32,6 +33,7 @@ import { EMPTY_SEAT, groupsOf, isPresent, oneOf, participantRequestOf, reachesEd
 import { RecipientPicker } from "./RecipientPicker";
 import { SeatFields } from "./SeatFields";
 import { CouncilProblem } from "./CouncilProblem";
+import { isNotThere } from "@shared/api/client";
 import { useAskedChanges } from "@shared/hooks/use-asked-changes";
 import { usePendingCall } from "@shared/hooks/use-pending-call";
 import { type Changes, useCouncilChanges } from "./use-council-changes";
@@ -307,6 +309,7 @@ export const CouncilPage = () => {
   const groups = detail === undefined ? [] : groupsOf(detail.participants);
   // A plan that no longer waits has no page to go back to.
   const planWaits = detail !== undefined && detail.planRevision !== null;
+  if (isNotThere(council.error)) return <CouncilGone projectId={projectId} planKey={planKey} />;
   return (
     <QueryState isPending={council.isPending} error={council.error} hasData={detail !== undefined} onRetry={() => void council.refetch()}>
       {detail !== undefined && (
