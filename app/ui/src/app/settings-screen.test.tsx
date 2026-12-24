@@ -2,7 +2,7 @@ import { type Catalog, CATALOG_SOURCES, CATALOGS_PATHS, PROFILES_CATALOG } from 
 import type { SettingsResponse } from "@contracts/settings";
 import { DEFAULT_ATTACHMENTS, DEFAULT_CHARACTERS, DEFAULT_CHAT, DEFAULT_VOICE, SETTINGS_PATHS } from "@contracts/settings";
 import { ActionCatalog } from "@shared/catalog/catalog";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -50,6 +50,7 @@ describe("the settings screen", () => {
         return json(current);
       }
       if (url.includes("/api/settings")) return json(current);
+      if (url === "/api/projects") return json({ listPath: "", projects: ["harbor", "pier"].map((name) => ({ id: name, name, path: `/work/${name}`, state: "ready" })) });
       if (url === CATALOGS_PATHS.common) return json({ catalogs: [PROFILES] });
       if (url === CATALOGS_PATHS.profileUses) return json({ projects: [] });
       return new Response(null, { status: 204 });
@@ -118,6 +119,21 @@ describe("the settings screen", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Restore" }));
     await waitFor(() => { expect(saved).toEqual([expect.objectContaining({ textScale: 100, corners: "standard" })]); });
     await waitFor(() => { expect(screen.queryByRole("button", { name: "Restore" })).toBeNull(); });
+  });
+
+  it("keeps the project whose settings are shown while another group is looked at", async () => {
+    start();
+    const show = async (group: string) => { await userEvent.click(within(await screen.findByTestId("settings-menu")).getByRole("button", { name: group })); };
+    await show("Shifts");
+    const pick = async () => screen.findByRole("combobox", { name: "Project" });
+    expect(await pick()).toHaveValue("harbor");
+    await userEvent.click(await pick());
+    await userEvent.click(await screen.findByRole("option", { name: "pier" }));
+    expect(await pick()).toHaveValue("pier");
+    await show("Look and language");
+    await waitFor(() => { expect(screen.queryByRole("combobox", { name: "Project" })).toBeNull(); });
+    await show("Shifts");
+    expect(await pick()).toHaveValue("pier");
   });
 
   it("says in plain words when a change is refused", async () => {
