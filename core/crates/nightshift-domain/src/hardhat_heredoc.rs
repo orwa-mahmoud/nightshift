@@ -57,7 +57,8 @@ fn closes(line: &str, delim: &str) -> bool {
 }
 
 /// Whether the heredoc this line opens is data: written to a file by `cat` or `tee`, or a message
-/// `git` reads, by the last command of the line, with nothing that runs its input.
+/// `git` reads, by the last command of the line, with nothing that runs its input. A variable in the
+/// file's path runs nothing.
 #[must_use]
 pub fn is_data_write(line: &str) -> bool {
     if line.matches("<<").count() > 1 {
@@ -69,7 +70,7 @@ pub fn is_data_write(line: &str) -> bool {
             last = after;
         }
     }
-    if !last.contains("<<") || last.contains(['|', ';', '&', '`', '$', '(']) {
+    if !last.contains("<<") || last.contains(['|', ';', '&', '`', '(']) {
         return false;
     }
     let word = last
@@ -365,6 +366,14 @@ mod tests {
             reduce_data_heredocs(cmd),
             format!("cat > notes.md <<'EOF'\n{BODY}\nEOF\n")
         );
+        let elsewhere = "D=/w; tee \"$D/a.md\" <<'EOF'\nrm x\nEOF";
+        assert_eq!(
+            reduce_data_heredocs(elsewhere),
+            format!("D=/w; tee \"$D/a.md\" <<'EOF'\n{BODY}\nEOF")
+        );
+        for piped in ["cat <<'EOF' > >(sh)\nrm x\nEOF", "$S <<'EOF'\nrm x\nEOF"] {
+            assert_eq!(reduce_data_heredocs(piped), piped);
+        }
         let run = "bash <<'EOF'\nrm x\nEOF";
         assert_eq!(reduce_data_heredocs(run), run);
         let open = "cat > a <<'EOF'\nno end";
