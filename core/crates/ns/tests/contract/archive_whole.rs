@@ -715,6 +715,8 @@ fn nothing_is_filed_through_a_link_or_while_something_works_in_the_folder() {
     worker.wait().expect("the worker ended");
     assert_eq!(code, INCOMPLETE, "{out}");
     assert!(out.contains("still runs for"), "{out}");
+    // A shift stopped in the conversation that asks is not let go before the turn is over.
+    assert!(out.contains("until its turn ends"), "{out}");
     assert_eq!(read(&f, "shifts/night/punch-list.md"), before);
     // Nothing was begun, so there is nothing to repair: the same command files it now.
     assert!(
