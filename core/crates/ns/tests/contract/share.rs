@@ -491,6 +491,21 @@ fn promote_from_the_room(c: &Clones, room_dir: &Path) {
 }
 
 #[test]
+fn a_shared_record_in_another_encoding_stops_nothing() {
+    let s = Scratch::new("encoding");
+    let (project, home) = (s.0.join("project"), s.0.join("home"));
+    records(&project);
+    git(&project, &["init", "-q"]);
+    // As Windows PowerShell writes what a command printed.
+    let notes = project.join(".nightshift/shifts/night/receipts/notes.md");
+    fs::write(&notes, b"\xff\xfeo\0k\0").expect("the notes are written");
+    let args = ["share", "--set", "receipts=shared", "--apply"];
+    ns(&project, &home, &args);
+    let state = ns(&project, &home, &["share"]);
+    assert_eq!(category(&state, "receipts")["choice"], "shared");
+}
+
+#[test]
 fn sharing_works_offline_with_no_repository() {
     let s = Scratch::new("offline");
     let (project, home) = (s.0.join("solo"), s.0.join("home"));
