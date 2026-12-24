@@ -891,6 +891,20 @@ fn check_closings(o: &Opts, text: &str) -> Result<(), u8> {
     Ok(())
 }
 
+/// Refuse what is done only to a shift that has ended.
+fn only_once_ended(o: &Opts, armed: bool) -> Result<(), u8> {
+    if !o.retire.is_empty() {
+        return Err(refuse_retire(armed));
+    }
+    if !o.close.is_empty() {
+        return Err(fail(
+            "refuse to close an item before the shift has ended",
+            2,
+        ));
+    }
+    Ok(())
+}
+
 fn file(site: &Site, o: &Opts) -> Result<(), u8> {
     let run = site.selected_shift().unwrap_or_default();
     if let Some(parent) = site.parent_shift() {
@@ -910,17 +924,10 @@ fn file(site: &Site, o: &Opts) -> Result<(), u8> {
     let stopped = site.path("stop").is_some_and(|s| is_plain_file(&s));
     let armed = armed && !stopped;
     let rotate = !armed && (ended || stopped || begun.is_some());
-    if !rotate && !o.retire.is_empty() {
-        return Err(refuse_retire(armed));
-    }
-    if !rotate && !o.close.is_empty() {
-        return Err(fail(
-            "refuse to close an item before the shift has ended",
-            2,
-        ));
-    }
     if rotate {
         ready_to_rotate(site, &run, o, begun.as_ref())?;
+    } else {
+        only_once_ended(o, armed)?;
     }
     rebuild(site);
     let t = target(site, &date, rotate, begun.as_ref())?;

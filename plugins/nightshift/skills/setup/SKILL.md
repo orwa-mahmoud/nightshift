@@ -75,17 +75,15 @@ On a later Setup, keep the recorded mode and targets unless the owner explicitly
 
 ## 1. Scaffold `$NS/` (never clobber an existing shift)
 
-**State version.** For an existing site, use the runtime's `ns migrate-state` preview to identify
-the workspace layout and the current version. If the runtime reports a newer or malformed marker, show its diagnostic and
-stop. Never rewrite or downgrade the marker by hand.
+**State version.** For an existing site, the `ns migrate-state` preview names its layout and the current
+version. On a newer or malformed marker, show the diagnostic and stop. Never rewrite the marker by hand.
 
 When the preview reports an older supported layout, or lists changes to make on the current one,
-offer migration on the defaults screen. When it has nothing to change, say nothing about it. Show
-what will move, what links will change, and any conflicts. Run `ns migrate-state --apply` only
-after an explicit yes and only when the preview permits it. A refusal to migrate an armed site or
-a conflict leaves the existing layout in place. When a line of the preview or the apply points to the
-old-records guide, read `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/history/old-records.md` and
-settle what it names yourself, as part of the move the owner said yes to. A new site's scaffold writes the current marker.
+offer migration on the defaults screen; with nothing to change, do not mention it. Show what will move,
+what links will change, and any conflicts. Run `ns migrate-state --apply` only after an explicit yes and
+only when the preview permits it. A refusal to migrate an armed site or a conflict leaves the existing
+layout in place. What a line leaves to the old-records guide is part of that yes: settle it yourself as
+`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/history/old-records.md` says.
 
 ```bash
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" scaffold
@@ -214,8 +212,8 @@ has no repository toolchain to add, and repository-tool policies (`auto-add` and
 
 **What this version also offers goes on the same screen**, one line each, never a separate question:
 
-- a state move, when the runtime reports an older supported layout or lists changes to make on the
-  current one (section 1): the `ns migrate-state` preview, applied only after an explicit yes;
+- the state move of section 1, when there is one: the `ns migrate-state` preview, applied only after an
+  explicit yes;
 - keys this version added to the rules template that the owner's file lacks (section 5);
 - a contract restore, when the owner's punch-list contract differs from the shipped one (section 5);
 - the shipped rule profiles, any one of which may replace the screen's values (section 5).
@@ -307,7 +305,7 @@ applied without an explicit yes.
 
 ## 7. Summarize
 
-Print where the storage location is, the work target or the chosen repositories, what was scaffolded, whether a receipts
+Print the storage location, the work target or the chosen repositories, what was scaffolded, whether a receipts
 repo was created, the gates that were written (or that none were), and the defaults now in
 `$NS/rules.json`. Close that summary with the one sentence that starts a shift, for example:
 say *"improve this project for 5 hours"*. Hunt composes it from the catalog and starts.

@@ -98,9 +98,8 @@ although the shift itself stayed under `shifts/`. The Archive then listed a shif
 command gives them back to the shift they came from, live or filed, also in a project that is at the current
 folders already, and removes the folders this leaves empty.
 
-- The settings the shift last ran with go to `runtime/shift-policy.json` in its folder.
-- When a shift ended several times, each earlier copy stays beside them under the id of its ending, such as
-  `shift-policy-<id>.json`.
+- The settings the shift last ran with go to `.nightshift/shifts/<shift>/runtime/shift-policy.json`.
+- When a shift ended several times, each earlier copy stays beside them, with the id of its ending in its name.
 - A folder whose shift is not known stays as it is, and is named.
 
 ## A project shared through Git, with several clones

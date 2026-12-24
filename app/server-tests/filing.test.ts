@@ -42,6 +42,8 @@ describe("a project's filed, paused and condensed shifts over HTTP", () => {
   beforeEach(async () => {
     root = await temporaryFolder("nightshift-filing-");
     project = join(root, "hall");
+    // Who answers a decision is the Git user's name.
+    await writeFile(join(root, ".gitconfig"), "[user]\n\tname = tester\n");
     await file("state-version", "4\n");
     await file("rules.json", await readFile(join(pluginRoot, "config/nightshift-rules-template.json"), "utf8"));
     for (const name of ["night", "day"]) {

@@ -64,9 +64,9 @@ folders beside it are; when a name is taken, end it with `-shift-2`.
 Then move what is left of the second, whole, into the first as `other-filing/`.
 
 **Two copies of a record that differ.** Keep both, each with the shift it belongs to. When both are of one
-shift, move the earlier copy beside the current one under a name that says what it is, such as
-`shift-log.earlier.md`. A live copy that differs from the filed one goes into the filed folder the same way,
-as `<name>.live.<extension>`; then run the repair again. A conflict that stops the whole migration is settled
+shift, move the earlier copy beside the current one as
+`<name>.earlier.<extension>`. A live copy that differs from the filed one goes into the filed folder the same
+way, as `<name>.live.<extension>`; then run the repair again. A conflict that stops the whole migration is settled
 the same way first. A setting with two values is not a record: ask the owner which one holds.
 
 **Files in a folder that names no shift.** Move each to the shift its text or links name.

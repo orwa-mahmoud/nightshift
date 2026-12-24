@@ -31,8 +31,11 @@ export const projectShiftPath = (projectId: string, shiftId: string): string => 
 
 const query = (params: Readonly<Record<string, string>>): string => new URLSearchParams(params).toString();
 
+/** What the address calls one record to point out. */
+const recordName = (kind: DestinationKind, id: string): string => `${kind}:${id}`;
+
 /** The link to one record in the list a tab of a project's page shows, which opens there. */
-export const projectRecordPath = (projectId: string, tab: ProjectTab, kind: DestinationKind, id: string): string => `${projectTabPath(projectId, tab)}&${query({ [HIGHLIGHT_PARAM]: `${kind}:${id}` })}`;
+export const projectRecordPath = (projectId: string, tab: ProjectTab, kind: DestinationKind, id: string): string => `${projectTabPath(projectId, tab)}&${query({ [HIGHLIGHT_PARAM]: recordName(kind, id) })}`;
 
 /** Names the part of its page a shift shows. */
 export const SHIFT_SECTION_PARAM = "section";

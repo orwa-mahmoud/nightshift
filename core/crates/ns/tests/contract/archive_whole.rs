@@ -100,6 +100,7 @@ pub(crate) fn ns(f: &Fixture, args: &[&str]) -> (String, i32) {
         .current_dir(&f.project)
         .env("HOME", f.project.join(".home"))
         .env("XDG_CONFIG_HOME", f.project.join(".home/.config"))
+        .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root())
         .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("CLAUDE_PROJECT_DIR")
         .env_remove("CODEX_PROJECT_DIR");

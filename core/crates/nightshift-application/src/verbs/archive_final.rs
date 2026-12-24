@@ -465,25 +465,11 @@ impl Whole<'_> {
             left.extend(late);
         }
         let mut note = |what: &str, why: String| left.push(Unfiled::new(what, why));
-        let receipts = self.in_filed("receipts").filter(|dir| dir.is_dir());
-        if let Some(dir) = receipts {
-            let open = self.unfinished_receipts(&dir);
-            if let Err(e) = receipts_index::write_archive_index(self.site, &dir, &self.day(), &open)
-            {
-                note(
-                    &dir.display().to_string(),
-                    format!("its index was not written: {e}"),
-                );
-            }
+        if let Err((dir, why)) = self.index_receipts() {
+            note(&dir.display().to_string(), why);
         }
-        // What a shift left behind when it was archived says nothing of the day that was.
-        if !self.leftover {
-            if let Err(e) = archive::record_archived_on(&self.filed, &clock::today()) {
-                note(
-                    &filed,
-                    format!("the day it was archived was not recorded: {e}"),
-                );
-            }
+        if let Err(why) = self.record_day() {
+            note(&filed, why);
         }
         if let Err(why) = decision_pages::index_page(self.site) {
             note("the decisions index", why);
@@ -500,6 +486,26 @@ impl Whole<'_> {
             note("the links to the shift's records", why);
         }
         left
+    }
+
+    /// Write the index of the filed receipts, when there are any.
+    fn index_receipts(&self) -> Result<(), (PathBuf, String)> {
+        let Some(dir) = self.in_filed("receipts").filter(|dir| dir.is_dir()) else {
+            return Ok(());
+        };
+        let open = self.unfinished_receipts(&dir);
+        receipts_index::write_archive_index(self.site, &dir, &self.day(), &open)
+            .map_err(|e| (dir, format!("its index was not written: {e}")))
+    }
+
+    /// Record today as the day the shift was archived. What a shift left behind when it was
+    /// archived says nothing of the day that was.
+    fn record_day(&self) -> Result<(), String> {
+        if self.leftover {
+            return Ok(());
+        }
+        archive::record_archived_on(&self.filed, &clock::today())
+            .map_err(|e| format!("the day it was archived was not recorded: {e}"))
     }
 
     /// Where the shift's record `key` is in the filed folder.

@@ -823,12 +823,23 @@ pub fn leaves(project: &Path, shift: &Shift) -> Result<Option<Leaves>, String> {
             title: one.title,
         };
         match one.kind {
-            Kind::Item => left.items.push(named),
+            Kind::Item => left.items.push(as_shown(shift, named)),
             Kind::Decision => left.decisions.push(named),
             Kind::Snag => left.findings += 1,
         }
     }
     Ok(Some(left))
+}
+
+/// The open item `one` with the title the shift's page shows, which leaves out its number.
+fn as_shown(shift: &Shift, one: LeftOpen) -> LeftOpen {
+    match shift.items.iter().find(|item| item.id == one.id) {
+        Some(item) => LeftOpen {
+            title: item.title.clone(),
+            ..one
+        },
+        None => one,
+    }
 }
 
 /// The `ns` arguments that close the items `choices` closes, of those still open in `left`.
