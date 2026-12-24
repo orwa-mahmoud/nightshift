@@ -1,4 +1,3 @@
-import { useShown } from "@shared/hooks/use-shown";
 import type { ProjectSummary } from "@contracts/projects";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Stack, Text } from "@mantine/core";
@@ -14,13 +13,10 @@ export const OlderProject = ({ project }: Readonly<{ project: ProjectSummary }>)
   const { t } = useTranslation(NAMESPACES.projects);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const isShown = useShown();
   const open = useCallback(async () => {
-    // Once the project is read again this part is gone with its page still open, so it asks first.
-    const waits = isShown();
     await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.projects });
-    if (waits) await navigate(projectTabPath(project.id, "shifts"));
-  }, [queryClient, navigate, isShown, project.id]);
+    await navigate(projectTabPath(project.id, "shifts"));
+  }, [queryClient, navigate, project.id]);
   return (
     <Stack gap="xs" align="flex-start" data-testid="older-project" onClick={(event) => { event.stopPropagation(); }}>
       <Text size="sm">{t("older")}</Text>
