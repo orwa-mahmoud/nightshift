@@ -49,10 +49,10 @@ pub fn line_epoch(line: &str) -> Option<i64> {
 /// The 1-based index of the last line not past `bound`. A line with no stamp stays with the lines
 /// before it until a later line is past the bound; 0 when every stamped line is past it.
 #[must_use]
-pub fn cut(text: &str, bound: i64) -> usize {
+pub fn cut(lines: impl IntoIterator<Item = impl AsRef<str>>, bound: i64) -> usize {
     let (mut last, mut past) = (0, false);
-    for (n, line) in text.split_terminator('\n').enumerate() {
-        match line_epoch(line) {
+    for (n, line) in lines.into_iter().enumerate() {
+        match line_epoch(line.as_ref()) {
             None if !past => last = n + 1,
             None => {}
             Some(e) if e <= bound => last = n + 1,
@@ -64,8 +64,11 @@ pub fn cut(text: &str, bound: i64) -> usize {
 
 /// The latest stamp the transcript carries.
 #[must_use]
-pub fn last(text: &str) -> Option<i64> {
-    text.split_terminator('\n').filter_map(line_epoch).max()
+pub fn last(lines: impl IntoIterator<Item = impl AsRef<str>>) -> Option<i64> {
+    lines
+        .into_iter()
+        .filter_map(|line| line_epoch(line.as_ref()))
+        .max()
 }
 
 /// Whether an assistant line is the usage-limit error rather than a reply.
@@ -79,9 +82,10 @@ fn limit_reply(line: &str) -> bool {
 /// following turn. A Codex rollout (`rollout`) fails on its limit error and resumes at the next
 /// task; a Claude Code transcript fails on its limit note and resumes at the next real user turn.
 #[must_use]
-pub fn intervals(text: &str, kind: &str) -> String {
+pub fn intervals(lines: impl IntoIterator<Item = impl AsRef<str>>, kind: &str) -> String {
     let mut scan = PauseScan::default();
-    for line in text.split_terminator('\n') {
+    for line in lines {
+        let line = line.as_ref();
         let at = line_epoch(line).map(|e| e.to_string());
         if kind == "rollout" {
             scan.rollout_line(line, at);
@@ -194,10 +198,9 @@ mod tests {
             r#"{"type":"assistant","isApiErrorMessage":true,"message":"Usage limit reached","timestamp":"2026-12-12T02:36:17Z"}"#,
             r#"{"type":"user","message":"Continue the shift","timestamp":"2026-12-12T03:47:06Z"}"#,
             r#"{"type":"assistant","message":"Picking up item 1","timestamp":"2026-12-12T03:47:10Z"}"#,
-        ]
-        .join("\n");
+        ];
         assert_eq!(
-            intervals(&transcript, "transcript"),
+            intervals(transcript, "transcript"),
             format!(
                 "{}\t{}\n",
                 at("2026-12-12T02:14:33"),

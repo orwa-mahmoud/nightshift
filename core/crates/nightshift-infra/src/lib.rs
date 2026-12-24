@@ -59,6 +59,7 @@ pub mod findings;
 pub mod folder_move;
 pub mod gate_usage;
 pub mod git;
+pub mod growing_file;
 pub mod handoff;
 pub mod handover;
 pub mod hardhat;

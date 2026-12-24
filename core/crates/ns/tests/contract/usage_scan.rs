@@ -61,7 +61,7 @@ fn transcript_scans_match_the_shell() {
         for bound in [0, first, middle, end, end + 60] {
             let b = bound.to_string();
             assert_eq!(
-                usage_scan::cut(&text, bound).to_string(),
+                usage_scan::cut(text.split_terminator('\n'), bound).to_string(),
                 lib_shell("_ns_usage_cut_line \"$1\" \"$2\"", &[&name, &b]),
                 "{name} cut at {bound}"
             );

@@ -47,12 +47,16 @@ fn response_id(line: &str) -> Option<&str> {
     (!id.is_empty()).then_some(id)
 }
 
-/// One reading of the bytes a Claude Code transcript gained since the last read:
+/// One reading of the lines a Claude Code transcript gained since the last read:
 /// `fields\toffset\tmodel\tresponses\tlast-identity`. A response is counted once whatever number
 /// of lines repeat its usage, and the response the last read ended inside (`carry`) is not
 /// counted again. A line that is not closed by `}` counts for nothing.
 #[must_use]
-pub fn claude(appended: &str, size: &str, carry: &str) -> String {
+pub fn claude(
+    appended: impl IntoIterator<Item = impl AsRef<str>>,
+    size: &str,
+    carry: &str,
+) -> String {
     let mut seen = std::collections::HashSet::new();
     let (mut changed, mut responses) = (false, 0_i64);
     let (mut last, mut model) = (String::new(), String::new());
@@ -64,7 +68,8 @@ pub fn claude(appended: &str, size: &str, carry: &str) -> String {
         "output_tokens",
         "thinking_tokens",
     ];
-    for line in appended.split_terminator('\n') {
+    for line in appended {
+        let line = line.as_ref();
         let Some(id) = response_id(line) else {
             continue;
         };

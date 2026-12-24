@@ -11,7 +11,7 @@ use nightshift_domain::{pauses, usage_read, usage_scan, usage_turns};
 use crate::clock::epoch_now;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
-use crate::write;
+use crate::{growing_file, write};
 
 const SEGMENTS: &str = nightshift_domain::layout::SEGMENTS_FILE;
 const MARKS: &str = nightshift_domain::layout::MARKS_FILE;
@@ -217,9 +217,8 @@ pub fn read_claude(transcript: &Path, offset: &str, carry: &str) -> Option<Strin
     if !is_plain_file(transcript) {
         return None;
     }
-    let bytes = fs::read(transcript).ok()?;
-    let size = bytes.len();
-    let mut from: usize = if !offset.is_empty() && offset.bytes().all(|b| b.is_ascii_digit()) {
+    let size = fs::metadata(transcript).ok()?.len();
+    let mut from: u64 = if !offset.is_empty() && offset.bytes().all(|b| b.is_ascii_digit()) {
         offset.parse().unwrap_or(0)
     } else {
         0
@@ -229,13 +228,14 @@ pub fn read_claude(transcript: &Path, offset: &str, carry: &str) -> Option<Strin
         from = 0;
         carry = "";
     }
-    if from == size {
-        return Some(format!("\t{size}\t\t0\t{carry}"));
+    let added = growing_file::added(transcript, from).ok()?;
+    if added.is_empty() {
+        return Some(format!("\t{from}\t\t0\t{carry}"));
     }
-    let whole = size - unfinished(&bytes[from..]);
+    let finished = &added[..added.len() - unfinished(&added)];
     Some(usage_read::claude(
-        &String::from_utf8_lossy(&bytes[from..whole]),
-        &whole.to_string(),
+        String::from_utf8_lossy(finished).split_terminator('\n'),
+        &(from + finished.len() as u64).to_string(),
         carry,
     ))
 }
@@ -258,20 +258,23 @@ pub fn read_codex(rollout: &Path) -> Option<String> {
     if !is_plain_file(rollout) {
         return None;
     }
-    codex_text(&String::from_utf8_lossy(&fs::read(rollout).ok()?))
+    growing_file::last_to_first(rollout, |lines| codex_reading(lines)).ok()?
 }
 
-/// The Codex reading of a rollout's text.
-fn codex_text(text: &str) -> Option<String> {
-    let lines: Vec<&str> = text.split_terminator('\n').collect();
-    let at = lines.iter().rposition(|l| l.contains("\"token_count\""))?;
-    let named = lines[..=at]
-        .iter()
-        .rev()
-        .find(|l| l.contains("\"model\":\""))
-        .copied()
-        .unwrap_or("");
-    usage_read::codex(&format!("{named}\n{}\n", lines[at]))
+const TOKEN_COUNT: &str = "\"token_count\"";
+const NAMED_MODEL: &str = "\"model\":\"";
+
+/// The Codex reading of a rollout's lines, the last one first.
+fn codex_reading(mut newest_first: impl Iterator<Item = String>) -> Option<String> {
+    let count = newest_first.find(|line| line.contains(TOKEN_COUNT))?;
+    let named = if count.contains(NAMED_MODEL) {
+        count.clone()
+    } else {
+        newest_first
+            .find(|line| line.contains(NAMED_MODEL))
+            .unwrap_or_default()
+    };
+    usage_read::codex(&format!("{named}\n{count}\n"))
 }
 
 /// The reading a Cursor stop payload carries.
@@ -380,24 +383,30 @@ pub fn read_kind(source: &str) -> Option<&'static str> {
     }
 }
 
-fn plain_text(path: &Path) -> Option<String> {
+/// What `read` makes of the lines of the transcript at `path`, one by one; `None` when it is not a
+/// plain file or cannot be read.
+fn of_lines<T>(path: &Path, read: impl FnOnce(&mut dyn Iterator<Item = String>) -> T) -> Option<T> {
     if !is_plain_file(path) {
         return None;
     }
-    fs::read(path)
-        .ok()
-        .map(|b| String::from_utf8_lossy(&b).into_owned())
+    growing_file::first_to_last(path, read).ok()
 }
 
 /// The counter on the first `lines` lines of a transcript.
-fn prefix_reading(text: &str, kind: &str, lines: usize) -> Option<String> {
+fn prefix_reading(path: &Path, kind: &str, lines: usize) -> Option<String> {
     if lines == 0 {
         return None;
     }
-    let prefix: String = text.split_inclusive('\n').take(lines).collect();
     let reading = match read_kind(kind)? {
-        "rollout" => codex_text(&prefix)?,
-        _ => usage_read::claude(&prefix, &prefix.len().to_string(), ""),
+        "rollout" => {
+            let telling: Vec<String> = of_lines(path, |all| {
+                all.take(lines)
+                    .filter(|l| l.contains(TOKEN_COUNT) || l.contains(NAMED_MODEL))
+                    .collect()
+            })?;
+            codex_reading(telling.into_iter().rev())?
+        }
+        _ => of_lines(path, |all| usage_read::claude(all.take(lines), "", ""))?,
     };
     let fields = reading.split('\t').next().unwrap_or("").to_owned();
     (!fields.is_empty()).then_some(fields)
@@ -408,27 +417,25 @@ fn prefix_reading(text: &str, kind: &str, lines: usize) -> Option<String> {
 /// the later moment has no counter.
 #[must_use]
 pub fn transcript_spent(path: &Path, kind: &str, start: i64, end: i64) -> Option<String> {
-    let text = plain_text(path)?;
     read_kind(kind)?;
-    let end_line = usage_scan::cut(&text, end);
-    let later = prefix_reading(&text, kind, end_line)?;
-    let earlier = prefix_reading(&text, kind, usage_scan::cut(&text, start)).unwrap_or_default();
+    let until = |moment| of_lines(path, |lines| usage_scan::cut(lines, moment));
+    let later = prefix_reading(path, kind, until(end)?)?;
+    let earlier = prefix_reading(path, kind, until(start)?).unwrap_or_default();
     Some(domain::sub(&later, &earlier))
 }
 
 /// The latest stamp a transcript carries.
 #[must_use]
 pub fn last_epoch(path: &Path) -> Option<i64> {
-    usage_scan::last(&plain_text(path)?)
+    of_lines(path, |lines| usage_scan::last(lines))?
 }
 
 /// The usage-limit pauses a transcript shows, one `failed\tnext` line each.
 #[must_use]
 pub fn limit_intervals(path: &Path, source: &str) -> String {
-    match (read_kind(source), plain_text(path)) {
-        (Some(kind), Some(text)) => usage_scan::intervals(&text, kind),
-        _ => String::new(),
-    }
+    read_kind(source)
+        .and_then(|kind| of_lines(path, |lines| usage_scan::intervals(lines, kind)))
+        .unwrap_or_default()
 }
 
 const PAUSES: &str = nightshift_domain::layout::PAUSES_FILE;
@@ -851,11 +858,12 @@ fn key(row: &Row) -> String {
 /// to ticked; a line that only quotes the ticked box is not the edit.
 fn first_tick(path: &Path, label: &str, since: i64, inclusive: bool) -> Option<i64> {
     let (ticked, open) = domain::boxes(label);
-    let text = plain_text(path)?;
-    text.split_terminator('\n')
-        .filter(|line| line.contains(&ticked) && line.contains(&open))
-        .filter_map(usage_scan::line_epoch)
-        .find(|at| if inclusive { *at >= since } else { *at > since })
+    of_lines(path, |lines| {
+        lines
+            .filter(|line| line.contains(&ticked) && line.contains(&open))
+            .filter_map(|line| usage_scan::line_epoch(&line))
+            .find(|at| if inclusive { *at >= since } else { *at > since })
+    })?
 }
 
 /// The epoch of the earliest line after `since` in `path` that ticks the item's box.
