@@ -4,6 +4,7 @@
     "title": "シフト",
     "state": "状態",
     "items": "項目",
+    "waiting": "回答待ち",
     "working": "作業",
     "tokens": "トークン",
     "models": "モデル",

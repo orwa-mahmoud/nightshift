@@ -4,6 +4,7 @@ import { NAMESPACES } from "@core/constants";
 import { Badge, Group, Progress, Stack, Text } from "@mantine/core";
 import { InlineText } from "@shared/markdown/InlineText";
 import { modelColourOf, modelNameOf } from "@shared/models/models";
+import { OpenFindings, WaitingDecisions } from "@shared/projects/WaitingLines";
 import { CardTitle } from "@shared/table/CardTitle";
 import { useFormat } from "@shared/format";
 import type { TFunction } from "i18next";
@@ -48,6 +49,17 @@ export const ShiftModels = ({ shift }: Readonly<{ shift: ShiftSummary }>) => {
   );
 };
 
+const waitingOf = ({ waits }: ShiftSummary): number => (waits === undefined ? 0 : waits.decisions + waits.findings);
+
+/** What of a shift waits for the person: its decisions, then its open findings; nothing while there are none. A press opens the shift, whose page has them. */
+const ShiftWaiting = ({ shift: { waits } }: Readonly<{ shift: ShiftSummary }>) =>
+  waits !== undefined && (
+    <Stack gap={4} data-testid="shift-waits">
+      <WaitingDecisions count={waits.decisions} />
+      <OpenFindings count={waits.findings} />
+    </Stack>
+  );
+
 /** The columns every list of shifts has, around the ones of its own. */
 export const shiftColumns = (t: Words, format: Format, own: ColumnInput<ShiftSummary>): ColumnInput<ShiftSummary>[] => [
   { key: "title", header: t("columns.title"), sortable: true, sortValue: (shift) => shift.title, accessor: (shift) => <InlineText text={shift.title} /> },
@@ -64,12 +76,13 @@ export const shiftColumns = (t: Words, format: Format, own: ColumnInput<ShiftSum
       </Stack>
     ),
   },
+  { key: "waiting", header: t("columns.waiting"), sortable: true, sortValue: waitingOf, accessor: (shift) => <ShiftWaiting shift={shift} /> },
   { key: "working", header: t("columns.working"), sortable: true, sortValue: (shift) => shift.time.workingSeconds, accessor: (shift) => format.duration(shift.time.workingSeconds) },
   { key: "tokens", header: t("columns.tokens"), sortable: true, sortValue: tokensOf, accessor: (shift) => (tokensOf(shift) === 0 ? "—" : format.compact(tokensOf(shift))) },
   { key: "models", header: t("columns.models"), accessor: (shift) => <ShiftModels shift={shift} /> },
 ];
 
-/** One shift's card: its name and standing, its items done, what `children` says of it now, its time and tokens, and the models that worked it. `pick` sits beside its standing, for a list that chooses shifts. */
+/** One shift's card: its name and standing, its items done, what `children` says of it now, what waits for the person, its time and tokens, and the models that worked it. `pick` sits beside its standing, for a list that chooses shifts. */
 export const ShiftCard = ({ shift, children, pick, actions }: Readonly<{ shift: ShiftSummary; children: ReactNode; pick?: ReactNode; /** What can be done with it, under everything it says. */ actions?: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
@@ -87,6 +100,7 @@ export const ShiftCard = ({ shift, children, pick, actions }: Readonly<{ shift: 
       <ShiftProgress shift={shift} />
       <Text size="xs" c="dimmed">{t("itemCount", { ticked: shift.ticked, total: itemsOf(shift) })}</Text>
       {children}
+      <ShiftWaiting shift={shift} />
       {!isDoneUnrecorded(shift) && (
         <Text size="xs" c="dimmed">
           {/* A shift that worked and counted no tokens kept no usage record; it did not work for free. */}

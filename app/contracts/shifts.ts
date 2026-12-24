@@ -471,6 +471,14 @@ export interface ShiftSummary {
   readonly pause: ShiftPause | null;
   /** What archiving it carries to the project first, read the way archiving reads it; null for a shift that cannot be archived where it stands, and for one whose records cannot be read. */
   readonly leaves: ShiftLeaves | null;
+  /** What of it waits for the person, its agents' decisions with its own. Only in a project's list of shifts, on a shift that is not filed, and only while something waits. */
+  readonly waits?: ShiftWaits;
+}
+
+/** How many decisions of a shift wait for an answer, and how many of its findings are open, counted as the project's own lists count them. */
+export interface ShiftWaits {
+  readonly decisions: number;
+  readonly findings: number;
 }
 
 /** The open work of a shift that archiving carries to the project: unfinished items become drafts, open decisions and findings go to the project's own lists. */

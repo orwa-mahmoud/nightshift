@@ -118,6 +118,32 @@ describe("a project's shifts", () => {
     expect(await screen.findByTestId("agents-at-work")).toHaveTextContent("4 agents working now: 1 Coordinator · 1 Builder · 2 Judges");
   });
 
+  it("says on a shift's card what waits for the person, follows it once it is settled, and says nothing where nothing waits", async () => {
+    let waits: ShiftSummary["waits"] = { decisions: 3, findings: 1 };
+    stubFetch(({ url }) => {
+      const shifts = [{ ...SHIFT, id: "asks", ...(waits === undefined ? {} : { waits }) }, { ...SHIFT, id: "quiet" }];
+      return Response.json(url.endsWith("/shifts") ? { projectId: "p1", shifts } : {});
+    });
+    renderWithProviders(
+      <MemoryRouter>
+        <ShiftsPanel projectId="p1" />
+        <RefreshShifts />
+      </MemoryRouter>,
+    );
+    const said = await screen.findAllByTestId("shift-waits");
+    expect(said).toHaveLength(1);
+    expect(said[0]?.closest("[data-shift]")).toHaveAttribute("data-shift", "asks");
+    expect(within(said[0] as HTMLElement).getByText("3 decisions wait for you")).toBeInTheDocument();
+    expect(within(said[0] as HTMLElement).getByText("1 open finding")).toBeInTheDocument();
+    waits = { decisions: 0, findings: 1 };
+    await userEvent.click(screen.getByRole("button", { name: "Refresh shifts" }));
+    await waitFor(() => { expect(screen.queryByText(/wait for you/)).not.toBeInTheDocument(); });
+    expect(screen.getByText("1 open finding")).toBeInTheDocument();
+    waits = undefined;
+    await userEvent.click(screen.getByRole("button", { name: "Refresh shifts" }));
+    await waitFor(() => { expect(screen.queryByTestId("shift-waits")).not.toBeInTheDocument(); });
+  });
+
   it("finds a shift by the standing it shows: one nobody works on is not among the running ones", async () => {
     const listed: ShiftsResponse = {
       projectId: "p1",
