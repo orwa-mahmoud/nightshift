@@ -220,8 +220,10 @@ export const DelegationsPage = () => {
   const rows = useMemo(() => [...(list ?? [])].sort((left, right) => Number(standsNow(left) !== DELEGATION_STANDINGS.active) - Number(standsNow(right) !== DELEGATION_STANDINGS.active)), [list]);
   const submit = (draft: DelegationDraft) => {
     if (editing === null) return;
+    const saved = editing;
     const call = editing.kind === "grant" ? save.run("delegation.grant", { ...grantOf(draft) }) : save.run("delegation.change", { id: editing.delegation.id, ...changeOf(editing.delegation, draft) });
-    void call.then((done) => { if (done) close(); });
+    // Another form opened while this one was saved stays.
+    void call.then((done) => { if (done) setEditing((now) => (now === saved ? null : now)); });
   };
   return (
     <Stack gap="lg">

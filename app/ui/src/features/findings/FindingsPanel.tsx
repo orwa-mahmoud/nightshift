@@ -222,7 +222,6 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
           onDone={(as) => {
             setKept(0);
             setClosed({ number: closing.length, as });
-            setClosing([]);
           }}
         />
       )}

@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "./ConfirmButton";
+import { useWhileShown } from "../hooks/use-while-shown";
 
 /**
  * Keeps a dialog from losing what is typed in it: `close` closes it at once while nothing is typed,
@@ -16,10 +17,10 @@ export const useUnsaved = (onClose: () => void, body?: string) => {
     if (!isTyped) setAsking(false);
   }, []);
   /** Closes it whatever is typed: it was saved, or the person let it go. */
-  const done = () => {
+  const done = useWhileShown(() => {
     setTyped(false);
     onClose();
-  };
+  });
   return {
     setTyped,
     done,

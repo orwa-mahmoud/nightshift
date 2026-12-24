@@ -4,6 +4,7 @@ import { fitsMark } from "@core/text-mark";
 import { ActionIcon, Button, Fieldset, Group, SimpleGrid, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { AgentSelect, EffortSelect, ModelSelect } from "@shared/agents/SeatFields";
 import { type SeatParts, useSeatOffer } from "@shared/agents/use-seat-offer";
+import { useWhileShown } from "@shared/hooks/use-while-shown";
 import { IconPlus, IconTrash } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -44,7 +45,7 @@ const PreferredSeat = ({ row, number, missing, onChange, onRemove }: Readonly<{ 
 };
 
 /** Every field of a character, for a new one or a change; saving sends what the caller makes of the draft. */
-export const CharacterForm = ({ initial, creating, busy, problem, onTyped, onSave, onCancel }: Readonly<{
+export const CharacterForm = ({ initial, creating, busy, problem, onTyped, onSave, onSaved, onCancel }: Readonly<{
   initial: CharacterDraft;
   creating: boolean;
   busy: boolean;
@@ -52,7 +53,10 @@ export const CharacterForm = ({ initial, creating, busy, problem, onTyped, onSav
   problem: ReactNode;
   /** Told whether the form holds anything not saved. */
   onTyped: (typed: boolean) => void;
-  onSave: (draft: CharacterDraft) => void;
+  /** Saves the draft, and says whether it was. */
+  onSave: (draft: CharacterDraft) => Promise<boolean>;
+  /** Told that the draft is saved while its form is still shown. */
+  onSaved: () => void;
   onCancel: () => void;
 }>) => {
   const { t } = useTranslation(NAMESPACES.characters);
@@ -65,9 +69,11 @@ export const CharacterForm = ({ initial, creating, busy, problem, onTyped, onSav
   const nameNeeded = draft.name.trim() === "";
   const markLong = !fitsMark(draft.avatar) && draft.avatar !== initial.avatar;
   const isMissing = (row: SeatRow): boolean => row.seat.host === "";
+  const finish = useWhileShown(onSaved);
   const save = () => {
     setTried(true);
-    if (!nameNeeded && !markLong && !draft.seats.some(isMissing)) onSave(draft);
+    if (nameNeeded || markLong || draft.seats.some(isMissing)) return;
+    void onSave(draft).then((saved) => { if (saved) finish(); });
   };
   return (
     <form onSubmit={(event) => { event.preventDefault(); save(); }} noValidate data-testid="character-form">

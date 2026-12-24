@@ -13,12 +13,13 @@ import { IconCopy, IconPencil, IconTrash } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PLAN_ACTIONS } from "./action-keys";
+import { useWhileShown } from "@shared/hooks/use-while-shown";
 
 /** The plan's new name, or the name of its copy. */
 const NameDialog = ({ projectId, plan, op, onClose }: Readonly<{ projectId: string; plan: Plan; op: "rename" | "duplicate"; onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const [name, setName] = useState(op === "rename" ? plan.name : t("manage.copyOf", { name: plan.name }));
-  const naming = useActionClick(op === "rename" ? PLAN_ACTIONS.rename : PLAN_ACTIONS.duplicate, onClose);
+  const naming = useActionClick(op === "rename" ? PLAN_ACTIONS.rename : PLAN_ACTIONS.duplicate, useWhileShown(onClose));
   const wanted = name.trim();
   // The plan may keep its own name; its copy may not take it.
   const taken = useNameTaken(projectId, wanted, op === "rename" ? plan.key : undefined) && !naming.pending;
@@ -45,7 +46,7 @@ const DeleteDialog = ({ projectId, plan, onClose }: Readonly<{ projectId: string
   const { t: tCommon } = useTranslation();
   const open = plan.items.filter((item) => item.state === ITEM_STATES.open);
   const [keep, setKeep] = useState(true);
-  const deleting = useActionClick(PLAN_ACTIONS.delete, onClose);
+  const deleting = useActionClick(PLAN_ACTIONS.delete, useWhileShown(onClose));
   return (
     <Dialog opened onClose={onClose} title={t("manage.delete.title", { name: plan.name })}>
       <Stack gap="md" data-testid="delete-plan">
@@ -89,7 +90,7 @@ export const ManagePlan = ({ projectId, plan }: Readonly<{ projectId: string; pl
 export const ItemToPlan = ({ projectId, planKey, item, copy, onClose }: Readonly<{ projectId: string; planKey: string; item: PlanItem; copy: boolean; onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const [to, setTo] = useState("");
-  const sending = useActionClick(PLAN_ACTIONS.itemToPlan, onClose);
+  const sending = useActionClick(PLAN_ACTIONS.itemToPlan, useWhileShown(onClose));
   return (
     <Dialog opened onClose={onClose} title={t(copy ? "manage.item.copy" : "manage.item.move")}>
       <form onSubmit={(event) => { event.preventDefault(); if (to.trim() !== "") sending.send({ projectId, planKey, item: item.id ?? item.number, to: to.trim(), newPlan: true, copy }); }}>

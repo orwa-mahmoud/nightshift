@@ -8,7 +8,7 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentOf, overviewOf } from "../../../../test/agents";
-import { stubFetch } from "../../../../test/fetch-stub";
+import { holdRequests, stubFetch } from "../../../../test/fetch-stub";
 import { renderWithProviders } from "../../../../test/render";
 import { CouncilPage } from "./CouncilPage";
 import { NOTHING_LACKS, NO_ROLES } from "../../../../test/plans";
@@ -303,13 +303,7 @@ describe("a planning council", () => {
   it("keeps every topic and group named one right after the other while the council is slow to answer", async () => {
     start();
     await screen.findByTestId("council-settings");
-    let answer: () => void = () => undefined;
-    const slow = new Promise<void>((resolve) => { answer = resolve; });
-    const quick = fetch;
-    vi.stubGlobal("fetch", async (...asked: Parameters<typeof fetch>) => {
-      if (asked[1]?.method === "PATCH") await slow;
-      return quick(...asked);
-    });
+    const answer = holdRequests("PATCH");
     await userEvent.type(screen.getByRole("combobox", { name: /Decisions that stay yours/ }), "the database{Enter}the price{Enter}");
     await userEvent.click(screen.getByRole("button", { name: "Change: Bo" }));
     const groups = screen.getByRole("combobox", { name: "Groups of Bo" });

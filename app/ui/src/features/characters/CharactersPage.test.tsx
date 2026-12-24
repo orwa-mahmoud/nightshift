@@ -10,7 +10,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentOf, overviewOf } from "../../../test/agents";
 import { characterOf, charactersOf } from "../../../test/characters";
-import { type StubRequest, stubFetch } from "../../../test/fetch-stub";
+import { holdRequests, type StubRequest, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { CharactersPage } from "./CharactersPage";
 
@@ -262,6 +262,25 @@ describe("the characters page", () => {
     const question = await screen.findByRole("dialog", { name: "Close without saving?" });
     await userEvent.click(within(question).getByRole("button", { name: "Cancel" }));
     expect(within(screen.getByTestId("character-form")).getByRole("textbox", { name: /How it thinks and works/ })).toHaveValue("Reads closely.\n\nStyle: Plain. Be brief.");
+  });
+
+  it("keeps the character being changed when the one closed before it is saved late", async () => {
+    open();
+    const answer = holdRequests("PATCH");
+    const change = async (name: string) => {
+      await userEvent.click(await screen.findByRole("button", { name: `Change ${name}` }));
+      const form = within(await screen.findByTestId("character-form"));
+      await userEvent.type(form.getByRole("textbox", { name: /How it thinks and works/ }), " Be brief.");
+      return form;
+    };
+    await userEvent.click((await change("Ana")).getByRole("button", { name: "Save" }));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Close without saving?" })).getByRole("button", { name: "Close without saving" }));
+    await waitFor(() => { expect(screen.queryByTestId("character-form")).toBeNull(); });
+    const form = await change("Bo");
+    answer();
+    await waitFor(() => { expect(form.getByRole("button", { name: "Save" })).not.toHaveAttribute("data-loading"); });
+    expect(screen.getByTestId("character-form")).toBeInTheDocument();
   });
 
   it("adds the folder a person chose as a library", async () => {

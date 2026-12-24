@@ -3,13 +3,13 @@ import { DELEGATION_PATHS, PERSON_CLICK_HEADER, REQUESTER } from "@contracts/del
 import { ACTION_KINDS } from "@contracts/catalog";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { REPRESENTATIVE_KEYS } from "@shared/delegation/guidance";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { overviewOf } from "../../../test/agents";
 import { characterOf, charactersOf } from "../../../test/characters";
-import { type StubRequest, stubFetch } from "../../../test/fetch-stub";
+import { holdRequests, type StubRequest, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { DelegationsPage } from "./DelegationsPage";
 
@@ -174,6 +174,21 @@ describe("the delegations page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Let an agent act for you" }));
     await screen.findByTestId("delegation-form");
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps the form open now when the one closed before it is saved late", async () => {
+    const saving = vi.spyOn(open(), "execute");
+    const answer = holdRequests("PATCH");
+    await userEvent.click(await screen.findByRole("button", { name: "Change the delegation for Ana" }));
+    await userEvent.click(within(await screen.findByTestId("delegation-form")).getByRole("radio", { name: /Acts without asking/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+    await userEvent.click(screen.getByRole("button", { name: "Let an agent act for you" }));
+    await screen.findByTestId("delegation-form");
+    answer();
+    await act(async () => { await saving.mock.results[0]?.value; });
+    expect(screen.getByTestId("delegation-form")).toBeInTheDocument();
   });
 
   it("asks before it stops a shift an agent started, and says when that did not work", async () => {
