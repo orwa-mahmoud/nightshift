@@ -8,7 +8,7 @@ export const VIEW = new Vector3(0.1, 0.62, 1).normalize();
 /** How much of the picture the room may fill. */
 const SPARE_ROOM = 0.97;
 
-interface Shown {
+export interface Shown {
   readonly room: RoomSize;
   /** How far out from the wall the floor is shown. */
   readonly front: number;

@@ -1,5 +1,4 @@
-import { DirectionalLight, HemisphereLight, type Object3D, PCFShadowMap, PerspectiveCamera, Scene, Timer, Vector3, WebGLRenderer } from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { type Object3D, Timer, Vector3 } from "three";
 import { type FloorActivity, NO_ACTIVITY } from "./activity";
 import type { Cast, Figure } from "./cast";
 import { sideBySide } from "./choreography";
@@ -9,26 +8,25 @@ import { Board } from "./scene/board";
 import { beforeDesks, handedOn, NO_TRIP, rolledIn, sameChair, type Trip, tripsBetween } from "./scene/changes";
 import { Burst, CHEERS } from "./scene/burst";
 import { BOARD } from "./scene/competition";
-import { Director } from "./scene/director";
 import { Desk } from "./scene/desk";
 import type { Box, Spot as FloorSpot } from "./scene/energy-route";
 import { Errands, type Spot } from "./scene/errands";
 import type { DirectedFigure } from "./scene/figure";
 import { AISLE, ALONG_WALL, BENCH_AT, EDGE, FIRST_ROW, FRONT, layoutOf, type RoomSize, SHELF, STATION_AT, type StationSpot } from "./scene/layout";
-import { type FloorPalette, MATERIALS } from "./scene/palette";
-import { decisionPick, FloorPointer, type FloorPick, mark } from "./scene/picking";
+import type { FloorPalette } from "./scene/palette";
+import { decisionPick, type FloorPick, mark } from "./scene/picking";
+import { Picture } from "./scene/picture";
 import { type ChairSpot, DeskPlaces, type FloorPlan, planOf, SITS } from "./scene/plan";
-import { arrange } from "./scene/plates";
 import { type Pose, POSES } from "./scene/poses";
 import { Robot } from "./scene/robot";
 import { Room, WALL_AT } from "./scene/room";
 import { at, discard } from "./scene/shapes";
-import { skyAt, skyBackground } from "./scene/sky";
+import { skyAt } from "./scene/sky";
 import { type SceneWords, Shows } from "./scene/shows";
 import { clockAt, RUN_ON_MS, type SceneClock, type Timing } from "./scene/timing";
 import { LEAVE_REASONS, type LeaveReason } from "@contracts/timeline";
 import { Crew } from "./scene/crew";
-import { FIELD_OF_VIEW, type View, viewOf } from "./scene/view";
+import type { Shown } from "./scene/view";
 import { type DeskSeat, LEAD_DESK, SIDES, type StandingDesk } from "./seating";
 import type { Actor, Departure, Paper, Stage } from "./stage";
 import { SECOND_MS } from "@core/time";
@@ -36,8 +34,6 @@ import { SECOND_MS } from "@core/time";
 export type { FloorPalette } from "./scene/palette";
 export type { FloorPick } from "./scene/picking";
 
-const SHADOW_SIZE = 2048;
-const SHADOW_BLUR = 3;
 /** The longest step one frame takes, so a window that slept does not jump. */
 const LONGEST_FRAME = 0.1;
 /** How far before the wall somebody stands to reach a paper. */
@@ -125,22 +121,9 @@ export class FloorScene {
   #timedAt = 0;
   /** How many milliseconds a time that stands has run on since its moment was acted out. */
   #ranOn = RUN_ON_MS;
-  readonly #renderer: WebGLRenderer;
-  readonly #scene = new Scene();
-  readonly #camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.1, 300);
-  readonly #director: Director;
-  #following = false;
+  readonly #picture: Picture;
   onManualCamera?: () => void;
 
-  direct(on: boolean): void {
-    if (this.#following && !on) this.#director.reset();
-    this.#following = on && !this.reducedMotion;
-  }
-
-  readonly #controls: OrbitControls;
-  /** The light of the sky from above, and what the floor gives back of it. */
-  readonly #ambient = new HemisphereLight(0xffffff, MATERIALS.boards, 1);
-  readonly #sun = new DirectionalLight(0xffffff, 1);
   readonly #players = new Map<string, Player>();
   readonly #desks = new Map<string, Desk>();
   /** The place each desk stands in. */
@@ -150,8 +133,6 @@ export class FloorScene {
   #stood: Stood | null = null;
   /** The desks on their way from where they stood in the last room, and the place each rolls to. */
   readonly #rolling = new Map<Desk, FloorSpot>();
-  readonly #pointer: FloorPointer;
-  readonly #resize: ResizeObserver;
   readonly #timer = new Timer();
   #bursts: Burst[] = [];
   #built: Object3D[] = [];
@@ -171,10 +152,6 @@ export class FloorScene {
   #lamps = 1;
   /** Whether something on show still waits for an errand to bring it up to date. */
   #behind = false;
-  /** Whether the person has turned the view: it stays where they left it. */
-  #moved = false;
-  /** Whether a room has been on show, so the view goes on from there. */
-  #opened = false;
   #frame = 0;
   #shows: Shows;
   #activity: FloorActivity = NO_ACTIVITY;
@@ -185,35 +162,22 @@ export class FloorScene {
   #station: StationSpot = { x: 0, z: 0, width: 0 };
 
   constructor(
-    private readonly container: HTMLElement,
+    container: HTMLElement,
     private palette: FloorPalette,
     private readonly reducedMotion: boolean,
     onPick: (pick: FloorPick) => void,
   ) {
-    this.#renderer = new WebGLRenderer({ antialias: true, alpha: true });
-    this.#renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.#renderer.shadowMap.enabled = true;
-    this.#renderer.shadowMap.type = PCFShadowMap;
-    container.appendChild(this.#renderer.domElement);
-    this.#sun.castShadow = true;
-    this.#sun.shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
-    this.#sun.shadow.bias = -0.0004;
-    this.#sun.shadow.normalBias = 0.03;
-    this.#sun.shadow.radius = SHADOW_BLUR;
+    this.#picture = new Picture({ container, reducedMotion, shown: () => this.#shown, onPick, onManualCamera: () => { this.onManualCamera?.(); } });
     this.#shows = this.#newShows();
-    this.#scene.add(this.#ambient, this.#sun, this.#sun.target, this.#shows.group);
-    this.#controls = new OrbitControls(this.#camera, this.#renderer.domElement);
-    this.#director = new Director(this.#controls);
-    this.#controls.enableDamping = !reducedMotion;
-    this.#controls.maxPolarAngle = Math.PI / 2.1;
-    this.#controls.minDistance = 5;
-    this.#pointer = new FloorPointer({ canvas: this.#renderer.domElement, scene: this.#scene, camera: this.#camera, onPick, onTurn: () => { this.#turned(); } });
-    this.#resize = new ResizeObserver(() => { this.#fit(); });
-    this.#resize.observe(container);
+    this.#picture.scene.add(this.#shows.group);
     document.addEventListener("visibilitychange", this.#look);
     this.setTime(Date.now());
-    this.#fit();
     this.#loop();
+  }
+
+  /** Has the camera go along with whoever something happens to. */
+  direct(on: boolean): void {
+    this.#picture.direct(on);
   }
 
   /** Whether somebody is still on the way: the next moment is better shown once they are there. */
@@ -285,7 +249,7 @@ export class FloorScene {
   build(papers: readonly Paper[], cast: Cast, nameOf: (figure: Figure) => string): void {
     this.#shows.dispose();
     this.#shows = this.#newShows();
-    this.#scene.add(this.#shows.group);
+    this.#picture.scene.add(this.#shows.group);
     if (this.#words !== null) this.#shows.follow(this.#activity, this.#words);
     const stood = this.#stage === null ? null : this.#whereAllStand();
     for (const part of this.#built) discard(part);
@@ -317,13 +281,13 @@ export class FloorScene {
       this.#players.set(figure.id, { figure, robot, errands: new Errands(robot), place, where: new Vector3(), sits: null, satAt: null });
       this.#built.push(robot.group);
     });
-    this.#scene.add(...this.#built);
+    this.#picture.scene.add(...this.#built);
     for (const paper of papers) {
       const parts = this.#board.partsOf(paper.itemId);
       if (parts !== undefined) mark({ kind: "station", itemId: paper.itemId }, parts.face);
     }
     this.#light();
-    this.#reach();
+    this.#picture.reach();
   }
 
   /**
@@ -342,9 +306,7 @@ export class FloorScene {
     this.#papers = new Map(stage.papers.map((paper) => [paper.itemId, paper]));
     this.#room?.dim(stage.paused ? this.palette.paused : null);
     for (const actor of stage.actors) this.#name(actor);
-    this.#frameRoom();
-    if (!this.#moved && (!this.#opened || this.reducedMotion)) this.#openRoom();
-    this.#opened = true;
+    this.#picture.frame();
     if (before === null || !acted || this.reducedMotion) {
       this.#settle(stage);
       return;
@@ -380,12 +342,8 @@ export class FloorScene {
   setTime(time: number): void {
     this.#room?.setTime(time);
     const sky = skyAt(time);
-    this.container.style.background = skyBackground(sky);
     this.#lamps = sky.lamps;
-    this.#ambient.color.copy(sky.above);
-    this.#ambient.intensity = sky.ambient;
-    this.#sun.color.copy(sky.light);
-    this.#sun.intensity = sky.strength;
+    this.#picture.light(sky);
     this.#light();
   }
 
@@ -399,14 +357,8 @@ export class FloorScene {
     cancelAnimationFrame(this.#frame);
     document.removeEventListener("visibilitychange", this.#look);
     this.#shows.dispose();
-    this.#resize.disconnect();
-    this.#pointer.dispose();
-    this.#controls.dispose();
     this.#timer.dispose();
-    discard(this.#scene);
-    this.#sun.dispose();
-    this.#renderer.dispose();
-    this.#renderer.domElement.remove();
+    this.#picture.dispose();
   }
 
   #light(): void {
@@ -484,7 +436,7 @@ export class FloorScene {
       desk = new Desk(id, itemId === null, this.palette);
       desk.light(this.#lamps);
       this.#desks.set(id, desk);
-      this.#scene.add(desk.group);
+      this.#picture.scene.add(desk.group);
     }
     this.#placed.set(id, place);
     desk.fit(standing);
@@ -568,8 +520,7 @@ export class FloorScene {
     const shift = new Vector3((size.width - this.#size.width) / 2, 0, (this.#size.depth - size.depth) / 2);
     this.#size = size;
     for (const { at } of [...(this.#stood?.desks.values() ?? []), ...(this.#stood?.figures.values() ?? [])]) at.add(shift);
-    this.#camera.position.add(shift);
-    this.#controls.target.add(shift);
+    this.#picture.shift(shift);
   }
 
   /**
@@ -851,7 +802,7 @@ export class FloorScene {
     const beside = this.#behindSeat(seat);
     const crew = new Crew(robot, [this.#door, ...this.#way(this.#door, beside)], this.#crews.filter((each) => !each.crew.gone).length * NEXT_CREW);
     this.#crews.push({ crew, deskId: itemId });
-    this.#scene.add(crew.group);
+    this.#picture.scene.add(crew.group);
     errands.act(POSES.slump, 0.1, () => {
       this.#take(player, null);
       crew.call();
@@ -886,7 +837,7 @@ export class FloorScene {
     const allDone = [...this.#papers.values()].every((paper) => paper.state === STATION_STATES.done);
     const burst = allDone ? new Burst(middle, width, CHEERS.plan) : new Burst(this.#board.placeOf(itemId), 0, CHEERS.item);
     this.#bursts.push(burst);
-    this.#scene.add(burst.group);
+    this.#picture.scene.add(burst.group);
   }
 
   /** Where something happens just now: everyone on the way or in a scene, and each crew with whom it carries. */
@@ -903,16 +854,6 @@ export class FloorScene {
     this.#shows.show({ plan, clock, timing: this.#timing, seated: this.#seated, station: this.#station });
   }
 
-  #fit(): void {
-    const width = Math.max(1, this.container.clientWidth);
-    const height = Math.max(1, this.container.clientHeight);
-    this.#renderer.setSize(width, height);
-    this.#camera.aspect = width / height;
-    this.#camera.updateProjectionMatrix();
-    this.#reach();
-    if (!this.#moved) this.#openRoom();
-  }
-
   /** How far out the floor is in use just now: to the front row anybody has a desk in, and to the energy station. */
   get #front(): number {
     const rows = (this.#stage?.desks ?? []).map(({ place }) => this.#places.at(place).z + FRONT);
@@ -920,39 +861,11 @@ export class FloorScene {
     return Math.max(-this.#size.depth / 2 + FIRST_ROW + FRONT, ...rows, ...station);
   }
 
-  #view(front: number): View {
+  /** What there is to see: the room, as far out as it is in use, and as high as the highest thing at its wall. */
+  get #shown(): Omit<Shown, "aspect"> {
     const { height } = this.#size;
     const tall = this.#activity.competitions.size > 0 ? Math.max(height, BOARD.middle + BOARD.height / 2) : height;
-    return viewOf({ room: this.#size, front, tall, aspect: this.#camera.aspect });
-  }
-
-  /** The view of the room follows how far out it is in use. */
-  #frameRoom(): void {
-    const { eye, middle } = this.#view(this.#front);
-    this.#director.frame(eye, middle);
-  }
-
-  /** Goes to the view of the room at once. */
-  #openRoom(): void {
-    this.#frameRoom();
-    this.#director.reset();
-  }
-
-  /** Lights all of the room, and lets the person step back as far as shows it whole. */
-  #reach(): void {
-    const { width, depth } = this.#size;
-    this.#controls.maxDistance = this.#view(depth / 2).distance * 1.8;
-    const reach = Math.hypot(width, depth) / 2 + 2;
-    this.#sun.position.set(-reach * 0.5, reach * 1.2, reach * 0.8);
-    Object.assign(this.#sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.5, far: reach * 4 });
-    this.#sun.shadow.camera.updateProjectionMatrix();
-  }
-
-  /** The person turned the view: it stays where they left it. */
-  #turned(): void {
-    this.#moved = true;
-    if (this.#following) this.onManualCamera?.();
-    this.#following = false;
+    return { room: this.#size, front: this.#front, tall };
   }
 
   /** Nothing is drawn while nobody can see it. */
@@ -968,9 +881,7 @@ export class FloorScene {
     this.#live();
     this.#play();
     for (const { robot, sits } of this.#players.values()) if (robot.seated && sits !== null) this.#desks.get(sits.deskId)?.face(sits, robot.group.rotation.y);
-    this.#controls.update();
-    arrange([...this.#players.values()].map(({ robot }) => robot.plate), this.#camera, this.container.clientHeight, this.reducedMotion ? null : this.#timer.getDelta());
-    this.#renderer.render(this.#scene, this.#camera);
+    this.#picture.draw([...this.#players.values()].map(({ robot }) => robot.plate), this.reducedMotion ? null : this.#timer.getDelta());
   };
 
   /** Moves the figures, desks, crews and bursts on by one frame, unless motion is reduced. */
@@ -994,7 +905,7 @@ export class FloorScene {
       discard(crew.group);
       return false;
     });
-    if (!this.#pointer.pressed && (this.#following || !this.#moved)) this.#director.follow(this.#following ? this.#action() : [], passed, this.#camera.aspect);
+    this.#picture.live(() => this.#action(), passed);
     this.#bursts = this.#bursts.filter((burst) => {
       if (burst.live(passed)) return true;
       discard(burst.group);
