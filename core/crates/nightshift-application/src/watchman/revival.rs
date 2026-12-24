@@ -3,11 +3,13 @@
 
 use nightshift_domain::outage;
 use nightshift_infra::prompt::Prompt;
+use nightshift_infra::{coordinator, idle, lease, process, shift_records, usage, watch};
 
-use super::{
-    coordinator, detail, disarmed_or_blocked, hold_reason, idle, lease, process, shift_records,
-    usage, watch, Pace, Spawned, Wake, Watch, WatchHost,
-};
+use super::host::{Spawned, WatchHost};
+use super::pace::Pace;
+use super::standing_down::disarmed_or_blocked;
+use super::watched::{detail, Watch};
+use super::{hold_reason, Wake};
 
 pub(super) fn pause(w: &Watch, why: &str) {
     if let Err(e) = usage::pause(&w.site, why, None) {

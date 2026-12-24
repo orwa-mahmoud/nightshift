@@ -7,16 +7,14 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::shared_text::BETWEEN;
 use nightshift_infra::host_adapter::CLAUDE_STREAM_ARGS;
-use nightshift_infra::hosts;
-use nightshift_infra::limits;
 use nightshift_infra::process::{self, Alive};
-use nightshift_infra::progress;
 use nightshift_infra::prompt::Prompt;
 use nightshift_infra::revival::Revival;
 use nightshift_infra::shift_records::session_line;
-use nightshift_infra::watch;
+use nightshift_infra::{hosts, limits, progress, watch};
 
-use super::{detail, Clocked, Spawned, Watch, WatchHost};
+use super::host::{Clocked, Spawned, WatchHost};
+use super::watched::{detail, Watch};
 
 /// The longest project folder name Claude Code writes before it shortens it.
 const PROJECT_NAME_MAX: usize = 200;

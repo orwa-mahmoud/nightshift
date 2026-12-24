@@ -1,14 +1,20 @@
 //! Starting the watchman: reading its arguments, opening the project's site, the knobs it runs by, and arming it on the host.
 
 use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
-use super::{
-    detail, refuse_message, rule, shift_log, watch, watch_loop, ExitCode, Growth, Path, PathBuf,
-    Site, StateKind, Watch, WatchHost,
-};
+use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::prompt::Prompt;
+use nightshift_infra::shift_end::rule;
+use nightshift_infra::site::Site;
+use nightshift_infra::watch::Growth;
 use nightshift_infra::workspace::{choice, records_folder, records_name};
-use nightshift_infra::{cast, computer_use};
+use nightshift_infra::{cast, computer_use, shift_log, watch};
+
+use super::host::WatchHost;
+use super::watch_loop;
+use super::watched::{detail, Watch};
 
 fn usage_error(message: &str) -> ExitCode {
     eprintln!("watchman: {message}");

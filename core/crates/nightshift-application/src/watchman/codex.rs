@@ -11,7 +11,8 @@ use nightshift_infra::revival::Revival;
 use nightshift_infra::shift_records::session_line;
 use nightshift_infra::{hosts, limits, progress, watch};
 
-use super::{detail, Baseline, Clocked, Programs, Spawned, Watch, WatchHost};
+use super::host::{Baseline, Clocked, Programs, Spawned, WatchHost};
+use super::watched::{detail, Watch};
 
 const PROGRAMS: Programs = Programs {
     names: &["codex"],

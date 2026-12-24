@@ -18,7 +18,8 @@ use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::{idle, lease, progress, watch};
 
 use super::ending::{end_shift, every_box_ticked};
-use super::{detail, Baseline, Clocked, Spawned, Watch, WatchHost};
+use super::host::{Baseline, Clocked, Spawned, WatchHost};
+use super::watched::{detail, Watch};
 
 #[derive(Default)]
 pub struct Cursor {

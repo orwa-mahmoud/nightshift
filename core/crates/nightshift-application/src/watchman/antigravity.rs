@@ -1,12 +1,12 @@
 //! The Antigravity watchman: it watches the transcript the session record names, resumes the
 //! recorded conversation with `agy --conversation` first and starts a fresh `agy` otherwise.
 
-use nightshift_infra::progress;
 use nightshift_infra::revival::Revival;
 use nightshift_infra::shift_records::session_line;
-use nightshift_infra::watch;
+use nightshift_infra::{progress, watch};
 
-use super::{detail, Baseline, Clocked, Programs, Spawned, Watch, WatchHost};
+use super::host::{Baseline, Clocked, Programs, Spawned, WatchHost};
+use super::watched::{detail, Watch};
 
 /// The programs an Antigravity session runs as.
 const PROGRAMS: Programs = Programs {
