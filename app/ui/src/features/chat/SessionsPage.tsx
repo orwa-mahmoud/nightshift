@@ -9,6 +9,7 @@ import { ActionIcon, Badge, Box, Button, Checkbox, Group, Menu, Stack, Text, Tex
 import { useWaitingSessions, WAITS_COLOR } from "@shared/approval/asks";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
+import { useListFocus } from "@shared/hooks/use-list-focus";
 import { useFormat } from "@shared/format";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { PageHeading, PagePrimary } from "@shared/ui/PageActions";
@@ -207,6 +208,7 @@ export const SessionsPage = () => {
   const sessionCard = useCallback((session: ChatSessionSummary) => <SessionCard session={session} names={names} tools={tools} />, [names, tools]);
   const queryClient = useQueryClient();
   const deleting = useClick();
+  const { list: entries, askFocus } = useListFocus(deleting.busy !== null);
   const panel = useChatPanel();
   const list = sessions.data?.sessions ?? [];
   const ids = list.map((session) => session.id);
@@ -304,16 +306,18 @@ export const SessionsPage = () => {
         {list.length === 0 ? (
           <StateView state={{ kind: "empty", message: t("noSessions"), action: { label: t("newAssistant"), onClick: () => { panel.open({ sessionId: null }); } } }} />
         ) : (
-          <CatalogTable<ChatSessionSummary>
-            tableId="sessions"
-            label={t("sessions")}
-            rows={list}
-            rowKey={(session) => session.id}
-            paged
-            onRowClick={(session) => { panel.open({ sessionId: session.id }); }}
-            columns={sessionsColumns}
-            card={sessionCard}
-          />
+          <Box ref={entries} tabIndex={-1}>
+            <CatalogTable<ChatSessionSummary>
+              tableId="sessions"
+              label={t("sessions")}
+              rows={list}
+              rowKey={(session) => session.id}
+              paged
+              onRowClick={(session) => { panel.open({ sessionId: session.id }); }}
+              columns={sessionsColumns}
+              card={sessionCard}
+            />
+          </Box>
         )}
       </QueryState>
       {renaming !== null && <RenameDialog session={renaming} onClose={() => { setRenaming(null); }} />}
@@ -323,7 +327,7 @@ export const SessionsPage = () => {
         body={t("manage.deleteBody")}
         action={t("manage.delete")}
         onClose={() => { setRemoving([]); }}
-        onConfirm={() => { deleting.call(DELETE_KEY, { sessionIds: removing.map((session) => session.id) }); }}
+        onConfirm={() => { askFocus(); deleting.call(DELETE_KEY, { sessionIds: removing.map((session) => session.id) }); }}
       />
     </Stack>
   );

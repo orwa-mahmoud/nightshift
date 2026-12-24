@@ -18,13 +18,24 @@ const openerNow = (): HTMLElement | null => {
   return (button == null ? null : document.getElementById(button)) ?? from;
 };
 
+/** What holds an entry of a page: the section, the dialog or the page it stands in. */
+const HOLDERS = "section, [role=dialog], main";
+
+/** Gives the focus to what held an entry that left the page, so the keyboard and a screen reader go on from there. */
+const focusHolder = (holder: HTMLElement | null): void => {
+  if (!holder?.isConnected) return;
+  if (!holder.hasAttribute("tabindex")) holder.tabIndex = -1;
+  holder.focus({ preventScroll: true });
+};
+
 /**
  * Gives the focus back to what held it when `opened` turned true, once it turns false again or the
  * surface leaves the page: the button that opened a panel, a dialog or a form in place. It returns
  * only when the closing left the focus with nothing, or where it was when the close began, so a close
  * that moved the focus on keeps it. The opener is kept for as long as `opened` stays true, so a surface
  * that swaps one container for another while open still returns to it. When the opener itself left the
- * page while open, `fallback` names the control that stands in its place once closed.
+ * page while open, `fallback` names the control that stands in its place once closed; with none, the
+ * section that held the opener gets the focus.
  */
 export const useReturnFocus = (opened: boolean, fallback?: () => HTMLElement | null): void => {
   const instead = useRef(fallback);
@@ -35,6 +46,7 @@ export const useReturnFocus = (opened: boolean, fallback?: () => HTMLElement | n
     window.clearTimeout(returning.current);
     const opener = openerNow();
     if (opener === null) return undefined;
+    const holder = opener.closest<HTMLElement>(HOLDERS);
     return () => {
       const atClose = document.activeElement;
       // After the closing render, once the closed surface has let go of the focus.
@@ -42,7 +54,8 @@ export const useReturnFocus = (opened: boolean, fallback?: () => HTMLElement | n
         const now = document.activeElement;
         if (now !== null && now !== document.body && now !== atClose) return;
         const back = opener.isConnected ? opener : (instead.current?.() ?? null);
-        back?.focus({ preventScroll: true });
+        if (back === null) focusHolder(holder);
+        else back.focus({ preventScroll: true });
       });
     };
   }, [opened]);
@@ -56,4 +69,29 @@ export const useOpenerFocus = (opened: boolean): RefObject<HTMLButtonElement | n
   const button = useRef<HTMLButtonElement>(null);
   useReturnFocus(opened, () => button.current);
   return button;
+};
+
+/**
+ * For a question whose yes takes away the entry that asked it, its button and the question with it:
+ * what to call on that yes. The section that held the entry then gets the focus, unless the person
+ * has moved it on.
+ */
+export const useFocusAfterRemoval = (opened: boolean): (() => void) => {
+  const agreed = useRef(false);
+  const holding = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (opened) holding.current = openerNow()?.closest<HTMLElement>(HOLDERS) ?? null;
+  }, [opened]);
+  useLayoutEffect(
+    () => () => {
+      if (!agreed.current) return;
+      const holder = holding.current;
+      // After the render that takes the entry away.
+      window.setTimeout(() => {
+        if (document.activeElement === null || document.activeElement === document.body) focusHolder(holder);
+      });
+    },
+    [],
+  );
+  return () => { agreed.current = true; };
 };
