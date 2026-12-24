@@ -1,21 +1,23 @@
-import { DirectionalLight, HemisphereLight, type Object3D, PCFShadowMap, PerspectiveCamera, Raycaster, Scene, Timer, Vector2, Vector3, WebGLRenderer } from "three";
+import { DirectionalLight, HemisphereLight, type Object3D, PCFShadowMap, PerspectiveCamera, Scene, Timer, Vector3, WebGLRenderer } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { allowanceSizes, type FloorActivity, NO_ACTIVITY } from "./activity";
+import { type FloorActivity, NO_ACTIVITY } from "./activity";
 import type { Cast, Figure } from "./cast";
 import { sideBySide } from "./choreography";
 import { STATION_STATES, type WorkerRole } from "./replay";
-import { Bench, benchWidth } from "./scene/bench";
+import { Bench } from "./scene/bench";
 import { Board } from "./scene/board";
+import { beforeDesks, handedOn, NO_TRIP, rolledIn, sameChair, type Trip, tripsBetween } from "./scene/changes";
 import { Burst, CHEERS } from "./scene/burst";
 import { BOARD } from "./scene/competition";
 import { Director } from "./scene/director";
 import { Desk } from "./scene/desk";
-import { stationWidth } from "./scene/energy";
 import type { Box, Spot as FloorSpot } from "./scene/energy-route";
 import { Errands, type Spot } from "./scene/errands";
 import type { DirectedFigure } from "./scene/figure";
+import { AISLE, ALONG_WALL, BENCH_AT, EDGE, FIRST_ROW, FRONT, layoutOf, type RoomSize, SHELF, STATION_AT, type StationSpot } from "./scene/layout";
 import { type FloorPalette, MATERIALS } from "./scene/palette";
-import { type ChairSpot, BETWEEN, DeskPlaces, type FloorPlan, planOf, SITS, WIDEST, workplacesOf } from "./scene/plan";
+import { decisionPick, FloorPointer, type FloorPick, mark } from "./scene/picking";
+import { type ChairSpot, DeskPlaces, type FloorPlan, planOf, SITS } from "./scene/plan";
 import { arrange } from "./scene/plates";
 import { type Pose, POSES } from "./scene/poses";
 import { Robot } from "./scene/robot";
@@ -26,54 +28,20 @@ import { type SceneWords, Shows } from "./scene/shows";
 import { clockAt, RUN_ON_MS, type SceneClock, type Timing } from "./scene/timing";
 import { LEAVE_REASONS, type LeaveReason } from "@contracts/timeline";
 import { Crew } from "./scene/crew";
+import { FIELD_OF_VIEW, type View, viewOf } from "./scene/view";
 import { type DeskSeat, LEAD_DESK, SIDES, type StandingDesk } from "./seating";
 import type { Actor, Departure, Paper, Stage } from "./stage";
 import { SECOND_MS } from "@core/time";
 
 export type { FloorPalette } from "./scene/palette";
+export type { FloorPick } from "./scene/picking";
 
-/** What a click on the floor landed on. */
-export type FloorPick = { readonly kind: "station"; readonly itemId: string } | { readonly kind: "worker"; readonly workerId: string } | { readonly kind: "decision"; readonly decisionId: string };
-
-const FIELD_OF_VIEW = 32;
-/** Where the camera looks from, as a direction from the middle of the room. */
-const VIEW = new Vector3(0.1, 0.62, 1).normalize();
-/** How much wider than high the picture of the room usually is. */
-const PICTURE = 1.8;
-/** How much of the picture the room may fill. */
-const SPARE_ROOM = 0.97;
 const SHADOW_SIZE = 2048;
 const SHADOW_BLUR = 3;
 /** The longest step one frame takes, so a window that slept does not jump. */
 const LONGEST_FRAME = 0.1;
-/** A press that moves less than this many pixels is a click; more is a drag of the camera. */
-const CLICK_SLOP_PX = 5;
-
-/** The room's plan: the bench, the shelf and the board along the back wall, an aisle, then the desks in rows. */
-const AISLE = 2.35;
-const FIRST_ROW = 4.15;
-const FRONT = 2;
-const EDGE = 0.6;
-/** How far behind the front of its row the energy station stands. No desk stands before it: that side of the floor is its own. */
-const STATION_AT = 1.05;
-/** The row it stands at, counted from the wall, where there are as many. */
-const STATION_ROWS = 2;
-const SHELF = 2.5;
-const BENCH_AT = 0.95;
-/** How far from the wall the furniture along it reaches. */
-const ALONG_WALL = BENCH_AT + 0.4;
-/** The room between the desks and the energy station beside them. */
-const STATION_GAP = 0.5;
-/** How far the plan stays from the desks where candidates are judged, as the board behind their Judges is seen before the wall. */
-const PLAN_GAP = 1.6;
 /** How far before the wall somebody stands to reach a paper. */
 const AT_BOARD = 0.85;
-/** A longer plan hangs on a larger board, in a higher room. */
-const boardSize = (papers: number): { readonly width: number; readonly height: number } => {
-  if (papers <= 6) return { width: 6.2, height: 2.75 };
-  return papers <= 15 ? { width: 7.6, height: 3.1 } : { width: 10.5, height: 4.4 };
-};
-const OVER_BOARD = 1.3;
 const FACING_PERSON = 0;
 const FACING_WALL = Math.PI;
 /** Closer than this, a figure is already where it is going. */
@@ -106,26 +74,6 @@ const NEXT_CREW = 1.1;
 /** How long somebody carried off rests before it comes back to the bench. */
 const REST = 1.2;
 
-const mark = (pick: FloorPick | null, ...nodes: readonly Object3D[]): void => {
-  for (const node of nodes) node.userData = pick === null ? {} : { pick };
-};
-
-/** What a part stands for: its own mark, or that of the nearest thing it belongs to. */
-const pickOf = (node: Object3D | null): FloorPick | undefined => {
-  if (node === null) return undefined;
-  return (node.userData as { pick?: FloorPick }).pick ?? pickOf(node.parent);
-};
-
-/** Whether a part is shown: hidden with anything it belongs to. */
-const isShown = (node: Object3D | null): boolean => node === null || (node.visible && isShown(node.parent));
-
-const decisionPick = (papers: readonly Paper[]): FloorPick | null => {
-  const decisionId = papers.flatMap((paper) => paper.decisionIds).at(-1);
-  return decisionId === undefined ? null : { kind: "decision", decisionId };
-};
-
-const isClosed = (paper: Paper): boolean => paper.state === STATION_STATES.done || paper.state === STATION_STATES.stopped;
-
 /** One figure and what it has to do. */
 interface Player {
   readonly figure: Figure;
@@ -147,18 +95,6 @@ interface Stood {
   readonly figures: ReadonlyMap<string, { readonly at: Vector3; readonly facing: number; readonly seated: boolean; readonly sits: DeskSeat | null }>;
 }
 
-/** What a figure has to fetch and bring when the floor changes. */
-interface Trip {
-  /** Papers to hang back on the board, ticked when they are done. */
-  readonly hang: string[];
-  /** Papers to take from the board to the item's desk. */
-  readonly take: string[];
-  /** Of the papers it hangs, those it closes as the coordinator: it stamps them first. */
-  readonly stamp: string[];
-}
-
-const NO_TRIP: Trip = { hang: [], take: [], stamp: [] };
-
 /** Decisions one figure brings to the decisions board, and where it stands to pin them. */
 interface Notes {
   readonly decisionIds: readonly string[];
@@ -174,76 +110,6 @@ interface Cue {
   /** The desk it rolls in: the one it is first to sit down at. */
   readonly rolls: StandingDesk | undefined;
 }
-
-/** Writes down what each figure has to do, under the figure. */
-class Trips {
-  readonly all = new Map<string, Trip>();
-  readonly #coordinator: string | undefined;
-
-  constructor(private readonly now: Stage) {
-    this.#coordinator = now.actors.find((actor) => actor.coordinates)?.figureId;
-  }
-
-  #of(figureId: string): Trip {
-    const trip = this.all.get(figureId) ?? { hang: [], take: [], stamp: [] };
-    this.all.set(figureId, trip);
-    return trip;
-  }
-
-  /** What becomes of one item's paper between the two moments. While its desk stands it lies there, whoever works it. */
-  follow(was: Paper, paper: Paper): void {
-    if (paper.left !== null) return;
-    const [first] = paper.holders;
-    if (first === undefined) this.#handBack(was, paper);
-    else if (was.holders.length === 0 && was.left === null && this.now.desks.some((desk) => desk.itemId === paper.itemId)) this.#of(first).take.push(paper.itemId);
-  }
-
-  /** Nobody has it any more: the last who did hangs it up, and the coordinator stamps the ones it closes itself. */
-  #handBack(was: Paper, paper: Paper): void {
-    const closes = isClosed(paper) && !isClosed(was);
-    const by = was.holders.at(-1) ?? (closes ? this.#coordinator : undefined);
-    if (by === undefined) return;
-    this.#of(by).hang.push(paper.itemId);
-    if (closes && by === this.#coordinator) this.#of(by).stamp.push(paper.itemId);
-  }
-}
-
-/** Every change of hands between two moments, as what each figure has to do about it. */
-const tripsBetween = (before: Stage, now: Stage): ReadonlyMap<string, Trip> => {
-  const trips = new Trips(now);
-  const previous = new Map(before.papers.map((paper) => [paper.itemId, paper]));
-  for (const paper of now.papers) {
-    const was = previous.get(paper.itemId);
-    if (was !== undefined) trips.follow(was, paper);
-  }
-  return trips.all;
-};
-
-const sameChair = (one: DeskSeat | null, other: DeskSeat | null): boolean => one?.deskId === other?.deskId && one?.side === other?.side && one?.index === other?.index;
-
-/** A moment as it was before any desk but the `known` ones came into the room: whoever sits at another has yet to bring it. */
-const beforeDesks = (stage: Stage, known: ReadonlyMap<string, unknown>): Stage => ({
-  ...stage,
-  desks: stage.desks.filter(({ id }) => known.has(id)),
-  actors: stage.actors.map((actor) => (actor.seat === null || known.has(actor.seat.deskId) ? actor : { ...actor, seat: null, asleep: true })),
-});
-
-/** The desks that go from one item to another with this change, by the new one: nobody sat there any more, and they stay where they stand. */
-const handedOn = (before: Stage, now: Stage): ReadonlyMap<string, string> => new Map(now.desks.flatMap((desk) => {
-  const was = before.desks.find((known) => known.place === desk.place);
-  return was === undefined || was.id === desk.id || before.actors.some((actor) => actor.seat?.deskId === was.id) ? [] : [[desk.id, was.id] as const];
-}));
-
-/** The desks that came with this change and are rolled in, by the figure that does: the first to sit there, if it comes from the bench. */
-const rolledIn = (before: Stage, now: Stage, handed: ReadonlyMap<string, string>): ReadonlyMap<string, StandingDesk> => {
-  const rolls = new Map<string, StandingDesk>();
-  for (const desk of now.desks) {
-    if (workplacesOf(desk) > 1 || handed.has(desk.id) || before.desks.some((known) => known.id === desk.id)) continue;
-    const first = now.actors.find((actor) => actor.seat?.deskId === desk.id);
-    if (first !== undefined && before.actors.find((actor) => actor.figureId === first.figureId)?.seat === null) rolls.set(first.figureId, desk);
-  }
-  return rolls;
-};
 
 /**
  * The shift floor in 3D, as a workshop. The plan hangs on the wall, a paper for each item. Everyone
@@ -284,14 +150,14 @@ export class FloorScene {
   #stood: Stood | null = null;
   /** The desks on their way from where they stood in the last room, and the place each rolls to. */
   readonly #rolling = new Map<Desk, FloorSpot>();
-  readonly #raycaster = new Raycaster();
+  readonly #pointer: FloorPointer;
   readonly #resize: ResizeObserver;
   readonly #timer = new Timer();
   #bursts: Burst[] = [];
   #built: Object3D[] = [];
   #room: Room | null = null;
   #board: Board | null = null;
-  #size = { width: 12, depth: 8, height: 4 };
+  #size: RoomSize = { width: 12, depth: 8, height: 4 };
   #benchX = 0;
   #bench: Bench | null = null;
   #stage: Stage | null = null;
@@ -316,14 +182,13 @@ export class FloorScene {
   #plan: FloorPlan | null = null;
   /** Counts up each time somebody sits down or gets up, or a desk comes to its place. */
   #seated = 0;
-  #station: FloorSpot & { readonly width: number } = { x: 0, z: 0, width: 0 };
-  #pressedAt: Vector2 | null = null;
+  #station: StationSpot = { x: 0, z: 0, width: 0 };
 
   constructor(
     private readonly container: HTMLElement,
     private palette: FloorPalette,
     private readonly reducedMotion: boolean,
-    private readonly onPick: (pick: FloorPick) => void,
+    onPick: (pick: FloorPick) => void,
   ) {
     this.#renderer = new WebGLRenderer({ antialias: true, alpha: true });
     this.#renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -342,13 +207,9 @@ export class FloorScene {
     this.#controls.enableDamping = !reducedMotion;
     this.#controls.maxPolarAngle = Math.PI / 2.1;
     this.#controls.minDistance = 5;
-    this.#renderer.domElement.addEventListener("pointermove", this.#drag);
-    this.#renderer.domElement.addEventListener("pointercancel", this.#cancel);
-    this.#renderer.domElement.addEventListener("wheel", this.#manual, { passive: true });
+    this.#pointer = new FloorPointer({ canvas: this.#renderer.domElement, scene: this.#scene, camera: this.#camera, onPick, onTurn: () => { this.#turned(); } });
     this.#resize = new ResizeObserver(() => { this.#fit(); });
     this.#resize.observe(container);
-    this.#renderer.domElement.addEventListener("pointerdown", this.#press);
-    this.#renderer.domElement.addEventListener("pointerup", this.#release);
     document.addEventListener("visibilitychange", this.#look);
     this.setTime(Date.now());
     this.#fit();
@@ -435,33 +296,16 @@ export class FloorScene {
     this.#coming.clear();
     this.#dismiss();
     this.#unwritten.clear();
-    const board = boardSize(papers.length);
-    const plan = board.width;
-    const seats = benchWidth(cast.figures.length);
-    const station = stationWidth(allowanceSizes(this.#activity));
-    // The station has the right of the floor to itself, so no desk, figure or board comes between it and the person.
-    // The plan hangs behind it, and where candidates are judged the desks keep clear of that too.
-    const judged = this.#activity.competitions.size > 0 ? EDGE + plan + PLAN_GAP - 1 : 0;
-    const beside = Math.max(station === 0 ? 0 : station + STATION_GAP, judged);
-    const along = EDGE + plan + SHELF + seats + EDGE + 0.9;
-    const height = board.height + OVER_BOARD;
-    const roomy = along - beside - 1;
-    const layoutAt = (widest: number) => {
-      const { width: across, rows } = new DeskPlaces(cast.seating.places, 0, 0, { widest, roomy });
-      const [width, depth] = [Math.max(along, across + beside + 1), FIRST_ROW + (rows - 1) * BETWEEN.rows + FRONT];
-      return { widest, width, depth, far: Math.max(width / PICTURE, depth * VIEW.y + height * Math.hypot(VIEW.x, VIEW.z)) };
-    };
-    // The rows that let the camera stand nearest, so everyone is as large as can be.
-    const { widest, width, depth } = [(roomy + WIDEST) / 2, WIDEST].map(layoutAt).reduce((best, layout) => (layout.far < best.far ? layout : best), layoutAt(roomy));
-    this.#places = new DeskPlaces(cast.seating.places, -depth / 2 + FIRST_ROW, -depth / 2 + AISLE, { middle: -beside / 2, widest, roomy });
+    const layout = layoutOf({ papers: papers.length, figures: cast.figures.length, places: cast.seating.places, activity: this.#activity });
+    const { size, plan, seats } = layout;
+    const { width, depth } = size;
+    this.#places = layout.places;
+    this.#station = layout.station;
     this.#stood = stood;
-    this.#resizeTo({ width, depth, height });
-    // It stands no further out than the second row, so a long shift's empty rows do not come between it and the rest.
-    const rows = Math.min(this.#places.rows, STATION_ROWS);
-    this.#station = { x: width / 2 - EDGE - station, z: -depth / 2 + FIRST_ROW + (rows - 1) * BETWEEN.rows + FRONT - STATION_AT, width: station };
+    this.#resizeTo(size);
     const wall = -depth / 2 + WALL_AT;
     this.#room = new Room(this.#size, EDGE + plan + 0.2, width / 2 - EDGE - plan - SHELF / 2);
-    this.#board = new Board(papers, board, this.palette);
+    this.#board = new Board(papers, layout.board, this.palette);
     at(this.#board.group, width / 2 - EDGE - plan / 2, 0, wall + 0.16);
     this.#board.group.updateMatrixWorld(true);
     this.#bench = new Bench(cast.figures.length);
@@ -556,11 +400,7 @@ export class FloorScene {
     document.removeEventListener("visibilitychange", this.#look);
     this.#shows.dispose();
     this.#resize.disconnect();
-    this.#renderer.domElement.removeEventListener("pointerdown", this.#press);
-    this.#renderer.domElement.removeEventListener("pointerup", this.#release);
-    this.#renderer.domElement.removeEventListener("pointermove", this.#drag);
-    this.#renderer.domElement.removeEventListener("pointercancel", this.#cancel);
-    this.#renderer.domElement.removeEventListener("wheel", this.#manual);
+    this.#pointer.dispose();
     this.#controls.dispose();
     this.#timer.dispose();
     discard(this.#scene);
@@ -1080,26 +920,15 @@ export class FloorScene {
     return Math.max(-this.#size.depth / 2 + FIRST_ROW + FRONT, ...rows, ...station);
   }
 
-  /** Where the camera stands, as near as still shows all of the floor from the wall to `front`, and the point it looks at. */
-  #viewOf(front: number): { readonly eye: Vector3; readonly middle: Vector3; readonly distance: number } {
-    const { width, depth, height } = this.#size;
-    const half = Math.tan((FIELD_OF_VIEW * Math.PI) / 360) * SPARE_ROOM;
-    const middle = new Vector3(0, height * 0.3, (front - depth / 2) / 2);
-    // How far back each corner asks for, seen along the line the camera looks down.
-    const [right, up] = [new Vector3(0, 1, 0).cross(VIEW).normalize(), new Vector3()];
-    up.crossVectors(VIEW, right);
+  #view(front: number): View {
+    const { height } = this.#size;
     const tall = this.#activity.competitions.size > 0 ? Math.max(height, BOARD.middle + BOARD.height / 2) : height;
-    const corners = [-1, 1].flatMap((side) => [new Vector3((side * width) / 2, -0.4, front), new Vector3((side * width) / 2, tall, -depth / 2)]);
-    const distance = Math.max(...corners.map((corner) => {
-      const from = corner.sub(middle);
-      return from.dot(VIEW) + Math.max(Math.abs(from.dot(right)) / (half * this.#camera.aspect), Math.abs(from.dot(up)) / half);
-    }));
-    return { eye: middle.clone().addScaledVector(VIEW, distance), middle, distance };
+    return viewOf({ room: this.#size, front, tall, aspect: this.#camera.aspect });
   }
 
   /** The view of the room follows how far out it is in use. */
   #frameRoom(): void {
-    const { eye, middle } = this.#viewOf(this.#front);
+    const { eye, middle } = this.#view(this.#front);
     this.#director.frame(eye, middle);
   }
 
@@ -1112,57 +941,18 @@ export class FloorScene {
   /** Lights all of the room, and lets the person step back as far as shows it whole. */
   #reach(): void {
     const { width, depth } = this.#size;
-    this.#controls.maxDistance = this.#viewOf(depth / 2).distance * 1.8;
+    this.#controls.maxDistance = this.#view(depth / 2).distance * 1.8;
     const reach = Math.hypot(width, depth) / 2 + 2;
     this.#sun.position.set(-reach * 0.5, reach * 1.2, reach * 0.8);
     Object.assign(this.#sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.5, far: reach * 4 });
     this.#sun.shadow.camera.updateProjectionMatrix();
   }
 
-  readonly #manual = (): void => {
+  /** The person turned the view: it stays where they left it. */
+  #turned(): void {
     this.#moved = true;
     if (this.#following) this.onManualCamera?.();
     this.#following = false;
-  };
-
-  readonly #cancel = (): void => {
-    this.#pressedAt = null;
-  };
-
-  readonly #drag = (event: PointerEvent): void => {
-    if (this.#pressedAt === null || this.#pressedAt.distanceTo(new Vector2(event.clientX, event.clientY)) <= CLICK_SLOP_PX) return;
-    this.#manual();
-    this.#cancel();
-  };
-
-  readonly #press = (event: PointerEvent): void => {
-    if (this.#pressedAt !== null) {
-      this.#manual();
-      this.#cancel();
-      return;
-    }
-    this.#pressedAt = new Vector2(event.clientX, event.clientY);
-  };
-
-  /** A release close to where the press began picks what is under it; the camera's own drag does not. */
-  readonly #release = (event: PointerEvent): void => {
-    const pressed = this.#pressedAt;
-    this.#pressedAt = null;
-    if (pressed === null || pressed.distanceTo(new Vector2(event.clientX, event.clientY)) > CLICK_SLOP_PX) return;
-    this.#pick(event);
-  };
-
-  #pick(event: PointerEvent): void {
-    const bounds = this.#renderer.domElement.getBoundingClientRect();
-    const pointer = new Vector2(((event.clientX - bounds.left) / bounds.width) * 2 - 1, -((event.clientY - bounds.top) / bounds.height) * 2 + 1);
-    this.#raycaster.setFromCamera(pointer, this.#camera);
-    for (const hit of this.#raycaster.intersectObjects(this.#scene.children, true)) {
-      const pick = pickOf(hit.object);
-      if (pick !== undefined && isShown(hit.object)) {
-        this.onPick(pick);
-        return;
-      }
-    }
   }
 
   /** Nothing is drawn while nobody can see it. */
@@ -1204,7 +994,7 @@ export class FloorScene {
       discard(crew.group);
       return false;
     });
-    if (this.#pressedAt === null && (this.#following || !this.#moved)) this.#director.follow(this.#following ? this.#action() : [], passed, this.#camera.aspect);
+    if (!this.#pointer.pressed && (this.#following || !this.#moved)) this.#director.follow(this.#following ? this.#action() : [], passed, this.#camera.aspect);
     this.#bursts = this.#bursts.filter((burst) => {
       if (burst.live(passed)) return true;
       discard(burst.group);
