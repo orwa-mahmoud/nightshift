@@ -48,7 +48,7 @@ See [Archive and continue](archive.md#archive-and-continue), the [Archive contra
 | `ns evidence-compare` | Classifies each finding against its baseline — new, cleared, unchanged, regressed, unavailable |
 | `ns morning-receipt` | Renders the morning receipt from the ledger, the resolved policy, and the working files |
 | item receipt | Artifact-mode completion receipts under `.nightshift/shifts/<shift>/receipts/` |
-| `ns continuity-handoff` | Cross-host handoff packages and the on-disk takeover fence |
+| `ns continuity-handoff` | Whether another worker may take the shift over, read from its records on disk |
 
 Every one runs in the core on every platform and needs neither `jq` nor Python — see
 [the parser rules](how-it-works.md#three-policy-layers-and-one-resolved-view).
@@ -148,8 +148,8 @@ required, and no Git terminology appears in artifact-mode receipts.
 ## Cross-host continuity
 
 The punch list, parking lot, snag log, and receipts hold authority — not either conversation.
-`ns continuity-handoff` builds a versioned handoff package and reads the same on-disk fence
-Start reads, so two sessions are never admitted. Multi-night campaigns are independent bounded
+`ns continuity-handoff fence-check` reads the same on-disk fence Start reads, so two sessions are never
+admitted. Multi-night campaigns are independent bounded
 shifts: the next night begins only after the previous one archives or the owner accepts its
 handoff.
 

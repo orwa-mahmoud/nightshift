@@ -1,7 +1,6 @@
 //! `ns continuity-handoff fence-check --project DIR`: whether a worker may take over the shift,
-//! read from the lease, the session record and their processes on disk. `--input` is accepted so
-//! older callers fail closed; its flags never grant takeover. Exit 0 proceed, 1 refuse or usage,
-//! 2 the fence is missing or unreadable, or a retired subcommand.
+//! read from the lease, the session record and their processes on disk. Exit 0 proceed, 1 refuse or
+//! usage, 2 the fence is missing or unreadable.
 
 use nightshift_infra::fence::{self, Fence};
 use nightshift_infra::site::Site;
@@ -27,24 +26,21 @@ fn site_of(project: &str) -> Option<Site> {
     Site::open(&ws, super::named_shift()).ok()
 }
 
-/// `ns continuity-handoff <subcommand> [--project DIR] [--input PATH]`.
+/// `ns continuity-handoff fence-check [--project DIR]`.
 pub fn run(args: &[String]) -> u8 {
-    let (mut command, mut project) = (String::new(), String::new());
+    let (mut asked, mut project) = (false, String::new());
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            c
-            @ ("handoff-package" | "fence-check" | "campaign-sequence" | "transition-history") => {
-                c.clone_into(&mut command);
+            "fence-check" => {
+                asked = true;
                 i += 1;
             }
-            "--input" | "--project" => {
+            "--project" => {
                 let Some(v) = args.get(i + 1) else {
                     return usage();
                 };
-                if args[i] == "--project" {
-                    v.clone_into(&mut project);
-                }
+                v.clone_into(&mut project);
                 i += 2;
             }
             "-h" | "--help" => return usage(),
@@ -54,14 +50,8 @@ pub fn run(args: &[String]) -> u8 {
             }
         }
     }
-    if command.is_empty() {
+    if !asked {
         return usage();
-    }
-    if command != "fence-check" {
-        eprintln!(
-            "continuity-handoff: {command} is unused; summarize from shift-log.md in the skill"
-        );
-        return 2;
     }
     let reading = if project.is_empty() {
         None

@@ -223,11 +223,9 @@ export const PROFILE_PICKS = [
   { fact: "receipt", catalog: "receipts" },
   { fact: "morningReport", catalog: "morning-reports" },
 ] as const;
-export type ProfilePickFact = (typeof PROFILE_PICKS)[number]["fact"];
 
 /** The permissions a profile sets, one fact per elevation category. */
 export const PROFILE_PERMISSIONS = ["sudo", "containers", "global-packages", "daemons", "external-services"] as const;
-export type ProfilePermissionFact = (typeof PROFILE_PERMISSIONS)[number];
 
 /** What a profile says of a permission: allowed, denied, or the project's own rule. */
 export const PERMISSION_WORDS = { allow: "allow", deny: "deny", project: "project" } as const;

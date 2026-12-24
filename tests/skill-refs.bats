@@ -12,11 +12,6 @@ STATE_FILES="punch-list.md drafting-table.md parking-lot.md work-orders.md snag-
 shift-log.md shift-report.md product-research.md opportunity-map.md shipped.md history-index.md
 index.md database.md retention-log.md discussion.md"
 
-# Names the references quote in order to forbid them: the model is told these are not Nightshift
-# commands and must not look for them. A name here must never become a shipped helper.
-NOT_COMMANDS="source-policy-evidence.sh defect-cycle.sh history-context.sh coverage-risk.sh
-quality-workflow.sh quality-scan.sh shift-planner.sh shift-preview.sh plan-learning.sh"
-
 # Every path-shaped word inside a backtick span, unquoted and unpunctuated.
 backticked_paths() {
   grep -o '`[^`]*`' "$1" \
@@ -29,9 +24,6 @@ backticked_paths() {
 # 0 when the reference resolves (or is not the plugin's to resolve), 1 when it is a dead pointer.
 resolves() {
   local ref="$1" rel base n
-  for n in $NOT_COMMANDS; do
-    [ "$ref" = "$n" ] && return 0
-  done
   case "$ref" in
     # A glob, a dated template name, or a bare extension is a shape, not a path.
     *'*'* | *'<'* | .[a-z]*) return 0 ;;
@@ -120,17 +112,6 @@ provision-preflight.sh provision-preflight.ps1"
       ! grep -qiF "$phrase" "$f" || { echo "$f says: $phrase"; return 1; }
     done
   done <<<"$(owned_skills)"
-}
-
-# A name the references forbid must stay unshipped, and must never reappear as an instruction.
-@test "a name the references call out as no command ships as nothing" {
-  for helper in $NOT_COMMANDS; do
-    [ -z "$(find "$PLUGIN" -name "$helper" -print -quit)" ] \
-      || { echo "$helper now ships; take it out of NOT_COMMANDS"; return 1; }
-    for f in "$SKILLS"/*/SKILL.md; do
-      ! grep -qF "$helper" "$f" || { echo "$f names $helper as if it ran"; return 1; }
-    done
-  done
 }
 
 # The reference is loaded by name from both composition skills; a rename there is silent.
@@ -408,7 +389,7 @@ documented_pages() {
 @test "a skill opens one receipt kind, not the whole set" {
   # The main skill writes baselines and checkpoints and the cited-research report; it has no reason
   # to hold the morning page, the SEO crawl rules or the evidence ledger while doing it.
-  for kind in morning seo-live-crawl evidence-ledger continuity-leftovers; do
+  for kind in morning seo-live-crawl tool-output; do
     if grep -qF "receipts/$kind.md" "$SKILLS/nightshift/SKILL.md"; then
       echo "the main skill opens receipts/$kind.md"
       return 1
@@ -586,8 +567,6 @@ documented_pages() {
   grep -qF "$writing" "$SKILLS/nightshift/SKILL.md"
   grep -qF 'skills/nightshift/references/evidence/baseline.md' "$PLUGIN/$writing"
   grep -qF 'skills/nightshift/references/evidence/checkpoint.md' "$PLUGIN/$writing"
-  grep -qF 'skills/nightshift/references/evidence/baseline.md' \
-    "$SKILLS/nightshift/references/receipts/evidence-ledger.md"
 }
 
 # A file a skill points at has to reach the user, which means it has to be tracked. A repository

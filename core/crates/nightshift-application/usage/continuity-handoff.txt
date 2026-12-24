@@ -1,9 +1,8 @@
-ns continuity-handoff — cross-host handoff and campaign sequencing.
+ns continuity-handoff — whether another worker may take this shift over.
 
   ns continuity-handoff fence-check --project DIR
-  ns continuity-handoff handoff-package|campaign-sequence|transition-history --input PATH
 
-fence-check reads the on-disk lease / session / pid. --input JSON flags cannot grant
-takeover. Missing or unreadable fence refuses (non-zero).
+fence-check reads the shift's lease, session and their processes on disk. A missing or unreadable
+fence refuses (non-zero).
 
-Exit: 0 ok · 1 refuse/usage · 2 unavailable/missing runtime
+Exit: 0 ok · 1 refuse/usage · 2 unavailable

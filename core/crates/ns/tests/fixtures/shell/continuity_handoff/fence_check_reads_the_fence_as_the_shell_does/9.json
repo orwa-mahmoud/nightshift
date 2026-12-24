@@ -1,17 +1,14 @@
 {
   "args": [
     "bash",
-    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/continuity-handoff.sh",
-    "handoff-package",
-    "--input",
-    "x"
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/continuity-handoff.sh"
   ],
   "stdout": {
     "text": ""
   },
   "stderr": {
-    "text": "continuity-handoff: handoff-package is unused; summarize from shift-log.md in the skill\n"
+    "text": "ns continuity-handoff — whether another worker may take this shift over.\n\n  ns continuity-handoff fence-check --project DIR\n\nfence-check reads the shift's lease, session and their processes on disk. A missing or unreadable\nfence refuses (non-zero).\n\nExit: 0 ok · 1 refuse/usage · 2 unavailable\n"
   },
-  "code": 2,
+  "code": 1,
   "changes": []
 }
