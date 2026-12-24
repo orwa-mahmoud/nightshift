@@ -120,7 +120,7 @@ fn launcher_command(root: Option<&Path>, windows: bool) -> String {
                     // PowerShell runs a quoted script path only behind the call operator.
                     format!("& \"{}\"", b.display())
                 } else {
-                    b.display().to_string()
+                    crate::paths::as_argument(&b)
                 }
             },
         )

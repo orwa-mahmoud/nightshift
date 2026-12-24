@@ -51,14 +51,20 @@ fn names(path: &Path) -> Vec<String> {
         .collect()
 }
 
-/// `path` as a command takes it: quoted where a blank would cut it.
+/// `path` as a command takes it: quoted when it holds anything a shell reads as more than itself,
+/// such as a blank, `&` or a parenthesis.
 #[must_use]
 pub fn as_argument(path: &Path) -> String {
+    /// What stands for itself in every shell, beside letters and digits.
+    const PLAIN: &str = "/\\:._-+@%=~";
     let path = path.display().to_string();
-    if path.contains(char::is_whitespace) {
-        format!("\"{path}\"")
-    } else {
+    if path
+        .chars()
+        .all(|c| c.is_alphanumeric() || PLAIN.contains(c))
+    {
         path
+    } else {
+        format!("\"{path}\"")
     }
 }
 
@@ -187,6 +193,17 @@ fn relative_in(from: &str, to: &str, windows: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::relative_in;
+
+    #[test]
+    fn a_path_a_shell_would_cut_is_quoted_in_a_command() {
+        let argument = |path: &str| super::as_argument(std::path::Path::new(path));
+        for path in ["/work/R&D/app", "/work/app(1)", "/work/O'Brien", "/my work"] {
+            assert_eq!(argument(path), format!("\"{path}\""));
+        }
+        for path in ["/work/harbor-2_b", r"C:\work\harbor", "/عمل/ميناء"] {
+            assert_eq!(argument(path), path);
+        }
+    }
 
     #[test]
     fn a_resolved_windows_path_reads_in_its_plain_form() {
