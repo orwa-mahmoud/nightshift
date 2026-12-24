@@ -8,9 +8,20 @@ use std::process::Stdio;
 /// The folder Task Scheduler keeps the task in: its root, which needs no folder of its own.
 pub const TASK_PATH: &str = "\\";
 
+/// The marks PowerShell takes for a single quote: the straight one and the typographic ones.
+const SINGLE_QUOTES: [char; 5] = ['\'', '\u{2018}', '\u{2019}', '\u{201a}', '\u{201b}'];
+
 /// One PowerShell literal: single quotes, an inner quote doubled.
 fn literal(s: &str) -> String {
-    format!("'{}'", s.replace('\'', "''"))
+    let mut out = String::from("'");
+    for c in s.chars() {
+        out.push(c);
+        if SINGLE_QUOTES.contains(&c) {
+            out.push(c);
+        }
+    }
+    out.push('\'');
+    out
 }
 
 fn xml_escape(s: &str) -> String {
@@ -168,7 +179,7 @@ pub fn state(name: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{encoded, Task};
+    use super::{encoded, literal, Task};
 
     fn task() -> Task<'static> {
         Task {
@@ -187,6 +198,7 @@ mod tests {
             task().script(),
             "& { Set-Location -LiteralPath 'C:\\Work\\it''s mine'; claude -p '/nightshift:start' *>> 'C:\\Work\\it''s mine\\.nightshift\\runtime\\scheduled.log' }"
         );
+        assert_eq!(literal("Dan\u{2019}s"), "'Dan\u{2019}\u{2019}s'");
         let named = Task {
             shift: "night-1",
             ..task()
