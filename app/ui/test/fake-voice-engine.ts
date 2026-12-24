@@ -14,9 +14,10 @@ interface FakeSpeaking {
 
 /**
  * An engine behind the voice port that hears what a test says and records what it is asked to
- * speak. A part switched off is a browser without it.
+ * speak. A part switched off is a browser without it; with `slowToEnd`, a listening told to end is
+ * over only once the test says so, as in a real browser.
  */
-export const fakeVoiceEngine = (parts: { readonly hears?: boolean; readonly speaks?: boolean; readonly voices?: readonly Voice[] } = {}) => {
+export const fakeVoiceEngine = (parts: { readonly hears?: boolean; readonly speaks?: boolean; readonly slowToEnd?: boolean; readonly voices?: readonly Voice[] } = {}) => {
   const listenings: FakeListening[] = [];
   const speakings: FakeSpeaking[] = [];
   const hearing = (): FakeListening => {
@@ -39,7 +40,8 @@ export const fakeVoiceEngine = (parts: { readonly hears?: boolean; readonly spea
               listen: (request) => {
                 const listening: FakeListening = { request, over: false };
                 listenings.push(listening);
-                return { finish: () => { endListening(listening, null); }, cancel: () => { endListening(listening, null); } };
+                const end = () => { if (parts.slowToEnd !== true) endListening(listening, null); };
+                return { finish: end, cancel: end };
               },
             },
       synthesizer:
