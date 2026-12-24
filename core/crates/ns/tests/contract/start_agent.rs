@@ -268,3 +268,29 @@ fn no_more_agents_work_at_once_than_the_plan_allows_nor_more_of_one_agent() {
     }
     assert!(refused(&start("sh-alone", "none", &[], "cursor", "grok")));
 }
+
+#[test]
+fn status_names_the_process_of_an_agent_the_project_adds() {
+    let f = Fixture::new("sh-custom-pid");
+    site(&f);
+    let pid = std::process::id();
+    let run = "shifts/night-builder-aa11/runtime";
+    f.file(
+        &format!("{run}/agent"),
+        "parent=night\nitem=aa11\nhost=echoer\n",
+    );
+    f.file(&format!("{run}/.shift-armed"), "");
+    f.file(
+        &format!("{run}/worker-result"),
+        &format!("host=echoer\nworker=echoer\npid={pid}\n"),
+    );
+    let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+        .args(["status", "--shift", "night"])
+        .current_dir(&f.project)
+        .env_remove("NIGHTSHIFT_SHIFT")
+        .env("CLAUDE_PROJECT_DIR", &f.project)
+        .output()
+        .expect("ns runs");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains(&format!("running (pid {pid})")), "{text}");
+}

@@ -577,7 +577,12 @@ pub fn status_line(site: &Site, agent: &str) -> String {
         "ended".to_owned()
     } else if running(site, agent) {
         let worker = subagent(site, agent).map_or_else(
-            || format!("pid {}", lease::load(&run).map_or_default(|l| l.pid)),
+            || {
+                // An agent of the owner's own command holds no lease: its worker's record names it.
+                let held = lease::load(&run).map(|l| l.pid).filter(|p| !p.is_empty());
+                let pid = held.or_else(|| worker_result(site, agent, "pid"));
+                format!("pid {}", pid.unwrap_or_default())
+            },
             |id| format!("subagent {id}"),
         );
         format!("running ({worker}){}", progress(site, agent))
