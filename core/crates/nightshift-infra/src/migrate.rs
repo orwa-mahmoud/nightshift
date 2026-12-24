@@ -13,6 +13,7 @@ mod halves;
 mod ignore;
 mod layout4;
 mod links;
+mod named;
 mod old_lists;
 mod place;
 mod records;
@@ -459,7 +460,7 @@ impl Plan<'_> {
             let Some(cur) = self.cur(&key) else { continue };
             if self.several && nightshift_domain::layout::is_per_shift(&cur) {
                 if let Some(p) = self.leftover(&key, &cur) {
-                    out.push(Record::Note(format!(
+                    out.push(Record::Unplaced(format!(
                         "{p} stays: runs/ holds several shifts, so it has no single shift to move into"
                     )));
                 }
@@ -980,17 +981,7 @@ pub fn at_work(site: &Site) -> Vec<String> {
 /// # Errors
 /// No state folder, one newer or malformed, or a journal or ignore rules that cannot be read.
 pub fn plan(site: &Site) -> Result<Migration, String> {
-    let ws = site.workspace();
-    match kind(ws) {
-        StateKind::Absent => {
-            return Err(format!("{} - run Setup first", no_records(ws)));
-        }
-        k @ (StateKind::Future | StateKind::Malformed) => return Err(refuse_message(k)),
-        _ => {}
-    }
-    let mut p = Plan::new(site);
-    let mut out = vec![Record::State(p.version.clone())];
-    p.refusals(&mut out);
+    let (mut p, mut out) = plan_start(site)?;
     if let Some(steps) = Steps::journaled(&p.abs(&journal_path(site)))? {
         out.push(Record::Note(
             "an earlier apply stopped part way; what is left of it is below".into(),
@@ -1006,6 +997,45 @@ pub fn plan(site: &Site) -> Result<Migration, String> {
     }
     p.shared = p.shares_archive()?;
     p.migration(out)
+}
+
+/// What every plan starts from: the workspace as it is, its version and what refuses a change now.
+///
+/// # Errors
+/// No state folder, or one newer or malformed.
+fn plan_start(site: &Site) -> Result<(Plan<'_>, Vec<Record>), String> {
+    let ws = site.workspace();
+    match kind(ws) {
+        StateKind::Absent => {
+            return Err(format!("{} - run Setup first", no_records(ws)));
+        }
+        k @ (StateKind::Future | StateKind::Malformed) => return Err(refuse_message(k)),
+        _ => {}
+    }
+    let p = Plan::new(site);
+    let mut out = vec![Record::State(p.version.clone())];
+    p.refusals(&mut out);
+    Ok((p, out))
+}
+
+/// The plan that makes only the moves of `named`, each a record and the place in a shift's folder
+/// somebody found it belongs at, both relative to the state folder. A move that cannot be made
+/// refuses them all.
+///
+/// # Errors
+/// As [`plan`].
+pub fn plan_named(site: &Site, named: &Moves) -> Result<Migration, String> {
+    let (p, mut out) = plan_start(site)?;
+    if entry(&p.abs(&journal_path(site))) {
+        out.push(Record::Refuse(
+            "an earlier apply stopped part way - finish it with ns migrate-state --apply, then name the moves again".into(),
+        ));
+        return Ok(Migration {
+            records: out,
+            steps: Steps::default(),
+        });
+    }
+    p.named_moves(named, out)
 }
 
 /// The first file or folder of the project's live records still to move in a clone that pulled a
@@ -1095,7 +1125,7 @@ impl Plan<'_> {
             self.written_home()?
         };
         let mut new = NewFiles::default();
-        let edits = self.rewrites(&map, &home, &mut new, &mut out)?;
+        let edits = self.rewrites((&map, &carry), &home, &mut new, &mut out)?;
         let ignore = self.ignores(&map, &new.made, &mut out)?;
         self.schema(&mut out);
         self.unknowns(&mut out);

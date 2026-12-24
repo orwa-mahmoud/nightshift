@@ -175,8 +175,8 @@ impl Plan<'_> {
             let (id, its) = (self.identity(old), self.identity(new));
             if let (Some(id), Some(its)) = (id, its) {
                 if id != its {
-                    out.push(Record::Note(format!(
-                        "{old} stays: {new} is another shift ({its}, not {id}) - give one of the two folders another name, then run this again"
+                    out.push(Record::Unplaced(format!(
+                        "{old} stays: {new} is another shift ({its}, not {id})"
                     )));
                     return false;
                 }

@@ -8,6 +8,7 @@ use super::{
 use super::{Listed, Said, Value, Words};
 use crate::said::{said, Moment};
 use crate::{deadline as deadlines, progress, status};
+use nightshift_domain::migrate::OLD_RECORDS_GUIDE;
 
 /// The runtime markers as read, reported after the state version.
 pub(super) struct Markers {
@@ -185,9 +186,10 @@ pub(super) fn migrate_offer(r: &mut Report, plan: &[Record]) {
         if let Record::Stays(a, b) = record {
             r.warn(said!(
                 "stillAtEarlierPlace",
-                "{path} is still at its earlier place: {other} is another file - keep one by hand",
+                "{path} is still at its earlier place: {other} is another file; {guide}",
                 path = a,
-                other = b
+                other = b,
+                guide = OLD_RECORDS_GUIDE
             ));
         }
     }
@@ -274,8 +276,9 @@ pub(super) fn migrate_offer(r: &mut Report, plan: &[Record]) {
             Act::Confirm,
             said!(
                 "moveBlocked",
-                "keep one copy of each conflicting file by hand, then preview the move with {command}",
-                command = command("migrate-state")
+                "keep both copies of each conflicting file, each under a name of its own, then preview the move with {command}; {guide}",
+                command = command("migrate-state"),
+                guide = OLD_RECORDS_GUIDE
             ),
         );
     }

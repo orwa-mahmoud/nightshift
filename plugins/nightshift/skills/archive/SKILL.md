@@ -169,11 +169,10 @@ entry's shape and what to leave alone. A figure nobody recorded reads unavailabl
 
 `ns migrate-state --apply` ends by saying that the migration is complete, or what is left and to follow this
 section, whether or not it moved a record. Do it once, then. Read
-`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/history/old-records.md` and follow it: it gives every
-filed folder its history entry, fills in missing names from Git, and mends links and old paths. For a planning
-note that is not filed, follow "A filing that was cut short, and older records" above. When both are done, run
-the command again: its last line says whether anything is left. History cleanup does the same first for a
-filed folder that has no history entry.
+`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/history/old-records.md` and follow it: it settles each
+record the migration could not place, gives every filed folder its history entry, fills in missing names from
+Git, and mends links and old paths. When it is done, run the command again: its last line says whether
+anything is left. History cleanup does the same first for a filed folder that has no history entry.
 
 ## Summarize
 

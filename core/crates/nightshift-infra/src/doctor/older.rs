@@ -1,7 +1,8 @@
 //! What Doctor says about the planning records an earlier layout kept outside a plan's folder: what
-//! each belongs to, the command that files one with its shift, and what the owner can decide.
+//! each belongs to, the command that files one with its shift, and the shifts one may be of.
 
 use crate::said::said;
+use nightshift_domain::migrate::OLD_RECORDS_GUIDE;
 use nightshift_domain::state_kind::StateKind;
 
 use super::{command, kind, Act, Report, Site};
@@ -60,7 +61,8 @@ pub(super) fn older_records(r: &mut Report, site: &Site) {
                     Act::Confirm,
                     said!(
                         "fileOrLeave",
-                        "file it with the shift it is of, or leave it; Nightshift files no record it is not sure of"
+                        "read which shift it is of and file it there, or leave it when its text does not say; {guide}",
+                        guide = OLD_RECORDS_GUIDE
                     ),
                 );
                 let name = one.name();

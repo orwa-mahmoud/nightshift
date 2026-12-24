@@ -159,7 +159,7 @@ describe("the Health page", () => {
 
   it("gives a record that may be of several shifts one button each, and leaves it when the person says so", async () => {
     const choices = ["night", "day"].map((shift) => ({ shift: `archive/${shift}`, fix: ["repair", "archive", "--file", "staging/records/x.md", "--shift", `archive/${shift}`] }));
-    const unsure = finding({ level: HEALTH_LEVELS.attention, area: HEALTH_AREAS.records, text: "staging/records/x.md is yours to decide", words: { key: "olderUnsure", values: { record: { key: "olderRecord", values: { file: "staging/records/x.md" } }, why: { key: "stillOpen", values: {} }, choices: { all: [], or: false } } }, choices });
+    const unsure = finding({ level: HEALTH_LEVELS.attention, area: HEALTH_AREAS.records, text: "staging/records/x.md is not placed", words: { key: "olderUnsure", values: { record: { key: "olderRecord", values: { file: "staging/records/x.md" } }, why: { key: "stillOpen", values: {} }, choices: { all: [], or: false } } }, choices });
     // The record is the project's, so each shift's report repeats it.
     const health: ProjectHealth = { ...HARBOR, reports: ["night", "day"].map((shift) => ({ shift, findings: [unsure] })) };
     const sent: { url: string; body: unknown }[] = [];

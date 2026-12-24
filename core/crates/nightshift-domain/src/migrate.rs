@@ -65,6 +65,8 @@ pub enum Record {
     Stray(String),
     /// What the owner should know about a move.
     Note(String),
+    /// A record nothing could place, and why it stays: the old-records guide settles it.
+    Unplaced(String),
     /// The state-version written last.
     Marker(String, String),
 }
@@ -100,6 +102,7 @@ impl Record {
             Self::Unknown(a) => f(&["unknown", a]),
             Self::Stray(a) => f(&["stray", a]),
             Self::Note(a) => f(&["note", a]),
+            Self::Unplaced(a) => f(&["note", &format!("{a}; {OLD_RECORDS_GUIDE}")]),
             Self::Marker(a, b) => f(&["marker", a, b]),
         }
     }
@@ -121,9 +124,13 @@ impl Record {
                     | Self::Unknown(_)
                     | Self::Stray(_)
                     | Self::Note(_)
+                    | Self::Unplaced(_)
             )
     }
 }
+
+/// What a line that names a record nothing could place says last: the guide an agent settles it by.
+pub const OLD_RECORDS_GUIDE: &str = "the old-records guide of the nightshift skill settles it";
 
 /// The line an owner reads for `r`; `None` for a record of what is there.
 fn line(r: &Record) -> Option<String> {
@@ -136,10 +143,10 @@ fn line(r: &Record) -> Option<String> {
             format!("leave     {a} (the same content is already at {b})")
         }
         Record::Leave(a, b, _) => format!("leave     {a}/ (empty; {b}/ is already there)"),
-        Record::Stays(a, b) => format!("stays     {a} ({b} is another file - keep one by hand, then run this again)"),
+        Record::Stays(a, b) => format!("stays     {a} ({b} is another file; {OLD_RECORDS_GUIDE})"),
         Record::Conflict(a, _, why) if !why.is_empty() => format!("conflict  {a} {why}"),
         Record::Conflict(a, b, _) => {
-            format!("conflict  {a} and {b} are both there and differ - keep one by hand")
+            format!("conflict  {a} and {b} are both there and differ; {OLD_RECORDS_GUIDE}")
         }
         Record::Rename(a, b, c) => format!("rename    {a}: {b} -> {c}"),
         Record::Drop(a, b, c) => {
@@ -161,6 +168,7 @@ fn line(r: &Record) -> Option<String> {
         Record::Unknown(a) => format!("unknown   {a} (no Nightshift file has this name; left in place)"),
         Record::Stray(a) => format!("stray     {a} (an earlier Setup copied a template here and nothing reads it; left in place, safe to delete)"),
         Record::Note(a) => format!("note      {a}"),
+        Record::Unplaced(a) => format!("note      {a}; {OLD_RECORDS_GUIDE}"),
         Record::Marker(a, b) => format!("marker    state-version {a} -> {b}"),
     })
 }

@@ -37,18 +37,41 @@ On native Windows: `ns.ps1 migrate-state --project C:\path\to\workspace`, and th
 - It refuses while a shift is armed, a watchman is alive or a lock is held.
 - Nothing is deleted, and nothing is overwritten apart from the lists of
   [old decisions](#decisions-in-old-lists), which the preview names. Two files with different content for one
-  place are a conflict: the whole move waits, and both are named.
+  place are a conflict: the whole move waits, and both are named. The agent
+  [keeps both](#what-the-migration-leaves).
 - Cut short, it is finished by running it again. Run once more, it says there is nothing to do.
 - A signed record is never written again, so `ns verify` says the same before and after.
-- Filed shifts that cannot be told apart stay as they were filed, and are named.
+- Filed shifts that cannot be told apart stay as they were filed, and are named for the
+  [agent to settle](#what-the-migration-leaves).
 - A waiting plan that a shift already started from, unchanged, stays where it is.
 
 The last line of `--apply` says that the migration is complete, or what is left: old records to bring up to date
-after a move, a filed shift with no history entry, a planning note that is not filed, or a file whose place another
-file holds. When work is left, ask the agent to bring the old records up to date: the Archive skill fills in missing
-history entries, mends old links and files the notes. The project works without it.
+after a move, a filed shift with no history entry, a planning note that is not filed, a record that could not be
+placed, or a file whose place another file holds. When work is left, ask the agent to bring the old records up to
+date: the Archive skill settles what the migration left, fills in missing history entries, mends old links and
+files the notes. The project works without it.
 
 A workspace newer than your plugin is refused as well: update Nightshift, and never edit `state-version`.
+
+## What the migration leaves
+
+Some records do not say in a way a program can read which shift they belong to. Each is named with the guide the
+agent settles it by. The agent reads the records, places each one, and asks you only when they do not say.
+Nothing is deleted, and two records that differ are both kept.
+
+- A planning note is filed with the shift that its title, its items or a link names.
+- A filed folder that holds two shifts becomes a folder for each.
+- Two copies that differ each go to the shift they belong to, or stay side by side under names of their own.
+
+The agent moves them with one command, which you can use too. It previews first, and `--apply` makes the move:
+
+```bash
+ns migrate-state --move archive/2026-01-05/runs/night --to archive/night
+```
+
+Both paths start in the records folder. Every link that names what moves follows it, and a private record stays
+private. Repeat `--move … --to …` for several moves. It refuses a place that is taken, and a record that the whole
+project keeps once, such as its settings.
 
 ## Decisions in old lists
 
@@ -78,7 +101,7 @@ One clone migrates, and the others follow:
 Between the pull and the second step, the shared records of that clone are in their new folders and its private
 files (runtime files, evidence, messages) are still in the old ones, where the ignore file keeps them out of
 Git. Start waits until the migration has run. It puts each private file into the folder of its shift. A file whose
-place another file holds stays and is named: keep one of the two, then run it again.
+place another file holds stays and is named, for the agent to [settle](#what-the-migration-leaves).
 
 Clones that each migrated before they pulled hold the same records, so they merge as usual. Keep the old lines
 in `.nightshift/.gitignore` until every clone has migrated. Everyone needs a version of Nightshift that knows the
@@ -109,13 +132,13 @@ Earlier layouts kept a plan's record and the planning notebook outside the plan'
 that shift, and joins it. Doctor and the preview say which.
 
 ```bash
-ns repair archive --check                                      # what would be filed, and what is yours to decide
+ns repair archive --check                                      # what would be filed, and what still has to be placed
 ns repair archive                                              # file the ones that are proven
-ns repair archive --file <record> --shift <name>               # file one that only you can place
+ns repair archive --file <record> --shift <name>               # file one you or the agent placed
 ```
 
-A record that shares only a name with a shift, and a discussion nobody closed, are listed for you with the
-command that files them. The records of a waiting plan stay, and so do those the repository your team shares
+A record that shares only a name with a shift, and a discussion nobody closed, are listed with the command that
+files them, and the agent reads which shift each is of. The records of a waiting plan stay, and so do those the repository your team shares
 tracks: they are the team's.
 
 ---

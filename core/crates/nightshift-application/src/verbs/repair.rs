@@ -14,6 +14,7 @@ use super::archive_final::{Whole, HELD, INCOMPLETE};
 use super::repair_leftovers::{find, Kind, Leftover};
 use super::repair_older::{self, Older};
 use nightshift_domain::layout::UNNAMED_SHIFT;
+use nightshift_domain::migrate::OLD_RECORDS_GUIDE;
 use nightshift_infra::archive_journal::{self, Journal};
 use nightshift_infra::shift_folder::{self, Filing, Pair};
 use nightshift_infra::site::Site;
@@ -28,7 +29,7 @@ const USAGE: &str = include_str!("../../usage/repair.txt");
 const USAGE_EXIT: u8 = 1;
 /// The exit status of a repair that would not run: what it would not do, and how to put it right, were printed.
 pub(crate) const REFUSED: u8 = 2;
-/// The exit status of a repair the owner has to choose for: what to choose between was printed.
+/// The exit status of a repair that leaves a choice: what to choose between was printed.
 pub(crate) const CHOOSE: u8 = 3;
 const PREFIX: &str = "repair";
 const ACTIONS: [&str; 3] = ["archive", "record", "hooks"];
@@ -275,7 +276,7 @@ fn resume_one(ws: &Path, site: &Site, j: &Journal, check: bool) -> Result<Told, 
     for rel in &before.differ {
         put!(
             out,
-            "ok archive {rel} differs between the two sides; both are kept\n"
+            "ok archive {rel} differs between the two sides; both are kept; {OLD_RECORDS_GUIDE}\n"
         );
     }
     if check {
@@ -344,7 +345,7 @@ fn merge_unnamed(site: &Site, filing: &Filing<'_>, j: &Journal) -> Rerun {
         .collect();
     if !records.is_empty() {
         return Rerun::Incomplete(format!(
-            "{} holds {}, written for no named shift; move what matters into the project's inbox by hand, then run this again\n",
+            "{} holds {}, written for no named shift; {OLD_RECORDS_GUIDE}\n",
             filing.live.display(),
             records.join(" and ")
         ));
@@ -562,7 +563,7 @@ fn told(site: &Site, left: &Leftover) -> String {
             for rel in &r.differ {
                 put!(
                     out,
-                    "ok archive {folder}/{rel} differs between the two sides; both are kept\n"
+                    "ok archive {folder}/{rel} differs between the two sides; both are kept; {OLD_RECORDS_GUIDE}\n"
                 );
             }
             out
@@ -572,7 +573,7 @@ fn told(site: &Site, left: &Leftover) -> String {
 
 fn unclaimed(folder: &str, files: &[String]) -> String {
     format!(
-        "ok archive {folder} names no filed shift, so nothing in it is moved or removed: {}; move each into the archive folder of its shift, or delete it, by hand\n",
+        "ok archive {folder} names no filed shift, so nothing in it is moved or removed: {}; {OLD_RECORDS_GUIDE}\n",
         files.join(", ")
     )
 }

@@ -1,5 +1,6 @@
 //! `ns migrate-state`: move a workspace's state files into the current layout. Previews by default;
-//! `--apply` performs exactly what the preview lists. Exit 0 previewed, applied or nothing to do, 1
+//! `--apply` performs exactly what the preview lists. With `--move` and `--to` it makes only the
+//! moves they name, with every link that names what moves. Exit 0 previewed, applied or nothing to do, 1
 //! refused, 2 unsupported state, 3 a move or write failed, 4 usage, 5 conflict.
 
 use std::path::{Path, PathBuf};
@@ -26,36 +27,83 @@ fn list_decisions(workspace: &Path) -> Result<(), String> {
     decision_pages::index_page(&site)
 }
 
-/// What `ns migrate-state` was asked: the project, and whether to make the changes.
-fn asked(args: &[String]) -> Result<(PathBuf, bool), u8> {
-    let (mut project, mut apply) = (super::default_project(), false);
+/// What `ns migrate-state` was asked.
+struct Asked {
+    project: PathBuf,
+    /// Whether to make the changes.
+    apply: bool,
+    /// The moves somebody names, `(from, to)`; empty for the migration's own.
+    moves: Vec<(String, String)>,
+}
+
+/// The value that follows the flag at `at`.
+fn value(args: &[String], at: usize) -> Result<&String, u8> {
+    args.get(at + 1)
+        .ok_or_else(|| fail(&format!("{} needs a value", args[at]), 4))
+}
+
+fn asked(args: &[String]) -> Result<Asked, u8> {
+    let mut asked = Asked {
+        project: super::default_project(),
+        apply: false,
+        moves: Vec::new(),
+    };
+    let mut from: Option<&String> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--project" => {
-                let Some(v) = args.get(i + 1) else {
-                    return Err(fail("--project needs a value", 4));
+            "--project" => asked.project = value(args, i)?.into(),
+            "--move" if from.is_none() => from = Some(value(args, i)?),
+            "--to" => {
+                let Some(from) = from.take() else {
+                    return Err(fail("--to needs the --move it ends", 4));
                 };
-                project = v.into();
-                i += 2;
+                asked.moves.push((from.clone(), value(args, i)?.clone()));
             }
             "--apply" => {
-                apply = true;
+                asked.apply = true;
                 i += 1;
+                continue;
             }
             "-h" | "--help" => {
                 print!("{USAGE}");
                 return Err(4);
             }
+            "--move" => break,
             other => return Err(fail(&format!("unknown argument: {other}"), 4)),
         }
+        i += 2;
     }
-    Ok((project, apply))
+    match from {
+        Some(from) => Err(fail(&format!("--move {from} needs --to, its new place"), 4)),
+        None => Ok(asked),
+    }
 }
 
-/// `ns migrate-state [--project DIR] [--apply]`.
+/// The plan of what was asked: the moves somebody names, or the whole migration.
+fn planned(site: &Site, moves: &[(String, String)]) -> Result<migrate::Migration, String> {
+    if moves.is_empty() {
+        return migrate::plan(site);
+    }
+    let place = |name: &String| {
+        super::record_named(site, name)
+            .trim_end_matches('/')
+            .to_owned()
+    };
+    let named: Vec<(String, String)> = moves
+        .iter()
+        .map(|(from, to)| (place(from), place(to)))
+        .collect();
+    migrate::plan_named(site, &named)
+}
+
+/// `ns migrate-state [--project DIR] [--move RECORD --to PLACE]... [--apply]`.
 pub fn run(args: &[String]) -> u8 {
-    let (project, apply) = match asked(args) {
+    let Asked {
+        project,
+        apply,
+        moves,
+    } = match asked(args) {
         Ok(asked) => asked,
         Err(code) => return code,
     };
@@ -70,7 +118,7 @@ pub fn run(args: &[String]) -> u8 {
         Ok(site) => site,
         Err(e) => return fail(&format!("the layout table cannot be read: {e}"), 2),
     };
-    let migration = match migrate::plan(&site) {
+    let migration = match planned(&site, &moves) {
         Ok(migration) => migration,
         Err(reason) => return fail(&reason, 2),
     };
@@ -116,6 +164,11 @@ pub fn run(args: &[String]) -> u8 {
         if let Err(why) = list_decisions(&workspace) {
             eprintln!("migrate-state: every decision has its file, but the project's list of them is not up to date: {why}. Run ns pages to write it again");
         }
+    }
+    // Named moves are part of finishing a migration: the guide being followed runs the whole
+    // migration once more at its end, which then says what is left.
+    if !moves.is_empty() {
+        return 0;
     }
     match Left::after(&workspace, plan) {
         Ok(left) => print!("{}", left.said()),

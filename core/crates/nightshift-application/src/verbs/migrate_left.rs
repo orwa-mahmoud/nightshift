@@ -13,7 +13,7 @@ use crate::app::history;
 use crate::app::records::RecordError;
 
 const GUIDE: &str = "Bring old records up to date: follow the \"Bring old records up to date\" section of the Archive skill. It lists what to fill in and where each fact may come from.";
-const COMPLETE: &str = "The migration is complete: every filed shift has its history entry, and no planning note waits to be filed.";
+const COMPLETE: &str = "The migration is complete: every filed shift has its history entry, and every record has its place.";
 
 /// The work an apply left.
 #[derive(Default)]
@@ -25,6 +25,8 @@ pub(super) struct Left {
     /// How many planning notes are, or may be, a shift's and are not filed with it. The plan names
     /// each one.
     notes: usize,
+    /// How many records nothing could place. The plan names each one.
+    unplaced: usize,
     /// How many files stay because another file holds their place. The plan names each one.
     stay: usize,
 }
@@ -50,6 +52,10 @@ impl Left {
             rewrote: plan.iter().any(rewrites),
             no_entry,
             notes,
+            unplaced: plan
+                .iter()
+                .filter(|r| matches!(r, Record::Unplaced(_)))
+                .count(),
             stay: plan
                 .iter()
                 .filter(|r| matches!(r, Record::Stays(..)))
@@ -73,6 +79,11 @@ impl Left {
                 self.notes,
                 "planning note is not filed",
                 "planning notes are not filed",
+            ),
+            counted(
+                self.unplaced,
+                "record could not be placed",
+                "records could not be placed",
             ),
             counted(
                 self.stay,

@@ -112,7 +112,7 @@ Two repairs the report names are separate owner actions, never Doctor's own:
   `$NIGHTSHIFT_PLUGIN_ROOT/config/profiles/` and say what one would change; applying one is
   Customize's, and Doctor never writes `rules.json`.
 
-Three repairs are scoped commands of their own, `ns repair`, and the report names the one that
+Some repairs are commands of their own, most of them `ns repair`, and the report names the one that
 fits. Doctor itself never runs one because it was invoked. Run one when the owner asks, or when
 the task you were given covers it, and then run Doctor again and read the record the repair
 touched, so what the owner sees is checked rather than assumed:
@@ -120,8 +120,11 @@ touched, so what the owner sees is checked rather than assumed:
 - `ns repair archive --shift <name>` finishes a filing the owner asked for that was cut short, settles a
   folder a filed shift left behind, and files an older planning record that is proven to be a filed
   shift's. `--check` shows what is left and changes nothing. Exit 4 means something is still live, exit 3
-  that the owner must choose. Follow
+  that a record may be of several shifts. Follow
   `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/history/interrupted-archive.md`.
+- A line that points to the old-records guide names a record a migration could not place. Once the owner asks
+  for the repair, follow `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/history/old-records.md`: you
+  read where each belongs and move it there, and ask only about what the records do not say.
 - `ns repair record --file <path>` is for a record that cannot be read, or is gone. It first keeps
   the bytes that are there beside the file, then puts the record back only from a surviving copy
   that leaves no doubt. Copies that disagree are written beside the file and the choice is the
