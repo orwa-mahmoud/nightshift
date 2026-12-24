@@ -238,7 +238,8 @@ const OpenProject = () => {
       {project === undefined ? (
         <NotFound message={t("project.missing")} />
       ) : (
-        <Stack gap="lg">
+        // What is typed or open under one project never shows under the next.
+        <Stack key={projectId} gap="lg">
           {heading}
           <InPageBar slot="sections">
             <ViewSwitch inBar label={name} value={tab} onChange={show} options={PROJECT_TABS.map((value) => ({ value, label: t(`project.tabs.${value}`), icon: TAB_ICONS[value] }))} />

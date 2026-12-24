@@ -223,11 +223,10 @@ const SwitchButton = ({ isOn, onClick, children }: Readonly<{ isOn: boolean; onC
 );
 
 /** A shift on the 3D floor: replayed from its timeline at any moment, or followed live while it runs. */
-export const FloorPage = () => {
+const ShiftFloor = ({ projectId, shiftId }: Readonly<{ projectId: string; shiftId: string }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const timeOf = (instant: number): string => format.dateTime(new Date(instant).toISOString());
-  const { projectId = "", shiftId = "" } = useParams();
   const trail = useProjectTrail(projectId);
   const navigate = useNavigate();
   const shift = useShift(projectId, shiftId);
@@ -586,4 +585,10 @@ export const FloorPage = () => {
       )}
     </QueryState>
   );
+};
+
+/** The floor of the shift its address names. Another shift's floor starts anew, with none of this one's moments. */
+export const FloorPage = () => {
+  const { projectId = "", shiftId = "" } = useParams();
+  return <ShiftFloor key={`${projectId}/${shiftId}`} projectId={projectId} shiftId={shiftId} />;
 };

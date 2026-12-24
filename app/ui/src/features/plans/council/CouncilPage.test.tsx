@@ -68,7 +68,7 @@ const start = () => {
     { initialEntries: ["/projects/p1/plans/alpha/councils/c1"] },
   );
   renderWithProviders(<RouterProvider router={router} />, { catalog });
-  return { catalog };
+  return { catalog, router };
 };
 
 const lastSent = () => sent[sent.length - 1];
@@ -92,6 +92,7 @@ describe("a planning council", () => {
         return new Response(null, { status: 204 });
       }
       if (url === "/api/councils/c1") return json(detail);
+      if (url === "/api/councils/c2") return json({ ...detail, council: { ...detail.council, id: "c2" }, participants: detail.participants.slice(1) });
       if (url.startsWith("/api/councils")) return json({ councils: [detail.council] });
       if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
       if (url === "/api/agents") return json(overviewOf(["claude", "codex"]));
@@ -232,6 +233,24 @@ describe("a planning council", () => {
     cleanup();
     start();
     expect(within(await screen.findByTestId("council-composer")).getByRole("textbox", { name: /Message to the council/ })).toHaveValue("Look at the costs.");
+  });
+
+  it("keeps a message with the council it was written to when another council opens", async () => {
+    const { router } = start();
+    const pageOf = (councilId: string) => `/projects/p1/plans/alpha/councils/${councilId}`;
+    const box = () => screen.findByRole("textbox", { name: /Message to the council/ });
+    await box();
+    await router.navigate(pageOf("c2"));
+    await waitFor(() => { expect(screen.getAllByTestId("council-participant")).toHaveLength(1); });
+    await router.navigate(pageOf("c1"));
+    await waitFor(() => { expect(screen.getAllByTestId("council-participant")).toHaveLength(2); });
+    await userEvent.type(await box(), "Which store?");
+    await router.navigate(pageOf("c2"));
+    await waitFor(() => { expect(screen.getAllByTestId("council-participant")).toHaveLength(1); });
+    expect(await box()).toHaveValue("");
+    await router.navigate(pageOf("c1"));
+    await waitFor(() => { expect(screen.getAllByTestId("council-participant")).toHaveLength(2); });
+    expect(await box()).toHaveValue("Which store?");
   });
 
   it("takes no group a name was typed for and left, and makes one only by its own line", async () => {

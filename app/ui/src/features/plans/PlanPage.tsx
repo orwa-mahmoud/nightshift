@@ -98,12 +98,11 @@ const Part = ({ shown, children }: Readonly<{ shown: boolean; children: ReactNod
 );
 
 /** One plan: its items, who works them, how its shift runs, its contract, planning it together, and starting it. */
-export const PlanPage = () => {
+const OpenPlan = ({ projectId, planKey }: Readonly<{ projectId: string; planKey: string }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   // The words an agent's fields need, read with the page: asked for later, they would blank it while they load.
   useTranslation(NAMESPACES.characters);
   const { t: tCommon } = useTranslation();
-  const { projectId = "", planKey = "" } = useParams();
   const plan = usePlan(projectId, planKey);
   const trail = useProjectTrail(projectId, "plans");
   const workers = useWorkers(projectId);
@@ -342,4 +341,10 @@ export const PlanPage = () => {
       )}
     </QueryState>
   );
+};
+
+/** The page of the plan its address names. What is typed or open under one plan never shows under the next. */
+export const PlanPage = () => {
+  const { projectId = "", planKey = "" } = useParams();
+  return <OpenPlan key={`${projectId}/${planKey}`} projectId={projectId} planKey={planKey} />;
 };
