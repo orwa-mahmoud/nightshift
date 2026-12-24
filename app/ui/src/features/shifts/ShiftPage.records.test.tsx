@@ -395,7 +395,9 @@ describe("a shift's records, opened organised", () => {
     const [done, , moved] = page.getAllByTestId("shift-item");
     expect(done).toHaveTextContent("Done");
     expect(moved).not.toHaveTextContent("Stopped");
-    expect(within(moved as HTMLElement).getByRole("link", { name: "Moved to Drafts" })).toHaveAttribute("href", "/projects/p1?tab=drafts&highlight=draft%3Ae5ee");
+    const draft = page.getByRole("link", { name: "Moved to Drafts" });
+    expect(moved).toContainElement(draft);
+    expect(draft).toHaveAttribute("href", "/projects/p1?tab=drafts&highlight=draft%3Ae5ee");
     unmount();
 
     const decisionsAt = `/projects/p1/shifts/${encodeURIComponent(filedAs)}?section=decisions`;

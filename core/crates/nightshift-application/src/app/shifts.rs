@@ -1064,7 +1064,11 @@ pub fn carried(project: &Path, shift: &Shift) -> Result<Vec<Carried>, RecordErro
         return Ok(Vec::new());
     }
     let table = layout()?;
-    let mut out = carried_items(project, &in_folder(&table, &shift.dir, "punch-list")?, shift)?;
+    let mut out = carried_items(
+        project,
+        &in_folder(&table, &shift.dir, "punch-list")?,
+        shift,
+    )?;
     let log = in_folder(&table, &shift.dir, "snag-log")?;
     for reference in references(&text(&log)?.unwrap_or_default()) {
         out.push(Carried::of(project, &log, Carry::Snag, reference)?);

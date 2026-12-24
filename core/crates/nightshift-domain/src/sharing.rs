@@ -76,6 +76,7 @@ impl Category {
                 "shift-discussion",
                 "shift-threads",
                 "shift-identity",
+                "shift-drafts",
                 "drafting-table",
                 "drafts",
                 "work-orders",

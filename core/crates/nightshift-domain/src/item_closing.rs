@@ -19,7 +19,7 @@ impl Closing {
 
     /// The word a command and a note take.
     #[must_use]
-    pub fn key(self) -> &'static str {
+    pub const fn key(self) -> &'static str {
         match self {
             Self::AlreadyDone => "already-done",
             Self::NotNeeded => "not-needed",

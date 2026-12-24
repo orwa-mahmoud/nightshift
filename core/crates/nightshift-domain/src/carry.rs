@@ -62,6 +62,12 @@ pub fn names(field: &str, identity: &str) -> bool {
     field.split('.').next() == Some(identity)
 }
 
+/// The identity the `source` field names; `None` for an empty one.
+#[must_use]
+pub fn identity_in(field: &str) -> Option<&str> {
+    field.split('.').next().filter(|id| !id.is_empty())
+}
+
 /// The fragment that names the record `identity` in a link.
 #[must_use]
 pub fn anchor(identity: &str) -> String {
@@ -235,6 +241,64 @@ pub fn with_note(text: &str, block: &Block, note: &str) -> String {
         return out + "\n";
     }
     out
+}
+
+/// The item of the list `text` that the record `identity` was made of.
+#[must_use]
+pub fn carried_from(text: &str, identity: &str) -> Option<Block> {
+    blocks(text).into_iter().find(|b| {
+        b.body()
+            .iter()
+            .any(|l| named(l).as_deref() == Some(identity))
+    })
+}
+
+/// The line that leads from an item to the draft made of it, once the draft is kept with the shift.
+#[must_use]
+pub fn draft_link(title: &str, target: &str, identity: &str) -> String {
+    format!(
+        "Draft: [{}]({}#{})",
+        title.replace(['[', ']'], ""),
+        target.replace(' ', "%20"),
+        anchor(identity)
+    )
+}
+
+/// The list `text` with the item the record `identity` was made of closed on the day `date`: `link`
+/// takes the place of the reference to where the record went, and a note says how it was closed.
+/// `None` when the list has no such item.
+#[must_use]
+pub fn closed_item(
+    text: &str,
+    identity: &str,
+    (closing, date): (Closing, &str),
+    link: &str,
+) -> Option<String> {
+    let block = carried_from(text, identity)?;
+    let count = block.text.split('\n').count();
+    let within = block.end - count..block.end;
+    let linked = text
+        .split('\n')
+        .enumerate()
+        .map(|(at, line)| {
+            if !within.contains(&at) || named(line).as_deref() != Some(identity) {
+                return line.to_owned();
+            }
+            let indent = &line[..line.len() - line.trim_start().len()];
+            let ending = if line.ends_with('\r') { "\r" } else { "" };
+            format!("{indent}- {link}{ending}")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    if block.closing() == Some(closing) {
+        return Some(linked);
+    }
+    let block = carried_from(&linked, identity)?;
+    Some(with_note(
+        &linked,
+        &block,
+        &item_closing::note(closing, date),
+    ))
 }
 
 /// One open entry of a snag log.

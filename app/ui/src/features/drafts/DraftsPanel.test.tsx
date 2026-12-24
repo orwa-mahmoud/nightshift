@@ -8,7 +8,7 @@ import { renderWithProviders } from "../../../test/render";
 import { DraftActions } from "./DraftActions";
 import { DraftsPanel } from "./DraftsPanel";
 
-const LAMP: Draft = { id: "la1p", kind: "draft", state: "open", title: "Fix the lamp", body: "- Verify: it lights.", priority: "high", tags: ["bug"], after: [], from: "", created: "2026-12-16 10:00 (UTC+04:00)", plan: "", closed: "", path: ".nightshift/staging/drafts/fix-the-lamp-la1p.md" };
+const LAMP: Draft = { id: "la1p", kind: "draft", state: "open", title: "Fix the lamp", body: "- Verify: it lights.", priority: "high", tags: ["bug"], after: [], from: "", created: "2026-12-16 10:00 (UTC+04:00)", plan: "", closed: "", path: ".nightshift/staging/drafts/fix-the-lamp-la1p.md", archivedShift: null };
 const GLOW: Draft = { ...LAMP, id: "gl2w", kind: "idea", title: "Make it glow", body: "", priority: null, tags: [], after: ["la1p"], path: ".nightshift/staging/drafts/make-it-glow-gl2w.md" };
 const DONE: Draft = { ...LAMP, id: "do3n", state: "planned", title: "Paint the door", plan: "[Spring](../plans/spring.md#ab12)" };
 const WAITING: DraftsResponse = { drafts: [LAMP, GLOW, DONE], orders: [{ title: "Bug hunt", body: "- Only the API.", created: "2026-12-10T21:00", hours: "5" }], ordersPath: ".nightshift/staging/work-orders.md" };
@@ -153,6 +153,30 @@ describe("a project's drafts", () => {
     await userEvent.click(within(await screen.findByRole("status")).getByRole("button", { name: "See what was dropped" }));
     await userEvent.click(screen.getByRole("button", { name: "Filter" }));
     expect(await screen.findByRole("radio", { name: "Dropped" })).toBeChecked();
+  });
+
+  it("closes a draft on the archived shift it came from, and offers that for no other draft", async () => {
+    const left: Draft = { ...LAMP, id: "le4f", title: "Oil the hinge", archivedShift: "2026-12-10-night" };
+    let drafts = [LAMP, left];
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST") {
+        sent.push({ url, body });
+        drafts = [LAMP];
+        return Response.json({ draft: null });
+      }
+      return Response.json(url.endsWith("/labels") ? LABELS : { ...WAITING, drafts });
+    });
+    show();
+    await userEvent.click((await card(LAMP)).getByRole("button", { name: "More actions: Fix the lamp" }));
+    expect(await screen.findByRole("menuitem", { name: "Drop" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Not needed" })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click((await card(left)).getByRole("button", { name: "More actions: Oil the hinge" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Not needed" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Not needed" }));
+    expect(await screen.findByRole("link", { name: "Open the shift" })).toHaveAttribute("href", "/projects/p1/shifts/2026-12-10-night");
+    expect(sent).toEqual([{ url: "/api/projects/p1/drafts/le4f/move", body: { move: "not-needed" } }]);
+    await waitFor(() => { expect(screen.queryByText("Oil the hinge")).toBeNull(); });
   });
 
   it("offers what a draft can wait for without the ones that wait for it, and keeps one that is gone", async () => {

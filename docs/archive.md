@@ -63,8 +63,13 @@ Answered decisions, handled findings and notices are filed with the shift.
 
 In the app, the archived shift's page says where each went. An item that became a draft reads **Moved to
 Drafts** and links to the draft, one that was closed reads **Already done** or **Not needed**, and the count at
-the top names each kind apart from the done ones. A decision reads **Moved to the project's Decisions** and links to it there, where you answer it; once you
-have, the shift's page shows the answer.
+the top names each kind apart from the done ones. A decision reads **Moved to the project's Decisions** and
+links to it there, where you answer it; once you have, the shift's page shows the answer.
+
+A draft that came from an archived shift can turn out to be done already, or not needed. Choose **Already
+done** or **Not needed** in the draft's menu in the app, or run `ns draft already-done <id>` or
+`ns draft not-needed <id>`. The draft moves from the project into the shift's own `drafts/` folder, and the
+shift's item says how it was closed. **Drop** instead keeps a draft in the project, where you can put it back.
 
 ## A paused shift stays
 

@@ -302,6 +302,16 @@ pub fn taken(kept: &mut Kept, file: &Path, name: &str, id: &str) -> Result<(), S
     save(kept)
 }
 
+/// What a closed draft's record says of it: when it was closed, and why when a `reason` is given.
+#[must_use]
+pub fn closed_at(now: &str, reason: &str) -> String {
+    if reason.is_empty() {
+        now.to_owned()
+    } else {
+        format!("{now} — {reason}")
+    }
+}
+
 /// The name of the list that took `kept`, while its item there is still open.
 ///
 /// # Errors

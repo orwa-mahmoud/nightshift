@@ -55,6 +55,7 @@ order, the deadline, the policy and the other markers below.
 | `plans/<key>/plan-record.md` | `ns plan-record` and `ns start-shift` only | One line per action: who, when, and the revision it names |
 | `staging/plan-record.md`, `staging/records/`, `staging/decisions/` | An earlier layout | Planning records outside a plan's folder. Read, never written for a new plan; Archive and `ns repair archive` file those that are proven to be a shift's |
 | `staging/drafts/<slug>-<id>.md` | The owner, in the file, in the app or with `ns draft`; Archive, for the unfinished items of a shift filed for good | A planned or dropped draft keeps its file and its `status` |
+| `archive/<shift>/drafts/<slug>-<id>.md` | `ns draft already-done` and `ns draft not-needed` | A draft made of the archived shift's unfinished item and closed on it, no longer one of the project's drafts |
 | `staging/drafting-table.md` | Rebuilt, from the drafts | A bullet typed below its line becomes a draft |
 | `staging/work-orders.md` | Hunt; `ns scaffold work-orders` creates it | Start cuts an order out of it |
 | `shifts/<shift>/inbox/decisions/<slug>-<id>.md` | The agent, or the runtime from a bullet in the parking lot | Header `kind`, `shift`, `item`, `status` (`open`, `approved`, `rejected`, `answered`, `ignored`, `follow-up`), `created`, `by`, `computer` when the person named theirs, `answered`. A `kind: notice` is information, not a question |
