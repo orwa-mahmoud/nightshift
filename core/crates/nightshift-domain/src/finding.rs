@@ -27,7 +27,7 @@ static DAY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$").expect("compiles"));
 
 static COMMIT: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^`?[0-9a-f]{7,40}\b").expect("compiles"));
+    LazyLock::new(|| Regex::new(r"^`?[0-9a-f]{7,64}\b").expect("compiles"));
 
 /// A disposition as the log writes it, with why. A finding is fixed in a commit; words that name none
 /// follow the disposition as any other reason does.
