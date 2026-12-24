@@ -233,7 +233,11 @@ pub fn close(project: &Path, id: &str, body: &Value) -> Result<Option<Listed>, P
     let more = reason
         .filter(|_| closing.is_some() || step == "drop")
         .map_or_default(|r| vec!["--reason".to_owned(), r]);
-    run(project, &[closing.map_or(step.as_str(), |closing| closing.key()), id], more)?;
+    run(
+        project,
+        &[closing.map_or(step.as_str(), |closing| closing.key()), id],
+        more,
+    )?;
     if closing.is_some() {
         return Ok(None);
     }
