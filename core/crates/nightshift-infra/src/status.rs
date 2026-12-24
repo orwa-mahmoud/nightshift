@@ -28,7 +28,7 @@ use crate::work_mode::WorkMode;
 use crate::workspace::{choice, explained, in_use, Explained, WorkspaceError};
 use crate::{
     agents, closing, computer_use, evidence_compare, installs, lease, plugin, prefs, process,
-    receipts, recovery, rules_check, shift_history, shift_records, work_target, worker,
+    punch_file, receipts, recovery, rules_check, shift_history, shift_records, work_target, worker,
 };
 
 /// The text of a plain file.
@@ -82,7 +82,10 @@ pub fn missing(workspace: &Path) -> String {
 fn shift_summary(site: &Site, run: &str) -> String {
     let r = site.for_shift(run);
     let state = crate::shift_page::shift_state(&r);
-    let title = open_title(&plain_or_read(r.path("punch-list")));
+    let title = open_title(
+        &r.path("punch-list")
+            .map_or_default(|p| punch_file::shown(&p)),
+    );
     let deadline = deadline(&r).unwrap_or_else(|| "none (finite list)".to_owned());
     format!(
         "{state}, open item {}, deadline {deadline}",
@@ -411,7 +414,7 @@ pub fn stall_attempts(site: &Site) -> String {
 pub fn report(site: &Site) -> String {
     let all = site.planned_shifts();
     let punch = site.path("punch-list");
-    let punch_text = plain_or_read(punch.clone());
+    let punch_text = punch.as_deref().map_or_default(punch_file::shown);
     let punch_there = punch.as_ref().is_some_and(|p| p.is_file());
     let (open, ticked, stopped) = if punch_there {
         (
@@ -447,6 +450,9 @@ pub fn report(site: &Site) -> String {
         );
     } else {
         put!(out, "Items:       open={open} ticked={ticked}\n");
+    }
+    if let Some(damage) = punch.as_deref().and_then(punch_file::unread) {
+        put!(out, "Punch list:  cannot be read: {}\n", damage.why);
     }
     put!(out, "evidence:    {}\n", evidence_counts(site));
     if let Some(room) = site.path("plan-room").filter(|p| is_plain_file(p)) {

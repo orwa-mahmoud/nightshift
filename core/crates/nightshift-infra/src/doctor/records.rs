@@ -176,7 +176,7 @@ pub(super) fn punch_counts(r: &mut Report, site: &Site, seen: &mut Seen) {
         r.broken(said!("punchListMissing", "punch-list.md is missing"));
         return;
     }
-    let text = plain(path);
+    let text = path.as_deref().map_or_default(crate::punch_file::shown);
     seen.open = count_boxes(&text, ' ');
     seen.ticked = count_boxes(&text, 'x');
     let stopped = count_boxes(&text, '-');

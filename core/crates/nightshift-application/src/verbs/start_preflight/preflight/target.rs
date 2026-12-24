@@ -1,9 +1,9 @@
 //! Where a shift would run: the workspace's state, the plan room, the shift and its work target.
 
 use super::{
-    count_boxes, exists_or_link, fs, migrate, prefs, propose, receipts, refuse_message, setup,
-    shift_page, state_dir, work_mode, work_target, Command, Main, StateKind, Stdio, TargetError,
-    Verdicts, WorkMode,
+    exists_or_link, fs, migrate, prefs, propose, receipts, refuse_message, setup, shift_page,
+    state_dir, work_mode, work_target, Command, Main, StateKind, Stdio, TargetError, Verdicts,
+    WorkMode,
 };
 
 use std::path::Path;
@@ -14,7 +14,7 @@ use nightshift_domain::punch::ItemState;
 use nightshift_domain::repositories::{names, scope};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::LINK_FILE;
-use nightshift_infra::{paths, plans, repositories, shifts};
+use nightshift_infra::{paths, plans, punch_file, repositories, shifts};
 
 /// Nightshift's own files in the checkout at `target`, each as Git names it from there: the default
 /// records folder, the link, and the project's records folder when the checkout holds another one.
@@ -118,17 +118,19 @@ impl Main<'_> {
             let open = site
                 .path("punch-list")
                 .filter(|p| state_dir::is_plain_file(p))
-                .and_then(|p| fs::read_to_string(p).ok())
-                .map_or(0, |t| count_boxes(&t, ' '));
-            if open == 0 {
-                continue;
-            }
+                .map_or(Some(0), |p| punch_file::count(&p, ' '));
+            // A list that cannot be read is not one without work.
+            let left = match open {
+                Some(0) => continue,
+                Some(open) => format!("{open} open"),
+                None => "its punch list cannot be read".to_owned(),
+            };
             if shifts::from_another_clone(&self.site, &run) {
                 elsewhere.push(run);
                 continue;
             }
             facts.push(format!(
-                "shift {run}: {}, {open} open",
+                "shift {run}: {}, {left}",
                 shift_page::shift_state(&site)
             ));
             open_run = run;

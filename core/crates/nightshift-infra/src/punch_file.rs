@@ -52,6 +52,14 @@ pub fn unread(path: &Path) -> Option<Unread> {
     })
 }
 
+/// The list at `path` for a page or a count to show, damaged characters replaced; empty when it is
+/// not there or cannot be opened, which [`unread`] tells apart. Never for a change of the list to
+/// start from, or for deciding that nothing is left to do.
+#[must_use]
+pub fn shown(path: &Path) -> String {
+    fs::read(path).map_or_default(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+}
+
 /// The site's punch list as text; empty when the site has none or it cannot be read.
 #[must_use]
 pub fn text(site: &Site) -> String {
