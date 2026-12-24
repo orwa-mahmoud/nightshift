@@ -1,7 +1,7 @@
 //! Starting a program: detached, after another one, supervised, as an owner's command, or for a bounded time.
 
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, Output, Stdio};
 
 use super::sys;
 
@@ -130,6 +130,14 @@ pub fn supervised(run: &[String], given: Given<'_>, then: &[String]) -> Supervis
             .map(|(at, (_, value))| (handed(at), value.clone()))
             .collect(),
     }
+}
+
+/// Everything a finished command printed: its output, then its errors.
+#[must_use]
+pub fn all_it_said(out: &Output) -> String {
+    [&out.stdout, &out.stderr]
+        .map(|part| String::from_utf8_lossy(part))
+        .concat()
 }
 
 /// How a bounded command ended.

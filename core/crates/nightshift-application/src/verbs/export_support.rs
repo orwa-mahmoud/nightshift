@@ -257,18 +257,7 @@ fn evidence_lines(out: &mut String, site: &Site) {
     nightshift_domain::put!(out, "last activity: {activity}\n");
     nightshift_domain::put!(out, "last checkpoint: {}\n", worker::checkpoint_token(site));
     nightshift_domain::put!(out, "stall attempts: {}\n", status::stall_attempts(site));
-    let caps = site.path("capabilities").unwrap_or_default();
-    if state_dir::is_plain_file(&caps) {
-        let n = fs::read_to_string(&caps)
-            .ok()
-            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-            .and_then(|v| v.get("items").cloned())
-            .map_or(0, |items| match items {
-                serde_json::Value::Array(a) => a.len(),
-                serde_json::Value::Object(o) => o.len(),
-                serde_json::Value::String(s) => s.chars().count(),
-                _ => 0,
-            });
+    if let Some(n) = status::tooling_items(site) {
         nightshift_domain::put!(out, "inventory items: {n}\n");
     } else {
         out.push_str("inventory items: omitted\n");

@@ -355,17 +355,7 @@ pub fn claim_initial(site: &Site, who: &Claimant<'_>) -> Result<(), Refused> {
     if fs::symlink_metadata(&file).is_ok() {
         return load(site).map(|_| ()).ok_or(Refused::Invalid);
     }
-    write(
-        site,
-        &Lease {
-            session: who.session.to_owned(),
-            host: who.host.to_owned(),
-            generation: 1,
-            nonce: String::new(),
-            pid: who.pid.to_owned(),
-            start: who.start.to_owned(),
-        },
-    )
+    write(site, &first(who))
 }
 
 /// Fill an empty session scope on a revival's lease, for the conversation the revival started.
@@ -393,6 +383,18 @@ pub fn rebind_session(site: &Site, who: &Claimant<'_>) -> Result<(), Refused> {
     write(site, &Lease { session, ..current })
 }
 
+/// The first lease of a shift, held by `who`.
+fn first(who: &Claimant<'_>) -> Lease {
+    Lease {
+        session: who.session.to_owned(),
+        host: who.host.to_owned(),
+        generation: 1,
+        nonce: String::new(),
+        pid: who.pid.to_owned(),
+        start: who.start.to_owned(),
+    }
+}
+
 /// Take over a lease another host's hooks wrote for this same conversation (Cursor IDE also runs
 /// the Claude marketplace hooks), at generation 1 under this host's name.
 ///
@@ -400,17 +402,7 @@ pub fn rebind_session(site: &Site, who: &Claimant<'_>) -> Result<(), Refused> {
 /// The lease could not be written, or its lock is busy.
 pub fn adopt(site: &Site, who: &Claimant<'_>) -> Result<(), Refused> {
     let _held = lock(site)?;
-    write(
-        site,
-        &Lease {
-            session: who.session.to_owned(),
-            host: who.host.to_owned(),
-            generation: 1,
-            nonce: String::new(),
-            pid: who.pid.to_owned(),
-            start: who.start.to_owned(),
-        },
-    )
+    write(site, &first(who))
 }
 
 /// Remove the lease, under its lock: the shift has ended and nothing owns it.

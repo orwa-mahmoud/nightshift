@@ -394,6 +394,22 @@ pub fn liveness(site: &Site) -> &'static str {
     }
 }
 
+/// How many entries the tooling cache holds; `None` when there is no cache.
+#[must_use]
+pub fn tooling_items(site: &Site) -> Option<usize> {
+    let cache = site.path("capabilities").filter(|p| is_plain_file(p))?;
+    let items = fs::read_to_string(cache)
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|cache| cache.get("items").cloned());
+    Some(match items {
+        Some(serde_json::Value::Array(a)) => a.len(),
+        Some(serde_json::Value::Object(o)) => o.len(),
+        Some(serde_json::Value::String(s)) => s.chars().count(),
+        _ => 0,
+    })
+}
+
 /// The stall attempts the gate has counted; 0 without a usable record.
 #[must_use]
 pub fn stall_attempts(site: &Site) -> String {

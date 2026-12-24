@@ -7,7 +7,6 @@ mod review;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use nightshift_domain::morning_read::{
     building, collapse_repeats, gate_commands, log_lines, order_review, parked, review, scrub,
@@ -301,20 +300,6 @@ fn ending(site: &Site, punch: Option<&str>) -> &'static str {
     }
 }
 
-fn git(dir: &Path, args: &[&str]) -> Option<String> {
-    let out = Command::new("git")
-        .args(crate::git::PLAIN)
-        .args(args)
-        .current_dir(dir)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
 /// Whether the checkout `dir` and `branch` each have commits the other has not, so that only a merge
 /// commit brings them together.
 fn has_diverged(dir: &Path, branch: &str) -> bool {
@@ -328,6 +313,21 @@ fn plural(n: u64, noun: &str) -> String {
     } else {
         format!("{n} {noun}s")
     }
+}
+
+/// What an item left for the owner: parked decisions, snags, and more sessions than one.
+fn left_behind(s: &Signals) -> Vec<String> {
+    let mut parts = Vec::new();
+    if s.parked > 0 {
+        parts.push(plural(s.parked, "parked decision"));
+    }
+    if s.snags > 0 {
+        parts.push(plural(s.snags, "snag"));
+    }
+    if s.sessions > 1 {
+        parts.push(plural(s.sessions, "session"));
+    }
+    parts
 }
 
 fn join_sorted(mut items: Vec<String>) -> String {
@@ -614,8 +614,8 @@ impl Page<'_> {
             sec.push(format!(
                 "- Isolation: {place}worktree, branch {branch} from {short_base}"
             ));
-            let stat =
-                git(&w.checkout, &["diff", "--shortstat", &w.base, branch]).unwrap_or_default();
+            let stat = crate::git::said(&w.checkout, &["diff", "--shortstat", &w.base, branch])
+                .unwrap_or_default();
             let stat = stat.trim_end_matches('\n').trim_start_matches(' ');
             sec.push(format!(
                 "- Branch: {place}{}",
@@ -728,7 +728,7 @@ impl Page<'_> {
         }
         let mut count = 0_u64;
         for target in targets {
-            let n = git(
+            let n = crate::git::said(
                 &target,
                 &["rev-list", "--count", "--since", &self.since, "HEAD"],
             )?;
@@ -877,24 +877,7 @@ impl Page<'_> {
 
     fn trouble(&self, label: &str) -> String {
         let s = self.signals(label);
-        let mut parts = Vec::new();
-        if s.parked > 0 {
-            parts.push(format!(
-                "{} parked {}",
-                s.parked,
-                if s.parked == 1 {
-                    "decision"
-                } else {
-                    "decisions"
-                }
-            ));
-        }
-        if s.snags > 0 {
-            parts.push(plural(s.snags, "snag"));
-        }
-        if s.sessions > 1 {
-            parts.push(format!("{} sessions", s.sessions));
-        }
+        let mut parts = left_behind(&s);
         if s.paused > 0 {
             let d = duration(&s.paused.to_string());
             parts.push(if s.why.is_empty() {

@@ -26,24 +26,17 @@ use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{check_writable, workspace_root};
 use nightshift_infra::{agents, cast, hosts, judging, plans, write};
 
+use super::stop::{refuse, tell, usage, Exits, Stop};
+
 const USAGE: &str = include_str!("../../usage/competition.txt");
 const PREFIX: &str = "competition";
+const EXITS: Exits = Exits {
+    usage: 1,
+    refused: 2,
+};
 const LOCK_TRIES: u32 = 50;
 /// What can be done with an item's competition.
 const ACTIONS: [&str; 7] = ["set", "start", "show", "account", "vote", "count", "judge"];
-
-enum Stop {
-    Usage(String),
-    Refuse(String, String),
-}
-
-fn usage(message: impl Into<String>) -> Stop {
-    Stop::Usage(message.into())
-}
-
-fn refuse(what: impl Into<String>, repair: impl Into<String>) -> Stop {
-    Stop::Refuse(what.into(), repair.into())
-}
 
 #[derive(Default)]
 struct Args {
@@ -363,11 +356,7 @@ fn launch(it: &Item, id: &str, flag: &str, number: usize, named: &str) -> bool {
     let (good, text) = match out {
         Ok(o) => (
             o.status.success(),
-            format!(
-                "{}{}",
-                String::from_utf8_lossy(&o.stdout),
-                String::from_utf8_lossy(&o.stderr)
-            ),
+            nightshift_infra::process::all_it_said(&o),
         ),
         Err(e) => (false, e.to_string()),
     };
@@ -918,31 +907,11 @@ fn work(a: &Args) -> Result<(String, u8), Stop> {
 
 /// `ns competition set|start|show|account|vote|count|judge --item ID ...`.
 pub fn run(args: &[String]) -> u8 {
-    let parsed = match parse(args) {
-        Ok(a) => a,
-        Err(Stop::Usage(message)) => {
-            if !message.is_empty() {
-                eprintln!("{PREFIX}: {message}");
-            }
-            return 1;
-        }
-        Err(Stop::Refuse(what, repair)) => {
-            println!("refuse {what}\nrepair {repair}");
-            return 2;
-        }
-    };
-    match work(&parsed) {
+    match parse(args).and_then(|a| work(&a)) {
         Ok((text, code)) => {
             print!("{text}");
             code
         }
-        Err(Stop::Usage(message)) => {
-            eprintln!("{PREFIX}: {message}");
-            1
-        }
-        Err(Stop::Refuse(what, repair)) => {
-            println!("refuse {what}\nrepair {repair}");
-            2
-        }
+        Err(stop) => tell(&stop, PREFIX, &EXITS),
     }
 }

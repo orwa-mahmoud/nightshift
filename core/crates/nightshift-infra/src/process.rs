@@ -22,8 +22,9 @@ use unix as sys;
 use windows as sys;
 
 pub use running::{
-    awaited, detach, detach_after, end_gently, open_url, owner_command, owner_command_merged,
-    run_bounded, run_bounded_on, supervised, Finished, Given, Supervised, EXIT_STATUS,
+    all_it_said, awaited, detach, detach_after, end_gently, open_url, owner_command,
+    owner_command_merged, run_bounded, run_bounded_on, supervised, Finished, Given, Supervised,
+    EXIT_STATUS,
 };
 pub use table::{ancestor, ancestor_named, centiseconds, commands, parents, table, tree, Row};
 

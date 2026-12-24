@@ -12,6 +12,7 @@ use nightshift_domain::punch::ItemState;
 use nightshift_domain::repositories::Repository;
 use nightshift_infra::branches::Branches;
 use nightshift_infra::checkouts;
+use nightshift_infra::git;
 use nightshift_infra::site::Site;
 use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_mode::WorkMode;
@@ -21,7 +22,7 @@ use nightshift_infra::{bases, hosts, paths, prefs, records, repositories, worktr
 
 use super::worktree::{
     absolute_git_dir, current_branch, default_branch, default_name, exists_or_link, free_branch,
-    git, has_branch, on_branch, prepare, warn_of_hook, worktree_root,
+    has_branch, on_branch, prepare, warn_of_hook, worktree_root,
 };
 use super::Opts;
 
@@ -252,11 +253,11 @@ impl Phase<'_> {
             }
         };
         let from = if exists {
-            git(
+            git::said(
                 &top,
                 &["merge-base", "HEAD", &format!("refs/heads/{branch}")],
             )
-            .or_else(|| git(&top, &["rev-parse", &format!("refs/heads/{branch}")]))
+            .or_else(|| git::said(&top, &["rev-parse", &format!("refs/heads/{branch}")]))
             .ok_or_else(|| format!("{branch} cannot be read"))
         } else {
             base(&top)
@@ -354,7 +355,7 @@ impl Phase<'_> {
             let at = &from.worktree;
             let branch = format!("{}-{role}-{item}", at.branch);
             all.push(self.fresh(r, &folder, &branch, |_| {
-                git(&at.path, &["rev-parse", "HEAD"])
+                git::said(&at.path, &["rev-parse", "HEAD"])
                     .ok_or_else(|| format!("{} cannot be read", at.path.display()))
             }));
         }
@@ -689,7 +690,7 @@ fn git_closed(host: &str, top: &Path) -> Option<String> {
 
 /// The commit the checkout `top` stands on.
 fn first_commit(top: &Path) -> Result<String, String> {
-    git(top, &["rev-parse", "--verify", "--quiet", "HEAD"])
+    git::said(top, &["rev-parse", "--verify", "--quiet", "HEAD"])
         .filter(|h| !h.is_empty())
         .ok_or_else(|| format!("{} has no commit yet", top.display()))
 }

@@ -4,7 +4,6 @@
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use nightshift_domain::gate;
 use nightshift_domain::punch;
@@ -124,15 +123,8 @@ fn commits(site: &Site, start: i64, end: i64) -> String {
     let until = format!("--until=@{end}");
     let mut all = Vec::new();
     for c in crate::checkouts::worked(site).unwrap_or_default() {
-        let said = Command::new("git")
-            .arg("-C")
-            .arg(&c.worktree.path)
-            .args(crate::git::PLAIN)
-            .args(["log", &since, &until, "--format=%h"])
-            .output()
-            .ok()
-            .filter(|o| o.status.success())
-            .map_or_default(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+        let commits = ["log", &since, &until, "--format=%h"];
+        let said = crate::git::said(&c.worktree.path, &commits).unwrap_or_default();
         all.extend(said.split_whitespace().map(|commit| {
             if c.repository.is_empty() {
                 commit.to_owned()

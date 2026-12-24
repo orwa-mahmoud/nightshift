@@ -22,6 +22,12 @@ use nightshift_infra::{ids, person, reviews, write};
 
 use super::review_findings;
 
+use super::stop::{refuse, tell, usage, Exits, Stop};
+
+const EXITS: Exits = Exits {
+    usage: 2,
+    refused: 1,
+};
 const USAGE: &str = include_str!("../../usage/review.txt");
 const LOCK_TRIES: u32 = 20;
 /// What can be done with an item's review.
@@ -35,20 +41,6 @@ const ACTIONS: [&str; 8] = [
     review_findings::FINISH,
     review_findings::SET_ASIDE,
 ];
-
-/// Why a call did nothing: a usage error, or a refusal with what to do about it.
-enum Stop {
-    Usage(String),
-    Refuse(String, String),
-}
-
-fn usage(message: impl Into<String>) -> Stop {
-    Stop::Usage(message.into())
-}
-
-fn refuse(what: impl Into<String>, repair: impl Into<String>) -> Stop {
-    Stop::Refuse(what.into(), repair.into())
-}
 
 #[derive(Default)]
 struct Args {
@@ -475,16 +467,6 @@ pub fn run(args: &[String]) -> u8 {
             print!("{out}");
             0
         }
-        Err(Stop::Usage(message)) => {
-            if !message.is_empty() {
-                eprintln!("review: {message}");
-            }
-            2
-        }
-        Err(Stop::Refuse(what, repair)) => {
-            println!("refuse {what}");
-            println!("repair {repair}");
-            1
-        }
+        Err(stop) => tell(&stop, "review", &EXITS),
     }
 }

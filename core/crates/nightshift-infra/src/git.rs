@@ -327,6 +327,34 @@ pub fn succeeds(dir: &Path, args: &[&str]) -> bool {
         .is_ok_and(|s| s.success())
 }
 
+/// What `git -C <dir> <args>` printed; `None` when it failed or could not start.
+#[must_use]
+pub fn printed(dir: &Path, args: &[&str]) -> Option<Vec<u8>> {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(PLAIN)
+        .args(args)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    out.status.success().then_some(out.stdout)
+}
+
+/// What `git -C <dir> <args>` printed, as text without its last line break; `None` when it failed.
+#[must_use]
+pub fn said(dir: &Path, args: &[&str]) -> Option<String> {
+    let out = printed(dir, args)?;
+    let text = String::from_utf8_lossy(&out);
+    Some(text.trim_end_matches(['\n', '\r']).to_owned())
+}
+
+/// Runs `git -C <dir> <args>` to tidy up, whatever comes of it: the caller looks at what is left.
+pub fn attempt(dir: &Path, args: &[&str]) {
+    let _tidied = succeeds(dir, args);
+}
+
 /// The Git user name of the work target, else of the workspace; empty when Git has none.
 #[must_use]
 pub fn user_name(site: &crate::site::Site) -> String {
@@ -339,21 +367,8 @@ pub fn user_name(site: &crate::site::Site) -> String {
 /// fits on one record line.
 #[must_use]
 pub fn user_name_in(dir: &Path) -> String {
-    Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(["config", "user.name"])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map_or_default(|o| {
-            String::from_utf8_lossy(&o.stdout)
-                .chars()
-                .filter(|c| *c != '\r' && *c != '\n')
-                .collect()
-        })
+    said(dir, &["config", "user.name"])
+        .map_or_default(|name| name.chars().filter(|c| !matches!(c, '\r' | '\n')).collect())
 }
 
 /// The email Git puts on a commit made in `dir` now; `None` when it has none to put.

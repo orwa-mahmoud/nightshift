@@ -189,11 +189,7 @@ pub(crate) fn arm(site: &Site, host: &str) -> Result<String, String> {
         .stdin(Stdio::null())
         .output()
         .map_err(|e| format!("{SAYS}{e}"))?;
-    let said = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
+    let said = nightshift_infra::process::all_it_said(&out);
     if out.status.success() {
         Ok(said.lines().last().unwrap_or_default().to_owned())
     } else {

@@ -196,11 +196,7 @@ fn rerun(ws: &Path, site: &Site, j: &Journal) -> Rerun {
         Ok(done) => done,
         Err(e) => return Rerun::Failed(format!("it could not start: {e}")),
     };
-    let said = format!(
-        "{}{}",
-        String::from_utf8_lossy(&done.stdout),
-        String::from_utf8_lossy(&done.stderr)
-    );
+    let said = nightshift_infra::process::all_it_said(&done);
     if done.status.success() && archive_journal::of(site, &j.run).is_none() {
         return Rerun::Finished;
     }
@@ -662,19 +658,6 @@ fn record_path(site: &Site, given: &str) -> Result<PathBuf, Stop> {
     Ok(full)
 }
 
-fn git(ws: &Path, args: &[&str]) -> Option<Vec<u8>> {
-    let out = Command::new("git")
-        .arg("-C")
-        .arg(ws)
-        .args(nightshift_infra::git::PLAIN)
-        .args(args)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    out.status.success().then_some(out.stdout)
-}
-
 /// The versions of a record that survive in Git and read as text: the one of the last commit
 /// that touched it, then the staged one, each with where it came from. Versions that agree are
 /// one, named for the commit. Git is asked in the workspace, or in the records folder when the
@@ -701,7 +684,7 @@ fn surviving(site: &Site, file: &Path) -> Vec<(String, String)> {
             found.push((source, text));
         }
     };
-    let commit = git(at, &["log", "-n", "1", "--format=%H", "--", &rel])
+    let commit = nightshift_infra::git::printed(at, &["log", "-n", "1", "--format=%H", "--", &rel])
         .and_then(|b| String::from_utf8(b).ok())
         .map(|h| h.trim().to_owned())
         .filter(|h| !h.is_empty());
@@ -709,12 +692,12 @@ fn surviving(site: &Site, file: &Path) -> Vec<(String, String)> {
         let short: String = commit.chars().take(8).collect();
         take(
             format!("commit {short}"),
-            git(at, &["show", &format!("{commit}:{rel}")]),
+            nightshift_infra::git::printed(at, &["show", &format!("{commit}:{rel}")]),
         );
     }
     take(
         "what Git has staged".to_owned(),
-        git(at, &["show", &format!(":{rel}")]),
+        nightshift_infra::git::printed(at, &["show", &format!(":{rel}")]),
     );
     found
 }

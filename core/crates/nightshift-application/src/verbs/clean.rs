@@ -398,18 +398,7 @@ fn worktree(record: &Path) -> Option<Worktree> {
     if !Path::new(&path).is_dir() {
         return None;
     }
-    let git = |args: &[&str]| {
-        std::process::Command::new("git")
-            .arg("-C")
-            .arg(&path)
-            .args(args)
-            .stdin(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .output()
-            .ok()
-            .filter(|o| o.status.success())
-            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-    };
+    let git = |args: &[&str]| nightshift_infra::git::said(Path::new(&path), args);
     Some(Worktree {
         branch: git(&["rev-parse", "--abbrev-ref", "HEAD"])
             .unwrap_or_default()

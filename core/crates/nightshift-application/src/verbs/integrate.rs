@@ -680,11 +680,7 @@ impl Work<'_> {
             .output();
         let said = match out {
             Ok(o) if o.status.success() => return Ok(()),
-            Ok(o) => format!(
-                "{}{}",
-                String::from_utf8_lossy(&o.stdout),
-                String::from_utf8_lossy(&o.stderr)
-            ),
+            Ok(o) => nightshift_infra::process::all_it_said(&o),
             Err(e) => e.to_string(),
         };
         let files = conflicts();

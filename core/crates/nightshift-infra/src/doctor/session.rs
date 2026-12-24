@@ -8,7 +8,6 @@ use nightshift_domain::watch_reason;
 use super::{is_link, stop_command, Act, Origin, Report, Seen};
 use crate::process::{pid_alive, recorded, Alive};
 use crate::site::Site;
-use crate::state_dir::is_plain_file;
 use crate::watchman_start::{self, Watching};
 use crate::{lease, shift_records, status, worker};
 
@@ -416,18 +415,7 @@ pub(super) fn liveness(r: &mut Report, site: &Site) {
         "stall attempts {count}",
         count = status::stall_attempts(site)
     ));
-    let caps = site.path("capabilities").unwrap_or_default();
-    if is_plain_file(&caps) {
-        let n = fs::read_to_string(&caps)
-            .ok()
-            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-            .and_then(|v| v.get("items").cloned())
-            .map_or(0, |items| match items {
-                serde_json::Value::Array(a) => a.len(),
-                serde_json::Value::Object(o) => o.len(),
-                serde_json::Value::String(s) => s.chars().count(),
-                _ => 0,
-            });
+    if let Some(n) = status::tooling_items(site) {
         r.fact(said!(
             "toolingCache",
             "tooling cache items={count}",

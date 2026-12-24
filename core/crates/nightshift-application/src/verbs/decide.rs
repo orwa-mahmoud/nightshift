@@ -37,6 +37,13 @@ fn refuse(what: &str, repair: &str) -> u8 {
     super::refuse(what, Some(repair))
 }
 
+/// The project's lock, held while an answer is written.
+fn hold(site: &Site) -> Result<PidLock, u8> {
+    site.path("lock")
+        .and_then(|lock| PidLock::acquire(&lock, 10))
+        .ok_or_else(|| refuse("lock the lock is busy", "wait, then run ns decide again"))
+}
+
 /// The folder of a shift, or of the project, that holds its decisions.
 const DECISIONS: &str = "inbox/decisions";
 /// The exit status of an answer that lost to an earlier one.
@@ -150,11 +157,9 @@ fn give(c: &Call) -> u8 {
         Ok(found) => found,
         Err(code) => return code,
     };
-    let Some(held) = site
-        .path("lock")
-        .and_then(|lock| PidLock::acquire(&lock, 10))
-    else {
-        return refuse("lock the lock is busy", "wait, then run ns decide again");
+    let held = match hold(&site) {
+        Ok(held) => held,
+        Err(code) => return code,
     };
     let Some(file) = find(&site, &ns, &c.id) else {
         return no_file(&site, &ns, &c.id);
@@ -258,11 +263,9 @@ fn dismiss(c: &Call) -> u8 {
         Ok(found) => found,
         Err(code) => return code,
     };
-    let Some(held) = site
-        .path("lock")
-        .and_then(|lock| PidLock::acquire(&lock, 10))
-    else {
-        return refuse("lock the lock is busy", "wait, then run ns decide again");
+    let held = match hold(&site) {
+        Ok(held) => held,
+        Err(code) => return code,
     };
     let Some(file) = find_notice(&ns, &c.id) else {
         return refuse(
@@ -302,11 +305,9 @@ fn label(c: &Call) -> u8 {
         Ok(found) => found,
         Err(code) => return code,
     };
-    let Some(held) = site
-        .path("lock")
-        .and_then(|lock| PidLock::acquire(&lock, 10))
-    else {
-        return refuse("lock the lock is busy", "wait, then run ns decide again");
+    let held = match hold(&site) {
+        Ok(held) => held,
+        Err(code) => return code,
     };
     let Some(file) = find(&site, &ns, &c.id) else {
         return no_file(&site, &ns, &c.id);

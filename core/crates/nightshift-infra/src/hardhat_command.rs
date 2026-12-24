@@ -12,7 +12,7 @@ use nightshift_domain::hardhat_text as text;
 use regex::Regex;
 
 use crate::elevation;
-use crate::git::{PLAIN, PLAIN_DIFF};
+use crate::git::{self, PLAIN, PLAIN_DIFF};
 use crate::site::Site;
 
 fn re(pattern: &str) -> Regex {
@@ -77,17 +77,7 @@ fn git_verb(cmd: &str, verb: &str) -> bool {
 }
 
 fn git_top(dir: &Path) -> Option<PathBuf> {
-    let out = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(["rev-parse", "--show-toplevel"])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    out.status
-        .success()
-        .then(|| PathBuf::from(String::from_utf8_lossy(&out.stdout).trim_end_matches('\n')))
+    git::said(dir, &["rev-parse", "--show-toplevel"]).map(PathBuf::from)
 }
 
 /// The repository a command names with `git -C` or a leading `cd … &&`: `Ok(Some)`, `Ok(None)`
@@ -327,15 +317,7 @@ impl Prospect {
             dir,
             repo: repo.to_path_buf(),
         };
-        let git_dir = Command::new("git")
-            .arg("-C")
-            .arg(repo)
-            .args(["rev-parse", "--absolute-git-dir"])
-            .stderr(Stdio::null())
-            .output()
-            .ok()
-            .filter(|o| o.status.success())
-            .map(|o| PathBuf::from(String::from_utf8_lossy(&o.stdout).trim_end_matches('\n')))?;
+        let git_dir = PathBuf::from(git::said(repo, &["rev-parse", "--absolute-git-dir"])?);
         let index = git_dir.join("index");
         if index.is_file() {
             fs::copy(&index, p.dir.join("index")).ok()?;
@@ -511,19 +493,7 @@ fn commit_reason(site: &Site, k: &Knobs, cmd: &str, scrubbed: &str, cwd: &str) -
         Err(m) => return Some(m),
     };
     if !k.expected_email.is_empty() {
-        let email = Command::new("git")
-            .arg("-C")
-            .arg(&repo)
-            .args(["config", "user.email"])
-            .stderr(Stdio::null())
-            .output()
-            .ok()
-            .filter(|o| o.status.success())
-            .map_or_default(|o| {
-                String::from_utf8_lossy(&o.stdout)
-                    .trim_end_matches('\n')
-                    .to_owned()
-            });
+        let email = git::said(&repo, &["config", "user.email"]).unwrap_or_default();
         if email != k.expected_email {
             return Some(format!("BLOCKED: committer identity ('{email}') is not the expected '{}'. Fix git config user.email, then retry.", k.expected_email));
         }

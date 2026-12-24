@@ -19,6 +19,7 @@ use nightshift_domain::punch::{items, no_open_item, ItemState};
 use nightshift_domain::reading::Read;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_domain::team::Team;
+use nightshift_infra::git;
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::site::Site;
 use nightshift_infra::work_target::Worktree;
@@ -30,7 +31,7 @@ use nightshift_infra::{
 use launching::{arm_usage, declare, finish, host_program, launch};
 use options::{check_choice, parse, retry, take_named, usage_error, Opts};
 use records::{claim, LOCK_TRIES};
-use worktrees::{drop_branch, git, made_since, remove, remove_empty, remove_worktree, worktree};
+use worktrees::{drop_branch, made_since, remove, remove_empty, remove_worktree, worktree};
 
 pub(super) use options::CHOICE_REPAIR;
 
@@ -241,9 +242,9 @@ impl Agent<'_> {
                 let log = ["reflog", "show", "--format=%H", "HEAD"];
                 let head = ["rev-parse", "HEAD"];
                 [
-                    git(&w.path, &status),
-                    git(&w.path, &log),
-                    git(&w.path, &head),
+                    git::said(&w.path, &status),
+                    git::said(&w.path, &log),
+                    git::said(&w.path, &head),
                 ]
             })
             .collect()

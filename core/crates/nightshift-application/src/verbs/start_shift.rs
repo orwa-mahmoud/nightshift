@@ -209,11 +209,7 @@ impl Run<'_> {
             .stdin(Stdio::null())
             .output()
             .ok()?;
-        let text = format!(
-            "{}{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        );
+        let text = nightshift_infra::process::all_it_said(&out);
         // The dry run before the move says nothing the shift's own preflight repeats after it, unless
         // it refuses.
         let kinds: &[&str] = if name != DRY_RUN {

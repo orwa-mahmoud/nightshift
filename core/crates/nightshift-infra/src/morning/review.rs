@@ -2,9 +2,9 @@
 //! the parked decisions and the snags.
 
 use super::{
-    collapse_repeats, evidence, git, item_id_for, log_lines, order_review, parked, plural, read,
-    review, snags, some, ItemState, LogLines, Owner, Page, Parked, Section, Signaled, Signals,
-    DASH, REVIEW_ARTIFACT, REVIEW_DISPOSITIONS,
+    collapse_repeats, evidence, item_id_for, left_behind, log_lines, order_review, parked, plural,
+    read, review, snags, some, ItemState, LogLines, Owner, Page, Parked, Section, Signaled,
+    Signals, DASH, REVIEW_ARTIFACT, REVIEW_DISPOSITIONS,
 };
 use crate::{agents, integration};
 
@@ -34,33 +34,9 @@ impl Page<'_> {
     pub(super) fn review_signals(s: &Signals) -> String {
         let mut parts = Vec::new();
         if s.evidence > 0 {
-            parts.push(format!(
-                "{} evidence {}",
-                s.evidence,
-                if s.evidence == 1 {
-                    "problem"
-                } else {
-                    "problems"
-                }
-            ));
+            parts.push(plural(s.evidence, "evidence problem"));
         }
-        if s.parked > 0 {
-            parts.push(format!(
-                "{} parked {}",
-                s.parked,
-                if s.parked == 1 {
-                    "decision"
-                } else {
-                    "decisions"
-                }
-            ));
-        }
-        if s.snags > 0 {
-            parts.push(plural(s.snags, "snag"));
-        }
-        if s.sessions > 1 {
-            parts.push(format!("{} sessions", s.sessions));
-        }
+        parts.extend(left_behind(s));
         parts.join(", ")
     }
 
@@ -149,7 +125,7 @@ impl Page<'_> {
         let log: String = targets
             .iter()
             .filter_map(|target| {
-                git(
+                crate::git::said(
                     target,
                     &[
                         "log",
@@ -187,7 +163,9 @@ impl Page<'_> {
         // One range reads one repository alone.
         if let ([target], false) = (targets.as_slice(), history.first.is_empty()) {
             let parent = format!("{}^", history.first);
-            let range = if git(target, &["rev-parse", "--verify", "--quiet", &parent]).is_some() {
+            let range = if crate::git::said(target, &["rev-parse", "--verify", "--quiet", &parent])
+                .is_some()
+            {
                 format!("{parent}..{}", history.last)
             } else {
                 history.last.clone()

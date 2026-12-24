@@ -76,6 +76,7 @@ pub(crate) mod start_preflight;
 pub(crate) mod start_shift;
 pub(crate) mod start_watchman;
 mod status;
+mod stop;
 mod stop_shift;
 mod templates;
 mod tick;
