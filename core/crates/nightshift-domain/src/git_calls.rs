@@ -223,7 +223,7 @@ mod tests {
             ]
         );
         let there_and_back = git_calls("cd api; git add a; cd -; git add b <<'X'\ngit push\nX");
-        assert!(there_and_back[1].folders.is_empty());
+        assert_eq!(there_and_back[1].folders, Vec::<String>::new());
         assert_eq!(there_and_back[1].args, ["b"]);
     }
 
