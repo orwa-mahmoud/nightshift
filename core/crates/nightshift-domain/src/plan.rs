@@ -198,9 +198,9 @@ pub fn carries(line: &str, id: &str) -> bool {
     false
 }
 
-/// A punch list split as Archive splits it: the contract above `## Items` and the sections after
-/// them kept as they are (for the splits that keep the contract), and the items the split keeps,
-/// each with its indented lines.
+/// A punch list split as Archive splits it: the contract above `## Items` kept as it is and, below
+/// it, every line that is of no item (for the splits that keep the contract), and the items the
+/// split keeps, each with its indented lines. An item under a later heading is an item too.
 #[must_use]
 pub fn split_items(text: &str, split: Split<'_>) -> String {
     let mut splitter = Splitter {
@@ -211,8 +211,8 @@ pub fn split_items(text: &str, split: Split<'_>) -> String {
         ),
         out: String::new(),
         blanks: String::new(),
-        part: Part::Contract,
-        take: false,
+        below: false,
+        item: None,
         got: false,
     };
     for raw in text.split_terminator('\n') {
@@ -224,27 +224,18 @@ pub fn split_items(text: &str, split: Split<'_>) -> String {
     splitter.out
 }
 
-/// Which part of a punch list a line is in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Part {
-    /// The contract, above `## Items`.
-    Contract,
-    Items,
-    /// The sections after the items.
-    After,
-}
-
 /// A punch list being split line by line, and where the split stands.
 struct Splitter<'a> {
     split: Split<'a>,
-    /// The split keeps the contract and the sections after the items.
+    /// The split keeps the contract and the lines that are of no item.
     head: bool,
     out: String,
     /// Blank lines held until the next kept line.
     blanks: String,
-    part: Part,
-    /// The current item is kept, and with it its indented lines.
-    take: bool,
+    /// The line is below `## Items`.
+    below: bool,
+    /// Whether the item being read is kept, and with it its indented lines; `None` outside one.
+    item: Option<bool>,
     /// The one item a `One` split keeps was found.
     got: bool,
 }
@@ -263,15 +254,8 @@ impl Splitter<'_> {
 
     fn line(&mut self, raw: &str) {
         let line = raw.strip_suffix('\r').unwrap_or(raw);
-        if self.outside_items(raw, line) {
-            return;
-        }
-        if line.starts_with("## ") {
-            if self.head {
-                self.push_after_blanks(raw);
-            }
-            self.blanks.clear();
-            self.part = Part::After;
+        if !self.below {
+            self.contract(raw, line);
             return;
         }
         if line.is_empty() {
@@ -281,42 +265,32 @@ impl Splitter<'_> {
         }
         if let Some(mark) = item_mark(line) {
             self.item(raw, line, mark);
-        } else if line.starts_with(|c: char| c.is_whitespace()) {
-            if self.take {
-                self.push_after_blanks(raw);
-            }
         } else {
-            self.take = false;
-            if self.head {
+            if !line.starts_with(|c: char| c.is_whitespace()) {
+                self.item = None;
+            }
+            if self.item.unwrap_or(self.head) {
                 self.push_after_blanks(raw);
             }
         }
         self.blanks.clear();
     }
 
-    /// Whether `line` lies above the items or in the sections after them, which only the
-    /// splits that keep the contract keep.
-    fn outside_items(&mut self, raw: &str, line: &str) -> bool {
-        if self.part == Part::Items {
-            return false;
-        }
+    /// A line above the items, which only the splits that keep the contract keep.
+    fn contract(&mut self, raw: &str, line: &str) {
         if self.head {
             self.push(raw);
         }
-        if self.part == Part::Contract
-            && line
-                .strip_prefix("## Items")
-                .is_some_and(|r| r.chars().all(char::is_whitespace))
-        {
-            self.part = Part::Items;
-        }
-        true
+        self.below = line
+            .strip_prefix("## Items")
+            .is_some_and(|r| r.chars().all(char::is_whitespace));
     }
 
     /// An item line with its checkbox `mark`, kept when the split keeps the item.
     fn item(&mut self, raw: &str, line: &str, mark: u8) {
-        self.take = self.keeps(line, mark);
-        if !self.take {
+        let kept = self.keeps(line, mark);
+        self.item = Some(kept);
+        if !kept {
             return;
         }
         if self.head {
@@ -363,6 +337,21 @@ mod tests {
             "## Rules\n\n- Review each item.\n\n## Site discipline\n\n- Push nothing.\n"
         );
         assert_eq!(contract_text("# Empty\n\n## When to use\n\nNever.\n"), "");
+    }
+
+    #[test]
+    fn an_open_item_under_a_later_heading_goes_to_the_new_plan_and_leaves_the_shift() {
+        let list = "# P\n\n## Items\n\n<!-- one\n  comment -->\n\n- [x] **1. A.** <!-- id: aa11 -->\n\n## Second half\n\n- Note\n  - more\n\n- [ ] **2. B.** <!-- id: bb22 -->\n  - Do it.\n";
+        let item = "- [ ] **2. B.** <!-- id: bb22 -->\n  - Do it.\n";
+        assert_eq!(
+            split_items(list, Split::Open),
+            format!("# P\n\n## Items\n\n<!-- one\n  comment -->\n\n## Second half\n\n- Note\n  - more\n\n{item}")
+        );
+        assert_eq!(
+            split_items(list, Split::Rest),
+            list.replace(&format!("\n{item}"), "")
+        );
+        assert_eq!(split_items(list, Split::One("bb22")), item);
     }
 
     #[test]
