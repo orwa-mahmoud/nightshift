@@ -334,6 +334,23 @@ fn folders(w: &Watched) -> BTreeSet<PathBuf> {
     all
 }
 
+/// Watches every folder of `list`, and returns them. A folder made inside a new one before that one
+/// was watched is told by nobody, so they are looked at again until nothing more has come.
+fn watch(
+    watcher: &mut nightshift_infra::record_watch::Watcher,
+    list: &Watched,
+) -> BTreeSet<PathBuf> {
+    let mut watching = folders(list);
+    loop {
+        watcher.set(&watching);
+        let now = folders(list);
+        if now == watching {
+            return watching;
+        }
+        watching = now;
+    }
+}
+
 /// Wait for a change, then gather every change in the next batch window.
 fn batch(rx: &Receiver<PathBuf>) -> Option<BTreeSet<PathBuf>> {
     let first = rx.recv().ok()?;
@@ -458,8 +475,7 @@ impl Following {
             app: settings::folder().ok().map(|f| real(&f)),
         };
         read_projects(&mut list);
-        let folders = folders(&list);
-        watcher.set(&folders);
+        let folders = watch(&mut watcher, &list);
         Some(Self {
             watcher,
             changes,
@@ -480,6 +496,22 @@ impl Following {
         changed.iter().any(is_list)
             || one_waits(list)
             || list.ready.iter().any(|(_, state)| changed.contains(state))
+    }
+
+    /// Whether a change may add or take away a folder to watch: it is to a folder, to the project
+    /// list, or to a file beside a project's record folders, where its settings name its archive. A
+    /// change inside a file does not, and a shift at work brings several of those a second.
+    fn moves_folders(list: &Watched, watching: &BTreeSet<PathBuf>, changed: &[PathBuf]) -> bool {
+        let is_beside = |p: &Path| {
+            p.parent().is_some_and(|folder| {
+                list.list_folder.as_deref() == Some(folder)
+                    || list.ready.iter().any(|(_, state)| state == folder)
+            })
+        };
+        one_waits(list)
+            || changed
+                .iter()
+                .any(|p| watching.contains(p) || is_beside(p) || p.is_dir())
     }
 
     /// Reads again what a change to the person's own files brings: their schedules, and their
@@ -527,13 +559,13 @@ impl Following {
                     &mut sent,
                 );
             }
-            watching = folders(&list);
-            watcher.set(&watching);
+            if Self::moves_folders(&list, &watching, &changed) {
+                watching = watch(&mut watcher, &list);
+            }
             // What a project waits for may have come just before its place was watched.
             if one_waits(&list) && read_projects(&mut list) {
                 projects_changed(shared, &list, &mut sent);
-                watching = folders(&list);
-                watcher.set(&watching);
+                watching = watch(&mut watcher, &list);
             }
         }
     }
@@ -570,7 +602,53 @@ fn projects_changed(shared: &Shared, w: &Watched, sent: &mut Sent) {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
+    use nightshift_application::app::projects;
     use serde_json::json;
+
+    use super::{Following, Watched};
+
+    /// A folder missed here is never watched, so a screen would not hear of the records inside it.
+    #[test]
+    fn a_folder_that_comes_or_goes_moves_the_watch_and_a_written_record_does_not() {
+        let root = std::env::temp_dir().join(format!("ns-events-{}", std::process::id()));
+        let of = |place: &str| root.join(place);
+        let shift = of("shifts/night");
+        std::fs::create_dir_all(&shift).expect("the shift's folder is made");
+        let project = projects::Summary {
+            id: "harborlight".to_owned(),
+            other_ids: Vec::new(),
+            name: "harborlight".to_owned(),
+            path: root.to_string_lossy().into_owned(),
+            records: projects::Records {
+                folder: root.to_string_lossy().into_owned(),
+                name: ".nightshift".to_owned(),
+                chosen_by: nightshift_infra::workspace::ChosenBy::Default,
+                other: None,
+                before: Vec::new(),
+                trouble: None,
+            },
+            state: projects::State::Ready,
+        };
+        let list = Watched {
+            listed: Vec::new(),
+            ready: vec![(project, root.clone())],
+            list_folder: None,
+            person: None,
+            app: None,
+        };
+        let watching = BTreeSet::from([root.clone(), of("shifts"), shift.clone()]);
+        let moves = |place: &str| Following::moves_folders(&list, &watching, &[of(place)]);
+
+        assert!(!moves("shifts/night/punch-list.md"));
+        assert!(moves("rules.json"), "it may name another archive");
+        std::fs::create_dir(of("shifts/dawn")).expect("another shift's folder is made");
+        assert!(moves("shifts/dawn"));
+        std::fs::remove_dir(&shift).expect("the shift's folder goes");
+        assert!(moves("shifts/night"));
+        std::fs::remove_dir_all(&root).expect("the folders are removed");
+    }
 
     /// A browser hands a named event only to listeners for that name, and the app listens by type.
     #[test]
