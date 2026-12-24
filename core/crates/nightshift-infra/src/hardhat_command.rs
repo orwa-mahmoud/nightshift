@@ -134,7 +134,7 @@ fn category_allowed(site: &Site, category: &str, scrubbed: &str) -> Result<(), b
     }
 }
 
-fn elevation_reason(site: &Site, scrubbed: &str) -> Option<String> {
+fn elevation_reason(site: &Site, scrubbed: &str, typed: &str) -> Option<String> {
     let full = text::elevation_prepare(scrubbed);
     let mut free = text::elevation_without_payload(&full);
     if let Some(inner) = text::elevation_inner(&free) {
@@ -163,7 +163,7 @@ fn elevation_reason(site: &Site, scrubbed: &str) -> Option<String> {
             continue;
         }
         let reason = format!("BLOCKED: this command needs the '{category}' elevation category, which is denied for this shift.");
-        match category_allowed(site, category, scrubbed) {
+        match category_allowed(site, category, typed) {
             Ok(()) => {}
             Err(true) => return Some(format!("{reason} An exact-plan allowance exists but this command is not one of its approved commands.")),
             Err(false) => return Some(format!("{reason} The owner allows it in {} (elevation.{category}.policy) or for one shift in shift-policy.json before arming. While the shift is armed, the owner asks for it here and it is set with ns set-rule elevation.{category}.policy allow --scope shift. Park the item in {} as \"needs allowance: {category}\" and keep working.", site.name("rules"), site.name("parking-lot"))),
@@ -172,9 +172,17 @@ fn elevation_reason(site: &Site, scrubbed: &str) -> Option<String> {
     None
 }
 
-/// Why the owner's rules refuse this shell command, or `None` when they let it run.
+/// Why the owner's rules refuse this shell command, or `None` when they let it run. `scrubbed` is the
+/// command in the words of a Unix shell, `typed` as the agent wrote it, which is how an exact plan
+/// approves one.
 #[must_use]
-pub fn command_reason(site: &Site, k: &Knobs, scrubbed: &str, cwd: &str) -> Option<String> {
+pub fn command_reason(
+    site: &Site,
+    k: &Knobs,
+    scrubbed: &str,
+    typed: &str,
+    cwd: &str,
+) -> Option<String> {
     for (name, pattern) in [
         ("FORBIDDEN_COMMANDS", &k.forbidden),
         ("NEVER_COMMIT_PATTERNS", &k.never_commit),
@@ -200,7 +208,7 @@ pub fn command_reason(site: &Site, k: &Knobs, scrubbed: &str, cwd: &str) -> Opti
     {
         return Some(format!("BLOCKED: the command matches the owner's forbidden list for this shift. Find another way, or park the task with a note in {} and keep working. Do not retry a rephrased form.", site.name("parking-lot")));
     }
-    elevation_reason(site, scrubbed)
+    elevation_reason(site, scrubbed, typed)
 }
 
 /// The tool-deny list is not an object of strings, or the rules file holding it cannot be read.

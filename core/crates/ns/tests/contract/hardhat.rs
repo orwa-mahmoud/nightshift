@@ -325,15 +325,63 @@ fn commit_guards_read_the_commit_git_would_make() {
 
 /// What the guard answers to `command` in the shift's conversation; empty when it lets it run.
 fn answer(f: &Fixture, command: &str) -> String {
+    said(f, &bash("s1", command))
+}
+
+fn said(f: &Fixture, payload: &str) -> String {
     let env = claude;
-    let payload = bash("s1", command);
     let call = HookCall {
         host: "claude",
         hook: "hardhat",
-        payload: &payload,
+        payload,
         env: &env,
     };
     native_hook(f, &call).0
+}
+
+#[test]
+fn a_powershell_command_is_held_to_the_same_rules() {
+    let f = Fixture::new("hh powershell");
+    armed(&f);
+    f.file(
+        "rules.json",
+        r#"{"forbiddenCommands":"git push","protectedDirs":"vendor"}"#,
+    );
+    let init = Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(&f.project)
+        .output();
+    assert!(init.expect("git runs").status.success());
+    for folder in ["vendor", "src"] {
+        std::fs::create_dir_all(f.project.join(folder)).expect("folder");
+        std::fs::write(f.project.join(folder).join("a.txt"), "x").expect("file");
+    }
+    let run = |command: &str| {
+        said(
+            &f,
+            &bash("s1", command).replace("\"Bash\"", "\"PowerShell\""),
+        )
+    };
+    for passes in [
+        r"git add src\a.txt; git commit -m 'plant roses'",
+        "Write-Host 'git push comes last'",
+        "@'\nthen git push\n'@ | Set-Content docs\\deploy.md",
+        "git commit -m @'\nfix: roses\n\nno git push\n'@",
+        "Remove-Item -Recurse -Force .\\build",
+        r"Get-Content .nightshift\punch-list.md",
+    ] {
+        assert_eq!(run(passes), "", "{passes}");
+    }
+    for refused in [
+        "Write-Host hi; git push",
+        r"git add vendor\a.txt",
+        r"Remove-Item -Recurse .nightshift",
+        r"ri -Recurse -Force .\.nightshift",
+        r#"remove-item -LiteralPath ".nightshift\shifts\night\runtime\.shift-armed""#,
+        r"'{}' | Set-Content .nightshift\rules.json",
+    ] {
+        assert!(run(refused).contains("BLOCKED"), "{refused}");
+    }
 }
 
 #[test]

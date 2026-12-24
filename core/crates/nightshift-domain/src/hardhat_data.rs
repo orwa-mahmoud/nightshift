@@ -9,7 +9,17 @@ use crate::git_calls::{git_calls, GLOBAL_VALUES};
 use crate::hardhat_heredoc::reduce_data_heredocs;
 
 /// The commands whose words are text they print or look for.
-const PRINT_OR_SEARCH: [&str; 6] = ["echo", "printf", "grep", "rg", "egrep", "fgrep"];
+const PRINT_OR_SEARCH: [&str; 9] = [
+    "echo",
+    "printf",
+    "grep",
+    "rg",
+    "egrep",
+    "fgrep",
+    "Write-Host",
+    "Write-Output",
+    "Select-String",
+];
 
 /// The text the owner's forbidden commands are looked for in: the command without its data, then
 /// each call of `git` with the options before its verb left out, so `git push` finds

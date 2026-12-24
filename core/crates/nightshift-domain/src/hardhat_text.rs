@@ -31,7 +31,7 @@ static LEASE_NAME: LazyLock<Regex> = LazyLock::new(|| {
 });
 static DELETE_NS: LazyLock<Regex> = LazyLock::new(|| {
     re(&format!(
-        r"(^|[;&|()[:space:]])(rm|rmdir|unlink|mv)[[:space:]]+([^;&|\n]*[[:space:]]+)?(\./)?{}/?([;&|()[:space:]]|$)",
+        r"(^|[;&|()[:space:]])(rm|rmdir|unlink|mv|del|erase|Remove-Item|Move-Item|Rename-Item)[[:space:]]+([^;&|\n]*[[:space:]]+)?(\./)?{}/?([;&|()[:space:]]|$)",
         NS.as_str()
     ))
 });
