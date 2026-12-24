@@ -79,12 +79,39 @@ stand_in() {
   [ ! -e "$STORE/$VERSION" ]
 }
 
-@test "a hook with no core installed ends quietly and downloads nothing" {
+@test "every other hook with no core installed ends quietly and downloads nothing" {
   publish "$VERSION" "$CORE"
-  run "$PKG/runtime/ns" hook claude hardhat </dev/null
-  [ "$status" -eq 0 ]
-  [ -z "$output" ]
+  for hook in hardhat pulse session-start prompt-submit clock-out-gate session-end; do
+    run "$PKG/runtime/ns" hook claude "$hook" </dev/null
+    [ "$status" -eq 0 ]
+    [ -z "$output" ] || { echo "$hook: $output"; return 1; }
+  done
   [ ! -e "$STORE" ]
+}
+
+@test "a session that starts with no core says what to install, in the reply its host reads" {
+  publish "$VERSION" "$CORE"
+  while read -r host words; do
+    run "$PKG/runtime/ns" hook "$host" core-check </dev/null
+    [ "$status" -eq 0 ]
+    [[ "$(printf '%s' "$output" | jq -er "$words")" == *"npx nightshift-agents@latest"* ]] || { echo "$host: $output"; return 1; }
+  done <<'HOSTS'
+claude .systemMessage
+codex .systemMessage
+cursor .additional_context
+antigravity .injectSteps[0].systemMessage.systemMessage
+HOSTS
+  [ ! -e "$STORE" ]
+}
+
+@test "a session that starts with its core installed is told nothing" {
+  publish "$VERSION" "$CORE"
+  "$PKG/runtime/install-core" --from "$T/mirror/v$VERSION" >/dev/null
+  for host in claude codex cursor antigravity; do
+    run "$PKG/runtime/ns" hook "$host" core-check </dev/null
+    [ "$status" -eq 0 ]
+    [ -z "$output" ] || { echo "$host: $output"; return 1; }
+  done
 }
 
 @test "any other verb with no core says where to install it, and downloads nothing" {

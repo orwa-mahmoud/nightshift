@@ -93,7 +93,10 @@ It installs the core for your platform, checks it against the SHA-256 the plugin
 a per-user folder, `~/.local/share/nightshift/core/<version>/<platform>/` (`$XDG_DATA_HOME` when
 set) or `%LOCALAPPDATA%\nightshift\core\<version>\<platform>\` on Windows, and opens the app.
 Earlier versions stay, so a shift that is running through an update keeps its core. Until the core
-is installed, Nightshift's commands say so and point here, and its hooks end quietly.
+is installed, each new session says so once with that command, Nightshift's commands say so and
+point here, and every other hook ends quietly: the guards, the clock-out gate and the pulse are off.
+Claude Code and Codex show the line themselves, Codex once you have trusted the plugin's hooks. In
+Cursor and Antigravity the agent is asked to pass it on.
 
 To keep the app in a folder of your own, run `npm install nightshift-agents` there, then start it
 with `npx nightshift-agents`. `npm start` starts it too, from the package's own folder,
@@ -115,7 +118,7 @@ When an update moves a project's files to a new layout, Start names the one comm
 over: [Migrate an existing project](migrate.md#migrate-an-existing-project).
 
 Update the plugin, then the core. Each plugin version names the core it runs and the screens that
-fit it: when an update names a newer core, Nightshift's commands say so until
+fit it: when an update names a newer core, each new session and Nightshift's commands say so until
 `npx nightshift-agents@latest` installs it, and `ns ui` fetches the named screens as it starts.
 
 - **The plugin** is updated in each agent. In Claude Code, `/plugin` → **Marketplaces** → the

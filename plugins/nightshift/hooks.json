@@ -1,5 +1,6 @@
 {
   "nightshift": {
+    "SessionStart": [{ "type": "command", "command": "bash hooks/run.sh antigravity core-check", "timeout": 60 }],
     "PreToolUse": [
       {
         "matcher": "",

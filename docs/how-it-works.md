@@ -563,8 +563,9 @@ that file. Remove it while the plugin is installed; Doctor names the file.
 Antigravity is a fourth front door (`.antigravity-plugin`, the shared skills, and the plugin-root
 `hooks.json`). Its `PreToolUse` hook runs the hardhat, `ask_question` included; `PostToolUse` runs the
 pulse; `Stop` runs the clock-out gate, which holds an open shift with `continue`. A turn the owner
-cancels (`USER_CANCELED`) is released like Escape. Antigravity names no project variable, so the
-hooks read the workspace from the payload's `cwd`. Its watchman resumes the bound conversation with
+cancels (`USER_CANCELED`) is released like Escape. `SessionStart` only says when the core
+is not installed. Antigravity names no project variable, so the hooks read the workspace from the
+payload's `cwd`. Its watchman resumes the bound conversation with
 `agy --conversation <id> -p` and falls back to a fresh `agy -p`. Antigravity hands the model no
 context after a tool call, and its hooks report no token use, so receipts show usage as unavailable.
 
