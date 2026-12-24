@@ -239,3 +239,15 @@ fn a_shift_is_held_for_a_file_named_on_any_line_of_an_items_evidence() {
         assert_eq!(held_for(name, asked, &["run.txt", "tests.md"]), None);
     }
 }
+
+#[test]
+fn a_hold_names_the_file_an_evidence_kind_wants() {
+    let asked = "  - Evidence: `run.txt` kind: code/cli-or-tooling/command check: block\n";
+    let held = held_for("evidence-kind", asked, &["run.txt"]).expect("the shift is held");
+    assert!(
+        held.contains("code/cli-or-tooling/command needs command.txt"),
+        "{held}"
+    );
+    let both = ["run.txt", "command.txt"];
+    assert_eq!(held_for("evidence-kind", asked, &both), None);
+}

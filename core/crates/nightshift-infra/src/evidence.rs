@@ -1,4 +1,4 @@
-//! The evidence check: whether the files an item's `- Evidence:` line names, and the files its
+//! The evidence check: whether the files an item's `- Evidence:` lines name, and the files its
 //! catalog kinds ask for, are present beside its receipt and of the type they claim. The check only
 //! confirms presence; it never claims the work is right.
 
@@ -117,20 +117,37 @@ fn glob_chars(p: &[char], n: &[char]) -> bool {
     }
 }
 
+/// The files a kind asks for, as the agent that owes them reads it: `command.txt`, or
+/// `2 files matching *.png (image)`.
+fn wanted(files: &str, min: usize, kind_type: &str) -> String {
+    let named = match min {
+        1 if !files.contains(['*', '?', '[']) => files.to_owned(),
+        1 => format!("a file matching {files}"),
+        _ => format!("{min} files matching {files}"),
+    };
+    match kind_type {
+        "image" | "json" => format!("{named} ({kind_type})"),
+        _ => named,
+    }
+}
+
+/// Why a kind's files do not count: the kind is unknown, its entry cannot be checked, or the files it
+/// asks for are not there, each named.
 fn kind_problem(site: &Site, dir: &Path, kind: &str) -> Option<String> {
     let Some(file) = kind_file(site, kind) else {
         return Some(format!("missing kind {kind}"));
     };
     let (files, min, kind_type) = evidence_block(&fs::read_to_string(file).unwrap_or_default())?;
-    let pattern = || Some(format!("pattern {kind}"));
-    if files.is_empty() || files.contains('/') || files.contains("..") {
-        return pattern();
-    }
-    if min.is_empty() || !min.bytes().all(|b| b.is_ascii_digit()) || min == "0" {
-        return pattern();
-    }
-    if !matches!(kind_type.as_str(), "image" | "text" | "json" | "any") {
-        return pattern();
+    let min = min.parse::<usize>().unwrap_or(0);
+    if files.is_empty()
+        || files.contains('/')
+        || files.contains("..")
+        || min == 0
+        || !matches!(kind_type.as_str(), "image" | "text" | "json" | "any")
+    {
+        return Some(format!(
+            "{kind} has an evidence-check block that cannot be used: files: is one file name or pattern, min: is 1 or more, type: is image, text, json or any"
+        ));
     }
     let count = if is_plain_folder(dir) {
         fs::read_dir(dir).map_or(0, |e| {
@@ -150,7 +167,7 @@ fn kind_problem(site: &Site, dir: &Path, kind: &str) -> Option<String> {
     } else {
         0
     };
-    (count < min.parse::<usize>().unwrap_or(usize::MAX)).then(|| format!("pattern {kind}"))
+    (count < min).then(|| format!("{kind} needs {}", wanted(&files, min, &kind_type)))
 }
 
 /// What is missing or wrong in an item's evidence, one line each; nothing when the check is off or
