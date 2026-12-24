@@ -170,6 +170,23 @@ describe("Sharing", () => {
     expect(screen.queryByTestId("sharing-applied")).toBeNull();
   });
 
+  it("takes no other choice while a change is previewed, so what is applied is what was chosen", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const previewed = new Promise<Response>((resolve) => { answer = resolve; });
+    stubFetch(({ url, method }) => {
+      if (method === "POST") return previewed;
+      return Response.json(url === "/api/projects/p1/sharing" ? STATE : url === "/api/projects" ? PROJECTS : ROOM);
+    });
+    start();
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Where Receipts lives" }), "shared");
+    await userEvent.click(screen.getByRole("button", { name: "Preview the change" }));
+    const rules = screen.getByRole("combobox", { name: "Where Rules lives" });
+    await waitFor(() => { expect(rules).toBeDisabled(); });
+    answer(Response.json(PREVIEW));
+    await screen.findByTestId("sharing-change");
+    expect(rules).toBeEnabled();
+  });
+
   it("applies the previewed change and shows the tracked files the index now holds unexpectedly", async () => {
     start();
     await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Where Receipts lives" }), "shared");

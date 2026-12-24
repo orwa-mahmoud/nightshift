@@ -55,7 +55,7 @@ const PathList = ({ paths, where, testId }: Readonly<{ paths: readonly string[];
 };
 
 /** One category's choice, and, folded until a path has a choice of its own, each path it covers with Git's state and its choice. */
-const CategoryChoice = ({ category, state, draft, where, onChoose }: Readonly<{ category: SharingCategoryState; state: SharingState; draft: readonly SharingSetting[]; where: Where; onChoose: (target: string, choice: SharingSetChoice) => void }>) => {
+const CategoryChoice = ({ category, state, draft, where, disabled, onChoose }: Readonly<{ category: SharingCategoryState; state: SharingState; draft: readonly SharingSetting[]; where: Where; disabled: boolean; onChoose: (target: string, choice: SharingSetChoice) => void }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const name = t(`sharing.categories.${category.category}`);
   const label = (choice: SharingSetChoice) =>
@@ -66,6 +66,7 @@ const CategoryChoice = ({ category, state, draft, where, onChoose }: Readonly<{ 
       style={{ flex: "none" }}
       aria-label={t("sharing.choiceFor", { name: named })}
       value={shownChoice(state, draft, target) ?? ""}
+      disabled={disabled}
       data={choices.map((choice) => ({ value: choice, label: label(choice) }))}
       onChange={(event) => {
         const chosen = choices.find((choice) => choice === event.currentTarget.value);
@@ -436,7 +437,7 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
                 </Text>
               )}
               {state.categories.map((category) => (
-                <CategoryChoice key={category.category} category={category} state={state} draft={draft} where={where} onChoose={choose} />
+                <CategoryChoice key={category.category} category={category} state={state} draft={draft} where={where} disabled={busy !== null} onChoose={choose} />
               ))}
               <Group gap="sm" wrap="wrap">
                 <Text size="sm" data-testid="sharing-pending" {...(draft.length === 0 ? { c: "dimmed" } : {})}>
