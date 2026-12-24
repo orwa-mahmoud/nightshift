@@ -39,7 +39,7 @@ import { ChatOptions } from "./ChatOptions";
 import type { ChatPlace } from "./chat-place";
 import { useAppLinks } from "./use-app-links";
 import { useFollowEnd } from "./use-follow-end";
-import { ChatBody, leadsNowhere } from "./ChatBody";
+import { ChatBody, isKeptNoMore, leadsNowhere } from "./ChatBody";
 import { type HeldSwitch, SwitchOver } from "./SwitchOver";
 import { useContextActions } from "./use-context-actions";
 import { useMessageAttachments } from "./use-message-attachments";
@@ -280,7 +280,12 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   };
 
   const isGone = leadsNowhere(detail);
-  const blocked = (sessionId === null ? agentMissing(host, sessions, readings) : null) ?? shiftMissing;
+  const whyBlocked = (): ReactNode => {
+    if (sessionId === null) return agentMissing(host, sessions, readings) ?? shiftMissing;
+    // What was read and typed stays on screen, to copy, though nothing can be sent to it.
+    return isKeptNoMore(detail) ? t("gone") : shiftMissing;
+  };
+  const blocked = whyBlocked();
   /** Attaches a message to the one being written, and leaves the person where they write it. */
   const answerWith = (attach: (current: Attached) => Attached): void => {
     setAttached(attach);

@@ -4,6 +4,7 @@ import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Button } from "@mantine/core";
 import { sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
+import { takeAnswer } from "../api/take-answer";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
@@ -36,7 +37,7 @@ export const ResetShift = ({ projectId, shift }: Readonly<{ projectId: string; s
       },
       run: async () => {
         const answer = await sendJson<RepairResponse>(fillPath(HEALTH_PATHS.repairs, { projectId }), "POST", { fix: resetOf(shift) });
-        queryClient.setQueryData(QUERY_KEYS.projectHealth(projectId), answer.health);
+        takeAnswer(queryClient, QUERY_KEYS.projectHealth(projectId), answer.health);
         await Promise.all([QUERY_KEYS.shifts(projectId), QUERY_KEYS.health].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
         if (!answer.done) throw new Error(answer.said);
         return { reset: true };

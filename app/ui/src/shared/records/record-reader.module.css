@@ -105,3 +105,12 @@
     animation: none;
   }
 }
+
+@media print {
+  .step { display: none; }
+
+  .page {
+    max-width: none;
+    padding-inline: 0;
+  }
+}

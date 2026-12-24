@@ -274,7 +274,57 @@ describe("a conversation that loses its connection", () => {
   const quiet = window.EventSource;
   afterEach(() => {
     window.EventSource = quiet;
+    SpokenEventSource.last = null;
     vi.unstubAllGlobals();
+  });
+
+  /** Opens a conversation `answer` tells of, and speaks through its live stream. */
+  const open = async (answer: () => SessionDetail | Promise<SessionDetail>) => {
+    window.EventSource = SpokenEventSource as unknown as typeof EventSource;
+    stubFetch(async ({ url }) => {
+      if (url === "/api/chat/sessions") return Response.json({ hosts: ["claude"], sessions: [SESSION] });
+      if (url === "/api/agents") return Response.json(overviewOf(["claude"], { titles: { claude: "Claude Code" } }));
+      if (url === "/api/settings") return Response.json({ settings: { voice: DEFAULT_VOICE, showToolCalls: true }, hasOwnBackground: false });
+      return url === "/api/chat/sessions/s1" ? Response.json(await answer()) : new Response(null, { status: 404 });
+    });
+    renderWithProviders(
+      <MemoryRouter>
+        <ChatView sessionId="s1" place="page" />
+      </MemoryRouter>,
+    );
+    await screen.findByText("Go on.");
+    // The app asks the other tabs whether one keeps the stream before it opens its own.
+    await waitFor(() => { expect(SpokenEventSource.last).not.toBeNull(); });
+    return (seq: number, event: ChatEvent) => {
+      act(() => { SpokenEventSource.last?.dispatchEvent(new MessageEvent("chat", { data: JSON.stringify({ type: "chat", sessionId: "s1", session: SESSION, turn: 1, at: AT, seq, event }) })); });
+    };
+  };
+  const SESSION: SessionDetail["session"] = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Go on", state: "working", askBefore: "writes", createdAt: AT, character: { character: null, from: null } };
+  const ASKED = kept(1, { kind: "message", role: "user", text: "Go on." });
+  const START: SessionDetail = { session: SESSION, entries: [], pending: [], events: [ASKED], lastSeq: 1, turn: 1, partial: "", thinking: "", queue: { revision: 0, mode: "each", messages: [] } };
+
+  it("catches up with a reply still being written after a break, however fast its pieces come", async () => {
+    const answers: ((detail: SessionDetail) => void)[] = [];
+    const say = await open(() => (screen.queryByText("Go on.") === null ? START : new Promise<SessionDetail>((resolve) => { answers.push(resolve); })));
+    say(4, { kind: "text-delta", text: "three " });
+    await waitFor(() => { expect(answers).toHaveLength(1); });
+    say(5, { kind: "text-delta", text: "four " });
+    say(6, { kind: "text-delta", text: "five" });
+    answers[0]?.({ ...START, lastSeq: 4, partial: "one two three " });
+    expect(await screen.findByText("one two three four five")).toBeInTheDocument();
+    expect(answers).toHaveLength(1);
+  });
+
+  it("shows what follows once the app stopped in the middle of a reply and counts on from what it had kept", async () => {
+    let detail = START;
+    const say = await open(() => detail);
+    for (let seq = 2; seq < 9; seq += 1) say(seq, { kind: "text-delta", text: "word " });
+    detail = { ...START, events: [ASKED, kept(2, { kind: "message", role: "assistant", text: "All of it is done." })], lastSeq: 2 };
+    act(() => { SpokenEventSource.last?.dispatchEvent(new Event("open")); });
+    act(() => { SpokenEventSource.last?.dispatchEvent(new Event("open")); });
+    expect(await screen.findByText("All of it is done.")).toBeInTheDocument();
+    say(3, { kind: "message", role: "assistant", text: "And one thing more." });
+    expect(await screen.findByText("And one thing more.")).toBeInTheDocument();
   });
 
   it("adds what follows on, drops what it has seen, and asks again after a gap or a break", async () => {

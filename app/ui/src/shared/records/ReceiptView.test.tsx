@@ -4,7 +4,7 @@ import { CHECK_RESULTS, EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KIND
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import template from "../../../../../plugins/nightshift/skills/nightshift/references/templates/receipt-item.md?raw";
-import { stubFetch } from "../../../test/fetch-stub";
+import { holdRequests, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { emptyShift } from "../../../test/shift";
 import { ReceiptView } from "./ReceiptView";
@@ -491,6 +491,21 @@ describe("reviewing a finished item from its receipt", () => {
     fireEvent.click(form.getByRole("button", { name: "Add comment" }));
     await waitFor(() => { expect(sent).toHaveLength(1); });
     expect(sent[0]).toEqual({ action: "comment", kind: "question", on: "Evidence", text: "Which export is this?" });
+  });
+
+  it("takes no more words into a comment that is on its way", async () => {
+    const sent = serve();
+    await show(shippedReceipt(), REVIEWED);
+    const release = holdRequests("POST");
+    fireEvent.click(await screen.findByRole("button", { name: "Comment on Evidence" }));
+    const field = screen.getByRole("textbox", { name: "Your comment" });
+    fireEvent.change(field, { target: { value: "Which export is this?" } });
+    expect(field).not.toHaveAttribute("readonly");
+    fireEvent.click(screen.getByRole("button", { name: "Add comment" }));
+    await waitFor(() => { expect(field).toHaveAttribute("readonly"); });
+    release();
+    await waitFor(() => { expect(sent).toHaveLength(1); });
+    await waitFor(() => { expect(screen.queryByTestId("comment-form")).toBeNull(); });
   });
 
   it("quotes a selected line only in a comment on the section it stands in", async () => {

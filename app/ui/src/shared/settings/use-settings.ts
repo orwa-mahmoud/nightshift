@@ -4,6 +4,7 @@ import { APPROVAL_POLICIES, type ApprovalPolicy } from "@contracts/catalog";
 import { QUERY_KEYS } from "@core/constants";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getJson, sendJson } from "../api/client";
+import { takeAnswer } from "../api/take-answer";
 
 /** The person's settings, read again on coming back to a tab: another one may have changed them meanwhile. */
 export const settingsQuery = queryOptions({
@@ -41,11 +42,23 @@ export const useCharacterSettings = (): CharacterSettings => useSentSettings()?.
 /** Which of an agent's changes the person is asked about first. */
 export const useAskBefore = (): ApprovalPolicy => useSentSettings()?.askBefore ?? APPROVAL_POLICIES.writes;
 
+const SETTINGS_CHANGE = ["settings-change"] as const;
+
+/**
+ * Sends the changes of the settings one after the other, from wherever on the page they are made. Each
+ * answer holds every setting, so only the last one shows: one before it would put back what the person
+ * has changed again since.
+ */
 const useSettingsMutation = <V>(send: (value: V) => Promise<SettingsResponse>) => {
   const queryClient = useQueryClient();
+  const isLast = () => queryClient.isMutating({ mutationKey: SETTINGS_CHANGE }) <= 1;
   return useMutation({
+    mutationKey: SETTINGS_CHANGE,
+    scope: { id: SETTINGS_CHANGE.join(":") },
     mutationFn: send,
-    onSuccess: (response) => queryClient.setQueryData(QUERY_KEYS.settings, response),
+    onSuccess: (response) => { if (isLast()) takeAnswer(queryClient, QUERY_KEYS.settings, response); },
+    // The ones before it may have been saved, and have not shown yet.
+    onError: () => { if (isLast()) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.settings }); },
   });
 };
 
@@ -62,13 +75,9 @@ export type ModelPreferencesChange = (now: ModelPreferences) => ModelPreferences
  */
 export const useChangeModelPreferences = () => {
   const queryClient = useQueryClient();
-  return useMutation({
-    scope: { id: "model-preferences" },
-    mutationFn: async (change: ModelPreferencesChange) => {
-      const { settings: now }: { readonly settings: Partial<AppSettings> } = await queryClient.query({ ...settingsQuery, staleTime: 0 });
-      return sendJson<SettingsResponse>(SETTINGS_PATHS.settings, "PUT", { models: change(now.models ?? NO_MODEL_PREFERENCES) } satisfies SettingsPatch);
-    },
-    onSuccess: (response) => queryClient.setQueryData(QUERY_KEYS.settings, response),
+  return useSettingsMutation(async (change: ModelPreferencesChange) => {
+    const { settings: now }: { readonly settings: Partial<AppSettings> } = await queryClient.query({ ...settingsQuery, staleTime: 0 });
+    return sendJson<SettingsResponse>(SETTINGS_PATHS.settings, "PUT", { models: change(now.models ?? NO_MODEL_PREFERENCES) } satisfies SettingsPatch);
   });
 };
 
@@ -87,6 +96,6 @@ export const useUpdatePerson = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (patch: PersonPatch) => sendJson<PersonSetting>(SETTINGS_PATHS.person, "PUT", patch),
-    onSuccess: (person) => queryClient.setQueryData(QUERY_KEYS.person, person),
+    onSuccess: (person) => { takeAnswer(queryClient, QUERY_KEYS.person, person); },
   });
 };

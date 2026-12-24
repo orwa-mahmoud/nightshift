@@ -6,6 +6,7 @@ import type { Delegation, DelegationChange } from "@contracts/delegation";
 import type { Receipt } from "@contracts/catalog";
 import { RECEIPT_STATUSES } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
+import { MINUTE_MS } from "@core/time";
 import { Badge, Button, Group, Stack, Text } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
 import { reportError } from "@shared/api/report-error";
@@ -16,11 +17,13 @@ import { answersDecisions, useChangeWords } from "@shared/delegation/change-word
 import { useRepresentativeName } from "@shared/delegation/OnBehalf";
 import { useDelegationNames } from "@shared/delegation/use-names";
 import { useFormat } from "@shared/format";
+import { useNow } from "@shared/hooks/use-now";
 import { useSettingsTrail } from "@shared/more-pages";
 import { PageHeading, PagePrimary } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
+import { useUnsaved } from "@shared/ui/use-unsaved";
 import { IconPencil } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
@@ -209,21 +212,20 @@ export const DelegationsPage = () => {
   const list = delegations.data?.delegations;
   useDelegationActions(list, changes);
   const words = useDelegationWords();
-  const close = () => {
+  // One that ends while the page is open is shown as ended.
+  const minute = useNow(true, MINUTE_MS);
+  const { setTyped, done, close, question } = useUnsaved(() => {
     setEditing(null);
     save.clear();
-  };
+  });
   const onEdit = useCallback((delegation: Delegation) => { setEditing({ kind: "change", delegation }); }, []);
   const columns = useMemo(() => delegationColumns(t, tCommon("columns.actions"), words, onEdit), [t, tCommon, words, onEdit]);
   const card = useCallback((delegation: Delegation) => <DelegationCard delegation={delegation} words={words} onEdit={onEdit} />, [words, onEdit]);
   // The ones in force come first; one that ended or was revoked stays listed for what it once allowed.
-  const rows = useMemo(() => [...(list ?? [])].sort((left, right) => Number(standsNow(left) !== DELEGATION_STANDINGS.active) - Number(standsNow(right) !== DELEGATION_STANDINGS.active)), [list]);
-  const submit = (draft: DelegationDraft) => {
-    if (editing === null) return;
-    const saved = editing;
-    const call = editing.kind === "grant" ? save.run("delegation.grant", { ...grantOf(draft) }) : save.run("delegation.change", { id: editing.delegation.id, ...changeOf(editing.delegation, draft) });
-    // Another form opened while this one was saved stays.
-    void call.then((done) => { if (done) setEditing((now) => (now === saved ? null : now)); });
+  const rows = useMemo(() => [...(list ?? [])].sort((left, right) => Number(standsNow(left) !== DELEGATION_STANDINGS.active) - Number(standsNow(right) !== DELEGATION_STANDINGS.active)), [list, minute]);
+  const submit = (draft: DelegationDraft): Promise<boolean> => {
+    if (editing === null) return Promise.resolve(false);
+    return editing.kind === "grant" ? save.run("delegation.grant", { ...grantOf(draft) }) : save.run("delegation.change", { id: editing.delegation.id, ...changeOf(editing.delegation, draft) });
   };
   return (
     <Stack gap="lg">
@@ -248,13 +250,16 @@ export const DelegationsPage = () => {
               initial={editing.kind === "change" ? draftOf(editing.delegation) : EMPTY_DRAFT}
               granting={editing.kind === "grant"}
               busy={save.pending}
+              onTyped={setTyped}
               onSave={submit}
+              onSaved={done}
               onCancel={close}
             />
             {save.error !== null && <StateView state={{ kind: "failed", message: save.error }} />}
           </Stack>
         )}
       </Dialog>
+      {question}
     </Stack>
   );
 };

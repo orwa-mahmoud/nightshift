@@ -5,7 +5,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useUnsaved } from "@shared/ui/use-unsaved";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChangedSince } from "./ChangedSince";
+import { ChangedSince } from "@shared/ui/ChangedSince";
 import { PLAN_ACTIONS } from "./action-keys";
 
 /** The section of the contract that holds the gates. */

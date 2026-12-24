@@ -4,7 +4,7 @@ import { ERROR_CODES } from "@contracts/api";
 import { QUERY_KEYS } from "@core/constants";
 import { ApiError, getJson, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CatalogPlace } from "./scopes";
 
 /** The key the catalogs every project reads are cached under. */
@@ -31,9 +31,28 @@ export const useCatalogs = (place: CatalogPlace) =>
 export const readCatalogEntry = (place: CatalogPlace, catalog: string, key: string, signal?: AbortSignal) =>
   getJson<CatalogEntryDetail>(`${pathFor("entry", place, { catalog })}?${new URLSearchParams({ [CATALOG_KEY_PARAM]: key }).toString()}`, signal);
 
+const catalogEntryQuery = (place: CatalogPlace, catalog: string, key: string) =>
+  queryOptions({ queryKey: QUERY_KEYS.catalogEntry(placeKey(place), catalog, key), queryFn: ({ signal }) => readCatalogEntry(place, catalog, key, signal) });
+
 /** One entry's text and fields, read when it opens. */
-export const useCatalogEntry = (place: CatalogPlace, catalog: string, key: string) =>
-  useQuery({ queryKey: QUERY_KEYS.catalogEntry(placeKey(place), catalog, key), queryFn: ({ signal }) => readCatalogEntry(place, catalog, key, signal) });
+export const useCatalogEntry = (place: CatalogPlace, catalog: string, key: string) => useQuery(catalogEntryQuery(place, catalog, key));
+
+/**
+ * Saves an entry's text over the one it was written from. One that changed since, in another window or
+ * an editor, is read into the page instead, which then shows what it says now, and nothing is sent.
+ */
+export const useCatalogSave = (place: CatalogPlace, catalog: string, key: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ change, over }: { readonly change: CatalogChange; readonly over: string }): Promise<boolean> => {
+      const { text } = await queryClient.query({ ...catalogEntryQuery(place, catalog, key), staleTime: 0 });
+      if (text !== over) return false;
+      await changeCatalog(place, catalog, change);
+      await refreshAfter(queryClient, place, change);
+      return true;
+    },
+  });
+};
 
 /** What a project's settings add to one catalog: its folders of the person's own entries, and the file a new entry starts from. */
 export const useCatalogFolders = (projectId: string, catalog: string) =>

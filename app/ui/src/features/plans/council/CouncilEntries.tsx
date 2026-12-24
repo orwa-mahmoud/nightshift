@@ -13,12 +13,14 @@ import { OpenConversation } from "./OpenConversation";
 import { isParticipant, nameIn } from "./requests";
 import { CouncilProblem } from "./CouncilProblem";
 import { usePendingCall } from "@shared/hooks/use-pending-call";
+import { useHeldWords } from "@shared/ui/held-words";
 
 /** The owner's answer to one question, written where the question was asked. */
 const DecideForm = ({ question, onDecide }: Readonly<{ question: number; onDecide: (question: number, text: string) => Promise<unknown> }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
+  useHeldWords(open && text.trim() !== "");
   const call = usePendingCall("council.decide");
   if (!open) {
     return (

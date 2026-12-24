@@ -12,6 +12,7 @@ import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { CLEAN_MODES, MISSED, OVERLAPS } from "@shared/schedules/choices";
 import { withSaved } from "@shared/ui/choices";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
+import { useHeldWords } from "@shared/ui/held-words";
 import { StateView } from "@shared/ui/StateView";
 import { scheduleKeyOf } from "./api";
 import { isTimed, NAME_MAX, problemsOf, type ScheduleDraft, type ScheduleProblems, WHOLE_MAX } from "./problems";
@@ -21,7 +22,7 @@ import { clockIn } from "./zones";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Field, PlanField, SeatFields, WhenFields } from "./schedule-fields";
-import { PERSON } from "./schedule-arguments";
+import { changedArguments, PERSON } from "./schedule-arguments";
 
 type CleanMode = (typeof CLEAN_MODES)[number];
 
@@ -124,6 +125,20 @@ export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = 
     return { prompt, ...(hasAccess ? { access } : {}), skill, context, ...seat, overlap, limit: number(limit) ?? (schedule === null ? undefined : "") };
   };
 
+  /** Everything the form says of the schedule. */
+  const argumentsNow = (): Record<string, unknown> => ({
+    name,
+    cadence,
+    projectId: where,
+    ...(isTimed(cadence) ? { time, timezone } : { every: number(every) }),
+    ...(cadence === "weekly" ? { weekdays: weekdays.join(",") } : {}),
+    ...(cadence === "monthly" ? { monthday: number(monthday) } : {}),
+    ...(cadence === "once" ? { date } : {}),
+    ...whatOf(),
+    missed,
+  });
+  const [opening] = useState(argumentsNow);
+
   const save = () => {
     if (busy !== null) return;
     setAsked((count) => count + 1);
@@ -132,30 +147,22 @@ export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = 
     // What is wrong among the further options shows them.
     if (cannot || wrong.context !== undefined || wrong.limit !== undefined) setMore(true);
     if (cannot || Object.keys(wrong).length > 0) return;
-    const args: Record<string, unknown> = {
-      name,
-      cadence,
-      projectId: where,
-      ...(isTimed(cadence) ? { time, timezone } : { every: number(every) }),
-      ...(cadence === "weekly" ? { weekdays: weekdays.join(",") } : {}),
-      ...(cadence === "monthly" ? { monthday: number(monthday) } : {}),
-      ...(cadence === "once" ? { date } : {}),
-      ...whatOf(),
-      missed,
-    };
+    const args = argumentsNow();
     if (schedule === null) {
       call("schedule.add", Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined)), onClose);
       return;
     }
-    // It stays where it belongs; every other field says what it is now, empty or not.
-    const changed = Object.fromEntries(Object.entries(args).filter(([key, value]) => key !== "projectId" && value !== undefined));
-    call("schedule.change", { ...changed, schedule: scheduleKeyOf(schedule) }, onClose);
+    const changed = changedArguments(opening, args);
+    if (Object.keys(changed).length === 0) onClose();
+    else call("schedule.change", { ...changed, schedule: scheduleKeyOf(schedule) }, onClose);
   };
 
-  /** Closes the form; what was written for the agent is dropped only on the person's word. */
+  /** Whether something was written for the agent, which is dropped only on the person's word. */
+  const isWritten = prompt !== (set?.prompt ?? "") || context !== (set?.context ?? "");
+  useHeldWords(opened && isWritten);
   const close = () => {
-    if (prompt === (set?.prompt ?? "") && context === (set?.context ?? "")) onClose();
-    else setLeaving(true);
+    if (isWritten) setLeaving(true);
+    else onClose();
   };
   /** What to do about a field that is wrong, in words. */
   const said = (problem: "name" | "nameLong" | "prompt" | "heading" | "limit" | undefined): string | undefined => (problem === undefined ? undefined : t(`form.problems.${problem}`, { max: NAME_MAX }));

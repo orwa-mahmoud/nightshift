@@ -239,7 +239,8 @@
   },
   "copyLine": {
     "copy": "Copy",
-    "copied": "Copied"
+    "copied": "Copied",
+    "refused": "The browser did not let the app copy this. Select the text and copy it yourself."
   },
   "computer": {
     "measures": {
@@ -294,5 +295,11 @@
     "restoreNotAFile": "{{archive}} is not a file an export wrote. Give the full path of one that ends in .tar.gz.",
     "restoreMismatch": "{{archive}} does not hold what its own list says, so nothing was restored. Use another copy of it. What is wrong: {{why}}",
     "restoreFailed": "The restore did not finish. Files that were put back stay. The reason: {{why}}"
+  },
+  "changedSince": {
+    "title": "It changed while you were writing",
+    "body": "Someone changed this in an editor or in another window. It now says:",
+    "theirs": "Take what it says now",
+    "mine": "Keep mine"
   }
 }

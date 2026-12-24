@@ -29,10 +29,18 @@ export interface SessionsResponse {
 
 export const useSessions = () => useQuery({ queryKey: QUERY_KEYS.chatSessions, queryFn: ({ signal }) => getJson<SessionsResponse>(CHAT_PATHS.sessions, signal) });
 
+/** A conversation as it was read, and when it was asked for: the answer holds everything the server had sent by then. */
+export interface ReadSession extends SessionDetail {
+  readonly askedAt: number;
+}
+
 export const useSessionDetail = (sessionId: string | null) =>
   useQuery({
     queryKey: QUERY_KEYS.chatSession(sessionId ?? ""),
-    queryFn: ({ signal }) => getJson<SessionDetail>(CHAT_PATHS.session(sessionId ?? ""), signal),
+    queryFn: async ({ signal }): Promise<ReadSession> => {
+      const askedAt = performance.now();
+      return { ...(await getJson<SessionDetail>(CHAT_PATHS.session(sessionId ?? ""), signal)), askedAt };
+    },
     enabled: sessionId !== null,
   });
 

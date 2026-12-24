@@ -3,7 +3,7 @@ import type { ModelPreferences } from "@contracts/settings";
 import { MODEL_ROLES, modelConnectionKey } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { sameList, toggled } from "@core/lists";
-import { ActionIcon, Anchor, Button, Group, Paper, Select, Stack, Switch, Text, TextInput, UnstyledButton } from "@mantine/core";
+import { ActionIcon, Anchor, Button, Group, Paper, Select, Stack, Switch, Text, UnstyledButton } from "@mantine/core";
 import { isUnreported, MODEL_STANDINGS, type ModelStanding, moved, ordered, standingOf } from "@shared/agents/model-choices";
 import { familiesOf } from "@shared/agents/model-families";
 import { AGENTS_PAGE_PATHS } from "@shared/agents/paths";
@@ -12,6 +12,7 @@ import { useProjectNames } from "@shared/project-names";
 import { useProjects } from "@shared/projects/use-projects";
 import { type ModelPreferencesChange, useChangeModelPreferences, useModelPreferences } from "@shared/settings/use-settings";
 import { QueryState } from "@shared/ui/QueryState";
+import { FindField, isFound } from "@shared/ui/FindField";
 import { OpenArrow } from "@shared/ui/reading-arrows";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
@@ -26,8 +27,6 @@ import { SaveProblem } from "./SettingInputs";
 const ICON = 14;
 /** The least a model's name keeps beside its controls; on a narrower screen they go under it. */
 const MODEL_NAME_ROOM = "1 1 10rem";
-/** A list longer than this can be searched. */
-const SEARCHED_FROM = 8;
 const ALL = "all";
 const ROLE_PREFIX = "role:";
 const PROJECT_PREFIX = "project:";
@@ -159,8 +158,7 @@ const ConnectionModels = ({ agent, connection, preferences, scope, save }: Reado
       </Group>
     );
   };
-  const wanted = search.trim().toLocaleLowerCase();
-  const listed = models.map((model, index) => ({ model, index })).filter(({ model }) => `${modelLabel(model)} ${model.id}`.toLocaleLowerCase().includes(wanted));
+  const listed = models.map((model, index) => ({ model, index })).filter(({ model }) => isFound(search, [modelLabel(model), model.id]));
   const inUse = ({ model }: Listed): boolean => standingOf(preferences, key, model.id) === MODEL_STANDINGS.shown;
   return (
     <Paper withBorder radius="md" p="sm" data-testid="model-connection" data-connection={key}>
@@ -195,7 +193,7 @@ const ConnectionModels = ({ agent, connection, preferences, scope, save }: Reado
         </Group>
         {open && (
           <Stack gap="xs">
-            {models.length > SEARCHED_FROM && <TextInput size="xs" aria-label={tAgents("models.search")} placeholder={tAgents("models.search")} value={search} onChange={(event) => { setSearch(event.currentTarget.value); }} />}
+            <FindField label={tAgents("models.search")} count={models.length} value={search} onChange={setSearch} />
             {models.length === 0 && (
               <Text size="sm" c="dimmed">
                 {t("models.none")}

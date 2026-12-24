@@ -146,6 +146,23 @@ describe("speaking a message and hearing the answer", () => {
     expect(box).toHaveValue("First thought second thought");
   });
 
+  it("hears once when the microphone is pressed again before the browser has ended the first listening", async () => {
+    const fake = fakeVoiceEngine({ slowToEnd: true });
+    start(fake);
+    await composer();
+    await waitFor(() => { expect(microphone()).toHaveAttribute("aria-pressed", "false"); });
+    fireEvent.pointerDown(microphone(), { button: 0, pointerId: 1 });
+    fireEvent.pointerUp(microphone(), { pointerId: 1 });
+    fireEvent.pointerDown(microphone(), { button: 0, pointerId: 1 });
+    expect(fake.heardIn()).toHaveLength(1);
+    act(() => { fake.endListening(); });
+    expect(fake.isListening()).toBe(true);
+    expect(fake.heardIn()).toHaveLength(2);
+    fireEvent.pointerUp(microphone(), { pointerId: 1 });
+    act(() => { fake.endListening(); });
+    expect(fake.isListening()).toBe(false);
+  });
+
   it("asks before the first use, and a refusal leaves the microphone off with the reason", async () => {
     voice = DEFAULT_VOICE;
     const fake = fakeVoiceEngine();
@@ -244,6 +261,19 @@ describe("speaking a message and hearing the answer", () => {
     await userEvent.click(screen.getByTestId("read-aloud"));
     expect(fake.speaking()).toEqual([]);
     expect(screen.getByTestId("read-aloud")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("stops reading once no conversation is on the page to stop it from", async () => {
+    const fake = fakeVoiceEngine();
+    const { unmount } = start(fake);
+    await screen.findByText("Two shifts ended.");
+    await userEvent.click(screen.getByTestId("read-aloud"));
+    vi.useFakeTimers();
+    unmount();
+    expect(fake.speaking()).toHaveLength(1);
+    vi.runAllTimers();
+    vi.useRealTimers();
+    expect(fake.speaking()).toEqual([]);
   });
 
   it("reads in the voice the person picked for the language", async () => {

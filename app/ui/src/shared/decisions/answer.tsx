@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { sendJson } from "../api/client";
 import { fillPath } from "../api/paths";
 import { useActionClick } from "../catalog/use-action-click";
+import { useHeldWords } from "../ui/held-words";
 import { StateView } from "../ui/StateView";
 import { labelChoices, useLabels } from "../labels/use-labels";
 import { parseInline, plainText } from "../markdown/parse";
@@ -118,6 +119,7 @@ export const AnswerForm = ({ decision, onAnswered, change = false, form }: Reado
   const [own, setOwn] = useState<AnswerFields>(() => startFields(decision));
   const { fields, onChange } = form ?? { fields: own, onChange: setOwn };
   const { answer, note, plan } = fields;
+  useHeldWords(form === undefined && note.trim() !== "");
   const priority = fields.priority ?? decision.priority ?? "";
   const set = (change: Partial<AnswerFields>) => { onChange({ ...fields, ...change }); };
   const hints = useId();

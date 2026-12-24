@@ -1,6 +1,7 @@
 // In a cascade layer, so the app's own styles win whichever file the browser loads last.
 import "@mantine/core/styles.layer.css";
 import "@core/global.css";
+import "@core/print.css";
 import "@core/i18n-types";
 import { i18n } from "@core/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

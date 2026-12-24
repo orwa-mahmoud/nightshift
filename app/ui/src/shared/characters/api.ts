@@ -3,6 +3,7 @@ import { CHARACTER_PATHS } from "@contracts/characters";
 import { QUERY_KEYS } from "@core/constants";
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { getJson, sendJson } from "../api/client";
+import { takeAnswer } from "../api/take-answer";
 
 /** Every character, retired ones included, and the person's own and per-project choices. */
 export const useCharacters = () => useQuery({ queryKey: QUERY_KEYS.characters, queryFn: ({ signal }) => getJson<CharactersResponse>(CHARACTER_PATHS.characters, signal) });
@@ -29,7 +30,7 @@ export const chooseCharacter = (choice: CharacterChoice) => sendJson<CharactersR
  */
 export const refreshCharacters = (queryClient: QueryClient, after?: CharactersResponse): void => {
   if (after === undefined) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.characters });
-  else queryClient.setQueryData(QUERY_KEYS.characters, after);
+  else takeAnswer(queryClient, QUERY_KEYS.characters, after);
   void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSessions });
   void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.everyCouncil });
   void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.everyCouncilList });

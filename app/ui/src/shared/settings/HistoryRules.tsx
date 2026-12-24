@@ -9,6 +9,7 @@ import { useSections } from "@shared/catalogs/use-sections";
 import { type BlockContext, Blocks } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";
 import { Difference } from "@shared/templates/Difference";
+import { ChangedSince } from "@shared/ui/ChangedSince";
 import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
@@ -68,16 +69,23 @@ const CopyStanding = ({ copy, busy, onSeen }: Readonly<CopyProps>) => {
   );
 };
 
-/** The rules open for editing, from the ones in use. Words that are not saved are asked about before they are let go. */
+/** The rules open for editing, from the ones in use. Words that are not saved are asked about before they are let go, and rules that change meanwhile are said. */
 const RulesForm = ({ rules, busy, onSave, onCancel }: Readonly<{ rules: Rules; busy: boolean; onSave: (text: string) => void; onCancel: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tCommon } = useTranslation();
   const edited = useSections(rules.text);
-  /** The rules as the form opened with them. */
-  const [opened] = useState(edited.text);
+  /** The rules the form started from. */
+  const [from, setFrom] = useState(rules.text);
   const { setTyped, close, question } = useUnsaved(onCancel);
-  const isTyped = edited.text !== opened;
+  const isTyped = edited.text !== from;
   useEffect(() => { setTyped(isTyped); }, [setTyped, isTyped]);
+  // A save of the form's own changes the rules too.
+  const changedSince = rules.text !== from && !busy;
+  const startAgain = () => {
+    setFrom(rules.text);
+    edited.startFrom(rules.text);
+  };
+  if (changedSince && !isTyped) startAgain();
   const isEmpty = edited.text.trim() === "";
   return (
     <Stack gap="sm">
@@ -86,7 +94,8 @@ const RulesForm = ({ rules, busy, onSave, onCancel }: Readonly<{ rules: Rules; b
           {t("historyRules.copyNote")}
         </Text>
       )}
-      <SectionsEditor edited={edited} />
+      {changedSince && <ChangedSince now={rules.text} onTheirs={startAgain} onMine={() => { setFrom(rules.text); }} />}
+      <SectionsEditor edited={edited} locked={busy} />
       {isEmpty && (
         <Text size="xs" c="dimmed" ta="end" role="status">
           {t("historyRules.nothing")}
@@ -96,7 +105,7 @@ const RulesForm = ({ rules, busy, onSave, onCancel }: Readonly<{ rules: Rules; b
         <Button size="compact-sm" variant="default" disabled={busy} onClick={close}>
           {tCommon("actions.cancel")}
         </Button>
-        <Button size="compact-sm" loading={busy} disabled={isEmpty} onClick={() => { onSave(edited.text); }}>
+        <Button size="compact-sm" loading={busy} disabled={isEmpty || changedSince} onClick={() => { onSave(edited.text); }}>
           {tCommon("actions.save")}
         </Button>
       </Group>
@@ -111,7 +120,7 @@ const RulesInUse = ({ projectId, rules }: Readonly<{ projectId: string; rules: R
   const change = useHistoryRulesChange(projectId);
   const [editing, setEditing] = useState(false);
   const { copy, source } = rules;
-  const make = (wanted: HistoryRulesChange) => { change.mutate(wanted, { onSuccess: () => { setEditing(false); } }); };
+  const make = (wanted: HistoryRulesChange, after: () => void = () => undefined) => { change.mutate(wanted, { onSuccess: after }); };
   return (
     <Paper withBorder radius="md" p="sm" data-testid="history-rules" data-source={source}>
       <Stack gap="sm">
@@ -153,7 +162,7 @@ const RulesInUse = ({ projectId, rules }: Readonly<{ projectId: string; rules: R
           </Text>
         )}
         {editing ? (
-          <RulesForm rules={rules} busy={change.isPending} onSave={(text) => { make({ action: HISTORY_RULES_ACTIONS.save, text }); }} onCancel={() => { setEditing(false); }} />
+          <RulesForm rules={rules} busy={change.isPending} onSave={(text) => { make({ action: HISTORY_RULES_ACTIONS.save, text }, () => { setEditing(false); }); }} onCancel={() => { setEditing(false); }} />
         ) : (
           <Blocks blocks={parseBlocks(rules.text)} context={PROSE} />
         )}

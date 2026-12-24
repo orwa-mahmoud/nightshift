@@ -6,6 +6,7 @@ import { QUERY_KEYS } from "@core/constants";
 import { MINUTE_MS } from "@core/time";
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { getJson, sendJson } from "../api/client";
+import { takeAnswer } from "../api/take-answer";
 
 /** How often a window asks the app; the app itself looks outside only when its last answer is old. */
 const ASK_AGAIN_MS = 60 * MINUTE_MS;
@@ -20,7 +21,7 @@ export const useUpdates = () =>
 export const waiting = (report: UpdatesReport): number => (report.screens.ready === null ? 0 : 1) + report.plugin.old.length;
 
 const keep = (client: QueryClient, report: UpdatesReport): UpdatesReport => {
-  client.setQueryData(QUERY_KEYS.updates, report);
+  takeAnswer(client, QUERY_KEYS.updates, report);
   return report;
 };
 
@@ -32,7 +33,7 @@ export const updateScreens = (): Promise<UpdatesReport> => sendJson<UpdatesRepor
 /** Updates the plugin in one agent, through that agent's own command. */
 export const updatePlugin = async (client: QueryClient, host: string): Promise<AgentInfo> => {
   const agent = await sendJson<AgentInfo>(AGENT_PATHS.plugin(host), "POST");
-  client.setQueryData(QUERY_KEYS.agent(host), agent);
+  takeAnswer(client, QUERY_KEYS.agent(host), agent);
   keep(client, await getJson<UpdatesReport>(UPDATE_PATHS.updates));
   return agent;
 };

@@ -8,9 +8,10 @@ import { CHANGES, useChangeWords } from "@shared/delegation/change-words";
 import { useDelegationNames } from "@shared/delegation/use-names";
 import { projectChoices, useProjectNames } from "@shared/project-names";
 import { useProjects } from "@shared/projects/use-projects";
+import { useWhileShown } from "@shared/hooks/use-while-shown";
 import { withSaved } from "@shared/ui/choices";
 import { useReading } from "@shared/ui/use-reading";
-import { type SyntheticEvent, useState } from "react";
+import { type SyntheticEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type DelegationDraft, endsInThePast, makesChanges } from "./draft";
 
@@ -23,17 +24,25 @@ const LEVELS = Object.values(DELEGATION_LEVELS);
 const isIn = (projects: readonly string[], session: ChatSessionSummary): boolean => projects.length === 0 || (session.projectId !== null && projects.includes(session.projectId));
 
 /** Every field of a delegation; nothing is sent until the person saves. */
-export const DelegationForm = ({ initial, granting, busy, onSave, onCancel }: Readonly<{
+export const DelegationForm = ({ initial, granting, busy, onTyped, onSave, onSaved, onCancel }: Readonly<{
   initial: DelegationDraft;
   granting: boolean;
   busy: boolean;
-  onSave: (draft: DelegationDraft) => void;
+  /** Told whether the form holds anything not saved. */
+  onTyped: (typed: boolean) => void;
+  /** Saves the draft, and says whether it was. */
+  onSave: (draft: DelegationDraft) => Promise<boolean>;
+  /** Told that the draft is saved while its form is still shown. */
+  onSaved: () => void;
   onCancel: () => void;
 }>) => {
   const { t } = useTranslation(NAMESPACES.delegation);
   const { t: tCommon } = useTranslation();
   const [draft, setDraft] = useState(initial);
   const [now, setNow] = useState(() => new Date());
+  const finish = useWhileShown(onSaved);
+  const isTyped = JSON.stringify(draft) !== JSON.stringify(initial);
+  useEffect(() => { onTyped(isTyped); }, [onTyped, isTyped]);
   const characters = useCharacters();
   const projects = useProjects();
   const projectNames = useProjectNames();
@@ -60,7 +69,7 @@ export const DelegationForm = ({ initial, granting, busy, onSave, onCancel }: Re
     event.preventDefault();
     const at = new Date();
     setNow(at);
-    if (!endsInThePast(draft, initial, at)) onSave(draft);
+    if (!endsInThePast(draft, initial, at)) void onSave(draft).then((saved) => { if (saved) finish(); });
   };
   return (
     <form onSubmit={save} noValidate data-testid="delegation-form">

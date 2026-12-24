@@ -18,3 +18,7 @@
   flex: none;
   color: var(--mantine-color-orange-filled);
 }
+
+@media print {
+  .notice { display: none; }
+}

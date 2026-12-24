@@ -36,6 +36,7 @@ import { useChatPanel } from "@shared/chat/panel";
 import { WebMcpDoor } from "../WebMcpDoor";
 import { Background } from "./Background";
 import { Dock } from "./Dock";
+import { LeaveQuestion } from "./LeaveQuestion";
 import { Tour } from "./Tour";
 import { UpdatePill } from "./UpdatePill";
 import { classNames } from "@core/class-names";
@@ -111,6 +112,7 @@ export const Frame = () => {
         <ApprovalNotice />
       </Suspense>
       <Tour />
+      <LeaveQuestion />
       <Background choice={settings.data?.settings.background ?? BACKGROUND_CHOICES.shipped} version={settings.dataUpdatedAt} />
       <div className={classes.strip} data-dock={reserved ? side : "none"}>
         <div className={classes.stripColumn} data-dock={reserved ? side : "none"}>

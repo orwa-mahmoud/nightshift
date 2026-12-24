@@ -47,3 +47,19 @@ export const requestOf = (args: Readonly<Record<string, unknown>>): { target: Sc
   const projectId = typeof args.projectId === "string" ? args.projectId : PERSON;
   return { target: projectId === PERSON ? { scope: SCHEDULE_SCOPES.person } : { scope: SCHEDULE_SCOPES.project, projectId }, fields: fieldsOf(args) };
 };
+
+/** The fields that make sense only together: when a schedule runs, and the agent it runs on. */
+const WHOLE_GROUPS: readonly (readonly string[])[] = [
+  ["cadence", "every", "time", "timezone", "weekdays", "monthday", "date"],
+  ["host", "model", "effort"],
+];
+
+/**
+ * What a form that opened with `before` changes when it says `now`: the fields that differ, each with
+ * those it belongs with. The rest are left out, so what someone else set on them meanwhile stays.
+ */
+export const changedArguments = (before: Readonly<Record<string, unknown>>, now: Readonly<Record<string, unknown>>): Record<string, unknown> => {
+  const differs = (name: string): boolean => now[name] !== before[name];
+  const isSent = (name: string): boolean => (WHOLE_GROUPS.find((group) => group.includes(name)) ?? [name]).some(differs);
+  return Object.fromEntries(Object.entries(now).filter(([name, value]) => value !== undefined && isSent(name)));
+};

@@ -4,7 +4,8 @@ import type { RetentionApplied, RetentionCandidate, RetentionExported, Retention
 import { leftToRight } from "@core/direction";
 import { formatSpan } from "@core/span";
 import { ActionCatalog } from "@shared/catalog/catalog";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { clickCall } from "@shared/catalog/context";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -210,6 +211,22 @@ describe("Retention", () => {
     await remove();
     await waitFor(() => { expect(posts).toHaveLength(2); });
     expect(posts[1]?.body).toEqual({ approved: [{ path: OLD_LOG.path, fingerprint: "f-log-now" }] });
+  });
+
+  it("exports a candidate that changed since the last read by what it holds now", async () => {
+    let fingerprint = "f-log";
+    stubFetch(({ url, method, body }) => {
+      if (method !== "POST") return url === BASE ? Response.json({ ...PREVIEW, candidates: [{ ...OLD_LOG, fingerprint }] }) : new Response(null, { status: 404 });
+      posts.push({ url, body });
+      fingerprint = "f-log-now";
+      return Response.json(EXPORTED);
+    });
+    const catalog = start();
+    await screen.findByTestId("retention-candidate");
+    const send = () => act(() => catalog.execute(clickCall("retention.export", { projectId: "p1", dir: "/backups", paths: [OLD_LOG.path] })));
+    await send();
+    await send();
+    expect(posts.map(({ body }) => body)).toEqual(["f-log", "f-log-now"].map((held) => ({ dir: "/backups", approved: [{ path: OLD_LOG.path, fingerprint: held }] })));
   });
 
   it("shows why each protected item is kept, and after an apply each skip with its reason and expiry told from missing evidence", async () => {

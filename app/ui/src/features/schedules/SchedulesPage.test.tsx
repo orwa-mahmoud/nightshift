@@ -160,7 +160,7 @@ describe("the schedules screen", () => {
     expect(await screen.findByRole("button", { name: "Run now" })).toBeInTheDocument();
   });
 
-  it("changes a schedule in the form it was made with, and takes off what was emptied", async () => {
+  it("sends what was changed in the form with what belongs to it, and leaves the rest as another window may have set it", async () => {
     start();
     await userEvent.click(await screen.findByText("Tidy twice a week"));
     await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
@@ -171,7 +171,7 @@ describe("the schedules screen", () => {
     fireEvent.change(screen.getByLabelText("At"), { target: { value: "08:30" } });
     await userEvent.click(screen.getByRole("button", { name: "Save the changes" }));
     await waitFor(() => { expect(posts).toHaveLength(1); });
-    expect(posts[0]).toMatchObject({ url: "/api/schedules/change", body: { target: { scope: "project", projectId: "p1" }, id: "iqm2", fields: { time: "08:30", weekdays: ["mon", "thu"], model: "", host: "codex", missed: "run", limit: 30 } } });
+    expect(posts[0]).toEqual({ url: "/api/schedules/change", body: { target: { scope: "project", projectId: "p1" }, id: "iqm2", fields: { cadence: "weekly", time: "08:30", timezone: "", weekdays: ["mon", "thu"], host: "codex", model: "", effort: "" } } });
   });
 
   it("adds a schedule from the short form", async () => {
@@ -221,7 +221,7 @@ describe("the schedules screen", () => {
     expect(posts[0]).toMatchObject({ body: { fields: { skill: "weekly-report", timezone: "America/New_York" } } });
   });
 
-  it("keeps a saved model its agent no longer lists, says so, and saves the schedule with it", async () => {
+  it("keeps a saved model its agent no longer lists, says so, and leaves it on the schedule", async () => {
     stubFetch(({ url, method, body }) => {
       if (method !== "POST") return readOf(url, { ...SCHEDULES, schedules: [summary({ id: "iqm2", name: "Tidy twice a week", host: "codex", model: "gpt-4" })] });
       if (url === "/api/schedules/starts") return json({ starts: [] });
@@ -234,9 +234,11 @@ describe("the schedules screen", () => {
     await userEvent.click(await screen.findByRole("button", { name: "More options" }));
     expect(await screen.findByRole("combobox", { name: "Model" })).toHaveValue("gpt-4");
     expect(await screen.findByTestId("model-flag")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/^Name/), " and tests");
     await userEvent.click(screen.getByRole("button", { name: "Save the changes" }));
     await waitFor(() => { expect(posts).toHaveLength(1); });
-    expect(posts[0]).toMatchObject({ body: { fields: { host: "codex", model: "gpt-4" } } });
+    expect(posts[0]).toMatchObject({ body: { fields: { name: "Tidy twice a week and tests" } } });
+    expect((posts[0]?.body as { fields: object }).fields).not.toHaveProperty("model");
   });
 
   it("names every field that is missing or wrong, sends nothing, and keeps what was typed", async () => {

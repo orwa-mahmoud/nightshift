@@ -19,6 +19,7 @@ import { votesOf } from "./votes";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useHeldWords } from "@shared/ui/held-words";
 
 /** An agent and its model by the names the pickers give them; words that name no agent stay as written. */
 const useSeatWords = (projectId: string): ((seat: string) => string) => {
@@ -137,6 +138,7 @@ const Choice = ({ projectId, shift, competition }: Readonly<{ projectId: string;
   const [take, setTake] = useState<string | null>(null);
   const [combine, setCombine] = useState<string[]>([]);
   const [why, setWhy] = useState("");
+  useHeldWords(open && why.trim() !== "");
   const send = useMutation({
     mutationFn: () =>
       sendJson<CandidateChoiceResponse>(fillPath(SHIFT_PATHS.itemCompetition, { projectId, shiftId: shift.id, itemId: competition.itemId }), "POST", {

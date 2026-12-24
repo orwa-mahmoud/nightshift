@@ -93,12 +93,22 @@ const actionsCell = (onOpen: OpensDecision, onFull: (decision: ProjectDecision) 
   </Group>
 );
 
-/** The decisions in the order they came, under the heading each belongs to; one unnamed group when the list is not grouped. */
-const grouped = (decisions: readonly ProjectDecision[], by: Grouping, stateName: (decision: ProjectDecision) => string): readonly { readonly key: string; readonly title: string | null; readonly rows: readonly ProjectDecision[] }[] => {
+/** Decisions under one heading; the title is null when the list is not grouped, and empty for the decisions that have none. */
+interface DecisionGroup {
+  readonly key: string;
+  readonly title: string | null;
+  readonly rows: readonly ProjectDecision[];
+}
+
+/** The decisions in the order they came, under the heading each belongs to. Shifts of one name in two projects are two, each named with its project. */
+const grouped = (decisions: readonly ProjectDecision[], by: Grouping, stateName: (decision: ProjectDecision) => string): readonly DecisionGroup[] => {
   if (by === "none") return [{ key: "all", title: null, rows: decisions }];
+  const projectOf = new Map(decisions.map((decision) => [decision.shift, decision.projectId]));
+  const shared = new Set(decisions.filter((decision) => decision.shift !== "" && projectOf.get(decision.shift) !== decision.projectId).map((decision) => decision.shift));
   const titleOf = (decision: ProjectDecision): string => {
     if (by === "project") return decision.projectName;
-    return by === "shift" ? decision.shift : stateName(decision);
+    if (by === "state") return stateName(decision);
+    return shared.has(decision.shift) ? `${decision.shift} · ${decision.projectName}` : decision.shift;
   };
   const groups = new Map<string, ProjectDecision[]>();
   for (const decision of decisions) {

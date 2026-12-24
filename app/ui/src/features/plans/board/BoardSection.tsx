@@ -25,6 +25,7 @@ import { partName, partsOf, type PlanParts } from "./target";
 import { type BoardChanger, useBoardActions, useBoardChange } from "./use-board";
 import { WorkflowEditor } from "./WorkflowEditor";
 import { usePendingCall } from "@shared/hooks/use-pending-call";
+import { useHeldWords } from "@shared/ui/held-words";
 
 const SCOPES: readonly ProposalScope[] = Object.values(PROPOSAL_SCOPES);
 
@@ -48,6 +49,7 @@ const AddProposal = ({ parts, change }: Readonly<{ /** What the plan has to be a
   const { t } = useTranslation(NAMESPACES.plans);
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
+  useHeldWords(title.trim() !== "" || text.trim() !== "");
   const [scope, setScope] = useState<ProposalScope>(PROPOSAL_SCOPES.idea);
   const [picked, setPicked] = useState<string | null>(null);
   const call = usePendingCall("board.add");
@@ -113,6 +115,7 @@ const CombineForm = ({ picked, change, onDone }: Readonly<{ picked: readonly Pro
   const { t } = useTranslation(NAMESPACES.plans);
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
+  useHeldWords(title.trim() !== "" || text.trim() !== "");
   const call = usePendingCall("board.combine");
   const isMixed = new Set(picked.map((proposal) => proposal.scope)).size > 1;
   const ready = !isMixed && title.trim() !== "" && text.trim() !== "";

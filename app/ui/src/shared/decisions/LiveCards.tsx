@@ -14,6 +14,7 @@ import { ANSWER_COLOURS, decisionKey, STATE_COLOURS } from "./answer";
 import { Blocks } from "../markdown/Blocks";
 import { InlineText } from "../markdown/InlineText";
 import { parseBlocks, parseInline, plainText } from "../markdown/parse";
+import { FormsGoWith, GONE_WITH } from "../ui/held-words";
 import { useUnsaved } from "../ui/use-unsaved";
 import { useWho } from "../who";
 import type { CardAnswer } from "./ask-owner";
@@ -209,9 +210,11 @@ export const LiveCards = () => {
             {t("live.notify")}
           </Button>
         )}
-        {cards.map((decision) => (
-          <Card key={decisionKey(decision)} decision={decision} now={now} onDismiss={() => { setDismissed((before) => new Set([...before, decisionKey(decision)])); }} />
-        ))}
+        <FormsGoWith value={GONE_WITH.tab}>
+          {cards.map((decision) => (
+            <Card key={decisionKey(decision)} decision={decision} now={now} onDismiss={() => { setDismissed((before) => new Set([...before, decisionKey(decision)])); }} />
+          ))}
+        </FormsGoWith>
       </Stack>
     </Affix>
   );

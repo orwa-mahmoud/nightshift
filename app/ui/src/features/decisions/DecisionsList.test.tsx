@@ -7,6 +7,7 @@ import { ActionCatalog } from "@shared/catalog/catalog";
 import { clickCall } from "@shared/catalog/context";
 import { tableActionKey } from "@shared/table/CatalogTable";
 import { PageMenu, PageMenuProvider, usePageMenuRegistry } from "@shared/ui/PageActions";
+import { useQueryClient } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -105,6 +106,12 @@ const open = (path: string, element: React.ReactNode, catalog?: ActionCatalog) =
   const router = createMemoryRouter([{ path: "/decisions", element: <><DecisionActions beside={() => undefined} />{element}</> }], { initialEntries: [path] });
   renderWithProviders(<RouterProvider router={router} />, catalog === undefined ? {} : { catalog });
   return router;
+};
+
+/** Reads every list again, as a change of the project's records does. */
+const Reread = () => {
+  const client = useQueryClient();
+  return <button type="button" onClick={() => { void client.invalidateQueries(); }}>Read again</button>;
 };
 
 /** A page under the frame's menu of actions. */
@@ -513,6 +520,19 @@ describe("the decisions list", () => {
     await waitFor(() => { expect(new URLSearchParams(router.state.location.search).get("shift")).toBe("tidy-logs"); });
   });
 
+  it("tells an agent a decision as it stands once it was answered while the list was open", async () => {
+    let listed = DECISION;
+    stubFetch((request) => serve([listed])(request));
+    const catalog = new ActionCatalog();
+    open("/decisions?state=all", <><Reread /><DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} /></>, catalog);
+    await screen.findByText(DECISION.title);
+    listed = { ...DECISION, status: "approved", state: DECISION_STATES.approved, answer: "keep it" };
+    await userEvent.click(screen.getByRole("button", { name: "Read again" }));
+    await waitFor(() => { expect(screen.getByTestId("decision-card")).toHaveTextContent("keep it"); });
+    const receipt = await act(() => catalog.execute(clickCall("decision.open", { decisionId: DECISION.id })));
+    expect(receipt).toMatchObject({ status: RECEIPT_STATUSES.executed, result: { state: DECISION_STATES.approved, answer: "keep it" } });
+  });
+
   it("says that the filters leave nothing, and clears them with one press", async () => {
     open("/decisions?q=nothing-like-it", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     expect(await screen.findByText("No decision matches what you chose.")).toBeInTheDocument();
@@ -635,6 +655,14 @@ describe("the decisions page", () => {
     open("/decisions?group=project", <DecisionsPage />);
     await waitFor(() => {
       expect(screen.getAllByTestId("decision-group").map((group) => within(group).getAllByTestId("decision-card").map((card) => within(card).queryAllByRole("button")[0]?.textContent))).toEqual([[DECISION.title], [KEEL.title]]);
+    });
+  });
+
+  it("keeps shifts of the same name in two projects apart, each named with its project", async () => {
+    stubFetch(({ url }) => (url === "/api/projects" ? Response.json(PROJECTS) : answered(url.includes("/p1/") ? [DECISION] : [{ ...KEEL, shift: DECISION.shift }], url)));
+    open("/decisions?group=shift", <DecisionsPage />);
+    await waitFor(() => {
+      expect(screen.getAllByTestId("decision-group").map((group) => [group.getAttribute("data-group"), within(group).getAllByTestId("decision-card").length])).toEqual([[`${DECISION.shift} · harbor`, 1], [`${DECISION.shift} · keel`, 1]]);
     });
   });
 

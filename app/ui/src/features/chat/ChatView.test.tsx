@@ -142,6 +142,19 @@ describe("a conversation", () => {
     expect(screen.queryByRole("textbox", { name: "Write a message" })).toBeNull();
   });
 
+  it("says when the conversation on screen was deleted elsewhere, and keeps what was said and typed", async () => {
+    start();
+    const box = await screen.findByLabelText("Write a message");
+    await userEvent.type(box, "first{Enter}");
+    shown = null;
+    await userEvent.type(box, "second{Enter}and a third");
+    expect(await screen.findByTestId("chat-blocked")).toHaveTextContent(/is not in the app any more/);
+    expect(screen.getByText("Two shifts ended.")).toBeInTheDocument();
+    expect(box).toHaveValue("and a third");
+    await userEvent.type(box, "{Enter}");
+    expect(calls.filter(({ url }) => url.endsWith("/messages"))).toHaveLength(2);
+  });
+
   it("sends a message once however often Enter is pressed, and keeps what is typed meanwhile", async () => {
     let arrive: (answer: Response) => void = () => undefined;
     sendAnswer = new Promise((resolve) => { arrive = resolve; });

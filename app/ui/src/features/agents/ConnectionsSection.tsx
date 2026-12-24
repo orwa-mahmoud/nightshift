@@ -2,10 +2,11 @@ import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import type { AgentConnection, AgentInfo, AgentModel } from "@contracts/agents";
 import { CONNECTION_IDS, CONNECTION_KINDS, ORIGINS } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Group, Paper, PasswordInput, Select, Stack, Text, TextInput, UnstyledButton } from "@mantine/core";
+import { Badge, Button, Group, Paper, PasswordInput, Select, Stack, Text, UnstyledButton } from "@mantine/core";
 import { familiesOf, type ModelFamily } from "@shared/agents/model-families";
 import { isSetUp, modelLabel, useConnectionName } from "@shared/agents/use-agents";
 import { useFormat } from "@shared/format";
+import { FindField, isFound } from "@shared/ui/FindField";
 import { OpenArrow } from "@shared/ui/reading-arrows";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -144,7 +145,7 @@ const FamilyRow = ({ agent, connection, family }: Readonly<{ agent: AgentInfo; c
   );
 };
 
-/** A list longer than this opens on asking, and can be searched. */
+/** A list longer than this opens on asking. */
 const SHOWN_WHOLE = 8;
 
 /** The models of one connection: all of a short list, or how many there are and the list on asking. */
@@ -161,8 +162,8 @@ const ModelList = ({ agent, connection }: Readonly<{ agent: AgentInfo; connectio
     );
   }
   const long = families.length > SHOWN_WHOLE;
-  const wanted = search.trim().toLocaleLowerCase();
-  const found = families.filter((family) => [family.label, ...family.members.flatMap((model) => [modelLabel(model), model.id])].join(" ").toLocaleLowerCase().includes(wanted));
+  const listed = open || !long;
+  const found = families.filter((family) => isFound(search, [family.label, ...family.members.flatMap((model) => [modelLabel(model), model.id])]));
   const count = t("models.count", { count: families.length });
   return (
     <>
@@ -180,8 +181,8 @@ const ModelList = ({ agent, connection }: Readonly<{ agent: AgentInfo; connectio
           {count}
         </Text>
       )}
-      {long && open && <TextInput size="xs" aria-label={t("models.search")} placeholder={t("models.search")} value={search} onChange={(event) => { setSearch(event.currentTarget.value); }} />}
-      {(open || !long) &&
+      {listed && <FindField label={t("models.search")} count={families.length} value={search} onChange={setSearch} />}
+      {listed &&
         found.map((family) =>
           family.members.length === 1 && family.members[0] !== undefined ? (
             <ModelRow key={family.id} agent={agent} connection={connection} model={family.members[0]} />
@@ -189,7 +190,7 @@ const ModelList = ({ agent, connection }: Readonly<{ agent: AgentInfo; connectio
             <FamilyRow key={family.id} agent={agent} connection={connection} family={family} />
           ),
         )}
-      {long && open && found.length === 0 && (
+      {listed && found.length === 0 && (
         <Text size="sm" c="dimmed">
           {t("models.notFound")}
         </Text>

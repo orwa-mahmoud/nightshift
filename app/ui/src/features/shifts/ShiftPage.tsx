@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useNow } from "@shared/hooks/use-now";
 import { useViewParam } from "@shared/hooks/use-view-param";
+import { FormsGoWith, GONE_WITH } from "@shared/ui/held-words";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { projectShiftPath, SETTING_PARAM, SHIFT_SECTION_PARAM } from "@shared/project-tabs";
 import { SHIFTS_PAGE_PATHS } from "./paths";
@@ -281,33 +282,37 @@ export const ShiftPage = () => {
                 </Section>
               )}
             </Stack>
-            <aside className={layout.aside}>
-              <BroughtBack shift={data} />
-              <Deadline shift={data} />
-              {/* What a person can say to a running shift stands before what it has done so far; once it is over, what it did comes first. */}
-              {!over && <ShiftActions shift={data} projectId={projectId} work={work} />}
-              {/* Nothing to review, no review; one whose list was opened stays, so the focus can return to it once its last card is gone. */}
-              {(data.review.findings.length > 0 || data.review.first.length > 0 || listedHere !== null) && <ShiftReviewCard projectId={projectId} shift={data} onOpenReceipt={setReceiptId} onList={(kind) => { setListed({ shiftId, kind }); }} />}
-              {over && <ShiftActions shift={data} projectId={projectId} work={work} />}
-              <CarriedWork projectId={projectId} carried={data.carried} />
-              <ArchiveShift projectId={projectId} shift={data} work={work} />
-              <PauseHistory history={data.history} />
-            </aside>
+            <FormsGoWith value={GONE_WITH.page}>
+              <aside className={layout.aside}>
+                <BroughtBack shift={data} />
+                <Deadline shift={data} />
+                {/* What a person can say to a running shift stands before what it has done so far; once it is over, what it did comes first. */}
+                {!over && <ShiftActions shift={data} projectId={projectId} work={work} />}
+                {/* Nothing to review, no review; one whose list was opened stays, so the focus can return to it once its last card is gone. */}
+                {(data.review.findings.length > 0 || data.review.first.length > 0 || listedHere !== null) && <ShiftReviewCard projectId={projectId} shift={data} onOpenReceipt={setReceiptId} onList={(kind) => { setListed({ shiftId, kind }); }} />}
+                {over && <ShiftActions shift={data} projectId={projectId} work={work} />}
+                <CarriedWork projectId={projectId} carried={data.carried} />
+                <ArchiveShift projectId={projectId} shift={data} work={work} />
+                <PauseHistory history={data.history} />
+              </aside>
+            </FormsGoWith>
           </div>
-          <FindingsDialog
-            shift={data}
-            kind={listedHere?.kind ?? null}
-            onClose={() => { setListed({ shiftId, kind: null }); }}
-            projectId={projectId}
-            decisions={decisions}
-            onOpenReceipt={setReceiptId}
-            onOpenDecision={openDecision}
-            onFullDecision={openDecisionFull}
-            listHeading={listHeading}
-          />
-          <ReceiptReader projectId={projectId} shift={data} receiptId={here.receiptId} onOpen={setReceiptId} />
-          <LogReader projectId={projectId} shift={data} open={here.log} onOpen={setLog} />
-          <DecisionReader decisions={decisions.decisions.filter(({ id }) => !decisions.moved.has(id))} {...openedDecision} onOpen={onOpenDecision} focusInstead={() => listHeading.current} />
+          <FormsGoWith value={GONE_WITH.page}>
+            <FindingsDialog
+              shift={data}
+              kind={listedHere?.kind ?? null}
+              onClose={() => { setListed({ shiftId, kind: null }); }}
+              projectId={projectId}
+              decisions={decisions}
+              onOpenReceipt={setReceiptId}
+              onOpenDecision={openDecision}
+              onFullDecision={openDecisionFull}
+              listHeading={listHeading}
+            />
+            <ReceiptReader projectId={projectId} shift={data} receiptId={here.receiptId} onOpen={setReceiptId} />
+            <LogReader projectId={projectId} shift={data} open={here.log} onOpen={setLog} />
+            <DecisionReader decisions={decisions.decisions.filter(({ id }) => !decisions.moved.has(id))} {...openedDecision} onOpen={onOpenDecision} focusInstead={() => listHeading.current} />
+          </FormsGoWith>
         </Stack>
       )}
     </QueryState>
