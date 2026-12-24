@@ -60,7 +60,7 @@ import { renderWithProviders } from "../../test/render";
 import { emptyShift } from "../../test/shift";
 import { Tour } from "./frame/Tour";
 import { usePersonActions } from "./person-actions";
-import { RepresentativeActions } from "./RepresentativeActions";
+import { RepresentativeActions } from "./representative/RepresentativeActions";
 
 const NIGHT = emptyShift("night");
 const SESSION: ChatSessionSummary = {
@@ -88,7 +88,9 @@ const Offers = ({ useChanges }: Readonly<{ useChanges: () => void }>) => {
 
 /** Every file that offers a change to an agent, by its path, with the part of the app that puts it there. */
 const PARTS: Readonly<Record<string, ReactNode>> = {
-  "app/RepresentativeActions.tsx": <RepresentativeActions />,
+  "app/representative/use-conversations.ts": <RepresentativeActions />,
+  "app/representative/use-councils.ts": <RepresentativeActions />,
+  "app/representative/use-shift-work.ts": <RepresentativeActions />,
   "app/frame/Tour.tsx": <Tour />,
   "app/person-actions.ts": <Offers useChanges={usePersonActions} />,
   "features/agents/AgentActions.tsx": <AgentActions />,
