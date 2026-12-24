@@ -16,7 +16,7 @@ use serde_json::{json, Map, Value};
 
 use crate::competition::{self, agents};
 use crate::site::Site;
-use crate::{checkouts, decisions, events, git, named_files};
+use crate::{checkouts, decisions, events, git, named_files, record_files};
 
 /// What the stream a competition's steps are written to opens with.
 pub const STREAM: &str = "competition";
@@ -432,7 +432,10 @@ fn asked(site: &Site, item: &str) -> Vec<(std::path::PathBuf, String)> {
         .path("parked")
         .map_or_default(|dir| named_files::files(&dir))
         .into_iter()
-        .filter_map(|f| Some((f.clone(), std::fs::read_to_string(f).ok()?)))
+        .map(|f| {
+            let text = record_files::shown(&f);
+            (f, text)
+        })
         .filter(|(_, text)| decision::title(text) == title)
         .collect();
     all.sort_by_key(|(_, text)| record::get(text, "created"));
