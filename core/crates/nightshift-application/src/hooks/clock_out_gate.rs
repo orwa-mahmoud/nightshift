@@ -116,7 +116,7 @@ impl Gate<'_> {
             return None;
         }
         let snag = self.path("snag-log").filter(|p| is_plain_file(p))?;
-        let text = fs::read_to_string(&snag).ok()?;
+        let text = nightshift_infra::record_files::shown(&snag);
         let lines: Vec<(usize, String)> = nightshift_domain::inbox::read(&text)
             .open(REVIEW_DISPOSITIONS)
             .into_iter()
