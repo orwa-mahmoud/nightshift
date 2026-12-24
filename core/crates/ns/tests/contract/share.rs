@@ -494,6 +494,7 @@ fn promote_from_the_room(c: &Clones, room_dir: &Path) {
 fn a_shared_record_in_another_encoding_stops_nothing() {
     let s = Scratch::new("encoding");
     let (project, home) = (s.0.join("project"), s.0.join("home"));
+    fs::create_dir_all(&home).expect("a home");
     records(&project);
     git(&project, &["init", "-q"]);
     // As Windows PowerShell writes what a command printed.
