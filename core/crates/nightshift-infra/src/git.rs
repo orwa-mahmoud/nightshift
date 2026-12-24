@@ -343,12 +343,24 @@ pub fn committer_email(dir: &Path) -> Option<String> {
     rest.split_once('>').map(|(email, _)| email.to_owned())
 }
 
-/// The arguments of a `git diff` whose patch is read: Git's own plain text with `a/` and `b/` before
-/// the paths, whatever diff tool, colours or prefixes the person set for themselves.
-pub const PLAIN_DIFF: [&str; 5] = [
+/// What Git is told first when its answer is read, whatever the person set for themselves: no
+/// colours, no signature checks among the commits, and file names in their own letters.
+pub const PLAIN: [&str; 8] = [
+    "-c",
+    "color.ui=false",
+    "-c",
+    "color.diff=false",
+    "-c",
+    "log.showSignature=false",
+    "-c",
+    "core.quotePath=false",
+];
+
+/// The arguments of a `git diff` whose patch is read, after [`PLAIN`]: Git's own text with `a/` and
+/// `b/` before the paths, whatever diff tool or prefixes the person set.
+pub const PLAIN_DIFF: [&str; 4] = [
     "diff",
     "--no-ext-diff",
-    "--no-color",
     "--src-prefix=a/",
     "--dst-prefix=b/",
 ];
@@ -364,7 +376,7 @@ const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
 /// Git's own words.
 pub fn read(dir: &Path, args: &[&str], limit: usize) -> Result<(String, bool), String> {
     let mut cmd = Command::new("git");
-    cmd.arg("-C").arg(dir).args(args);
+    cmd.arg("-C").arg(dir).args(PLAIN).args(args);
     let shown = format!("git {}", args.join(" "));
     let done = crate::process::run_bounded(cmd, READ_TIMEOUT, limit)
         .map_err(|e| format!("{shown} could not start in {}: {e}", dir.display()))?;
@@ -405,6 +417,7 @@ pub fn exchange(
     let mut child = Command::new("git")
         .arg("-C")
         .arg(dir)
+        .args(PLAIN)
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

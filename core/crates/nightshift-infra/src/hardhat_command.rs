@@ -12,7 +12,7 @@ use nightshift_domain::hardhat_text as text;
 use regex::Regex;
 
 use crate::elevation;
-use crate::git::PLAIN_DIFF;
+use crate::git::{PLAIN, PLAIN_DIFF};
 use crate::site::Site;
 
 fn re(pattern: &str) -> Regex {
@@ -304,6 +304,7 @@ impl Prospect {
         let out = Command::new("git")
             .arg("-C")
             .arg(&self.repo)
+            .args(PLAIN)
             .args(args)
             .env("GIT_INDEX_FILE", self.dir.join("index"))
             .stdin(Stdio::null())

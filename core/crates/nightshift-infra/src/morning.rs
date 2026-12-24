@@ -303,6 +303,7 @@ fn ending(site: &Site, punch: Option<&str>) -> &'static str {
 
 fn git(dir: &Path, args: &[&str]) -> Option<String> {
     let out = Command::new("git")
+        .args(crate::git::PLAIN)
         .args(args)
         .current_dir(dir)
         .stdin(Stdio::null())

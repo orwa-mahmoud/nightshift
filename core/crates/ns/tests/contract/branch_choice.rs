@@ -215,8 +215,8 @@ fn the_app_shows_the_changes_whatever_a_persons_git_does_to_its_diffs() {
     let (said, code) = start(&p, &[]);
     assert_eq!(code, 0, "{said}");
     let own = worktree(&p).0;
-    std::fs::write(own.join("export.csv"), "one\n").expect("a file");
-    git(&own, &["add", "export.csv"]);
+    std::fs::write(own.join("تصدير.csv"), "one\n").expect("a file");
+    git(&own, &["add", "-A"]);
     git(&own, &["commit", "-qm", "export"]);
     for (setting, value) in [
         ("diff.external", "echo another tool"),
@@ -228,7 +228,7 @@ fn the_app_shows_the_changes_whatever_a_persons_git_does_to_its_diffs() {
     let at = format!("{}/night-work/diff", app.shifts());
     let (_, said) = app.call("GET", &at, &Value::Null);
     let patch = said["diff"]["patch"].as_str().expect("a patch");
-    assert!(patch.contains("\n+++ b/export.csv\n"), "{patch}");
+    assert!(patch.contains("\n+++ b/تصدير.csv\n"), "{patch}");
     assert!(patch.ends_with("\n+one\n"), "{patch}");
 }
 

@@ -1354,7 +1354,7 @@ fn diff_of(project: &Path, at: &records::ShiftBranch, repository: &str) -> Resul
         Ok(Diff {
             branch: at.branch.clone(),
             base: base.clone(),
-            stat: git(&["diff", "--no-color", "--stat", &range])?,
+            stat: git(&["diff", "--stat", &range])?,
             patch,
         })
     };
