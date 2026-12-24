@@ -57,12 +57,17 @@ impl Place {
     }
 
     fn verb(&self, verb: &str, args: &[&str]) -> (i32, String) {
+        self.verb_in(&self.0.join("project"), verb, args)
+    }
+
+    /// `verb` with `--project` naming `folder`.
+    fn verb_in(&self, folder: &Path, verb: &str, args: &[&str]) -> (i32, String) {
         let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
         let out = Command::new(env!("CARGO_BIN_EXE_ns"))
             .arg(verb)
             .args(args)
             .arg("--project")
-            .arg(self.0.join("project"))
+            .arg(folder)
             .env("NIGHTSHIFT_PLUGIN_ROOT", plugin)
             .env_remove("NIGHTSHIFT_SHIFT")
             .output()
@@ -308,5 +313,24 @@ fn leaving_the_plan_room_gives_no_plan_a_folder_another_has_just_left() {
     assert_eq!(
         place.read("inbox/sketch.md"),
         "[c](../plans/rust) [c++](../plans/c-2) [a](../plans/b-2) [b](../plans/a-2) [p](../plans/другой-план/punch-list.md)\n"
+    );
+}
+
+#[test]
+fn a_plan_has_its_settings_from_a_folder_linked_to_the_project() {
+    let place = Place::new("linked");
+    let project = place.0.join("project");
+    let linked = place.0.join("code");
+    std::fs::create_dir_all(&linked).unwrap();
+    std::fs::write(
+        linked.join(".nightshift-link"),
+        format!("{}\n", project.display()),
+    )
+    .unwrap();
+    let from_the_project = place.verb("plan-settings", &["--plan", "Later"]);
+    assert_eq!(from_the_project.0, 0, "{}", from_the_project.1);
+    assert_eq!(
+        place.verb_in(&linked, "plan-settings", &["--plan", "Later"]),
+        from_the_project
     );
 }
