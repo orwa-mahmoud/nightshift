@@ -42,6 +42,22 @@ describe("a record's Markdown as blocks", () => {
     expect(image).toEqual({ kind: "image", alt: "Before", src: "./my notes/before.png" });
   });
 
+  it("reads a target whose folder is named in parentheses", () => {
+    const [paragraph, image] = parseBlocks("See [the page](app/(auth)/page.tsx), then [the site](https://example.com).\n\n![Before](./(auth)/before.png)\n");
+    expect(paragraph?.kind === "paragraph" ? paragraph.inline.flatMap((run) => (run.kind === "link" ? [run.href] : [])) : null).toEqual(["app/(auth)/page.tsx", "https://example.com"]);
+    expect(image).toEqual({ kind: "image", alt: "Before", src: "./(auth)/before.png" });
+  });
+
+  it("opens a fence whatever its line says of the code, so the text after it stays text", () => {
+    const blocks = parseBlocks("```c#\nvar a = 1;\n```\n\nBetween.\n\n```ts title=\"a.ts\"\nconst a = 1;\n```\n\nAfter.\n");
+    expect(blocks.map((block) => (block.kind === "code" ? `${block.language}: ${block.text}` : block.kind))).toEqual(["c#: var a = 1;", "paragraph", "ts: const a = 1;", "paragraph"]);
+  });
+
+  it("goes on counting where a numbered list goes on after something else", () => {
+    const lists = parseBlocks("1. Open it.\n\n```sh\nopen\n```\n\n2. Look.\n3. Close it.\n").flatMap((block) => (block.kind === "list" ? [block.start] : []));
+    expect(lists).toEqual([1, 2]);
+  });
+
   it("takes a record apart into its title, its lead and its sections in order", () => {
     const parts = recordParts("# 2. Keep the heading.\n\nThe heading stays.\n\n## Evidence\n\nA file.\n\n### Detail\n\nMore.\n\n## Owner's notes\n\n- one\n");
     expect(parts.title).toBe("2. Keep the heading.");
