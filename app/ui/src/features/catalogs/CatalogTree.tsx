@@ -11,7 +11,7 @@ import { OpenArrow } from "@shared/ui/reading-arrows";
 import { IconArrowDown, IconArrowUp, IconClipboardPlus, IconDots, IconFolder } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import classes from "./catalogs.module.css";
-import type { Ask } from "./ChangeDialog";
+import type { Ask } from "./change";
 import { withoutEnding } from "./EntryView";
 import { kindColour, kindIcon, ownColour, typicalHours } from "./kinds";
 import type { FolderNode } from "./tree";
