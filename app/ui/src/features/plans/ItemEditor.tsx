@@ -83,7 +83,7 @@ export const ItemEditor = ({ projectId, planKey, item, fields: template, focus =
             onMine={() => { setFrom({ revision: item.revision, fields: now }); }}
           />
         )}
-        <TextInput label={t("edit.title")} value={fields.title} onChange={(event) => { set("title", event.currentTarget.value); }} required dir="auto" autoFocus={focus === "title"} />
+        <TextInput label={t("edit.title")} value={fields.title} onChange={(event) => { set("title", event.currentTarget.value); }} readOnly={saving.pending} required dir="auto" autoFocus={focus === "title"} />
         {parts.map((part) => (
           <Textarea
             key={part}
@@ -91,6 +91,7 @@ export const ItemEditor = ({ projectId, planKey, item, fields: template, focus =
             description={t(`edit.hints.${part}`)}
             value={fields[part]}
             onChange={(event) => { set(part, event.currentTarget.value); }}
+            readOnly={saving.pending}
             autosize
             minRows={ROWS[part]}
             maxRows={14}

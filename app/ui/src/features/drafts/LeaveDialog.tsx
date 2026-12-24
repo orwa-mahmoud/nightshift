@@ -29,7 +29,7 @@ export const LeaveDialog = ({ title, about, confirm, drafts, leaving, onConfirm,
           {drafts.map((draft) => <Text key={draft.id} size="sm" fw={600} dir="auto">{draft.title}</Text>)}
         </Stack>
         <Text size="sm">{about}</Text>
-        <Textarea label={t("leave.reason")} value={reason} onChange={(event) => { setReason(event.currentTarget.value); }} dir="auto" autosize minRows={1} data-autofocus />
+        <Textarea label={t("leave.reason")} value={reason} onChange={(event) => { setReason(event.currentTarget.value); }} readOnly={leaving.pending} dir="auto" autosize minRows={1} data-autofocus />
         {leaving.problem !== null && (
           <Alert color="red" variant="light" role="alert">
             {leaving.problem}

@@ -68,7 +68,7 @@ export const TextEditor = ({ projectId, planKey, heading, part, commands, taken 
     >
       <Stack gap="sm" data-testid="plan-text-editor">
         {changedSince && <ChangedSince now={now} onTheirs={() => { startFromNow(); setText(now); }} onMine={startFromNow} />}
-        {isNew && <TextInput label={t("edit.heading")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} error={called === undefined ? undefined : t("edit.headingTaken", { heading: called })} required autoFocus dir="auto" />}
+        {isNew && <TextInput label={t("edit.heading")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} readOnly={saving.pending} error={called === undefined ? undefined : t("edit.headingTaken", { heading: called })} required autoFocus dir="auto" />}
         <Textarea
           label={gates ? t("edit.commands") : t("edit.text")}
           description={about()}
@@ -76,6 +76,7 @@ export const TextEditor = ({ projectId, planKey, heading, part, commands, taken 
           required={isNew}
           value={text}
           onChange={(event) => { setText(event.currentTarget.value); }}
+          readOnly={saving.pending}
           autosize
           minRows={3}
           maxRows={18}

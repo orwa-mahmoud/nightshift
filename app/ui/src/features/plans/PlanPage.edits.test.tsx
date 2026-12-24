@@ -9,7 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentOf, overviewOf } from "../../../test/agents";
-import { stubFetch } from "../../../test/fetch-stub";
+import { holdRequests, stubFetch } from "../../../test/fetch-stub";
 import { NOTHING_LACKS, NO_PARTS, NO_ROLES, NO_WORK, planAgent } from "../../../test/plans";
 import { renderWithProviders } from "../../../test/render";
 import { ruleSetting, settingsAnswer } from "../../../test/rule-settings";
@@ -215,6 +215,28 @@ describe("writing a plan on its page", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Close without saving" }));
     await waitFor(() => { expect(screen.queryByTestId("plan-item-editor")).toBeNull(); });
     expect(edits).toEqual([]);
+  });
+
+  it("takes no words into an item or a section while it is being saved, so none are dropped when it is", async () => {
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Add an item" }));
+    await userEvent.type(await field("Title"), "Sweep the pier");
+    const release = holdRequests("POST");
+    await userEvent.click(within(screen.getByTestId("plan-item-editor")).getByRole("button", { name: "Add an item" }));
+    await userEvent.type(await field("Title"), " twice");
+    expect(await field("Title")).toHaveValue("Sweep the pier");
+    release();
+    await waitFor(() => { expect(screen.queryByTestId("plan-item-editor")).toBeNull(); });
+    await userEvent.click(await screen.findByRole("radio", { name: "Contract" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add a section" }));
+    await userEvent.type(await field("Heading"), "Weather");
+    await userEvent.type(await field("Text"), "Stop in a storm.");
+    const releaseSection = holdRequests("POST");
+    await userEvent.click(within(screen.getByTestId("plan-text-editor")).getByRole("button", { name: "Save" }));
+    await userEvent.type(await field("Text"), " Or in fog.");
+    expect(await field("Text")).toHaveValue("Stop in a storm.");
+    releaseSection();
+    await waitFor(() => { expect(screen.queryByTestId("plan-text-editor")).toBeNull(); });
   });
 
   it("keeps the first item being typed when another one is added to the empty plan meanwhile", async () => {

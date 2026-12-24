@@ -181,6 +181,7 @@ export const AnswerForm = ({ decision, onAnswered, change = false, form }: Reado
           label={t(wordsLabel(answer))}
           value={note}
           onChange={(event) => { set({ note: event.currentTarget.value }); }}
+          readOnly={pending}
           required={answer === "answer"}
           error={tried && missing === "note" && t("answer.wordsNeeded")}
           autosize

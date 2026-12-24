@@ -69,7 +69,7 @@ export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = 
     if (isWritten) setLeaving(true);
     else onClose();
   };
-  const part = { values, problems, onChange: change };
+  const part = { values, problems, saving: busy !== null, onChange: change };
 
   return (
     <>
@@ -77,7 +77,7 @@ export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = 
         <form ref={form} noValidate onSubmit={(event) => { event.preventDefault(); save(); }}>
           <Stack gap="md">
             <NameFields {...part} schedule={schedule} />
-            <WhenFields {...part} />
+            <WhenFields values={values} problems={problems} onChange={change} />
             <WhatFields {...part} />
             <MoreFields {...part} offer={offer} opened={more} onToggle={() => { setMore((value) => !value); }} />
             {error !== null && <StateView state={{ kind: "failed", message: error }} />}

@@ -56,7 +56,7 @@ export const CloseDialog = ({ projectId, findings, open, onClose, onDone }: Read
               ))}
             </Stack>
           </Radio.Group>
-          <TextInput label={as === "fixed" ? t("close.commit") : t("close.why")} description={hint()} required={as !== "ignored"} error={tried && missing && (as === "fixed" ? t("close.commitNeeded") : t("close.whyNeeded"))} value={note} onChange={(event) => { setNote(event.currentTarget.value); }} data-autofocus />
+          <TextInput label={as === "fixed" ? t("close.commit") : t("close.why")} description={hint()} required={as !== "ignored"} error={tried && missing && (as === "fixed" ? t("close.commitNeeded") : t("close.whyNeeded"))} value={note} onChange={(event) => { setNote(event.currentTarget.value); }} readOnly={closing.pending} data-autofocus />
           {closing.problem !== null && (
             <Alert color="red" variant="light" role="alert">
               {closing.problem}

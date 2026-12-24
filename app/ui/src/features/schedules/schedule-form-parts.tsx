@@ -17,6 +17,8 @@ import { ZoneField } from "./ZoneField";
 interface PartProps {
   readonly values: ScheduleValues;
   readonly problems: ScheduleProblems;
+  /** The form is on its way, so its texts take no more words. */
+  readonly saving: boolean;
   readonly onChange: ChangeValues;
 }
 
@@ -30,7 +32,7 @@ const useProblemWords = () => {
 const folderName = (path: string): string => path.split(/[\\/]/).findLast((part) => part !== "") ?? path;
 
 /** The schedule's name, where it belongs, which a saved one keeps, and how often it repeats. */
-export const NameFields = ({ schedule, values, problems, onChange }: PartProps & Readonly<{ schedule: ScheduleSummary | null }>) => {
+export const NameFields = ({ schedule, values, problems, saving, onChange }: PartProps & Readonly<{ schedule: ScheduleSummary | null }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   const { t: tCommon } = useTranslation();
   const said = useProblemWords();
@@ -44,7 +46,7 @@ export const NameFields = ({ schedule, values, problems, onChange }: PartProps &
   };
   return (
     <>
-      <TextInput label={t("form.name")} value={values.name} onChange={(event) => { onChange({ name: event.currentTarget.value }); }} error={said(problems.name)} required dir="auto" data-autofocus />
+      <TextInput label={t("form.name")} value={values.name} onChange={(event) => { onChange({ name: event.currentTarget.value }); }} readOnly={saving} error={said(problems.name)} required dir="auto" data-autofocus />
       <Select
         label={t("form.where")}
         data={withSaved([{ value: PERSON, label: t("person") }, ...projectChoices(readyProjects(projects.data), projectNames)], [values.where], savedProject)}
@@ -67,7 +69,7 @@ export const NameFields = ({ schedule, values, problems, onChange }: PartProps &
 };
 
 /** What the schedule does each time: a prompt, a plan, or Cleaner on a project. */
-export const WhatFields = ({ values, problems, onChange }: PartProps) => {
+export const WhatFields = ({ values, problems, saving, onChange }: PartProps) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   const said = useProblemWords();
   const { cadence, cleanMode } = values;
@@ -105,6 +107,7 @@ export const WhatFields = ({ values, problems, onChange }: PartProps) => {
           placeholder={t(cadence === "once" ? "form.promptPlaceholderOnce" : "form.promptPlaceholder")}
           value={values.prompt}
           onChange={(event) => { onChange({ prompt: event.currentTarget.value }); }}
+          readOnly={saving}
           error={said(problems.prompt)}
           withAsterisk
           dir="auto"
@@ -134,7 +137,7 @@ const AccessField = ({ access, onChange }: Readonly<Pick<ScheduleValues, "access
 };
 
 /** What a schedule can do without: its agent, and how its runs behave. It opens on the person's press, or `opened`. */
-export const MoreFields = ({ values, problems, onChange, offer, opened, onToggle }: PartProps & Readonly<{ offer: SeatOffer; opened: boolean; onToggle: () => void }>) => {
+export const MoreFields = ({ values, problems, saving, onChange, offer, opened, onToggle }: PartProps & Readonly<{ offer: SeatOffer; opened: boolean; onToggle: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   const said = useProblemWords();
   const does = doesOf(values);
@@ -151,7 +154,7 @@ export const MoreFields = ({ values, problems, onChange, offer, opened, onToggle
           {prompting && (
             <>
               <SkillField skill={values.skill} onChange={(skill) => { onChange({ skill }); }} />
-              <Textarea label={t("form.context")} description={t("form.contextHint")} value={values.context} onChange={(event) => { onChange({ context: event.currentTarget.value }); }} error={said(problems.context)} dir="auto" autosize minRows={2} />
+              <Textarea label={t("form.context")} description={t("form.contextHint")} value={values.context} onChange={(event) => { onChange({ context: event.currentTarget.value }); }} readOnly={saving} error={said(problems.context)} dir="auto" autosize minRows={2} />
             </>
           )}
           {isTimed(values.cadence) && <ZoneField zone={values.timezone} onChange={(timezone) => { onChange({ timezone }); }} />}
