@@ -12,6 +12,7 @@ import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { CLEAN_MODES, MISSED, OVERLAPS } from "@shared/schedules/choices";
 import { withSaved } from "@shared/ui/choices";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
+import { useHeldWords } from "@shared/ui/held-words";
 import { StateView } from "@shared/ui/StateView";
 import { scheduleKeyOf } from "./api";
 import { isTimed, NAME_MAX, problemsOf, type ScheduleDraft, type ScheduleProblems, WHOLE_MAX } from "./problems";
@@ -156,10 +157,12 @@ export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = 
     else call("schedule.change", { ...changed, schedule: scheduleKeyOf(schedule) }, onClose);
   };
 
-  /** Closes the form; what was written for the agent is dropped only on the person's word. */
+  /** Whether something was written for the agent, which is dropped only on the person's word. */
+  const isWritten = prompt !== (set?.prompt ?? "") || context !== (set?.context ?? "");
+  useHeldWords(opened && isWritten);
   const close = () => {
-    if (prompt === (set?.prompt ?? "") && context === (set?.context ?? "")) onClose();
-    else setLeaving(true);
+    if (isWritten) setLeaving(true);
+    else onClose();
   };
   /** What to do about a field that is wrong, in words. */
   const said = (problem: "name" | "nameLong" | "prompt" | "heading" | "limit" | undefined): string | undefined => (problem === undefined ? undefined : t(`form.problems.${problem}`, { max: NAME_MAX }));

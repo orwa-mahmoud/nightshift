@@ -67,7 +67,7 @@ const Standing = ({ decision, now }: Readonly<{ decision: ProjectDecision; now: 
 const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision; now: number; onDismiss: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const failureText = useFailureText();
-  const unsaved = useUnsaved(onDismiss);
+  const unsaved = useUnsaved(onDismiss, { overPages: true });
   const queryClient = useQueryClient();
   const who = useWho();
   const [words, setWords] = useState("");

@@ -14,7 +14,8 @@ interface DialogProps {
   readonly ready?: boolean;
   /** How wide it is, for a body that asks for more than a yes. */
   readonly size?: ModalProps["size"] | undefined;
-  readonly onClose: () => void;
+  /** Closes the question; told when it was answered with a yes. */
+  readonly onClose: (isYes?: true) => void;
   readonly onConfirm: () => void;
 }
 
@@ -22,13 +23,13 @@ interface DialogProps {
 export const ConfirmDialog = ({ opened, title, body, action, ready = true, size, onClose, onConfirm }: Readonly<DialogProps>) => {
   const { t } = useTranslation();
   return (
-    <Dialog opened={opened} onClose={onClose} title={title} {...(size === undefined ? {} : { size })}>
+    <Dialog opened={opened} onClose={() => { onClose(); }} title={title} {...(size === undefined ? {} : { size })}>
       <Stack gap="md" onClick={(event) => { event.stopPropagation(); }}>
         <Text component="div" size="sm">
           {body ?? t("confirm.irreversible")}
         </Text>
         <Group justify="flex-end" gap="xs">
-          <Button variant="default" onClick={onClose}>
+          <Button variant="default" onClick={() => { onClose(); }}>
             {t("actions.cancel")}
           </Button>
           <Button
@@ -37,7 +38,7 @@ export const ConfirmDialog = ({ opened, title, body, action, ready = true, size,
             onClick={() => {
               // A second press while the dialog fades out does it no second time.
               if (!opened) return;
-              onClose();
+              onClose(true);
               onConfirm();
             }}
           >

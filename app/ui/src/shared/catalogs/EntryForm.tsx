@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChangedSince } from "../ui/ChangedSince";
 import type { Choice } from "../ui/choices";
+import { useHeldWords } from "../ui/held-words";
 import { useCatalogSave } from "./api";
 import { FactField } from "./FactField";
 import { Refusal } from "./Refusal";
@@ -96,6 +97,7 @@ export const EntryForm = ({ place, catalog, entry, text, onDone, facts: asked = 
   const untitled = title.trim() === "";
 
   const isTyped = title !== from.title || description !== from.description || Object.keys(facts).length > 0 || sections.text !== split.after;
+  useHeldWords(isTyped);
   useEffect(() => {
     onTyped?.(isTyped ? { from, title, description, facts, below: sections.text } : null);
   }, [isTyped, from, title, description, facts, sections.text]);
