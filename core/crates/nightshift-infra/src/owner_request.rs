@@ -869,10 +869,18 @@ pub fn wait_in_app(
             &live(site),
         ),
     };
+    put_in_app(site, &new)?;
+    Ok(new)
+}
+
+/// Put `change` with those that wait in the app, in the place of the same one asked for before.
+///
+/// # Errors
+/// The records could not be written.
+pub fn put_in_app(site: &Site, change: &InApp) -> io::Result<()> {
     change_in_app(site, |all| {
-        all.retain(|w| w.id != new.id);
-        all.push(new.clone());
-        new
+        all.retain(|w| w.id != change.id);
+        all.push(change.clone());
     })
 }
 
