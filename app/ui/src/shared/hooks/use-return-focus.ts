@@ -30,6 +30,22 @@ new MutationObserver(() => {
   window.setTimeout(() => { if (nothingFocused()) focusHolder(holder); });
 }).observe(document, { childList: true, subtree: true });
 
+/** What is pressed rather than written in: it may be focused again without opening anything. */
+const PRESSED = "button, [type=checkbox], [type=radio]";
+
+/** The pressed control that has the focus, or would have it were it not disabled while its press is carried out. */
+let pressed: EventTarget | null = null;
+document.addEventListener("focusin", ({ target }) => { pressed = target instanceof Element && target.matches(PRESSED) ? target : null; });
+document.addEventListener("focusout", ({ target }) => {
+  if (target instanceof Element && !target.matches(":disabled")) pressed = null;
+});
+
+// A control that is disabled loses the focus without a word, and gets it back once it is ready again.
+new MutationObserver((changes) => {
+  if (!(pressed instanceof HTMLElement) || !changes.some(({ target }) => target === pressed)) return;
+  if (nothingFocused() && !pressed.matches(":disabled")) pressed.focus({ preventScroll: true });
+}).observe(document, { subtree: true, attributeFilter: ["disabled"] });
+
 /** What has the focus now, or had it until the render that opened the surface took it off the page. */
 const focused = (): HTMLElement | null => {
   const active = document.activeElement;
