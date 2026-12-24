@@ -2,11 +2,17 @@ import type { AppSettings, AttachmentSettings, ChatSettings, CharacterSettings, 
 import { CONTEXT_THRESHOLDS, DEFAULT_ATTACHMENTS, DEFAULT_CHAT, DEFAULT_CHARACTERS, NO_MODEL_PREFERENCES, SETTINGS_PATHS } from "@contracts/settings";
 import { APPROVAL_POLICIES, type ApprovalPolicy } from "@contracts/catalog";
 import { QUERY_KEYS } from "@core/constants";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getJson, sendJson } from "../api/client";
 
-export const useSettings = () =>
-  useQuery({ queryKey: QUERY_KEYS.settings, queryFn: ({ signal }) => getJson<SettingsResponse>(SETTINGS_PATHS.settings, signal) });
+/** The person's settings, read again on coming back to a tab: another one may have changed them meanwhile. */
+const settingsQuery = queryOptions({
+  queryKey: QUERY_KEYS.settings,
+  queryFn: ({ signal }) => getJson<SettingsResponse>(SETTINGS_PATHS.settings, signal),
+  refetchOnWindowFocus: true,
+});
+
+export const useSettings = () => useQuery(settingsQuery);
 
 /**
  * The settings as the server sent them. The screens can be newer than the core that serves them,
@@ -52,15 +58,15 @@ export type ModelPreferencesChange = (now: ModelPreferences) => ModelPreferences
 
 /**
  * Saves the person's choices about models one after the other. A list of models is sent whole, so
- * a change made while another is on its way starts from what that one left.
+ * a change starts from the choices the server holds: the ones a change before it left, in this tab or another.
  */
 export const useChangeModelPreferences = () => {
   const queryClient = useQueryClient();
   return useMutation({
     scope: { id: "model-preferences" },
-    mutationFn: (change: ModelPreferencesChange) => {
-      const now: Partial<AppSettings> | undefined = queryClient.getQueryData<SettingsResponse>(QUERY_KEYS.settings)?.settings;
-      return sendJson<SettingsResponse>(SETTINGS_PATHS.settings, "PUT", { models: change(now?.models ?? NO_MODEL_PREFERENCES) } satisfies SettingsPatch);
+    mutationFn: async (change: ModelPreferencesChange) => {
+      const { settings: now }: { readonly settings: Partial<AppSettings> } = await queryClient.query({ ...settingsQuery, staleTime: 0 });
+      return sendJson<SettingsResponse>(SETTINGS_PATHS.settings, "PUT", { models: change(now.models ?? NO_MODEL_PREFERENCES) } satisfies SettingsPatch);
     },
     onSuccess: (response) => queryClient.setQueryData(QUERY_KEYS.settings, response),
   });

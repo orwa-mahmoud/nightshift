@@ -112,6 +112,16 @@ describe("the models in Settings", () => {
     expect(sent[1]).toEqual({ models: { connections: { "claude/sign-in": { hidden: ["haiku", "opus"] } } } });
   });
 
+  it("keeps a model hidden in another tab when this one hides the next", async () => {
+    const sent = serve(NONE);
+    renderWithProviders(<ModelsSection />);
+    const signIn = await connection("claude/sign-in");
+    await fetch("/api/settings", { method: "PUT", body: JSON.stringify({ models: { connections: { "claude/sign-in": { hidden: ["haiku"] } } } }) });
+    fireEvent.click(within(signIn).getByRole("switch", { name: "Show opus in lists" }));
+    await waitFor(() => { expect(sent).toHaveLength(2); });
+    expect(sent[1]).toEqual({ models: { connections: { "claude/sign-in": { hidden: ["haiku", "opus"] } } } });
+  });
+
   it("keeps a different order for one role, apart from the order of every picker", async () => {
     const sent = serve({ ...NONE, connections: { "claude/sign-in": { order: ["sonnet"], hidden: [], disabled: [] } } });
     renderWithProviders(<ModelsSection />);
