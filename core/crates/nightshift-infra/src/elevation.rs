@@ -7,17 +7,13 @@ use std::process::{Command, Stdio};
 use nightshift_domain::elevation;
 use nightshift_domain::rules::Kind;
 
-use crate::decisions::ParkNotice;
-use crate::rules_loader::{json_text, load, Strictness};
+use crate::rules_loader::{in_force, json_text};
 use crate::site::Site;
 
 /// Every category's pattern, in the fixed category order.
 #[must_use]
 pub fn patterns(site: &Site) -> Vec<(&'static str, String)> {
-    let rules = site
-        .path("rules")
-        .filter(|p| p.is_file())
-        .and_then(|_| load(site, Strictness::Lenient, &ParkNotice).ok());
+    let rules = in_force(site);
     elevation::all(|category| {
         rules.as_ref()?.rows.iter().find_map(|r| {
             (r.p1 == "elevation" && r.p2 == category && r.p3 == "pattern" && r.kind == Kind::String)

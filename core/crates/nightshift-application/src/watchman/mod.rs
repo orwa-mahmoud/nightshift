@@ -275,6 +275,20 @@ impl Watch {
         shift_log::note(&self.site, line);
     }
 
+    /// Say that the revival came back after the session `how`, and how a person opens the
+    /// conversation it works in, where the host has a command for it.
+    pub fn revived(&self, how: &str) {
+        let way = hosts::resume_command(self.host, &self.session(), &self.project);
+        let thread = if way.is_empty() {
+            way
+        } else {
+            format!(": {way}")
+        };
+        self.log(&format!(
+            "watchman: revival returned after the session {how} — the night continues{thread}"
+        ));
+    }
+
     /// Say `line` in the shift log once: a try that fails the same way again adds nothing to it
     /// until the shift moves.
     pub fn tell(&self, line: &str) {

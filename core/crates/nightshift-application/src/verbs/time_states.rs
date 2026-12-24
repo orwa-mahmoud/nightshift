@@ -1,15 +1,14 @@
 //! `ns time-states`: where a shift's time went, per item and worker, with the shift's totals.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 use crate::ports::Events as _;
 use nightshift_domain::receipts_index::Interval;
 use nightshift_domain::time_states::{self, Claim, Session, State, Stretch};
 use nightshift_infra::clock::{local_time, Precision};
 use nightshift_infra::receipts_index::shift_intervals;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
+
+use super::asked::{asked, site_of};
 
 const USAGE: &str = include_str!("../../usage/time-states.txt");
 
@@ -54,53 +53,20 @@ fn local(at: i64) -> String {
     local_time(at, Precision::Second).unwrap_or_else(|| at.to_string())
 }
 
-/// What `ns time-states` was asked: the project and the shift.
-fn asked(args: &[String]) -> Result<(PathBuf, Option<String>), u8> {
-    let (mut project, mut named) = (super::default_project(), super::named_shift());
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            a @ ("--project" | "--shift") => {
-                let Some(v) = args.get(i + 1) else {
-                    return Err(fail(&format!("{a} needs a value")));
-                };
-                if a == "--project" {
-                    project = v.into();
-                } else {
-                    named = Some(v.clone());
-                }
-                i += 2;
-            }
-            "-h" | "--help" => {
-                print!("{USAGE}");
-                return Err(1);
-            }
-            other => return Err(fail(&format!("unknown argument: {other}"))),
-        }
-    }
-    Ok((project, named))
-}
-
 /// `ns time-states [--project DIR] [--shift NAME]`.
 pub fn run(args: &[String]) -> u8 {
-    let (project, named) = match asked(args) {
-        Ok(asked) => asked,
-        Err(code) => return code,
+    let asked = match asked(args, false) {
+        Ok(Some(asked)) => asked,
+        Ok(None) => {
+            print!("{USAGE}");
+            return 1;
+        }
+        Err(why) => return fail(&why),
     };
-    let Ok(host) = nightshift_infra::paths::resolved(&project) else {
-        return fail(&format!("cannot cd to {}", project.display()));
-    };
-    let workspace = match workspace_root(&host) {
-        Ok(root) => root,
-        Err(e) => return fail(&e.to_string()),
-    };
-    let site = match Site::open(&workspace, named) {
+    let site = match site_of(&asked.project, asked.shift) {
         Ok(site) => site,
-        Err(e) => return fail(&format!("the layout table cannot be read: {e}")),
+        Err(why) => return fail(&why),
     };
-    if let Err(why) = super::check_shift(&site) {
-        return fail(&why);
-    }
     let events = crate::ports::EventFiles(&site).read();
     let (claims, conflicts) = nightshift_infra::time_states::claims_from(&site, events);
     let rows = shift_intervals(&site);

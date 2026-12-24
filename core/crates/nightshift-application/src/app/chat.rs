@@ -213,6 +213,28 @@ struct Live {
     thread: Thread,
 }
 
+impl Live {
+    /// The conversation as it is kept, before any agent works in it.
+    fn new(stored: Stored, token: String) -> Self {
+        Self {
+            stored,
+            token,
+            agent: None,
+            pending: BTreeMap::new(),
+            handoff: None,
+            resending: None,
+            untold: Vec::new(),
+            fork: None,
+            idle_since: None,
+            stopping_idle: false,
+            elsewhere: None,
+            wrote_meanwhile: false,
+            thread: Thread::default(),
+            unattended: None,
+        }
+    }
+}
+
 /// Where a conversation's events stand: every event it publishes is numbered, so a page that
 /// lost its connection knows what it missed, and belongs to a turn.
 #[derive(Debug, Clone, Default)]
@@ -498,25 +520,7 @@ impl Chat {
                 character: kept("character"),
                 summary,
             };
-            sessions.insert(
-                stored.summary.id.clone(),
-                Live {
-                    stored,
-                    agent: None,
-                    token: token()?,
-                    pending: BTreeMap::new(),
-                    handoff: None,
-                    resending: None,
-                    untold: Vec::new(),
-                    fork: None,
-                    idle_since: None,
-                    stopping_idle: false,
-                    elsewhere: None,
-                    wrote_meanwhile: false,
-                    thread: Thread::default(),
-                    unattended: None,
-                },
-            );
+            sessions.insert(stored.summary.id.clone(), Live::new(stored, token()?));
         }
         let ids: Vec<String> = sessions.keys().cloned().collect();
         drop(sessions);
@@ -792,25 +796,8 @@ impl Chat {
                 &summary.created_at,
             ),
         )?;
-        self.lock().insert(
-            summary.id.clone(),
-            Live {
-                stored,
-                agent: None,
-                token: token()?,
-                pending: BTreeMap::new(),
-                handoff: None,
-                resending: None,
-                untold: Vec::new(),
-                fork: None,
-                idle_since: None,
-                stopping_idle: false,
-                elsewhere: None,
-                wrote_meanwhile: false,
-                thread: Thread::default(),
-                unattended: None,
-            },
-        );
+        self.lock()
+            .insert(summary.id.clone(), Live::new(stored, token()?));
         Ok(summary)
     }
 

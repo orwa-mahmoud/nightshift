@@ -249,15 +249,7 @@ impl WatchHost for Codex {
             w.log(&format!("watchman: revival returned after the session {how} — a fresh session; the punch list is the handover"));
             return;
         }
-        let way = hosts::resume_command(w.host, &id, &w.project);
-        let thread = if way.is_empty() {
-            way
-        } else {
-            format!(": {way}")
-        };
-        w.log(&format!(
-            "watchman: revival returned after the session {how} — the night continues{thread}"
-        ));
+        w.revived(how);
     }
 
     fn rebaseline(&mut self, w: &Watch) {

@@ -5,6 +5,7 @@ mod agents;
 pub(crate) mod archive_final;
 pub(crate) mod archive_receipts;
 mod ask_owner;
+mod asked;
 mod attest;
 mod catalog;
 mod catalog_index;
@@ -366,6 +367,12 @@ pub fn ask_owner_changes(args: &[String]) -> Result<Vec<Vec<String>>, String> {
 /// The shift the caller names, as `NIGHTSHIFT_SHIFT`.
 pub fn named_shift() -> Option<String> {
     std::env::var("NIGHTSHIFT_SHIFT").ok()
+}
+
+/// Prints what a verb did, and its exit status.
+fn printed(out: &str) -> u8 {
+    print!("{out}");
+    0
 }
 
 /// Checks the shift a command that reads one was given, in a workspace that keeps shifts.

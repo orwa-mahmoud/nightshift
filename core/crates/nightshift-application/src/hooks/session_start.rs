@@ -5,28 +5,15 @@
 
 use std::fmt::Write as _;
 
-use nightshift_domain::state_kind::StateKind;
 use nightshift_infra::open_calls::Over;
 use nightshift_infra::{
-    active, cast, hook_io, receipts, shift_records, state_dir, subagent_work, write,
+    active, cast, hook_io, receipts, shift_records, subagent_work, write,
 };
 
 use super::Hook;
 
 pub fn run(hook: &Hook) -> u8 {
-    let Some(workspace) = hook.workspace() else {
-        return 0;
-    };
-    if !super::revival() && !super::live_or_planning(&workspace) {
-        return 0;
-    }
-    if matches!(
-        state_dir::kind(&workspace),
-        StateKind::Malformed | StateKind::Future
-    ) {
-        return 0;
-    }
-    let Some(site) = hook.site(&workspace) else {
+    let Some(site) = hook.at_work() else {
         return 0;
     };
     if !site.path("armed").is_some_and(|a| a.is_file()) {

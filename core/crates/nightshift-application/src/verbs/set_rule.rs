@@ -248,10 +248,7 @@ pub fn run(args: &[String]) -> u8 {
         return 1;
     }
     match work(args) {
-        Ok(out) => {
-            print!("{out}");
-            0
-        }
+        Ok(out) => super::printed(&out),
         Err(message) => fail(&message),
     }
 }

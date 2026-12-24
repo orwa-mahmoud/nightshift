@@ -3,12 +3,14 @@
 //! `NIGHTSHIFT_SHIFT`, or the only one; with several shifts and none named, one report per shift.
 //! Exit 0 report printed, 1 usage.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use nightshift_infra::doctor::{self, Finding, Origin};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{choice, has_link, workspace_root};
+
+use super::asked::asked;
 
 const USAGE: &str = include_str!("../../usage/doctor.txt");
 
@@ -73,15 +75,19 @@ impl Output {
 
 /// `ns doctor [--project DIR] [--shift NAME] [--json]`.
 pub fn run(args: &[String]) -> u8 {
-    let (project, named, json) = match parse(args) {
-        Ok(parsed) => parsed,
-        Err(code) => return code,
+    let asked = match asked(args, true) {
+        Ok(Some(asked)) => asked,
+        Ok(None) => {
+            print!("{USAGE}");
+            return 1;
+        }
+        Err(why) => return fail(&why),
     };
     let mut out = Output {
-        json,
+        json: asked.json,
         reports: Vec::new(),
     };
-    let origin = match origin(&project) {
+    let origin = match origin(&asked.project) {
         Ok(origin) => origin,
         Err(code) => return code,
     };
@@ -97,44 +103,8 @@ pub fn run(args: &[String]) -> u8 {
         out.one(None, doctor::examine(&site, &origin));
         return out.done();
     }
-    let named = if named.is_empty() {
-        super::named_shift().unwrap_or_default()
-    } else {
-        named
-    };
+    let named = asked.shift.unwrap_or_default();
     examine_shifts(out, &site, &origin, &named)
-}
-
-/// The project, the shift named and whether JSON is asked for, from the arguments; the exit
-/// status when they ask for the usage or are not ones the verb takes.
-fn parse(args: &[String]) -> Result<(PathBuf, String, bool), u8> {
-    let (mut project, mut named, mut json) = (super::default_project(), String::new(), false);
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            a @ ("--project" | "--shift") => {
-                let Some(v) = args.get(i + 1) else {
-                    return Err(fail(&format!("{a} needs a value")));
-                };
-                if a == "--project" {
-                    project = v.into();
-                } else {
-                    v.clone_into(&mut named);
-                }
-                i += 2;
-            }
-            "--json" => {
-                json = true;
-                i += 1;
-            }
-            "-h" | "--help" => {
-                print!("{USAGE}");
-                return Err(1);
-            }
-            other => return Err(fail(&format!("unknown argument: {other}"))),
-        }
-    }
-    Ok((project, named, json))
 }
 
 /// Where Doctor looks from `project`: the folder itself, the workspace it belongs to, and which

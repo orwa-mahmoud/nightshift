@@ -32,17 +32,9 @@ pub fn rule(site: &Site, key: &str, env: &str) -> String {
             return v;
         }
     }
-    if !site.path("rules").is_some_and(|r| r.is_file()) {
-        return String::new();
-    }
-    crate::rules_loader::load(
-        site,
-        crate::rules_loader::Strictness::Lenient,
-        &crate::decisions::ParkNotice,
-    )
-    .ok()
-    .and_then(|r| r.get_scalar(key))
-    .unwrap_or_default()
+    crate::rules_loader::in_force(site)
+        .and_then(|r| r.get_scalar(key))
+        .unwrap_or_default()
 }
 
 /// Release the lease, retrying once when its lock is busy, with the calls and the turn of the

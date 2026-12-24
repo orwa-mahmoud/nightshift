@@ -4,7 +4,6 @@
 
 use std::path::Path;
 
-use nightshift_domain::state_kind::StateKind;
 use nightshift_infra::site::Site;
 use nightshift_infra::{
     agent_edits, allowance, computer_use, hook_io, hosts, open_calls, plan_room, process, pulse,
@@ -88,19 +87,7 @@ pub fn run(hook: &Hook) -> u8 {
         return 0;
     }
     let session = hook.input.session_id.as_str();
-    let Some(workspace) = hook.workspace() else {
-        return 0;
-    };
-    if !super::revival() && !super::live_or_planning(&workspace) {
-        return 0;
-    }
-    if matches!(
-        state_dir::kind(&workspace),
-        StateKind::Malformed | StateKind::Future
-    ) {
-        return 0;
-    }
-    let Some(site) = hook.site(&workspace) else {
+    let Some(site) = hook.at_work() else {
         return 0;
     };
     bind_plan_room(hook, &site);

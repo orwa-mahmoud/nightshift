@@ -407,6 +407,15 @@ fn keep_or_fail(
     Err(reason)
 }
 
+/// The rules in force for the site's shift, as work under way reads them: a file that fails is
+/// parked as a notice, and an armed shift goes on with the last rules that read. `None` without a
+/// rules file, or while none can be read.
+#[must_use]
+pub fn in_force(site: &Site) -> Option<Rules> {
+    site.path("rules").filter(|r| r.is_file())?;
+    load(site, Strictness::Lenient, &crate::decisions::ParkNotice).ok()
+}
+
 /// Read the effective rules of `site`; for a shift at work or being started, a copy of the layers
 /// that read is kept for a later fallback.
 ///

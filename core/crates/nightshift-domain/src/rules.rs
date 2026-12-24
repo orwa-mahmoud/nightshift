@@ -795,15 +795,9 @@ pub fn encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');
     for c in s.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            _ => out.push(c),
+        match crate::json::escaped(c) {
+            Some(short) => out.push_str(short),
+            None => out.push(c),
         }
     }
     out.push('"');
@@ -818,21 +812,15 @@ pub fn canonical(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');
     for c in s.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            c if (c as u32) < 32 || (c as u32) >= 128 => {
-                let mut units = [0u16; 2];
-                for unit in c.encode_utf16(&mut units) {
-                    put!(out, "\\u{unit:04x}");
-                }
+        if let Some(short) = crate::json::escaped(c) {
+            out.push_str(short);
+        } else if (c as u32) < 32 || (c as u32) >= 128 {
+            let mut units = [0u16; 2];
+            for unit in c.encode_utf16(&mut units) {
+                put!(out, "\\u{unit:04x}");
             }
-            c => out.push(c),
+        } else {
+            out.push(c);
         }
     }
     out.push('"');

@@ -781,12 +781,7 @@ pub fn custom_name_ok(name: &str) -> bool {
 pub fn custom_rules(site: &Site) -> Option<Rules> {
     site.path("rules")
         .filter(|r| crate::state_dir::is_plain_file(r))?;
-    crate::rules_loader::load(
-        site,
-        crate::rules_loader::Strictness::Lenient,
-        &crate::decisions::ParkNotice,
-    )
-    .ok()
+    crate::rules_loader::in_force(site)
 }
 
 /// The custom agents `rules` define a command for, in name order.
@@ -836,12 +831,7 @@ pub fn custom_load(site: &Site, name: &str) -> Result<Custom, String> {
     site.path("rules")
         .filter(|r| crate::state_dir::is_plain_file(r))
         .ok_or("no rules file")?;
-    let loaded = crate::rules_loader::load(
-        site,
-        crate::rules_loader::Strictness::Lenient,
-        &crate::decisions::ParkNotice,
-    )
-    .ok();
+    let loaded = crate::rules_loader::in_force(site);
     let get = |key: &str| {
         loaded
             .as_ref()

@@ -2,12 +2,12 @@
 //! printing the reply it understands. The hooks decide; this module is the only place that parses
 //! a payload or writes a reply.
 
-use std::fmt::Write as _;
 use std::io::Read as _;
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
+use nightshift_domain::json;
 use serde_json::Value;
 
 use crate::hosts;
@@ -292,36 +292,11 @@ pub fn project_dir(host: &str, input: &HookInput) -> String {
     std::env::current_dir().map_or_default(|p| p.display().to_string())
 }
 
-/// `text` as one JSON string literal: quotes, backslashes and control characters escaped, as
-/// `jq -Rs .` writes it.
-#[must_use]
-pub fn json_string(text: &str) -> String {
-    let mut out = String::with_capacity(text.len() + 2);
-    out.push('"');
-    for c in text.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\t' => out.push_str("\\t"),
-            '\r' => out.push_str("\\r"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            c if (c as u32) < 0x20 || c as u32 == 0x7f => {
-                nightshift_domain::put!(out, "\\u{:04x}", c as u32);
-            }
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
-
 /// The descriptor's reply `template` with `@R@` replaced by `text` as a JSON string and `@EVENT@`
 /// by `event`, ending in a line break.
 #[must_use]
 pub fn fill(template: &str, text: &str, event: &str) -> String {
-    let literal = json_string(text);
+    let literal = json::string(text);
     format!(
         "{}\n",
         template.replace("@EVENT@", event).replace("@R@", &literal)
@@ -420,7 +395,7 @@ mod tests {
     #[test]
     fn json_strings_escape_control_characters() {
         assert_eq!(
-            json_string("a\"b\\c\nd\u{1b}e\u{7f}"),
+            json::string("a\"b\\c\nd\u{1b}e\u{7f}"),
             "\"a\\\"b\\\\c\\nd\\u001be\\u007f\""
         );
     }
