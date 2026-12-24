@@ -575,6 +575,17 @@ pub fn decide(w: &BuilderWorktree, standing: &Standing) -> Decision {
     }
 }
 
+/// The edits in the worktree that nobody committed, when it holds any: they are in no branch, so
+/// they go with it.
+#[must_use]
+pub fn uncommitted(w: &BuilderWorktree) -> Option<Keep> {
+    let r = Recorded::read(w.record)?;
+    let at = place(w.record, Path::new(&r.path));
+    worktree_contents::read(&at, Path::new(&r.repository), &known(w.record))
+        .err()
+        .filter(|why| matches!(why, Keep::Changed(_)))
+}
+
 fn take(w: &BuilderWorktree, r: &Recorded, standing: Asked, cleared: &mut Vec<String>) -> Outcome {
     let (repository, home) = (Path::new(&r.repository), Path::new(&r.path));
     let spot = Spot {
