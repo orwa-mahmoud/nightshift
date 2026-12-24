@@ -530,21 +530,42 @@ pub fn digest(lines: &[String]) -> String {
         })
 }
 
-/// How many items under `## Items` still need an id.
-#[must_use]
-pub fn items_without_id(text: &str) -> usize {
-    item_lines(text)
+/// Whether each item under `## Items` needs an id, in list order: it has none, or it is a copy of
+/// another item's line, id and all. Of the items with one id the ticked one keeps it, since its
+/// receipt goes by it, else the first.
+fn needing_id(text: &str) -> Vec<bool> {
+    let found: Vec<(ItemState, String)> = item_lines(text)
         .iter()
-        .filter(|line| checkbox(line).is_some() && item_id(line).is_empty())
-        .count()
+        .filter_map(|line| Some((checkbox(line)?, item_id(line))))
+        .collect();
+    let keeper = |id: &str| {
+        let ticked =
+            |(state, other): &(ItemState, String)| *state == ItemState::Ticked && other == id;
+        found
+            .iter()
+            .position(ticked)
+            .or_else(|| found.iter().position(|(_, other)| other == id))
+    };
+    found
+        .iter()
+        .enumerate()
+        .map(|(n, (_, id))| id.is_empty() || keeper(id) != Some(n))
+        .collect()
 }
 
-/// The list with each item that has no id given the next of `ids`, in order; every other line as
-/// it was, line endings included.
+/// How many items under `## Items` still need an id of their own.
+#[must_use]
+pub fn items_without_id(text: &str) -> usize {
+    needing_id(text).into_iter().filter(|needs| *needs).count()
+}
+
+/// The list with each item that needs an id of its own given the next of `ids`, in order; every
+/// other line as it was, line endings included.
 #[must_use]
 pub fn assign_ids(text: &str, ids: &[String]) -> String {
     let mut out = String::with_capacity(text.len() + ids.len() * 16);
     let mut pool = ids.iter();
+    let mut needs = needing_id(text).into_iter();
     let (mut on, mut done) = (false, false);
     for raw in text.split_inclusive('\n') {
         let (body, newline) = raw.strip_suffix('\n').map_or((raw, ""), |b| (b, "\n"));
@@ -558,10 +579,11 @@ pub fn assign_ids(text: &str, ids: &[String]) -> String {
             on = false;
             done = true;
         }
-        if !done && checkbox(line).is_some() && item_id(line).is_empty() {
+        if !done && checkbox(line).is_some() && needs.next() == Some(true) {
             if let Some(id) = pool.next() {
                 use std::fmt::Write as _;
-                put!(out, "{line} <!-- id: {id} -->{cr}{newline}");
+                let words = without_id(line);
+                put!(out, "{words} <!-- id: {id} -->{cr}{newline}");
                 continue;
             }
         }
@@ -984,6 +1006,15 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["aa11", "bb22", ""]
         );
+    }
+
+    #[test]
+    fn a_copied_item_gets_an_id_of_its_own() {
+        let list = "## Items\n\n- [ ] A <!-- id: aa11 -->\n- [ ] B <!-- id: aa11 -->\n- [ ] C <!-- id: cc33 -->\n- [x] D <!-- id: cc33 -->\n";
+        assert_eq!(items_without_id(list), 2);
+        let next = assign_ids(list, &["bb22".to_owned(), "ee55".to_owned()]);
+        assert_eq!(item_ids(&next), ["aa11", "bb22", "ee55", "cc33"]);
+        assert_eq!(items_without_id(&next), 0);
     }
 
     #[test]
