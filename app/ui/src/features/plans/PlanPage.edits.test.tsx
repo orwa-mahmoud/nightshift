@@ -43,7 +43,7 @@ const start = () => {
   const catalog = new ActionCatalog();
   const router = createMemoryRouter([{ path: "/projects/:projectId/plans/:planKey", element: <><PlanActions /><PlanPage /></> }], { initialEntries: ["/projects/p1/plans/evening"] });
   renderWithProviders(<RouterProvider router={router} />, { catalog });
-  return { catalog, router };
+  return { catalog };
 };
 
 const field = (name: string) => screen.findByRole("textbox", { name });
@@ -74,7 +74,6 @@ describe("writing a plan on its page", () => {
       if (url.endsWith("/work")) return json({ work: { ...NO_WORK, asksFirst: [{ host: "codex", file: "/home/mina/.codex/config.toml" }, { host: "cursor", file: "/home/mina/.cursor/cli-config.json" }] } });
       if (url.endsWith("/agent-defaults")) return json({ agents: { coordinator: { host: "" }, builder: { host: "" }, reviewer: { host: "" } } });
       if (url.endsWith("/labels")) return json({ priorities: [], tags: [] });
-      if (url.endsWith("/plans/morning")) return json({ plan: { ...plan, key: "morning", name: "Morning", items: [item(1, "sh3t", "Open the shutters.")] } });
       return json({ plan });
     });
   });
@@ -216,21 +215,6 @@ describe("writing a plan on its page", () => {
     await catalog.execute(clickCall(PLAN_ACTIONS.change, { projectId: "p1", planKey: "evening", item: "la1p", title: "Light the lamp." }));
     await screen.findByTestId("plan-item");
     expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Sweep the floor");
-  });
-
-  it("leaves an item typed for one plan out of the next plan opened", async () => {
-    const { router } = start();
-    const firstItem = (title: string) => waitFor(() => { expect(screen.getAllByTestId("plan-item")[0]).toHaveTextContent(title); });
-    await firstItem("Light the lamp");
-    await router.navigate("/projects/p1/plans/morning");
-    await firstItem("Open the shutters");
-    await router.navigate("/projects/p1/plans/evening");
-    await firstItem("Light the lamp");
-    await userEvent.click(screen.getByRole("button", { name: "Add an item" }));
-    await userEvent.type(await field("Title"), "Sweep the floor");
-    await router.navigate("/projects/p1/plans/morning");
-    await firstItem("Open the shutters");
-    expect(screen.queryByDisplayValue("Sweep the floor")).not.toBeInTheDocument();
   });
 
   it("adds, moves and removes items, and writes the gates one command a line", async () => {

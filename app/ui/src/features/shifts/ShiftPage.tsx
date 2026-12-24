@@ -354,8 +354,7 @@ export const ShiftPage = () => {
   return (
     <QueryState isPending={shift.isPending || (shift.data !== undefined && data === undefined)} error={shift.error} hasData={data !== undefined} onRetry={() => void shift.refetch()}>
       {data !== undefined && (
-        // What is typed or open under one shift never shows under the next.
-        <Stack key={data.id} gap="lg" data-testid="shift-page" data-shift={data.id} {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.shift, data.id) }}>
+        <Stack gap="lg" data-testid="shift-page" data-shift={data.id} {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.shift, data.id) }}>
           <PageHeading
             name={data.title}
             trail={trail}

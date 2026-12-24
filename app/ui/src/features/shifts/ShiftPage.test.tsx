@@ -69,13 +69,12 @@ const PATCH = "+line\n".repeat(9_000);
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 
-const open = (address = "/projects/p1/shifts/tidy-logs") => {
+const start = (address = "/projects/p1/shifts/tidy-logs") => {
   const catalog = new ActionCatalog();
   const router = createMemoryRouter([{ path: SHIFTS_PAGE_PATHS.shift, element: <ShiftPage /> }], { initialEntries: [address] });
   renderWithProviders(<RouterProvider router={router} />, { catalog });
-  return { catalog, router };
+  return catalog;
 };
-const start = (address?: string) => open(address).catalog;
 
 describe("the shift page", () => {
   beforeEach(() => {
@@ -106,24 +105,6 @@ describe("the shift page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/shifts/tidy-logs/messages", body: { text: "Keep going." } }]); });
     expect(screen.queryByText("Allow this change?")).toBeNull();
-  });
-
-  it("leaves a message typed to one shift out of the next shift opened", async () => {
-    const other: ShiftDetail = { ...SHIFT, id: "word-tools", title: "Word tools" };
-    stubFetch(({ url }) => {
-      if (url.endsWith("/shifts/tidy-logs")) return json(SHIFT);
-      return url.endsWith("/shifts/word-tools") ? json(other) : new Response(null, { status: 204 });
-    });
-    const { router } = open();
-    const onPage = (shift: ShiftDetail) => waitFor(() => { expect(screen.getByTestId("shift-page")).toHaveAttribute("data-shift", shift.id); });
-    const box = () => screen.getByRole("textbox", { name: "Message the shift" });
-    await onPage(SHIFT);
-    await router.navigate("/projects/p1/shifts/word-tools");
-    await onPage(other);
-    await userEvent.type(box(), "Leave the tests alone.");
-    await router.navigate("/projects/p1/shifts/tidy-logs");
-    await onPage(SHIFT);
-    expect(box()).toHaveValue("");
   });
 
   it("keeps what is typed while a message is still on its way", async () => {

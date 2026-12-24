@@ -307,8 +307,7 @@ export const CouncilPage = () => {
   return (
     <QueryState isPending={council.isPending} error={council.error} hasData={detail !== undefined} onRetry={() => void council.refetch()}>
       {detail !== undefined && (
-        // What is typed or open under one council never shows under the next.
-        <Stack key={councilId} gap="lg">
+        <Stack gap="lg">
           <PageHeading name={t("council.label")} trail={[...projectTrail, ...(planWaits ? [{ label: detail.council.title, to: planPagePath(projectId, planKey) }] : [])]} status={detail.council.busy ? <Badge variant="light" color="blue">{t("council.busy")}</Badge> : undefined} />
           {!planWaits && (
             <Alert color="gray" variant="light" role="status" data-testid="council-plan-gone">
