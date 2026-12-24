@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::events::Kind;
+use nightshift_domain::gates::runs;
 use nightshift_domain::hardhat_text::only_reads;
 use nightshift_domain::layout::WORKTREES_FOLDER;
 use nightshift_domain::morning_read::gate_commands;
@@ -81,7 +82,7 @@ pub fn record(site: &Site, host: &str, session: &str, payload: &str) {
     };
     let gates: Vec<Value> = listed
         .into_iter()
-        .filter(|gate| command.contains(gate.as_str()) || placed.contains(gate.as_str()))
+        .filter(|gate| runs(&command, gate) || runs(&placed, gate))
         .map(Value::from)
         .collect();
     let call = of("IN_CALL");

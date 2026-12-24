@@ -214,7 +214,7 @@ impl Main<'_> {
         }
     }
 
-    /// The gate lines of the punch list, each a command alone, and those a repository has of its own.
+    /// The gates of the punch list: the lines that are one command alone, in list order, then the rest.
     fn gate_lines(&self, repositories: &[Repository]) -> Vec<(Option<String>, String)> {
         let text = self.punch_text().unwrap_or_default();
         let mut out: Vec<(Option<String>, String)> = nightshift_domain::punch::gates_block(&text)
@@ -224,15 +224,15 @@ impl Main<'_> {
                 let inner = rest.trim_end().strip_suffix('`')?;
                 Some((None, inner.to_owned()))
             })
-            .filter(|(_, c)| !c.is_empty())
+            .filter(|(_, c)| !c.is_empty() && !c.contains('`'))
             .collect();
         let names: Vec<&str> = repositories.iter().map(|r| r.name.as_str()).collect();
-        out.extend(
-            nightshift_domain::gates::of(&text, &names)
-                .into_iter()
-                .filter(|g| g.repository.is_some())
-                .map(|g| (g.repository, g.command)),
-        );
+        for gate in nightshift_domain::gates::of(&text, &names) {
+            let gate = (gate.repository, gate.command);
+            if !out.contains(&gate) {
+                out.push(gate);
+            }
+        }
         out
     }
 

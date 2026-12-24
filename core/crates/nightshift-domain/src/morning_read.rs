@@ -562,12 +562,14 @@ pub fn building(map: &str) -> Option<(String, String, String)> {
     title.map(|t| (t, phase.unwrap_or_default(), next.unwrap_or_default()))
 }
 
-/// The backtick commands under the punch list's `## Gates`, byte-ordered and once each: a span
-/// with words after the program, never one with a `<placeholder>`.
+/// The commands under the punch list's `## Gates`, byte-ordered and once each: what a bullet holds in
+/// backticks and nothing else beside, each line of a fenced block, and in running text a span with
+/// words after the program. Never one with a `<placeholder>`.
 #[must_use]
 pub fn gate_commands(punch: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut inside = false;
+    let mut fenced = false;
     // A last line with no newline is not read, as a shell `read` loop leaves it.
     let complete = punch.rfind('\n').map_or("", |i| &punch[..=i]);
     for line in complete.split_terminator('\n') {
@@ -581,13 +583,56 @@ pub fn gate_commands(punch: &str) -> Vec<String> {
             }
             continue;
         }
-        if inside {
+        if !inside {
+            continue;
+        }
+        let bare = line.trim();
+        if crate::punch::FENCES.iter().any(|f| bare.starts_with(f)) {
+            fenced = !fenced;
+        } else if fenced {
+            let command = bare.strip_prefix("$ ").unwrap_or(bare);
+            if !command.is_empty() && !command.starts_with('#') && !has_placeholder(command) {
+                out.push(command.to_owned());
+            }
+        } else if let Some(commands) = only_commands(line) {
+            out.extend(commands);
+        } else {
             push_commands(line, &mut out);
         }
     }
     out.sort_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
     out.dedup();
     out
+}
+
+/// The spans in backticks of a bullet that holds nothing else, a label such as `Item gate:` and the
+/// signs between them aside; `None` for any other line.
+fn only_commands(line: &str) -> Option<Vec<String>> {
+    let bullet = line.trim_start().strip_prefix(['-', '*', '+'])?;
+    let listed = match bullet.split_once(':') {
+        Some((label, rest)) if !label.contains('`') => rest,
+        _ => bullet,
+    };
+    let pieces: Vec<&str> = listed.split('`').collect();
+    let is_sign = |c: char| c.is_whitespace() || ",;.+&*".contains(c);
+    let beside = |text: &&str| {
+        text.split(is_sign)
+            .all(|w| matches!(w, "" | "and" | "then"))
+    };
+    let closed = pieces.len() >= 3 && pieces.len() % 2 == 1;
+    (closed && pieces.iter().step_by(2).all(beside)).then(|| {
+        let spans = pieces.iter().skip(1).step_by(2).map(|s| s.trim());
+        spans
+            .filter(|s| !s.is_empty() && !has_placeholder(s))
+            .map(str::to_owned)
+            .collect()
+    })
+}
+
+fn has_placeholder(command: &str) -> bool {
+    command
+        .find('<')
+        .is_some_and(|i| command[i..].contains('>'))
 }
 
 /// Adds each backtick span of `line` that is a command.
@@ -606,7 +651,7 @@ fn push_commands(line: &str, out: &mut Vec<String>) {
 }
 
 fn is_command(cmd: &str) -> bool {
-    if cmd.find('<').is_some_and(|i| cmd[i..].contains('>')) {
+    if has_placeholder(cmd) {
         return false;
     }
     let chars: Vec<char> = cmd.chars().collect();
