@@ -47,7 +47,7 @@ export interface Seating {
   readonly seats: ReadonlyMap<string, DeskSeat>;
 }
 
-/** The seating after every moment of a shift. */
+/** The seating of a shift, at each moment that changed it. */
 export interface SeatingHistory {
   readonly moments: readonly { readonly at: number; readonly seating: Seating }[];
   /** The most chairs that stood at each place of the floor at once, so the room has space for them. */
@@ -123,6 +123,8 @@ class Desks {
   readonly #open = new Map<string, OpenDesk>();
   readonly #places: { near: number; far: number; contested: boolean }[] = [];
   #seats: ReadonlyMap<string, DeskSeat> = new Map();
+  /** Who wanted a chair at the last moment and which desks' items were in hand, and where that left everyone. */
+  #settled: { readonly by: string; readonly seating: Seating } | null = null;
 
   get places(): readonly PlaceSize[] {
     return Array.from(this.#places, (place) => ({ ...place }));
@@ -131,6 +133,9 @@ class Desks {
   seat(floor: LiveFloor, at: number): Seating {
     const current = this.#seats.get(COORDINATOR)?.deskId;
     const sitters = sittersOf(floor, current);
+    // Most moments move nobody, and then the seating stays the one it was.
+    const by = this.#wants(floor, sitters);
+    if (this.#settled?.by === by) return this.#settled.seating;
     // A place stays taken through the moment its desk goes, so the next desk never lands on it.
     const taken = new Set([LEAD_PLACE, ...[...this.#open.values()].map((desk) => desk.place)]);
     for (const desk of this.#open.values()) this.#clear(desk, floor, sitters);
@@ -146,7 +151,15 @@ class Desks {
     const desks = [...this.#open.values()]
       .map(({ id, place, near, far, chairs }) => ({ id, itemId: id === LEAD_DESK ? null : id, place, near, far, chairs: new Map(chairs) }))
       .sort((left, right) => left.place - right.place);
-    return { desks, seats: this.#seats };
+    const seating = { desks, seats: this.#seats };
+    this.#settled = { by: this.#wants(floor, sitters), seating };
+    return seating;
+  }
+
+  /** All that decides where everyone sits, in one text to compare. */
+  #wants(floor: LiveFloor, sitters: readonly Sitter[]): string {
+    const inHand = [...this.#open.keys()].map((id) => `${id} ${floor.stations.get(id)?.state ?? ""}`);
+    return JSON.stringify([sitters.map(({ workerId, deskId, role, number, gone }) => [workerId, deskId, role, number, gone]), inHand]);
   }
 
   /** Takes a desk away once nobody sits there and its item is in nobody's hands; the coordinator keeps no chair it got up from. */
@@ -202,7 +215,10 @@ class Desks {
 export const seatingOf = (events: readonly TimelineEvent[]): SeatingHistory => {
   const desks = new Desks();
   const moments: { at: number; seating: Seating }[] = [];
-  watchFloor(events, (floor, at) => { moments.push({ at, seating: desks.seat(floor, at) }); });
+  watchFloor(events, (floor, at) => {
+    const seating = desks.seat(floor, at);
+    if (seating !== moments.at(-1)?.seating) moments.push({ at, seating });
+  });
   return { moments, places: desks.places };
 };
 

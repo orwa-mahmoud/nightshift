@@ -132,6 +132,14 @@ describe("the same seating however the moment is reached", () => {
     }
   });
 
+  it("holds nothing more for a moment that moves nobody, so a long shift takes no more room than its moves", () => {
+    const parked = Array.from({ length: 300 }, (_, index) => moment("06:30", "decision-parked", "b2bb", { id: `parked-${String(index)}`, at: new Date(on("06:30") + index * 1000).toISOString(), decisionId: "d1" }));
+    const quiet = seatingOf(COMPETITION);
+    const busy = seatingOf([...COMPETITION, ...parked]);
+    expect(busy.moments).toHaveLength(quiet.moments.length);
+    expect(seatingAt(busy, on("06:34"))).toEqual(seatingAt(quiet, on("06:34")));
+  });
+
   it("is the same again after going on and back", () => {
     const history = seatingOf(all);
     const forward = times.map((at) => seatingAt(history, at));
