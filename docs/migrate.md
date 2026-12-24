@@ -40,8 +40,10 @@ On native Windows: `ns.ps1 migrate-state --project C:\path\to\workspace`, and th
 - Filed shifts that cannot be told apart stay as they were filed, and are named.
 - A waiting plan that a shift already started from, unchanged, stays where it is.
 
-When it has moved records, ask the agent to bring the old records up to date: the Archive skill fills in missing
-history entries and mends old links. The project works without it.
+The last line of `--apply` says that the migration is complete, or what is left: old records to bring up to date
+after a move, a filed shift with no history entry, a planning note that is not filed, or a file whose place another
+file holds. When work is left, ask the agent to bring the old records up to date: the Archive skill fills in missing
+history entries, mends old links and files the notes. The project works without it.
 
 A workspace newer than your plugin is refused as well: update Nightshift, and never edit `state-version`.
 

@@ -16,8 +16,9 @@ of the records while an apply runs. A path written whole, in a link or in the or
 list, follows its record. Evidence, and a project saved in a record, stay as found. A top-level entry in the owner's catalog folders, in
 the project and in the user folder, moves into the catalog folder its name or title matches; one
 that matches no folder is named and stays. Nothing changes until it runs with --apply, which
-performs exactly what the preview lists. When that apply moves or rewrites a record, it tells the
-model to bring the old records up to date.
+performs exactly what the preview lists. An apply ends by saying what is left for the model to do: old
+records to bring up to date after a move, a filed shift with no history entry, a planning note not
+filed, a file whose place another holds. With none of these it says that the migration is complete.
 
 The parking lot of a filed shift may still hold its decisions as entries. Each gets a decision file
 of its own beside it, with the day, the shift, the answer and the name its entry and the shift's
