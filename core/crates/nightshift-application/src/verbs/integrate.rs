@@ -689,9 +689,12 @@ impl Work<'_> {
         };
         let files = conflicts();
         if files.is_empty() {
-            let last = said.trim_end().lines().last().unwrap_or("git failed");
             return Err((
-                format!("{name} git could not merge {} in {into}: {last}", p.branch),
+                format!(
+                    "{name} git could not merge {} in {into}: {}",
+                    p.branch,
+                    in_the_way(&said)
+                ),
                 "settle what Git named, then run this again".to_owned(),
             ));
         }
@@ -965,6 +968,24 @@ impl Work<'_> {
     }
 }
 
+/// What Git `said` stops a merge: its sentence about the files in the way with each of them, which it
+/// lists behind a tab, or its last line when it names none.
+fn in_the_way(said: &str) -> String {
+    let lines: Vec<&str> = said.trim_end().lines().collect();
+    let files: Vec<&str> = lines
+        .iter()
+        .filter_map(|line| line.strip_prefix('\t'))
+        .collect();
+    let sentence = lines
+        .iter()
+        .position(|line| line.starts_with('\t'))
+        .and_then(|first| lines.get(first.checked_sub(1)?));
+    sentence.map_or_else(
+        || (*lines.last().unwrap_or(&"git failed")).to_owned(),
+        |sentence| format!("{sentence} {}", files.join(", ")),
+    )
+}
+
 /// Refuse because what stands between the work and its merge could not be read.
 fn unread(why: &str) -> u8 {
     super::refuse(
@@ -1078,5 +1099,23 @@ pub fn run(args: &[String]) -> u8 {
     match parse(args).and_then(|o| integrate(&o)) {
         Ok(()) => 0,
         Err(code) => code,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::in_the_way;
+
+    #[test]
+    fn a_merge_that_edits_stand_in_the_way_of_names_the_files() {
+        let said = "Updating 1a2b3c4..5d6e7f8\nerror: Your local changes to the following files would be overwritten by merge:\n\tsrc/a.rs\n\tsrc/b.rs\nPlease commit your changes or stash them before you merge.\nAborting\nMerge with strategy ort failed.\n";
+        assert_eq!(
+            in_the_way(said),
+            "error: Your local changes to the following files would be overwritten by merge: src/a.rs, src/b.rs"
+        );
+        assert_eq!(
+            in_the_way("fatal: refusing to merge\n"),
+            "fatal: refusing to merge"
+        );
     }
 }
