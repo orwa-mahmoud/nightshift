@@ -33,8 +33,9 @@ impl Chat {
                 l.stored.host_session.clone(),
                 l.token.clone(),
                 l.handoff.clone(),
-                // A fork is made once: the launches after it resume the fork itself.
-                l.fork.take(),
+                // Asked for until the host has made it: resuming before that would carry on the
+                // conversation that was rewound.
+                l.fork.clone(),
                 l.unattended,
             )
         };
@@ -162,6 +163,8 @@ impl Chat {
                         return;
                     }
                     l.stored.host_session = Some(host);
+                    // The host's conversation is this one's own from now on.
+                    l.fork = None;
                     l.stored.clone()
                 };
                 if let Err(e) = chat.save(&stored) {
@@ -198,6 +201,7 @@ impl Chat {
             }
             l.thread.launch += 1;
             l.stored.host_session = None;
+            l.fork = None;
             let resending = l.resending.take().map(|(message, handoff)| {
                 l.handoff = handoff;
                 message

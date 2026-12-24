@@ -2751,7 +2751,16 @@ fn a_host_that_forks_is_asked_to_fork_through_the_turn_before_the_message() {
         "a fork carries the conversation itself, so nothing is retold"
     );
     // The fork has a thread of its own; a later start resumes that one and forks nothing.
-    let forked = Arc::clone(&hooks_of(&new.id)[0]);
+    // An agent that stops before the host made the fork leaves it to the next one: the thread
+    // that was rewound is never carried on.
+    chat.stop_session(&new.id).expect("it stops");
+    chat.send(&new.id, "are you there?").expect("it is sent");
+    let retried = launches_of(&new.id);
+    assert_eq!(
+        (retried[1].resume.as_deref(), retried[1].fork.as_deref()),
+        (Some("thread-1"), Some("turn-2"))
+    );
+    let forked = Arc::clone(&hooks_of(&new.id)[1]);
     (forked.host_session)("thread-2".to_owned());
     turn_ends(&forked);
     chat.stop_session(&new.id).expect("it stops");
@@ -2788,6 +2797,11 @@ fn a_host_that_forks_is_asked_to_fork_through_the_turn_before_the_message() {
         .0;
     let (_, how) = chat
         .rewind(&id, fourth, "another fourth")
+        .expect("it rewinds");
+    assert_eq!(how, "history");
+    // Nor for a message from before the move: its turns are in the thread that was left.
+    let (_, how) = chat
+        .rewind(&id, third, "a third again")
         .expect("it rewinds");
     assert_eq!(how, "history");
 }

@@ -42,11 +42,12 @@ impl Chat {
                 "message {seq} is not one of the person's messages in this conversation"
             )));
         }
-        let earlier: Vec<_> = events.into_iter().filter(|k| k.seq < seq).collect();
-        let before: Vec<Value> = earlier.iter().map(parsed).collect();
+        let earlier: Vec<_> = events.iter().filter(|k| k.seq < seq).collect();
+        let before: Vec<Value> = earlier.iter().copied().map(parsed).collect();
         let said_before = before.iter().filter(|v| is_person(v)).count();
-        // The host's own fork is used only when the whole conversation so far ran on this host.
-        let moved = before.iter().any(|v| {
+        // The host's own fork is used only when the whole conversation ran on this host: a move
+        // after that message too leaves its turns in a conversation the host no longer resumes.
+        let moved = events.iter().map(parsed).any(|v| {
             v["kind"] == "switch" && matches!(v["what"].as_str(), Some("host" | "connection"))
         });
         let through = before
