@@ -280,8 +280,7 @@ fn commit_all(dir: &Path, summary: &str) -> Result<(), String> {
     git::exchange(dir, &commit, b"", done).map(|_| ())
 }
 
-/// Fire the owner's notify command once per shift with a one-line summary. Its output stays
-/// discarded, since it may carry a token; its status is the record.
+/// Fire the owner's notify command once per shift with a one-line summary.
 fn whistle(site: &Site, summary: &str) {
     let notify = rule(site, "notifyCommand", "NIGHTSHIFT_NOTIFY_CMD");
     if notify.is_empty() {
@@ -301,19 +300,8 @@ fn whistle(site: &Site, summary: &str) {
     {
         return;
     }
-    let status = crate::process::owner_command(&notify, &[summary])
-        .env("NIGHTSHIFT_SUMMARY", summary)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
-    match status {
-        Ok(s) if s.success() => {}
-        Ok(s) => shift_log::note(
-            site,
-            &format!("whistle: notifyCommand exited {}", s.code().unwrap_or(-1)),
-        ),
-        Err(e) => shift_log::note(site, &format!("whistle: notifyCommand did not run: {e}")),
+    if let Some(wrong) = crate::notify::ring(&notify, summary) {
+        shift_log::note(site, &format!("whistle: {wrong}"));
     }
 }
 

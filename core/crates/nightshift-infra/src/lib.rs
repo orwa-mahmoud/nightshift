@@ -87,6 +87,7 @@ pub mod messages;
 pub mod migrate;
 pub mod morning;
 pub mod named_files;
+pub mod notify;
 pub mod observed;
 pub mod offered_models;
 pub mod old_versions;
