@@ -443,15 +443,20 @@ pub fn item_number(label: &str) -> &str {
 /// else the first item whose label, id or number is `want`. Trailing blank lines are left out.
 #[must_use]
 pub fn item_text(text: &str, want: Option<&str>) -> Option<String> {
-    let mut out: Vec<String> = Vec::new();
-    for line in item_lines(text) {
+    let mut out: Vec<&str> = Vec::new();
+    // To the end of the file, as the clock-out gate counts its open items.
+    let under_the_heading = text
+        .lines()
+        .map(strip_cr)
+        .skip_while(|line| !is_items_heading(line));
+    for line in under_the_heading {
         if out.is_empty() {
-            let Some(state) = checkbox(&line) else {
+            let Some(state) = checkbox(line) else {
                 continue;
             };
             let wanted = match want {
                 None => state == ItemState::Open,
-                Some(want) => names(&item_label(&line), &item_id(&line), want),
+                Some(want) => names(&item_label(line), &item_id(line), want),
             };
             if wanted {
                 out.push(line);
@@ -463,7 +468,7 @@ pub fn item_text(text: &str, want: Option<&str>) -> Option<String> {
         }
         out.push(line);
     }
-    while out.last().is_some_and(String::is_empty) {
+    while out.last().is_some_and(|line| line.is_empty()) {
         out.pop();
     }
     (!out.is_empty()).then(|| out.join("\n"))
@@ -954,6 +959,15 @@ mod tests {
         assert_eq!(item_label("- [-] P03 - Trim the log - later"), "P03");
         assert_eq!(item_id("- [ ] x <!--  id:  k7q2  -->  \r"), "k7q2");
         assert_eq!(item_id("- [ ] x <!-- id: K7 -->"), "");
+    }
+
+    #[test]
+    fn the_next_item_is_one_the_gate_holds_for_under_a_later_heading_too() {
+        let list = "## Items\n\n- [x] **1. A.**\n\n## Phase 2\n\n- [ ] **2. B.**\n  - Do it.\n\n## Phase 3\n";
+        assert_eq!(count_boxes(list, ' '), 1);
+        let item = Some("- [ ] **2. B.**\n  - Do it.".to_owned());
+        assert_eq!(item_text(list, None), item);
+        assert_eq!(item_text(list, Some("2")), item);
     }
 
     #[test]
