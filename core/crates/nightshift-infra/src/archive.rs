@@ -8,6 +8,7 @@ use nightshift_domain::layout::records_in;
 use nightshift_domain::path_text::is_absolute;
 use nightshift_domain::schedule::date_ok;
 
+use crate::filed_copies::Copies;
 use crate::prefs::pref;
 use crate::sharing::{Repo, IGNORE_FILE};
 use crate::shift_folder::CLAIM;
@@ -190,19 +191,27 @@ fn named_dir(
     }
 }
 
-/// The archive folder the live shift `run` took while its records gave no id, as a filing that
-/// stopped before the first record moved leaves it: it holds nothing but that claim.
-fn begun_for(root: &Path, run: &str) -> Option<PathBuf> {
+/// The archive folder the live shift `run` took while its records gave no id: it holds nothing but
+/// that claim, as a filing that stopped before the first record moved leaves it, or copies the
+/// shift itself has on record. One that holds anything else is an earlier shift's of that name.
+fn begun_for(site: &Site, root: &Path, run: &str) -> Option<PathBuf> {
     let mut dirs: Vec<PathBuf> = fs::read_dir(root)
         .ok()?
         .filter_map(Result::ok)
         .map(|e| e.path())
         .collect();
     dirs.sort();
+    let copies = Copies::read(site.path("filed-copies"), site.state().root())
+        .unwrap_or_else(|e| {
+            eprintln!("nightshift: what {run} filed before cannot be read: {e}");
+            Copies::default()
+        })
+        .standing();
     dirs.into_iter().find(|dir| {
         !is_link(dir)
             && crate::records::field(&dir.join(CLAIM), CLAIMED_FOR).as_deref() == Some(run)
-            && !crate::shift_folder::holds_records(dir)
+            && (copies.iter().any(|copy| copy.starts_with(dir))
+                || !crate::shift_folder::holds_records(dir))
     })
 }
 
@@ -304,10 +313,17 @@ pub fn share_tag() -> String {
 /// The archive root is refused or the folder could not be claimed.
 pub fn archive_dir(site: &Site, date: &str, id: &str, name: &str) -> Result<PathBuf, String> {
     let root = root(site).ok_or_else(|| root_outside(site))?;
-    let run = site.selected_shift().filter(|_| id == "unknown");
-    if let Some(own) = folder_of(site, id).or_else(|| begun_for(&root, run.as_deref()?)) {
+    if let Some(own) = folder_of(site, id) {
         return Ok(own);
     }
+    let run = site.selected_shift();
+    if let Some(own) = run.as_deref().and_then(|run| begun_for(site, &root, run)) {
+        if id != "unknown" {
+            write::replace(&own.join(CLAIM), &claim_of(id, None)).map_err(|e| e.to_string())?;
+        }
+        return Ok(own);
+    }
+    let run = run.filter(|_| id == "unknown");
     let tag = if site_shares(site, "summaries") {
         if id == "unknown" {
             share_tag()
