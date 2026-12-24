@@ -9,7 +9,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::clock::epoch_now;
+use crate::clock::{epoch_now, seconds_since};
 use crate::shift_records::{pulse_epoch, session_line};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
@@ -62,7 +62,7 @@ fn seconds(file: &Path) -> Option<i64> {
 }
 
 /// The last sign of `session` at work: its last tool call, or the moment it took the shift when it
-/// made none yet.
+/// made none yet, and never ahead of the clock.
 fn last_sign(site: &Site) -> i64 {
     let taken = || {
         ["lease", "session"]
@@ -70,7 +70,8 @@ fn last_sign(site: &Site) -> i64 {
             .filter_map(|key| seconds(&site.path(key)?))
             .max()
     };
-    pulse_epoch(site).or_else(taken).unwrap_or(0)
+    let at = pulse_epoch(site).or_else(taken).unwrap_or(0);
+    epoch_now() - seconds_since(at)
 }
 
 /// When the shift's session last showed it was at work: its last tool call, or what it wrote in its
@@ -78,7 +79,7 @@ fn last_sign(site: &Site) -> i64 {
 #[must_use]
 pub fn last_work(site: &Site) -> Option<i64> {
     let written = transcript(site, &session_line(site, 1)).and_then(|t| seconds(&t));
-    pulse_epoch(site).max(written)
+    pulse_epoch(site).max(written).map(|at| at.min(epoch_now()))
 }
 
 /// Where the transcript of `session` is: the conversation record says, or, once a stop-work order

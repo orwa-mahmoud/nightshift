@@ -147,6 +147,13 @@ pub fn epoch_now() -> i64 {
     Local::now().timestamp()
 }
 
+/// How many seconds ago `at` was. A moment ahead of the clock was written before the clock was set
+/// back, so it is as old as it is ahead, never new until the clock reaches it.
+#[must_use]
+pub fn seconds_since(at: i64) -> i64 {
+    epoch_now().saturating_sub(at).saturating_abs()
+}
+
 /// Now, in milliseconds since 1970.
 #[must_use]
 pub fn epoch_millis() -> i64 {

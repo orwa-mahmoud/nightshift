@@ -482,8 +482,9 @@ pub fn quiet_since(site: &Site, agent: &str) -> Option<std::time::SystemTime> {
 /// Whether `at` is longer ago than the idle window.
 fn past_window(site: &Site, at: std::time::SystemTime) -> bool {
     let window = u64::try_from(crate::idle::window(site)).unwrap_or(0) * 60;
-    // A file dated after this moment was written just now.
-    at.elapsed().is_ok_and(|quiet| quiet.as_secs() >= window)
+    // A file dated after this moment was written before the clock was set back.
+    let quiet = at.elapsed().unwrap_or_else(|ahead| ahead.duration());
+    quiet.as_secs() >= window
 }
 
 /// Whether an agent may still write to its shift's records: its process lives, it is a subagent at

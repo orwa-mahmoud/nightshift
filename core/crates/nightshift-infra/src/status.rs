@@ -15,7 +15,7 @@ use nightshift_domain::status::{
 };
 use nightshift_domain::watch_reason;
 
-use crate::clock::epoch_now;
+use crate::clock::{epoch_now, seconds_since};
 use crate::evidence::Lacking;
 use crate::policy_view::{settings, table_line};
 use crate::records::first_line;
@@ -388,7 +388,7 @@ pub fn liveness(site: &Site) -> &'static str {
         0
     };
     match shift_records::pulse_epoch(site) {
-        Some(at) if epoch_now() - at < watch * 120 => "fresh",
+        Some(at) if seconds_since(at) < watch * 120 => "fresh",
         Some(_) => "stale",
         None => "absent",
     }

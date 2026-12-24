@@ -291,6 +291,20 @@ fn told_of(f: &Fixture, rest: &[&str]) -> String {
     out
 }
 
+/// The clock ran ahead when the session stopped, and was set right since.
+#[test]
+fn a_session_that_stopped_while_the_clock_ran_ahead_is_not_at_work() {
+    let f = Fixture::new("st-ahead");
+    full(&f);
+    let ahead = now() + 4 * 3600;
+    f.file(
+        "shifts/night/runtime/.shift-pulse",
+        &format!("{ahead} sid-1\n"),
+    );
+    let said = told(&f);
+    assert!(said.contains("liveness:    stale"), "{said}");
+}
+
 /// A command that starts a watchman is refused where the project has several shifts and it names none.
 #[test]
 fn a_watchman_to_replace_is_started_for_its_own_shift() {

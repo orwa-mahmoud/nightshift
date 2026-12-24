@@ -517,9 +517,8 @@ fn a_session_waiting_on_its_working_subagents_is_not_revived() {
     let punch = |f: &Fixture| {
         std::fs::read_to_string(f.project.join(".nightshift/punch-list.md")).expect("reads")
     };
-    let soon = std::time::SystemTime::now() + std::time::Duration::from_hours(1);
     let waiting = Fixture::new("watch-subagent-working");
-    waiting_on_a_subagent(&waiting, soon);
+    waiting_on_a_subagent(&waiting, std::time::SystemTime::now());
     let (_, err, _) = native_watchman(&waiting, &call("claude", &args));
     assert_eq!(
         punch(&waiting),
