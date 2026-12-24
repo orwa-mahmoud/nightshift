@@ -11,6 +11,7 @@ import { InReadyProject } from "@shared/projects/InReadyProject";
 import { useProjectTrail } from "@shared/projects/project-trail";
 import { Section } from "@shared/ui/Section";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
+import { useSteady } from "@shared/hooks/use-steady";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { IconAdjustments, IconArrowsMaximize, IconCalendarTime, IconFileText, IconListCheck, IconMessages, IconPlayerPlay, IconPlus, IconUsers } from "@tabler/icons-react";
 import { freshPage } from "@shared/ui/fresh-page";
@@ -107,6 +108,8 @@ const OnePlan = () => {
   const shown = plan.data?.plan;
   const planSeat = planSeatOf(shown, assigned.data?.agents);
   const { roleChoices, startChoices, defaultSeats } = usePlanChoices(projectId, shown, assigned.data?.agents);
+  // The same until the plan or its agents change, so opening a form on the page leaves its items as they are drawn.
+  const inHand = useSteady(shown === undefined ? null : { projectId, plan: shown, agents: assigned.data?.agents, choices: roleChoices });
   const start = usePlanStart({ projectId, planKey, plan: shown, planSeat, startSeats: startChoices.map((choice) => choice.value) });
   useSetDefaultAction(projectId, defaultSeats);
   /** What a click on the list of what is missing opens: an item's part, or the gates. */
@@ -162,7 +165,7 @@ const OnePlan = () => {
   return (
     <QueryState isPending={plan.isPending} error={plan.error} hasData={plan.data !== undefined} onRetry={() => void plan.refetch()}>
       {plan.data !== undefined && (
-        <PlanInHandProvider value={{ projectId, plan: plan.data.plan, agents: assigned.data?.agents, choices: roleChoices }}>
+        <PlanInHandProvider value={inHand}>
         <Stack gap="lg">
           <PageHeading name={plan.data.plan.name} trail={trail} />
           <PageAction label={tCommon("record.full")} icon={<IconArrowsMaximize size={16} />} onClick={() => { setFullView(true); }} />
