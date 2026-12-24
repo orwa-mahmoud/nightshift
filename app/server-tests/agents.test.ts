@@ -89,7 +89,7 @@ describe("agents, their connections and their models", () => {
     expect(text.code).toBe(0);
     const lines = text.stdout.split("\n");
     expect(lines).toContain("installed yes");
-    expect(lines.filter((line) => line.startsWith("model "))).toEqual(["model opus default", "model fable[1m]"]);
+    expect(lines.filter((line) => line.startsWith("model "))).toEqual(["model opus default full-name claude-opus-9", "model fable[1m] full-name claude-fable-9"]);
     expect(lines).toContain("connection sign-in sign-in default");
     expect(lines).toContain("offers chat worker schedule");
 

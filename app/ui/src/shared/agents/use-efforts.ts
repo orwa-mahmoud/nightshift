@@ -1,5 +1,6 @@
 import type { AgentInfo, Seat } from "@contracts/agents";
 import { EFFORT_SUPPORT, seatOf } from "@contracts/agents";
+import { modelNamed } from "./model-named";
 import { connectionOf, useAgents } from "./use-agents";
 
 /** What an effort is for: a conversation, or the work of a shift. */
@@ -32,7 +33,7 @@ export const effortsOf = (agents: readonly AgentInfo[], seat: Seat | null, use: 
   if (support === EFFORT_SUPPORT.none) return { efforts: [], gap: EFFORT_GAPS.none };
   if (support === EFFORT_SUPPORT.model && seat.model === undefined) return { efforts: [], gap: EFFORT_GAPS.modelFirst };
   const models = connectionOf(agent, seat.connection)?.models ?? [];
-  const model = models.find((each) => each.id === seat.model);
+  const model = modelNamed(models, seat.model);
   if (model !== undefined && model.carriedEffort !== null) return { efforts: [], gap: EFFORT_GAPS.carried };
   const own = model?.efforts ?? [];
   const efforts = [...new Set(own.length > 0 ? own : models.flatMap((each) => each.efforts))];

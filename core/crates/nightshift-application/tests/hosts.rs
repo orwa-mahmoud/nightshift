@@ -671,6 +671,7 @@ fn claude_lists_the_models_its_cli_reports_with_aliases_first() {
     // The entry that stands for the CLI's default names no model; an id that is not one word is left out.
     assert_eq!(ids(&listed), ["opus", "fable[1m]"]);
     assert_eq!(listed[0]["default"], json!(true));
+    assert_eq!(listed[0]["fullName"], json!("claude-opus-9"));
     assert_eq!(listed[0]["efforts"], json!(["low", "high"]));
     assert_eq!(agent["models"], json!(["opus", "fable[1m]"]));
     assert_eq!(agent["listsModels"], json!(true));

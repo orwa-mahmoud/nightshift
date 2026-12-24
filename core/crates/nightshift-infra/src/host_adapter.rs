@@ -888,9 +888,10 @@ fn claude_listing(lines: &[String]) -> Listing {
                     .filter_map(|l| l.as_str().map(str::to_owned))
                     .collect()
             });
+        let resolves_to = text(entry, "resolvedModel");
         // The first entry that resolves to what the default resolves to is the default by name.
         let default = default_resolves_to.is_some()
-            && text(entry, "resolvedModel") == default_resolves_to
+            && resolves_to == default_resolves_to
             && !models.iter().any(|m| m.default);
         models.push(Model {
             label: claude_label(
@@ -902,6 +903,7 @@ fn claude_listing(lines: &[String]) -> Listing {
                 .then_some(LONG_CONTEXT_TOKENS),
             efforts,
             default,
+            full_name: resolves_to.filter(|name| *name != id && crate::hosts::worker_name_ok(name)),
             ..Model::discovered(&id)
         });
     }
@@ -997,7 +999,8 @@ mod tests {
             {"value":"default","resolvedModel":"claude-opus-5-5","displayName":"Default (recommended)","description":"Use the default model (currently Opus 5.5)"},
             {"value":"opus","resolvedModel":"claude-opus-5-5","displayName":"Opus","description":"Opus 5.5 · Best for everyday, complex tasks","supportedEffortLevels":["low","high"]},
             {"value":"fable[1m]","resolvedModel":"claude-fable-5-2","displayName":"Fable","description":"Fable 5.2 · Most capable"},
-            {"value":"sonnet","resolvedModel":"claude-sonnet-5-5","displayName":"Sonnet"}
+            {"value":"sonnet","resolvedModel":"claude-sonnet-5-5","displayName":"Sonnet"},
+            {"value":"claude-opus-5","resolvedModel":"claude-opus-5","displayName":"Opus 5"}
         ],"account":{"apiProvider":"firstParty"}}}}"#
             .replace('\n', "");
         let listing = claude_listing(&[answer]);
@@ -1019,6 +1022,21 @@ mod tests {
                 ("opus", Some("Opus 5.5"), None, true),
                 ("fable[1m]", Some("Fable 5.2"), Some(1_000_000), false),
                 ("sonnet", Some("Sonnet"), None, false),
+                ("claude-opus-5", Some("Opus 5"), None, false),
+            ]
+        );
+        let full_names: Vec<Option<&str>> = listing
+            .models
+            .iter()
+            .map(|m| m.full_name.as_deref())
+            .collect();
+        assert_eq!(
+            full_names,
+            [
+                Some("claude-opus-5-5"),
+                Some("claude-fable-5-2"),
+                Some("claude-sonnet-5-5"),
+                None,
             ]
         );
     }

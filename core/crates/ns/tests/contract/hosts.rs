@@ -133,7 +133,8 @@ fn hosts_matches_the_shell_runtime() {
     crate::support::clean(&root);
 }
 
-/// A project, and a `codex` that lists gpt-5 at low and at high, and a smaller model without efforts.
+/// A project, a `codex` that lists gpt-5 at low and at high and a smaller model without efforts, and
+/// a `claude` that lists `opus` at low and at high and names the model behind it.
 struct Listing {
     root: PathBuf,
     project: PathBuf,
@@ -163,6 +164,15 @@ impl Listing {
                 },
             ],
         );
+        fake_program(
+            &root.join("bin"),
+            "claude",
+            &[Answer {
+                arg: "-p",
+                out: &["{\"type\":\"control_response\",\"response\":{\"response\":{\"models\":[{\"value\":\"opus\",\"resolvedModel\":\"claude-opus-9\",\"supportedEffortLevels\":[\"low\",\"high\"]}]}}}"],
+                err: &[],
+            }],
+        );
         Self { root, project }
     }
 
@@ -179,6 +189,37 @@ impl Drop for Listing {
     fn drop(&mut self) {
         crate::support::clean(&self.root);
     }
+}
+
+/// The full name a host gives for a model it lists by a short one counts as listed: it is taken with
+/// nothing said, at the efforts the short name takes, and `ns hosts` prints both names.
+#[test]
+fn a_command_takes_a_listed_model_by_its_full_name() {
+    let listing = Listing::new("hosts-full-name");
+    let set = |model: &str, effort: &str| {
+        listing.ns(&[
+            "agents", "--role", "builder", "--host", "claude", "--model", model, "--effort", effort,
+        ])
+    };
+    let (listed, _, _) = listing.ns(&["hosts", "claude"]);
+    assert!(
+        listed.contains("model opus full-name claude-opus-9\n"),
+        "{listed}"
+    );
+    for name in ["opus", "claude-opus-9"] {
+        let (out, said, code) = set(name, "high");
+        assert_eq!((said.as_str(), code), ("", 0));
+        assert!(out.contains(&format!("model {name}")), "{out}");
+        let (_, said, code) = set(name, "xhigh");
+        assert_eq!(code, 2, "{said}");
+        assert!(said.contains("at low, high, not at xhigh"), "{said}");
+    }
+    let (_, said, code) = set("claude-opus-8", "high");
+    assert_eq!(code, 0, "{said}");
+    assert!(
+        said.contains("claude did not list the model claude-opus-8"),
+        "{said}"
+    );
 }
 
 /// A schedule may give an effort alone: the agent runs its own model, which is one it lists.

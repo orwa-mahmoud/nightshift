@@ -56,6 +56,8 @@ export interface AgentPlugin {
 
 export interface AgentModel {
   readonly id: string;
+  /** The full name the agent gave for a short id, such as the versioned model behind `opus`; null when the id is all it said. */
+  readonly fullName: string | null;
   /** The name the person gave it. */
   readonly alias: string | null;
   /** What the agent calls it. */
