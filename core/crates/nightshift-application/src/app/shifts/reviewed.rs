@@ -4,6 +4,8 @@ use std::path::Path;
 
 use super::Shift;
 use crate::app::records::{in_folder, layout, relative, RecordError};
+use nightshift_domain::competition::Candidate;
+use nightshift_infra::competition::AgentNow;
 
 /// The Builder of one candidate, or one Judge, as the shift's page shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,6 +20,47 @@ pub struct Competitor {
     pub commits: String,
     /// Its own account, relative to the project, when it wrote one.
     pub account: Option<String>,
+}
+
+impl Competitor {
+    /// As its agent stands now, without its commits.
+    fn live(agent: &AgentNow) -> Self {
+        Self {
+            number: agent.number as usize,
+            seat: agent.seat.clone(),
+            state: agent.state.word().to_owned(),
+            agent: Some(agent.agent.clone()),
+            branch: agent.branch.clone(),
+            commits: String::new(),
+            account: None,
+        }
+    }
+
+    /// As the record kept it, once its agent is gone.
+    fn kept(candidate: &Candidate) -> Self {
+        Self {
+            number: candidate.number,
+            seat: candidate.seat.clone(),
+            state: candidate.state.clone(),
+            agent: Some(candidate.agent.clone()).filter(|name| !name.is_empty()),
+            branch: candidate.branch.clone(),
+            commits: candidate.commits.clone(),
+            account: None,
+        }
+    }
+
+    /// Before its agent started: only the seat the item names is known.
+    fn waiting(number: usize, seat: String) -> Self {
+        Self {
+            number,
+            seat,
+            state: "waiting".to_owned(),
+            agent: None,
+            branch: String::new(),
+            commits: String::new(),
+            account: None,
+        }
+    }
 }
 
 /// An item's competition: what it asks for, how each candidate stands, and every verdict.
@@ -70,7 +113,6 @@ pub fn competitions(project: &Path, shift: &Shift) -> Result<Vec<ItemCompetition
             let now = live(false);
             let candidates = (1..=plan.count)
                 .map(|n| {
-                    let kept = record.candidates.iter().find(|l| l.number == n);
                     let account = base
                         .as_ref()
                         .map(|b| {
@@ -80,47 +122,27 @@ pub fn competitions(project: &Path, shift: &Shift) -> Result<Vec<ItemCompetition
                         })
                         .filter(|f| f.is_file())
                         .map(|f| relative(project, &f));
-                    match (now.iter().find(|l| l.number as usize == n), kept) {
-                        (Some(l), _) => Competitor {
-                            number: n,
-                            seat: l.seat.clone(),
-                            state: l.state.word().to_owned(),
-                            agent: Some(l.agent.clone()),
-                            branch: l.branch.clone(),
+                    let known = now
+                        .iter()
+                        .find(|l| l.number as usize == n)
+                        .map(|l| Competitor {
                             commits: site.as_ref().map_or_default(|s| l.work(s).0),
-                            account,
-                        },
-                        (None, Some(l)) => Competitor {
-                            number: n,
-                            seat: l.seat.clone(),
-                            state: l.state.clone(),
-                            agent: Some(l.agent.clone()).filter(|r| !r.is_empty()),
-                            branch: l.branch.clone(),
-                            commits: l.commits.clone(),
-                            account,
-                        },
-                        (None, None) => Competitor {
-                            number: n,
-                            seat: plan.seats[n - 1].clone(),
-                            state: "waiting".to_owned(),
-                            agent: None,
-                            branch: String::new(),
-                            commits: String::new(),
-                            account,
-                        },
-                    }
+                            ..Competitor::live(l)
+                        })
+                        .or_else(|| {
+                            let kept = record.candidates.iter().find(|l| l.number == n)?;
+                            Some(Competitor::kept(kept))
+                        })
+                        .unwrap_or_else(|| Competitor::waiting(n, plan.seats[n - 1].clone()));
+                    Competitor { account, ..known }
                 })
                 .collect();
             let judges = live(true)
-                .into_iter()
+                .iter()
                 .map(|l| Competitor {
-                    number: l.number as usize,
-                    seat: l.seat,
-                    state: l.state.word().to_owned(),
-                    agent: Some(l.agent),
+                    // A Judge changes nothing, so its branch says nothing.
                     branch: String::new(),
-                    commits: String::new(),
-                    account: None,
+                    ..Competitor::live(l)
                 })
                 .collect();
             Some(ItemCompetition {

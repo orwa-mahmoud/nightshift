@@ -1,0 +1,422 @@
+//! Claude Code at hook time: where its plugins and settings are, how it is started and what it says of itself.
+
+use std::path::{Path, PathBuf};
+use std::{fs, io};
+
+use nightshift_domain::allowance::{self as said, Reading};
+
+use super::{cli, record_line, HooksState, HostAdapter, Places, PLUGIN_KEY};
+use crate::hosts::Listing;
+use crate::site::Site;
+use crate::state_dir::is_plain_file;
+use crate::verdicts::Verdicts;
+use crate::worker::{Ask, Refused};
+use crate::{gate_usage, usage};
+
+/// Take the reading of what the Claude Code transcript `path` gained since the last one.
+pub(crate) fn read_transcript(site: &Site, path: &Path) -> io::Result<()> {
+    let id = usage::transcript_id(path);
+    let Some(reading) =
+        usage::read_claude(path, &usage::offset(site, &id), &usage::carry(site, &id))
+    else {
+        return Ok(());
+    };
+    record_line(
+        site,
+        "claude",
+        "transcript-incremental",
+        &id,
+        &reading,
+        false,
+    )
+}
+
+/// Claude Code.
+pub struct Claude;
+
+/// Whether a Claude Code settings file in one of `folders` lets commands run unasked.
+fn claude_grants(folders: &[&Path]) -> bool {
+    folders
+        .iter()
+        .flat_map(|d| ["settings.local.json", "settings.json"].map(|f| d.join(f)))
+        .any(|f| {
+            fs::read_to_string(&f).is_ok_and(|t| {
+                t.contains("bypassPermissions") || t.contains("allow") || t.contains("\"auto\"")
+            })
+        })
+}
+
+impl HostAdapter for Claude {
+    fn project_folders(&self) -> Vec<String> {
+        crate::projects::claude_folders()
+    }
+
+    /// A headless Claude Code run needs its permissions granted in one of the settings files.
+    fn schedule_check(&self, project: &Path, home: &Path, _agent: &str) -> Vec<String> {
+        let granted = claude_grants(&[&project.join(".claude"), &home.join(".claude")]);
+        vec![if granted {
+            "OK   headless permissions look granted".to_owned()
+        } else {
+            "WARN no bypassPermissions/allow in .claude/settings*.json — a headless Claude Code session may stall".to_owned()
+        }]
+    }
+
+    fn asks_first(&self, project: &Path) -> Option<PathBuf> {
+        let config = crate::host_checks::claude_config_dir();
+        (!claude_grants(&[&project.join(".claude"), &config]))
+            .then(crate::host_checks::claude_user_settings)
+    }
+
+    fn name(&self) -> &'static str {
+        "claude"
+    }
+
+    /// The install paths `installed_plugins.json` records, the last recorded first.
+    fn install_places(&self, home: &Path) -> Places {
+        let root = claude_plugins(home);
+        let file = root.join("installed_plugins.json");
+        let mut candidates = crate::installs::claude_paths(&file);
+        candidates.reverse();
+        Places {
+            candidates,
+            inspected: file.is_file() || !root.exists(),
+            verify: "Run `claude plugin list` and look for nightshift.".to_owned(),
+        }
+    }
+
+    /// Claude Code runs the hooks of every enabled plugin; `enabledPlugins` in the person's
+    /// settings turns one off.
+    fn hooks(&self, home: &Path, _root: &Path) -> HooksState {
+        let settings = std::env::var_os("CLAUDE_CONFIG_DIR")
+            .filter(|v| !v.is_empty())
+            .map_or_else(|| home.join(".claude"), PathBuf::from)
+            .join("settings.json");
+        let Ok(text) = fs::read_to_string(&settings) else {
+            return HooksState::On;
+        };
+        let Ok(doc) = serde_json::from_str::<serde_json::Value>(&text) else {
+            return HooksState::Unknown;
+        };
+        let off = doc
+            .get("enabledPlugins")
+            .and_then(serde_json::Value::as_object)
+            .is_some_and(|plugins| {
+                let mut ours = plugins
+                    .iter()
+                    .filter(|(k, _)| k.starts_with(PLUGIN_KEY))
+                    .peekable();
+                ours.peek().is_some() && ours.all(|(_, on)| on == &serde_json::Value::Bool(false))
+            });
+        if off {
+            HooksState::Off
+        } else {
+            HooksState::On
+        }
+    }
+
+    /// The CLI has no command that lists models. Its print mode answers an `initialize` control
+    /// request with the models the signed-in account may pick, aliases first, before any prompt
+    /// is sent; nothing is asked of a model.
+    fn list_models(&self, cli: &Path, env: &[(String, String)]) -> Option<Listing> {
+        let lines = crate::hosts::exchange(
+            cli,
+            &CLAUDE_CONTROL_ARGS,
+            env,
+            &format!("{CLAUDE_INITIALIZE}\n"),
+            |line| line.contains("\"control_response\""),
+        );
+        Some(claude_listing(&lines))
+    }
+
+    fn worker_command(&self, _site: &Site, ask: &Ask) -> Result<(Vec<String>, String), Refused> {
+        if ask.scope != "host-default" {
+            return Err(Refused::NoCommand(String::new()));
+        }
+        let session = if ask.plan {
+            String::new()
+        } else {
+            crate::worker::new_uuid()
+        };
+        let mut argv = vec![
+            cli(self.name()),
+            "--add-dir".to_owned(),
+            ask.project.display().to_string(),
+        ];
+        if !session.is_empty() {
+            argv.extend(["--session-id".to_owned(), session.clone()]);
+        }
+        // As a stream it also prints how much of each usage window is used, which no transcript has.
+        argv.extend(CLAUDE_STREAM_ARGS.map(str::to_owned));
+        argv.push("-p".to_owned());
+        Ok((argv, session))
+    }
+
+    fn limit_reset(&self, record: &Path) -> i64 {
+        crate::limits::claude_limit_reset(record)
+    }
+
+    fn permissions(&self, site: &Site, target: &Path, v: &mut Verdicts) -> bool {
+        crate::host_checks::claude_permissions(site, target, v);
+        true
+    }
+
+    /// Cursor IDE also runs the Claude marketplace hooks: inside a Cursor conversation (a
+    /// transcript under `.cursor`, or a session recorded as Cursor's) the Cursor copy owns the
+    /// shift.
+    fn stands_down(&self, site: &Site, transcript: &str) -> bool {
+        transcript.contains("/.cursor/") || crate::shift_records::session_host(site) == "cursor"
+    }
+
+    /// Cursor IDE also runs this marketplace plugin: a transcript under `.cursor` is Cursor's.
+    fn session_host(&self, transcript: &str) -> &'static str {
+        if transcript.contains("/.cursor/") {
+            "cursor"
+        } else {
+            "claude"
+        }
+    }
+
+    fn allowance(&self, record: &Path, limited: &[Reading]) -> Vec<Reading> {
+        let text = crate::allowance::tail(record);
+        let mut all = said::claude(text.lines(), limited);
+        let written = crate::allowance::written(record).unwrap_or_else(crate::clock::epoch_now);
+        all.extend(said::claude_stream(text.lines(), written));
+        all
+    }
+
+    /// The desktop app signs its own conversations in and names their account in the environment,
+    /// which a worker started from one inherits although it signs in as the CLI does. A key or a
+    /// token in the environment stands for an account nothing names.
+    fn allowance_account(&self, _site: &Site, _session: &str) -> Option<String> {
+        let env = |name: &str| std::env::var(name).unwrap_or_default();
+        if CLAUDE_CREDENTIALS.iter().any(|name| !env(name).is_empty()) {
+            return None;
+        }
+        let worker = !env("NIGHTSHIFT_LEASE_NONCE").is_empty();
+        if env("CLAUDE_CODE_ENTRYPOINT") == "claude-desktop" && !worker {
+            return said::claude_account_of(
+                &env("CLAUDE_CODE_ORGANIZATION_UUID"),
+                &env("CLAUDE_CODE_ACCOUNT_UUID"),
+            );
+        }
+        said::claude_account(&crate::host_checks::claude_state()?)
+    }
+
+    /// Claude Code's limit note, its override of a blocking stop hook, or a usage-limit API error.
+    fn limit_turn_ended(&self, record: &Path, override_too: bool) -> bool {
+        crate::limits::claude_limit_turn(record, override_too)
+            || crate::limits::claude_api_usage_limited(record)
+    }
+
+    /// A finished reply, an API error or the person's interrupt ends a transcript's turn.
+    fn turn_over(&self, record: &Path) -> Option<bool> {
+        is_plain_file(record).then(|| {
+            crate::limits::claude_turn_over(record) || crate::limits::claude_owner_paused(record)
+        })
+    }
+
+    /// Claude Code keeps each subagent's transcript beside the session's own.
+    fn live_subagents(&self, transcript: &Path, since: std::time::SystemTime) -> usize {
+        crate::limits::claude_live_subagents(transcript, since)
+    }
+
+    /// The transcript's appended bytes, and each subagent transcript beside it as a segment of
+    /// its own, so a child that replays history it did not spend cannot inflate the shift. One an
+    /// agent of the shift answers for is charged to that agent, not to this session.
+    fn read_usage(&self, site: &Site, _session: &str, source: &str) -> io::Result<()> {
+        let transcript = Path::new(source);
+        let given = crate::subagent_work::answered_for(site, transcript);
+        for (path, agent) in &given {
+            usage::hand_over(site, &usage::transcript_id(path))?;
+            crate::subagent_work::catch_up(site, agent)?;
+        }
+        let elsewhere = usage::handed_over(site);
+        let mut agents = usage::subagents(transcript);
+        agents.retain(|path| !elsewhere.contains(path));
+        let mut armed: Vec<&Path> = vec![transcript];
+        armed.extend(agents.iter().map(PathBuf::as_path));
+        gate_usage::mark_arm(site, &armed)?;
+        for path in std::iter::once(transcript).chain(agents.iter().map(PathBuf::as_path)) {
+            read_transcript(site, path)?;
+        }
+        Ok(())
+    }
+}
+
+/// The environment variables that sign Claude Code in to something other than its own login.
+const CLAUDE_CREDENTIALS: [&str; 5] = [
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+];
+
+/// Where Claude Code keeps its plugins.
+fn claude_plugins(home: &Path) -> PathBuf {
+    std::env::var_os("CLAUDE_CODE_PLUGIN_CACHE_DIR")
+        .filter(|v| !v.is_empty())
+        .map_or_else(|| home.join(".claude/plugins"), PathBuf::from)
+}
+
+/// The arguments that make Claude Code print its conversation as it goes, one JSON object a line.
+pub const CLAUDE_STREAM_ARGS: [&str; 3] = ["--output-format", "stream-json", "--verbose"];
+
+/// The arguments that open Claude Code's print mode for control requests, keeping no session.
+const CLAUDE_CONTROL_ARGS: [&str; 7] = [
+    "-p",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--no-session-persistence",
+];
+
+/// The control request Claude Code answers with what a session may use.
+const CLAUDE_INITIALIZE: &str = r#"{"type":"control_request","request_id":"nightshift-models","request":{"subtype":"initialize"}}"#;
+
+/// The model entry that stands for the CLI's own default rather than naming a model.
+const CLAUDE_DEFAULT_ENTRY: &str = "default";
+
+/// The suffix of a Claude Code model id that runs it with a one-million-token window.
+const CLAUDE_LONG_CONTEXT: &str = "[1m]";
+
+const LONG_CONTEXT_TOKENS: u64 = 1_000_000;
+
+/// The name Claude Code's own picker shows for a model: the start of its description, such as
+/// "Opus 5.5", when that names the model; else its display name.
+fn claude_label(display_name: Option<String>, description: Option<&str>) -> Option<String> {
+    let name = display_name?;
+    let versioned = description
+        .and_then(|d| d.split(" · ").next())
+        .map(str::trim)
+        .filter(|first| first.starts_with(name.as_str()) && first.len() > name.len());
+    Some(versioned.map_or(name, str::to_owned))
+}
+
+/// The models and the provider in Claude Code's answer to `initialize`.
+fn claude_listing(lines: &[String]) -> Listing {
+    use nightshift_domain::agent_identity::Model;
+    let answer = lines
+        .iter()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .find_map(|v| v.pointer("/response/response").cloned());
+    let Some(answer) = answer else {
+        return Listing::default();
+    };
+    let text = |v: &serde_json::Value, key: &str| {
+        v.get(key)
+            .and_then(serde_json::Value::as_str)
+            .filter(|t| !t.is_empty())
+            .map(str::to_owned)
+    };
+    let listed = answer.get("models").and_then(serde_json::Value::as_array);
+    let default_resolves_to = listed
+        .and_then(|all| {
+            all.iter()
+                .find(|m| text(m, "value").as_deref() == Some(CLAUDE_DEFAULT_ENTRY))
+        })
+        .and_then(|m| text(m, "resolvedModel"));
+    let mut models: Vec<Model> = Vec::new();
+    for entry in listed.into_iter().flatten() {
+        let Some(id) = text(entry, "value") else {
+            continue;
+        };
+        if id == CLAUDE_DEFAULT_ENTRY
+            || !crate::hosts::worker_name_ok(&id)
+            || models.iter().any(|m| m.id == id)
+        {
+            continue;
+        }
+        let efforts = entry
+            .get("supportedEffortLevels")
+            .and_then(serde_json::Value::as_array)
+            .map_or_default(|levels| {
+                levels
+                    .iter()
+                    .filter_map(|l| l.as_str().map(str::to_owned))
+                    .collect()
+            });
+        let resolves_to = text(entry, "resolvedModel");
+        // The first entry that resolves to what the default resolves to is the default by name.
+        let default = default_resolves_to.is_some()
+            && resolves_to == default_resolves_to
+            && !models.iter().any(|m| m.default);
+        models.push(Model {
+            label: claude_label(
+                text(entry, "displayName"),
+                text(entry, "description").as_deref(),
+            ),
+            context_window: id
+                .ends_with(CLAUDE_LONG_CONTEXT)
+                .then_some(LONG_CONTEXT_TOKENS),
+            efforts,
+            default,
+            full_name: resolves_to.filter(|name| *name != id && crate::hosts::worker_name_ok(name)),
+            ..Model::discovered(&id)
+        });
+    }
+    Listing {
+        models,
+        // `firstParty` is the CLI's own provider, which the descriptor names.
+        provider: answer
+            .get("account")
+            .and_then(|a| text(a, "apiProvider"))
+            .filter(|p| p != "firstParty"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::claude_listing;
+
+    /// Claude Code's own picker names each model with its version and marks the 1M window.
+    #[test]
+    fn claude_models_carry_the_version_and_the_long_window_their_picker_shows() {
+        let answer = r#"{"type":"control_response","response":{"subtype":"success","response":{"models":[
+            {"value":"default","resolvedModel":"claude-opus-5-5","displayName":"Default (recommended)","description":"Use the default model (currently Opus 5.5)"},
+            {"value":"opus","resolvedModel":"claude-opus-5-5","displayName":"Opus","description":"Opus 5.5 · Best for everyday, complex tasks","supportedEffortLevels":["low","high"]},
+            {"value":"fable[1m]","resolvedModel":"claude-fable-5-2","displayName":"Fable","description":"Fable 5.2 · Most capable"},
+            {"value":"sonnet","resolvedModel":"claude-sonnet-5-5","displayName":"Sonnet"},
+            {"value":"claude-opus-5","resolvedModel":"claude-opus-5","displayName":"Opus 5"}
+        ],"account":{"apiProvider":"firstParty"}}}}"#
+            .replace('\n', "");
+        let listing = claude_listing(&[answer]);
+        let shown: Vec<(&str, Option<&str>, Option<u64>, bool)> = listing
+            .models
+            .iter()
+            .map(|m| {
+                (
+                    m.id.as_str(),
+                    m.label.as_deref(),
+                    m.context_window,
+                    m.default,
+                )
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("opus", Some("Opus 5.5"), None, true),
+                ("fable[1m]", Some("Fable 5.2"), Some(1_000_000), false),
+                ("sonnet", Some("Sonnet"), None, false),
+                ("claude-opus-5", Some("Opus 5"), None, false),
+            ]
+        );
+        let full_names: Vec<Option<&str>> = listing
+            .models
+            .iter()
+            .map(|m| m.full_name.as_deref())
+            .collect();
+        assert_eq!(
+            full_names,
+            [
+                Some("claude-opus-5-5"),
+                Some("claude-fable-5-2"),
+                Some("claude-sonnet-5-5"),
+                None,
+            ]
+        );
+    }
+}
