@@ -15,6 +15,7 @@ use nightshift_domain::{decision, fits, punch};
 use crate::clock::today;
 use crate::drafts::{self, Kept};
 use crate::paths::relative;
+use crate::record_files;
 use crate::shared_text;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
@@ -71,8 +72,12 @@ fn item_of(site: &Site, run: &str, number: usize) -> Option<(String, String)> {
 pub fn open(site: &Site) -> Result<Vec<Found>, String> {
     let mut out = Vec::new();
     for (run, file) in logs(site) {
-        let text =
-            fs::read_to_string(&file).map_err(|e| format!("reading {}: {e}", file.display()))?;
+        // A log with a damaged byte shows its findings all the same; closing one refuses to write it.
+        let Some(text) =
+            record_files::text(&file).map_err(|e| format!("reading {}: {e}", file.display()))?
+        else {
+            continue;
+        };
         for finding in finding::open(&run, &text) {
             out.push(Found {
                 item: finding
