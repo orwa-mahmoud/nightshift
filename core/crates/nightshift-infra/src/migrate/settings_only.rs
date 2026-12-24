@@ -55,12 +55,12 @@ impl Plan<'_> {
         for left in leftovers {
             match self.home_of(&left, &shifts) {
                 Home::At(home) => self.give_back(&left, &home, &map, moves, out),
-                Home::None => out.push(Record::Note(format!(
+                Home::None => out.push(Record::Unplaced(format!(
                     "{} stays: it holds only the settings of an ended shift, and no shift of this project is known to be that one",
                     left.at
                 ))),
-                Home::Several(homes) => out.push(Record::Note(format!(
-                    "{} stays: it holds only the settings of an ended shift, and {} could each be it - move them by hand",
+                Home::Several(homes) => out.push(Record::Unplaced(format!(
+                    "{} stays: it holds only the settings of an ended shift, and {} could each be it",
                     left.at,
                     homes.join(", ")
                 ))),
