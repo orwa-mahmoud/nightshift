@@ -140,6 +140,8 @@ export const PlanPage = () => {
   const [picked, setPicked] = useState<{ readonly place: PlanPart; readonly ask: number } | null>(null);
   /** The form for another item is open; null until the person decides, and then a plan with nothing in it opens it. */
   const [adding, setAdding] = useState<boolean | null>(null);
+  // It opens once and stays: an item added elsewhere meanwhile must not take away what is being typed.
+  if (shown?.items.length === 0 && adding === null) setAdding(true);
   const [editingGates, setEditingGates] = useState(false);
   const [view, show] = useViewParam<View>("part", Object.values(VIEWS));
   const pick = (place: PlanPart) => {
@@ -280,7 +282,7 @@ export const PlanPage = () => {
               {items.map((item) => (
                 <PlanItemCard key={item.id ?? String(item.number)} item={item} picked={pickedOf(item.number)} suggestion={work.data?.work.suggestions.find((each) => each.item === item.id) ?? null} />
               ))}
-              {adding ?? items.length === 0 ? (
+              {adding === true ? (
                 <ItemEditor projectId={projectId} planKey={planKey} item={null} fields={plan.data.plan.itemFields} onClose={() => { setAdding(false); }} />
               ) : (
                 <Group>

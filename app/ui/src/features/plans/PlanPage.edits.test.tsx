@@ -207,6 +207,16 @@ describe("writing a plan on its page", () => {
     expect(edits).toEqual([]);
   });
 
+  it("keeps the first item being typed when another one is added to the empty plan meanwhile", async () => {
+    plan = { ...plan, items: [], lacks: [] };
+    const { catalog } = start();
+    await userEvent.type(await field("Title"), "Sweep the floor");
+    plan = { ...plan, items: [item(1, "la1p", "Light the lamp.")] };
+    await catalog.execute(clickCall(PLAN_ACTIONS.change, { projectId: "p1", planKey: "evening", item: "la1p", title: "Light the lamp." }));
+    await screen.findByTestId("plan-item");
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Sweep the floor");
+  });
+
   it("adds, moves and removes items, and writes the gates one command a line", async () => {
     const { catalog } = start();
     await userEvent.click(await screen.findByRole("button", { name: "Add an item" }));
