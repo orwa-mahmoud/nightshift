@@ -131,7 +131,7 @@ repo, typical hours, execution, recovery and evidence.
 
 The same screen also offers what this version brings, one line each: settings added since your
 `rules.json` was written, a ready-made rule profile to apply, and moving an older `.nightshift/`
-layout to the current one ([Migrate an existing project](migrate.md#migrate-an-existing-project)). Each is applied
+layout to the current one, or making the changes a newer version has within it ([Migrate an existing project](migrate.md#migrate-an-existing-project)). Each is applied
 only on your yes.
 
 ## Permissions

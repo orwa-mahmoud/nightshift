@@ -31,7 +31,7 @@ use nightshift_domain::layout::{
     shifts, Row, RowKind, AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER,
     LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, SHIFTS_FOLDER,
 };
-use nightshift_domain::migrate::{Change, Links, Record, Whole};
+use nightshift_domain::migrate::{offer, Change, Links, Record, Whole};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use serde_json::Value;
 
@@ -1043,6 +1043,19 @@ pub fn due(site: &Site) -> Result<Option<String>, String> {
     }
     Ok(left_behind(site)?.map(|place| format!(
         "this clone keeps private files at their earlier places ({place}); join them to the records it pulled with ns migrate-state --apply, then run this again"
+    )))
+}
+
+/// What to tell somebody who starts a shift while a migration has changes to make that no shift has
+/// to wait for: the project is on the current layout, and this version still has records to move or
+/// write again. `None` when it has nothing to change.
+///
+/// # Errors
+/// As [`plan`].
+pub fn pending(site: &Site) -> Result<Option<String>, String> {
+    const COMMAND: &str = "ns migrate-state";
+    Ok(offer(&plan(site)?.records, COMMAND, LAYOUT_VERSION).map(|_| format!(
+        "some of this project's records are not yet as this version keeps them; while no shift is running, preview the changes with {COMMAND}, then make them with {COMMAND} --apply"
     )))
 }
 

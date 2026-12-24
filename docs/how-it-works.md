@@ -121,7 +121,8 @@ it can chat and ask freely, but it is not a safe channel for commands the shift 
 `rules.json` contains the owner-controlled hooks configuration. `runtime/work-target` records what
 receives code changes when state lives in a parent workspace. `state-version` names the layout, now `4`. A
 project on an earlier one is refused by Start until `ns migrate-state` [moves](migrate.md#migrate-an-existing-project)
-it, preview first; newer or malformed state fails closed rather than being read by older hooks.
+it, preview first. Changes that wait within the current layout never hold a shift: Start names the command and goes
+on. Newer or malformed state fails closed rather than being read by older hooks.
 
 ## Three policy layers and one resolved view
 
