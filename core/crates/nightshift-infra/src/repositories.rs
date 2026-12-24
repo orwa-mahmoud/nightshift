@@ -121,8 +121,9 @@ fn located(folder: &Path, path: &str) -> Result<PathBuf, String> {
     }
     let own = git::toplevel(&top).and_then(|t| resolved(t).ok());
     if inside.as_os_str().is_empty() || own.as_ref() != Some(&top) {
-        return Err(format!(
-            "{shown} is not the top folder of a Git repository in the workspace"
+        return Err(git::refused(&top).map_or_else(
+            || format!("{shown} is not the top folder of a Git repository in the workspace"),
+            |why| format!("Git does not work in {shown}: {why}"),
         ));
     }
     Ok(top)
