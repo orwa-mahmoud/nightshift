@@ -638,6 +638,14 @@ describe("the decisions page", () => {
     });
   });
 
+  it("keeps shifts of the same name in two projects apart, each named with its project", async () => {
+    stubFetch(({ url }) => (url === "/api/projects" ? Response.json(PROJECTS) : answered(url.includes("/p1/") ? [DECISION] : [{ ...KEEL, shift: DECISION.shift }], url)));
+    open("/decisions?group=shift", <DecisionsPage />);
+    await waitFor(() => {
+      expect(screen.getAllByTestId("decision-group").map((group) => [group.getAttribute("data-group"), within(group).getAllByTestId("decision-card").length])).toEqual([[`${DECISION.shift} · harbor`, 1], [`${DECISION.shift} · keel`, 1]]);
+    });
+  });
+
   it("lets a decision create a follow-up in a plan from its own project after retrying the lookup", async () => {
     let plansAvailable = false;
     const planPaths: string[] = [];
