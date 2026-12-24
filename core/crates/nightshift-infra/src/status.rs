@@ -542,7 +542,7 @@ fn facts(
     work(out, site);
     computer(out, site);
     receipt_facts(out, site);
-    for line in transitions(&plain_text(site.path("shift-log")).unwrap_or_default(), 3) {
+    for line in transitions(&crate::shift_log::text(site), 3) {
         fact(out, "transition", &line);
     }
     out.push_str("\nresolved policy\n");

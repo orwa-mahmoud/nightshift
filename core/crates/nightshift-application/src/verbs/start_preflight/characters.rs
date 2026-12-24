@@ -57,7 +57,7 @@ const AS_NOBODY: &str = "as no character";
 
 /// Who the log last said the Coordinator works as.
 fn coordinator_said(site: &Site) -> Option<String> {
-    let log = fs::read_to_string(site.path("shift-log")?).ok()?;
+    let log = nightshift_infra::shift_log::text(site);
     log.lines().rev().find_map(|l| {
         let (_, message) = l.split_once(" · ")?;
         message.strip_prefix(COORDINATOR_WORKS).map(str::to_owned)

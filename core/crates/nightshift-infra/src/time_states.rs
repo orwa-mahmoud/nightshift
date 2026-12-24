@@ -43,11 +43,8 @@ fn limited_stretch(line: &str) -> Option<(i64, i64)> {
 
 /// One shift-log line's time, to the minute or the second, and the line.
 fn log_lines(site: &Site) -> Vec<(i64, String)> {
-    let text = site
-        .path("shift-log")
-        .and_then(|p| fs::read_to_string(p).ok())
-        .unwrap_or_default();
-    text.lines()
+    crate::shift_log::text(site)
+        .lines()
         .filter_map(|l| Some((stamp(l)?, l.to_owned())))
         .collect()
 }

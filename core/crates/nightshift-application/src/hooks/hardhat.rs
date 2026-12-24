@@ -92,10 +92,7 @@ fn payload_unreadable(raw: &str) -> bool {
 }
 
 fn refuse_unreadable(site: &Site) -> String {
-    let logged = site
-        .path("shift-log")
-        .and_then(|l| std::fs::read_to_string(l).ok())
-        .is_some_and(|t| t.contains(UNREADABLE_LOG));
+    let logged = shift_log::text(site).contains(UNREADABLE_LOG);
     if !logged {
         if let Err(e) = shift_log::append(site, UNREADABLE_LOG) {
             eprintln!("nightshift: the shift log was not written: {e}");

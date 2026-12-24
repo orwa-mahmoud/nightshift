@@ -22,16 +22,14 @@ pub(super) fn notice(site: &Site) -> String {
     let Some(run) = site.selected_shift() else {
         return String::new();
     };
-    let read = |key: &str| {
-        site.path(key)
-            .and_then(|p| std::fs::read_to_string(p).ok())
-            .unwrap_or_default()
-    };
-    let gone = agents::gone_unsaid(site, &run, &read("shift-log"));
+    let gone = agents::gone_unsaid(site, &run, &crate::shift_log::text(site));
     if gone.is_empty() {
         return String::new();
     }
-    let punch = read("punch-list");
+    let punch = site
+        .path("punch-list")
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .unwrap_or_default();
     gone.iter()
         .map(|(agent, said)| {
             crate::shift_log::note_stamped(site, said);

@@ -204,10 +204,9 @@ fn finish(site: &Site, change: &Change) -> Result<(), String> {
         set_in_policy(&file, change.to.into())?;
     }
     // A finish that stopped after its line wrote it already.
-    let logged = site
-        .path("shift-log")
-        .and_then(|l| fs::read_to_string(l).ok())
-        .is_some_and(|t| t.lines().any(|l| l.ends_with(&change.line)));
+    let logged = shift_log::text(site)
+        .lines()
+        .any(|l| l.ends_with(&change.line));
     if !logged {
         shift_log::append(site, &change.line)
             .map_err(|e| format!("the shift log could not be written: {e}"))?;
