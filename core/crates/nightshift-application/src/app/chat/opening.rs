@@ -161,6 +161,7 @@ impl Chat {
         let mut stored = Stored {
             summary,
             host_session: None,
+            fork: None,
             cwd,
             character: None,
         };

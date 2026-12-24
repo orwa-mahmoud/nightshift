@@ -2753,7 +2753,9 @@ fn a_host_that_forks_is_asked_to_fork_through_the_turn_before_the_message() {
     // The fork has a thread of its own; a later start resumes that one and forks nothing.
     // An agent that stops before the host made the fork leaves it to the next one: the thread
     // that was rewound is never carried on.
+    // Nor by the app that opens next, which finds only what was kept.
     chat.stop_session(&new.id).expect("it stops");
+    let chat = opened(&computer);
     chat.send(&new.id, "are you there?").expect("it is sent");
     let retried = launches_of(&new.id);
     assert_eq!(
