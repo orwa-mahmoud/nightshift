@@ -510,9 +510,7 @@ fn start_line(site: &Site, label: &str) -> String {
             site.name("receipts")
         );
     }
-    let agent_run = site
-        .selected_shift()
-        .is_some_and(|run| site.layout().agent_field(&run, "parent").is_some());
+    let agent_run = agents::is_agent(site);
     if contract_allows_agents(&text) && !agent_run {
         strip_dot(&mut sections);
         sections.push_str("; the contract allows Builders: before you start it, hand any open item that touches other files and needs nothing from this one to a Builder with `ns start-agent --item <id> --host <host>`, then merge, gate and tick it as the Agents section of the nightshift skill says.");
@@ -592,7 +590,8 @@ fn receipts_notice(site: &Site) -> Option<String> {
     });
     best(fs::write(&now_file, &now_text), &now_file);
     let mut lines: Vec<String> = Vec::new();
-    if ticked > prev_ticked {
+    // Only the Coordinator ticks, so an item's closing words are never an agent's to write.
+    if ticked > prev_ticked && !agents::is_agent(site) {
         lines.extend(new_tick_lines(site, &labels_file, &now_labels));
     }
     let comes = !active.is_empty() && active != prev_active;
@@ -688,9 +687,7 @@ fn remember_pulse(
 fn notices(site: &Site) -> String {
     let receipts_part = receipts_notice(site).unwrap_or_default();
     let budget_part = budget_check(site).unwrap_or_default();
-    let agent = site
-        .selected_shift()
-        .is_some_and(|run| site.layout().agent_field(&run, "parent").is_some());
+    let agent = agents::is_agent(site);
     let checks_part = if armed(site) && !agent && !exists(site.path("stop")) {
         checks::notice(site)
     } else {

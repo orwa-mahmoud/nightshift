@@ -371,3 +371,18 @@ fn an_item_is_logged_as_started_only_once_it_is_taken_up() {
     sleeper.kill().expect("the sleeper is stopped");
     sleeper.wait().expect("the sleeper is reaped");
 }
+
+#[test]
+fn a_builder_is_told_of_its_own_item_and_of_no_tick_its_coordinator_makes() {
+    let f = Fixture::new("pulse-builder-ticks");
+    armed(&f);
+    let builder = "shifts/night/agents/builder-bb22/runtime";
+    f.file(&format!("{builder}/agent"), "parent=night\nitem=bb22\n");
+    f.file(&format!("{builder}/.shift-armed"), "");
+    f.file(&format!("{builder}/.shift-session"), "s2\n\n\n\nclaude\n");
+    let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
+    let agent = nightshift_infra::agents::of(&site, "night").remove(0);
+    let told = nightshift_infra::pulse::notices_for(&site.for_shift(&agent), "s2", "claude");
+    assert!(told.contains("item 2. Open two. started"), "{told}");
+    assert!(!told.contains("is ticked"), "{told}");
+}

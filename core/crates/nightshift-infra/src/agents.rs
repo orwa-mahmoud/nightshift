@@ -21,6 +21,13 @@ pub fn of(site: &Site, parent: &str) -> Vec<String> {
         .collect()
 }
 
+/// Whether the shift `site` selects is an agent's: a Builder's, a Reviewer's or a Judge's.
+#[must_use]
+pub fn is_agent(site: &Site) -> bool {
+    site.selected_shift()
+        .is_some_and(|run| site.layout().agent_field(&run, "parent").is_some())
+}
+
 /// The last `field=` value of an agent's worker-result record.
 #[must_use]
 pub fn worker_result(site: &Site, agent: &str, field: &str) -> Option<String> {
