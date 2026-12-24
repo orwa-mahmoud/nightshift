@@ -36,7 +36,7 @@ const useStartCouncil = (projectId: string, planKey: string) => {
   const queryClient = useQueryClient();
   return async (participants: readonly ParticipantRequest[], settings: CouncilSettingsChange) => {
     const detail = await startCouncil({ projectId, planKey, participants, ...(Object.keys(settings).length === 0 ? {} : { settings }) });
-    refreshCouncil(queryClient, projectId, detail.council.id);
+    void refreshCouncil(queryClient, projectId, detail.council.id);
     void navigate(councilPagePath(projectId, planKey, detail.council.id));
     return detail;
   };

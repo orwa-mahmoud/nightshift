@@ -45,7 +45,7 @@ export const stopCouncil = (councilId: string) => sendJson<undefined>(COUNCIL_PA
 export const decide = (councilId: string, request: CouncilDecisionRequest) => sendJson<undefined>(COUNCIL_PATHS.decisions(councilId), "POST", request);
 
 /** After a change: the council and the project's list are read again. The live stream does the same for changes made elsewhere. */
-export const refreshCouncil = (queryClient: QueryClient, projectId: string, councilId: string) => {
-  void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.council(councilId) });
+export const refreshCouncil = async (queryClient: QueryClient, projectId: string, councilId: string): Promise<void> => {
   void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.councils(projectId) });
+  await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.council(councilId) });
 };

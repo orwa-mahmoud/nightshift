@@ -300,6 +300,30 @@ describe("a planning council", () => {
     await patched({ turns: ["p2", "p1"] });
   });
 
+  it("keeps every topic and group named one right after the other while the council is slow to answer", async () => {
+    start();
+    await screen.findByTestId("council-settings");
+    let answer: () => void = () => undefined;
+    const slow = new Promise<void>((resolve) => { answer = resolve; });
+    const quick = fetch;
+    vi.stubGlobal("fetch", async (...asked: Parameters<typeof fetch>) => {
+      if (asked[1]?.method === "PATCH") await slow;
+      return quick(...asked);
+    });
+    await userEvent.type(screen.getByRole("combobox", { name: /Decisions that stay yours/ }), "the database{Enter}the price{Enter}");
+    await userEvent.click(screen.getByRole("button", { name: "Change: Bo" }));
+    const groups = screen.getByRole("combobox", { name: "Groups of Bo" });
+    for (const name of ["blue", "green"]) {
+      await userEvent.type(groups, name);
+      await userEvent.click(await screen.findByRole("option", { name: `New group: ${name}` }));
+    }
+    answer();
+    await waitFor(() => { expect(sent).toHaveLength(4); });
+    const of = (url: string) => sent.filter((request) => request.url === url).map((request) => request.body);
+    expect(of("/api/councils/c1")).toEqual([{ ownerDecides: ["architecture", "the database"] }, { ownerDecides: ["architecture", "the database", "the price"] }]);
+    expect(of("/api/councils/c1/participants/p2")).toEqual([{ groups: ["blue"] }, { groups: ["blue", "green"] }]);
+  });
+
   it("records the owner's decision on the question it answers", async () => {
     detail = { ...BASE, entries: EVERY_KIND.slice(0, 3) };
     start();
