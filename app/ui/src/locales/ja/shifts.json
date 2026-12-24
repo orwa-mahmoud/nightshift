@@ -25,6 +25,7 @@
     "ticked": "完了",
     "stopped": "停止",
     "working": "作業中",
+    "moved": "下書きへ移動済み",
     "since": "{{time}} から"
   },
   "itemCount": "{{total}} 件中 {{ticked}} 件完了",
@@ -299,6 +300,7 @@
     "allDone": "すべて完了",
     "noItems": "項目なし",
     "toGo": "残り {{count}} 件",
+    "moved": "{{done}} 件完了、{{moved}} 件は下書きへ移動",
     "ticked": "{{total}} 件中 {{ticked}} 件完了",
     "rest": "停止 {{stopped}} 件 · 未完了 {{open}} 件",
     "time": "時間",

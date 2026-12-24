@@ -25,6 +25,7 @@
     "ticked": "Готов",
     "stopped": "Остановлен",
     "working": "В работе",
+    "moved": "Перенесён в черновики",
     "since": "с {{time}}"
   },
   "itemCount": "готово {{ticked}} из {{total}}",
@@ -308,6 +309,7 @@
     "allDone": "Всё готово",
     "noItems": "Нет пунктов",
     "toGo": "осталось {{count}}",
+    "moved": "готово: {{done}}, перенесено в черновики: {{moved}}",
     "ticked": "готово {{ticked}} из {{total}}",
     "rest": "Остановлено: {{stopped}} · открыто: {{open}}",
     "time": "Время",

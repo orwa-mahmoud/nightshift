@@ -25,6 +25,7 @@
     "ticked": "مكتمل",
     "stopped": "متوقف",
     "working": "قيد العمل",
+    "moved": "نُقل إلى المسودات",
     "since": "منذ {{time}}"
   },
   "itemCount": "اكتمل {{ticked}} من {{total}}",
@@ -314,6 +315,7 @@
     "allDone": "اكتمل كل شيء",
     "noItems": "لا بنود",
     "toGo": "بقي {{count}}",
+    "moved": "اكتمل {{done}}، ونُقل {{moved}} إلى المسودات",
     "ticked": "اكتمل {{ticked}} من {{total}}",
     "rest": "موقوف: {{stopped}} · مفتوح: {{open}}",
     "time": "الوقت",

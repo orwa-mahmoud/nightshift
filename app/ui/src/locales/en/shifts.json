@@ -25,6 +25,7 @@
     "ticked": "Done",
     "stopped": "Stopped",
     "working": "Working",
+    "moved": "Moved to Drafts",
     "since": "since {{time}}"
   },
   "itemCount": "{{ticked}} of {{total}} done",
@@ -302,6 +303,7 @@
     "allDone": "All done",
     "noItems": "No items",
     "toGo": "{{count}} to go",
+    "moved": "{{done}} done, {{moved}} moved to Drafts",
     "ticked": "{{ticked}} of {{total}} done",
     "rest": "{{stopped}} stopped · {{open}} open",
     "time": "Time",

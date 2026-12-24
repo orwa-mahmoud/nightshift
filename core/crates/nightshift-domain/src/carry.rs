@@ -102,6 +102,13 @@ pub fn read_reference(line: &str) -> Option<Reference> {
     })
 }
 
+/// The reference the lines `body` under an item leave to what became of it: the last one, since a
+/// shift adds its own after any an earlier shift left.
+#[must_use]
+pub fn reference_in(body: &[&str]) -> Option<Reference> {
+    body.iter().rev().find_map(|line| read_reference(line))
+}
+
 /// Whether a file where a decision was holds only the reference to where it went.
 #[must_use]
 pub fn is_reference(text: &str) -> bool {
@@ -636,6 +643,16 @@ mod tests {
             ("open", "2026-12-20")
         );
         assert_eq!(super::read_reference("- [x] **1. Done.**"), None);
+    }
+
+    #[test]
+    fn an_item_carried_twice_went_where_its_last_reference_says() {
+        let line = |draft: &str| format!("  - {}", reference("Dim", draft, "open", "2026-12-20"));
+        let (earlier, own) = (line("old-aa11.md"), line("new-bb22.md"));
+        let body = ["  - Dim it.", earlier.as_str(), own.as_str()];
+        let target = reference_in(&body).map(|r| r.target);
+        assert_eq!(target.as_deref(), Some("new-bb22.md"));
+        assert_eq!(reference_in(&body[..1]), None);
     }
 
     #[test]

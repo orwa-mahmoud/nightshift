@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { API_PATHS } from "../contracts/api.js";
+import { DRAFT_PATHS, type DraftsResponse } from "../contracts/drafts.js";
 import { HEALTH_PATHS, RETENTION_QUERY, type RetentionPreview } from "../contracts/health.js";
 import type { ProjectHistory } from "../contracts/history.js";
 import { PROJECT_PATHS, type ProjectsOverview } from "../contracts/projects.js";
@@ -69,7 +70,9 @@ describe("a project's filed, paused and condensed shifts over HTTP", () => {
     const { carried } = await read<ShiftDetail>(`${shifts()}/${encodeURIComponent(listed?.id ?? "")}`);
     expect(carried.map((record) => record.kind).toSorted()).toEqual([CARRIED_KINDS.decision, CARRIED_KINDS.item, CARRIED_KINDS.snag]);
     expect(carried.filter((record) => !existsSync(join(project, record.path)))).toEqual([]);
-    expect(carried.find((record) => record.kind === CARRIED_KINDS.item)).toMatchObject({ status: "open" });
+    const { drafts } = await read<DraftsResponse>(DRAFT_PATHS.drafts.replace(":projectId", projectIdOf(project)));
+    expect(carried.find((record) => record.kind === CARRIED_KINDS.item)).toMatchObject({ status: "open", itemId: "cc33", recordId: drafts[0]?.id });
+    expect(carried.find((record) => record.kind === CARRIED_KINDS.decision)).toMatchObject({ itemId: null, recordId: "ab12" });
   });
 
   it("tells a shift whose records are there from one only the index names, and what a summary does not cover", async () => {

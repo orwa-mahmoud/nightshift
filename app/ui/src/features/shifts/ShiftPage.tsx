@@ -55,6 +55,7 @@ import { ShiftActions } from "./shift-panels";
 import { LOG_RECORDS, type LogRecord, LogReader, ReceiptList, ReceiptReader, Snags } from "./shift-records";
 import { FindingsDialog, ShiftReviewCard } from "./shift-review";
 import { ShiftDecisionCards, ShiftNotices, useShiftDecisions } from "./shift-decisions";
+import type { OpensDecision } from "@shared/decisions/DecisionCard";
 import { DecisionReader } from "@shared/decisions/DecisionView";
 import { useOpenedDecision } from "@shared/decisions/use-opened-decision";
 import { EvidenceImage } from "@shared/records/EvidenceImage";
@@ -293,6 +294,14 @@ export const ShiftPage = () => {
   }, [events, seats, ownModel?.host, ownModel?.model]);
   const work = useMemo(() => atWork(data ?? { state: SHIFT_STATES.notArmed }, data?.items ?? [], timeline.data), [data, timeline.data]);
   const decisions = useShiftDecisions(projectId, data, own);
+  /** Opens a decision over the page, or where it waits for its answer when it moved to the project. */
+  const openOr = (open: OpensDecision): OpensDecision => (decision, answer) => {
+    const movedTo = decisions.moved.get(decision.id);
+    if (movedTo === undefined) open(decision, answer);
+    else void navigate(movedTo);
+  };
+  const openDecision = openOr(openCard);
+  const openDecisionFull = openOr(openFull);
   // An earlier id of a filed shift answers with the one it has now, and the address follows it.
   const movedTo = shift.data !== undefined && !shift.isPlaceholderData && data === undefined ? shift.data.id : null;
   useEffect(() => {
@@ -353,20 +362,20 @@ export const ShiftPage = () => {
             </div>
             <Stack gap="lg" className={layout.main}>
               <ViewSwitch label={data.title} value={section} onChange={show} options={sections.map((value) => ({ value, label: sectionLabels[value], icon: SECTION_ICONS[value] }))} />
-              {section === SECTIONS.items && <ItemCards shift={data} work={work} cast={cast} timeline={timeline.data} pace={pace} onOpen={setReceiptId} />}
+              {section === SECTIONS.items && <ItemCards projectId={projectId} shift={data} work={work} cast={cast} timeline={timeline.data} pace={pace} onOpen={setReceiptId} />}
               {section === SECTIONS.items && <Competitions projectId={projectId} shift={data} />}
               {section === SECTIONS.timeline && (
                 <Stack gap="md">
                   <EvidenceImage src={receiptImageUrl(projectId, shiftId, TIMELINE_IMAGE)} label={t("tabs.timeline")} version={data.state === SHIFT_STATES.armed ? now : undefined} optional />
                   <QueryState isPending={timeline.isPending} error={timeline.error} hasData={timeline.data !== undefined} onRetry={() => void timeline.refetch()}>
-                    <Moments shift={data} events={own} decisions={decisions} empty={t("noMoments")} onOpenDecision={openCard} />
+                    <Moments shift={data} events={own} decisions={decisions} empty={t("noMoments")} onOpenDecision={openDecision} />
                   </QueryState>
                 </Stack>
               )}
               {section === SECTIONS.decisions && (
                 <QueryState isPending={timeline.isPending} error={timeline.error} hasData={timeline.data !== undefined} onRetry={() => void timeline.refetch()}>
                   <Stack gap="lg">
-                    <ShiftDecisionCards projectId={projectId} found={decisions} empty={t("noDecisions")} onOpen={openCard} onFull={openFull} />
+                    <ShiftDecisionCards projectId={projectId} found={decisions} empty={t("noDecisions")} onOpen={openDecision} onFull={openDecisionFull} />
                     <ShiftNotices projectId={projectId} shift={data} />
                   </Stack>
                 </QueryState>
@@ -436,13 +445,13 @@ export const ShiftPage = () => {
             projectId={projectId}
             decisions={decisions}
             onOpenReceipt={setReceiptId}
-            onOpenDecision={openCard}
-            onFullDecision={openFull}
+            onOpenDecision={openDecision}
+            onFullDecision={openDecisionFull}
             listHeading={listHeading}
           />
           <ReceiptReader projectId={projectId} shift={data} receiptId={here.receiptId} onOpen={setReceiptId} />
           <LogReader projectId={projectId} shift={data} open={here.log} onOpen={setLog} />
-          <DecisionReader decisions={decisions.decisions} {...openedDecision} onOpen={onOpenDecision} focusInstead={() => listHeading.current} />
+          <DecisionReader decisions={decisions.decisions.filter(({ id }) => !decisions.moved.has(id))} {...openedDecision} onOpen={onOpenDecision} focusInstead={() => listHeading.current} />
         </Stack>
       )}
     </QueryState>

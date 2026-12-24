@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::carry::{self, Reference};
 use crate::plan_records::{worker_in, worker_of_all, HostSeat};
 use crate::punch::{item_line, shift_name, ItemState};
 
@@ -335,6 +336,8 @@ pub struct ShiftItem {
     pub id: String,
     pub title: String,
     pub state: ItemState,
+    /// The draft it became when its shift was filed; `None` for a ticked item and one still here.
+    pub moved: Option<Reference>,
     pub receipt_id: Option<String>,
     /// Its definition of done as numbered criteria; empty for an item written as prose.
     pub criteria: Vec<String>,
@@ -376,6 +379,7 @@ pub fn items(markdown: Option<&str>) -> Vec<ShiftItem> {
     let mut body: Vec<&str> = Vec::new();
     let close = |out: &mut Vec<ShiftItem>, body: &mut Vec<&str>| {
         if let Some(last) = out.last_mut() {
+            last.moved = carry::reference_in(body).filter(|_| last.state != ItemState::Ticked);
             last.criteria = crate::done_criteria::in_body(body);
             last.competition = crate::competition::in_body(body);
             last.after = crate::item_order::in_body(body);
@@ -406,6 +410,7 @@ pub fn items(markdown: Option<&str>) -> Vec<ShiftItem> {
             id: id.unwrap_or_else(|| number.to_string()),
             title: shown,
             state,
+            moved: None,
             receipt_id: None,
             criteria: Vec::new(),
             competition: None,

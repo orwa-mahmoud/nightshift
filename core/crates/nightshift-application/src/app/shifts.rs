@@ -916,8 +916,58 @@ pub fn standing_pause(shift: &Shift) -> Result<Option<Pause>, RecordError> {
 pub struct Carried {
     pub kind: Carry,
     pub reference: Reference,
+    /// The item it was in the shift's list; `None` for a decision or a snag.
+    pub item_id: Option<String>,
+    /// The id of the draft or the decision it is now; `None` for a snag, which has none.
+    pub record_id: Option<String>,
     /// Where it is now, relative to the project.
     pub path: String,
+}
+
+impl Carried {
+    /// What the `reference` in the shift's record `file` says of a record of this `kind`.
+    fn of(
+        project: &Path,
+        file: &Path,
+        kind: Carry,
+        reference: Reference,
+    ) -> Result<Self, RecordError> {
+        let path = referred_path(project, file, &reference);
+        Ok(Self {
+            kind,
+            item_id: None,
+            record_id: record_id(kind, &project.join(&path))?,
+            path,
+            reference,
+        })
+    }
+}
+
+/// The path, relative to the project, of what the `reference` in `file` links to.
+fn referred_path(project: &Path, file: &Path, reference: &Reference) -> String {
+    let folder = relative(project, file.parent().unwrap_or(project));
+    // Resolving a link leaves out the `/` a full path opens with.
+    let opening = &folder[..folder.len() - folder.trim_start_matches('/').len()];
+    let target = reference.target.split('#').next().unwrap_or_default();
+    format!(
+        "{opening}{}",
+        nightshift_domain::archive::resolve(&folder, target)
+    )
+}
+
+/// The id of the carried record of this `kind` at `file`. A decision's own header can name another
+/// than its file does; one that is no longer there keeps the id of its file.
+fn record_id(kind: Carry, file: &Path) -> Result<Option<String>, RecordError> {
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    let by_name = || nightshift_domain::decision::file_id(&name);
+    Ok(match kind {
+        Carry::Snag => None,
+        Carry::Item => by_name(),
+        Carry::Decision => text(file)?
+            .and_then(|record| nightshift_domain::plan_records::decision(&name, &record))
+            .map(|decision| decision.id)
+            .or_else(by_name),
+    })
 }
 
 /// The work a filed shift left open, as the references it keeps say where each went; none for a
@@ -926,45 +976,45 @@ pub struct Carried {
 /// # Errors
 /// The shift's records cannot be read.
 pub fn carried(project: &Path, shift: &Shift) -> Result<Vec<Carried>, RecordError> {
-    let mut out = Vec::new();
     if shift.archive.is_none() || shift.role != Role::Shift {
-        return Ok(out);
+        return Ok(Vec::new());
     }
     let table = layout()?;
-    let mut read = |kind: Carry, file: &Path, text: &str| {
-        let folder = relative(project, file.parent().unwrap_or(&shift.dir));
-        // Resolving a link leaves out the `/` a full path opens with.
-        let opening = &folder[..folder.len() - folder.trim_start_matches('/').len()];
-        out.extend(
-            text.lines()
-                .filter_map(carry::read_reference)
-                .map(|reference| {
-                    let target = reference.target.split('#').next().unwrap_or_default();
-                    Carried {
-                        kind,
-                        path: format!(
-                            "{opening}{}",
-                            nightshift_domain::archive::resolve(&folder, target)
-                        ),
-                        reference,
-                    }
-                }),
-        );
-    };
-    for (kind, key) in [(Carry::Item, "punch-list"), (Carry::Snag, "snag-log")] {
-        let file = in_folder(&table, &shift.dir, key)?;
-        if let Some(found) = text(&file)? {
-            read(kind, &file, &found);
-        }
+    let mut out = carried_items(project, &in_folder(&table, &shift.dir, "punch-list")?, shift)?;
+    let log = in_folder(&table, &shift.dir, "snag-log")?;
+    for reference in references(&text(&log)?.unwrap_or_default()) {
+        out.push(Carried::of(project, &log, Carry::Snag, reference)?);
     }
     let parked = in_folder(&table, &shift.dir, "parked")?;
     for name in super::records::file_names(&parked, |n| n.ends_with(RECEIPT_SUFFIX))? {
         let file = parked.join(name);
-        if let Some(found) = text(&file)?.filter(|t| carry::is_reference(t)) {
-            read(Carry::Decision, &file, &found);
+        let left = text(&file)?.filter(|t| carry::is_reference(t));
+        for reference in references(&left.unwrap_or_default()) {
+            out.push(Carried::of(project, &file, Carry::Decision, reference)?);
         }
     }
     Ok(out)
+}
+
+/// The items of the filed `shift`, whose list is the file `list`, that became drafts.
+fn carried_items(project: &Path, list: &Path, shift: &Shift) -> Result<Vec<Carried>, RecordError> {
+    let moved = |item: &ShiftItem| Some((item.id.clone(), item.moved.clone()?));
+    shift
+        .items
+        .iter()
+        .filter_map(moved)
+        .map(|(id, reference)| {
+            Ok(Carried {
+                item_id: Some(id),
+                ..Carried::of(project, list, Carry::Item, reference)?
+            })
+        })
+        .collect()
+}
+
+/// Every reference the record `text` holds, a line each.
+fn references(text: &str) -> Vec<Reference> {
+    text.lines().filter_map(carry::read_reference).collect()
 }
 
 /// A receipt's id, project-relative path, item and text.

@@ -7,6 +7,7 @@ use std::sync::{Arc, Weak};
 use serde_json::{json, Map, Value};
 
 use nightshift_domain::calendar::{utc_epoch, utc_text};
+use nightshift_domain::carry::Kind as Carry;
 use nightshift_domain::decision::State as Standing;
 use nightshift_domain::find::Kind;
 use nightshift_domain::fits;
@@ -28,7 +29,7 @@ use super::find;
 use super::mcp::Door;
 use super::named_projects;
 use super::projects::Summary;
-use super::shifts::{self, Role, Shift};
+use super::shifts::{self, Carried, Role, Shift};
 use super::{drafts, findings, overview, plans, records};
 
 /// How many records one answer lists; the rest are counted.
@@ -209,6 +210,28 @@ fn decision_link(project: &str, id: &str) -> String {
         Kind::Decision,
         id,
     )
+}
+
+/// One record a filed shift left open: how it stood then, and the link to it in the project now.
+fn carried_json(project: &Summary, shift: &Shift, carried: &Carried) -> Value {
+    let item = shift
+        .items
+        .iter()
+        .find(|i| carried.item_id.as_ref() == Some(&i.id));
+    let (tab, kind) = match carried.kind {
+        Carry::Item => (find::DRAFTS_TAB, Kind::Draft),
+        Carry::Decision => (find::DECISIONS_TAB, Kind::Decision),
+        Carry::Snag => (find::FINDINGS_TAB, Kind::Finding),
+    };
+    let list = format!("{}{tab}", find::project_path(&project.id));
+    let link = match &carried.record_id {
+        Some(id) => find::highlighted(&list, kind, id),
+        None => list,
+    };
+    json!({
+        "was": carried.kind.word(), "title": plain(&carried.reference.title), "item": item.map(|i| i.number),
+        "stoodWhenArchived": carried.reference.status, "link": link,
+    })
 }
 
 fn decision_json(project: &Summary, d: &Decision) -> Value {
@@ -611,6 +634,12 @@ fn read_shift(
     out["checks"] = checks
         .iter()
         .map(|c| json!({ "command": c.command, "result": c.result.key() }))
+        .collect();
+    // Of an archived shift, what it left open and where in the project that is now.
+    out["movedToProject"] = shifts::carried(folder, &shift)
+        .map_err(gone)?
+        .iter()
+        .map(|c| carried_json(project, &shift, c))
         .collect();
     let used = computer_use::of(folder, id).map_err(gone)?;
     out["computerUse"] = computer_use_json(&used);

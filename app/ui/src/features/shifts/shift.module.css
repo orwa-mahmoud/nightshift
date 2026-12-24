@@ -71,6 +71,10 @@
 
 .card[data-receipt="none"] { cursor: default; }
 
+/* The press area inside covers the whole card, so the space around the words belongs to it. */
+.opensByTitle { padding: 0; }
+.opensByTitle > div { padding: 10px 14px; }
+
 .chip {
   display: inline-flex;
   align-items: center;

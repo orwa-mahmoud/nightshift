@@ -16,6 +16,8 @@ import { type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { AcceptItems } from "./AcceptItems";
 import { type FindingGroup, groupOf, UNASKED, whyKey } from "./findings";
+import { movedItems } from "./moved-work";
+import { MovedToDrafts } from "./MovedToDrafts";
 import { ITEM_COLOURS } from "./shift-overview";
 import { ShiftDecisionCards, type ShiftDecisions, waitingIn } from "./shift-decisions";
 import review from "./review.module.css";
@@ -41,10 +43,11 @@ const FINDING_COLOURS: Readonly<Record<FindingGroup, string>> = {
 const FINDING_ORDER: readonly FindingGroup[] = [FINDING_KINDS.failed, FINDING_KINDS.needsDecision, FINDING_KINDS.unverified, FINDING_KINDS.finished, UNASKED];
 
 /** One item of the summary as a card: its number, title and state, why it is listed, and its receipt, which a press opens. */
-const FindingCard = ({ shift, finding, onOpenReceipt }: Readonly<{ shift: ShiftDetail; finding: ShiftFinding; onOpenReceipt: (receiptId: string) => void }>) => {
+const FindingCard = ({ projectId, shift, finding, onOpenReceipt }: Readonly<{ projectId: string; shift: ShiftDetail; finding: ShiftFinding; onOpenReceipt: (receiptId: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const { receiptId } = finding;
   const item = shift.items.find((candidate) => candidate.id === finding.itemId);
+  const draft = item === undefined ? undefined : movedItems(shift).get(item.id);
   return (
     <ListCard onOpen={receiptId === null ? undefined : () => { onOpenReceipt(receiptId); }} data-testid="shift-finding" data-kind={finding.kind} data-record={receiptId ?? ""}>
       <Stack gap="xs">
@@ -52,7 +55,8 @@ const FindingCard = ({ shift, finding, onOpenReceipt }: Readonly<{ shift: ShiftD
           <CardTitle size="sm" fw={600} style={{ overflowWrap: "anywhere" }}>
             <InlineText text={item === undefined ? finding.title : `${String(item.number)}. ${finding.title}`} />
           </CardTitle>
-          {item !== undefined && (
+          {draft !== undefined && <MovedToDrafts projectId={projectId} draft={draft} />}
+          {item !== undefined && draft === undefined && (
             <Text size="xs" fw={600} c={ITEM_COLOURS[item.state]} style={{ flex: "none" }}>
               {t(`item.${item.state}`)}
             </Text>
@@ -189,7 +193,7 @@ export const FindingsDialog = ({ kind, onClose, shift, projectId, decisions, onO
           <StateView state={{ kind: "empty", message: t("review.nothingLeft") }} />
         ) : (
           <CardGrid>
-            {findings.map((finding) => <FindingCard key={finding.itemId ?? finding.title} shift={shift} finding={finding} onOpenReceipt={onOpenReceipt} />)}
+            {findings.map((finding) => <FindingCard key={finding.itemId ?? finding.title} projectId={projectId} shift={shift} finding={finding} onOpenReceipt={onOpenReceipt} />)}
           </CardGrid>
         ))}
       </div>

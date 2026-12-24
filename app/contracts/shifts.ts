@@ -543,6 +543,10 @@ export interface CarriedRecord {
   /** How it stood when the shift was filed, as the reference in its place says. */
   readonly status: string;
   readonly filedOn: string;
+  /** The item it was in the shift's list; null for a decision or a snag. */
+  readonly itemId: string | null;
+  /** The id of the draft or the decision it is now; null for a snag, which has none. */
+  readonly recordId: string | null;
   /** The file it is in now, relative to the project. */
   readonly path: string;
 }

@@ -25,6 +25,7 @@
     "ticked": "已完成",
     "stopped": "已停止",
     "working": "进行中",
+    "moved": "已移至草稿",
     "since": "自 {{time}} 起"
   },
   "itemCount": "已完成 {{ticked}}/{{total}}",
@@ -299,6 +300,7 @@
     "allDone": "全部完成",
     "noItems": "没有条目",
     "toGo": "还剩 {{count}} 个",
+    "moved": "已完成 {{done}} 个，{{moved}} 个已移至草稿",
     "ticked": "已完成 {{ticked}} / {{total}}",
     "rest": "已停止 {{stopped}} · 未完成 {{open}}",
     "time": "时间",
