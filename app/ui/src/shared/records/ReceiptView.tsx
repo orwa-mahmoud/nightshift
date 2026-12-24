@@ -223,8 +223,10 @@ export const ReceiptView = ({ projectId, shiftId, receipt, shift, onOpenReceipt 
   const { t } = useTranslation(NAMESPACES.shifts);
   const parts = useMemo(() => receiptParts(receipt.markdown), [receipt.markdown]);
   const folder = folderOf(receipt.path);
-  const evidencePaths = useMemo(() => new Set((shift?.evidence ?? []).filter((entry) => entry.kind === EVIDENCE_KINDS.file).map((entry) => entry.path)), [shift]);
-  const receiptIds = useMemo(() => new Set((shift?.receipts ?? []).map((entry) => entry.id)), [shift]);
+  const evidence = shift?.evidence;
+  const receipts = shift?.receipts;
+  const evidencePaths = useMemo(() => new Set((evidence ?? []).filter((entry) => entry.kind === EVIDENCE_KINDS.file).map((entry) => entry.path)), [evidence]);
+  const receiptIds = useMemo(() => new Set((receipts ?? []).map((entry) => entry.id)), [receipts]);
   const context = useMemo(() => receiptContext({ projectId, shiftId, folder, receiptIds, onOpenReceipt }), [projectId, shiftId, folder, receiptIds, onOpenReceipt]);
   const checks = (shift?.checks ?? []).filter((check) => receipt.itemId !== null && check.itemId === receipt.itemId);
   const unverified = shift !== null && !asksForNoChecks(shift) && shift.review.findings.some((finding) => finding.kind === FINDING_KINDS.unverified && finding.receiptId === receipt.id);
