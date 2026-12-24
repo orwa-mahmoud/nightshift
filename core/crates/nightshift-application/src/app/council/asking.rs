@@ -8,17 +8,17 @@ use super::{
 
 impl Councils {
     /// The message one participant is sent: who it is, when it has not been told, what happened
-    /// since its last turn as its context setting says, and what it is asked.
-    pub(super) fn prompt(
+    /// since its last turn as its context setting says, and what it is asked. With it, its
+    /// conversation and how many of the council's entries it then knows.
+    fn prompt(
         &self,
         id: &str,
         participant: &str,
         hide: Option<usize>,
         asked: &str,
-    ) -> Option<(String, String)> {
-        let mut all = self.lock();
-        let l = all.get_mut(id)?;
-        let c = &mut l.council;
+    ) -> Option<(String, String, usize)> {
+        let all = self.lock();
+        let c = &all.get(id)?.council;
         let everyone = c.participants();
         let settings = c.settings.clone();
         let entries = c.entries();
@@ -33,7 +33,7 @@ impl Councils {
         let label = |pid: &str| labels.get(pid).cloned().unwrap_or_else(|| pid.to_owned());
         let m = c
             .members
-            .iter_mut()
+            .iter()
             .find(|m| m.p.id == participant && !m.p.left && !m.spent)?;
         let mut out = String::new();
         if !m.introduced {
@@ -43,7 +43,6 @@ impl Councils {
                 .collect();
             out.push_str(&domain::role(&m.p, &others, edits, &settings, &tools()));
             out.push_str("\n\n");
-            m.introduced = true;
         }
         let mode = m.p.context.unwrap_or(settings.context);
         let since = domain::context_for(&entries, participant, m.p.seen, mode, hide, &label);
@@ -53,8 +52,7 @@ impl Councils {
             out.push('\n');
         }
         out.push_str(asked);
-        m.p.seen = entries.len();
-        Some((m.session.clone(), out))
+        Some((m.session.clone(), out, entries.len()))
     }
 
     /// One participant's turn: its message sent, its reply read, its usage weighed. `None` when
@@ -70,19 +68,16 @@ impl Councils {
         if !self.take_turn(id, participant) {
             return None;
         }
-        let told = self
-            .lock()
-            .get(id)
-            .and_then(|l| l.council.members.iter().find(|m| m.p.id == participant))
-            .map(|m| (m.introduced, m.p.seen));
-        let Some((session, text)) = self.prompt(id, participant, hide, asked) else {
+        let Some((session, text, knows)) = self.prompt(id, participant, hide, asked) else {
             self.end_turn(id, participant);
             return None;
         };
         self.keep(id);
         let (reply, why) = self.heard(id, participant, &session, &text);
-        if let (None, Some(told)) = (&reply, told) {
-            self.unanswered(id, participant, told, why);
+        if reply.is_some() {
+            self.told(id, participant, knows);
+        } else {
+            self.unanswered(id, participant, why);
         }
         let crossed = self.weighed(id, participant, self.chat.used_tokens(&session));
         if let Some((tokens, budget)) = crossed {
@@ -176,20 +171,23 @@ impl Councils {
         .flatten()
     }
 
+    /// `participant` answered, so it has read who it is and the first `knows` entries. One that gave
+    /// no answer may never have read its message, and its next one tells it the same again.
+    fn told(&self, id: &str, participant: &str, knows: usize) {
+        if let Some(l) = self.lock().get_mut(id) {
+            let members = &mut l.council.members;
+            if let Some(m) = members.iter_mut().find(|m| m.p.id == participant) {
+                (m.introduced, m.p.seen) = (true, knows);
+            }
+        }
+    }
+
     /// Keep that `participant` was asked and gave no answer, unless it left or its round was
-    /// stopped, which the record says once. It may never have read its message, so it stands where
-    /// `told` says it stood before, and its next one tells it the same again.
-    fn unanswered(&self, id: &str, participant: &str, told: (bool, usize), why: Option<String>) {
+    /// stopped, which the record says once.
+    fn unanswered(&self, id: &str, participant: &str, why: Option<String>) {
         let missed = self.with_council(id, |l| {
-            let stopping = l.stopping;
-            let member = l
-                .council
-                .members
-                .iter_mut()
-                .find(|m| m.p.id == participant && !m.p.left);
-            let Some(m) = member else { return Ok(false) };
-            (m.introduced, m.p.seen) = told;
-            Ok(!stopping)
+            let mut members = l.council.members.iter();
+            Ok(!l.stopping && members.any(|m| m.p.id == participant && !m.p.left))
         });
         if matches!(missed, Ok(true)) {
             self.record(

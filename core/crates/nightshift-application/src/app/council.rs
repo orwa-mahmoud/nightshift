@@ -24,6 +24,7 @@ use nightshift_domain::council::{
     self as domain, Action, Context, Entry, Participant, Replace, Settings, Target, Tools,
 };
 use nightshift_domain::line_ends::one_line;
+use nightshift_infra::agent_process::{app_runs, this_app};
 use nightshift_infra::app_store::{AppStore, Lazy};
 pub use opening::Joining;
 pub use plan_files::{NsPlans, PlanFiles, PlanText, Written};
@@ -148,6 +149,10 @@ pub struct Councils {
     freed: Condvar,
 }
 
+/// The part of a council's record that names who was asked and has not answered yet, and by which
+/// app.
+const OWING: &str = "owing";
+
 fn now() -> String {
     nightshift_infra::clock::utc_millis()
 }
@@ -156,6 +161,40 @@ fn tools() -> Tools {
     Tools {
         read: value("COUNCIL_TOOLS", "read").to_owned(),
         edit: value("COUNCIL_TOOLS", "edit").to_owned(),
+    }
+}
+
+impl Live {
+    /// Who still owes an answer: whoever is in a turn, and in a round everyone its question went to
+    /// who has not had one.
+    fn owing(&self) -> BTreeSet<String> {
+        let mut owing = self.answering.clone();
+        if !self.busy || self.stopping {
+            return owing;
+        }
+        for (entry, _) in &self.council.entries {
+            match entry {
+                Entry::Asked { question, to, .. } if *question == self.council.questions => {
+                    owing.extend(to.iter().cloned());
+                }
+                Entry::Answered {
+                    question,
+                    participant,
+                    ..
+                } if *question == self.council.questions
+                    && !self.answering.contains(participant) =>
+                {
+                    owing.remove(participant);
+                }
+                Entry::Unanswered { participant, .. } | Entry::Left { participant }
+                    if !self.answering.contains(participant) =>
+                {
+                    owing.remove(participant);
+                }
+                _ => {}
+            }
+        }
+        owing
     }
 }
 
@@ -338,22 +377,23 @@ impl Councils {
         self.store.with(work).map_err(CouncilError::Store)
     }
 
-    /// Load the councils kept from earlier runs of the app; no round is going on in any. One this
-    /// version cannot read, such as a newer one's, is left out and does not keep the app from opening.
+    /// Load the councils kept from earlier runs of the app; no round is going on in any, and one the
+    /// app closed in says who gave no answer. One this version cannot read, such as a newer one's,
+    /// is left out and does not keep the app from opening.
     ///
     /// # Errors
     /// The store cannot be read.
     pub fn load(&self) -> Result<(), CouncilError> {
         for (id, text) in self.with_store(AppStore::councils)? {
-            let read = serde_json::from_str::<Value>(&text);
-            let Some(council) = read.ok().as_ref().and_then(Council::from_json) else {
+            let read = serde_json::from_str::<Value>(&text).unwrap_or_default();
+            let Some(council) = Council::from_json(&read) else {
                 eprintln!(
                     "ns ui: the planning council {id} is left out, and its record stays as it is: this version cannot read it"
                 );
                 continue;
             };
             self.lock().insert(
-                id,
+                id.clone(),
                 Live {
                     council,
                     busy: false,
@@ -362,17 +402,44 @@ impl Councils {
                     to_verify: Vec::new(),
                 },
             );
+            self.close_turns(&id, &read[OWING]);
         }
         self.follow_plans(|_| true);
         Ok(())
     }
 
+    /// Say of each participant that its record, `owing`, names as asked by an app that has closed
+    /// since that it gave no answer. A round another running app is in is that app's own.
+    fn close_turns(&self, id: &str, owing: &Value) {
+        let app = owing["app"].as_str().unwrap_or_default();
+        if app != this_app() && app_runs(app) {
+            return;
+        }
+        for participant in owing["participants"].as_array().into_iter().flatten() {
+            let Some(participant) = participant.as_str().map(str::to_owned) else {
+                continue;
+            };
+            self.record(
+                id,
+                Entry::Unanswered {
+                    participant,
+                    why: None,
+                },
+            );
+        }
+    }
+
     /// Keep the council as it stands and tell the screens it changed.
     fn keep(&self, id: &str) {
-        let Some(council) = self.lock().get(id).map(|l| l.council.clone()) else {
+        let Some((council, owing)) = self.lock().get(id).map(|l| (l.council.clone(), l.owing()))
+        else {
             return;
         };
-        let kept = self.with_store(|store| store.put_council(id, &council.to_json().to_string()));
+        let mut record = council.to_json();
+        if !owing.is_empty() {
+            record[OWING] = json!({ "app": this_app(), "participants": owing });
+        }
+        let kept = self.with_store(|store| store.put_council(id, &record.to_string()));
         if let Err(e) = kept {
             eprintln!("ns ui: keeping the planning council {id} failed: {e:?}");
         }

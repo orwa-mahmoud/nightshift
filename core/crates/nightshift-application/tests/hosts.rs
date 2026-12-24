@@ -3729,6 +3729,49 @@ fn an_edit_of_the_plan_that_is_not_whole_writes_nothing_of_the_call() {
     assert_eq!(*plans.text.lock().unwrap(), COUNCIL_PLAN);
 }
 
+/// A round the app closed in is over, and says so, when the app opens again: whoever was asked and
+/// gave no answer is named, and is told who it is with its next question.
+#[test]
+fn a_council_round_the_app_closed_in_says_who_gave_no_answer() {
+    let computer = Computer::new("council-closed");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let plans = MemoryPlans::new(COUNCIL_PLAN);
+    let (_chat, councils) = councils_on(&computer, Arc::clone(&plans));
+    let ana = seated("probe-host", Some("Ana"));
+    let id = councils
+        .start(&project, "night", &[ana], None)
+        .expect("the council starts");
+    councils.say(&id, &owner("Ship it?")).expect("it is asked");
+    let (session, _) = members(&councils, &id).remove(0);
+    while received(&session).is_empty() {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    let (chat, councils) = councils_on(&computer, plans);
+    chat.load().expect("the conversations load");
+    councils.load().expect("the councils load");
+    let kinds = |councils: &Councils| -> Vec<String> {
+        settled(councils, &id)["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["kind"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(kinds(&councils), ["asked", "unanswered"]);
+    let before = received(&session).len();
+    councils.say(&id, &owner("And now?")).expect("it is asked");
+    while received(&session).len() == before {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let asked = &received(&session)[before].1;
+    assert!(
+        asked.contains("Ana") && asked.contains("And now?"),
+        "{asked}"
+    );
+}
+
 #[test]
 fn a_record_of_a_newer_version_does_not_keep_the_app_from_opening() {
     use nightshift_infra::app_store::AppStore;
