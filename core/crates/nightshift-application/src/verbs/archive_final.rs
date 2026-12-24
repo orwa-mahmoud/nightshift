@@ -16,7 +16,7 @@ use nightshift_infra::shift_folder::{self, Filing};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::{is_plain_file, is_plain_folder};
 use nightshift_infra::{
-    decision_pages, drafts, older_records, plans, receipts_index, retention, trail,
+    archive, clock, decision_pages, drafts, older_records, plans, receipts_index, retention, trail,
 };
 
 use super::archive_receipts::{release_agents, release_shift_worktree, VERB};
@@ -395,8 +395,9 @@ impl Whole<'_> {
         }
     }
 
-    /// What follows the move: the filed pages' links, the receipts index, and the project's pages
-    /// and records that name the shift. Doing it again changes nothing.
+    /// What follows the move: the filed pages' links, the receipts index, the day the shift was
+    /// archived, and the project's pages and records that name the shift. Doing it again changes
+    /// nothing.
     fn settle(&self) -> Vec<Unfiled> {
         let mut left = Vec::new();
         let filed = self.filed.display().to_string();
@@ -444,6 +445,15 @@ impl Whole<'_> {
                 note(
                     &dir.display().to_string(),
                     format!("its index was not written: {e}"),
+                );
+            }
+        }
+        // What a shift left behind when it was archived says nothing of the day that was.
+        if !self.leftover {
+            if let Err(e) = archive::record_archived_on(&self.filed, &clock::today()) {
+                note(
+                    &filed,
+                    format!("the day it was archived was not recorded: {e}"),
                 );
             }
         }

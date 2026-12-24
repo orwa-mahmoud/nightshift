@@ -145,8 +145,11 @@ pub struct Shift {
     pub id: String,
     /// The archive folder a filed shift is in, as the layout named it; none for a live shift.
     pub archive: Option<String>,
-    /// The day a filed shift was filed, or ended when its folder names no day.
+    /// The day a filed shift was archived; none for a live one, and when its records do not say.
     pub filed_on: Option<String>,
+    /// The day a filed shift is ordered by among others, which may only be near the day it was
+    /// archived.
+    pub ordered_on: Option<String>,
     pub role: Role,
     pub parent_id: Option<String>,
     pub item_id: Option<String>,
@@ -272,6 +275,7 @@ struct Identity {
     id: String,
     archive: Option<String>,
     filed_on: Option<String>,
+    ordered_on: Option<String>,
     role: Role,
     parent_id: Option<String>,
     item_id: Option<String>,
@@ -435,6 +439,7 @@ fn load(
         id: who.id,
         archive: who.archive,
         filed_on: who.filed_on,
+        ordered_on: who.ordered_on,
         role: who.role,
         parent_id: who.parent_id,
         item_id: who.item_id,
@@ -473,9 +478,9 @@ fn shift_and_agents(
         return Ok(());
     }
     let archive = filed.map(|f| f.archive.as_str());
-    let (called, filed_on) = match filed {
-        Some(f) => (f.live_name(table)?, f.day(table)?),
-        None => (name.to_owned(), None),
+    let (called, filed_on, ordered_on) = match filed {
+        Some(f) => (f.live_name(table)?, f.archived_on(), f.day(table)?),
+        None => (name.to_owned(), None, None),
     };
     let id = records::listed_shift_id(archive, name);
     // An agent writes its sessions into its shift's receipts, so both read them from there.
@@ -487,6 +492,7 @@ fn shift_and_agents(
         id: id.clone(),
         archive: archive.map(str::to_owned),
         filed_on: filed_on.clone(),
+        ordered_on: ordered_on.clone(),
         role: Role::Shift,
         parent_id: None,
         item_id: None,
@@ -499,6 +505,7 @@ fn shift_and_agents(
             id: records::listed_shift_id(archive, &records::agent_name(name, role, &item)),
             archive: archive.map(str::to_owned),
             filed_on: filed_on.clone(),
+            ordered_on: ordered_on.clone(),
             role: Role::Agent(role),
             parent_id: Some(id.clone()),
             item_id: Some(item),

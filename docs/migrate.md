@@ -57,7 +57,8 @@ same command gives each of them a file in the shift's `inbox/decisions/`, also i
 current folders already. Doctor says when there are some, and the app offers it where you open such a decision.
 
 - Each file has the day of the decision, the shift it was made in, the answer and who gave it, read from the
-  entry. An entry with no date takes the day its shift was filed. What nobody wrote down stays empty.
+  entry. An entry with no date takes the day its shift's folder is named by, else the day the shift ended.
+  What nobody wrote down stays empty.
 - The list becomes a page with a link to each file, and keeps the text around the entries, so an old link to it
   still leads to the decision.
 - A decision that has a file already gets no second one.

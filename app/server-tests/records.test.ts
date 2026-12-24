@@ -17,8 +17,8 @@ const FILED = "archive/export-notes";
 const FIRST_RECEIPT = "01-write-the-folder-export-w1ex";
 
 /**
- * The archive folders each layout of the plugin gives one shift name, with its numbered repeats, and the day each was
- * filed: the one the folder opens with, else the day the shift ended.
+ * The archive folders each layout of the plugin gives one shift name, with its numbered repeats, and the day each is
+ * ordered by when no record says when it was archived: the one the folder opens with, else the day the shift ended.
  */
 const LAYOUTS: Readonly<Record<string, string>> = {
   "2026-11-18": "2026-11-18",
@@ -98,7 +98,8 @@ describe("records over HTTP", () => {
     expect(filed.map((entry) => entry.id).sort()).toEqual(expected);
     // Seven runs share one name, and each stays a run of its own; the partial snapshot adds none.
     expect(new Set(filed.map((entry) => entry.id)).size).toBe(7);
-    expect(Object.fromEntries(filed.map((entry) => [entry.archive, entry.filedOn]))).toEqual(LAYOUTS);
+    expect(Object.fromEntries(filed.map((entry) => [entry.archive, entry.orderedOn]))).toEqual(LAYOUTS);
+    expect(filed.every((entry) => entry.filedOn === null)).toBe(true);
     expect(list.shifts.some((entry) => entry.archive === PARTIAL)).toBe(false);
     expect((await get(runPath(`${PARTIAL}~${PARTIAL}`))).status).toBe(404);
     // Seven shifts had this name, and none of them was filed on that day.
