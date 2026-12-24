@@ -130,11 +130,11 @@ describe("a project's shifts", () => {
         <RefreshShifts />
       </MemoryRouter>,
     );
-    const said = await screen.findAllByTestId("shift-waits");
-    expect(said).toHaveLength(1);
-    expect(said[0]?.closest("[data-shift]")).toHaveAttribute("data-shift", "asks");
-    expect(within(said[0]!).getByText("3 decisions wait for you")).toBeInTheDocument();
-    expect(within(said[0]!).getByText("1 open finding")).toBeInTheDocument();
+    // One card alone says so.
+    const said = await screen.findByTestId("shift-waits");
+    expect(said.closest("[data-shift]")).toHaveAttribute("data-shift", "asks");
+    expect(within(said).getByText("3 decisions wait for you")).toBeInTheDocument();
+    expect(within(said).getByText("1 open finding")).toBeInTheDocument();
     waits = { decisions: 0, findings: 1 };
     await userEvent.click(screen.getByRole("button", { name: "Refresh shifts" }));
     await waitFor(() => { expect(screen.queryByText(/wait for you/)).not.toBeInTheDocument(); });
