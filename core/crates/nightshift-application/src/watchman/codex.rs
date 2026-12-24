@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::session_words::codex_identity_kind;
 use nightshift_infra::host_adapter::CODEX_READS_INPUT;
-use nightshift_infra::revival::{self, Revival};
+use nightshift_infra::revival::Revival;
 use nightshift_infra::shift_records::session_line;
 use nightshift_infra::{hosts, limits, progress, watch};
 
@@ -133,23 +133,20 @@ impl Codex {
                 dir: w.work_target.clone(),
             }
         };
-        let child = revival::run_child(
-            &w.site,
-            &Revival {
-                host: "codex",
-                session: &sid,
-                work_target: &launch.dir,
-                project_env: "CODEX_PROJECT_DIR",
-                project: &w.project,
-                argv: launch.argv,
-                is_owners: !w.agent_is_default,
-                prompt: if launch.resumes {
-                    &w.prompt_resume
-                } else {
-                    &w.prompt_fresh
-                },
+        let child = w.run_child(&Revival {
+            host: "codex",
+            session: &sid,
+            work_target: &launch.dir,
+            project_env: "CODEX_PROJECT_DIR",
+            project: &w.project,
+            argv: launch.argv,
+            is_owners: !w.agent_is_default,
+            prompt: if launch.resumes {
+                &w.prompt_resume
+            } else {
+                &w.prompt_fresh
             },
-        );
+        });
         if let Some(ended) = w.cut_short(child) {
             return ended;
         }

@@ -11,7 +11,7 @@ use nightshift_infra::host_adapter::{self, CursorStore};
 use nightshift_infra::process::Alive;
 use nightshift_infra::prompt::Prompt;
 use nightshift_infra::recovery::{self, Hold};
-use nightshift_infra::revival::{self, Child, Revival};
+use nightshift_infra::revival::{Child, Revival};
 use nightshift_infra::shift_records::session_line;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
@@ -181,19 +181,16 @@ impl Cursor {
         } else {
             w.agent.split_whitespace().map(str::to_owned).collect()
         };
-        revival::run_child(
-            &w.site,
-            &Revival {
-                host: "cursor",
-                session: &self.worker,
-                work_target: &w.work_target,
-                project_env: "CURSOR_PROJECT_DIR",
-                project: &w.project,
-                argv,
-                is_owners: !w.agent_is_default,
-                prompt,
-            },
-        )
+        w.run_child(&Revival {
+            host: "cursor",
+            session: &self.worker,
+            work_target: &w.work_target,
+            project_env: "CURSOR_PROJECT_DIR",
+            project: &w.project,
+            argv,
+            is_owners: !w.agent_is_default,
+            prompt,
+        })
     }
 
     /// The scope a revival runs under; `None`, said in the shift log, when it is refused.

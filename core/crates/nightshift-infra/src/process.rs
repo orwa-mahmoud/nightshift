@@ -629,6 +629,20 @@ pub fn end_gently(
     child.wait()
 }
 
+/// How `child` ends, told once it does: a thread of its own waits for it, so whoever listens can
+/// look at other things meanwhile, or stop listening.
+#[must_use]
+pub fn awaited(
+    mut child: std::process::Child,
+) -> std::sync::mpsc::Receiver<std::io::Result<std::process::ExitStatus>> {
+    let (tell, ended) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        // It is waited for all the same when nobody listens any more.
+        let _ = tell.send(child.wait());
+    });
+    ended
+}
+
 /// The status of `child` once it exits, `None` when it has not by `limit`.
 fn exited_within(
     child: &mut std::process::Child,

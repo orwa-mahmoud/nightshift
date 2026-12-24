@@ -12,7 +12,7 @@ use nightshift_infra::limits;
 use nightshift_infra::process::{self, Alive};
 use nightshift_infra::progress;
 use nightshift_infra::prompt::Prompt;
-use nightshift_infra::revival::{self, Revival};
+use nightshift_infra::revival::Revival;
 use nightshift_infra::shift_records::session_line;
 use nightshift_infra::watch;
 
@@ -240,19 +240,16 @@ impl Claude {
             argv.extend(CLAUDE_STREAM_ARGS.map(str::to_owned));
             argv.push("-p".to_owned());
         }
-        let child = revival::run_child(
-            &w.site,
-            &Revival {
-                host: "claude",
-                session: &w.session(),
-                work_target: &w.work_target,
-                project_env: "CLAUDE_PROJECT_DIR",
-                project: &w.project,
-                argv,
-                is_owners: !w.agent_is_default,
-                prompt: order,
-            },
-        );
+        let child = w.run_child(&Revival {
+            host: "claude",
+            session: &w.session(),
+            work_target: &w.work_target,
+            project_env: "CLAUDE_PROJECT_DIR",
+            project: &w.project,
+            argv,
+            is_owners: !w.agent_is_default,
+            prompt: order,
+        });
         if let Some(ended) = w.cut_short(child) {
             return ended;
         }

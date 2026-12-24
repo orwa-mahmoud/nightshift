@@ -5,6 +5,8 @@
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::mpsc::RecvTimeoutError;
+use std::time::Duration;
 
 use nightshift_domain::worker_choice::{extra_value, launch_choice, Kind};
 
@@ -118,9 +120,13 @@ fn worker_output(site: &Site) -> Result<(Stdio, Stdio), String> {
     }
 }
 
-/// Run a revival child to its end and report how it ended.
+/// How often a revival's process is looked at while it runs.
+pub const LOOK: Duration = Duration::from_secs(60);
+
+/// Run a revival child to its end and report how it ended. Every [`LOOK`] until then `attend` is
+/// given its process.
 #[must_use]
-pub fn run_child(site: &Site, r: &Revival<'_>) -> Child {
+pub fn run_child(site: &Site, r: &Revival<'_>, attend: &mut dyn FnMut(u32)) -> Child {
     let not_started =
         |why: &str| Child::NotStarted(format!("the {} CLI could not be started: {why}", r.host));
     let (flags, model, effort) = revival_choice(site, r.host, &r.argv);
@@ -165,18 +171,27 @@ pub fn run_child(site: &Site, r: &Revival<'_>) -> Child {
         .stdout(out)
         .stderr(err)
         .spawn();
-    let mut child = match spawned {
+    let child = match spawned {
         Ok(child) => child,
         Err(e) => return not_started(&format!("{program}: {e}")),
     };
-    let pid = child.id().to_string();
+    let process = child.id();
+    let pid = process.to_string();
     let start = crate::process::start_time(&pid);
     // A revival that already ended its shift has removed the lease: nothing is left to attach.
     lease::report(
         "attached to the revival's process",
         lease::attach_process(site, r.host, &nonce, generation, &pid, &start),
     );
-    let code = child.wait().ok().and_then(|s| s.code()).unwrap_or(-1);
+    let ended = crate::process::awaited(child);
+    let status = loop {
+        match ended.recv_timeout(LOOK) {
+            Err(RecvTimeoutError::Timeout) => attend(process),
+            Ok(status) => break status.ok(),
+            Err(RecvTimeoutError::Disconnected) => break None,
+        }
+    };
+    let code = status.and_then(|s| s.code()).unwrap_or(-1);
     if lease::load(site).is_some_and(|l| l.nonce != nonce) {
         return Child::HandedOver;
     }

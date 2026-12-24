@@ -1,7 +1,6 @@
 //! The owner's own command that tells them about a shift: that it ended, or that it needs them.
 
 use std::process::Stdio;
-use std::sync::mpsc;
 use std::time::Duration;
 
 /// How long the shift waits to learn how the command ended.
@@ -22,16 +21,11 @@ fn ring_within(command: &str, summary: &str, limit: Duration) -> Option<String> 
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn();
-    let mut child = match started {
+    let child = match started {
         Ok(child) => child,
         Err(e) => return Some(format!("notifyCommand did not run: {e}")),
     };
-    let (tell, ended) = mpsc::channel();
-    std::thread::spawn(move || {
-        // Nobody listens any more once the wait is over.
-        let _ = tell.send(child.wait());
-    });
-    match ended.recv_timeout(limit) {
+    match crate::process::awaited(child).recv_timeout(limit) {
         Ok(Ok(status)) if status.success() => None,
         Ok(Ok(status)) => Some(format!(
             "notifyCommand exited {}",

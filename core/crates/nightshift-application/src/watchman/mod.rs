@@ -30,7 +30,7 @@ use nightshift_domain::outage::{self, Outage};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::process::{self, Alive};
 use nightshift_infra::prompt::Prompt;
-use nightshift_infra::revival::Child;
+use nightshift_infra::revival::{Child, Revival, LOOK};
 use nightshift_infra::shift_end::rule;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
@@ -302,6 +302,29 @@ impl Watch {
             Child::NotStarted(why) => self.did_not_start(&why),
         }
         Some(Spawned::Failed)
+    }
+
+    /// Run the session of a revival to its end, and look after it meanwhile: the time the computer
+    /// sleeps is recorded, and a session that hangs is stopped.
+    pub fn run_child(&self, r: &Revival<'_>) -> Child {
+        let output = self
+            .path("worker-output")
+            .map_or_default(|p| p.display().to_string());
+        let look = LOOK.as_secs();
+        let mut looked = nightshift_infra::clock::epoch_now();
+        let mut spell = idle::Spell::default();
+        nightshift_infra::revival::run_child(&self.site, r, &mut |pid| {
+            let now = nightshift_infra::clock::epoch_now();
+            let before = std::mem::replace(&mut looked, now);
+            slept(self, look, before, now);
+            // Neither a sleep nor a wait for agents is idleness.
+            if computer_slept(look, before, now) || waits(self).is_some() {
+                spell = idle::Spell::default();
+                return;
+            }
+            let fresh = !watch::pulse_stale(&self.site, self.interval_min, Some(self.started));
+            spell.look(&self.site, &output, fresh, pid);
+        })
     }
 
     fn begin_try(&self) {
