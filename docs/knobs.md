@@ -571,6 +571,8 @@ Who works the shift is the plan's own text, under a `## Shift` heading above its
 
 `Main` is the Coordinator: the agent the shift starts on when the command names none. `Builders` is
 how many may work at the same time and, after the colon, which agents they are; `none` works alone.
+The Coordinator works too, beside them, unless the section says `- Coordinator: directs only`: then it
+hands out, merges and checks, and its turn may end while as many Builders work as the plan allows.
 `- Commits: coordinator` leaves Builders' edits for the Coordinator to commit once they are reviewed.
 An item's own `Touches:` line names the files it changes, so items that share none can be worked side
 by side. A plan written before its settings were kept beside it may still say `Checks:`,

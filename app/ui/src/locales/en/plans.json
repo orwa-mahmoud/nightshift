@@ -650,7 +650,7 @@
       "says": {
         "contract": "The Coordinator works alone, unless the contract allows Builders.",
         "none": "The Coordinator works every item itself.",
-        "some": "Never more than {{number}} Builders work at the same time."
+        "some": "The Coordinator works too. Builders beside it at the same time, at most: {{number}}."
       }
     },
     "models": {

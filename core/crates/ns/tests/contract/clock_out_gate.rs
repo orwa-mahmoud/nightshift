@@ -437,6 +437,29 @@ fn a_coordinator_waits_for_items_behind_its_agents_but_never_past_one_it_can_sta
 }
 
 #[test]
+fn a_coordinator_that_only_directs_waits_while_its_builders_are_all_it_may_have() {
+    let shift = |lines: &str| format!("## Shift\n\n{lines}\n\n");
+    let started = |name: &str, lines: &str| {
+        let f = helped(name, FREE);
+        let list = f.project.join(".nightshift/shifts/night/punch-list.md");
+        let text = std::fs::read_to_string(&list).expect("the list");
+        let with = text.replacen("## Items", &format!("{}## Items", shift(lines)), 1);
+        std::fs::write(&list, with).expect("the list is written");
+        f
+    };
+    let one = "- Builders: at most 1 at once";
+    let two = "- Builders: at most 2 at once";
+    let directs = "- Coordinator: directs only";
+
+    let full = started("gate-directs-full", &format!("{one}\n{directs}"));
+    assert!(headless_let_go(&full), "its only Builder is at work");
+    let room = started("gate-directs-room", &format!("{two}\n{directs}"));
+    assert!(!headless_let_go(&room), "a second Builder can take item 5");
+    let works = started("gate-works-too", one);
+    assert!(!headless_let_go(&works), "it can take item 5 itself");
+}
+
+#[test]
 fn a_dead_or_idle_agent_does_not_keep_the_coordinator_waiting() {
     let dead = helped("gate-helper-dead", BEHIND);
     let mut gone = crate::support::sleeper();

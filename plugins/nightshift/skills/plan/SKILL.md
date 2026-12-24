@@ -296,8 +296,9 @@ The shift's agent is told them with each item. Who works the shift goes under a 
 - Builders: at most 3 at once: 2 × cursor model <name>; 1 × codex
 ```
 
-With Builders, give each item a `Touches: <file>, <folder>/` line: items that share no file are handed
-out together. `- Commits: coordinator` there makes Builders leave their edits for the Coordinator to commit
+The Coordinator works too, beside that many Builders. When the owner wants it only to hand out, merge and
+check, add `- Coordinator: directs only`. With Builders, give each item a `Touches: <file>, <folder>/`
+line: items that share no file are handed out together. `- Commits: coordinator` there makes Builders leave their edits for the Coordinator to commit
 once reviewed; without it they commit on their own branches.
 
 In a workspace of several repositories, an item names the ones it works in, `- Repositories: web, api`, by

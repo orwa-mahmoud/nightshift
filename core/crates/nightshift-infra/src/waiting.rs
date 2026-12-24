@@ -1,11 +1,14 @@
 //! A coordinator with nothing to do but wait: every open item of its shift is with an agent at
 //! work, or comes after one that is by its own `After item` line. An item of several candidates is
-//! with its agents unless another of them could start now.
+//! with its agents unless another of them could start now. A coordinator whose plan has it only
+//! direct also waits while as many Builders work as the plan allows, whatever item is free.
 
 use std::fs;
 
 use nightshift_domain::item_order::{self, Open};
 use nightshift_domain::punch::ItemState;
+use nightshift_domain::shift_records::BUILDER;
+use nightshift_domain::team::Team;
 
 use crate::agents;
 use crate::competition;
@@ -25,23 +28,40 @@ pub enum Agents {
 pub struct Waiting {
     /// The agents at work.
     pub agents: usize,
-    /// The open items that come after theirs.
+    /// The open items nobody works yet: those that come after theirs, or wait for a free Builder.
     pub behind: usize,
 }
 
-/// The items of the site's shift that `which` agents are at work on now. One that went quiet for the
-/// idle window does not count.
-fn worked(site: &Site, which: Agents) -> Vec<String> {
+/// The `which` agents of the site's shift that are at work now. One that went quiet for the idle
+/// window does not count.
+fn working(site: &Site, which: Agents) -> Vec<String> {
     let shift = site.selected_shift().unwrap_or_default();
     if shift.is_empty() {
         return Vec::new();
     }
     agents::of(site, &shift)
-        .iter()
+        .into_iter()
         .filter(|a| which == Agents::All || agents::subagent(site, a).is_none())
         .filter(|a| agents::at_work(site, a))
+        .collect()
+}
+
+/// The items those agents work.
+fn worked(site: &Site, which: Agents) -> Vec<String> {
+    working(site, which)
+        .iter()
         .filter_map(|a| site.layout().agent_field(a, "item"))
         .collect()
+}
+
+/// How many of those agents are Builders, which the plan's limit counts.
+fn builders_at_work(site: &Site, which: Agents) -> usize {
+    let shift = site.selected_shift().unwrap_or_default();
+    let builder = format!("{shift}-{BUILDER}-");
+    working(site, which)
+        .iter()
+        .filter(|a| a.starts_with(&builder))
+        .count()
 }
 
 /// What the coordinator of the site's shift waits for; `None` while an item could start now, or
@@ -66,7 +86,9 @@ pub fn only_for(site: &Site, which: Agents) -> Option<Waiting> {
             after: item.after,
         })
         .collect();
-    item_order::all_wait(&open).then(|| Waiting {
+    let waits = item_order::all_wait(&open)
+        || Team::of(&list).directs_all_it_may(builders_at_work(site, which));
+    waits.then(|| Waiting {
         agents: worked.len(),
         behind: open.iter().filter(|item| !item.at_work).count(),
     })

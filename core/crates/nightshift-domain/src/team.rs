@@ -19,6 +19,8 @@ use crate::written_list;
 
 pub(crate) const MAIN: &str = "Main";
 pub(crate) const BUILDERS: &str = "Builders";
+/// The line that says whether the coordinator works items beside its Builders.
+const COORDINATOR: &str = "Coordinator";
 /// The word an earlier plan gives the line; read, and replaced when the line is written again.
 pub(crate) const EARLIER_BUILDERS: &str = "Helpers";
 
@@ -263,6 +265,8 @@ pub struct Team {
     /// Everything its `Main` line says.
     pub coordinator: Option<Assignment>,
     pub builders: Option<Builders>,
+    /// Whether the plan has its coordinator only direct its Builders; without that word it works too.
+    pub only_directs: bool,
 }
 
 /// One change to who works a shift; a part left out stays, and `Some(None)` takes its line off.
@@ -389,7 +393,21 @@ impl Team {
                 .map(Seat::from),
             coordinator,
             builders: builders_said(&section).and_then(Builders::parse),
+            only_directs: said(&section, COORDINATOR).is_some_and(|words| {
+                let words = words.to_lowercase();
+                words.contains("directs only") || words.contains("only directs")
+            }),
         }
+    }
+
+    /// Whether a coordinator with `at_work` Builders at work has nothing to do until one of them
+    /// ends: its plan has it only direct, and allows no more Builders at once.
+    #[must_use]
+    pub fn directs_all_it_may(&self, at_work: usize) -> bool {
+        self.only_directs
+            && self.builders.as_ref().is_some_and(|allowed| {
+                allowed.at_once > 0 && u64::try_from(at_work).unwrap_or(u64::MAX) >= allowed.at_once
+            })
     }
 
     /// As the app's contract shapes it.
@@ -410,6 +428,19 @@ mod tests {
     use super::{Builders, Change, Team};
     use crate::plan_edit;
     use serde_json::json;
+
+    #[test]
+    fn only_a_coordinator_said_to_direct_waits_with_its_builders_full() {
+        let team = |lines: &str| Team::of(&format!("## Shift\n\n{lines}\n\n## Items\n"));
+        let two = "- Builders: at most 2 at once";
+        let directs = team(&format!("{two}\n- Coordinator: directs only"));
+        assert!(directs.directs_all_it_may(2));
+        assert!(!directs.directs_all_it_may(1), "a second Builder may start");
+        assert!(!team(two).directs_all_it_may(2), "it works too");
+        assert!(!team("- Coordinator: directs only").directs_all_it_may(2));
+        let alone = team("- Builders: none\n- Coordinator: directs only");
+        assert!(!alone.directs_all_it_may(0), "nobody else works the items");
+    }
 
     const PLAN: &str = "# Punch List — Tides\n\n## Shift\n\n- Checks: never\n\n## Items\n\n- [ ] **1. Read.** <!-- id: r1ad -->\n";
 
