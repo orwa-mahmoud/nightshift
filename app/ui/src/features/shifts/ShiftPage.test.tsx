@@ -112,7 +112,7 @@ describe("the shift page", () => {
     await screen.findByTestId("shift-page");
     await catalog.execute({ key: "shift.tab", args: { tab: "log" }, idempotencyKey: "tab-1" });
     expect(await screen.findByRole("radio", { name: "Shift log" })).toBeChecked();
-    expect(catalog.describe("shift.tab")?.arguments.properties.tab?.enum).not.toContain("settings");
+    expect(catalog.describe("shift.tab")?.arguments.properties.tab).toMatchObject({ enum: expect.not.arrayContaining(["settings"]) as unknown });
   });
 
   it("adds a sent message to the thread, and a reason of only spaces stops the shift with no reason", async () => {

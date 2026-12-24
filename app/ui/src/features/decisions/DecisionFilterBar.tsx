@@ -1,4 +1,4 @@
-import { FilterPopover, SearchField, ShapeTools, SortMenu } from "@shared/table/TableTools";
+import { ClearFilters, FilterPopover, SearchField, ShapeTools, SortMenu } from "@shared/table/TableTools";
 import { IN_POPOVER } from "@shared/ui/in-popover";
 import { InPageBar } from "@shared/ui/PageActions";
 import { DECISION_STATES } from "@contracts/plans";
@@ -6,11 +6,11 @@ import type { LabelsResponse } from "@contracts/drafts";
 import { NAMESPACES } from "@core/constants";
 import { LabelFilters } from "@shared/labels/LabelFilters";
 import { keysOf, keysText, type Labelled } from "@shared/labels/use-labels";
-import { Button, Chip, Group, Input, Select, SimpleGrid, TextInput } from "@mantine/core";
+import { Chip, Group, Input, Select, SimpleGrid, TextInput } from "@mantine/core";
 import { type Choice, withSaved } from "@shared/ui/choices";
 import { useClearButtons } from "@shared/ui/use-clear-button";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
-import { IconLayoutGrid, IconTable, IconX } from "@tabler/icons-react";
+import { IconLayoutGrid, IconTable } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import styles from "./decisions.module.css";
@@ -139,10 +139,7 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
                 </>
               )}
             </SimpleGrid>
-            {/* It stays while there is nothing to clear, so pressing it never drops the focus out of the window of filters. */}
-            <Button size="compact-sm" variant="subtle" leftSection={<IconX size={14} />} data-disabled={!changed || undefined} aria-disabled={!changed} onClick={() => { if (changed) onClear(); }}>
-              {t("filters.clear")}
-            </Button>
+            <ClearFilters label={t("filters.clear")} active={changed} onClear={onClear} />
           </FilterPopover>
         </ShapeTools>
         <ViewSwitch

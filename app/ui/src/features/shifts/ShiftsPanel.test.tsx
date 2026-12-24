@@ -133,8 +133,8 @@ describe("a project's shifts", () => {
     const said = await screen.findAllByTestId("shift-waits");
     expect(said).toHaveLength(1);
     expect(said[0]?.closest("[data-shift]")).toHaveAttribute("data-shift", "asks");
-    expect(within(said[0] as HTMLElement).getByText("3 decisions wait for you")).toBeInTheDocument();
-    expect(within(said[0] as HTMLElement).getByText("1 open finding")).toBeInTheDocument();
+    expect(within(said[0]!).getByText("3 decisions wait for you")).toBeInTheDocument();
+    expect(within(said[0]!).getByText("1 open finding")).toBeInTheDocument();
     waits = { decisions: 0, findings: 1 };
     await userEvent.click(screen.getByRole("button", { name: "Refresh shifts" }));
     await waitFor(() => { expect(screen.queryByText(/wait for you/)).not.toBeInTheDocument(); });

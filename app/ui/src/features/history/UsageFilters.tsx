@@ -1,6 +1,6 @@
 import { NAMESPACES } from "@core/constants";
-import { Button, Select, Stack, TextInput } from "@mantine/core";
-import { FilterPopover, ShapeTools } from "@shared/table/TableTools";
+import { Select, Stack, TextInput } from "@mantine/core";
+import { ClearFilters, FilterPopover, ShapeTools } from "@shared/table/TableTools";
 import { IN_POPOVER } from "@shared/ui/in-popover";
 import { useClearButtons } from "@shared/ui/use-clear-button";
 import { useSearchParams } from "react-router";
@@ -160,10 +160,7 @@ export const UsageFilters = ({ filter, choices, projects, teammates, reversed }:
             data={choices.map((choice) => choice.name)}
             comboboxProps={IN_POPOVER}
           />
-          {/* It stays while there is nothing to clear, so pressing it never drops the focus out of the window of filters. */}
-          <Button variant="subtle" size="compact-sm" data-disabled={!narrowed || undefined} aria-disabled={!narrowed} onClick={() => { if (narrowed) filter.clear(); }}>
-            {t("filters.clear")}
-          </Button>
+          <ClearFilters label={t("filters.clear")} active={narrowed} onClear={filter.clear} />
         </Stack>
       </FilterPopover>
     </ShapeTools>
