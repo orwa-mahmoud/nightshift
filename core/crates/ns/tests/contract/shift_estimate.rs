@@ -107,6 +107,32 @@ fn shift_estimate_answers_as_the_shell_does() {
     );
 }
 
+/// `ns shift-estimate` of the whole project, no shift named.
+fn estimate(f: &Fixture) -> String {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .args(["shift-estimate", "--project"])
+        .arg(&f.project)
+        .env_remove("NIGHTSHIFT_SHIFT")
+        .env_remove("NIGHTSHIFT_WORKSPACE");
+    let (out, err, code) = execute(command, None);
+    assert_eq!(code, 0, "{out}{err}");
+    out
+}
+
+/// A filed item keeps the pages of its reviews beside its receipt.
+#[test]
+fn the_estimate_counts_a_filed_item_once_with_its_pages() {
+    let f = Fixture::new("se-pages");
+    site(&f, 0);
+    let filed = "archive/2026-01-01/receipts/01-old-b001";
+    f.file(&format!("{filed}.md"), &receipt("2h 0m", Some((2000, 100))));
+    f.file(&format!("{filed}/database.md"), "# Database\n");
+    f.file(&format!("{filed}/reviews/review-1.md"), "# Review 1\n");
+    let out = estimate(&f);
+    assert!(out.contains("1 archived"), "{out}");
+}
+
 /// Planning happens beside the shifts already done, with none of them named.
 #[test]
 fn the_estimate_reads_every_shift_still_in_the_project() {
@@ -124,13 +150,6 @@ fn the_estimate_reads_every_shift_still_in_the_project() {
         "shifts/day/receipts/01-item-1-b001.md",
         &receipt("30m 0s", Some((3000, 1500))),
     );
-    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
-    command
-        .args(["shift-estimate", "--project"])
-        .arg(&f.project)
-        .env_remove("NIGHTSHIFT_SHIFT")
-        .env_remove("NIGHTSHIFT_WORKSPACE");
-    let (out, err, code) = execute(command, None);
-    assert_eq!(code, 0, "{out}{err}");
-    assert!(out.contains("2 live"), "{out}{err}");
+    let out = estimate(&f);
+    assert!(out.contains("2 live"), "{out}");
 }
