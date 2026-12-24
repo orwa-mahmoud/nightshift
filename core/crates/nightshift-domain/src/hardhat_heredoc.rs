@@ -216,8 +216,8 @@ pub fn strip_quoted_heredocs(input: &str) -> String {
     reduce_heredocs(input, open_quoted)
 }
 
-/// Blank the message argument of `-m`, a bundle such as `-am`, and `--message` when it is a literal,
-/// a heredoc that `cat` prints included: a message cannot read as the command it mentions. A
+/// Blank the message argument of `-m`, a bundle such as `-am`, and `--message`, and the `--title` and
+/// `--body` of a pull request, when it is a literal, a heredoc that `cat` prints included: a message cannot read as the command it mentions. A
 /// double-quoted message that runs another substitution is kept.
 #[must_use]
 pub fn scrub_options(input: &str) -> String {
@@ -257,8 +257,10 @@ fn message_option(text: &[char], i: usize) -> Option<usize> {
     if !after_space {
         return None;
     }
-    let long = "--message";
-    let length = if starts_with_at(text, i, long) {
+    let long = ["--message", "--body", "--title"]
+        .into_iter()
+        .find(|o| starts_with_at(text, i, o));
+    let length = if let Some(long) = long {
         long.len()
     } else if text[i] == '-' {
         let letters = text[i + 1..]
@@ -387,6 +389,10 @@ mod tests {
         assert_eq!(
             scrub_options("git commit -m \"$(git push)\""),
             "git commit -m \"$(git push)\""
+        );
+        assert_eq!(
+            scrub_options("gh pr create --title 'no git push' --body=\"x\""),
+            "gh pr create --title MSG --body=MSG"
         );
         assert_eq!(scrub_options("make -mx"), "make -mx");
         assert_eq!(

@@ -65,7 +65,7 @@ changes neither — delete whichever you do not want and run it again.
 Some rows are not negotiable by an allowance at all. Protected paths, never-commit patterns, the
 expected commit identity, and `forbiddenCommands` come from the rules file alone; a one-shift
 elevation allowance authorizes its own category and nothing else. Allowing `containers` does not
-lift a `git .*push` you put in `forbiddenCommands` — the two are separate rules, and a command
+lift a `git push` you put in `forbiddenCommands` — the two are separate rules, and a command
 blocked by either is blocked.
 
 To see the values in force, with where each one came from:
@@ -240,7 +240,7 @@ and the next shift tool call reads the change.
 | `NIGHTSHIFT_FRESH_PROMPT` | your wording for the **fresh-session** fallback's order — the only rung that starts with no context, so its default points at the punch list (rules file: `freshRevivalPrompt`) |
 | `NIGHTSHIFT_GATE_MESSAGE` | your wording for the clock-out gate's DO-NOT-STOP reinjection (rules file: `clockOutMessage`) |
 | `NIGHTSHIFT_STALL_WARN` | hold-mode stall warning cadence — warn every N stuck stop attempts (rules file: `stallWarnEvery`; default 3) |
-| `NIGHTSHIFT_FORBIDDEN_COMMANDS` | (rules file: `forbiddenCommands`) deny any matching command during a shift — POSIX uses `grep -E` against Bash; native Windows uses .NET regular expressions against the host command string. `git .*push` keeps pushing yours for the night (the `.*` also catches `git -c k=v push`); `rm -rf\|docker\|terraform` fences the rest. An invalid pattern fails closed and names this env var; fix it in session settings. The rules file is guarded during a shift, so a rule is set or lifted only at your word — never by the agent on its own |
+| `NIGHTSHIFT_FORBIDDEN_COMMANDS` | (rules file: `forbiddenCommands`) deny any matching command during a shift — POSIX uses `grep -E` against Bash; native Windows uses .NET regular expressions against the host command string. `git push` keeps pushing yours for the night: each call of `git` is also matched without the options before its verb, so it catches `git -C web push`. Words a command only prints or searches for do not match; `rm -rf\|docker\|terraform` fences the rest. An invalid pattern fails closed and names this env var; fix it in session settings. The rules file is guarded during a shift, so a rule is set or lifted only at your word — never by the agent on its own |
 | `NIGHTSHIFT_EXPECTED_EMAIL` | (rules file: `expectedEmail`) during a shift, deny commits whose repository `git config user.email` is not this identity — POSIX and native Windows both read that config. A command-line override (`-c user.email=`, `--author`, `GIT_AUTHOR_EMAIL`) is denied because the guard cannot verify it |
 | `NIGHTSHIFT_PROTECTED_DIRS` | (rules file: `protectedDirs`) during a shift, space/pipe-separated dir names never to `git add/commit/tag/remote`. Matching uses the paths Git would write, with `/`; native Windows also normalizes `\` in those Git paths before comparing |
 | `NIGHTSHIFT_NEVER_COMMIT_PATTERNS` | (rules file: `neverCommitPatterns`) during a shift, deny a commit whose diff matches this pattern — POSIX `grep -E`; native Windows .NET regular expressions, case-insensitive like POSIX `grep -qiE`. The index is widened to the working tree when the command stages implicitly (`git commit -a`). An invalid pattern fails closed and names this env var; fix it in session settings |

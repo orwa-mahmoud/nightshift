@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::git_calls::git_calls;
 use crate::hardhat_heredoc::reduce_data_heredocs;
 use crate::layout::{
     AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER, SHIFTS_FOLDER, STATE_FOLDER,
@@ -787,11 +788,29 @@ fn mask_data_words(input: &str) -> String {
     s
 }
 
+/// The text the owner's forbidden commands are looked for in: the command without the words it only
+/// prints or searches for, then each call of `git` with the options before its verb left out, so
+/// `git push` finds `git -C web push`.
+#[must_use]
+pub fn forbidden_subject(cmd: &str) -> String {
+    let mut text = without_data(cmd);
+    for call in git_calls(cmd) {
+        text.push_str(&format!("\ngit {} {}", call.verb, call.args.join(" ")));
+    }
+    text
+}
+
+/// The command without data: the bodies of data heredocs, and what a command prints or searches
+/// for.
+fn without_data(cmd: &str) -> String {
+    mask_data_words(&reduce_data_heredocs(cmd))
+}
+
 /// The text the elevation patterns see: data bodies and data arguments removed, project installs
 /// (`uv pip`, a venv's pip) renamed so a global-install pattern cannot claim them.
 #[must_use]
 pub fn elevation_prepare(cmd: &str) -> String {
-    let text = mask_data_words(&reduce_data_heredocs(cmd));
+    let text = without_data(cmd);
     let text = re(r"(^|[;&|(\s])(\./)?(\.venv|venv)/bin/python[0-9.]*\s+-m\s+pip3?")
         .replace_all(&text, "${1}nsvenv");
     let text = re(r"(^|[;&|(\s])(\./)?(\.venv|venv)/bin/pip3?").replace_all(&text, "${1}nsvenv");
@@ -854,6 +873,27 @@ mod tests {
         assert_eq!(literal_append_target("echo x >> a; rm b"), None);
         assert_eq!(literal_append_target("echo $(id) >> a"), None);
         assert_eq!(literal_append_target("ls >> a"), None);
+    }
+
+    #[test]
+    fn a_forbidden_command_is_found_where_it_runs_and_not_where_it_is_named() {
+        let finds = |cmd: &str| forbidden_subject(cmd).contains("git push");
+        for runs in [
+            "git push",
+            "git -C '/w/my app' push origin x",
+            "cd web && git -c a=b push",
+            "bash -c 'git push'",
+        ] {
+            assert!(finds(runs), "{runs}");
+        }
+        for names in [
+            "grep -rn 'git push' docs | head",
+            "echo 'never git push' >> notes.md",
+            "cat >> notes.md <<EOF\nnever git push\nEOF",
+            "git -C web add src/push.rs",
+        ] {
+            assert!(!finds(names), "{names}");
+        }
     }
 
     #[test]
