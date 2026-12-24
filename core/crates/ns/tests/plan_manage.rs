@@ -57,11 +57,11 @@ impl Place {
     }
 
     fn verb(&self, verb: &str, args: &[&str]) -> (i32, String) {
-        self.verb_in(&self.0.join("project"), verb, args)
+        Self::verb_in(&self.0.join("project"), verb, args)
     }
 
     /// `verb` with `--project` naming `folder`.
-    fn verb_in(&self, folder: &Path, verb: &str, args: &[&str]) -> (i32, String) {
+    fn verb_in(folder: &Path, verb: &str, args: &[&str]) -> (i32, String) {
         let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
         let out = Command::new(env!("CARGO_BIN_EXE_ns"))
             .arg(verb)
@@ -358,7 +358,7 @@ fn a_plan_has_its_settings_from_a_folder_linked_to_the_project() {
     let from_the_project = place.verb("plan-settings", &["--plan", "Later"]);
     assert_eq!(from_the_project.0, 0, "{}", from_the_project.1);
     assert_eq!(
-        place.verb_in(&linked, "plan-settings", &["--plan", "Later"]),
+        Place::verb_in(&linked, "plan-settings", &["--plan", "Later"]),
         from_the_project
     );
 }

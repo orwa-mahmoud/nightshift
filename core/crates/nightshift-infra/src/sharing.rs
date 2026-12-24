@@ -768,7 +768,7 @@ mod tests {
         let gone = std::env::temp_dir().join(format!("ns-sharing-gone-{}", std::process::id()));
         let mut out = Tree::default();
         assert_eq!(walk_tree(&gone, "runtime/lock", &mut out), Ok(()));
-        assert!(out.files.is_empty());
+        assert_eq!(out.files, Vec::<String>::new());
     }
 
     #[test]

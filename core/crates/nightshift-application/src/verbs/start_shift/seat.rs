@@ -105,7 +105,7 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
                     crate::verbs::hosts_to_pass()
                 )));
             };
-            runs_on(&mut o, ran);
+            runs_on(&mut o, &ran);
             return Ok(o);
         }
     };
@@ -137,7 +137,7 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
     }
     let ran = ran.filter(|_| !is_named);
     if let Some(seat) = goes_on_with(Some(seat), ran) {
-        runs_on(&mut o, seat);
+        runs_on(&mut o, &seat);
     }
     if !is_named {
         said.seat = Some(asked(&o));
@@ -147,9 +147,9 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
 }
 
 /// The start on `seat`, with the model and the effort the command names over the seat's own.
-fn runs_on(o: &mut Opts, seat: HostSeat) {
+fn runs_on(o: &mut Opts, seat: &HostSeat) {
     o.host.clone_from(&seat.host);
-    let seat = over(&asked(o), &seat);
+    let seat = over(&asked(o), seat);
     o.model = seat.model.unwrap_or_default();
     o.effort = seat.effort.unwrap_or_default();
 }
