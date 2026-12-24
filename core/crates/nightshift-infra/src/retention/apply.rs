@@ -1,12 +1,22 @@
 //! Applying a removal: each unit checked again just before it goes, the refusals said in words,
 //! and every removal kept in the retention log.
 
-use super::{
-    export, fs, is_plain_file, preview_of, rules, state_rel, BTreeMap, Basis, Category, Exported,
-    Judged, Left, LogLine, Logged, Path, PidLock, Preview, Site, Standing, Unit, LOG_FILE,
-    LOG_HEADING, WHOLE_WORKSPACE,
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+
+use super::archive::{export, Exported};
+use nightshift_domain::retention::{
+    self as rules, Category, LogLine, Logged, LOG_FILE, LOG_HEADING,
 };
+
+use super::expiry::Basis;
+use super::units::Unit;
+use super::{preview_of, state_rel, Judged, Left, Preview, Standing, WHOLE_WORKSPACE};
+use crate::lock::PidLock;
 use crate::said::{said, Said};
+use crate::site::Site;
+use crate::state_dir::is_plain_file;
 
 /// What an apply did with each approved candidate.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

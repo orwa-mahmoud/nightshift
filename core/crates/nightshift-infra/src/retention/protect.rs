@@ -1,16 +1,19 @@
 //! What keeps a retention candidate: the fixed protections, the records that still need it, and the standing each candidate is judged to have.
 
+use std::collections::BTreeSet;
 use std::fs;
 
+use super::records::{records, target_records, Action, Records};
+use nightshift_domain::attestation::{ACTION_TARGET, DISPUTE};
 use nightshift_domain::delivery;
+use nightshift_domain::retention::Category;
 
-use super::{
-    condensed_expiry, condensed_folder, expiries, filed_paths, index_names, inside, live_folders,
-    matching, raw_expiry, records, rel_of, shift_open_work, summary_of, target_records, Action,
-    BTreeSet, Basis, Category, Expiry, Judged, Records, Settings, Site, Standing, Unit, Why,
-    ACTION_TARGET, DISPUTE,
-};
+use super::expiry::{condensed_expiry, condensed_folder, raw_expiry, summary_of, Basis, Expiry};
+use super::settings::Settings;
+use super::units::{filed_paths, index_names, inside, rel_of, Unit};
+use super::{expiries, live_folders, matching, shift_open_work, Judged, Standing, Why};
 use crate::said::{said, Said};
+use crate::site::Site;
 
 /// The completed items the delivery summary of the filed shift `u` leaves out, by number and title.
 /// None for a shift that was never condensed, so has no summary.
