@@ -10,8 +10,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, SystemTime};
 
-use nightshift_infra::progress;
+use nightshift_infra::clock::epoch_now;
 use nightshift_infra::site::Site;
+use nightshift_infra::{agents, progress};
 
 use crate::app_start::{until, App, Person, CLAUDE_COPY, CODEX_COPY, SHIFT};
 use crate::support::{set_modified, sleeper, system_path, without_worker_marks};
@@ -587,6 +588,11 @@ fn a_wait_ends_with_each_change_of_the_agents_once() {
     }
     let said = line(waiting(&n));
     assert!(said.contains("item cc33 still runs"), "{said}");
+    // One that slept with the computer until a moment ago is not silent since before it slept.
+    for file in [".shift-lease", "worker-result"] {
+        set_modified(&n.at(&format!("{}/{file}", records[3])), long_ago);
+    }
+    agents::woke(&n.site(), epoch_now());
     let wait = waiting(&n);
     std::thread::sleep(Duration::from_millis(500));
     n.file("STOP", "stopped by owner\n");

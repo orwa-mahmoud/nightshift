@@ -15,7 +15,7 @@ use nightshift_infra::worker::last_words;
 use nightshift_infra::{hosts, idle, lease, process, punch_file, shift_log, shift_records, watch};
 
 use super::host::{Spawned, WatchHost};
-use super::pace::{computer_slept, slept};
+use super::pace::slept;
 use super::standing_down::waits;
 use super::start;
 
@@ -138,7 +138,7 @@ impl Watch {
             let before = std::mem::replace(&mut looked, now);
             slept(self, look, before, now);
             // Neither a sleep nor a wait for agents is idleness.
-            if computer_slept(look, before, now) || waits(self).is_some() {
+            if idle::computer_slept(look, before, now) || waits(self).is_some() {
                 spell = idle::Spell::default();
                 return;
             }

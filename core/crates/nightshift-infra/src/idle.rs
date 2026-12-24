@@ -318,6 +318,16 @@ pub fn rest(site: &Site, transcript: &str, pids: &[u32], grace: i64) {
     }
 }
 
+/// How much longer than asked a nap may take on a busy computer, in seconds.
+const NAP_OVERRUN: u64 = 120;
+
+/// Whether a nap of `nap` seconds that took from `from` to `to` is one the computer slept through:
+/// its timers stand still meanwhile, and its clock goes on.
+#[must_use]
+pub fn computer_slept(nap: u64, from: i64, to: i64) -> bool {
+    u64::try_from(to - from).is_ok_and(|took| took > nap + NAP_OVERRUN)
+}
+
 /// Leave the time the computer slept, `from` to `to`, out of a quiet spell: the worker could not work
 /// in it, so it has the rest of its window from the moment the computer woke.
 ///
@@ -618,6 +628,14 @@ mod tests {
         let waited = ended.recv_timeout(std::time::Duration::from_secs(20));
         assert!(waited.is_ok(), "it was stopped");
         fs::remove_dir_all(&root).expect("the fixture is removed");
+    }
+
+    #[test]
+    fn only_a_nap_that_took_far_longer_than_asked_is_the_computer_asleep() {
+        let nine_hours = 9 * 3_600;
+        assert!(computer_slept(15, 1_000, 1_000 + nine_hours));
+        assert!(!computer_slept(15, 1_000, 1_040), "a busy computer");
+        assert!(!computer_slept(15, 1_000, 900), "its clock was set back");
     }
 
     #[test]

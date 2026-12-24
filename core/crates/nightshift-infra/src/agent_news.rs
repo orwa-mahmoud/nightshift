@@ -3,10 +3,8 @@
 //! for each time an agent was started, kept as a `told=` line in that agent's worker result, which
 //! a new start replaces. The Coordinator's own subagents are left out: their host reports them.
 
-use std::fs;
-use std::io::{self, Write as _};
-use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::io;
+use std::time::UNIX_EPOCH;
 
 use nightshift_domain::agent_line;
 use nightshift_domain::leaving::Left;
@@ -125,17 +123,10 @@ pub fn running(site: &Site) -> usize {
         .count()
 }
 
-/// Keep that `news` was told. The record keeps its date, which shows when the agent last wrote.
+/// Keep that `news` was told.
 ///
 /// # Errors
 /// The agent's worker result could not be written.
 pub fn tell(site: &Site, news: &News) -> io::Result<()> {
-    let file: PathBuf = site
-        .for_shift(&news.agent)
-        .path("worker-result")
-        .ok_or_else(|| io::Error::other("this layout keeps no worker result"))?;
-    let mut out = fs::OpenOptions::new().append(true).open(&file)?;
-    let written: SystemTime = out.metadata()?.modified()?;
-    out.write_all(format!("{TOLD}={}\n", news.key).as_bytes())?;
-    out.set_modified(written)
+    agents::add_to_result(site, &news.agent, TOLD, &news.key)
 }

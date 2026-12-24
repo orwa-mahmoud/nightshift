@@ -8,7 +8,7 @@ use std::time::Duration;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{agent_news, clock, deadline};
+use nightshift_infra::{agent_news, agents, clock, deadline, idle};
 
 const USAGE: &str = include_str!("../../usage/wait-agents.txt");
 /// How often the agents are looked at.
@@ -94,7 +94,13 @@ fn wait(site: &Site) -> String {
         if let Some(answer) = look(site, &shift, asked_by) {
             return answer;
         }
+        let from = clock::epoch_now();
         std::thread::sleep(LOOK);
+        let to = clock::epoch_now();
+        // The agents slept with the computer, and have not been silent all that time.
+        if idle::computer_slept(LOOK.as_secs(), from, to) {
+            agents::woke(site, to);
+        }
     }
 }
 
