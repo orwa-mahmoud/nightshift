@@ -3,6 +3,8 @@
 //! trailing commas, fractions, `null` at the top level and unexpected nesting fail closed with a
 //! named reason. A read yields rows, one per value, addressed by up to three path parts.
 
+use crate::line_ends::without_mark;
+
 /// What a row holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -109,7 +111,7 @@ struct Scanner<'a> {
 /// The named reason the document is not the accepted shape.
 pub fn scan(text: &str) -> Result<Vec<Row>, &'static str> {
     let mut s = Scanner {
-        src: text.as_bytes(),
+        src: without_mark(text).as_bytes(),
         i: 0,
         rows: Vec::new(),
     };
@@ -134,7 +136,7 @@ pub fn scan(text: &str) -> Result<Vec<Row>, &'static str> {
 /// The named reason the document is not an object of strings.
 pub fn scan_strings(text: &str) -> Result<Vec<Row>, &'static str> {
     let mut s = Scanner {
-        src: text.as_bytes(),
+        src: without_mark(text).as_bytes(),
         i: 0,
         rows: Vec::new(),
     };
@@ -867,6 +869,13 @@ mod tests {
 
     fn reason(text: &str) -> &'static str {
         scan(text).expect_err("the document fails closed")
+    }
+
+    /// Windows PowerShell writes the mark before a file it is asked to save as UTF-8.
+    #[test]
+    fn a_file_saved_with_a_byte_order_mark_reads_the_same() {
+        let rules = r#"{"stallMax": 3}"#;
+        assert_eq!(scan(&format!("\u{feff}{rules}")), scan(rules));
     }
 
     #[test]

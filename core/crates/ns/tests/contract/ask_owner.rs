@@ -289,6 +289,32 @@ fn the_first_answer_takes_effect_once_and_a_retry_changes_nothing() {
 }
 
 #[test]
+fn an_answer_in_a_terminal_reaches_the_shift_and_one_the_shift_records_is_not_sent_back() {
+    let f = Fixture::new("ask-terminal");
+    let site = site_with(&f, "{\"mode\": \"ask\"}");
+    f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
+    let (_, asked) = parked(&f, &site, "Which store?");
+    let (_, told) = parked(&f, &site, "Which font?");
+    assert_eq!(ns(&f, &["decide", &asked, "approve", "--by", "Ana"]).2, 0);
+    let mut own = Command::new(env!("CARGO_BIN_EXE_ns"));
+    own.args(["decide", "--project"])
+        .arg(&f.project)
+        .args([told.as_str(), "approve", "--by", "Ana"])
+        .env("HOME", &f.project)
+        .env("XDG_CONFIG_HOME", f.project.join(".config"));
+    for host in nightshift_infra::hosts::names() {
+        let names = nightshift_infra::hosts::field(host, "SESSION_ENV").unwrap_or_default();
+        for name in names.split_whitespace() {
+            own.env(name, "s1");
+        }
+    }
+    assert_eq!(execute(own, None).2, 0);
+    let sent = owner_messages(&f);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert!(sent[0].contains("'Which store?'"), "{sent:?}");
+}
+
+#[test]
 fn an_answer_after_the_default_shipped_is_one_follow_up() {
     let f = Fixture::new("ask-late");
     let site = site_with(&f, "{\"mode\": \"ask\", \"onTimeout\": \"default\"}");

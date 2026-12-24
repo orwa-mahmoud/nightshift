@@ -416,6 +416,21 @@ fn host_ready(
     ))
 }
 
+/// One shell word, as bash's `%q` writes it; one of several lines in single quotes, since a
+/// backslash before the end of a line joins the lines.
+fn quoted(arg: &str) -> String {
+    if arg.is_empty() || arg.contains('\n') {
+        return format!("'{}'", arg.replace('\'', "'\\''"));
+    }
+    arg.chars().fold(String::new(), |mut out, c| {
+        if !(c.is_ascii_alphanumeric() || "_./:=@%+,-".contains(c)) {
+            out.push('\\');
+        }
+        out.push(c);
+        out
+    })
+}
+
 /// The repairs of an agent's program that ended as it was started. Each takes a command line, so
 /// the app leaves them out.
 pub(crate) const CLI_REPAIRS: [&str; 2] = [CLI_OPTION, CLI_TRUST];

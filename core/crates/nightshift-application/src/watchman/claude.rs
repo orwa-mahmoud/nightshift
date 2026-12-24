@@ -4,7 +4,6 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use nightshift_domain::shared_text::BETWEEN;
 use nightshift_infra::host_adapter::CLAUDE_STREAM_ARGS;
@@ -13,7 +12,7 @@ use nightshift_infra::limits;
 use nightshift_infra::process::{self, Alive};
 use nightshift_infra::progress;
 use nightshift_infra::prompt::Prompt;
-use nightshift_infra::revival::{self, Revival};
+use nightshift_infra::revival::Revival;
 use nightshift_infra::shift_records::session_line;
 use nightshift_infra::watch;
 
@@ -100,14 +99,8 @@ impl Claude {
         if id.is_empty() {
             return None;
         }
-        let out = Command::new("claude")
-            .args(["agents", "--json"])
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
-            .ok()?;
-        let text = String::from_utf8_lossy(&out.stdout);
-        if !out.status.success() || !text.starts_with('[') {
+        let (text, code) = hosts::answer("claude", &["agents", "--json"]);
+        if code != Some(0) || !text.starts_with('[') {
             return None;
         }
         Some(text.contains(&format!("\"{id}\"")))
@@ -247,19 +240,16 @@ impl Claude {
             argv.extend(CLAUDE_STREAM_ARGS.map(str::to_owned));
             argv.push("-p".to_owned());
         }
-        let child = revival::run_child(
-            &w.site,
-            &Revival {
-                host: "claude",
-                session: &w.session(),
-                work_target: &w.work_target,
-                project_env: "CLAUDE_PROJECT_DIR",
-                project: &w.project,
-                argv,
-                is_owners: !w.agent_is_default,
-                prompt: order,
-            },
-        );
+        let child = w.run_child(&Revival {
+            host: "claude",
+            session: &w.session(),
+            work_target: &w.work_target,
+            project_env: "CLAUDE_PROJECT_DIR",
+            project: &w.project,
+            argv,
+            is_owners: !w.agent_is_default,
+            prompt: order,
+        });
         if let Some(ended) = w.cut_short(child) {
             return ended;
         }

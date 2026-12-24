@@ -597,6 +597,21 @@ pub fn messages(text: &str) -> Vec<(Sender, String, String)> {
     out
 }
 
+/// The `text` of a message as it is kept: a line that would open another message, such as one quoted
+/// from this conversation, is moved in by a space and stays text.
+#[must_use]
+pub fn message_text(text: &str) -> String {
+    text.split_inclusive('\n')
+        .map(|line| {
+            if MESSAGE_HEADING.is_match(line.trim_end()) {
+                format!(" {line}")
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect()
+}
+
 /// A shift log's lines, without blank lines and its title.
 #[must_use]
 pub fn shift_log(text: &str) -> Vec<String> {
@@ -721,10 +736,19 @@ pub fn shift_branch(worktree: Option<&str>, branch_file: Option<&str>) -> Option
 #[cfg(test)]
 mod tests {
     use super::{
-        archive_date, items, listed_shift_id, parse_shift_id, punch_title, segments, session_span,
-        session_time, shift_branch, snags, ShiftId,
+        archive_date, items, listed_shift_id, message_text, messages, parse_shift_id, punch_title,
+        segments, session_span, session_time, shift_branch, snags, ShiftId,
     };
     use crate::punch::ItemState;
+
+    #[test]
+    fn a_message_that_quotes_another_one_stays_whole() {
+        let said = "You wrote:\n\n## Agent · 2026-12-25 01:00:00\n\nDone.\n\nWhat about Windows?";
+        let kept = format!("## Owner · 2026-12-25 08:00:00\n\n{}\n", message_text(said));
+        let read = messages(&kept);
+        assert_eq!(read.len(), 1, "{read:?}");
+        assert!(read[0].2.ends_with("What about Windows?"), "{read:?}");
+    }
 
     #[test]
     fn a_list_that_names_no_shift_gives_no_title() {

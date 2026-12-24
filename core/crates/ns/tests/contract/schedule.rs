@@ -961,6 +961,8 @@ fn a_printed_systemd_service_starts_its_agent_whatever_the_folders_name() {
         // systemd takes a quote around a folder as part of its name, and starts nothing.
         assert!(!out.contains("WorkingDirectory=\""), "{out}");
         assert!(runs_bare(&as_systemd_runs(&out)), "{name}: {out}");
+        // Without it systemd ends the watchman together with the agent it is there to bring back.
+        assert!(out.contains("\nKillMode=process\n"), "{out}");
         let log = project.join(".nightshift/scheduled.log");
         assert!(
             std::fs::read_to_string(log)

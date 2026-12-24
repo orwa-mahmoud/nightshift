@@ -72,6 +72,35 @@ pub fn of(punch: &str, known: &[&str]) -> Vec<Gate> {
     all
 }
 
+/// The words after which a command still names the program it starts.
+const RUNNERS: [&str; 9] = [
+    "run", "exec", "-m", "npx", "bunx", "pnpm", "yarn", "time", "env",
+];
+
+/// Whether the command line `command` runs `gate`. A gate of one word has to be the program that is
+/// started: `pip install pytest` runs no `pytest`.
+#[must_use]
+pub fn runs(command: &str, gate: &str) -> bool {
+    if gate.contains(char::is_whitespace) {
+        return command.contains(gate);
+    }
+    command
+        .split(['\n', ';', '&', '|', '(', ')'])
+        .any(|part| starts(part, gate))
+}
+
+/// Whether the one command `part` starts the program `gate`.
+fn starts(part: &str, gate: &str) -> bool {
+    let mut before = None;
+    for word in part.split_whitespace() {
+        if word == gate || word.rsplit('/').next() == Some(gate) {
+            return before.is_none_or(|b: &str| b.contains('=') || RUNNERS.contains(&b));
+        }
+        before = Some(word);
+    }
+    false
+}
+
 fn depth(line: &str) -> usize {
     line.len() - line.trim_start().len()
 }
@@ -122,6 +151,28 @@ pub fn wrong(punch: &str, known: &[&str]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_gate_of_one_word_or_in_a_fenced_block_is_a_command() {
+        let punch = "## Gates\n\n- `pytest`\n- Item gate: `ruff` + `mypy`\n- Never touch `main.py`.\n\n```bash\n# all of it\nmake\npnpm test\n```\n\n## Items\n";
+        let found: Vec<String> = of(punch, &[]).into_iter().map(|g| g.command).collect();
+        assert_eq!(found, ["make", "mypy", "pnpm test", "pytest", "ruff"]);
+    }
+
+    #[test]
+    fn a_gate_of_one_word_ran_when_its_program_was_started() {
+        for ran in [
+            "pytest",
+            "cd api && uv run pytest -q",
+            "CI=1 .venv/bin/pytest",
+        ] {
+            assert!(runs(ran, "pytest"), "{ran}");
+        }
+        for other in ["pip install pytest", "cat pytest.ini", "echo pytest"] {
+            assert!(!runs(other, "pytest"), "{other}");
+        }
+        assert!(runs("cd api && cargo test -p ns", "cargo test"));
+    }
 
     #[test]
     fn a_repository_has_gates_of_its_own_beside_the_shared_ones() {

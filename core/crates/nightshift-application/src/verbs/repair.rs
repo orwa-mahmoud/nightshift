@@ -666,6 +666,7 @@ fn git(ws: &Path, args: &[&str]) -> Option<Vec<u8>> {
     let out = Command::new("git")
         .arg("-C")
         .arg(ws)
+        .args(nightshift_infra::git::PLAIN)
         .args(args)
         .stdin(Stdio::null())
         .stderr(Stdio::null())

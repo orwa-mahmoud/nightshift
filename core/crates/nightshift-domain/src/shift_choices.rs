@@ -634,7 +634,7 @@ pub fn gate_runs(events: &[Event], gates: &[String]) -> Vec<Ran> {
             gates
                 .iter()
                 .filter(|gate| {
-                    seen.shown.contains(gate.as_str())
+                    crate::gates::runs(&seen.shown, gate)
                         || e.data
                             .get(RAN_GATES)
                             .and_then(Value::as_array)

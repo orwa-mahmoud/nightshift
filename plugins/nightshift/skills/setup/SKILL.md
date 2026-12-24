@@ -68,6 +68,8 @@ or a folder that could be either mode), explain it and ask before persisting it;
   (research, docs, audits, planning): `ns work-target --path <folder> --mode artifact`. Say so plainly:
   gates, commits, and stack detection that require Git do not apply; an item completes with its receipt.
 - scratch (`ns work-mode` exits 2) — stop; create nothing.
+- an error that Git does not work in the repository — tell the owner Git's words and stop until it is
+  settled; it is a repository, so never record `artifact` for it.
 
 Never persist an ambiguous mode until the owner confirms. Never `git init` a notes folder to change an artifact proposal into repository mode.
 On a later Setup, keep the recorded mode and targets unless the owner explicitly changes them; running

@@ -6,12 +6,34 @@
 use std::fmt::Write as _;
 use std::fs;
 
-use nightshift_domain::punch::{self, ItemState};
+use nightshift_domain::agent_line;
+use nightshift_domain::punch::{self, Item, ItemState};
 
+use crate::agents;
 use crate::site::Site;
 
 /// The line the brief opens with, so a reader, and a test, can tell where it starts.
 pub const OPENS: &str = "Handoff from the shift's records:";
+
+/// The shift's agents on the items `open`, named by role and item: those at work, then the others.
+/// The Coordinator's own subagents end with its session, so none of them is at work for the one
+/// that takes over.
+fn on_items(site: &Site, open: &[Item]) -> (String, String) {
+    let shift = site.selected_shift().unwrap_or_default();
+    let mut agents = agents::of(site, &shift);
+    agents.retain(|agent| {
+        let item = site.layout().agent_field(agent, "item");
+        open.iter().any(|i| item.as_ref() == Some(&i.id))
+    });
+    let (at_work, ended): (Vec<String>, Vec<String>) = agents
+        .into_iter()
+        .partition(|a| agents::subagent(site, a).is_none() && agents::running(site, a));
+    let named = |agents: &[String]| {
+        let words: Vec<String> = agents.iter().map(|a| agent_line::words(a)).collect();
+        words.join(", ")
+    };
+    (named(&at_work), named(&ended))
+}
 
 /// The brief for the site's shift. A record the layout does not keep is left out.
 #[must_use]
@@ -42,10 +64,11 @@ pub fn brief(site: &Site) -> String {
             "- Punch list, with the contract above its items: {list}"
         );
     }
-    let open = punch::items(&punch)
-        .into_iter()
-        .find(|i| i.state == ItemState::Open);
-    if let Some(item) = open {
+    let mut open = punch::items(&punch);
+    open.retain(|i| i.state == ItemState::Open);
+    let in_hand =
+        crate::active::item(site).and_then(|label| open.iter().find(|i| i.label == label));
+    if let Some(item) = in_hand {
         let receipt = crate::receipts::path(
             site,
             &item.label,
@@ -56,6 +79,19 @@ pub fn brief(site: &Site) -> String {
             "- Item in hand: {} Its receipt, with the progress so far and what is left: {}",
             item.label,
             receipt.display()
+        );
+    }
+    let (at_work, ended) = on_items(site, &open);
+    if !at_work.is_empty() {
+        let _ = writeln!(
+            out,
+            "- At work already: {at_work}. Leave their items to them, and wait for them with `ns wait-agents`."
+        );
+    }
+    if !ended.is_empty() {
+        let _ = writeln!(
+            out,
+            "- No longer at work, with the item still open: {ended}. Look at the receipt and the branch of each before its item is worked again."
         );
     }
     if let Some(left) = crate::closing::left_to_write(site) {

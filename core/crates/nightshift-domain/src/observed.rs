@@ -16,6 +16,7 @@ use serde_json::{Map, Value};
 use crate::events::{Event, Kind};
 use crate::hardhat_text::only_reads;
 use crate::shift_choices::RAN_GATES;
+use crate::table_cells::cell;
 
 /// The longest description and result kept, in characters.
 const SHOWN_MAX: usize = 160;
@@ -513,10 +514,6 @@ impl Group {
         }
         words
     }
-}
-
-fn cell(text: &str) -> String {
-    text.replace('|', "\\|").replace('\n', " ")
 }
 
 fn clock(at: i64, local_time: &dyn Fn(i64) -> String) -> String {

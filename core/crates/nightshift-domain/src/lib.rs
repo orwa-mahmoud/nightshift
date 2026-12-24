@@ -143,6 +143,7 @@ pub mod state_kind;
 pub mod status;
 pub mod subagent;
 pub mod support_bundle;
+pub mod table_cells;
 pub mod team;
 pub mod template_copy;
 pub mod time_states;

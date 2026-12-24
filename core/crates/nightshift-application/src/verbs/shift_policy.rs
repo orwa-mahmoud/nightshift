@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_infra::policy_view;
+use nightshift_infra::rule_change;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{no_records, workspace_root};
 
@@ -289,11 +290,7 @@ fn write_shift_block(site: &Site, d: &nightshift_domain::defaults::Defaults) -> 
             2,
         );
     }
-    let Ok(text) = fs::read_to_string(&rules_file) else {
-        return die("cannot write the shift block", 2);
-    };
-    let Ok(serde_json::Value::Object(mut doc)) = serde_json::from_str::<serde_json::Value>(&text)
-    else {
+    let Ok(mut doc) = rule_change::document(&rules_file) else {
         return die("cannot write the shift block", 2);
     };
     let block = doc

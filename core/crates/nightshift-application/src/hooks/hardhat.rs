@@ -107,6 +107,12 @@ fn refuse_unreadable(site: &Site) -> String {
 /// The owner's emergency commands, run through the plugin's own launcher on this workspace: stop,
 /// reset and purge (purge only with its confirmation path).
 fn trusted_shift_control(cmd: &str, plugin: &Path, workspace: &Path) -> bool {
+    // PowerShell calls a quoted path with `&`, and runs what stands in brackets.
+    let called = cmd.strip_prefix("& ");
+    if called.is_some_and(|c| c.contains(['(', '{', '@'])) {
+        return false;
+    }
+    let cmd = called.unwrap_or(cmd);
     if cmd.is_empty() || cmd.contains(['\n', '\r', ';', '&', '|', '`', '$', '<', '>']) {
         return false;
     }
@@ -139,7 +145,7 @@ fn trusted_shift_control(cmd: &str, plugin: &Path, workspace: &Path) -> bool {
 /// A plain file named by a path with a folder in it, its folder's links resolved.
 fn regular_file(p: &str) -> Option<std::path::PathBuf> {
     let path = Path::new(p);
-    if !is_plain_file(path) || !p.contains('/') {
+    if !is_plain_file(path) || !p.contains(std::path::is_separator) {
         return None;
     }
     Some(
@@ -149,13 +155,18 @@ fn regular_file(p: &str) -> Option<std::path::PathBuf> {
     )
 }
 
-/// Whether `word` is the path of the plugin's own launcher.
+/// The plugin's own launchers: the one of every shell, and native Windows' own.
+const LAUNCHERS: [&str; 2] = ["runtime/ns", "runtime/windows/ns.ps1"];
+
+/// Whether `word` is the path of one of the plugin's own launchers.
 fn is_launcher(word: &str, plugin: &Path) -> bool {
     let Ok(plugin) = nightshift_infra::paths::resolved(plugin) else {
         return false;
     };
     regular_file(word).is_some_and(|launcher| {
-        regular_file(&plugin.join("runtime/ns").display().to_string()) == Some(launcher)
+        LAUNCHERS.iter().any(|own| {
+            regular_file(&plugin.join(own).display().to_string()).as_ref() == Some(&launcher)
+        })
     })
 }
 
@@ -181,7 +192,7 @@ fn control_flags(flags: &[String]) -> Option<(String, String)> {
         };
         match tok.as_str() {
             "--project" => project.clone_from(value),
-            "--reason" => {}
+            "--shift" | "--reason" => {}
             "--confirm-path" => confirm.clone_from(value),
             _ => return None,
         }

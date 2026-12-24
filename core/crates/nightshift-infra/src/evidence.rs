@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::catalog::evidence_block;
 use nightshift_domain::evidence as ev;
+use nightshift_domain::line_ends::without_mark;
 use nightshift_domain::punch;
 
 use crate::receipt_files::write_block;
@@ -45,7 +46,8 @@ fn typed(path: &Path, kind: &str) -> bool {
     match kind {
         "image" => fs::read(path).is_ok_and(|b| ev::is_image(&b)),
         "json" => {
-            fs::read(path).is_ok_and(|b| serde_json::from_slice::<serde_json::Value>(&b).is_ok())
+            let text = fs::read_to_string(path);
+            text.is_ok_and(|t| serde_json::from_str::<serde_json::Value>(without_mark(&t)).is_ok())
         }
         "text" | "any" => true,
         _ => false,

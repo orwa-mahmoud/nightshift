@@ -23,12 +23,26 @@ pub fn file(site: &Site, base: &str) -> PathBuf {
 }
 
 /// The record a file holds; an empty one for a file that is not there.
+///
+/// # Errors
+/// The file is there and cannot be read as text.
+pub fn read(file: &Path) -> std::io::Result<Review> {
+    crate::write::text_to_change(file).map(|text| review::parse(&text))
+}
+
+/// The record a file holds, to show: an empty one for a file that is not there or cannot be read.
 #[must_use]
 pub fn load(file: &Path) -> Review {
     if !is_plain_file(file) {
         return Review::default();
     }
-    fs::read_to_string(file).map_or_default(|text| review::parse(&text))
+    read(file).unwrap_or_else(|e| {
+        eprintln!(
+            "nightshift: the review {} cannot be read: {e}",
+            file.display()
+        );
+        Review::default()
+    })
 }
 
 /// Write the record under the item's label.

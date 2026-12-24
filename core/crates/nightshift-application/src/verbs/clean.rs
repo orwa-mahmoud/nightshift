@@ -415,7 +415,8 @@ fn worktree(record: &Path) -> Option<Worktree> {
             .unwrap_or_default()
             .trim()
             .to_owned(),
-        changes: git(&["status", "--porcelain"]).map_or(0, |o| o.lines().count()),
+        changes: git(&["status", "--porcelain", "--untracked-files=normal"])
+            .map_or(0, |o| o.lines().count()),
         path,
     })
 }

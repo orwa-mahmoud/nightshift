@@ -6,10 +6,12 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::calendar::{civil_from_days, days_from_civil, month_days};
+use crate::calendar::{civil_from_days, days_from_civil, month_days, utc_epoch};
 
 const MINUTE: i64 = 60;
 const HOUR: i64 = 60 * MINUTE;
+/// How a run that a closed app missed ended.
+const MISSED: &str = "missed";
 /// How far ahead to look for the next due day before deciding there is none.
 const SEARCH_DAYS: i64 = 400;
 /// The weekday names a weekly schedule lists, Sunday first.
@@ -114,7 +116,7 @@ pub struct Schedule {
     pub access: Option<String>,
     /// Queue a start that comes due while a prompt still works, instead of skipping it.
     pub queue: bool,
-    /// Start once for the times a closed app missed, instead of recording them missed.
+    /// Start once for the times that were missed, instead of recording them missed.
     pub run_missed: bool,
     pub limit_minutes: Option<i64>,
     /// Paused until this day, inclusive.
@@ -347,6 +349,14 @@ impl Start {
     pub fn is_open(&self) -> bool {
         self.ended.is_none() && self.outcome.is_none()
     }
+
+    /// The last due time this start answers for. One that was missed stands for each due time from
+    /// its start through its end.
+    fn answers_through(&self) -> Option<i64> {
+        let missed = self.outcome.as_deref() == Some(MISSED);
+        let end = self.ended.as_ref().filter(|_| missed);
+        utc_epoch(end.unwrap_or(&self.started))
+    }
 }
 
 /// The record of a start; `None` for one that does not say when. `outcomes` are the words one may
@@ -439,22 +449,61 @@ pub fn next_due(s: &Schedule, after: i64, zone: &dyn Zone) -> Option<i64> {
     None
 }
 
-/// Whether a pause holds at `at`: a paused schedule, or one paused until a day, through the end of
-/// that day on its clock.
-#[must_use]
-pub fn paused_at(s: &Schedule, at: i64, zone: &dyn Zone) -> bool {
-    if !s.active {
-        return true;
-    }
-    let Some(until) = &s.until else {
-        return false;
-    };
-    let w = zone.wall(at);
-    format!("{:04}-{:02}-{:02}", w.year, w.month, w.day) <= *until
+/// The last second of a pause that ends with the day `until`, on the zone's clock.
+fn pause_end(until: &str, zone: &dyn Zone) -> Option<i64> {
+    let mut parts = until.split('-').map(|p| p.parse::<i64>().ok());
+    let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
+    let last_minute = zone.instant(Wall {
+        year,
+        month,
+        day,
+        hour: 23,
+        minute: 59,
+    });
+    Some(last_minute + MINUTE - 1)
 }
 
-/// The due times from `from` through `to`, oldest first: what a closed app missed.
-pub fn due_between<'a>(
+/// Whether a pause holds at `at`: one until a day, through the end of that day on the schedule's
+/// clock; any other, until the schedule is resumed.
+#[must_use]
+pub fn paused_at(s: &Schedule, at: i64, zone: &dyn Zone) -> bool {
+    match &s.until {
+        Some(until) => pause_end(until, zone).is_none_or(|end| at <= end),
+        None => !s.active,
+    }
+}
+
+/// The first time after `after` the schedule is due and no pause holds; `None` when there is none.
+#[must_use]
+pub fn next_start(s: &Schedule, after: i64, zone: &dyn Zone) -> Option<i64> {
+    let from = match &s.until {
+        Some(until) => after.max(pause_end(until, zone)?),
+        None if s.active => after,
+        None => return None,
+    };
+    next_due(s, from, zone)
+}
+
+/// The first and the last due time that was missed by `now`; `None` when none was. They
+/// count from the last one a start in `starts` answers for, or from when the schedule was `changed`,
+/// the later of the two: what it said before asks for nothing any more.
+#[must_use]
+pub fn missed(
+    s: &Schedule,
+    starts: &[Start],
+    changed: Option<i64>,
+    now: i64,
+    zone: &dyn Zone,
+) -> Option<(i64, i64)> {
+    let answered = starts.iter().filter_map(Start::answers_through).max();
+    let from = s.created_at.max(answered.max(changed).unwrap_or(0));
+    let mut due = due_between(s, from, now, zone).filter(|at| !paused_at(s, *at, zone));
+    let first = due.next()?;
+    Some((first, due.last().unwrap_or(first)))
+}
+
+/// The due times from `from` through `to`, oldest first.
+fn due_between<'a>(
     s: &'a Schedule,
     from: i64,
     to: i64,
@@ -466,7 +515,10 @@ pub fn due_between<'a>(
 
 #[cfg(test)]
 mod tests {
-    use super::{due_between, next_due, parse, parse_stamp, paused_at, Wall, Zone};
+    use super::{
+        due_between, missed, next_due, next_start, parse, parse_stamp, parse_start, paused_at,
+        Wall, Zone,
+    };
     use crate::calendar::{civil_from_days, days_from_civil};
 
     /// A zone with a fixed offset, in minutes.
@@ -560,17 +612,58 @@ mod tests {
                 .field,
             "time"
         );
-        let s = parse(&record("cadence: daily\nuntil: 2026-12-05"), "f.md", None).unwrap();
-        assert!(paused_at(
-            &s,
-            parse_stamp("2026-12-05 23:59 (UTC+04:00)").unwrap(),
-            &Fixed(240)
-        ));
-        assert!(!paused_at(
-            &s,
-            parse_stamp("2026-12-06 00:00 (UTC+04:00)").unwrap(),
-            &Fixed(240)
-        ));
+    }
+
+    #[test]
+    fn a_schedule_paused_until_a_day_starts_again_the_day_after() {
+        let zone = Fixed(240);
+        let at = |stamp: &str| parse_stamp(&format!("{stamp} (UTC+04:00)")).unwrap();
+        let paused = "cadence: daily\ntime: 07:30\nstatus: paused";
+        // As `ns schedule pause --until` writes it.
+        let until = parse(
+            &record(&format!("{paused}\nuntil: 2026-12-05")),
+            "f.md",
+            None,
+        )
+        .unwrap();
+        assert!(paused_at(&until, at("2026-12-05 23:59"), &zone));
+        assert!(!paused_at(&until, at("2026-12-06 00:00"), &zone));
+        assert_eq!(
+            next_start(&until, at("2026-12-02 09:00"), &zone),
+            Some(at("2026-12-06 07:30"))
+        );
+        let resumed_by_hand = parse(&record(paused), "f.md", None).unwrap();
+        assert_eq!(
+            next_start(&resumed_by_hand, at("2026-12-02 09:00"), &zone),
+            None
+        );
+    }
+
+    #[test]
+    fn a_missed_time_is_counted_once_and_never_from_before_the_schedule_changed() {
+        let zone = Fixed(0);
+        let at = |stamp: &str| parse_stamp(&format!("{stamp} (UTC+00:00)")).unwrap();
+        let s = parse(&record("cadence: daily\ntime: 02:00"), "f.md", None).unwrap();
+        let run = |rest: &str| {
+            let text = format!("---\nid: r1\nstarted: 2026-12-02T02:00:00Z\n{rest}---\n");
+            parse_start(&text, &["done", "missed"]).expect("a start")
+        };
+        let now = at("2026-12-06 12:00");
+        let through = |first: &str| Some((at(first), at("2026-12-06 02:00")));
+
+        let done = run("ended: 2026-12-04T02:30:00Z\noutcome: done\n");
+        assert_eq!(
+            missed(&s, &[done], None, now, &zone),
+            through("2026-12-03 02:00")
+        );
+        let closed = run("ended: 2026-12-05T02:00:00Z\noutcome: missed\n");
+        assert_eq!(
+            missed(&s, &[closed], None, now, &zone),
+            through("2026-12-06 02:00")
+        );
+        // Resumed, or given another time, after the last time it was due.
+        let changed = Some(at("2026-12-06 09:00"));
+        assert_eq!(missed(&s, &[], changed, now, &zone), None);
     }
 
     #[test]

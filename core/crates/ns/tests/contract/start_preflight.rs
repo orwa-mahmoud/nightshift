@@ -222,6 +222,69 @@ fn the_workspace_checks_match_the_shell() {
     }
 }
 
+/// What `ns <verb>` says in the project, which it does.
+fn said(f: &Fixture, verb: &str, rest: &'static [&'static str]) -> String {
+    let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+        .args([verb, "--project"])
+        .arg(&f.project)
+        .args(rest)
+        .env_remove("NIGHTSHIFT_SHIFT")
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .env_remove("CODEX_PROJECT_DIR")
+        .output()
+        .expect("ns runs");
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(out.status.success(), "{said}");
+    said
+}
+
+/// Runs the worktree phase, which makes the shift's worktree, and answers what it said.
+fn worktree_made(f: &Fixture) -> String {
+    said(
+        f,
+        "start-preflight",
+        &["--host", "claude", "--phase", "worktree"],
+    )
+}
+
+#[test]
+fn the_merge_the_morning_page_names_works_after_the_owner_committed_too() {
+    let f = Fixture::new("wt-diverged");
+    repo(&f);
+    rules(&f, r#"{"isolation": "worktree"}"#);
+    worktree_made(&f);
+    let merge = || {
+        let page = said(&f, "morning-receipt", &["--shift", "night"]);
+        let named = page.lines().find_map(|l| l.strip_prefix("- Merge: "));
+        named.unwrap_or_else(|| panic!("{page}")).to_owned()
+    };
+    let wt = f.project.join(".nightshift/worktrees/9f2c40ab77e51d63");
+    git(&wt, &["commit", "-q", "--allow-empty", "-m", "the shift's"]);
+    assert!(merge().contains("--ff-only"));
+    let own = ["commit", "-q", "--allow-empty", "-m", "the owner's"];
+    git(&f.project, &own);
+    assert!(!merge().contains("--ff-only"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_checkout_hook_that_fails_is_told_and_the_shift_gets_its_worktree() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let f = Fixture::new("wt-hook");
+    repo(&f);
+    rules(&f, r#"{"isolation": "worktree"}"#);
+    let hook = f.project.join(".git/hooks/post-checkout");
+    std::fs::create_dir_all(hook.parent().expect("a folder")).expect("the hooks folder");
+    std::fs::write(&hook, "#!/bin/sh\necho node was not found >&2\nexit 2\n").expect("a hook");
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).expect("a mode");
+    let said = worktree_made(&f);
+    assert!(said.contains("node was not found"), "{said}");
+    let record = f
+        .project
+        .join(".nightshift/shifts/night/runtime/shift-worktree");
+    assert!(record.is_file(), "{said}");
+}
+
 #[test]
 fn a_made_worktree_holds_the_copied_file_and_what_prepare_wrote() {
     let f = Fixture::new("wt-made");
@@ -230,19 +293,7 @@ fn a_made_worktree_holds_the_copied_file_and_what_prepare_wrote() {
         &f,
         &format!(r#"{{"isolation": "worktree", "copyIn": ["env.local"], "prepare": "{PREPARE}"}}"#),
     );
-    let out = Command::new(env!("CARGO_BIN_EXE_ns"))
-        .arg("start-preflight")
-        .args(args(WT)(&f.project))
-        .env_remove("NIGHTSHIFT_SHIFT")
-        .env_remove("CLAUDE_PROJECT_DIR")
-        .env_remove("CODEX_PROJECT_DIR")
-        .output()
-        .expect("ns runs");
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stdout)
-    );
+    worktree_made(&f);
     let wt = f.project.join(".nightshift/worktrees/9f2c40ab77e51d63");
     assert_eq!(
         std::fs::read_to_string(wt.join("env.local"))
@@ -716,6 +767,24 @@ fn an_earlier_layout_is_refused_with_its_migration_and_nothing_else() {
     assert_eq!(refused.len(), 1, "{said}");
     assert!(refused[0].contains("ns migrate-state --apply"), "{said}");
     assert!(!said.contains("rules.json"), "{said}");
+}
+
+#[test]
+fn a_budget_that_sets_no_limit_is_told_before_the_shift_starts() {
+    let f = Fixture::new("pf-budget");
+    pf_site(&f);
+    f.file(
+        "shifts/night/punch-list.md",
+        "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Budget: 2 hours\n- [ ] **2. Two.** <!-- id: bb22 -->\n  - Budget: hard 2h\n- [x] **3. Three.** <!-- id: cc33 -->\n  - Budget: 2 hours\n",
+    );
+    let (out, err, code) = native(&f, "start-preflight", &["--host", "claude"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let told: Vec<&str> = out.lines().filter(|l| l.contains(" budget ")).collect();
+    assert_eq!(told.len(), 1, "{out}");
+    assert!(
+        told[0].starts_with("warn budget 1. One. sets no limit: \"2 hours\""),
+        "{told:?}"
+    );
 }
 
 #[test]

@@ -1,6 +1,8 @@
 //! An item's budget: `soft 45m / 2M tokens, hard 1h 30m`, a soft and a hard limit, each in working
 //! time, tokens, or both.
 
+use crate::punch::{self, ItemState};
+
 /// One limit: seconds of working time and tokens, either unset.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Limit {
@@ -32,7 +34,7 @@ fn is_space(c: char) -> bool {
 fn seconds(text: &str) -> Option<u64> {
     let mut total: u64 = 0;
     for part in text.split(is_space).filter(|p| !p.is_empty()) {
-        let (number, unit) = part.split_at(part.len().checked_sub(1)?);
+        let (number, unit) = part.split_at_checked(part.len().checked_sub(1)?)?;
         if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
             return None;
         }
@@ -100,6 +102,21 @@ pub fn parse(text: &str) -> Result<Budget, BudgetError> {
     Ok(budget)
 }
 
+/// The open items of a punch list whose own `Budget:` line does not read, each with what it says.
+/// Such an item works with no limit.
+#[must_use]
+pub fn unread(punch_list: &str) -> Vec<(String, String)> {
+    punch::items(punch_list)
+        .into_iter()
+        .filter(|item| item.state == ItemState::Open)
+        .map(|item| {
+            let said = punch::item_budget(punch_list, &item.label);
+            (item.label, said)
+        })
+        .filter(|(_, said)| parse(said) == Err(BudgetError::Invalid))
+        .collect()
+}
+
 /// A clause's level, `0` soft and `1` hard, and the text after its name.
 fn clause_level(clause: &str) -> Result<(usize, &str), BudgetError> {
     if let Some(rest) = clause.strip_prefix("soft") {
@@ -165,5 +182,6 @@ mod tests {
         assert_eq!(parse("soft 1h, soft 2h"), Err(BudgetError::Invalid));
         assert_eq!(parse("soft 0m"), Err(BudgetError::Invalid));
         assert_eq!(parse("medium 1h"), Err(BudgetError::Invalid));
+        assert_eq!(parse("soft 2小时"), Err(BudgetError::Invalid));
     }
 }

@@ -127,6 +127,7 @@ fn commits(site: &Site, start: i64, end: i64) -> String {
         let said = Command::new("git")
             .arg("-C")
             .arg(&c.worktree.path)
+            .args(crate::git::PLAIN)
             .args(["log", &since, &until, "--format=%h"])
             .output()
             .ok()

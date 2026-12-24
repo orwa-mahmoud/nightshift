@@ -6,7 +6,6 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use nightshift_domain::branch_name::Problem;
 use nightshift_domain::punch::ItemState;
@@ -22,7 +21,7 @@ use nightshift_infra::{bases, hosts, paths, prefs, records, repositories, worktr
 
 use super::worktree::{
     absolute_git_dir, current_branch, default_branch, default_name, exists_or_link, free_branch,
-    git, has_branch, on_branch, prepare, worktree_root,
+    git, has_branch, on_branch, prepare, warn_of_hook, worktree_root,
 };
 use super::Opts;
 
@@ -383,42 +382,17 @@ impl Phase<'_> {
         Ok(file)
     }
 
-    /// Add the worktree of `p`, when it is not there yet.
-    fn add(p: &Part) -> Result<(), String> {
+    /// Add the worktree of `p`, when it is not there yet. Answers what its checkout hook said when
+    /// that failed.
+    fn add(p: &Part) -> Result<Option<String>, String> {
         let Step::Add { new_branch } = p.step else {
-            return Ok(());
+            return Ok(None);
         };
         if let Some(folder) = p.wt.parent() {
             fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         }
-        let wt = p.wt.display().to_string();
-        let mut args = vec!["worktree", "add", "-q"];
-        if Branches::of(&p.top).held(&p.branch, &p.wt).1 {
-            // Git still lists the folder that is gone.
-            args.push("--force");
-        }
-        if new_branch {
-            args.extend(["-b", &p.branch, &wt, &p.base]);
-        } else {
-            args.extend([wt.as_str(), p.branch.as_str()]);
-        }
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(&p.top)
-            .args(&args)
-            .stdin(Stdio::null())
-            .output()
-            .map_err(|e| e.to_string())?;
-        if out.status.success() {
-            return Ok(());
-        }
-        let said = String::from_utf8_lossy(&out.stderr);
-        Err(said
-            .trim_end()
-            .lines()
-            .last()
-            .unwrap_or("git failed")
-            .to_owned())
+        let from = new_branch.then_some(p.base.as_str());
+        Branches::of(&p.top).add_worktree(&p.wt, &p.branch, from)
     }
 
     /// Make one repository's worktree ready: added, the owner's files copied in, prepared.
@@ -428,7 +402,7 @@ impl Phase<'_> {
             v.repair("fix what is named, then run this again; it goes on from the worktrees already made");
             1
         };
-        Self::add(p).map_err(|why| {
+        let hook = Self::add(p).map_err(|why| {
             refuse(
                 v,
                 &format!(
@@ -438,6 +412,7 @@ impl Phase<'_> {
                 ),
             )
         })?;
+        warn_of_hook(v, &p.wt, hook);
         let mut brought = Vec::new();
         for (_, file) in copies.iter().filter(|(name, _)| *name == p.name) {
             let to = p.wt.join(file);

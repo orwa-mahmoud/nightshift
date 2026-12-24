@@ -15,7 +15,7 @@ use nightshift_domain::status::{
 };
 use nightshift_domain::watch_reason;
 
-use crate::clock::epoch_now;
+use crate::clock::{epoch_now, seconds_since};
 use crate::evidence::Lacking;
 use crate::policy_view::{settings, table_line};
 use crate::records::first_line;
@@ -239,14 +239,13 @@ pub fn removed_install(site: &Site, file: &Path, pid: &str) -> Option<Said> {
     if !crate::hosts::known(&host) {
         crate::hosts::legacy_default().clone_into(&mut host);
     }
-    let ws = site.workspace();
     let Some(current) = installs::current(&host) else {
         return Some(said!(
             "watchmanFromRemovedNone",
             "watchman running from a removed install (version {version}); current install is none. Replace it: kill {pid}; {command}",
             version = version,
             pid = pid,
-            command = installs::watchman_start_command(&host, ws, None)
+            command = installs::watchman_start_command(&host, site, None)
         ));
     };
     Some(said!(
@@ -256,7 +255,7 @@ pub fn removed_install(site: &Site, file: &Path, pid: &str) -> Option<Said> {
         installed = plugin::version(&current, Some(&host)),
         path = current.display(),
         pid = pid,
-        command = installs::watchman_start_command(&host, ws, Some(&current))
+        command = installs::watchman_start_command(&host, site, Some(&current))
     ))
 }
 
@@ -389,7 +388,7 @@ pub fn liveness(site: &Site) -> &'static str {
         0
     };
     match shift_records::pulse_epoch(site) {
-        Some(at) if epoch_now() - at < watch * 120 => "fresh",
+        Some(at) if seconds_since(at) < watch * 120 => "fresh",
         Some(_) => "stale",
         None => "absent",
     }

@@ -1349,6 +1349,20 @@ fn how_the_owner_is_asked_is_changed_for_an_armed_shift_by_the_owner_alone() {
     assert!(out.contains("mode ask rules"), "{out}");
 }
 
+#[test]
+fn an_accepted_change_that_cannot_be_made_still_waits() {
+    use nightshift_application::app::shift_actions::{answer_change, change, waiting_changes};
+    let (f, _) = project();
+    let hour_more = ["--hours", "1"].map(str::to_owned);
+    change(&f.project, "night", "extend", &hour_more, false).expect("it waits for the person");
+    let waiting = waiting_changes(&f.project, "night");
+    assert_eq!(waiting.len(), 1);
+
+    f.file("shifts/night/runtime/shift-policy.json", "{");
+    answer_change(&f.project, "night", &waiting[0].id, true).expect_err("the policy is damaged");
+    assert_eq!(waiting_changes(&f.project, "night"), waiting);
+}
+
 /// A person's change in the app's settings needs no further word, and every armed shift logs it.
 #[test]
 fn a_person_changes_how_they_are_asked_in_the_app() {

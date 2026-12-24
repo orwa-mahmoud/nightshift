@@ -13,8 +13,8 @@ use answers::{given, written_in, Follows, BY, MARKER};
 use titles::Labels;
 
 pub use answers::{
-    answered_in, answered_parts, answerer, dates_in, said_in, settled, standing, with_answerer,
-    State, ANSWER_HEADING,
+    answered_in, answered_parts, answerer, dates_in, last_answer, said_in, settled, standing,
+    with_answerer, State, ANSWER_HEADING,
 };
 pub(crate) use titles::capitalised;
 pub use titles::{

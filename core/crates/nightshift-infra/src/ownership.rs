@@ -131,8 +131,8 @@ pub fn host_process(site: &Site, host: &str, revival: bool) -> (String, String) 
             .collect();
         let start = session_line(site, 4);
         if pid.parse::<u64>().is_ok_and(|p| p > 1) && process::pid_alive(&pid) == Alive::Yes {
-            let live = process::start_time(&pid);
-            if !live.is_empty() && live == start {
+            let is_told = !start.is_empty() && !process::start_time(&pid).is_empty();
+            if is_told && process::recorded(&pid, &start) == Alive::Yes {
                 return (pid, start);
             }
         }

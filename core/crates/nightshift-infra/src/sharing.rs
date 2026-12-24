@@ -542,16 +542,11 @@ fn info_exclude(repo: &Repo) -> Result<Option<PathBuf>, String> {
     }
     let (_, out) = git::exchange(
         &repo.top,
-        &[
-            "rev-parse",
-            "--path-format=absolute",
-            "--git-path",
-            "info/exclude",
-        ],
+        &["rev-parse", "--git-path", "info/exclude"],
         &[],
         |c| c == 0,
     )?;
-    let path = PathBuf::from(String::from_utf8_lossy(&out).trim());
+    let path = repo.top.join(String::from_utf8_lossy(&out).trim());
     Ok(path.is_file().then_some(path))
 }
 

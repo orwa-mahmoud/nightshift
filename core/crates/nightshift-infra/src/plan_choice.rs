@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
+use nightshift_domain::line_ends::without_mark;
 use nightshift_domain::plan;
 use nightshift_domain::shift_choices::{Choices, Setting};
 
@@ -153,7 +154,7 @@ pub fn read_rules(file: &Path) -> Result<Map<String, Value>, String> {
     }
     let text = fs::read_to_string(file)
         .map_err(|e| format!("{} could not be read: {e}", file.display()))?;
-    match serde_json::from_str::<Value>(&text) {
+    match serde_json::from_str::<Value>(without_mark(&text)) {
         Ok(Value::Object(rules)) => Ok(rules),
         Ok(_) => Err(format!("{} is not a JSON object", file.display())),
         Err(e) => Err(format!("{} is not JSON: {e}", file.display())),

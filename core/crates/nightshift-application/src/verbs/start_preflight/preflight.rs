@@ -81,6 +81,16 @@ impl Main<'_> {
         } else {
             v.ok(&format!("punch-list open={open} ticked={ticked}"));
         }
+        for line in nightshift_domain::punch::unread_items(text.as_deref().unwrap_or_default()) {
+            v.warn(&format!(
+                "punch-list \"{line}\" is not read as an item, so the shift leaves it out - open its line with `- [ ]`"
+            ));
+        }
+        for (item, said) in nightshift_domain::budget::unread(text.as_deref().unwrap_or_default()) {
+            v.warn(&format!(
+                "budget {item} sets no limit: \"{said}\" does not read as a budget - write it as `Budget: soft 30m / 1M tokens, hard 1h 30m`"
+            ));
+        }
         let orders = self.count("work-orders", nightshift_domain::punch::open_boxes_anywhere);
         let drafts = nightshift_infra::drafts::waiting(&self.site).drafts;
         let plans = nightshift_infra::plans::waiting(&self.site).len();
@@ -90,7 +100,14 @@ impl Main<'_> {
         if open == 0 && stopped > 0 {
             v.warn("punch-list every item left is stopped at its budget - to go on with one, raise its Budget line and change its box back to `- [ ]`");
         } else if open == 0 {
-            if orders > 0 || drafts > 0 || plans > 0 {
+            let unread = nightshift_domain::punch::boxes_without_heading(
+                text.as_deref().unwrap_or_default(),
+            );
+            if unread > 0 {
+                v.warn(&format!(
+                    "punch-list {unread} open under no `## Items` heading, so none is read as an item - write that heading above the first"
+                ));
+            } else if orders > 0 || drafts > 0 || plans > 0 {
                 v.warn("punch-list empty - offer the staged orders, drafts and plans, and cut the owner's choice");
             } else {
                 v.warn("punch-list empty and nothing is staged - Setup, Hunt, or a hand-written item is the next step");
@@ -197,7 +214,7 @@ impl Main<'_> {
         }
     }
 
-    /// The gate lines of the punch list, each a command alone, and those a repository has of its own.
+    /// The gates of the punch list: the lines that are one command alone, in list order, then the rest.
     fn gate_lines(&self, repositories: &[Repository]) -> Vec<(Option<String>, String)> {
         let text = self.punch_text().unwrap_or_default();
         let mut out: Vec<(Option<String>, String)> = nightshift_domain::punch::gates_block(&text)
@@ -207,15 +224,15 @@ impl Main<'_> {
                 let inner = rest.trim_end().strip_suffix('`')?;
                 Some((None, inner.to_owned()))
             })
-            .filter(|(_, c)| !c.is_empty())
+            .filter(|(_, c)| !c.is_empty() && !c.contains('`'))
             .collect();
         let names: Vec<&str> = repositories.iter().map(|r| r.name.as_str()).collect();
-        out.extend(
-            nightshift_domain::gates::of(&text, &names)
-                .into_iter()
-                .filter(|g| g.repository.is_some())
-                .map(|g| (g.repository, g.command)),
-        );
+        for gate in nightshift_domain::gates::of(&text, &names) {
+            let gate = (gate.repository, gate.command);
+            if !out.contains(&gate) {
+                out.push(gate);
+            }
+        }
         out
     }
 

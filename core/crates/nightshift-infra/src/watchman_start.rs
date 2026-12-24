@@ -3,10 +3,9 @@
 //! names the workspace after its pid file went.
 
 use std::path::Path;
-use std::process::{Command, Stdio};
 
 use crate::control::{pidfile, watchman_command_ok};
-use crate::process::{recorded, Alive};
+use crate::process::{commands, pid_alive, recorded, Alive};
 use crate::said::{said, Said};
 use crate::site::Site;
 
@@ -276,28 +275,17 @@ fn has_arg(cmd: &str, flag: &str, psflag: &str, value: &str) -> bool {
 pub fn live_for_project(workspace: &Path, run: &str) -> Option<String> {
     let ws = crate::paths::resolved(workspace).unwrap_or_else(|_| workspace.to_path_buf());
     let ws = ws.display().to_string();
-    let out = Command::new("ps")
-        .args(["-axww", "-o", "pid=", "-o", "command="])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    let me = std::process::id().to_string();
-    String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .find_map(|line| {
-            let line = line.trim_start();
-            let (pid, cmd) = line.split_once(char::is_whitespace)?;
-            let cmd = cmd.trim_start();
-            let n: u64 = pid.parse().ok()?;
-            let hit = n > 1
-                && pid != me
-                && is_watchman_command(cmd)
-                && has_arg(cmd, "project", "Project", &ws)
-                && (run.is_empty() || has_arg(cmd, "shift", "Shift", run))
-                && crate::process::pid_alive(pid) == Alive::Yes;
-            hit.then(|| pid.to_owned())
-        })
+    let is_one = |pid: u32, cmd: &str| {
+        pid > 1
+            && pid != std::process::id()
+            && is_watchman_command(cmd)
+            && has_arg(cmd, "project", "Project", &ws)
+            && (run.is_empty() || has_arg(cmd, "shift", "Shift", run))
+            && pid_alive(&pid.to_string()) == Alive::Yes
+    };
+    commands()?
+        .into_iter()
+        .find_map(|(pid, cmd)| is_one(pid, &cmd).then(|| pid.to_string()))
 }
 
 /// Whether the shift log gained the watchman's `armed` line after `from` bytes.

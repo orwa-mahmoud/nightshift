@@ -87,6 +87,7 @@ pub mod messages;
 pub mod migrate;
 pub mod morning;
 pub mod named_files;
+pub mod notify;
 pub mod observed;
 pub mod offered_models;
 pub mod old_versions;
@@ -107,6 +108,8 @@ pub mod policy_view;
 pub mod policy_write;
 pub mod preflight_needs;
 pub mod prefs;
+#[cfg(unix)]
+mod proc_files;
 pub mod process;
 pub mod profile;
 pub mod progress;

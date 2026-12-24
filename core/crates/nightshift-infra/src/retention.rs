@@ -111,8 +111,8 @@ fn filed_name(dir: &Path, name: &str) -> bool {
     if date(name) {
         return true;
     }
-    if name.len() > 17 && date(&name[..10]) {
-        let numbered = name[10..].strip_prefix("-shift-").is_some_and(|n| {
+    if let Some((_, rest)) = name.split_at_checked(10).filter(|(day, _)| date(day)) {
+        let numbered = rest.strip_prefix("-shift-").is_some_and(|n| {
             n.starts_with(|c: char| ('1'..='9').contains(&c))
                 && n.bytes().all(|b| b.is_ascii_digit())
         });
@@ -225,15 +225,7 @@ fn repositories(site: &Site, problems: &mut Vec<Said>) -> Vec<Repo> {
         };
         let files = named(&text);
         // With no commit yet, or none that can be compared with, Git holds nothing to give back.
-        let changed = [
-            "diff",
-            "--name-only",
-            "-z",
-            "--no-relative",
-            "HEAD",
-            "--",
-            pathspec,
-        ];
+        let changed = ["diff", "--name-only", "-z", "HEAD", "--", pathspec];
         let committed = crate::git::read(root, &changed, usize::MAX)
             .map_or_default(|(t, _)| files.difference(&named(&t)).cloned().collect());
         out.push(Repo {
@@ -616,6 +608,17 @@ pub fn state_rel(site: &Site, path: &str) -> Option<String> {
 mod tests {
     use super::units::{walk_with, Nested};
     use super::*;
+
+    #[test]
+    fn a_filed_folder_may_have_a_name_in_any_letters() {
+        let scratch = crate::scratch::Scratch::new(&std::env::temp_dir()).expect("a folder");
+        let name = "修复登录页面的错误";
+        let shift = scratch.path().join(name);
+        fs::create_dir(&shift).expect("the filed shift");
+        assert!(!filed_name(&shift, name));
+        fs::write(shift.join(".shift-id"), "a1\n").expect("its id");
+        assert!(filed_name(&shift, name));
+    }
 
     #[test]
     fn the_record_walk_passes_a_worktree_and_the_size_walk_counts_it() {

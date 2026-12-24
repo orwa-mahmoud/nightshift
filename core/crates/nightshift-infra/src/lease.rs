@@ -309,7 +309,9 @@ pub fn reclaim_recorded(site: &Site, who: &Claimant<'_>) -> Result<(), Refused> 
     if current.host != who.host || current.nonce.is_empty() || current.pid.is_empty() {
         return Err(Refused::Invalid);
     }
-    let why = if !who.pid.is_empty() && current.pid == who.pid && current.start == who.start {
+    let is_own = current.start == who.start
+        || crate::process::recorded(&current.pid, &current.start) == crate::process::Alive::Yes;
+    let why = if !who.pid.is_empty() && current.pid == who.pid && is_own {
         "from a recovery lease that named its own process"
     } else if crate::process::recorded(&current.pid, &current.start) == crate::process::Alive::No {
         "after a dead recovery attempt"

@@ -7,6 +7,7 @@ use nightshift_domain::layout::{
     LayoutTable, ACTIVE_FILE, AGENTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER, MARKS_FILE, PAUSES_FILE,
     RESUMES_FILE,
 };
+use nightshift_domain::record;
 use nightshift_domain::shift_records::{self as records, AgentRole};
 use nightshift_domain::shift_timeline::{self, Moment, Records};
 use nightshift_infra::filed_shift::MORNING;
@@ -45,19 +46,10 @@ fn is_decision(name: &str) -> bool {
 /// The shift a decision's front matter says it was parked in: its `shift:` field, or the `run:` an
 /// earlier layout wrote.
 fn shift_field(markdown: &str) -> String {
-    let Some(rest) = markdown
-        .strip_prefix("---\n")
-        .or_else(|| markdown.strip_prefix("---\r\n"))
-    else {
-        return String::new();
-    };
-    rest.lines()
-        .take_while(|l| l.trim_end() != "---")
-        .find_map(|l| {
-            l.strip_prefix("shift:")
-                .or_else(|| l.strip_prefix("run:"))
-                .map(|v| v.trim().to_owned())
-        })
+    ["shift", "run"]
+        .iter()
+        .map(|key| record::get(markdown, key).trim().to_owned())
+        .find(|name| !name.is_empty())
         .unwrap_or_default()
 }
 

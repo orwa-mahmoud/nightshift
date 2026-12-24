@@ -21,7 +21,9 @@ use nightshift_infra::shared_text::kept;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
-use nightshift_infra::{archive, decision_pages, drafts, filed_shift, ids, trail, write};
+use nightshift_infra::{
+    archive, decision_pages, drafts, filed_shift, hosts, ids, shift_records, trail, write,
+};
 
 const USAGE: &str = include_str!("../../usage/decide.txt");
 
@@ -43,7 +45,7 @@ const ANSWERED: u8 = 3;
 const WAIT_SECONDS: u64 = 540;
 const WAIT_STEP: std::time::Duration = std::time::Duration::from_secs(2);
 
-fn one_line(s: &str) -> String {
+fn without_breaks(s: &str) -> String {
     s.replace(['\r', '\n'], "")
 }
 
@@ -80,8 +82,8 @@ fn parse(args: &[String]) -> Result<Call, u8> {
                     "--project" => c.project = value.into(),
                     "--by" => value.clone_into(&mut c.by),
                     "--note" => value.clone_into(&mut c.note),
-                    "--priority" => c.priority = Some(one_line(value)),
-                    "--tags" => c.tags = Some(one_line(value)),
+                    "--priority" => c.priority = Some(without_breaks(value)),
+                    "--tags" => c.tags = Some(without_breaks(value)),
                     "--submission" => value.clone_into(&mut c.submission),
                     "--seconds" => match value.parse() {
                         Ok(seconds) => c.seconds = seconds,
@@ -103,15 +105,10 @@ fn parse(args: &[String]) -> Result<Call, u8> {
         }
         i += 1;
     }
-    for field in [
-        &mut c.id,
-        &mut c.answer,
-        &mut c.note,
-        &mut c.plan,
-        &mut c.submission,
-    ] {
-        *field = one_line(field);
+    for field in [&mut c.id, &mut c.answer, &mut c.plan, &mut c.submission] {
+        *field = without_breaks(field);
     }
+    c.note = nightshift_domain::line_ends::one_line(&c.note);
     Ok(c)
 }
 
@@ -205,7 +202,8 @@ fn give(c: &Call) -> u8 {
             .path("armed")
             .is_some_and(|marker| marker.is_file());
     let is_live = filed_home(&pages_site, &file).is_none();
-    if is_live && (changed || card.is_some() && !c.submission.is_empty()) {
+    let news = changed || card.is_some() && !relayed(&pages_site, c);
+    if is_live && news {
         let message = ask::answer_message(&title, &c.id, status, &c.note, late);
         tell_shift(&pages_site, &message);
     }
@@ -231,7 +229,14 @@ fn listed(site: &Site, file: &Path, drafted: bool) -> bool {
     pages.is_ok() && drafts
 }
 
-/// Sends an answer given in the app to a live card to the shift, as the owner's message.
+/// Whether the shift's own conversation records an answer the owner gave it, which it has read. An
+/// answer that names its submission comes from the app, wherever that was started.
+fn relayed(site: &Site, c: &Call) -> bool {
+    let caller = hosts::bound_session();
+    c.submission.is_empty() && !caller.is_empty() && caller == shift_records::session_line(site, 1)
+}
+
+/// Sends an answer to a live card to the shift, as the owner's message.
 fn tell_shift(site: &Site, message: &str) {
     use nightshift_infra::messages::{append, Author};
     if let Err(e) = append(site, Author::Owner, message) {
@@ -742,9 +747,9 @@ fn wait(c: &Call) -> u8 {
                 c.id,
                 decision::answerer(&text)
             );
-            let body = record::body(&text);
-            if let Some((_, said)) = body.rsplit_once("\n## Answer\n") {
-                println!("{}", said.trim());
+            let said = decision::last_answer(&record::body(&text));
+            if !said.is_empty() {
+                println!("{said}");
             }
             return 0;
         }

@@ -227,6 +227,28 @@ fn ask_place(dir: &Path, place: Place) -> Option<String> {
     (place.may_be_none() || !said.is_empty()).then(|| said.to_owned())
 }
 
+/// Why Git does not work in the repository that holds `dir`, in Git's words: its files belong to
+/// another user, or Git cannot be started. `None` when it works there, and for a folder in no
+/// repository.
+#[must_use]
+pub fn refused(dir: &Path) -> Option<String> {
+    Marks::of(dir).filter(|marks| marks.head)?;
+    let asked = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["rev-parse", "--git-dir"])
+        .stdin(Stdio::null())
+        .output();
+    match asked {
+        Ok(out) if out.status.success() => None,
+        Ok(out) => {
+            let said = String::from_utf8_lossy(&out.stderr);
+            Some(said.split_whitespace().collect::<Vec<_>>().join(" "))
+        }
+        Err(e) => Some(format!("git could not be started: {e}")),
+    }
+}
+
 /// The Git command that was begun in the checkout `dir` and is not finished, such as a merge with
 /// conflicts or an `am` with patches still to come.
 ///
@@ -343,6 +365,33 @@ pub fn committer_email(dir: &Path) -> Option<String> {
     rest.split_once('>').map(|(email, _)| email.to_owned())
 }
 
+/// What Git is told first when its answer is read, whatever the person set for themselves: no
+/// colours, no signature checks among the commits, their messages in UTF-8, and file names in their
+/// own letters and from the top folder on.
+pub const PLAIN: [&str; 12] = [
+    "-c",
+    "color.ui=false",
+    "-c",
+    "color.diff=false",
+    "-c",
+    "log.showSignature=false",
+    "-c",
+    "core.quotePath=false",
+    "-c",
+    "diff.relative=false",
+    "-c",
+    "i18n.logOutputEncoding=UTF-8",
+];
+
+/// The arguments of a `git diff` whose patch is read, after [`PLAIN`]: Git's own text with `a/` and
+/// `b/` before the paths, whatever diff tool or prefixes the person set.
+pub const PLAIN_DIFF: [&str; 4] = [
+    "diff",
+    "--no-ext-diff",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+];
+
 /// How long one read-only Git command may take before it is stopped.
 const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
 
@@ -354,7 +403,7 @@ const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
 /// Git's own words.
 pub fn read(dir: &Path, args: &[&str], limit: usize) -> Result<(String, bool), String> {
     let mut cmd = Command::new("git");
-    cmd.arg("-C").arg(dir).args(args);
+    cmd.arg("-C").arg(dir).args(PLAIN).args(args);
     let shown = format!("git {}", args.join(" "));
     let done = crate::process::run_bounded(cmd, READ_TIMEOUT, limit)
         .map_err(|e| format!("{shown} could not start in {}: {e}", dir.display()))?;
@@ -395,6 +444,7 @@ pub fn exchange(
     let mut child = Command::new("git")
         .arg("-C")
         .arg(dir)
+        .args(PLAIN)
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -427,7 +477,7 @@ pub fn exchange(
 
 #[cfg(test)]
 mod tests {
-    use super::{common_dir, toplevel};
+    use super::{common_dir, read, toplevel};
     use std::fs;
     use std::path::Path;
     use std::process::Command;
@@ -436,6 +486,19 @@ mod tests {
         let ran = Command::new("git").arg("-C").arg(dir).args(args).output();
         let ran = ran.expect("git runs");
         assert!(ran.status.success(), "git {args:?}: {ran:?}");
+    }
+
+    #[test]
+    fn a_commit_is_named_in_its_own_letters_whatever_encoding_git_prints() {
+        let scratch = crate::scratch::Scratch::new(&std::env::temp_dir()).expect("a folder");
+        let dir = scratch.path();
+        git(dir, &["init", "-q"]);
+        git(dir, &["config", "i18n.logOutputEncoding", "ISO-8859-1"]);
+        let who = ["-c", "user.name=T", "-c", "user.email=t@example.invalid"];
+        let commit = ["commit", "-q", "--allow-empty", "-m", "Add the Café menu"];
+        git(dir, &[who.as_slice(), &commit].concat());
+        let (title, _) = read(dir, &["log", "-1", "--format=%s"], 1000).expect("Git answers");
+        assert_eq!(title.trim_end(), "Add the Café menu");
     }
 
     #[test]

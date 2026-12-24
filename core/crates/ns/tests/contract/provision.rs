@@ -278,26 +278,86 @@ fn belt(name: &str, build: &dyn Fn(&Fixture), rest: &'static [&'static str]) {
     );
 }
 
+fn provision(f: &Fixture, rest: &[&str]) -> (String, i32) {
+    let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+        .args(["provision", "--project"])
+        .arg(&f.project)
+        .args(rest)
+        .env("NIGHTSHIFT_SHIFT", "night")
+        .output()
+        .expect("ns runs");
+    (
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        out.status.code().unwrap_or(-1),
+    )
+}
+
 fn surfaced(f: &Fixture) {
     site(f);
     write(f, "tool.json", b"before\n");
     write(f, "conf/a.cfg", b"a\n");
-    let out = Command::new(env!("CARGO_BIN_EXE_ns"))
-        .args(["provision", "--project"])
-        .arg(&f.project)
-        .args([
-            "baseline",
-            "--surface",
-            "tool.json",
-            "conf/a.cfg",
-            "new.txt",
-        ])
-        .env("NIGHTSHIFT_SHIFT", "night")
-        .output()
-        .expect("baseline");
-    assert!(out.status.success(), "{out:?}");
+    let files = ["tool.json", "conf/a.cfg", "new.txt"];
+    let (said, code) = provision(f, &[["baseline", "--surface"].as_slice(), &files].concat());
+    assert_eq!(code, 0, "{said}");
     write(f, "tool.json", b"after\n");
     write(f, "new.txt", b"made\n");
+}
+
+#[test]
+fn an_install_that_works_is_settled_and_no_later_rollback_undoes_it() {
+    let f = Fixture::new("pv-keep");
+    surfaced(&f);
+    let left = |name: &str| {
+        f.project
+            .join(format!(".nightshift/shifts/night/runtime/{name}"))
+    };
+    let (said, code) = provision(&f, &["keep"]);
+    assert_eq!((said.as_str(), code), ("{\"ok\":true,\"kept\":true}\n", 0));
+    for name in [
+        "provision-transaction.json",
+        "provision-surface",
+        "provision-baseline",
+    ] {
+        assert!(!left(name).exists(), "{name}");
+    }
+    assert_eq!(provision(&f, &["rollback"]).1, 0);
+    let tool = std::fs::read_to_string(f.project.join("tool.json")).expect("the tool's file");
+    assert_eq!(tool, "after\n");
+}
+
+#[test]
+fn an_unsettled_install_can_still_be_undone_after_another_baseline_is_asked_for() {
+    let f = Fixture::new("pv-unsettled");
+    surfaced(&f);
+    let (said, code) = provision(&f, &["baseline", "--surface", "tool.json"]);
+    assert_eq!(code, 2, "{said}");
+    assert!(said.contains("ns provision keep"), "{said}");
+    let site = nightshift_infra::site::Site::open(&f.project, Some("night".to_owned()))
+        .expect("the project's records");
+    let line = nightshift_infra::provision::diagnose(&site).expect("an install is open");
+    assert!(line.starts_with("provable\t"), "{line}");
+    assert_eq!(provision(&f, &["rollback"]).1, 0);
+    let tool = std::fs::read_to_string(f.project.join("tool.json")).expect("the tool's file");
+    assert_eq!(tool, "before\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_script_an_install_changed_can_run_again_once_it_is_put_back() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let f = Fixture::new("pv-script");
+    site(&f);
+    write(&f, "build.sh", b"one\n");
+    let script = f.project.join("build.sh");
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("a mode");
+    assert_eq!(provision(&f, &["baseline", "--surface", "build.sh"]).1, 0);
+    write(&f, "build.sh", b"two\n");
+    assert_eq!(provision(&f, &["rollback"]).1, 0);
+    let mode = std::fs::metadata(&script)
+        .expect("the script")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o755);
 }
 
 #[test]

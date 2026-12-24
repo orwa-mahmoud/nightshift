@@ -80,7 +80,7 @@ Artifact mode refuses repository-tool policies
 (`auto-add` and `review-missing`) and explains why; only existing-tools is valid there.
 Under auto-add, capture the write surface first with
 `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" provision baseline --surface <rel> [<rel>...]` (one flag takes several paths, or repeat `--surface` per path), then install, smoke, `diff`, and
-`rollback` on failure.
+`rollback` on failure or, once it is committed, `keep`.
 
 Automatic mode requires hours. Guided mode asks for scope and requires hours only when an
 open-ended entry is selected. In review-first mode scanning is read-only and the clock starts only

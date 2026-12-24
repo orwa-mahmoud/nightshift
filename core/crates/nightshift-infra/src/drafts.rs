@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::draft::{circle, Draft, Kind, State};
 use nightshift_domain::inbox::{read, Piece};
 use nightshift_domain::punch::ItemState;
+use nightshift_domain::table_cells::cell;
 use nightshift_domain::{fits, nav, plan, punch};
 
 use crate::clock::{epoch_now, local_time, Precision};
@@ -434,10 +435,6 @@ pub fn import(site: &Site) -> Result<String, String> {
         }
     }
     Ok(left)
-}
-
-fn cell(text: &str) -> String {
-    text.replace('|', "\\|").replace('\n', " ")
 }
 
 /// The page's rows for `drafts`, with a column for what one of them carries: a priority, tags, or

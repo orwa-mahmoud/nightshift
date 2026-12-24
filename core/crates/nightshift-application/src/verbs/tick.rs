@@ -49,7 +49,13 @@ pub fn run(args: &[String]) -> u8 {
     };
     let named = punch::items_named(&text, &want);
     if named.len() > 1 {
-        let each: Vec<String> = named.iter().map(|(_, item)| id_or_label(item)).collect();
+        let each: Vec<String> = named
+            .iter()
+            .map(|(_, item)| {
+                let shares_id = named.iter().filter(|(_, i)| i.id == item.id).count() > 1;
+                id_or_label(item, shares_id)
+            })
+            .collect();
         return refuse(
             &format!(
                 "item {want} names more than one item in {}: {}",
@@ -184,9 +190,9 @@ fn open_names(text: &str) -> String {
 }
 
 /// The item's id, else its whole label: what tells it from the others, unless a list edited by
-/// hand gives another item the same id, label or number.
-fn id_or_label(item: &Item) -> String {
-    if item.id.is_empty() {
+/// hand gives another item the same label or number. An id it shares tells nothing.
+fn id_or_label(item: &Item, shares_id: bool) -> String {
+    if item.id.is_empty() || shares_id {
         item.label.clone()
     } else {
         item.id.clone()

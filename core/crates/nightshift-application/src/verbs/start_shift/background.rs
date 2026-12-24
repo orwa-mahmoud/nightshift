@@ -257,8 +257,8 @@ fn watchman(r: &Run) {
             let [opens, because] = UNARMED;
             warn(&format!("{opens}{}{because}{why}", r.name));
             println!(
-                "repair run NIGHTSHIFT_SHIFT={} ns start-watchman --host {}",
-                r.name, r.o.host
+                "repair run ns start-watchman --host {} --shift {}",
+                r.o.host, r.name
             );
         }
     }

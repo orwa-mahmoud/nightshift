@@ -64,6 +64,11 @@ pub struct Origin {
 }
 
 impl Origin {
+    /// The folder named, as a command takes it.
+    fn as_argument(&self) -> String {
+        crate::paths::as_argument(&self.host)
+    }
+
     /// How the link of the folder named stands.
     fn link(&self) -> &'static str {
         match &self.kept {
@@ -248,6 +253,12 @@ fn in_short(text: &str) -> String {
 /// The command a message names for `verb`.
 fn command(verb: &str) -> String {
     format!("{} {verb}", plugin::ns_command(plugin::root().as_deref()))
+}
+
+/// The command that stops the shift of `site` at once, before its project is named. It names the
+/// shift where the project has several, since it stops none without a name there.
+fn stop_command(site: &Site) -> String {
+    format!("{}{}", command("stop-shift"), site.shift_option())
 }
 
 /// The report of a host folder whose workspace has no records folder.

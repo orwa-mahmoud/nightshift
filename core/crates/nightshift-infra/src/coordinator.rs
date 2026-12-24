@@ -226,12 +226,14 @@ pub fn launch_report(host: &str, output: &Path) -> nightshift_domain::launch::Re
     };
     let field = |name: &str| hosts::field(host, name).unwrap_or_default();
     let words = crate::worker::own_words(&text);
+    // Only English letters change, so a place in one is the same place in the other.
+    let lower = words.to_ascii_lowercase();
     let terminal = field("TERMINAL_ERRORS")
         .split('|')
         .map(str::trim)
         .filter(|phrase| !phrase.is_empty())
         .find_map(|phrase| {
-            let found = words.to_lowercase().rfind(&phrase.to_lowercase())?;
+            let found = lower.rfind(&phrase.to_ascii_lowercase())?;
             // The line the host said it on, as the owner will read it.
             let start = words[..found].rfind('\n').map_or(0, |n| n + 1);
             let end = words[found..].find('\n').map_or(words.len(), |n| found + n);
@@ -592,4 +594,18 @@ pub fn announce(site: &Site, left: &str, d: &Dest, why: &str, reset: Option<i64>
     }
     watch::park_minute(site, &message);
     clear(site);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::launch_report;
+
+    #[test]
+    fn a_lost_sign_in_is_told_whole_after_letters_that_grow_when_lowered() {
+        let scratch = crate::scratch::Scratch::new(&std::env::temp_dir()).expect("a folder");
+        let output = scratch.path().join("output");
+        std::fs::write(&output, "İİİİ\nNot logged in\n").expect("written");
+        let report = launch_report("codex", &output);
+        assert_eq!(report.terminal.as_deref(), Some("Not logged in"));
+    }
 }

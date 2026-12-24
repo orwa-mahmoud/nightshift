@@ -16,7 +16,7 @@ use nightshift_infra::clock::{local_now, Precision};
 use nightshift_infra::competition::{AgentNow, AgentState};
 use nightshift_infra::judging::{self, Asking, Steps};
 
-use super::super::start_agent::quoted;
+use super::super::quoted;
 use super::{
     launch, load, lock, no_candidate, planned, read_seat, refuse, save, seat_args, usage, Args,
     Item, Stop,

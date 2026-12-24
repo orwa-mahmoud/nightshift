@@ -176,7 +176,8 @@ pub fn bring_back(w: &Worktree, side: &Side) -> String {
     if ahead && there {
         return format!("git -C {dir} checkout -B {branch}");
     }
-    let merge = format!("git -C {dir} merge --no-edit {commit}");
+    // A person may let Git merge by fast-forward only, which `--ff` leaves aside for this once.
+    let merge = format!("git -C {dir} merge --ff --no-edit {commit}");
     if git::branch(&w.path).as_deref() == Some(branch) {
         merge
     } else {

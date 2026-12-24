@@ -15,6 +15,7 @@ use nightshift_domain::agent_line;
 use nightshift_domain::commit_policy::Commits;
 use nightshift_domain::layout::AGENT_RECORD;
 use nightshift_domain::leaving::Why;
+use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::punch::{items, no_open_item, ItemState};
 use nightshift_domain::reading::Read;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
@@ -29,6 +30,8 @@ use nightshift_infra::{
     resources, review_steps, shift_log, shift_records, subagent_work, usage, work_target, worker,
     workspace, worktree_release,
 };
+
+use super::quoted;
 
 const USAGE: &str = include_str!("../../usage/start-agent.txt");
 
@@ -318,20 +321,6 @@ fn remove(path: &Path) {
     }
 }
 
-/// One shell word, as bash's `%q` writes it.
-pub(super) fn quoted(arg: &str) -> String {
-    if arg.is_empty() {
-        return "''".to_owned();
-    }
-    arg.chars().fold(String::new(), |mut out, c| {
-        if !(c.is_ascii_alphanumeric() || "_./:=@%+,-".contains(c)) {
-            out.push('\\');
-        }
-        out.push(c);
-        out
-    })
-}
-
 /// Removes the folder `dir` when nothing is left in it.
 fn remove_empty(dir: &Path) {
     if fs::read_dir(dir).is_ok_and(|mut e| e.next().is_none()) {
@@ -619,37 +608,43 @@ impl Agent<'_> {
         }
     }
 
+    /// The command that makes this start again, ending in the `--` more of its host's options follow.
     fn retry(&self) -> String {
-        let o = self.o;
-        let mut cmd = if o.custom.is_empty() {
-            format!(
-                "ns start-agent --item {} --host {}",
-                quoted(&o.item),
-                quoted(&o.host)
-            )
-        } else {
-            format!(
-                "ns start-agent --item {} --custom {}",
-                quoted(&o.item),
-                quoted(&o.custom)
-            )
-        };
-        cmd.push_str(&o.role_flag());
-        for (flag, v) in [("--model", &self.model), ("--effort", &self.effort)] {
-            if !v.is_empty() {
-                cmd.push(' ');
-                cmd.push_str(flag);
-                cmd.push(' ');
-                cmd.push_str(&quoted(v));
-            }
-        }
-        cmd.push_str(" --");
-        for a in &o.extra {
-            cmd.push(' ');
-            cmd.push_str(&quoted(a));
-        }
-        cmd
+        retry(self.o, &self.model, &self.effort)
     }
+}
+
+/// The command that starts the agent `o` asks for again, on `model` at `effort`.
+fn retry(o: &Opts, model: &str, effort: &str) -> String {
+    let mut cmd = if o.custom.is_empty() {
+        format!(
+            "ns start-agent --item {} --host {}",
+            quoted(&o.item),
+            quoted(&o.host)
+        )
+    } else {
+        format!(
+            "ns start-agent --item {} --custom {}",
+            quoted(&o.item),
+            quoted(&o.custom)
+        )
+    };
+    cmd.push_str(&o.role_flag());
+    for (flag, v) in [
+        ("--shift", o.parent.as_str()),
+        ("--model", model),
+        ("--effort", effort),
+        ("--follow-up", &o.follow_up),
+    ] {
+        if !v.is_empty() {
+            nightshift_domain::put!(cmd, " {flag} {}", quoted(v));
+        }
+    }
+    cmd.push_str(" --");
+    for a in &o.extra {
+        nightshift_domain::put!(cmd, " {}", quoted(a));
+    }
+    cmd
 }
 
 /// The parent shift, checked: a live shift in a project that keeps several, not an agent, with no stop
@@ -1157,7 +1152,13 @@ fn settle(h: &Agent, pid: u32, before: &[Option<String>]) -> Result<(), u8> {
         .and_then(|p| fs::read_to_string(p).ok())
         .unwrap_or_default();
     let retry = super::cli_repair(&h.o.host, &msg, &h.retry());
-    let repair = nightshift_infra::agents::taken_over_by(&punch, &h.o.item, &h.o.host)
+    let asked = |said: &str| Some(said.to_owned()).filter(|s| !s.is_empty());
+    let was = HostSeat {
+        host: h.o.host.clone(),
+        model: asked(&h.model),
+        effort: asked(&h.effort),
+    };
+    let repair = nightshift_infra::agents::taken_over_by(&punch, &h.o.item, &was)
         .filter(|_| !h.role.reads_only())
         .map_or_else(
             || retry.clone(),
@@ -1620,5 +1621,30 @@ pub fn run(args: &[String]) -> u8 {
     match start(o) {
         Ok(()) => 0,
         Err(code) => code,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse, retry};
+
+    #[test]
+    fn a_failed_follow_up_is_tried_again_with_its_instruction() {
+        let asked = [
+            "--item",
+            "aa11",
+            "--host",
+            "codex",
+            "--shift",
+            "night",
+            "--follow-up",
+            "Fix the build.\nIt's red.",
+        ]
+        .map(str::to_owned);
+        let again = parse(&asked).map(|o| retry(&o, "", "high"));
+        assert_eq!(
+            again.as_deref(),
+            Ok("ns start-agent --item aa11 --host codex --shift night --effort high --follow-up 'Fix the build.\nIt'\\''s red.' --")
+        );
     }
 }

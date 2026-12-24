@@ -4,6 +4,7 @@
 //! would check that branch out a second time.
 
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use nightshift_domain::branch_name::{folded, Problem};
 
@@ -85,6 +86,16 @@ pub struct Branches {
     folds: Folds,
     names: Vec<String>,
     keys: Vec<String>,
+}
+
+/// What Git `said` as it failed: the first line, which names the cause, and the last, which says what
+/// Git gave up on.
+fn first_and_last(said: &str) -> String {
+    let mut lines = said.lines().map(str::trim).filter(|l| !l.is_empty());
+    let first = lines.next().unwrap_or("git failed");
+    lines
+        .next_back()
+        .map_or_else(|| first.to_owned(), |last| format!("{first}; {last}"))
 }
 
 impl Branches {
@@ -198,6 +209,68 @@ impl Branches {
         (holder, lost)
     }
 
+    /// Adds the worktree `wt` on `branch`, a new one at the commit `from` when that is given. When
+    /// the worktree is made and only the repository's own checkout hook failed, which Git runs last,
+    /// the answer holds what the hook said.
+    ///
+    /// # Errors
+    /// Git could not make it, in Git's own words.
+    pub fn add_worktree(
+        &self,
+        wt: &Path,
+        branch: &str,
+        from: Option<&str>,
+    ) -> Result<Option<String>, String> {
+        let at = wt.display().to_string();
+        let mut args = vec!["worktree", "add", "-q"];
+        if self.held(branch, wt).1 {
+            // Git still lists the folder that is gone.
+            args.push("--force");
+        }
+        match from {
+            Some(commit) => args.extend(["-b", branch, &at, commit]),
+            None => args.extend([at.as_str(), branch]),
+        }
+        let was_there = git::holds_repository(wt);
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(&self.top)
+            .args(&args)
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| e.to_string())?;
+        if out.status.success() {
+            return Ok(None);
+        }
+        let said = String::from_utf8_lossy(&out.stderr);
+        // Git takes back a worktree it could not finish, but not the branch it made for it.
+        let is_made =
+            !was_there && git::holds_repository(wt) && git::branch(wt).as_deref() == Some(branch);
+        if is_made {
+            let last = said.trim_end().lines().last().unwrap_or("git failed");
+            return Ok(Some(last.to_owned()));
+        }
+        let mut why = first_and_last(&said);
+        if let Some(commit) = from.filter(|_| self.find(branch).is_none()) {
+            if let Err(e) = self.take_back(branch, commit) {
+                why = format!("{why}; the new branch {branch} is still there: {e}");
+            }
+        }
+        Err(why)
+    }
+
+    /// Deletes `branch`, made just now at `commit`, when it is there and still at that commit.
+    fn take_back(&self, branch: &str, commit: &str) -> Result<(), String> {
+        let name = format!("{HEADS}{branch}");
+        if !git::succeeds(&self.top, &["show-ref", "--verify", "--quiet", &name]) {
+            return Ok(());
+        }
+        git::exchange(&self.top, &["update-ref", "-d", &name, commit], b"", |c| {
+            c == 0
+        })
+        .map(|_| ())
+    }
+
     /// What keeps a shift from starting on `branch`; `None` when nothing does. The branch the
     /// checkout itself is on, written as it is there, is one a shift works on in that checkout.
     #[must_use]
@@ -232,4 +305,39 @@ pub fn renamed(path: &Path, recorded: &str) -> Option<String> {
     }
     let all = Branches::of(path);
     (all.find(recorded) != Some(recorded) && all.find(&now) == Some(now.as_str())).then_some(now)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Branches;
+    use crate::git;
+
+    #[test]
+    fn a_worktree_git_cannot_finish_leaves_no_branch_and_says_why() {
+        let scratch = crate::scratch::Scratch::new(&std::env::temp_dir()).expect("a folder");
+        let top = scratch.path().join("repo");
+        std::fs::create_dir(&top).expect("the repository's folder");
+        let run = |args: &[&str]| {
+            let who = ["-c", "user.name=T", "-c", "user.email=t@example.invalid"];
+            assert!(git::succeeds(&top, &[&who, args].concat()), "{args:?}");
+        };
+        run(&["init", "-q"]);
+        std::fs::write(top.join(".gitattributes"), "big filter=store\n").expect("written");
+        std::fs::write(top.join("big"), "data\n").expect("written");
+        run(&["add", "."]);
+        run(&["commit", "-q", "-m", "one"]);
+        // A store of large files that cannot be reached, as Git LFS without a connection.
+        run(&["config", "filter.store.required", "true"]);
+        run(&[
+            "config",
+            "filter.store.smudge",
+            "echo no connection >&2; false",
+        ]);
+        let head = git::head(&top).expect("a commit");
+        let why = Branches::of(&top)
+            .add_worktree(&scratch.path().join("wt"), "shift/one", Some(&head))
+            .expect_err("Git cannot check the file out");
+        assert!(why.contains("no connection"), "{why}");
+        assert_eq!(Branches::of(&top).find("shift/one"), None);
+    }
 }

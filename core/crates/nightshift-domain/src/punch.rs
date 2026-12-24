@@ -181,6 +181,15 @@ fn cut_before(line: &str, follows: impl Fn(&str) -> bool) -> &str {
     line
 }
 
+/// Where the bold `text` is in ends: at the first `**` that is no part of a name in code.
+fn bold_end(text: &str) -> Option<usize> {
+    let ends_words = |at: &usize| text[..*at].matches('`').count().is_multiple_of(2);
+    text.match_indices("**")
+        .map(|(at, _)| at)
+        .find(ends_words)
+        .or_else(|| text.find("**"))
+}
+
 /// An item's label: its number and title, without checkbox, emphasis, id or the explanation after
 /// a dash.
 #[must_use]
@@ -206,7 +215,7 @@ pub fn item_label(line: &str) -> String {
             .is_some_and(|t| t.starts_with(is_space))
     })
     .to_owned();
-    if let Some(at) = rest.find("**") {
+    if let Some(at) = bold_end(&rest) {
         rest.truncate(at);
     }
     let rest = rest.trim_end_matches(is_space);
@@ -443,15 +452,20 @@ pub fn item_number(label: &str) -> &str {
 /// else the first item whose label, id or number is `want`. Trailing blank lines are left out.
 #[must_use]
 pub fn item_text(text: &str, want: Option<&str>) -> Option<String> {
-    let mut out: Vec<String> = Vec::new();
-    for line in item_lines(text) {
+    let mut out: Vec<&str> = Vec::new();
+    // To the end of the file, as the clock-out gate counts its open items.
+    let under_the_heading = text
+        .lines()
+        .map(strip_cr)
+        .skip_while(|line| !is_items_heading(line));
+    for line in under_the_heading {
         if out.is_empty() {
-            let Some(state) = checkbox(&line) else {
+            let Some(state) = checkbox(line) else {
                 continue;
             };
             let wanted = match want {
-                None => state == ItemState::Open,
-                Some(want) => names(&item_label(&line), &item_id(&line), want),
+                None => state == ItemState::Open && !is_blank_box(line),
+                Some(want) => names(&item_label(line), &item_id(line), want),
             };
             if wanted {
                 out.push(line);
@@ -463,7 +477,7 @@ pub fn item_text(text: &str, want: Option<&str>) -> Option<String> {
         }
         out.push(line);
     }
-    while out.last().is_some_and(String::is_empty) {
+    while out.last().is_some_and(|line| line.is_empty()) {
         out.pop();
     }
     (!out.is_empty()).then(|| out.join("\n"))
@@ -487,7 +501,7 @@ pub fn item_title_for(text: &str, id: &str) -> Option<String> {
         let head = &line[..start];
         let rest = &head[after_spaces(head, 5)..];
         let rest = match rest.strip_prefix("**") {
-            Some(bold) => bold.find("**").map_or(bold, |end| &bold[..end]),
+            Some(bold) => bold_end(bold).map_or(bold, |end| &bold[..end]),
             None => rest,
         };
         return Some(rest.trim_end_matches(is_space).to_owned());
@@ -525,21 +539,50 @@ pub fn digest(lines: &[String]) -> String {
         })
 }
 
-/// How many items under `## Items` still need an id.
-#[must_use]
-pub fn items_without_id(text: &str) -> usize {
-    item_lines(text)
+/// Whether each item under `## Items` needs an id, in list order: it has none, or it is a copy of
+/// another item's line, id and all. Of the items with one id the ticked one keeps it, since its
+/// receipt goes by it, else the first. A blank box needs none.
+fn needing_id(text: &str) -> Vec<bool> {
+    let lines = item_lines(text);
+    let boxes: Vec<_> = lines
         .iter()
-        .filter(|line| checkbox(line).is_some() && item_id(line).is_empty())
-        .count()
+        .filter_map(|line| Some((checkbox(line)?, line)))
+        .collect();
+    let found: Vec<(ItemState, String)> = boxes
+        .iter()
+        .map(|(state, line)| (*state, item_id(line)))
+        .collect();
+    let keeper = |id: &str| {
+        let ticked =
+            |(state, other): &(ItemState, String)| *state == ItemState::Ticked && other == id;
+        found
+            .iter()
+            .position(ticked)
+            .or_else(|| found.iter().position(|(_, other)| other == id))
+    };
+    found
+        .iter()
+        .enumerate()
+        .map(|(n, (_, id))| {
+            let is_named = !id.is_empty() && keeper(id) == Some(n);
+            !is_named && !is_blank_box(boxes[n].1)
+        })
+        .collect()
 }
 
-/// The list with each item that has no id given the next of `ids`, in order; every other line as
-/// it was, line endings included.
+/// How many items under `## Items` still need an id of their own.
+#[must_use]
+pub fn items_without_id(text: &str) -> usize {
+    needing_id(text).into_iter().filter(|needs| *needs).count()
+}
+
+/// The list with each item that needs an id of its own given the next of `ids`, in order; every
+/// other line as it was, line endings included.
 #[must_use]
 pub fn assign_ids(text: &str, ids: &[String]) -> String {
     let mut out = String::with_capacity(text.len() + ids.len() * 16);
     let mut pool = ids.iter();
+    let mut needs = needing_id(text).into_iter();
     let (mut on, mut done) = (false, false);
     for raw in text.split_inclusive('\n') {
         let (body, newline) = raw.strip_suffix('\n').map_or((raw, ""), |b| (b, "\n"));
@@ -553,10 +596,11 @@ pub fn assign_ids(text: &str, ids: &[String]) -> String {
             on = false;
             done = true;
         }
-        if !done && checkbox(line).is_some() && item_id(line).is_empty() {
+        if !done && checkbox(line).is_some() && needs.next() == Some(true) {
             if let Some(id) = pool.next() {
                 use std::fmt::Write as _;
-                put!(out, "{line} <!-- id: {id} -->{cr}{newline}");
+                let words = without_id(line);
+                put!(out, "{words} <!-- id: {id} -->{cr}{newline}");
                 continue;
             }
         }
@@ -622,7 +666,7 @@ pub fn titled(text: &str, name: &str) -> String {
 /// The first line of a list that is not blank, a quote or a comment.
 fn first_words(text: &str) -> Option<&str> {
     let mut in_comment = false;
-    for line in text.split('\n') {
+    for line in crate::line_ends::without_mark(text).split('\n') {
         let line = line.strip_suffix('\r').unwrap_or(line);
         if in_comment {
             in_comment = !line.contains("-->");
@@ -761,11 +805,23 @@ pub fn items_any(text: &str) -> Vec<(bool, String)> {
         .collect()
 }
 
+/// Whether `line` is a box with nothing after it, not even an id: what an editor leaves below a list
+/// when its last line was ended.
+#[must_use]
+pub fn is_blank_box(line: &str) -> bool {
+    line.trim_start()
+        .strip_prefix('-')
+        .and_then(|rest| rest.trim_start().strip_prefix('['))
+        .and_then(|rest| rest.split_once(']'))
+        .is_some_and(|(_, words)| words.trim().is_empty())
+}
+
 /// How many lines of the items section are boxes in a state: `' '` open, `'x'` ticked (either
-/// case), `'-'` stopped. Indented sub-boxes count, as the shell's count does.
+/// case), `'-'` stopped. Indented sub-boxes count, as the shell's count does; a blank one is no item.
 #[must_use]
 pub fn count_boxes(text: &str, state: char) -> usize {
     items_section(text)
+        .filter(|line| !is_blank_box(line))
         .filter(|line| {
             let rest = line.trim_start();
             let Some(rest) = rest.strip_prefix('-') else {
@@ -920,6 +976,55 @@ fn open_box(line: &str) -> bool {
     c.next() == Some('[') && c.next().is_some_and(char::is_whitespace) && c.next() == Some(']')
 }
 
+/// Whether a line at the margin was meant as an open item, and no reader takes it for one: its
+/// bullet is `*`, `+` or a number, or its box or the space before it is not written as `- [ ]`.
+fn misses_the_item_shape(line: &str) -> bool {
+    let after_bullet = line.strip_prefix(['-', '*', '+']).or_else(|| {
+        line.trim_start_matches(|c: char| c.is_ascii_digit())
+            .strip_prefix(['.', ')'])
+    });
+    let boxed = after_bullet
+        .and_then(|rest| rest.trim_start().strip_prefix('['))
+        .and_then(|rest| rest.trim_start().strip_prefix(']'));
+    // `[](…)` is a link.
+    checkbox(line).is_none() && boxed.is_some_and(|rest| !rest.starts_with('('))
+}
+
+/// The lines under `## Items` a person meant as open items and no reader takes for one, in order.
+#[must_use]
+pub fn unread_items(text: &str) -> Vec<&str> {
+    items_section(text)
+        .filter(|line| misses_the_item_shape(line))
+        .map(str::trim_end)
+        .collect()
+}
+
+/// What a list's first open box is called: the item's label, or, once only boxes inside items are
+/// open, the words of the first of those. Empty when none is open.
+#[must_use]
+pub fn first_open(text: &str) -> String {
+    let inside = || {
+        items_section(text)
+            .find(|line| open_box(line) && !is_blank_box(line))
+            .and_then(|line| line.split_once(']'))
+            .map_or_default(|(_, words)| without_id(words).trim().to_owned())
+    };
+    items(text)
+        .into_iter()
+        .find(|i| i.state == ItemState::Open)
+        .map_or_else(inside, |i| i.label)
+}
+
+/// The open boxes of a list whose `## Items` heading is missing or written another way, so that none
+/// of them is an item.
+#[must_use]
+pub fn boxes_without_heading(text: &str) -> usize {
+    if text.lines().any(opens_items) {
+        return 0;
+    }
+    open_boxes_anywhere(text)
+}
+
 /// Every open box in a file with no `## Items` heading: a work order.
 #[must_use]
 pub fn open_boxes_anywhere(text: &str) -> usize {
@@ -952,8 +1057,48 @@ mod tests {
             "3 — Ship it"
         );
         assert_eq!(item_label("- [-] P03 - Trim the log - later"), "P03");
+        assert_eq!(
+            item_label("- [ ] **4. Pass `**kwargs` on.** Later."),
+            "4. Pass `**kwargs` on."
+        );
         assert_eq!(item_id("- [ ] x <!--  id:  k7q2  -->  \r"), "k7q2");
         assert_eq!(item_id("- [ ] x <!-- id: K7 -->"), "");
+    }
+
+    #[test]
+    fn the_next_item_is_one_the_gate_holds_for_under_a_later_heading_too() {
+        let list = "## Items\n\n- [x] **1. A.**\n\n## Phase 2\n\n- [ ] **2. B.**\n  - Do it.\n\n## Phase 3\n";
+        assert_eq!(count_boxes(list, ' '), 1);
+        let item = Some("- [ ] **2. B.**\n  - Do it.".to_owned());
+        assert_eq!(item_text(list, None), item);
+        assert_eq!(item_text(list, Some("2")), item);
+    }
+
+    #[test]
+    fn boxes_under_a_heading_written_another_way_are_told() {
+        assert_eq!(
+            boxes_without_heading("# P\n\n## items:\n\n- [ ] A\n- [ ] B\n"),
+            2
+        );
+        assert_eq!(boxes_without_heading("# P\n\n## Items\n\n- [ ] A\n"), 0);
+    }
+
+    #[test]
+    fn a_box_left_open_inside_a_ticked_item_is_named() {
+        let list = "## Items\n\n- [x] **1. A.**\n  - [ ] Its last part\n";
+        assert_eq!(count_boxes(list, ' '), 1);
+        assert_eq!(first_open(list), "Its last part");
+    }
+
+    #[test]
+    fn a_blank_box_an_editor_left_is_no_item() {
+        let list = "## Items\n\n- [x] **1. A.** <!-- id: aa11 -->\n- [ ] \n";
+        assert_eq!(count_boxes(list, ' '), 0);
+        assert_eq!(item_text(list, None), None);
+        assert_eq!(items_without_id(list), 0);
+        // An item whose words were taken out is still one.
+        let emptied = "## Items\n\n- [ ] <!-- id: aa11 -->\n";
+        assert_eq!(count_boxes(emptied, ' '), 1);
     }
 
     #[test]
@@ -970,6 +1115,24 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["aa11", "bb22", ""]
         );
+    }
+
+    #[test]
+    fn an_open_item_written_another_way_is_told_apart_from_one_that_reads() {
+        let list = "* [ ] above\n## Items\n- [ ] A\n* [ ] B\n1. [ ] C\n- [] D\n-[ ] E\n- [x] F\n  - [ ] part of F\n- [](link)\n- plain\n";
+        assert_eq!(
+            unread_items(list),
+            ["* [ ] B", "1. [ ] C", "- [] D", "-[ ] E"]
+        );
+    }
+
+    #[test]
+    fn a_copied_item_gets_an_id_of_its_own() {
+        let list = "## Items\n\n- [ ] A <!-- id: aa11 -->\n- [ ] B <!-- id: aa11 -->\n- [ ] C <!-- id: cc33 -->\n- [x] D <!-- id: cc33 -->\n";
+        assert_eq!(items_without_id(list), 2);
+        let next = assign_ids(list, &["bb22".to_owned(), "ee55".to_owned()]);
+        assert_eq!(item_ids(&next), ["aa11", "bb22", "ee55", "cc33"]);
+        assert_eq!(items_without_id(&next), 0);
     }
 
     #[test]

@@ -30,7 +30,7 @@ use nightshift_domain::outage::{self, Outage};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::process::{self, Alive};
 use nightshift_infra::prompt::Prompt;
-use nightshift_infra::revival::Child;
+use nightshift_infra::revival::{Child, Revival, LOOK};
 use nightshift_infra::shift_end::rule;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
@@ -318,6 +318,29 @@ impl Watch {
         Some(Spawned::Failed)
     }
 
+    /// Run the session of a revival to its end, and look after it meanwhile: the time the computer
+    /// sleeps is recorded, and a session that hangs is stopped.
+    pub fn run_child(&self, r: &Revival<'_>) -> Child {
+        let output = self
+            .path("worker-output")
+            .map_or_default(|p| p.display().to_string());
+        let look = LOOK.as_secs();
+        let mut looked = nightshift_infra::clock::epoch_now();
+        let mut spell = idle::Spell::default();
+        nightshift_infra::revival::run_child(&self.site, r, &mut |pid| {
+            let now = nightshift_infra::clock::epoch_now();
+            let before = std::mem::replace(&mut looked, now);
+            slept(self, look, before, now);
+            // Neither a sleep nor a wait for agents is idleness.
+            if computer_slept(look, before, now) || waits(self).is_some() {
+                spell = idle::Spell::default();
+                return;
+            }
+            let fresh = !watch::pulse_stale(&self.site, self.interval_min, Some(self.started));
+            spell.look(&self.site, &output, fresh, pid);
+        })
+    }
+
     fn begin_try(&self) {
         let output = self.path("worker-output").and_then(|p| p.metadata().ok());
         *self.last_try.borrow_mut() = Try {
@@ -598,7 +621,7 @@ fn computer_slept(nap: u64, from: i64, to: i64) -> bool {
 }
 
 /// Record the time the computer slept through a nap: the session and its agents slept with it, and
-/// none of that time was work, whatever call was under way.
+/// none of that time was work or idleness, whatever call was under way.
 fn slept(w: &Watch, nap: u64, from: i64, to: i64) {
     if !computer_slept(nap, from, to) || !w.exists("armed") {
         return;
@@ -606,6 +629,11 @@ fn slept(w: &Watch, nap: u64, from: i64, to: i64) {
     if let Err(e) = nightshift_infra::shift_history::quiet(&w.site, from, to) {
         w.log(&format!(
             "watchman: the time the computer slept was not recorded: {e}"
+        ));
+    }
+    if let Err(e) = idle::leave_out_sleep(&w.site, from, to) {
+        w.log(&format!(
+            "watchman: the time the computer slept still counts as idle: {e}"
         ));
     }
 }
@@ -807,6 +835,9 @@ fn reexec(w: &Watch, root: &Path) -> Option<u8> {
         .args(["--max-wakes", &w.max_wakes.to_string()])
         .env("NIGHTSHIFT_WATCH_IMMEDIATE", "1")
         .env("NIGHTSHIFT_PLUGIN_ROOT", root);
+    if let Some(shift) = w.site.selected_shift().filter(|s| !s.is_empty()) {
+        cmd.args(["--shift", &shift]);
+    }
     if let Some(interval) = &w.given.interval {
         cmd.args(["--interval", interval]);
     }

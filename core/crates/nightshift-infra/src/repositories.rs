@@ -37,17 +37,32 @@ impl Chosen {
     }
 }
 
+/// The folders among `folder`'s immediate children that are neither hidden nor links.
+fn folders(folder: &Path) -> std::io::Result<impl Iterator<Item = PathBuf>> {
+    Ok(fs::read_dir(folder)?
+        .filter_map(Result::ok)
+        .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| e.path()))
+}
+
+/// Why Git does not work in the repository `folder` is in, or in the first such one among its
+/// children: the repository, and Git's words.
+#[must_use]
+pub fn refused(folder: &Path) -> Option<(PathBuf, String)> {
+    std::iter::once(folder.to_path_buf())
+        .chain(folders(folder).into_iter().flatten())
+        .find_map(|at| git::refused(&at).map(|why| (at, why)))
+}
+
 /// The repositories among `folder`'s immediate children that are neither hidden nor links, by
 /// path, linked worktrees included.
 ///
 /// # Errors
 /// The folder cannot be read.
 pub fn children(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
-    let mut found: Vec<PathBuf> = fs::read_dir(folder)?
-        .filter_map(Result::ok)
-        .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
-        .filter_map(|e| git::toplevel(&e.path()))
+    let mut found: Vec<PathBuf> = folders(folder)?
+        .filter_map(|at| git::toplevel(&at))
         .collect();
     found.sort();
     found.dedup();
@@ -106,8 +121,9 @@ fn located(folder: &Path, path: &str) -> Result<PathBuf, String> {
     }
     let own = git::toplevel(&top).and_then(|t| resolved(t).ok());
     if inside.as_os_str().is_empty() || own.as_ref() != Some(&top) {
-        return Err(format!(
-            "{shown} is not the top folder of a Git repository in the workspace"
+        return Err(git::refused(&top).map_or_else(
+            || format!("{shown} is not the top folder of a Git repository in the workspace"),
+            |why| format!("Git does not work in {shown}: {why}"),
         ));
     }
     Ok(top)

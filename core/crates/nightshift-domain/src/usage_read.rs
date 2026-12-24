@@ -50,7 +50,7 @@ fn response_id(line: &str) -> Option<&str> {
 /// One reading of the bytes a Claude Code transcript gained since the last read:
 /// `fields\toffset\tmodel\tresponses\tlast-identity`. A response is counted once whatever number
 /// of lines repeat its usage, and the response the last read ended inside (`carry`) is not
-/// counted again. A line not yet closed by `}` is left for the next read.
+/// counted again. A line that is not closed by `}` counts for nothing.
 #[must_use]
 pub fn claude(appended: &str, size: &str, carry: &str) -> String {
     let mut seen = std::collections::HashSet::new();

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use super::is_link;
 use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_domain::punch::digest_bytes;
-use nightshift_infra::provision::{self, malformed_reply, Settled};
+use nightshift_infra::provision::{self, malformed_reply, Settled, Surface};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 use nightshift_infra::{work_target, write};
@@ -191,6 +191,9 @@ fn die(message: &str) -> u8 {
     1
 }
 
+/// What a path is when nothing is there.
+const ABSENT: &str = "absent";
+
 struct Seatbelt {
     target: PathBuf,
     ns: PathBuf,
@@ -228,6 +231,13 @@ impl Seatbelt {
         }
         if fs::create_dir_all(&self.ns).is_err() {
             return die(&format!("cannot create {}", self.ns.display()));
+        }
+        // What an unsettled install changed can only be put back from the baseline there is.
+        if let Some(file) = self.rows().iter().find(|file| self.changed(file)) {
+            return refuse(&format!(
+                "an earlier install changed {} and is not settled: run ns provision keep when it works, or ns provision rollback to undo it, then take this baseline",
+                file.rel
+            ));
         }
         if let Err(e) = write::drop_path(&self.base) {
             return die(&format!("cannot clear {}: {e}", self.base.display()));
@@ -280,7 +290,9 @@ impl Seatbelt {
                 return Err(self.abandon(|| die(&format!("cannot hash {contained}"))));
             };
             let digest = digest_bytes(&bytes);
-            if fs::write(self.base.join(&digest), &bytes).is_err() {
+            // The copy keeps what the file may do, such as run. Files with the same bytes share one.
+            let blob = self.base.join(&digest);
+            if !blob.exists() && fs::copy(&path, &blob).is_err() {
                 return Err(self.abandon(|| die("cannot store baseline blob")));
             }
             (1, digest)
@@ -298,20 +310,13 @@ impl Seatbelt {
         end()
     }
 
-    fn rows(&self) -> Vec<(String, String, String)> {
-        fs::read_to_string(&self.manifest)
-            .unwrap_or_default()
-            .lines()
-            .filter_map(|l| {
-                let mut f = l.split('\t');
-                let rel = f.next().filter(|r| !r.is_empty())?.to_owned();
-                Some((
-                    rel,
-                    f.next().unwrap_or("").to_owned(),
-                    f.next().unwrap_or("").to_owned(),
-                ))
-            })
-            .collect()
+    fn rows(&self) -> Vec<Surface> {
+        provision::surfaces(&self.manifest)
+    }
+
+    /// Whether the file is another than the baseline found.
+    fn changed(&self, file: &Surface) -> bool {
+        self.now(&file.rel) != file.digest.as_deref().unwrap_or(ABSENT)
     }
 
     fn now(&self, rel: &str) -> String {
@@ -323,7 +328,7 @@ impl Seatbelt {
         } else if fs::symlink_metadata(&path).is_ok() {
             "other".to_owned()
         } else {
-            "absent".to_owned()
+            ABSENT.to_owned()
         }
     }
 
@@ -334,23 +339,19 @@ impl Seatbelt {
         let touched: Vec<String> = self
             .rows()
             .into_iter()
-            .filter(|(rel, existed, digest)| {
-                let now = self.now(rel);
-                if existed == "1" {
-                    now != *digest
-                } else {
-                    now != "absent"
-                }
+            .filter(|file| self.changed(file))
+            .map(|file| {
+                let rel = file.rel.replace('\\', "\\\\").replace('"', "\\\"");
+                format!("\"{rel}\"")
             })
-            .map(|(rel, _, _)| format!("\"{}\"", rel.replace('\\', "\\\\").replace('"', "\\\"")))
             .collect();
         println!("{{\"ok\":true,\"touched\":[{}]}}", touched.join(","));
         0
     }
 
-    /// Unlink a path without following a link, then put back the bytes if it existed.
-    fn restore_one(&self, rel: &str, existed: bool, digest: &str) -> bool {
-        let path = self.target.join(rel);
+    /// Unlink a path without following a link, then put back the file if it existed.
+    fn restore_one(&self, file: &Surface) -> bool {
+        let path = self.target.join(&file.rel);
         if is_link(&path) || path.is_file() {
             if fs::remove_file(&path).is_err() {
                 return false;
@@ -358,9 +359,9 @@ impl Seatbelt {
         } else if fs::symlink_metadata(&path).is_ok() {
             return false;
         }
-        if !existed {
+        let Some(digest) = &file.digest else {
             return true;
-        }
+        };
         let blob = self.base.join(digest);
         if !blob.is_file() {
             return false;
@@ -374,26 +375,45 @@ impl Seatbelt {
             println!("{{\"detail\":\"no transaction\",\"ok\":true,\"recovered\":false}}");
             return 0;
         }
-        for (rel, existed, digest) in self.rows() {
-            if let Err(reason) = self.restore_row(&rel, existed == "1", &digest) {
+        for file in self.rows() {
+            if let Err(reason) = self.restore_row(&file) {
                 println!(
                     "{{\"ok\":false,\"proven\":false,\"rolledBack\":false,\"reason\":\"{reason}\"}}"
                 );
                 return 3;
             }
         }
-        for p in [&self.base, &self.manifest, &self.tx] {
-            if let Err(e) = write::drop_path(p) {
-                eprintln!("provision: {} was not removed: {e}", p.display());
-            }
-        }
+        self.clear();
         println!("{{\"ok\":true,\"rolledBack\":true,\"recovered\":true}}");
         0
     }
 
-    /// Puts one manifest row back and proves it: the bytes match its digest, or the path is gone
-    /// when it did not exist. The error names why the row was refused.
-    fn restore_row(&self, rel: &str, existed: bool, digest: &str) -> Result<(), &'static str> {
+    /// Settles an install that works: its changes stay, and what would undo them goes.
+    fn keep(&self) -> u8 {
+        let open = self.manifest.is_file();
+        if open && !self.clear() {
+            return 1;
+        }
+        println!("{{\"ok\":true,\"kept\":{open}}}");
+        0
+    }
+
+    /// Takes the baseline and its record away. Answers whether all of it went.
+    fn clear(&self) -> bool {
+        let mut all = true;
+        for p in [&self.base, &self.manifest, &self.tx] {
+            if let Err(e) = write::drop_path(p) {
+                eprintln!("provision: {} was not removed: {e}", p.display());
+                all = false;
+            }
+        }
+        all
+    }
+
+    /// Puts one file back and proves it: its bytes match its digest, or it is gone when it did not
+    /// exist. The error names why the row was refused.
+    fn restore_row(&self, file: &Surface) -> Result<(), &'static str> {
+        let rel = file.rel.as_str();
         let first = rel.split('/').next().unwrap_or_default();
         if nightshift_domain::path_text::is_absolute(rel)
             || rel.contains("..")
@@ -404,19 +424,13 @@ impl Seatbelt {
         {
             return Err("surface-escape");
         }
-        if !self.restore_one(rel, existed, digest) {
+        if self.changed(file) && !self.restore_one(file) {
             return Err("restore-failed");
         }
-        let path = self.target.join(rel);
-        let proven = if existed {
-            path.is_file() && fs::read(&path).is_ok_and(|b| digest_bytes(&b) == digest)
-        } else {
-            !path.exists()
-        };
-        if proven {
-            Ok(())
-        } else {
+        if self.changed(file) {
             Err("unproven")
+        } else {
+            Ok(())
         }
     }
 }
@@ -426,9 +440,9 @@ fn provision_usage() -> u8 {
     1
 }
 
-const VERBS: [&str; 4] = ["baseline", "diff", "rollback", "recover"];
+const VERBS: [&str; 5] = ["baseline", "diff", "keep", "rollback", "recover"];
 
-/// `ns provision --project DIR baseline --surface PATH... | diff | rollback | recover`.
+/// `ns provision --project DIR baseline --surface PATH... | diff | keep | rollback | recover`.
 pub fn run(args: &[String]) -> u8 {
     let Some((project, verb, surfaces)) = parse(args) else {
         return provision_usage();
@@ -460,6 +474,8 @@ pub fn run(args: &[String]) -> u8 {
         "rollback" if leftover => settle(&site, true, false),
         "baseline" => belt.baseline(&surfaces),
         "diff" => belt.diff(),
+        "keep" if leftover => refuse("an older record is open: run ns provision recover"),
+        "keep" => belt.keep(),
         _ => belt.restore(),
     }
 }

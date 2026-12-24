@@ -889,7 +889,7 @@ fn resolving_keys(rows: &[Row]) -> Vec<String> {
 /// no longer takes.
 pub(crate) fn rules_value(site: &Site, block: &str, key: &str) -> Option<String> {
     let path = site.path("rules").filter(|p| is_plain_file(p))?;
-    let doc: Value = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
+    let doc = crate::rule_change::document(&path).ok()?;
     doc.get(block)?
         .get(key)?
         .as_str()

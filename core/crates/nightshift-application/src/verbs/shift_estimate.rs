@@ -24,8 +24,8 @@ fn item_receipt(name: &str) -> bool {
         && !nightshift_domain::naming::is_kept_original(name)
 }
 
-/// Every item receipt filed under the archive, at any depth below a `receipts` folder, in byte
-/// order of its path.
+/// Every item receipt filed under the archive, in byte order of its path. It stands right in a
+/// `receipts` folder; what stands in a folder of its own there, such as a review, is about an item.
 fn archived(dir: &Path) -> Vec<PathBuf> {
     fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         let Ok(entries) = fs::read_dir(dir) else {
@@ -37,7 +37,7 @@ fn archived(dir: &Path) -> Vec<PathBuf> {
             if t.is_dir() {
                 walk(&path, out);
             } else if t.is_file()
-                && path.components().any(|part| part.as_os_str() == "receipts")
+                && dir.ends_with("receipts")
                 && item_receipt(&e.file_name().to_string_lossy())
             {
                 out.push(path);

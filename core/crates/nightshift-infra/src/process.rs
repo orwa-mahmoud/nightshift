@@ -1,8 +1,9 @@
 //! The one place the core asks the system about processes and starts them: is a pid alive and
 //! still the process that was recorded, what runs under it, how to stop it, and how to start a
 //! program detached or run an owner's command. Every other module goes through these functions,
-//! so the platform split lives here alone: `ps`, `kill`, `lsof` and `sh` on Unix, the system's own
-//! process list, CIM (`Win32_Process`) for command lines, `taskkill` and PowerShell on Windows.
+//! so the platform split lives here alone: `ps`, `kill`, `lsof` and `sh` on Unix, with Linux's own
+//! files where `ps` is not installed; on Windows the system's process list, CIM (`Win32_Process`)
+//! for command lines, `taskkill` and PowerShell.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -94,7 +95,7 @@ pub fn recorded(pid: &str, start: &str) -> Alive {
 
 /// Whether the running `pid`, which began at `now`, is the process recorded as begun at `start`.
 fn still(pid: &str, start: &str, now: &str) -> Alive {
-    if now.is_empty() || now == start || sys::start_time_here(pid) == start {
+    if now.is_empty() || now == start || sys::earlier_start_times(pid).any(|said| said == start) {
         Alive::Yes
     } else {
         Alive::No
@@ -628,6 +629,20 @@ pub fn end_gently(
     child.wait()
 }
 
+/// How `child` ends, told once it does: a thread of its own waits for it, so whoever listens can
+/// look at other things meanwhile, or stop listening.
+#[must_use]
+pub fn awaited(
+    mut child: std::process::Child,
+) -> std::sync::mpsc::Receiver<std::io::Result<std::process::ExitStatus>> {
+    let (tell, ended) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        // It is waited for all the same when nobody listens any more.
+        let _ = tell.send(child.wait());
+    });
+    ended
+}
+
 /// The status of `child` once it exits, `None` when it has not by `limit`.
 fn exited_within(
     child: &mut std::process::Child,
@@ -773,9 +788,11 @@ pub fn centiseconds(raw: &str) -> Option<i64> {
 #[cfg(unix)]
 mod sys {
     use super::{program, Alive, Inside, Listed, Listing, Row, Signal};
+    use crate::proc_files::{self, Entry};
     use std::fmt::Write as _;
     use std::path::Path;
     use std::process::{Command, Stdio};
+    use std::sync::LazyLock;
 
     fn quiet(mut cmd: Command) -> Option<std::process::Output> {
         cmd.stdin(Stdio::null()).stderr(Stdio::null()).output().ok()
@@ -783,7 +800,7 @@ mod sys {
 
     /// What `ps <args> -p <pid>` prints, trailing line breaks removed, when it succeeds.
     fn ps(pid: &str, args: &[&str]) -> Option<String> {
-        let mut cmd = Command::new("ps");
+        let mut cmd = ps_naming();
         cmd.args(args).args(["-p", pid]);
         let out = quiet(cmd)?;
         out.status.success().then(|| {
@@ -793,20 +810,65 @@ mod sys {
         })
     }
 
-    /// The answer is read from what `kill` says, so its language is fixed.
-    pub fn alive(pid: &str) -> Alive {
-        let Ok(out) = Command::new("kill")
-            .args(["-0", pid])
+    /// The locale in which `ps` and `lsof` write a name in its own letters. In one that has none, as
+    /// when a scheduler starts Nightshift without any, they write their codes instead.
+    const LETTERS: &str = if cfg!(target_os = "macos") {
+        "en_US.UTF-8"
+    } else {
+        "C.UTF-8"
+    };
+
+    /// `ps`, to be asked for the names of programs and folders.
+    fn ps_naming() -> Command {
+        let mut cmd = Command::new("ps");
+        cmd.env("LC_ALL", LETTERS);
+        cmd
+    }
+
+    /// What `lsof <args>` prints. A start by the system's scheduler may have no `/usr/sbin` on its
+    /// path.
+    fn lsof(args: &[&str]) -> Option<String> {
+        ["lsof", "/usr/sbin/lsof"].into_iter().find_map(|program| {
+            let mut cmd = Command::new(program);
+            cmd.args(args).env("LC_ALL", LETTERS);
+            let out = quiet(cmd).filter(|o| !o.stdout.is_empty())?;
+            Some(String::from_utf8_lossy(&out.stdout).into_owned())
+        })
+    }
+
+    /// What `kill <args>` answers, run as `kill`; its language is fixed, since the answer is read.
+    fn answered(mut kill: Command, args: &[&str]) -> std::io::Result<std::process::Output> {
+        kill.args(args)
             .env("LC_ALL", "C")
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
             .output()
-        else {
+    }
+
+    /// The `kill` of the shell itself. The program of that name is not installed everywhere, and
+    /// that of `BusyBox` refuses the `--` that others need before a process group.
+    fn shell_kill() -> Command {
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "kill \"$@\"", "sh"]);
+        cmd
+    }
+
+    /// The state of a process as one letter, with what else `ps` adds to it.
+    fn state(pid: &str) -> Option<String> {
+        ps(pid, &["-o", "stat="])
+            .map(|s| s.trim().to_owned())
+            .or_else(|| Entry::of(pid).map(|e| e.state))
+    }
+
+    pub fn alive(pid: &str) -> Alive {
+        let asks = ["-0", pid];
+        let asked =
+            answered(Command::new("kill"), &asks).or_else(|_| answered(shell_kill(), &asks));
+        let Ok(out) = asked else {
             return Alive::Unknown;
         };
         if out.status.success() {
             // A process that ended keeps its id until its parent collects it; it runs nothing.
-            let ended = ps(pid, &["-o", "stat="]).is_some_and(|s| s.trim_start().starts_with('Z'));
+            let ended = state(pid).is_some_and(|s| s.starts_with('Z'));
             return if ended { Alive::No } else { Alive::Yes };
         }
         let err = String::from_utf8_lossy(&out.stderr).to_lowercase();
@@ -817,9 +879,28 @@ mod sys {
         }
     }
 
+    /// The id Linux gives the time since the computer last started; `None` on another system.
+    static BOOT: LazyLock<Option<String>> = LazyLock::new(|| {
+        std::fs::read_to_string("/proc/sys/kernel/random/boot_id")
+            .ok()
+            .map(|id| id.trim().to_owned())
+    });
+
+    /// When a process started as Linux counts it, from the start of the computer. The time of day
+    /// `ps` works out from that moves whenever the computer's clock is set, as it is each time a
+    /// virtual machine wakes, and a process that lives on would read as another one.
+    fn since_boot(pid: &str) -> Option<String> {
+        let boot = BOOT.as_deref()?;
+        Some(format!("{boot} {}", Entry::of(pid)?.began))
+    }
+
+    pub fn start_time(pid: &str) -> String {
+        since_boot(pid).unwrap_or_else(|| start_by_the_clock(pid))
+    }
+
     /// `ps` writes the time in the language and the time zone of whoever asks, so both are fixed:
     /// the same process reads the same from a terminal, a scheduler and the app.
-    pub fn start_time(pid: &str) -> String {
+    fn start_by_the_clock(pid: &str) -> String {
         let mut cmd = Command::new("ps");
         cmd.args(["-o", "lstart=", "-p", pid])
             .env("LC_ALL", "C")
@@ -848,7 +929,8 @@ mod sys {
             } else {
                 Alive::Unknown
             };
-            (pid, (alive, start.to_owned()))
+            let start = since_boot(&pid.to_string()).unwrap_or_else(|| start.to_owned());
+            (pid, (alive, start))
         };
         Some(rows.into_iter().map(told).collect())
     }
@@ -870,12 +952,15 @@ mod sys {
         text.trim_start().split_once(char::is_whitespace)
     }
 
-    /// The start time as this process's own language and time zone write it, which is how an
-    /// earlier version kept it.
-    pub fn start_time_here(pid: &str) -> String {
-        let mut cmd = Command::new("ps");
-        cmd.args(["-o", "lstart=", "-p", pid]);
-        said(cmd)
+    /// The start time as earlier versions kept it: by the clock, and in the language and the time
+    /// zone of whoever asked.
+    pub fn earlier_start_times(pid: &str) -> impl Iterator<Item = String> + '_ {
+        let here = move || {
+            let mut cmd = Command::new("ps");
+            cmd.args(["-o", "lstart=", "-p", pid]);
+            said(cmd)
+        };
+        std::iter::once_with(move || start_by_the_clock(pid)).chain(std::iter::once_with(here))
     }
 
     fn said(cmd: Command) -> String {
@@ -883,26 +968,30 @@ mod sys {
     }
 
     pub fn started(pid: &str) -> Option<i64> {
-        let lived = super::centiseconds(&ps(pid, &["-o", "etime="])?)? / 100;
+        let lived = match ps(pid, &["-o", "etime="]) {
+            Some(said) => super::centiseconds(&said)? / 100,
+            None => Entry::of(pid)?.age()?,
+        };
         Some(crate::clock::epoch_now() - lived)
     }
 
     pub fn parent(pid: &str) -> Option<String> {
-        ps(pid, &["-o", "ppid="]).map(|p| p.chars().filter(|c| !c.is_whitespace()).collect())
+        ps(pid, &["-o", "ppid="])
+            .map(|p| p.chars().filter(|c| !c.is_whitespace()).collect())
+            .or_else(|| Entry::of(pid).map(|e| e.parent.to_string()))
     }
 
     pub fn command_line(pid: &str) -> Option<String> {
-        ps(pid, &["-ww", "-o", "args="]).filter(|a| !a.is_empty())
+        ps(pid, &["-ww", "-o", "args="])
+            .or_else(|| proc_files::command_line(pid))
+            .filter(|a| !a.is_empty())
     }
 
     pub fn cwd(pid: &str) -> Option<String> {
         if let Ok(p) = std::fs::read_link(format!("/proc/{pid}/cwd")) {
             return Some(p.display().to_string());
         }
-        let mut cmd = Command::new("lsof");
-        cmd.args(["-a", "-p", pid, "-d", "cwd", "-Fn"]);
-        let out = quiet(cmd)?;
-        String::from_utf8_lossy(&out.stdout)
+        lsof(&["-a", "-p", pid, "-d", "cwd", "-Fn"])?
             .lines()
             .find_map(|l| l.strip_prefix('n').map(str::to_owned))
     }
@@ -938,17 +1027,11 @@ mod sys {
         if std::fs::symlink_metadata("/proc/self/cwd").is_ok() {
             return Ok(inside_proc(folder));
         }
-        // A start by the system's scheduler may have no `/usr/sbin` on its path.
-        let said = ["lsof", "/usr/sbin/lsof"].into_iter().find_map(|program| {
-            let mut cmd = Command::new(program);
-            cmd.args(["-n", "-P", "-w", "-Fpcn"])
-                .env("LC_ALL", "en_US.UTF-8");
-            quiet(cmd).filter(|o| !o.stdout.is_empty())
-        });
-        let said = said.ok_or("lsof did not say what processes have open")?;
+        let said = lsof(&["-n", "-P", "-w", "-Fpcn"])
+            .ok_or("lsof did not say what processes have open")?;
         let (mut pid, mut name) = (0, String::new());
         let mut out = Vec::new();
-        for line in String::from_utf8_lossy(&said.stdout).lines() {
+        for line in said.lines() {
             match line.split_at_checked(1) {
                 Some(("p", id)) => pid = id.parse().unwrap_or(0),
                 Some(("c", command)) => command.clone_into(&mut name),
@@ -965,7 +1048,11 @@ mod sys {
     pub fn named(name: &str) -> Option<Vec<String>> {
         let mut cmd = Command::new("pgrep");
         cmd.args(["-x", name]);
-        let out = quiet(cmd)?;
+        let Some(out) = quiet(cmd) else {
+            let called = |pid: &String| Entry::of(pid).is_some_and(|e| e.name == name);
+            let ids = proc_files::ids()?.into_iter().map(|pid| pid.to_string());
+            return Some(ids.filter(called).collect());
+        };
         Some(
             String::from_utf8_lossy(&out.stdout)
                 .split_whitespace()
@@ -978,19 +1065,38 @@ mod sys {
     /// as long as a dozen of them.
     pub fn climbing() -> impl Fn(u32) -> Option<(u32, String)> {
         |pid: u32| {
-            let said = ps(&pid.to_string(), &["-o", "ppid=", "-o", "comm="])?;
+            let pid = pid.to_string();
+            let Some(said) = ps(&pid, &["-o", "ppid=", "-o", "comm="]) else {
+                return Entry::of(&pid).map(|e| (e.parent, program(&e.name)));
+            };
             let (parent, name) = first_word(&said)?;
             Some((parent.parse().ok()?, program(name.trim())))
         }
     }
 
+    /// The row of the process `pid`, as `/proc` has it.
+    fn row(pid: u32) -> Option<Row> {
+        let id = pid.to_string();
+        let entry = Entry::of(&id)?;
+        Some(Row {
+            pid,
+            parent: entry.parent,
+            cpu: Some(entry.cpu),
+            memory: proc_files::memory(&id),
+            age: entry.age(),
+            name: program(&entry.name),
+        })
+    }
+
     pub fn table() -> Option<Vec<Row>> {
-        let mut cmd = Command::new("ps");
+        let mut cmd = ps_naming();
         cmd.args([
             "-ax", "-o", "pid=", "-o", "ppid=", "-o", "time=", "-o", "rss=", "-o", "etime=", "-o",
             "comm=",
         ]);
-        let out = quiet(cmd)?;
+        let Some(out) = quiet(cmd).filter(|out| out.status.success()) else {
+            return Some(proc_files::ids()?.into_iter().filter_map(row).collect());
+        };
         let text = String::from_utf8_lossy(&out.stdout).into_owned();
         Some(
             text.lines()
@@ -1013,9 +1119,12 @@ mod sys {
     }
 
     pub fn commands() -> Option<Vec<(u32, String)>> {
-        let mut cmd = Command::new("ps");
+        let mut cmd = ps_naming();
         cmd.args(["-axww", "-o", "pid=", "-o", "command="]);
-        let out = quiet(cmd)?;
+        let Some(out) = quiet(cmd).filter(|out| out.status.success()) else {
+            let told = |pid: u32| Some((pid, proc_files::command_line(&pid.to_string())?));
+            return Some(proc_files::ids()?.into_iter().filter_map(told).collect());
+        };
         Some(
             String::from_utf8_lossy(&out.stdout)
                 .lines()
@@ -1034,27 +1143,21 @@ mod sys {
         }
     }
 
-    fn kill(args: &[&str]) -> bool {
-        Command::new("kill")
-            .args(args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success())
+    fn sent(args: &[&str]) -> bool {
+        answered(shell_kill(), args).is_ok_and(|out| out.status.success())
     }
 
     pub fn signal(pid: u32, how: Signal) -> bool {
-        kill(&[sig(how), "--", &pid.to_string()])
+        sent(&[sig(how), &pid.to_string()])
     }
 
     pub fn end_group(pid: u32, how: Signal) -> bool {
         let id = pid.to_string();
-        kill(&[sig(how), "--", &format!("-{id}")]) || kill(&[sig(how), "--", &id])
+        sent(&[sig(how), &format!("-{id}")]) || sent(&[sig(how), &id])
     }
 
     pub fn finished(pid: &str) -> bool {
-        ps(pid, &["-o", "stat="]).is_none_or(|s| s.trim().is_empty() || s.trim().starts_with('Z'))
+        state(pid).is_none_or(|s| s.is_empty() || s.starts_with('Z'))
     }
 
     pub fn signal_name(n: i32) -> String {
@@ -1266,9 +1369,9 @@ mod sys {
         None
     }
 
-    /// The same: Windows gives the time itself, in no language.
-    pub fn start_time_here(pid: &str) -> String {
-        start_time(pid)
+    /// None: Windows gives the time itself, in no language, and it was always kept that way.
+    pub fn earlier_start_times(_pid: &str) -> impl Iterator<Item = String> {
+        std::iter::empty()
     }
 
     pub fn started(pid: &str) -> Option<i64> {

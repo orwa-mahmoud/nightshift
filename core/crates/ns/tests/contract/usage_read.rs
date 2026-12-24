@@ -91,6 +91,27 @@ fn claude_readings_match_the_shell() {
 }
 
 #[test]
+fn a_reply_still_being_written_is_counted_once_it_is_whole() {
+    let f = crate::support::Fixture::new("usage-half-line");
+    let transcript = f.project.join("one.jsonl");
+    let reply = |id: &str, tokens: u32| {
+        format!("{{\"requestId\":\"{id}\",\"message\":{{\"model\":\"opus\",\"usage\":{{\"input_tokens\":{tokens},\"output_tokens\":1}}}}}}\n")
+    };
+    let (first, second) = (reply("a", 5), reply("b", 7));
+    let read = |text: &str, offset: &str, carry: &str| {
+        std::fs::write(&transcript, text).expect("the transcript is written");
+        let reading = usage::read_claude(&transcript, offset, carry).expect("a reading");
+        let cells: Vec<String> = reading.split('\t').map(str::to_owned).collect();
+        (cells[0].clone(), cells[1].clone(), cells[4].clone())
+    };
+
+    let (spent, offset, carry) = read(&format!("{first}{}", &second[..20]), "0", "");
+    assert!(spent.starts_with("input=5,"), "{spent}");
+    let (spent, ..) = read(&format!("{first}{second}"), &offset, &carry);
+    assert!(spent.starts_with("input=7,"), "{spent}");
+}
+
+#[test]
 fn codex_readings_match_the_shell() {
     for rollout in files(
         &crate::support::sample_transcripts(),

@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 
 use super::ignore::{held, holding, released, swapped, Swap};
 use super::{at, drop_key, entry, is_plain_file, is_plain_folder, ls, rename_key};
+use crate::open_files::patiently;
 
 /// What the name of the file a write is prepared in ends with, beside the journal's own name.
 const PREPARED: &str = ".new";
@@ -182,7 +183,7 @@ impl<'a> Disk<'a> {
             }
             file.sync_all()
         })?;
-        self.change(|| fs::rename(&prepared, path))
+        self.change(|| patiently(|| fs::rename(&prepared, path)))
     }
 
     #[cfg(unix)]
@@ -239,7 +240,8 @@ impl<'a> Disk<'a> {
             }
         }
         self.make_parent(&dst).map_err(failed)?;
-        self.change(|| fs::rename(&src, &dst)).map_err(failed)
+        self.change(|| patiently(|| fs::rename(&src, &dst)))
+            .map_err(failed)
     }
 }
 

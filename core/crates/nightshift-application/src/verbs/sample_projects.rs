@@ -192,7 +192,8 @@ fn make(root: &Path, p: &Value) -> Result<PathBuf, String> {
         &dir.join(".gitignore"),
         &format!("{STATE_FOLDER}/\n__pycache__/\n"),
     )?;
-    git(&dir, &["init", "-q", "-b", "main"])?;
+    git(&dir, &["init", "-q"])?;
+    git(&dir, &["symbolic-ref", "HEAD", "refs/heads/main"])?;
     git(&dir, &["add", "-A"])?;
     git(
         &dir,

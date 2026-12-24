@@ -2,8 +2,8 @@
 //! the deadline, and a stop-work order.
 
 use super::{
-    command, fs, is_link, migrate, offer, policy_view, Act, Offer, Origin, Record, Report, Seen,
-    ShiftPolicy, Site, StateKind, LAYOUT_VERSION,
+    command, fs, is_link, migrate, offer, policy_view, stop_command, Act, Offer, Origin, Record,
+    Report, Seen, ShiftPolicy, Site, StateKind, LAYOUT_VERSION,
 };
 use super::{Listed, Said, Value, Words};
 use crate::said::{said, Moment};
@@ -392,7 +392,7 @@ pub(super) fn shift_state(
             )),
         );
     }
-    stop_lines(r, origin, seen);
+    stop_lines(r, site, origin, seen);
     let finished = site.path("punch-list").is_some_and(|p| p.is_file()) && seen.open == 0;
     if finished && site.selected_shift().is_some() {
         r.fact(said!("listDone", "punch list has no open items"));
@@ -421,7 +421,7 @@ pub(super) fn shift_state(
 }
 
 /// What a STOP file means while a shift is armed, or left over while none is.
-pub(super) fn stop_lines(r: &mut Report, origin: &Origin, seen: &Seen) {
+pub(super) fn stop_lines(r: &mut Report, site: &Site, origin: &Origin, seen: &Seen) {
     if !seen.stop {
         return;
     }
@@ -435,8 +435,8 @@ pub(super) fn stop_lines(r: &mut Report, origin: &Origin, seen: &Seen) {
             said!(
                 "stopPending",
                 "run {command} --project {path} to disarm immediately; a bare STOP file waits for the next Stop event; do not delete STOP by hand",
-                command = command("stop-shift"),
-                path = origin.host.display()
+                command = stop_command(site),
+                path = origin.as_argument()
             ),
         );
         r.say(

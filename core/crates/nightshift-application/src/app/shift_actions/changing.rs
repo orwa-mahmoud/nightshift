@@ -172,7 +172,13 @@ pub fn answer_change(
             "confirmed: the owner was asked in the app \"{}\" and accepted",
             waiting.waiting.question
         );
-        make(project, shift, &call, &said)?;
+        if let Err(refused) = make(project, shift, &call, &said) {
+            // What kept it from being made may pass, so the person can accept it again.
+            if let Err(e) = owner_request::put_in_app(&site, &waiting) {
+                eprintln!("ns ui: the change was not made, and no longer waits: {e}");
+            }
+            return Err(refused);
+        }
     }
     Ok(true)
 }

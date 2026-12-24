@@ -424,7 +424,7 @@ pub struct Record {
     pub verdicts: Vec<Verdict>,
     /// The Judges' ballots and what they came to; `None` while no Judge was asked.
     pub judging: Option<Judging>,
-    /// Why the ballots the file holds could not be read.
+    /// Why the file, or the ballots it holds, could not be read.
     pub damaged: Option<String>,
 }
 

@@ -512,17 +512,7 @@ pub(super) fn notify_down(w: &Watch, h: &dyn WatchHost) {
     } else {
         format!("nightshift: the shift session is down and revival failed — it needs you: {resume}")
     };
-    let status = process::owner_command(&w.notify, &[&summary])
-        .env("NIGHTSHIFT_SUMMARY", &summary)
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status();
-    match status {
-        Ok(s) if s.success() => {}
-        Ok(s) => w.log(&format!(
-            "watchman: notifyCommand exited {}",
-            s.code().unwrap_or(-1)
-        )),
-        Err(e) => w.log(&format!("watchman: notifyCommand did not run: {e}")),
+    if let Some(wrong) = nightshift_infra::notify::ring(&w.notify, &summary) {
+        w.log(&format!("watchman: {wrong}"));
     }
 }

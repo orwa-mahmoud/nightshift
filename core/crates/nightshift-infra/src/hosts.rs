@@ -393,6 +393,18 @@ pub fn spelling(host: &str) -> Spelling {
     }
 }
 
+/// How long a host's program has to answer a question about itself.
+const ANSWER_TIME: Duration = Duration::from_secs(30);
+
+/// What a host's `program` prints when it is asked `args`, and its exit code: `None` when it cannot
+/// be started or has not ended in time, as on a lost connection.
+#[must_use]
+pub fn answer(program: &str, args: &[&str]) -> (String, Option<i32>) {
+    let mut asked = Command::new(invocable(program));
+    asked.args(args);
+    captured(asked, program, false, ANSWER_TIME)
+}
+
 /// The program to start for `program`: on Windows a bare name is spelled as the file `PATH` and
 /// `PATHEXT` find (`codex.cmd`, `claude.exe`), which is what the discovery found; elsewhere, and
 /// for a path, the program as given.

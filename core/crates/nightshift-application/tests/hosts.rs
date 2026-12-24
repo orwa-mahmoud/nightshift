@@ -3691,6 +3691,48 @@ fn two_editors_take_the_lock_in_turn_and_the_stale_one_is_shown_the_newer_plan()
 }
 
 #[test]
+fn an_edit_of_the_plan_that_is_not_whole_writes_nothing_of_the_call() {
+    use nightshift_application::app::chat::SessionTools as _;
+    let computer = Computer::new("council-half-edit");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let plans = MemoryPlans::new(COUNCIL_PLAN);
+    let (_chat, councils) = councils_on(&computer, Arc::clone(&plans));
+    let settings = json!({ "editing": { "mode": "one", "editors": ["Ana"] } });
+    let ana = seated("probe-host", Some("Ana"));
+    let id = councils
+        .start(&project, "night", &[ana], Some(&settings))
+        .expect("the council starts");
+    let (session, _) = &members(&councils, &id)[0];
+    let args = json!({
+        "revision": nightshift_infra::plan_record::revision(COUNCIL_PLAN),
+        "edits": [{ "find": "- Work.", "replace": "- Rest." }, { "find": "Items" }],
+    });
+    let said = councils.call(session, "council_plan_edit", args.as_object().unwrap());
+    assert!(matches!(said, Some(Err(_))), "{said:?}");
+    assert_eq!(*plans.text.lock().unwrap(), COUNCIL_PLAN);
+}
+
+#[test]
+fn a_record_of_a_newer_version_does_not_keep_the_app_from_opening() {
+    use nightshift_infra::app_store::AppStore;
+    let computer = Computer::new("newer-record");
+    computer.install_all();
+    let kept = probe_session(&opened(&computer));
+    let store = AppStore::open(&computer.root.join("app")).expect("the store opens");
+    let newer = r#"{"summary":{"id":"newer","purpose":"not-known-yet"}}"#;
+    store.put_session("newer", newer).expect("kept");
+    store.put_council("newer", "{}").expect("kept");
+
+    let (chat, councils) = councils_on(&computer, MemoryPlans::new(COUNCIL_PLAN));
+    chat.load().expect("the conversations load");
+    councils.load().expect("the councils load");
+    assert!(chat.session(&kept).is_ok());
+    let records = store.sessions().expect("they read");
+    assert!(records.iter().any(|(_, record)| record == newer));
+}
+
+#[test]
 fn a_council_whose_editor_left_is_edited_by_the_first_who_stays() {
     let computer = Computer::new("council-editor-left");
     computer.install_all();

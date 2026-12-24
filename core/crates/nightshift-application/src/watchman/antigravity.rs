@@ -2,7 +2,7 @@
 //! recorded conversation with `agy --conversation` first and starts a fresh `agy` otherwise.
 
 use nightshift_infra::progress;
-use nightshift_infra::revival::{self, Revival};
+use nightshift_infra::revival::Revival;
 use nightshift_infra::shift_records::session_line;
 use nightshift_infra::watch;
 
@@ -45,23 +45,20 @@ impl Antigravity {
         } else {
             w.agent.split_whitespace().map(str::to_owned).collect()
         };
-        let child = revival::run_child(
-            &w.site,
-            &Revival {
-                host: "antigravity",
-                session: &sid,
-                work_target: &w.work_target,
-                project_env: "NIGHTSHIFT_PROJECT_DIR",
-                project: &w.project,
-                argv,
-                is_owners: !w.agent_is_default,
-                prompt: if is_resumed {
-                    &w.prompt_resume
-                } else {
-                    &w.prompt_fresh
-                },
+        let child = w.run_child(&Revival {
+            host: "antigravity",
+            session: &sid,
+            work_target: &w.work_target,
+            project_env: "NIGHTSHIFT_PROJECT_DIR",
+            project: &w.project,
+            argv,
+            is_owners: !w.agent_is_default,
+            prompt: if is_resumed {
+                &w.prompt_resume
+            } else {
+                &w.prompt_fresh
             },
-        );
+        });
         if let Some(ended) = w.cut_short(child) {
             return ended;
         }

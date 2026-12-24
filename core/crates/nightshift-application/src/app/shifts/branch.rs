@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::shift_records as records;
+use nightshift_infra::git::PLAIN_DIFF;
 use nightshift_infra::shift_branch::NamedBy;
 use nightshift_infra::work_target::Worktree;
 use nightshift_infra::{checkouts, shift_branch};
@@ -156,13 +157,13 @@ fn diff_of(project: &Path, at: &records::ShiftBranch, repository: &str) -> Resul
         };
         let range = format!("{base}...{}", at.branch);
         let patch = if repository.is_empty() {
-            git(&["diff", &range])?
+            git(&[PLAIN_DIFF.as_slice(), &[range.as_str()]].concat())?
         } else {
             let (from, to) = (
                 format!("--src-prefix=a/{repository}/"),
                 format!("--dst-prefix=b/{repository}/"),
             );
-            git(&["diff", &from, &to, &range])?
+            git(&[PLAIN_DIFF.as_slice(), &[from.as_str(), &to, &range]].concat())?
         };
         Ok(Diff {
             branch: at.branch.clone(),

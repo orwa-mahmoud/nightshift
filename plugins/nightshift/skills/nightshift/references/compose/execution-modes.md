@@ -89,7 +89,7 @@ sentence.
   when `$NS/shift-defaults.json` is missing. Authorization for eligible local development tooling;
   do not pause again to re-ask. The model inspects the package manager, chooses a
   compatible tool, installs, smokes, and records, behind the thin `ns provision`
-  seatbelt: baseline → write-surface diff → rollback. A symlink or reparse escape is refused,
+  seatbelt: baseline → write-surface diff → keep or rollback. A symlink or reparse escape is refused,
   rollback must actually run, inventory and Git stay consistent on a failed tooling commit, and
   unknown flags do not mutate. Auto-add runs only under the elevation categories tonight's policy
   allows; a missing seatbelt is a skip reason and the shift continues under existing tools.

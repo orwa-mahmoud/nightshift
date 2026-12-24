@@ -56,7 +56,7 @@ fn canonical_dir(path: &Path) -> Option<PathBuf> {
 }
 
 fn has_prefix(path: &str, root: &str) -> bool {
-    let root = strip(root);
+    let (path, root) = (key(path), key(root));
     !root.is_empty() && (path == root || path.starts_with(&format!("{root}/")))
 }
 
@@ -68,29 +68,18 @@ pub fn under_temp(path: &str) -> bool {
     }
     let canon = canonical_dir(Path::new(path))
         .map_or_else(|| path.to_owned(), |p| p.to_string_lossy().into_owned());
-    let (canon, path) = (strip(&canon), strip(path));
-    let mut roots: Vec<String> = Vec::new();
-    if let Some(tmp) = std::env::var_os("TMPDIR").filter(|v| !v.is_empty()) {
-        let tmp = PathBuf::from(tmp);
-        roots.push(
-            canonical_dir(&tmp)
-                .unwrap_or(tmp)
-                .to_string_lossy()
-                .into_owned(),
-        );
-    }
-    roots.extend(
-        [
-            "/tmp",
-            "/private/tmp",
-            "/var/folders",
-            "/private/var/folders",
-        ]
-        .map(str::to_owned),
-    );
-    roots
-        .iter()
-        .any(|root| has_prefix(&canon, root) || has_prefix(&path, root))
+    let own = std::env::temp_dir();
+    let own = canonical_dir(&own).unwrap_or(own);
+    let own = own.to_string_lossy();
+    [
+        &*own,
+        "/tmp",
+        "/private/tmp",
+        "/var/folders",
+        "/private/var/folders",
+    ]
+    .iter()
+    .any(|root| has_prefix(&canon, root) || has_prefix(path, root))
 }
 
 /// Whether setup or a shift records this folder by itself: a temporary folder only when the list
@@ -726,12 +715,11 @@ fn percent_decode(text: &str) -> String {
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Ok(value) = u8::from_str_radix(&text[i + 1..i + 3], 16) {
-                out.push(value);
-                i += 3;
-                continue;
-            }
+        let code = text.get(i + 1..i + 3).filter(|_| bytes[i] == b'%');
+        if let Some(value) = code.and_then(|hex| u8::from_str_radix(hex, 16).ok()) {
+            out.push(value);
+            i += 3;
+            continue;
         }
         out.push(bytes[i]);
         i += 1;
@@ -873,4 +861,16 @@ pub fn remember(workspace: &Path) -> Result<(), String> {
     change(Change::AddAsOwn, &folder)
         .map(|_| ())
         .map_err(|e| format!("projects: could not record {folder} ({e})"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::under_temp;
+
+    /// On every system: Windows names its temporary folder in a way of its own.
+    #[test]
+    fn a_project_in_the_system_s_temporary_folder_is_told_from_one_that_lasts() {
+        assert!(under_temp(&std::env::temp_dir().to_string_lossy()));
+        assert!(!under_temp("/srv/projects/harbour"));
+    }
 }

@@ -305,6 +305,14 @@ fn draft(a: &Args, it: &Item, by: &Actor, folder: &Path) -> Result<(String, Stri
     Ok((kept.draft.id, "the next shift".to_owned()))
 }
 
+/// The refusal of a change to `file`, which is there and cannot be read.
+fn unreadable(file: &Path, e: &std::io::Error) -> Stop {
+    refuse(
+        format!("file {} cannot be read: {e}", file.display()),
+        "save it again as UTF-8 text, then run this again",
+    )
+}
+
 /// Open the revision of a finished item where the person chose, and return its id and place.
 fn revise(a: &Args, it: &Item, by: &Actor) -> Result<(String, String), Stop> {
     if matches!(a.to.as_str(), "" | "next") {
@@ -313,7 +321,7 @@ fn revise(a: &Args, it: &Item, by: &Actor) -> Result<(String, String), Stop> {
         }
     }
     let (file, place_name) = destination(a, it)?;
-    let text = fs::read_to_string(&file).unwrap_or_default();
+    let text = write::text_to_change(&file).map_err(|e| unreadable(&file, &e))?;
     let taken = punch::item_ids(&text);
     let id = ids::fresh(&it.site, &taken)
         .ok_or_else(|| refuse("id no free item id", "run this again"))?;
@@ -377,7 +385,7 @@ fn work(a: &Args) -> Result<String, Stop> {
         .path("lock")
         .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
         .ok_or_else(|| refuse("lock the lock is busy", "wait, then run ns review again"))?;
-    let mut record = reviews::load(&it.record);
+    let mut record = reviews::read(&it.record).map_err(|e| unreadable(&it.record, &e))?;
     let now = local_now(Precision::Minute);
     let said = match a.action.as_str() {
         "comment" => {

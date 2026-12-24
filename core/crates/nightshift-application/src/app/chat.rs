@@ -159,6 +159,22 @@ struct Stored {
 }
 
 impl Stored {
+    /// The kept record `text`; `asks` is as [`Summary::from_json`] takes it.
+    fn read(text: &str, asks: AskBefore) -> Result<Self, String> {
+        let v: Value = serde_json::from_str(text).map_err(|e| format!("it is not JSON: {e}"))?;
+        let summary = v
+            .get("summary")
+            .and_then(|summary| Summary::from_json(summary, asks))
+            .ok_or("its summary lacks something this version needs")?;
+        let kept = |key: &str| v.get(key).and_then(Value::as_str).map(str::to_owned);
+        Ok(Self {
+            host_session: kept("hostSessionId"),
+            cwd: kept("cwd").unwrap_or_default(),
+            character: kept("character"),
+            summary,
+        })
+    }
+
     /// As its record keeps it: where the session stands is its agent's to say, and not kept.
     fn to_json(&self) -> Value {
         let mut summary = self.summary.to_json();
@@ -496,29 +512,22 @@ impl Chat {
         self.refresh_characters()
     }
 
-    /// Load the sessions kept from earlier runs of the app; none has a running agent yet.
+    /// Load the sessions kept from earlier runs of the app; none has a running agent yet. One this
+    /// version cannot read, such as a newer one's, is left out and does not keep the app from opening.
     ///
     /// # Errors
-    /// A session record cannot be read.
+    /// The store or the person's settings cannot be read.
     pub fn load(&self) -> Result<(), ChatError> {
         let records = self.with_store(AppStore::sessions)?;
         let asks = super::settings::ask_before(&self.person_settings()?);
         let mut sessions = self.lock();
         for (id, text) in records {
-            let v: Value = serde_json::from_str(&text)
-                .map_err(|e| ChatError::Store(format!("the chat session {id} is not JSON: {e}")))?;
-            let summary = v
-                .get("summary")
-                .and_then(|summary| Summary::from_json(summary, asks))
-                .ok_or_else(|| {
-                    ChatError::Store(format!("the chat session {id} lacks its summary"))
-                })?;
-            let kept = |key: &str| v.get(key).and_then(Value::as_str).map(str::to_owned);
-            let stored = Stored {
-                host_session: kept("hostSessionId"),
-                cwd: kept("cwd").unwrap_or_default(),
-                character: kept("character"),
-                summary,
+            let stored = match Stored::read(&text, asks) {
+                Ok(stored) => stored,
+                Err(why) => {
+                    eprintln!("ns ui: the conversation {id} is left out, and its record stays as it is: {why}");
+                    continue;
+                }
             };
             sessions.insert(stored.summary.id.clone(), Live::new(stored, token()?));
         }
