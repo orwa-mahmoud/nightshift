@@ -613,6 +613,24 @@ pub fn using(site: &Site, shift: &str, agent: &str, paths: &[&Path]) -> Vec<Stri
 /// How each repository of the Builder `agent` stands, a line for each one it left something in.
 #[must_use]
 pub fn lines(site: &Site, agent: &str) -> Vec<String> {
+    standing_lines(site, agent, |p, _| {
+        p.holds_work() || !p.private.is_empty() || !p.sides.is_empty()
+    })
+}
+
+/// [`lines`] for what is still to be merged alone. A candidate the competition did not take is not.
+#[must_use]
+pub fn waiting(site: &Site, agent: &str) -> Vec<String> {
+    standing_lines(site, agent, |p, outcome| {
+        p.waits() && !matches!(outcome, Candidacy::Lost(_))
+    })
+}
+
+fn standing_lines(
+    site: &Site,
+    agent: &str,
+    shown: impl Fn(&Part, &Candidacy) -> bool,
+) -> Vec<String> {
     let shift = site.selected_shift().unwrap_or_default();
     let item = site.layout().agent_field(agent, "item").unwrap_or_default();
     let outcome = outcome(site, agent, &item);
@@ -627,7 +645,7 @@ pub fn lines(site: &Site, agent: &str) -> Vec<String> {
     };
     found
         .iter()
-        .filter(|p| p.holds_work() || !p.private.is_empty() || !p.sides.is_empty())
+        .filter(|p| shown(p, &outcome))
         .map(|p| standing_line(site, (&shift, agent, &item), &outcome, p))
         .collect()
 }

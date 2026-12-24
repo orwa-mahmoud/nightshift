@@ -365,3 +365,34 @@ fn the_morning_page_credits_a_builders_commit_to_its_own_item() {
         .any(|l| l.contains("1. One.") && l.contains("1 commit"));
     assert!(credited, "{page}");
 }
+
+/// A shift can end while a Builder's work waits, or in the middle of the merge.
+#[test]
+fn the_morning_page_names_the_work_nobody_merged() {
+    let f = crate::competition::shift("integrate-left", ITEM);
+    let run = |args: &[&str]| crate::competition::ns_with(&f, args, &[]).0;
+    let runtime = f.project.join(".nightshift/shifts/night");
+    let agent = runtime.join("agents/builder-aa11/runtime");
+    run(&["start-agent", "--item", "aa11", "--custom", "quick"]);
+    ended(&agent);
+    let theirs = crate::reading::worktree(&agent.join("shift-worktree"));
+    let own = crate::reading::worktree(&runtime.join("runtime/shift-worktree"));
+    commit(&theirs, "a.txt", "theirs");
+    let page = || run(&["morning-receipt"]);
+    let waits = "- Builder of item aa11: branch ";
+    assert!(page().contains(waits), "{}", page());
+
+    commit(&own, "a.txt", "the shift's");
+    run(&["integrate", "--item", "aa11"]);
+    let begun = "- git merge not finished in ";
+    assert!(page().contains(begun), "{}", page());
+
+    fs::write(own.join("a.txt"), "both").expect("the settled file");
+    git(&own, &["add", "a.txt"]);
+    git(&own, &["commit", "-qm", "both"]);
+    let settled = page();
+    assert!(
+        !settled.contains(begun) && !settled.contains(waits),
+        "{settled}"
+    );
+}
