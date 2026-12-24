@@ -113,7 +113,7 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/findings/FindingActions.tsx": <FindingActions />,
   "features/health/LeftWorktrees.tsx": <LeftWorktrees projectId="p1" where={asItIs} />,
   "features/health/Maintenance.tsx": <Maintenance projectId="p1" />,
-  "features/health/Retention.tsx": <Retention projectId="p1" where={asItIs} />,
+  "features/health/use-retention-actions.ts": <Retention projectId="p1" where={asItIs} />,
   "features/health/Room.tsx": <RoomPanel projectId="p1" where={asItIs} />,
   "features/health/use-sharing.ts": <Sharing projectId="p1" />,
   "features/health/SupportFile.tsx": <SupportFile projectId="p1" />,
