@@ -227,6 +227,28 @@ fn ask_place(dir: &Path, place: Place) -> Option<String> {
     (place.may_be_none() || !said.is_empty()).then(|| said.to_owned())
 }
 
+/// Why Git does not work in the repository that holds `dir`, in Git's words: its files belong to
+/// another user, or Git cannot be started. `None` when it works there, and for a folder in no
+/// repository.
+#[must_use]
+pub fn refused(dir: &Path) -> Option<String> {
+    Marks::of(dir).filter(|marks| marks.head)?;
+    let asked = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["rev-parse", "--git-dir"])
+        .stdin(Stdio::null())
+        .output();
+    match asked {
+        Ok(out) if out.status.success() => None,
+        Ok(out) => {
+            let said = String::from_utf8_lossy(&out.stderr);
+            Some(said.split_whitespace().collect::<Vec<_>>().join(" "))
+        }
+        Err(e) => Some(format!("git could not be started: {e}")),
+    }
+}
+
 /// The Git command that was begun in the checkout `dir` and is not finished, such as a merge with
 /// conflicts or an `am` with patches still to come.
 ///

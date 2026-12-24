@@ -1,6 +1,6 @@
 //! The work mode Setup offers for a project folder.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::git;
 use crate::paths::is_scratch;
@@ -37,19 +37,21 @@ impl WorkMode {
 }
 
 /// Why no mode can be offered.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProposeError {
     /// The folder cannot be opened.
     Unreadable,
     /// The folder is a disposable scratch path.
     Scratch,
+    /// The folder is or holds this repository, and Git does not work in it, for the reason it gave.
+    Refused(PathBuf, String),
 }
 
 /// `repository` when `project` is a Git repository or one is found among its children, `workspace`
 /// when several independent ones are, otherwise `artifact`.
 ///
 /// # Errors
-/// A scratch path, or a folder that cannot be opened.
+/// A scratch path, a folder that cannot be opened, or a repository Git does not work in.
 pub fn propose(project: &Path) -> Result<WorkMode, ProposeError> {
     if is_scratch(project) {
         return Err(ProposeError::Scratch);
@@ -64,9 +66,12 @@ pub fn propose(project: &Path) -> Result<WorkMode, ProposeError> {
     if git::toplevel(&project).is_some() {
         return Ok(WorkMode::Repository);
     }
-    Ok(match repositories::offered(&project).len() {
-        0 => WorkMode::Artifact,
-        1 => WorkMode::Repository,
-        _ => WorkMode::Workspace,
-    })
+    match repositories::offered(&project).len() {
+        0 => match repositories::refused(&project) {
+            Some((at, why)) => Err(ProposeError::Refused(at, why)),
+            None => Ok(WorkMode::Artifact),
+        },
+        1 => Ok(WorkMode::Repository),
+        _ => Ok(WorkMode::Workspace),
+    }
 }

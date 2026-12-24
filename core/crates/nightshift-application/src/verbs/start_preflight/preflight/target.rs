@@ -270,7 +270,13 @@ impl Main<'_> {
                 v.repair("run Setup to record one of them as the work target, or workspace mode with the ones to work on; several child repositories make the choice ambiguous and Nightshift never guesses");
             }
             Err(TargetError::Unresolved) => {
-                if self
+                if let Some((at, why)) = repositories::refused(&ws) {
+                    v.refuse(&format!(
+                        "work-target Git does not work in the repository {}: {why}",
+                        at.display()
+                    ));
+                    v.repair("settle what Git named, then run Start again");
+                } else if self
                     .site
                     .path("work-target")
                     .is_some_and(|p| exists_or_link(&p))
