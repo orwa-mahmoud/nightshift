@@ -1,4 +1,4 @@
-import type { AppSettings, AttachmentSettings, ChatSettings, CharacterSettings, ContextThresholds, ModelPreferences, PersonPatch, PersonSetting, SettingsPatch, SettingsResponse } from "@contracts/settings";
+import type { AppSettings, AttachmentSettings, ChatSettings, CharacterSettings, ContextThresholds, ModelPreferences, ModelPreferencesPatch, PersonPatch, PersonSetting, SettingsPatch, SettingsResponse } from "@contracts/settings";
 import { CONTEXT_THRESHOLDS, DEFAULT_ATTACHMENTS, DEFAULT_CHAT, DEFAULT_CHARACTERS, NO_MODEL_PREFERENCES, SETTINGS_PATHS } from "@contracts/settings";
 import { APPROVAL_POLICIES, type ApprovalPolicy } from "@contracts/catalog";
 import { QUERY_KEYS } from "@core/constants";
@@ -46,6 +46,25 @@ const useSettingsMutation = <V>(send: (value: V) => Promise<SettingsResponse>) =
 /** Saves one part of the settings; the screen shows the result the server kept. */
 export const useUpdateSettings = () =>
   useSettingsMutation((patch: SettingsPatch) => sendJson<SettingsResponse>(SETTINGS_PATHS.settings, "PUT", patch));
+
+/** What a change about models sends, worked out from the choices as they stand when it goes. */
+export type ModelPreferencesChange = (now: ModelPreferences) => ModelPreferencesPatch;
+
+/**
+ * Saves the person's choices about models one after the other. A list of models is sent whole, so
+ * a change made while another is on its way starts from what that one left.
+ */
+export const useChangeModelPreferences = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    scope: { id: "model-preferences" },
+    mutationFn: (change: ModelPreferencesChange) => {
+      const now: Partial<AppSettings> | undefined = queryClient.getQueryData<SettingsResponse>(QUERY_KEYS.settings)?.settings;
+      return sendJson<SettingsResponse>(SETTINGS_PATHS.settings, "PUT", { models: change(now?.models ?? NO_MODEL_PREFERENCES) } satisfies SettingsPatch);
+    },
+    onSuccess: (response) => queryClient.setQueryData(QUERY_KEYS.settings, response),
+  });
+};
 
 export const useSetBackground = () =>
   useSettingsMutation((file: File) => sendJson<SettingsResponse>(SETTINGS_PATHS.background, "PUT", file, file.type));
