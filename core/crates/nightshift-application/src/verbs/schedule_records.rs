@@ -329,26 +329,13 @@ fn find_in(dir: &Path, id: &str) -> Option<PathBuf> {
     })
 }
 
-/// Write `text` over `dest` through a file beside it; a link is not replaced.
+/// Write `text` over `dest`; a link is not replaced.
 fn write_atomic(dest: &Path, text: &str) -> Out<()> {
-    let dir = dest.parent().unwrap_or(Path::new("."));
-    let tmp = dir.join(format!(
-        ".{}.{}.tmp",
-        std::process::id(),
-        nightshift_infra::ids::random_hex(8)
-    ));
-    if fs::write(&tmp, text).is_err() {
-        drop(fs::remove_file(&tmp));
-        return Err(format!("cannot write {}", dest.display()));
-    }
     if dest.is_symlink() {
-        drop(fs::remove_file(&tmp));
         return Err(format!("refusing to replace a link: {}", dest.display()));
     }
-    fs::rename(&tmp, dest).map_err(|_| {
-        drop(fs::remove_file(&tmp));
-        format!("cannot write {}", dest.display())
-    })
+    nightshift_infra::write::replace(dest, text)
+        .map_err(|e| format!("cannot write {}: {e}", dest.display()))
 }
 
 fn utc_now() -> String {
